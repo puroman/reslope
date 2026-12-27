@@ -15,11 +15,11 @@ import { useFailedPin } from "@/screens/failed-pin";
 
 /** What the controls of an artifact show. They only are over a page that is there. */
 export function useControls(there: boolean) {
-  const [state, setState] = useState<GroupState>("rest"), reader = useScreenReader(), open = state !== "rest";
+  const [state, setState] = useState<GroupState>("rest"), reader = useScreenReader(), open = state !== "rest", picks = state === "pick";
   if (open && !there) setState("rest");
   const back = () => setState(now => now === "more" ? "open" : "rest");
-  // A person who listens has no other way to put them away. For the others Android's Back closes the menu, and then leaves.
-  const takes = state === "more" || open && reader;
+  // A person who listens has no other way to put them away. For the others Android's Back closes the menu or ends the choice of a place, and then leaves.
+  const takes = state === "more" || picks || open && reader;
   useEffect(() => {
     if (!takes) return;
     const hears = BackHandler.addEventListener("hardwareBackPress", () => { back(); return true; });
@@ -27,8 +27,8 @@ export function useControls(there: boolean) {
   }, [takes]);
   return {
     state, setState, back,
-    /** The person has touched the page. With a screen reader they only want to hear what is there. */
-    touched() { if (!reader) setState("rest"); },
+    /** The person has touched the page. With a screen reader they only want to hear what is there, and while they choose a place the page has the answer. */
+    touched() { if (!reader && !picks) setState("rest"); },
   };
 }
 
@@ -55,6 +55,8 @@ interface Props extends Pick<ReturnType<typeof useControls>, "state" | "setState
   /** A sheet lies over the lower part of the page, as high as the comments when they open. */
   covered: boolean;
   onComments: () => void;
+  /** The new comment is about the whole artifact, and not about a place that the person would tap. */
+  onWhole: () => void;
   onVersions: () => void;
   onLeave: () => void;
 }
@@ -62,7 +64,7 @@ interface Props extends Pick<ReturnType<typeof useControls>, "state" | "setState
 const behind = (color?: string) => color === undefined ? undefined : isDark(color) ? "dark" as const : "light" as const;
 
 /** One quiet button over an artifact. It opens to what the person can do with the artifact, and brings the way back. */
-export function Controls({ library, slug, title, page, edges, tag, onLatest, news, offline = false, keeping, audience, comments, covered, state, setState, onComments, onVersions, onLeave }: Props) {
+export function Controls({ library, slug, title, page, edges, tag, onLatest, news, offline = false, keeping, audience, comments, covered, state, setState, onComments, onWhole, onVersions, onLeave }: Props) {
   const { controlsPlace, setControlsPlace, openInBrowser, share } = useData(), { top, bottom } = useSafeAreaInsets(), keyboard = useKeyboardHeight();
   const pin = usePin(library, slug), failed = useFailedPin(library), ios = Platform.OS === "ios", away = offline ? undefined : onLatest;
   const unread = useUnread(comments), badge = !offline && unread?.count ? unread.text : undefined, withUnread = (label: string) => badge ? `${label}, ${t("{n} unread", { n: badge })}` : label;
@@ -82,6 +84,7 @@ export function Controls({ library, slug, title, page, edges, tag, onLatest, new
       ]}
       menu={{ title: audience, items: items.map(item => ({ ...item, onPress: then(item.onPress) })) }}
       tag={tag === undefined ? undefined : offline ? { text: tag } : { text: tag, label: t("{version}. Versions", { version: tag }), onPress: versions, action: state !== "rest" && away ? { label: t("Latest"), about: t("Open the latest version"), onPress: then(away) } : undefined }}
+      pick={{ text: t("Tap the part you want to comment on."), label: t("Whole page"), onPress: then(onWhole) }}
       news={failed ?? news}
       place={controlsPlace} onPlace={setControlsPlace} top={above} bottom={below}
       taken={keyboard && keyboard + (ios ? 8 : bottom + 8)} covered={covered ? height => bar + 0.6 * (height - bar) : undefined}

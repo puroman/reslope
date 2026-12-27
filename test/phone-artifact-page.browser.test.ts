@@ -15,10 +15,13 @@ import { ACCOUNT_HEADER } from "@reslope/contracts/features";
 import type { PreviewAddress } from "@reslope/contracts/browser";
 import { listenBun } from "../apps/api/src/http/bun";
 import { openBridge, pageAround } from "../apps/mobile/src/artifact-bridge";
+import { askPage, marking, type PageAnswer, type PageQuestion } from "../apps/mobile/src/page-comments";
 import { member, separateAccounts, type Member } from "./fixtures/agent-account";
 import { apps, base, callback, moveTo } from "./fixtures/oauth-app";
 import daily from "./fixtures/live/posthog-daily.json";
 import { putUserSiteRole } from "./site-role";
+
+vi.mock("expo-crypto", () => ({ randomUUID }));
 
 // The page that the phone app ships, the app's side of its bridge and the real API. Only the web view is another one.
 const votes = `<!doctype html><html><head><style>body{margin:0;background:rgb(240, 253, 244)}</style></head><body><h1>Votes</h1><input id="name">
@@ -92,9 +95,11 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     const phone = await browser.createBrowserContext(), page = await phone.newPage(), given = await addressOf(user, slug, "", as), address = { ...given, url: given.url + part };
     const composes: unknown[][] = [], saves: string[] = [], files = new Map<string, Buffer[]>(), asked: string[] = [], links: string[] = [], said: string[] = [], heard: string[] = [], empty: ("left" | "here")[] = [];
     let cut = new AbortController();
+    const words: unknown[] = [];
+    let asking: ReturnType<typeof askPage> | undefined;
     let shown = 0, late = 0, published = 0, now = 0, peak = 0;
     const bridge = openBridge({
-      baseUrl: base(), slug, address, nonce: randomUUID(), onLink: link => { links.push(link); }, onCompose: (...place) => { composes.push(place); return composes.length < 3; }, onPublish: () => { published++; },
+      baseUrl: base(), slug, address, nonce: randomUUID(), onLink: link => { links.push(link); }, onCompose: (...place) => { composes.push(place); return composes.length < 3; }, onComments: said => { words.push(said); asking?.hear(said); }, onPublish: () => { published++; },
       async onSave(name, size, signal) {
         const parts: Buffer[] = [];
         saves.push(`${name} ${size}`);
@@ -121,7 +126,12 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     await vi.waitFor(() => { expect(shown + late).toBe(1); }, 10_000);
     const frame = () => page.frames().find(each => each !== page.mainFrame())!;
     const reads = (text: string) => vi.waitFor(async () => { expect(await frame().$eval("output", node => node.textContent)).toBe(text); }, 10_000);
-    return { page, bridge, address, composes, saves, files, asked, links, said, empty, frame, reads, peak: () => peak, shown: () => shown, published: () => published, late: () => late,
+    /** What the app does for a new comment on a place, or to go to one. Gives how it ends. */
+    const question = (what: PageQuestion) => {
+      const answers: PageAnswer[] = [], { close, hear } = asking = askPage(what, { post: command => bridge.comments(command), tapped: () => true, mark: place => { void page.evaluate(marking(place)); }, answer: said => { answers.push(said); } });
+      return { answers, hear, close() { asking = undefined; close(); bridge.comments(null); } };
+    };
+    return { page, bridge, question, words, address, composes, saves, files, asked, links, said, empty, frame, reads, peak: () => peak, shown: () => shown, published: () => published, late: () => late,
       greeted: () => heard.filter(script => script.includes('"event":"hello"')).length,
       /** The connection breaks off, with all that is under way. */
       cut: () => { cut.abort(); cut = new AbortController(); } };
@@ -145,6 +155,35 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     const [me, them] = await Promise.all([mine, theirs].map(({ frame }) => frame().evaluate(async () => (await (window as unknown as Artifact).user.me()).id)));
     expect(me).toBeTruthy();
     expect(them).not.toBe(me);
+  });
+
+  it("lets the person choose a place while the app asks for one, and the artifact cannot say a word before and after", async () => {
+    const owner = await member(server.origin), slug = await publish(owner), { page, frame, reads, question, words, links } = await open(owner, slug);
+    await reads("");
+    const speak = () => frame().evaluate(() => { parent.postMessage({ protocol: "artifact-comments", event: { type: "ready" } }, "*"); });
+    await speak();
+    const link = (await (await frame().$("#out"))!.boundingBox())!, tap = () => page.mouse.click(link.x + 4, link.y + 4);
+    const { answers, close } = question({ op: "choose" });
+    await vi.waitFor(async () => { expect(await frame().$eval("html", root => root.hasAttribute("data-artifact-comment-select"))).toBe(true); });
+    expect(words.length).toBeGreaterThan(0);
+    await tap();
+    await vi.waitFor(async () => { expect(await page.$eval("#reslope-mark", mark => mark.getBoundingClientRect().left)).toBeCloseTo(link.x, -1); });
+    await vi.waitFor(() => { expect(answers).toMatchObject([{ place: { kind: "html", filePath: "index.html", quote: { exact: "News" } } }]); });
+    expect(links).toEqual([]);
+    close();
+    await pause();
+    words.length = 0;
+    await speak();
+    await pause();
+    expect(words).toEqual([]);
+    await tap();
+    await vi.waitFor(() => { expect(links).toEqual(["https://news.example.test/a"]); });
+    // Another page of the artifact ends the question.
+    const next = question({ op: "choose" });
+    await vi.waitFor(async () => { expect(await frame().$eval("html", root => root.hasAttribute("data-artifact-comment-select"))).toBe(true); });
+    await frame().evaluate(() => { location.href = "more.html"; });
+    await vi.waitFor(() => { expect(next.answers).toEqual([{ ended: "by the page" }]); });
+    next.close();
   });
 
   it("runs a connector whose data then comes to the page, and says why another run does not start", async () => {
