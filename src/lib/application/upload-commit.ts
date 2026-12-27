@@ -7,7 +7,7 @@ import { requirePermission } from "@/lib/authz";
 import { rbacQuery } from "@/lib/db";
 import { isGuestUser } from "@/lib/guest";
 import { localeFromRequest } from "@/lib/i18n-request";
-import { assertExpectedAccess, followedSharing, getSiteSharing } from "@/lib/main-link";
+import { assertExpectedAccess, followedSharing, getSiteSharing, startsPrivate } from "@/lib/main-link";
 import { enqueuePackageJob, packageJobStatus, readablePackageJob } from "@/lib/package-jobs";
 import { preparePackage, type PackageProgress } from "@/lib/package-processing";
 import { withPublishOperation } from "@/lib/publish-operation";
@@ -72,6 +72,7 @@ export async function commitUpload(request: Request, versionId: string, progress
     // The body can take long to arrive, and the sign-in can end meanwhile.
     const session = await resolveSession(request);
     await assertPresentedBearerAlive(request, session);
+    if (startsPrivate(request, session?.userId, !target) && body.visibility) return json({ error: "Send either visibility or start" }, 400);
     if (!progress && upload.packageOptions && new URL(request.url).searchParams.get("async") === "1") {
       // The job checks this again. Here the person still waits for the answer.
       if (target) await assertExpectedAccess(request, null, () => getSiteSharing(target));

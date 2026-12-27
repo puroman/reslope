@@ -1,7 +1,7 @@
 import { canSelectOrganization, type SharingPolicy, type ViewerAccessChoice } from "@reslope/contracts/sharing-policy";
 import { config } from "@/lib/config";
 import { rbacQuery } from "@/lib/db";
-import { AccessChangedError } from "@/lib/errors";
+import { AccessChangedError, BadRequestError } from "@/lib/errors";
 import { assertOwnerMayOpen, isGuestUser } from "@/lib/guest";
 import { recordRbacAudit } from "@/lib/rbac-access";
 import type { RbacQuery } from "@/lib/rbac-store";
@@ -44,6 +44,17 @@ export async function assertExpectedAccess(request: Request, workspace: string |
   if (expected === null) return;
   const { audience } = (await read()).policy;
   if (expected !== (workspace === null ? audience : `${workspace}:${audience}`)) throw new AccessChangedError();
+}
+/** `start=private` keeps a new artifact from everybody else until its owner opens it, whatever the default says. Where that cannot hold, nothing is published. */
+export function startsPrivate(request: Request, ownerId: string | null | undefined, creating = true): boolean {
+  const { searchParams } = new URL(request.url);
+  if (!searchParams.has("start")) return false;
+  const refusal = searchParams.getAll("start").join() !== "private" ? "`start` can only be `private`"
+    : searchParams.has("expected_access") ? "Send either start or expected_access"
+    : !creating ? "A new version keeps the access of its artifact. Leave out start"
+    : !ownerId && "Sign in to publish with start=private";
+  if (refusal) throw new BadRequestError(refusal);
+  return true;
 }
 export const forkVisibilityCeiling = (source: Site, versionId: string, requested: Visibility, q: RbacQuery = rbacQuery) => rules.copyCeiling(q, source, versionId, requested);
 
