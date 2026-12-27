@@ -58,7 +58,11 @@ export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, 
       body: [
         ending?.is === "newer-here" && banner("", "info", null, newer),
         h("div", { class: "rows clip", role: "radiogroup", "aria-label": t("Account") }, ...places.map(({ id, server, account, signedIn }) => h("label", { class: "row choice" },
-          h("input", { type: "radio", name: "place", value: id, checked: id === place.id, change: () => { chosen = id; draw(); } }),
+          h("input", { type: "radio", name: "place", value: id, checked: id === place.id, change: () => {
+            chosen = id;
+            draw();
+            document.querySelector<HTMLInputElement>(".move input[name=place]:checked")?.focus();
+          } }),
           h("div", { class: "main wrap" }, h("b", {}, server), h("small", {}, signedIn ? account : t("{account} · Signed out", { account })))))),
         h("dl", {}, fact("lock", t("It is private there"), t("Only you can open it on {server} until you share it.", to)),
           fact("server", versions === 1 ? t("Its version goes to {server}", to) : t("All {n} versions go to {server}", to), t("The title, description and tags go only this first time.")),
@@ -160,10 +164,10 @@ export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, 
       main = primary(t("Get newest version"), () => start());
     } else {
       const known = state === "both-changed", asks = !!view.press, when = (change?: Change) => change ? changed(change) + ". " : "";
-      say = (known ? t("It was changed on {here} and on {server}.", names) : t("The version that both had is no longer on {here}. So Reslope cannot tell what is new here.", names)) + (asks ? " " + t("Which one do you want as the newest on both?") : "");
+      say = (known ? t("It was changed on {here} and on {server}.", names) : t("The version that both had is no longer on {here}. So Reslope cannot tell what is new here.", names)) + (asks && maySend ? " " + t("Which one do you want as the newest on both?") : "");
       other = see;
       if (!asks && !comparing) main = primary(t("Check again"), () => act("compare"));
-      if (!maySend) refusal = t("You can open it on {server}, but not change it there. So you can get versions, but not send them.", names);
+      if (!maySend) refusal = t("You have read-only access to this artifact on {server}.", names);
       if (asks) options = h("div", { class: "rows" },
         maySend && option(t("Your version from {here}", names), when(mine) + (!known ? t("Only your newest version goes to {server}.", names) : notSent === 1 ? t("Your new version goes to {server}.", names) : t("Your {n} new versions go to {server}.", n))
           + " " + t("The version there stays in its list of versions."), plain(t("Keep mine"), () => start(undefined, "keep"))),
