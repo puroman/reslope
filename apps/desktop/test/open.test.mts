@@ -406,8 +406,8 @@ it("keeps a title that is being typed when a link on another server leads there"
   const { slug: from } = await publish(north, "Has a link", `<p><a id="far" href="${other}">far</a></p>`);
   await go(acme, "/s/" + slug);
   await press("More");
-  await click(acme.view, `[...document.querySelectorAll("[role=menuitem]")].find(item => item.innerText.trim().startsWith("Rename"))`);
-  await until(() => run(acme.view, `document.activeElement?.matches(".reader-title-input")`), "There is no field for the title").catch(async error => { throw new Error(`${error.message} ${await run(acme.view, `[document.activeElement?.outerHTML.slice(0, 300), document.querySelector("[role=dialog]")?.innerText, document.hasFocus()].join(" | ")`)}`); });
+  await choose(acme, "Rename");
+  await until(() => run(acme.view, `document.activeElement?.matches(".reader-title-input")`), "There is no field for the title");
   await run(acme.view, `document.activeElement.select(); void document.execCommand("insertText", false, "New title")`);
   await until(() => run(acme.view, `document.activeElement.value === "New title"`), "The title is not typed");
   await go(north, "/s/" + from);
@@ -548,6 +548,12 @@ const sees = (at: Place, selector: string, there = true) => until(async () => aw
 const atHome = (at: Place) => until(async () => new URL(await app.ask<string>("address", at.view)).pathname === "/" && await run(at.view, `!!document.querySelector("#feed-results")`).catch(() => false), "The library is not there");
 const pageMenu = ".reader-panel-menu [role=menu]";
 const all = ["back", "comments", "share", "more"];
+/** Presses an entry of the open menu, once it has its size. */
+async function choose(at: Place, entry: string) {
+  await sees(at, pageMenu);
+  await pause(400);
+  await click(at.view, `[...document.querySelectorAll("[role=menuitem]")].find(item => item.innerText.trim() === ${JSON.stringify(entry)})`);
+}
 
 it("leaves an artifact with Back, also when its page hangs or knows nothing of it", async () => {
   const { slug } = await publish(acme, "Hangs");
@@ -570,6 +576,9 @@ it("leaves an artifact with Back, also when its page hangs or knows nothing of i
 it("has the reader's buttons in the strip, with the mouse and the keyboard", async () => {
   const { slug, versionId } = await publish(acme, "Harbor lights", "<style>html { background: #ff5a36 }</style>"), colleague = await personAt(acme.server, "collaborator");
   await acme.ask(`/artifacts/${slug}/main-sharing`, json({ action: "custom", policy: { audience: "login", comments: true } }, "PUT"));
+  // What was there before the first visit is not new.
+  await go(acme, "/s/" + slug);
+  await strips(...all);
   await comment(acme, slug, versionId, "Mine");
   await comment(colleague, slug, versionId, "Theirs");
   await go(acme, "/");
@@ -612,7 +621,7 @@ it("has the reader's buttons in the strip, with the mouse and the keyboard", asy
 
   // Versions has no part in the strip, and a press elsewhere in the strip closes it.
   await inStrip("more");
-  await click(acme.view, `[...document.querySelectorAll("[role=menuitem]")].find(item => item.innerText.trim() === "Versions")`);
+  await choose(acme, "Versions");
   await sees(acme, ".version-list");
   await until(() => run(0, `!document.documentElement.hasAttribute("data-tab")`), "The strip still belongs to a menu");
   await click(0, `document.querySelector(".switch")`);
@@ -622,7 +631,7 @@ it("has the reader's buttons in the strip, with the mouse and the keyboard", asy
 
   // What is typed into a dialog is safe from the strip.
   await inStrip("more");
-  await click(acme.view, `[...document.querySelectorAll("[role=menuitem]")].find(item => item.innerText.trim().startsWith("Rename"))`);
+  await choose(acme, "Rename");
   await strips("back", "comments off", "share off", "more off");
   await until(() => run(acme.view, `!!document.activeElement?.matches(".reader-title-input")`), "There is no field for the title");
   await app.ask("key", acme.view, "Escape", []);
