@@ -1,11 +1,11 @@
 import { shortAddress } from "@reslope/connections/check";
-import { useCallback, useEffect, useState, type ReactElement, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useState, type ReactElement, type ReactNode } from "react";
 import { FlatList, Platform, Text, useWindowDimensions, View } from "react-native";
 import { useData, type Artifact, type Folder, type Library, type Where } from "@/data";
 import type { Copy } from "@/copies";
 import { withoutGone } from "@/gone-folders";
 import { t } from "@/i18n";
-import { ArtifactCard, ArtifactRow, PinnedCard } from "@/parts/artifact-card";
+import { ArtifactCard, ArtifactRow, Kept, PinnedCard } from "@/parts/artifact-card";
 import { Centered } from "@/parts/centered";
 import { CopyRow } from "@/parts/copy-row";
 import { coverQueue } from "@/parts/cover-queue";
@@ -15,7 +15,6 @@ import { rowClass, RowGap } from "@/parts/rows";
 import { Tabs } from "@/parts/tabs";
 import { changesFor, pinsOf } from "@/pins";
 import { useFeed } from "@/screens/feed";
-import { useCopies } from "@/screens/keeping";
 import { List, type ListProps } from "@/screens/list";
 
 const slugOf = ({ slug }: { slug: string }) => slug;
@@ -63,7 +62,7 @@ export function Artifacts({ library, quiet, onFolder, onCopy }: { library: Libra
   // Without any artifact there is nothing to put into a folder either.
   const tabs = (pinned.length > 0 || items.length > 0 || next !== undefined)
     && <Tabs names={[t("All"), t("Folders")]} current={tab} onChange={index => { setTab(index); setVisited(true); }} />;
-  const copies = useCopies([library])?.[0]?.copies;
+  const copies = useContext(Kept)?.copies;
   if (feed.problem && copies?.length) return (
     <List library={library} feed={{ ...feed, pinned: [], items: copies, problem: undefined }} quiet={quiet} wide keyExtractor={slugOf} ItemSeparatorComponent={RowGap} empty={{ title: "" }}
       tabs={<Text className="px-1 text-[15px]/[21px] text-text-secondary">{t(feed.problem === "offline" ? "{name} can’t be reached. These copies still open." : "{name} had a problem. These copies still open.", { name: library.name })}</Text>}
