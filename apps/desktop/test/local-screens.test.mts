@@ -128,7 +128,7 @@ it("starts the library with the app only if it was on the screen, and treats it 
   // By itself, because it was on the screen.
   set("hold-keeper");
   app = openApp(profile, parts);
-  await says(`Starting ${name}`);
+  await says("Starting your library");
   await until(async () => (await steps())[1].startsWith("now"), "It is not at the database");
   assert.deepEqual(await steps(), ["ok: Data folder found", "now: Starting the database", "todo: Opening the library"]);
   assert.doesNotMatch(await text(), /Your servers/);
@@ -200,7 +200,7 @@ it("says why the library stopped and when, and starts it again with its page as 
   assert.deepEqual(await app.ask("run", 0, "reslope.state().then(({ here }) => Object.keys(here))"), ["is", "since"]);
   set("hold-server");
   process.kill(server(), "SIGKILL");
-  await says(`Starting ${name} again`);
+  await says("Restarting your library");
   await says("This is restart 1 of 3.");
   assert.equal(await inFront(), 0);
   // The page finds out that nothing answers.
@@ -322,7 +322,7 @@ it("opens the library at another address when a program has taken its port", asy
     assert.match((await lines())[0], /unread/);
     assert.deepEqual(other.asked, []);
     unset("hold-end");
-    await says(`Starting ${name} again`);
+    await says("Restarting your library");
     // The app does not ask what is unread now, as it otherwise does when the menu opens.
     const asked = await app.ask("unreadAsked"), menu = `document.querySelector(".switch").click()`;
     await app.ask("run", 0, menu);
@@ -368,7 +368,7 @@ it("keeps the page when its session is lost or the library answers with errors, 
   await isBack();
   unset("error-500");
   await asksWho();
-  await says(`Sign in to ${name} again`);
+  await says("Sign in to your library again");
   assert.equal(await focused(), "Sign in");
   await press("Sign in");
   await isBack();
