@@ -114,6 +114,14 @@ test("the group can be dragged to every edge, at rest and open, and stays there"
     await open();
     assert.deepEqual(await spot(page), at, edge);
   }
+  // Also a quick drag ends under the finger, whatever is drawn of it.
+  await page.evaluate(() => {
+    const button = document.querySelector(".reader-toggle")!, { left, top } = button.getBoundingClientRect(), [x, y] = [left + 22, top + 22];
+    button.setPointerCapture = () => {};
+    const send = (type: string, clientX: number, clientY: number) => button.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 7, clientX, clientY }));
+    send("pointerdown", x, y); send("pointermove", x - 40, y); send("pointermove", x, 200); send("pointerup", x, 600);
+  });
+  assert.equal((await spot(page))[1], 600 - 22);
   await revealReader(page);
   // A drag may begin on any button of the row, which then does nothing.
   await drag(page, "#reader-tools .reader-share", 60, 500);
@@ -122,6 +130,56 @@ test("the group can be dragged to every edge, at rest and open, and stays there"
   assert.equal((await place(page)).edge, "left");
   assert.ok(await page.$(openReader), "it stays open");
   await openReaderMore(page);
+});
+
+test("nothing leaves the surface while words come or the group turns to the other side of its button", async t => {
+  const { api, page, open } = await start(t, { motion: "no-preference" });
+  /** Looks for parts of the group beside its surface, in every frame. Only what can be seen can be hit. */
+  async function nothingBeside(act: () => Promise<unknown>) {
+    await page.evaluate(() => {
+      const beside: string[] = [], group = document.querySelector(".reader-group")!, surface = group.querySelector(".reader-surface")!;
+      let frame = 0;
+      const look = () => {
+        const { left, right } = surface.getBoundingClientRect(), { top, bottom } = group.querySelector(".reader-toggle")!.getBoundingClientRect();
+        for (let by = 3; by < 260; by += 8) for (const at of [left - by, right + by]) {
+          if (document.elementFromPoint(at, (top + bottom) / 2)?.closest(".reader-group")) beside.push(`frame ${frame}: ${Math.round(at)} beside ${Math.round(left)} to ${Math.round(right)}`);
+        }
+        frame++;
+        (window as any).looking = requestAnimationFrame(look);
+      };
+      look();
+      (window as any).looked = () => { cancelAnimationFrame((window as any).looking); return { beside, frame }; };
+    });
+    await act();
+    await wait(400); // The movement takes 320 ms and may begin a frame later.
+    await still(page);
+    const { beside, frame } = await page.evaluate(() => (window as any).looked());
+    assert.deepEqual(beside, []);
+    assert.ok(frame > 10);
+  }
+  const turn = (selector: string, x: number) => nothingBeside(async () => {
+    const side = () => page.$eval(".reader-group", group => (group as HTMLElement).dataset.side), before = await side();
+    await drag(page, selector, x, 300);
+    assert.notEqual(await side(), before);
+  });
+  await page.waitForSelector(".reader-group[data-live]");
+  const status = (state: object) => ({ status: { lifecycle: { state: "active" }, official: null, recommended: null, selected: { versionId: "ver-current", role: "latest" }, ...state } });
+  for (const [word, state] of [["Draft", { draft: true }], ["Retired", { lifecycle: { state: "superseded" } }]] as const) await nothingBeside(async () => {
+    api.changeReader(status(state));
+    await page.evaluate(() => window.dispatchEvent(new Event("reslope:official-changed")));
+    await page.waitForSelector(`.reader-word ::-p-text(${word})`);
+  });
+  api.changeReader({});
+  await open("/s/q3?version=ver-prior");
+  await page.waitForSelector(".reader-word");
+  await page.waitForSelector(".reader-group[data-live]");
+  await still(page);
+  await turn(".reader-toggle", 40);
+  await turn(".reader-toggle", 1240);
+  await revealReader(page);
+  await still(page);
+  await turn("#reader-tools .reader-share", 100);
+  await turn("#reader-tools .reader-share", 1180);
 });
 
 test("a place from the earlier version counts, and the arrow keys move the button", async t => {
