@@ -70,7 +70,7 @@ export function createAccess({ library, command, name, ask, say }: Options) {
     list: () => inTurn(async () => {
       const tokens = await known().catch(() => null), found: Access[] = [];
       for (const agent of names) {
-        const kept = await read(agent);
+        const kept = await read(agent).catch(error => say(`The file of an agent cannot be read: ${error.message}`));
         if (!kept) continue;
         const token = tokens?.find(({ id }) => id === kept.id);
         // Its token has ended in the library itself, or the database is an older one now.
