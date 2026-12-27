@@ -2,7 +2,7 @@
 declare const ICONS: Record<string, [tag: string, attributes: Record<string, string>][]>;
 
 export type Child = Node | string | false | null | undefined;
-type Properties = Record<string, string | boolean | undefined | ((event: Event) => void)>;
+type Properties = Record<string, string | boolean | null | undefined | ((event: Event) => void)>;
 
 /** Text always goes in as text, because servers choose their own names. */
 export function h(tag: string, properties: Properties = {}, ...children: Child[]) {
@@ -29,5 +29,5 @@ export function icon(name: string, size = 16, look = "") {
 }
 
 /** `focus` names a control, so that it keeps the focus when the view is drawn again. */
-export const button = (label: Child, look: string, click: () => void, properties: Properties = {}) =>
-  h("button", { type: "button", class: look, click, ...properties }, label);
+export const button = (label: Child | Child[], look: string, click: () => void, properties: Properties = {}) =>
+  h("button", { type: "button", class: look, click, ...properties }, ...[label].flat());

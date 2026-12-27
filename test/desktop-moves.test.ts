@@ -8,6 +8,7 @@ import { RequestError } from "@reslope/connections/requests";
 import { translatorFor } from "@reslope/contracts/i18n";
 import { uploadBrowser } from "@reslope/ui/upload/browser-uploads";
 import { pickedFiles } from "@reslope/ui/upload/core/files";
+import { UploadProblem } from "@reslope/ui/upload/core/problem";
 import { createUploads, type Published } from "@reslope/ui/upload/core/publish";
 import { moveWindow } from "../apps/desktop/src/app/move";
 import { createLinks, type Link } from "../apps/desktop/src/links";
@@ -59,7 +60,7 @@ function open(rest?: number, more: Partial<Parameters<typeof createMoves>[0]> = 
   const button = (label: string, drawn = draw()) => [...drawn.querySelectorAll("button")].find(({ textContent }) => textContent === label)!;
   /** A press on what the window shows now, unless the test says otherwise. */
   const begin: typeof moves.begin = (move, state, account, seen, here = moves.view()?.press?.here, skip) => moves.begin(move, state, account, seen, here, skip);
-  return { ...moves, begin, button, text: () => draw().textContent!, press: (label: string) => button(label).click(), until: (what: Partial<MoveView>) => vi.waitFor(() => expect(moves.view()).toMatchObject(what), 5000) };
+  return { ...moves, begin, button, draw, text: () => draw().textContent!, press: (label: string) => button(label).click(), until: (what: Partial<MoveView>) => vi.waitFor(() => expect(moves.view()).toMatchObject(what), 5000) };
 }
 const { document } = new JSDOM().window;
 Object.assign(globalThis, { document, ICONS: new Proxy({}, { get: () => [] }) });
@@ -86,6 +87,7 @@ it("asks where to send, sends every version and says that both are the same", as
   expect(moves.view()!.at).toBe("choose");
   moves.begin("new", undefined, "acme");
   expect(moves.view()).toMatchObject({ at: "run", server: "Acme", total: 3 });
+  expect(moves.text()).toContain("You can close this message. The transfer goes on while Reslope is open. If you stop, the versions already on Acme stay there.");
   expect(moves.words()[slug]).toMatchObject({ server: "Acme", total: 3 });
   await moves.until({ at: "link", server: "Acme", account: "maya@acme.com", link: { state: "same", notSent: 0, maySend: true } as never });
   await moves.until({ there: { at: expect.any(Number) } });
@@ -203,6 +205,21 @@ it("shows the state that needs a decision first, and lets the person pick among 
   await moves.split();
   expect(moves.view()).toBeNull();
   expect(moves.words()[slug]).toMatchObject({ server: "Studio North" });
+});
+
+it("shows the account only under matching titles in the list of linked copies", async () => {
+  const moves = open(), slug = await make(1);
+  places = [place, { ...place, id: "second", accountId: "second", account: "billing@acme.com" },
+    { ...place, id: "north", baseUrl: "https://north.example.test", server: "North", account: "maya@north.example.test" }];
+  const records = places.map(({ baseUrl, accountId, id }) => ({ link: { here: slug, baseUrl, accountId, there: id, state: "same" } }));
+  await writeFile(join(library, "links.json"), JSON.stringify(records));
+  await moves.show(slug);
+  const rows = [...moves.draw().querySelectorAll(".pick")].map(row => [...row.querySelectorAll("b, small")].map(line => line.textContent));
+  expect(rows).toEqual([
+    ["Acme", "maya@acme.com", "Same on both"],
+    ["Acme", "billing@acme.com", "Same on both"],
+    ["North", "Same on both"],
+  ]);
 });
 
 it("starts from the first version again when the server has none of them", async () => {
@@ -625,6 +642,7 @@ it("gets the newest version of the server, and nothing without the press", async
   moves.press("Get newest version");
   expect(moves.view()).toMatchObject({ at: "run", move: "get" });
   expect(moves.text()).toContain("Getting the newest version");
+  expect(moves.text()).toContain("You can close this message. The transfer goes on while Reslope is open.");
   expect(moves.words()[slug]).toEqual({ server: "Acme", move: "get", n: 1, total: 1 });
   await moves.until({ at: "link", ending: { is: "got" }, link: { state: "same" } as never });
   expect(moves.text()).toContain("The newest version is on This Mac.");
@@ -751,6 +769,9 @@ it("offers only theirs when the account may not change it there", async () => {
   };
   await moves.compare();
   await moves.until({ link: { maySend: false } as never, comparing: false });
+  expect(moves.text()).not.toContain("Which one do you want");
+  expect(moves.text()).toContain("You can open it on Acme, but not change it there.");
+  expect(moves.text()).toContain("It comes to This Mac. Yours is saved first, as a separate private artifact on This Mac.");
   expect(moves.button("Keep mine")).toBeUndefined();
   const { press } = moves.view()!;
   moves.begin("keep", press!.state, "acme", press!.seen);
@@ -902,6 +923,22 @@ it.each([[0, "Nothing was sent."], [1, "Version 1 is there."]])("skips only the 
   await moves.until({ at: "link", link: { state: "same" } as never });
   expect(await countThere(moves)).toBe(2);
   expect(await countHere(slug)).toBe(3);
+});
+
+it("names the next oversized Office version after skipping the first one", async () => {
+  const moves = open(), slug = await make(3);
+  await moves.show(slug);
+  intercept = (path, method) => {
+    if (isWrite(path, method)) throw Object.assign(new UploadProblem("refused", "Too large"), {
+      reason: "too-large", office: { name: "notes.docx", size: 25e6, limit: 24e6 },
+    });
+  };
+  moves.press("Send to Acme");
+  await moves.until({ at: "problem", ending: { is: "too-large" } as never });
+  moves.press("Skip version 1");
+  await moves.until({ at: "problem", ending: { is: "too-large" } as never });
+  expect(moves.text()).toContain("You can skip version 2.");
+  expect(moves.button("Skip version 2")).toBeTruthy();
 });
 
 it("shows that the artifact is gone when a skip finds it so, with what the person can do then", async () => {
@@ -1077,6 +1114,18 @@ it("stops a first Get and makes nothing here", async () => {
   expect(moves.text()).toContain("Stopped. Nothing was changed.");
   expect(moves.button("Get to This Mac")).toBeTruthy();
   expect(await listHere()).toEqual([]);
+});
+
+it("opens the existing local copy when the account that got it is gone", async () => {
+  const moves = open(), there = await make(1, undefined, onServer);
+  await atServer(moves, there);
+  moves.press("Get to This Mac");
+  await moves.until({ at: "link", ending: { is: "got" } });
+  const [link] = await listHere();
+  places = [{ ...place, id: "second", accountId: "second", account: "billing@acme.com" }];
+  await moves.showThere("second", there, async () => true);
+  expect(moves.button("Open on This Mac")).toBeTruthy();
+  expect(moves.here()).toBe(link.here);
 });
 
 it("names the account that has the artifact here, and goes on after an unfinished Get of another one", async () => {

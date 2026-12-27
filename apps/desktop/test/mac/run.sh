@@ -9,7 +9,12 @@
 here=$(cd "$(dirname "$0")" && pwd); desktop=$(dirname "$(dirname "$here")"); out=$here/out; mkdir -p "$out"
 say() { echo "$(date +%H:%M:%S) $*"; }
 
+# macOS asks the person at the screen before launchd's programs may read an external disk, and the run would wait for the answer.
+disk() { df -P "$1" | awk 'NR == 2 { print $6 }'; }
 if [ "$1" = gui ]; then
+  for path in "$desktop" "$(cd "$desktop" && cd "$(git rev-parse --git-common-dir)" && pwd)"; do
+    case $(disk "$path") in /Volumes/*) echo "$path is on another disk. With gui, use a clone of its own on the disk of the system."; exit 1;; esac
+  done
   shift; name=dev.reslope.mac-run; plist=$(mktemp -d)/$name.plist # launchd takes none from an external disk
   launchctl print "gui/$(id -u)/$name" > /dev/null 2>&1 && { launchctl print "gui/$(id -u)/$name" | grep -q "state = running" && { echo "A run is on already"; exit 1; }; launchctl bootout "gui/$(id -u)/$name"; }
   words=; for word in "$here/run.sh" "$@"; do words="$words<string>$word</string>"; done
@@ -24,6 +29,7 @@ perl -MFcntl=:flock -e 'open my $lock, ">&=", 9 or exit 1; exit !flock $lock, LO
 ours() { pgrep -fl "$desktop/|/tmp/reslope-[^ ]*/(parts|library|local)" | grep -v "$here/run.sh" | cut -c1-150; }
 [ -z "$(ours)" ] || { echo "Something of an earlier run is still on:"; ours; exit 1; }
 log=$out/$(date +%m%d-%H%M%S); mkdir -p "$log"; group=
+export RESLOPE_RUN_LOGS=$log # A quit of more than 5 s leaves hang-* files there
 
 end() { [ -n "$group" ] && kill -TERM -- "-$group" 2>/dev/null && sleep 3 && kill -KILL -- "-$group" 2>/dev/null; group=; }
 last() {

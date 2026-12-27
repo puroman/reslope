@@ -129,11 +129,13 @@ try {
     execFileSync("cp", ["-Rc", folder, copy]);
     const its = inside(copy), local = join(its.resources, "local"), libs = join(local, "server/app/node_modules/@img/sharp-libvips-darwin-arm64/lib"), name = readdirSync(libs).find(file => file.endsWith(".dylib"))!, lib = join(libs, name), bundle = join(copy, "Reslope.app");
     const says = (command: string, ...values: string[]) => { const { status, stdout, stderr, signal } = spawnSync(command, values, { encoding: "utf8", timeout: 20_000 }); return `${status ?? signal} ${(stdout + stderr).trim().slice(0, 300)}`; };
-    const sharp = () => says(join(local, "bin/bun"), "-e", `const sharp = require(${JSON.stringify(join(local, "server/app/node_modules/sharp"))}); const out = await sharp({ create: { width: 9, height: 9, channels: 3, background: "red" } }).png().toBuffer(); console.log(sharp.versions.vips, out.length)`);
+    // Asked of the library itself, because sharp reads its version from a file beside it.
+    const sharp = () => says(join(local, "bin/bun"), "-e", `const sharp = require(${JSON.stringify(join(local, "server/app/node_modules/sharp"))}); const out = await sharp({ create: { width: 9, height: 9, channels: 3, background: "red" } }).png().toBuffer(); console.log(String(require("bun:ffi").dlopen(${JSON.stringify(lib)}, { vips_version_string: { returns: "cstring" } }).symbols.vips_version_string()), out.length)`);
     const app30 = async () => { const data = realpathSync(mkdtempSync("/tmp/reslope-")); updatesOff(data); try { await start(its.program, data); await openLibrary(); await quit(); return "starts, opens its library and quits"; } catch (error) { app?.kill("SIGKILL"); return "does not: " + String(error).slice(0, 300); } finally { rmSync(data, { recursive: true, force: true }); } };
     const seen: Record<string, string> = { "as packed": sharp() };
     copyFileSync(newer, lib);
     seen["replaced, not signed again: libvips"] = sharp();
+    assert.ok(seen["replaced, not signed again: libvips"].startsWith("0 " + other.vips), seen["replaced, not signed again: libvips"]);
     seen["replaced, not signed again: codesign"] = says("codesign", "--verify", "--deep", "--strict", bundle);
     seen["replaced, not signed again: app"] = await app30();
     seen["signs the library"] = says("codesign", "--force", "--sign", "-", lib);

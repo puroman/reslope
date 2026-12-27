@@ -1,4 +1,6 @@
-import { readFile, rm } from "node:fs/promises";
+import { readdir, readFile, rm } from "node:fs/promises";
+import { join } from "node:path";
+import { partition } from "./rules";
 import { replaceFile } from "./store";
 
 /** What still has to end: a sign-in that did not work out, the sign-in of a person who signed out, or everything about a connection. A later one covers those before it. */
@@ -35,4 +37,14 @@ export async function createCleanUp(path: string) {
       await save();
     },
   };
+}
+
+/** Deletes the folders of browser sessions whose server has left the list. Chromium writes in them until the app quits, and what stays there names the server. */
+export async function removeLeftFolders(data: string, kept: string[]) {
+  const all = join(data, "Partitions"), name = (id: string) => partition({ id }, false);
+  // Electron writes the names in small letters.
+  const stay = new Set(kept.map(id => name(id).toLowerCase()));
+  for (const folder of await readdir(all).catch(() => [])) {
+    if (folder.startsWith(name("")) && !stay.has(folder.toLowerCase())) await rm(join(all, folder), { recursive: true, force: true }).catch(() => {});
+  }
 }

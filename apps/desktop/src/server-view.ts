@@ -5,6 +5,7 @@ import { fromInterface, guardContents, guardSession } from "./guard";
 import { interfacePage, serveFiles } from "./interface";
 import { createSidebar, type PageSidebar } from "./sidebar";
 import { destination, isSignOut, mayInterfaceRequest, mayOpenPage, namesAccount, readArtifact, serverOf, wantsSession } from "./rules";
+import { isUnfinished } from "./unfinished";
 
 interface Host {
   /** Called with null when the page can be shown. */
@@ -45,13 +46,13 @@ export interface ServerView {
   sidebar: PageSidebar;
   /** Opens the page again from the app's files, also after its process has ended. */
   reload(): void;
+  /** Whether the page holds something that a reload or the end of the app would lose. */
+  unfinished(): Promise<boolean>;
   /** Runs a script in the page now, and in each page after it. The same one again does nothing. */
   tell(script: string): void;
   /** Opens an artifact of this server. */
   show(artifact: string): void;
-  /** Opens a page of this server. */
-  go(address: string): void;
-  /** The same for a link from the browser. If the page there holds something that is not saved, it stays, and `stays` runs. */
+  /** Opens a page of this server for a link from the browser or from another server. If the page there holds something that is not saved, it stays, and `stays` runs. */
   openLink(address: string, stays: () => void): Promise<void>;
   /** Goes back with -1 and forward with 1. */
   step(by: number): void;
@@ -81,7 +82,7 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   };
   own.on("will-download", download);
   contents.once("destroyed", () => own.off("will-download", download));
-  // A page cannot stop a reload, and the question it could ask would be a dialog of its own.
+  // A page cannot stop a reload, and the question it could ask would be a dialog of its own. The app asks before it: see unfinished.ts.
   contents.on("will-prevent-unload", event => {
     if (unfinished) unfinished();
     else event.preventDefault();
@@ -90,7 +91,7 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   // Asynchronous, so that a page that has just closed is a refusal like any other.
   const sidebar = createSidebar(async script => contents.mainFrame.executeJavaScript(script), onSidebar);
 
-  /** While a link from the browser opens: what happens if the page asks to stay. Nobody pressed anything in the app, so then it stays. */
+  /** While a link from outside opens: what happens if the page asks to stay. Nobody pressed anything in the app, so then it stays. */
   let unfinished: (() => void) | null = null;
   let trouble: Trouble | null = "loading", arrived = false, drawn = false, answered = false, turn = 0;
   /** Chromium left the page in the view empty. */
@@ -315,11 +316,11 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     return result === "ready";
   }
   open(home);
-  return { view, sidebar, reload, tell: script => {
+  return { view, sidebar, reload, unfinished: async () => drawn && !contents.isDestroyed() && isUnfinished(async script => contents.mainFrame.executeJavaScript(script)), tell: script => {
     if (script === told) return;
     told = script;
     say();
-  }, show: artifact => open(home + "s/" + encodeURIComponent(artifact)), go: open, openLink: async (address, stays) => {
+  }, show: artifact => open(home + "s/" + encodeURIComponent(artifact)), openLink: async (address, stays) => {
     unfinished = stays;
     await contents.loadURL(address).catch(() => {});
     if (unfinished === stays) unfinished = null;
