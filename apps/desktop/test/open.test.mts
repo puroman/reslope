@@ -382,7 +382,7 @@ it("keeps a title that is being typed when a link on another server leads there"
   await until(() => run(acme.view, `document.activeElement.value === "New title"`), "The title is not typed");
   await go(north, "/s/" + from);
   await click(north.view, `document.querySelector("#far")`, true);
-  await click(north.view, button("Open in a new tab"));
+  await click(north.view, button("Open link"));
   await says("The artifact was not opened");
   await press("Close");
   await until(async () => await front() === acme.view, "The page is not back");
