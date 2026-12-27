@@ -20,7 +20,8 @@ export function Button({ label, onPress, quiet, busy, part, disabled }: Props) {
       // Without it, Android names the button "busy" while it works, and an iPhone reads the spinner first.
       accessibilityLabel={label}
       android_ripple={{ borderless: false }}
-      aria-busy={busy}
+      // Android goes on saying "busy" if this only goes away.
+      aria-busy={Boolean(busy)}
       className={`min-h-12.5 flex-row items-center justify-center gap-2.5 self-stretch overflow-hidden rounded-full px-6 py-2 ${part === undefined ? "disabled:opacity-64" : ""} ${quiet ? "ios:active:opacity-60" : "bg-primary ios:active:opacity-80"}`}
       disabled={disabled || busy}
       // Without this, Android dims the label a second time.
