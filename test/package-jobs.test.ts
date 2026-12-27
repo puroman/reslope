@@ -1,3 +1,6 @@
+import { execFile } from "node:child_process";
+import { join } from "node:path";
+import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setSharingPreference } from "@/lib/application/account/sharing-preferences";
 import { POST as publish } from "@/lib/application/publication";
@@ -591,7 +594,7 @@ describe("An artifact that starts private where the default is public", () => {
   }
 
   const content = ["", "/versions", "/preview-address", "/export?manifest=1", "/comments/overview?versionId="], lists = ["artifacts", "explore", "feed", "search?q=menu", "notifications"];
-  const forOwner = [...content, "/sharing", "feed", "search?q=menu"], forAll = [...content, "artifacts", "explore", "search?q=menu"];
+  const forOwner = [...content, "/sharing", "the page itself", "feed", "search?q=menu"], forAll = [...content, "the page itself", "artifacts", "explore", "search?q=menu"];
   /** Every place where this person meets the artifact. An answer that is no list, or no plain refusal, counts for nothing. */
   async function seenBy(auth: Auth, slug: string, more: string[] = []) {
     const versionId = (await getSiteBySlug(slug))!.currentVersionId, seen: string[] = [];
@@ -600,6 +603,9 @@ describe("An artifact that starts private where the default is public", () => {
       expect([200, 401, 403, 404]).toContain(status);
       if (status === 200) seen.push(path);
     }
+    const bytes = await read(`/api/preview/${slug}/index.html`, { ...auth, "sec-fetch-dest": "iframe" }), text = await bytes.text();
+    expect([bytes.status, text.includes("Daily specials")]).toEqual(bytes.status === 200 ? [200, true] : [404, false]);
+    if (bytes.status === 200) seen.push("the page itself");
     for (const path of [...lists, ...more]) {
       const answer = await read("/api/v1/" + path, auth), { sites, results, items } = await answer.json(), closed = !auth.cookie && ["feed", "notifications"].includes(path);
       expect([path, answer.status]).toEqual([path, closed ? 401 : 200]);
@@ -620,9 +626,21 @@ describe("An artifact that starts private where the default is public", () => {
     return { other: slug as string, shared: "collections/" + (await (await read(scopes, auth)).json()).url.split("/").at(-1) };
   }
 
+  async function inBackground(auth: Auth, query: string) {
+    const job = await prepare(auth), send = () => commit(post(`/api/v1/uploads/${job.id}/commit${query}${query ? "&" : "?"}async=1`, job.key), params(job.id));
+    expect((await send()).status).toBe(202);
+    return { job, send };
+  }
+
   const ways = {
     "a page": async (auth: Auth, query: string) => {
       const key = "lunch-" + createId("key"), send = () => direct(query, { ...auth, "idempotency-key": key });
+      return { send, first: await (await send()).json() };
+    },
+    "an upload without a package": async (auth: Auth, query: string) => {
+      const { versionId: id } = await (await begin(post("/api/v1/uploads", auth, { title: "Lunch menu" }))).json(), key = { ...auth, "idempotency-key": "lunch-" + id };
+      expect((await upload(new Request(`${origin}/api/v1/uploads/${id}/files/index.html`, { method: "PUT", headers: writeHeaders(auth), body: page }), { params: Promise.resolve({ versionId: id, relpath: ["index.html"] }) })).status).toBe(200);
+      const send = () => commit(post(`/api/v1/uploads/${id}/commit${query}`, key), params(id));
       return { send, first: await (await send()).json() };
     },
     "a finished upload": async (auth: Auth, query: string) => {
@@ -630,13 +648,28 @@ describe("An artifact that starts private where the default is public", () => {
       return { send, first: await (await send()).json() };
     },
     "a package in the background": async (auth: Auth, query: string) => {
-      const job = await prepare(auth), send = () => commit(post(`/api/v1/uploads/${job.id}/commit${query}${query ? "&" : "?"}async=1`, job.key), params(job.id));
-      expect((await send()).status).toBe(202);
+      const { job, send } = await inBackground(auth, query);
       // Only what the database holds is left of the request, as after a restart. The first attempt breaks off.
       const broken = vi.spyOn(getPublisher("package"), "sizeOf").mockRejectedValueOnce(new Error("storage offline"));
       expect(await runNextPackageJob()).toBe(true);
       broken.mockRestore();
       expect(await job.state()).toMatchObject({ status: "queued", attempts: 1 });
+      await job.runAvailable();
+      return { send, first: (await job.state()).result };
+    },
+    "a package that another process takes up": async (auth: Auth, query: string) => {
+      const { job, send } = await inBackground(auth, query);
+      await db.rbacQuery("UPDATE package_jobs SET state='processing',lease='former',lease_until=0 WHERE version_id=$1", [job.id]);
+      const { stdout } = await promisify(execFile)("bun", ["-e", 'import { runNextPackageJob } from "@/lib/package-jobs"; console.log("ran", await runNextPackageJob())'], { cwd: join(import.meta.dirname, "..") });
+      expect(stdout).toContain("ran true");
+      return { send, first: (await job.state()).result };
+    },
+    "a package that failed for good and is retried by hand": async (auth: Auth, query: string) => {
+      const { job, send } = await inBackground(auth, query), broken = vi.spyOn(getPublisher("package"), "sizeOf").mockRejectedValue(new Error("storage offline"));
+      for (let attempt = 1; attempt <= 3; attempt++) await job.runAvailable();
+      broken.mockRestore();
+      expect(await job.state()).toMatchObject({ status: "failed", attempts: 3 });
+      expect((await job.retry()).status).toBe(202);
       await job.runAvailable();
       return { send, first: (await job.state()).result };
     },
@@ -695,6 +728,18 @@ describe("An artifact that starts private where the default is public", () => {
     expect((await replace(post(`/api/v1/artifacts/${slug}/versions?start=private`, auth, { mode: "paste", html: page + "2" }), { params: Promise.resolve({ slug }) })).status).toBe(400);
     expect((await commit(post(`/api/v1/uploads/${id}/commit?start=private`, auth), params(id))).status).toBe(400);
     expect((await getSiteBySlug(slug))!.currentVersionId).toBe(before);
+  });
+
+  it("asks for an account first, and names a newer version first", async () => {
+    const { auth } = await publisher(), { slug, versionId } = await (await direct("", auth)).json();
+    const version = (query: string) => replace(post(`/api/v1/artifacts/${slug}/versions?start=private${query}`, auth, { mode: "paste", html: page + "2" }), { params: Promise.resolve({ slug }) });
+    const outdated = await version("&expected_version=ver_older");
+    expect([outdated.status, (await outdated.json()).currentVersionId]).toEqual([409, versionId]);
+    expect((await version("&expected_version=" + versionId)).status).toBe(400);
+    expect((await direct("?start=private", {})).status).toBe(400);
+    vi.stubEnv("RESLOPE_CREATE_POLICY", "login");
+    expect((await direct("?start=private", {})).status).toBe(401);
+    expect((await getSiteBySlug(slug))!.currentVersionId).toBe(versionId);
   });
 
   describe.each([["another key", true], ["no key", false]])("asked for a second time with %s", (_name, key) => {
