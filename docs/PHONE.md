@@ -34,6 +34,8 @@ Open an artifact, tap the round button and then **Comments**. Write in the field
 
 To comment on one part of the artifact, tap **Comment on a place** beside the field and then that part. Its links and buttons do nothing while you choose. The comments open again with the place above the field, and what you had written comes along. Tap the cross beside the place, or **Whole page** while you choose, for a comment on the whole artifact. A copy that you read offline and a file without pages have no such button.
 
+To see what a comment is about, open it and tap the place above it. The comments close, and the page goes to that part and marks it for a moment. If the part is not there any more, the app says so, and also which version the comment was written on if that is another one.
+
 If you may only read the comments, the app says so in the place of the field. If there is no **Comments** in the button, they are turned off for this artifact or you may not read them.
 
 ## Read without a connection
