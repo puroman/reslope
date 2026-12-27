@@ -39,13 +39,12 @@ const listOf = (library: Library, slug: string, version: string, signal: AbortSi
 
 /**
  * Keeps one version of an artifact on the phone, whole or not at all. An earlier copy stays until this one is complete. `stopMaking` ends it at once, and so
- * do signing out and removing the artifact's copy. Refused while one of it is being made. `number` is that version's, if it is known. Not for documents.
- * Never throws.
+ * do signing out and removing the artifact's copy. Refused while one of it is being made. `number` is that version's, if it is known. Of a document it is only
+ * the PDF that the server shows, so one without a PDF is refused. Never throws.
  */
 export async function keepOffline(library: Library, { slug, title, kind, cover, number }: Keepable, version?: string): Promise<{ ok: true } | { ok: false; reason: Unopened | "room" | "stopped" }> {
   let copy: ReturnType<typeof beginCopy> | undefined;
   try {
-    if (kind === "document") throw new Refused("problem");
     copy = beginCopy(library.id, slug);
     const { signal } = copy, making = copy;
     const person = await personOf(library.id);
@@ -103,15 +102,18 @@ export async function keepOffline(library: Library, { slug, title, kind, cover, 
 
     const { versionId, url, uses } = await renew(), list = await listOf(library, slug, versionId, signal);
     if (!list.ok) throw new Refused(list.reason);
-    let start = "";
-    const first = await load("");
+    // `preview.pdf` is what the server has made of another kind of file. Its page around the PDF needs the server.
+    const pdf = kind === "document" ? list.files.find(path => path === "preview.pdf") ?? list.files.find(path => /^original\/[^/]+\.pdf$/i.test(path)) : "";
+    if (pdf === undefined) throw new Refused("problem");
+    let start = pdf;
+    const first = await load(start);
     // A package sends its address on to its first page.
     if (first.status === 307) {
       const to = new URL(first.to ?? "", url);
       start = decodeURIComponent(to.pathname.slice(root(address!).length));
       if (to.origin !== new URL(url).origin || !to.pathname.startsWith(root(address!)) || !list.files.includes(start)) throw new Refused("problem");
     } else if (first.status !== 200) throw new Refused("problem");
-    const left = list.files.values();
+    const left = (pdf ? [] : list.files).values();
     await Promise.all(Array.from({ length: workers }, async () => {
       for (const path of left) {
         const { status } = await load(path);

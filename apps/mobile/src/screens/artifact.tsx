@@ -148,7 +148,7 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
     say(t("Copy removed"), false, { label: t("Undo"), onPress: () => void keep(copy.version, copy.number, copy.version === known?.id && !known.current) });
   };
   const keeping: MenuItem[] = kept ? [...(online ? [{ title: t("Open from {name}", { name: library.name }), icon: "browser" as const, onPress: () => void reading.open() }] : []), { title: t("Remove offline copy"), icon: "offline-off", onPress: () => online ? remove(kept.copy) : setRemoving(true) }]
-    : !address || copy === undefined || !form || form === "document" ? []
+    : !address || copy === undefined || !form || unreadable ? []
       : size !== undefined ? [{ title: t("Keeping offline…"), icon: "offline", disabled: true, onPress() {} }]
         : copy?.version === address.versionId ? [{ title: t("Remove offline copy"), icon: "offline-off", onPress: () => remove(copy) }]
           : [{ title: t("Keep offline"), subtitle: copy?.number === undefined ? undefined : t("Your copy is v{n}", { n: copy.number }), icon: "offline", onPress: () => void keep(address.versionId, known?.number, known && !known.current) }];
@@ -232,6 +232,7 @@ function Unopened({ problem, library: { name, email, person }, onBack, onOpen }:
     case "missing": return <Centered icon="missing" title={t("This artifact isn’t here")} text={t("It was deleted, or it isn’t shared with {email}.", { email: email || person })}><Button label={t("Back to the library")} onPress={onBack} /></Centered>;
     case "deadlink": return <Centered icon="missing" title={t("This page isn’t here")} text={t("A link in this artifact leads to a page that doesn’t exist.")}><Button label={t("Go to the first page")} onPress={onOpen} /></Centered>;
     case "unreachable": return <Centered icon="no-answer" title={t("{name} can’t be reached", { name })} text={t("Your phone may be offline, or the server may be down.")}><Button label={t("Try again")} onPress={onOpen} /></Centered>;
+    case "copy": return <Centered kind="problem" icon="problem" title={t("This artifact didn’t open")} text={t("This file can’t be shown here")}><Button label={t("Try again")} onPress={onOpen} /></Centered>;
     case "problem": return <Centered kind="problem" icon="problem" title={t("This artifact didn’t open")} text={t("The server had a problem. Try again in a moment.")}><Button label={t("Try again")} onPress={onOpen} /></Centered>;
   }
 }

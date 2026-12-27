@@ -28,8 +28,8 @@ export interface Reading {
   shown: boolean;
   /** The system ended the page, which says so itself. */
   stopped: boolean;
-  /** Why there is no page. `deadlink`: one is there, but not the one that a link in it leads to. */
-  problem?: Unopened | "deadlink";
+  /** Why there is no page. `deadlink`: one is there, but not the one that a link in it leads to. `copy`: the phone cannot show what it keeps. */
+  problem?: Unopened | "deadlink" | "copy";
 }
 
 /** Keeps one artifact open: its address, for as long as the person reads, and what became of the page. The address is only here, in memory. */
@@ -175,7 +175,7 @@ export function createReading(ask: Ask, gone: (signal: AbortSignal) => Promise<b
     stopped: () => set({ ...reading, shown: false, stopped: true }),
     /** The view has no page. A page that the server does not have says little: only a new address tells whether the artifact is there. */
     async failed(why: Unopened) {
-      if (reading.kept) return fail("problem");
+      if (reading.kept) return fail("copy");
       if (why !== "missing") return fallBack(why);
       const { address, shown } = reading, good = !replaced && Date.now() < endsAt;
       set(nothing);
