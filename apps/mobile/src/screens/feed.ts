@@ -112,6 +112,8 @@ export function createFeed<T>(read: (page: number, signal: AbortSignal) => Promi
       set({ stuck: false, round: feed.round + 1 });
       return more();
     },
+    /** Without a word if there is no answer. */
+    reload: () => void load(false),
     /** Whether the person has left the top. The list then only changes if they ask for it. */
     scrolled(yes: boolean) { away = yes; },
     /** The first time, or the person came back. Says nothing if there is no answer. */
@@ -125,6 +127,11 @@ export function createFeed<T>(read: (page: number, signal: AbortSignal) => Promi
   };
 }
 
+/** What brings each open list up to date. */
+const open = new Set<() => void>();
+/** The person has published something, so the lists behind it are old. */
+export const reloadFeeds = () => { for (const load of open) load(); };
+
 /** A list for as long as the page is open. Use it below the library's key: another account starts with nothing. */
 export function useFeed<T>(read: (page: number, signal: AbortSignal) => Promise<Page<T>>, idOf: (item: T) => string, changes?: Changes<T>) {
   const [feed] = useState(() => createFeed(read, idOf, changes));
@@ -132,7 +139,8 @@ export function useFeed<T>(read: (page: number, signal: AbortSignal) => Promise<
     feed.update();
     const { remove } = AppState.addEventListener("change", state => { if (state === "active") feed.update(); });
     const leave = changes?.subscribe(feed.changed);
-    return () => { remove(); leave?.(); feed.stop(); };
+    open.add(feed.reload);
+    return () => { remove(); leave?.(); open.delete(feed.reload); feed.stop(); };
     // Those of the first time stay: they belong to the same page.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [feed]);
