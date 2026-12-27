@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, Platform, Pressable, ScrollView, Text, useWindowDimensions, View, type HostInstance } from "react-native";
-import { GestureDetector, GestureHandlerRootView, usePanGesture } from "react-native-gesture-handler";
+import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, { interpolate, useAnimatedStyle, useDerivedValue, useReducedMotion, useSharedValue, withSpring, withTiming, type SharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import type { Place } from "@/data";
@@ -78,7 +78,7 @@ function Part({ from, to, way, shown, children, style }: { from: number; to: num
   return <Animated.View {...(shown ? { pointerEvents: "box-none" } : hidden)} style={[style, seen]}>{children}</Animated.View>;
 }
 
-/** The controls of an artifact, which the person can drag along both sides of the page. */
+/** The controls of an artifact, which the person can drag along both sides of the page. The page around it is a `GestureHandlerRootView`. */
 export function ReaderGroup({ state, onState, buttons, badge, label, menu, tag, news, onBack, place, onPlace, top, bottom, taken, covered, page, corner: behind }: Props) {
   const [screen, setScreen] = useState<{ width: number; height: number }>(), [words, setWords] = useState({ width: 0, height: 0 }), [list, setList] = useState(0), [drops, setDrops] = useState(0), { fontScale } = useWindowDimensions();
   const still = useReducedMotion(), colors = useColors(), open = state !== "rest", more = state === "more", right = place.side === "left", said = news ?? tag;
@@ -150,62 +150,59 @@ export function ReaderGroup({ state, onState, buttons, badge, label, menu, tag, 
     <View pointerEvents="box-none" className="absolute inset-0" onLayout={({ nativeEvent: { layout } }) => setScreen({ width: layout.width, height: layout.height })}>
       {/* It can appear where the person has just tapped twice. */}
       {screen && open && <Appear style={{ position: "absolute", top, left: side }}><Round icon="back" label={t("Back")} onPress={() => { if (Date.now() - since > 350) onBack(); }} page={behind} /></Appear>}
-      {/* The finger is heard inside of what moves: Android gives a view no touches and no place where it lies outside of the one around it.
-          And the root of the gestures takes every touch that it covers there. */}
+      {/* The finger is heard inside of what moves: Android gives a view no touches and no place where it lies outside of the one around it. */}
       {screen && (
         <Animated.View style={[{ position: "absolute", top: 0, left: 0 }, box]}>
-          <GestureHandlerRootView>
-            <GestureDetector gesture={drag}>
-              <View collapsable={false} style={{ width: "100%", height: "100%" }}>
-                <Surface page={page} />
-                <View pointerEvents="box-none" className="absolute inset-0 overflow-hidden" style={{ borderRadius: size / 2 + pad }}>
-                  <Animated.View pointerEvents="box-none" style={[{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }, faded]}>
-                    {/* "…" becomes "×" before the "…" of the row comes, and again after that has gone. So there is only one of them. */}
-                    <Spot at={0} drawn={drawn}>
-                      <Push ref={toggle} label={open ? t("Hide controls") : label} expanded={open} press={press} onPress={() => go(open ? "rest" : "open")}>
-                        <Animated.View style={[{ position: "absolute", width: size - 6, height: size - 6, left: 3, top: 3, borderRadius: size, backgroundColor: `${ink}14` }, marked]} />
-                        <Part from={0.33} to={0} way={way.open} shown={false}>{icon("more")}</Part>
-                        <Part from={0} to={0.33} way={way.open} shown={false} style={{ position: "absolute" }}>{icon("close")}</Part>
+          <GestureDetector gesture={drag}>
+            <View collapsable={false} style={{ width: "100%", height: "100%" }}>
+              <Surface page={page} />
+              <View pointerEvents="box-none" className="absolute inset-0 overflow-hidden" style={{ borderRadius: size / 2 + pad }}>
+                <Animated.View pointerEvents="box-none" style={[{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }, faded]}>
+                  {/* "…" becomes "×" before the "…" of the row comes, and again after that has gone. So there is only one of them. */}
+                  <Spot at={0} drawn={drawn}>
+                    <Push ref={toggle} label={open ? t("Hide controls") : label} expanded={open} press={press} onPress={() => go(open ? "rest" : "open")}>
+                      <Animated.View style={[{ position: "absolute", width: size - 6, height: size - 6, left: 3, top: 3, borderRadius: size, backgroundColor: `${ink}14` }, marked]} />
+                      <Part from={0.33} to={0} way={way.open} shown={false}>{icon("more")}</Part>
+                      <Part from={0} to={0.33} way={way.open} shown={false} style={{ position: "absolute" }}>{icon("close")}</Part>
+                    </Push>
+                  </Spot>
+                  <Spot at={1} drawn={drawn}>
+                    <Part from={0.33} to={1} way={way.open} shown={open}>
+                      <Push label={more ? t("Close the menu") : t("More")} expanded={more} press={press} onPress={() => go(more ? "open" : "more")}>
+                        <Part from={0.5} to={0} way={way.more} shown={false}>{icon("more")}</Part>
+                        <Part from={0.5} to={1} way={way.more} shown={false} style={{ position: "absolute" }}><Animated.View style={turned}>{icon("open")}</Animated.View></Part>
                       </Push>
-                    </Spot>
-                    <Spot at={1} drawn={drawn}>
-                      <Part from={0.33} to={1} way={way.open} shown={open}>
-                        <Push label={more ? t("Close the menu") : t("More")} expanded={more} press={press} onPress={() => go(more ? "open" : "more")}>
-                          <Part from={0.5} to={0} way={way.more} shown={false}>{icon("more")}</Part>
-                          <Part from={0.5} to={1} way={way.more} shown={false} style={{ position: "absolute" }}><Animated.View style={turned}>{icon("open")}</Animated.View></Part>
-                        </Push>
-                      </Part>
-                    </Spot>
-                    {buttons.map((button, index) => <Spot key={button.icon} at={index + 2} drawn={drawn}><Part from={0.33} to={1} way={way.open} shown={open}><Push {...button} press={press}>{icon(button.icon)}</Push></Part></Spot>)}
-                    {said && (
-                      <Animated.View pointerEvents="box-none" style={[{ position: "absolute", top: 0, left: 0 }, tagPlace]}>
-                        {/* As wide as the words want to be, up to what the screen has beside the button. */}
-                        <View pointerEvents="box-none" style={{ width: width - 2 * side - size - 28 }} className="flex-row">
-                          <View onLayout={({ nativeEvent: { layout } }) => setWords({ width: Math.ceil(layout.width), height: Math.ceil(layout.height) })} className="shrink flex-row items-center gap-3.5">
-                            {news ? <News {...news} key={news.key} ink={ink} /> : <Words {...tag!} ink={ink} way={way.open} />}
-                          </View>
+                    </Part>
+                  </Spot>
+                  {buttons.map((button, index) => <Spot key={button.icon} at={index + 2} drawn={drawn}><Part from={0.33} to={1} way={way.open} shown={open}><Push {...button} press={press}>{icon(button.icon)}</Push></Part></Spot>)}
+                  {said && (
+                    <Animated.View pointerEvents="box-none" style={[{ position: "absolute", top: 0, left: 0 }, tagPlace]}>
+                      {/* As wide as the words want to be, up to what the screen has beside the button. */}
+                      <View pointerEvents="box-none" style={{ width: width - 2 * side - size - 28 }} className="flex-row">
+                        <View onLayout={({ nativeEvent: { layout } }) => setWords({ width: Math.ceil(layout.width), height: Math.ceil(layout.height) })} className="shrink flex-row items-center gap-3.5">
+                          {news ? <News {...news} key={news.key} ink={ink} /> : <Words {...tag!} ink={ink} way={way.open} />}
                         </View>
-                      </Animated.View>
-                    )}
-                    <Animated.View style={[{ position: "absolute", top: 0, left: 0, height: parts.menu.height }, menuPlace]}>
-                      <Part from={0.2} to={1} way={way.more} shown={more} style={{ flex: 1 }}>
-                        <ScrollView scrollEnabled={list > longest} onContentSizeChange={(_, next) => setList(Math.ceil(next))} alwaysBounceVertical={false} contentContainerStyle={{ paddingHorizontal: 6, paddingTop: 4, paddingBottom: 4 }}>
-                          {menu.title && <View accessible className="flex-row items-center gap-2 px-3 pt-2 pb-1.5"><View style={{ opacity: 0.72 }}><SurfaceIcon icon="people" page={page} size={22} /></View><Text className="shrink text-[13px]/[18px]" style={{ color: ink, opacity: 0.72 }}>{menu.title}</Text></View>}
-                          {menu.items.map(item => <Entry key={item.id ?? item.title} {...item} ink={ink} press={press} page={page} />)}
-                        </ScrollView>
-                        <View className="absolute inset-x-3.5 h-px" style={{ [down ? "top" : "bottom"]: 0, backgroundColor: press }} />
-                      </Part>
+                      </View>
                     </Animated.View>
+                  )}
+                  <Animated.View style={[{ position: "absolute", top: 0, left: 0, height: parts.menu.height }, menuPlace]}>
+                    <Part from={0.2} to={1} way={way.more} shown={more} style={{ flex: 1 }}>
+                      <ScrollView scrollEnabled={list > longest} onContentSizeChange={(_, next) => setList(Math.ceil(next))} alwaysBounceVertical={false} contentContainerStyle={{ paddingHorizontal: 6, paddingTop: 4, paddingBottom: 4 }}>
+                        {menu.title && <View accessible className="flex-row items-center gap-2 px-3 pt-2 pb-1.5"><View style={{ opacity: 0.72 }}><SurfaceIcon icon="people" page={page} size={22} /></View><Text className="shrink text-[13px]/[18px]" style={{ color: ink, opacity: 0.72 }}>{menu.title}</Text></View>}
+                        {menu.items.map(item => <Entry key={item.id ?? item.title} {...item} ink={ink} press={press} page={page} />)}
+                      </ScrollView>
+                      <View className="absolute inset-x-3.5 h-px" style={{ [down ? "top" : "bottom"]: 0, backgroundColor: press }} />
+                    </Part>
                   </Animated.View>
-                </View>
-                {badge && (
-                  <Animated.View {...hidden} style={[{ position: "absolute", top: 0, left: 0 }, badgePlace]}>
-                    <Text allowFontScaling={false} className="min-w-4.5 rounded-full px-1 text-center text-[11px]/[18px] font-semibold" style={{ backgroundColor: colors["avatar-2"], color: colors["on-avatar"] }}>{badge}</Text>
-                  </Animated.View>
-                )}
+                </Animated.View>
               </View>
-            </GestureDetector>
-          </GestureHandlerRootView>
+              {badge && (
+                <Animated.View {...hidden} style={[{ position: "absolute", top: 0, left: 0 }, badgePlace]}>
+                  <Text allowFontScaling={false} className="min-w-4.5 rounded-full px-1 text-center text-[11px]/[18px] font-semibold" style={{ backgroundColor: colors["avatar-2"], color: colors["on-avatar"] }}>{badge}</Text>
+                </Animated.View>
+              )}
+            </View>
+          </GestureDetector>
         </Animated.View>
       )}
     </View>

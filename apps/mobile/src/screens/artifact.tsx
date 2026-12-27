@@ -6,6 +6,7 @@ import { useTheme } from "expo-router/react-navigation";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { AppState, Platform, View } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useData, type Library, type Version } from "@/data";
 import { t } from "@/i18n";
@@ -167,32 +168,35 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
     );
   }
   return (
-    <Screen edges={edges} onEscape={open ? back : onLeave}>
-      <Bars edges={edges} />
-      <Header title={title} hidden={!stopped} />
-      {kept && <View className="flex-1" onTouchStart={touched}><ArtifactView copy={kept.view} onShow={show} onEdges={setColors} onStop={reading.stopped} onFail={why => void reading.failed(why)} onLink={link => void openLink(link)} /></View>}
-      {address && (
-        // Hears of a touch as the page does, and takes nothing from it.
-        <View className="flex-1" onTouchStart={touched} accessibilityElementsHidden={choosing} importantForAccessibility={choosing ? "no-hide-descendants" : "auto"}>
-          {unreadable ? <Unreadable key={address.versionId} title={title} onShow={reading.shown} onBrowser={() => openInBrowser(library.baseUrl, page)} />
-            : <ArtifactView address={address.url} page={address.versionId} shared={shared} onShow={show} onEdges={setColors} onStop={reading.stopped}
-                onFail={why => void reading.failed(why)} onLink={link => { opened.current = true; openLink(link); }} onCompose={compose} onSave={save} onPublish={look} />}
-        </View>
-      )}
-      {there && !choosing && <Controls library={library} slug={slug} title={title} page={page} edges={edges} tag={kept ? offlineTag(kept.copy.number) : tagOf(known)} offline={!!kept} keeping={keeping} audience={whoOpens(audience, recents(library).opened.some(each => each.slug === slug && each.own))}
-        comments={comments} news={news} onLatest={latest && (() => void choose(latest))} covered={covered} state={state} setState={next => { opened.current = true; if (!open) setSaid(undefined); setState(next); }} onComments={() => setTalk(true)} onVersions={() => { if (answer?.ok === false) again(); setList(true); }} onLeave={onLeave} />}
-      <Comments library={library} comments={comments} open={talk} goal={comes ? goal : undefined} onLeave={onLeave} onClose={() => { setTalk(false); setComes(false); }} />
-      <Versions library={library} answer={answer} shown={address?.versionId} open={list} onClose={() => setList(false)} onAgain={again} onChoose={version => void choose(version)} />
-      <Alert open={asking?.answer !== undefined} title={t("Save this file?")} message={asking ? t("This artifact wants to save {name} ({size}).", { name: asking.name, size: fmtBytes(asking.size) }) : ""} action={t("Save")} onAction={() => asking?.answer?.(true)} onCancel={() => asking?.answer?.(false)} />
-      <NoRoom open={full} onClose={() => setFull(false)} onCopies={onCopies} />
-      {/* Without the server nothing brings it back. */}
-      <Alert open={removing} title={t("Remove this offline copy?")} message={t("You need a connection to open this artifact again.")} action={t("Remove")} danger onCancel={() => setRemoving(false)} onAction={() => {
-        setRemoving(false);
-        if (!kept) return;
-        try { copies.remove(kept.copy); onBack(); } catch { say(t("Couldn’t remove the copy")); }
-      }} />
-      {(choosing || !shown && !stopped) && <View className="absolute inset-0 bg-background"><Loading label={title} /></View>}
-    </Screen>
+    // Around the page too: one that moves with the finger measures wrongly on Android, and one that lies over the page takes its touches.
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <Screen edges={edges} onEscape={open ? back : onLeave}>
+        <Bars edges={edges} />
+        <Header title={title} hidden={!stopped} />
+        {kept && <View className="flex-1" onTouchStart={touched}><ArtifactView copy={kept.view} onShow={show} onEdges={setColors} onStop={reading.stopped} onFail={why => void reading.failed(why)} onLink={link => void openLink(link)} /></View>}
+        {address && (
+          // Hears of a touch as the page does, and takes nothing from it.
+          <View className="flex-1" onTouchStart={touched} accessibilityElementsHidden={choosing} importantForAccessibility={choosing ? "no-hide-descendants" : "auto"}>
+            {unreadable ? <Unreadable key={address.versionId} title={title} onShow={reading.shown} onBrowser={() => openInBrowser(library.baseUrl, page)} />
+              : <ArtifactView address={address.url} page={address.versionId} shared={shared} onShow={show} onEdges={setColors} onStop={reading.stopped}
+                  onFail={why => void reading.failed(why)} onLink={link => { opened.current = true; openLink(link); }} onCompose={compose} onSave={save} onPublish={look} />}
+          </View>
+        )}
+        {there && !choosing && <Controls library={library} slug={slug} title={title} page={page} edges={edges} tag={kept ? offlineTag(kept.copy.number) : tagOf(known)} offline={!!kept} keeping={keeping} audience={whoOpens(audience, recents(library).opened.some(each => each.slug === slug && each.own))}
+          comments={comments} news={news} onLatest={latest && (() => void choose(latest))} covered={covered} state={state} setState={next => { opened.current = true; if (!open) setSaid(undefined); setState(next); }} onComments={() => setTalk(true)} onVersions={() => { if (answer?.ok === false) again(); setList(true); }} onLeave={onLeave} />}
+        <Comments library={library} comments={comments} open={talk} goal={comes ? goal : undefined} onLeave={onLeave} onClose={() => { setTalk(false); setComes(false); }} />
+        <Versions library={library} answer={answer} shown={address?.versionId} open={list} onClose={() => setList(false)} onAgain={again} onChoose={version => void choose(version)} />
+        <Alert open={asking?.answer !== undefined} title={t("Save this file?")} message={asking ? t("This artifact wants to save {name} ({size}).", { name: asking.name, size: fmtBytes(asking.size) }) : ""} action={t("Save")} onAction={() => asking?.answer?.(true)} onCancel={() => asking?.answer?.(false)} />
+        <NoRoom open={full} onClose={() => setFull(false)} onCopies={onCopies} />
+        {/* Without the server nothing brings it back. */}
+        <Alert open={removing} title={t("Remove this offline copy?")} message={t("You need a connection to open this artifact again.")} action={t("Remove")} danger onCancel={() => setRemoving(false)} onAction={() => {
+          setRemoving(false);
+          if (!kept) return;
+          try { copies.remove(kept.copy); onBack(); } catch { say(t("Couldn’t remove the copy")); }
+        }} />
+        {(choosing || !shown && !stopped) && <View className="absolute inset-0 bg-background"><Loading label={title} /></View>}
+      </Screen>
+    </GestureHandlerRootView>
   );
 }
 
