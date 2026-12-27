@@ -300,17 +300,16 @@ describe("secrets that no connection names", () => {
     const row = { id: "alex", baseUrl: team.baseUrl, account: {}, label: "Team", createdAt: 1, updatedAt: 1 };
     const whole = JSON.stringify({ version: 1, currentId: "alex", connections: [row] });
     for (const list of ["", "null", "[]", "{}", whole.slice(0, -1), JSON.stringify({ version: 1 }), JSON.stringify({ connections: [row] }), JSON.stringify({ version: 2, connections: [row] }),
-      ...[null, {}, { ...row, id: 1 }, { ...row, id: "" }, { ...row, id: "tokens.sam" }, "sam"].map(bad => JSON.stringify({ version: 1, connections: [row, bad] }))]) {
+      ...[null, {}, { ...row, id: 1 }, { ...row, id: "" }, { ...row, id: "tokens.sam" }, { ...row, id: "bo", baseUrl: 5 }, row, "sam"].map(bad => JSON.stringify({ version: 1, currentId: "alex", connections: [row, bad] })), JSON.stringify({ version: 1, currentId: "bo", connections: [row] })]) {
       phone.files.set(place, list);
       await loadAccounts();
       await settled();
       assert.deepEqual([kept("alex"), kept("sam")], [2, 2], list);
     }
-    // This connection cannot be used, but it still names its secrets.
-    phone.files.set(place, JSON.stringify({ version: 1, connections: [{ ...row, baseUrl: 5 }] }));
+    phone.files.set(place, whole);
     await loadAccounts();
     await settled();
-    assert.deepEqual([accountsNow()!.libraries, kept("alex"), kept("sam")], [[], 2, 0]);
+    assert.deepEqual([kept("alex"), kept("sam")], [2, 0]);
   });
 
   it("stay while the phone cannot open its secure store, and go at the next start", async () => {

@@ -84,7 +84,9 @@ mock.module("react-native", () => ({ ...web, Modal, BackHandler, Keyboard, View,
 
 /** The phone's files by name, and what the app sends: a test can take the place of `phone.fetch`. */
 globalThis.phone = { files: new Map(), fetch: globalThis.fetch };
-mock.module("expo", () => ({ uuid: { v4: () => crypto.randomUUID() } }));
+/** The folders that an iPhone's backup leaves out. */
+phone.leftOut = [];
+mock.module("expo", () => ({ uuid: { v4: () => crypto.randomUUID() }, requireNativeModule: () => ({ leaveOut(folder) { phone.leftOut.push(folder); } }) }));
 mock.module("expo/fetch", () => ({ fetch: (...request) => phone.fetch(...request) }));
 /** Where the app's own pages wanted to go. */
 phone.went = [];

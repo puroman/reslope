@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
+import type { Copy } from "../src/copies.ts";
 import type { Unopened } from "../src/data.ts";
 import { createReading } from "../src/screens/reading.ts";
 
@@ -11,6 +12,8 @@ let asked: { which: Which; signal: AbortSignal; answer: (value: string | Unopene
 let reading: ReturnType<typeof createReading>;
 /** Whether the server itself says that the artifact is gone, and how often it was asked. */
 let gone: Promise<boolean> | boolean, looks: number;
+/** What the phone keeps of it. */
+let copy: Awaited<ReturnType<Parameters<typeof createReading>[2]>>;
 const later = async () => { for (let n = 0; n < 20; n++) await Promise.resolve(); };
 /** What is asked to renew the page, and for the newest version. */
 const same = { version: "v1", binding: "same" }, newest = { version: undefined };
@@ -24,13 +27,13 @@ const what = () => reading.now().problem ?? url() ?? "loading";
 beforeEach(() => {
   mock.timers.enable({ apis: ["setTimeout", "Date"], now: start });
   asked = [];
-  [gone, looks] = [true, 0];
+  [gone, looks, copy] = [true, 0, undefined];
   reading = createReading((signal, which) => new Promise(resolve => {
     asked.push({ which, signal, answer: async (value, versionId = "v1", life = 30 * minute) => {
       resolve(problems.includes(value) ? { ok: false, reason: value as Unopened } : { ok: true, address: { url: value, versionId, binding: "same", expiresAt: Date.now() + life, uses: value === "first" ? ["db", "preview-frame"] : ["db"] } });
       await later();
     } });
-  }), async () => { looks++; return gone; });
+  }), async () => { looks++; return gone; }, async () => copy);
   void reading.open();
 });
 afterEach(() => {
@@ -355,6 +358,7 @@ describe("a person who comes back to the app", () => {
   });
 
   it("finds a stopped page stopped, and one that did not open as it was", async () => {
+    gone = false;
     await answer("first");
     reading.shown();
     reading.stopped();
@@ -380,4 +384,72 @@ it("ends with the page: no late answer, no more questions", async () => {
   reading.stop();
   await pass(60 * minute);
   assert.equal(asked.length, 2);
+});
+
+describe("the copy that the phone keeps", () => {
+  const kept = { copy: { name: "one", version: "v1" } as Copy, view: { folder: "one", server: "https://team.example.test", path: "", kept: "{}" } }, open = () => reading.now().kept === kept;
+  beforeEach(() => { copy = kept; gone = false; });
+
+  it("opens if the server gives no page, and never if it says that there is none", async () => {
+    for (const [why, opens] of [["unreachable", true], ["problem", true], ["missing", false]] as const) {
+      void reading.open();
+      await later();
+      await answer(why);
+      assert.deepEqual([open(), reading.now().address, reading.now().problem], [opens, undefined, opens ? undefined : why], why);
+    }
+  });
+
+  it("takes the place of a page that did not come", async () => {
+    await answer("first");
+    void reading.failed("unreachable");
+    await later();
+    assert.equal(open(), true);
+    void reading.failed("problem");
+    await later();
+    assert.equal(what(), "problem");
+  });
+
+  it("is no copy if the phone has none, or if the person has gone meanwhile", async () => {
+    copy = undefined;
+    await answer("unreachable");
+    assert.equal(what(), "unreachable");
+    copy = kept;
+    void reading.open();
+    await later();
+    const said = answer("unreachable");
+    reading.stop();
+    await said;
+    assert.equal(open(), false);
+  });
+
+  it("stays when the server is there again, which it says, until the person wants the server's page", async () => {
+    await answer("unreachable");
+    reading.shown();
+    await pass(minute);
+    await answer("unreachable");
+    assert.deepEqual([open(), reading.now().online], [true, undefined]);
+    await pass(minute);
+    await answer("second", "v2");
+    assert.deepEqual([open(), reading.now().online, reading.now().shown], [true, "v2", true]);
+    const count = asked.length;
+    await pass(60 * minute);
+    assert.equal(asked.length, count);
+    void reading.open();
+    await later();
+    await answer("third", "v2");
+    assert.deepEqual([open(), url()], [false, "third"]);
+  });
+
+  it("asks when the person comes back, and goes only by the server's own word", async () => {
+    await answer("unreachable");
+    reading.shown();
+    for (const [is, stays] of [[false, true], [true, false]] as const) {
+      gone = is;
+      reading.leave();
+      reading.comeBack();
+      await later();
+      await answer("missing");
+      assert.deepEqual([open(), reading.now().problem], [stays, stays ? undefined : "missing"]);
+    }
+  });
 });

@@ -338,7 +338,8 @@ export function createSignIn({ connections, platform }: { connections: ReturnTyp
       const answer = await ask(accountFetch, baseUrl, "/api/v1/auth/app-session",
         { method: "POST", credentials: "include", headers: { authorization: "Bearer " + tokens.accessToken } });
       if (answer?.status === 401) continue;
-      if (answer?.status === 403) return failed("signed-out");
+      // Approved without a session. Anything else with a 403 is from something in between, such as a firewall.
+      if (answer?.status === 403 && answer.body?.code === "insufficient_scope") return failed("signed-out");
       const accountId = answer?.body?.account?.id;
       if (answer?.status !== 200 || typeof accountId !== "string" || !accountId) return refusal(baseUrl, answer);
       const { expiresAt } = answer.body;

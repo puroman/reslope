@@ -13,7 +13,7 @@ import type { Saving } from "@/artifact-bridge";
 import type { Person } from "@/comment-answers";
 import type { Copy } from "@/copies";
 import type { OpenCopy } from "@/copy";
-import type { keep, Keepable } from "@/copying";
+import type { keepOffline } from "@/copying";
 
 /** Why the app cannot use a server. `off`: nobody can sign in there. */
 export interface Problem { problem: AddressProblem | "off"; address: string }
@@ -259,11 +259,11 @@ export interface Data {
     /** Nothing if the copy is damaged. */
     open(copy: Copy): OpenCopy | undefined;
     /** Goes on when the person leaves the artifact. Never throws. */
-    keep(library: Library, what: Keepable, version: string): ReturnType<typeof keep>;
+    keep: typeof keepOffline;
     /** How many bytes have come of the one that is being made now. */
-    making(library: Library, slug: string): number | undefined;
-    stop(library: Library, slug: string): void;
-    /** Throws if the phone cannot do it. */
+    making(account: string, slug: string): number | undefined;
+    stop(account: string, slug: string): void;
+    /** All copies of its artifact. Throws if the phone cannot do it. */
     remove(copy: Copy): void;
   };
   /** Whether the server itself says that this person can not open the artifact any more. Then their copy is gone too. Never throws. */
