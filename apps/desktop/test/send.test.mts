@@ -117,6 +117,21 @@ function holdAfter(count: number) {
   acme.answerInstead((path, _response, request) => request.method === "POST" && /\/(publications|versions)$/.test(path) && ++seen > count);
 }
 
+it("keeps focus on the selected server for the next arrow key", async () => {
+  await start();
+  const state = await app.ask<object>("run", 0, "reslope.state()");
+  const places = ["Acme", "North", "South"].map(server => ({ id: server, server, account: "maya@example.org", signedIn: true }));
+  await app.ask("sendState", { ...state, move: { at: "choose", title: "Plan", versions: 1, places, press: { move: "new" } } }, 100_000);
+  await says("Send to Acme");
+  await app.ask("focus", 0);
+  await app.ask("run", 0, 'document.querySelector(".move input:checked").focus()');
+  for (const server of ["North", "South"]) {
+    await app.ask("key", 0, "Down", []);
+    await says("Send to " + server);
+    assert.equal(await app.ask("run", 0, "document.activeElement.value"), server);
+  }
+});
+
 it("sends an artifact for the first time, later sends only what is new, and opens it there", async () => {
   const plan = await publish(3);
   await start();
