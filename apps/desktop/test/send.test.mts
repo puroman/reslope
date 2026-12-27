@@ -260,9 +260,7 @@ it("says in the library on this computer that nobody else can open an artifact, 
   await press("Close");
   // The reader has the same dialog, which now names the server.
   await app.ask("run", view, `void location.assign("/s/${plan.slug}")`);
-  await pressIn(view, ".reader-indicator");
-  await until(() => app.ask("run", view, `!!document.querySelector("button.reader-share")`), "The reader has no Share");
-  await app.ask("run", view, `void document.querySelector("button.reader-share").click()`);
+  await press("Share");
   await shows(view, "Nobody else can open this copy. It is also on Reslope, and you can share it there.");
   assert.equal(await words(view, "[role=dialog] h2"), "Share “Autumn plan”");
   await pressIn(view, "[role=dialog] button", "Share it on Reslope");
