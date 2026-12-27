@@ -138,10 +138,10 @@ export function ReaderGroup({ state, onState, buttons, badge, label, menu, tag, 
     onBegin: ({ absoluteX, absoluteY }) => { taking.set({ x: x.get() - absoluteX, y: y.get() - absoluteY }); },
     onActivate: event => { held.set(true); follow(event); },
     onUpdate: follow,
-    // It can be lifted further on than it was last heard of.
-    onFinalize: event => {
+    // Further on than the last movement, which is all that the end of a drag tells on an iPhone.
+    onTouchesUp: ({ changedTouches: [finger] }) => { if (finger && held.get()) follow(finger); },
+    onFinalize: () => {
       if (!held.get()) return;
-      if (!event.canceled) follow(event);
       held.set(false);
       scheduleOnRN(drop, wanted.get().x, wanted.get().y);
     },

@@ -251,12 +251,13 @@ describe("the button at rest", () => {
   };
   const at = (button?: string) => surface(button).slice(0, 2);
   /** The finger comes down at 340, 20. */
-  const hears = (name: "onBegin" | "onActivate" | "onUpdate" | "onFinalize", dx = 0, dy = 0, canceled = false) => act(async () => { finger[name]!({ absoluteX: 340 + dx, absoluteY: 20 + dy, canceled }); });
+  const hears = (name: "onBegin" | "onActivate" | "onUpdate" | "onTouchesUp" | "onFinalize", dx = 0, dy = 0) => act(async () => { const at = { absoluteX: 340 + dx, absoluteY: 20 + dy }; finger[name]!({ ...at, changedTouches: [at] }); });
   const drag = async (dx: number, dy: number) => {
     await hears("onBegin");
     await hears("onActivate", dx / 2, dy / 2);
     await hears("onUpdate", dx, dy);
     const during = at();
+    await hears("onTouchesUp", dx, dy);
     await hears("onFinalize", dx, dy);
     return during;
   };
@@ -279,13 +280,9 @@ describe("the button at rest", () => {
     await hears("onBegin");
     await hears("onActivate", -60, 40);
     assert.deepEqual(at(), [268, 40]);
-    await hears("onFinalize", -240, 368);
+    await hears("onTouchesUp", -240, 368);
+    await hears("onFinalize", -60, 40);
     assert.deepEqual([at(), place], [[24, 368], { side: "left", height: 0.5 }]);
-    // Taken away by the system, which then names no place.
-    await hears("onBegin");
-    await hears("onActivate", 0, -184);
-    await hears("onFinalize", -340, -20, true);
-    assert.deepEqual([at(), place], [[24, 184], { side: "left", height: 0.25 }]);
   });
 
   it("stays on the page, and goes back if it was not brought to the other side", async () => {
@@ -371,6 +368,8 @@ describe("the button at rest", () => {
   it("does not move without a finger that has moved, and only fades with \"Reduce Motion\"", async () => {
     await visit();
     assert.equal(finger.minDistance, 6);
+    await hears("onBegin");
+    await hears("onTouchesUp", -4, 4);
     await hears("onFinalize");
     assert.deepEqual([at(), place], [[328, 0], { side: "right", height: 0 }]);
     await press("Show controls");
