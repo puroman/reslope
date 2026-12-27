@@ -202,7 +202,7 @@ export function ReaderGroup({ stage, toggle, onToggle, onPanel, word, loud, news
       data-side={shape && !shape.leftwards ? "left" : "right"} data-half={shape && !shape.upwards ? "top" : "bottom"} data-dragging={drag ? "" : undefined}
       style={{ "--x": `${at?.x ?? 0}px`, "--y": `${at?.y ?? 0}px`, "--room": room ? `${room.right - room.left + 2 * RIM}px` : undefined,
         "--row-height": `${row.height + 2 * RIM}px`, "--line-height": `${news || line ? strip.height : 0}px`, "--menu-width": `${wide}px`, "--line-width": `${stage === "menu" ? wide : row.width + 2 * RIM}px`,
-        "--left": `${surface?.left ?? 0}px`, "--top": `${surface?.top ?? 0}px`, "--right": `${-(surface?.right ?? 0)}px`, "--bottom": `${-(surface?.bottom ?? 0)}px`,
+        "--edge-left": `${surface?.left ?? 0}px`, "--edge-top": `${surface?.top ?? 0}px`, "--edge-right": `${-(surface?.right ?? 0)}px`, "--edge-bottom": `${-(surface?.bottom ?? 0)}px`,
         "--menu-height": stage === "menu" ? `${shape?.menu}px` : undefined } as CSSProperties}
       onPointerDown={press} onPointerMove={move} onPointerUp={drop} onLostPointerCapture={drop} onClickCapture={click} onDragStart={event => event.preventDefault()}>
       <Pressable ref={toggle} className={cn(toggleClass, !open && "reader-indicator")} data-placed={placed || undefined} data-dragging={drag ? "" : undefined}
