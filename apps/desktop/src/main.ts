@@ -714,7 +714,7 @@ async function start() {
     await update();
     const page = views.get(found.id);
     // The person can have gone on to another server meanwhile.
-    if (page?.view === shown) page?.go(address);
+    if (page?.view === shown) void page?.openLink(address, () => ownView.offer({ address, server: found.baseUrl, accounts: [found.id], unfinished: true }));
     return true;
   }
 
