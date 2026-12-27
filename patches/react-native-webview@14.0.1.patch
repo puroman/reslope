@@ -1,9 +1,97 @@
+diff --git a/android/src/main/java/com/reactnativecommunity/webview/KeptCopy.kt b/android/src/main/java/com/reactnativecommunity/webview/KeptCopy.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..9de10e8904fab175fa8d094b28d112c5eb163544
+--- /dev/null
++++ b/android/src/main/java/com/reactnativecommunity/webview/KeptCopy.kt
+@@ -0,0 +1,82 @@
++package com.reactnativecommunity.webview
++
++import java.io.ByteArrayInputStream
++import java.io.File
++import java.io.FileInputStream
++import java.io.IOException
++import java.io.InputStream
++import java.net.URI
++import java.net.URLDecoder
++import java.text.Normalizer
++import org.json.JSONObject
++
++/** Answers for one kept copy of an artifact, from the phone alone. The app has checked what `text` says: the copy's folder, the paths its pages
++    begin with, and for each path the number of its file there and the headers that the server sent with it. */
++internal class KeptCopy(text: String) {
++  class Answer(val status: Int, val reason: String, val headers: Map<String, String>, val body: InputStream)
++
++  private val said = JSONObject(text)
++  private val folder = File(URI(said.getString("folder")))
++  private val roots = said.getJSONArray("roots").let { all -> List(all.length(), all::getString) }
++  private val files = said.getJSONObject("files")
++
++  /** Nothing is read any more once the page is gone, also not of a file on its way. */
++  @Volatile private var open = true
++  fun close() { open = false }
++
++  fun has(path: String) = named(path)?.let(files::has) == true
++
++  fun answer(method: String, path: String, range: String?): Answer {
++    if (method != "GET") return none(405, "Method Not Allowed")
++    val found = named(path)?.let(files::optJSONArray)
++    val file = found?.let { File(folder, it.getInt(0).toString()) }
++    if (!open || file == null || !file.isFile) return none(404, "Not Found")
++    val sent = found.getJSONObject(1)
++    val headers = sent.keys().asSequence().associateWith(sent::getString) + mapOf("cache-control" to "no-store", "accept-ranges" to "bytes")
++    val total = file.length()
++    val (from, to) = Regex("bytes=(\\d{0,15})-(\\d{0,15})").matchEntire(range ?: "")?.destructured ?: return whole(file, total, headers)
++    if (from + to == "" || headers["content-type"]!!.startsWith("text/html")) return whole(file, total, headers)
++    val start = if (from == "") maxOf(0, total - to.toLong()) else from.toLong()
++    val end = if (from == "" || to == "") total - 1 else minOf(to.toLong(), total - 1)
++    if (start > end) return none(416, "Range Not Satisfiable", mapOf("content-range" to "bytes */$total"))
++    // The web view itself leaves out what comes before the part, so it gets the file from its beginning.
++    return try {
++      Answer(206, "Partial Content", headers + mapOf("content-range" to "bytes $start-$end/$total", "content-length" to "${end - start + 1}"), Part(file, end + 1))
++    } catch (_: IOException) { none(404, "Not Found") }
++  }
++
++  private fun whole(file: File, total: Long, headers: Map<String, String>) = try {
++    Answer(200, "OK", headers + ("content-length" to "$total"), Part(file, total))
++  } catch (_: IOException) { none(404, "Not Found") }
++
++  /** The path as the app wrote it down. It is only looked up, and never leads to a file. */
++  private fun named(path: String): String? {
++    val root = roots.find(path::startsWith) ?: return null
++    val parts = path.substring(root.length).split("/").map { part ->
++      try { URLDecoder.decode(part.replace("+", "%2B"), "UTF-8") } catch (_: IllegalArgumentException) { return null }
++    }
++    return if (parts.any { "/" in it }) null else Normalizer.normalize(parts.joinToString("/"), Normalizer.Form.NFC)
++  }
++
++  private inner class Part(file: File, private var left: Long) : InputStream() {
++    private val input = FileInputStream(file)
++    override fun read() = ByteArray(1).let { if (read(it, 0, 1) < 1) -1 else it[0].toInt() and 255 }
++    override fun read(bytes: ByteArray, offset: Int, length: Int): Int {
++      if (!open) throw IOException("The page is gone")
++      if (left == 0L) return -1
++      return input.read(bytes, offset, minOf(length.toLong(), left).toInt()).also { if (it > 0) left -= it }
++    }
++    override fun skip(count: Long) = input.skip(count.coerceIn(0, left)).also { left -= it }
++    override fun available() = left.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
++    override fun close() = input.close()
++  }
++
++  companion object {
++    /** No server can have such a name, so what is not answered here goes nowhere. */
++    fun owns(host: String?) = host != null && host.trimEnd('.').endsWith(".invalid", ignoreCase = true)
++
++    fun none(status: Int, reason: String, more: Map<String, String> = emptyMap()) = Answer(status, reason, more + mapOf(
++      "content-type" to "text/plain; charset=utf-8", "content-security-policy" to "sandbox", "x-content-type-options" to "nosniff", "access-control-allow-origin" to "*", "cache-control" to "no-store",
++    ), ByteArrayInputStream(ByteArray(0)))
++  }
++}
 diff --git a/android/src/main/java/com/reactnativecommunity/webview/LockedWebView.kt b/android/src/main/java/com/reactnativecommunity/webview/LockedWebView.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..fe25e0951236a37e60f20e84563b74f6fa361e30
+index 0000000000000000000000000000000000000000..83fbb67cff2f31d3b84b63a3c930f00e3dc617bd
 --- /dev/null
 +++ b/android/src/main/java/com/reactnativecommunity/webview/LockedWebView.kt
-@@ -0,0 +1,143 @@
+@@ -0,0 +1,156 @@
 +package com.reactnativecommunity.webview
 +
 +import android.app.AlertDialog
@@ -38,6 +126,9 @@ index 0000000000000000000000000000000000000000..fe25e0951236a37e60f20e84563b74f6
 +  var ownPage = false
 +    private set
 +  private val expected = AtomicBoolean()
++
++  /** For a view that shows a kept copy. It keeps this one for good. */
++  @Volatile var copy: KeptCopy? = null
 +
 +  /** The app's own page comes as text and is the only one that can send the app messages. It is there once and stays. The library's other way
 +      for messages reaches every frame. So on a web view before 133 nothing loads, and the app hears of an error. */
@@ -75,8 +166,9 @@ index 0000000000000000000000000000000000000000..fe25e0951236a37e60f20e84563b74f6
 +    web.dispatchEvent(web, TopHttpErrorEvent(RNCWebViewWrapper.getReactTagFromWebView(web), Arguments.createMap().apply { putInt("statusCode", status) }))
 +  }
 +
++  /** A page that is not in a kept copy would take the place of the one that is. */
 +  private fun refuses(request: WebResourceRequest) =
-+    request.isForMainFrame && !(request.method == "GET" && request.url.toString().startsWith(web.lockedTo))
++    request.isForMainFrame && !(request.method == "GET" && request.url.toString().startsWith(web.lockedTo) && copy?.has(request.url.encodedPath ?: "/") != false)
 +
 +  override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
 +    // A frame comes here only with an address that is not of the web, such as `tel:`. An error would take the artifact's place.
@@ -91,7 +183,16 @@ index 0000000000000000000000000000000000000000..fe25e0951236a37e60f20e84563b74f6
 +
 +  /** A POST comes only here. An answer without content leaves the page where it is. The app's own page asks for itself as `data:`, once. */
 +  override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
-+    if (refuses(request) && !(request.url.scheme == "data" && expected.getAndSet(false))) WebResourceResponse(null, null, 204, "No Content", emptyMap(), ByteArrayInputStream(ByteArray(0))) else null
++    if (refuses(request) && !(request.url.scheme == "data" && expected.getAndSet(false))) WebResourceResponse(null, null, 204, "No Content", emptyMap(), ByteArrayInputStream(ByteArray(0)))
++    else if (KeptCopy.owns(request.url.host)) answered(request) else null
++
++  /** Whatever happens here, the network hears nothing of it. */
++  private fun answered(request: WebResourceRequest): WebResourceResponse {
++    val range = request.requestHeaders?.entries?.find { it.key.equals("range", ignoreCase = true) }?.value
++    val answer = copy?.takeIf { request.url.toString().startsWith(web.lockedTo) }?.answer(request.method, request.url.encodedPath ?: "/", range) ?: KeptCopy.none(404, "Not Found")
++    val type = answer.headers.getValue("content-type").split("; charset=")
++    return WebResourceResponse(type[0], type.getOrNull(1), answer.status, answer.reason, answer.headers, answer.body)
++  }
 +}
 +
 +/** Gives a page nothing but dialogs, and those say where they come from. */
@@ -249,21 +350,23 @@ index 0000000000000000000000000000000000000000..8ef565f2c64c5b47b3e9767c3d3cefbe
 +  companion object { const val NAME = "topPageEdges" }
 +}
 diff --git a/android/src/main/java/com/reactnativecommunity/webview/RNCWebView.java b/android/src/main/java/com/reactnativecommunity/webview/RNCWebView.java
-index 80c68034b193a47bedb56ca527352de9548e8ac6..2c853a4034dadf8c6f9d02750f7f1c212858feed 100644
+index 80c68034b193a47bedb56ca527352de9548e8ac6..108ecf8ed0335b3322169a772a2f4905722179f7 100644
 --- a/android/src/main/java/com/reactnativecommunity/webview/RNCWebView.java
 +++ b/android/src/main/java/com/reactnativecommunity/webview/RNCWebView.java
-@@ -66,6 +66,10 @@ public class RNCWebView extends WebView implements LifecycleEventListener {
+@@ -66,6 +66,12 @@ public class RNCWebView extends WebView implements LifecycleEventListener {
      protected boolean injectedJavaScriptForMainFrameOnly = true;
      protected boolean injectedJavaScriptBeforeContentLoadedForMainFrameOnly = true;
  
 +    /** The main frame loads only what starts with this: the address from the app up to the last slash of its path. */
 +    protected volatile String lockedTo = "nothing";
 +    protected @Nullable String dialogTitle;
++    /** What `KeptCopy` answers with, if this shows a kept copy. */
++    protected @Nullable String keptCopy;
 +
      protected boolean messagingEnabled = false;
      protected @Nullable
      String messagingModuleName;
-@@ -289,10 +293,6 @@ public class RNCWebView extends WebView implements LifecycleEventListener {
+@@ -289,10 +295,6 @@ public class RNCWebView extends WebView implements LifecycleEventListener {
          }
  
          messagingEnabled = enabled;
@@ -288,7 +391,7 @@ index 209b85525f0ceadae168b7575de00eafe4dba1d0..46d069f0661d69919f18a4e454e56b50
            webView,
            code,
 diff --git a/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewManagerImpl.kt b/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewManagerImpl.kt
-index f83033b3597a425da159555233bacce250ccfce0..7388eb73f7db7f82036aa094a2bdca9a86c30d6d 100644
+index f83033b3597a425da159555233bacce250ccfce0..68795ee42d00a27657eefc9c9192747877baf09f 100644
 --- a/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewManagerImpl.kt
 +++ b/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewManagerImpl.kt
 @@ -13,9 +13,12 @@ import android.view.ViewGroup
@@ -330,7 +433,15 @@ index f83033b3597a425da159555233bacce250ccfce0..7388eb73f7db7f82036aa094a2bdca9a
                  override fun getDefaultVideoPoster(): Bitmap? {
                      return Bitmap.createBitmap(50, 50, Bitmap.Config.ARGB_8888)
                  }
-@@ -386,19 +390,15 @@ class RNCWebViewManagerImpl(private val newArch: Boolean = false) {
+@@ -278,6 +282,7 @@ class RNCWebViewManagerImpl(private val newArch: Boolean = false) {
+     fun onDropViewInstance(viewWrapper: RNCWebViewWrapper) {
+         val webView = viewWrapper.webView
+         webView.themedReactContext.removeLifecycleEventListener(webView)
++        (webView.rncWebViewClient as? LockedWebViewClient)?.copy?.close()
+         webView.cleanupCallbacksAndDestroy()
+         webView.mWebChromeClient = null
+     }
+@@ -386,19 +391,20 @@ class RNCWebViewManagerImpl(private val newArch: Boolean = false) {
          val view = viewWrapper.webView
          if (source != null) {
              if (source.hasKey("html")) {
@@ -347,15 +458,20 @@ index f83033b3597a425da159555233bacce250ccfce0..7388eb73f7db7f82036aa094a2bdca9a
                  return
              }
              if (source.hasKey("uri")) {
-+                if ((view.rncWebViewClient as LockedWebViewClient).ownPage) return // A view never changes its kind.
++                val client = view.rncWebViewClient as LockedWebViewClient
++                if (client.ownPage || client.copy != null) return // A view never changes its kind.
                  val url = source.getString("uri")
 +                val open = view.lockedTo != "nothing"
 +                view.lockedTo = Regex("^https?://[^/?#@]+(/[^?#]*(?=/))?").find(url ?: "")?.value?.plus("/") ?: "nothing"
 +                if (open) return // A new address for the open page: only its folder changes, and nothing loads.
++                view.keptCopy?.let {
++                    client.copy = KeptCopy(it)
++                    view.lockedTo = Regex("^https://[0-9a-f]+\\.invalid/").find(url ?: "")?.value ?: "nothing"
++                }
                  val previousUrl = view.url
                  if (previousUrl != null && previousUrl == url) {
                      return
-@@ -449,7 +449,11 @@ class RNCWebViewManagerImpl(private val newArch: Boolean = false) {
+@@ -449,7 +455,11 @@ class RNCWebViewManagerImpl(private val newArch: Boolean = false) {
                        }
                      }
                  }
@@ -368,7 +484,7 @@ index f83033b3597a425da159555233bacce250ccfce0..7388eb73f7db7f82036aa094a2bdca9a
                  return
              }
          }
-@@ -475,6 +479,8 @@ class RNCWebViewManagerImpl(private val newArch: Boolean = false) {
+@@ -475,6 +485,8 @@ class RNCWebViewManagerImpl(private val newArch: Boolean = false) {
  
          // Remove all previous cookies
          CookieManager.getInstance().removeAllCookies(null);
@@ -401,10 +517,10 @@ index 9f9d6f3499981d22d9f17a641d4dfe7c3fa8e14c..f3ac1136339a9e7a81ba0dbdaaadf116
    }
  
 diff --git a/android/src/newarch/com/reactnativecommunity/webview/RNCWebViewManager.java b/android/src/newarch/com/reactnativecommunity/webview/RNCWebViewManager.java
-index fa8efb88e2b7c09afbfe473363cdb29af964563c..674f019ea00a564cd0f0a7dffb19913c8d6aa5c3 100644
+index fa8efb88e2b7c09afbfe473363cdb29af964563c..7e8d630e1dfeefd04f9a76c1b5c1d78090d6d9c2 100644
 --- a/android/src/newarch/com/reactnativecommunity/webview/RNCWebViewManager.java
 +++ b/android/src/newarch/com/reactnativecommunity/webview/RNCWebViewManager.java
-@@ -314,6 +314,11 @@ public class RNCWebViewManager extends ViewGroupManager<RNCWebViewWrapper>
+@@ -314,6 +314,16 @@ public class RNCWebViewManager extends ViewGroupManager<RNCWebViewWrapper>
          mRNCWebViewManagerImpl.setSource(view, value);
      }
  
@@ -413,10 +529,15 @@ index fa8efb88e2b7c09afbfe473363cdb29af964563c..674f019ea00a564cd0f0a7dffb19913c
 +        view.getWebView().dialogTitle = value;
 +    }
 +
++    @Override
++    public void setKeptCopy(RNCWebViewWrapper view, @Nullable String value) {
++        view.getWebView().keptCopy = value;
++    }
++
      @Override
      @ReactProp(name = "textZoom")
      public void setTextZoom(RNCWebViewWrapper view, int value) {
-@@ -515,7 +520,7 @@ public class RNCWebViewManager extends ViewGroupManager<RNCWebViewWrapper>
+@@ -515,7 +525,7 @@ public class RNCWebViewManager extends ViewGroupManager<RNCWebViewWrapper>
    @Override
      protected void addEventEmitters(@NonNull ThemedReactContext reactContext, RNCWebViewWrapper view) {
          // Do not register default touch emitter and let WebView implementation handle touches
@@ -425,7 +546,7 @@ index fa8efb88e2b7c09afbfe473363cdb29af964563c..674f019ea00a564cd0f0a7dffb19913c
      }
  
      @Override
-@@ -539,6 +544,7 @@ public class RNCWebViewManager extends ViewGroupManager<RNCWebViewWrapper>
+@@ -539,6 +549,7 @@ public class RNCWebViewManager extends ViewGroupManager<RNCWebViewWrapper>
          export.put(TopRenderProcessGoneEvent.EVENT_NAME, MapBuilder.of("registrationName", "onRenderProcessGone"));
          export.put(TopCustomMenuSelectionEvent.EVENT_NAME, MapBuilder.of("registrationName", "onCustomMenuSelection"));
          export.put(TopOpenWindowEvent.EVENT_NAME, MapBuilder.of("registrationName", "onOpenWindow"));
@@ -433,11 +554,159 @@ index fa8efb88e2b7c09afbfe473363cdb29af964563c..674f019ea00a564cd0f0a7dffb19913c
          return export;
      }
  
+diff --git a/apple/RNCKeptCopy.h b/apple/RNCKeptCopy.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..9346e0386c83c67e8e18ffd5e79b3bde4c36b64c
+--- /dev/null
++++ b/apple/RNCKeptCopy.h
+@@ -0,0 +1,10 @@
++#import <WebKit/WebKit.h>
++
++/** Answers for one kept copy of an artifact, from the phone alone. The app has checked what the text says: the copy's folder, the paths its
++    pages begin with, and for each path the number of its file there and the headers that the server sent with it. */
++@interface RNCKeptCopy : NSObject <WKURLSchemeHandler>
++@property (class, nonatomic, readonly) NSString * _Nonnull scheme;
++- (nonnull instancetype)initWithText:(nonnull NSString *)text host:(nonnull NSString *)host;
++/** Nothing is read any more, also not of a file on its way. */
++- (void)close;
++@end
+diff --git a/apple/RNCKeptCopy.m b/apple/RNCKeptCopy.m
+new file mode 100644
+index 0000000000000000000000000000000000000000..c6c77487da3ff5b9a1d60c9a08ff110c02ef5e25
+--- /dev/null
++++ b/apple/RNCKeptCopy.m
+@@ -0,0 +1,126 @@
++#import "RNCKeptCopy.h"
++
++@implementation RNCKeptCopy {
++  NSString *_host;
++  NSURL *_folder;
++  NSArray<NSString *> *_roots;
++  NSDictionary<NSString *, NSArray *> *_files;
++  /** The requests that still wait. The web view takes nothing more for one that it has stopped. Only for the main thread. */
++  NSMutableSet<id<WKURLSchemeTask>> *_waiting;
++  dispatch_queue_t _reading;
++}
++
+++ (NSString *)scheme { return @"reslope-copy"; }
++
++- (instancetype)initWithText:(NSString *)text host:(NSString *)host
++{
++  if (self = [super init]) {
++    NSDictionary *said = [NSJSONSerialization JSONObjectWithData:[text dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
++    _host = host;
++    _folder = [NSURL URLWithString:said[@"folder"]];
++    _roots = said[@"roots"];
++    _files = said[@"files"];
++    _waiting = [NSMutableSet new];
++    _reading = dispatch_queue_create("reslope.kept-copy", DISPATCH_QUEUE_SERIAL);
++  }
++  return self;
++}
++
++- (BOOL)has:(NSURL *)address
++{
++  NSString *name = [self nameOf:address];
++  return name && _files[name];
++}
++
++- (void)close
++{
++  _files = nil;
++  NSSet<id<WKURLSchemeTask>> *left = [_waiting copy];
++  [_waiting removeAllObjects];
++  for (id<WKURLSchemeTask> task in left) [task didFailWithError:[NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorCancelled userInfo:nil]];
++}
++
++- (void)webView:(WKWebView *)webView stopURLSchemeTask:(id<WKURLSchemeTask>)task
++{
++  [_waiting removeObject:task];
++}
++
++- (void)webView:(WKWebView *)webView startURLSchemeTask:(id<WKURLSchemeTask>)task
++{
++  NSURLRequest *request = task.request;
++  if (![request.HTTPMethod isEqualToString:@"GET"]) return [self answer:task status:405 headers:nil];
++  NSArray *found = [request.URL.host isEqualToString:_host] ? _files[[self nameOf:request.URL] ?: @"/"] : nil;
++  NSFileHandle *file = found ? [NSFileHandle fileHandleForReadingFromURL:[_folder URLByAppendingPathComponent:[found[0] stringValue]] error:nil] : nil;
++  unsigned long long total = 0;
++  if (![file seekToEndReturningOffset:&total error:nil]) return [self answer:task status:404 headers:nil];
++
++  NSMutableDictionary *headers = [found[1] mutableCopy];
++  headers[@"cache-control"] = @"no-store";
++  headers[@"accept-ranges"] = @"bytes";
++  unsigned long long start = 0, end = total;
++  NSString *range = [request valueForHTTPHeaderField:@"Range"] ?: @"";
++  NSTextCheckingResult *part = [headers[@"content-type"] hasPrefix:@"text/html"] ? nil
++    : [[NSRegularExpression regularExpressionWithPattern:@"^bytes=(\\d{0,15})-(\\d{0,15})$" options:0 error:nil] firstMatchInString:range options:0 range:NSMakeRange(0, range.length)];
++  NSString *from = part ? [range substringWithRange:[part rangeAtIndex:1]] : @"", *to = part ? [range substringWithRange:[part rangeAtIndex:2]] : @"";
++  BOOL asked = from.length || to.length;
++  if (asked) {
++    unsigned long long last = strtoull(to.UTF8String, NULL, 10);
++    start = from.length ? strtoull(from.UTF8String, NULL, 10) : total - MIN(last, total);
++    if (from.length && to.length) end = MIN(last + 1, total);
++    if (start >= end) return [self answer:task status:416 headers:@{@"content-range": [NSString stringWithFormat:@"bytes */%llu", total]}];
++    headers[@"content-range"] = [NSString stringWithFormat:@"bytes %llu-%llu/%llu", start, end - 1, total];
++  }
++  headers[@"content-length"] = [NSString stringWithFormat:@"%llu", end - start];
++  if (![file seekToOffset:start error:nil]) return [self answer:task status:404 headers:nil];
++  [_waiting addObject:task];
++  [task didReceiveResponse:[[NSHTTPURLResponse alloc] initWithURL:request.URL statusCode:asked ? 206 : 200 HTTPVersion:@"HTTP/1.1" headerFields:headers]];
++  [self send:end - start of:file to:task];
++}
++
++/** One piece after the other, so that a long video is never in memory as a whole. */
++- (void)send:(unsigned long long)left of:(NSFileHandle *)file to:(id<WKURLSchemeTask>)task
++{
++  dispatch_async(_reading, ^{
++    NSData *piece = left ? [file readDataUpToLength:(NSUInteger)MIN(left, 256 * 1024ull) error:nil] : nil;
++    dispatch_async(dispatch_get_main_queue(), ^{
++      if (![self->_waiting containsObject:task]) return;
++      if (piece.length) {
++        [task didReceiveData:piece];
++        // The web view may have stopped it just now.
++        if ([self->_waiting containsObject:task]) [self send:left - piece.length of:file to:task];
++        return;
++      }
++      [self->_waiting removeObject:task];
++      if (left) [task didFailWithError:[NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorCannotOpenFile userInfo:nil]];
++      else [task didFinish];
++    });
++  });
++}
++
++/** The path as the app wrote it down. It is only looked up, and never leads to a file. */
++- (NSString *)nameOf:(NSURL *)address
++{
++  NSString *path = [NSURLComponents componentsWithURL:address resolvingAgainstBaseURL:NO].percentEncodedPath;
++  for (NSString *root in _roots) {
++    if (![path hasPrefix:root]) continue;
++    NSMutableArray *parts = [NSMutableArray new];
++    for (NSString *part in [[path substringFromIndex:root.length] componentsSeparatedByString:@"/"]) {
++      NSString *plain = part.stringByRemovingPercentEncoding;
++      if (!plain || [plain containsString:@"/"]) return nil;
++      [parts addObject:plain];
++    }
++    return [parts componentsJoinedByString:@"/"].precomposedStringWithCanonicalMapping;
++  }
++  return nil;
++}
++
++- (void)answer:(id<WKURLSchemeTask>)task status:(NSInteger)status headers:(NSDictionary *)more
++{
++  NSMutableDictionary *headers = [@{@"content-type": @"text/plain; charset=utf-8", @"content-security-policy": @"sandbox", @"x-content-type-options": @"nosniff",
++    @"access-control-allow-origin": @"*", @"cache-control": @"no-store", @"content-length": @"0"} mutableCopy];
++  [headers addEntriesFromDictionary:more ?: @{}];
++  [task didReceiveResponse:[[NSHTTPURLResponse alloc] initWithURL:task.request.URL statusCode:status HTTPVersion:@"HTTP/1.1" headerFields:headers]];
++  [task didFinish];
++}
++
++@end
 diff --git a/apple/RNCWebView.mm b/apple/RNCWebView.mm
-index 2be787788bbfdfefe8e327f3aac3c86bf300874d..98cd144e9551192308b6d6d67e94688c22d53809 100644
+index 2be787788bbfdfefe8e327f3aac3c86bf300874d..990c6509962eb1fad2d21c1adf052f3283175385 100644
 --- a/apple/RNCWebView.mm
 +++ b/apple/RNCWebView.mm
-@@ -111,6 +111,11 @@ - (instancetype)initWithFrame:(CGRect)frame
+@@ -111,6 +111,11 @@ static inline std::string nullSafeStringWithLength(id value) {
                  webViewEventEmitter->onShouldStartLoadWithRequest(data);
              };
          };
@@ -449,16 +718,17 @@ index 2be787788bbfdfefe8e327f3aac3c86bf300874d..98cd144e9551192308b6d6d67e94688c
          _view.onLoadingStart = [self](NSDictionary* dictionary) {
              if (_eventEmitter) {
                  auto webViewEventEmitter = std::static_pointer_cast<RNCWebViewEventEmitter const>(_eventEmitter);
-@@ -324,6 +329,7 @@ - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &
+@@ -324,6 +329,8 @@ static inline std::string nullSafeStringWithLength(id value) {
      REMAP_WEBVIEW_PROP(bounces)
      REMAP_WEBVIEW_PROP(useSharedProcessPool)
      REMAP_WEBVIEW_STRING_PROP(userAgent)
 +    REMAP_WEBVIEW_STRING_PROP(dialogTitle)
++    REMAP_WEBVIEW_STRING_PROP(keptCopy)
      REMAP_WEBVIEW_PROP(sharedCookiesEnabled)
      #if !TARGET_OS_OSX
      REMAP_WEBVIEW_PROP(decelerationRate)
 diff --git a/apple/RNCWebViewImpl.h b/apple/RNCWebViewImpl.h
-index 1f637c1d761c867ac5b63c1e16de866798944fc8..f8d1475afaef80cedd5d853f967e3c5f838af783 100644
+index 1f637c1d761c867ac5b63c1e16de866798944fc8..d0cbdd98e0244f416ca7d7e0299f6847f094d1b3 100644
 --- a/apple/RNCWebViewImpl.h
 +++ b/apple/RNCWebViewImpl.h
 @@ -64,6 +64,7 @@ shouldStartLoadForRequest:(NSMutableDictionary<NSString *, id> *)request
@@ -469,19 +739,29 @@ index 1f637c1d761c867ac5b63c1e16de866798944fc8..f8d1475afaef80cedd5d853f967e3c5f
  
  
  @property (nonatomic, weak) id<RNCWebViewDelegate> _Nullable delegate;
-@@ -94,6 +95,7 @@ shouldStartLoadForRequest:(NSMutableDictionary<NSString *, id> *)request
+@@ -94,6 +95,9 @@ shouldStartLoadForRequest:(NSMutableDictionary<NSString *, id> *)request
  @property (nonatomic, assign) BOOL incognito;
  @property (nonatomic, assign) BOOL useSharedProcessPool;
  @property (nonatomic, copy) NSString * _Nullable userAgent;
 +@property (nonatomic, copy) NSString * _Nullable dialogTitle;
++/** What `RNCKeptCopy` answers with, if this shows a kept copy. */
++@property (nonatomic, copy) NSString * _Nullable keptCopy;
  @property (nonatomic, copy) NSString * _Nullable applicationNameForUserAgent;
  @property (nonatomic, assign) BOOL cacheEnabled;
  @property (nonatomic, assign) BOOL javaScriptEnabled;
 diff --git a/apple/RNCWebViewImpl.m b/apple/RNCWebViewImpl.m
-index 38904266dc37b006274104f4680778ffbfece369..4e8830dc34f4dc0934144b282bb5af95a436005a 100644
+index 38904266dc37b006274104f4680778ffbfece369..6bbe87c249e40706acbf18574b4c761125cb8942 100644
 --- a/apple/RNCWebViewImpl.m
 +++ b/apple/RNCWebViewImpl.m
-@@ -114,6 +114,28 @@ - (void)scrollWheel:(NSEvent *)theEvent {
+@@ -6,6 +6,7 @@
+  */
+ 
+ #import "RNCWebViewImpl.h"
++#import "RNCKeptCopy.h"
+ #import <React/RCTConvert.h>
+ #import <React/RCTAutoInsetsProtocol.h>
+ #import "RNCWKProcessPoolManager.h"
+@@ -114,6 +115,28 @@ NSString *const CUSTOM_SELECTOR = @"_CUSTOM_SELECTOR_";
  #endif // TARGET_OS_OSX
  @end
  
@@ -510,12 +790,13 @@ index 38904266dc37b006274104f4680778ffbfece369..4e8830dc34f4dc0934144b282bb5af95
  @interface RNCWebViewImpl () <WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler, WKHTTPCookieStoreObserver,
  #if !TARGET_OS_OSX
  UIScrollViewDelegate,
-@@ -145,6 +167,13 @@ @implementation RNCWebViewImpl
+@@ -145,6 +168,14 @@ RCTAutoInsetsProtocol>
    UIStatusBarStyle _savedStatusBarStyle;
  #endif // !TARGET_OS_OSX
    BOOL _savedStatusBarHidden;
 +  NSString *_loaded;
 +  BOOL _ownPage;
++  RNCKeptCopy *_copy;
 +  NSInteger _quickDialogs;
 +  NSTimeInterval _dialogClosed;
 +  NSString *_edge;
@@ -524,7 +805,7 @@ index 38904266dc37b006274104f4680778ffbfece369..4e8830dc34f4dc0934144b282bb5af95
  
  #if defined(__IPHONE_OS_VERSION_MAX_ALLOWED) && __IPHONE_OS_VERSION_MAX_ALLOWED >= 110000 /* __IPHONE_11_0 */
    UIScrollViewContentInsetAdjustmentBehavior _savedContentInsetAdjustmentBehavior;
-@@ -389,6 +418,7 @@ - (BOOL)canPerformAction:(SEL)action withSender:(id)sender
+@@ -389,6 +420,7 @@ RCTAutoInsetsProtocol>
   */
  - (WKWebView *)webView:(WKWebView *)webView createWebViewWithConfiguration:(WKWebViewConfiguration *)configuration forNavigationAction:(WKNavigationAction *)navigationAction windowFeatures:(WKWindowFeatures *)windowFeatures
  {
@@ -532,7 +813,7 @@ index 38904266dc37b006274104f4680778ffbfece369..4e8830dc34f4dc0934144b282bb5af95
    if (!navigationAction.targetFrame.isMainFrame) {
      NSURL *url = navigationAction.request.URL;
  
-@@ -418,6 +448,11 @@ - (void)webView:(WKWebView *)webView runOpenPanelWithParameters:(WKOpenPanelPara
+@@ -418,6 +450,11 @@ RCTAutoInsetsProtocol>
        completionHandler(nil);
    }];
  }
@@ -544,7 +825,7 @@ index 38904266dc37b006274104f4680778ffbfece369..4e8830dc34f4dc0934144b282bb5af95
  #endif //Target_OS_OSX
  
  - (WKWebViewConfiguration *)setUpWkWebViewConfig
-@@ -487,9 +522,8 @@ - (WKWebViewConfiguration *)setUpWkWebViewConfig
+@@ -487,9 +524,13 @@ RCTAutoInsetsProtocol>
    }
  #endif
  
@@ -553,10 +834,15 @@ index 38904266dc37b006274104f4680778ffbfece369..4e8830dc34f4dc0934144b282bb5af95
 -                                                            name:HistoryShimName];
 +  // Only the app's own page around an artifact comes as text. What it is stays the same for as long as the page is there.
 +  _ownPage = [_source[@"html"] length] > 0;
++  // In place before the first page loads, and for that copy alone.
++  if (_keptCopy.length && !_ownPage) {
++    _copy = [[RNCKeptCopy alloc] initWithText:_keptCopy host:[NSURL URLWithString:_source[@"uri"]].host ?: @""];
++    [wkWebViewConfig setURLSchemeHandler:_copy forURLScheme:RNCKeptCopy.scheme];
++  }
    [self resetupScripts:wkWebViewConfig];
  
    if(@available(macos 10.11, ios 9.0, *)) {
-@@ -517,7 +551,6 @@ - (void)didMoveToWindow
+@@ -517,7 +558,6 @@ RCTAutoInsetsProtocol>
    if (self.window != nil && _webView == nil) {
      WKWebViewConfiguration *wkWebViewConfig = [self setUpWkWebViewConfig];
      _webView = [[RNCWKWebView alloc] initWithFrame:self.bounds configuration: wkWebViewConfig];
@@ -564,7 +850,7 @@ index 38904266dc37b006274104f4680778ffbfece369..4e8830dc34f4dc0934144b282bb5af95
  #if !TARGET_OS_OSX
      // Apply once at creation time. The prop is documented as non-reactive —
      // toggling it after mount cannot restore the observers WKWebView registers internally
-@@ -566,11 +599,8 @@ - (void)didMoveToWindow
+@@ -566,11 +606,8 @@ RCTAutoInsetsProtocol>
  
      _webView.customUserAgent = _userAgent;
  
@@ -578,7 +864,7 @@ index 38904266dc37b006274104f4680778ffbfece369..4e8830dc34f4dc0934144b282bb5af95
  
  #if defined(__IPHONE_OS_VERSION_MAX_ALLOWED) && __IPHONE_OS_VERSION_MAX_ALLOWED >= 130000 /* __IPHONE_13_0 */
      if (@available(iOS 13.0, *)) {
-@@ -627,11 +657,21 @@ - (void)destroyWebView
+@@ -627,11 +664,24 @@ RCTAutoInsetsProtocol>
  - (void)removeFromSuperview
  #endif
  {
@@ -586,6 +872,9 @@ index 38904266dc37b006274104f4680778ffbfece369..4e8830dc34f4dc0934144b282bb5af95
 +  _quickDialogs = 0;
 +  _loaded = _edge = nil;
 +  _looking = _ownPage = NO;
++  [_copy close];
++  _copy = nil;
++  _keptCopy = nil;
 +  [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(lookAtEdge) object:nil];
    if (_webView) {
      [_webView.configuration.userContentController removeScriptMessageHandlerForName:HistoryShimName];
@@ -600,7 +889,7 @@ index 38904266dc37b006274104f4680778ffbfece369..4e8830dc34f4dc0934144b282bb5af95
      if (@available(iOS 15.0, macOS 12.0, *)) {
          [_webView pauseAllMediaPlaybackWithCompletionHandler:nil];
      } else if (@available(iOS 14.5, macOS 11.3, *)) {
-@@ -789,6 +829,7 @@ - (void)setAutomaticallyAdjustsScrollIndicatorInsets:(BOOL)automaticallyAdjustsS
+@@ -789,6 +839,7 @@ RCTAutoInsetsProtocol>
  - (void)userContentController:(WKUserContentController *)userContentController
        didReceiveScriptMessage:(WKScriptMessage *)message
  {
@@ -608,7 +897,7 @@ index 38904266dc37b006274104f4680778ffbfece369..4e8830dc34f4dc0934144b282bb5af95
    if ([message.name isEqualToString:HistoryShimName]) {
      if (_onLoadingFinish) {
        NSMutableDictionary<NSString *, id> *event = [self baseEvent];
-@@ -808,11 +849,7 @@ - (void)userContentController:(WKUserContentController *)userContentController
+@@ -808,11 +859,7 @@ RCTAutoInsetsProtocol>
  - (void)setSource:(NSDictionary *)source
  {
    if (![_source isEqualToDictionary:source]) {
@@ -621,7 +910,7 @@ index 38904266dc37b006274104f4680778ffbfece369..4e8830dc34f4dc0934144b282bb5af95
    }
  }
  
-@@ -856,7 +893,8 @@ - (void)visitSource
+@@ -856,7 +903,8 @@ RCTAutoInsetsProtocol>
      if (!baseURL) {
        baseURL = [NSURL URLWithString:@"about:blank"];
      }
@@ -631,7 +920,7 @@ index 38904266dc37b006274104f4680778ffbfece369..4e8830dc34f4dc0934144b282bb5af95
      return;
    }
    // Add cookie for subsequent resource requests sent by page itself, if cookie was set in headers on WebView
-@@ -1060,6 +1098,7 @@ - (void)setScrollEnabled:(BOOL)scrollEnabled
+@@ -1060,6 +1108,7 @@ RCTAutoInsetsProtocol>
  // UIScrollViewDelegate method
  - (void)scrollViewDidScroll:(UIScrollView *)scrollView
  {
@@ -639,7 +928,7 @@ index 38904266dc37b006274104f4680778ffbfece369..4e8830dc34f4dc0934144b282bb5af95
    // Don't allow scrolling the scrollView.
    if (!_scrollEnabled) {
      scrollView.bounds = _webView.bounds;
-@@ -1210,14 +1249,26 @@ - (void)                    webView:(WKWebView *)webView
+@@ -1210,14 +1259,26 @@ RCTAutoInsetsProtocol>
  
  #pragma mark - WKNavigationDelegate methods
  
@@ -668,7 +957,7 @@ index 38904266dc37b006274104f4680778ffbfece369..4e8830dc34f4dc0934144b282bb5af95
      completionHandler();
    }]];
    [[self topViewController] presentViewController:alert animated:YES completion:NULL];
-@@ -1235,11 +1286,14 @@ - (void)webView:(WKWebView *)webView runJavaScriptAlertPanelWithMessage:(NSStrin
+@@ -1235,11 +1296,14 @@ RCTAutoInsetsProtocol>
   */
  - (void)webView:(WKWebView *)webView runJavaScriptConfirmPanelWithMessage:(NSString *)message initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(BOOL))completionHandler{
  #if !TARGET_OS_OSX
@@ -685,7 +974,7 @@ index 38904266dc37b006274104f4680778ffbfece369..4e8830dc34f4dc0934144b282bb5af95
      completionHandler(NO);
    }]];
    [[self topViewController] presentViewController:alert animated:YES completion:NULL];
-@@ -1260,15 +1314,18 @@ - (void)webView:(WKWebView *)webView runJavaScriptConfirmPanelWithMessage:(NSStr
+@@ -1260,15 +1324,18 @@ RCTAutoInsetsProtocol>
   */
  - (void)webView:(WKWebView *)webView runJavaScriptTextInputPanelWithPrompt:(NSString *)prompt defaultText:(NSString *)defaultText initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(NSString *))completionHandler{
  #if !TARGET_OS_OSX
@@ -707,7 +996,7 @@ index 38904266dc37b006274104f4680778ffbfece369..4e8830dc34f4dc0934144b282bb5af95
      completionHandler(nil);
    }];
    [alert addAction:cancelAction];
-@@ -1335,6 +1392,66 @@ -(UIViewController *)topViewController{
+@@ -1335,6 +1402,69 @@ RCTAutoInsetsProtocol>
  
  #endif // !TARGET_OS_OSX
  
@@ -766,15 +1055,18 @@ index 38904266dc37b006274104f4680778ffbfece369..4e8830dc34f4dc0934144b282bb5af95
 +  if (action.targetFrame && to.count > 1 && [action.request.HTTPMethod isEqualToString:@"GET"] && [to[0] isEqual:_loaded]
 +    && action.navigationType != WKNavigationTypeReload && [[_webView.URL.absoluteString componentsSeparatedByString:@"#"][0] isEqual:_loaded]) return NO;
 +  NSString *address = _source[@"uri"] ?: @"";
-+  NSRange lock = [address rangeOfString:@"^https?://[^/?#@]+(/[^?#]*(?=/))?" options:NSRegularExpressionSearch];
++  // All of a kept copy is under a name of its own.
++  NSRange lock = [address rangeOfString:_copy ? @"^reslope-copy://[0-9a-f]+" : @"^https?://[^/?#@]+(/[^?#]*(?=/))?" options:NSRegularExpressionSearch];
 +  return lock.location == NSNotFound || ![action.request.HTTPMethod isEqualToString:@"GET"]
-+    || ![action.request.URL.absoluteString hasPrefix:[[address substringWithRange:lock] stringByAppendingString:@"/"]];
++    || ![action.request.URL.absoluteString hasPrefix:[[address substringWithRange:lock] stringByAppendingString:@"/"]]
++    // A page that is not in a kept copy would take the place of the one that is.
++    || (_copy && ![_copy has:action.request.URL]);
 +}
 +
  /**
   * Decides whether to allow or cancel a navigation.
   * @see https://fburl.com/42r9fxob
-@@ -1362,6 +1479,16 @@ - (void)                  webView:(WKWebView *)webView
+@@ -1362,6 +1492,16 @@ RCTAutoInsetsProtocol>
      BOOL isTopFrame = [request.URL isEqual:request.mainDocumentURL];
      BOOL hasTargetFrame = navigationAction.targetFrame != nil;
  
@@ -791,7 +1083,7 @@ index 38904266dc37b006274104f4680778ffbfece369..4e8830dc34f4dc0934144b282bb5af95
      if (_onOpenWindow && !hasTargetFrame) {
        // When OnOpenWindow should be called, we want to prevent the navigation
        // If not prevented, the `decisionHandler` is called first and after that `createWebViewWithConfiguration` is called
-@@ -1459,7 +1586,7 @@ - (void)                    webView:(WKWebView *)webView
+@@ -1459,7 +1599,7 @@ RCTAutoInsetsProtocol>
    if ([navigationResponse.response isKindOfClass:[NSHTTPURLResponse class]]) {
      NSHTTPURLResponse *response = (NSHTTPURLResponse *)navigationResponse.response;
      NSInteger statusCode = response.statusCode;
@@ -800,7 +1092,7 @@ index 38904266dc37b006274104f4680778ffbfece369..4e8830dc34f4dc0934144b282bb5af95
        if (statusCode >= 400) {
          NSMutableDictionary<NSString *, id> *httpErrorEvent = [self baseEvent];
          [httpErrorEvent addEntriesFromDictionary: @{
-@@ -1478,7 +1605,9 @@ - (void)                    webView:(WKWebView *)webView
+@@ -1478,7 +1618,9 @@ RCTAutoInsetsProtocol>
      if (isAttachment || !navigationResponse.canShowMIMEType) {
        if (_onFileDownload) {
          policy = WKNavigationResponsePolicyCancel;
@@ -811,7 +1103,7 @@ index 38904266dc37b006274104f4680778ffbfece369..4e8830dc34f4dc0934144b282bb5af95
          NSMutableDictionary<NSString *, id> *downloadEvent = [self baseEvent];
          [downloadEvent addEntriesFromDictionary: @{
            @"downloadUrl": (response.URL).absoluteString,
-@@ -1842,8 +1971,24 @@ - (void)syncCookiesToWebView:(void (^)(void))completion {
+@@ -1842,8 +1984,24 @@ didFinishNavigation:(WKNavigation *)navigation
    [self writeCookiesToWebView:cookies completion:completion];
  }
  
@@ -837,14 +1129,15 @@ index 38904266dc37b006274104f4680778ffbfece369..4e8830dc34f4dc0934144b282bb5af95
    if(self.enableApplePay){
      if (self.postMessageScript){
 diff --git a/src/RNCWebViewNativeComponent.ts b/src/RNCWebViewNativeComponent.ts
-index ca3af151a378c516266ae965a44898920e831172..3eebfdf5e281df7acebe82af8a44036995433eb3 100644
+index ca3af151a378c516266ae965a44898920e831172..2d19fdca1744ef5180496d1db999362c4f6e8a8d 100644
 --- a/src/RNCWebViewNativeComponent.ts
 +++ b/src/RNCWebViewNativeComponent.ts
-@@ -269,6 +269,8 @@ export interface NativeProps extends ViewProps {
+@@ -269,6 +269,9 @@ export interface NativeProps extends ViewProps {
      baseUrl?: string;
    }>;
    userAgent?: string;
 +  dialogTitle?: string;
++  keptCopy?: string;
 +  onPageEdges?: DirectEventHandler<Readonly<{ top: string; bottom: string }>>;
    injectedJavaScriptObject?: string;
    paymentRequestEnabled?: boolean;

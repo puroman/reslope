@@ -1,8 +1,10 @@
+import { Directory, File, Paths } from "expo-file-system";
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
+import { openCopy } from "@/copy";
 import { ArtifactView } from "@/parts/artifact-view";
 import { Sheet } from "@/parts/sheet";
 import { sender } from "@/request";
@@ -10,8 +12,58 @@ import { sender } from "@/request";
 /** The page of `scripts/hostile.mjs`, with a line above it that says what came through. `as` is one of the runs there:
     `busy` leaves the app no time to answer the library, `library` and `bare` go around the part and ask for messages,
     `sheet` and `pulled` open one over the page, `gone` takes the page away after a while, and `renewed` has a button that
-    gives the page its next address. With `framed-` before it the page is one with shared data, in the frame of the app's own page. */
+    gives the page its next address. With `framed-` before it the page is one with shared data, in the frame of the app's own page.
+    `copy-save` keeps two copies, and `copy` and `copy-online` show them. */
 export function Hostile() {
+  const { address = "", as = "" } = useLocalSearchParams<{ address: string; as: string }>();
+  return as === "copy-save" ? <Save from={new URL(address)} /> : as.startsWith("copy") ? <Kept query={new URL(address).search} /> : <Live />;
+}
+
+const copies = () => new Directory(Paths.document, "hostile");
+
+/** Takes both copies from the runner, which then goes away. */
+function Save({ from }: { from: URL }) {
+  const [said, setSaid] = useState("Saving"), { origin, search } = from;
+  useEffect(() => {
+    void (async () => {
+      if (copies().exists) copies().delete();
+      for (const name of ["first", "second"]) {
+        const folder = new Directory(copies(), name), take = async (file: string) => {
+          const bytes = new Uint8Array(await (await sender(origin)(`${origin}/copies/${name}/${file}${search}`)).arrayBuffer());
+          await new File(folder, file).write(bytes);
+          return bytes;
+        };
+        folder.create({ intermediates: true });
+        const { files } = JSON.parse(new TextDecoder().decode(await take("copy.json"))) as { files: unknown[] };
+        for (const number of files.keys()) await take(String(number));
+      }
+      setSaid("Saved");
+    })().catch(error => setSaid(String(error)));
+  }, [origin, search]);
+  return <Text className="p-20 text-foreground">{said}</Text>;
+}
+
+/** One of the copies. Each button also changes the size of the page. */
+function Kept({ query }: { query: string }) {
+  const { top } = useSafeAreaInsets(), [name, setName] = useState("first"), [links, setLinks] = useState<string[]>([]), [stops, setStops] = useState(0), [failed, setFailed] = useState(""), [small, setSmall] = useState(false);
+  const copy = useMemo(() => { const found = openCopy(new Directory(copies(), name)); return found && { ...found, path: found.path + (name === "first" ? query : "") }; }, [name, query]);
+  const buttons = {
+    "Go on": () => {},
+    Swap: () => setName("second"),
+    // Out of its place first, as the app does it.
+    Delete: () => { const folder = new Directory(copies(), name); folder.moveSync(new Directory(copies(), "trash")); new Directory(copies(), "trash").delete(); },
+  };
+  return (
+    <View className="flex-1" style={{ paddingTop: top, paddingBottom: small ? 40 : 0 }}>
+      <Text className="p-2 text-[13px] text-foreground">{`stops ${stops}, messages 0, links ${links.length}: ${links.at(-1) ?? "none"}`}</Text>
+      <View className="flex-row">{Object.entries(buttons).map(([label, act]) => <Pressable key={label} className="p-3" onPress={() => { act(); setSmall(!small); }}><Text className="text-foreground">{label}</Text></Pressable>)}</View>
+      {!!failed && <Text className="p-2 text-foreground">{`failed: ${failed}`}</Text>}
+      {copy ? <ArtifactView copy={copy} onFail={setFailed} onLink={link => setLinks(all => [...all, link])} onStop={() => setStops(count => count + 1)} /> : <Text className="text-foreground">No such copy</Text>}
+    </View>
+  );
+}
+
+function Live() {
   const { address = "", as: run = "" } = useLocalSearchParams<{ address: string; as: string }>(), as = run.replace("framed-", "");
   const { top } = useSafeAreaInsets();
   const [links, setLinks] = useState<string[]>([]);
