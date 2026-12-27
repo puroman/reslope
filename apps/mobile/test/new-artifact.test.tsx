@@ -150,6 +150,8 @@ it("says how far it is, holds everything still meanwhile, and stops when the per
   await send();
   assert.deepEqual([open(), button("Publishing…")!.getAttribute("aria-busy"), alert()], [[], "true", undefined]);
   assert.match(text(), /FolderLegal/);
+  await press("Publishing…");
+  assert.equal(sent.length, 1);
   await act(async () => sent[0]!.events!.progress!(62.9, 100));
   assert.match(text(), /62%/);
   assert.ok(button("Publishing… 62%"));
@@ -182,11 +184,17 @@ it("says why nothing was published, and lets the person change everything", asyn
     [problem("quota", "", { kind: "bytes", limit: 10 * 1024 ** 2, used: 9 * 1024 ** 2, requested: 2 * 1024 ** 2 }), "You use 9 MB of 10 MB, and this upload needs 2 MB more. Delete an artifact or upload smaller files."],
   ] as [Outcome, string][]) {
     outcome = came;
+    announced.length = 0;
     await act(async () => root.render(null));
     await draw();
     await send();
-    assert.deepEqual([alert(), open(), Boolean(button("Try again"))], [words, ["title", "Folder", "Who can"], true]);
+    assert.deepEqual([alert(), announced, open(), Boolean(button("Try again"))], [words, [words], ["title", "Folder", "Who can"], true]);
   }
+  // It was the other server's.
+  world = both;
+  await draw();
+  await choose("Team", "Studio");
+  assert.deepEqual([alert(), Boolean(button("Publish"))], [undefined, true]);
 });
 
 it("holds the choices still while nobody knows whether it arrived, and never says that nothing was published", async () => {
