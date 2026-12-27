@@ -1376,6 +1376,8 @@ it("keeps every choice and button in reach in a small window", async () => {
   await startWithServers();
   const before = await ask("run", 0, "reslope.state()"), address = "https://studio.example.test";
   const at = (id: string, account: string) => ({ ...before.servers[0], id, name: "Studio", address: "studio.example.test", title: "Studio · " + account, account, signedIn: true, shared: true, current: false });
+  // The app sends its own state late on a busy computer. An older number does not take the place of these.
+  const send = (state: object) => ask("sendState", { ...before, ...state }, 1_000_000);
   const servers = [...before.servers, at("x", "alex@example.test"), at("y", "beth@example.test")];
   const move = { title: "Plan", versions: 2, server: "Studio", account: "alex@example.test", place: "x" };
   const places = ["x", "y", "z"].map(id => ({ id, server: "Studio", account: id + "@example.test", signedIn: true }));
@@ -1395,7 +1397,7 @@ it("keeps every choice and button in reach in a small window", async () => {
     await ask("size", width, height);
     await eventually(() => ask("run", 0, `innerWidth <= ${width} && innerHeight <= ${height}`), true);
     for (const [list, state, link] of lists) {
-      await ask("sendState", { ...before, servers, ...state });
+      await send({ servers, ...state });
       if (link) await ask("offer", link);
       await eventually(() => ask("run", 0, `document.querySelectorAll(".dialog :is(.row, .pick)").length`), link ? 2 : 3);
       assert.deepEqual(await lost(".dialog :is(.row, .pick)"), [], `${list} ${width}`);
@@ -1407,10 +1409,10 @@ it("keeps every choice and button in reach in a small window", async () => {
 
   // A long title takes no room from the choice.
   const link = { state: "both-changed", there: true, notSent: 2, maySend: true, checkedAt: Date.now() };
-  await ask("sendState", { ...before, servers, move: { ...move, title: long, server: long, at: "link", link, here: { at: 1 }, there: { at: 2 }, press: { move: "take", place: "x", state: "both-changed", seen: "v" } } });
+  await send({ servers, move: { ...move, title: long, server: long, at: "link", link, here: { at: 1 }, there: { at: 2 }, press: { move: "take", place: "x", state: "both-changed", seen: "v" } } });
   await eventually(() => ask("run", 0, `document.querySelectorAll(".dialog .option").length`), 2);
   assert.deepEqual(await lost(".dialog .option .btn"), []);
-  await ask("sendState", { ...before, servers, move: { ...move, title: long, server: long, at: "problem", move: "get", place: "x", press: { move: "get" }, ending: { is: "away", why: "signed-out" } } });
+  await send({ servers, move: { ...move, title: long, server: long, at: "problem", move: "get", place: "x", press: { move: "get" }, ending: { is: "away", why: "signed-out" } } });
   await eventually(() => shows(".dialog footer .primary"), "Sign in to " + long);
   assert.equal(await ask("run", 0, `new Set([...document.querySelectorAll(".dialog footer .btn")].map(button => button.getBoundingClientRect().top)).size`), 1);
   assert.equal(await ask("run", 0, `document.querySelector(".dialog footer .primary").title`), "Sign in to " + long);
@@ -1418,13 +1420,13 @@ it("keeps every choice and button in reach in a small window", async () => {
   await ask("key", 0, "Escape", []);
 
   // A short button leaves its room to the one that says which of two servers it is.
-  await ask("sendState", { ...before, servers, move: { ...move, at: "choose", places: ["test", "org"].map(end => ({ id: end, server: "Studio · studio.example." + end, account: "alex@example.test", signedIn: true })), press: { move: "new" } } });
+  await send({ servers, move: { ...move, at: "choose", places: ["test", "org"].map(end => ({ id: end, server: "Studio · studio.example." + end, account: "alex@example.test", signedIn: true })), press: { move: "new" } } });
   await eventually(() => shows(".dialog footer .primary"), "Send to Studio · studio.example.test");
   assert.equal(await ask("run", 0, `(({ scrollWidth, clientWidth }) => scrollWidth <= clientWidth)(document.querySelector(".dialog footer .primary"))`), true);
   await ask("key", 0, "Escape", []);
 
   // A notice lies on no button.
-  await ask("sendState", { ...before, signingIn: { name: "Studio", address: "studio.example.test", step: "waiting", isNew: true } });
+  await send({ signingIn: { name: "Studio", address: "studio.example.test", step: "waiting", isNew: true } });
   await ask("show", "sign-in");
   await click(".acts .ghost");
   await eventually(() => ask("run", 0, `!!document.querySelector(".toast")`), true);
@@ -1437,7 +1439,7 @@ it("keeps every choice and button in reach in a small window", async () => {
   // Two servers with one name differ at the end of their address.
   await ask("show", null);
   const twins = ["north", "south"].map(end => ({ ...at(end, "alex@example.test"), shared: false, name: long.slice(0, 48), address: "research.example.test/teams/operations-" + end }));
-  await ask("sendState", { ...before, servers: [...before.servers, ...twins] });
+  await send({ servers: [...before.servers, ...twins] });
   await click(".switch");
   assert.deepEqual(await ask("run", 0, `[...document.querySelectorAll(".conn small")].filter(({ scrollWidth, clientWidth, innerText }) => innerText.includes("/teams/") && scrollWidth > clientWidth).length`), 0);
 });
