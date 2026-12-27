@@ -375,6 +375,7 @@ it("keeps a title that is being typed when a link on another server leads there"
   const { slug } = await publish(acme, "Old title"), other = `${acme.server.address}/s/${(await publish(acme, "Linked")).slug}`;
   const { slug: from } = await publish(north, "Has a link", `<p><a id="far" href="${other}">far</a></p>`);
   await go(acme, "/s/" + slug);
+  await click(acme.view, `document.querySelector(".reader-indicator")`);
   await click(acme.view, `document.querySelector("button[aria-label=More]")`);
   await click(acme.view, `[...document.querySelectorAll("[role=menuitem]")].find(item => item.innerText.trim().startsWith("Rename"))`);
   await until(() => run(acme.view, `document.activeElement?.matches(".reader-title-input")`), "There is no field for the title");
