@@ -160,6 +160,9 @@ The first page lists the artifacts that "All" shows in the browser, in the same 
 - **An account that is signed out** takes its rows with it at once, and an answer that is still on its way is dropped.
 - **An account without an answer** gets a line above the list, and so does one that has to sign in again or has an address without encryption. Only if none answers does the page say so itself. A slow server holds the others back for two seconds at most.
 - **What the server says** becomes a `Notice` in [`src/notices.ts`](src/notices.ts). A row that cannot be read, or that the person may not open any more, is left out there. If a page has only such rows, the app looks at up to five more by itself.
+- **A tap** asks the server of that row where the comment is, and only then opens the artifact: with the account of the row, whatever library is open. The last tap counts. If the person may not open the discussion any more, the page says so and the row goes.
+- **It counts as read** once the comment is on the page, not with the tap. [`createComments`](src/screens/comments.ts) loads the thread and its replies up to the comment, and [`marked.ts`](src/screens/marked.ts) tells the list, which does not ask again.
+- **A discussion of a separate link** needs that link, which the app has not got. Its row has the sign for the browser and opens there.
 
 ## An open artifact
 

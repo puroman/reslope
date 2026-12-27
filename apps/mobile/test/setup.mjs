@@ -62,6 +62,7 @@ const Keyboard = { ...web.Keyboard, addListener: (name, told) => {
   keyboard[name] = event => { for (const each of all) each(event); };
   return { remove: () => { all.delete(told); if (!all.size) delete keyboard[name]; } };
 } };
+globalThis.requestAnimationFrame ??= run => setTimeout(run);
 /** Where each view is that asks, and how large. */
 globalThis.viewSize = { x: 0, y: 0, width: 400, height: 800 };
 /** VoiceOver's own gesture for back, as the page on the screen takes it. An iPhone lays a view that may collapse beside its

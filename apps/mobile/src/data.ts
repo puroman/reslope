@@ -131,6 +131,9 @@ export interface Notice {
   shared?: { name?: string };
 }
 
+/** Where a notice leads: a comment in a thread of an artifact, and the version that it was written about. */
+export interface NoticeTarget { slug: string; title: string; version: string; thread: string; message: string }
+
 /** Where the next page of notices begins. */
 export interface NoticesAfter { time: number; id: string }
 
@@ -217,6 +220,10 @@ export interface Data {
   readFolders(library: Library, signal: AbortSignal): Promise<Page<Folder>>;
   /** What the server tells this person about, the newest first, without what they may no longer open. Never throws. */
   readNotices(library: Library, after: NoticesAfter | undefined, signal: AbortSignal): Promise<{ ok: true; items: Notice[]; next?: NoticesAfter } | { ok: false; reason: "offline" | "refused" }>;
+  /** Where one leads. `missing`: the person may not open it any more. Never throws. */
+  readNoticeTarget(library: Library, id: string, signal: AbortSignal): Promise<{ ok: true; target: NoticeTarget } | { ok: false; reason: Unopened }>;
+  /** Tells the server that the person has read one. False if it did not hear that. Never throws. */
+  readNotice(library: Library, id: string): Promise<boolean>;
   /** Pins an artifact for this person or takes the pin away. False if the server did not do it. Never throws. */
   setPinned(library: Library, artifact: Artifact, pinned: boolean): Promise<boolean>;
   /** The address of an artifact's picture if this phone has it already. */

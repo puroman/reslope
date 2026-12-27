@@ -18,7 +18,7 @@ import { Header, useTopSpace } from "@/parts/header";
 import { useKeyboardHeight } from "@/parts/keyboard";
 import { Loading } from "@/parts/loading";
 import { Message } from "@/parts/message";
-import { Comments } from "@/screens/comment-list";
+import { Comments, type Goal } from "@/screens/comment-list";
 import { useComments } from "@/screens/comments";
 import { Controls, useControls } from "@/screens/controls";
 import { useReading, type Reading } from "@/screens/reading";
@@ -32,6 +32,8 @@ interface Props {
   kind?: string;
   /** Without it the newest one opens. */
   version?: string;
+  /** The comment that the person came for. The comments open there. */
+  goal?: Goal;
   /** To the library. */
   onBack: () => void;
   /** To where the person came from. */
@@ -42,11 +44,11 @@ interface Props {
 const live = ["db", "user", "connectors"];
 
 /** One artifact on the whole screen, with nothing of the app around it and one button over it. */
-export function ArtifactPage({ library, slug, title, kind, version, onBack, onLeave }: Props) {
+export function ArtifactPage({ library, slug, title, kind, version, goal, onBack, onLeave }: Props) {
   const { previewAddress, sendFor, beginSave, openInBrowser, openLink, recents } = useData(), [colors, setColors] = useState<Edges>();
   const { address, version: chosen, shown, stopped, problem, reading } = useReading((signal, which) => previewAddress(library, slug, signal, which), version);
   const there = shown && !stopped && !problem, { open, setOpen, touched } = useControls(there), [list, setList] = useState(false), [said, setSaid] = useState<{ text: string; key: number; waits?: boolean }>();
-  const comments = useComments(library, slug, there ? address?.versionId : undefined), [talk, setTalk] = useState(false);
+  const comments = useComments(library, slug, there ? address?.versionId : undefined), [talk, setTalk] = useState(false), [comes, setComes] = useState(goal !== undefined);
   /** This phone's web view is too old for the app's own page. */
   const [unable, setUnable] = useState(false);
   /** The page saves this file, from the question on. It has no `answer` once the person has given theirs. */
@@ -59,6 +61,7 @@ export function ArtifactPage({ library, slug, title, kind, version, onBack, onLe
   // Without the page there is nothing to choose a version for. A new one has taken its place then, or comes.
   if (list && !there) setList(false);
   if (talk && !there) setTalk(false);
+  if (comes && there && !talk) setTalk(true);
   if (choosing && !there) setChoosing(false);
   // The controls lie over the message, and once is enough.
   if (open && said && !said.waits) setSaid(undefined);
@@ -139,7 +142,7 @@ export function ArtifactPage({ library, slug, title, kind, version, onBack, onLe
       )}
       {there && !choosing && <Controls library={library} slug={slug} title={title} page={page} edges={edges} tag={tagOf(known)} audience={whoOpens(audience, recents(library).opened.some(each => each.slug === slug && each.own))}
         comments={comments} open={open} setOpen={now => { opened.current = true; setOpen(now); }} onComments={() => setTalk(true)} onVersions={() => { if (answer?.ok === false) again(); setList(true); }} onLeave={onLeave} />}
-      <Comments library={library} comments={comments} open={talk} onClose={() => setTalk(false)} />
+      <Comments library={library} comments={comments} open={talk} goal={comes ? goal : undefined} onLeave={onLeave} onClose={() => { setTalk(false); setComes(false); }} />
       <Versions library={library} answer={answer} shown={address?.versionId} open={list} onClose={() => setList(false)} onAgain={again} onChoose={version => void choose(version)} />
       <Alert open={asking?.answer !== undefined} title={t("Save this file?")} message={asking ? t("This artifact wants to save {name} ({size}).", { name: asking.name, size: fmtBytes(asking.size) }) : ""} action={t("Save")} onAction={() => asking?.answer?.(true)} onCancel={() => asking?.answer?.(false)} />
       {there && said && !(said.waits && (open || list || talk)) && <Message key={said.key} text={said.text} onDone={() => setSaid(undefined)} />}

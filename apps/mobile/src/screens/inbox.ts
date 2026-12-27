@@ -2,6 +2,7 @@ import { useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 import type { Data, Library, Notice, NoticesAfter } from "@/data";
 import { createFeed, type Feed } from "@/screens/feed";
+import { withMarks } from "@/screens/marked";
 
 /** After this the list shows what is there, and the slower servers come into it later. */
 const patience = 2_000;
@@ -21,7 +22,7 @@ interface Inbox extends Feed<Row> {
   silent: { library: Library; reason: "offline" | "refused"; again: () => void }[];
 }
 
-interface Account { library: Library; feed: ReturnType<typeof createFeed<Notice>>; silent?: "offline" | "refused" }
+interface Account { library: Library; feed: ReturnType<typeof createFeed<Notice>>; silent?: "offline" | "refused"; leave?: () => void }
 
 /** One list from several accounts, the newest first. Each account has a list of its own, and nothing of one is asked from another. */
 export function createInbox(read: Data["readNotices"]) {
@@ -55,7 +56,7 @@ export function createInbox(read: Data["readNotices"]) {
 
   function add(library: Library) {
     /** Where each page of this account begins. */
-    const starts: (NoticesAfter | undefined)[] = [];
+    const starts: (NoticesAfter | undefined)[] = [], marks = withMarks(library.id);
     const account: Account = { library, feed: createFeed(async (page, signal) => {
       for (let left = page ? emptyPages : 1; ; left--) {
         const answer = await read(library, starts[page], signal);
@@ -68,9 +69,17 @@ export function createInbox(read: Data["readNotices"]) {
         starts[page] = answer.next;
         if (left === 1) return { ok: false, reason: "refused" };
       }
-    }, ({ id }) => id) };
+    }, ({ id }) => id, marks) };
+    account.leave = marks.subscribe(account.feed.changed);
     account.feed.subscribe(show);
     accounts.set(library.id, account);
+  }
+
+  function drop(id: string) {
+    const { feed, leave } = accounts.get(id)!;
+    leave!();
+    feed.stop();
+    accounts.delete(id);
   }
 
   return {
@@ -82,10 +91,7 @@ export function createInbox(read: Data["readNotices"]) {
     /** The accounts that can be asked now. What another one had is gone at once, also what is still on its way. */
     follow(libraries: Library[]) {
       timer ??= setTimeout(() => { waited = true; show(); }, patience);
-      for (const [id, { feed }] of accounts) if (!libraries.some(library => library.id === id)) {
-        feed.stop();
-        accounts.delete(id);
-      }
+      for (const id of accounts.keys()) if (!libraries.some(library => library.id === id)) drop(id);
       for (const library of libraries) {
         const known = accounts.get(library.id);
         if (known) known.library = library;
@@ -102,8 +108,7 @@ export function createInbox(read: Data["readNotices"]) {
     stop() {
       clearTimeout(timer);
       timer = undefined;
-      for (const feed of feeds()) feed.stop();
-      accounts.clear();
+      for (const id of accounts.keys()) drop(id);
     },
   };
 }

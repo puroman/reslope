@@ -74,7 +74,7 @@ const preview = (url: string, uses?: string[]): Partial<Data> => ({ previewAddre
 
 const answer = (reason: "offline" | "refused") => ({ data: { readArtifacts: async () => ({ ok: false as const, reason }) } });
 
-const told = <Notifications onLibrary={() => {}} />;
+const told = <Notifications onLibrary={() => {}} onOpen={() => {}} />;
 
 const comments = (change: Partial<CommentServer>): Partial<Data> => ({ commentServer: () => ({ ...sampleComments(), ...change }) });
 const written = "Good, I’ll round it. The chart is yours.";
@@ -155,6 +155,7 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "reader-dialog": { screen: <ArtifactView address={served} page="sample" onLink={() => {}} onFail={() => {}} />, tap: ["Remove row", "Message from this artifact"] },
   "notifications-list": { screen: told },
   "notifications-two": { screen: told, data: two },
+  "notifications-opened": { screen: <Reader state="notifications-opened" thread="split" goal="split-2" /> },
   "notifications-none": { screen: told, data: { readNotices: async () => ({ ok: true, items: [] }) } },
   // These are not in the prototype.
   "notifications-kinds": { screen: told, data: { ...two, readNotices: async ({ id }) => ({ ok: true, items: id === "team" ? notices("kinds") : [] }) } },

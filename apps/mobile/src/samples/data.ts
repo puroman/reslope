@@ -106,6 +106,8 @@ export const sampleData: Omit<Data, "allowsHttp" | "setAllowsHttp" | "openLibrar
   readArtifacts: async ({ id }, _page, _signal, where) => ({ ok: true, more: false, ...(where?.folder || where?.q ? { pinned: [], items: part(id, where) } : library(id)) }),
   readFolders: async () => ({ ok: true, more: false, pinned: [], items: Object.entries(folders).map(([name, { length }]) => ({ id: name.toLowerCase(), name, count: length })) }),
   readNotices: async ({ id }) => ({ ok: true, items: notices(id) }),
+  readNoticeTarget: async () => ({ ok: false, reason: "unreachable" }),
+  readNotice: async () => true,
   twoColumns: false,
   setTwoColumns() {},
   appearance: "system",
