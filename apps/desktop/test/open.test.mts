@@ -643,6 +643,7 @@ it("has the reader's buttons in the strip, with the mouse and the keyboard", asy
 
 it("joins the strip and the menu to the pixel, also in the smallest window and with a large page", async () => {
   const { slug } = await publish(acme, "Harbor lights");
+  const moreIcons = () => run<boolean[]>(0, `[...document.querySelectorAll("#more svg")].map(icon => icon.checkVisibility())`);
   await go(acme, "/s/" + slug);
   await strips(...all);
   for (const [width, height, zoom] of [[1200, 800, 1], [1200, 800, 2], [1200, 800, 1.25], [480, 360, 1], [480, 360, 1.5]]) {
@@ -657,8 +658,10 @@ it("joins the strip and the menu to the pixel, also in the smallest window and w
     const as = JSON.stringify({ width, zoom, left, right, from, to, group });
     assert.ok(Math.abs(left * zoom - from) < 1 && Math.abs(right * zoom - to) < 1 && top === 0, as);
     assert.ok(from >= 0 && to <= inner + 1 && group <= to + 1, as);
+    assert.deepEqual(await moreIcons(), [false, true]);
     await inStrip("more");
     await sees(acme, pageMenu, false);
+    await until(async () => String(await moreIcons()) === "true,false", "More has the wrong icon");
   }
   await app.ask("zoomTo", acme.view, 1);
 });

@@ -33,7 +33,8 @@ svg { flex: none; display: block; }
 .tall:disabled::before { background: none; }
 .group { position: relative; z-index: 2; flex: none; display: flex; margin-left: 6px; padding: 0 4px; }
 .group .tall { color: inherit; }
-:is(.group, .group .tall)[hidden], .group .lucide-chevron-down { display: none; }
+/* More has a second icon, for while its menu is open. */
+:is(.group, .group .tall)[hidden], #more svg + svg { display: none; }
 .badge { position: absolute; top: 4px; right: 3px; min-width: 16px; padding: 0 4px; border-radius: 8px; background: var(--brand); color: #18181b; font: 600 10px/16px var(--font-ui); text-align: center; }
 /* The words have one line, and what does not fit there goes away as a whole. They go first, before the address and the name. */
 .about { flex: 0 1000 auto; display: flex; flex-wrap: wrap; min-width: 0; height: 20px; margin-left: 6px; overflow: hidden; color: var(--color-text-secondary); font: var(--small); line-height: 20px; white-space: nowrap; }
@@ -42,8 +43,8 @@ svg { flex: none; display: block; }
 .tab { position: absolute; z-index: 1; top: 4px; bottom: 0; left: var(--tab-left); width: var(--tab-width); border-radius: 16px 16px 0 0; background: var(--tab-back); box-shadow: 0 0 8px rgb(0 0 0 / .1); pointer-events: none; visibility: hidden; clip-path: inset(-8px calc(100% - 140px) 0 -8px); }
 [data-tab] .tab { visibility: visible; clip-path: inset(-8px -8px 0 -8px); }
 [data-tab] .group { --row-hover: color-mix(in oklab, var(--foreground) 7%, transparent); --row-press: transparent; color: var(--foreground); }
-[data-tab] #more .lucide-ellipsis { display: none; }
-[data-tab] #more .lucide-chevron-down { display: block; }
+[data-tab] #more svg { display: none; }
+[data-tab] #more svg + svg { display: block; }
 @media (prefers-reduced-motion: no-preference) {
   .tab { transition: visibility 0s .15s, clip-path 0s .15s; }
   [data-tab] .tab { transition: clip-path .1s ease-out; }
