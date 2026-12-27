@@ -57,7 +57,8 @@ section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin
 .col > .sec { margin-top: 12px; }
 .sec p { margin-top: 2px; color: var(--color-text-secondary); font: var(--ui); overflow-wrap: anywhere; }
 .rows { min-width: 0; border: 1px solid var(--border); border-radius: 12px; background: var(--card); box-shadow: var(--shadow-xs); }
-.rows.clip { overflow: hidden; }
+/* Not hidden, because a list in a dialog could then shrink to nothing. */
+.rows.clip { overflow: clip; }
 .row { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 12px 8px 14px; }
 .row + .row { border-top: 1px solid var(--border); }
 .row .main { flex: 1; min-width: 0; }
@@ -178,6 +179,8 @@ section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin
 .line > *, .server > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .what b, .server b { flex: none; max-width: 60%; font: var(--ui-strong); }
 .what small, .server small { color: var(--color-text-secondary); font: var(--small); line-height: 18px; }
+/* Only its end can tell two servers with one name apart. */
+:is(.what, .server) small.whole { white-space: normal; overflow-wrap: anywhere; }
 
 /* As a dialog of the interface: in the middle of the page below the strip, or at the bottom of a narrow window. */
 .scrim { position: fixed; inset: 0; z-index: 2; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; padding: 60px 24px 24px; background: var(--color-scrim); -webkit-app-region: no-drag; }
@@ -239,6 +242,20 @@ section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin
   .option { flex-wrap: wrap; gap: 8px; }
   .option .main { flex-basis: 100%; }
 }
-@media (prefers-reduced-motion: reduce) { .going progress { animation: none; } }
+/* In a low window only the buttons stay, each on one line, and the title goes up with the rest. */
+@media (max-height: 479px) {
+  .move .dialog { overflow-y: auto; scroll-padding-bottom: 96px; }
+  .move .body { flex: none; overflow: visible; }
+  .move footer { position: sticky; bottom: 0; background: var(--popover); }
+  .move footer small { flex: 1 0 100%; }
+  .move footer small:empty { display: none; }
+  .move footer .btn { display: block; max-width: calc(50% - 4px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .move footer .btn:only-of-type { max-width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) { .going progress, .going progress:indeterminate { animation: none; } }
 
 .toast { position: fixed; z-index: 3; bottom: 20px; left: 50%; translate: -50%; width: max-content; max-width: calc(100% - 32px); padding: 9px 14px; border-radius: 12px; background: var(--color-tooltip); color: var(--color-on-tooltip); box-shadow: var(--shadow-md); font: var(--ui); overflow-wrap: anywhere; }
+/* On a screen of the app it has a place of its own, so that it lies on no button. A card in the middle stays where it is while there is room. */
+body:has(> :is(.center, .page) ~ .toast) { background: var(--background); }
+.page ~ .toast { position: relative; bottom: 0; flex: none; margin: 8px 0 12px; }
+@media (max-height: 479px) { .center ~ .toast { position: relative; bottom: 0; flex: none; margin: 8px 0 12px; } }

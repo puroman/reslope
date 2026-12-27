@@ -27,6 +27,8 @@ function tell(text: string) {
   toast = text;
   if (text) toasted = setTimeout(() => { toast = ""; draw(); }, 4000);
   draw();
+  // The notice can take the room of the button that was pressed.
+  if (text) document.activeElement?.scrollIntoView?.({ block: "nearest" });
 }
 /** Counts the forms, so that an answer for one that was cancelled is dropped. */
 let turn = 0;
@@ -450,9 +452,9 @@ function hereScreen() {
   if (now?.is === "stopped") {
     const time = clock(now.at), { reason, restarts, before } = now, log = button(t("Show log"), "btn", () => void app.showLog());
     if (reason === "no-room" || reason === "no-copy" || reason === "linked") return card(glyph("copy", "warn"), h("h1", { "data-say": true }, t("Your library is not open yet")), h("p", { "data-say": true }, reasons[reason]),
-      h("div", { class: "acts" }, mainButton(t("Try again"), () => void tryAgain()), button(t("Open without a copy"), "btn", () => void app.startWith("no-copy")), log),
       h("div", { class: "msg" }, icon("info"), h("div", {}, h("b", {}, t("The copy is your way back")), h("span", {}, (reason === "no-room" && facts?.free !== undefined ? t("This disk has {free} left.", { free: size(facts.free) }) + " " : "")
-        + t("Without a copy, you cannot go back to the version before if this one has a problem with your library.")))));
+        + t("Without a copy, you cannot go back to the version before if this one has a problem with your library.")))),
+      h("div", { class: "acts" }, mainButton(t("Try again"), () => void tryAgain()), button(t("Open without a copy"), "btn", () => void app.startWith("no-copy")), log));
     if (reason === "put-back") return card(glyph("rotate-ccw-clock"), h("h1", { "data-say": true }, t("Your library is as before the update")), h("p", { "data-say": true }, before ? t("To open it, install version {version} of the app again.", { version: before }) : t("To open it, install the version from before the update again.")),
       h("div", { class: "acts" }, mainButton(t("Get that version"), () => void app.getVersionBefore()), button(t("Try this version again"), "btn", () => void app.restart())));
     const when = ran(reason) && t("The last of {count} restarts failed at {time}.", { time, count: restarts }), why = reasons[reason];
@@ -594,7 +596,7 @@ function switcher() {
   return h("div", { class: "menu", role: "menu", "aria-label": t("Servers"), keydown: moveInMenu },
     ...state.servers.flatMap((server, index, list) => {
       const { id, name, address, account, title, shared, current } = server;
-      const about = address !== name && h("small", {}, address);
+      const twin = list.some(other => other.name === name && other.address !== address), about = address !== name && h("small", { class: twin && "whole" }, address);
       return [
         // A server with several accounts stands once above them.
         shared && list[index - 1]?.address !== address && h("div", { class: "server", role: "presentation" }, h("b", {}, name), about),

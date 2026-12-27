@@ -40,6 +40,24 @@ it("says once what happened to the library", async () => {
   }
 });
 
+it("says what is lost without a copy before the button that goes on without it", async () => {
+  const page = await draw({ ...base, servers: [here], trouble: "here", here: { is: "stopped", at: Date.now(), reason: "no-copy", restarts: 0 } });
+  const [, , , notice, buttons] = page.all(".card > *");
+  assert.match(notice.textContent!, /Without a copy, you cannot go back/);
+  assert.match(buttons.textContent!, /Open without a copy/);
+});
+
+it("names the account that is chosen when two of them are on one server", async () => {
+  const places = [["a", "Studio"], ["b", "Studio"], ["c", "North"]].map(([id, server]) => ({ id, server, account: id + "@example.org", signedIn: true }));
+  const page = await draw({ ...base, servers: [here, acme], move: { title: "Plan", versions: 1, at: "choose", places, press: { move: "new" } } });
+  const foot = () => page.all(".dialog footer > *").map(({ textContent }) => textContent);
+  assert.deepEqual(foot(), ["a@example.org", "Cancel", "Send to Studio"]);
+  for (const [place, words] of [[1, ["b@example.org", "Cancel", "Send to Studio"]], [2, ["Cancel", "Send to North"]]] as const) {
+    page.all(".dialog input")[place].click();
+    assert.deepEqual(foot(), words);
+  }
+});
+
 it("closes the window about a link that did not open with a button that says so", async () => {
   const page = await draw(base);
   page.heard.onLink({ address: "https://acme.example.org/s/plan", server: "https://acme.example.org", accounts: ["a"], unfinished: true });
