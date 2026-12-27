@@ -512,7 +512,14 @@ async function start() {
     refreshMenu();
   }
 
-  async function state() {
+  /** One after the other, so that a state with a higher number is never one that was read earlier. */
+  let lastState: Promise<unknown> = Promise.resolve();
+  function state() {
+    const next = lastState.catch(() => {}).then(readState);
+    lastState = next;
+    return next;
+  }
+  async function readState() {
     const number = ++states;
     const entries = await servers.entries(), at = flow.server() ?? (await servers.current())?.baseUrl ?? "";
     const accounts = await Promise.all(entries.map(async entry => {
