@@ -377,7 +377,7 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     const slug = readerSlug(contents.getURL(), server);
     if (slug === null) return;
     const said = reader.state() ?? undefined, zoom = contents.getZoomFactor();
-    return { at, silent: reader.silent(), said: said && { ...said, tab: said.tab && { left: said.tab.left * zoom, width: said.tab.width * zoom } }, slug };
+    return { at, silent: reader.silent(), said: said && { ...said, tab: said.tab && { ...said.tab, left: said.tab.left * zoom, width: said.tab.width * zoom } }, slug };
   }
   const inReader = () => readerSlug(contents.getURL(), server) !== null;
   return { view, sidebar, reader, reading, color: () => inReader() ? sidebar.color() : undefined, artifact: () => inReader() ? read : undefined, reload, unfinished: unfinishedNow, back, tell: script => {

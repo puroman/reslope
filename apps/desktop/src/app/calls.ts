@@ -41,8 +41,8 @@ export interface Reader {
   word: "older" | "draft" | "retired" | null;
   /** What is open over the artifact. With a dialog, only the way back works. */
   open: "comments" | "share" | "more" | "dialog" | null;
-  /** Where the menu stands below the strip. */
-  tab: { left: number; width: number } | null;
+  /** Where the menu stands below the strip, and while it closes, when the last of it goes, as `Date.now()` counts. */
+  tab: { left: number; width: number; gone?: number } | null;
   /** Goes up each time that the page gives the keyboard back. */
   home: number;
 }
