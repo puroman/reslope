@@ -9,8 +9,10 @@ import type { Unread } from "../unread";
 import type { Updates } from "../updates";
 
 export type Screen = "add" | "servers" | "sign-in";
-/** What the main process can ask the app's own view for: a screen, the other accounts of the server, the next part of the window for the keyboard, or no screen. */
-export type Show = Screen | "switch-account" | "next-part" | null;
+/** What the main process can ask the app's own view for: a screen, the other accounts of the server, the next part of the window for the keyboard, the question before something unfinished is lost, or no screen. */
+export type Show = Screen | "switch-account" | "next-part" | Leaving | null;
+/** What would end something unfinished. */
+export type Leaving = "reload";
 /** A link from the browser: the artifact, its server, and the accounts that can open it. `unfinished` says that it did not open, because the page there holds something that is not saved. */
 export interface Offer { address: string; server: string; accounts: string[]; unfinished?: boolean }
 
@@ -63,6 +65,8 @@ export interface Calls {
   state(): Promise<State>;
   /** Puts the app's own view above the server, for a menu or a screen, or back below it. */
   cover(on: boolean): Promise<void>;
+  /** The person has read the question about something unfinished and goes on. */
+  leave(what: Leaving): Promise<void>;
   /** Opens the artifact of a link from the browser with this account. Without one it opens after the sign-in to its server, unless that is stopped. */
   openLink(address: string, id: string): Promise<void>;
   open(id: string): Promise<void>;
@@ -139,7 +143,7 @@ const distance = (value: unknown) => Number.isInteger(value) && Math.abs(value a
 
 /** The calls that exist, with a check for each argument. The preload script and the main process both follow this list. */
 export const calls: { [Name in keyof Calls]: ((value: unknown) => boolean)[] } = {
-  state: [], cover: [flag], openLink: [address, id], open: [id], toggleSidebar: [], moveWindow: [distance, distance, flag], check: [address, flag],
+  state: [], cover: [flag], leave: [value => value === "reload"], openLink: [address, id], open: [id], toggleSidebar: [], moveWindow: [distance, distance, flag], check: [address, flag],
   add: [], remove: [id], retry: [], showLog: [], library: [], restart: [], startWith: [value => value === "no-copy" || value === "put-back"], getVersionBefore: [], showFolder: [], connectAgent: [agent], disconnectAgent: [agent], copyForAgent: [agent], lookByItself: [flag], lookForUpdate: [], getUpdate: [], openAtLogin: [flag], approveLogin: [], signIn: [id], addAccount: [id], signOut: [id], signInAgain: [], openBrowser: [], copyAddress: [], stopSignIn: [],
   move: [value => acts.includes(value as Act), id, id, id, id],
 };

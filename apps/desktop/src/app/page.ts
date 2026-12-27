@@ -1,6 +1,6 @@
 import { translatorFor } from "@reslope/contracts/i18n";
 import { agents, names, type Access, type Agent } from "../agents/names";
-import type { Account, Bridge, LibraryFacts, Offer, Screen, State, Trouble } from "./calls";
+import type { Account, Bridge, Leaving, LibraryFacts, Offer, Screen, State, Trouble } from "./calls";
 import type { SigningIn, Step } from "../sign-in/flow";
 import type { Problem } from "../servers/check";
 import { reasons, type Reason } from "../local/reasons";
@@ -15,7 +15,7 @@ const app = window.reslope;
 /** What is wrong in the form for a server. */
 type Fault = Problem | "unsaved" | "empty";
 let state: State = { number: 0, servers: [], trouble: null, sidebar: null, theme: "system", signingIn: null, damaged: false, mac: true };
-let screen: Screen | null = null, menu = false, asking: { id: string; what: "remove" | "sign-out" } | null = null;
+let screen: Screen | null = null, menu = false, asking: { id: string; what: "remove" | "sign-out" } | null = null, leaving: Leaving | null = null;
 /** `starting` is a sign-in that the main process has not started yet, because something else on that server still ends. */
 let form: { address: string; problem?: Fault; shown?: string; release?: string; status?: number; busyUntil?: number; checking?: boolean; starting?: SigningIn } = { address: "" };
 /** The link from the browser that the question, the form or the sign-in on the screen is about, and until when a key or a click was probably meant for something else. */
@@ -44,7 +44,7 @@ const showing = () => screen ?? (!current() ? "welcome" : state.trouble);
 
 /** The question about the link has no screen of its own. */
 const linkAsks = () => !screen && link;
-const mustAnswer = () => screen === "add" || screen === "sign-in" && signingIn()?.step !== "done" || !!asking || !!linkAsks() || !!state.move;
+const mustAnswer = () => screen === "add" || screen === "sign-in" && signingIn()?.step !== "done" || !!asking || !!leaving || !!linkAsks() || !!state.move;
 
 function go(next: typeof screen, about: Offer | null = null) {
   turn++;
@@ -56,7 +56,7 @@ function go(next: typeof screen, about: Offer | null = null) {
   }
   screen = next;
   menu = false;
-  asking = null;
+  asking = leaving = null;
   form = { address: next === "add" && about ? about.server : "" };
   toast = "";
   draw();
@@ -644,6 +644,26 @@ function dialog() {
     }))));
 }
 
+/** Before something unfinished is lost. `Escape` and a click beside it are Cancel, as in every question. */
+function askLeaving(what: Leaving) {
+  menu = false;
+  asking = null;
+  leaving = what;
+  draw();
+  document.querySelector<HTMLElement>(".dialog button")?.focus();
+}
+function leavingDialog() {
+  const close = () => { leaving = null; draw(); };
+  return h("div", { class: "scrim", click: event => { if (event.target === event.currentTarget) close(); } }, h("div", { class: "dialog", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "leaves", "aria-describedby": "loses" },
+    h("div", { class: "body" }, h("h2", { id: "leaves" }, t("Reload this page?")),
+      h("p", { class: "lead", id: "loses" }, t("Something on it is not finished, such as an upload or a comment. It is lost when the page reloads."))),
+    h("div", { class: "acts" }, button(t("Cancel"), "btn", close), button(t("Reload"), "btn danger", () => {
+      const what = leaving!;
+      close();
+      void app.leave(what);
+    }))));
+}
+
 /** The dialog looks the same for a later link, so its buttons stay. They mean the link of that moment. */
 function openWith(id: string) {
   if (!link || Date.now() < tooEarly) return;
@@ -694,13 +714,13 @@ document.body.append(said);
 let covered = false, drawn: ReturnType<typeof showing> = null, drawnStep: string | undefined, drawnHere: string | undefined;
 /** Parts that look the same stay in place, so that a message from the main process does not take a click or the focus away. */
 function draw() {
-  const name = showing(), asks = dialog() ?? (linkAsks() ? linkDialog(link!) : state.move ? moveWindow(state.move, { mac: state.mac, act: (act, value = "", state = "", seen = "", here = "") => void app.move(act, value, state, seen, here), close: () => { closeMove(); draw(); }, signIn: signInFor, settings: () => go("servers"), draw }) : null);
+  const name = showing(), asks = dialog() ?? (leaving ? leavingDialog() : linkAsks() ? linkDialog(link!) : state.move ? moveWindow(state.move, { mac: state.mac, act: (act, value = "", state = "", seen = "", here = "") => void app.move(act, value, state, seen, here), close: () => { closeMove(); draw(); }, signIn: signInFor, settings: () => go("servers"), draw }) : null);
   // Without a screen its place stays, so that the menu keeps its own when a screen comes or goes.
   const under = [strip(), name ? screens[name]() : h("div")];
   // The cards of two servers can look the same, and the buttons of each mean its own server.
   if (!screen) under[1].setAttribute("data-server", current()?.id ?? "");
   // The strip stays in use beside the window about Get and Send. What it opens closes that window.
-  if (asks) for (const part of asking ? under : under.slice(1)) part.setAttribute("inert", "");
+  if (asks) for (const part of asking || leaving ? under : under.slice(1)) part.setAttribute("inert", "");
   document.documentElement.toggleAttribute("data-mac", state.mac);
   if (state.theme === "system") delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = state.theme;
@@ -748,14 +768,14 @@ addEventListener("focus", () => { if (state.here && screen === "servers") void l
 document.addEventListener("keydown", event => {
   if (event.key !== "Escape") return;
   if (menu) toggleMenu(false);
-  else if (asking) document.querySelector<HTMLElement>(".dialog button")?.click();
+  else if (asking || leaving) document.querySelector<HTMLElement>(".dialog button")?.click();
   else if (linkAsks()) { link = null; draw(); }
   else if (state.move) { closeMove(); draw(); }
   else if (screen) go(null);
 });
 /** From the strip to what is below it in this view, and back. The ring shows also after a click with the mouse. */
 function nextPart() {
-  if (menu || asking || linkAsks() || state.move) return;
+  if (menu || asking || leaving || linkAsks() || state.move) return;
   const how = { focusVisible: true };
   // While something is on, the usual button can be off or missing.
   if (showing() && document.activeElement?.closest(".strip")) (document.querySelector<HTMLElement>("[data-first]:not(:disabled)") ?? document.querySelector<HTMLElement>("main button:enabled"))?.focus(how);
@@ -778,7 +798,7 @@ document.addEventListener("pointermove", event => {
 });
 for (const end of ["pointerup", "pointercancel"]) document.addEventListener(end, () => { dragged = null; });
 
-app.onShow(next => next === "switch-account" ? void switchAccount() : next === "next-part" ? nextPart() : go(next));
+app.onShow(next => next === "switch-account" ? void switchAccount() : next === "next-part" ? nextPart() : next === "reload" ? askLeaving(next) : go(next));
 app.onLink(takeLink);
 app.onState(next => {
   if (!take(next)) return;
