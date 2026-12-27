@@ -125,6 +125,7 @@ export const sampleData: Omit<Data, "allowsHttp" | "setAllowsHttp" | "openLibrar
   openArtifact() {},
   previewAddress: async () => ({ ok: false, reason: "unreachable" }),
   isGone: async () => false,
+  copies: { subscribe: () => () => {}, turn: () => 0, find: async () => undefined, open: () => undefined, keep: async () => ({ ok: true }), making: () => undefined, stop() {}, remove() {} },
   sendFor: () => async () => { throw new Error("There is no server"); },
   readVersions: async () => ({ ok: true, versions: versions() }),
   readAudience: async () => "tenant",

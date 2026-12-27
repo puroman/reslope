@@ -4,6 +4,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Animated, PanResponder, Platform } from "react-native";
 import { DataProvider, type Artifact, type Audience, type CommentServer, type Data, type Place, type Version } from "../src/data.ts";
+import type { Copy } from "../src/copies.ts";
 import { dropPins, pinsOf } from "../src/pins.ts";
 import { sampleComments } from "../src/samples/comments.ts";
 import { sampleData, team } from "../src/samples/data.ts";
@@ -784,5 +785,116 @@ describe("the comments of an artifact", () => {
     await act(async () => { webView.told.onContentProcessDidTerminate!({} as never); await settled(); });
     assert.equal(sheet(), undefined);
     assert.ok(!buttons().length);
+  });
+});
+
+describe("a copy that the phone keeps", () => {
+  let copy: Copy | undefined, making: number | undefined, answer: (is: Awaited<ReturnType<Data["copies"]["keep"]>>) => Promise<void>, fails: boolean;
+  const heard = new Set<() => void>(), tell = () => { turn++; for (const each of heard) each(); }, told = () => act(async () => { tell(); await settled(); });
+  let turn = 0;
+  const of = (version: string, number?: number): Copy => ({ account: team.id, name: `copy of ${version}`, slug: "a", title: "Title of a", version, number, uses: [], person: "alex", size: 10, keptAt: 0 });
+  const off = (name: string) => (named(name) as HTMLButtonElement | undefined)?.disabled, text = () => document.body.textContent!, wait = (time: number) => act(async () => { await new Promise(done => setTimeout(done, time)); });
+  const menu = async () => { await visit(); await press("Show controls"); };
+  beforeEach(() => {
+    [copy, making, fails, kind] = [undefined, undefined, false, "folder"];
+    world = { copies: {
+      subscribe: listener => { heard.add(listener); return () => { heard.delete(listener); }; }, turn: () => turn, find: async () => copy, making: () => making,
+      open: ({ name }) => ({ folder: name, server: team.baseUrl, path: "/index.html", kept: "{}" }),
+      keep: (_, { slug, number }, version) => { did.push(`keep ${slug} ${version} ${number}`); making = 0; tell(); return new Promise(done => { answer = async is => { making = undefined; if (is.ok) copy = of(version!, number); done(is); tell(); await settled(); }; }); },
+      stop: () => { did.push("stop"); }, remove({ version }) { if (fails) throw new Error("The phone cannot do it"); did.push(`remove ${version}`); copy = undefined; tell(); },
+    } };
+  });
+  /** The server is away, and the phone has version 4. */
+  const without = async () => { copy = of("v4", 4); refused = { v3: "unreachable" }; await visit(); };
+
+  it("comes with a tap, says how far it is only if that takes a while, and can be stopped", async () => {
+    await menu();
+    await press("Keep offline");
+    assert.deepEqual([done(), text().includes("Keeping offline…")], [["keep a v3 3"], false]);
+    making = 2_340_000;
+    await told();
+    await wait(520);
+    assert.match(text(), /Keeping offline… 2.2 MB/);
+    await press("Cancel");
+    assert.equal(done().at(-1), "stop");
+    await act(() => answer({ ok: false, reason: "stopped" }));
+    assert.doesNotMatch(text(), /offline/i);
+    await press("Show controls");
+    await press("Keep offline");
+    await act(() => answer({ ok: true }));
+    assert.match(text(), /Kept offline/);
+  });
+
+  it("says why there is none, and does not offer one of a document", async () => {
+    for (const [reason, says] of [["room", /There’s no room for this copy/], ["problem", /Couldn’t keep this offline/]] as const) {
+      await menu();
+      await press("Keep offline");
+      await act(() => answer({ ok: false, reason }));
+      assert.match(text(), says);
+      await act(async () => root.unmount());
+      root = createRoot(document.querySelector("main")!);
+    }
+    kind = "document";
+    await menu();
+    assert.deepEqual([named("Keep offline"), named("Versions") !== undefined], [undefined, true]);
+  });
+
+  it("goes with a tap, and is back with another", async () => {
+    copy = of("v3", 3);
+    await menu();
+    await press("Remove offline copy");
+    assert.match(text(), /Copy removed/);
+    await press("Undo");
+    await act(() => answer({ ok: true }));
+    assert.deepEqual([done(), /Kept offline/.test(text())], [["remove v3", "keep a v3 3"], true]);
+    fails = true;
+    await press("Show controls");
+    await press("Remove offline copy");
+    assert.match(text(), /Couldn’t remove the copy/);
+  });
+
+  it("of an earlier version is named where the newer one can take its place", async () => {
+    copy = of("v2", 2);
+    await menu();
+    assert.deepEqual([named("Remove offline copy"), /Your copy is v2/.test(text())], [undefined, true]);
+  });
+
+  it("opens without the server and says so, and what needs the server is there but not now", async () => {
+    await without();
+    assert.match(text(), /Offline · v4/);
+    assert.equal(webView.told.source && "uri" in webView.told.source && /^reslope-copy:/.test(webView.told.source.uri!), true);
+    await press("Show controls");
+    assert.deepEqual(["Comments, not available offline", "Share, not available offline", "Versions", "Open in browser", "Remove offline copy", "Back"].map(off), [true, true, true, true, false, false]);
+    assert.equal(document.querySelector("[aria-label^='Offline']"), null);
+  });
+
+  it("goes only after a question while nothing could bring it back", async () => {
+    await without();
+    await press("Show controls");
+    await press("Remove offline copy");
+    assert.deepEqual([done(), /You need a connection to open this artifact again/.test(text())], [[], true]);
+    await press("Remove");
+    assert.deepEqual(done(), ["remove v4"]);
+  });
+
+  it("stays open when the server is there again, which it says once, with the way to the newer version", async () => {
+    const screen = (value: string) => act(async () => { Object.defineProperty(document, "visibilityState", { value, configurable: true }); document.dispatchEvent(new window.Event("visibilitychange")); await settled(); });
+    copy = of("v2", 2);
+    refused = { v3: "unreachable" };
+    await visit();
+    refused = {};
+    await screen("hidden");
+    await screen("visible");
+    assert.match(text(), /Offline · v2.*(There’s a newer version|can be reached again)/);
+    await press("Open");
+    assert.match(webView.told.source && "uri" in webView.told.source ? webView.told.source.uri! : "", /preview\/v3~key/);
+  });
+
+  it("gives its place to another page if it is taken away while it is open", async () => {
+    await without();
+    refused = {};
+    copy = undefined;
+    await told();
+    assert.match(webView.told.source && "uri" in webView.told.source ? webView.told.source.uri! : "", /preview\/v3~key/);
   });
 });

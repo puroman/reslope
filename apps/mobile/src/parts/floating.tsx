@@ -1,5 +1,5 @@
 import { Button, Host, HStack, Image, Menu, Overlay, Spacer, Text } from "@expo/ui/swift-ui";
-import { accessibilityHidden, accessibilityLabel, background, buttonStyle, contentShape, font, foregroundStyle, frame, glassEffect, menuOrder, offset, shapes } from "@expo/ui/swift-ui/modifiers";
+import { accessibilityHidden, accessibilityLabel, background, buttonStyle, contentShape, disabled, font, foregroundStyle, frame, glassEffect, menuOrder, offset, shapes } from "@expo/ui/swift-ui/modifiers";
 import type { ComponentProps, ReactNode } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import { useColors } from "@/theme";
@@ -11,6 +11,8 @@ export type FloatingAction = {
   /** What it says to a screen reader, with the number on the badge. */
   label: string;
   badge?: string;
+  /** It is there, but not now. The label says why. */
+  disabled?: boolean;
 } & (
   | { onPress: () => void; menu?: undefined }
   /** It opens a menu. */
@@ -48,8 +50,8 @@ export function Floating({ actions, page }: FloatingProps) {
     <Host matchContents colorScheme={page}>
       <HStack spacing={0} modifiers={surface}>
         {actions.map(action => {
-          const { icon, label, badge, menu } = action;
-          const modifiers = [buttonStyle("plain"), accessibilityLabel(label)];
+          const { icon, label, badge, disabled: off, menu } = action;
+          const modifiers = [buttonStyle("plain"), accessibilityLabel(label), ...(off ? [disabled()] : [])];
           const symbol = (
             <Overlay alignment="center" modifiers={[contentShape(shapes.rectangle())]}>
               {symbolOf(icon, size)}
