@@ -82,8 +82,8 @@ const kept: Partial<Data> = { ...unopened("unreachable").data, copies: { ...samp
   open() {
     const folder = new Directory(Paths.cache, "sample-copy"), policy = "sandbox allow-downloads allow-forms allow-modals allow-popups allow-scripts";
     folder.create({ intermediates: true, idempotent: true });
-    new File(folder, "0").write(copied);
-    new File(folder, "copy.json").write(JSON.stringify({ form: 1, server: team.baseUrl, roots: ["/api/preview/sample/"], start: "index.html", files: [{ path: "index.html", size: copied.length,
+    new File(folder, "0").writeSync(copied);
+    new File(folder, "copy.json").writeSync(JSON.stringify({ form: 1, server: team.baseUrl, roots: ["/api/preview/sample/"], start: "index.html", files: [{ path: "index.html", size: copied.length,
       headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": policy, "referrer-policy": "no-referrer", "x-content-type-options": "nosniff", "access-control-allow-origin": "*" } }] }));
     return openCopy(folder);
   },
