@@ -53,7 +53,7 @@ async function until(ready: () => unknown, what: string, ms = 8000) {
 const text = () => app.ask<string>("run", 0, "document.body.innerText").catch(() => "");
 const says = (words: string) => until(async () => (await text()).replace(/\s+/g, " ").includes(words), `It does not say “${words}”`);
 async function press(label: string) {
-  const find = `[...document.querySelectorAll("button:not(:disabled)")].findLast(button => (button.ariaLabel ?? button.innerText).trim() === ${JSON.stringify(label)})`;
+  const find = `[...document.querySelectorAll("button:not(:disabled)")].findLast(button => button.checkVisibility() && (button.ariaLabel ?? button.innerText).trim() === ${JSON.stringify(label)})`;
   await until(() => app.ask("run", 0, `!!(${find})`), `There is no button “${label}”`);
   await app.ask("run", 0, `void ${find}.click()`);
 }
