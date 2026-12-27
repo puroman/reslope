@@ -751,6 +751,9 @@ it("offers only theirs when the account may not change it there", async () => {
   };
   await moves.compare();
   await moves.until({ link: { maySend: false } as never, comparing: false });
+  expect(moves.text()).not.toContain("Which one do you want");
+  expect(moves.text()).toContain("You have read-only access to this artifact on Acme.");
+  expect(moves.text()).toContain("It comes to This Mac. Yours is saved first, as a separate private artifact on This Mac.");
   expect(moves.button("Keep mine")).toBeUndefined();
   const { press } = moves.view()!;
   moves.begin("keep", press!.state, "acme", press!.seen);
