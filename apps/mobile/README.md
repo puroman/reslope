@@ -69,7 +69,7 @@ An artifact is somebody's page with their scripts. [`ArtifactView`](src/parts/ar
 
 The address [ends after a while](../../docs/API.md#show-a-version-in-an-app). Give the view the renewed one with the same `page`: nothing loads again, and the page is kept to the new folder instead of the old one. Only the app can name that folder.
 
-A copy that the phone keeps opens in the same view with `copy` in place of an address, and never has a way to the app. [`src/copy.ts`](src/copy.ts) checks all of it first, and one odd thing in it means that it does not open. Each opening gets a new name that no server can have, `https://<random>.invalid` on Android and `reslope-copy://<random>` on an iPhone. The phone itself answers for everything under it, only with the files of that one copy. On an iPhone a page in a frame that allows itself only `'self'` gets no scripts of the copy. As the main page it does. The copy of an artifact from an https server loads nothing over plain http, as its original. An iPhone needs a line more in the policy for that, which `src/copy.ts` adds. Nothing keeps copies in the app yet.
+A copy that the phone keeps opens in the same view with `copy` in place of an address, and never has a way to the app. [`src/copy.ts`](src/copy.ts) checks all of it first, and one odd thing in it means that it does not open. Each opening gets a new name that no server can have, `https://<random>.invalid` on Android and `reslope-copy://<random>` on an iPhone. The phone itself answers for everything under it, only with the files of that one copy. On an iPhone a page in a frame that allows itself only `'self'` gets no scripts of the copy. As the main page it does. The copy of an artifact from an https server loads nothing over plain http, as its original. An iPhone needs a line more in the policy for that, which `src/copy.ts` adds. [Keeping copies](#a-copy-on-the-phone) has no button yet.
 
 [`react-native-webview`](https://github.com/react-native-webview/react-native-webview) alone does not hold a page back, so [`patches/`](../../patches) changes it in both systems' own code:
 
@@ -180,7 +180,7 @@ The first page lists the artifacts that "All" shows in the browser, in the same 
 A tap on any card opens [`ArtifactPage`](src/screens/artifact.tsx): the artifact on the whole screen, with one round button of the app over it. The system's own way back works too.
 
 - **The address** of the page is the work of [`createReading`](src/screens/reading.ts), without anything of a screen in it. Whoever has the address can open the artifact for half an hour, so it lives there in memory and nowhere else. The route has the artifact's name, title and version.
-- **It is renewed** two minutes before it ends, and as soon as the person comes back to the app. The page stays as it is. If the server gives no new one because the person may not open the artifact any more, the page goes. If the whole session has ended meanwhile, the next link in the page leads to its first page, under a new session.
+- **It is renewed** two minutes before it ends, and when the person comes back to the app after that. The page stays as it is. Each time they come back, the app also asks whether they may still open the artifact. If not, the page goes. Only [the server's own word](src/access.ts) counts for that: a "not found" of a firewall, a server in trouble or no network change nothing. If the whole session has ended meanwhile, the next link in the page leads to its first page, under a new session.
 - **A page that is missing** is no artifact that is missing. When a link in a page leads nowhere, the app asks for a new address, and the answer says which of the two it is.
 - **A newer version** that takes the place of the open one does not reload the page. It comes with the first link that fails.
 - **Below the clock** the page starts on both systems. On an iPhone it scrolls away under the clock, and a page with `viewport-fit=cover` has the whole screen. Android's web view cannot do either, so there every page ends at the clock, and above the three buttons on a phone that has them.
@@ -198,6 +198,15 @@ A tap on any card opens [`ArtifactPage`](src/screens/artifact.tsx): the artifact
 - **Without its live data** an artifact is a plain page, and a short message says that its data needs the browser. That happens if the server does not know the feature `preview-frame`, if its address is an IPv6 number, or if an Android phone's web view is older than version 133: it cannot tell the app's own page from a frame in it, or not say when its storage is empty (`WEB_MESSAGE_LISTENER` and `DELETE_BROWSING_DATA`). Web views that are kept up to date have both from Android 8 on. Android 7 gets no newer one than 119.
 - **A document without pages**, because the server could not make them, can only be downloaded, and the web view takes no downloads. The app names it and offers the browser. It knows one by its kind together with `downloads`.
 - **Quick to open:** on an emulator the page asks for its first file 0.1 seconds after the tap, or 0.3 the first time, when Android starts its web view. The emptying of what is stored takes less than 0.1 of that, because the server lets a page keep nothing.
+
+## A copy on the phone
+
+[`keepOffline`](src/copying.ts) keeps one version of an artifact on the phone, whole or not at all. No screen uses it yet. Documents cannot be kept.
+
+- **Loading.** The app takes the list of files from the server and asks for each at the preview's address, without the account. If the version changes meanwhile, or one file does not come, nothing is kept and the earlier copy stays. What the server shows to nobody is left out, such as some files of a package.
+- **On the disk** each copy is a folder of its own, `copies/<account>/<copy>`, through [`src/copies.ts`](src/copies.ts). It is made elsewhere and moved there in one step. To delete it, the app first moves it out and then deletes it. The next start clears what is left of both. All copies together have at most 1 GB.
+- **Whose it is.** A copy names the person by the server's id. If somebody else signs in to that library, the copies of the earlier person go before anything is shown.
+- **What deletes copies.** Signing out, before the server is asked. A sign-in that the server refuses to renew (`invalid_grant`), also if nobody waits for that answer any more. An artifact that the person may not open any more, for which the app asks at most once an hour. An account that is not in the list, if the whole list can be read. Anything less certain deletes nothing.
 
 ## An artifact with shared data
 

@@ -25,10 +25,12 @@ export interface Reading {
 }
 
 /** Keeps one artifact open: its address, for as long as the person reads, and what became of the page. The address is only here, in memory. */
-export function createReading(ask: Ask, version?: string) {
+export function createReading(ask: Ask, gone: (signal: AbortSignal) => Promise<boolean>, version?: string) {
   const nothing: Reading = { shown: false, stopped: false };
   let reading = nothing;
   let running: AbortController | undefined;
+  /** For the question whether the artifact is gone, which takes no other's place. */
+  const end = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let renewAt = Infinity, endsAt = 0;
   /** The person may not see this version any more, so its links lead nowhere. */
@@ -100,6 +102,12 @@ export function createReading(ask: Ask, version?: string) {
     set({ ...nothing, address: answer.address, ...(version && { version }) });
   }
 
+  /** Takes the page away if the artifact is gone. Anything on the way can say "not found", so only the server's own word counts. */
+  async function look() {
+    const { address } = reading;
+    if (address && await gone(end.signal) && reading.address === address) fail("missing");
+  }
+
   async function renew() {
     const { address } = reading;
     if (!address || running) return;
@@ -107,7 +115,10 @@ export function createReading(ask: Ask, version?: string) {
     // Only the newest version may be open to this person, and there is a newer one now.
     if (!replaced && answer && !answer.ok && answer.reason === "missing") answer = await wanted();
     if (!answer) return;
-    if (!answer.ok) return answer.reason === "missing" ? fail("missing") : wait(minute / 2);
+    if (!answer.ok) {
+      wait(minute / 2);
+      return answer.reason === "missing" ? look() : undefined;
+    }
     keep(answer.address);
     // The person goes on with what is there, and also with how it is shown. The new version comes with the first link that leads nowhere.
     replaced = answer.address.versionId !== address.versionId;
@@ -166,14 +177,15 @@ export function createReading(ask: Ask, version?: string) {
       const { problem, shown, stopped } = reading;
       if (problem ? problem === "unreachable" : !shown && !stopped) void open();
       else if (Date.now() >= renewAt) void renew();
+      else void look();
     },
-    stop: halt,
+    stop() { halt(); end.abort(); },
   };
 }
 
 /** An artifact for as long as its page is on the screen. */
-export function useReading(ask: Ask, version?: string) {
-  const [reading] = useState(() => createReading(ask, version));
+export function useReading(ask: Ask, gone: (signal: AbortSignal) => Promise<boolean>, version?: string) {
+  const [reading] = useState(() => createReading(ask, gone, version));
   useEffect(() => {
     void reading.open();
     const { remove } = AppState.addEventListener("change", state => {
