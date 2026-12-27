@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
 import { join } from "node:path";
 import { after, afterEach, before, beforeEach, it } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
@@ -9,6 +10,7 @@ import { build } from "../build.mjs";
 import { openApp, type App } from "../parts/open-app.mts";
 import { pretend } from "./local-programs.mts";
 import { startReslope } from "./reslope.mts";
+import { answerApi, listen, pathOf, sendJson } from "./server.mts";
 
 type Server = Awaited<ReturnType<typeof startReslope>>;
 /** A server with its owner, who also works there without the app, and the place of its view. */
@@ -165,11 +167,11 @@ it("opens a link to an artifact of another server in the list there, and any oth
   await showsIn(north, "/s/" + far.slug, "Far away");
   await go(acme, "/s/" + slug);
   await click(acme.view, `document.querySelector("#far")`, true);
-  await click(acme.view, button("Open in a new tab"));
+  await click(acme.view, button("Open link"));
   await showsIn(north, `/s/${far.slug}?version=${far.versionId}`, "Far away");
   await go(acme, "/s/" + slug);
   await click(acme.view, `document.querySelector("#out")`, true);
-  await click(acme.view, button("Open in a new tab"));
+  await click(acme.view, button("Open link"));
   await until(() => opened.length, "The browser does not open");
   assert.deepEqual(opened, [outside]);
   assert.equal(await front(), acme.view);
@@ -302,7 +304,10 @@ it("fills in the address of a server that is not in the app, and asks it nothing
   await app.ask("link", linkTo(address));
   await app.ask("enter", 0);
   await press("Continue");
+  // The button shows that it does nothing yet.
+  assert.equal(await run(0, `document.querySelector(".btn.primary").ariaDisabled`), "true");
   await pause(1100);
+  assert.equal(await run(0, `document.querySelector(".btn.primary").ariaDisabled`), null);
   assert.deepEqual(acme.server.calls, []);
   assert.deepEqual(opened, []);
   await press("Continue");
@@ -371,6 +376,26 @@ it("does not take away a page that holds something unfinished", async () => {
   await showsIn(acme, "/s/" + slug, "Waits");
 });
 
+it("keeps a title that is being typed when a link on another server leads there", async () => {
+  const { slug } = await publish(acme, "Old title"), other = `${acme.server.address}/s/${(await publish(acme, "Linked")).slug}`;
+  const { slug: from } = await publish(north, "Has a link", `<p><a id="far" href="${other}">far</a></p>`);
+  await go(acme, "/s/" + slug);
+  await click(acme.view, `document.querySelector(".reader-indicator")`);
+  await click(acme.view, `document.querySelector("button[aria-label=More]")`);
+  await click(acme.view, `[...document.querySelectorAll("[role=menuitem]")].find(item => item.innerText.trim().startsWith("Rename"))`);
+  await until(() => run(acme.view, `document.activeElement?.matches(".reader-title-input")`), "There is no field for the title");
+  await run(acme.view, `document.activeElement.select(); void document.execCommand("insertText", false, "New title")`);
+  await until(() => run(acme.view, `document.activeElement.value === "New title"`), "The title is not typed");
+  await go(north, "/s/" + from);
+  await click(north.view, `document.querySelector("#far")`, true);
+  await click(north.view, button("Open link"));
+  await says("The artifact was not opened");
+  await press("Close");
+  await until(async () => await front() === acme.view, "The page is not back");
+  assert.equal(await run(acme.view, `document.querySelector(".reader-title-input").value`), "New title");
+  await run(acme.view, `[...document.querySelectorAll("[role=dialog] button")].find(({ innerText }) => innerText === "Cancel").click()`);
+});
+
 it("loads a page again that came by a link, although a picture in it never arrives", async () => {
   const { slug } = await publish(acme, "Slow picture");
   acme.server.answerInstead(path => path === "/api/v1/never.png");
@@ -390,7 +415,10 @@ it("loads a page again that came by a link, although a picture in it never arriv
     assert.equal(await run(acme.view, "window.old"), true);
     await press("Close");
     await until(async () => await front() === acme.view, "The page is not back");
+    // The page always says that it is not finished. That costs one more press, and it cannot stop it.
     await app.ask("menu", "View", "Reload page");
+    await says("Reload this page?");
+    await press("Reload");
     await until(() => run(acme.view, "!window.old").catch(() => false), "The page does not load again");
     assert.equal(await front(), acme.view);
   } finally { acme.server.answerInstead(null); }
@@ -408,4 +436,17 @@ it("opens a link that comes while the app says that the person is signed in", as
   await says("Signed in to");
   await app.ask("link", linkTo(second));
   await until(async () => await app.ask<string>("address", await front()) === second, "The second link does not open");
+});
+
+// Last, because the other tests count the views.
+it("opens the server of a second start in the app that runs", async () => {
+  await go(north, "/");
+  const more = createServer((request, response) => sendJson(response, answerApi("More", ["guide"], pathOf(request)))), address = await listen(more);
+  try {
+    const second = openApp(profile, join(profile, "parts"), "--server=" + address), late = setTimeout(() => second.kill("SIGKILL"), 20_000);
+    assert.deepEqual(await second.gone, [0, null]);
+    clearTimeout(late);
+    await until(async () => ![acme.view, north.view].includes(await front()) && (await app.ask<string>("address", await front())).startsWith(address), "The server of the second start is not there");
+    await app.ask("run", 0, `reslope.state().then(({ servers }) => reslope.remove(servers.find(server => server.current).id))`);
+  } finally { more.closeAllConnections(); more.close(); }
 });

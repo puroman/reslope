@@ -73,6 +73,19 @@ it("does not take a damaged file for an access, and lists the others", async () 
   assert.deepEqual((await agents.list()).map(({ agent, since }) => [agent, since]), [["claude", 5], ["codex", 5]]);
 });
 
+it("lists the others when one file cannot be read, and says so in the log", { skip: process.getuid!() === 0 }, async () => {
+  const agents = access(), file = join(library, "agents/claude.json");
+  await agents.connect("claude");
+  await agents.connect("cursor");
+  chmodSync(file, 0);
+  assert.deepEqual((await agents.list()).map(({ agent }) => agent), ["cursor"]);
+  assert.deepEqual(said.map(line => line.replace(/:.*/, "")), ["The file of an agent cannot be read"]);
+  // Not taken for one whose access has ended.
+  assert.equal(tokens.length, 2);
+  chmodSync(file, 0o600);
+  assert.deepEqual((await agents.list()).map(({ agent }) => agent), ["claude", "cursor"]);
+});
+
 it("disconnects an agent also when its file cannot be removed, and never takes that file for an access", { skip: process.getuid!() === 0 }, async () => {
   const agents = access(), folder = join(library, "agents"), path = join(folder, "codex.json");
   await agents.connect("codex");

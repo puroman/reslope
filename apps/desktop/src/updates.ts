@@ -23,6 +23,8 @@ function isLater(one: string, other: string) {
 interface Options {
   version: string;
   on: boolean;
+  /** Saves the choice for the next start. */
+  keep(on: boolean): Promise<void>;
   /** Gets the list of versions. */
   ask(): Promise<unknown>;
   /** Downloads the newest version, so that it is there after a restart. Without it, the person does that. */
@@ -32,8 +34,8 @@ interface Options {
 }
 
 /** Looks for a newer version at the start and once a day if the person wants that, and whenever they ask for it. */
-export function createUpdates({ version, on, ask, load, changed, now = Date.now }: Options) {
-  let state: Updates = { on, version, is: "unknown" }, failed = "";
+export function createUpdates({ version, on, keep, ask, load, changed, now = Date.now }: Options) {
+  let state: Updates = { on, version, is: "unknown" }, failed = "", kept: Promise<void> = Promise.resolve();
   function become(next: Updates) {
     state = next;
     changed();
@@ -59,11 +61,12 @@ export function createUpdates({ version, on, ask, load, changed, now = Date.now 
   return {
     state: () => state,
     look: () => look(),
-    turn(next: boolean) {
+    /** Saves it before anybody sees it, because the app can quit right after. If it cannot be saved, it counts until then. */
+    turn: (next: boolean) => kept = kept.then(() => keep(next)).catch(() => {}).then(() => {
       on = next;
       become({ ...state, on });
       lookIfWanted();
-    },
+    }),
     start() {
       lookIfWanted();
       setInterval(lookIfWanted, day).unref();

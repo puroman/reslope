@@ -137,6 +137,8 @@ function words({ problem, address }: Problem): NoticeProps {
       text: t("Anyone on the network between this phone and the server can read your pages and your sign-in. Use an https address if the server has one, or allow unencrypted servers.") };
     case "unreachable": return { kind: "problem", icon: "no-answer", title: t("No answer from {address}", { address }),
       text: t("Check the address and your connection. Some servers only answer on a company network or VPN.") };
+    case "busy": return { kind: "problem", icon: "problem", title: t("{address} is busy", { address }),
+      text: t("It got too many requests. Try again in a minute.") };
     case "moved": return { kind: "problem", icon: "problem", title: t("{address} sends you to another address", { address }),
       text: t("Open it in your browser, then enter the address that the browser shows.") };
     case "other": return { kind: "problem", icon: "problem", title: t("This isn’t a Reslope server"),
