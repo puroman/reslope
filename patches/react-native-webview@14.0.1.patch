@@ -11,10 +11,10 @@ index a024c062b205413cd1a32d0b731cd25cc8772d29..6b9f1ffc34e48d77eb82cafa1886ea9a
  </manifest>
 diff --git a/android/src/main/java/com/reactnativecommunity/webview/KeptCopy.kt b/android/src/main/java/com/reactnativecommunity/webview/KeptCopy.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..1f9fe7ccb301e5b85c8a5288dd3d425fe003c76d
+index 0000000000000000000000000000000000000000..6ef2e81d0c58bc42afe5d5984c7bcf13cccd7df2
 --- /dev/null
 +++ b/android/src/main/java/com/reactnativecommunity/webview/KeptCopy.kt
-@@ -0,0 +1,95 @@
+@@ -0,0 +1,94 @@
 +package com.reactnativecommunity.webview
 +
 +import java.io.ByteArrayInputStream
@@ -57,7 +57,7 @@ index 0000000000000000000000000000000000000000..1f9fe7ccb301e5b85c8a5288dd3d425f
 +    val found = named(path)?.let(files::optJSONArray)
 +    val file = found?.let { File(folder, it.getInt(0).toString()) }
 +    if (!open || file == null || !file.isFile) return none(404, "Not Found")
-+    if (pages != null) return (if (query == null) 0 else query.toIntOrNull()?.takeIf { it > 0 })?.let(pages::read)?.let { Answer(200, "OK", drawn(if (query == null) "text/html; charset=utf-8" else "image/jpeg"), it) } ?: none(415, "Unsupported Media Type")
++    if (pages != null) return (if (query == null) 0 else query.toIntOrNull()?.takeIf { it > 0 })?.let(pages::read)?.let { Answer(200, "OK", drawn(if (query == null) "text/html; charset=utf-8" else "image/jpeg"), Part(it, 64L shl 20)) } ?: none(415, "Unsupported Media Type")
 +    val sent = found.getJSONObject(1)
 +    val headers = sent.keys().asSequence().associateWith(sent::getString) + mapOf("cache-control" to "no-store", "accept-ranges" to "bytes")
 +    val total = file.length()
@@ -68,12 +68,12 @@ index 0000000000000000000000000000000000000000..1f9fe7ccb301e5b85c8a5288dd3d425f
 +    if (start > end) return none(416, "Range Not Satisfiable", mapOf("content-range" to "bytes */$total"))
 +    // The web view itself leaves out what comes before the part, so it gets the file from its beginning.
 +    return try {
-+      Answer(206, "Partial Content", headers + mapOf("content-range" to "bytes $start-$end/$total", "content-length" to "${end - start + 1}"), Part(file, end + 1))
++      Answer(206, "Partial Content", headers + mapOf("content-range" to "bytes $start-$end/$total", "content-length" to "${end - start + 1}"), Part(FileInputStream(file), end + 1))
 +    } catch (_: IOException) { none(404, "Not Found") }
 +  }
 +
 +  private fun whole(file: File, total: Long, headers: Map<String, String>) = try {
-+    Answer(200, "OK", headers + ("content-length" to "$total"), Part(file, total))
++    Answer(200, "OK", headers + ("content-length" to "$total"), Part(FileInputStream(file), total))
 +  } catch (_: IOException) { none(404, "Not Found") }
 +
 +  /** The path as the app wrote it down. It is only looked up, and never leads to a file. */
@@ -85,8 +85,7 @@ index 0000000000000000000000000000000000000000..1f9fe7ccb301e5b85c8a5288dd3d425f
 +    return if (parts.any { "/" in it }) null else Normalizer.normalize(parts.joinToString("/"), Normalizer.Form.NFC)
 +  }
 +
-+  private inner class Part(file: File, private var left: Long) : InputStream() {
-+    private val input = FileInputStream(file)
++  private inner class Part(private val input: InputStream, private var left: Long) : InputStream() {
 +    override fun read() = ByteArray(1).let { if (read(it, 0, 1) < 1) -1 else it[0].toInt() and 255 }
 +    override fun read(bytes: ByteArray, offset: Int, length: Int): Int {
 +      if (!open) throw IOException("The page is gone")
@@ -94,7 +93,7 @@ index 0000000000000000000000000000000000000000..1f9fe7ccb301e5b85c8a5288dd3d425f
 +      return input.read(bytes, offset, minOf(length.toLong(), left).toInt()).also { if (it > 0) left -= it }
 +    }
 +    override fun skip(count: Long) = input.skip(count.coerceIn(0, left)).also { left -= it }
-+    override fun available() = left.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
++    override fun available() = minOf(left, input.available().toLong()).toInt()
 +    override fun close() = input.close()
 +  }
 +
@@ -375,10 +374,10 @@ index 0000000000000000000000000000000000000000..8ef565f2c64c5b47b3e9767c3d3cefbe
 +}
 diff --git a/android/src/main/java/com/reactnativecommunity/webview/PdfPages.kt b/android/src/main/java/com/reactnativecommunity/webview/PdfPages.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..8ed354100d2a674b2c83267004ced5c36e1cd714
+index 0000000000000000000000000000000000000000..818808891c84f5a54f80841683494f7493ddd579
 --- /dev/null
 +++ b/android/src/main/java/com/reactnativecommunity/webview/PdfPages.kt
-@@ -0,0 +1,148 @@
+@@ -0,0 +1,162 @@
 +package com.reactnativecommunity.webview
 +
 +import android.app.Service
@@ -389,6 +388,7 @@ index 0000000000000000000000000000000000000000..8ed354100d2a674b2c83267004ced5c3
 +import android.graphics.Bitmap
 +import android.graphics.Color
 +import android.graphics.pdf.PdfRenderer
++import android.net.Uri
 +import android.os.Binder
 +import android.os.Build
 +import android.os.IBinder
@@ -396,6 +396,7 @@ index 0000000000000000000000000000000000000000..8ed354100d2a674b2c83267004ced5c3
 +import android.os.ParcelFileDescriptor
 +import android.os.Process
 +import android.os.RemoteException
++import android.os.SystemClock
 +import android.text.TextUtils
 +import java.io.ByteArrayOutputStream
 +import java.io.File
@@ -404,6 +405,7 @@ index 0000000000000000000000000000000000000000..8ed354100d2a674b2c83267004ced5c3
 +import java.io.OutputStream
 +import java.util.concurrent.CompletableFuture
 +import java.util.concurrent.TimeUnit
++import java.util.concurrent.atomic.AtomicInteger
 +import kotlin.concurrent.thread
 +import kotlin.math.roundToInt
 +import kotlin.math.sqrt
@@ -415,21 +417,27 @@ index 0000000000000000000000000000000000000000..8ed354100d2a674b2c83267004ced5c3
 +private const val LARGEST = 12_000_000f
 +/** Kilobytes that the process may use. A long document with large pictures needs about half of it. */
 +private const val ROOM = 800_000
++/** Milliseconds for one answer. */
++private const val PATIENCE = 20_000
 +
 +/** Reads a PDF that nobody vouches for: a page of HTML that shows all its pages, and the picture of each. Android's web view cannot show a PDF, and
 +    what reads one has had holes, so this has a process of its own without the app's rights, files and network. It gets one open file and what to write to. */
 +class PdfPages : Service() {
-+  private var pdf: PdfRenderer? = null
++  /** When the work on an answer began. */
++  @Volatile private var began = Long.MAX_VALUE
 +
-+  /** A small file can ask for all of the phone's memory, and then the system ends other apps first. */
++  /** A small file can ask for all of the phone's memory, and then the system ends other apps first. Or it keeps a page for ever. */
 +  override fun onCreate() {
 +    thread {
-+      while (File("/proc/self/status").readLines().filter { it.startsWith("VmRSS") || it.startsWith("VmSwap") }.sumOf { it.filter(Char::isDigit).toInt() } < ROOM) Thread.sleep(50)
++      while (File("/proc/self/status").readLines().filter { it.startsWith("VmRSS") || it.startsWith("VmSwap") }.sumOf { it.filter(Char::isDigit).toInt() } < ROOM && SystemClock.uptimeMillis() - began < PATIENCE) Thread.sleep(50)
 +      Process.killProcess(Process.myPid())
 +    }
 +  }
 +
++  /** Once for each reader, as each has an intent of its own. */
 +  override fun onBind(intent: Intent) = object : Binder() {
++    private var pdf: PdfRenderer? = null
++
 +    override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
 +      if (code != READ) return super.onTransact(code, data, reply, flags)
 +      val (file, out) = List(2) { ParcelFileDescriptor.CREATOR.createFromParcel(data) }
@@ -440,20 +448,20 @@ index 0000000000000000000000000000000000000000..8ed354100d2a674b2c83267004ced5c3
 +      thread { try { ParcelFileDescriptor.AutoCloseOutputStream(out).use { it.write(bytes ?: ByteArray(0)) } } catch (_: IOException) {} }
 +      return true
 +    }
++
++    /** One after the other: only one page may be open. */
++    @Synchronized private fun read(file: ParcelFileDescriptor, page: Int, width: Int, words: String): ByteArray? {
++      began = SystemClock.uptimeMillis()
++      try {
++        val pdf = pdf?.also { file.close() } ?: PdfRenderer(file).also { pdf = it }
++        if (pdf.pageCount !in maxOf(1, page)..MOST) return null
++        return ByteArrayOutputStream().also { if (page == 0) pdf.html(words, it) else pdf.picture(page - 1, width, it) }.toByteArray()
++      } finally { began = Long.MAX_VALUE }
++    }
 +  }
 +
-+  /** One after the other: only one page may be open. */
-+  @Synchronized private fun read(file: ParcelFileDescriptor, page: Int, width: Int, words: String): ByteArray? {
-+    val pdf = pdf ?: PdfRenderer(file).also { pdf = it }
-+    if (pdf.pageCount !in maxOf(1, page)..MOST) return null
-+    return ByteArrayOutputStream().also { if (page == 0) pdf.html(words, it) else pdf.picture(page - 1, width, it) }.toByteArray()
-+  }
-+
-+  /** The next document gets a new process. */
-+  override fun onUnbind(intent: Intent): Boolean {
-+    Process.killProcess(Process.myPid())
-+    return false
-+  }
++  /** Nobody reads any more. Before Android 10, documents that are open together share the process. */
++  override fun onDestroy() = Process.killProcess(Process.myPid())
 +}
 +
 +private fun PdfRenderer.picture(at: Int, width: Int, out: OutputStream) = openPage(at).use { page ->
@@ -489,12 +497,17 @@ index 0000000000000000000000000000000000000000..8ed354100d2a674b2c83267004ced5c3
 +  }
 +}
 +
++private val count = AtomicInteger()
++
 +/** The app's side of it, for one document. */
 +internal class PdfReader(private val context: Context, private val file: File, private val words: String) : KeptCopy.Pages, ServiceConnection {
 +  @Volatile private var service = CompletableFuture<IBinder>()
 +  // Twice as wide as the screen, for two fingers.
 +  private val width = (context.resources.displayMetrics.run { minOf(widthPixels, heightPixels) } * 2).coerceAtMost(2400)
-+  private val bound = context.bindService(Intent(context, PdfPages::class.java), this, Context.BIND_AUTO_CREATE)
++  private val bound = "pdf${count.incrementAndGet()}".let { name ->
++    val intent = Intent(context, PdfPages::class.java).setData(Uri.fromParts("pdf", name, null))
++    if (Build.VERSION.SDK_INT >= 29) context.bindIsolatedService(intent, Context.BIND_AUTO_CREATE, name, context.mainExecutor, this) else context.bindService(intent, this, Context.BIND_AUTO_CREATE)
++  }
 +
 +  override fun onServiceConnected(name: ComponentName, binder: IBinder) { service.complete(binder) }
 +  /** A page has ended the process. The system starts another. */
