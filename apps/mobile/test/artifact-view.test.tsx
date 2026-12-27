@@ -396,7 +396,7 @@ describe("a question to the page about its comments", () => {
     await asks(ask);
     assert.equal(toScript()[0]!.command.type, "markers");
     mock.timers.tick(300);
-    assert.equal(webView.scripts.filter(script => script.startsWith("window.reslopeComments?")).length, 3);
+    assert.equal(webView.scripts.filter(script => script.includes("said.splice(0)")).length, 3);
     // Another address for the same page is not another question.
     const { length } = toScript();
     await asks(ask, "https://team.example.test/api/preview/report~key2/");

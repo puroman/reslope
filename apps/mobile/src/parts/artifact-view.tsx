@@ -1,5 +1,5 @@
 import { readAddress } from "@reslope/connections/check";
-import type { CommentComposerTarget } from "@reslope/contracts/discussions/contracts";
+import type { CommentComposerTarget, PreviewPlace } from "@reslope/contracts/discussions/contracts";
 import { getRandomValues, randomUUID } from "expo-crypto";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { AccessibilityInfo, Platform, Text, View, type GestureResponderEvent } from "react-native";
@@ -176,20 +176,20 @@ function useTap() {
   };
 }
 
-/** Asks the page while there is a question. `open` gives the way there, and `run` runs a script in the window of the web view. What this returns hears the page. */
-function useQuestion({ ask, onAnswer }: Pick<Online, "ask" | "onAnswer">, tapped: () => boolean, run: (script: string) => void, open: (run: (script: string) => void) => ReturnType<typeof wayToPage> = wayToPage) {
+/** Asks the page while there is a question. `run` runs a script in the window of the web view. `open` gives the way to an artifact that is in a frame there. What this returns hears the page. */
+function useQuestion({ ask, onAnswer }: Pick<Online, "ask" | "onAnswer">, tapped: () => boolean, run: (script: string) => void, open?: () => ReturnType<typeof wayToPage>) {
   const asked = useRef<ReturnType<typeof askPage>>(undefined), reader = useScreenReader();
-  const inject = useEffectEvent(run), way = useEffectEvent(() => open(script => inject(script))), /** VoiceOver and TalkBack press what they are at without a touch. */ just = useEffectEvent(() => reader || tapped()), answer = useEffectEvent((said: PageAnswer) => onAnswer?.(said));
+  const inject = useEffectEvent(run), way = useEffectEvent(() => open?.() ?? wayToPage(script => inject(script))), draw = useEffectEvent((place?: PreviewPlace) => run(marking(place, !!open))), /** VoiceOver and TalkBack press what they are at without a touch. */ just = useEffectEvent(() => reader || tapped()), answer = useEffectEvent((said: PageAnswer) => onAnswer?.(said));
   useEffect(() => {
     if (!ask) return;
     const { post, close } = way(), stop = () => {
       if (!asked.current) return;
       asked.current = undefined;
       end();
-      inject(marking());
+      draw();
       close();
     };
-    const { close: end } = asked.current = askPage(ask, { newId: randomUUID, post, tapped: () => just(), mark: place => inject(marking(place)), answer(said) { stop(); answer(said); } });
+    const { close: end } = asked.current = askPage(ask, { newId: randomUUID, post, tapped: () => just(), mark: place => draw(place), answer(said) { stop(); answer(said); } });
     return stop;
   }, [ask]);
   return (said: unknown) => asked.current?.hear(said);

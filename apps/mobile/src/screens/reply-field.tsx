@@ -32,6 +32,8 @@ export function ReplyField({ comments, composer, thread, may, feed, gone = false
   const { target, text, sending, saved, conflict } = useSyncExternalStore(composer.subscribe, composer.getState), { busy } = useSyncExternalStore(feed.subscribe, feed.getState);
   const { unsent, unkept } = useSyncExternalStore(comments.subscribe, comments.now), field = useRef<ComponentRef<typeof TextInput>>(null), [focused, setFocused] = useState(false);
   const place = comments.spot(composer), { body } = text, label = thread ? t("Reply") : t("Add a comment"), failure = unsent?.get(composer), cause = failure?.body === body ? failure.cause : undefined, status = statusOf(cause);
+  // The page can have chosen another place than the person meant, and this is all that a screen reader says before they write.
+  const spoken = [label, place && spotOf(place), place?.file].filter(Boolean).join(", ");
   const over = gone ? t("This thread is gone.") : !may ? thread ? t("You can’t reply here any more.") : t("You can’t comment here any more.") : undefined;
   const line = over ?? (conflict ? thread ? t("This reply was changed somewhere else.") : t("This comment was changed somewhere else.") : cause ? status === 400 && text.mentions.length ? t("Not sent. Somebody you named has another name now or can’t be named here. Delete the name and choose them again.") : status >= 500 ? t("Not sent. The server had a problem.") : status ? t("Not sent. Try again.") : t("Not sent. No answer from the server.")
     : unkept && !saved && body ? t("Your phone has no space left. This text is gone when the app closes.") : undefined);
@@ -69,7 +71,7 @@ export function ReplyField({ comments, composer, thread, may, feed, gone = false
         {onPick && !over && <Pressable accessibilityRole="button" accessibilityLabel={t("Comment on a place")} disabled={!comments.moves(composer)} onPress={onPick} className="-ml-2 size-12 items-center justify-center rounded-full active:opacity-60 disabled:opacity-40"><Icon name="comment" color="text-secondary" /></Pressable>}
         {/* The space around the text belongs to the field, or long text would run under its border. So all of it takes the tap. */}
         <Pressable accessible={false} onPress={() => field.current?.focus()} className={`flex-1 flex-row items-end rounded-[26px] border py-3 pl-5 android:bg-bg-active ${focused ? "border-ring" : "border-border-field android:border-transparent"}`}>
-          <TextInput ref={field} accessibilityLabel={label} placeholder={label} placeholderTextColorClassName="accent-muted-foreground" multiline autoFocus={focus} maxLength={COMMENT_LIMITS.body} value={body}
+          <TextInput ref={field} accessibilityLabel={spoken} placeholder={label} placeholderTextColorClassName="accent-muted-foreground" multiline autoFocus={focus} maxLength={COMMENT_LIMITS.body} value={body}
             // Without this the keyboard would close while the reply is on its way.
             onChangeText={next => {
               if (!mayType) return;

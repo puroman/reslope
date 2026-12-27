@@ -1115,13 +1115,14 @@ describe("a new comment", () => {
       assert.equal(button(whole), undefined);
       assert.equal(await asks(chart, "more/a.html"), true);
       assert.match(sheet(), /Net revenue by region/);
-      assert.equal(field()!.value, "");
+      // A screen reader goes straight to the field.
+      assert.deepEqual([label(), field()!.value], ["Add a comment, Net revenue by region, more/a.html", ""]);
       await type("Which one?");
       await send();
       assert.deepEqual([about(sent), button(whole)], [["Which one?: #chart in more/a.html"], undefined]);
       await type("All good");
       await send();
-      assert.equal(about(sent)[1], "All good: document in index.html");
+      assert.deepEqual([about(sent)[1], label()], ["All good: document in index.html", "Add a comment"]);
       // A whole file is named too, if it is not the first one.
       await asks(undefined, "more/a.html");
       assert.match(sheet(), /more\/a\.html/);
