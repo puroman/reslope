@@ -8,6 +8,7 @@
     "./check": "./src/check.ts",
     "./names": "./src/names.ts",
     "./sign-in": "./src/sign-in.ts",
-    "./requests": "./src/requests.ts"
+    "./requests": "./src/requests.ts",
+    "./wait": "./src/wait.ts"
   }
 }
