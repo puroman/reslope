@@ -13,6 +13,7 @@ import { allowsHttp } from "@/settings";
 import { isPreview, web } from "@/web-address";
 import { Button } from "./button";
 import { Icon } from "./icon";
+import { useScreenReader } from "./screen-reader";
 
 /** An artifact on its server. */
 interface Online {
@@ -177,17 +178,19 @@ function useTap() {
 
 /** Asks the page while there is a question. `open` gives the way there, and `run` runs a script in the window of the web view. What this returns hears the page. */
 function useQuestion({ ask, onAnswer }: Pick<Online, "ask" | "onAnswer">, tapped: () => boolean, run: (script: string) => void, open: (run: (script: string) => void) => ReturnType<typeof wayToPage> = wayToPage) {
-  const asked = useRef<ReturnType<typeof askPage>>(undefined);
-  const inject = useEffectEvent(run), way = useEffectEvent(() => open(script => inject(script))), just = useEffectEvent(tapped), answer = useEffectEvent((said: PageAnswer) => onAnswer?.(said));
+  const asked = useRef<ReturnType<typeof askPage>>(undefined), reader = useScreenReader();
+  const inject = useEffectEvent(run), way = useEffectEvent(() => open(script => inject(script))), /** VoiceOver and TalkBack press what they are at without a touch. */ just = useEffectEvent(() => reader || tapped()), answer = useEffectEvent((said: PageAnswer) => onAnswer?.(said));
   useEffect(() => {
     if (!ask) return;
-    const { post, close } = way(), { close: end } = asked.current = askPage(ask, { post, tapped: () => just(), mark: place => inject(marking(place)), answer: said => answer(said) });
-    return () => {
+    const { post, close } = way(), stop = () => {
+      if (!asked.current) return;
       asked.current = undefined;
       end();
       inject(marking());
       close();
     };
+    const { close: end } = asked.current = askPage(ask, { post, tapped: () => just(), mark: place => inject(marking(place)), answer(said) { stop(); answer(said); } });
+    return stop;
   }, [ask]);
   return (said: unknown) => asked.current?.hear(said);
 }

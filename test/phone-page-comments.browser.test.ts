@@ -50,7 +50,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's questions to a page th
     await open(path);
     const { href } = new URL(page.url());
     for (const selector of ["a", "button"]) {
-      const close = ask({ op: "choose", covered: { top: 100, bottom: 420 } });
+      const close = ask({ covered: { top: 100, bottom: 420 } });
       await chooses();
       await tap(selector);
       // A second tap as quick as a person's does not reach the artifact either.
@@ -69,7 +69,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's questions to a page th
   it("brings a place out from under the comments, also far down in a long page", async () => {
     await open();
     await page.evaluate(() => scrollTo(0, 99_999));
-    const close = ask({ op: "choose", covered: { top: 100, bottom: 420 } });
+    const close = ask({ covered: { top: 100, bottom: 420 } });
     await chooses();
     await page.evaluate(() => scrollTo(0, document.getElementById("end")!.offsetTop - 400));
     await tap("#end");
@@ -80,7 +80,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's questions to a page th
 
   it("lets the person scroll while they choose", async () => {
     await open();
-    const close = ask({ op: "choose" });
+    const close = ask({});
     await chooses();
     const finger = await page.touchscreen.touchStart(200, 500);
     for (let y = 480; y >= 200; y -= 20) await finger.move(200, y);
@@ -91,23 +91,9 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's questions to a page th
     close();
   });
 
-  it("goes to the place of a comment, or says that it is gone", async () => {
-    await open();
-    const anchor = { kind: "html", schemaVersion: 1, filePath: "sub/index.html", selector: "#end", quote: { exact: "The last line" }, viewport: { width: 390, height: 700 } } as const;
-    let close = ask({ op: "find", marker: { threadId: "one", anchor } });
-    await vi.waitFor(() => { expect(answers).toEqual([{ found: true }]); }, slow);
-    await page.waitForSelector("#reslope-mark", slow);
-    await vi.waitFor(async () => { expect(await page.$eval("#reslope-mark", mark => mark.getBoundingClientRect().top)).toBeLessThan(400); }, slow);
-    expect(await page.evaluate(() => scrollY)).toBeGreaterThan(2000);
-    close();
-    close = ask({ op: "find", marker: { threadId: "one", anchor: { ...anchor, selector: "#none", quote: { exact: "Not there" } } } });
-    await vi.waitFor(() => { expect(answers).toEqual([{ found: true }, { found: false }]); }, slow);
-    close();
-  });
-
   it("ends when the page goes on to another one", async () => {
     await open();
-    const close = ask({ op: "choose" });
+    const close = ask({});
     await chooses();
     await page.goto(`${page.url()}?again`);
     await vi.waitFor(() => { expect(answers).toEqual([{ ended: "by the page" }]); }, slow);

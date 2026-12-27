@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { BackHandler, Platform } from "react-native";
+import { AppState, BackHandler, Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useData, type Library } from "@/data";
 import { t } from "@/i18n";
@@ -25,6 +25,12 @@ export function useControls(there: boolean) {
     const hears = BackHandler.addEventListener("hardwareBackPress", () => { back(); return true; });
     return () => hears.remove();
   }, [takes]);
+  // Nobody chooses a place in an app that they do not see.
+  useEffect(() => {
+    if (!picks) return;
+    const { remove } = AppState.addEventListener("change", now => { if (now === "background") setState("rest"); });
+    return remove;
+  }, [picks]);
   return {
     state, setState, back,
     /** The person has touched the page. With a screen reader they only want to hear what is there, and while they choose a place the page has the answer. */
