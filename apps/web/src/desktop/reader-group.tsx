@@ -12,6 +12,7 @@ export type { InPanel, ReaderGroupProps } from "../reader-group";
 /* The menu comes out of the panel: in the panel's colour at the top, at its full width at once, and it only grows downwards. */
 const surfaceClass = cn("w-full overflow-hidden rounded-b-3xl text-popover-foreground shadow-lg outline-0 [interpolate-size:allow-keywords]",
   "bg-(--menu-glass) bg-linear-to-b from-(--reader-tab,var(--card)) to-transparent to-[34px] backdrop-blur-md backdrop-saturate-200 [--menu-glass:color-mix(in_oklch,var(--card)_90%,transparent)]",
+  "forced-colors:border [@media(prefers-reduced-transparency:reduce)]:[--menu-glass:var(--card)]",
   "[transition:height_calc(220ms*var(--motion-scale))_var(--ease-out)_calc(70ms*var(--motion-scale))] motion-reduce:transition-none",
   "data-starting-style:h-0 data-ending-style:h-0 data-ending-style:[transition-delay:0s] data-ending-style:duration-(--duration-fast)",
   "[&>div]:max-h-[calc(100dvh-var(--space-2))] [&>div]:overflow-y-auto [&>div]:overscroll-contain");
