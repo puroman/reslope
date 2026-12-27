@@ -18,6 +18,7 @@ globalThis.announced = [];
 globalThis.screenReader = { on: false, told: undefined, at: undefined };
 Object.assign(web.AccessibilityInfo, {
   announceForAccessibilityWithOptions: text => { announced.push(text); },
+  announceForAccessibility: text => { announced.push(text); },
   isScreenReaderEnabled: async () => screenReader.on,
   addEventListener: (_, told) => { screenReader.told = told; return { remove: () => { screenReader.told = undefined; } }; },
   sendAccessibilityEvent: view => { screenReader.at = view.getAttribute("aria-label"); },
@@ -52,7 +53,7 @@ const Pressable = ({ accessibilityActions: offered, onAccessibilityAction, onLay
 };
 /** Android's way back: each function that waits for it, the last one first in line. */
 globalThis.wayBack = [];
-const BackHandler = { addEventListener: (_, back) => { wayBack.push(back); return { remove: () => { wayBack.splice(wayBack.indexOf(back), 1); } }; } };
+const BackHandler = { exitApp: () => { phone.went.push("exit"); }, addEventListener: (_, back) => { wayBack.push(back); return { remove: () => { wayBack.splice(wayBack.indexOf(back), 1); } }; } };
 /** What waits for the keyboard, by the name of the event. */
 globalThis.keyboard = {};
 const waiting = {};
@@ -86,7 +87,9 @@ mock.module("react-native", () => ({ ...web, Modal, BackHandler, Keyboard, View,
 globalThis.phone = { files: new Map(), fetch: globalThis.fetch };
 /** The folders that an iPhone's backup leaves out. */
 phone.leftOut = [];
-mock.module("expo", () => ({ uuid: { v4: () => crypto.randomUUID() }, requireNativeModule: () => ({ leaveOut(folder) { phone.leftOut.push(folder); } }) }));
+phone.native = {};
+mock.module("expo", () => ({ uuid: { v4: () => crypto.randomUUID() }, requireNativeModule: () => ({ leaveOut(folder) { phone.leftOut.push(folder); } }),
+  requireOptionalNativeModule: name => phone.native[name] ?? null }));
 mock.module("expo/fetch", () => ({ fetch: (...request) => phone.fetch(...request) }));
 /** Where the app's own pages wanted to go. */
 phone.went = [];
@@ -141,7 +144,7 @@ mock.module("expo-file-system", () => {
   }
   class File {
     // An address of the system stands for a file outside the app.
-    constructor(folder, ...names) { Object.assign(this, { path: at(folder, ...names), name: names.at(-1) }); }
+    constructor(folder, ...names) { Object.assign(this, { path: at(folder, ...names).replace("file:///", ""), name: names.at(-1) }); }
     get uri() { return `file:///${this.path}`; }
     // Android looks only at a name without spaces.
     get type() { return /^[^\s#]+\.csv$/.test(this.name) ? "text/csv" : ""; }
@@ -173,7 +176,7 @@ mock.module("expo-file-system", () => {
       phone.files.delete(this.path);
     }
   }
-  return { Paths: { document: "documents", cache: "cache", get availableDiskSpace() { return phone.space ?? 1e12; } }, Directory, File };
+  return { FileMode: { ReadOnly: "r" }, Paths: { document: "documents", cache: "cache", get availableDiskSpace() { return phone.space ?? 1e12; } }, Directory, File };
 });
 const insets = createContext({ top: 0, right: 0, bottom: 0, left: 0 });
 mock.module("react-native-safe-area-context", () => ({ SafeAreaInsetsContext: insets, useSafeAreaInsets: () => useContext(insets) }));
@@ -206,7 +209,7 @@ mock.module("expo-router", () => ({
   Link,
   Stack: { Screen: ({ options: { title, headerLeft, statusBarStyle } }) => { useEffect(() => { if (statusBarStyle) bars.clock = statusBarStyle; }, [statusBarStyle]); return title && createElement(web.Text, { role: "heading" }, headerLeft ? headerLeft({}) : title); }, SearchBar, Toolbar },
   Redirect: ({ href }) => { useEffect(() => { phone.went.push(`redirect ${href}`); }, [href]); return null; },
-  router: Object.fromEntries(["navigate", "dismissTo", "back"].map(way => [way, to => { phone.went.push(to === undefined ? way : `${way} ${typeof to === "string" ? to : JSON.stringify(to)}`); }])),
+  router: Object.fromEntries(["navigate", "dismissTo", "dismissAll", "replace", "back"].map(way => [way, to => { phone.went.push(to === undefined ? way : `${way} ${typeof to === "string" ? to : JSON.stringify(to)}`); }]).concat([["canDismiss", () => true]])),
   // A "leave" event stands for another screen that opens over this one, and "back" for its end.
   useFocusEffect: effect => {
     const behind = useRef(false);
