@@ -122,20 +122,29 @@ export function ReaderGroup({ state, onState, buttons, badge, label, menu, tag, 
     onPlace({ side: middle < width / 2 ? "left" : "right", height: within((cornerY - top) / Math.max(1, area.bottom - size - top), 0, 1) });
     setDrops(drops + 1);
   };
-  const end = () => { "worklet"; if (held.get()) { held.set(false); scheduleOnRN(drop, wanted.get().x, wanted.get().y); } };
+  /** By the place on the screen: a quick finger is far away before it counts as a drag, and its way is counted from there. */
+  const follow = ({ absoluteX, absoluteY }: { absoluteX: number; absoluteY: number }) => {
+    "worklet";
+    const to = fit({ x: taking.get().x + absoluteX, y: taking.get().y + absoluteY }, target.surface, free, open ? pad : 0), next = open ? clear(to, target, area, size) : to;
+    wanted.set(to);
+    x.set(next.x);
+    y.set(next.y);
+  };
   const drag = usePanGesture({
     minDistance: 6,
     maxPointers: 1,
     // A menu that is too long for the screen scrolls.
     enabled: !more || list <= longest,
-    onActivate: ({ translationX, translationY }) => { taking.set({ x: x.get() - translationX, y: y.get() - translationY }); wanted.set({ x: x.get(), y: y.get() }); held.set(true); },
-    onUpdate: ({ translationX, translationY }) => {
-      const to = fit({ x: taking.get().x + translationX, y: taking.get().y + translationY }, target.surface, free, open ? pad : 0), next = open ? clear(to, target, area, size) : to;
-      wanted.set(to);
-      x.set(next.x);
-      y.set(next.y);
+    onBegin: ({ absoluteX, absoluteY }) => { taking.set({ x: x.get() - absoluteX, y: y.get() - absoluteY }); },
+    onActivate: event => { held.set(true); follow(event); },
+    onUpdate: follow,
+    // It can be lifted further on than it was last heard of.
+    onFinalize: event => {
+      if (!held.get()) return;
+      if (!event.canceled) follow(event);
+      held.set(false);
+      scheduleOnRN(drop, wanted.get().x, wanted.get().y);
     },
-    onFinalize: end,
   });
 
   // What the person has pressed is gone then.
