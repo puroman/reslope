@@ -4,11 +4,14 @@ import type { Page } from "puppeteer-core";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openChromium, openReaderMore, readerItem, readerMenu, revealReader } from "./chromium.mts";
+import { openChromium, openReader, openReaderMore, readerItem, readerMenu, revealReader } from "./chromium.mts";
 import { startFixtureApi, startWeb } from "./fixtures.mts";
 
 const lines = (page: Page) => page.$$eval(`${readerMenu} [role=menuitem]`, items => items.map(item => item.textContent));
 const focused = (page: Page) => page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+/** The keyboard is at the button that the reader's controls are folded into. */
+const atButton = (page: Page, name: string) => page.waitForFunction(() => document.activeElement?.matches(".reader-indicator"))
+  .catch(async () => assert.fail(`${name}: the keyboard is at ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 200))}`));
 const shareName = (page: Page) => page.$eval(".reader-share", button => [button.getAttribute("aria-label"), (button as HTMLElement).title, (button as HTMLElement).innerText]);
 const versions = '[aria-label="Versions"] .version-list, [role=dialog] .version-list';
 
@@ -43,7 +46,7 @@ for (const width of [1280, 390]) {
       assert.equal(await frame!.evaluate(() => window.previewState), "kept", step);
     };
     await still("at rest");
-    assert.equal(await page.$("#reader-tools, .reader-header"), null);
+    assert.equal(await page.$(`${openReader}, .reader-header`), null);
     await revealReader(page);
     await still("controls");
     await openReaderMore(page);
@@ -53,10 +56,11 @@ for (const width of [1280, 390]) {
     await still("versions");
     await page.keyboard.press("Escape");
     await page.waitForSelector(".version-list", { hidden: true });
+    await revealReader(page);
     await page.locator('.reader-engagement [aria-label="Comments"]').click();
     await page.waitForSelector(".activity-panel");
     await still("comments");
-    assert.equal(await page.$eval("#reader-tools", tools => tools.checkVisibility({ visibilityProperty: true })), false, "the comments replace the controls");
+    await page.waitForSelector(openReader, { hidden: true });
   });
 }
 
@@ -65,7 +69,10 @@ test("Escape goes back one step at a time and returns the keyboard", async t => 
   await open("/s/q3", "owner");
   await page.focus(".reader-indicator");
   await page.keyboard.press("Enter");
-  await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "More");
+  await page.waitForSelector(openReader, { visible: true });
+  assert.equal(await focused(page), "Hide artifact actions", "the button that changed its shape keeps the keyboard");
+  await page.keyboard.press("Tab");
+  assert.equal(await focused(page), "More");
   await page.keyboard.press("Enter");
   await page.waitForSelector(readerMenu);
   await page.keyboard.press("Escape");
@@ -78,16 +85,20 @@ test("Escape goes back one step at a time and returns the keyboard", async t => 
     await page.waitForSelector(readerMenu, { hidden: true });
     await page.keyboard.press("Escape");
     await page.waitForSelector(surface, { hidden: true });
-    await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "More").catch(async () => assert.fail(`${name}: the keyboard is at ${await focused(page)}`));
+    await atButton(page, name);
   }
+  await revealReader(page);
   await page.locator('.reader-engagement [aria-label="Comments"]').click();
   await page.waitForSelector(".activity-panel");
   await page.keyboard.press("Escape");
   await page.waitForSelector(".activity-panel", { hidden: true });
-  await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Comments");
+  await atButton(page, "Comments");
+  await page.keyboard.press("Enter");
+  await page.waitForSelector(openReader, { visible: true });
+  await page.keyboard.press("Tab");
   await page.keyboard.press("Escape");
-  await page.waitForSelector("#reader-tools", { hidden: true });
-  await page.waitForFunction(() => document.activeElement?.classList.contains("reader-indicator"));
+  await page.waitForSelector(openReader, { hidden: true });
+  await atButton(page, "the row");
 });
 
 test("each reader sees only what they may do", async t => {
@@ -237,7 +248,7 @@ for (const [from, meanwhile] of [["", ""], ["?version=ver-prior", ""], ["", "?ve
     assert.match(await page.$eval(question, dialog => dialog.textContent!), /It becomes version 4 of “.+”\. .*The owner and everyone it is shared with will be able to open it\./);
     await page.keyboard.press("Escape");
     await page.waitForSelector(question, { hidden: true });
-    await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "More");
+    await atButton(page, "the question");
     await chooseNext(t, page, "next.html");
     let address = "", published = false, answer = () => {};
     await page.setRequestInterception(true);
@@ -259,7 +270,10 @@ for (const [from, meanwhile] of [["", ""], ["?version=ver-prior", ""], ["", "?ve
     await page.locator(question + " button[data-variant=primary]").click();
     await page.waitForSelector(".inline-upload-feedback");
     while (!address) await new Promise(resolve => setTimeout(resolve, 20));
-    assert.ok(await page.evaluate(() => document.querySelector(".inline-upload-feedback")!.getBoundingClientRect().bottom <= document.querySelector("#reader-tools")!.getBoundingClientRect().top), "the progress leaves the controls free");
+    assert.ok(await page.evaluate(() => {
+      const [progress, controls] = [".inline-upload-feedback", ".reader-surface"].map(name => document.querySelector(name)!.getBoundingClientRect());
+      return progress.bottom <= controls.top || progress.top >= controls.bottom;
+    }), "the progress leaves the controls free");
     if (meanwhile) {
       await openReaderMore(page);
       await page.locator(readerItem("Versions")).click();
@@ -293,7 +307,6 @@ test("the versions stay open until a restore has its answer", async t => {
   await page.keyboard.press("Escape");
   await page.locator('.ds-popover [aria-label="Close"]').click();
   await page.locator(".ver-row:nth-child(3)").click();
-  await page.locator(".reader-way-out").click();
   await page.mouse.click(60, 300);
   const frame = await (await page.$(".fs-frame"))!.contentFrame();
   for (const message of [{ type: "artifact:preview-interaction", dismissReader: true }, { type: "artifact:preview-scroll", direction: "down" }])
@@ -421,6 +434,7 @@ test("a link to another version asks first, unless it opens a tab of its own", a
     return { asked, followed };
   }, metaKey);
   for (const link of [".ver-row:nth-child(1)", ".reader-way-out"]) {
+    if (link === ".reader-way-out") await revealReader(page);
     assert.deepEqual(await press(link, false), { asked: 1, followed: false }, link);
     assert.deepEqual(await press(link, true), { asked: 0, followed: true }, link);
     assert.equal(new URL(page.url()).search, "?version=ver-prior", link);
@@ -429,23 +443,25 @@ test("a link to another version asks first, unless it opens a tab of its own", a
   await page.waitForFunction(() => !location.search);
 });
 
-test("the menu and the versions stand 8px above the controls and hide the artifact behind them", async t => {
+test("the menu is a part of the controls, and the versions stand 8px above them and hide the artifact", async t => {
   const { page, open } = await start(t);
-  const popup = (inside: string) => page.waitForFunction(inside => {
-    const popup = document.querySelector(inside)?.closest(".ds-popover"), tools = document.querySelector("#reader-tools");
-    if (!popup || !tools || popup.getAnimations().length) return;
-    const { backdropFilter, backgroundColor } = getComputedStyle(popup);
-    return { gap: Math.round(tools.getBoundingClientRect().top - popup.getBoundingClientRect().bottom), backdropFilter, clear: /\/|rgba|transparent/.test(backgroundColor) };
-  }, {}, inside).then(handle => handle.jsonValue());
-  const expected = { gap: 8, backdropFilter: "none", clear: false };
   for (const width of [1280, 768, 390]) {
     await page.setViewport({ width, height: 800 });
     await open("/s/q3?version=ver-prior", "owner");
     await openReaderMore(page);
-    assert.deepEqual(await popup(".reader-access"), expected, `menu at ${width}px`);
+    const within = await page.waitForFunction(menu => {
+      const [inner, outer] = [menu, ".reader-surface"].map(name => document.querySelector(name)!.getBoundingClientRect());
+      return inner.height > 200 && inner.left >= outer.left && inner.right <= outer.right && inner.top >= outer.top && inner.bottom < outer.bottom;
+    }, {}, readerMenu);
+    assert.ok(within, `menu at ${width}px`);
     if (width === 390) continue;
     await page.locator(readerItem("Versions")).click();
-    assert.deepEqual(await popup(".version-list"), expected, `versions at ${width}px`);
+    assert.deepEqual(await page.waitForFunction(() => {
+      const popup = document.querySelector(".version-list")?.closest(".ds-popover"), button = document.querySelector(".reader-indicator");
+      if (!popup || !button || popup.getAnimations().length) return;
+      const { backdropFilter, backgroundColor } = getComputedStyle(popup);
+      return { gap: Math.round(button.getBoundingClientRect().top - popup.getBoundingClientRect().bottom), backdropFilter, clear: /\/|rgba|transparent/.test(backgroundColor) };
+    }).then(handle => handle.jsonValue()), { gap: 8, backdropFilter: "none", clear: false }, `versions at ${width}px`);
   }
 });
 
@@ -467,6 +483,9 @@ test("deleting says what happens, and on a phone the buttons of a dialog are 40p
     await page.keyboard.press("Escape");
     await page.waitForSelector(inside, { hidden: true });
   }
+  await openReaderMore(page);
+  await page.locator('#reader-tools [aria-label="More"]').click();
+  await page.waitForSelector(readerMenu, { hidden: true });
   assert.equal(await page.$eval('[aria-label="More"]', button => getComputedStyle(button).backgroundColor), "rgba(0, 0, 0, 0)", "a tap leaves no fill behind");
 });
 
@@ -544,7 +563,7 @@ test("old addresses open the plain reader and keep the share link", async t => {
   const { page, open } = await start(t);
   for (const address of ["/s/q3?panel=data", "/s/q3?presentation=1", "/v/reader-share?presentation=1"]) {
     await open(address, "owner");
-    assert.equal(await page.$("#reader-tools, .reader-data-panel"), null, address);
+    assert.equal(await page.$(`${openReader}, .reader-data-panel`), null, address);
     const source = new URL(await page.$eval(".fs-frame", frame => (frame as HTMLElement).dataset.previewSrc!), page.url());
     assert.equal(source.searchParams.get("__artifact_share"), address.startsWith("/v/") ? "reader-share" : null);
   }

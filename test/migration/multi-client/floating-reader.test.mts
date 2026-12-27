@@ -132,7 +132,7 @@ async function exerciseFloatingReader(t: TestContext, mount: string) {
   }));
   await capture("love");
   await hideReader(page);
-  assert.equal(await page.$(".love-cloud"),null);
+  await page.waitForSelector(".love-cloud", { hidden: true });
   await page.locator(".reader-indicator").click();
   assert.equal(await page.$eval(".quick-love",el => el.getAttribute("aria-pressed")),"true");
   await page.emulateMediaFeatures([{name:"prefers-reduced-motion",value:"reduce"}]);
