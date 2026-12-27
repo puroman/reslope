@@ -168,6 +168,12 @@ describe("the comments on a server", () => {
     assert.deepEqual((await server.list({ everyDiscussion: false, query: {} })).items.map(({ messages }) => messages.items.map(({ id }) => id)), [["m1"]]);
   });
 
+  it("say which version they were written on, and are there without that", async () => {
+    const numbers = [{ number: 3, preview: { entry: "index.html", packagePaths: false } }, { number: "3" }, undefined];
+    says = { items: numbers.map((originalVersion, at) => ({ ...row, thread: { ...row.thread, id: `t${at}` }, originalVersion })), nextCursor: null };
+    assert.deepEqual((await server.list({ everyDiscussion: false, query: { versionId: "v2" } })).items.map(({ originalVersion }) => originalVersion?.number), [3, undefined, undefined]);
+  });
+
   it("have nothing more that is unread if the server lists nothing", async () => {
     says = { since: 1, snapshotAt: 2, hasMore: true, messages: [] };
     assert.equal((await server.unread(scope)).hasMore, false);
