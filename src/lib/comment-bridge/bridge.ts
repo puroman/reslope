@@ -103,7 +103,7 @@ export function startCommentBridge(options: BridgeOptions, canonicalPath: Canoni
     if (anchor) emit({ type: "text-selected", anchor, position: { x: left, y: bottom } });
   };
 
-  function target(event: PointerEvent) {
+  function target(event: MouseEvent) {
     const element = event.target;
     if (!(element instanceof Element) || overlay.layer.contains(element) || element === document.documentElement) return null;
     const canvas = element.closest("[data-comment-text-page]")?.parentElement?.querySelector("canvas[data-comment-page]");
@@ -138,7 +138,18 @@ export function startCommentBridge(options: BridgeOptions, canonicalPath: Canoni
       refreshWords();
     }
   }, true);
-  document.addEventListener("click", event => { if (selecting || swallowClick) take(event); swallowClick = false; }, true);
+  // The finger scrolls the page.
+  document.addEventListener("pointercancel", () => { pressed = hovered = null; if (selecting) overlay.outline(null); }, true);
+  document.addEventListener("click", event => {
+    const pressedAlone = selecting && !swallowClick && event.isTrusted;
+    if (selecting || swallowClick) take(event);
+    swallowClick = false;
+    // Enter and a screen reader press a link or a button without a pointer.
+    const element = pressedAlone && target(event);
+    if (!element) return;
+    const { left, top, width, height } = element.getBoundingClientRect(), at = { x: left + width / 2, y: top + height / 2 }, anchor = anchors.capture(element, at, at);
+    if (anchor) { stop(); emit({ type: "selected", anchor, position: at }); }
+  }, true);
   document.addEventListener("keydown", event => {
     if (!overlay.offer.contains(event.target as Node)) pointer = null;
     if (selecting && event.key === "Escape") { take(event); stop(); emit({ type: "cancelled" }); }

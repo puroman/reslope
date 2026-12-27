@@ -75,7 +75,7 @@ A copy that the phone keeps opens in the same view with `copy` in place of an ad
 
 | | Without the patch | With it |
 | --- | --- | --- |
-| Messages | An iPhone offers the page and its frames a way to send the app messages, even if the app wants none | None from an artifact, whatever the properties say. Only the main frame of the app's own page can send them, and that page comes from the app as text |
+| Messages | An iPhone offers the page and its frames a way to send the app messages, even if the app wants none | None from an artifact, whatever the properties say. What a script of the app comes to reaches the app if it is a text, and [only a question about comments](#a-comment-on-a-place) has such a script. Only the main frame of the app's own page can send them, and that page comes from the app as text |
 | Leaving | Android lets a page go if the app does not answer within 250 ms, and never asks about a form sent by POST | The main frame loads only its folder and only by GET, without asking the app, and nothing any more once the app has left the page. The app's own page loads once, and nothing takes its place |
 | A renewed address | The page loads again from the start | Only the folder changes |
 | Dialogs | A page can ask without end, also from behind another screen, and `alert`, `confirm` and `prompt` have no title on an iPhone | They say "Message from this artifact". After five in quick succession no more come, and none from a page behind another screen or a sheet, or from one that was left |
@@ -249,6 +249,15 @@ An artifact speaks to the page around it when it uses shared data or asks who is
 - **Files:** the page can ask to save a file of at most 10 MB. This too needs a tap, and one tap pays for a comment or a file, never both. The app asks the person with the file's name and size, and only then takes the bytes, in parts of 192 KB. It counts them itself: a part that is not the next one, or a byte more than the person agreed to, ends it, and so do 20 seconds without a part. The file lies in the system's cache folder, through [`src/saves.ts`](src/saves.ts), until the system's own sheet is done with it. An iPhone has "Save to Files" in its share sheet. Android's sheet offers only other apps, so there `expo-intent-launcher` has the system ask for a place. It needs a line of [`patches/`](../../patches) to tell which place that is, so `package.json` has it built from its source. If the person opens something else before the file is complete, the sheet stays away and the app says that nothing was saved. The app never opens the file.
 - **Publishing:** the page can publish the artifact's next version, as in the browser: the server lets only people who may edit do it, from the newest version and with the rights that the artifact had. It needs no tap there and none here. One at a time, with at most 10 MB of text; every other message stays short. The page on the screen stays. The app asks for the versions again, also after an error, as the server may have it all the same, and the round button then says "Older".
 - **Too long:** an answer of more than 8 MB counts as none.
+
+## A comment on a place
+
+A person can choose a part of the page for a new comment. The server puts its script for comments into every page of an artifact, and [`page-comments.ts`](src/page-comments.ts) asks that script, with the same [`createPreview`](../../packages/ui/comments/core/preview.ts) as the web's reader.
+
+- **Around shared data** the app's own page passes the words on, only while there is a question.
+- **A page that is opened by itself** has no way to the app and gets none. The script talks to the window around its page, which is then the page itself. For as long as there is a question, a script of the app keeps what it says in the page, and the app fetches that ten times a second. When the question ends, nothing of this is left there.
+- **The page can imitate every word,** so a place counts only while the person chooses one and has just tapped, with a path that a file of the artifact can have. VoiceOver and TalkBack press without a touch, so while one of them is on no tap is asked for. What comes is limited in size before it leaves the page, and then has to fit the same schema as on the web. The person sees it above the field, a screen reader says it with the field, and nothing is sent without their tap on the arrow. The page learns neither the artifact's id, nor its version, nor who reads it.
+- **It ends** with a choice, "Whole page", the cross, both ways back, the app in the background, another page or version and a page that stops. What comes later is not heard. If the script never answers, the app says that no place can be chosen here.
 
 ## A file from another app
 

@@ -541,7 +541,7 @@ index 0000000000000000000000000000000000000000..818808891c84f5a54f80841683494f74
 +  override fun close() { if (bound) context.unbindService(this) }
 +}
 diff --git a/android/src/main/java/com/reactnativecommunity/webview/RNCWebView.java b/android/src/main/java/com/reactnativecommunity/webview/RNCWebView.java
-index 80c68034b193a47bedb56ca527352de9548e8ac6..108ecf8ed0335b3322169a772a2f4905722179f7 100644
+index 80c68034b193a47bedb56ca527352de9548e8ac6..91f03aa23e082fd256ab8c0b943a3b8ddb376e5b 100644
 --- a/android/src/main/java/com/reactnativecommunity/webview/RNCWebView.java
 +++ b/android/src/main/java/com/reactnativecommunity/webview/RNCWebView.java
 @@ -66,6 +66,12 @@ public class RNCWebView extends WebView implements LifecycleEventListener {
@@ -557,7 +557,7 @@ index 80c68034b193a47bedb56ca527352de9548e8ac6..108ecf8ed0335b3322169a772a2f4905
      protected boolean messagingEnabled = false;
      protected @Nullable
      String messagingModuleName;
-@@ -289,10 +295,6 @@ public class RNCWebView extends WebView implements LifecycleEventListener {
+@@ -289,14 +295,13 @@ public class RNCWebView extends WebView implements LifecycleEventListener {
          }
  
          messagingEnabled = enabled;
@@ -567,7 +567,15 @@ index 80c68034b193a47bedb56ca527352de9548e8ac6..108ecf8ed0335b3322169a772a2f4905
 -        }
      }
  
++    /** What the script comes to goes to the app if that is a text: for the only script that asks a page of an artifact something. */
      protected void evaluateJavascriptWithFallback(String script) {
+-        evaluateJavascript(script, null);
++        evaluateJavascript(script, text -> {
++            if (text != null && text.startsWith("\"") && text.length() <= 4_000_000) onMessage(text, "");
++        });
+     }
+ 
+     public void callInjectedJavaScript() {
 diff --git a/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewClient.java b/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewClient.java
 index 209b85525f0ceadae168b7575de00eafe4dba1d0..46d069f0661d69919f18a4e454e56b50c6bb031c 100644
 --- a/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewClient.java
@@ -945,7 +953,7 @@ index 1f637c1d761c867ac5b63c1e16de866798944fc8..d0cbdd98e0244f416ca7d7e0299f6847
  @property (nonatomic, assign) BOOL cacheEnabled;
  @property (nonatomic, assign) BOOL javaScriptEnabled;
 diff --git a/apple/RNCWebViewImpl.m b/apple/RNCWebViewImpl.m
-index 38904266dc37b006274104f4680778ffbfece369..7fdbe1acdea1504efec3c53b37c64b321e85bd18 100644
+index 38904266dc37b006274104f4680778ffbfece369..f215498e6001e9b41d91cf3a6f19940312c63bc5 100644
 --- a/apple/RNCWebViewImpl.m
 +++ b/apple/RNCWebViewImpl.m
 @@ -6,6 +6,7 @@
@@ -1297,7 +1305,24 @@ index 38904266dc37b006274104f4680778ffbfece369..7fdbe1acdea1504efec3c53b37c64b32
          NSMutableDictionary<NSString *, id> *downloadEvent = [self baseEvent];
          [downloadEvent addEntriesFromDictionary: @{
            @"downloadUrl": (response.URL).absoluteString,
-@@ -1842,8 +1983,24 @@ didFinishNavigation:(WKNavigation *)navigation
+@@ -1605,9 +1746,15 @@ RCTAutoInsetsProtocol>
+   }
+ }
+ 
++/** What the script comes to goes to the app if that is a text: for the only script that asks a page of an artifact something. */
+ - (void)injectJavaScript:(NSString *)script
+ {
+-  [self evaluateJS: script thenCall: nil];
++  [_webView evaluateJavaScript:script completionHandler:^(id text, NSError *error) {
++    if (![text isKindOfClass:NSString.class] || [text length] > 4000000 || !self.onMessage) return;
++    NSMutableDictionary<NSString *, id> *event = [self baseEvent];
++    event[@"data"] = text;
++    self.onMessage(event);
++  }];
+ }
+ 
+ - (void)goForward
+@@ -1842,8 +1989,24 @@ didFinishNavigation:(WKNavigation *)navigation
    [self writeCookiesToWebView:cookies completion:completion];
  }
  

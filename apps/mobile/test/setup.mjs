@@ -21,12 +21,13 @@ globalThis.readable = () => {
 /** What was read aloud. */
 globalThis.announced = [];
 /** Whether a screen reader is on, who waits to hear that, and what it was sent to last. */
-globalThis.screenReader = { on: false, told: undefined, at: undefined };
+const readers = new Set();
+globalThis.screenReader = { on: false, get told() { return readers.size ? now => { for (const told of [...readers]) told(now); } : undefined; }, at: undefined };
 Object.assign(web.AccessibilityInfo, {
   announceForAccessibilityWithOptions: text => { announced.push(text); },
   announceForAccessibility: text => { announced.push(text); },
   isScreenReaderEnabled: async () => screenReader.on,
-  addEventListener: (_, told) => { screenReader.told = told; return { remove: () => { screenReader.told = undefined; } }; },
+  addEventListener: (_, told) => { readers.add(told); return { remove: () => { readers.delete(told); } }; },
   sendAccessibilityEvent: view => { screenReader.at = view.getAttribute("aria-label"); },
 });
 // The web version drops the hint and the classes.
