@@ -229,6 +229,8 @@ const actions = {
   ready: () => !!views[0]?.getURL() && !views[0].isLoading() && actions.labels("File").includes("Add server…"),
   labels: menu => Menu.getApplicationMenu()?.items.find(item => item.label === menu)?.submenu.items.map(item => item.label) ?? [],
   quit: () => app.quit(),
+  /** Quit in the menu bar, or its keys. */
+  quitItem: () => Menu.getApplicationMenu().items.flatMap(({ submenu }) => submenu.items).find(({ label }) => label.startsWith("Quit")).click(),
   slowLooks: on => { slowLooks = on; },
   updater: (event, text) => {
     // As macOS's updater does, so that Electron no longer quits for this signal.

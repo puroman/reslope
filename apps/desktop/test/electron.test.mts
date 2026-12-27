@@ -1581,6 +1581,67 @@ it("asks before a reload only when the page holds something unfinished", async (
   assert.equal(await shows("#leaves"), null);
 });
 
+it("asks before it quits only when a page holds something unfinished, and never keeps a person in", async () => {
+  const quit = () => app.send([0, "quitItem"]), ended = async (why: string) => {
+    assert.ok(await until(() => app.exitCode !== null, 10_000), why);
+    assert.equal(app.exitCode, 0);
+  };
+  const hold = (view: number) => ask("run", view, `void addEventListener("beforeunload", event => event.preventDefault())`);
+  const asks = () => eventually(() => shows("#leaves"), "Quit Reslope?");
+
+  await startWithServers();
+  await hold(1);
+  await drawn(2);
+  // A page behind another one counts too, and Settings stays where it was.
+  await ask("key", 2, ",", [modifier]);
+  await eventually(() => shows("h1"), "Settings");
+  quit();
+  await asks();
+  assert.match(await shows(".dialog ul"), /^Team · /);
+  assert.equal(await focus(), "Cancel");
+  // The keys repeat.
+  quit();
+  await pause(300);
+  await click(".dialog .btn", "Cancel");
+  await eventually(() => shows("#leaves"), null);
+  assert.equal(await shows("h1"), "Settings");
+  // It asks again after that, and one more press later quits.
+  await pause(1100);
+  quit();
+  await asks();
+  await pause(1100);
+  quit();
+  await ended("The second press does not quit");
+
+  await startWithServers();
+  await hold(2);
+  if (process.platform === "darwin") {
+    await ask("shut");
+    quit();
+  } else app.send([0, "shut"]);
+  await asks();
+  await click(".btn.danger", "Quit");
+  await ended("The button does not quit");
+
+  // The system asks nobody, and a page that hangs holds nothing up.
+  await startWithServers();
+  await hold(2);
+  app.send([0, "quit"]);
+  await ended("A quit of the system waits");
+  await startWithServers();
+  await hold(2);
+  await ask("run", 2, "void setTimeout(() => { for (const end = Date.now() + 8000; Date.now() < end;); }, 50)");
+  await pause(200);
+  const from = Date.now();
+  quit();
+  await ended("A page that hangs keeps the app open");
+  assert.ok(Date.now() - from < 6000);
+
+  await startWithServers();
+  quit();
+  await ended("It does not quit, although nothing is unfinished");
+});
+
 it("brings its own view back", async () => {
   await startWithServers();
   await click(".switch");
