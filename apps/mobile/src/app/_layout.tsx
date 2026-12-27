@@ -10,14 +10,14 @@ import { commentServer } from "@/comments";
 import { checkServer } from "@/connections";
 import { keptCover } from "@/covers";
 import { openCopy } from "@/copy";
-import { copiesTurn, folderOf, makingOf, removeCopy, stopMaking, subscribeCopies, tidyCopies } from "@/copies";
-import { checkCopies, copyFor, isGone, keepOffline } from "@/copying";
+import { copiesTurn, countCopies, folderOf, isOutdated, makingOf, removeCopy, stopMaking, subscribeCopies, tidyCopies, usedByCopies } from "@/copies";
+import { checkCopies, copiesFor, copyFor, isGone, keepOffline } from "@/copying";
 import { DataProvider, type Data } from "@/data";
 import { t } from "@/i18n";
 import { hasUnread, readNotice, readNotices, readNoticeTarget } from "@/notices";
 import { recentsOf, rememberOpened, rememberWord } from "@/recents";
 import { beginSave, dropSaves } from "@/saves";
-import { setAllowsHttp, setAppearance, setControlsPlace, setTwoColumns, useAllowsHttp, useAppearance, useControlsPlace, useTwoColumns } from "@/settings";
+import { setAllowsHttp, setAppearance, setControlsPlace, setOfflineLimit, setTwoColumns, useAllowsHttp, useAppearance, useControlsPlace, useOfflineLimit, useTwoColumns } from "@/settings";
 import { useColors } from "@/theme";
 import "../global.css";
 
@@ -33,12 +33,12 @@ AppState.addEventListener("change", state => {
   void checkCopies();
 });
 
-const world: Omit<Data, "accounts" | "allowsHttp" | "twoColumns" | "appearance" | "controlsPlace"> = {
-  checkServer, signIn: signInTo, signOut, closeLeft, openLibrary, serverRelease, setAllowsHttp, setTwoColumns, setAppearance, setControlsPlace, readArtifacts, readFolders, readNotices, readNoticeTarget, readNotice, hasUnread, openArtifact, previewAddress, readVersions, readAudience, commentServer, beginSave, setPinned, keptCover, loadCover, rememberOpened, rememberWord,
+const world: Omit<Data, "accounts" | "allowsHttp" | "twoColumns" | "appearance" | "controlsPlace" | "offlineLimit"> = {
+  checkServer, signIn: signInTo, signOut, closeLeft, openLibrary, serverRelease, setAllowsHttp, setTwoColumns, setAppearance, setControlsPlace, setOfflineLimit, readArtifacts, readFolders, readNotices, readNoticeTarget, readNotice, hasUnread, openArtifact, previewAddress, readVersions, readAudience, commentServer, beginSave, setPinned, keptCover, loadCover, rememberOpened, rememberWord,
   recents: recentsOf,
   isGone,
   copies: {
-    subscribe: subscribeCopies, turn: copiesTurn, find: copyFor, open: copy => openCopy(folderOf(copy)), keep: keepOffline,
+    subscribe: subscribeCopies, turn: copiesTurn, find: copyFor, all: copiesFor, count: countCopies, used: usedByCopies, outdated: isOutdated, open: copy => openCopy(folderOf(copy)), keep: keepOffline,
     making: makingOf, stop: stopMaking, remove: ({ account, slug }) => removeCopy(account, slug),
   },
   sendFor: ({ id }) => fetchFor(id),
@@ -52,7 +52,7 @@ const world: Omit<Data, "accounts" | "allowsHttp" | "twoColumns" | "appearance" 
 
 export default function Layout() {
   const phone = useColorScheme(), colors = useColors();
-  const allowsHttp = useAllowsHttp(), twoColumns = useTwoColumns(), appearance = useAppearance(), controlsPlace = useControlsPlace(), accounts = useAccounts();
+  const allowsHttp = useAllowsHttp(), twoColumns = useTwoColumns(), appearance = useAppearance(), controlsPlace = useControlsPlace(), offlineLimit = useOfflineLimit(), accounts = useAccounts();
   // After another text size, language or the like, Android starts this page anew and names the phone's light or dark here, not the app's.
   const base = (appearance === "system" ? phone : appearance) === "dark" ? DarkTheme : DefaultTheme, bars = base.dark ? "light" : "dark";
   // Its window is new then too. The component below only sends what has changed since the last window.
@@ -71,7 +71,7 @@ export default function Layout() {
       {/* The last one that appears counts. So these come before the screens: one that opens together with the app may have its own. */}
       <StatusBar style={bars} />
       <NavigationBar style={bars} />
-      <DataProvider value={{ ...world, accounts, allowsHttp, twoColumns, appearance, controlsPlace }}>
+      <DataProvider value={{ ...world, accounts, allowsHttp, twoColumns, appearance, controlsPlace, offlineLimit }}>
         <Stack screenOptions={{
           headerShown: false,
           headerTintColor: colors.foreground,
@@ -88,6 +88,8 @@ export default function Layout() {
           <Stack.Screen name="artifact/[slug]" options={{ fullScreenGestureEnabled: false }} />
           {/* There a swipe over a row marks it as read. */}
           <Stack.Screen name="notifications" options={{ fullScreenGestureEnabled: false }} />
+          {/* There a swipe over a row shows what removes it. */}
+          <Stack.Screen name="offline" options={{ fullScreenGestureEnabled: false }} />
           {/* On an iPhone a page that covers the others keeps the title that it opens with. */}
           <Stack.Screen name="add-server" options={{ presentation: "fullScreenModal", headerShown: true, title: t("Add server") }} />
         </Stack>

@@ -7,7 +7,7 @@ import { router } from "expo-router";
 import { fetchFor } from "@/accounts";
 import { readBytes } from "@/answer";
 import { keepCover, tidyCovers } from "@/covers";
-import type { Artifact, Audience, Data, Folder, Library, Page, Unopened, Version, Where } from "@/data";
+import type { Artifact, Audience, Data, Folder, Library, Page, Pictured, Unopened, Version, Where } from "@/data";
 import { folderGone } from "@/gone-folders";
 import { t } from "@/i18n";
 import { renewOpened, renewPin } from "@/recents";
@@ -181,7 +181,7 @@ export async function readPicture(response: Response, size: number) {
 export const inMemory = ({ bytes, type }: { bytes: Uint8Array; type: string }) => `data:${type};base64,${base64(bytes)}`;
 
 /** An address of the picture on this phone, never one of a server. Throws if there was no answer. */
-export async function loadCover(library: Library, artifact: Artifact, signal: AbortSignal) {
+export async function loadCover(library: Library, artifact: Pictured, signal: AbortSignal) {
   const { slug, cover = "" } = artifact;
   return within(20_000, signal, async stop => {
     const response = await fetchFor(library.id)(`${library.baseUrl}/api/thumbnails/${encodeURIComponent(slug)}?v=${encodeURIComponent(cover)}`, { signal: stop });

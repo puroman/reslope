@@ -97,14 +97,14 @@ export function createReading(ask: Ask, gone: (signal: AbortSignal) => Promise<b
   }
 
   /** The server gives no page, so the copy opens if there is one. */
-  async function fallBack(why: Unopened) {
+  async function fallBack(why: Unopened, askAfter = minute) {
     halt();
     const mine = running = new AbortController(), kept = await findCopy();
     if (mine !== running) return;
     running = undefined;
     if (!kept) return fail(why);
     set({ ...nothing, kept });
-    wait(minute);
+    wait(askAfter);
   }
 
   /** From the first page, with a new address. */
@@ -165,6 +165,8 @@ export function createReading(ask: Ask, gone: (signal: AbortSignal) => Promise<b
       again = false;
       return open();
     },
+    /** The server did not answer a moment ago: the copy opens at once, and then the server is asked again. */
+    openCopy: () => fallBack("unreachable", 0),
     shown() {
       again = false;
       if (!reading.shown || reading.stopped) set({ ...reading, shown: true, stopped: false });
@@ -215,15 +217,17 @@ export function createReading(ask: Ask, gone: (signal: AbortSignal) => Promise<b
 }
 
 /** An artifact for as long as its page is on the screen. */
-export function useReading(ask: Ask, gone: (signal: AbortSignal) => Promise<boolean>, findCopy: Kept, version?: string) {
+export function useReading(ask: Ask, gone: (signal: AbortSignal) => Promise<boolean>, findCopy: Kept, version?: string, copyFirst?: boolean) {
   const [reading] = useState(() => createReading(ask, gone, findCopy, version));
   useEffect(() => {
-    void reading.open();
+    void (copyFirst ? reading.openCopy() : reading.open());
     const { remove } = AppState.addEventListener("change", state => {
       if (state === "background") reading.leave();
       if (state === "active") reading.comeBack();
     });
     return () => { remove(); reading.stop(); };
+    // Only the first time.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reading]);
   return { ...useSyncExternalStore(reading.subscribe, reading.now), reading };
 }

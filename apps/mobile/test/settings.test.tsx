@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
-import { allowsHttp, setAllowsHttp, setAppearance, setControlsPlace, setTwoColumns } from "../src/settings.ts";
+import { allowsHttp, setAllowsHttp, setAppearance, setControlsPlace, setOfflineLimit, setTwoColumns } from "../src/settings.ts";
 
 let started = 0;
 /** The setting as the app reads it when it starts. */
@@ -54,9 +54,9 @@ it("holds a yes that the phone has no space for until the app is closed", async 
 it("keeps the layout beside it, and neither one loses the other", async () => {
   setAllowsHttp(true);
   setTwoColumns(true);
-  assert.deepEqual(JSON.parse(phone.files.get("documents/settings.json")!), { allowsHttp: true, twoColumns: true, appearance: "system", controlsPlace: { side: "right", height: 0 } });
+  assert.deepEqual(JSON.parse(phone.files.get("documents/settings.json")!), { allowsHttp: true, twoColumns: true, appearance: "system", controlsPlace: { side: "right", height: 0 }, offlineLimit: 1024 ** 3 });
   (await start()).setAllowsHttp(false);
-  assert.deepEqual(JSON.parse(phone.files.get("documents/settings.json")!), { allowsHttp: false, twoColumns: true, appearance: "system", controlsPlace: { side: "right", height: 0 } });
+  assert.deepEqual(JSON.parse(phone.files.get("documents/settings.json")!), { allowsHttp: false, twoColumns: true, appearance: "system", controlsPlace: { side: "right", height: 0 }, offlineLimit: 1024 ** 3 });
 });
 
 it("keeps where the button of an artifact stands, and takes only a place that is on the page", async () => {
@@ -92,4 +92,14 @@ it("leaves light and dark to the phone unless the file names one of them", async
     await start();
     assert.equal(theme.asked, undefined, text);
   }
+});
+
+it("keeps how much the copies may take, and takes only one of its own sizes for it", async () => {
+  setOfflineLimit(5 * 1024 ** 3);
+  assert.equal((await start()).offlineLimit(), 5 * 1024 ** 3);
+  for (const wrong of ["1", 1, null, 10 ** 15]) {
+    phone.files.set("documents/settings.json", JSON.stringify({ offlineLimit: wrong }));
+    assert.equal((await start()).offlineLimit(), 1024 ** 3);
+  }
+  setOfflineLimit(1024 ** 3);
 });

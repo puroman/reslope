@@ -74,12 +74,12 @@ export function createFeed<T>(read: (page: number, signal: AbortSignal) => Promi
     if (asked) set({ refreshing: true });
     const known = changes?.asking(), answer = await ask(0);
     if (!answer) return;
-    if (!answer.ok) set({ refreshing: false, ...(feed.pinned ? { missed: feed.missed + Number(asked) } : { problem: answer.reason }) });
+    if (!answer.ok) set({ refreshing: false, missed: feed.missed + Number(asked), ...(!feed.pinned && { problem: answer.reason }) });
     else if (asked || !feed.pinned || !away) {
       loadedAt = Date.now();
       said = answer;
       known?.();
-      show({ next: answer.more ? 1 : undefined, gone: answer.gone, long: false, refreshing: false, problem: undefined, stuck: false, round: feed.round + 1 });
+      show({ next: answer.more ? 1 : undefined, gone: answer.gone, long: false, refreshing: false, problem: undefined, stuck: false, missed: feed.pinned ? feed.missed : 0, round: feed.round + 1 });
     }
     if (wanted || !feed.items.length) void more();
   }

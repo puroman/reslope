@@ -103,6 +103,17 @@ describe("the list", () => {
     assert.deepEqual([feed.now().problem, feed.now().refreshing, shown()], [undefined, false, "a"]);
   });
 
+  it("counts what was asked for in vain without a list too, and forgets it when the list comes", async () => {
+    await answer(offline);
+    assert.equal(feed.now().missed, 0);
+    void feed.refresh();
+    await answer(offline);
+    assert.equal(feed.now().missed, 1);
+    void feed.refresh();
+    await answer(page("a"));
+    assert.equal(feed.now().missed, 0);
+  });
+
   it("is brought up to date after five minutes, or at once if there is none", async t => {
     await answer(offline);
     feed.update();
