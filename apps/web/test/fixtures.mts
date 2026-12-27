@@ -250,7 +250,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
     <section><article><h2>Individual</h2>For a single workspace.</article><article><h2>Team</h2>For growing teams.</article><article><h2>Enterprise</h2>For larger organizations.</article></section>
     </main></body></html>`;
   let readerArrival = 0;
-  let shareWithdrawn = false;
+  let shareWithdrawn = false, notificationsGone = false;
   let readerChange: Record<string, unknown> = {};
   let previewAnswer: PreviewAnswer | undefined;
   let webOrigin: string | undefined;
@@ -423,9 +423,18 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
         userId: actor ? readerUser : null, oidcEnabled: false };
       // As `capabilities` in src/lib/access/permissions.ts answers for each role. "member" owns the artifact.
       const owns = actor === "member" || actor === "owner", edits = owns || actor === "editor", comments = edits || actor === "commenter";
-      const requested = url.searchParams.get("version");
-      const version = readerVersions.find(item => item.id === requested) ?? readerVersions[0];
       const route = url.pathname.slice(apiPath.length);
+      const requested = url.searchParams.get("version");
+      // "reply" is about the version before. "by-link" is for someone who has the discussion through a link, and not the artifact.
+      if (route === "/api/v1/notifications/reply" || route === "/api/v1/notifications/by-link") {
+        const byLink = route.endsWith("by-link");
+        if (!actor || notificationsGone) return response.writeHead(404).end('{"error":"Notification not available"}');
+        return read({ slug: "q3", title: readerTitle, filePath: "index.html", packagePaths: false, threadId: byLink ? "linked-example" : "prior-example", messageId: "pricing-message",
+          scope: { siteId: "fixture-reader", versionId: byLink ? "ver-linked" : readerVersions[1].id, entry: byLink ? { kind: "share", shareId: "share-one" } : { kind: "main" } } });
+      }
+      if (route === "/api/v1/artifacts/q3" && requested === "ver-linked") return response.writeHead(403).end('{"error":"Access denied","code":"reader_forbidden"}');
+      if (route === "/api/v1/notifications" && request.method === "POST") return read({ ok: true });
+      const version = readerVersions.find(item => item.id === requested) ?? readerVersions[0];
       if (route === "/api/v1/shares/reader-share") return read(shareWithdrawn ? { kind: "gone" } : { kind: "read", slug: "q3", title: readerTitle,
         description: readerDescription, artifactKind: "single", mode: "view", version, publicCard: false });
       if (route === "/api/v1/artifacts/q3") return read({ slug: "q3", title: readerTitle, description: readerDescription,
@@ -459,6 +468,9 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
         snapshotAt: Date.now(), hasMore: false, messages: [],
       });
       if (route === "/api/v1/artifacts/q3/comments/pricing-example") return read(readerThread);
+      const noticed = /^\/api\/v1\/artifacts\/q3\/comments\/(prior|linked)-example$/.exec(route)?.[1];
+      if (noticed) return read({ ...readerThread, thread: { ...readerThread.thread, id: `${noticed}-example` },
+        space: { ...readerThread.space, ...(noticed === "linked" ? { versionId: "ver-linked", entry: { kind: "share", shareId: "share-one" } } : { versionId: readerVersions[1].id }) } });
       if (route === "/api/v1/artifacts/q3/comments" || route === "/api/v1/artifacts/q3/comments/aggregate") {
         return read({ items: [readerThread], total: 1, nextCursor: null });
       }
@@ -696,6 +708,8 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
     changeReader(change: Record<string, unknown>) { readerChange = change; },
     /** Changes what the address of the reader fixture's page answers. */
     changePreview(answer?: PreviewAnswer) { previewAnswer = answer; },
+    /** From now on nobody may read what the notifications are about. */
+    takeNotifications() { notificationsGone = true; },
     fail() { status = 503; },
     recover() { status = 200; },
     setDisplayName(value: string) { displayName = value; },

@@ -33,7 +33,9 @@ export type ShellPage = {
   /** `missed` is the part of the library that could not be loaded while this one was on the screen. */
   | { page: "home"; presentation?: Presentation; missed?: { search: string; stepped: boolean } }
   | { page: "account"; account: BrowserAccount }
-  | { page: "notification-target"; target: (BrowserNotificationTarget & { notificationId: string; userId: string; oidcEnabled: boolean }) | null }
+  | { page: "notification-target"; target: (BrowserNotificationTarget & { notificationId: string; userId: string; oidcEnabled: boolean;
+    /** As the reader gets it. Without it this person may read the discussion and its version, which came with a link, but not the artifact itself. */
+    artifact?: ArtifactMetadata; readerBinding?: string }) | null }
   | { page: "agent-setup"; account: BrowserAccount; base: string }
   | { page: "agent-reference"; account: BrowserAccount; base: string; html: string }
   | { page: "authorize"; authorization: Exclude<BrowserAuthorization, { kind: "redirect" }> }

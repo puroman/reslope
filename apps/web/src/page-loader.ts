@@ -85,8 +85,13 @@ export function createPageLoader({ apiClient, basePath, publicBase, requestLocal
           if (error instanceof ArtifactApiError && [401, 403, 404].includes(error.status)) return null;
           throw error;
         }) : null;
-        const account = notification ? await apiClient.browserAccount(browser) : null;
-        const target = notification && account?.user ? { ...notification, notificationId: id, userId: account.user.id, oidcEnabled: account.oidcEnabled } : null;
+        const [account, artifact] = notification ? await Promise.all([apiClient.browserAccount(browser),
+          apiClient.artifact(notification.slug, { controls: "reader", ...browser, version: notification.scope.versionId }).catch(error => {
+            if (error instanceof ArtifactApiError && [401, 403, 404, 410].includes(error.status)) return undefined;
+            throw error;
+          })]) : [];
+        const target = notification && account?.user ? { ...notification, notificationId: id, userId: account.user.id, oidcEnabled: account.oidcEnabled,
+          ...(artifact && { artifact, readerBinding: browserRandomId() }) } : null;
         return data<ShellPage>({ page, locale, target }, { headers });
       }
       if (page === "account") {
