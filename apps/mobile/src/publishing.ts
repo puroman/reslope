@@ -18,7 +18,7 @@ export interface Choices { title: string; folder?: Folder; audience: Audience }
 export type Outcome =
   | { kind: "published"; slug: string; /** What did not work after that. Without its access only its owner can open it. */ missing: ("folder" | "access")[] }
   | { kind: "stopped"; problem: UploadProblem }
-  | { kind: "too-old"; release?: string }
+  | { kind: "too-old" }
   | { kind: "unreachable" };
 
 const answerSize = 4 * 1024 * 1024;
@@ -47,10 +47,10 @@ export async function publish(library: Library, { file, name, size }: Share, { t
   // A server that does not know it would publish the file for whoever its default lets in.
   const server = await answer(new AbortController().signal, async signal => {
     const instance = await client.instance(signal);
-    return { release: instance.release, ready: await client.hasFeature(instance, "start-private", signal) };
+    return { ready: await client.hasFeature(instance, "start-private", signal) };
   });
   if (!server.ok) return { kind: "unreachable" };
-  if (!server.ready) return { kind: "too-old", release: server.release };
+  if (!server.ready) return { kind: "too-old" };
 
   let ended: string | undefined;
   const core = createUploads({
