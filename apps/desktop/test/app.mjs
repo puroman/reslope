@@ -196,6 +196,9 @@ app.on("web-contents-created", (_event, contents) => {
   contents.on("before-mouse-event", (_event, { type, x, y, button }) => process.send({ note: `view ${view} ${type} ${button} ${x},${y}` }));
 });
 
+/** When the main process had a moment for something else. */
+let beats = [], beat;
+
 const actions = {
   /** Runs several actions at the same moment. Between two messages from the test, the app could finish the first. */
   together: (...calls) => { for (const [action, ...values] of calls) actions[action](...values); },
@@ -222,6 +225,15 @@ const actions = {
     for (const type of ["keyDown", "keyUp"]) {
       await input.sendCommand("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, ...(type === "keyDown" && { text: "\r" }) });
     }
+  },
+  /** From now on the main process writes down the time, until `beats` takes it. */
+  beat() {
+    beats = [];
+    beat = setInterval(() => beats.push(Date.now()), 10);
+  },
+  beats() {
+    clearInterval(beat);
+    return beats;
   },
   /** Asks the app's own view for a screen, as the app does it. */
   show: screen => views[0].send("show", screen),
