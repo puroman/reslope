@@ -66,7 +66,7 @@ it("gives the way to the app to no page but the app's own", async () => {
   const locked = sources.get("LockedWebView.kt")!, own = locked.split("fun openOwnPage(")[1]!.split("\n  }\n")[0]!;
   assert.match(own, /^.*\{\n {4}if \(ownPage \|\| web\.lockedTo != "nothing"\) return\b/);
   assert.match(own, /if \(!\S+\(WebViewFeature\.WEB_MESSAGE_LISTENER\) \|\| !\S+\(WebViewFeature\.DELETE_BROWSING_DATA\)\) \{\n.*onReceivedError\(.*\n {6}return\n/);
-  assert.match(sources.get("RNCWebViewManagerImpl.kt")!, /if \(source\.hasKey\("uri"\)\) \{\n.*\.ownPage\) return\b/);
+  assert.match(sources.get("RNCWebViewManagerImpl.kt")!, /if \(source\.hasKey\("uri"\)\) \{\n.*\n +if \(client\.ownPage \|\| client\.copy != null\) return\b/);
   // Once the page is there, no later load counts as the app's.
   assert.match(locked, /fun onPageCommitVisible\(.*\{\n {4}expected\.set\(false\)\n/);
   const iphone = await readFile(join(library, "apple/RNCWebViewImpl.m"), "utf8"), setup = iphone.split("- (void)resetupScripts:")[1]!;
@@ -77,6 +77,27 @@ it("gives the way to the app to no page but the app's own", async () => {
   // Without a place in the history, going back in an artifact would mean the page around it.
   assert.match(iphone, /\[_webView loadSimulatedRequest:\[NSURLRequest requestWithURL:baseURL\] responseHTMLString:html\];/);
   assert.equal(iphone.includes("[_webView loadHTMLString:"), false);
+});
+
+it("answers for a kept copy from the phone alone, and only with the one that the view began with", async () => {
+  const read = (path: string) => readFile(join(library, path), "utf8"), android = "android/src/main/java/com/reactnativecommunity/webview";
+  const [locked, manager, copy, iphone, handler] = await Promise.all([`${android}/LockedWebView.kt`, `${android}/RNCWebViewManagerImpl.kt`, `${android}/KeptCopy.kt`, "apple/RNCWebViewImpl.m", "apple/RNCKeptCopy.m"].map(read));
+  // Every view, also one of a server, leaves nothing under such a name to the network.
+  assert.match(locked!, /\n {4}else if \(KeptCopy\.owns\(request\.url\.host\)\) answered\(request\) else null\n/);
+  assert.match(locked!, /private fun answered\(request: WebResourceRequest\): WebResourceResponse \{\n/);
+  assert.match(copy!, /fun owns\(host: String\?\) = .*\.endsWith\("\.invalid", ignoreCase = true\)/);
+  assert.match(locked!, /web\.lockedTo\) && copy\?\.has\(request\.url\.encodedPath \?: "\/"\) != false\)/);
+  // It is there before anything loads, and no later one takes its place.
+  assert.equal(manager!.split("KeptCopy(").length, 2);
+  assert.ok(manager!.indexOf("client.copy = KeptCopy(it)") < manager!.indexOf("view.loadUrl(url!!, headerMap)"));
+  assert.match(manager!, /if \(open\) return .*\n +view\.keptCopy\?\.let \{\n/);
+  assert.equal(iphone!.split("[[RNCKeptCopy alloc]").length, 2);
+  assert.match(iphone!, /_copy = \[\[RNCKeptCopy alloc\].*\n +\[wkWebViewConfig setURLSchemeHandler:_copy forURLScheme:RNCKeptCopy\.scheme\];\n {2}\}\n {2}\[self resetupScripts:wkWebViewConfig\];/);
+  assert.match(iphone!, /\n +\|\| \(_copy && !\[_copy opens:action\.request\.URL\]\);\n/);
+  // Both end with the view, and refuse all that is not a GET.
+  assert.match(iphone!, /\n {2}\[_copy close\];\n {2}_copy = nil;/);
+  assert.match(copy!, /\n {4}if \(method != "GET"\) return none\(405,/);
+  assert.match(handler!, /isEqualToString:@"GET"\]\) return \[self answer:task status:405 headers:nil\];/);
 });
 
 it("is used in one part only", async () => {
