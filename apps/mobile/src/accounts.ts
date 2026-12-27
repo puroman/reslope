@@ -11,6 +11,7 @@ import { nameAmong, type Accounts, type Library, type SigningIn } from "@/data";
 import { allowDrafts, dropDrafts } from "@/drafts";
 import { dropPins } from "@/pins";
 import { dropRecents } from "@/recents";
+import { uploads } from "@/sending";
 
 const day = 86_400_000;
 
@@ -116,10 +117,12 @@ async function forget(id: string) {
     dropDrafts(id);
     dropPins(id);
     dropRecents(id);
+    uploads.drop(id);
     await connections.remove(id);
   } catch (error) {
     allowCovers(id);
     allowDrafts(id);
+    uploads.allow(id);
     throw error;
   }
   // The account is gone now, so nothing may be kept for it any more, whatever fails here.
