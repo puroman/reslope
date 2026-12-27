@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import puppeteer from "puppeteer-core";
 import type { TestContext } from "node:test";
-import type { Page } from "puppeteer-core";
+import type { ElementHandle, Page } from "puppeteer-core";
 
 export async function openChromium(t: TestContext) {
   const executablePath = process.env.E2E_CHROME;
@@ -28,6 +28,15 @@ export async function openChromium(t: TestContext) {
     await rm(profile, { recursive: true, force: true });
   });
   return browser;
+}
+
+/** The page inside an iframe. Puppeteer hears of it a little later than the element is there. */
+export async function frameOf(iframe: ElementHandle | null) {
+  for (const end = Date.now() + 10_000; Date.now() < end; await new Promise(resolve => setTimeout(resolve, 20))) {
+    const frame = await iframe!.contentFrame();
+    if (frame) return frame;
+  }
+  throw new Error("The iframe had no page for 10 seconds");
 }
 
 /** The button of the reader's controls at rest, and their row while it is open. */

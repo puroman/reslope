@@ -43,7 +43,7 @@ declare const cardActions: Record<string, { names: string[]; choose: (name: stri
 /** The iPhone's search field on the page: what it was given last, and what the app told it. */
 declare const searchBar: import("react-native-screens").SearchBarProps & { told: string[] };
 /** How large each view is that asks. */
-declare let viewSize: { y?: number; width: number; height: number };
+declare let viewSize: { y?: number; width: number; height: number; content?: number; named?: Record<string, { y: number; height: number }> };
 /** VoiceOver's own gesture for back, if the page takes it. */
 declare const voiceOverBack: (() => void) | undefined;
 /** Whether a screen reader is on, who waits to hear that, and the button it was sent to last. */
@@ -55,3 +55,9 @@ declare const keyboard: Record<string, ((event: { endCoordinates: { height: numb
 declare const bars: { clock?: string; buttons?: string };
 /** What each button that marks a finger on it was given last, by its name. */
 declare const pressables: Record<string, { onPressIn: () => void; onPress: () => void }>;
+/** What can be read on the screen, without what is there but hidden from everybody. */
+declare const readable: () => string;
+/** What the drag of the controls hears. */
+declare const finger: Partial<Record<"onBegin" | "onActivate" | "onUpdate" | "onTouchesUp" | "onFinalize", (event: { absoluteX: number; absoluteY: number; changedTouches: { absoluteX: number; absoluteY: number }[] }) => void>> & { minDistance?: number; enabled?: boolean };
+/** Whether the phone has "Reduce Motion", and how many movements the app has begun. */
+declare const stillness: { on: boolean; moves: number; fades: number; short: number };
