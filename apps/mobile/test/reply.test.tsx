@@ -1558,6 +1558,31 @@ describe("a comment that is there", () => {
     }
   });
 
+  it("never takes what was typed for the reply, nor the other way round, however late the phone says it", async () => {
+    // A phone says what is in the field a moment later, also after a tap on a button: its last letters, or a word that it corrected.
+    const say = (from: HTMLTextAreaElement, text: string) => { Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!.call(from, text); from.dispatchEvent(new window.Event("input", { bubbles: true })); };
+    for (const drawn of [false, true]) for (const name of ["Cancel", "Save"]) {
+      const { server, sent } = answering((sample, ...given) => sample.send(...given));
+      await split(server);
+      await type("Half a reply");
+      const late = async (button_: string, text: string) => {
+        const from = field()!;
+        if (drawn) { await press(() => button(button_)); await act(async () => say(from, text)); }
+        else await act(async () => { button(button_)!.click(); say(from, text); });
+        await settle();
+      };
+      await late("Edit", "Half a reply!");
+      assert.deepEqual([label(), field()!.value], ["Edit comment", mine]);
+      await type("Both numbers");
+      await late(name, "Both numbers!");
+      assert.deepEqual([label(), field()!.value], ["Reply", "Half a reply"], `${name} ${drawn}`);
+      assert.deepEqual(sent.map(({ body }) => body), name === "Save" ? ["Both numbers"] : []);
+      await type("Half a reply, and more");
+      assert.ok(sheet().includes(name === "Save" ? "Both numbers" : mine));
+      await leave();
+    }
+  });
+
   it("keeps the change that was not saved, also after the artifact was left", async () => {
     for (const [cause, words] of [[new Error("No answer"), "No answer from the server. The change may have been saved."], [refusal(500), "Could not save the change."]] as const) {
       let fails = true;
