@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 import { publicationPlan } from "@/lib/application/publication-plan";
 import { EditForbiddenError } from "@/lib/auth";
 import { isGuestUser } from "@/lib/guest";
-import { assertExpectedAccess, getSiteSharing, startMainLink } from "@/lib/main-link";
+import { assertExpectedAccess, getSiteSharing, startMainLink, startsPrivate } from "@/lib/main-link";
 import {
   createId, SlugConflictError, toSite, type InsertAuditInput, type InsertSiteInput, type InsertVersionInput,
 } from "@/lib/metadata-model";
@@ -90,8 +90,8 @@ export async function writePublicationCreation(
   if (!authorized) assertPublicationFixture();
   await assertQuotaRoom(quotaOwnerFor(input), { sites: 1, bytes: version.byteSize + (forkSnapshot?.byteSize ?? 0) }, q);
   const now = Date.now(), ownerId = input.ownerId ?? null;
-  // Private until the access that the same request asked for is applied.
-  const waiting = authorized && publicationPlan.getStore()?.visibility !== undefined;
+  // Private until the access that the same request asked for is applied, or the owner chooses one.
+  const waiting = authorized && (startsPrivate(context.request, ownerId) || publicationPlan.getStore()?.visibility !== undefined);
   const visibility = waiting || await isGuestUser(ownerId, q) ? "private" : input.visibility;
   await q(
     `INSERT INTO sites(id,slug,title,kind,current_version_id,created_at,updated_at,edit_token,anon_owner_id,owner_id,visibility,tenant_id,draft)
@@ -118,7 +118,10 @@ export async function writePublicationVersion(q: RbacQuery, site: Site, version:
   const authorized = context.kind === "authorized";
   if (!authorized) assertPublicationFixture();
   await assertQuotaRoom(quotaOwnerFor(site), { bytes: version.byteSize }, q);
-  if (authorized) await assertExpectedAccess(context.request, null, () => getSiteSharing(site, q));
+  if (authorized) {
+    startsPrivate(context.request, site.ownerId, false);
+    await assertExpectedAccess(context.request, null, () => getSiteSharing(site, q));
+  }
   const now = Date.now();
   const { before, after, changed } = await insertVersion(q, site.id, version, now, site.currentVersionId);
   if (changed && authorized && context.keepCapabilities) {

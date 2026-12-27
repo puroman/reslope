@@ -2,6 +2,8 @@ import { zipSync } from "fflate";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { rbacQuery } from "@/lib/db";
 import { limits } from "@/lib/config";
+import { upsertUser } from "@/lib/db-accounts";
+import { mintSession } from "@/lib/session";
 import { UPLOAD_SESSION_TTL_MS } from "@/lib/upload-session";
 import { translatorFor } from "@reslope/contracts/i18n";
 import { pickedFiles, pickedFolder, type Picked } from "@reslope/ui/upload/core/files";
@@ -112,6 +114,25 @@ describe("an app that was closed before the outcome was known", () => {
     await lose();
     await screen().publish(other);
     expect(await api.publishedTitles()).toEqual(["Report", "Other"]);
+  });
+
+  it.each([["a page", page], ["a large page", big], ["an archive", archive]])("asks again for a private start of %s, and takes the same file without it for another upload", async (_name, content) => {
+    const starts: (string | null)[] = [], PUBLISH = /^\/api\/v1\/(artifacts|uploads\/[^/]+\/commit)$/;
+    const { id } = await upsertUser({ authProvider: "phone", providerSubject: "start", email: "start@example.test", emailVerified: true });
+    const { cookie } = await mintSession(new Request("http://localhost"), id);
+    const watched = () => screen({ account: () => id }, (input, init) => {
+      const url = new URL(String(input), "http://localhost");
+      if (init?.method === "POST" && PUBLISH.test(url.pathname)) starts.push(url.searchParams.get("start"));
+      return api.handle(new Request(url, { ...init, headers: { ...Object.fromEntries(new Headers(init?.headers)), origin: url.origin, cookie: cookie.split(";")[0] } }));
+    });
+    api.loseAnswer(isPost(PUBLISH));
+    await expect(watched().publish({ content: content(), start: "private" })).rejects.toEqual(problem("unknown"));
+    await watched().publish({ content: content() });
+    expect(saved.size).toBe(1);
+    expect(await watched().publish({ content: content(), start: "private" })).toBeTruthy();
+    expect(saved.size).toBe(0);
+    expect(starts.filter(start => start !== "private")).toEqual([null]);
+    expect(await api.publishedTitles()).toHaveLength(2);
   });
 
   it("saves nothing that a person could read, and asks for nothing more", async () => {

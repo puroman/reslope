@@ -51,6 +51,12 @@ export async function readablePackageJob(request: Request, job: PackageJobStatus
   return { ...job, result: await readableOperationResult(request, JSON.stringify(job.result)) };
 }
 
+/** A request for a private start gets a yes only from a job that is known to start private. A finished one no longer says. */
+export async function assertStartsPrivate(versionId: string, owner: string | null, q = rbacQuery): Promise<void> {
+  const saved = await jobs.readPayload(q, versionId, owner, Date.now());
+  if (saved && (!saved.url || !new URL(saved.url).searchParams.has("start"))) throw failed(409, "This upload was already submitted, and it cannot be confirmed that it starts private");
+}
+
 async function saveRequest(request: Request, upload: UploadSession, body: unknown): Promise<SavedRequest> {
   const url = new URL(request.url), base = new URL(requestBase(request));
   for (const name of ["async", "t", "share"]) url.searchParams.delete(name);
@@ -100,6 +106,8 @@ export async function enqueuePackageJob(request: Request, upload: UploadSession,
       versionId, owner, expiresAt, payload: JSON.stringify(saved),
       title: upload.title ?? upload.packageOptions?.name ?? null, targetSlug: saved.slug,
     }, Date.now());
+    // Another commit of this upload can have been faster.
+    if (new URL(saved.url).searchParams.has("start")) await assertStartsPrivate(versionId, owner, q);
     if (!saved.operation) return;
     // The operation stays reserved for the job. A repeated request must wait for it instead of publishing.
     const reserved = await q("UPDATE publish_operations SET lease_until=$1 WHERE id=$2 AND lease=$3 AND state='running' RETURNING id", [expiresAt, saved.operation.id, saved.operation.lease]);

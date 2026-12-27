@@ -1,14 +1,14 @@
 import { z } from "zod";
 import { anonIdFromRequest } from "@/lib/anon";
-import { errorResponse, json, parseExpectedVersion, readBodyWithinUploadLimit, versionConflictResponse } from "@/lib/api-http";
+import { assertOneAccess, errorResponse, json, parseExpectedVersion, readBodyWithinUploadLimit, versionConflictResponse } from "@/lib/api-http";
 import { apiAuditContext } from "@/lib/audit";
 import { assertCanCreate, assertPresentedBearerAlive, isAdmin } from "@/lib/auth";
 import { requirePermission } from "@/lib/authz";
 import { rbacQuery } from "@/lib/db";
 import { isGuestUser } from "@/lib/guest";
 import { localeFromRequest } from "@/lib/i18n-request";
-import { assertExpectedAccess, followedSharing, getSiteSharing } from "@/lib/main-link";
-import { enqueuePackageJob, packageJobStatus, readablePackageJob } from "@/lib/package-jobs";
+import { assertExpectedAccess, followedSharing, getSiteSharing, startsPrivate } from "@/lib/main-link";
+import { assertStartsPrivate, enqueuePackageJob, packageJobStatus, readablePackageJob } from "@/lib/package-jobs";
 import { preparePackage, type PackageProgress } from "@/lib/package-processing";
 import { withPublishOperation } from "@/lib/publish-operation";
 import { checkRateLimit } from "@/lib/ratelimit";
@@ -43,9 +43,19 @@ export async function POST(request: Request, context: { params: Promise<{ versio
 export async function commitUpload(request: Request, versionId: string, progress?: PackageProgress): Promise<Response> {
   try {
     if (!progress) checkRateLimit(request);
-    await assertPresentedBearerAlive(request, await resolveSession(request));
+    const caller = await resolveSession(request);
+    await assertPresentedBearerAlive(request, caller);
+    const readBody = async () => {
+      const text = await (await readBodyWithinUploadLimit(request)).text(), body = commitBody.parse(text ? JSON.parse(text) : {});
+      assertOneAccess(request, body.visibility);
+      return body;
+    };
     const owner = await ownerKeyFor(request);
     const job = progress ? null : await packageJobStatus(versionId, owner);
+    if (job && startsPrivate(request, caller?.userId, job.targetSlug === null)) {
+      await readBody();
+      await assertStartsPrivate(versionId, owner);
+    }
     if (job) return json(await readablePackageJob(request, job), job.status === "completed" ? 200 : 202);
     const upload = await getUploadSession(versionId, owner);
     if (!upload) throw uploadGone();
@@ -55,8 +65,7 @@ export async function commitUpload(request: Request, versionId: string, progress
 
     const expected = parseExpectedVersion(request);
     if (expected.rejection) return expected.rejection;
-    const text = await (await readBodyWithinUploadLimit(request)).text();
-    const body = commitBody.parse(text ? JSON.parse(text) : {});
+    const body = await readBody();
     if (body.draft !== undefined && upload.targetSlug) return json({ error: "Set Draft through the lifecycle endpoint when updating an artifact" }, 400);
     if (body.visibility && new URL(request.url).searchParams.has("expected_access")) return json({ error: "Send either visibility or expected_access" }, 400);
     if (body.draft && body.official) return json({ error: "Draft and Official cannot be set together" }, 400);
@@ -72,6 +81,7 @@ export async function commitUpload(request: Request, versionId: string, progress
     // The body can take long to arrive, and the sign-in can end meanwhile.
     const session = await resolveSession(request);
     await assertPresentedBearerAlive(request, session);
+    startsPrivate(request, session?.userId, !target);
     if (!progress && upload.packageOptions && new URL(request.url).searchParams.get("async") === "1") {
       // The job checks this again. Here the person still waits for the answer.
       if (target) await assertExpectedAccess(request, null, () => getSiteSharing(target));

@@ -15,6 +15,7 @@
           {"EditToken": []}
         ],
         "parameters": [
+          {"name": "start", "in": "query", "schema": {"enum": ["private"]}, "description": "Nobody else can open the new artifact until its owner changes that."},
           {"name": "X-Artifact-Tenant", "in": "header", "schema": {"type": "string"}, "description": "Workspace that owns the new artifact."},
           {
             "name": "Idempotency-Key",
@@ -1509,6 +1510,7 @@
             "schema": {"type": "string", "pattern": "^ver_."},
             "description": "Version the change is based on. A newer version is a conflict."
           },
+          {"name": "start", "in": "query", "schema": {"enum": ["private"]}, "description": "Nobody else can open the new artifact until its owner changes that."},
           {"name": "async", "in": "query", "schema": {"enum": ["1"]}, "description": "Process a package in the background."},
           {
             "name": "Idempotency-Key",
