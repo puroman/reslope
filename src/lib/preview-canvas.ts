@@ -14,6 +14,8 @@ export function previewCanvasBootstrap(targetOrigin: string): string {
     function rgb(color) {
       if (/^rgb/.test(color)) return color;
       try {
+        // The pen would stay black.
+        if (!CSS.supports("color", color)) return "";
         const pen = document.createElement("canvas").getContext("2d");
         pen.canvas.width = pen.canvas.height = 1;
         pen.fillStyle = color;
@@ -27,11 +29,16 @@ export function previewCanvasBootstrap(targetOrigin: string): string {
       return /^rgba\\(.*, 0(\\.0+)?\\)$/.test(color) ? "" : color;
     }
     function opaque(color) { return /^rgb\\(/.test(color) && color; }
-    /** The first full colour of a gradient. The address of a picture can hold anything, also the text of a gradient. */
-    function gradient(node) {
-      const image = getComputedStyle(node).backgroundImage.replace(/url\\("(?:[^"\\\\]|\\\\.)*"\\)/g, ""), start = image.indexOf("-gradient(");
-      if (start < 0) return "";
-      for (const [color] of image.slice(start + 10).matchAll(/[a-z]+\\([^()]*\\)/g)) if (opaque(rgb(color))) return rgb(color);
+    /**
+     * The first full colour of a gradient, first of one that lets nothing through. Dots and lines do, so with "whole" they do not count.
+     * The address of a picture can hold anything, also the text of a gradient.
+     */
+    function gradient(node, whole) {
+      const image = getComputedStyle(node).backgroundImage.replace(/url\\("(?:[^"\\\\]|\\\\.)*"\\)/g, "");
+      const layers = Array.from(image.matchAll(/-gradient(\\((?:[^()]|\\((?:[^()]|\\([^()]*\\))*\\))*\\))/g), function ([, inside]) {
+        return Array.from(inside.matchAll(/[a-z]+\\([^()]*\\)/g), function ([part]) { return rgb(part); }).filter(Boolean);
+      });
+      return layers.find(function (colors) { return colors.length && colors.every(opaque); })?.[0] || !whole && layers.flat().find(opaque) || "";
     }
     /** Whether it lies on nearly all that a person sees of the page. */
     function covers(node) {
@@ -46,7 +53,7 @@ export function previewCanvasBootstrap(targetOrigin: string): string {
           if (color) return color;
         }
         for (const node of document.elementsFromPoint(innerWidth / 2, innerHeight / 2)) {
-          const color = covers(node) && (gradient(node) || opaque(plain(node)));
+          const color = covers(node) && (gradient(node, true) || opaque(plain(node)) || gradient(node));
           if (color) return color;
         }
       } catch {}
