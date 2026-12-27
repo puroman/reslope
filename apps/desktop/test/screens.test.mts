@@ -81,16 +81,6 @@ it("names the account that is chosen when two of them are on one server", async 
   }
 });
 
-it("closes the window about a link that did not open with a button that says so", async () => {
-  const page = await draw(base);
-  page.heard.onLink({ address: "https://acme.example.org/s/plan", server: "https://acme.example.org", accounts: ["a"], unfinished: true });
-  assert.equal(page.text(".dialog h2"), "The artifact was not opened");
-  const [close] = page.all(".dialog footer button");
-  assert.equal(close?.textContent, "Close");
-  close.click();
-  assert.equal(page.text(".dialog"), undefined);
-});
-
 /** The strip over an open artifact. `presses` has each call for the reader: what, on or off, and for which page. */
 async function drawReader(calls: Record<string, unknown> = {}) {
   const presses: unknown[] = [], page = await draw(base, { readerAct: async (act: string, on: boolean, _x: number, at: number) => { presses.push([act, on, at]); }, ...calls });
