@@ -4,8 +4,6 @@ import { act, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { AccessibilityInfo, Dimensions, PanResponder } from "react-native";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
-import * as iosFloating from "../src/parts/floating.tsx";
-import * as androidFloating from "../src/parts/floating.android.tsx";
 import * as iosMenu from "../src/parts/menu.tsx";
 import * as androidMenu from "../src/parts/menu.android.tsx";
 import * as iosMessage from "../src/parts/message.tsx";
@@ -35,12 +33,12 @@ afterEach(async () => {
 });
 
 const systems = {
-  iPhone: { ...iosFloating, ...iosMenu, ...iosMessage, ...iosSheet },
-  Android: { ...androidFloating, ...androidMenu, ...androidMessage, ...androidSheet },
+  iPhone: { ...iosMenu, ...iosMessage, ...iosSheet },
+  Android: { ...androidMenu, ...androidMessage, ...androidSheet },
 };
 
 // The same properties have to say and do the same on both systems.
-for (const [system, { Floating, Menu, Message, Sheet }] of Object.entries(systems)) {
+for (const [system, { Menu, Message, Sheet }] of Object.entries(systems)) {
   describe(`parts over the page on ${system}`, () => {
     it("ticks the current choice of a menu, and closes with one callback", async () => {
       await draw(<Menu label="Team" groups={[
@@ -67,24 +65,6 @@ for (const [system, { Floating, Menu, Message, Sheet }] of Object.entries(system
       else assert.ok(person.querySelector("[data-icon='a.circle.fill']"));
       await press(person);
       assert.deepEqual(calls, ["person"]);
-    });
-
-    it("gives every floating button its name and its own action", async () => {
-      await draw(<Floating actions={[{ icon: "comments", label: "Comments, 4 unread", badge: "4", onPress: call("comments") }, { icon: "share", label: "Share", onPress: call("share") }]} />);
-      await press(named("Comments, 4 unread"));
-      await press(named("Share"));
-      assert.deepEqual(calls, ["comments", "share"]);
-    });
-
-    it("opens a menu at a floating button", async () => {
-      await draw(<Floating actions={[{ icon: "share", label: "Share", onPress: call("share") }, { icon: "more", label: "More", menu: [{ title: "Anyone can open this", items: [{ title: "Versions", onPress: call("versions") }] }] }]} />);
-      if (system === "Android") {
-        assert.equal(document.querySelector("nav"), null);
-        await press(named("More"));
-      }
-      assert.ok(document.querySelector("nav")!.textContent!.includes("Anyone can open this"));
-      await press(named("Versions"));
-      assert.deepEqual(calls, ["versions"]);
     });
 
     it("shows a sheet while it is open, with its title, button, content and footer", async () => {
@@ -216,15 +196,6 @@ for (const [system, { Floating, Menu, Message, Sheet }] of Object.entries(system
     });
   });
 }
-
-it("says on Android that a menu at a floating button opens, and that it closes with and without a choice", async () => {
-  const told: boolean[] = [];
-  await draw(<androidFloating.Floating onMenu={open => { told.push(open); }} actions={[{ icon: "more", label: "More", menu: [{ items: [{ title: "Pin", onPress: call("pin") }] }] }]} />);
-  await press(named("More"));
-  assert.deepEqual(told, [true]);
-  await press(named("Pin"));
-  assert.deepEqual([told, calls], [[true, false], ["pin"]]);
-});
 
 describe("Android's message", () => {
   const { Message } = androidMessage;
