@@ -321,6 +321,8 @@ const alert = ({ title, isPresented, onIsPresentedChange, children }) =>
   isPresented && createElement("div", { role: "alertdialog", onClick: () => onIsPresentedChange?.(false) }, title, children);
 const dialog = ({ modifiers = [], onDismissRequest, children }) => createElement("div", { ...Object.assign({}, ...modifiers), role: "alertdialog", onClick: event => { if (event.target === event.currentTarget) onDismissRequest(); } }, children);
 const menuItem = Object.assign(button, { Text: box, SupportingText: box, LeadingIcon: box, SelectedLeadingIcon: () => null });
+/** A plain box, unless a tap does something. */
+const tapped = ({ modifiers = [], children }) => { const { onClick, ...props } = Object.assign({}, ...modifiers); return onClick ? createElement("button", { ...props, onClick }, children) : createElement("div", null, children); };
 /** What Android was asked for last: a snackbar, which `end` finishes, and a sheet that slid away, which takes until `sliding` is done.
     Until Compose has drawn it, a snackbar's host refuses: once for `undrawn`. */
 globalThis.androidAsked = {};
@@ -342,12 +344,12 @@ mock.module("@expo/ui/jetpack-compose", () => ({
     } }));
     return null;
   },
-  Host: box, Box: box, LazyColumn: box, Row: box, Switch: () => null, Shape: { RoundedCorner: () => null }, Text: text, TextButton: button,
+  Host: box, Box: tapped, LazyColumn: box, Row: box, Switch: () => null, Shape: { RoundedCorner: () => null }, Text: text, TextButton: button,
   AlertDialog: Object.assign(dialog, { Title: heading, Text: box, DismissButton: box, ConfirmButton: box }),
 }));
 mock.module("@expo/ui/jetpack-compose/modifiers", () => ({
   animateContentSize: nothing, fillMaxHeight: nothing, height: nothing, padding: nothing, size: nothing,
   clickable: onClick => ({ onClick }), fillMaxSize: nothing, fillMaxWidth: nothing, testID: id => ({ "data-testid": id }), verticalScroll: nothing,
   background: nothing, clip: nothing, IntrinsicSize: {}, Shapes: {}, weight: nothing, width: nothing, semantics: ({ contentDescription }) => ({ "aria-label": contentDescription }),
-  toggleable: (on, onClick, { role }) => ({ "aria-checked": on, onClick, role }),
+  toggleable: (on, onClick, { role } = {}) => ({ "aria-checked": on, onClick, role }),
 }));

@@ -220,6 +220,7 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "comments-refused": { screen: <Reader state="comments-refused" />, data: comments({ access: async scope => ({ ...await sampleComments().access(scope), canRead: false }) }) },
   "comments-offline": { screen: <Reader state="comments-offline" />, data: comments({ list: async () => { throw new Error("No route"); } }) },
   "comments-thread": { screen: <Reader state="comments-thread" thread="split" /> },
+  "comments-react": { screen: <Reader state="comments-react" thread="split" tap={["Message actions", "🎉"]} />, tap: ["Message actions", "🎉"] },
   "comments-undo": { screen: <Reader state="comments-undo" thread="split" tap={["Resolve", "Undo"]} />, tap: ["Resolve", "Undo"] },
   "comments-reply": { screen: <Reader state="comments-reply" thread="split" text={written} /> },
   "comments-reply-long": { screen: <Reader state="comments-reply-long" height="full" thread="split" text={`${written} `.repeat(9)} /> },
