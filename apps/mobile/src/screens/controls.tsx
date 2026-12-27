@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { BackHandler, Platform, useWindowDimensions } from "react-native";
+import { BackHandler, Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useData, type Library } from "@/data";
 import { t } from "@/i18n";
@@ -52,7 +52,7 @@ interface Props extends Pick<ReturnType<typeof useControls>, "state" | "setState
   /** Who can open the artifact, if that is known. */
   audience?: string;
   comments: ReturnType<typeof createComments>;
-  /** Something lies over the lower part of the page. */
+  /** A sheet lies over the lower part of the page, as high as the comments when they open. */
   covered: boolean;
   onComments: () => void;
   onVersions: () => void;
@@ -63,7 +63,7 @@ const behind = (color?: string) => color === undefined ? undefined : isDark(colo
 
 /** One quiet button over an artifact. It opens to what the person can do with the artifact, and brings the way back. */
 export function Controls({ library, slug, title, page, edges, tag, onLatest, news, offline = false, keeping, audience, comments, covered, state, setState, onComments, onVersions, onLeave }: Props) {
-  const { controlsPlace, setControlsPlace, openInBrowser, share } = useData(), { top, bottom } = useSafeAreaInsets(), keyboard = useKeyboardHeight(), { height } = useWindowDimensions();
+  const { controlsPlace, setControlsPlace, openInBrowser, share } = useData(), { top, bottom } = useSafeAreaInsets(), keyboard = useKeyboardHeight();
   const pin = usePin(library, slug), failed = useFailedPin(library), ios = Platform.OS === "ios", away = offline ? undefined : onLatest;
   const unread = useUnread(comments), badge = !offline && unread?.count ? unread.text : undefined, withUnread = (label: string) => badge ? `${label}, ${t("{n} unread", { n: badge })}` : label;
   /** The group closes first, so that nothing opens over it. */
@@ -82,13 +82,10 @@ export function Controls({ library, slug, title, page, edges, tag, onLatest, new
       tag={tag === undefined ? undefined : offline ? { text: tag } : { text: tag, label: t("{version}. Versions", { version: tag }), onPress: versions, action: state !== "rest" && away ? { label: t("Latest"), about: t("Open the latest version"), onPress: then(away) } : undefined }}
       news={failed ?? news}
       place={controlsPlace} onPlace={setControlsPlace} top={above} bottom={below}
-      taken={Math.max(keyboard && keyboard + (ios ? 8 : bottom + 8), covered ? height * sheetHeight + 12 : 0)}
+      taken={keyboard && keyboard + (ios ? 8 : bottom + 8)} covered={covered ? 0.6 : 0}
       page={controlsPlace.height < 0.5 ? upper : lower} corner={upper} />
   );
 }
-
-/** Of the screen. The comments open to this. */
-const sheetHeight = 0.6;
 
 /** The same as in the menu of its card, which is the last one that the person has opened. */
 function usePin(library: Library, slug: string): MenuItem | undefined {

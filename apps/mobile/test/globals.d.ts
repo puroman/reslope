@@ -55,3 +55,9 @@ declare const keyboard: Record<string, ((event: { endCoordinates: { height: numb
 declare const bars: { clock?: string; buttons?: string };
 /** What each button that marks a finger on it was given last, by its name. */
 declare const pressables: Record<string, { onPressIn: () => void; onPress: () => void }>;
+/** What can be read on the screen, without what is there but hidden from everybody. */
+declare const readable: () => string;
+/** What the drag of the controls hears. */
+declare const finger: Partial<Record<"onActivate" | "onUpdate" | "onFinalize", (event: { translationX: number; translationY: number }) => void>> & { minDistance?: number };
+/** Whether the phone has "Reduce Motion". */
+declare const stillness: { on: boolean };
