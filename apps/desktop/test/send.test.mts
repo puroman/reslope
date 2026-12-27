@@ -168,7 +168,7 @@ it("sends an artifact for the first time, later sends only what is new, and open
 const knows = (view: number, links: object) => until(async () => isDeepStrictEqual(await app.ask("run", view, "window.reslopeMoves"), links), "The page does not hear of it");
 /** Waits for the first element of the page with this selector and text, and presses it. */
 async function pressIn(view: number, selector: string, words = "") {
-  const find = `[...document.querySelectorAll(${JSON.stringify(selector)})].find(element => element.innerText.includes(${JSON.stringify(words)}))`;
+  const find = `[...document.querySelectorAll(${JSON.stringify(selector)})].find(element => element.innerText.replace(/\\s+/g, " ").includes(${JSON.stringify(words)}))`;
   await until(() => app.ask("run", view, `!!(${find})`), `The page has no ${selector} “${words}”`);
   await app.ask("run", view, `void ${find}.click()`);
 }
