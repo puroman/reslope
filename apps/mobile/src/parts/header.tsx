@@ -5,7 +5,7 @@ import { Platform, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { t } from "@/i18n";
 import { icons, type IconName } from "./icons";
-import { Menu, type MenuProps } from "./menu";
+import { Menu, type MenuItem, type MenuProps } from "./menu";
 
 type ButtonIcon = ComponentProps<typeof Stack.Toolbar.Button>["icon"];
 
@@ -18,11 +18,13 @@ interface HeaderProps {
   /** Something else has its place now. */
   hidden?: boolean;
   buttons?: { icon: IconName; label: string; onPress: () => void }[];
+  /** What the button with the three dots offers. */
+  more?: Pick<MenuItem, "title" | "icon" | "onPress">[];
 }
 
 /** The navigator's own header with the way back, a title and buttons on the right. On an iPhone the page scrolls under
     it. A screen without this has no header. */
-export function Header({ title, menu, onCancel, hidden, buttons = [] }: HeaderProps) {
+export function Header({ title, menu, onCancel, hidden, buttons = [], more = [] }: HeaderProps) {
   const { width } = useWindowDimensions();
   // The header does not hold its left side back, so a long name would lie under the buttons.
   const maxWidth = width - 120 - 56 * buttons.length;
@@ -37,9 +39,14 @@ export function Header({ title, menu, onCancel, hidden, buttons = [] }: HeaderPr
       {/* A toolbar brings a hidden header back. */}
       {!hidden && (
         <Stack.Toolbar placement="right">
-          {buttons.map(({ icon, label, onPress }) => (
-            <Stack.Toolbar.Button key={icon} icon={icons[icon] as ButtonIcon} accessibilityLabel={label} onPress={onPress} />
+          {buttons.map(({ icon, label, onPress }, place) => (
+            <Stack.Toolbar.Button key={place} icon={icons[icon] as ButtonIcon} accessibilityLabel={label} onPress={onPress} />
           ))}
+          {more.length > 0 && (
+            <Stack.Toolbar.Menu icon={icons.more as ButtonIcon} accessibilityLabel={t("More")}>
+              {more.map(({ title, icon, onPress }) => <Stack.Toolbar.MenuAction key={title} icon={icon && icons[icon] as ButtonIcon} onPress={onPress}>{title}</Stack.Toolbar.MenuAction>)}
+            </Stack.Toolbar.Menu>
+          )}
         </Stack.Toolbar>
       )}
     </>

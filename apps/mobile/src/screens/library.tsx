@@ -1,7 +1,7 @@
 import { shortAddress } from "@reslope/connections/check";
 import { useCallback, useState } from "react";
 import { Platform, View } from "react-native";
-import { tellApart, useData, type Folder, type Library as Shown } from "@/data";
+import { isUsable, tellApart, useData, type Folder, type Library as Shown } from "@/data";
 import { t } from "@/i18n";
 import { Button } from "@/parts/button";
 import { Centered } from "@/parts/centered";
@@ -10,6 +10,7 @@ import type { MenuItem } from "@/parts/menu";
 import { Message } from "@/parts/message";
 import { Pane } from "@/parts/pane";
 import { SearchField } from "@/parts/search-field";
+import { useBell } from "@/screens/bell";
 import { Artifacts } from "@/screens/artifacts";
 import { useAttempt } from "@/screens/attempt";
 import { Search, useWord } from "@/screens/search";
@@ -32,6 +33,7 @@ interface Props {
 /** The library that is open: its artifacts, or why they cannot be shown, below the menu with the accounts. */
 export function Library({ library, signedIn, searchFor, onAccount, onSettings, onNotifications, onFolder }: Props) {
   const { accounts: { libraries, left }, openLibrary, allowsHttp, rememberWord } = useData();
+  const bell = useBell(libraries.filter(each => isUsable(each, allowsHttp)));
   const [message, setMessage] = useState(signedIn), said = useFailedPin(library);
   const { attempt, open, cancel } = useAttempt();
   const [searching, setSearching] = useState(false), { text, word, type } = useWord(searchFor);
@@ -89,7 +91,7 @@ export function Library({ library, signedIn, searchFor, onAccount, onSettings, o
       }} hidden={Platform.OS === "android" && usable && searching}
         buttons={usable ? [
         ...Platform.OS === "android" ? [{ icon: "search", label: t("Search"), onPress: () => setSearching(true) } as const] : [],
-        { icon: "notifications", label: t("Notifications"), onPress: onNotifications },
+        { icon: bell ? "notifications-new" : "notifications", label: bell ? t("Notifications, unread") : t("Notifications"), onPress: onNotifications },
       ] : []} />
       {page}
       {!usable && <SignedOut />}

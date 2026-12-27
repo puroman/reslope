@@ -11,7 +11,7 @@ import { checkServer } from "@/connections";
 import { keptCover } from "@/covers";
 import { DataProvider, type Data } from "@/data";
 import { t } from "@/i18n";
-import { readNotice, readNotices, readNoticeTarget } from "@/notices";
+import { hasUnread, readNotice, readNotices, readNoticeTarget } from "@/notices";
 import { recentsOf, rememberOpened, rememberWord } from "@/recents";
 import { beginSave, dropSaves } from "@/saves";
 import { setAllowsHttp, setAppearance, setControlsPlace, setTwoColumns, useAllowsHttp, useAppearance, useControlsPlace, useTwoColumns } from "@/settings";
@@ -26,7 +26,7 @@ dropSaves();
 AppState.addEventListener("change", state => { if (state === "active") comeBack(); });
 
 const world: Omit<Data, "accounts" | "allowsHttp" | "twoColumns" | "appearance" | "controlsPlace"> = {
-  checkServer, signIn: signInTo, signOut, closeLeft, openLibrary, serverRelease, setAllowsHttp, setTwoColumns, setAppearance, setControlsPlace, readArtifacts, readFolders, readNotices, readNoticeTarget, readNotice, openArtifact, previewAddress, readVersions, readAudience, commentServer, beginSave, setPinned, keptCover, loadCover, rememberOpened, rememberWord,
+  checkServer, signIn: signInTo, signOut, closeLeft, openLibrary, serverRelease, setAllowsHttp, setTwoColumns, setAppearance, setControlsPlace, readArtifacts, readFolders, readNotices, readNoticeTarget, readNotice, hasUnread, openArtifact, previewAddress, readVersions, readAudience, commentServer, beginSave, setPinned, keptCover, loadCover, rememberOpened, rememberWord,
   recents: recentsOf,
   sendFor: ({ id }) => fetchFor(id),
   readAccounts: () => void loadAccounts(),
@@ -73,6 +73,8 @@ export default function Layout() {
           <Stack.Screen name="welcome" options={{ animation: "none" }} />
           {/* An iPhone goes back with a swipe anywhere. An artifact can have its own use for that, so here only the edge counts. */}
           <Stack.Screen name="artifact/[slug]" options={{ fullScreenGestureEnabled: false }} />
+          {/* There a swipe over a row marks it as read. */}
+          <Stack.Screen name="notifications" options={{ fullScreenGestureEnabled: false }} />
           {/* On an iPhone a page that covers the others keeps the title that it opens with. */}
           <Stack.Screen name="add-server" options={{ presentation: "fullScreenModal", headerShown: true, title: t("Add server") }} />
         </Stack>
