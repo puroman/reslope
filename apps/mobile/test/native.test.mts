@@ -12,8 +12,12 @@ type Entry = { $: Record<string, string> };
 // Works out the native projects as `expo prebuild` writes them, without writing them. What a library adds in the build
 // itself is not in here: README.md says how to look at a finished one.
 const app = dirname(dirname(fileURLToPath(import.meta.url)));
-const { stdout } = await promisify(execFile)("bunx", ["expo", "config", "--type", "introspect", "--json"], { cwd: app, maxBuffer: 2 ** 26 });
-const { ios: { infoPlist }, android: { manifest: { manifest } } } = JSON.parse(stdout)._internal.modResults;
+async function built(more: Record<string, string> = {}) {
+  const { stdout } = await promisify(execFile)("bunx", ["expo", "config", "--type", "introspect", "--json"], { cwd: app, maxBuffer: 2 ** 26, env: { ...process.env, SHARE_TO_RESLOPE: "", ...more } });
+  return JSON.parse(stdout)._internal.modResults;
+}
+const [plain, shared] = await Promise.all([built(), built({ SHARE_TO_RESLOPE: "1" })]);
+const { ios: { infoPlist, entitlements }, android: { manifest: { manifest } } } = plain;
 
 it("asks Android only for the permissions that the app uses", () => {
   const permissions = manifest["uses-permission"] as Entry[];
@@ -49,4 +53,35 @@ it("can reach a server without encryption on both systems", () => {
 it("asks an iPhone for nothing but the local network", () => {
   const texts = Object.keys(infoPlist).filter(key => key.endsWith("UsageDescription"));
   assert.deepEqual(texts, ["NSLocalNetworkUsageDescription"]);
+});
+
+it("is in the share sheets only of a build that asks for it, for one file at a time", () => {
+  type Activity = Entry & { "intent-filter"?: { action: Entry[]; data?: Entry[] }[] };
+  const sends = ({ android }: typeof plain) => (android.manifest.manifest.application[0].activity as Activity[]).flatMap(({ $, "intent-filter": filters = [] }) =>
+    filters.filter(({ action }) => action.some(({ $ }) => $["android:name"]!.includes("SEND"))).map(({ action, data }) => ({ at: $["android:name"], action, data })));
+  assert.deepEqual(sends(plain), []);
+  assert.deepEqual(entitlements, {});
+  const [send, ...more] = sends(shared);
+  // Android starts the app's own activity again with what it was started with before, so an old file would come back.
+  assert.deepEqual([send!.at, send!.action.map(({ $ }) => $["android:name"]), more], ["dev.reslope.sharedfile.ShareActivity", ["android.intent.action.SEND"], []]);
+  const types = send!.data!.map(({ $ }) => $["android:mimeType"]!);
+  // What Android itself calls the endings that a server takes, asked on Android 16.
+  for (const type of ["text/html", "application/xhtml+xml", "application/pdf", "application/zip", "application/rar", "application/x-7z-compressed", "application/x-tar", "application/x-gtar-compressed", "application/gzip", "application/octet-stream"]) assert.ok(types.includes(type), type);
+  assert.ok(!types.some(type => /\*|^image|^text\/plain$/.test(type)));
+});
+
+it("shares with its extension on an iPhone a folder, and never the secrets", async () => {
+  // With a group of the keychain, a program that other apps start with their files could read the sign-in of every server.
+  assert.deepEqual(shared.ios.entitlements, { "com.apple.security.application-groups": ["group.dev.reslope.app"] });
+  assert.equal(shared.ios.infoPlist.ExpoShareIntoAppGroupId, "group.dev.reslope.app");
+  assert.doesNotMatch(await readFile(join(app, "src/secrets.ts"), "utf8"), /accessGroup/);
+});
+
+it("lets the app's own code alone read what another app hands over", async () => {
+  // Expo's module for Android opens every address and also asks the network for one.
+  const { expo } = JSON.parse(await readFile(join(app, "package.json"), "utf8"));
+  assert.deepEqual(expo.autolinking.android.exclude, ["expo-sharing"]);
+  const { stdout } = await promisify(execFile)("bunx", ["expo-modules-autolinking", "resolve", "-p", "android", "--json"], { cwd: app, maxBuffer: 2 ** 26 });
+  const names = (JSON.parse(stdout).modules as { packageName: string }[]).map(({ packageName }) => packageName);
+  assert.deepEqual(names.filter(name => /shar/.test(name)), ["shared-file"]);
 });

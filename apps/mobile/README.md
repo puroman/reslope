@@ -245,6 +245,21 @@ An artifact speaks to the page around it when it uses shared data or asks who is
 - **Publishing:** the page can publish the artifact's next version, as in the browser: the server lets only people who may edit do it, from the newest version and with the rights that the artifact had. It needs no tap there and none here. One at a time, with at most 10 MB of text; every other message stays short. The page on the screen stays. The app asks for the versions again, also after an error, as the server may have it all the same, and the round button then says "Older".
 - **Too long:** an answer of more than 8 MB counts as none.
 
+## A file from another app
+
+Other apps can hand Reslope one page, PDF, Office file or archive. **The app cannot publish it yet**, so only a build made with `SHARE_TO_RESLOPE=1` is in the share sheets: [`plugins/share.cjs`](plugins/share.cjs). The variable goes once the app can.
+
+```sh
+SHARE_TO_RESLOPE=1 bun run --cwd apps/mobile build:ios -derivedDataPath ios/DerivedData
+```
+
+In a development build `dev.reslope.app:/state/share-trial?address=<server>` shows what arrived and sends it to a server for tests.
+
+- **Android:** [`modules/shared-file`](modules/shared-file) opens only a stream of another app. Any app can start this one directly, past the list of types. With the address of a file, or of a provider of ours, it could otherwise bring the app's own files onto the screen, ready to be published. Expo's module has no such check and also asks the network for an address, so Android is built without it. Other apps start [`ShareActivity`](modules/shared-file/android/src/main/java/dev/reslope/sharedfile/ShareActivity.kt), a small entry without a screen, and it passes the file on in memory. Android would keep it for the app itself and offer it again days later, from the list of recent apps. A file sent straight to the app is ignored. From Android 15 on, the system also refuses an address that the other app itself may not read.
+- **iPhone:** Expo's share extension puts the file into a folder of the app group `group.dev.reslope.app` and opens the app. [`patches/`](../../patches) has it take an HTML file for a file and not for a text, open the app also when it could read nothing, refuse a link or a folder in place of a file, and name itself Reslope. The copy of a link would lead to one of our own files. The extension cannot read the secrets: they are in the app's own keychain group, and [`src/secrets.ts`](src/secrets.ts) must never name another. A signed build needs the group and an identifier for `dev.reslope.app.share` in the Apple account, and a profile for each of the two programs. The iPhone's Files app hands over a RAR archive without its name, so Reslope is not offered for one there.
+- **[`src/shares.ts`](src/shares.ts)** copies the file into the system's cache folder under a name of ours, and keeps one at a time. The newest counts, also if the app of an older one answers late. Deleting the copy ends its reading, even while the other app sends nothing. The name is only a text: without folders, control characters and signs that turn the writing direction. Its ending says what the file is, as on the server. Nothing looks into the file. A page or a document can have 50 MB, because it goes in one request that is in memory as a whole. An archive goes in parts, and the server decides. If fewer bytes arrive than the other app said, or none, the file is refused, because half a file would be published as a whole one. If the other app says no size and stops early, nobody can tell.
+- **[`src/sending.ts`](src/sending.ts)** gives the shared upload code a file whose parts are read from disk only when they are sent.
+
 ## How it fits the repository
 
 - **Data** reaches a screen only through [`useData()`](src/data.ts). The app fills it from the person's servers, a sample state from memory.
