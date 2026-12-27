@@ -1873,9 +1873,12 @@ it("shows at once that a new sign-in waits for what still ends on that server", 
     await eventually(() => shows("h1"), title, 2000);
     await pause(500);
     assert.deepEqual([await shows("[role=status]"), await shows(".acts button:enabled"), opened.length], [waits, "Cancel", count]);
+    // The title has the keyboard, so that Enter does not cancel, and the button gets it once it can be pressed.
+    assert.equal(await shows(":focus"), title);
     letGo();
     await browserOpens(count, title);
     await eventually(() => shows("[role=status]"), "Waiting for your browser…");
+    await eventually(() => shows(":focus"), "Open the browser again");
     await press("Cancel");
   }
   async function cancelAtTheEnd() {
