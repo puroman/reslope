@@ -1,6 +1,6 @@
 import { accessAudiences, AUDIENCE_LABELS } from "@reslope/contracts/sharing-policy";
 import { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Platform, Text, TextInput, View } from "react-native";
+import { AccessibilityInfo, Platform, ScrollView, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { nameAmong, tellApart, useData, type Folder, type Library, type Page } from "@/data";
 import { t } from "@/i18n";
@@ -110,10 +110,13 @@ export function NewArtifact({ file, initial = {}, onCancel, onPublished }: Props
         </View>
       </View>
       {problem && (
-        <View className="flex-row items-center gap-2 px-5 pt-4" accessible accessibilityRole="alert">
-          <Icon name="problem" size={20} color="destructive" />
-          <Text className="shrink text-[15px]/[20px] text-destructive">{problem}</Text>
-        </View>
+        // With the largest text a long reason would fill the screen and push the rest off it.
+        <ScrollView className="max-h-1/2 shrink-0 grow-0" alwaysBounceVertical={false}>
+          <View className="flex-row items-center gap-2 px-5 pt-4" accessible accessibilityRole="alert">
+            <Icon name="problem" size={20} color="destructive" />
+            <Text className="shrink text-[15px]/[20px] text-destructive">{problem}</Text>
+          </View>
+        </ScrollView>
       )}
       <View className={`flex-1 ${busy ? "opacity-45" : ""}`}>
         <GroupedPage>
