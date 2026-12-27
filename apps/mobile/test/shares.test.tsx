@@ -20,16 +20,15 @@ function android(said: object | null, content: string | (() => Promise<number>) 
   Platform.OS = "android";
   phone.native.SharedFile = {
     async take() { const now = said; said = null; return now; },
-    copy(to: string, limit: number) {
+    copy(from: string, to: string, limit: number) {
       asked.push(`copy ${limit}`);
       if (typeof content !== "string") return content();
       phone.files.set(to.replace("file:///", ""), content);
       return Promise.resolve(content.length);
     },
-    stop() { asked.push("stop"); },
   };
 }
-const lunch = { several: false, readable: true, name: "Lunch.html", type: "text/html", size: html.length };
+const lunch = { number: 1, address: "content://other/lunch", several: false, readable: true, name: "Lunch.html", type: "text/html", size: html.length };
 
 /** The folder that an iPhone's extension shares with the app. */
 function iphone(...names: string[]) {
@@ -52,7 +51,7 @@ it("gives a file a plain name whose ending says what it is", () => {
 });
 
 it("takes a file from another app in, once", async () => {
-  for (const [start, end] of [[() => android(lunch), "stop"], [() => iphone("Lunch.html"), "clear"]] as const) {
+  for (const start of [() => android(lunch), () => iphone("Lunch.html")]) {
     phone.files.clear();
     start();
     const { name, size, file } = await takeShare() as Share;
@@ -60,7 +59,6 @@ it("takes a file from another app in, once", async () => {
     // Nothing the other app says is part of the place.
     assert.match(file.uri, /^file:\/\/\/cache\/shares\/[\w-]{36}\/file$/);
     assert.deepEqual([...phone.files], [[file.uri.slice(8), html]]);
-    assert.ok(asked.includes(end));
     assert.equal(await takeShare(), undefined);
     assert.equal(kept().length, 1);
     dropShares();
@@ -78,7 +76,7 @@ it("takes a file whose size the other app does not know", async () => {
 it("keeps nothing of what it refuses, and says why", async () => {
   const MB = 1024 * 1024, writes = (bytes: number) => async () => { phone.files.set("cache/shares/1/file", "x"); return bytes; };
   for (const [said, content, reason, space] of [
-    [{ ...lunch, several: true }, html, "several"], [{ several: false }, html, "unreadable"], [{ ...lunch, readable: false }, html, "unreadable"],
+    [{ ...lunch, several: true }, html, "several"], [{ number: 1, several: false }, html, "unreadable"], [{ ...lunch, readable: false }, html, "unreadable"],
     [{ ...lunch, name: "a.png", type: "image/png" }, html, "kind"], [{ ...lunch, size: WHOLE_LIMIT + 1 }, html, "large"], [{ ...lunch, size: null }, writes(WHOLE_LIMIT + 1), "large"],
     [{ ...lunch, size: 5 * MB }, html, "room", 104 * MB], [{ ...lunch, size: null }, writes(5 * MB), "room", 104 * MB],
     [lunch, html.slice(1), "unreadable"], [{ ...lunch, size: null }, "", "unreadable"], [lunch, async () => { phone.files.set("cache/shares/1/file", "x"); throw new Error("The other app ended"); }, "unreadable"],
@@ -103,14 +101,38 @@ it("asks for no more than fits, and lets an archive be larger than a page", asyn
 });
 
 it("forgets a file that is still on its way when it is dropped", async () => {
-  let arrive!: (bytes: number) => void;
-  android(lunch, () => new Promise(done => { arrive = done; }));
-  const got = takeShare();
-  await new Promise(done => setTimeout(done));
-  dropShares();
-  arrive(html.length);
-  assert.equal(await got, undefined);
-  assert.equal(asked.at(-1), "stop");
+  // Android's reading ends with an error once its file is gone, unless all of it has come by then.
+  for (const ends of [() => html.length, () => { throw new Error("Gone"); }]) {
+    let go!: () => void;
+    android(lunch, async () => { phone.files.set("cache/shares/1/file", "x"); await new Promise<void>(done => { go = done; }); return ends(); });
+    const got = takeShare();
+    await new Promise(done => setTimeout(done));
+    dropShares();
+    assert.deepEqual(kept(), []);
+    go();
+    assert.equal(await got, undefined);
+  }
+});
+
+it("keeps the newer file when the app of an older one answers late", async () => {
+  Platform.OS = "android";
+  const answers: ((said: object) => void)[] = [];
+  phone.native.SharedFile = {
+    take: () => new Promise(done => { answers.push(done); }),
+    async copy(from: string, to: string) { phone.files.set(to.replace("file:///", ""), from); return from.length; },
+  };
+  const said = (number: number, address: string) => ({ ...lunch, number, address, name: `${address}.html`, size: null });
+  const older = takeShare(), newer = takeShare();
+  answers[1]!(said(12, "newer"));
+  const { name, file } = await newer as Share;
+  answers[0]!(said(11, "older"));
+  assert.equal(await older, undefined);
+  assert.deepEqual([name, [...phone.files]], ["newer.html", [[file.uri.slice(8), "newer"]]]);
+  // An older one that has an error is no news either.
+  const again = takeShare();
+  answers[2]!({ number: 11, several: true });
+  assert.equal(await again, undefined);
+  assert.equal(kept().length, 1);
 });
 
 describe("the file that the person has to deal with", () => {
@@ -172,6 +194,23 @@ describe("the file that the person has to deal with", () => {
       await settle();
       assert.deepEqual([name(), kept().length], [`${fails}.html`, 1]);
     }
+  });
+
+  it("stays also when a newer one was asked for before the sending began", async () => {
+    let answer!: (said: object) => void, sent!: () => void;
+    android({ ...lunch, number: 20 });
+    listenForShares();
+    await settle();
+    phone.native.SharedFile = { ...phone.native.SharedFile as object, take: () => new Promise(done => { answer = done; }) };
+    await front();
+    const before = kept(), done = whileSending(() => new Promise<void>(resolve => { sent = resolve; }));
+    answer({ ...lunch, number: 21, name: "Dinner.html" });
+    await settle();
+    assert.deepEqual([name(), kept()], ["Lunch.html", before]);
+    sent();
+    await act(() => done);
+    await settle();
+    assert.deepEqual([name(), kept().length], ["Dinner.html", 1]);
   });
 });
 
