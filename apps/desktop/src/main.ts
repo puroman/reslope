@@ -9,6 +9,7 @@ import { createSignIn, type Outcome, type Send } from "@reslope/connections/sign
 import { translatorFor } from "@reslope/contracts/i18n";
 import { app, autoUpdater, BaseWindow, clipboard, dialog, Menu, nativeTheme, powerMonitor, screen, session, shell, type Input, type MenuItemConstructorOptions, type WebContentsView, type WebPreferences } from "electron";
 import type { Screen, Theme, Trouble } from "./app/calls";
+import { tab } from "./app/tint";
 import { createAppView } from "./app/view";
 import { accountsFor, linkIn, readLink, wordsAgain } from "./browser-link";
 import { createCleanUp, removeLeftFolders, type Ending } from "./clean-up";
@@ -37,7 +38,7 @@ const t = translatorFor("en");
 const isolated: WebPreferences = { sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true };
 const mac = process.platform === "darwin";
 /** The height of the app's strip. The strip in app.css has the same. */
-const strip = 36;
+const strip = 44;
 const day = 86_400_000;
 const releases = "https://github.com/puroman/reslope/releases";
 const documentation = "https://github.com/puroman/reslope/blob/main/apps/desktop/README.md";
@@ -163,7 +164,7 @@ async function start() {
   const window = new BaseWindow({
     ...place, show: !atLogin,
     minWidth: smallest.width, minHeight: smallest.height, title: "Reslope", backgroundColor: background(theme),
-    ...(mac && { titleBarStyle: "hidden", trafficLightPosition: { x: 14, y: 12 } }),
+    ...(mac && { titleBarStyle: "hidden", trafficLightPosition: { x: 14, y: 16 } }),
   });
   const ownView = createAppView(isolated, {
     state,
@@ -195,6 +196,15 @@ async function start() {
       // As with the button in the page: the next key is for the page.
       page.view.webContents.focus();
       await page.sidebar.toggle();
+    },
+    readerAct: async (act, on, x, at) => {
+      const page = onScreen();
+      // The page can have changed since the button was drawn.
+      if (!page || page.reading()?.at !== at) return;
+      // Closing leaves the keyboard on the button.
+      if (on) page.view.webContents.focus();
+      if (act === "back") return page.back();
+      if (front() === page.view) await page.reader.press(act, on, x / page.view.webContents.getZoomFactor(), tab(page.color()));
     },
     moveWindow: async (x, y, start) => {
       if (window.isMaximized() || window.isFullScreen()) return;
@@ -510,8 +520,9 @@ async function start() {
       const signedIn = person ? await isSignedIn(id) : undefined;
       return { ...entry, signedIn, expired: signedIn === false && cleanUp.get(id) !== "sign-out", unread: signedIn || id === here ? unread.of(id) : undefined };
     }));
-    const shownId = entries.find(entry => entry.current)?.id ?? "", trouble = troubleOf(shownId) ?? null;
-    return { number, servers: accounts, busyUntil: waits.get(at), trouble, status: errors.get(shownId), sidebar: trouble ? null : views.get(shownId)?.sidebar.state() ?? null, theme, color: trouble ? undefined : views.get(shownId)?.color(), signingIn: flow.state(), mac, damaged: store.damaged(), here: hereState(), updates: updates?.state(), move: moves?.view() ?? undefined };
+    const shownId = entries.find(entry => entry.current)?.id ?? "", trouble = troubleOf(shownId) ?? null, page = trouble ? undefined : views.get(shownId);
+    const { slug = "", ...reading } = page?.reading() ?? {}, copies = shownId === here ? moves?.words() : undefined;
+    return { number, servers: accounts, busyUntil: waits.get(at), trouble, status: errors.get(shownId), sidebar: page?.sidebar.state() ?? null, theme, color: page?.color(), reader: "at" in reading ? { ...reading, copies: copies && Object.hasOwn(copies, slug) ? copies[slug] : undefined } : undefined, signingIn: flow.state(), mac, damaged: store.damaged(), here: hereState(), updates: updates?.state(), move: moves?.view() ?? undefined };
   }
 
   /** Without the address, which no page of the app needs. */
@@ -556,9 +567,9 @@ async function start() {
     for (const { view } of views.values()) view.setBackgroundColor(background(theme));
   }
 
-  /** Only the page on the screen is asked about its sidebar, and only while there is something to see. */
-  function watchSidebar() {
-    for (const [id, { view, sidebar }] of views) sidebar.watch(view === shown && ["loading", undefined].includes(troubleOf(id)));
+  /** Only the page on the screen is asked about its sidebar and its reader, and only while there is something to see. */
+  function watchPage() {
+    for (const [id, { view, sidebar, reader }] of views) for (const part of [sidebar, reader]) part.watch(view === shown && ["loading", undefined].includes(troubleOf(id)));
   }
 
   /** The library on this computer has started, stopped or come a step further. */
@@ -579,7 +590,7 @@ async function start() {
       window.showInactive();
       return appears();
     } else if (onHere) {
-      watchSidebar();
+      watchPage();
       arrange();
     }
     ownView.sendState(await state());
@@ -630,7 +641,16 @@ async function start() {
         },
         onRead: artifact => lookAt(id, artifact),
         openHere: address => openHere(address, () => server.view === front()),
-        onSidebar: () => {
+        onHome: () => {
+          // The state first, because a button that was off cannot take the keyboard.
+          void state().then(next => {
+            ownView.sendState(next);
+            if (window.isDestroyed() || server.view !== front() || !server.view.webContents.isFocused()) return;
+            ownView.view.webContents.focus();
+            ownView.show("reader");
+          });
+        },
+        onPage: () => {
           if (views.get(id) !== server || server.view !== shown) return;
           takeTheme();
           void state().then(ownView.sendState);
@@ -643,7 +663,7 @@ async function start() {
           else troubles.delete(id);
           if (trouble !== "down") errors.delete(id);
           if (server.view === shown) arrange();
-          watchSidebar();
+          watchPage();
           // The account can be signed in again, or no more.
           void tellMoves();
           void state().then(ownView.sendState);
@@ -674,7 +694,7 @@ async function start() {
       window.contentView.addChildView(view, 0);
     }
     shown = current ? views.get(current.id)?.view : undefined;
-    watchSidebar();
+    watchPage();
     takeTheme();
     // On Linux the menu bar takes space from the window, so it comes first.
     setMenu(await servers.entries());

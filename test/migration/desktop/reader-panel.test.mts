@@ -37,14 +37,7 @@ test("The app's panel has the reader's controls", async t => {
   const settled = (tab: Page) => tab.evaluate(async () => { await Promise.allSettled(document.getAnimations().map(({ finished }) => finished)); });
   const choose = (name: string) => page.locator(`${menu} ::-p-aria([name="${name}"][role="menuitem"])`).click();
 
-  await t.test("Without the panel the group floats", async () => {
-    await page.goto(address);
-    await page.waitForSelector(".reader-indicator[data-placed]", { visible: true });
-    assert.equal(await state(), undefined);
-  });
-
   await page.evaluateOnNewDocument(() => {
-    (window as any).reslopePanel = true;
     const said: string[] = (window as any).said = [];
     addEventListener("reslope:reader", () => { said.push(JSON.stringify((window as any).reslopeReader)); });
   });

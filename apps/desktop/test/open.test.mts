@@ -405,8 +405,7 @@ it("keeps a title that is being typed when a link on another server leads there"
   const { slug } = await publish(acme, "Old title"), other = `${acme.server.address}/s/${(await publish(acme, "Linked")).slug}`;
   const { slug: from } = await publish(north, "Has a link", `<p><a id="far" href="${other}">far</a></p>`);
   await go(acme, "/s/" + slug);
-  await click(acme.view, `document.querySelector(".reader-indicator")`);
-  await click(acme.view, `document.querySelector("button[aria-label=More]")`);
+  await press("More");
   await click(acme.view, `[...document.querySelectorAll("[role=menuitem]")].find(item => item.innerText.trim().startsWith("Rename"))`);
   await until(() => run(acme.view, `document.activeElement?.matches(".reader-title-input")`), "There is no field for the title");
   await run(acme.view, `document.activeElement.select(); void document.execCommand("insertText", false, "New title")`);
@@ -535,4 +534,139 @@ it("gives the strip the colour of the artifact on the screen", async () => {
   await app.ask("crash", colleague.view);
   await says("This page stopped working.");
   await has("oklch(0.964 0.002 286)", "A page that has ended");
+});
+
+/** The buttons of the strip that a person sees there, from left to right, and those that are off. */
+const buttons = () => run<string[]>(0, `[...document.querySelectorAll(".strip .tall")].filter(button => button.checkVisibility()).map(button => button.id + (button.disabled ? " off" : ""))`);
+const strips = async (...wanted: string[]) => {
+  let seen: string[] = [];
+  await until(async () => String(seen = await buttons()) === String(wanted), "The strip has " + wanted).catch(error => { throw new Error(`${error.message}. It has ${seen}`); });
+};
+const open = () => run<string[]>(0, `[...document.querySelectorAll(".group [aria-expanded=true]")].map(({ id }) => id)`);
+const inStrip = (id: string) => click(0, `document.querySelector("#${id}")`);
+const sees = (at: Place, selector: string, there = true) => until(async () => await run(at.view, `!!document.querySelector(${JSON.stringify(selector)})?.checkVisibility()`) === there, `${there ? "There is no" : "There is still a"} ${selector}`);
+const atHome = (at: Place) => until(async () => new URL(await app.ask<string>("address", at.view)).pathname === "/" && await run(at.view, `!!document.querySelector("#feed-results")`).catch(() => false), "The library is not there");
+const pageMenu = ".reader-panel-menu [role=menu]";
+const all = ["back", "comments", "share", "more"];
+
+it("leaves an artifact with Back, also when its page hangs or knows nothing of it", async () => {
+  const { slug } = await publish(acme, "Hangs");
+  await go(acme, "/s/" + slug);
+  await strips(...all);
+  void run(acme.view, "while (true);").catch(() => {});
+  await pause(300);
+  await inStrip("more");
+  await strips("back", "comments off", "share off", "more off");
+  await inStrip("back");
+  await atHome(acme);
+  await strips("sidebar");
+  // A page that says that there is no such artifact has no buttons for one.
+  await app.ask("load", acme.view, acme.server.address + "/s/nothing-here");
+  await strips("back");
+  await inStrip("back");
+  await atHome(acme);
+});
+
+it("has the reader's buttons in the strip, with the mouse and the keyboard", async () => {
+  const { slug, versionId } = await publish(acme, "Harbor lights", "<style>html { background: #ff5a36 }</style>"), colleague = await personAt(acme.server, "collaborator");
+  await acme.ask(`/artifacts/${slug}/main-sharing`, json({ action: "custom", policy: { audience: "login", comments: true } }, "PUT"));
+  await comment(acme, slug, versionId, "Mine");
+  await comment(colleague, slug, versionId, "Theirs");
+  await go(acme, "/");
+  await strips("sidebar");
+  await click(acme.view, link(`${acme.server.address}/s/${slug}`));
+  await showsIn(acme, "/s/" + slug, "Harbor lights");
+  await strips(...all);
+  await until(() => run(0, `document.querySelector("#comments").ariaLabel === "Comments. 2 open, 1 unread" && document.querySelector(".badge")?.textContent === "1"`), "The strip does not count the comments");
+  assert.equal(await run(acme.view, `document.querySelector(".reader-group, .reader-indicator")`), null, "Nothing floats over the page");
+
+  await inStrip("comments");
+  await sees(acme, ".activity-panel");
+  await until(async () => String(await open()) === "comments", "The button does not say that it is open");
+  await inStrip("comments");
+  await sees(acme, ".activity-panel", false);
+
+  // A second press closes the menu, and does not open it again.
+  await inStrip("more");
+  await sees(acme, pageMenu);
+  await until(() => run(0, `document.querySelector(".tab").checkVisibility({ visibilityProperty: true })`), "The strip does not join the menu");
+  assert.match(await run(acme.view, `document.documentElement.style.getPropertyValue("--reader-tab")`), /#ff5a36/);
+  await inStrip("more");
+  await sees(acme, pageMenu, false);
+  await pause(500);
+  assert.equal(await run(acme.view, `!!document.querySelector("${pageMenu}")`), false);
+  assert.equal(await run(0, `document.querySelector(".tab").checkVisibility({ visibilityProperty: true })`), false);
+
+  // From the keyboard, into the page and back to the button.
+  for (const [id, shown] of [["share", ".unified-share"], ["more", pageMenu]]) {
+    await app.ask("focus", 0);
+    await run(0, `document.querySelector("#${id}").focus()`);
+    await app.ask("enter", 0);
+    await sees(acme, shown);
+    await until(() => run(acme.view, `!!document.activeElement?.closest("${shown}")`), "The keyboard is not in " + shown);
+    await pause(300);
+    await app.ask("key", acme.view, "Escape", []);
+    await sees(acme, shown, false);
+    await until(() => run(0, `document.hasFocus() && document.activeElement.id === "${id}"`), "The keyboard is not back at " + id);
+  }
+
+  // Versions has no part in the strip, and a press elsewhere in the strip closes it.
+  await inStrip("more");
+  await click(acme.view, `[...document.querySelectorAll("[role=menuitem]")].find(item => item.innerText.trim() === "Versions")`);
+  await sees(acme, ".version-list");
+  await until(() => run(0, `!document.documentElement.hasAttribute("data-tab")`), "The strip still belongs to a menu");
+  await click(0, `document.querySelector(".switch")`);
+  await sees(acme, ".version-list", false);
+  await app.ask("key", 0, "Escape", []);
+  await until(() => run(0, `!document.querySelector(".menu")`), "The list of servers stays");
+
+  // What is typed into a dialog is safe from the strip.
+  await inStrip("more");
+  await click(acme.view, `[...document.querySelectorAll("[role=menuitem]")].find(item => item.innerText.trim().startsWith("Rename"))`);
+  await strips("back", "comments off", "share off", "more off");
+  await until(() => run(acme.view, `!!document.activeElement?.matches(".reader-title-input")`), "There is no field for the title");
+  await app.ask("key", acme.view, "Escape", []);
+  await strips(...all);
+  await inStrip("back");
+  await atHome(acme);
+  await strips("sidebar");
+});
+
+it("joins the strip and the menu to the pixel, also in the smallest window and with a large page", async () => {
+  const { slug } = await publish(acme, "Harbor lights");
+  await go(acme, "/s/" + slug);
+  await strips(...all);
+  for (const [width, height, zoom] of [[1200, 800, 1], [1200, 800, 2], [1200, 800, 1.25], [480, 360, 1], [480, 360, 1.5]]) {
+    await app.ask("size", width, height);
+    await app.ask("zoomTo", acme.view, zoom);
+    await pause(300);
+    await inStrip("more");
+    await sees(acme, pageMenu);
+    await pause(500);
+    const [left, right, top] = await run<number[]>(acme.view, `(({ left, right, top }) => [left, right, top])(document.querySelector("${pageMenu}").getBoundingClientRect())`);
+    const [from, to, inner] = await run<number[]>(0, `(({ left, right }) => [left, right, innerWidth])(document.querySelector(".tab").getBoundingClientRect())`), group = await run<number>(0, `document.querySelector(".group").getBoundingClientRect().right`);
+    const as = JSON.stringify({ width, zoom, left, right, from, to, group });
+    assert.ok(Math.abs(left * zoom - from) < 1 && Math.abs(right * zoom - to) < 1 && top === 0, as);
+    assert.ok(from >= 0 && to <= inner + 1 && group <= to + 1, as);
+    await inStrip("more");
+    await sees(acme, pageMenu, false);
+  }
+  await app.ask("zoomTo", acme.view, 1);
+});
+
+it("drops a press that was meant for the page before, and keeps the servers apart", async () => {
+  const [mine, theirs] = [await publish(acme, "Mine"), await publish(north, "Theirs")];
+  await go(north, "/s/" + theirs.slug);
+  await strips(...all);
+  await go(acme, "/s/" + mine.slug);
+  await strips(...all);
+  const { reader } = await run<{ reader: { at: number } }>(0, "reslope.state()");
+  await inStrip("more");
+  await sees(acme, pageMenu);
+  await go(north, "/s/" + theirs.slug);
+  await strips(...all);
+  assert.deepEqual([await open(), await run(0, `document.documentElement.hasAttribute("data-tab")`)], [[], false]);
+  await run(0, `reslope.readerAct("more", true, 100, ${reader.at})`);
+  await pause(500);
+  assert.equal(await run(north.view, `!!document.querySelector("${pageMenu}")`), false);
 });

@@ -365,6 +365,7 @@ const actions = {
     }
     await send("mouseReleased", x, y);
   },
+  zoomTo: (view, factor) => views[view].setZoomFactor(factor),
   zoom: view => views[view].getZoomLevel(),
   /** Whether the window is there for the person. */
   visible: () => BaseWindow.getAllWindows()[0].isVisible(),
