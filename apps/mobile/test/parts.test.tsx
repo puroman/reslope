@@ -77,6 +77,17 @@ for (const [system, { Group, GroupedPage }] of Object.entries({ iPhone: iosGroup
       await press(options[1]);
       assert.deepEqual(chosen, [1]);
     });
+
+    it("shows a second line in place of the chosen one, and keeps choices with the same name apart", async () => {
+      const chosen: number[] = [];
+      await draw(<GroupedPage><Group rows={[{ title: "Team", subtitle: "alex@example.test", options: ["Team", "Team"], chosen: 0, onChoose: index => chosen.push(index) }]} /></GroupedPage>);
+      assert.match(document.body.textContent!, /^Teamalex@example\.test/);
+      if (system === "Android") await press(buttons()[0]);
+      const options = buttons().filter(each => each.hasAttribute("aria-checked"));
+      assert.deepEqual(options.map(each => each.getAttribute("aria-checked")), ["true", "false"]);
+      await press(options[1]);
+      assert.deepEqual(chosen, [1]);
+    });
   });
 }
 
