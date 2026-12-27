@@ -177,11 +177,14 @@ The first page lists the artifacts that "All" shows in the browser, in the same 
 
 ## A new artifact
 
-[`NewArtifact`](src/screens/new-artifact.tsx) asks for the title, the folder and who can open a file from another app. So far only the sample states whose names begin with `share-` show it: the app takes no files yet, and nothing is sent.
+[`NewArtifact`](src/screens/new-artifact.tsx) publishes [a file from another app](#a-file-from-another-app). It asks for the title, the folder and who can open it. The sample states whose names begin with `share-` show it.
 
 - **Private first:** each file and each server begins with "Private" and "No folder", and no earlier choice is remembered. The public list and a passcode are not on offer.
 - **Only a server that works** can be chosen. If its sign-in ends meanwhile, the person chooses again, and no other one takes its place by itself.
-- **Publish** is at the top on an iPhone and at the bottom on Android, above the keyboard.
+- **Publish** is at the top on an iPhone and at the bottom on Android, above the keyboard. While it sends, it shows how much the server has. Only a file that goes in parts can say so, any other one says "Publishing…".
+- **When it did not work,** the line under the title says why and what is there now. If nobody knows whether the file arrived, nothing can be changed before the next try: only the same request finds the first one. If the artifact is there but not yet in its folder or open to others, the next try does just the rest.
+- **Leaving** stops it. What was not whole stays unpublished, and an artifact that is already there stays private.
+- **When it is there,** the artifact opens with the message "Published". Its button shares the link through the system, because the app has no access to the clipboard.
 
 ## An open artifact
 
@@ -247,19 +250,18 @@ An artifact speaks to the page around it when it uses shared data or asks who is
 
 ## A file from another app
 
-Other apps can hand Reslope one page, PDF, Office file or archive. **The app cannot publish it yet**, so only a build made with `SHARE_TO_RESLOPE=1` is in the share sheets: [`plugins/share.cjs`](plugins/share.cjs). The variable goes once the app can.
+Other apps can hand Reslope one page, PDF, Office file or archive. Only a build made with `SHARE_TO_RESLOPE=1` is in the share sheets: [`plugins/share.cjs`](plugins/share.cjs). The variable goes once the Apple account has what a signed build needs for it.
 
 ```sh
 SHARE_TO_RESLOPE=1 bun run --cwd apps/mobile build:ios -derivedDataPath ios/DerivedData
 ```
 
-In a development build `dev.reslope.app:/state/share-trial?address=<server>` shows what arrived and sends it to a server for tests.
-
 - **Android:** [`modules/shared-file`](modules/shared-file) opens only a stream of another app. Any app can start this one directly, past the list of types. With the address of a file, or of a provider of ours, it could otherwise bring the app's own files onto the screen, ready to be published. Expo's module has no such check and also asks the network for an address, so Android is built without it. Other apps start [`ShareActivity`](modules/shared-file/android/src/main/java/dev/reslope/sharedfile/ShareActivity.kt), a small entry without a screen, and it passes the file on in memory. Android would keep it for the app itself and offer it again days later, from the list of recent apps. A file sent straight to the app is ignored.
 - **iPhone:** Expo's share extension puts the file into a folder of the app group `group.dev.reslope.app` and opens the app. [`patches/`](../../patches) has it take an HTML file for a file and not for a text, open the app also when it could read nothing, and name itself Reslope. The extension cannot read the secrets: they are in the app's own keychain group, and [`src/secrets.ts`](src/secrets.ts) must never name another. A signed build needs the group and an identifier for `dev.reslope.app.share` in the Apple account, and a profile for each of the two programs. The iPhone's Files app hands over a RAR archive without its name, so Reslope is not offered for one there.
 - **[`src/shares.ts`](src/shares.ts)** copies the file into the system's cache folder under a name of ours, and keeps one at a time. The name is only a text: without folders, control characters and signs that turn the writing direction. Its ending says what the file is, as on the server. Nothing looks into the file. A page or a document can have 50 MB, because it goes in one request that is in memory as a whole. An archive goes in parts, and the server decides. If fewer bytes arrive than the other app said, or none, the file is refused, because half a file would be published as a whole one. If the other app says no size and stops early, nobody can tell.
 - **[`src/sending.ts`](src/sending.ts)** gives the shared upload code a file whose parts are read from disk only when they are sent. It also writes the form for it, because Expo's own turns "Käse.pdf" into "K%C3%A4se.pdf", and the server would keep that.
-- **[`src/publishing.ts`](src/publishing.ts)** publishes a file with the web's own upload code, [`packages/ui/upload/core`](../../packages/ui/upload/core). No screen calls it yet. The artifact is **private until it is whole**: only then it goes into the folder, and last others are let in. If one of these two steps fails, it stays as private as it is and the outcome says which one. A server that does not know the feature `start-private` gets nothing, because it would ignore the wish.
+- **[`src/publishing.ts`](src/publishing.ts)** publishes a file with the web's own upload code, [`packages/ui/upload/core`](../../packages/ui/upload/core). The artifact is **private until it is whole**: only then it goes into the folder, and last others are let in. If one of these two steps fails, it stays as private as it is and the outcome says which one. A server that does not know the feature `start-private` gets nothing, because it would ignore the wish.
+- **[`useFromOtherApps()`](src/screens/from-other-apps.tsx)** opens the page for a file. The library's page calls it, so a file that comes before anyone has signed in waits for that. While one file is being sent, the next one waits too. Cancel leads to the library on an iPhone and back to the other app on Android.
 - **An answer that is lost** makes no second artifact, also if the app is closed before the person tries again: the phone keeps the key of each upload for a day, through [`src/kept-texts.ts`](src/kept-texts.ts), and signing out deletes it. For an archive it stays until the server has unpacked it.
 
 ## How it fits the repository
