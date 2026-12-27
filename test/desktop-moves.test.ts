@@ -8,6 +8,7 @@ import { RequestError } from "@reslope/connections/requests";
 import { translatorFor } from "@reslope/contracts/i18n";
 import { uploadBrowser } from "@reslope/ui/upload/browser-uploads";
 import { pickedFiles } from "@reslope/ui/upload/core/files";
+import { UploadProblem } from "@reslope/ui/upload/core/problem";
 import { createUploads, type Published } from "@reslope/ui/upload/core/publish";
 import { moveWindow } from "../apps/desktop/src/app/move";
 import { createLinks, type Link } from "../apps/desktop/src/links";
@@ -904,6 +905,22 @@ it.each([[0, "Nothing was sent."], [1, "Version 1 is there."]])("skips only the 
   expect(await countHere(slug)).toBe(3);
 });
 
+it("names the next oversized Office version after skipping the first one", async () => {
+  const moves = open(), slug = await make(3);
+  await moves.show(slug);
+  intercept = (path, method) => {
+    if (isWrite(path, method)) throw Object.assign(new UploadProblem("refused", "Too large"), {
+      reason: "too-large", office: { name: "notes.docx", size: 25e6, limit: 24e6 },
+    });
+  };
+  moves.press("Send to Acme");
+  await moves.until({ at: "problem", ending: { is: "too-large" } as never });
+  moves.press("Skip version 1");
+  await moves.until({ at: "problem", ending: { is: "too-large" } as never });
+  expect(moves.text()).toContain("You can skip version 2.");
+  expect(moves.button("Skip version 2")).toBeTruthy();
+});
+
 it("shows that the artifact is gone when a skip finds it so, with what the person can do then", async () => {
   const moves = open(), slug = await make(3);
   await moves.show(slug);
@@ -1077,6 +1094,18 @@ it("stops a first Get and makes nothing here", async () => {
   expect(moves.text()).toContain("Stopped. Nothing was changed.");
   expect(moves.button("Get to This Mac")).toBeTruthy();
   expect(await listHere()).toEqual([]);
+});
+
+it("opens the existing local copy when the account that got it is gone", async () => {
+  const moves = open(), there = await make(1, undefined, onServer);
+  await atServer(moves, there);
+  moves.press("Get to This Mac");
+  await moves.until({ at: "link", ending: { is: "got" } });
+  const [link] = await listHere();
+  places = [{ ...place, id: "second", accountId: "second", account: "billing@acme.com" }];
+  await moves.showThere("second", there, async () => true);
+  expect(moves.button("Open on This Mac")).toBeTruthy();
+  expect(moves.here()).toBe(link.here);
 });
 
 it("names the account that has the artifact here, and goes on after an unfinished Get of another one", async () => {
