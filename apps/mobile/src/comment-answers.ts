@@ -1,5 +1,5 @@
 import { cleanName } from "@reslope/connections/names";
-import { commentAnchorSchema, commentAttachmentSchema, commentIdSchema as id, type CommentMessage, type CommentPage, type CommentThread, type CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
+import { commentAnchorSchema, commentAttachmentSchema, commentIdSchema as id, type CommentMessage, type CommentPage, type CommentReaction, type CommentThread, type CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
 import { mentionsSchema, type MentionCandidatePage } from "@reslope/contracts/discussions/mention-types";
 import { z } from "zod";
 
@@ -14,13 +14,16 @@ const pageOf = <T>(item: z.ZodType<T>) => z.object({
   counts: z.object({ open: z.number().int().nonnegative(), resolved: z.number().int().nonnegative() }).optional().catch(undefined),
 });
 
+/** The server lets only emoji through. */
+const reaction: z.ZodType<CommentReaction> = z.object({ emoji: z.string().min(1).max(128), count: z.number().int().positive(), reacted: yes });
+
 const message: z.ZodType<CommentMessage> = z.object({
   id, revision: z.number(), createdAt: time, threadId: id, isRoot: z.boolean(), editedAt: time.nullable(), authorUserId: z.string(), authorDisplayName: name,
   content: z.discriminatedUnion("state", [
     z.object({ state: z.literal("visible"), body: z.string(), format: z.enum(["plain", "lightweight"]).optional().catch("plain"), mentions: mentionsSchema.optional().catch(undefined) }),
     z.object({ state: z.literal("deleted"), deletedAt: time, deletedBy: z.string() }),
   ]),
-  attachments: listOf(commentAttachmentSchema).optional().catch(undefined),
+  attachments: listOf(commentAttachmentSchema).optional().catch(undefined), reactions: listOf(reaction).optional().catch(undefined),
 });
 
 const thread: z.ZodType<CommentThread> = z.object({
@@ -74,6 +77,7 @@ export const readThread = (said: unknown) => row.parse(said);
 /** The same without what was said in it. */
 export const readStatus = (said: unknown) => thread.parse(said);
 export const readMessage = (said: unknown) => message.parse(said);
+export const readReactions = (said: unknown) => listOf(reaction).parse(said);
 /** The server compares a name letter by letter. One that the app would show in another way cannot be sent, so it is left out. */
 export const readPeople = (said: unknown): Person[] => z.object({ items: listOf(person) }).parse(said).items;
 export const readThreads = (said: unknown): CommentPage<CommentThreadDetail> => pageOf(row).parse(said);

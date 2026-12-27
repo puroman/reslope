@@ -174,7 +174,7 @@ export type Audience = SharingPolicy["audience"];
 
 /** The comments of one artifact on its server: its own discussion, not those of its share links. A refused question rejects with an error
     that has the HTTP `status`, one without an answer with an error that has none. Names are safe to show. Texts are as people wrote them. */
-export interface CommentServer extends Pick<DiscussionSource, "access" | "list" | "thread" | "replies" | "setStatus" | "remove"> {
+export interface CommentServer extends Pick<DiscussionSource, "access" | "list" | "thread" | "replies" | "setStatus" | "remove" | "react"> {
   /** What the server calls the artifact and the person who reads, and the file with which this version begins. */
   who(versionId: string): Promise<{ siteId: string; userId: string; filePath?: string }>;
   unread(scope: CommentScope): Promise<Unread>;

@@ -211,7 +211,7 @@ const CardLink = ({ children, ...props }) => {
   const [{ props: { children: card } }, { props: { children: items } }] = children;
   const { accessibilityLabel: name } = card.props;
   useLayoutEffect(() => {
-    const menu = cardMenus[name] = Object.fromEntries(items.map(({ props }) => [props.children, props.onPress]));
+    const menu = cardMenus[name] = Object.fromEntries(items.flat().flatMap(({ props }) => props.inline ? props.children : { props }).map(({ props }) => [props.children, props.onPress]));
     return () => { if (cardMenus[name] === menu) delete cardMenus[name]; };
   });
   return cloneElement(card, { onPress: props.onPress });
@@ -301,7 +301,7 @@ mock.module("@expo/ui/community/segmented-control", () => ({ SegmentedControl: (
 const stack = ({ modifiers = [], children }) => createElement("div", { ...Object.assign({}, ...modifiers), key: modifiers.length }, children);
 mock.module("@expo/ui/swift-ui", () => ({
   Alert: Object.assign(alert, { Trigger: () => null, Message: box, Actions: box }),
-  Button: button, Form: box, Host: box, HStack: box, VStack: stack, RNHostView: box, Spacer: () => null, Text: text, Image: symbol, Section: section, Toggle: toggle,
+  Button: button, ControlGroup: box, Form: box, Host: box, HStack: box, VStack: stack, RNHostView: box, Spacer: () => null, Text: text, Image: symbol, Section: section, Toggle: toggle,
   Menu: ({ label, children }) => createElement("nav", null, label, children),
   Overlay: Object.assign(box, { Content: box }),
   // It slides away for as long as a test says.

@@ -22,6 +22,9 @@ export const phoneClock: FeedClock = {
 const wordingOf = ({ body, mentions = [] }: { body: string; mentions?: CommentMention[] }) => JSON.stringify([body.trim(), mentions.map(({ userId, start }) => [userId, start])]);
 
 /** What the server has said about the comments of an artifact. */
+/** The person adds this emoji to a comment, or takes it back. */
+export interface Reacting { message: string; emoji: string; reacted: boolean }
+
 export interface Discussion {
   /** Whether this person may read them. Nothing until the server has said it. */
   canRead?: boolean;
@@ -46,6 +49,8 @@ export interface Discussion {
   unkept?: boolean;
   /** The last reply that the server has. */
   sent?: string;
+  /** A tap on an emoji that the server has not answered yet. */
+  reacting?: Reacting;
   /** What came of the last thread that the person resolved or opened again. */
   said?: { key: number; text: string; action?: { label: string; onPress: () => void } };
 }
@@ -55,7 +60,6 @@ const ended = new Error("Ended");
 /** For one thread a 404 says no more than that it is not there. */
 const isForbidden = (cause: unknown) => isRefused(cause) && statusOf(cause) !== 404;
 const isSignedOut = (cause: unknown) => statusOf(cause) === 401;
-const notYet = async () => { throw new Error("This version of the app cannot do that yet"); };
 function whyNot(cause: unknown) {
   const status = statusOf(cause);
   if (!status) return t("No answer from the server. Try again.");
@@ -135,7 +139,7 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
 
   function feed(status: "open" | "resolved") {
     const isHere = () => [discussion.open, discussion.resolved].includes(made), made: DiscussionFeed = createDiscussionFeed({
-      ...server, react: notYet,
+      ...server,
       // Its answer may have been lost, or somebody was faster: then it is done.
       remove: (row, message) => server.remove(row, message).catch(async cause => {
         const now = [403, 404, 409].includes(statusOf(cause)) && await threadWith(server, row.thread.id, message.id).catch(() => undefined);
@@ -143,6 +147,7 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
       }),
       // An answer that comes while the app is away still counts. A 403 can be about this change only, so the question that follows tells.
       setStatus: (...asked) => server.setStatus(...asked).catch(refused(isSignedOut, isHere)),
+      react: (...asked) => server.react(...asked).catch(refused(isSignedOut, isHere)),
       list: (...asked) => heard(server.list(...asked)),
       access: scope => heard(server.access(scope), mayRead),
       thread: id => heard(server.thread(id), undefined, isForbidden),
@@ -410,6 +415,20 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     return true;
   }
 
+  /** Adds the person's emoji to a comment, or takes it back. It is there at once, and goes again if the server does not take it. */
+  async function react(list: DiscussionFeed, row: CommentThreadDetail, message: CommentMessage, emoji: string): Promise<void> {
+    hush();
+    if (list.getState().busy) return;
+    const reacted = !message.reactions?.some(each => each.emoji === emoji && each.reacted), tell = teller(row);
+    set({ ...discussion, reacting: { message: message.id, emoji, reacted } });
+    const done = await list.react(row, message, emoji, reacted), { problem } = list.getState();
+    set({ ...discussion, reacting: undefined });
+    if (done) return;
+    list.clearProblem();
+    const status = statusOf(problem?.cause);
+    if (problem) tell(status === 409 ? t("This comment can’t take another reaction from you.") : status === 404 ? t("This comment is gone.") : whyNot(problem.cause));
+  }
+
   /** Resolves a thread of a list, which closes it, or opens it again. */
   async function end(list: DiscussionFeed, row: CommentThreadDetail, resolved: boolean): Promise<void> {
     hush();
@@ -520,6 +539,7 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     end,
     edit,
     remove,
+    react,
     send,
     decide,
     spot,
