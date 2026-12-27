@@ -1,14 +1,14 @@
-import { Banner, Button, ButtonLink, ConfirmProvider, Dialog, InlineMenu, LucideProvider, MenuItem, NativeDialog, Popover, PopoverClose, Separator } from "@reslope/ui/design";
+import { Banner, Button, ButtonLink, ConfirmProvider, Dialog, InlineMenu, LucideProvider, MenuItem, MenuLinkItem, NativeDialog, Popover, PopoverClose, Separator } from "@reslope/ui/design";
 import { cn } from "@reslope/ui/cn";
 import "@reslope/ui/reader/reader.css";
 import "./floating-reader.css";
 import { ReaderLivePanel } from "./reader-live-panel";
-import { menuClass, ReaderGroup } from "./reader-group";
+import { menuClass, popup, ReaderGroup } from "./reader-group";
 import { stageWrapClass, viewerClass } from "./reader-frame";
 import { cloneElement, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type AnchorHTMLAttributes, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation, useNavigate, useRevalidator } from "react-router";
-import { ArrowLeft, ChevronDown, Download, Ellipsis, History, Link2, Pencil, Pin, PinOff, Radio, Share, Trash2, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronDown, Download, Ellipsis, History, Link2, Pencil, Pin, PinOff, Radio, Share, Trash2, X } from "lucide-react";
 import SiteDeleteDialog from "@reslope/ui/reader/site-delete-action";
 import { useUpload } from "@reslope/ui/upload/use-upload";
 import { PREVIEW_INTERACTION_EVENT, PREVIEW_SCROLL_EVENT, type ArtifactMetadata, type ReaderVersion } from "@reslope/contracts/browser";
@@ -47,8 +47,7 @@ import { useLostPreview } from "./use-lost-preview";
 import { useSameViewer } from "./use-same-viewer";
 import { OpenInApp } from "./open-in-app";
 
-/* What opens at the button: the same distance everywhere, and nothing of the artifact shines through. */
-const popup = { side: "top", align: "end", sideOffset: 8 } as const;
+/* Nothing of the artifact shines through what opens at the button. */
 const opaque = "[--blur:none] [--glass-strong:var(--popover)]";
 const backClass = "size-(--dot-hit) sm:w-(--dot-hit) rounded-full text-foreground hover:bg-foreground/7 [&>svg]:size-(--dot-icon)!";
 const noteClass = "text-[13px]/[18px] text-(--color-text-secondary) sm:text-xs/4";
@@ -65,7 +64,7 @@ function VersionLink({ href, ...props }: AnchorHTMLAttributes<HTMLAnchorElement>
 function comingAt(event: Event) {
   const { clientX: x, clientY: y } = "changedTouches" in event ? (event as TouchEvent).changedTouches[0] : event as PointerEvent;
   const holds = (element: Element) => { const { left, top, right, bottom } = element.getBoundingClientRect(); return x > left && x < right && y > top && y < bottom; };
-  const menu = document.querySelector<HTMLElement>(".reader-menu");
+  const menu = document.querySelector<HTMLElement>(".reader-menu, .reader-panel-menu [role=menu] > div");
   return menu && holds(menu) ? [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(holds) ?? menu : undefined;
 }
 
@@ -125,6 +124,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   const comparisonDialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { if (comparison) comparisonDialog.current?.showModal(); }, [comparison]);
   const [sharing, setSharing] = useState<HTMLElement | null>(null);
+  const savingShare = useRef(false);
   const [actionSlot, setActionSlot] = useState<HTMLDivElement | null>(null);
   const [indicatorSlot, setIndicatorSlot] = useState<HTMLSpanElement | null>(null);
   const toggle = useRef<HTMLButtonElement>(null);
@@ -330,6 +330,14 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     {liveSetup && <Separator />}
     {liveSetup && <MenuItem label={t("Connections")} icon={<Radio size={16} />} onClick={() => { fold(); setSurface(undefined); setLiveOpen(true); }} />}
   </>;
+  const share = () => {
+    if (restoring.current) return;
+    closePanels();
+    setSurface(undefined);
+    fold();
+    setSharing(toggle.current);
+    if (shareToken) refresh(); // A withdrawn link is not offered to others.
+  };
   const upload = useUpload({ request, finalFocus: toggle, published(_, version) {
     // An unsent comment keeps its version open, and so does an address that names one: there the reader offers the new version.
     if (!isLive) window.dispatchEvent(new Event(OFFICIAL_CHANGED));
@@ -392,7 +400,15 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
         {wayOut && <VersionLink className="reader-way-out flex min-h-11 max-w-full min-w-0 items-center underline underline-offset-3" href={wayOut.href} title={wayOut.label} onClick={follow}><span className="truncate">{wayOut.label}</span></VersionLink>}
         {!wayOut && move?.word && <Button variant="ghost" size="sm" className="-me-3 min-h-11 px-3 text-[length:inherit] underline underline-offset-3" onClick={move.open}>{move.word.next}</Button>}
       </>}
-      tools={(menuBox, content) => <>
+      panel={{ word: older ? "older" : status?.draft ? "draft" : word ? "retired" : null, open: sharing ? "share" : covered || comparison ? "dialog" : surface ? "more" : null, menu: surface === "menu",
+        comments: Boolean(discussion), saving: savingShare,
+        first: wayOut && <MenuLinkItem closeOnClick label={wayOut.label} icon={<ArrowRight size={16} />} render={<VersionLink href={wayOut.href} />} onClick={follow} />,
+        share: on => { if (on) share(); else setSharing(null); },
+        more: on => {
+          if (on) { setSharing(null); reveal(); setSurface("menu"); }
+          else setSurface(undefined);
+        } }}
+      tools={(menuBox, content, first) => <>
         <InlineMenu open={surface === "menu"} container={menuBox} className={menuClass} finalFocus={() => toggle.current?.ariaExpanded === "true" /* else what the menu opened has it */}
           onOpenChange={(next, { reason, event }) => {
             // A press on the group may begin a drag, so there only a click counts. The keyboard clicks without a press.
@@ -400,7 +416,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
             const outside = reason === "outside-press";
             if (outside && event.target instanceof Element && event.target.closest(".reader-group, .reader-back")) return;
             if (outside && comingAt(event)) {
-              window.addEventListener("click", click => { if (!(click.target as Element).closest(".reader-menu")) comingAt(click)?.click(); }, { once: true });
+              window.addEventListener("click", click => { if (!(click.target as Element).closest("[role=menu]")) comingAt(click)?.click(); }, { once: true });
               return;
             }
             show("menu")(next);
@@ -408,10 +424,10 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
           }}
           trigger={<Button variant="ghost" iconOnly aria-label={t("More")} title={t("More")} onClick={event => { if (event.detail) setSurface(surface === "menu" ? undefined : "menu"); }}>
             {surface === "menu" ? <ChevronDown className="in-data-[half=top]:rotate-180" /> : <Ellipsis />}</Button>}>
-          <div ref={content} className="p-1.5">{menu}</div>
+          <div ref={content} className="p-1.5">{first}{menu}</div>
         </InlineMenu>
         <Button variant="ghost" iconOnly className="reader-share" aria-label={shareName} title={shareName} aria-haspopup="dialog" aria-expanded={!!sharing}
-          onClick={() => { closePanels(); setSurface(undefined); fold(); setSharing(toggle.current); if (shareToken) refresh(); /* a withdrawn link is not offered to others */ }}><AccessIcon aria-hidden="true" /></Button>
+          onClick={share}><AccessIcon aria-hidden="true" /></Button>
         <div className="reader-engagement" ref={setActionSlot} />
       </>} />
     {comparison && <NativeDialog ref={comparisonDialog} className={comparisonClass} aria-label={t("Compare versions")} onClose={() => setComparison(undefined)}>
@@ -422,7 +438,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
           src:path(previewTarget(slug, v.id, "", shareToken)) })}</section>)}</div>
     </NativeDialog>}
     {sharing && <SharePanel slug={slug} artifactTitle={title} linkPath={exit}
-      anchor={sharing} independent={independentShare} refresh={refresh} onClose={() => setSharing(null)} />}
+      anchor={sharing} independent={independentShare} refresh={refresh} onSaving={now => { savingShare.current = now; }} onClose={() => setSharing(null)} />}
     {discussion && <CommentSession.Provider value={{ auth: { loading: false, oidcEnabled: discussion.oidcEnabled,
       user: discussion.userId ? { id: discussion.userId } : null }, replaceBrowserUrl: replaceUrl }}>
       <CommentWorkspace key={JSON.stringify([discussion.siteId, version.id, discussion.shareId, discussion.userId])}
