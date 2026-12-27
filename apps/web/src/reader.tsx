@@ -64,7 +64,7 @@ function VersionLink({ href, ...props }: AnchorHTMLAttributes<HTMLAnchorElement>
 function comingAt(event: Event) {
   const { clientX: x, clientY: y } = "changedTouches" in event ? (event as TouchEvent).changedTouches[0] : event as PointerEvent;
   const holds = (element: Element) => { const { left, top, right, bottom } = element.getBoundingClientRect(); return x > left && x < right && y > top && y < bottom; };
-  const menu = document.querySelector<HTMLElement>(".reader-menu");
+  const menu = document.querySelector<HTMLElement>(".reader-menu, .reader-panel-menu [role=menu] > div");
   return menu && holds(menu) ? [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(holds) ?? menu : undefined;
 }
 
@@ -416,7 +416,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
             const outside = reason === "outside-press";
             if (outside && event.target instanceof Element && event.target.closest(".reader-group, .reader-back")) return;
             if (outside && comingAt(event)) {
-              window.addEventListener("click", click => { if (!(click.target as Element).closest(".reader-menu")) comingAt(click)?.click(); }, { once: true });
+              window.addEventListener("click", click => { if (!(click.target as Element).closest("[role=menu]")) comingAt(click)?.click(); }, { once: true });
               return;
             }
             show("menu")(next);
