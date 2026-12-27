@@ -1,10 +1,12 @@
+import { createArtifactClient } from "@reslope/client";
 import { cleanName } from "@reslope/connections/names";
 import { z } from "zod";
 import { fetchFor } from "@/accounts";
 import { readBytes } from "@/answer";
-import { answer } from "@/artifacts";
+import { about, answer } from "@/artifacts";
 import type { Data, Library, Notice, NoticesAfter } from "@/data";
 import { t } from "@/i18n";
+import { markNotice } from "@/screens/marked";
 
 /** The server sends 30 at a time, each with at most 240 characters of its text. */
 const answerSize = 1024 * 1024;
@@ -30,4 +32,24 @@ export function readNotices(library: Library, after: NoticesAfter | undefined, s
     const bytes = response.status === 200 ? await readBytes(response, answerSize) : undefined, { items, nextCursor } = page.parse(JSON.parse(new TextDecoder().decode(bytes)));
     return { items: items.flatMap(each => notice.safeParse(each).data ?? []), next: nextCursor ?? undefined };
   });
+}
+
+const target = z.object({ slug: z.string().regex(/^[\w-]{1,100}$/), title: text(longestTitle), scope: z.object({ versionId: id }), threadId: id, messageId: id });
+
+export function readNoticeTarget(library: Library, id: string, signal: AbortSignal): ReturnType<Data["readNoticeTarget"]> {
+  return about(signal, async stop => {
+    const client = createArtifactClient({ baseUrl: library.baseUrl, fetch: fetchFor(library.id) as typeof fetch });
+    const { slug, title, scope: { versionId: version }, threadId: thread, messageId: message } = target.parse(await client.notificationTarget(id, { signal: stop }));
+    return { target: { slug, title: title || t("Untitled"), version, thread, message } };
+  });
+}
+
+export async function readNotice(library: Library, id: string) {
+  const { ok } = await answer(new AbortController().signal, async signal => {
+    const { status } = await fetchFor(library.id)(`${library.baseUrl}/api/v1/notifications`, { method: "POST", signal, headers: { "content-type": "application/json" }, body: JSON.stringify({ id }) });
+    if (status !== 200) throw new Error("The server did not mark it");
+    return {};
+  });
+  if (ok) markNotice(library.id, id, "read");
+  return ok;
 }
