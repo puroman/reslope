@@ -2,6 +2,7 @@ import { canonicalPreviewPath } from "@reslope/contracts/discussions/preview-pat
 import { Directory, File } from "expo-file-system";
 import { Platform } from "react-native";
 import { z } from "zod";
+import { t } from "@/i18n";
 
 // A kept copy is one folder: `copy.json`, and the files beside it under their numbers. What is in it came from a page that nobody vouches for, so
 // all of it is checked before a web view gets it, and a copy with anything odd in it does not open at all.
@@ -16,6 +17,7 @@ export const keptHeaders = z.strictObject({
   "x-content-type-options": z.literal("nosniff"),
   "access-control-allow-origin": z.literal("*"),
 });
+const isPdf = ({ headers }: { headers: Record<string, string> }) => headers["content-type"] === "application/pdf";
 const index = z.strictObject({
   form: z.literal(1),
   server: z.url({ protocol: /^https?$/ }),
@@ -25,7 +27,11 @@ const index = z.strictObject({
   start: z.string(),
   /** Each one's place in the list is its name in the folder. The artifact's address itself has no path. */
   files: z.array(z.strictObject({ path: z.string().refine(path => !path || canonicalPreviewPath(path, true) === path), size: z.int().min(0), headers: keptHeaders })).min(1).max(20_000),
-}).refine(({ files, start }) => new Set(files.map(({ path }) => path)).size === files.length && files.some(({ path }) => path === start));
+}).refine(({ files, start }) => {
+  const first = files.find(({ path }) => path === start);
+  // A document is its PDF and nothing else. Neither the name nor the type alone makes one.
+  return first && new Set(files.map(({ path }) => path)).size === files.length && isPdf(first) === /\.pdf$/i.test(start) && (!isPdf(first) || files.length === 1);
+});
 export type CopyIndex = z.infer<typeof index>;
 
 /** What `ArtifactView` shows. */
@@ -36,7 +42,7 @@ export interface OpenCopy {
   server: string;
   /** The path of its first page. */
   path: string;
-  /** For the web view, which looks a path up in it and opens nothing else. */
+  /** For the web view, which looks a path up in it and opens nothing else. With `pdf`, Android draws the pages and names each one so. */
   kept: string;
 }
 
@@ -53,7 +59,7 @@ export function openCopy(folder: Directory): OpenCopy | undefined {
     if (!known.has("")) known.set("", known.get(start)!);
     return {
       folder: folder.uri, server, path: roots[0] + start.split("/").map(encodeURIComponent).join("/"),
-      kept: JSON.stringify({ folder: folder.uri, roots, files: Object.fromEntries(known) }),
+      kept: JSON.stringify({ folder: folder.uri, roots, files: Object.fromEntries(known), ...isPdf(files.find(({ path }) => path === start)!) && { pdf: t("Page {n} of {count}") } }),
     };
   } catch { /* As if it were not there. */ }
 }

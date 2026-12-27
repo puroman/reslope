@@ -102,9 +102,9 @@ it("leads to the copies if there is no room, and says so if it did not work", as
   assert.match(text(), /Couldn’t keep this offline/);
 });
 
-it("offers nothing for a document, and the same in a folder", async () => {
+it("offers it for a document too, and in a folder", async () => {
   await show({ kind: "document" });
-  assert.deepEqual(card()[1].names, ["Pin", "Share"]);
+  assert.deepEqual(card()[1].names, ["Pin", "Keep offline", "Share"]);
   world.readArtifacts = async () => ({ ok: true, more: false, pinned: [], items: [{ ...report, pinned: false }] });
   await draw(<FolderPage library={team} folder={{ id: "f", name: "Finance" }} onBack={() => {}} onOffline={() => {}} />);
   await choose("Keep offline");
