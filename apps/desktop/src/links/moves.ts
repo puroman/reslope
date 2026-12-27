@@ -6,7 +6,7 @@ import { reason, type Account, type createLinks, type Link, type Source, type Ta
 
 type Engine = Awaited<ReturnType<typeof createLinks>>;
 /** An account that the app knows. `id` is its connection. */
-export interface Place extends Account { id: string; server: string; account: string; signedIn: boolean }
+export interface Place extends Account { id: string; server: string; title?: string; account: string; signedIn: boolean }
 /** When a side got its newest version, and from whom. */
 export interface Change { at: number; by?: string }
 
@@ -46,7 +46,7 @@ export type Ending =
 
 export type Problem = Exclude<Ending, { is: "stopped" | "back" | "got" | "changed-here" | "taken" | "moved-on" | "newer-here" }>;
 
-/** What the window about one artifact shows. The app draws it above the page. It has no account's id, and the host of a server only when the app no longer has its name. */
+/** What the window about one artifact shows. The app draws it above the page. It has no account's id, and shows an address only to tell servers apart or in place of a missing name. */
 export interface MoveView {
   title: string;
   versions: number;
@@ -57,7 +57,7 @@ export interface MoveView {
   /** With "choose": the accounts that it can go to. */
   places?: Pick<Place, "id" | "server" | "account" | "signedIn">[];
   /** With "links": one for each server that it is on. */
-  links?: (Pick<Link, "state"> & { server: string })[];
+  links?: (Pick<Link, "state"> & { server: string; account?: string })[];
   /** The connection of the account in the window, if the app has it. */
   place?: string;
   server?: string;
@@ -193,7 +193,11 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
     if (!signal.aborted) known = found;
   }
   const placeOf = (account: Account) => known.find(place => same(place, account));
-  const nameOf = (account: Account) => (placeOf(account) ?? known.find(({ baseUrl }) => baseUrl === account.baseUrl))?.server ?? new URL(account.baseUrl).host;
+  /** Only the app's window gets the title with the address. Pages get the server name. */
+  const nameOf = (account: Account, field: "server" | "title" = "server") => {
+    const place = placeOf(account) ?? known.find(({ baseUrl }) => baseUrl === account.baseUrl);
+    return place?.[field] ?? place?.server ?? new URL(account.baseUrl).host;
+  };
   const linksOf = (slug: string) => (engine?.list(slug) ?? []).sort(byNeed);
   /** The first Get of the same artifact by another account. */
   const rivalOf = (from: Source) => [...runs.values()].find(({ target, there }) => there === from.there && target.baseUrl === from.baseUrl && !same(target, from));
@@ -460,14 +464,14 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
     const again = (press: Press): Press => ({ ...press, here: counted ?? press.here });
     if (at === "loading") return { ...base, at };
     if (at === "file" || at === "library") return { ...base, at: "problem", ending: { is: at } };
-    const place = about && { place: placeOf(about)?.id, server: nameOf(about), account: placeOf(about)?.account };
-    if (run) return { ...base, ...place, server: nameOf(run.target), at: "run", move: run.move, n: run.n, total: run.total };
+    const place = about && { place: placeOf(about)?.id, server: nameOf(about, "title"), account: placeOf(about)?.account };
+    if (run) return { ...base, ...place, server: nameOf(run.target, "title"), at: "run", move: run.move, n: run.n, total: run.total };
     const rival = from && rivalOf(from);
     if (rival) return { ...base, ...place, at: "problem", move: "first-get", ending: { is: "other-gets", account: placeOf(rival.target)?.account } };
     if (from) return { ...base, ...place, at: ending && isProblem(ending) ? "problem" : "get", move: "first-get", ending, press: { move: "first-get", place: place?.place } };
     if (problemOf(slug)) return { ...base, ...place, at: "problem", move, ending, press: about && again(pressOf(linkOf(about), about, here?.id)) };
-    if (at === "links") return { ...base, at, links: linksOf(slug).map(link => ({ state: link.state, server: nameOf(link) })), more: free(slug).length > 0 };
-    if (at === "choose") return { ...base, at, places: free(slug).map(({ id, server, account, signedIn }) => ({ id, server, account, signedIn })), ending, press: pressOf(undefined, undefined, here?.id) };
+    if (at === "links") return { ...base, at, links: linksOf(slug).map(link => ({ state: link.state, server: nameOf(link, "title"), account: placeOf(link)?.account })), more: free(slug).length > 0 };
+    if (at === "choose") return { ...base, at, places: free(slug).map(({ id, server, title = server, account, signedIn }) => ({ id, server: title, account, signedIn })), ending, press: pressOf(undefined, undefined, here?.id) };
     const link = target && linkOf(target);
     if (!link) return { ...base, at: "loading" };
     const { state, notSent, maySend, checkedAt } = link;
