@@ -1,6 +1,6 @@
-import { useEffect, useRef, type ReactElement, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactElement, type ReactNode } from "react";
 import { Clock3, Folder, Search, Shapes, X } from "lucide-react";
-import { useNavigate, useRevalidator, useRouteLoaderData, useSearchParams } from "react-router";
+import { useLocation, useNavigate, useRevalidator, useRouteLoaderData, useSearchParams } from "react-router";
 import { DIRECTORY_PAGE_SIZE } from "@reslope/contracts/directory";
 import { Banner, Button, ButtonLink, EmptyState, MenuItem, Tooltip, useConfirm } from "@reslope/ui/design";
 import { scrollClass } from "@reslope/ui/feed/classes";
@@ -19,6 +19,9 @@ import { FolderControls, PlaceMenu } from "./folder-controls";
 import type { translator } from "./i18n";
 import { isVisitor, type HomePage, type Presentation } from "./presentation";
 
+/** How far each entry of the history was scrolled, for the way back to it. */
+const scrolled = new Map<string, number>();
+
 export function Directory({ listing, t, recent }: { listing: Presentation; recent?: RecentShelf; t: ReturnType<typeof translator> }) {
   const { path } = useUi();
   const [params, setParams] = useSearchParams();
@@ -31,6 +34,7 @@ export function Directory({ listing, t, recent }: { listing: Presentation; recen
   const { confirm } = useConfirm();
   const { revalidate } = useRevalidator();
   const navigate = useNavigate();
+  const { key } = useLocation();
   const missed = useRouteLoaderData<HomePage>("home")?.missed;
   const scroller = useRef<HTMLDivElement>(null);
   const itemActions = useFeedItemActions(listing);
@@ -45,7 +49,10 @@ export function Directory({ listing, t, recent }: { listing: Presentation; recen
   const filtered = Boolean(q || query.tags.length || hidden.length || folderId === "unfiled");
   const pageSize = query.pageSize ?? DIRECTORY_PAGE_SIZE;
   const pages = Math.max(1, Math.ceil(total / pageSize));
-  useEffect(() => { scroller.current?.scrollTo({ top: 0 }); }, [query.page, pageSize]);
+  useLayoutEffect(() => {
+    // Then the list on the screen stays, under another entry.
+    if (!missed) scroller.current?.scrollTo({ top: scrolled.get(key) ?? 0 });
+  }, [key, missed, recent?.ready]);
 
   function change(patch: Record<string, string>) {
     const next = new URLSearchParams(params);
@@ -56,6 +63,10 @@ export function Directory({ listing, t, recent }: { listing: Presentation; recen
   async function clearHistory() {
     if (recent && await confirm({ title: t("Clear your view history? The artifacts themselves stay."), confirmLabel: t("Clear history"), danger: true })) recent.clear();
   }
+
+  const where = folder?.name ?? (place === "feed" ? query.tags.join(", ") : t(SCOPES.find(([scope]) => scope === place)![1]));
+  const narrowed = Boolean(where) || folderId !== "all" || query.kind !== "all" || ("sharing" in query && query.sharing !== "all");
+  const everywhere = narrowed && !isVisitor(listing) && <Button onClick={() => change({ scope: "", folder: "", tag: "", kind: "", sharing: "" })}>{t("Search everywhere")}</Button>;
 
   const name = q ? <><span className="max-sm:hidden">{t("Results for “{q}”", { q })}</span><span className="sm:hidden">“{q}”</span></>
     : folder?.name ?? (folderId === "unfiled" ? t("No folder") : query.tags.join(", ") || t(SCOPES.find(([scope]) => scope === place)![1]));
@@ -68,7 +79,8 @@ export function Directory({ listing, t, recent }: { listing: Presentation; recen
 
   function empty(): [icon: ReactElement, title: string, text?: string, action?: ReactNode] {
     const nothing = t("Nothing here yet");
-    if (filtered) return [<Search key="icon" />, t("Nothing found"), q ? t("No artifact matches “{q}”.", { q }) : t("No artifact matches these filters.")];
+    if (q) return [<Search key="icon" />, t("Nothing found"), where ? t("Nothing in {place} matches “{q}”.", { place: where, q }) : t("No artifact matches “{q}”.", { q }), everywhere];
+    if (filtered) return [<Search key="icon" />, t("Nothing found"), t("No artifact matches these filters.")];
     if (folder) return [<Folder key="icon" />, t("This folder is empty"), t("Move an artifact here from its “…” menu.")];
     if (recent) return [<Clock3 key="icon" />, nothing, t("Artifacts you open in this browser appear here.")];
     if (place === "pinned") return [<Shapes key="icon" />, nothing, t("Pin an artifact to find it here.")];
@@ -88,7 +100,7 @@ export function Directory({ listing, t, recent }: { listing: Presentation; recen
       </>} />
     {missed && <div className="px-6 pb-3 max-sm:px-4"><Banner again={() => void navigate({ pathname: "/", search: missed.search }, { replace: missed.stepped })}>
       {t("Could not load that part of the library.")}</Banner></div>}
-    <div className={scrollClass} ref={scroller}>
+    <div className={scrollClass} ref={scroller} onScroll={event => scrolled.set(key, event.currentTarget.scrollTop)}>
       {recent && !recent.ready ? <ResultsSkeleton />
         : items.length > 0 ? <FeedResults view={view} items={items} actions={itemActions} removeRecent={recent?.remove} />
         : <EmptyState icon={icon} title={title} actions={action}>{text}</EmptyState>}

@@ -11,7 +11,7 @@ export default function RenameDialog({ slug, title, onSaved, onClose, finalFocus
 } & Pick<ComponentProps<typeof Dialog>, "finalFocus">) {
   const { t, request } = useUi();
   const size = usePhone() ? "lg" : "md";
-  const form = useId(), field = useRef<HTMLInputElement>(null);
+  const form = useId(), field = useRef<HTMLInputElement>(null), chosen = useRef(false);
   const [value, setValue] = useState(title);
   const [open, setOpen] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -47,7 +47,11 @@ export default function RenameDialog({ slug, title, onSaved, onClose, finalFocus
       <Button size={size} form={form} type="submit" variant="primary" disabled={busy || !value.trim()}>{t("Save")}</Button>
     </>}>
     <form id={form} className="grid gap-3" onSubmit={event => void save(event)}>
-      <Input ref={field} className="reader-title-input" value={value} disabled={busy} maxLength={120} aria-label={t("Title")} onFocus={event => event.target.select()} onChange={event => setValue(event.target.value)} />
+      <Input ref={field} className="reader-title-input" value={value} disabled={busy} maxLength={120} aria-label={t("Title")} onFocus={({ target }) => {
+        // Only as it opens: later the keyboard comes back to what was typed.
+        if (!chosen.current) target.select();
+        chosen.current = true;
+      }} onChange={event => setValue(event.target.value)} />
       {problem && <Banner tone="danger" announce="assertive">{problem}</Banner>}
     </form>
   </Dialog>;
