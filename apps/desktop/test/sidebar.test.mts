@@ -76,6 +76,23 @@ it("takes the theme that the person has chosen, in three words, and keeps the la
   assert.equal(waiting(scripts.read).length, 0, "There is no page to ask");
 });
 
+it("takes only a colour that was read from an artifact", async () => {
+  const { sidebar, answer } = setup(), colors: unknown[] = [];
+  sidebar.watch(true);
+  sidebar.page(true);
+  await answer(scripts.read, ",dark,rgb(255, 90, 54)");
+  assert.equal(sidebar.color(), "#ff5a36");
+  // The white with a "#" is what older servers say for a colour that they do not know.
+  for (const next of ["#ffffff", "rgb(255, 255, 255)", "#000000", "rgb(256, 0, 0)", "rgba(1, 2, 3, 0.5)", "rgb(1, 2, 3);--x:url(//a.example)", "red", "", "rgb(0, 9, 16)"]) {
+    await answer(scripts.change);
+    await answer(scripts.read, "open,dark," + next);
+    colors.push(sidebar.color());
+  }
+  assert.deepEqual(colors, [undefined, "#ffffff", ...Array(6).fill(undefined), "#000910"]);
+  sidebar.page(false);
+  assert.equal(sidebar.color(), undefined);
+});
+
 it("reads the theme under the name that the interface uses", () => {
   const key = readFileSync(fileURLToPath(import.meta.resolve("@reslope/ui/theme")), "utf8").match(/THEME_KEY = ("[^"]+")/)![1];
   assert.ok(scripts.read.includes(`localStorage.getItem(${key})`));
