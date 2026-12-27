@@ -2,7 +2,7 @@
 // They prove what a screen shows and does. How it looks and feels on a phone needs a device.
 import { mock } from "bun:test";
 import { JSDOM } from "jsdom";
-import { cloneElement, createContext, createElement, useContext, useEffect, useImperativeHandle, useLayoutEffect, useRef } from "react";
+import { cloneElement, createContext, createElement, useContext, useEffect, useImperativeHandle, useLayoutEffect, useReducer, useRef } from "react";
 
 const { window } = new JSDOM("", { url: "https://app.example.test", pretendToBeVisual: true });
 Object.assign(globalThis, { window, document: window.document, IS_REACT_ACT_ENVIRONMENT: true });
@@ -12,6 +12,12 @@ for (const name of ["navigator", "Node", "HTMLElement", "ShadowRoot", "Event", "
 const web = await import("react-native-web");
 // As a phone names it.
 window.HTMLTextAreaElement.prototype.setSelection = window.HTMLTextAreaElement.prototype.setSelectionRange;
+/** What can be read on the screen, without what is there but hidden from everybody. */
+globalThis.readable = () => {
+  const page = document.body.cloneNode(true);
+  for (const each of page.querySelectorAll("[aria-hidden=true]")) each.remove();
+  return page.textContent;
+};
 /** What was read aloud. */
 globalThis.announced = [];
 /** Whether a screen reader is on, who waits to hear that, and what it was sent to last. */
@@ -43,7 +49,7 @@ const Pressable = ({ accessibilityActions: offered, onAccessibilityAction, onLay
   const name = props.accessibilityLabel;
   if (props.onPressIn) pressables[name] = props;
   // eslint-disable-next-line react-hooks/exhaustive-deps -- As a phone does it: for a new size, not for a new function.
-  useLayoutEffect(() => { onLayout?.({ nativeEvent: { layout: viewSize } }); }, [viewSize]);
+  useLayoutEffect(() => { onLayout?.({ nativeEvent: { layout: viewSize.named?.[name] ?? viewSize } }); }, [viewSize]);
   useLayoutEffect(() => {
     if (!offered) return;
     const mine = cardActions[name] = { names: offered.map(({ label }) => label), choose: label => onAccessibilityAction({ nativeEvent: { actionName: offered.find(each => each.label === label).name } }) };
@@ -64,7 +70,7 @@ const Keyboard = { ...web.Keyboard, addListener: (name, told) => {
   return { remove: () => { all.delete(told); if (!all.size) delete keyboard[name]; } };
 } };
 globalThis.requestAnimationFrame ??= run => setTimeout(run);
-/** Where each view is that asks, and how large. */
+/** Where each view is that asks, and how large, with `content` how long what scrolls is, and with `named` where these buttons are. */
 globalThis.viewSize = { x: 0, y: 0, width: 400, height: 800 };
 /** VoiceOver's own gesture for back, as the page on the screen takes it. An iPhone lays a view that may collapse beside its
     children, and then the gesture does not come from inside them. */
@@ -78,9 +84,14 @@ const View = ({ onAccessibilityEscape, onLayout, ...props }) => {
   }, [onAccessibilityEscape, props.collapsable]);
   return createElement(web.View, { ...props, dataSet: { class: props.className } });
 };
+const ScrollView = ({ onContentSizeChange, ...props }) => {
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- As a phone does it: for a new size, not for a new function.
+  useLayoutEffect(() => { onContentSizeChange?.(viewSize.width, viewSize.content ?? 0); }, [viewSize]);
+  return createElement(web.ScrollView, props);
+};
 /** It takes Escape for Android's way back, once a fade is over, which jsdom does not draw. */
 const Modal = props => createElement(web.Modal, { ...props, animationType: "none" });
-mock.module("react-native", () => ({ ...web, Modal, BackHandler, Keyboard, View, Pressable, TextInput, FlatList, Image, PlatformColor: name => name,
+mock.module("react-native", () => ({ ...web, Modal, BackHandler, Keyboard, View, ScrollView, Pressable, TextInput, FlatList, Image, PlatformColor: name => name,
   Share: { sharedAction: "sharedAction", share: (...asked) => phone.sheet(...asked) } }));
 
 /** The phone's files by name, and what the app sends: a test can take the place of `phone.fetch`. */
@@ -232,10 +243,24 @@ mock.module("expo-status-bar", () => ({ StatusBar: bar("clock") }));
 mock.module("expo-navigation-bar", () => ({ NavigationBar: bar("buttons") }));
 mock.module("expo-constants", () => ({ default: { expoConfig: { version: "1.2.3" } } }));
 const fade = { duration: () => fade, reduceMotion: () => fade };
-mock.module("react-native-reanimated", () => ({ default: { View: ({ children }) => createElement("div", null, children) }, useSharedValue: first => { const { current } = useRef({ now: first }); return useRef({ get: () => current.now, set: next => { current.now = next; } }).current; }, useAnimatedStyle: () => ({}), withTiming: to => to, FadeInDown: null, FadeOutDown: null, FadeIn: fade, FadeOut: fade, Keyframe: class { duration() { return this; } }, ReduceMotion: {}, useReducedMotion: () => false }));
-/** Fingers need a device. */
-const gesture = () => ({});
-mock.module("react-native-gesture-handler", () => ({ GestureDetector: box, GestureHandlerRootView: box, usePanGesture: gesture, usePinchGesture: gesture, useSimultaneousGestures: gesture, useTapGesture: gesture }));
+/** Every view whose place can change, so that it is drawn again when a value does. A movement is over at once. */
+const moving = new Set();
+/** With "Reduce Motion", and how often something has moved nevertheless. A movement stops `short` of its end. */
+globalThis.stillness = { on: false, moves: 0, fades: 0, short: 0 };
+const Moving = ({ style, entering, exiting, ...props }) => {
+  const [, again] = useReducer(count => count + 1, 0);
+  useLayoutEffect(() => { moving.add(again); return () => { moving.delete(again); }; }, []);
+  return createElement(web.View, { ...props, style: [style].flat(9).map(each => each?.now?.() ?? each) });
+};
+mock.module("react-native-reanimated", () => ({ default: { View: Moving }, useSharedValue: first => { const { current } = useRef({ now: first }); return useRef({ get: () => current.now, set: next => { if (Object.is(current.now, next)) return; current.now = next; for (const again of [...moving]) again(); } }).current; },
+  useDerivedValue: get => ({ get }), useAnimatedStyle: now => ({ now }), withTiming: (to, { reduceMotion } = {}) => { if (reduceMotion === "never") stillness.fades++; return to; }, withSpring: to => { stillness.moves++; return to - stillness.short; },
+  interpolate: (value, [from, to], [first, last]) => first + (last - first) * Math.max(0, Math.min(1, (value - from) / (to - from))),
+  FadeInDown: null, FadeOutDown: null, FadeIn: fade, FadeOut: fade, Keyframe: class { duration() { return this; } }, ReduceMotion: { Never: "never" }, useReducedMotion: () => stillness.on }));
+mock.module("react-native-worklets", () => ({ scheduleOnRN: (run, ...given) => run(...given) }));
+/** Fingers need a device. A test can do with this what the last drag hears. */
+globalThis.finger = {};
+const gesture = () => ({}), pan = heard => { globalThis.finger = heard; return {}; };
+mock.module("react-native-gesture-handler", () => ({ GestureDetector: box, GestureHandlerRootView: ({ children }) => createElement("div", { "data-gestures": "" }, children), usePanGesture: pan, usePinchGesture: gesture, useSimultaneousGestures: gesture, useTapGesture: gesture }));
 /** A finger draws the row to the right: here that is a double click. */
 const Swipeable = ({ ref, enabled, onSwipeableWillOpen, children }) => {
   useImperativeHandle(ref, () => ({ close() {} }));
@@ -288,7 +313,7 @@ mock.module("@expo/ui/swift-ui/modifiers", () => Object.fromEntries(
     .concat([["disabled", (disabled = true) => ({ disabled })], ["accessibilityLabel", label => ({ "aria-label": label })], ["accessibilityHint", hint => ({ "aria-description": hint })],
       // A double click stands for dragging the sheet to its full height.
       ["presentationDetents", (_, { selection, onSelectionChange }) => ({ "data-height": JSON.stringify(selection), onDoubleClick: () => onSelectionChange("large") })],
-       ["shapes", { rectangle: nothing, capsule: nothing }]])));
+       ["shapes", { rectangle: nothing, capsule: nothing, roundedRectangle: nothing }]])));
 // As on an iPhone, a tap on a button also closes the alert and says so.
 const alert = ({ title, isPresented, onIsPresentedChange, children }) =>
   isPresented && createElement("div", { role: "alertdialog", onClick: () => onIsPresentedChange?.(false) }, title, children);

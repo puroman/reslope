@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { Animated, PanResponder, Platform } from "react-native";
+import { Platform } from "react-native";
+import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { DataProvider, type Artifact, type Audience, type CommentServer, type Data, type Place, type Version } from "../src/data.ts";
 import type { Copy } from "../src/copies.ts";
 import { dropPins, pinsOf } from "../src/pins.ts";
@@ -18,11 +19,11 @@ const settled = () => new Promise(done => setTimeout(done, 5));
 const artifact: Artifact = { slug: "a", title: "Title of a", kind: "single", own: true, updatedAt: 0, official: true, pinned: false, page: "/s/a?version=v3" };
 const version = (number: number, more: Partial<Version> = {}): Version => ({ id: `v${number}`, number, current: false, official: false, createdAt: Date.now() - 2 * 3_600_000, own: false, author: "Mei Tanaka", ...more });
 /** What the page did: where it led, what it shared, what the server was asked. */
-let did: string[], kind: string, root: Root, opened: Artifact[], place: Place, world: Partial<Data>, published: boolean, card: string | undefined, versions: Version[] | "unreachable" | "problem", audience: Audience | undefined, refused: Record<string, "missing" | "unreachable" | "problem">, slow: Promise<unknown> | undefined, uses: Record<string, string[]>, discussion: CommentServer, moves: { mock: { calls: { arguments: Parameters<typeof PanResponder.create> }[] }; restore: () => void } & object;
+let did: string[], kind: string, root: Root, opened: Artifact[], place: Place, world: Partial<Data>, published: boolean, card: string | undefined, versions: Version[] | "unreachable" | "problem", audience: Audience | undefined, refused: Record<string, "missing" | "unreachable" | "problem">, slow: Promise<unknown> | undefined, uses: Record<string, string[]>, discussion: CommentServer, below: number;
 
 function Page() {
   return (
-    <DataProvider value={{ ...sampleData, allowsHttp: false, setAllowsHttp() {}, openLibrary() {},
+    <SafeAreaInsetsContext value={{ top: 0, right: 0, bottom: below, left: 0 }}><DataProvider value={{ ...sampleData, allowsHttp: false, setAllowsHttp() {}, openLibrary() {},
       previewAddress: async (_library, _slug, _signal, { version: id = "v4" }) => {
         did.push(`ask ${id}`);
         await slow;
@@ -34,17 +35,30 @@ function Page() {
       recents: () => ({ opened, words: [] }), controlsPlace: place, setControlsPlace: next => { place = next; root.render(<Page />); },
       share: (...link) => { did.push(`share ${link.join(" ")}`); }, openInBrowser: (base, page) => { did.push(`browser ${base}${page}`); }, ...world }}>
       <ArtifactPage library={team} slug="a" title="Title of a" kind={kind} version={card} published={published} onCopies={() => { did.push("copies"); }} onBack={() => {}} onLeave={() => { did.push("leave"); }} />
-    </DataProvider>
+    </DataProvider></SafeAreaInsetsContext>
   );
 }
 const draw = () => act(async () => { root.render(<Page />); await settled(); });
-const named = (name: string) => [...document.querySelectorAll<HTMLElement>("button, [role=button]")].find(each => (each.getAttribute("aria-label") ?? each.textContent) === name);
+/** Neither seen nor heard: what a closed group holds. */
+const away = (each: Element) => each.closest("[aria-hidden=true]") !== null;
+const named = (name: string) => [...document.querySelectorAll<HTMLElement>("button, [role=button]")].find(each => (each.getAttribute("aria-label") ?? each.textContent) === name && !away(each));
+/** The way back can appear where the person has just tapped twice, so it hears nothing at first. */
+const later = () => { const now = Date.now() + 400; mock.method(Date, "now", () => now); };
 const press = (name: string) => act(async () => { named(name)!.click(); await settled(); });
+/** Opens the menu of the group and takes one of its items. */
+const menu = async () => { if (named("Show controls")) await press("Show controls"); await press("More"); };
+const pick = async (name: string) => { await menu(); await press(name); };
+/** Lies over the group while that moves, where it is about to be. */
+const early = () => document.querySelector<HTMLElement>("[data-testid=early]")?.parentElement?.style;
+const tapEarly = (x: number, y: number) => act(async () => {
+  document.querySelector("[data-testid=early]")!.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: Number.parseFloat(early()!.left) + x, clientY: Number.parseFloat(early()!.top) + y }));
+  await settled();
+});
 /** Without what the server was asked. */
 const done = () => did.filter(each => !/^(ask|versions)/.test(each));
 /** Which of the controls are on the screen. */
-const shown = () => ["Show controls", "Back", "Share", "More"].filter(name => name === "More" ? document.querySelector("[data-icon=ellipsis]")?.closest("nav") : named(name));
-const bare = ["Show controls"], open = ["Back", "Share", "More"];
+const shown = () => ["Show controls", "Back", "Hide controls", "More", "Close the menu", "Share"].filter(named);
+const bare = ["Show controls"], open = ["Back", "Hide controls", "More", "Share"];
 const comes = (top = "#ffffff") => act(async () => {
   webView.told.onLoadStart!({} as never);
   webView.told.onLoadProgress!({ nativeEvent: { progress: 1 } } as never);
@@ -59,27 +73,26 @@ beforeEach(() => {
   [card, versions, audience, refused, uses, slow] = ["v3", [version(3, { current: true, official: true })], undefined, {}, {}, undefined];
   discussion = silent;
   Object.assign(screenReader, { on: false, at: undefined });
-  viewSize = { width: 400, height: 800 };
+  [viewSize, below] = [{ width: 400, height: 800 }, 0];
   dropPins(team.id);
-  moves = mock.method(PanResponder, "create") as never;
   root = createRoot(document.body.appendChild(document.createElement("main")));
 });
 afterEach(async () => {
   await act(async () => root.unmount());
   document.body.replaceChildren();
-  (moves as unknown as { mock: { restore: () => void } }).mock.restore();
+  mock.restoreAll();
   Platform.OS = system;
 });
 
 it("says that the artifact is published once it is there, and offers its link", async () => {
   published = true;
   await draw();
-  assert.doesNotMatch(document.body.textContent!, /Published/);
+  assert.doesNotMatch(readable(), /Published/);
   await comes();
-  assert.match(document.body.textContent!, /Published/);
+  assert.match(readable(), /Published/);
   await press("Share");
   assert.deepEqual(done(), ["share Title of a https://team.example.test/s/a"]);
-  assert.doesNotMatch(document.body.textContent!, /Published/);
+  assert.doesNotMatch(readable(), /Published/);
 });
 
 describe("the controls of an artifact", () => {
@@ -91,7 +104,27 @@ describe("the controls of an artifact", () => {
     await press("Show controls");
     assert.deepEqual(shown(), open);
     await press("Back");
+    assert.deepEqual(done(), []);
+    later();
+    await press("Back");
     assert.deepEqual(done(), ["leave"]);
+  });
+
+  it("become the menu with a tap, and go back the same way", async () => {
+    await visit();
+    await press("Show controls");
+    assert.equal(named("Versions"), undefined);
+    await press("More");
+    assert.deepEqual([shown(), named("Versions") !== undefined], [["Back", "Hide controls", "Close the menu", "Share"], true]);
+    await press("Close the menu");
+    assert.deepEqual([shown(), named("Versions")], [open, undefined]);
+    // Android's way back closes the menu too, and leaves only after that.
+    await press("More");
+    await act(async () => { assert.equal(wayBack.at(-1)!(), true); });
+    assert.deepEqual([shown(), wayBack.length], [open, 0]);
+    await press("More");
+    await press("Hide controls");
+    assert.deepEqual(shown(), bare);
   });
 
   it("go as soon as the page is touched", async () => {
@@ -122,8 +155,7 @@ describe("the controls of an artifact", () => {
 
   it("open its page in the browser", async () => {
     await visit();
-    await press("Show controls");
-    await press("Open in browser");
+    await pick("Open in browser");
     assert.deepEqual([done(), shown()], [["browser https://team.example.test/s/a?version=v3"], bare]);
   });
 
@@ -136,70 +168,56 @@ describe("the controls of an artifact", () => {
       await act(async () => { answers.shift()!(done); await settled(); });
     };
     await visit();
-    await press("Show controls");
-    await press("Pin");
+    await pick("Pin");
     assert.deepEqual(shown(), bare);
-    await press("Show controls");
+    await menu();
     assert.ok(named("Unpin"));
-    await touch();
-    // Nobody could see it under the open controls.
-    await press("Show controls");
+    // The group says it, whatever its shape is.
     await answer(false);
     assert.ok(named("Pin"));
-    assert.doesNotMatch(document.body.textContent!, failed);
+    assert.match(readable(), failed);
     await touch();
-    assert.match(document.body.textContent!, failed);
-    // Once is enough.
-    await press("Show controls");
-    await touch();
-    assert.doesNotMatch(document.body.textContent!, failed);
-    await press("Show controls");
-    await press("Pin");
+    assert.match(readable(), failed);
+    await pick("Pin");
     await answer(true);
-    await press("Show controls");
-    assert.ok(named("Unpin"));
-    await press("Unpin");
+    await pick("Unpin");
     assert.deepEqual(done(), ["pin a", "pin a", "unpin a"]);
   });
 
-  it("leave a pin that failed under them to the library", async () => {
+  it("leave a pin that failed after them to the library", async () => {
     let answer = (_done: boolean) => {};
     world = { setPinned: () => new Promise(done => { answer = done; }) };
     await visit();
-    await press("Show controls");
-    await press("Pin");
-    await press("Show controls");
-    await act(async () => { answer(false); await settled(); });
+    await pick("Pin");
     await act(async () => root.render(null));
+    await act(async () => { answer(false); await settled(); });
     assert.equal(pinsOf(team.id).takeFailed()?.artifact.slug, "a");
   });
 
   it("believe a later answer of the server more than a pin that is done", async () => {
     world = { setPinned: async () => { opened = [{ ...artifact, pinned: true }]; return true; } };
     await visit();
-    await press("Show controls");
-    await press("Pin");
-    await press("Show controls");
+    await pick("Pin");
+    await menu();
     assert.ok(named("Unpin"));
     await touch();
     // Somebody took the pin away in a browser, and a list has brought that.
     opened = [artifact];
-    await press("Show controls");
+    await menu();
     assert.ok(named("Pin"));
   });
 
   it("have no pin for an artifact that the app knows nothing of", async () => {
     opened = [];
     await visit();
-    await press("Show controls");
+    await menu();
     assert.deepEqual(["Pin", "Unpin", "Open in browser"].map(name => Boolean(named(name))), [false, false, true]);
   });
 
-  it("send a screen reader to the way back, and then to the button again", async () => {
+  it("keep a screen reader at the button that opened them, and send it there when they go", async () => {
     await visit();
-    assert.equal(screenReader.at, undefined);
     await press("Show controls");
-    assert.equal(screenReader.at, "Back");
+    assert.equal(screenReader.at, undefined);
     await touch();
     assert.equal(screenReader.at, "Show controls");
   });
@@ -231,21 +249,28 @@ describe("the controls of an artifact", () => {
 });
 
 describe("the button at rest", () => {
-  /** Its corner, as it is drawn. */
-  const at = () => { let box = named("Show controls")!; while (!box.style.left && !box.style.right) box = box.parentElement!; return [box.style.left ? Number.parseFloat(box.style.left) : viewSize.width - Number.parseFloat(box.style.right) - 48, Number.parseFloat(box.style.top)]; };
-  const finger = () => moves.mock.calls.at(-1)!.arguments[0];
-  const take = () => act(async () => finger().onPanResponderGrant!({} as never, { dx: 0, dy: 0 } as never));
+  /** Where the surface is drawn: its corner and its size. */
+  const surface = (button = "Show controls") => {
+    let box = named(button) ?? named("Hide controls")!;
+    while (!box.style.width || !box.style.transform || !/px/.test(box.style.width)) box = box.parentElement!;
+    return [...box.style.transform.matchAll(/-?[\d.]+/g), ...[box.style.width, box.style.height].map(size => [size])].map(([number]) => Math.round(Number.parseFloat(number!)));
+  };
+  const at = (button?: string) => surface(button).slice(0, 2);
+  /** The finger comes down at 340, 20. */
+  const hears = (name: "onBegin" | "onActivate" | "onUpdate" | "onTouchesUp" | "onFinalize", dx = 0, dy = 0) => act(async () => { const at = { absoluteX: 340 + dx, absoluteY: 20 + dy }; finger[name]!({ ...at, changedTouches: [at] }); });
   const drag = async (dx: number, dy: number) => {
-    await take();
-    await act(async () => finger().onPanResponderMove!({} as never, { dx, dy } as never));
+    await hears("onBegin");
+    await hears("onActivate", dx / 2, dy / 2);
+    await hears("onUpdate", dx, dy);
     const during = at();
-    await act(async () => { finger().onPanResponderRelease!({} as never, { dx, dy } as never); await new Promise(done => setTimeout(done, 250)); });
+    await hears("onTouchesUp", dx, dy);
+    await hears("onFinalize", dx, dy);
     return during;
   };
 
   it("follows the finger and goes to the nearer side, where it is the next time too", async () => {
     await visit();
-    assert.deepEqual(at(), [328, 0]);
+    assert.deepEqual(surface(), [328, 0, 48, 48]);
     assert.deepEqual(await drag(-100, 368), [228, 368]);
     assert.deepEqual([at(), place], [[328, 368], { side: "right", height: 0.5 }]);
     await drag(-200, 0);
@@ -256,29 +281,29 @@ describe("the button at rest", () => {
     assert.deepEqual(shown(), bare);
   });
 
-  it("stays on the page, and 24 points from the side where Android's gesture begins", async () => {
+  it("is where a quick finger is, and goes by where that was lifted", async () => {
+    await visit();
+    await hears("onBegin");
+    await hears("onActivate", -60, 40);
+    assert.deepEqual(at(), [268, 40]);
+    await hears("onTouchesUp", -240, 368);
+    await hears("onFinalize", -60, 40);
+    assert.deepEqual([at(), place], [[24, 368], { side: "left", height: 0.5 }]);
+  });
+
+  it("stays on the page, and goes back if it was not brought to the other side", async () => {
     await visit();
     assert.deepEqual(await drag(-5000, 5000), [24, 736]);
     assert.deepEqual([at(), place], [[24, 736], { side: "left", height: 1 }]);
     assert.deepEqual(await drag(5000, -5000), [328, 0]);
+    await drag(-20, 0);
+    assert.deepEqual(at(), [328, 0]);
   });
 
   it("is at the same part of the height on another screen", async () => {
     [place, viewSize] = [{ side: "left", height: 0.5 }, { width: 800, height: 400 }];
     await visit();
     assert.deepEqual(at(), [24, 168]);
-  });
-
-  it("goes on from where it is drawn if the finger takes it on its way to a side", async () => {
-    await visit();
-    // Without a phone the way takes no time, so this one ends in the middle.
-    const glide = mock.method(Animated, "timing", ((drawn: Animated.ValueXY) => ({ start: () => drawn.setValue({ x: 100, y: 200 }) })) as never);
-    await drag(-200, 300);
-    glide.mock.restore();
-    assert.equal(place.side, "left");
-    await take();
-    await act(async () => finger().onPanResponderMove!({} as never, { dx: 5, dy: 7 } as never));
-    assert.deepEqual(at(), [105, 207]);
   });
 
   it("goes above the keyboard and back to its place", async () => {
@@ -295,19 +320,149 @@ describe("the button at rest", () => {
     }
   });
 
-  it("takes the finger from a tap only after it has moved", async () => {
-    await visit();
-    const takes = (dx: number, dy: number) => finger().onMoveShouldSetPanResponder!({} as never, { dx, dy } as never);
-    assert.deepEqual([takes(3, 3), takes(0, 9), takes(-9, 0)], [false, true, true]);
-    // The tap has it from the start, and hears that it lost it.
-    assert.deepEqual([finger().onStartShouldSetPanResponder, finger().onStartShouldSetPanResponderCapture], [undefined, undefined]);
+  it("opens to the middle and its menu into the larger half, and all of it can be dragged", async () => {
+    for (const [side, height, button] of [["right", 0, [328, 0]], ["left", 1, [24, 736]], ["right", 0.75, [328, 552]]] as const) {
+      place = { side, height };
+      await visit();
+      await menu();
+      const [x, y, width, tall] = surface() as [number, number, number, number], right = side === "left";
+      assert.deepEqual([right ? x : x + width, height ? y + tall : y], [right ? button[0] - 4 : button[0] + 52, height ? button[1] + 52 : button[1] - 4], `${side} ${height}`);
+      await drag(right ? 300 : -300, height ? -5000 : 0);
+      assert.deepEqual(place, { side: right ? "right" : "left", height: height && place.height });
+      assert.ok(place.height <= height && surface()[1]! >= -4);
+      await act(async () => root.render(null));
+    }
   });
 
-  it("keeps a drag that is under way when it is drawn again", async () => {
+  it("does not lie on the way back, and is at its place again when it closes", async () => {
+    place = { side: "left", height: 0 };
     await visit();
-    const { length } = moves.mock.calls;
-    await comes("#000000");
-    assert.equal(moves.mock.calls.length, length);
+    await press("Show controls");
+    // Beside it, because there is room.
+    assert.deepEqual(at(), [24 + 48 + 8, -4]);
+    await press("Hide controls");
+    assert.deepEqual([at(), place], [[24, 0], { side: "left", height: 0 }]);
+    await act(async () => root.render(null));
+    viewSize = { width: 320, height: 640 };
+    await visit();
+    await press("Show controls");
+    assert.deepEqual(at(), [20, 48 + 8]);
+  });
+
+  it("stands clear of the comments while they are open", async () => {
+    // Android's sheet lies on the bar of the system, which is not a part of its six tenths.
+    for (const [system, bar] of [["ios", 0], ["android", 48]] as const) {
+      [Platform.OS, below, discussion, place] = [system, 48, sampleComments(), { side: "right", height: 1 }];
+      await visit();
+      await act(settled);
+      const [, low] = at("Show controls, 2 unread") as [number, number];
+      await press("Show controls, 2 unread");
+      await press("Comments, 2 unread");
+      assert.equal(at("Show controls, 2 unread")[1], Math.round(0.4 * (viewSize.height - bar)) - 12 - 48);
+      await press("Close");
+      assert.deepEqual([at("Show controls, 2 unread")[1], place.height], [low, 1]);
+      await act(async () => root.render(null));
+    }
+  });
+
+  it("is measured by what does not move, and leaves the page to the finger where it is not", async () => {
+    await visit();
+    const [root, ...others] = document.querySelectorAll<HTMLElement>("[data-gestures]");
+    assert.deepEqual([others.length, root!.contains(document.querySelector("iframe")), root!.contains(named("Show controls")!)], [0, true, true]);
+  });
+
+  it("does not move without a finger that has moved, and only fades with \"Reduce Motion\"", async () => {
+    await visit();
+    assert.equal(finger.minDistance, 6);
+    await hears("onBegin");
+    await hears("onTouchesUp", -4, 4);
+    await hears("onFinalize");
+    assert.deepEqual([at(), place], [[328, 0], { side: "right", height: 0 }]);
+    await press("Show controls");
+    assert.ok(stillness.moves > 0);
+    await press("Hide controls");
+    Object.assign(stillness, { on: true, moves: 0, fades: 0 });
+    try {
+      await press("Show controls");
+      assert.deepEqual([surface()[2], stillness.moves, stillness.fades], [156, 0, 1]);
+    } finally { stillness.on = false; }
+  });
+
+  it("gives a quick finger what is about to be there, and the page behind nothing", async () => {
+    const whole = viewSize, size = () => [early()!.left, early()!.top, early()!.width, early()!.height].map(Number.parseFloat);
+    viewSize = { ...whole, content: 100, named: { Versions: { y: 4, height: 48 }, "Open in browser": { y: 52, height: 48 } } };
+    // What moves is still on its way.
+    stillness.short = 0.1;
+    try {
+      await visit();
+      assert.equal(early(), undefined);
+      await press("Show controls");
+      const open = size();
+      // The row is drawn from the right: Share, More and "×". The rest of the surface only keeps the touch.
+      await tapEarly(130, 2);
+      assert.deepEqual([done(), named("More") !== undefined], [[], true]);
+      await tapEarly(80, 28);
+      assert.ok(named("Close the menu"));
+      const [, , width, height] = size();
+      assert.deepEqual([open[2], open[3], width, height], [156, 56, 274, 156]);
+      await tapEarly(100, 36 + 20);
+      await tapEarly(100, 56 + 102);
+      assert.deepEqual([done(), named("Close the menu") !== undefined], [[], true]);
+      await tapEarly(100, 56 + 70);
+      assert.deepEqual([done().length, named("Show controls") !== undefined, early()], [1, true, undefined]);
+      assert.match(done()[0]!, /^browser /);
+      await press("Show controls");
+      await tapEarly(30, 28);
+      assert.deepEqual([done().length, named("Show controls") !== undefined], [2, true]);
+      assert.match(done()[1]!, /^share /);
+      await press("Show controls");
+      await tapEarly(130, 28);
+      assert.ok(named("Show controls"));
+      // It may have been scrolled, so which entry is there is not known.
+      viewSize = { ...viewSize, content: 900 };
+      await menu();
+      await tapEarly(100, 56 + 70);
+      assert.deepEqual([done().length, named("Close the menu") !== undefined], [2, true]);
+      stillness.short = 0;
+      await press("Hide controls");
+      await press("Show controls");
+      assert.equal(early()!.height, "0px");
+    } finally { [viewSize, stillness.short] = [whole, 0]; }
+  });
+
+  it("scrolls its menu if that is longer than the screen, and then cannot be dragged by it", async () => {
+    await visit();
+    const whole = viewSize;
+    try {
+      for (const height of [0, 1]) {
+        [place, viewSize] = [{ side: "right", height }, whole];
+        await draw();
+        await menu();
+        const can = [finger.enabled];
+        // So narrow that the menu does not fit beside the way back.
+        viewSize = { ...whole, width: 320, content: 900 };
+        await draw();
+        can.push(finger.enabled);
+        const [, y, , tall] = surface() as [number, number, number, number];
+        await press("Close the menu");
+        assert.deepEqual([...can, finger.enabled], [true, false, true]);
+        // It is below that, and its buttons are still on the screen.
+        assert.deepEqual([y, y + tall], [56, 788], `${height}`);
+        await press("Hide controls");
+      }
+    } finally { viewSize = whole; }
+  });
+
+  it("draws all but the number inside of its surface, with the button that stays on top", async () => {
+    [discussion, card, versions] = [sampleComments(), "v3", [version(4, { current: true }), version(3, { official: true })]];
+    await visit();
+    await press("Show controls, 2 unread");
+    await press("More");
+    const cut = named("Hide controls")!.closest(".overflow-hidden, [data-class*='overflow-hidden']")!, group = cut.parentElement!;
+    assert.ok(["Close the menu", "Share", "Comments, 2 unread", "Official · v3. Versions", "Pin"].every(name => cut.contains(named(name)!)));
+    // What passes the button while the group opens does not take a quick second tap from it.
+    assert.deepEqual([...cut.querySelectorAll("[style*='z-index: 1']")].flatMap(each => [...each.querySelectorAll("[role=button]")].map(button => button.getAttribute("aria-label"))), ["Hide controls"]);
+    assert.deepEqual([...group.children].filter(each => each !== cut).map(each => each.textContent), ["", "2"]);
   });
 });
 
@@ -315,7 +470,6 @@ describe("the version on the screen", () => {
   const four = [version(4, { current: true, own: true }), version(3, { official: true }), version(2), version(1)];
   const tag = () => document.querySelector("[aria-label$='. Versions']")?.textContent;
   const row = (name: string) => [...document.querySelectorAll<HTMLElement>("[role=button]")].find(each => each.getAttribute("aria-label")?.startsWith(name));
-  const text = () => document.body.textContent!;
   /** For the eye and for a screen reader. */
   const viewing = () => ["true", "Viewing"].map((mark, eye) => [...document.querySelectorAll("[aria-selected]")]
     .filter(each => eye ? each.textContent!.includes(mark) : each.getAttribute("aria-selected") === mark).map(each => each.getAttribute("aria-label")));
@@ -346,27 +500,14 @@ describe("the version on the screen", () => {
     assert.ok(row("Version 4, You, 2 hours ago") && row("Version 3, Official, Mei Tanaka, 2 hours ago"));
   });
 
-  it("keeps its name while the controls are shown, where it hides none of them", async () => {
-    for (const [side, height, top] of [["left", 0, 56], ["right", 0, 0], ["left", 1, 800 - 74 - 48], ["right", 0.5, 368]] as const) {
-      place = { side, height };
-      await visit();
-      await press("Show controls");
-      assert.deepEqual([tag(), shown()], ["Official · v3", open]);
-      let box = row("Official")!;
-      while (!box.style.top) box = box.parentElement!;
-      assert.ok(Math.abs(Number.parseFloat(box.style.top) - top) <= 16, `${side} ${height}: ${box.style.top}`);
-      assert.deepEqual(place, { side, height });
-      await act(async () => root.render(null));
-    }
-  });
-
-  it("does not stay pressed after a tap on the button, which goes before it hears that the finger was lifted", async () => {
+  it("keeps its name while the controls are shown, with a way to the newest one", async () => {
     await visit();
-    const pressed = () => document.querySelectorAll("[data-class*='opacity-70']").length;
-    await act(async () => pressables["Show controls"]!.onPressIn());
-    assert.equal(pressed(), 1);
-    await act(async () => pressables["Show controls"]!.onPress());
-    assert.deepEqual([shown(), pressed()], [open, 0]);
+    assert.equal(named("Open the latest version"), undefined);
+    await press("Show controls");
+    assert.deepEqual([tag(), shown()], ["Official · v3", open]);
+    await press("Open the latest version");
+    await comes();
+    assert.deepEqual([page(), tag(), shown()], ["v4", undefined, bare]);
   });
 
   it("is the one that the list calls open, which also comes from the menu and takes the place of the controls", async () => {
@@ -374,8 +515,7 @@ describe("the version on the screen", () => {
       await act(async () => root.render(null));
       [card, did] = [opens, []];
       await visit();
-      await press("Show controls");
-      await press("Versions");
+      await pick("Versions");
       assert.deepEqual([shown(), viewing()], [bare, [[name], [name]]]);
     }
     await choose("Version 4");
@@ -392,6 +532,7 @@ describe("the version on the screen", () => {
     }
     assert.deepEqual([tag(), phone.went], [undefined, []]);
     await press("Show controls");
+    later();
     await press("Back");
     assert.deepEqual(done(), ["leave"]);
   });
@@ -404,11 +545,12 @@ describe("the version on the screen", () => {
       const { made } = webView;
       await press("Official · v3. Versions");
       await choose(name);
-      assert.deepEqual([page(), webView.made, tag(), text().includes(words)], ["v3", made, "Official · v3", true]);
+      // In the place of the name, until the person opens the controls or it is over.
+      assert.deepEqual([page(), webView.made, tag(), readable().includes(words)], ["v3", made, undefined, true]);
       // Once is enough.
       await press("Show controls");
       await touch();
-      assert.ok(!text().includes(words));
+      assert.deepEqual([tag(), readable().includes(words)], ["Official · v3", false]);
       await act(async () => root.render(null));
     }
   });
@@ -423,9 +565,9 @@ describe("the version on the screen", () => {
       const { promise, resolve } = Promise.withResolvers<void>();
       slow = promise;
       await choose("Version 2");
-      assert.deepEqual([covered(), shown(), page(), webView.made, text().includes("Couldn’t")], [true, [], "v3", made, false]);
+      assert.deepEqual([covered(), shown(), page(), webView.made, readable().includes("Couldn’t")], [true, [], "v3", made, false]);
       await act(async () => { resolve(); await settled(); });
-      if (why) assert.deepEqual([covered(), shown(), page(), webView.made, text().includes("Couldn’t open version 2")], [false, bare, "v3", made, true]);
+      if (why) assert.deepEqual([covered(), shown(), page(), webView.made, readable().includes("Couldn’t open version 2")], [false, bare, "v3", made, true]);
       else {
         assert.deepEqual([covered(), page()], [true, "v2"]);
         await comes();
@@ -434,12 +576,12 @@ describe("the version on the screen", () => {
       // Who leaves meanwhile hears nothing of the answer.
       const late = Promise.withResolvers<void>();
       slow = late.promise;
-      await press(`${tag()}. Versions`);
+      await pick("Versions");
       await choose("Version 1");
       did = [];
       await act(async () => root.render(null));
       await act(async () => { late.resolve(); await settled(); });
-      assert.deepEqual([did, text()], [[], ""]);
+      assert.deepEqual([did, readable()], [[], ""]);
       slow = undefined;
     }
   });
@@ -453,7 +595,7 @@ describe("the version on the screen", () => {
     await act(async () => { webView.told.onHttpError!({ nativeEvent: { statusCode: 404 } } as never); await settled(); });
     assert.equal(row("Version 2"), undefined);
     await act(async () => { resolve(); await settled(); });
-    assert.match(text(), /This page isn’t here/);
+    assert.match(readable(), /This page isn’t here/);
   });
 
   it("does not stay covered if the page fails while the server is asked for another one, whose answer never comes", async () => {
@@ -488,15 +630,14 @@ describe("the version on the screen", () => {
       assert.ok("html" in webView.told.source!);
       await act(async () => { webView.told.onError!({} as never); await settled(); });
       assert.equal(page(), "v3");
-      assert.doesNotMatch(text(), needs);
+      assert.doesNotMatch(readable(), needs);
       await comes();
-      assert.deepEqual([needs.test(text()), done()], [name !== "comments", []], name);
+      assert.deepEqual([needs.test(readable()), done()], [name !== "comments", []], name);
       await press("Show controls");
-      assert.doesNotMatch(text(), needs);
+      assert.doesNotMatch(readable(), needs);
       await touch();
-      assert.doesNotMatch(text(), needs);
-      await press("Show controls");
-      await press("Open in browser");
+      assert.doesNotMatch(readable(), needs);
+      await pick("Open in browser");
       assert.deepEqual(done(), ["browser https://team.example.test/s/a?version=v3"]);
     }
   });
@@ -505,14 +646,14 @@ describe("the version on the screen", () => {
     [kind, uses] = ["document", { v3: ["downloads"] }];
     await draw();
     assert.equal(document.querySelector("iframe"), null);
-    assert.match(text(), /Title of aThis file can’t be shown hereOpen in browser/);
+    assert.match(readable(), /Title of aThis file can’t be shown hereOpen in browser/);
     assert.deepEqual(done(), []);
     await press("Open in browser");
     assert.deepEqual(done(), ["browser https://team.example.test/s/a?version=v3"]);
     await press("Official · v3. Versions");
     await choose("Version 2");
     await comes();
-    assert.deepEqual([page(), /can’t be shown/.test(text())], ["v2", false]);
+    assert.deepEqual([page(), /can’t be shown/.test(readable())], ["v2", false]);
   });
 
   it("can be a document without pages after a dark page, and after another one without", async () => {
@@ -522,10 +663,10 @@ describe("the version on the screen", () => {
     assert.equal(bars.clock, "light");
     await press("Official · v3. Versions");
     await choose("Version 2");
-    assert.deepEqual([tag(), bars.clock, /can’t be shown/.test(text())], ["Older · v2", "dark", true]);
+    assert.deepEqual([tag(), bars.clock, /can’t be shown/.test(readable())], ["Older · v2", "dark", true]);
     await press("Older · v2. Versions");
     await choose("Version 1");
-    assert.deepEqual([tag(), /can’t be shown/.test(text())], ["Older · v1", true]);
+    assert.deepEqual([tag(), /can’t be shown/.test(readable())], ["Older · v1", true]);
   });
 
   it("is what the person shares and opens in the browser, and the plain link is for the newest", async () => {
@@ -535,8 +676,7 @@ describe("the version on the screen", () => {
       await visit();
       await press("Show controls");
       await press("Share");
-      await press("Show controls");
-      await press("Open in browser");
+      await pick("Open in browser");
       assert.deepEqual(done(), [`share Title of a https://team.example.test/s/a${link}`, `browser https://team.example.test/s/a${link}`]);
       await act(async () => root.render(null));
     }
@@ -545,12 +685,11 @@ describe("the version on the screen", () => {
   it("can be looked up again after there was no answer, and an answer is not lost to a later error", async () => {
     versions = "unreachable";
     await visit();
-    await press("Show controls");
-    await press("Versions");
-    assert.match(text(), /Team can’t be reached/);
+    await pick("Versions");
+    assert.match(readable(), /Team can’t be reached/);
     versions = "problem";
     await press("Try again");
-    assert.match(text(), /The versions didn’t load/);
+    assert.match(readable(), /The versions didn’t load/);
     versions = four;
     await press("Try again");
     assert.ok(row("Version 1"));
@@ -568,8 +707,8 @@ describe("who can open an artifact", () => {
       ["login", true, "Signed-in users can open this"], ["passcode", true, "Opens with a passcode"], ["anyone", true, "Anyone with the link can open this"], ["public", true, "Anyone can open this"], [undefined, true, undefined]] as const) {
       [audience, opened] = [said, [{ ...artifact, own }]];
       await visit();
-      await press("Show controls");
-      assert.equal(document.querySelector("nav h3, [role=menu] h3, h3")?.textContent, line);
+      await menu();
+      assert.equal(/(Only |Members|Signed-in|Opens with|Anyone).*?( open this|passcode)/.exec(readable())?.[0], line);
       await act(async () => root.render(null));
     }
   });
@@ -647,8 +786,8 @@ describe("a file that an artifact saves", () => {
       await opens();
       assert.deepEqual([await end(), kept, dropped], [undefined, 0, 1]);
       screen("visible");
-      // The message waits until the person can see it.
-      if (closes) assert.ok(!said());
+      // Under a sheet the message waits until the person can see it.
+      assert.equal(said(), !closes || closes === touch);
       await closes?.();
       assert.ok(said());
       await begin();
@@ -704,13 +843,11 @@ describe("a new version that an artifact publishes", () => {
       await act(settled);
       assert.deepEqual([tag(), await share()], [undefined, [`${link}?version=v4`]]);
       did = [];
-      await press("Show controls");
-      await press("Versions");
+      await pick("Versions");
       assert.deepEqual([did, Boolean(named("Try again"))], [["versions"], true]);
       await press("Close");
       versions = after;
-      await press("Show controls");
-      await press("Versions");
+      await pick("Versions");
       assert.ok(named("Version 5, Mei Tanaka, 2 hours ago"));
       await press("Close");
       assert.equal(tag(), "Older · v4");
@@ -729,14 +866,16 @@ describe("the comments of an artifact", () => {
   const sheet = () => document.querySelector("[role=dialog]")?.textContent;
   /** The page, and what the server says about its comments. */
   const visitAll = async () => { await visit(); await act(settled); };
-  const buttons = () => [...document.querySelectorAll("button, [role=button]")].map(each => each.getAttribute("aria-label")).filter(name => /unread|Comments|controls/.test(name ?? ""));
+  /** The number is for the eye. The buttons say it themselves. */
+  const badge = () => [...document.querySelectorAll("[aria-hidden=true]")].find(each => /^\d+\+?$/.test(each.textContent!))?.textContent;
+  const buttons = () => [...document.querySelectorAll("button, [role=button]")].filter(each => !away(each)).map(each => each.getAttribute("aria-label")).filter(name => /unread|Comments|Show controls/.test(name ?? ""));
 
   it("are said by a number on the button, and open from the controls, which go", async () => {
     discussion = sampleComments();
     await visitAll();
-    assert.deepEqual([buttons(), named("Show controls, 2 unread")!.textContent], [["Show controls, 2 unread"], "2"]);
+    assert.deepEqual([buttons(), badge()], [["Show controls, 2 unread"], "2"]);
     await press("Show controls, 2 unread");
-    assert.deepEqual([buttons(), named("Comments, 2 unread")!.textContent], [["Comments, 2 unread"], "2"]);
+    assert.deepEqual([buttons(), badge()], [["Comments, 2 unread"], "2"]);
     await press("Comments, 2 unread");
     await act(settled);
     assert.match(sheet()!, /Comments4.*Sam Okafor/);
@@ -761,7 +900,7 @@ describe("the comments of an artifact", () => {
     discussion = { ...sampleComments(), unread: async () => nothing };
     await visitAll();
     await press("Show controls");
-    assert.deepEqual([buttons(), named("Comments")!.textContent], [["Comments"], ""]);
+    assert.deepEqual([buttons(), badge()], [["Comments"], undefined]);
     await act(async () => root.render(null));
     discussion = { ...sampleComments(), unread: async () => ({ ...nothing, hasMore: true, messages: [{ id: "m", threadId: "t", createdAt: 2 }] }) };
     await visitAll();
@@ -804,8 +943,8 @@ describe("a copy that the phone keeps", () => {
   const heard = new Set<() => void>(), tell = () => { turn++; for (const each of heard) each(); }, told = () => act(async () => { tell(); await settled(); });
   let turn = 0;
   const of = (version: string, number?: number): Copy => ({ account: team.id, name: `copy of ${version}`, slug: "a", title: "Title of a", kind: "folder", version, number, uses: [], person: "alex", size: 10, keptAt: 0 });
-  const off = (name: string) => (named(name) as HTMLButtonElement | undefined)?.disabled, text = () => document.body.textContent!, wait = (time: number) => act(async () => { await new Promise(done => setTimeout(done, time)); });
-  const menu = async () => { await visit(); await press("Show controls"); };
+  const off = (name: string) => (named(name) as HTMLButtonElement | undefined)?.disabled, wait = (time: number) => act(async () => { await new Promise(done => setTimeout(done, time)); });
+  const begin = async () => { await visit(); await menu(); };
   beforeEach(() => {
     [copy, making, fails, kind] = [undefined, undefined, false, "folder"];
     world = { copies: {
@@ -819,76 +958,82 @@ describe("a copy that the phone keeps", () => {
   const without = async () => { copy = of("v4", 4); refused = { v3: "unreachable" }; await visit(); };
 
   it("comes with a tap, says how far it is only if that takes a while, and can be stopped", async () => {
-    await menu();
+    await begin();
     await press("Keep offline");
-    assert.deepEqual([done(), text().includes("Keeping offline…")], [["keep a v3 3"], false]);
+    assert.deepEqual([done(), readable().includes("Keeping offline…")], [["keep a v3 3"], false]);
     making = 2_340_000;
     await told();
     await wait(520);
-    assert.match(text(), /Keeping offline… 2.2 MB/);
+    assert.match(readable(), /Keeping offline… 2.2 MB/);
     await press("Cancel");
     assert.equal(done().at(-1), "stop");
     await act(() => answer({ ok: false, reason: "stopped" }));
-    assert.doesNotMatch(text(), /offline/i);
-    await press("Show controls");
-    await press("Keep offline");
+    assert.doesNotMatch(readable(), /offline/i);
+    await pick("Keep offline");
     await act(() => answer({ ok: true }));
-    assert.match(text(), /Kept offline/);
+    assert.match(readable(), /Kept offline/);
   });
 
   it("says why there is none, and offers one of a document only if that has pages", async () => {
     for (const [reason, says] of [["room", /No room for this copyYour copies take 616 MB of 1 GB\. Remove some, or free up space on this phone\./], ["problem", /Couldn’t keep this offline/]] as const) {
-      await menu();
+      await begin();
       await press("Keep offline");
       await act(() => answer({ ok: false, reason }));
-      assert.match(text(), says);
+      assert.match(readable(), says);
       await act(async () => root.unmount());
       root = createRoot(document.querySelector("main")!);
     }
     kind = "document";
-    await menu();
+    await begin();
     assert.ok(named("Keep offline"));
     await act(async () => root.unmount());
     root = createRoot(document.querySelector("main")!);
     uses = { v3: ["downloads"] };
-    await menu();
+    await begin();
     assert.deepEqual([named("Keep offline"), named("Versions") !== undefined], [undefined, true]);
   });
 
   it("goes with a tap, and is back with another", async () => {
     copy = of("v3", 3);
-    await menu();
+    await begin();
     await press("Remove offline copy");
-    assert.match(text(), /Copy removed/);
+    assert.match(readable(), /Copy removed/);
     await press("Undo");
     await act(() => answer({ ok: true }));
-    assert.deepEqual([done(), /Kept offline/.test(text())], [["remove v3", "keep a v3 3"], true]);
+    assert.deepEqual([done(), /Kept offline/.test(readable())], [["remove v3", "keep a v3 3"], true]);
     fails = true;
-    await press("Show controls");
-    await press("Remove offline copy");
-    assert.match(text(), /Couldn’t remove the copy/);
+    await pick("Remove offline copy");
+    assert.match(readable(), /Couldn’t remove the copy/);
   });
 
   it("of an earlier version is named where the newer one can take its place", async () => {
     copy = of("v2", 2);
-    await menu();
-    assert.deepEqual([named("Remove offline copy"), /Your copy is v2/.test(text())], [undefined, true]);
+    await begin();
+    assert.deepEqual([named("Remove offline copy"), /Your copy is v2/.test(readable())], [undefined, true]);
   });
 
   it("opens without the server and says so, and what needs the server is there but not now", async () => {
     await without();
-    assert.match(text(), /Offline · v4/);
+    assert.match(readable(), /Offline · v4/);
     assert.equal(webView.told.source && "uri" in webView.told.source && /^reslope-copy:/.test(webView.told.source.uri!), true);
-    await press("Show controls");
+    await menu();
     assert.deepEqual(["Comments, not available offline", "Share, not available offline", "Versions", "Open in browser", "Remove offline copy", "Back"].map(off), [true, true, true, true, false, false]);
+    // Nor for a finger that was there before the menu.
+    const whole = viewSize;
+    viewSize = { ...whole, named: { Versions: { y: -2000, height: 4000 } } };
+    try {
+      await draw();
+      await tapEarly(100, 100);
+      await tapEarly(Number.parseFloat(early()!.width) - 28 - 2 * 50, 28);
+      assert.ok(named("Close the menu"));
+    } finally { viewSize = whole; }
     assert.equal(document.querySelector("[aria-label^='Offline']"), null);
   });
 
   it("goes only after a question while nothing could bring it back", async () => {
     await without();
-    await press("Show controls");
-    await press("Remove offline copy");
-    assert.deepEqual([done(), /You need a connection to open this artifact again/.test(text())], [[], true]);
+    await pick("Remove offline copy");
+    assert.deepEqual([done(), /You need a connection to open this artifact again/.test(readable())], [[], true]);
     await press("Remove");
     assert.deepEqual(done(), ["remove v4"]);
   });
@@ -901,7 +1046,7 @@ describe("a copy that the phone keeps", () => {
     refused = {};
     await screen("hidden");
     await screen("visible");
-    assert.match(text(), /Offline · v2.*(There’s a newer version|can be reached again)/);
+    assert.match(readable(), /(There’s a newer version|can be reached again)Open/);
     await press("Open");
     assert.match(webView.told.source && "uri" in webView.told.source ? webView.told.source.uri! : "", /preview\/v3~key/);
   });

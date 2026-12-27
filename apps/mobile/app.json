@@ -13,6 +13,11 @@
       "infoPlist": {
         "NSAppTransportSecurity": { "NSAllowsArbitraryLoads": true },
         "NSLocalNetworkUsageDescription": "Reslope needs this to open a server on your own network."
+      },
+      "privacyManifests": {
+        "NSPrivacyAccessedAPITypes": [
+          { "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults", "NSPrivacyAccessedAPITypeReasons": ["1C8F.1"] }
+        ]
       }
     },
     "android": {
