@@ -3,10 +3,11 @@ import { afterEach, beforeEach, it } from "node:test";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Platform } from "react-native";
+import Start from "../src/app/index.tsx";
 import New from "../src/app/new-artifact.tsx";
 import { DataProvider, type Data } from "../src/data.ts";
 import { sampleData, team } from "../src/samples/data.ts";
-import { FromOtherApps } from "../src/screens/from-other-apps.tsx";
+import { Refused } from "../src/screens/from-other-apps.tsx";
 import { dropShares, listenForShares } from "../src/shares.ts";
 
 let root: Root, world: Partial<Data>;
@@ -20,7 +21,7 @@ async function hand(...names: string[]) {
   listenForShares()();
   await settle();
 }
-const draw = (page = <FromOtherApps />) => act(async () => root.render(<DataProvider value={{ ...sampleData, allowsHttp: false, setAllowsHttp() {}, openLibrary() {}, ...world }}>{page}</DataProvider>));
+const draw = (page = <><Start /><Refused /></>) => act(async () => root.render(<DataProvider value={{ ...sampleData, allowsHttp: false, setAllowsHttp() {}, openLibrary() {}, ...world }}>{page}</DataProvider>));
 const press = (name: string) => act(async () => [...document.querySelectorAll<HTMLElement>("button, [role=button]")].find(each => (each.getAttribute("aria-label") ?? each.textContent) === name)!.click());
 
 beforeEach(() => {
@@ -41,7 +42,7 @@ it("opens the page for a file over the library, and waits for the first sign-in"
   world = { accounts: { libraries: [], current: undefined } };
   await draw();
   await hand("Lunch.pdf");
-  assert.deepEqual([phone.went, kept()], [[], 1]);
+  assert.deepEqual([phone.went.splice(0), kept()], [["redirect /welcome"], 1]);
   world = {};
   await draw();
   assert.deepEqual(phone.went, ["dismissAll", "navigate /new-artifact"]);
@@ -57,7 +58,7 @@ it("says why there is no file, and opens nothing", async () => {
     await hand(...names);
     assert.match(text(), words);
     await press("OK");
-    assert.equal(text(), "");
+    assert.doesNotMatch(text(), words);
   }
   assert.deepEqual([phone.went, kept()], [[], 0]);
 });

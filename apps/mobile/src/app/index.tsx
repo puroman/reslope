@@ -1,5 +1,6 @@
 import { Redirect, router } from "expo-router";
-import { useData } from "@/data";
+import { useData, type Library as Shown } from "@/data";
+import { useFromOtherApps } from "@/screens/from-other-apps";
 import { Library } from "@/screens/library";
 import { Unreadable } from "@/screens/unreadable";
 
@@ -8,6 +9,11 @@ export default function Start() {
   const { current, arrival, unreadable } = useData().accounts;
   if (unreadable) return <Unreadable />;
   if (!current) return <Redirect href="/welcome" />;
+  return <Open library={current} arrival={arrival} />;
+}
+
+function Open({ library: current, arrival }: { library: Shown; arrival?: number }) {
+  useFromOtherApps();
   // With a key for each account, nothing of one can stay on the screen or arrive in another.
   return <Library key={`${current.id} ${arrival ?? ""}`} library={current} signedIn={arrival !== undefined}
     onAccount={() => router.navigate(`/account/${current.id}`)} onSettings={() => router.navigate("/settings")} onNotifications={() => router.navigate("/notifications")}
