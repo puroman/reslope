@@ -43,7 +43,7 @@ function Save({ from }: { from: URL }) {
   return <Text className="p-20 text-foreground">{said}</Text>;
 }
 
-/** One of the copies. Each button also changes the size of the page. */
+/** One of the copies. Each button also makes the page smaller for a moment. */
 function Kept({ query }: { query: string }) {
   const { top } = useSafeAreaInsets(), [name, setName] = useState("first"), [links, setLinks] = useState<string[]>([]), [stops, setStops] = useState(0), [failed, setFailed] = useState(""), [small, setSmall] = useState(false);
   const copy = useMemo(() => { const found = openCopy(new Directory(copies(), name)); return found && { ...found, path: found.path + (name === "first" ? query : "") }; }, [name, query]);
@@ -54,9 +54,9 @@ function Kept({ query }: { query: string }) {
     Delete: () => { const folder = new Directory(copies(), name); folder.moveSync(new Directory(copies(), "trash")); new Directory(copies(), "trash").delete(); },
   };
   return (
-    <View className="flex-1" style={{ paddingTop: top, paddingBottom: small ? 40 : 0 }}>
+    <View className="flex-1" style={{ paddingTop: top, paddingBottom: small ? 120 : 0 }}>
       <Text className="p-2 text-[13px] text-foreground">{`stops ${stops}, messages 0, links ${links.length}: ${links.at(-1) ?? "none"}`}</Text>
-      <View className="flex-row">{Object.entries(buttons).map(([label, act]) => <Pressable key={label} className="p-3" onPress={() => { act(); setSmall(!small); }}><Text className="text-foreground">{label}</Text></Pressable>)}</View>
+      <View className="flex-row">{Object.entries(buttons).map(([label, act]) => <Pressable key={label} className="p-3" onPress={() => { act(); setSmall(true); setTimeout(() => setSmall(false), 400); }}><Text className="text-foreground">{label}</Text></Pressable>)}</View>
       {!!failed && <Text className="p-2 text-foreground">{`failed: ${failed}`}</Text>}
       {copy ? <ArtifactView copy={copy} onFail={setFailed} onLink={link => setLinks(all => [...all, link])} onStop={() => setStops(count => count + 1)} /> : <Text className="text-foreground">No such copy</Text>}
     </View>

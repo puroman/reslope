@@ -556,10 +556,10 @@ index fa8efb88e2b7c09afbfe473363cdb29af964563c..7e8d630e1dfeefd04f9a76c1b5c1d780
  
 diff --git a/apple/RNCKeptCopy.h b/apple/RNCKeptCopy.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..9346e0386c83c67e8e18ffd5e79b3bde4c36b64c
+index 0000000000000000000000000000000000000000..c2697985a75146717676659a2fff6a1a6662a673
 --- /dev/null
 +++ b/apple/RNCKeptCopy.h
-@@ -0,0 +1,10 @@
+@@ -0,0 +1,12 @@
 +#import <WebKit/WebKit.h>
 +
 +/** Answers for one kept copy of an artifact, from the phone alone. The app has checked what the text says: the copy's folder, the paths its
@@ -567,15 +567,17 @@ index 0000000000000000000000000000000000000000..9346e0386c83c67e8e18ffd5e79b3bde
 +@interface RNCKeptCopy : NSObject <WKURLSchemeHandler>
 +@property (class, nonatomic, readonly) NSString * _Nonnull scheme;
 +- (nonnull instancetype)initWithText:(nonnull NSString *)text host:(nonnull NSString *)host;
++/** Whether the main frame may go to this address: to a file of the copy that a browser shows. */
++- (BOOL)opens:(nonnull NSURL *)address;
 +/** Nothing is read any more, also not of a file on its way. */
 +- (void)close;
 +@end
 diff --git a/apple/RNCKeptCopy.m b/apple/RNCKeptCopy.m
 new file mode 100644
-index 0000000000000000000000000000000000000000..c6c77487da3ff5b9a1d60c9a08ff110c02ef5e25
+index 0000000000000000000000000000000000000000..9766352c4e2ebcd0554b32f954ad02df72201ad0
 --- /dev/null
 +++ b/apple/RNCKeptCopy.m
-@@ -0,0 +1,126 @@
+@@ -0,0 +1,128 @@
 +#import "RNCKeptCopy.h"
 +
 +@implementation RNCKeptCopy {
@@ -604,10 +606,12 @@ index 0000000000000000000000000000000000000000..c6c77487da3ff5b9a1d60c9a08ff110c
 +  return self;
 +}
 +
-+- (BOOL)has:(NSURL *)address
++- (BOOL)opens:(NSURL *)address
 +{
 +  NSString *name = [self nameOf:address];
-+  return name && _files[name];
++  NSString *type = name ? _files[name][1][@"content-type"] : nil;
++  // WebKit would make text of a file without a type of its own. From a server it is a download.
++  return type && ![type isEqualToString:@"application/octet-stream"];
 +}
 +
 +- (void)close
@@ -750,7 +754,7 @@ index 1f637c1d761c867ac5b63c1e16de866798944fc8..d0cbdd98e0244f416ca7d7e0299f6847
  @property (nonatomic, assign) BOOL cacheEnabled;
  @property (nonatomic, assign) BOOL javaScriptEnabled;
 diff --git a/apple/RNCWebViewImpl.m b/apple/RNCWebViewImpl.m
-index 38904266dc37b006274104f4680778ffbfece369..6bbe87c249e40706acbf18574b4c761125cb8942 100644
+index 38904266dc37b006274104f4680778ffbfece369..befe2341f90a158dfab2bad53a341c63656e7e75 100644
 --- a/apple/RNCWebViewImpl.m
 +++ b/apple/RNCWebViewImpl.m
 @@ -6,6 +6,7 @@
@@ -1060,7 +1064,7 @@ index 38904266dc37b006274104f4680778ffbfece369..6bbe87c249e40706acbf18574b4c7611
 +  return lock.location == NSNotFound || ![action.request.HTTPMethod isEqualToString:@"GET"]
 +    || ![action.request.URL.absoluteString hasPrefix:[[address substringWithRange:lock] stringByAppendingString:@"/"]]
 +    // A page that is not in a kept copy would take the place of the one that is.
-+    || (_copy && ![_copy has:action.request.URL]);
++    || (_copy && ![_copy opens:action.request.URL]);
 +}
 +
  /**
