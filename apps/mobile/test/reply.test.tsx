@@ -298,6 +298,20 @@ describe("a reply", () => {
     }
   });
 
+  it("does not stay in the field if an iPhone corrects its last word with the tap that sends it", async () => {
+    const { server, sample, sent } = answering((all, ...given) => all.send(...given));
+    await open(server);
+    await press(() => row("Priya Nair"));
+    await type("Her wrok");
+    await act(async () => {
+      button("Send")!.click();
+      Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!.call(field(), "Her work");
+      field()!.dispatchEvent(new window.Event("input", { bubbles: true }));
+    });
+    await settle();
+    assert.deepEqual([sent.map(({ body }) => body), field()!.value, sample.drafts("alex", "report").read()], [["Her wrok"], "", []]);
+  });
+
   it("is not sent twice if the artifact was left before the answer, which takes nothing else away", async () => {
     const { promise, resolve } = Promise.withResolvers<void>();
     const { server, sent } = answering(async (sample, ...given) => { await promise; return sample.send(...given); });
@@ -336,6 +350,69 @@ describe("a reply", () => {
     await type("Two");
     await press(() => button("Send"));
     assert.deepEqual(sent.map(({ kind, body }) => `${kind} ${body}`), ["reply One", "reply Two"]);
+    await leave();
+    assert.deepEqual(sample.drafts("alex", "report").read(), []);
+  });
+
+  it("leaves the field of a later visit as soon as the server has it, and stays there after a no or without an answer", async () => {
+    for (const cause of [undefined, refusal(429), new Error("No route")]) {
+      const { promise, resolve } = Promise.withResolvers<void>(), { server, sent } = answering(async (all, ...given) => { await promise; if (cause && sent.length === 1) throw cause; return all.send(...given); });
+      await open(server);
+      await press(() => row("Priya Nair"));
+      await type("Yes");
+      await press(() => button("Send"));
+      await leave();
+      await open(server);
+      await press(() => row("Priya Nair"));
+      assert.equal(field()!.value, "Yes");
+      resolve();
+      await settle();
+      assert.deepEqual([field()!.value, canSend()], cause ? ["Yes", true] : ["", false]);
+      if (!cause) await type("Two");
+      await press(() => button("Send"));
+      assert.deepEqual([sent.map(({ body }) => body), sent[0]!.id === sent[1]!.id, field()!.value], [["Yes", cause ? "Yes" : "Two"], cause instanceof Error && !("status" in cause), ""]);
+      await leave();
+    }
+  });
+
+  it("goes out as a later visit has changed it if the server said no to the first wording", async () => {
+    const { promise, resolve } = Promise.withResolvers<void>(), { server, sample, sent } = answering(async (all, ...given) => { await promise; if (sent.length === 1) throw refusal(429); return all.send(...given); });
+    await open(server);
+    await press(() => row("Priya Nair"));
+    await type("Yes");
+    await press(() => button("Send"));
+    await leave();
+    await open(server);
+    await press(() => row("Priya Nair"));
+    await type("Yes, on Friday");
+    resolve();
+    await settle();
+    assert.equal(field()!.value, "Yes, on Friday");
+    await press(() => button("Send"));
+    assert.deepEqual([sent.map(({ kind, body }) => `${kind} ${body}`), field()!.value], [["reply Yes", "reply Yes, on Friday"], ""]);
+    await leave();
+    assert.deepEqual(sample.drafts("alex", "report").read(), []);
+  });
+
+  it("is a new wording of the one that the server has if a later visit has changed it", async () => {
+    const { promise, resolve } = Promise.withResolvers<void>(), { server, sample, sent } = answering(async (all, ...given) => {
+      await promise;
+      // It has the first one already.
+      return sent.length === 2 ? (await all.thread("split")).messages.items.at(-1)! : all.send(...given);
+    });
+    await open(server);
+    await press(() => row("Priya Nair"));
+    await type("Yes");
+    await press(() => button("Send"));
+    await leave();
+    await open(server);
+    await press(() => row("Priya Nair"));
+    await type("Yes, on Friday");
+    resolve();
+    await settle();
+    assert.equal(field()!.value, "Yes, on Friday");
+    await press(() => button("Send"));
+    assert.deepEqual([sent.map(({ kind, body }) => `${kind} ${body}`), sent[0]!.id === sent[1]!.id, field()!.value], [["reply Yes", "reply Yes", "edit Yes, on Friday"], true, ""]);
     await leave();
     assert.deepEqual(sample.drafts("alex", "report").read(), []);
   });
@@ -1022,6 +1099,74 @@ describe("a new comment", () => {
     answer = () => new Promise(() => {});
     await press(() => button("Send"));
     assert.doesNotMatch(sheet(), /Not sent/);
+  });
+
+  it("leaves the field of a later visit too as soon as the server has it", async () => {
+    const { promise, resolve } = Promise.withResolvers<void>(), { server } = creating(async (sample, ...given) => { await promise; return sample.create(...given); });
+    await open(server);
+    await type("Ship it");
+    await press(() => button("Send"));
+    await leave();
+    await open(server);
+    assert.equal(field()!.value, "Ship it");
+    resolve();
+    await settle();
+    assert.equal(field()!.value, "");
+    await leave();
+    assert.deepEqual(drafts(server), []);
+  });
+
+  it("says why it was not sent also after the comments were closed meanwhile", async () => {
+    for (const again of ["before", "after"]) {
+      const { promise, reject } = Promise.withResolvers<never>();
+      await open(creating(() => promise).server);
+      await type("Ship it");
+      await press(() => button("Send"));
+      await act(async () => show(false));
+      if (again === "before") await act(async () => show(true));
+      await act(async () => reject(refusal(429)));
+      await settle();
+      if (again === "after") await act(async () => show(true));
+      await settle();
+      assert.deepEqual([field()!.value, sheet().includes("Not sent. Try again.")], ["Ship it", true], again);
+      await leave();
+    }
+  });
+
+  it("does not say so of the same words that are written anew", async () => {
+    await open(creating(async () => { throw refusal(429); }).server);
+    await type("Ship it");
+    await press(() => button("Send"));
+    assert.match(sheet(), /Not sent/);
+    await type("");
+    await type("Ship it");
+    assert.doesNotMatch(sheet(), /Not sent/);
+  });
+
+  it("is brought into sight only once its new wording is sent too", async () => {
+    viewSize = { ...viewSize, y: 70 };
+    let first: Awaited<ReturnType<Create>> | undefined, fails = true;
+    const sample = sampleComments(), { server } = creating(async (_, ...given) => {
+      if (first) return first;
+      first = await sample.create(...given);
+      throw new Error("No answer");
+    }, { ...sample, async send(...given) { if (fails) throw refusal(429); return sample.send(...given); } });
+    await open(server);
+    const above: Element[] = [], top = () => above.some(each => each.scrollTop === 70);
+    for (let each = row("Jonas Weber")?.parentElement; each; each = each.parentElement) above.push(each);
+    for (const each of above) each.scrollTop = 300;
+    await type("Ship it");
+    await press(() => button("Send"));
+    await type("Ship it on Friday");
+    await press(() => button("Send"));
+    await act(async () => refresh());
+    await settle();
+    assert.deepEqual([field()!.value, top()], ["Ship it on Friday", false]);
+    assert.match(sheet(), /Not sent/);
+    fails = false;
+    await press(() => button("Send"));
+    assert.deepEqual([field()!.value, top()], ["", true]);
+    viewSize = { ...viewSize, y: 0 };
   });
 
   it("is not said to be sent if the comments do not load after a no", async () => {

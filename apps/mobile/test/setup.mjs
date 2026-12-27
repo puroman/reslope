@@ -304,7 +304,8 @@ mock.module("@expo/ui/swift-ui", () => ({
   Button: button, Form: box, Host: box, HStack: box, VStack: stack, RNHostView: box, Spacer: () => null, Text: text, Image: symbol, Section: section, Toggle: toggle,
   Menu: ({ label, children }) => createElement("nav", null, label, children),
   Overlay: Object.assign(box, { Content: box }),
-  BottomSheet: ({ isPresented, children }) => isPresented && createElement("div", { role: "dialog" }, children),
+  // It slides away for as long as a test says.
+  BottomSheet: ({ isPresented, children }) => (isPresented || phone.slides) && createElement("div", { role: "dialog" }, children),
   Picker: ({ label, selection, onSelectionChange, children }) => createElement("fieldset", null, label, children.map((option, index) => createElement("button", { key: index, role: "menuitemradio", "aria-checked": index === selection, onClick: () => onSelectionChange(index) }, option))),
   LabeledContent: ({ label, children }) => createElement("div", null, createElement("span", null, label), children),
 }));

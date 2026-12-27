@@ -28,9 +28,9 @@ export function readReader(answer: unknown): Reader | null {
   if (!value || typeof value !== "object") return null;
   const { comments, share, word, open, tab, home } = value;
   if (comments !== null && !(comments && (comments.open === null || count(comments.open)) && count(comments.unread) && typeof comments.ready === "boolean")) return null;
-  if (tab !== null && !(tab && length(tab.left) && length(tab.width) && tab.width > 0)) return null;
+  if (tab !== null && !(tab && length(tab.left) && length(tab.width) && tab.width > 0 && (tab.gone === undefined || count(tab.gone)))) return null;
   if (typeof share !== "boolean" || !count(home) || !one(word, "older", "draft", "retired", null) || !one(open, "comments", "share", "more", "dialog", null)) return null;
-  return { comments: comments && { open: comments.open, unread: comments.unread, ready: comments.ready }, share, word, open, tab: tab && { left: tab.left, width: tab.width }, home };
+  return { comments: comments && { open: comments.open, unread: comments.unread, ready: comments.ready }, share, word, open, tab: tab && { left: tab.left, width: tab.width, ...tab.gone && { gone: tab.gone } }, home };
 }
 
 export interface PageReader extends Following {

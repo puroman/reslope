@@ -19,6 +19,8 @@ interface Host {
   onHome(from: ReaderAct): void;
   /** The page has another address, so there can be another way back or forward. */
   onAddress(): void;
+  /** A button at the side of the mouse: back with -1 and forward with 1. */
+  onStep(by: number): void;
   /** The page is the one that people see, without a menu or a screen of the app above it. */
   inFront(): boolean;
   /** The page starts a download, and the system asks in front of the window where to save it. */
@@ -67,8 +69,11 @@ export interface ServerView {
   show(artifact: string): void;
   /** Opens a page of this server for a link from the browser or from another server. If the page there holds something that is not saved, it stays, and `stays` runs. */
   openLink(address: string, stays: () => void): Promise<void>;
-  /** Goes back with -1 and forward with 1. */
+  /** Whether there is a page to go to, back with -1 and forward with 1, or one is on its way. */
+  canStep(by: number): boolean;
   step(by: number): void;
+  /** The person has agreed to lose what is unfinished, so the page does not ask again on its next way out. */
+  letGo(): Promise<unknown>;
   /** Out of the reader, as its own way back leads. A page that does not take it, also one that hangs, makes way for the library's start page. One that holds something unfinished stays, unless the person has agreed. */
   back(agreed?: boolean): Promise<void>;
   /** Asks the server again. If it is ready, the page shows as the person left it, and loads only if there is none. False if the server is not ready. */
@@ -83,7 +88,7 @@ export interface ServerView {
 let pages = 0;
 
 /** The interface for one server, in its own browser session. It gets the rules of the shell, and no preload script. */
-export function createServerView(isolated: WebPreferences, connection: Connection, partition: string, { onTrouble, onPage, onHome, onAddress, onDownload, inFront, there, reached, session: personsSession, account, signOut, signIn, switchAccount, move, onRead, openHere }: Host): ServerView {
+export function createServerView(isolated: WebPreferences, connection: Connection, partition: string, { onTrouble, onPage, onHome, onAddress, onStep, onDownload, inFront, there, reached, session: personsSession, account, signOut, signIn, switchAccount, move, onRead, openHere }: Host): ServerView {
   const own = session.fromPartition(partition), server = serverOf(connection);
   const scheme = server.origin.slice(0, server.origin.indexOf(":"));
   /** The one page load that the app is about to answer itself, instead of the server. */
@@ -224,9 +229,9 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
    * Not while a page is on its way. If the step then leads to the page that is still there, Chromium only stops the load. The stop can come when the new
    * page has arrived: it stays although the person has left it, and what it asks for is cut off, without any event about it.
    */
+  const history = contents.navigationHistory, onItsWay = () => !arrived && contents.isLoadingMainFrame();
   function step(by: number) {
-    const history = contents.navigationHistory;
-    if (!arrived && contents.isLoadingMainFrame()) steps += by;
+    if (onItsWay()) steps += by;
     // One after the other, because Chromium passes over pages that no person has clicked in.
     else for (let left = Math.abs(by); left--;) {
       if (by < 0 && history.canGoBack()) history.goBack();
@@ -244,7 +249,7 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     const by = new Map<string | undefined, number>([["back", -1], ["forward", 1]]).get(button);
     if (!by || type !== "mouseDown" && type !== "mouseUp") return;
     event.preventDefault();
-    if (type === "mouseUp") step(by);
+    if (type === "mouseUp") onStep(by);
   });
 
   const isPage = (address: string) => ["page", "browser"].includes(destination(address, server) ?? "");
@@ -372,7 +377,7 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     const slug = readerSlug(contents.getURL(), server);
     if (slug === null) return;
     const said = reader.state() ?? undefined, zoom = contents.getZoomFactor();
-    return { at, silent: reader.silent(), said: said && { ...said, tab: said.tab && { left: said.tab.left * zoom, width: said.tab.width * zoom } }, slug };
+    return { at, silent: reader.silent(), said: said && { ...said, tab: said.tab && { ...said.tab, left: said.tab.left * zoom, width: said.tab.width * zoom } }, slug };
   }
   const inReader = () => readerSlug(contents.getURL(), server) !== null;
   return { view, sidebar, reader, reading, color: () => inReader() ? sidebar.color() : undefined, artifact: () => inReader() ? read : undefined, reload, unfinished: unfinishedNow, back, tell: script => {
@@ -383,5 +388,7 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     unfinished = stays;
     await contents.loadURL(address).catch(() => {});
     if (unfinished === stays) unfinished = null;
-  }, step, retry, signedOut: () => settle("signed-out"), address: () => mayOpenPage(contents.getURL(), server) ? contents.getURL() : null };
+  }, step, canStep: by => onItsWay() || (by < 0 ? history.canGoBack() : history.canGoForward()),
+  // An upload asks by itself when the page goes back or forward: see upload-leave-guard.tsx.
+  letGo: () => Promise.race([pause(500), contents.mainFrame.executeJavaScript(`void navigation.addEventListener("navigate", event => event.stopImmediatePropagation(), { capture: true, once: true })`).catch(() => {})]), retry, signedOut: () => settle("signed-out"), address: () => mayOpenPage(contents.getURL(), server) ? contents.getURL() : null };
 }

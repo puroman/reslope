@@ -9,8 +9,8 @@ interface ReaderState {
   word: InPanel["word"];
   /** With a dialog open, the page takes only the way back. */
   open: "comments" | InPanel["open"];
-  /** The place of the open menu along the panel's edge, in pixels of the page. */
-  tab: { left: number; width: number } | null;
+  /** The place of the menu along the panel's edge, in pixels of the page. While it closes, `gone` is when the last of it goes, as `Date.now()` counts, so that the panel's part above it can go in the same frame. */
+  tab: { left: number; width: number; gone?: number } | null;
   /** Goes up each time that the keyboard comes back to the panel. */
   home: number;
 }

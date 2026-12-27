@@ -208,6 +208,13 @@ const actions = {
     if (!input.isAttached()) input.attach();
     await input.sendCommand("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
   },
+  /** Presses a button at the side of the mouse, "back" or "forward". */
+  side(view, button) {
+    const input = views[view].debugger;
+    if (!input.isAttached()) input.attach();
+    // Chromium does not always answer when the page changes meanwhile.
+    for (const type of ["mousePressed", "mouseReleased"]) input.sendCommand("Input.dispatchMouseEvent", { type, x: 5, y: 5, button, clickCount: 1 }).catch(() => {});
+  },
   /** Presses Enter as a person does, which also presses the button that has the focus. */
   async enter(view) {
     const input = views[view].debugger;
@@ -285,13 +292,7 @@ const actions = {
   unreadAsked: () => unreadAsked,
   /** Chooses Back and, some time later, Forward: in the menu, or with the buttons at the side of a mouse. */
   async pressBackAndForward(view, ms, mouse) {
-    const input = views[view].debugger;
-    if (mouse && !input.isAttached()) input.attach();
-    const press = (label, button) => {
-      if (!mouse) return actions.menu("View", label);
-      // Chromium does not always answer when the page changes meanwhile.
-      for (const type of ["mousePressed", "mouseReleased"]) input.sendCommand("Input.dispatchMouseEvent", { type, x: 5, y: 5, button, clickCount: 1 }).catch(() => {});
-    };
+    const press = (label, button) => mouse ? actions.side(view, button) : actions.menu("View", label);
     press("Back", "back");
     await new Promise(done => setTimeout(done, ms));
     press("Forward", "forward");
