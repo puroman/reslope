@@ -97,6 +97,7 @@
     "./comments/thread-view": "./comments/thread-view.tsx",
     "./comments/comment-toast": "./comments/comment-toast.tsx",
     "./comments/discussion-list": "./comments/discussion-list.tsx",
+    "./comments/reader-actions": "./comments/reader-actions.tsx",
     "./comments/comment-workspace": "./comments/comment-workspace.tsx",
     "./comments/full-emoji-picker": "./comments/full-emoji-picker.tsx",
     "./comments/mention-picker": "./comments/mention-picker.tsx",

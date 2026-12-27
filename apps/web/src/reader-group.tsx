@@ -92,12 +92,26 @@ const toolsClass = cn("reader-tools [&_button]:h-(--dot-hit) [&_button]:min-h-0 
 const awayClass = "max-sm:[:root:has(.comment-selection:not(.comment-history-banner))_&]:invisible";
 export const menuClass = "[&_[role=menuitem]]:min-h-11 [&_[role=menuitem]]:gap-3 [&_[role=menuitem]]:rounded-[20px] [&_[role=menuitem]]:px-3 [&_[role=menuitem]]:text-base/6 [&_[role=menuitem]_svg]:size-5";
 
-/**
- * All that stands over an artifact: one surface that grows from the button to its row and its menu, and Back in the upper
- * left corner while it is open. The button stays where the reader put it. The surface is drawn behind its parts, so it can
- * change its size without a new layout of them.
- */
-export function ReaderGroup({ stage, toggle, onToggle, onPanel, word, loud, news, slot, back, line, tools }: {
+/** How Versions stands at the group. */
+export const popup = { side: "top", align: "end", sideOffset: 8 } as const;
+
+/** What the desktop app's top panel shows and does in the place of this group (`desktop/reader-group.tsx`). A page in the browser has no use for it. */
+export interface InPanel {
+  word: "older" | "draft" | "retired" | null;
+  /** This person may have comments here. */
+  comments: boolean;
+  /** What came out of the panel last and is still open. A dialog that the menu opened has its own way out. */
+  open: "share" | "more" | "dialog" | null;
+  /** Share is saving and cannot close now. */
+  saving: RefObject<boolean>;
+  menu: boolean;
+  /** The first entry of the menu: the way to the version that counts. */
+  first?: ReactNode;
+  share: (on: boolean) => void;
+  more: (on: boolean) => void;
+}
+
+export interface ReaderGroupProps {
   stage: Stage;
   toggle: RefObject<HTMLButtonElement | null>;
   onToggle: () => void;
@@ -114,8 +128,16 @@ export function ReaderGroup({ stage, toggle, onToggle, onPanel, word, loud, news
   /** The word again, in a line of the open group, with what the reader can do about it. */
   line?: ReactNode;
   /** The row after the button. Its menu is drawn into `menuBox`, a part of the surface, and gives its contents to `content`, which measures them. */
-  tools?: (menuBox: HTMLElement | null, content: (element: HTMLElement | null) => void) => ReactNode;
-}) {
+  tools?: (menuBox: HTMLElement | null, content?: (element: HTMLElement | null) => void, first?: ReactNode) => ReactNode;
+  panel?: InPanel;
+}
+
+/**
+ * All that stands over an artifact: one surface that grows from the button to its row and its menu, and Back in the upper
+ * left corner while it is open. The button stays where the reader put it. The surface is drawn behind its parts, so it can
+ * change its size without a new layout of them.
+ */
+export function ReaderGroup({ stage, toggle, onToggle, onPanel, word, loud, news, slot, back, line, tools }: ReaderGroupProps) {
   const { t } = useUi();
   const root = useRef<HTMLDivElement>(null);
   const [place, setPlace] = usePlace();
@@ -148,19 +170,26 @@ export function ReaderGroup({ stage, toggle, onToggle, onPanel, word, loud, news
     // The artifact gets no part of a quick drag. The pressed button keeps its click.
     (event.target as Element).setPointerCapture(event.pointerId);
   }
-  function move(event: PointerEvent) {
+  /** Where the finger has the button now, or null while it may still be a click. */
+  function dragged(event: PointerEvent) {
     const { pointer, x, y, from } = start.current ?? {};
-    if (pointer !== event.pointerId || !from || !shape || !room) return;
+    if (pointer !== event.pointerId || !from || !shape || !room) return null;
     const by = { x: event.clientX - x!, y: event.clientY - y! };
-    if (!moved.current && Math.hypot(by.x, by.y) < DRAG_FROM) return;
+    if (!moved.current && Math.hypot(by.x, by.y) < DRAG_FROM) return null;
     moved.current = true;
     const { surface } = shape, within = (value: number, least: number, most: number) => Math.max(least, Math.min(value, most));
-    setDrag({ x: within(from.x + by.x, room.left - surface.left, room.right - surface.right), y: within(from.y + by.y, room.top - surface.top, room.bottom - surface.bottom) });
+    return { x: within(from.x + by.x, room.left - surface.left, room.right - surface.right), y: within(from.y + by.y, room.top - surface.top, room.bottom - surface.bottom) };
+  }
+  function move(event: PointerEvent) {
+    const next = dragged(event);
+    if (next) setDrag(next);
   }
   function drop(event: PointerEvent) {
     if (start.current?.pointer !== event.pointerId) return;
+    // The last movement may not be drawn yet.
+    const last = event.type === "pointerup" ? dragged(event) : null;
     start.current = null;
-    if (drag && shape && room && event.type === "pointerup") setPlace(placeAt(drag.x, drag.y, shape.surface, open ? RIM : 0, room, size));
+    if (last && shape && room) setPlace(placeAt(last.x, last.y, shape.surface, open ? RIM : 0, room, size));
     setDrag(null);
   }
   function click(event: MouseEvent) {
@@ -202,7 +231,7 @@ export function ReaderGroup({ stage, toggle, onToggle, onPanel, word, loud, news
       data-side={shape && !shape.leftwards ? "left" : "right"} data-half={shape && !shape.upwards ? "top" : "bottom"} data-dragging={drag ? "" : undefined}
       style={{ "--x": `${at?.x ?? 0}px`, "--y": `${at?.y ?? 0}px`, "--room": room ? `${room.right - room.left + 2 * RIM}px` : undefined,
         "--row-height": `${row.height + 2 * RIM}px`, "--line-height": `${news || line ? strip.height : 0}px`, "--menu-width": `${wide}px`, "--line-width": `${stage === "menu" ? wide : row.width + 2 * RIM}px`,
-        "--left": `${surface?.left ?? 0}px`, "--top": `${surface?.top ?? 0}px`, "--right": `${-(surface?.right ?? 0)}px`, "--bottom": `${-(surface?.bottom ?? 0)}px`,
+        "--edge-left": `${surface?.left ?? 0}px`, "--edge-top": `${surface?.top ?? 0}px`, "--edge-right": `${-(surface?.right ?? 0)}px`, "--edge-bottom": `${-(surface?.bottom ?? 0)}px`,
         "--menu-height": stage === "menu" ? `${shape?.menu}px` : undefined } as CSSProperties}
       onPointerDown={press} onPointerMove={move} onPointerUp={drop} onLostPointerCapture={drop} onClickCapture={click} onDragStart={event => event.preventDefault()}>
       <Pressable ref={toggle} className={cn(toggleClass, !open && "reader-indicator")} data-placed={placed || undefined} data-dragging={drag ? "" : undefined}
