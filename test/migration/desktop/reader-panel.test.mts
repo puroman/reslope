@@ -179,6 +179,23 @@ test("The app's panel has the reader's controls", async t => {
     await page.waitForSelector(".version-list", { hidden: true });
   });
 
+  await t.test("A press on an entry counts while the menu still grows", async () => {
+    const { x, y } = await page.evaluate(async selector => {
+      window.dispatchEvent(new CustomEvent("reslope:reader-act", { detail: { act: "more", on: true, x: 120 } }));
+      let entry: Element | undefined;
+      while (!(entry = [...document.querySelectorAll(selector)].find(({ textContent }) => textContent === "Versions"))) await new Promise(requestAnimationFrame);
+      const { left, top, width, height } = entry.getBoundingClientRect();
+      return { x: left + width / 2, y: top + height / 2 };
+    }, menu + " [role=menuitem]");
+    await page.mouse.click(x, y);
+    await page.waitForSelector(".version-list", { visible: true });
+    await settled(page);
+    assert.ok(await page.$(".version-list"));
+    await act("more", false);
+    await says(idle);
+    await page.waitForSelector(".version-list", { hidden: true });
+  });
+
   await t.test("Comments and Share open and close, and one makes way for the other", async () => {
     await act("comments");
     await says({ ...idle, open: "comments" });
