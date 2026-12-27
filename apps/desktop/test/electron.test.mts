@@ -1551,8 +1551,12 @@ it("shows in the smallest window which of two servers with one name is open", as
     assert.deepEqual(await outOfReach(".switch, .switch svg"), []);
   }
   // With no room for all of the address, the end that differs stays.
-  await ask("run", 0, `document.querySelector(".switch").style.maxWidth = "190px"`);
-  assert.deepEqual(await ask("run", 0, `(address => [address.scrollWidth > address.clientWidth, getComputedStyle(address).direction])(document.querySelector(".switch > .twin"))`), [true, "rtl"]);
+  // In one go: a message from the main process in between would draw the strip anew, without that width.
+  assert.deepEqual(await ask("run", 0, `(name => {
+    name.style.maxWidth = "190px";
+    const address = name.querySelector(":scope > .twin");
+    return [address.scrollWidth > address.clientWidth, getComputedStyle(address).direction];
+  })(document.querySelector(".switch"))`), [true, "rtl"]);
 });
 
 it("opens a server once when it is chosen twice at the same moment", async () => {
@@ -1722,7 +1726,8 @@ it("asks before it quits only when a page holds something unfinished, and never 
     quit();
   } else app.send([0, "shut"]);
   await asks();
-  await click(".btn.danger", "Quit");
+  // Nobody waits for its answer, because the page can be gone before the click has ended.
+  app.send([0, "click", 0, ...await pointOf(".btn.danger", "Quit")]);
   await ended("The button does not quit");
 
   // The system asks nobody, and a page that hangs holds nothing up.
