@@ -13,6 +13,7 @@ export const icons = {
   check: Icon.select({ ios: "checkmark", android: import("@expo/material-symbols/check.xml") }),
   choice: Icon.select({ ios: "chevron.up.chevron.down", android: import("@expo/material-symbols/arrow_drop_down.xml") }),
   close: Icon.select({ ios: "xmark", android: import("@expo/material-symbols/close.xml") }),
+  comment: Icon.select({ ios: "plus.bubble", android: import("@expo/material-symbols/add_comment.xml") }),
   comments: Icon.select({ ios: "bubble", android: import("@expo/material-symbols/chat_bubble.xml") }),
   delete: Icon.select({ ios: "trash", android: import("@expo/material-symbols/delete.xml") }),
   document: Icon.select({ ios: "doc.text", android: import("@expo/material-symbols/description.xml") }),

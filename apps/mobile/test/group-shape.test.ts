@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { clear, fit, pad, shape, type Area, type Parts } from "../src/parts/group-shape.ts";
+import { clear, fit, gap, pad, shape, type Area, type Parts } from "../src/parts/group-shape.ts";
 
-const size = 44, parts: Parts = { size, buttons: 4, tag: { width: 80, height: 20 }, menu: { width: 274, height: 220 } }, bare = { ...parts, tag: undefined };
+const size = 44, parts: Parts = { size, row: 4 * size + 3 * gap, tag: { width: 80, height: 20 }, menu: { width: 274, height: 220 } }, bare = { ...parts, tag: undefined };
 const area: Area = { left: 16, top: 60, right: 386, bottom: 840 };
 const sides = [0, 1].flatMap(right => [0, 1].map(down => ({ right, down })));
 const inside = (at: { x: number; y: number }, { surface }: ReturnType<typeof shape>) => ({ x: at.x + surface.x, y: at.y + surface.y, right: at.x + surface.x + surface.width, bottom: at.y + surface.y + surface.height });

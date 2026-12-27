@@ -6,8 +6,8 @@ export interface Way { open: number; more: number; right: number; down: number }
 export interface Parts {
   /** The height and width of a button. */
   size: number;
-  /** How many are in the row. */
-  buttons: number;
+  /** How wide the row is, with what is between its buttons. */
+  row: number;
   /** What stands beside the button, and in the open group on a line of its own. */
   tag?: { width: number; height: number };
   menu: { width: number; height: number };
@@ -26,10 +26,10 @@ const between = (from: number, to: number, part: number) => { "worklet"; return 
 const along = (before: number, length: number, size: number, part: number) => { "worklet"; return between(size + before - length, -before, part); };
 export const within = (value: number, least: number, most: number) => { "worklet"; return Math.max(least, Math.min(value, Math.max(least, most))); };
 
-export function shape({ open, more, right, down }: Way, { size, buttons, tag, menu }: Parts) {
+export function shape({ open, more, right, down }: Way, { size, row, tag, menu }: Parts) {
   "worklet";
   const line = tag ? Math.max(40, tag.height + 12) : 0, words = tag ? tag.width + margin : 0, high = size + 2 * pad + line;
-  const rowWidth = Math.max(buttons * size + (buttons - 1) * gap + 2 * pad, words + margin), menuWidth = Math.max(rowWidth, menu.width);
+  const rowWidth = Math.max(row + 2 * pad, words + margin), menuWidth = Math.max(rowWidth, menu.width);
   const rest = { width: size + words, height: Math.max(size, tag ? tag.height + 12 : 0) };
   const width = between(between(rest.width, rowWidth, open), menuWidth, more), height = between(rest.height, high, open) + menu.height * more;
   const wide = between(rowWidth, menuWidth, more), restY = (size - rest.height) / 2;

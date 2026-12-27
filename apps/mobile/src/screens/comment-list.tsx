@@ -30,6 +30,10 @@ interface Props {
   open: boolean;
   onClose: () => void;
   goal?: Goal;
+  /** The person wants to choose a place in the artifact for a new comment. Without this it has none to choose. */
+  onPick?: () => void;
+  /** They have chosen one, and write now. */
+  writes?: boolean;
   /** To where the person came from. The thread of the goal leads there, not to the list. */
   onLeave?: () => void;
   /** How high it is when it opens. */
@@ -48,7 +52,7 @@ const isBare = (list?: FeedState) => list?.drawn && !list.rows.length && !list.l
 const useFeedState = (feed?: DiscussionFeed) => useSyncExternalStore(feed?.subscribe ?? never, () => feed?.getState());
 
 /** The comments of an artifact in a sheet over it: the open ones, and below them the resolved ones if the person wants to see them. */
-export function Comments({ library: { name }, comments, open, onClose, goal, onLeave, height = "half", testID }: Props) {
+export function Comments({ library: { name }, comments, open, onClose, goal, onPick, writes: focus, onLeave, height = "half", testID }: Props) {
   const { canRead, problem, open: feed, resolved, withResolved = false, said, composer, fresh, sent, goal: aim } = useSyncExternalStore(comments.subscribe, comments.now);
   const list = useFeedState(feed), old = useFeedState(resolved), unread = useSyncExternalStore(comments.unread.subscribe, comments.unread.getState).messages;
   useEffect(() => {
@@ -62,6 +66,7 @@ export function Comments({ library: { name }, comments, open, onClose, goal, onL
   // One that is gone stays until the person leaves it, if there is something they wrote.
   const answers = useSyncExternalStore(composer?.subscribe ?? never, () => composer && begun(composer)), writes = answers && "thread" in answers ? answers.thread : undefined;
   const begins = useSyncExternalStore(fresh?.subscribe ?? never, () => Boolean(fresh && begun(fresh)));
+  const moves = useSyncExternalStore(fresh?.subscribe ?? never, () => Boolean(fresh && comments.moves(fresh)));
   const from = old?.selected ? resolved : feed, there = old?.selected ?? list?.selected, thread = canRead && (there ?? writes);
   const isOpen = thread && thread.thread.resolution.status === "open", may = there && thread && thread.permissions[isOpen ? "canResolve" : "canReopen"];
   const mayBegin = list?.access?.canCreate === true;
@@ -72,7 +77,7 @@ export function Comments({ library: { name }, comments, open, onClose, goal, onL
     seen.current = sent;
   };
   const footer = thread ? from && composer && isOpen && (thread.permissions.canReply || writes) && <ReplyField key={thread.thread.id} comments={comments} composer={composer} thread={thread} may={thread.permissions.canReply} feed={from} gone={!there} />
-    : shown && feed && (fresh && (mayBegin || begins) ? <ReplyField key="new" comments={comments} composer={fresh} may={mayBegin} feed={feed} />
+    : shown && feed && (fresh && (mayBegin || begins) ? <ReplyField key="new" comments={comments} composer={fresh} may={mayBegin} feed={feed} onPick={onPick} focus={focus} />
       : list.access?.canCreate === false && <Text className="px-5 py-4 text-center text-[15px]/[20px] text-text-secondary">{t("You can read these comments, but not write one.")}</Text>);
   return (
     <Sheet open={open} onClose={onClose} title={t("Comments")} count={count || undefined} resizable={height} scroll={scroll} testID={testID} over={thread && from ? {
@@ -95,7 +100,10 @@ export function Comments({ library: { name }, comments, open, onClose, goal, onL
                 </Pressable>
               )}
               <Rows feed={feed} status="open" onChoose={comments.choose} unread={new Set(unread.map(({ threadId }) => threadId))} sent={sent} onSent={onSent} />
-              {isBare(list) && (!withResolved || isBare(old)) && <Notice icon="comments" title={counts?.resolved ? t("No open comments") : t("No comments yet")} />}
+              {isBare(list) && (!withResolved || isBare(old)) && (
+                // Who has never written here does not know the icon beside the field.
+                <Notice icon="comments" title={counts?.resolved ? t("No open comments") : t("No comments yet")}>{!counts?.resolved && mayBegin && moves && onPick && <Button label={t("Comment on a place")} onPress={onPick} />}</Notice>
+              )}
               {withResolved && resolved && !isBare(old) && (
                 <>
                   <Text accessibilityRole="header" className="px-5 pt-5 pb-2 text-[13px]/[18px] font-medium text-text-secondary">{t("Resolved")}</Text>

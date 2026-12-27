@@ -27,11 +27,11 @@ async function type(text: string) {
 }
 const refusal = (status: number) => Object.assign(new Error("Refused"), { status });
 
-let root: Root, show: (open: boolean) => void, refresh: () => void, comments: ReturnType<typeof useComments>;
+let root: Root, picks: number, focused: boolean, show: (open: boolean) => void, refresh: () => void, comments: ReturnType<typeof useComments>;
 function Page({ version = "v4" }: { version?: string }) {
   const own = useComments(team, "q3-revenue-review", version), [open, setOpen] = useState(true);
   useEffect(() => { comments = own; show = setOpen; refresh = () => void own.now().open!.refresh(); }, [own]);
-  return <Comments library={team} comments={own} open={open} onClose={() => setOpen(false)} />;
+  return <Comments library={team} comments={own} open={open} onClose={() => setOpen(false)} writes={focused} onPick={version === "none" ? undefined : () => { picks++; }} />;
 }
 async function open(server: CommentServer, version?: string) {
   await act(async () => root.render(<DataProvider value={{ ...sampleData, commentServer: () => server } as unknown as Data}><Page version={version} /></DataProvider>));
@@ -44,7 +44,7 @@ function answering(send: (sample: CommentServer, ...given: Parameters<CommentSer
   return { sample, sent, server: { ...sample, ...change, send(...given) { sent.push({ kind: given[0].kind, id: given[2], body: given[1].body }); return send(sample, ...given); } } as CommentServer };
 }
 
-beforeEach(() => { root = createRoot(document.body.appendChild(document.createElement("main"))); });
+beforeEach(() => { [picks, focused] = [0, false]; root = createRoot(document.body.appendChild(document.createElement("main"))); });
 afterEach(async () => {
   await act(async () => root.unmount());
   document.body.replaceChildren();
@@ -1015,12 +1015,94 @@ describe("a new comment", () => {
     assert.deepEqual(texts.map(({ body, mentions }) => [body, mentions.map(({ userId }) => userId)]), [["@Jonas Weber", ["jonas-weber"]]]);
   });
 
+  describe("on a place that the person chooses", () => {
+    const place = { kind: "html", schemaVersion: 1, filePath: "index.html", selector: "#chart", quote: { exact: "Net revenue" }, viewport: { width: 390, height: 700 } } as const, name = "Comment on a place";
+    const free = () => button(name)?.getAttribute("aria-disabled") !== "true";
+    /** As the screen does it: the comments go, and come back with the place. */
+    const chooses = async (anchor: Parameters<typeof comments.place>[0] = place) => { let takes = false; await act(async () => { show(false); }); await act(async () => { takes = comments.place(anchor, true); show(true); }); await settle(); return takes; };
+
+    it("has a button beside the field, not for a reply, nor for who may not write, nor without pages", async () => {
+      await open(creating().server);
+      await press(button(name));
+      assert.equal(picks, 1);
+      await press(row("Priya Nair"));
+      assert.equal(button(name), undefined);
+      await leave();
+      await open(creating(undefined, { access: () => rights({ canCreate: false }) }).server);
+      assert.equal(button(name), undefined);
+      await leave();
+      await open(creating().server, "none");
+      assert.deepEqual([button(name), Boolean(field())], [undefined, true]);
+    });
+
+    it("has it in words too while there is no comment at all", async () => {
+      const words = () => [...document.querySelectorAll("[role=button]")].filter(each => each.textContent === name);
+      for (const [kind, expected] of [["none", 1], [undefined, 0]] as const) {
+        await open({ ...sampleComments(kind) });
+        assert.equal(words().length, expected);
+        if (expected) await press(words()[0]);
+        await leave();
+      }
+      assert.equal(picks, 1);
+    });
+
+    it("takes along what is written, wherever that was, and a draft keeps it", async () => {
+      const { server, sent } = creating();
+      await open(server);
+      await type("Which one?");
+      assert.equal(await chooses(), true);
+      assert.deepEqual([field()!.value, sheet().includes("Net revenue")], ["Which one?", true]);
+      await chooses({ ...place, selector: "table", quote: { exact: "By product" } });
+      assert.deepEqual([field()!.value, sheet().includes("By product")], ["Which one?", true]);
+      await leave();
+      await open(server);
+      assert.deepEqual([field()!.value, sheet().includes("By product"), drafts(server).length], ["Which one?", true, 1]);
+      await press(button("Send"));
+      assert.deepEqual([sent.map(({ anchor }) => anchor.kind === "html" && anchor.selector), drafts(server)], [["table"], []]);
+    });
+
+    it("can be about the whole artifact after all", async () => {
+      const { server, sent } = creating();
+      await open(server);
+      await chooses();
+      await type("All of it");
+      await act(async () => { show(false); comments.whole(); show(true); });
+      await settle();
+      assert.equal(field()!.value, "All of it");
+      await press(button("Send"));
+      assert.equal(sent[0]!.anchor.kind, "document");
+    });
+
+    it("cannot be chosen for one that is on its way or that the server may have", async () => {
+      const { promise, reject } = Promise.withResolvers<never>();
+      await open(creating(() => promise).server);
+      await type("Friday");
+      assert.equal(free(), true);
+      await press(button("Send"));
+      assert.equal(free(), false);
+      assert.equal(comments.place(place, true), false);
+      await act(async () => reject(new Error("No answer")));
+      await settle();
+      assert.deepEqual([free(), field()!.value], [false, "Friday"]);
+      assert.equal(comments.place(place, true), false);
+    });
+
+    it("begins with the field, and only then", async () => {
+      for (const expected of [true, false]) {
+        focused = expected;
+        await open(creating().server);
+        assert.equal(document.activeElement === field(), expected);
+        await leave();
+      }
+    });
+  });
+
   describe("that the artifact's page asks for", () => {
     const chart = { kind: "html", schemaVersion: 1, selector: "#chart", quote: { exact: "Net \u202erevenue\nby region" }, viewport: { width: 390, height: 700 } } as const, table = { ...chart, selector: "table", quote: { exact: "By product" } };
     const whole = "Comment on the whole artifact", asks = async (target?: typeof chart | typeof table, file = "index.html") => {
       let opens = false;
       await act(async () => { show(false); });
-      await act(async () => { opens = comments.place(file, target as typeof chart); if (opens) show(true); });
+      await act(async () => { opens = comments.place(target ? { ...target, filePath: file } : { kind: "document", schemaVersion: 1, filePath: file }); if (opens) show(true); });
       await settle();
       return opens;
     };
