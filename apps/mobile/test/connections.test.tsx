@@ -37,6 +37,7 @@ it("names why the app cannot use a server", async () => {
   for (const [says_, expected] of [
     [() => { throw new Error("No route"); }, "unreachable"],
     [says("", 502), "unreachable"],
+    [says("", 429), "busy"],
     [says("", 301), "moved"],
     [says("<h1>Hello</h1>"), "other"],
     [says({ name: "Something else" }), "other"],
@@ -55,7 +56,7 @@ it("names why the app cannot use a server", async () => {
     answer = says_;
     assert.equal(await problem(), expected);
   }
-  assert.equal(asked.length, 14);
+  assert.equal(asked.length, 15);
 });
 
 it("sends nothing to an address that cannot be used", async () => {

@@ -12,10 +12,12 @@ declare global { interface Window { reslope: Bridge } }
 const t = translatorFor("en");
 const app = window.reslope;
 
+/** What is wrong in the form for a server. */
+type Fault = Problem | "unsaved" | "empty";
 let state: State = { number: 0, servers: [], trouble: null, sidebar: null, theme: "system", signingIn: null, damaged: false, mac: true };
 let screen: Screen | null = null, menu = false, asking: { id: string; what: "remove" | "sign-out" } | null = null;
 /** `starting` is a sign-in that the main process has not started yet, because something else on that server still ends. */
-let form: { address: string; problem?: Problem | "unsaved"; shown?: string; release?: string; status?: number; checking?: boolean; starting?: SigningIn } = { address: "" };
+let form: { address: string; problem?: Fault; shown?: string; release?: string; status?: number; busyUntil?: number; checking?: boolean; starting?: SigningIn } = { address: "" };
 /** The link from the browser that the question, the form or the sign-in on the screen is about, and until when a key or a click was probably meant for something else. */
 let link: Offer | null = null, tooEarly = 0;
 /** A line at the bottom that goes away by itself. */
@@ -152,9 +154,12 @@ async function submit(address: string, allowInsecureHttp: boolean) {
   const mine = ++turn;
   form = { ...form, address, checking: true };
   draw();
-  const result = await app.check(address, allowInsecureHttp).catch(() => ({ problem: "invalid" as const, address, release: undefined, status: undefined }));
+  const result = !address.trim() ? { problem: "empty" as const, address } : await app.check(address, allowInsecureHttp).catch(() => ({ problem: "invalid" as const, address }));
   if (mine !== turn) return;
-  if ("problem" in result) form = { address, problem: result.problem, shown: result.address, release: result.release, status: result.status };
+  if ("problem" in result) {
+    const { problem, address: shown, release, status, retryAfter }: { problem: Fault; address: string; release?: string; status?: number; retryAfter?: number } = result;
+    form = { address, problem, shown, release, status, busyUntil: retryAfter && Date.now() + retryAfter * 1000 };
+  }
   else if (await signIn(app.add)) return;
   else form = { address, problem: "unsaved" };
   draw();
@@ -174,8 +179,10 @@ const newTitle = t("This app is too old for this server"), newText = t("Update t
 
 const unsaved: [icon: string, title: string, text: string] = ["circle-alert", t("The server couldn’t be saved"), t("The app can’t write its list of servers on this computer. Check that there is free space, then try again.")];
 
-const problems: Record<Problem | "unsaved", [icon: string, title: string, text: string]> = {
+const problems: Record<Fault, [icon: string, title: string, text: string]> = {
   unsaved,
+  empty: ["circle-alert", t("There is no address yet"), t("Enter it as your browser shows it, for example team.example.test.")],
+  busy: ["circle-alert", t("{address} is busy"), ""],
   invalid: ["circle-alert", t("This isn’t a web address"), t("Enter it as your browser shows it, for example team.example.test.")],
   insecure: ["lock-open", t("This address isn’t encrypted"), ""],
   unreachable: ["cloud-off", t("No answer from {address}"), t("Check the address and your connection. Some servers can only be reached on a company network or VPN.")],
@@ -193,10 +200,10 @@ const insecureText = () => state.mac
 const errorTitle = (address: string, status: number) => t("{address} answers with error {status}", { address, status });
 const errorText = t("The server isn’t working right now. Try again in a few minutes, or ask the person who runs it.");
 
-function message(problem: Problem | "unsaved") {
+function message(problem: Fault) {
   const { status, shown = "" } = form, [name, title, text] = status ? ["circle-alert", errorTitle(shown, status), errorText] : problems[problem];
-  return h("div", { class: problem === "insecure" ? "msg warn" : "msg bad", role: "alert" }, icon(name),
-    h("div", {}, h("b", {}, problem === "old" ? oldTitle(form.release) : t(title, { address: shown })), h("span", {}, problem === "insecure" ? insecureText() : text)));
+  return h("div", { class: problem === "insecure" ? "msg warn" : "msg bad", role: "alert", id: "wrong" }, icon(name),
+    h("div", {}, h("b", {}, problem === "old" ? oldTitle(form.release) : t(title, { address: shown })), problem === "busy" ? h("span", { "data-left": true, "aria-live": "off" }, busyText()) : h("span", {}, problem === "insecure" ? insecureText() : text)));
 }
 
 const card = (...children: Child[]) => h("main", { class: "center" }, h("div", { class: "card" }, ...children));
@@ -208,23 +215,28 @@ function addScreen() {
   const { address, problem, checking } = form;
   const insecure = problem === "insecure";
   const input = h("input", { id: "address", value: address, placeholder: "team.example.test", autocomplete: "off", spellcheck: "false",
-    readonly: checking, "aria-invalid": problem && "true", "data-first": !link }) as HTMLInputElement;
-  const allow = h("input", { id: "allow", type: "checkbox", change: () => check() }) as HTMLInputElement;
-  const send = h("button", { class: "btn primary", disabled: insecure || checking }, checking && icon("loader-circle", 16, "spin"),
+    readonly: checking, "aria-invalid": problem && "true", "aria-describedby": problem && "wrong", "data-first": !link, input: () => changed() }) as HTMLInputElement;
+  const allow = h("input", { id: "allow", type: "checkbox", change: () => { send.disabled = !allow.checked; } }) as HTMLInputElement;
+  const send = h("button", { class: "btn primary", disabled: insecure || checking || problem === "busy" && !!wait(), "data-wait": problem === "busy" }, checking && icon("loader-circle", 16, "spin"),
     checking ? t("Checking…") : problem && !insecure ? t("Try again") : t("Continue")) as HTMLButtonElement;
-  // The permission is for the address that was shown with the warning.
-  const check = () => { send.disabled = insecure && input.value === address && !allow.checked; };
-  if (insecure) input.addEventListener("input", check);
+  const about = problem && !checking && message(problem), permission = insecure && !checking && h("label", { class: "check" }, allow, t("Connect without encryption to this server"));
+  /** What the app said, and the permission, are about the address from before. The field stays, with its caret. */
+  function changed() {
+    form = { address: input.value };
+    for (const old of [about, permission]) if (old) old.remove();
+    for (const name of ["aria-invalid", "aria-describedby"]) input.removeAttribute(name);
+    send.removeAttribute("data-wait");
+    send.disabled = false;
+    send.textContent = t("Continue");
+  }
   return card(h("h1", { ...link && onTitle }, t("Add a server")), h("p", {}, link ? t("A link in your browser leads to {address}. Continue only if you know this server.", { address: link.server }) : t("Enter the address you use for Reslope in the browser.")),
     h("form", { class: "card", submit: event => {
       event.preventDefault();
       if (link && Date.now() < tooEarly) return;
-      if (!input.value.trim()) input.focus();
-      else if (!checking) void submit(input.value, insecure && allow.checked && input.value === address);
+      if (!checking) void submit(input.value, insecure && allow.checked && input.value === address);
     } },
     h("div", { class: "field" }, h("label", { for: "address" }, t("Server address")), input),
-    problem && !checking && message(problem),
-    insecure && !checking && h("label", { class: "check" }, allow, t("Connect without encryption to this server")),
+    about, permission,
     h("div", { class: "acts" }, send, button(t("Cancel"), "btn ghost", () => go(null)))));
 }
 
@@ -246,16 +258,16 @@ function reason(step: Exclude<Step, "starting" | "waiting" | "finishing" | "done
     case "too-old": return say("circle-arrow-up", "warn", oldTitle(release), oldText);
     case "too-new": return say("circle-arrow-up", "warn", newTitle, newText);
     case "unsaved": return say(unsaved[0], "warn", unsaved[1], unsaved[2]);
-    case "storage": return say("key-round", "warn", t("Your sign-in can’t be kept safely"), state.keychain
-      ? t("The app keeps it only in a password store, such as GNOME Keyring or KWallet. This computer offers “{keychain}”, or the store is locked.", { keychain: state.keychain })
-      : t("The app keeps it only in the system’s keychain, and the keychain can’t be used right now."));
+    case "storage": return say("key-round", "warn", t("Your sign-in can’t be kept safely"), state.mac
+      ? t("The app keeps it only in the system’s keychain, and the keychain can’t be used right now.")
+      : t("The app keeps it only in a password store. Unlock yours, or set up GNOME Keyring or KWallet. Then try again."));
     case "off": return say("circle-alert", "warn", t("Sign-in isn’t set up on this server"), t("Ask the person who runs the server to set up sign-in."));
   }
 }
 
 /** How long a busy server still wants to be left alone, as 1:30 or as 2 h 5 min. Empty when the time is over. */
 function wait() {
-  const seconds = Math.ceil(((state.busyUntil ?? 0) - Date.now()) / 1000), minutes = Math.ceil(seconds / 60);
+  const seconds = Math.ceil((((screen === "add" ? form : state).busyUntil ?? 0) - Date.now()) / 1000), minutes = Math.ceil(seconds / 60);
   if (seconds >= 3600) return t("{hours} h", { hours: Math.floor(minutes / 60) }) + (minutes % 60 ? " " + t("{minutes} min", { minutes: minutes % 60 }) : "");
   return seconds > 0 ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}` : "";
 }
@@ -264,7 +276,7 @@ const busyText = () => wait() ? t("It got too many requests. You can try again i
 function countDown() {
   const again = document.querySelector<HTMLButtonElement>("[data-wait]");
   if (!again) return;
-  document.querySelector(".card > p")!.textContent = busyText();
+  (document.querySelector("[data-left]") ?? document.querySelector(".card > p"))!.textContent = busyText();
   again.disabled = !!wait() || !!form.checking;
 }
 const againButton = (step: string, again: () => void) => button(t("Try again"), "btn primary", again, { "data-first": true, "data-wait": step === "busy", disabled: step === "busy" && !!wait() });
@@ -295,13 +307,14 @@ function signInScreen() {
   const { step, name, address, expected, account = "", release, another, there } = now;
   if (step === "starting" || step === "waiting") {
     const open = step === "waiting";
-    return card(glyph("globe"), h("h1", { ...!open && onTitle }, another ? t("Add another account on {name}", { name }) : t("Finish signing in in your browser")),
+    return card(glyph("globe"), h("h1", { ...!open && onTitle }, another ? t("Add another account on {name}", { name }) : open ? t("Finish signing in with your browser") : t("Preparing sign-in")),
       h("p", {}, another ? t("Sign in as the other account in your browser and approve full access for Reslope. Then you return here.")
         : expected ? t("Sign in to {name} as {expected} and approve full access for Reslope. Then you return here.", { name, expected })
-        : t("We opened {address} in your browser. Sign in there and approve full access for Reslope. Then you return here.", { address })),
+        : open ? t("We opened {address} in your browser. Sign in there and approve full access for Reslope. Then you return here.", { address })
+        : t("Your browser opens {address}. Sign in there and approve full access for Reslope. Then you return here.", { address })),
       h("div", { class: "msg", role: "status" }, icon("loader-circle", 16, "spin"), h("span", {}, open ? t("Waiting for your browser…") : t("Waiting for {address}…", { address }))),
       h("div", { class: "acts" }, button(t("Open the browser again"), "btn", () => void app.openBrowser(), { "data-first": open, disabled: !open }),
-        !expected && button(t("Copy link"), "btn ghost", () => void app.copyAddress(), { disabled: !open }), back));
+        !expected && button(t("Copy link"), "btn ghost", () => void app.copyAddress().then(done => tell(done ? t("Copied") : t("This link no longer works. Start the sign-in again."))), { disabled: !open }), back));
   }
   if (step === "finishing") {
     return card(glyph("globe"), h("h1", onTitle, t("Finishing your sign-in")), h("p", {}, t("You’re back from your browser. Opening your account on {name}.", { name })),
@@ -482,7 +495,7 @@ const screens = {
   here: hereScreen,
   welcome: () => card(h("h1", {}, t("Welcome to Reslope")), h("p", {}, state.here ? t("Keep a library on this computer, or add a server to see your team’s work.") : t("Add a server to see your team’s work.")),
     state.damaged && h("div", { class: "msg warn" }, icon("circle-alert"), h("span", {}, t("Your list of servers was damaged, so the app set it aside and started a new one."))),
-    h("div", { class: "rows clip" }, pick("server", t("Add a server"), t("You need its address and an account"), () => go("add"), true),
+    h("div", { class: "rows clip" }, pick("server", t("Add a server"), t("Enter your server address"), () => go("add"), true),
       ...state.servers.filter(({ here }) => here).map(({ id, name }) => pick("laptop", name, t("Works without a server and without internet"), () => openServer(id))))),
   add: addScreen,
   "sign-in": signInScreen,

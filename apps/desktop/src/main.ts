@@ -7,7 +7,7 @@ import type { Connection } from "@reslope/connections";
 import { createRequests, RequestError } from "@reslope/connections/requests";
 import { createSignIn, type Outcome, type Send } from "@reslope/connections/sign-in";
 import { translatorFor } from "@reslope/contracts/i18n";
-import { app, autoUpdater, BaseWindow, clipboard, dialog, Menu, nativeTheme, powerMonitor, safeStorage, screen, session, shell, type Input, type MenuItemConstructorOptions, type WebContentsView, type WebPreferences } from "electron";
+import { app, autoUpdater, BaseWindow, clipboard, dialog, Menu, nativeTheme, powerMonitor, screen, session, shell, type Input, type MenuItemConstructorOptions, type WebContentsView, type WebPreferences } from "electron";
 import type { Screen, Theme, Trouble } from "./app/calls";
 import { createAppView } from "./app/view";
 import { accountsFor, linkIn, readLink, wordsAgain } from "./browser-link";
@@ -283,6 +283,7 @@ async function start() {
     copyAddress: async () => {
       const address = flow.browser();
       if (address) clipboard.writeText(address);
+      return !!address;
     },
     stopSignIn: async () => stopSignIn(),
     move: async (act, value, state, seen, counted) => {
@@ -405,7 +406,12 @@ async function start() {
     // Another program can have its address.
     if (baseUrl === library.baseUrl && !hereAnswers()) return "down";
     const result = await checkServer(baseUrl, true, read);
-    return "found" in result ? "ready" : result.problem === "old" ? "too-old" : result.problem === "new" ? "too-new" : down(id, result.status);
+    if ("found" in result) return "ready";
+    if (result.problem === "busy") {
+      waits.set(baseUrl, Date.now() + result.retryAfter! * 1000);
+      return "busy";
+    }
+    return result.problem === "old" ? "too-old" : result.problem === "new" ? "too-new" : down(id, result.status);
   }
 
   async function openSession({ id, baseUrl }: Pick<Connection, "id" | "baseUrl">, send: Send = fetchIn(partition({ id }, true))) {
@@ -497,8 +503,7 @@ async function start() {
       return { ...entry, signedIn, expired: signedIn === false && cleanUp.get(id) !== "sign-out", unread: signedIn || id === here ? unread.of(id) : undefined };
     }));
     const shownId = entries.find(entry => entry.current)?.id ?? "", trouble = troubleOf(shownId) ?? null;
-    return { number, servers: accounts, busyUntil: waits.get(at), trouble, status: errors.get(shownId), sidebar: trouble ? null : views.get(shownId)?.sidebar.state() ?? null, theme, signingIn: flow.state(), mac, damaged: store.damaged(), here: hereState(), updates: updates?.state(), move: moves?.view() ?? undefined,
-      ...(process.platform === "linux" && { keychain: safeStorage.getSelectedStorageBackend() }) };
+    return { number, servers: accounts, busyUntil: waits.get(at), trouble, status: errors.get(shownId), sidebar: trouble ? null : views.get(shownId)?.sidebar.state() ?? null, theme, signingIn: flow.state(), mac, damaged: store.damaged(), here: hereState(), updates: updates?.state(), move: moves?.view() ?? undefined };
   }
 
   /** Without the address, which no page of the app needs. */

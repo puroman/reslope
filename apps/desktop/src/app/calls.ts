@@ -56,8 +56,6 @@ export interface State {
   updates?: Updates;
   /** The window about Get and Send of one artifact, while it is open. */
   move?: MoveView;
-  /** The name of the password store on Linux. */
-  keychain?: string;
 }
 
 /** Everything that the app's own view can ask for. Server views have none of this. */
@@ -115,7 +113,8 @@ export interface Calls {
   /** Opens the browser again for the sign-in on the screen. */
   openBrowser(): Promise<void>;
   /** Copies the address that the browser opens. */
-  copyAddress(): Promise<void>;
+  /** False if the app waits for the browser no more. */
+  copyAddress(): Promise<boolean>;
   /** Ends the sign-in on the screen. Nothing listens for the browser any more. */
   stopSignIn(): Promise<void>;
   /** Presses in the window about Get and Send. `value` is the account of a move, or the row for "pick", and otherwise empty. `state` and `seen` are what the button of a move was drawn for: the state, and with a choice also the version of the server, or the version here that is skipped. `here` is the newest version from here that the window counted. */

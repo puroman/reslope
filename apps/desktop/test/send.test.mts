@@ -402,7 +402,7 @@ it("says what a server refused, that it is not there any more, and that the pers
   await says("You are signed out of Reslope. This is what was known last.");
   const count = writes().length;
   await press("Sign in to Reslope");
-  await says("Finish signing in in your browser");
+  await says("Finish signing in with your browser");
   assert.equal(writes().length, count);
 });
 

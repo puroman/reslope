@@ -101,6 +101,7 @@ describe("an address that the app cannot use", () => {
   for (const [problem, title, help, store] of [
     ["invalid", "This isn’t a web address", "Enter it as your browser shows it, for example team.example.test."],
     ["unreachable", "No answer from team.example.test", "Check the address and your connection. Some servers only answer on a company network or VPN."],
+    ["busy", "team.example.test is busy", "It got too many requests. Try again in a minute."],
     ["moved", "team.example.test sends you to another address", "Open it in your browser, then enter the address that the browser shows."],
     ["other", "This isn’t a Reslope server", "Something answered, but it isn’t Reslope. If Reslope lives under a path, include it: example.test/reslope."],
     ["old", "This server runs an older Reslope", "The server has to be on version 0.3.3 or newer. Ask the person who runs it to update it. Until then, use it in your browser."],
