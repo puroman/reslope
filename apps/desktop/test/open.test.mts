@@ -688,27 +688,66 @@ it("joins the strip and the menu to the pixel, also in the smallest window and w
   await app.ask("zoomTo", acme.view, 1);
 });
 
-it("asks before Back takes away a title that is being typed", async () => {
-  const { slug } = await publish(acme, "Old title"), title = () => run(acme.view, `document.querySelector(".reader-title-input")?.value`), asked = () => run(0, `document.querySelector("#leaves")?.textContent ?? null`);
-  await go(acme, "/s/" + slug);
+it("asks on every way out before it takes away a title that is being typed, and then does what was pressed", async () => {
+  const [before, here, next] = [await publish(acme, "Before"), await publish(acme, "Old title"), await publish(acme, "Next")].map(({ slug }) => "/s/" + slug);
+  const title = () => run(acme.view, `document.querySelector(".reader-title-input")?.value`), asked = () => run(0, `document.querySelector("#leaves")?.textContent ?? null`);
+  const at = (path: string) => async () => { await until(async () => await app.ask("address", acme.view) === acme.server.address + path, "It does not go to " + path); };
+  const history = (by: number, path: string) => async () => { await run(acme.view, `void history.go(${by})`); await at(path)(); };
+  const loadsAgain = () => until(() => run(acme.view, `!window.old && !!document.querySelector(".fs-viewer")`).catch(() => false), "It does not load again");
+  /** Each way with its question, its button, and what the button leads to. */
+  const ways: [name: string, press: () => unknown, question: string, button: string, leads: () => unknown][] = [
+    ["Back in the strip", () => inStrip("back"), "Leave this page?", "Leave", () => atHome(acme)],
+    ["View, Back", () => app.ask("menu", "View", "Back"), "Leave this page?", "Leave", at(before)],
+    ["View, Forward", () => app.ask("menu", "View", "Forward"), "Leave this page?", "Leave", at(next)],
+    ["the mouse, back", () => app.ask("side", acme.view, "back"), "Leave this page?", "Leave", at(before)],
+    ["the mouse, forward", () => app.ask("side", acme.view, "forward"), "Leave this page?", "Leave", at(next)],
+    ["Reload page", () => app.ask("menu", "View", "Reload page"), "Reload this page?", "Reload", loadsAgain],
+    ["Quit", () => { app.send([0, "quitItem"]); }, "Quit Reslope?", "Quit", () => until(() => app.exitCode !== null, "It does not quit")],
+  ];
+  const wrong: string[] = [];
+  for (const [name, press_, question, button, leads] of ways) {
+    for (const path of [before, here, next]) {
+      await go(acme, path);
+      // It can have been there already, and then it only starts to load again.
+      await pause(100);
+      await until(async () => !await app.ask("loading", acme.view), "The page loads for ever");
+    }
+    await history(-1, here)();
+    await showsIn(acme, here, "Old title");
+    await strips(...all);
+    await inStrip("more");
+    await choose(acme, "Rename");
+    await until(() => run(acme.view, `document.activeElement?.matches(".reader-title-input")`), "There is no field for the title");
+    await run(acme.view, `document.activeElement.select(); void document.execCommand("insertText", false, "New title")`);
+    await until(async () => await title() === "New title", "The title is not typed");
+    await run(acme.view, "void (window.old = true)");
+    await strips("back", "comments off", "share off", "more off");
+    await press_();
+    if (!await until(async () => await asked() === question, name).then(() => true, () => false)) { wrong.push(name); continue; }
+    if (!await run(0, `document.querySelector("#loses").textContent.includes("such as a title, a comment or an upload")`)) wrong.push(name + ", with other words");
+    await press("Cancel");
+    await until(async () => await front() === acme.view, "The page is not back");
+    await pause(name === "Back in the strip" ? 1500 : 300);
+    assert.deepEqual([await title(), await asked(), await app.ask("address", acme.view)], ["New title", null, acme.server.address + here], name);
+    // As a page does during an upload. The person has answered the app by then, so the page must not ask again.
+    await run(acme.view, `void (navigation.addEventListener("navigate", event => { if (event.cancelable && event.navigationType === "traverse") event.preventDefault(); }))`);
+    await press_();
+    await until(async () => await asked() === question, name + " does not ask again");
+    // The app can be gone before it answers.
+    await press(button).catch(error => { if (name !== "Quit") throw error; });
+    await leads();
+  }
+  assert.deepEqual(wrong, [], "These ways do not ask");
+});
+
+it("goes back also when the address changes just while the page is asked", async () => {
+  const [before, here] = [await publish(acme, "Before"), await publish(acme, "Here")].map(({ slug }) => "/s/" + slug);
+  for (const path of [before, here]) await go(acme, path);
+  await showsIn(acme, here, "Here");
   await strips(...all);
-  await inStrip("more");
-  await choose(acme, "Rename");
-  await until(() => run(acme.view, `document.activeElement?.matches(".reader-title-input")`), "There is no field for the title");
-  await run(acme.view, `document.activeElement.select(); void document.execCommand("insertText", false, "New title")`);
-  await until(async () => await title() === "New title", "The title is not typed");
-  await strips("back", "comments off", "share off", "more off");
-  await inStrip("back");
-  await until(async () => await asked() === "Leave this page?", "Back does not ask");
-  await press("Cancel");
-  await until(async () => await front() === acme.view, "The page is not back");
-  await pause(1500);
-  assert.deepEqual([await title(), await asked()], ["New title", null]);
-  await inStrip("back");
-  await until(async () => await asked() === "Leave this page?", "Back does not ask again");
-  await press("Leave");
-  await atHome(acme);
-  await strips("sidebar");
+  await run(acme.view, `void addEventListener("beforeunload", () => history.replaceState(history.state, "", location.href))`);
+  await app.ask("menu", "View", "Back");
+  await until(async () => await app.ask("address", acme.view) === acme.server.address + before, "The press on Back is lost");
 });
 
 it("has the reader's buttons and the colour on a page inside an artifact, which a link in a comment opens", async () => {

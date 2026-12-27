@@ -18,7 +18,7 @@ const app = window.reslope;
 /** What is wrong in the form for a server. */
 type Fault = Problem | "unsaved" | "empty";
 let state: State = { number: 0, servers: [], trouble: null, sidebar: null, theme: "system", signingIn: null, damaged: false, mac: true };
-let screen: Screen | null = null, menu = false, asking: { id: string; what: "remove" | "sign-out" } | null = null, leaving: Leaving | null = null, asksQuit = false;
+let screen: Screen | null = null, menu = false, asking: { id: string; what: "remove" | "sign-out" } | null = null, leaving: Leaving | null = null, asked: Leaving["what"] | undefined;
 /** `starting` is a sign-in that the main process has not started yet, because something else on that server still ends. */
 let form: { address: string; problem?: Fault; shown?: string; release?: string; status?: number; busyUntil?: number; checking?: boolean; starting?: SigningIn } = { address: "" };
 /** The link from the browser that the question, the form or the sign-in on the screen is about, and until when a key or a click was probably meant for something else. */
@@ -695,14 +695,18 @@ function leavingDialog() {
     draw();
     if (screen) focusFirst();
   };
-  const { what } = leaving!, quits = what === "quit", back = what === "back", from = leaving!.what === "quit" ? leaving!.from : [];
+  const { what, from } = leaving!, [title, loses, go] = {
+    leave: [t("Leave this page?"), t("Something on it is not finished, such as a title, a comment or an upload. It is lost when you leave."), t("Leave")],
+    reload: [t("Reload this page?"), t("Something on it is not finished, such as a title, a comment or an upload. It is lost when the page reloads."), t("Reload")],
+    quit: [t("Quit Reslope?"), t("Something is not finished, such as a title, a comment or an upload. It is lost when the app quits."), t("Quit")],
+  }[what];
   return h("div", { class: "scrim", click: event => { if (event.target === event.currentTarget) close(); } }, h("div", { class: "dialog", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "leaves", "aria-describedby": "loses" },
-    h("div", { class: "body" }, h("h2", { id: "leaves" }, quits ? t("Quit Reslope?") : back ? t("Leave this page?") : t("Reload this page?")),
-      h("p", { class: "lead", id: "loses" }, quits ? t("Something is not finished, such as an upload or a comment. It is lost when the app quits.") : back ? t("Something on it is not finished, such as an upload or a comment. It is lost when you leave.") : t("Something on it is not finished, such as an upload or a comment. It is lost when the page reloads.")),
-      quits && h("ul", {}, ...state.servers.filter(({ id }) => from.includes(id)).map(({ name, address, account }) => h("li", {}, icon("server"), [name, account ?? address].join(" · "))))),
-    h("div", { class: "acts" }, button(t("Cancel"), "btn", close), button(quits ? t("Quit") : back ? t("Leave") : t("Reload"), "btn danger", () => {
+    h("div", { class: "body" }, h("h2", { id: "leaves" }, title), h("p", { class: "lead", id: "loses" }, loses),
+      what === "quit" && h("ul", {}, ...state.servers.filter(({ id }) => from.includes(id)).map(({ name, address, account }) => h("li", {}, icon("server"), [name, account ?? address].join(" · "))))),
+    h("div", { class: "acts" }, button(t("Cancel"), "btn", close), button(go, "btn danger", () => {
       // First, because a question that goes away without it means that the person stays.
-      void app.leave(what);
+      void app.leave(what, true);
+      asked = undefined;
       close();
     }))));
 }
@@ -829,8 +833,8 @@ function draw() {
     const row = at < 0 ? undefined : rows().find(row => row.dataset.id === id) ?? rows().at(Math.min(at, rows().length - 1));
     ([...document.querySelectorAll("button")].find(button => named(button) === named(focused)) ?? row?.querySelector("button"))?.focus({ preventScroll: true });
   }
-  if (asksQuit && leaving?.what !== "quit") void app.leave("stay");
-  asksQuit = leaving?.what === "quit";
+  if (asked && asked !== leaving?.what) void app.leave(asked, false);
+  asked = leaving?.what;
   const cover = menu || !!screen || mustAnswer();
   if (cover !== covered) void app.cover(covered = cover);
   // A screen that comes by itself is ready for Enter.
