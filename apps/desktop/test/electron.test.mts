@@ -1006,6 +1006,9 @@ it("has no sidebar button to press where there is no sidebar", async () => {
   // An open artifact has none.
   await goTo(2, "/Studio/s/guide");
   await eventually(() => ask("runInUpload", 2, "document.title").catch(() => null), "Upload");
+  await eventually(sidebarButton, null);
+  // A page of a server that has no artifact and no sidebar.
+  await goTo(2, "/Studio/for-agents");
   await eventually(sidebarButton, "off");
   // A click of a test never moves the keyboard to another view. That a real one cannot is due to this: the button that is off belongs to the area that moves the window.
   const area = () => ask("run", 0, `getComputedStyle(document.querySelector("#sidebar")).webkitAppRegion`);
@@ -1054,13 +1057,13 @@ it("lets no uploaded page touch the sidebar or its button", async () => {
     await pause(500);
     assert.deepEqual([await sidebarIn(2), await sidebarButton()], [["open", "open"], "true"]);
     assert.equal(await ask("run", 0, "document.documentElement.dataset.theme ?? null"), null);
-    // In the reader, where the button is off.
+    // In the reader, where the strip has no such button.
     await goTo(2, "/Studio/s/guide");
     await eventually(async () => (await reached()).length > 1, true);
-    await eventually(sidebarButton, "off");
+    await eventually(sidebarButton, null);
     await pause(500);
     assert.deepEqual(new Set(await reached()), new Set(["2"]));
-    assert.deepEqual([await ask("run", 2, "document.documentElement.dataset.sidebar ?? null"), await sidebarButton()], [null, "off"]);
+    assert.deepEqual([await ask("run", 2, "document.documentElement.dataset.sidebar ?? null"), await sidebarButton()], [null, null]);
   } finally { inUpload = ""; }
 });
 

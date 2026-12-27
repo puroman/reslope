@@ -218,9 +218,10 @@ it("shows in the library what is on a server, and opens the window from the menu
   await publish(1, plan);
   // A page that nobody sees does not wait for new versions, so it loads again. The app hears of the version from what the reader asks for.
   await app.ask("run", view, "void location.reload()");
-  await until(() => app.ask("run", view, `!!document.querySelector(".reader-indicator .reader-word")?.innerText.includes("Changes not sent")`), "The reader does not say it", 15_000);
-  await pressIn(view, ".reader-indicator");
-  await pressIn(view, ".reader-state button", "Send");
+  await until(() => app.ask("run", view, `window.reslopeMoves?.[${JSON.stringify(plan.slug)}]?.state === "not-sent"`), "The page does not hear it", 15_000);
+  await until(() => app.ask("run", 0, `document.querySelector(".about")?.innerText === "Changes not sent"`), "The strip does not say it");
+  await press("More");
+  await pressIn(view, "[role=menuitem]", "On Reslope Changes not sent");
   await says("1 version from " + name + " is not on Reslope yet.");
   // An artifact gets none of it, and the page of the server only what is about its own artifact.
   assert.equal(await app.ask("runInUpload", view, "let seen; try { seen = typeof top.reslopeMoves; } catch { seen = 'refused'; } [typeof window.reslopeMoves, seen].join()"), "undefined,refused");

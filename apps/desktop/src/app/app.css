@@ -16,12 +16,38 @@ h1, h2, h3, p, ul { margin: 0; padding: 0; list-style: none; }
 svg { flex: none; display: block; }
 
 /* The strip has the height of `strip` in main.ts. */
-.strip { flex: none; display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 12px 0 8px; border-bottom: 1px solid var(--border); background: var(--strip); font: var(--ui); -webkit-app-region: drag; }
-[data-mac] .strip { padding-left: 76px; }
+.strip { position: relative; flex: none; display: flex; align-items: center; gap: 2px; height: 44px; padding: 0 12px 0 0; border-bottom: 1px solid var(--border); background: var(--strip); font: var(--ui); -webkit-app-region: drag; }
+[data-mac] .strip { padding-left: 68px; }
 /* A button that is off belongs to the strip, so that a click on it does not take the keyboard from the page. */
 .strip button:enabled { -webkit-app-region: no-drag; }
 .strip .btn { flex: none; }
-.strip .btn:disabled { opacity: .35; }
+.strip > .btn { margin-left: 8px; }
+/* The whole height takes a click, and the shape that shows is smaller. */
+.tall { position: relative; z-index: 0; flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: var(--color-text-secondary); }
+.tall::before { content: ""; position: absolute; z-index: -1; inset: 5px 3px; border-radius: 10px; }
+.tall:hover::before { background: var(--row-hover); }
+.tall[aria-expanded="true"]::before { background: var(--row-press); }
+.tall:focus-visible { outline: none; }
+.tall:focus-visible::before { outline: 2px solid var(--ring); }
+.tall:disabled { opacity: .35; }
+.tall:disabled::before { background: none; }
+.group { position: relative; z-index: 2; flex: none; display: flex; margin-left: 6px; padding: 0 4px; }
+.group .tall { color: inherit; }
+:is(.group, .group .tall)[hidden], .group .lucide-chevron-down { display: none; }
+.badge { position: absolute; top: 4px; right: 3px; min-width: 16px; padding: 0 4px; border-radius: 8px; background: var(--brand); color: #18181b; font: 600 10px/16px var(--font-ui); text-align: center; }
+/* The words have one line, and what does not fit there goes away as a whole. They go first, before the address and the name. */
+.about { flex: 0 1000 auto; display: flex; flex-wrap: wrap; min-width: 0; height: 20px; margin-left: 6px; overflow: hidden; color: var(--color-text-secondary); font: var(--small); line-height: 20px; white-space: nowrap; }
+.about i { height: 20px; }
+/* The part above the page's open menu, which are one surface together. It gets its width before the menu grows, and goes after it. */
+.tab { position: absolute; z-index: 1; top: 4px; bottom: -1px; left: var(--tab-left); width: var(--tab-width); border-radius: 16px 16px 0 0; background: var(--tab-back); box-shadow: 0 0 8px rgb(0 0 0 / .1); pointer-events: none; visibility: hidden; clip-path: inset(-8px calc(100% - 140px) 0 -8px); }
+[data-tab] .tab { visibility: visible; clip-path: inset(-8px -8px 0 -8px); }
+[data-tab] .group { --row-hover: color-mix(in oklab, var(--foreground) 7%, transparent); --row-press: transparent; color: var(--foreground); }
+[data-tab] #more .lucide-ellipsis { display: none; }
+[data-tab] #more .lucide-chevron-down { display: block; }
+@media (prefers-reduced-motion: no-preference) {
+  .tab { transition: visibility 0s .15s, clip-path 0s .15s; }
+  [data-tab] .tab { transition: clip-path .1s ease-out; }
+}
 .switch, .back { display: flex; align-items: center; gap: 8px; min-width: 0; height: 28px; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; white-space: nowrap; }
 :is(.switch, .back):hover { background: var(--row-hover); }
 .switch[aria-expanded="true"] { background: var(--row-press); }
@@ -34,22 +60,26 @@ svg { flex: none; display: block; }
 .switch .twin[data-end] { direction: rtl; }
 .switch span { color: var(--color-text-secondary); font: var(--small); }
 .back > span { overflow: hidden; text-overflow: ellipsis; }
+.strip > .back { margin-left: 8px; }
+[data-mac] .strip > .back { margin-left: 0; }
 .back { gap: 6px; color: var(--color-text-secondary); font: var(--ui-strong); }
 .back:hover { color: var(--foreground); }
 
 /* page.ts sets these on the page while there is one. */
-:root { --tint-back: var(--strip); --tint-text: var(--foreground); --tint-quiet: var(--color-text-secondary); --tint-line: var(--border); --tint-hover: var(--row-hover); --tint-press: var(--row-press); }
+:root { --tab-left: 0; --tab-width: 0; --tab-back: var(--card); --tint-back: var(--strip); --tint-text: var(--foreground); --tint-quiet: var(--color-text-secondary); --tint-line: var(--border); --tint-hover: var(--row-hover); --tint-press: var(--row-press); }
 /* The strip has the colour of the artifact below it. The line stays, so that nobody takes the strip for a part of the artifact. */
 [data-tint] .strip { --border: var(--tint-line); --row-hover: var(--tint-hover); --row-press: var(--tint-press); --color-text-secondary: var(--tint-quiet); background: var(--tint-back); color: var(--tint-text); }
 [data-tint] .strip :focus-visible { outline-color: var(--tint-text); }
-[data-tint] .strip .btn:disabled { opacity: .5; }
+[data-tint] .strip .tall:disabled { opacity: .5; }
 /* What has a colour of its own stands on the usual one. */
-[data-tint] .strip :is(.marks, #news) { background: var(--strip); color: var(--foreground); }
+[data-tint] .strip :is(.marks, #news, .about .alert) { background: var(--strip); color: var(--foreground); }
+[data-tint] .strip .about .alert { color: var(--warning-foreground); }
+[data-tint] .about .alert { padding: 2px 6px; border-radius: 8px; }
 [data-tint] .marks:not(:empty) { padding: 4px 6px; border-radius: 8px; }
 [data-tint] .strip #news:hover { background: color-mix(in oklab, var(--strip), var(--foreground) 10%); }
 @media (prefers-reduced-motion: no-preference) {
   .strip { transition: background-color .2s, border-color .2s, color .2s; }
-  .strip :is(.btn.icon, .switch span) { transition: color .2s; }
+  .strip :is(.tall, .switch span) { transition: color .2s; }
 }
 
 .center, .page { flex: 1; min-height: 0; background: var(--background); }
@@ -168,7 +198,7 @@ section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin
 @media (prefers-reduced-motion: reduce) { :is(.spin, .wait i) { animation: none; } }
 
 .away { position: fixed; inset: 0; -webkit-app-region: no-drag; }
-.menu { position: fixed; z-index: 1; top: 34px; left: 6px; width: max-content; min-width: 288px; max-width: min(440px, 100% - 12px); max-height: calc(100% - 44px); overflow-y: auto; padding: 4px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); box-shadow: var(--shadow-md); }
+.menu { position: fixed; z-index: 1; top: 42px; left: 6px; width: max-content; min-width: 288px; max-width: min(440px, 100% - 12px); max-height: calc(100% - 52px); overflow-y: auto; padding: 4px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); box-shadow: var(--shadow-md); }
 [data-mac] .menu { left: 80px; max-width: min(440px, 100% - 86px); }
 .menu hr { height: 1px; margin: 4px 0; border: 0; background: var(--border); }
 .menu button { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 30px; padding: 0 9px; border: 0; border-radius: 8px; background: none; font: var(--ui); text-align: left; }
@@ -201,7 +231,7 @@ section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin
 :is(.what, .server) small.whole { white-space: normal; overflow-wrap: anywhere; }
 
 /* As a dialog of the interface: in the middle of the page below the strip, or at the bottom of a narrow window. */
-.scrim { position: fixed; inset: 0; z-index: 2; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; padding: 60px 24px 24px; background: var(--color-scrim); -webkit-app-region: no-drag; }
+.scrim { position: fixed; inset: 0; z-index: 2; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; padding: 68px 24px 24px; background: var(--color-scrim); -webkit-app-region: no-drag; }
 /* A long name or address scrolls above the buttons, which always stay in view. */
 .dialog { width: min(420px, 100%); max-height: 100%; display: flex; flex-direction: column; gap: 12px; padding: 20px; border: 1px solid var(--border); border-radius: 16px; background: var(--card); box-shadow: var(--shadow-lg); }
 .dialog .body { min-height: 0; overflow-y: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
@@ -212,7 +242,7 @@ section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin
 .dialog .acts { flex: none; justify-content: flex-end; margin-top: 4px; }
 
 /* The strip stays in use beside these. Get and Send stands at the top as the one for sharing does, because its height changes with each step. */
-.scrim.move { top: 36px; padding: 24px; }
+.scrim.move { top: 44px; padding: 24px; }
 .scrim.move.top { place-items: start center; padding: 5rem 16px 16px; }
 .move .dialog { width: min(30rem, 100%); gap: 0; padding: 0; background: var(--popover); }
 .move header { flex: none; display: flex; align-items: center; gap: 8px; padding: 16px 16px 8px 20px; }
@@ -249,7 +279,7 @@ section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin
 .going progress:indeterminate { background: linear-gradient(to right, var(--color-bg-active), var(--primary), var(--color-bg-active)) 0 0 / 200% 100%; animation: sweep 2.4s linear infinite; }
 .link { justify-self: start; padding: 0; border: 0; background: none; font: var(--ui-strong); text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 639px) {
-  .scrim { place-items: end center; padding: 52px 0 0; }
+  .scrim { place-items: end center; padding: 60px 0 0; }
   .scrim.move, .scrim.move.top { place-items: end center; padding: 16px 0 0; }
   .dialog, .move .dialog { width: 100%; border-radius: 16px 16px 0 0; }
   .move .dialog { font: 400 16px/24px var(--font-ui); }

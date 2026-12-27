@@ -1,8 +1,11 @@
+import { once } from "node:events";
+import { setTimeout as pause } from "node:timers/promises";
 import type { Connection } from "@reslope/connections";
 import { session, WebContentsView, type WebPreferences } from "electron";
-import type { Trouble } from "./app/calls";
+import type { Reading, Trouble } from "./app/calls";
 import { fromInterface, guardContents, guardSession } from "./guard";
 import { interfacePage, serveFiles } from "./interface";
+import { createReader, type PageReader } from "./reader";
 import { createSidebar, type PageSidebar } from "./sidebar";
 import { destination, isReader, isSignOut, mayInterfaceRequest, mayOpenPage, namesAccount, readArtifact, serverOf, wantsSession } from "./rules";
 import { isUnfinished } from "./unfinished";
@@ -10,7 +13,10 @@ import { isUnfinished } from "./unfinished";
 interface Host {
   /** Called with null when the page can be shown. */
   onTrouble(trouble: Trouble | null): void;
-  onSidebar(): void;
+  /** The sidebar, the theme, the colour or the reader has changed. */
+  onPage(): void;
+  /** The page gives the keyboard back to the strip. */
+  onHome(): void;
   /** The page has another address, so there can be another way back or forward. */
   onAddress(): void;
   /** The page is the one that people see, without a menu or a screen of the app above it. */
@@ -44,6 +50,9 @@ export type SessionState = "ready" | Exclude<Trouble, "loading" | "ended">;
 export interface ServerView {
   view: WebContentsView;
   sidebar: PageSidebar;
+  reader: PageReader;
+  /** Undefined unless the page is one for an artifact. */
+  reading(): Omit<Reading, "copies"> & { slug: string } | undefined;
   /** The background of the artifact that the page shows. */
   color(): string | undefined;
   /** The artifact that the page shows. */
@@ -60,6 +69,8 @@ export interface ServerView {
   openLink(address: string, stays: () => void): Promise<void>;
   /** Goes back with -1 and forward with 1. */
   step(by: number): void;
+  /** Out of the reader, as its own way back leads. A page that does not take it, also one that hangs, makes way for the library's start page. */
+  back(): Promise<void>;
   /** Asks the server again. If it is ready, the page shows as the person left it, and loads only if there is none. False if the server is not ready. */
   retry(): Promise<boolean>;
   /** The person has signed out outside the page. */
@@ -68,8 +79,11 @@ export interface ServerView {
   address(): string | null;
 }
 
+/** How many pages all views have shown. */
+let pages = 0;
+
 /** The interface for one server, in its own browser session. It gets the rules of the shell, and no preload script. */
-export function createServerView(isolated: WebPreferences, connection: Connection, partition: string, { onTrouble, onSidebar, onAddress, onDownload, inFront, there, reached, session: personsSession, account, signOut, signIn, switchAccount, move, onRead, openHere }: Host): ServerView {
+export function createServerView(isolated: WebPreferences, connection: Connection, partition: string, { onTrouble, onPage, onHome, onAddress, onDownload, inFront, there, reached, session: personsSession, account, signOut, signIn, switchAccount, move, onRead, openHere }: Host): ServerView {
   const own = session.fromPartition(partition), server = serverOf(connection);
   const scheme = server.origin.slice(0, server.origin.indexOf(":"));
   /** The one page load that the app is about to answer itself, instead of the server. */
@@ -93,7 +107,10 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   });
 
   // Asynchronous, so that a page that has just closed is a refusal like any other.
-  const sidebar = createSidebar(async script => contents.mainFrame.executeJavaScript(script), onSidebar);
+  const sidebar = createSidebar(async script => contents.mainFrame.executeJavaScript(script), onPage);
+  const reader = createReader(async script => contents.mainFrame.executeJavaScript(script), onPage, onHome);
+  /** Another number on each page, and how many pages have begun to load. */
+  let at = 0, left = 0;
 
   /** While a link from outside opens: what happens if the page asks to stay. Nobody pressed anything in the app, so then it stays. */
   let unfinished: (() => void) | null = null;
@@ -233,6 +250,7 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   const isPage = (address: string) => ["page", "browser"].includes(destination(address, server) ?? "");
   // Every page load comes here first: of the app, of the page itself, and Back and Forward.
   contents.on("did-start-navigation", ({ url, isMainFrame, isSameDocument }) => {
+    if (isMainFrame) left++;
     if (!isMainFrame || isSameDocument) return;
     // The page has let go. What it loads can take forever, and the next page is not about the link.
     unfinished = null;
@@ -249,14 +267,19 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   contents.on("did-navigate", () => {
     arrived = true;
     broken = false;
+    at = ++pages;
     sidebar.page(false);
+    reader.page(false);
+    onPage();
     onAddress();
     takeSteps();
   });
   contents.on("did-navigate-in-page", (_event, _address, isMainFrame) => {
     onAddress();
+    if (!isMainFrame) return;
+    at = ++pages;
     // The colour of an artifact ends with its address.
-    if (isMainFrame) onSidebar();
+    onPage();
   });
   contents.on("dom-ready", () => {
     // Also comes for Chromium's own error page, and late for the page that this one takes the place of.
@@ -264,6 +287,7 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     drawn = true;
     say();
     sidebar.page(true);
+    reader.page(true);
     show();
   });
   contents.on("did-fail-load", (_event, code, _description, _address, isMainFrame) => {
@@ -299,11 +323,13 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     turn++;
     whole = false;
     sidebar.page(false);
+    reader.page(false);
     set("ended");
   });
   contents.once("destroyed", () => {
     disarm();
     sidebar.page(false);
+    reader.page(false);
   });
 
   // The promise is of no use: it also fails when the load before this one was stopped.
@@ -313,6 +339,22 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     turn++;
     open(isPage(contents.getURL()) ? contents.getURL() : home);
   };
+  async function back() {
+    const before = left;
+    let heard = false;
+    void reader.press("back", true, 0, "").then(ran => { heard = ran; });
+    await pause(1000);
+    if (left !== before || contents.isDestroyed()) return;
+    if (!heard) {
+      // A page that hangs would also hold up the next one, which comes in the same process.
+      const ended = once(contents, "render-process-gone");
+      try { process.kill(contents.getOSProcessId(), "SIGKILL"); } catch { return reload(); }
+      await ended;
+    // It asks the person something, or holds what they wrote.
+    } else if (await unfinishedNow()) return;
+    if (!contents.isDestroyed()) open(home);
+  }
+  const unfinishedNow = async () => drawn && !contents.isDestroyed() && isUnfinished(async script => contents.mainFrame.executeJavaScript(script));
   async function retry() {
     const mine = ++turn, result = await ask();
     if (mine !== turn || contents.isDestroyed()) return true;
@@ -324,7 +366,12 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     return result === "ready";
   }
   open(home);
-  return { view, sidebar, color: () => isReader(contents.getURL(), server) ? sidebar.color() : undefined, artifact: () => isReader(contents.getURL(), server) ? read : undefined, reload, unfinished: async () => drawn && !contents.isDestroyed() && isUnfinished(async script => contents.mainFrame.executeJavaScript(script)), tell: script => {
+  function reading() {
+    if (!isReader(contents.getURL(), server)) return;
+    const said = reader.state() ?? undefined, zoom = contents.getZoomFactor();
+    return { at, silent: reader.silent(), said: said && { ...said, tab: said.tab && { left: said.tab.left * zoom, width: said.tab.width * zoom } }, slug: new URL(contents.getURL()).pathname.split("/s/")[1]?.replace("/", "") ?? "" };
+  }
+  return { view, sidebar, reader, reading, color: () => isReader(contents.getURL(), server) ? sidebar.color() : undefined, artifact: () => isReader(contents.getURL(), server) ? read : undefined, reload, unfinished: unfinishedNow, back, tell: script => {
     if (script === told) return;
     told = script;
     say();
