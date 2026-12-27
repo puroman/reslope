@@ -3,6 +3,7 @@ import { archiveFormat } from "@reslope/contracts/package-contract";
 import { uploadFileKind } from "@reslope/contracts/upload-contract";
 import { requireOptionalNativeModule, uuid } from "expo";
 import { Directory, File, Paths } from "expo-file-system";
+import { useSyncExternalStore } from "react";
 import { AppState, Platform } from "react-native";
 import { t } from "@/i18n";
 
@@ -15,7 +16,7 @@ const MB = 1024 * 1024;
 /** A page or a document goes in one request, which is in memory as a whole. */
 export const WHOLE_LIMIT = 50 * MB;
 /** An archive goes in parts, and how large it may be depends on the server. */
-const ARCHIVE_LIMIT = 1024 * MB;
+export const ARCHIVE_LIMIT = 1024 * MB;
 const SPARE = 100 * MB;
 
 /** The ending for a name without one that a server knows. A gzip file can be anything. */
@@ -75,16 +76,33 @@ const shares = new Directory(Paths.cache, "shares");
 /** The share that counts. One that was dropped can still be on its way. */
 let current = 0;
 
-/** After it was sent, when the person cancels, and at the start: the app can have ended in between. Without its file, Android's reading ends too. */
-export function dropShares() {
+let received: Share | Refusal | undefined;
+const listeners = new Set<() => void>();
+function receive(got?: Share | Refusal) {
+  received = got;
+  for (const listener of listeners) listener();
+}
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+};
+/** What another app handed over, until the person is done with it. */
+export const useReceived = () => useSyncExternalStore(subscribe, () => received);
+
+/** After it was sent, when the person cancels, and at the start: the app can have ended in between. Without its file, Android's reading ends too. With `only`, a later one stays. */
+export function dropShares(only?: Share | Refusal) {
+  if (only && only !== received) return;
   current++;
   try { if (shares.exists) shares.delete(); } catch { /* The next time does it. */ }
+  if (received) receive();
 }
 
 /** Takes in what waits, in place of the one before. Nothing comes back if nothing waits, or if it was dropped meanwhile. */
 export async function takeShare(): Promise<Share | Refusal | undefined> {
   const found = await (Platform.OS === "ios" ? fromIphone() : fromAndroid());
   if (!found) return;
+  // It was asked for before the sending began.
+  if (sending) await new Promise<void>(done => waiting.push(done));
   dropShares();
   const mine = current;
   try {
@@ -115,9 +133,22 @@ async function takeIn({ name: said, type, size = 0, copy }: Found): Promise<Shar
   } catch { return "unreadable"; }
 }
 
-/** Tells of each share: one that opened the app, and those that come later. Android too puts the app in front only after it has the file. */
-export function listenForShares(heard: (got: Share | Refusal) => void) {
-  const look = () => void takeShare().then(got => { if (got) heard(got); }, () => heard("unreadable"));
+/** How many files are being sent. The next one waits meanwhile, because it takes the place of the one before. */
+let sending = 0;
+const waiting: (() => void)[] = [];
+const look = () => void (sending || takeShare().then(got => { if (got) receive(got); }, () => receive("unreadable")));
+
+/** Sends a file, and nothing takes its place before that has ended. */
+export async function whileSending<T>(send: () => Promise<T>) {
+  sending++;
+  try { return await send(); } finally {
+    if (!--sending) for (const go of waiting.splice(0)) go();
+    look();
+  }
+}
+
+/** Takes in the file that opened the app, and those that come later. Android too puts the app in front only after it has the file. */
+export function listenForShares() {
   dropShares();
   look();
   const { remove } = AppState.addEventListener("change", now => { if (now === "active") look(); });

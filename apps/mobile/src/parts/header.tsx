@@ -4,6 +4,7 @@ import type { ComponentProps } from "react";
 import { Platform, Pressable, Text, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { t } from "@/i18n";
+import { Filled } from "./button";
 import { icons, type IconName } from "./icons";
 import { Menu, type MenuItem, type MenuProps } from "./menu";
 
@@ -16,7 +17,7 @@ interface HeaderProps {
   /** A button to close the page, in place of the way back. */
   onCancel?: () => void;
   /** What finishes the page, beside Cancel. Only on an iPhone: Android has it below, as a button of the page. */
-  action?: { label: string; disabled?: boolean; onPress: () => void };
+  action?: { label: string; disabled?: boolean; busy?: boolean; part?: number; onPress: () => void };
   /** Something else has its place now. */
   hidden?: boolean;
   buttons?: { icon: IconName; label: string; onPress: () => void }[];
@@ -46,7 +47,9 @@ export function Header({ title, menu, onCancel, action: finish, hidden, buttons 
           {/* The system's own strong button blends its text into the glass, so dark text on a light one would be gone. */}
           {action && (
             <Stack.Toolbar.View hidesSharedBackground>
-              <Pressable accessibilityRole="button" disabled={action.disabled} onPress={action.onPress} className="h-11 justify-center rounded-full bg-primary px-4 active:opacity-80 disabled:opacity-64">
+              <Pressable accessibilityRole="button" accessibilityLabel={action.part === undefined ? action.label : t("Publishing… {percent}%", { percent: action.part })} aria-busy={Boolean(action.busy)} disabled={action.disabled || action.busy} onPress={action.onPress}
+                className={`h-11 min-w-16 items-center justify-center overflow-hidden rounded-full bg-primary px-4 active:opacity-80 ${action.part === undefined ? "disabled:opacity-64" : ""}`}>
+                {action.part !== undefined && <Filled part={action.part} />}
                 <Text allowFontScaling={false} className="text-[17px] font-medium text-primary-foreground">{action.label}</Text>
               </Pressable>
             </Stack.Toolbar.View>

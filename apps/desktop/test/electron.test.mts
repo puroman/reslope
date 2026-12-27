@@ -1372,6 +1372,82 @@ it("fits long names on every screen of a sign-in", async () => {
   assert.deepEqual(readList(), ["Team", "Studio"]);
 });
 
+it("keeps every choice and button in reach in a small window", async () => {
+  await startWithServers();
+  const before = await ask("run", 0, "reslope.state()"), address = "https://studio.example.test";
+  const at = (id: string, account: string) => ({ ...before.servers[0], id, name: "Studio", address: "studio.example.test", title: "Studio · " + account, account, signedIn: true, shared: true, current: false });
+  // The app sends its own state late on a busy computer. An older number does not take the place of these.
+  const send = (state: object) => ask("sendState", { ...before, ...state }, 1_000_000);
+  /** A key can reach the page after a state that was sent later, and would close what that one shows. */
+  const closes = async () => {
+    await ask("key", 0, "Escape", []);
+    await eventually(() => shows(".dialog"), null);
+  };
+  const servers = [...before.servers, at("x", "alex@example.test"), at("y", "beth@example.test")];
+  const move = { title: "Plan", versions: 2, server: "Studio", account: "alex@example.test", place: "x" };
+  const places = ["x", "y", "z"].map(id => ({ id, server: "Studio", account: id + "@example.test", signedIn: true }));
+  const long = "International Research and Development Operations ".repeat(4).trim();
+  const lists: [string, object, object?][] = [
+    ["places", { move: { ...move, at: "choose", places, press: { move: "new" } } }],
+    ["links", { move: { ...move, at: "links", more: true, links: places.map(({ server, account }) => ({ server, account, state: "same" })) } }],
+    ["accounts", {}, { server: address, address: address + "/s/plan", accounts: ["x", "y"] }],
+  ];
+  /** The parts that a person cannot scroll to, or that are not there in full. */
+  const lost = (selector: string) => ask("run", 0, `[...document.querySelectorAll(${JSON.stringify(selector)})].filter(part => {
+    part.scrollIntoView({ block: "center" });
+    const { left, right, top, bottom, height } = part.getBoundingClientRect(), seen = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+    return !height || part.scrollHeight > Math.ceil(height) || !part.contains(seen);
+  }).map(part => part.innerText + " " + JSON.stringify(part.getBoundingClientRect()))`);
+  for (const [width, height] of [[900, 600], [480, 360]]) {
+    await ask("size", width, height);
+    await eventually(() => ask("run", 0, `innerWidth <= ${width} && innerHeight <= ${height}`), true);
+    for (const [list, state, link] of lists) {
+      await send({ servers, ...state });
+      if (link) await ask("offer", link);
+      await eventually(() => ask("run", 0, `document.querySelectorAll(".dialog :is(.row, .pick)").length`), link ? 2 : 3);
+      assert.deepEqual(await lost(".dialog :is(.row, .pick)"), [], `${list} ${width}`);
+      assert.deepEqual(await ask("run", 0, `[...document.querySelectorAll(".dialog .rows")].filter(list => list.scrollHeight > list.clientHeight + 1).length`), 0, `${list} ${width}`);
+      await closes();
+    }
+  }
+
+  // A long title takes no room from the choice.
+  const link = { state: "both-changed", there: true, notSent: 2, maySend: true, checkedAt: Date.now() };
+  await send({ servers, move: { ...move, title: long, server: long, at: "link", link, here: { at: 1 }, there: { at: 2 }, press: { move: "take", place: "x", state: "both-changed", seen: "v" } } });
+  await eventually(() => ask("run", 0, `document.querySelectorAll(".dialog .option").length`), 2);
+  assert.deepEqual(await lost(".dialog .option .btn"), []);
+  await send({ servers, move: { ...move, title: long, server: long, at: "problem", move: "get", place: "x", press: { move: "get" }, ending: { is: "away", why: "signed-out" } } });
+  await eventually(() => shows(".dialog footer .primary"), "Sign in to " + long);
+  assert.equal(await ask("run", 0, `new Set([...document.querySelectorAll(".dialog footer .btn")].map(button => button.getBoundingClientRect().top)).size`), 1);
+  assert.equal(await ask("run", 0, `document.querySelector(".dialog footer .primary").title`), "Sign in to " + long);
+  assert.deepEqual(await outOfReach(".dialog footer .btn"), []);
+  await closes();
+
+  // A short button leaves its room to the one that says which of two servers it is.
+  await send({ servers, move: { ...move, at: "choose", places: ["test", "org"].map(end => ({ id: end, server: "Studio · studio.example." + end, account: "alex@example.test", signedIn: true })), press: { move: "new" } } });
+  await eventually(() => shows(".dialog footer .primary"), "Send to Studio · studio.example.test");
+  assert.equal(await ask("run", 0, `(({ scrollWidth, clientWidth }) => scrollWidth <= clientWidth)(document.querySelector(".dialog footer .primary"))`), true);
+  await closes();
+
+  // A notice lies on no button.
+  await send({ signingIn: { name: "Studio", address: "studio.example.test", step: "waiting", isNew: true } });
+  await ask("show", "sign-in");
+  await click(".acts .ghost");
+  await eventually(() => ask("run", 0, `!!document.querySelector(".toast")`), true);
+  assert.deepEqual(await ask("run", 0, `(() => {
+    const { left, right, top, bottom } = document.querySelector(".toast").getBoundingClientRect(), end = document.querySelector(".center").getBoundingClientRect().bottom;
+    return [...document.querySelectorAll("main .btn")].filter(button => { const box = button.getBoundingClientRect(); return box.left < right && box.right > left && Math.min(box.bottom, end) > top && box.top < bottom; }).map(button => button.innerText);
+  })()`), []);
+  assert.equal(await ask("run", 0, `(({ top, bottom }, main) => top >= main.top && bottom <= main.bottom)(document.activeElement.getBoundingClientRect(), document.querySelector(".center").getBoundingClientRect())`), true);
+
+  // Two servers with one name differ at the end of their address.
+  await ask("show", null);
+  const twins = ["north", "south"].map(end => ({ ...at(end, "alex@example.test"), shared: false, name: long.slice(0, 48), address: "research.example.test/teams/operations-" + end }));
+  await send({ servers: [...before.servers, ...twins] });
+  await click(".switch");
+  assert.deepEqual(await ask("run", 0, `[...document.querySelectorAll(".conn small")].filter(({ scrollWidth, clientWidth, innerText }) => innerText.includes("/teams/") && scrollWidth > clientWidth).length`), 0);
+});
+
 it("tells several accounts on one server apart, also with long names in the smallest window", async () => {
   await stop();
   profile = mkdtempSync(join(profiles, "next-"));
