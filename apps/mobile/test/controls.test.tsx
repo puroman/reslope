@@ -18,7 +18,7 @@ const settled = () => new Promise(done => setTimeout(done, 5));
 const artifact: Artifact = { slug: "a", title: "Title of a", kind: "single", own: true, updatedAt: 0, official: true, pinned: false, page: "/s/a?version=v3" };
 const version = (number: number, more: Partial<Version> = {}): Version => ({ id: `v${number}`, number, current: false, official: false, createdAt: Date.now() - 2 * 3_600_000, own: false, author: "Mei Tanaka", ...more });
 /** What the page did: where it led, what it shared, what the server was asked. */
-let did: string[], kind: string, root: Root, opened: Artifact[], place: Place, world: Partial<Data>, card: string | undefined, versions: Version[] | "unreachable" | "problem", audience: Audience | undefined, refused: Record<string, "missing" | "unreachable" | "problem">, slow: Promise<unknown> | undefined, uses: Record<string, string[]>, discussion: CommentServer, moves: { mock: { calls: { arguments: Parameters<typeof PanResponder.create> }[] }; restore: () => void } & object;
+let did: string[], kind: string, root: Root, opened: Artifact[], place: Place, world: Partial<Data>, published: boolean, card: string | undefined, versions: Version[] | "unreachable" | "problem", audience: Audience | undefined, refused: Record<string, "missing" | "unreachable" | "problem">, slow: Promise<unknown> | undefined, uses: Record<string, string[]>, discussion: CommentServer, moves: { mock: { calls: { arguments: Parameters<typeof PanResponder.create> }[] }; restore: () => void } & object;
 
 function Page() {
   return (
@@ -33,7 +33,7 @@ function Page() {
       commentServer: () => discussion,
       recents: () => ({ opened, words: [] }), controlsPlace: place, setControlsPlace: next => { place = next; root.render(<Page />); },
       share: (...link) => { did.push(`share ${link.join(" ")}`); }, openInBrowser: (base, page) => { did.push(`browser ${base}${page}`); }, ...world }}>
-      <ArtifactPage library={team} slug="a" title="Title of a" kind={kind} version={card} onCopies={() => { did.push("copies"); }} onBack={() => {}} onLeave={() => { did.push("leave"); }} />
+      <ArtifactPage library={team} slug="a" title="Title of a" kind={kind} version={card} published={published} onCopies={() => { did.push("copies"); }} onBack={() => {}} onLeave={() => { did.push("leave"); }} />
     </DataProvider>
   );
 }
@@ -55,7 +55,7 @@ const visit = async () => { await draw(); await comes(); };
 
 beforeEach(() => {
   Platform.OS = "ios";
-  [did, kind, opened, place, world] = [[], "single", [artifact], { side: "right", height: 0 }, {}];
+  [did, kind, opened, place, world, published] = [[], "single", [artifact], { side: "right", height: 0 }, {}, false];
   [card, versions, audience, refused, uses, slow] = ["v3", [version(3, { current: true, official: true })], undefined, {}, {}, undefined];
   discussion = silent;
   Object.assign(screenReader, { on: false, at: undefined });
@@ -69,6 +69,17 @@ afterEach(async () => {
   document.body.replaceChildren();
   (moves as unknown as { mock: { restore: () => void } }).mock.restore();
   Platform.OS = system;
+});
+
+it("says that the artifact is published once it is there, and offers its link", async () => {
+  published = true;
+  await draw();
+  assert.doesNotMatch(document.body.textContent!, /Published/);
+  await comes();
+  assert.match(document.body.textContent!, /Published/);
+  await press("Share");
+  assert.deepEqual(done(), ["share Title of a https://team.example.test/s/a"]);
+  assert.doesNotMatch(document.body.textContent!, /Published/);
 });
 
 describe("the controls of an artifact", () => {
