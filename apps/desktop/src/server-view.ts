@@ -256,14 +256,6 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     // The colour of an artifact ends with its address.
     if (isMainFrame) onSidebar();
   });
-  /** An artifact can change its colour with every frame. */
-  let looking: ReturnType<typeof setTimeout> | undefined;
-  contents.on("did-change-theme-color", () => {
-    looking ??= setTimeout(() => {
-      looking = undefined;
-      sidebar.look();
-    }, 100);
-  });
   contents.on("dom-ready", () => {
     // Also comes for Chromium's own error page, and late for the page that this one takes the place of.
     if (!arrived) return;
@@ -308,7 +300,6 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     set("ended");
   });
   contents.once("destroyed", () => {
-    clearTimeout(looking);
     disarm();
     sidebar.page(false);
   });
