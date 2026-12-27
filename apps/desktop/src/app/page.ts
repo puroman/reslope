@@ -758,6 +758,24 @@ function markReader(within: ParentNode) {
   const about = h("span", {}, ...words.length ? [h("i"), h("span", {}, ...words.flatMap((word, index) => index ? [" · ", word] : [word]))] : []), box = within.querySelector(".about")!;
   if (box.innerHTML !== about.innerHTML) box.replaceChildren(...about.childNodes);
 }
+let untilGone: ReturnType<typeof setTimeout> | undefined;
+/** The part of the strip above the page's open menu. The page says beforehand when the last of its menu goes, because a message at that moment would come some frames late. */
+function markTab(covered: boolean) {
+  clearTimeout(untilGone);
+  const root = document.documentElement, at = !covered && state.reader?.said?.tab, left = at && at.gone ? at.gone - Date.now() : Infinity;
+  if (at && left > 0) {
+    root.toggleAttribute("data-tab", true);
+    for (const [part, value] of [["left", at.left + "px"], ["width", at.width + "px"], ["back", tab(state.color)]]) root.style.setProperty("--tab-" + part, value);
+    // A timer cannot take every number that a page can say.
+    if (left < Infinity) untilGone = setTimeout(() => markTab(covered), Math.min(left, 1000));
+  } else if (root.hasAttribute("data-tab")) {
+    // The colours of the buttons go at once with it, and do not fade.
+    root.toggleAttribute("data-still", true);
+    root.removeAttribute("data-tab");
+    for (const button of document.querySelectorAll(".group .tall")) void getComputedStyle(button).color;
+    root.removeAttribute("data-still");
+  }
+}
 /** The state of the sidebar button and what is new, set in place like the countdown. */
 function markNews(within: ParentNode) {
   const sidebar = within.querySelector<HTMLButtonElement>("#sidebar"), name = within.querySelector<HTMLElement>(".switch"), server = current();
@@ -803,10 +821,7 @@ function draw() {
   const colors = !name && state.color ? tint(state.color) : null;
   document.documentElement.toggleAttribute("data-tint", !!colors);
   for (const [part, color] of Object.entries(colors ?? {})) document.documentElement.style.setProperty("--tint-" + part, color);
-  // It keeps its place while it goes away.
-  const menuAt = !name && state.reader?.said?.tab;
-  document.documentElement.toggleAttribute("data-tab", !!menuAt);
-  for (const [part, value] of menuAt ? [["left", menuAt.left + "px"], ["width", menuAt.width + "px"], ["back", tab(state.color)]] : []) document.documentElement.style.setProperty("--tab-" + part, value);
+  markTab(!!name);
   const parts = [...under, ...(menu ? [h("div", { class: "away", click: () => toggleMenu(false) }), switcher()] : []), ...(asks ? [asks] : []), ...(toast ? [toastPart() as HTMLElement] : [])];
   countDown();
   // Also in the parts on the screen, which then stay, with the focus and a click that has just begun.

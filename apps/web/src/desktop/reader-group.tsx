@@ -41,8 +41,12 @@ export function ReaderGroup({ toggle, news, back, tools, panel }: ReaderGroupPro
 
   const say = () => {
     const { left, width } = menuBox?.getBoundingClientRect() ?? {};
+    // A menu that closes is still drawn for a moment.
+    const closing = menu ? null : menuBox?.querySelector("[role=menu][data-ending-style]");
+    const ends = Math.max(0, ...closing?.getAnimations().map(({ effect, currentTime }) => Number(effect!.getComputedTiming().endTime) - Number(currentTime)) ?? []);
+    const drawn = menu || Boolean(menuBox?.querySelector("[role=menu]"));
     tell({ comments: !panel!.comments || comments === null ? null : { open: comments?.open ?? null, unread: comments?.unread ?? 0, ready: Boolean(comments) },
-      share: true, word, open: shown, tab: menu && left !== undefined ? { left, width: width! } : null, home });
+      share: true, word, open: shown, tab: drawn && left !== undefined ? { left, width: width!, ...ends && { gone: Math.round(Date.now() + ends) } } : null, home });
   };
   useEffect(say);
   const resized = useEffectEvent(say);
@@ -51,6 +55,13 @@ export function ReaderGroup({ toggle, news, back, tools, panel }: ReaderGroupPro
     window.addEventListener("resize", listen);
     return () => { window.removeEventListener("resize", listen); tell(null); };
   }, []);
+  useEffect(() => {
+    if (!menuBox) return;
+    const listen = () => resized(), changes = new MutationObserver(listen);
+    changes.observe(menuBox, { childList: true, subtree: true });
+    menuBox.addEventListener("transitionrun", listen);
+    return () => { changes.disconnect(); menuBox.removeEventListener("transitionrun", listen); };
+  }, [menuBox]);
 
   // The keyboard goes back from a menu that it closed. After a press, on the page or on the panel, it is where the press was.
   const pressed = useRef(false), wasMenu = useRef(false);
