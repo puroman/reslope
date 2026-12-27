@@ -298,6 +298,20 @@ describe("a reply", () => {
     }
   });
 
+  it("does not stay in the field if an iPhone corrects its last word with the tap that sends it", async () => {
+    const { server, sample, sent } = answering((all, ...given) => all.send(...given));
+    await open(server);
+    await press(() => row("Priya Nair"));
+    await type("Her wrok");
+    await act(async () => {
+      button("Send")!.click();
+      Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!.call(field(), "Her work");
+      field()!.dispatchEvent(new window.Event("input", { bubbles: true }));
+    });
+    await settle();
+    assert.deepEqual([sent.map(({ body }) => body), field()!.value, sample.drafts("alex", "report").read()], [["Her wrok"], "", []]);
+  });
+
   it("is not sent twice if the artifact was left before the answer, which takes nothing else away", async () => {
     const { promise, resolve } = Promise.withResolvers<void>();
     const { server, sent } = answering(async (sample, ...given) => { await promise; return sample.send(...given); });
