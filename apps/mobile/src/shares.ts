@@ -47,8 +47,9 @@ async function fromIphone(): Promise<Found | Refusal | undefined> {
   if (!all?.length) return;
   const [{ value, mimeType }] = all as [{ value: string; mimeType: string }];
   if (all.length > 1) return "several";
-  const file = value ? new File(value) : null;
-  if (!file?.exists) return "unreadable";
+  // The extension could read nothing.
+  if (!value) return "unreadable";
+  const file = new File(value);
   return { name: decodeURIComponent(value.split("/").at(-1)!), type: mimeType, size: file.size, async copy(to) { file.moveSync(to); return to.size; } };
 }
 const apple = () => requireOptionalNativeModule<{ getSharedPayloads(): { value: string; mimeType: string }[]; clearSharedPayloads(): void }>("ExpoSharing");
