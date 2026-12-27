@@ -19,7 +19,7 @@ import { arrange, publish } from "@/publishing";
 import { recentsOf, rememberOpened, rememberWord } from "@/recents";
 import { beginSave, dropSaves } from "@/saves";
 import { reloadFeeds } from "@/screens/feed";
-import { FromOtherApps } from "@/screens/from-other-apps";
+import { Refused } from "@/screens/from-other-apps";
 import { setAllowsHttp, setAppearance, setControlsPlace, setOfflineLimit, setTwoColumns, useAllowsHttp, useAppearance, useControlsPlace, useOfflineLimit, useTwoColumns } from "@/settings";
 import { listenForShares, whileSending } from "@/shares";
 import { useColors } from "@/theme";
@@ -103,7 +103,7 @@ export default function Layout() {
           {/* On an iPhone a page that covers the others keeps the title that it opens with. */}
           <Stack.Screen name="add-server" options={{ presentation: "fullScreenModal", headerShown: true, title: t("Add server") }} />
         </Stack>
-        <FromOtherApps />
+        <Refused />
       </DataProvider>
     </ThemeProvider>
   );
