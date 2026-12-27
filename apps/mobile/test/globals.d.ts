@@ -5,13 +5,15 @@ declare const phone: {
   fetch: (address: string, init: RequestInit) => Promise<Response>;
   /** There is no space left: a file gets only the first character. */
   full?: boolean;
+  /** What is free on the disk, in bytes. */
+  space?: number;
   /** No folder can be deleted now. */
   stuck?: boolean;
   /** The app may not read or write its files now. Those that are there seem to be missing. */
   unreadable?: boolean;
   /** The files that seem to be missing, although the app can write them. */
   unseen?: RegExp;
-  /** The app is ended in the middle of moving a file. */
+  /** The app is ended in the middle of moving a file, or before a folder has moved. */
   ends?: boolean;
   /** The secure store by name, and whether it refuses everything. */
   secrets: Map<string, { value: string; keychainAccessible?: string }>;

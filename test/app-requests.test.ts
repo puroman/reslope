@@ -453,7 +453,7 @@ describe.each(kinds)("%s", kind => {
       if (kind === "phone") expect(kept.get(id)?.baseUrl).toBe(server.baseUrl);
     }
     await app.stores.secrets.write(id, { baseUrl: other.baseUrl, tokens: { accessToken: "none", refreshToken: "none" } });
-    for (const { fetchFor } of [requests, restart()]) expect(await failure(fetchFor(id)(other.baseUrl + "/api/v1/feed"))).toEqual(because("signed-out"));
+    for (const { fetchFor } of [requests, restart()]) expect(await failure(fetchFor(id)(other.baseUrl + "/api/v1/feed"))).toEqual({ ...because("signed-out"), ended: true });
     expect(sent.some(request => request.path === "/api/v1/auth/me")).toBe(true);
     expect(sent.map(({ headers }) => headers.get("cookie")).filter(Boolean)).toEqual([]);
   });
@@ -494,7 +494,7 @@ describe.each(kinds)("%s", kind => {
     await platform.send(server.baseUrl + "/oauth/revoke", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ client_id: "reslope-app", token: tokens!.refreshToken! }).toString() });
     const error = await read().catch(error => error);
-    expect(error.failure).toEqual({ ok: false, reason: "signed-out" });
+    expect(error.failure).toEqual({ ok: false, reason: "signed-out", ended: true });
     server.fault = on("/api/v1/auth/me", "undelivered");
     const text = [error, await read().catch(error => error)].map(item => String(item.stack) + JSON.stringify(item) + String(item.cause)).join();
     for (const secret of [...secrets.keys(), ada.email]) expect(text).not.toContain(secret);

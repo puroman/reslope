@@ -2,9 +2,10 @@ import { createArtifactClient } from "@reslope/client";
 import { createConnections, type Secret } from "@reslope/connections";
 import { checkServer as check, readAddress, shortAddress } from "@reslope/connections/check";
 import { createRequests, type SessionCookie } from "@reslope/connections/requests";
-import { createSignIn } from "@reslope/connections/sign-in";
+import { createSignIn, type Outcome, type SignIn } from "@reslope/connections/sign-in";
 import { uuid } from "expo";
 import { CryptoDigestAlgorithm, digest, getRandomValues } from "expo-crypto";
+import { dropCopies, keepCopiesOf } from "@/copies";
 import type { Checked } from "@/data";
 import { jsonFile } from "@/files";
 import { ask, sender } from "@/request";
@@ -26,16 +27,19 @@ export const connections = createConnections({
   createId: () => uuid.v4(),
 });
 
-/** Removes the secrets that no connection names, if the whole list can be read. They are left if the app ends while it saves a sign-in, because the list comes last. */
+/** Removes the secrets and the kept copies that no connection names, if the whole list can be read. They are left if the app ends while it saves a sign-in, because the list comes last. */
 export async function dropUnnamedSecrets() {
   try {
     // Not `connections.list`: that leaves out what it cannot read. No file is no empty list either: the phone says the same of one that it may not read.
     const { version, connections: all }: { version: number; connections: { id: string }[] } = JSON.parse(file.read() ?? "null");
-    if (version === 1 && all.every(({ id }) => typeof id === "string" && /^[a-zA-Z0-9_-]+$/.test(id))) await keepSecretsOf(all.map(({ id }) => id));
+    if (version !== 1 || !all.every(({ id }) => typeof id === "string" && /^[a-zA-Z0-9_-]+$/.test(id))) return;
+    const ids = all.map(({ id }) => id);
+    // At once: an account that comes later is not in this list.
+    try { keepCopiesOf(ids); } finally { await keepSecretsOf(ids); }
   } catch { /* Such a list says nothing about anybody. The next start tries again. */ }
 }
 
-export const signIn = createSignIn({
+const signsIn = createSignIn({
   connections,
   platform: {
     // It asks only the server that the person signs in to. `sender` decides about http.
@@ -45,6 +49,18 @@ export const signIn = createSignIn({
     sha256: async bytes => new Uint8Array(await digest(CryptoDigestAlgorithm.SHA256, bytes)),
   },
 });
+
+/** A sign-in that its server has ended takes the kept copies with it. All who wait for one answer share it, so this hears it also if they gave up. A new
+    sign-in comes after it: that one first ends the earlier one on the server. */
+const heard = <T>(id: string, result: Outcome<T>) => {
+  if (!result.ok && result.reason === "signed-out" && result.ended) try { dropCopies(id); } catch { /* The next renewal hears the same. */ }
+  return result;
+};
+export const signIn: SignIn = {
+  ...signsIn,
+  openSession: (id, send) => signsIn.openSession(id, send).then(result => heard(id, result)),
+  keepAlive: id => signsIn.keepAlive(id).then(result => heard(id, result)),
+};
 
 /** Every request of an account: `createArtifactClient({ baseUrl, fetch: requests.fetchFor(id) })`. It says "offline" for all
     that `sender` refuses, so a screen first looks whether the connection is `insecure` and http is off. */
