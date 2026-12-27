@@ -165,11 +165,11 @@ it("opens a link to an artifact of another server in the list there, and any oth
   await showsIn(north, "/s/" + far.slug, "Far away");
   await go(acme, "/s/" + slug);
   await click(acme.view, `document.querySelector("#far")`, true);
-  await click(acme.view, button("Open in a new tab"));
+  await click(acme.view, button("Open link"));
   await showsIn(north, `/s/${far.slug}?version=${far.versionId}`, "Far away");
   await go(acme, "/s/" + slug);
   await click(acme.view, `document.querySelector("#out")`, true);
-  await click(acme.view, button("Open in a new tab"));
+  await click(acme.view, button("Open link"));
   await until(() => opened.length, "The browser does not open");
   assert.deepEqual(opened, [outside]);
   assert.equal(await front(), acme.view);
