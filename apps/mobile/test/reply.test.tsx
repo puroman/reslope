@@ -8,9 +8,9 @@ import { sampleComments } from "../src/samples/comments.ts";
 import { sampleData, team } from "../src/samples/data.ts";
 import { Comments } from "../src/screens/comment-list.tsx";
 import { useComments } from "../src/screens/comments.ts";
+import { press } from "./press.ts";
 
 const settle = (ms = 10) => act(() => new Promise(done => setTimeout(done, ms)));
-const press = async (element?: Element | null) => { await act(async () => (element as HTMLElement).click()); await settle(); };
 const button = (name: string) => [...document.querySelectorAll<HTMLButtonElement>("button, [role=button]")].find(each => [each.textContent, each.getAttribute("aria-label")].includes(name));
 const row = (name: string) => [...document.querySelectorAll("[role=dialog] [role=button][aria-label*=', ']")].find(each => each.getAttribute("aria-label")!.startsWith(name));
 const sheet = () => document.querySelector("[role=dialog]")?.textContent ?? "";
@@ -54,30 +54,30 @@ describe("a reply", () => {
   it("goes out with the button, appears at the end of the thread and leaves the field empty for the next one", async () => {
     const { server, sent } = answering((sample, ...given) => sample.send(...given));
     await open(server);
-    await press(row("Priya Nair"));
+    await press(() => row("Priya Nair"));
     assert.equal(canSend(), false);
     await type("  ");
     assert.equal(canSend(), false);
     await type("One\nTwo ");
     assert.deepEqual([field()!.value, canSend()], ["One\nTwo ", true]);
-    await press(button("Send"));
+    await press(() => button("Send"));
     assert.deepEqual(sent.map(({ kind, body }) => [kind, body]), [["reply", "One\nTwo"]]);
     assert.match(sheet(), /enough\..*\(you\)Just nowOne\nTwo/);
     assert.deepEqual([field()!.value, canSend()], ["", false]);
     await type("Three");
-    await press(button("Send"));
+    await press(() => button("Send"));
     assert.notEqual(sent[1]!.id, sent[0]!.id);
-    await press(button("Back to comments"));
+    await press(() => button("Back to comments"));
     assert.ok(row("Priya Nair")!.getAttribute("aria-label")!.endsWith("4 replies"));
   });
 
   it("can be as long as the server takes, and comes back whole", async () => {
     await open(sampleComments());
-    await press(row("Priya Nair"));
+    await press(() => row("Priya Nair"));
     assert.equal(field()!.maxLength, COMMENT_LIMITS.body);
     await type("x".repeat(COMMENT_LIMITS.body));
-    await press(button("Back to comments"));
-    await press(row("Priya Nair"));
+    await press(() => button("Back to comments"));
+    await press(() => row("Priya Nair"));
     assert.equal(field()!.value.length, COMMENT_LIMITS.body);
   });
 
@@ -86,7 +86,7 @@ describe("a reply", () => {
     let canReply = false;
     const server: CommentServer = { ...sample, async list(request) { const page = await sample.list(request); return { ...page, items: page.items.map(each => ({ ...each, permissions: { ...each.permissions, canReply } })) }; } };
     await open(server);
-    await press(row("Priya Nair"));
+    await press(() => row("Priya Nair"));
     assert.equal(field(), null);
     canReply = true;
     await act(async () => refresh());
@@ -102,27 +102,27 @@ describe("a reply", () => {
   it("stays with its thread, also over closing, resolving and leaving the artifact", async () => {
     const server = sampleComments();
     await open(server);
-    await press(row("Priya Nair"));
+    await press(() => row("Priya Nair"));
     await type("Half");
-    await press(button("Back to comments"));
+    await press(() => button("Back to comments"));
     assert.deepEqual(server.drafts("alex", "report").read().map(({ body }) => body), ["Half"]);
-    await press(row("Jonas Weber"));
+    await press(() => row("Jonas Weber"));
     assert.equal(field()!.value, "");
     await type("Other");
     await act(async () => show(false));
     await act(async () => show(true));
     await settle();
-    await press(row("Priya Nair"));
+    await press(() => row("Priya Nair"));
     assert.equal(field()!.value, "Half");
-    await press(button("Resolve"));
-    await press(button("Show resolved (3)"));
-    await press(row("Priya Nair, 2 hours"));
+    await press(() => button("Resolve"));
+    await press(() => button("Show resolved (3)"));
+    await press(() => row("Priya Nair, 2 hours"));
     assert.equal(field(), null);
-    await press(button("Reopen"));
+    await press(() => button("Reopen"));
     assert.equal(field()!.value, "Half");
     await leave();
     await open(server);
-    await press(row("Jonas Weber"));
+    await press(() => row("Jonas Weber"));
     assert.equal(field()!.value, "Other");
   });
 
@@ -131,9 +131,9 @@ describe("a reply", () => {
       let fails = true;
       const { server, sent } = answering((sample, ...given) => fails ? Promise.reject(no) : sample.send(...given));
       await open(server);
-      await press(row("Priya Nair"));
+      await press(() => row("Priya Nair"));
       await type("Yes");
-      await press(button("Send"));
+      await press(() => button("Send"));
       assert.ok(sheet().includes(words), sheet());
       assert.doesNotMatch(sheet(), /didn’t load/);
       assert.equal(field()!.value, "Yes");
@@ -141,7 +141,7 @@ describe("a reply", () => {
       assert.doesNotMatch(sheet(), /Not sent/);
       await type("Yes");
       fails = false;
-      await press(button("Send"));
+      await press(() => button("Send"));
       assert.equal(sent[0]!.id === sent[1]!.id, again);
       assert.doesNotMatch(sheet(), /Not sent/);
       assert.equal(field()!.value, "");
@@ -159,11 +159,11 @@ describe("a reply", () => {
       return message;
     });
     await open(server);
-    await press(row("Priya Nair"));
+    await press(() => row("Priya Nair"));
     await type("Yes");
-    await press(button("Send"));
+    await press(() => button("Send"));
     await type("Yes, on Friday");
-    await press(button("Send"));
+    await press(() => button("Send"));
     assert.deepEqual(sent.map(({ kind, body }) => `${kind} ${body}`), ["reply Yes", "reply Yes", "edit Yes, on Friday"]);
     const { messages } = await sample.thread("split");
     assert.deepEqual(messages.items.slice(3).map(({ content }) => content.state === "visible" && content.body), ["Yes, on Friday"]);
@@ -181,20 +181,20 @@ describe("a reply", () => {
       return message;
     });
     await open(server);
-    await press(row("Priya Nair"));
+    await press(() => row("Priya Nair"));
     await type("Yes");
-    await press(button("Send"));
+    await press(() => button("Send"));
     await type("Yes, on Friday");
-    await press(button("Send"));
+    await press(() => button("Send"));
     await leave();
     await open(server);
-    await press(row("Jonas Weber"));
+    await press(() => row("Jonas Weber"));
     await type("Other");
-    await press(button("Back to comments"));
+    await press(() => button("Back to comments"));
     assert.deepEqual(server.drafts("alex", "report").read().map(({ kind, body }) => `${kind} ${body}`), ["edit Yes, on Friday", "reply Other"]);
-    await press(row("Priya Nair"));
+    await press(() => row("Priya Nair"));
     assert.equal(field()!.value, "Yes, on Friday");
-    await press(button("Send"));
+    await press(() => button("Send"));
     assert.deepEqual(sent.map(({ kind }) => kind), ["reply", "reply", "edit", "edit"]);
     assert.match(sheet(), /\(you\)Just nowYes, on Friday$/);
   });
@@ -211,14 +211,14 @@ describe("a reply", () => {
         return sample.send(target, text, id);
       });
       await open(server);
-      await press(row("Priya Nair"));
+      await press(() => row("Priya Nair"));
       await type("Yes");
-      await press(button("Send"));
+      await press(() => button("Send"));
       await type("Yes, on Friday");
-      await press(button("Send"));
+      await press(() => button("Send"));
       assert.match(sheet(), /This reply was changed somewhere else\./);
       assert.equal(canSend(), false);
-      await press(button(mine ? "Send mine" : "Keep the other"));
+      await press(() => button(mine ? "Send mine" : "Keep the other"));
       assert.doesNotMatch(sheet(), /somewhere else|Not sent/);
       assert.equal(field()!.value, "");
       const { content } = (await sample.thread("split")).messages.items.at(-1)!;
@@ -235,14 +235,14 @@ describe("a reply", () => {
         async list(request) { const page = await sample.list(request); return { ...page, items: page.items.filter(({ thread }) => !gone || thread.id !== "split") }; },
       });
       await open(server);
-      await press(row("Priya Nair"));
+      await press(() => row("Priya Nair"));
       await type("Yes");
-      await press(button("Send"));
+      await press(() => button("Send"));
       assert.ok(sheet().includes(words), sheet());
       assert.deepEqual([field()!.value, canSend()], ["Yes", false]);
       assert.match(sheet(), /Can we split expansion/);
       assert.equal(button("Resolve") === undefined, gone);
-      await press(button("Back to comments"));
+      await press(() => button("Back to comments"));
       assert.deepEqual([field()!.getAttribute("aria-label"), field()!.value], ["Add a comment", ""]);
       assert.equal(row("Priya Nair") === undefined, gone);
       await leave();
@@ -253,15 +253,15 @@ describe("a reply", () => {
     let status = 401;
     const { server } = answering(async () => { throw refusal(status); });
     await open(server);
-    await press(row("Priya Nair"));
+    await press(() => row("Priya Nair"));
     await type("Yes");
-    await press(button("Send"));
+    await press(() => button("Send"));
     assert.match(sheet(), /You can’t read these comments/);
     assert.equal(field(), null);
     await leave();
     status = 500;
     await open(server);
-    await press(row("Priya Nair"));
+    await press(() => row("Priya Nair"));
     assert.equal(field()!.value, "Yes");
   });
 
@@ -270,14 +270,15 @@ describe("a reply", () => {
       const { promise, resolve } = Promise.withResolvers<void>();
       const { server, sent } = answering(async (sample, ...given) => { await promise; if (fails) throw new Error("No route"); return sample.send(...given); });
       await open(server);
-      await press(row("Priya Nair"));
+      await press(() => row("Priya Nair"));
       await type("Yes");
-      await press(button("Send"));
-      await press(button("Send"));
+      await press(() => button("Send"));
+      // Twice as quickly as a person can.
+      await act(async () => button("Send")!.click());
       await type("Yes and more");
       assert.equal(field()!.value, "Yes");
-      await press(button("Back to comments"));
-      await press(row("Jonas Weber"));
+      await press(() => button("Back to comments"));
+      await press(() => row("Jonas Weber"));
       await type("Oth");
       assert.equal(canSend(), false, "one at a time");
       resolve();
@@ -288,8 +289,8 @@ describe("a reply", () => {
       assert.equal(field()!.value, "Oth");
       await type("Other");
       assert.equal(canSend(), true);
-      await press(button("Back to comments"));
-      await press(row("Priya Nair"));
+      await press(() => button("Back to comments"));
+      await press(() => row("Priya Nair"));
       assert.equal(field()!.value, fails ? "Yes" : "");
       assert.equal(sheet().includes("Not sent. No answer from the server."), fails);
       await leave();
@@ -300,21 +301,21 @@ describe("a reply", () => {
     const { promise, resolve } = Promise.withResolvers<void>();
     const { server, sent } = answering(async (sample, ...given) => { await promise; return sample.send(...given); });
     await open(server);
-    await press(row("Priya Nair"));
+    await press(() => row("Priya Nair"));
     await type("Yes");
-    await press(button("Send"));
+    await press(() => button("Send"));
     await leave();
     await open(server);
-    await press(row("Jonas Weber"));
+    await press(() => row("Jonas Weber"));
     await type("Later");
     await leave();
     resolve();
     await settle();
     await open(server);
-    await press(row("Jonas Weber"));
+    await press(() => row("Jonas Weber"));
     assert.equal(field()!.value, "Later");
-    await press(button("Back to comments"));
-    await press(row("Priya Nair"));
+    await press(() => button("Back to comments"));
+    await press(() => row("Priya Nair"));
     assert.deepEqual([field()!.value, sent.length], ["", 1]);
     assert.match(sheet(), /\(you\)Just nowYes/);
   });
@@ -322,17 +323,17 @@ describe("a reply", () => {
   it("does not come back if its answer came while the artifact was open again, and the next one is another reply", async () => {
     const { promise, resolve } = Promise.withResolvers<void>(), { server, sample, sent } = answering(async (all, ...given) => { await promise; return all.send(...given); });
     await open(server);
-    await press(row("Priya Nair"));
+    await press(() => row("Priya Nair"));
     await type("One");
-    await press(button("Send"));
+    await press(() => button("Send"));
     await leave();
     await open(server);
     resolve();
     await settle();
-    await press(row("Priya Nair"));
+    await press(() => row("Priya Nair"));
     assert.equal(field()!.value, "");
     await type("Two");
-    await press(button("Send"));
+    await press(() => button("Send"));
     assert.deepEqual(sent.map(({ kind, body }) => `${kind} ${body}`), ["reply One", "reply Two"]);
     await leave();
     assert.deepEqual(sample.drafts("alex", "report").read(), []);
@@ -341,13 +342,13 @@ describe("a reply", () => {
   it("is not there again after a second visit that only looked at it, while it was on its way", async () => {
     const { promise, resolve } = Promise.withResolvers<void>(), { server, sample } = answering(async (all, ...given) => { await promise; return all.send(...given); });
     await open(server);
-    await press(row("Priya Nair"));
+    await press(() => row("Priya Nair"));
     await type("Yes");
-    await press(button("Send"));
+    await press(() => button("Send"));
     await leave();
     await open(server);
-    await press(row("Priya Nair"));
-    await press(button("Back to comments"));
+    await press(() => row("Priya Nair"));
+    await press(() => button("Back to comments"));
     resolve();
     await settle();
     await leave();
@@ -365,33 +366,33 @@ describe("a reply", () => {
       return message;
     });
     await open(server);
-    await press(row("Priya Nair"));
+    await press(() => row("Priya Nair"));
     await type("First");
-    await press(button("Send"));
+    await press(() => button("Send"));
     await type("First, on Friday");
-    await press(button("Send"));
+    await press(() => button("Send"));
     await type("");
     assert.doesNotMatch(sheet(), /Not sent/);
     await type("Second");
-    await press(button("Send"));
+    await press(() => button("Send"));
     assert.deepEqual(sent.map(({ kind, body }) => `${kind} ${body}`), ["reply First", "reply First", "edit First, on Friday", "reply Second"]);
     assert.deepEqual((await sample.thread("split")).messages.items.slice(3).map(({ content }) => content.state === "visible" && content.body), ["First", "Second"]);
   });
 
   it("belongs to the thread that is open, also if two were tapped in the same moment", async () => {
     await open(sampleComments());
-    await press(row("Priya Nair"));
+    await press(() => row("Priya Nair"));
     await type("First");
-    await press(button("Back to comments"));
-    await press(button("Show resolved (2)"));
+    await press(() => button("Back to comments"));
+    await press(() => button("Show resolved (2)"));
     const [first, second] = [row("Priya Nair"), row("Lena Fischer")] as HTMLElement[];
     await act(async () => { first!.click(); second!.click(); });
     await settle();
-    await press(button("Reopen"));
+    await press(() => button("Reopen"));
     await type("Second");
     assert.equal(field()!.value, "Second");
-    await press(button("Back to comments"));
-    await press(row("Priya Nair"));
+    await press(() => button("Back to comments"));
+    await press(() => row("Priya Nair"));
     assert.equal(field()!.value, "First");
   });
 
@@ -402,25 +403,25 @@ describe("a reply", () => {
     const allow = async (on: boolean) => { may = on; (await sample.thread("split")).permissions = { ...(await sample.thread("split")).permissions, canReply: on }; };
     const visit = () => open({ ...server, list: async (...asked) => structuredClone(await sample.list(...asked)) });
     await visit();
-    await press(row("Priya Nair"));
+    await press(() => row("Priya Nair"));
     await type("Yes");
     may = false;
-    await press(button("Send"));
-    await press(button("Back to comments"));
+    await press(() => button("Send"));
+    await press(() => button("Back to comments"));
     await allow(false);
     resolve();
     await settle();
     for (const again of [false, true]) {
       if (again) { await leave(); await visit(); }
-      await press(row("Priya Nair"));
+      await press(() => row("Priya Nair"));
       assert.match(sheet(), /You can’t reply here any more\./);
       assert.deepEqual([field()!.value, canSend()], ["Yes", false]);
     }
-    await press(button("Back to comments"));
+    await press(() => button("Back to comments"));
     await allow(true);
     await act(async () => refresh());
     await settle();
-    await press(row("Priya Nair"));
+    await press(() => row("Priya Nair"));
     assert.deepEqual([field()!.value, canSend()], ["Yes", true]);
     assert.doesNotMatch(sheet(), /any more/);
   });
@@ -435,11 +436,11 @@ describe("a reply", () => {
       throw new Error("No answer");
     }, { thread: async () => { throw refusal(401); } });
     await open(server);
-    await press(row("Priya Nair"));
+    await press(() => row("Priya Nair"));
     await type("Yes");
-    await press(button("Send"));
+    await press(() => button("Send"));
     await type("Yes, on Friday");
-    await press(button("Send"));
+    await press(() => button("Send"));
     assert.match(sheet(), /You can’t read these comments/);
     assert.deepEqual(sample.drafts("alex", "report").read().map(({ body }) => body), ["Yes, on Friday"]);
   });
@@ -448,9 +449,9 @@ describe("a reply", () => {
     let offline = false;
     const { server, sample } = answering(async (all, ...given) => { const message = await all.send(...given); offline = true; return message; });
     await open({ ...server, async list(...asked) { if (offline) throw new Error("No route"); return structuredClone(await sample.list(...asked)); } });
-    await press(row("Priya Nair"));
+    await press(() => row("Priya Nair"));
     await type("Yes");
-    await press(button("Send"));
+    await press(() => button("Send"));
     assert.equal(field()!.value, "");
     assert.match(sheet(), /Your reply was sent\. It appears when the comments load again\./);
   });
@@ -463,14 +464,14 @@ describe("a reply", () => {
       return { ...target.thread.messages.items[1]!, id: "new" };
     } };
     await open(server);
-    await press(row("Maximiliane"));
+    await press(() => row("Maximiliane"));
     await type("Yes");
-    await press(button("Send"));
+    await press(() => button("Send"));
     await type("Yes, on Friday");
-    await press(button("Send"));
+    await press(() => button("Send"));
     await leave();
     await open(server);
-    await press(row("Maximiliane"));
+    await press(() => row("Maximiliane"));
     assert.ok(button("Load more replies"));
     assert.equal(field()!.value, "Yes, on Friday");
     const [kept] = sample.drafts("alex", "report").read();
@@ -482,9 +483,9 @@ describe("a reply", () => {
     await open({ ...sample,
       async send(target, { body }) { const [message] = [{ ...target.thread.messages.items[1]!, id: "new", content: { state: "visible", body } as const }]; later.push(message); return message; },
       async replies(id, cursor) { const page = await sample.replies(id, cursor); return { ...page, items: [...page.items, ...later] }; } });
-    await press(row("Maximiliane"));
+    await press(() => row("Maximiliane"));
     await type("Thanks");
-    await press(button("Send"));
+    await press(() => button("Send"));
     assert.equal(button("Load more replies"), undefined);
     assert.match(sheet(), /The first one\..*Thanks$/);
   });
@@ -492,7 +493,7 @@ describe("a reply", () => {
   it("does not move the thread under a picture, also not once that is closed", async () => {
     const sample = sampleComments("long"), { promise, resolve } = Promise.withResolvers<void>();
     await open({ ...sample, list: async asked => structuredClone(await sample.list(asked)), async send(...given) { await promise; return sample.send(...given); } });
-    await press(row("Mei Tanaka"));
+    await press(() => row("Mei Tanaka"));
     await settle(850);
     const picture = document.querySelector("[role=dialog] [aria-label='Picture, chart.png']")!, above: Element[] = [];
     for (let each = picture.parentElement; each; each = each.parentElement) {
@@ -501,23 +502,23 @@ describe("a reply", () => {
       each.scrollTop = 60;
     }
     await type("Thanks");
-    await press(button("Send"));
-    await press(picture);
+    await press(() => button("Send"));
+    await press(() => picture);
     await act(async () => resolve());
     await settle();
     assert.match(sheet(), /Thanks/);
-    await press(document.querySelector("[aria-modal=true] [aria-label=Close]"));
+    await press(() => document.querySelector("[aria-modal=true] [aria-label=Close]"));
     assert.ok(above.every(each => each.scrollTop === 60));
   });
 
   it("says so if the phone has no space for it", async () => {
     const sample = sampleComments();
     await open({ ...sample, drafts: () => ({ read: () => [], write() { throw new Error("No space"); } }) });
-    await press(row("Priya Nair"));
+    await press(() => row("Priya Nair"));
     await type("Yes");
     await settle(300);
     assert.match(sheet(), /Your phone has no space left\./);
-    await press(button("Send"));
+    await press(() => button("Send"));
     assert.match(sheet(), /\(you\)Just nowYes/);
     assert.doesNotMatch(sheet(), /no space/);
   });
@@ -533,7 +534,7 @@ describe("somebody named in a reply", () => {
   it("is found by a part of the name once the person stops typing, and goes along with the reply", async () => {
     const { server, asked, sent } = naming();
     await open(server);
-    await press(row("Priya Nair"));
+    await press(() => row("Priya Nair"));
     await type("Ask @J");
     await settle(100);
     await type("Ask @Jo");
@@ -542,22 +543,22 @@ describe("somebody named in a reply", () => {
     assert.deepEqual([asked, offered()], [["Jo"], ["Jonas Weber", "Johanna Lind"]]);
     await type("Ask @Joh");
     assert.deepEqual([asked, offered()], [["Jo"], ["Johanna Lind"]]);
-    await press(button("Mention Johanna Lind"));
+    await press(() => button("Mention Johanna Lind"));
     assert.deepEqual([field()!.value, field()!.selectionStart, offered()], ["Ask @Johanna Lind ", 18, []]);
     await settle(200);
     assert.deepEqual(asked, ["Jo"]);
-    await press(button("Send"));
+    await press(() => button("Send"));
     assert.equal(sent[0]!.body, "Ask @Johanna Lind");
     assert.deepEqual(sent[0]!.mentions.map(({ label, start, end }) => [label, start, end]), [["Johanna Lind", 4, 17]]);
   });
 
   it("can stand in the middle, where the caret is, and leaves it right after the name", async () => {
     await open(naming().server);
-    await press(row("Priya Nair"));
+    await press(() => row("Priya Nair"));
     await type("Hi @me, thanks");
     await point(6);
     await settle(200);
-    await press(button("Mention Mei Tanaka"));
+    await press(() => button("Mention Mei Tanaka"));
     assert.deepEqual([field()!.value, field()!.selectionStart], ["Hi @Mei Tanaka , thanks", 15]);
   });
 
@@ -565,7 +566,7 @@ describe("somebody named in a reply", () => {
   it("is not looked for in an address, while the reply is on its way or once there are twenty", { timeout: 20_000 }, async () => {
     const { server, asked } = naming(), never = new Promise<never>(() => {});
     await open({ ...server, send: () => never });
-    await press(row("Priya Nair"));
+    await press(() => row("Priya Nair"));
     await type("mei@tanaka");
     await settle(200);
     assert.deepEqual(asked, []);
@@ -574,7 +575,7 @@ describe("somebody named in a reply", () => {
       await point(field()!.value.length);
       // After the first time they are offered at once.
       if (!count) await settle(190);
-      await press(button("Mention Mei Tanaka"));
+      await press(() => button("Mention Mei Tanaka"));
     }
     asked.length = 0;
     await type(field()!.value + "@Mei");
@@ -582,7 +583,7 @@ describe("somebody named in a reply", () => {
     await settle(200);
     assert.deepEqual([asked, offered()], [[], []]);
     await type("@Mei");
-    await press(button("Send"));
+    await press(() => button("Send"));
     await settle(200);
     assert.deepEqual([asked, offered()], [[], []]);
   });
@@ -590,7 +591,7 @@ describe("somebody named in a reply", () => {
   it("is not offered after a late answer for another word, nor without an answer", async () => {
     const answers: Record<string, PromiseWithResolvers<{ userId: string; label: string }[]>> = {};
     await open(naming((_scope, word) => (answers[word] = Promise.withResolvers()).promise).server);
-    await press(row("Priya Nair"));
+    await press(() => row("Priya Nair"));
     await type("@a");
     await settle(200);
     await type("@b");
@@ -615,7 +616,7 @@ describe("somebody named in a reply", () => {
 
   it("is not asked for by somebody who is signed out: all comments go", async () => {
     await open(naming(async () => { throw refusal(401); }).server);
-    await press(row("Priya Nair"));
+    await press(() => row("Priya Nair"));
     await type("@J");
     await settle(200);
     assert.match(sheet(), /You can’t read these comments/);
@@ -624,14 +625,14 @@ describe("somebody named in a reply", () => {
   it("has to be chosen again under another name, and the reply says so", async () => {
     const { server, sent } = answering((sample, ...given) => given[1].mentions.length ? Promise.reject(refusal(400)) : sample.send(...given));
     await open(server);
-    await press(row("Priya Nair"));
+    await press(() => row("Priya Nair"));
     await type("@Jo");
     await settle(200);
-    await press(button("Mention Jonas Weber"));
-    await press(button("Send"));
+    await press(() => button("Mention Jonas Weber"));
+    await press(() => button("Send"));
     assert.match(sheet(), /Not sent\. Somebody you named has another name now or can’t be named here\./);
     await type("Jonas?");
-    await press(button("Send"));
+    await press(() => button("Send"));
     assert.deepEqual([sent.length, sent[0]!.id === sent[1]!.id, field()!.value], [2, false, ""]);
   });
 });
@@ -653,12 +654,12 @@ describe("a new comment", () => {
     await open(server);
     assert.deepEqual([label(), canSend()], ["Add a comment", false]);
     await type("Ship it ");
-    await press(button("Send"));
+    await press(() => button("Send"));
     assert.deepEqual(target, { kind: "create", scope: { siteId: "report", versionId: "v4", entry: { kind: "main" } }, anchor: { kind: "document", schemaVersion: 1, filePath: "index.html" } });
     assert.deepEqual([sent.map(({ body }) => body), field()!.value, drafts(server)], [["Ship it"], "", []]);
     assert.match(sheet(), /Comments5AAlex Morgan\(you\)Just nowShip itSSam Okafor/);
     await type("Another");
-    await press(button("Send"));
+    await press(() => button("Send"));
     assert.notEqual(sent[1]!.id, sent[0]!.id);
   });
 
@@ -671,15 +672,15 @@ describe("a new comment", () => {
     for (let each = row("Jonas Weber")?.parentElement; each; each = each.parentElement) above.push(each);
     for (const each of above) each.scrollTop = 300;
     await type("Ship it");
-    await press(button("Send"));
+    await press(() => button("Send"));
     assert.equal(top(), false);
-    await press(row("Priya Nair"));
+    await press(() => row("Priya Nair"));
     await type("Yes");
-    await press(button("Send"));
-    await press(button("Back to comments"));
+    await press(() => button("Send"));
+    await press(() => button("Back to comments"));
     assert.equal(top(), false);
     fails = false;
-    await press(button("Send"));
+    await press(() => button("Send"));
     assert.equal(top(), true);
     viewSize = { ...viewSize, y: 0 };
   });
@@ -691,7 +692,7 @@ describe("a new comment", () => {
       return { ...page, items: structuredClone(items.slice(start, start + 3)), nextCursor: items.length > start + 3 ? String(start + 3) : null };
     } });
     await type("Ship it");
-    await press(button("Send"));
+    await press(() => button("Send"));
     await act(async () => show(false));
     for (const id of ["1", "2", "3"]) await sample.create({ kind: "create", scope: { siteId: "report", versionId: "v4", entry: { kind: "main" } }, anchor: { kind: "document", schemaVersion: 1, filePath: "index.html" } }, { body: `Later ${id}`, format: "lightweight", mentions: [], images: [] }, id);
     await act(async () => show(true));
@@ -700,7 +701,7 @@ describe("a new comment", () => {
     for (let each = more.parentElement; each; each = each.parentElement) above.push(each);
     for (const each of above) each.scrollTop = 800;
     assert.doesNotMatch(sheet(), /Ship it/);
-    await press(more);
+    await press(() => more);
     assert.match(sheet(), /Ship it/);
     assert.ok(above.every(each => each.scrollTop === 800));
   });
@@ -709,16 +710,16 @@ describe("a new comment", () => {
     const { server } = creating();
     await open(server);
     await type("About all");
-    await press(row("Priya Nair"));
+    await press(() => row("Priya Nair"));
     assert.deepEqual([label(), field()!.value], ["Reply", ""]);
     await type("About one");
-    await press(button("Back to comments"));
+    await press(() => button("Back to comments"));
     assert.deepEqual([label(), field()!.value], ["Add a comment", "About all"]);
     await leave();
     assert.deepEqual(drafts(server).sort(), ["create About all", "reply About one"]);
     await open(server);
     assert.equal(field()!.value, "About all");
-    await press(row("Priya Nair"));
+    await press(() => row("Priya Nair"));
     assert.equal(field()!.value, "About one");
   });
 
@@ -753,10 +754,10 @@ describe("a new comment", () => {
       }, { ...sample, send(target, text, id) { edits.push(`${target.kind} ${text.body}`); return sample.send(target, text, id); } });
       await open(server);
       await type("Ship it");
-      await press(button("Send"));
+      await press(() => button("Send"));
       assert.match(sheet(), /Not sent\. No answer from the server\./);
       if (changed) await type("Ship it on Friday");
-      await press(button("Send"));
+      await press(() => button("Send"));
       assert.equal(sent[0]!.id, sent[1]!.id);
       assert.deepEqual([edits, field()!.value], [changed ? ["edit Ship it on Friday"] : [], ""]);
       assert.equal(sheet().match(/Ship it/g)!.length, 1);
@@ -771,11 +772,11 @@ describe("a new comment", () => {
       const { server, sent } = creating((sample, ...given) => { if (lost) { lost = false; return Promise.reject(new Error("No answer")); } return sample.create(...given); }, { access: () => rights({ canReadVersions }) });
       await open(server);
       await type("Ship it");
-      if (fails) await press(button("Send"));
+      if (fails) await press(() => button("Send"));
       await leave();
       await open(server, "v5");
       assert.equal(field()!.value, "Ship it");
-      await press(button("Send"));
+      await press(() => button("Send"));
       assert.equal(sent.at(-1)!.version, version);
       await leave();
       assert.deepEqual(drafts(server), []);
@@ -787,12 +788,12 @@ describe("a new comment", () => {
     const { server, sent } = creating((sample, ...given) => { if (lost) { lost = false; return Promise.reject(new Error("No answer")); } return sample.create(...given); });
     await open(server);
     await type("Ship it");
-    await press(button("Send"));
+    await press(() => button("Send"));
     await leave();
     await open(server, "v5");
     await type(" ");
     await type("About v5");
-    await press(button("Send"));
+    await press(() => button("Send"));
     assert.deepEqual(sent.map(({ version, body }) => `${version} ${body}`), ["v4 Ship it", "v5 About v5"]);
     assert.notEqual(sent[0]!.id, sent[1]!.id);
   });
@@ -812,9 +813,9 @@ describe("a new comment", () => {
       } });
       await open(server);
       await type("Ship it");
-      await press(button("Send"));
+      await press(() => button("Send"));
       await type("Ship it on Friday");
-      await press(button("Send"));
+      await press(() => button("Send"));
       assert.match(sheet(), /Not sent/);
       await type("Ship it on Monday");
       if (left) {
@@ -823,13 +824,13 @@ describe("a new comment", () => {
       }
       await act(async () => refresh());
       await settle();
-      await press(row("Alex Morgan"));
+      await press(() => row("Alex Morgan"));
       assert.deepEqual([label(), field()!.value], ["Reply", ""]);
       await type("One more thing");
-      await press(button("Send"));
-      await press(button("Back to comments"));
+      await press(() => button("Send"));
+      await press(() => button("Back to comments"));
       assert.deepEqual([label(), field()!.value], ["Add a comment", "Ship it on Monday"]);
-      await press(button("Send"));
+      await press(() => button("Send"));
       assert.deepEqual(edits, ["edit Ship it on Friday", "reply One more thing", "edit Ship it on Monday"]);
       assert.deepEqual(first!.messages.items.map(({ content }) => content.state === "visible" && content.body), ["Ship it on Monday", "One more thing"]);
       assert.equal(field()!.value, "");
@@ -848,7 +849,7 @@ describe("a new comment", () => {
     await open(server);
     for (const text of ["Friday", "Friday at noon"]) {
       await type(text);
-      await press(button("Send"));
+      await press(() => button("Send"));
     }
     // It is written to the phone a moment after each change.
     for (const [text, kept] of [["Friday", []], ["Friday at six", ["create Friday at six"]]] as const) {
@@ -871,7 +872,7 @@ describe("a new comment", () => {
     await open(server);
     for (const text of ["Friday", "Friday at noon"]) {
       await type(text);
-      await press(button("Send"));
+      await press(() => button("Send"));
     }
     await leave();
     await open(server, "v5");
@@ -892,7 +893,7 @@ describe("a new comment", () => {
     await open(server);
     for (const text of ["Friday", "Friday at noon"]) {
       await type(text);
-      await press(button("Send"));
+      await press(() => button("Send"));
     }
     assert.deepEqual([field()!.value, sheet().includes("Not sent")], ["", false]);
     assert.deepEqual(first!.messages.items.map(({ content }) => content.state === "visible" && content.body), ["Friday at noon"]);
@@ -909,10 +910,10 @@ describe("a new comment", () => {
       }, { ...sample });
       await open(server);
       await type("Ship it");
-      await press(button("Send"));
+      await press(() => button("Send"));
       await type("Ship it on Friday");
-      await press(button("Send"));
-      await press(row("Priya Nair"));
+      await press(() => button("Send"));
+      await press(() => row("Priya Nair"));
       await type("Ship it on Friday");
       await leave();
       await open(server);
@@ -931,16 +932,16 @@ describe("a new comment", () => {
     await type(" ");
     assert.equal(field()!.value, " ");
     await type("Ship it");
-    await press(button("Send"));
-    await press(row("Priya Nair"));
+    await press(() => button("Send"));
+    await press(() => row("Priya Nair"));
     assert.doesNotMatch(sheet(), /Not sent/);
     await type("Yes");
-    await press(button("Send"));
-    await press(button("Back to comments"));
+    await press(() => button("Send"));
+    await press(() => button("Back to comments"));
     assert.equal(field()!.value, "Ship it");
     assert.match(sheet(), /Not sent\. Try again\./);
     answer = () => new Promise(() => {});
-    await press(button("Send"));
+    await press(() => button("Send"));
     assert.doesNotMatch(sheet(), /Not sent/);
   });
 
@@ -949,7 +950,7 @@ describe("a new comment", () => {
     const { server, sample } = creating(async () => { offline = true; throw refusal(403); });
     await open({ ...server, async list(...asked) { if (offline) throw new Error("No route"); return sample.list(...asked); } });
     await type("Ship it");
-    await press(button("Send"));
+    await press(() => button("Send"));
     assert.match(sheet(), /Not sent/);
     assert.doesNotMatch(sheet(), /was sent/);
   });
@@ -961,13 +962,13 @@ describe("a new comment", () => {
       async thread(id) { if (gone) throw refusal(404); return sample.thread(id); },
     });
     await open(server);
-    await press(row("Priya Nair"));
+    await press(() => row("Priya Nair"));
     gone = true;
     await act(async () => refresh());
     await settle();
     assert.equal(label(), "Add a comment");
     await type("New topic");
-    await press(button("Send"));
+    await press(() => button("Send"));
     assert.deepEqual([sent.map(({ body }) => body), field()!.value], [["New topic"], ""]);
   });
 
@@ -975,8 +976,8 @@ describe("a new comment", () => {
     const { promise, reject } = Promise.withResolvers<never>();
     await open(creating(() => promise).server);
     await type("Ship it");
-    await press(button("Send"));
-    await press(row("Jonas Weber"));
+    await press(() => button("Send"));
+    await press(() => row("Jonas Weber"));
     await type("Other");
     assert.equal(canSend(), false, "one at a time");
     await act(async () => reject(new Error("No route")));
@@ -985,7 +986,7 @@ describe("a new comment", () => {
     assert.equal(field()!.value, "Other");
     await type("Ship it");
     assert.doesNotMatch(sheet(), /Not sent/);
-    await press(button("Back to comments"));
+    await press(() => button("Back to comments"));
     assert.equal(field()!.value, "Ship it");
     assert.match(sheet(), /Not sent\. No answer from the server\./);
   });
@@ -993,7 +994,7 @@ describe("a new comment", () => {
   it("goes with all comments if nobody is signed in any more, and says that it was sent if the list does not load", async () => {
     await open(creating(async () => { throw refusal(401); }).server);
     await type("Ship it");
-    await press(button("Send"));
+    await press(() => button("Send"));
     assert.match(sheet(), /You can’t read these comments/);
     assert.equal(field(), null);
     await leave();
@@ -1001,7 +1002,7 @@ describe("a new comment", () => {
     const { server, sample } = creating(async (all, ...given) => { offline = true; return all.create(...given); });
     await open({ ...server, async list(...asked) { if (offline) throw new Error("No route"); return sample.list(...asked); } });
     await type("Ship it");
-    await press(button("Send"));
+    await press(() => button("Send"));
     assert.match(sheet(), /Your comment was sent\. It appears when the comments load again\./);
   });
 
@@ -1010,8 +1011,8 @@ describe("a new comment", () => {
     await open(creating((sample, ...given) => { texts.push(given[1]); return sample.create(...given); }).server);
     await type("@Jo");
     await settle(200);
-    await press(button("Mention Jonas Weber"));
-    await press(button("Send"));
+    await press(() => button("Mention Jonas Weber"));
+    await press(() => button("Send"));
     assert.deepEqual(texts.map(({ body, mentions }) => [body, mentions.map(({ userId }) => userId)]), [["@Jonas Weber", ["jonas-weber"]]]);
   });
 
@@ -1023,9 +1024,9 @@ describe("a new comment", () => {
 
     it("has a button beside the field, not for a reply, nor for who may not write, nor without pages", async () => {
       await open(creating().server);
-      await press(button(name));
+      await press(() => button(name));
       assert.equal(picks, 1);
-      await press(row("Priya Nair"));
+      await press(() => row("Priya Nair"));
       assert.equal(button(name), undefined);
       await leave();
       await open(creating(undefined, { access: () => rights({ canCreate: false }) }).server);
@@ -1040,7 +1041,7 @@ describe("a new comment", () => {
       for (const [kind, expected] of [["none", 1], [undefined, 0]] as const) {
         await open({ ...sampleComments(kind) });
         assert.equal(words().length, expected);
-        if (expected) await press(words()[0]);
+        if (expected) await press(() => words()[0]);
         await leave();
       }
       assert.equal(picks, 1);
@@ -1057,7 +1058,7 @@ describe("a new comment", () => {
       await leave();
       await open(server);
       assert.deepEqual([field()!.value, sheet().includes("By product"), drafts(server).length], ["Which one?", true, 1]);
-      await press(button("Send"));
+      await press(() => button("Send"));
       assert.deepEqual([sent.map(({ anchor }) => anchor.kind === "html" && anchor.selector), drafts(server)], [["table"], []]);
     });
 
@@ -1069,7 +1070,7 @@ describe("a new comment", () => {
       await act(async () => { show(false); comments.whole(); show(true); });
       await settle();
       assert.equal(field()!.value, "All of it");
-      await press(button("Send"));
+      await press(() => button("Send"));
       assert.equal(sent[0]!.anchor.kind, "document");
     });
 
@@ -1078,7 +1079,7 @@ describe("a new comment", () => {
       await open(creating(() => promise).server);
       await type("Friday");
       assert.equal(free(), true);
-      await press(button("Send"));
+      await press(() => button("Send"));
       assert.equal(free(), false);
       assert.equal(comments.place(place, true), false);
       await act(async () => reject(new Error("No answer")));
@@ -1106,7 +1107,7 @@ describe("a new comment", () => {
       await settle();
       return opens;
     };
-    const send = () => press(button("Send")), about = (sent: { body: string; anchor: { selector?: string; kind: string; filePath: string } }[]) => sent.map(({ body, anchor }) => `${body}: ${anchor.selector ?? anchor.kind} in ${anchor.filePath}`);
+    const send = () => press(() => button("Send")), about = (sent: { body: string; anchor: { selector?: string; kind: string; filePath: string } }[]) => sent.map(({ body, anchor }) => `${body}: ${anchor.selector ?? anchor.kind} in ${anchor.filePath}`);
 
     it("says which place it is about, goes there, and the next one is about the whole artifact", async () => {
       const { server, sent } = creating();
@@ -1142,7 +1143,7 @@ describe("a new comment", () => {
       await open(server);
       await asks(chart);
       await type("Moved");
-      await press(button(whole));
+      await press(() => button(whole));
       await leave();
       await open(server);
       assert.deepEqual([field()!.value, button(whole)], ["Moved", undefined]);
@@ -1194,7 +1195,7 @@ describe("a new comment", () => {
       await type("");
       assert.match(sheet(), /Net revenue by region/);
       await type("Move this");
-      await press(button(whole));
+      await press(() => button(whole));
       assert.deepEqual([field()!.value, button(whole)], ["Move this", undefined]);
       await send();
       assert.deepEqual(about(sent), ["Move this: document in index.html"]);
