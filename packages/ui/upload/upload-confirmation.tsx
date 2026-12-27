@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { FileUp } from "lucide-react";
 import type { SharingPolicy } from "@reslope/contracts/sharing-policy";
 import { countText } from "@reslope/contracts/i18n";
@@ -65,8 +65,8 @@ function useReaders(guest: boolean, account: string | null | undefined, version?
 
 /** Asks before a new page or a new version is uploaded. Closing it any other way than with the upload button gives false.
     `overtaken` says that someone else published a version since the file was chosen, `changed` that the access is no longer what the person agreed to. */
-export function UploadConfirmation({ content, version, overtaken, changed, guest = false, account, onClose }: {
-  content: Picked; version?: NextVersion; overtaken?: boolean; changed?: boolean; guest?: boolean; account?: string | null; onClose: (agreed: boolean, access?: string) => void;
+export function UploadConfirmation({ content, version, overtaken, changed, guest = false, account, finalFocus, onClose }: {
+  content: Picked; version?: NextVersion; overtaken?: boolean; changed?: boolean; guest?: boolean; account?: string | null; finalFocus?: RefObject<HTMLElement | null>; onClose: (agreed: boolean, access?: string) => void;
 }) {
   const { t } = useUi();
   const [open, setOpen] = useState(true);
@@ -91,7 +91,7 @@ export function UploadConfirmation({ content, version, overtaken, changed, guest
     version?.official && t("Version {n} stays the official one.", { n: version.official }),
     !repeated && readers.text,
   ].filter(Boolean).join(" ")}</p>;
-  return <Dialog open={open} disablePointerDismissal onOpenChange={setOpen} onOpenChangeComplete={shown => { if (!shown) onClose(agreed.current !== null, agreed.current?.access); }}
+  return <Dialog open={open} finalFocus={finalFocus} disablePointerDismissal onOpenChange={setOpen} onOpenChangeComplete={shown => { if (!shown) onClose(agreed.current !== null, agreed.current?.access); }}
     title={t(changed ? "Who can open it has changed" : overtaken ? "Someone published a newer version" : version ? "Upload a new version" : folder ? "Upload this folder?" : files.length === 1 ? "Upload this file?" : "Upload these files?")}
     footer={<>
       <Button onClick={() => setOpen(false)}>{t("Cancel")}</Button>

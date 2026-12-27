@@ -10,7 +10,7 @@ import { CommentSession } from "@reslope/ui/comments/session";
 import { CommentToastProvider } from "@reslope/ui/comments/comment-toast";
 import { LucideProvider } from "@reslope/ui/design";
 import { UiProvider } from "@reslope/ui/runtime";
-import { ReaderIndicator, useReaderSpot } from "../../apps/web/src/reader-indicator";
+import { ReaderGroup } from "../../apps/web/src/reader-group";
 
 /** "?share" opens the page of a share link. */
 const shared = new URLSearchParams(window.location.search).has("share");
@@ -31,7 +31,7 @@ const dotted = new URLSearchParams(window.location.search).has("dot");
 function Screen() {
   const [actionSlot, setActionSlot] = useState<HTMLElement | null>(null);
   const [indicatorSlot, setIndicatorSlot] = useState<HTMLElement | null>(null);
-  const dot = useRef<HTMLButtonElement>(null), spot = useReaderSpot();
+  const dot = useRef<HTMLButtonElement>(null);
   const [selecting, setSelecting] = useState(false);
   const [anchor, setAnchor] = useState<CommentAnchor | null>(null);
   const [, redraw] = useState(0);
@@ -49,7 +49,7 @@ function Screen() {
         onCancelSelection: () => { setSelecting(false); setAnchor(null); } }}
       floating={{ reveal: () => {}, actionSlot, indicatorSlot, compare: () => {} }} onLocateThread={() => {}}
       onMarkersChange={markers => { document.documentElement.dataset.markers = String(markers.length); }} />
-    {dotted && <ReaderIndicator {...spot} toggle={dot} slot={setIndicatorSlot} open={() => {}} />}
+    {dotted && <ReaderGroup stage="rest" toggle={dot} slot={setIndicatorSlot} onToggle={() => {}} />}
   </div>;
 }
 
