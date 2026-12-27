@@ -236,6 +236,24 @@ it("sends nothing again when only the folder or the access is missing", async ()
   assert.deepEqual([sent.length, arranged, opened], [1, Array(2).fill(["team", "agreement", "legal", "login"]), [["team", "agreement", "Vendor agreement"]]]);
 });
 
+it("does not say that only the person can open it while that is not clear, and lets them change nothing until then", async () => {
+  const says = "Published, but it isn’t clear whether the access was changed. Tap “Try again” to check.", answers = ["folder", "access"] as const;
+  let tries = 0;
+  world = { ...both, arrange: async () => answers[tries++] };
+  outcome = { kind: "published", slug: "agreement", missing: "unclear" };
+  await draw();
+  await choose("Folder", "Legal");
+  await choose("Who can open it", "Anyone with the link");
+  await send();
+  assert.deepEqual([alert(), open()], [says, []]);
+  // The step before it fails now, and says nothing about the access.
+  await send();
+  assert.deepEqual([alert(), open()], [says, []]);
+  await send();
+  assert.match(alert()!, /only you can open it/);
+  assert.equal(open().length, 2);
+});
+
 it("says that the address is not encrypted if that is why no server is left", async () => {
   const plain = { ...team, insecure: true };
   world = { accounts: { libraries: [plain], current: plain } };

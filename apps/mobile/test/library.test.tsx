@@ -393,7 +393,7 @@ describe("the page of a library", () => {
   }
   const draw = () => act(async () => { root.render(<App />); await settled(); });
   const wait = () => act(settled);
-  const text = () => document.body.textContent!;
+  const text = readable;
   const button = (name: string) => [...document.querySelectorAll<HTMLElement>("[role=button]")].find(each => (each.getAttribute("aria-label") ?? each.textContent!).includes(name))!;
   const press = (name: string) => act(async () => { button(name).click(); await settled(); });
   const images = () => [...document.querySelectorAll("img")].map(({ src }) => src);
@@ -457,7 +457,7 @@ describe("the page of a library", () => {
       await visit("slug=a&title=Title+of+a&version=v3");
       await comes();
       assert.match(frame()!, /\/api\/preview\/a~key/);
-      const buttons = [...document.querySelectorAll("button, [role=button]")].map(each => [each.getAttribute("aria-label"), each.textContent]);
+      const buttons = [...document.querySelectorAll("button, [role=button]")].filter(each => !each.closest("[aria-hidden=true]")).map(each => [each.getAttribute("aria-label"), each.textContent]);
       assert.deepEqual([text(), buttons, addresses()], ["Title of a", [["Show controls", ""]], ["alex a?v=v3"]]);
     });
 

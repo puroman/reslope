@@ -42,14 +42,22 @@ export function useCopies(libraries: Library[]) {
   return kept;
 }
 
-/** How far a copy is. Most are there before anybody could read this. */
-export function Making({ size, onStop }: { size: number; onStop: () => void }) {
-  const [late, setLate] = useState(false), text = t("Keeping offline…");
+/** How far a copy is, as news. Most are there before anybody could read this. */
+export function useMaking(size: number | undefined, onStop: () => void) {
+  const [late, setLate] = useState(false), runs = size !== undefined;
+  if (late && !runs) setLate(false);
   useEffect(() => {
-    const timer = setTimeout(() => { setLate(true); AccessibilityInfo.announceForAccessibility(text); }, 500);
+    if (!runs) return;
+    const timer = setTimeout(() => setLate(true), 500);
     return () => clearTimeout(timer);
-  }, [text]);
-  return late && <Bubble text={size ? `${text} ${fmtBytes(size)}` : text} action={{ label: t("Cancel"), onPress: onStop }} />;
+  }, [runs]);
+  return late && runs ? { key: "making", text: t("Keeping offline…"), more: size ? fmtBytes(size) : undefined, action: { label: t("Cancel"), onPress: onStop }, stays: true, onDone() {} } : undefined;
+}
+
+function Making({ size, onStop }: { size: number; onStop: () => void }) {
+  const news = useMaking(size, onStop), { text, more, action } = news ?? {};
+  useEffect(() => { if (text) AccessibilityInfo.announceForAccessibility(text); }, [text]);
+  return text && <Bubble text={more ? `${text} ${more}` : text} action={action} />;
 }
 
 /** Keeps a version, or else the newest one, with the number that the server has for it now. */

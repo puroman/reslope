@@ -41,7 +41,7 @@ interface Props {
 export function Library({ library, signedIn, searchFor, onAccount, onSettings, onNotifications, onFolder, onOffline, onCopy }: Props) {
   const { accounts: { libraries, left }, openLibrary, allowsHttp, rememberWord, copies } = useData();
   const bell = useBell(libraries.filter(each => isUsable(each, allowsHttp)));
-  const [message, setMessage] = useState(signedIn), { cards, said: keeps, question } = useKeeping(library, onOffline), said = useFailedPin(library) ?? keeps;
+  const [message, setMessage] = useState(signedIn), { cards, said: keeps, question } = useKeeping(library, onOffline), failed = useFailedPin(library), said = failed ? <Message {...failed} key={failed.key} /> : keeps;
   const { attempt, open, cancel } = useAttempt();
   const [searching, setSearching] = useState(false), { text, word, type } = useWord(searchFor);
   const close = useCallback(() => {
