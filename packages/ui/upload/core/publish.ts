@@ -33,6 +33,8 @@ export interface Upload {
   draft?: boolean;
   /** The workspace and audience the person agreed to for a new artifact. The server refuses to publish it for others. */
   access?: string;
+  /** Nobody else can open the new artifact until the person chooses otherwise. Only for a server with the feature `start-private`: another one ignores it. Excludes `access`. */
+  start?: "private";
   /** What the pages may use. Without it a new version keeps what the one before it had. In another order it counts as another upload. */
   capabilities?: object;
   /** Publishes a version of this artifact, provided the expected one is still current. */
@@ -149,10 +151,10 @@ export function createUploads({ send, now, wait, digest, account, saved, newKey,
     }
   }
 
-  async function sendWhole({ content, title, official, draft, capabilities, access, version }: Upload, attempt: Attempt) {
+  async function sendWhole({ content, title, official, draft, capabilities, access, start, version }: Upload, attempt: Attempt) {
     // Another order here would refuse a retry that spans an update of the app.
     const form = { mode: "file", file: content.files[0].file, official: String(Boolean(official)), ...(draft && { draft: "true" }), ...(title && { title }), ...(capabilities && { capabilities: JSON.stringify(capabilities) }) };
-    const query = String(new URLSearchParams({ ...(version && { expected_version: version.expected }), ...(access && { expected_access: access }) }));
+    const query = String(new URLSearchParams({ ...(version && { expected_version: version.expected }), ...(access && { expected_access: access }), ...(start && { start }) }));
     const path = `/api/v1/artifacts${version ? `/${encodeURIComponent(version.slug)}/versions` : ""}${query && `?${query}`}`;
     const answer = await publishOnce(path, attempt, { form });
     return accept(answer, version ? t("Could not confirm the new version. Try again to check.") : t("Publish failed ({status})", { status: answer.status }));
@@ -210,8 +212,8 @@ export function createUploads({ send, now, wait, digest, account, saved, newKey,
   }
   function forget({ name }: Attempt) { if (name) saved.delete(name); }
   /** Finds what an earlier run of the app left of this upload. */
-  async function recall({ content, title, official, draft, capabilities, access }: Upload, archive: File | null): Promise<Attempt> {
-    const person = account(), choices = [title ?? "", Boolean(official), ...(archive ? [archive.name] : []), ...(draft ? ["draft"] : []), ...(capabilities ? [capabilities] : []), ...(access ? [access] : [])], files = [];
+  async function recall({ content, title, official, draft, capabilities, access, start }: Upload, archive: File | null): Promise<Attempt> {
+    const person = account(), choices = [title ?? "", Boolean(official), ...(archive ? [archive.name] : []), ...(draft ? ["draft"] : []), ...(capabilities ? [capabilities] : []), ...(access ? [access] : []), ...(start ? [{ start }] : [])], files = [];
     for (const { path, file } of content.files) {
       const hashes = [];
       for (let offset = 0; offset < file.size; offset += CHUNK) hashes.push(await digest(file.slice(offset, offset + CHUNK)));
@@ -226,7 +228,7 @@ export function createUploads({ send, now, wait, digest, account, saved, newKey,
   }
 
   async function sendParts(upload: Upload, attempt: Attempt, events: UploadEvents): Promise<UploadResult> {
-    const { content, title, official, draft, capabilities, access, version } = upload, options = packageFor(content), total = sizeOf(content);
+    const { content, title, official, draft, capabilities, access, start, version } = upload, options = packageFor(content), total = sizeOf(content);
     const archive = archiveIn(content);
     const progress = (done: number) => events.progress?.(done, total);
     const startOver = () => {
@@ -267,7 +269,7 @@ export function createUploads({ send, now, wait, digest, account, saved, newKey,
       startOver();
     }
 
-    const query = new URLSearchParams({ ...(version && { expected_version: version.expected }), ...(access && { expected_access: access }), ...(options && { async: "1" }) });
+    const query = new URLSearchParams({ ...(version && { expected_version: version.expected }), ...(access && { expected_access: access }), ...(start && { start }), ...(options && { async: "1" }) });
     const answer = await publishOnce(`/api/v1/uploads/${attempt.session}/commit?${query}`, attempt, json({ official: Boolean(official), draft: draft || undefined, capabilities }));
     const data = accept(answer, version ? t("Could not confirm the new version. Try again to check.") : t("Could not finish the upload"));
     if (!jobIn(answer)) return published(data, upload);
