@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { useFocusEffect } from "expo-router";
+import { useCallback, useRef, useState } from "react";
+import { ActivityIndicator, AppState, Pressable, Text, View } from "react-native";
 import { ago } from "@/ago";
-import { nameAmong, useData, type Library, type NoticeTarget } from "@/data";
+import { isUsable, nameAmong, useData, type Library, type NoticeTarget } from "@/data";
 import { t } from "@/i18n";
 import { Centered } from "@/parts/centered";
 import { Header } from "@/parts/header";
@@ -20,9 +21,14 @@ export function Notifications({ onLibrary, onOpen }: { onLibrary: (id: string) =
   const { accounts: { libraries }, allowsHttp, readNotices, readNoticeTarget, openInBrowser } = useData();
   /** The row that the person tapped last, while its server is asked where it leads. */
   const [opening, setOpening] = useState<string>(), asked = useRef<AbortController>(undefined), [said, setSaid] = useState<{ text: string; key: number }>();
-  useEffect(() => () => asked.current?.abort(), []);
+  // What the person tapped opens only while they wait for it here.
+  useFocusEffect(useCallback(() => {
+    const stop = () => { asked.current?.abort(); setOpening(undefined); };
+    const { remove } = AppState.addEventListener("change", state => { if (state === "background") stop(); });
+    return () => { remove(); stop(); };
+  }, []));
   const refused = libraries.filter(({ insecure }) => insecure && !allowsHttp), expired = libraries.filter(library => library.expired && !refused.includes(library));
-  const usable = libraries.filter(library => !refused.includes(library) && !library.expired), inbox = useInbox(readNotices, usable);
+  const usable = libraries.filter(library => isUsable(library, allowsHttp)), inbox = useInbox(readNotices, usable);
   const nameOf = (library: Library) => nameAmong(library, libraries), several = libraries.length > 1;
   const lines = [
     ...refused.map(library => ({ library, icon: "unlocked", text: t("{name}’s address isn’t encrypted", { name: nameOf(library) }), action: t("Open"), onPress: () => onLibrary(library.id) } as const)),

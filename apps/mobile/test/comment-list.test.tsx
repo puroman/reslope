@@ -22,7 +22,7 @@ const rows = () => [...document.querySelectorAll("[role=dialog] [aria-label*=', 
 
 let root: Root, show: (open: boolean) => void, askUnread: () => void, refresh: () => void;
 /** The comment that a notification leads to, and what came of it. */
-let goal: { thread: string; message: string; onThere: () => void } | undefined, went: string[] = [];
+let goal: { thread: string; message: string; onThere: () => void; onGone: () => void } | undefined, went: string[] = [];
 function Page({ library = team }) {
   const comments = useComments(library, "q3-revenue-review", "v4"), [open, setOpen] = useState(true);
   useEffect(() => { show = setOpen; askUnread = comments.unread.poll.soon; refresh = () => void comments.now().open!.refresh(); }, [comments]);
@@ -37,12 +37,14 @@ async function open(server: CommentServer = sampleComments(), connect = (_: Abor
   await settle();
 }
 const change = (list: CommentServer["list"]): CommentServer => ({ ...sampleComments(), list });
+async function turn(value: "hidden" | "visible") {
+  Object.defineProperty(document, "visibilityState", { value, configurable: true });
+  await act(async () => document.dispatchEvent(new window.Event("visibilitychange")));
+}
 /** The app was away, and what it shows asks again. */
 async function comeBack() {
-  for (const value of ["hidden", "visible"]) {
-    Object.defineProperty(document, "visibilityState", { value, configurable: true });
-    await act(async () => document.dispatchEvent(new window.Event("visibilitychange")));
-  }
+  await turn("hidden");
+  await turn("visible");
   await settle();
 }
 const refusal = (status: number) => Object.assign(new Error("Refused"), { status });
@@ -54,7 +56,7 @@ afterEach(async () => {
 });
 
 describe("the comment that a notification leads to", () => {
-  const come = (thread: string, message: string) => { goal = { thread, message, onThere: () => went.push("there") }; };
+  const come = (thread: string, message: string) => { goal = { thread, message, onThere: () => went.push("there"), onGone: () => went.push("gone") }; };
 
   it("opens in its thread, and the arrow leads back to the notifications", async () => {
     come("split", "split-2");
@@ -125,7 +127,71 @@ describe("the comment that a notification leads to", () => {
     no = refusal(403);
     await open(server);
     assert.match(sheet(), /You can’t read these comments/);
+    assert.deepEqual(went, ["gone"]);
+  });
+
+  it("says that it is gone also if the thread goes while its replies load, or later", async () => {
+    const sample = sampleComments("long");
+    let isGone = false;
+    const thread: CommentServer["thread"] = async id => { if (isGone) throw refusal(404); return sample.thread(id); };
+    come("long", "long-3");
+    await open({ ...sample, thread, replies: async () => { isGone = true; throw refusal(404); } });
+    assert.match(sheet(), /You can’t open this discussion any more/);
+    assert.deepEqual(went, ["gone"]);
+    await act(async () => root.render(null));
+    isGone = false;
+    await open({ ...sample, thread, list: async () => ({ items: [], nextCursor: null }) });
+    assert.match(sheet(), /The first one\./);
+    isGone = true;
+    await comeBack();
+    assert.match(sheet(), /You can’t open this discussion any more/);
+    assert.deepEqual(went, ["gone", "there", "gone"]);
+  });
+
+  it("is not there for the person while the app is away", async () => {
+    const sample = sampleComments(), late = Promise.withResolvers<CommentThreadDetail>();
+    come("split", "split-2");
+    await open({ ...sample, thread: () => late.promise });
+    await turn("hidden");
+    late.resolve(await sample.thread("split"));
+    await settle();
     assert.deepEqual(went, []);
+    await turn("visible");
+    await settle();
+    assert.deepEqual(went, ["there"]);
+  });
+
+  for (const when of ["before", "after"]) it(`goes on loading if the network cut it off while the app was away, and said so ${when} it was back`, async () => {
+    const sample = sampleComments("long"), late = Promise.withResolvers<never>(), again = Promise.withResolvers<void>();
+    let calls = 0;
+    come("long", "long-3");
+    await open({ ...sample, replies: async (...asked) => { if (++calls === 1) return late.promise; await again.promise; return sample.replies(...asked); } });
+    await turn("hidden");
+    if (when === "after") await turn("visible");
+    late.reject(new Error("Offline"));
+    await settle();
+    assert.equal(calls > 1, when === "after");
+    if (when === "before") await turn("visible");
+    await settle();
+    assert.deepEqual([calls > 1, went, sheet().includes("Some replies didn’t load")], [true, [], false]);
+    again.resolve();
+    await settle();
+    assert.deepEqual(went, ["there"]);
+  });
+
+  it("leaves a comment alone that was begun in another version", async () => {
+    const sample = sampleComments(), store = sample.drafts("alex", "report"), late = Promise.withResolvers<CommentThreadDetail>();
+    const begun = { kind: "create" as const, scope: { siteId: "report", versionId: "v5", entry: { kind: "main" as const } }, body: "Check this spike", requestId: null, updatedAt: 1, anchor: { kind: "html" as const, schemaVersion: 1 as const, selector: "#chart", quote: { exact: "Net revenue" }, viewport: { width: 390, height: 700 }, filePath: "index.html" } };
+    store.write([begun]);
+    come("split", "split-2");
+    await open({ ...sample, thread: () => late.promise });
+    late.resolve(await sample.thread("split"));
+    await settle();
+    assert.deepEqual(went, ["there"]);
+    await act(async () => show(false));
+    await settle();
+    await act(async () => root.render(null));
+    assert.deepEqual(store.read(), [begun]);
   });
 
   it("is found also if the app was away before its answer came", async () => {

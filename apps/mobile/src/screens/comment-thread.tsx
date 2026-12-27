@@ -1,7 +1,7 @@
 import type { CommentMessage, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
 import type { DiscussionFeed } from "@reslope/ui/comments/core/feed";
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type ComponentRef } from "react";
-import { ActivityIndicator, Pressable, Text, View, type LayoutChangeEvent } from "react-native";
+import { ActivityIndicator, AppState, Pressable, Text, View, type LayoutChangeEvent } from "react-native";
 import { ago } from "@/ago";
 import { useData } from "@/data";
 import { t } from "@/i18n";
@@ -13,6 +13,7 @@ import { Author, authorOf, Beside, Spot, spotOf } from "@/screens/comment-parts"
 import { Attached, type LoadPicture, type OpenPicture } from "@/screens/comment-picture";
 import { CommentText, plainText } from "@/screens/comment-text";
 import type { Goal } from "@/screens/comment-list";
+import { phoneClock } from "@/screens/comments";
 import { useSights } from "@/screens/sights";
 
 /** The pictures of what is on the screen and the last few before them. Each can have megabytes, and a thread any number of them. */
@@ -35,7 +36,13 @@ export function Thread({ row: { thread, messages: { items, nextCursor } }, feed,
   const follow = useEffectEvent(() => { if (!opened) scroll.current?.scrollToEnd(); });
   useEffect(() => { if (came) follow(); }, [came, sent]);
   const found = goal && items.some(({ id }) => id === goal.message), arrived = useEffectEvent(() => goal?.onThere());
-  useEffect(() => { if (found) arrived(); }, [found]);
+  useEffect(() => {
+    if (!found) return;
+    // Nobody sees it while the app is away.
+    const tell = () => { if (phoneClock.visible()) { remove(); arrived(); } }, { remove } = AppState.addEventListener("change", tell);
+    tell();
+    return remove;
+  }, [found]);
   // Once: its pictures can move it later, under the hand of the person.
   const went = useRef(false), goGoal = (y: number) => {
     // A frame later: Android runs the order to scroll before it places the replies that just came, and would stop at the old end.

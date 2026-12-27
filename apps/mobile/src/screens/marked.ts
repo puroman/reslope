@@ -7,7 +7,9 @@ const keyOf = (library: string, id: string) => `${library} ${id}`;
 
 /** The person has read it, and the server knows, or it can't be opened any more. */
 export function markNotice(library: string, id: string, as: "read" | "gone") {
-  marked.set(keyOf(library, id), as);
+  const key = keyOf(library, id);
+  // The server may say later that it has marked it as read.
+  if (marked.get(key) !== "gone") marked.set(key, as);
   for (const listener of listeners) listener();
 }
 

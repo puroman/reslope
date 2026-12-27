@@ -31,6 +31,9 @@ export interface Library {
   expired: boolean;
 }
 
+/** Whether the app may ask its server anything now. */
+export const isUsable = ({ expired, insecure }: Library, allowsHttp: boolean) => !expired && (allowsHttp || !insecure);
+
 /** Light, dark, or what the phone has. */
 export const appearances = ["system", "light", "dark"] as const;
 export type Appearance = (typeof appearances)[number];
