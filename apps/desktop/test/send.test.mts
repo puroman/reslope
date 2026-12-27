@@ -344,9 +344,9 @@ it("says on the page of the server that there is a newer version, without a visi
   await back(other);
   await app.ask("run", other, `void location.assign("/s/${slug}")`);
   await line("Same on both");
-  // Only what the app itself asks for gets no answer.
-  acme.answerInstead((path, response, { headers }) => {
-    if (!headers.authorization || !path.startsWith("/api/v1/artifacts/")) return false;
+  // The page is there already.
+  acme.answerInstead((path, response) => {
+    if (!path.startsWith("/api/v1/artifacts/")) return false;
     response.writeHead(503).end();
     return true;
   });
