@@ -50,7 +50,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's questions to a page th
     await open(path);
     const { href } = new URL(page.url());
     for (const selector of ["a", "button"]) {
-      const close = ask({ op: "choose", covered: 420 });
+      const close = ask({ op: "choose", covered: { top: 100, bottom: 420 } });
       await chooses();
       await tap(selector);
       // A second tap as quick as a person's does not reach the artifact either.
@@ -69,7 +69,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's questions to a page th
   it("brings a place out from under the comments, also far down in a long page", async () => {
     await open();
     await page.evaluate(() => scrollTo(0, 99_999));
-    const close = ask({ op: "choose", covered: 420 });
+    const close = ask({ op: "choose", covered: { top: 100, bottom: 420 } });
     await chooses();
     await page.evaluate(() => scrollTo(0, document.getElementById("end")!.offsetTop - 400));
     await tap("#end");
