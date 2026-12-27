@@ -15,7 +15,7 @@ const app = window.reslope;
 /** What is wrong in the form for a server. */
 type Fault = Problem | "unsaved" | "empty";
 let state: State = { number: 0, servers: [], trouble: null, sidebar: null, theme: "system", signingIn: null, damaged: false, mac: true };
-let screen: Screen | null = null, menu = false, asking: { id: string; what: "remove" | "sign-out" } | null = null, leaving: Leaving | null = null;
+let screen: Screen | null = null, menu = false, asking: { id: string; what: "remove" | "sign-out" } | null = null, leaving: Leaving | null = null, asksQuit = false;
 /** `starting` is a sign-in that the main process has not started yet, because something else on that server still ends. */
 let form: { address: string; problem?: Fault; shown?: string; release?: string; status?: number; busyUntil?: number; checking?: boolean; starting?: SigningIn } = { address: "" };
 /** The link from the browser that the question, the form or the sign-in on the screen is about, and until when a key or a click was probably meant for something else. */
@@ -653,14 +653,20 @@ function askLeaving(what: Leaving) {
   document.querySelector<HTMLElement>(".dialog button")?.focus();
 }
 function leavingDialog() {
-  const close = () => { leaving = null; draw(); };
+  const close = () => {
+    leaving = null;
+    draw();
+    if (screen) focusFirst();
+  };
+  const { what } = leaving!, quits = what === "quit", from = leaving!.what === "quit" ? leaving!.from : [];
   return h("div", { class: "scrim", click: event => { if (event.target === event.currentTarget) close(); } }, h("div", { class: "dialog", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "leaves", "aria-describedby": "loses" },
-    h("div", { class: "body" }, h("h2", { id: "leaves" }, t("Reload this page?")),
-      h("p", { class: "lead", id: "loses" }, t("Something on it is not finished, such as an upload or a comment. It is lost when the page reloads."))),
-    h("div", { class: "acts" }, button(t("Cancel"), "btn", close), button(t("Reload"), "btn danger", () => {
-      const what = leaving!;
-      close();
+    h("div", { class: "body" }, h("h2", { id: "leaves" }, quits ? t("Quit Reslope?") : t("Reload this page?")),
+      h("p", { class: "lead", id: "loses" }, quits ? t("Something is not finished, such as an upload or a comment. It is lost when the app quits.") : t("Something on it is not finished, such as an upload or a comment. It is lost when the page reloads.")),
+      quits && h("ul", {}, ...state.servers.filter(({ id }) => from.includes(id)).map(({ name, address, account }) => h("li", {}, icon("server"), [name, account ?? address].join(" · "))))),
+    h("div", { class: "acts" }, button(t("Cancel"), "btn", close), button(quits ? t("Quit") : t("Reload"), "btn danger", () => {
+      // First, because a question that goes away without it means that the person stays.
       void app.leave(what);
+      close();
     }))));
 }
 
@@ -750,6 +756,8 @@ function draw() {
     const row = at < 0 ? undefined : rows().find(row => row.dataset.id === id) ?? rows().at(Math.min(at, rows().length - 1));
     ([...document.querySelectorAll("button")].find(button => named(button) === named(focused)) ?? row?.querySelector("button"))?.focus({ preventScroll: true });
   }
+  if (asksQuit && leaving?.what !== "quit") void app.leave("stay");
+  asksQuit = leaving?.what === "quit";
   const cover = menu || !!screen || mustAnswer();
   if (cover !== covered) void app.cover(covered = cover);
   // A screen that comes by itself is ready for Enter.
@@ -798,7 +806,7 @@ document.addEventListener("pointermove", event => {
 });
 for (const end of ["pointerup", "pointercancel"]) document.addEventListener(end, () => { dragged = null; });
 
-app.onShow(next => next === "switch-account" ? void switchAccount() : next === "next-part" ? nextPart() : next === "reload" ? askLeaving(next) : go(next));
+app.onShow(next => next === "switch-account" ? void switchAccount() : next === "next-part" ? nextPart() : next && typeof next === "object" ? askLeaving(next) : go(next));
 app.onLink(takeLink);
 app.onState(next => {
   if (!take(next)) return;

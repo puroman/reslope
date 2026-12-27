@@ -170,7 +170,12 @@ async function start() {
       // The menu and Settings say what is new.
       if (on) void unread.look(true);
     },
-    leave: async () => onScreen()?.reload(),
+    leave: async what => {
+      if (what === "reload") return onScreen()?.reload();
+      const asked = asksQuit;
+      asksQuit = null;
+      if (what === "quit") asked?.go();
+    },
     openLink: async (address, id) => {
       if (!id) wanted = address;
       else if (await servers.open(id)) {
@@ -255,8 +260,10 @@ async function start() {
       const now = updates?.state();
       if (now?.is === "found" || now?.is === "failed") return shell.openExternal(`${releases}/tag/v${now.next}`);
       if (now?.is !== "ready") return;
-      installing = true;
-      app.quit();
+      void askQuit(() => {
+        installing = true;
+        app.quit();
+      });
     },
     connectAgent: async agent => local?.access.connect(agent),
     disconnectAgent: async agent => local?.access.disconnect(agent),
@@ -859,8 +866,22 @@ async function start() {
   async function askReload(server: ServerView) {
     const asks = await server.unfinished();
     if (window.isDestroyed() || server !== onScreen() || covered) return;
-    if (asks) ownView.show("reload");
+    if (asks) ownView.show({ what: "reload" });
     else server.reload();
+  }
+  /** The question about a quit that is on the screen, and what its button does. */
+  let asksQuit: { at: number; go(): void } | null = null;
+  /**
+   * For a quit inside the app. One from the system, as in the Dock or at a logout, never comes here, so the app cannot hold it up.
+   * A second press while the question is there quits, so that nothing can trap a person. Not in the first second, because keys repeat.
+   */
+  async function askQuit(go = () => app.quit()) {
+    if (asksQuit) return Date.now() - asksQuit.at > 1000 ? go() : undefined;
+    const from = (await Promise.all([...views].map(async ([id, page]) => await page.unfinished() ? id : ""))).filter(Boolean);
+    if (window.isDestroyed() || !from.length) return go();
+    asksQuit = { at: Date.now(), go };
+    if (hidden || window.isMinimized()) toFront();
+    ownView.show({ what: "quit", from });
   }
 
   /** The items of the menu bar that are about the page, each with what says whether there is something to do. */
@@ -894,13 +915,15 @@ async function start() {
     const history = () => inFront() ? shown?.webContents.navigationHistory : undefined;
     const close: MenuItemConstructorOptions = { role: "close", label: t("Close window"), accelerator: "CmdOrCtrl+W" }, line: MenuItemConstructorOptions = { type: "separator" };
     const add: MenuItemConstructorOptions = { label: t("Add server…"), click: open("add") };
-    const appMenu: MenuItemConstructorOptions = { role: "appMenu", submenu: [{ role: "about" }, line, settings, line, { role: "hide" }, { role: "hideOthers" }, { role: "unhide" }, line, { role: "quit" }] };
+    // Without the role, with which macOS would quit past the question.
+    const quit: MenuItemConstructorOptions = { label: mac ? t("Quit Reslope") : t("Quit"), accelerator: "CmdOrCtrl+Q", click: () => void askQuit() };
+    const appMenu: MenuItemConstructorOptions = { role: "appMenu", submenu: [{ role: "about" }, line, settings, line, { role: "hide" }, { role: "hideOthers" }, { role: "unhide" }, line, quit] };
     const servers: MenuItemConstructorOptions = { label: t("Servers"), submenu: entries.map(({ title, current }, index) => ({
       label: title, type: "checkbox", checked: current, click: () => go(index + 1), ...(index < 9 && { accelerator: `CmdOrCtrl+${index + 1}`, registerAccelerator: false }),
     })) };
     Menu.setApplicationMenu(Menu.buildFromTemplate([
       ...mac ? [appMenu] : [],
-      { role: "fileMenu", submenu: mac ? [add, line, close] : [add, line, settings, line, close, { role: "quit" }] },
+      { role: "fileMenu", submenu: mac ? [add, line, close] : [add, line, settings, line, close, quit] },
       { role: "editMenu" },
       { label: t("View"), submenu: [
         page(t("Reload page"), "CmdOrCtrl+R", server => void askReload(server), () => !!shown && !covered),
@@ -932,6 +955,7 @@ async function start() {
     if (window.isDestroyed()) return;
     local?.say(`The app's own view ended (${reason}, exit code ${exitCode}) and is loaded again`);
     covered = false;
+    asksQuit = null;
     moves?.close();
     wanted = "";
     flow.stop();
@@ -958,10 +982,15 @@ async function start() {
   window.on("move", changed);
   window.on("resize", changed);
   window.on("close", event => {
+    // Elsewhere than on macOS this ends the app.
+    if (!mac && !quitting) {
+      event.preventDefault();
+      return void askQuit();
+    }
     takePlace();
     const last: Place = { bounds: place, maximized: maximize || window.isMaximized(), theme, ...onHere && { here: true } };
     leave("window", replaceFile(placeFile, JSON.stringify(last))).catch(() => {});
-    if (!mac || quitting) return;
+    if (quitting) return;
     event.preventDefault();
     hidden = true;
     refreshMenu();
