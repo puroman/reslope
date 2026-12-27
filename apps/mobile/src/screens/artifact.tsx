@@ -45,8 +45,8 @@ const live = ["db", "user", "connectors"];
 
 /** One artifact on the whole screen, with nothing of the app around it and one button over it. */
 export function ArtifactPage({ library, slug, title, kind, version, goal, onBack, onLeave }: Props) {
-  const { previewAddress, sendFor, beginSave, openInBrowser, openLink, recents } = useData(), [colors, setColors] = useState<Edges>();
-  const { address, version: chosen, shown, stopped, problem, reading } = useReading((signal, which) => previewAddress(library, slug, signal, which), version);
+  const { previewAddress, isGone, sendFor, beginSave, openInBrowser, openLink, recents } = useData(), [colors, setColors] = useState<Edges>();
+  const { address, version: chosen, shown, stopped, problem, reading } = useReading((signal, which) => previewAddress(library, slug, signal, which), signal => isGone(library, slug, signal), version);
   const there = shown && !stopped && !problem, { open, setOpen, touched } = useControls(there), [list, setList] = useState(false), [said, setSaid] = useState<{ text: string; key: number; waits?: boolean }>();
   const comments = useComments(library, slug, there ? address?.versionId : undefined), [talk, setTalk] = useState(false), [comes, setComes] = useState(goal !== undefined);
   /** This phone's web view is too old for the app's own page. */

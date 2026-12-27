@@ -107,23 +107,39 @@ mock.module("expo-crypto", () => ({
 Object.assign(phone, { place: async () => ({ resultCode: 0 }), sheet: async () => ({ action: "dismissedAction" }) });
 mock.module("expo-intent-launcher", () => ({ startActivityAsync: (...asked) => phone.place(...asked) }));
 mock.module("expo-web-browser", () => ({ openAuthSessionAsync: (...asked) => phone.browser(...asked) }));
-const at = (folder, ...names) => [folder.name ?? folder, ...names].join("/");
-mock.module("expo-file-system", () => ({
-  Paths: { document: "documents", cache: "cache" },
-  Directory: class {
-    constructor(...path) { this.name = at(...path); }
-    get uri() { return `file:///${this.name}/`; }
-    get exists() { return this.list().length > 0; }
+const at = (folder, ...names) => [folder.path ?? folder, ...names].join("/");
+mock.module("expo-file-system", () => {
+  class Directory {
+    constructor(...path) { this.path = at(...path); }
+    get name() { return this.path.split("/").at(-1); }
+    get uri() { return `file:///${this.path}/`; }
+    // One that is empty is as good as none here.
+    get exists() { return this.all().length > 0; }
+    all() { return [...phone.files.keys()].filter(name => name.startsWith(`${this.path}/`)); }
     create() {}
-    list() { return [...phone.files.keys()].filter(name => name.startsWith(`${this.name}/`)); }
+    list() {
+      const inside = this.all().map(name => name.slice(this.path.length + 1).split("/"));
+      return [...new Map(inside.map(([name, ...more]) => [name, more.length ? new Directory(this, name) : new File(this, name)])).values()];
+    }
     delete() {
       if (phone.stuck) throw new Error("Not now");
-      for (const name of this.list()) phone.files.delete(name);
+      if (!this.exists) throw new Error("Not there");
+      for (const name of this.all()) phone.files.delete(name);
     }
-  },
-  File: class {
+    // In one step. This object then stands for the new place.
+    moveSync(to) {
+      if (phone.ends) throw new Error("The app was ended");
+      if (to.exists) throw new Error("Already there");
+      for (const name of this.all()) {
+        phone.files.set(to.path + name.slice(this.path.length), phone.files.get(name));
+        phone.files.delete(name);
+      }
+      this.path = to.path;
+    }
+  }
+  class File {
     // An address of the system stands for a file outside the app.
-    constructor(folder, name) { Object.assign(this, { path: name ? at(folder, name) : folder, name }); }
+    constructor(folder, ...names) { Object.assign(this, { path: at(folder, ...names), name: names.at(-1) }); }
     get uri() { return `file:///${this.path}`; }
     // Android looks only at a name without spaces.
     get type() { return /^[^\s#]+\.csv$/.test(this.name) ? "text/csv" : ""; }
@@ -135,6 +151,7 @@ mock.module("expo-file-system", () => ({
     async write(bytes) { this.writeSync(String(bytes)); }
     writeSync(text, { encoding, append } = {}) {
       if (encoding) text = Buffer.from(text, encoding).toString();
+      if (text instanceof Uint8Array) text = Buffer.from(text).toString();
       if (append) text = (this.textSync() ?? "") + text;
       if (phone.unreadable) throw new Error("No access");
       if (phone.full) {
@@ -153,8 +170,9 @@ mock.module("expo-file-system", () => ({
       phone.files.set(to.path, phone.files.get(this.path));
       phone.files.delete(this.path);
     }
-  },
-}));
+  }
+  return { Paths: { document: "documents", cache: "cache", get availableDiskSpace() { return phone.space ?? 1e12; } }, Directory, File };
+});
 const insets = createContext({ top: 0, right: 0, bottom: 0, left: 0 });
 mock.module("react-native-safe-area-context", () => ({ SafeAreaInsetsContext: insets, useSafeAreaInsets: () => useContext(insets) }));
 const button = ({ onPress, onClick, icon, accessibilityLabel, label, modifiers = [], children }) =>

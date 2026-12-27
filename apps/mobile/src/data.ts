@@ -245,6 +245,8 @@ export interface Data {
       page that is open goes on. Whoever has the address can open the artifact until it ends, so it stays in memory: never in a
       route, a file, a log or in what a person shares. Never throws. */
   previewAddress(library: Library, slug: string, signal: AbortSignal, known: { version?: string; binding?: string }): Promise<{ ok: true; address: PreviewAddress } | { ok: false; reason: Unopened }>;
+  /** Whether the server itself says that this person can not open the artifact any more. Never throws. */
+  isGone(library: Library, slug: string, signal: AbortSignal): Promise<boolean>;
   /** The requests of this account, for what an open artifact asks its server. */
   sendFor(library: Library): Send;
   /** The versions that this person may read, the newest first. Never throws. */

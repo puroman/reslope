@@ -89,9 +89,9 @@ in the program throw, such as an invalid server address in `start`.
 
 | Reason | Meaning |
 | --- | --- |
-| `offline` | No answer in 15 seconds, or a server error. Nothing was lost |
+| `offline` | No answer in 15 seconds, a server error, or an answer that is not the server's own, such as a firewall's 403. Nothing was lost |
 | `busy` | Too many requests. Wait `retryAfter` seconds |
-| `signed-out` | No valid sign-in for this connection: sign in again |
+| `signed-out` | No valid sign-in for this connection: sign in again. `ended: true` is there only if the server itself refused to renew it (400 `invalid_grant`), so nothing brings it back. An app can then delete what it kept for that sign-in |
 | `declined` | The person pressed Cancel on the approval page |
 | `wrong-account` | Somebody else signed in. `account` says who, and the new tokens were revoked |
 | `already-signed-in` | Only with `onlyNew`. `connection` says which one. It stays as it is, and the new tokens were revoked |

@@ -8,7 +8,8 @@ import { z } from "zod";
 
 /** The two forms that the server gives an artifact, also with a list of hosts. Anything more would open a copy wider than its original. */
 const policy = /^sandbox( allow-downloads)? allow-forms allow-modals allow-popups allow-scripts(; connect-src( [\x21-\x2b\x2d-\x3a\x3c-\x7e]+)+)?$/;
-const headers = z.strictObject({
+/** What the server sends with a file, and all that a copy keeps of it. */
+export const keptHeaders = z.strictObject({
   "content-type": z.string().regex(/^[a-z]+\/[a-z\d.+-]+(; charset=utf-8)?$/),
   "content-security-policy": z.string().regex(policy),
   "referrer-policy": z.literal("no-referrer"),
@@ -23,7 +24,7 @@ const index = z.strictObject({
   /** The page to begin with, as one of `files`. */
   start: z.string(),
   /** Each one's place in the list is its name in the folder. The artifact's address itself has no path. */
-  files: z.array(z.strictObject({ path: z.string().refine(path => !path || canonicalPreviewPath(path, true) === path), size: z.int().min(0), headers })).min(1).max(20_000),
+  files: z.array(z.strictObject({ path: z.string().refine(path => !path || canonicalPreviewPath(path, true) === path), size: z.int().min(0), headers: keptHeaders })).min(1).max(20_000),
 }).refine(({ files, start }) => new Set(files.map(({ path }) => path)).size === files.length && files.some(({ path }) => path === start));
 export type CopyIndex = z.infer<typeof index>;
 

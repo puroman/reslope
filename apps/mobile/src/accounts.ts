@@ -5,6 +5,7 @@ import { RequestError } from "@reslope/connections/requests";
 import { openAuthSessionAsync } from "expo-web-browser";
 import { useSyncExternalStore } from "react";
 import { connections, dropUnnamedSecrets, listIsNewer, requests, signIn } from "@/connections";
+import { dropCopies } from "@/copies";
 import { allowCovers, dropCovers } from "@/covers";
 import { nameAmong, type Accounts, type Library, type SigningIn } from "@/data";
 import { allowDrafts, dropDrafts } from "@/drafts";
@@ -106,6 +107,8 @@ export function openLibrary(id: string) {
 
 /** Deletes everything that the phone has of an account. What a later screen keeps of one goes here too. */
 async function forget(id: string) {
+  // First, as the server can take its time. From the next line on nothing more is kept for this account.
+  dropCopies(id);
   const ended = await requests.signOut(id);
   if (!ended.ok) throw new Error("The phone could not delete the secrets");
   try {

@@ -9,6 +9,8 @@ type Which = Parameters<Parameters<typeof createReading>[0]>[1];
 /** What was asked, each with the function that answers it. */
 let asked: { which: Which; signal: AbortSignal; answer: (value: string | Unopened, version?: string, life?: number) => Promise<void> }[];
 let reading: ReturnType<typeof createReading>;
+/** Whether the server itself says that the artifact is gone, and how often it was asked. */
+let gone: Promise<boolean> | boolean, looks: number;
 const later = async () => { for (let n = 0; n < 20; n++) await Promise.resolve(); };
 /** What is asked to renew the page, and for the newest version. */
 const same = { version: "v1", binding: "same" }, newest = { version: undefined };
@@ -22,12 +24,13 @@ const what = () => reading.now().problem ?? url() ?? "loading";
 beforeEach(() => {
   mock.timers.enable({ apis: ["setTimeout", "Date"], now: start });
   asked = [];
+  [gone, looks] = [true, 0];
   reading = createReading((signal, which) => new Promise(resolve => {
     asked.push({ which, signal, answer: async (value, versionId = "v1", life = 30 * minute) => {
       resolve(problems.includes(value) ? { ok: false, reason: value as Unopened } : { ok: true, address: { url: value, versionId, binding: "same", expiresAt: Date.now() + life, uses: value === "first" ? ["db", "preview-frame"] : ["db"] } });
       await later();
     } });
-  }));
+  }), async () => { looks++; return gone; });
   void reading.open();
 });
 afterEach(() => {
@@ -130,6 +133,51 @@ describe("the address of an open artifact", () => {
     assert.equal(what(), "missing");
     await pass(60 * minute);
     assert.equal(asked.length, 5);
+  });
+
+  it("leaves the page when something else than the server says that it is missing", async () => {
+    await answer("first");
+    reading.shown();
+    gone = false;
+    await pass(28 * minute);
+    await answer("missing");
+    await answer("missing");
+    assert.deepEqual([what(), looks], ["first", 1]);
+    await pass(minute / 2);
+    await answer("second");
+    assert.equal(what(), "second");
+  });
+
+  it("is asked for on the way back, before it is due, whether the person may still open the artifact", async () => {
+    await answer("first");
+    reading.shown();
+    reading.comeBack();
+    await later();
+    assert.equal(looks, 0);
+    gone = false;
+    reading.leave();
+    reading.comeBack();
+    await later();
+    assert.deepEqual([what(), looks, asked.length], ["first", 1, 1]);
+    gone = true;
+    reading.leave();
+    reading.comeBack();
+    await later();
+    assert.deepEqual([what(), looks, asked.length], ["missing", 2, 1]);
+  });
+
+  it("does not let a late word about that take away another page", async () => {
+    await answer("first");
+    reading.shown();
+    let say = (_: boolean) => {};
+    gone = new Promise(done => { say = done; });
+    reading.leave();
+    reading.comeBack();
+    void reading.open();
+    await answer("again");
+    say(true);
+    await later();
+    assert.equal(what(), "again");
   });
 
   it("leaves the person with the version they read when a newer one takes its place, until a link in it fails", async () => {
