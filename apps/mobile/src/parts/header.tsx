@@ -1,7 +1,7 @@
 import { Stack } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import type { ComponentProps } from "react";
-import { Platform, useWindowDimensions } from "react-native";
+import { Platform, Pressable, Text, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { t } from "@/i18n";
 import { icons, type IconName } from "./icons";
@@ -15,6 +15,8 @@ interface HeaderProps {
   menu?: Omit<MenuProps, "maxWidth">;
   /** A button to close the page, in place of the way back. */
   onCancel?: () => void;
+  /** What finishes the page, beside Cancel. Only on an iPhone: Android has it below, as a button of the page. */
+  action?: { label: string; disabled?: boolean; onPress: () => void };
   /** Something else has its place now. */
   hidden?: boolean;
   buttons?: { icon: IconName; label: string; onPress: () => void }[];
@@ -24,21 +26,31 @@ interface HeaderProps {
 
 /** The navigator's own header with the way back, a title and buttons on the right. On an iPhone the page scrolls under
     it. A screen without this has no header. */
-export function Header({ title, menu, onCancel, hidden, buttons = [], more = [] }: HeaderProps) {
+export function Header({ title, menu, onCancel, action: finish, hidden, buttons = [], more = [] }: HeaderProps) {
   const { width } = useWindowDimensions();
   // The header does not hold its left side back, so a long name would lie under the buttons.
+  const action = Platform.OS === "ios" ? finish : undefined;
   const maxWidth = width - 120 - 56 * buttons.length;
   return (
     <>
       <Stack.Screen options={{ headerShown: !hidden, title, ...(menu && { headerTitle: "", headerLeft: () => <Menu {...menu} maxWidth={maxWidth} /> }) }} />
       {onCancel && (
         <Stack.Toolbar placement="left">
-          <Stack.Toolbar.Button icon={icons.close as ButtonIcon} accessibilityLabel={t("Cancel")} onPress={onCancel} />
+          {action ? <Stack.Toolbar.Button onPress={onCancel}>{t("Cancel")}</Stack.Toolbar.Button>
+            : <Stack.Toolbar.Button icon={icons.close as ButtonIcon} accessibilityLabel={t("Cancel")} onPress={onCancel} />}
         </Stack.Toolbar>
       )}
       {/* A toolbar brings a hidden header back. */}
       {!hidden && (
         <Stack.Toolbar placement="right">
+          {/* The system's own strong button blends its text into the glass, so dark text on a light one would be gone. */}
+          {action && (
+            <Stack.Toolbar.View hidesSharedBackground>
+              <Pressable accessibilityRole="button" disabled={action.disabled} onPress={action.onPress} className="h-11 justify-center rounded-full bg-primary px-4 active:opacity-80 disabled:opacity-64">
+                <Text allowFontScaling={false} className="text-[17px] font-medium text-primary-foreground">{action.label}</Text>
+              </Pressable>
+            </Stack.Toolbar.View>
+          )}
           {buttons.map(({ icon, label, onPress }, place) => (
             <Stack.Toolbar.Button key={place} icon={icons[icon] as ButtonIcon} accessibilityLabel={label} onPress={onPress} />
           ))}

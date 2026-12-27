@@ -22,6 +22,7 @@ import { ArtifactPage } from "@/screens/artifact";
 import { FolderPage } from "@/screens/folder";
 import { Library } from "@/screens/library";
 import { License, LicenseList } from "@/screens/licenses";
+import { NewArtifact } from "@/screens/new-artifact";
 import { Notifications } from "@/screens/notifications";
 import { Offline } from "@/screens/offline";
 import { OpenLibrary } from "@/screens/open-library";
@@ -99,6 +100,8 @@ const told = <Notifications onLibrary={() => {}} onOpen={() => {}} />;
 const comments = (change: Partial<CommentServer>): Partial<Data> => ({ commentServer: () => ({ ...sampleComments(), ...change }) });
 const written = "Good, I’ll round it. The chart is yours.";
 const filter: [string, string] = ["Filter", "Show resolved (2)"];
+
+const file = <NewArtifact file={{ name: "Vendor agreement.pdf", size: 1.6 * 1024 ** 2 }} onCancel={() => {}} onPublish={() => {}} />;
 
 /** The states of the approved prototype that the app can show, by the prototype's names. */
 export const states: Record<string, { screen: ReactElement; data?: Partial<Data>; tap?: [button: string, item: string] }> = {
@@ -191,6 +194,14 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "notifications-kinds": { screen: told, data: { ...two, readNotices: async ({ id }) => ({ ok: true, items: id === "team" ? notices("kinds") : [] }) } },
   "notifications-trouble": { screen: told, data: { accounts: { libraries: [team, { ...studio, expired: true }, { ...studio, id: "print", name: "Print room", baseUrl: "https://print.example.test" }, { ...studio, id: "lab", name: "Lab", insecure: true }], current: team }, readNotices: async ({ id }) => id === "print" ? { ok: false, reason: "offline" } : { ok: true, items: notices(id) } } },
   "notifications-noanswer": { screen: told, data: { ...two, readNotices: async () => ({ ok: false, reason: "offline" }) } },
+  "share-file": { screen: file },
+  "share-two": { screen: file, data: two },
+  "share-server": { screen: file, data: two, tap: ["Team", "Studio"] },
+  "share-folder": { screen: file, tap: [Platform.OS === "ios" ? "No folder" : "Folder", "Finance"] },
+  "share-access": { screen: file, tap: [Platform.OS === "ios" ? "Private" : "Who can open it", "Anyone with the link"] },
+  // These are not in the prototype.
+  "share-expired": { screen: file, data: expired },
+  "share-nofolders": { screen: file, data: { readFolders: async () => ({ ok: false, reason: "offline" }) } },
   "comments-list": { screen: <Reader state="comments-list" /> },
   "comments-full": { screen: <Reader state="comments-full" height="full" /> },
   "comments-filter": { screen: <Reader state="comments-filter" tap={filter} />, tap: filter },

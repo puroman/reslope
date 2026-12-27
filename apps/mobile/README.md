@@ -175,6 +175,14 @@ The first page lists the artifacts that "All" shows in the browser, in the same 
 - **The bell** has a dot while any account has something unread. [`useBell`](src/screens/bell.ts) asks each when the library comes to the front and then once a minute, and nothing while the app is away.
 - **A discussion of a separate link** needs that link, which the app has not got. Its row has the sign for the browser and opens there.
 
+## A new artifact
+
+[`NewArtifact`](src/screens/new-artifact.tsx) asks for the title, the folder and who can open a file from another app. So far only the sample states whose names begin with `share-` show it: the app takes no files yet, and nothing is sent.
+
+- **Private first:** each file and each server begins with "Private" and "No folder", and no earlier choice is remembered. The public list and a passcode are not on offer.
+- **Only a server that works** can be chosen. If its sign-in ends meanwhile, the person chooses again, and no other one takes its place by itself.
+- **Publish** is at the top on an iPhone and at the bottom on Android, above the keyboard.
+
 ## An open artifact
 
 A tap on any card opens [`ArtifactPage`](src/screens/artifact.tsx): the artifact on the whole screen, with one round button of the app over it. The system's own way back works too.
