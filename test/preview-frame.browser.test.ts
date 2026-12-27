@@ -49,6 +49,11 @@ const pages: Record<string, string> = {
   layer: `<body style="margin:0"><div style="position:fixed;inset:0;z-index:-1;background:#ff5a36"></div><main style="max-width:300px;margin:auto;background:#fff">${text(50)}</main></body>`,
   gradient: '<body style="margin:0;background:linear-gradient(135deg, #ff5a36, #123456)"><p>A gradient</p></body>',
   clear: '<body style="margin:0;background:linear-gradient(135deg, transparent, rgba(1, 2, 3, .5), oklch(1 0 0 / .2), #ff5a36, #123456)"><p>It starts with nothing</p></body>',
+  dots: '<body style="margin:0"><div style="position:absolute;inset:0;background:radial-gradient(#e5e7eb 1px,transparent 1px) 0 0/16px 16px #fff"></div></body>',
+  lines: '<body style="margin:0"><div style="min-height:100vh;background:linear-gradient(to right,transparent calc(100% - 1px),#ccc 0) 0 0/20px 20px #fff"></div></body>',
+  round: '<body style="margin:0;background:radial-gradient(circle at calc(50% + 10px) 20%,#ffd23f,#ff5a36)"></body>',
+  over: '<body style="margin:0"><div style="min-height:100vh;background:linear-gradient(#7b2ff7,#0b3fd9) #000"></div></body>',
+  both: '<body style="margin:0"><div style="min-height:100vh;background:radial-gradient(#e5e7eb 1px,transparent 1px) 0 0/16px 16px,linear-gradient(#7b2ff7,#0b3fd9)"></div></body>',
   address: `<body style="margin:0;background:url('data:image/svg+xml,linear-gradient(rgb(1, 2, 3))')"><p>The address of a picture</p></body>`,
   shade: '<body style="margin:0"><div style="background:#ff5a36;min-height:100vh">Page</div><div style="position:fixed;inset:0;background:rgba(0,0,0,.5)"><dialog open>Question</dialog></div></body>',
   header: `<body style="margin:0"><header style="height:200px;background:#ff5a36">A header alone</header>${text(50)}</body>`,
@@ -108,6 +113,7 @@ describe.skipIf(!process.env.E2E_CHROME)("An artifact in the frame of an app", (
   // With the space for the clock in it, as every page here.
   it.each([
     ["own", "rgb(18, 52, 86)"], ["oklch", WHITE], ["screenful", "rgb(0, 0, 0)"], ["layer", ORANGE], ["gradient", ORANGE], ["clear", ORANGE],
+    ["dots", WHITE], ["lines", WHITE], ["round", "rgb(255, 210, 63)"], ["over", "rgb(123, 47, 247)"], ["both", "rgb(123, 47, 247)"],
     ["address", WHITE], ["shade", ORANGE], ["header", WHITE], ["short", WHITE],
   ])("reports what a person sees as the background: %s", async (name, color) => {
     const { page } = await show(name);
