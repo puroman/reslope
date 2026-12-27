@@ -63,6 +63,9 @@ describe("the place of the reader's group", () => {
       assert.equal(beside ? box.x : box.y, (beside ? back.right : back.bottom) + 8);
       assert.ok(box.right <= screen.right + pad);
     }
+    // A little lower it only goes down a bit, not to the side.
+    const near = shape({ open: 1, more: 0, right: 1, down: 1 }, bare);
+    assert.deepEqual(clear({ x: 16, y: 100 }, near, area, size), { x: 16, y: back.bottom + 8 + pad });
     const right = shape({ open: 1, more: 0, right: 0, down: 1 }, bare), low = shape({ open: 1, more: 1, right: 1, down: 0 }, bare);
     assert.deepEqual([clear({ x: 342, y: 60 }, right, area, size), clear({ x: 16, y: 700 }, low, area, size)], [{ x: 342, y: 60 }, { x: 16, y: 700 }]);
   });
