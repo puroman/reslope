@@ -52,7 +52,7 @@ const Pressable = ({ accessibilityActions: offered, onAccessibilityAction, onLay
 };
 /** Android's way back: each function that waits for it, the last one first in line. */
 globalThis.wayBack = [];
-const BackHandler = { addEventListener: (_, back) => { wayBack.push(back); return { remove: () => { wayBack.splice(wayBack.indexOf(back), 1); } }; } };
+const BackHandler = { exitApp: () => { phone.went.push("exit"); }, addEventListener: (_, back) => { wayBack.push(back); return { remove: () => { wayBack.splice(wayBack.indexOf(back), 1); } }; } };
 /** What waits for the keyboard, by the name of the event. */
 globalThis.keyboard = {};
 const waiting = {};
@@ -208,7 +208,7 @@ mock.module("expo-router", () => ({
   Link,
   Stack: { Screen: ({ options: { title, headerLeft, statusBarStyle } }) => { useEffect(() => { if (statusBarStyle) bars.clock = statusBarStyle; }, [statusBarStyle]); return title && createElement(web.Text, { role: "heading" }, headerLeft ? headerLeft({}) : title); }, SearchBar, Toolbar },
   Redirect: ({ href }) => { useEffect(() => { phone.went.push(`redirect ${href}`); }, [href]); return null; },
-  router: Object.fromEntries(["navigate", "dismissTo", "back"].map(way => [way, to => { phone.went.push(to === undefined ? way : `${way} ${typeof to === "string" ? to : JSON.stringify(to)}`); }])),
+  router: Object.fromEntries(["navigate", "dismissTo", "dismissAll", "replace", "back"].map(way => [way, to => { phone.went.push(to === undefined ? way : `${way} ${typeof to === "string" ? to : JSON.stringify(to)}`); }]).concat([["canDismiss", () => true]])),
   // A "leave" event stands for another screen that opens over this one, and "back" for its end.
   useFocusEffect: effect => {
     const behind = useRef(false);

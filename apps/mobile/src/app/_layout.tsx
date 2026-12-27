@@ -15,9 +15,13 @@ import { checkCopies, copiesFor, copyFor, isGone, keepOffline } from "@/copying"
 import { DataProvider, type Data } from "@/data";
 import { t } from "@/i18n";
 import { hasUnread, readNotice, readNotices, readNoticeTarget } from "@/notices";
+import { arrange, publish } from "@/publishing";
 import { recentsOf, rememberOpened, rememberWord } from "@/recents";
 import { beginSave, dropSaves } from "@/saves";
+import { reloadFeeds } from "@/screens/feed";
+import { FromOtherApps } from "@/screens/from-other-apps";
 import { setAllowsHttp, setAppearance, setControlsPlace, setOfflineLimit, setTwoColumns, useAllowsHttp, useAppearance, useControlsPlace, useOfflineLimit, useTwoColumns } from "@/settings";
+import { listenForShares, whileSending } from "@/shares";
 import { useColors } from "@/theme";
 import "../global.css";
 
@@ -27,6 +31,7 @@ export const unstable_settings = { anchor: "index" };
 tidyCopies();
 void loadAccounts().then(checkCopies);
 dropSaves();
+listenForShares();
 AppState.addEventListener("change", state => {
   if (state !== "active") return;
   comeBack();
@@ -34,7 +39,7 @@ AppState.addEventListener("change", state => {
 });
 
 const world: Omit<Data, "accounts" | "allowsHttp" | "twoColumns" | "appearance" | "controlsPlace" | "offlineLimit"> = {
-  checkServer, signIn: signInTo, signOut, closeLeft, openLibrary, serverRelease, setAllowsHttp, setTwoColumns, setAppearance, setControlsPlace, setOfflineLimit, readArtifacts, readFolders, readNotices, readNoticeTarget, readNotice, hasUnread, openArtifact, previewAddress, readVersions, readAudience, commentServer, beginSave, setPinned, keptCover, loadCover, rememberOpened, rememberWord,
+  checkServer, signIn: signInTo, signOut, closeLeft, openLibrary, serverRelease, setAllowsHttp, setTwoColumns, setAppearance, setControlsPlace, setOfflineLimit, readArtifacts, readFolders, readNotices, readNoticeTarget, readNotice, hasUnread, openArtifact, previewAddress, readVersions, readAudience, commentServer, beginSave, arrange, setPinned, keptCover, loadCover, rememberOpened, rememberWord,
   recents: recentsOf,
   isGone,
   copies: {
@@ -42,6 +47,11 @@ const world: Omit<Data, "accounts" | "allowsHttp" | "twoColumns" | "appearance" 
     making: makingOf, stop: stopMaking, remove: ({ account, slug }) => removeCopy(account, slug),
   },
   sendFor: ({ id }) => fetchFor(id),
+  publish: (...what) => whileSending(async () => {
+    const outcome = await publish(...what);
+    if (outcome.kind === "published") reloadFeeds();
+    return outcome;
+  }),
   readAccounts: () => void loadAccounts(),
   openInBrowser: (baseUrl, page = "") => void Linking.openURL(baseUrl + page).catch(() => {}),
   // While one is open, an iPhone refuses another.
@@ -93,6 +103,7 @@ export default function Layout() {
           {/* On an iPhone a page that covers the others keeps the title that it opens with. */}
           <Stack.Screen name="add-server" options={{ presentation: "fullScreenModal", headerShown: true, title: t("Add server") }} />
         </Stack>
+        <FromOtherApps />
       </DataProvider>
     </ThemeProvider>
   );

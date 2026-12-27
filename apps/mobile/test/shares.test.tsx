@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, it } from "node:test";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
 import { AppState, Platform } from "react-native";
-import { dropShares, fileName, listenForShares, takeShare, WHOLE_LIMIT, type Share } from "../src/shares.ts";
+import { dropShares, fileName, listenForShares, takeShare, useReceived, whileSending, WHOLE_LIMIT, type Share } from "../src/shares.ts";
 
 const html = "<h1>Lunch</h1>";
 const system = Platform.OS;
@@ -111,34 +113,66 @@ it("forgets a file that is still on its way when it is dropped", async () => {
   assert.equal(asked.at(-1), "stop");
 });
 
-it("tells of the file that opened the app and of each later one", async () => {
-  const { addEventListener } = AppState, heard: unknown[] = [];
-  let told!: (state: string) => void, removed = 0;
-  AppState.addEventListener = ((_: string, listener: typeof told) => { told = listener; return { remove: () => { removed++; } }; }) as never;
-  try {
-    const settle = () => new Promise(done => setTimeout(done));
+describe("the file that the person has to deal with", () => {
+  const { addEventListener } = AppState, settle = () => act(() => new Promise(done => setTimeout(done)));
+  let told!: (state: string) => void, removed: number, now: ReturnType<typeof useReceived>, root: Root;
+  const front = () => { told("background"); told("active"); return settle(); }, name = () => typeof now === "object" ? now.name : now;
+  function See() { now = useReceived(); return null; }
+  beforeEach(async () => {
+    removed = 0;
+    AppState.addEventListener = ((_: string, listener: typeof told) => { told = listener; return { remove: () => { removed++; } }; }) as never;
+    root = createRoot(document.createElement("div"));
+    await act(async () => root.render(<See />));
+  });
+  afterEach(async () => {
+    AppState.addEventListener = addEventListener;
+    await act(async () => { dropShares(); root.unmount(); });
+  });
+
+  it("is the one that opened the app, and then each later one", async () => {
     phone.files.set("cache/shares/before/file", "left behind");
     iphone();
-    listenForShares(() => assert.fail())();
+    listenForShares()();
     assert.deepEqual([kept(), removed], [[], 1]);
     iphone("Lunch.html");
-    const stop = listenForShares(got => heard.push(typeof got === "string" ? got : got.name));
+    listenForShares();
     await settle();
-    assert.equal(kept().length, 1);
-    told("background"); told("active");
-    await settle();
-    assert.deepEqual(heard, ["Lunch.html"]);
-    assert.equal(kept().length, 1);
+    assert.deepEqual([name(), kept().length], ["Lunch.html", 1]);
+    await front();
+    assert.deepEqual([name(), kept().length], ["Lunch.html", 1]);
+    const lunch = now;
     iphone("Dinner.html");
     told("background");
     await settle();
-    assert.equal(heard.length, 1);
-    told("active");
+    assert.equal(name(), "Lunch.html");
+    await front();
+    assert.deepEqual([name(), kept().length], ["Dinner.html", 1]);
+    // The screen of the first one closes only now.
+    await act(async () => dropShares(lunch));
+    assert.deepEqual([name(), kept().length], ["Dinner.html", 1]);
+    iphone("a.html", "b.html");
+    await front();
+    assert.deepEqual([name(), kept()], ["several", []]);
+    await act(async () => dropShares(now));
+    assert.equal(now, undefined);
+  });
+
+  it("stays while it is being sent, and the next one comes after that", async () => {
+    iphone("Lunch.html");
+    listenForShares();
     await settle();
-    assert.deepEqual(heard, ["Lunch.html", "Dinner.html"]);
-    stop();
-    assert.equal(removed, 2);
-  } finally { AppState.addEventListener = addEventListener; }
+    for (const fails of [false, true]) {
+      let done!: () => void;
+      const sent = whileSending(() => new Promise<void>((resolve, reject) => { done = fails ? () => reject(new Error("Lost")) : resolve; })), before = kept(), was = name();
+      iphone(`${fails}.html`);
+      await front();
+      assert.deepEqual([name(), kept()], [was, before]);
+      done();
+      await act(() => sent.catch(() => {}));
+      await settle();
+      assert.deepEqual([name(), kept().length], [`${fails}.html`, 1]);
+    }
+  });
 });
 
 it("finds nothing in a build that is in no share sheet", async () => {
