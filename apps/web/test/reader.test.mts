@@ -4,7 +4,7 @@ import type { Page } from "puppeteer-core";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openChromium, openReader, openReaderMore, readerItem, readerMenu, revealReader } from "./chromium.mts";
+import { frameOf, openChromium, openReader, openReaderMore, readerItem, readerMenu, revealReader } from "./chromium.mts";
 import { startFixtureApi, startWeb } from "./fixtures.mts";
 
 const lines = (page: Page) => page.$$eval(`${readerMenu} [role=menuitem]`, items => items.map(item => item.textContent));
@@ -37,13 +37,13 @@ for (const width of [1280, 390]) {
     const { page, open } = await start(t);
     await page.setViewport({ width, height: 800 });
     await open("/s/q3", "owner");
-    const frame = await (await page.waitForSelector(".fs-frame"))!.contentFrame();
-    await frame!.waitForSelector("h1");
-    await frame!.evaluate(() => { window.previewState = "kept"; });
+    const frame = await frameOf(await page.waitForSelector(".fs-frame"));
+    await frame.waitForSelector("h1");
+    await frame.evaluate(() => { window.previewState = "kept"; });
     const still = async (step: string) => {
       const box = await page.$eval(".fs-frame", element => { const { x, y, width, height } = element.getBoundingClientRect(); return [x, y, width, height]; });
       assert.deepEqual(box, [0, 0, width, 800], step);
-      assert.equal(await frame!.evaluate(() => window.previewState), "kept", step);
+      assert.equal(await frame.evaluate(() => window.previewState), "kept", step);
     };
     await still("at rest");
     assert.equal(await page.$(`${openReader}, .reader-header`), null);
@@ -308,9 +308,9 @@ test("the versions stay open until a restore has its answer", async t => {
   await page.locator('.ds-popover [aria-label="Close"]').click();
   await page.locator(".ver-row:nth-child(3)").click();
   await page.mouse.click(60, 300);
-  const frame = await (await page.$(".fs-frame"))!.contentFrame();
+  const frame = await frameOf(await page.$(".fs-frame"));
   for (const message of [{ type: "artifact:preview-interaction", dismissReader: true }, { type: "artifact:preview-scroll", direction: "down" }])
-    await frame!.evaluate(message => window.parent.postMessage(message, "*"), message);
+    await frame.evaluate(message => window.parent.postMessage(message, "*"), message);
   await new Promise(resolve => setTimeout(resolve, 300));
   assert.equal(new URL(page.url()).search, "?version=ver-prior");
   assert.equal(answers.length, 1);

@@ -147,7 +147,7 @@ window.addEventListener("message", ({ source, data }) => {
     if (!shown) tell({ op: "shown" });
     shown = true;
     file = false;
-    // Nothing for a color that is not known here, such as oklch(), and nothing of the page or file before.
+    // An older server, and a copy from one, gives some colors as they are written, such as oklch(). Nothing for these, and nothing of the page or file before.
     paint(canvasColorFromMessage(data[ARTIFACT_CANVAS_FIELD]) ?? "");
     if (renewed) post({ type: FRAME_MESSAGES.address, url: renewed });
     makeRoom();

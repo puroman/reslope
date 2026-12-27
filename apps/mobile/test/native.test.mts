@@ -12,12 +12,8 @@ type Entry = { $: Record<string, string> };
 // Works out the native projects as `expo prebuild` writes them, without writing them. What a library adds in the build
 // itself is not in here: README.md says how to look at a finished one.
 const app = dirname(dirname(fileURLToPath(import.meta.url)));
-async function built(more: Record<string, string> = {}) {
-  const { stdout } = await promisify(execFile)("bunx", ["expo", "config", "--type", "introspect", "--json"], { cwd: app, maxBuffer: 2 ** 26, env: { ...process.env, SHARE_TO_RESLOPE: "", ...more } });
-  return JSON.parse(stdout)._internal.modResults;
-}
-const [plain, shared] = await Promise.all([built(), built({ SHARE_TO_RESLOPE: "1" })]);
-const { ios: { infoPlist, entitlements }, android: { manifest: { manifest } } } = plain;
+const { stdout } = await promisify(execFile)("bunx", ["expo", "config", "--type", "introspect", "--json"], { cwd: app, maxBuffer: 2 ** 26 });
+const { ios: { privacyManifests }, _internal: { modResults: { ios: { infoPlist, entitlements }, android: { manifest: { manifest } } } } } = JSON.parse(stdout);
 
 it("asks Android only for the permissions that the app uses", () => {
   const permissions = manifest["uses-permission"] as Entry[];
@@ -55,13 +51,10 @@ it("asks an iPhone for nothing but the local network", () => {
   assert.deepEqual(texts, ["NSLocalNetworkUsageDescription"]);
 });
 
-it("is in the share sheets only of a build that asks for it, for one file at a time", () => {
+it("is in Android's share sheet for one file at a time", () => {
   type Activity = Entry & { "intent-filter"?: { action: Entry[]; data?: Entry[] }[] };
-  const sends = ({ android }: typeof plain) => (android.manifest.manifest.application[0].activity as Activity[]).flatMap(({ $, "intent-filter": filters = [] }) =>
+  const [send, ...more] = (manifest.application[0].activity as Activity[]).flatMap(({ $, "intent-filter": filters = [] }) =>
     filters.filter(({ action }) => action.some(({ $ }) => $["android:name"]!.includes("SEND"))).map(({ action, data }) => ({ at: $["android:name"], action, data })));
-  assert.deepEqual(sends(plain), []);
-  assert.deepEqual(entitlements, {});
-  const [send, ...more] = sends(shared);
   // Android starts the app's own activity again with what it was started with before, so an old file would come back.
   assert.deepEqual([send!.at, send!.action.map(({ $ }) => $["android:name"]), more], ["dev.reslope.sharedfile.ShareActivity", ["android.intent.action.SEND"], []]);
   const types = send!.data!.map(({ $ }) => $["android:mimeType"]!);
@@ -72,9 +65,16 @@ it("is in the share sheets only of a build that asks for it, for one file at a t
 
 it("shares with its extension on an iPhone a folder, and never the secrets", async () => {
   // With a group of the keychain, a program that other apps start with their files could read the sign-in of every server.
-  assert.deepEqual(shared.ios.entitlements, { "com.apple.security.application-groups": ["group.dev.reslope.app"] });
-  assert.equal(shared.ios.infoPlist.ExpoShareIntoAppGroupId, "group.dev.reslope.app");
+  assert.deepEqual(entitlements, { "com.apple.security.application-groups": ["group.dev.reslope.app"] });
+  assert.equal(infoPlist.ExpoShareIntoAppGroupId, "group.dev.reslope.app");
   assert.doesNotMatch(await readFile(join(app, "src/secrets.ts"), "utf8"), /accessGroup/);
+});
+
+it("says why the app and its extension read the settings that they share", async () => {
+  // The build adds the app's other reasons to this one. The extension has only its own list, and there also the age of old files.
+  assert.deepEqual(privacyManifests.NSPrivacyAccessedAPITypes, [{ NSPrivacyAccessedAPIType: "NSPrivacyAccessedAPICategoryUserDefaults", NSPrivacyAccessedAPITypeReasons: ["1C8F.1"] }]);
+  const said = await readFile(join(app, "plugins/share-extension/PrivacyInfo.xcprivacy"), "utf8");
+  assert.deepEqual([...said.matchAll(/Category(\w+)<|<string>(\w+\.\d)</g)].map(([, api, reason]) => api ?? reason), ["UserDefaults", "1C8F.1", "FileTimestamp", "C617.1"]);
 });
 
 it("lets the app's own code alone read what another app hands over", async () => {
