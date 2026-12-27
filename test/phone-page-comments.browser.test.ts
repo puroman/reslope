@@ -64,6 +64,15 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's questions to a page th
     expect(await clicks()).toBe(1);
   });
 
+  it("lets no text out of the page that is longer than all that the script can say, whatever the page has changed", async () => {
+    await open();
+    await page.evaluate(() => { let next = 0; JSON.stringify = () => ["x".repeat(10_000_000), { length: 1 }, "[1]"][next++ % 3] as string; });
+    const said: unknown[] = [], way = wayToPage(script => { void page.evaluate(script).then(each => { if (each !== undefined) said.push(each); }, () => {}); });
+    await vi.waitFor(() => { expect(said.length).toBeGreaterThan(2); }, slow);
+    way.close();
+    expect(said.slice(0, 3)).toEqual(["[]", "[]", "[1]"]);
+  });
+
   it("brings a place out from under the comments, also far down in a long page", async () => {
     await open();
     await page.evaluate(() => scrollTo(0, 99_999));

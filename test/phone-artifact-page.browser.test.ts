@@ -126,7 +126,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     const reads = (text: string) => vi.waitFor(async () => { expect(await frame().$eval("output", node => node.textContent)).toBe(text); }, 10_000);
     /** What the app does for a new comment on a place, or to go to one. Gives how it ends. */
     const question = (what: PageQuestion) => {
-      const answers: PageAnswer[] = [], { close, hear } = asking = askPage(what, { newId: randomUUID, post: command => bridge.comments(command), tapped: () => true, mark: place => { void page.evaluate(marking(place)); }, answer: said => { answers.push(said); } });
+      const answers: PageAnswer[] = [], { close, hear } = asking = askPage(what, { newId: randomUUID, post: command => bridge.comments(command), tapped: () => true, mark: place => { void page.evaluate(marking(place, true)); }, answer: said => { answers.push(said); } });
       return { answers, hear, close() { asking = undefined; close(); bridge.comments(null); } };
     };
     return { page, bridge, question, words, address, composes, saves, files, asked, links, said, empty, frame, reads, peak: () => peak, shown: () => shown, published: () => published, late: () => late,
@@ -492,8 +492,8 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     expect(calls.filter(({ op, call }) => op === "stop" && call === feed.id)).toHaveLength(1);
   });
 
-  it("keeps the clock free in both ways", async () => {
-    const owner = await member(server.origin), { page, frame, reads } = await open(owner, await publish(owner));
+  it("keeps the clock free in both ways, and marks a place where it is", async () => {
+    const owner = await member(server.origin), { page, frame, reads, question } = await open(owner, await publish(owner));
     await reads("");
     const room = () => frame().evaluate(() => getComputedStyle(document.documentElement).paddingTop);
     // Chrome has no clock, so the element that is as high as one gets a height here.
@@ -501,6 +501,12 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     await vi.waitFor(async () => { expect(await room()).toBe("59px"); });
     await frame().evaluate(() => { document.body.insertAdjacentHTML("afterbegin", '<header style="position:fixed;top:0;width:100%;height:40px">Menu</header>'); });
     await vi.waitFor(async () => { expect([await room(), await page.evaluate(() => document.querySelector("iframe")!.getBoundingClientRect().top)]).toEqual(["0px", 59]); });
+    const { close } = question({});
+    await vi.waitFor(async () => { expect(await frame().$eval("html", root => root.hasAttribute("data-artifact-comment-select"))).toBe(true); });
+    const link = (await (await frame().$("#out"))!.boundingBox())!;
+    await page.mouse.click(link.x + 4, link.y + 4);
+    await vi.waitFor(async () => { expect(Math.abs(await page.$eval("#reslope-mark", mark => mark.getBoundingClientRect().top) - link.y)).toBeLessThan(4); });
+    close();
   });
 
   it("shows a file of the artifact below the clock and in the phone's own colors, and no refused move", async () => {
