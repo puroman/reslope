@@ -2,14 +2,14 @@ import { cleanName } from "./names";
 import { server } from "./server";
 
 /** Why an address cannot be added. Each app has its own message for each one. */
-export type Problem = "invalid" | "insecure" | "unreachable" | "moved" | "other" | "old" | "new";
+export type Problem = "invalid" | "insecure" | "unreachable" | "busy" | "moved" | "other" | "old" | "new";
 
 export interface Address { baseUrl: string; allowInsecureHttp: boolean }
 export interface Found extends Address { name: string }
-export type Checked = { found: Found } | { problem: Problem; address: string; /** Of an `old` server, if it says one. */ release?: string; /** The error that an `unreachable` one answers with. */ status?: number };
+export type Checked = { found: Found } | { problem: Problem; address: string; /** Of an `old` server, if it says one. */ release?: string; /** The error that an `unreachable` one answers with. */ status?: number; /** The seconds that a `busy` one wants to be left alone. */ retryAfter?: number };
 
 /** What a server said. The caller reads it, follows no redirect and limits the time and the size. */
-export interface Answer { status: number; body: string }
+export interface Answer { status: number; body: string; /** What `secondsToWait` reads. */ retryAfter?: number }
 export type Read = (address: string) => Promise<Answer>;
 
 /** The address as people see it. An address without encryption keeps its "http://", as a reminder. */
@@ -47,6 +47,7 @@ export async function checkServer(text: string, allowInsecureHttp: boolean, read
   let answer: Answer;
   try { answer = await read(server.baseUrl + "/api/v1/instance"); } catch { return fail("unreachable"); }
   if (answer.status >= 300 && answer.status < 400) return fail("moved");
+  if (answer.status === 429) return { ...fail("busy"), retryAfter: answer.retryAfter ?? 60 };
   if (answer.status >= 500) return { ...fail("unreachable"), status: answer.status };
   let instance;
   try { instance = JSON.parse(answer.body); } catch { return fail("other"); }

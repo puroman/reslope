@@ -1,6 +1,6 @@
 import { translatorFor } from "@reslope/contracts/i18n";
 import { agents, names, type Access, type Agent } from "../agents/names";
-import type { Account, Bridge, LibraryFacts, Offer, Screen, State, Trouble } from "./calls";
+import type { Account, Bridge, Leaving, LibraryFacts, Offer, Screen, State, Trouble } from "./calls";
 import type { SigningIn, Step } from "../sign-in/flow";
 import type { Problem } from "../servers/check";
 import { reasons, type Reason } from "../local/reasons";
@@ -12,10 +12,12 @@ declare global { interface Window { reslope: Bridge } }
 const t = translatorFor("en");
 const app = window.reslope;
 
+/** What is wrong in the form for a server. */
+type Fault = Problem | "unsaved" | "empty";
 let state: State = { number: 0, servers: [], trouble: null, sidebar: null, theme: "system", signingIn: null, damaged: false, mac: true };
-let screen: Screen | null = null, menu = false, asking: { id: string; what: "remove" | "sign-out" } | null = null;
+let screen: Screen | null = null, menu = false, asking: { id: string; what: "remove" | "sign-out" } | null = null, leaving: Leaving | null = null, asksQuit = false;
 /** `starting` is a sign-in that the main process has not started yet, because something else on that server still ends. */
-let form: { address: string; problem?: Problem | "unsaved"; shown?: string; release?: string; status?: number; checking?: boolean; starting?: SigningIn } = { address: "" };
+let form: { address: string; problem?: Fault; shown?: string; release?: string; status?: number; busyUntil?: number; checking?: boolean; starting?: SigningIn } = { address: "" };
 /** The link from the browser that the question, the form or the sign-in on the screen is about, and until when a key or a click was probably meant for something else. */
 let link: Offer | null = null, tooEarly = 0;
 /** A line at the bottom that goes away by itself. */
@@ -42,7 +44,7 @@ const showing = () => screen ?? (!current() ? "welcome" : state.trouble);
 
 /** The question about the link has no screen of its own. */
 const linkAsks = () => !screen && link;
-const mustAnswer = () => screen === "add" || screen === "sign-in" && signingIn()?.step !== "done" || !!asking || !!linkAsks() || !!state.move;
+const mustAnswer = () => screen === "add" || screen === "sign-in" && signingIn()?.step !== "done" || !!asking || !!leaving || !!linkAsks() || !!state.move;
 
 function go(next: typeof screen, about: Offer | null = null) {
   turn++;
@@ -54,7 +56,7 @@ function go(next: typeof screen, about: Offer | null = null) {
   }
   screen = next;
   menu = false;
-  asking = null;
+  asking = leaving = null;
   form = { address: next === "add" && about ? about.server : "" };
   toast = "";
   draw();
@@ -138,7 +140,16 @@ function takeLink(next: Offer) {
     if (next.accounts.length === 1 && !next.unfinished) return void app.openLink(next.address, next.accounts[0]);
   }
   tooEarly = Date.now() + 1000;
+  markEarly(document);
+  setTimeout(() => markEarly(document), 1010);
   if (screen) void app.openLink(next.address, "");
+}
+/** Shows for how long a button does nothing. It is not `disabled`, because that would take the keyboard away from it. */
+function markEarly(within: ParentNode) {
+  for (const button of within.querySelectorAll("[data-early]")) {
+    if (Date.now() < tooEarly) button.setAttribute("aria-disabled", "true");
+    else button.removeAttribute("aria-disabled");
+  }
 }
 /** A person who is not signed in there signs in first. Without a connection any more, the server is added again. */
 function signInFor(place?: string) {
@@ -152,9 +163,12 @@ async function submit(address: string, allowInsecureHttp: boolean) {
   const mine = ++turn;
   form = { ...form, address, checking: true };
   draw();
-  const result = await app.check(address, allowInsecureHttp).catch(() => ({ problem: "invalid" as const, address, release: undefined, status: undefined }));
+  const result = !address.trim() ? { problem: "empty" as const, address } : await app.check(address, allowInsecureHttp).catch(() => ({ problem: "invalid" as const, address }));
   if (mine !== turn) return;
-  if ("problem" in result) form = { address, problem: result.problem, shown: result.address, release: result.release, status: result.status };
+  if ("problem" in result) {
+    const { problem, address: shown, release, status, retryAfter }: { problem: Fault; address: string; release?: string; status?: number; retryAfter?: number } = result;
+    form = { address, problem, shown, release, status, busyUntil: retryAfter && Date.now() + retryAfter * 1000 };
+  }
   else if (await signIn(app.add)) return;
   else form = { address, problem: "unsaved" };
   draw();
@@ -174,8 +188,10 @@ const newTitle = t("This app is too old for this server"), newText = t("Update t
 
 const unsaved: [icon: string, title: string, text: string] = ["circle-alert", t("The server couldn’t be saved"), t("The app can’t write its list of servers on this computer. Check that there is free space, then try again.")];
 
-const problems: Record<Problem | "unsaved", [icon: string, title: string, text: string]> = {
+const problems: Record<Fault, [icon: string, title: string, text: string]> = {
   unsaved,
+  empty: ["circle-alert", t("There is no address yet"), t("Enter it as your browser shows it, for example team.example.test.")],
+  busy: ["circle-alert", t("{address} is busy"), ""],
   invalid: ["circle-alert", t("This isn’t a web address"), t("Enter it as your browser shows it, for example team.example.test.")],
   insecure: ["lock-open", t("This address isn’t encrypted"), ""],
   unreachable: ["cloud-off", t("No answer from {address}"), t("Check the address and your connection. Some servers can only be reached on a company network or VPN.")],
@@ -193,38 +209,43 @@ const insecureText = () => state.mac
 const errorTitle = (address: string, status: number) => t("{address} answers with error {status}", { address, status });
 const errorText = t("The server isn’t working right now. Try again in a few minutes, or ask the person who runs it.");
 
-function message(problem: Problem | "unsaved") {
+function message(problem: Fault) {
   const { status, shown = "" } = form, [name, title, text] = status ? ["circle-alert", errorTitle(shown, status), errorText] : problems[problem];
-  return h("div", { class: problem === "insecure" ? "msg warn" : "msg bad", role: "alert" }, icon(name),
-    h("div", {}, h("b", {}, problem === "old" ? oldTitle(form.release) : t(title, { address: shown })), h("span", {}, problem === "insecure" ? insecureText() : text)));
+  return h("div", { class: problem === "insecure" ? "msg warn" : "msg bad", role: "alert", id: "wrong" }, icon(name),
+    h("div", {}, h("b", {}, problem === "old" ? oldTitle(form.release) : t(title, { address: shown })), problem === "busy" ? h("span", { "data-left": true, "aria-live": "off" }, busyText()) : h("span", {}, problem === "insecure" ? insecureText() : text)));
 }
 
 const card = (...children: Child[]) => h("main", { class: "center" }, h("div", { class: "card" }, ...children));
 const glyph = (name: string, tone?: string) => h("span", { class: "glyph", "data-tone": tone }, icon(name, 20));
 
-/** What comes by a link takes the keyboard in the middle of something else, so it waits on the title and not on a button or a field. */
-const fromLink = { tabindex: "-1", "data-first": true };
+/** The keyboard waits on the title: where Cancel is the only button, and for what comes by a link in the middle of something else. */
+const onTitle = { tabindex: "-1", "data-first": true };
 function addScreen() {
   const { address, problem, checking } = form;
   const insecure = problem === "insecure";
   const input = h("input", { id: "address", value: address, placeholder: "team.example.test", autocomplete: "off", spellcheck: "false",
-    readonly: checking, "aria-invalid": problem && "true", "data-first": !link }) as HTMLInputElement;
-  const allow = h("input", { id: "allow", type: "checkbox", change: () => check() }) as HTMLInputElement;
-  const send = h("button", { class: "btn primary", disabled: insecure || checking }, checking && icon("loader-circle", 16, "spin"),
+    readonly: checking, "aria-invalid": problem && "true", "aria-describedby": problem && "wrong", "data-first": !link, input: () => changed() }) as HTMLInputElement;
+  const allow = h("input", { id: "allow", type: "checkbox", change: () => { send.disabled = !allow.checked; } }) as HTMLInputElement;
+  const send = h("button", { class: "btn primary", disabled: insecure || checking || problem === "busy" && !!wait(), "data-wait": problem === "busy", "data-early": !!link }, checking && icon("loader-circle", 16, "spin"),
     checking ? t("Checking…") : problem && !insecure ? t("Try again") : t("Continue")) as HTMLButtonElement;
-  // The permission is for the address that was shown with the warning.
-  const check = () => { send.disabled = insecure && input.value === address && !allow.checked; };
-  if (insecure) input.addEventListener("input", check);
-  return card(h("h1", { ...link && fromLink }, t("Add a server")), h("p", {}, link ? t("A link in your browser leads to {address}. Continue only if you know this server.", { address: link.server }) : t("Enter the address you use for Reslope in the browser.")),
+  const about = problem && !checking && message(problem), permission = insecure && !checking && h("label", { class: "check" }, allow, t("Connect without encryption to this server"));
+  /** What the app said, and the permission, are about the address from before. The field stays, with its caret. */
+  function changed() {
+    form = { address: input.value };
+    for (const old of [about, permission]) if (old) old.remove();
+    for (const name of ["aria-invalid", "aria-describedby"]) input.removeAttribute(name);
+    send.removeAttribute("data-wait");
+    send.disabled = false;
+    send.textContent = t("Continue");
+  }
+  return card(h("h1", { ...link && onTitle }, t("Add a server")), h("p", {}, link ? t("A link in your browser leads to {address}. Continue only if you know this server.", { address: link.server }) : t("Enter the address you use for Reslope in the browser.")),
     h("form", { class: "card", submit: event => {
       event.preventDefault();
       if (link && Date.now() < tooEarly) return;
-      if (!input.value.trim()) input.focus();
-      else if (!checking) void submit(input.value, insecure && allow.checked && input.value === address);
+      if (!checking) void submit(input.value, insecure && allow.checked && input.value === address);
     } },
     h("div", { class: "field" }, h("label", { for: "address" }, t("Server address")), input),
-    problem && !checking && message(problem),
-    insecure && !checking && h("label", { class: "check" }, allow, t("Connect without encryption to this server")),
+    about, permission,
     h("div", { class: "acts" }, send, button(t("Cancel"), "btn ghost", () => go(null)))));
 }
 
@@ -246,16 +267,16 @@ function reason(step: Exclude<Step, "starting" | "waiting" | "finishing" | "done
     case "too-old": return say("circle-arrow-up", "warn", oldTitle(release), oldText);
     case "too-new": return say("circle-arrow-up", "warn", newTitle, newText);
     case "unsaved": return say(unsaved[0], "warn", unsaved[1], unsaved[2]);
-    case "storage": return say("key-round", "warn", t("Your sign-in can’t be kept safely"), state.keychain
-      ? t("The app keeps it only in a password store, such as GNOME Keyring or KWallet. This computer offers “{keychain}”, or the store is locked.", { keychain: state.keychain })
-      : t("The app keeps it only in the system’s keychain, and the keychain can’t be used right now."));
+    case "storage": return say("key-round", "warn", t("Your sign-in can’t be kept safely"), state.mac
+      ? t("The app keeps it only in the system’s keychain, and the keychain can’t be used right now.")
+      : t("The app keeps it only in a password store. Unlock yours, or set up GNOME Keyring or KWallet. Then try again."));
     case "off": return say("circle-alert", "warn", t("Sign-in isn’t set up on this server"), t("Ask the person who runs the server to set up sign-in."));
   }
 }
 
 /** How long a busy server still wants to be left alone, as 1:30 or as 2 h 5 min. Empty when the time is over. */
 function wait() {
-  const seconds = Math.ceil(((state.busyUntil ?? 0) - Date.now()) / 1000), minutes = Math.ceil(seconds / 60);
+  const seconds = Math.ceil((((screen === "add" ? form : state).busyUntil ?? 0) - Date.now()) / 1000), minutes = Math.ceil(seconds / 60);
   if (seconds >= 3600) return t("{hours} h", { hours: Math.floor(minutes / 60) }) + (minutes % 60 ? " " + t("{minutes} min", { minutes: minutes % 60 }) : "");
   return seconds > 0 ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}` : "";
 }
@@ -264,7 +285,7 @@ const busyText = () => wait() ? t("It got too many requests. You can try again i
 function countDown() {
   const again = document.querySelector<HTMLButtonElement>("[data-wait]");
   if (!again) return;
-  document.querySelector(".card > p")!.textContent = busyText();
+  (document.querySelector("[data-left]") ?? document.querySelector(".card > p"))!.textContent = busyText();
   again.disabled = !!wait() || !!form.checking;
 }
 const againButton = (step: string, again: () => void) => button(t("Try again"), "btn primary", again, { "data-first": true, "data-wait": step === "busy", disabled: step === "busy" && !!wait() });
@@ -279,7 +300,7 @@ const stopped = (step: Extract<Trouble, "busy" | "too-old" | "too-new" | "storag
   card(...reason(step, { name: "", address: "", ...current(), isNew: false }), h("div", { class: "acts" }, retryButton(t("Try again"), step === "busy")));
 
 /** The one thing to do on a screen. It says when the app is at it. */
-const mainButton = (label: string, click: () => void, waits = false) => h("button", { type: "button", class: "btn primary", disabled: form.checking || waits && !!wait(), "data-first": true, "data-wait": waits, click },
+const mainButton = (label: string, click: () => void, waits = false, look = "btn primary") => h("button", { type: "button", class: look, disabled: form.checking || waits && !!wait(), "data-first": true, "data-wait": waits, click },
   form.checking && icon("loader-circle", 16, "spin"), form.checking ? t("Checking…") : label);
 const signInButton = () => mainButton(t("Sign in"), () => void signIn(() => app.signIn(current()?.id ?? ""), current()));
 const retryButton = (label: string, waits = false) => mainButton(label, () => void tryAgain(), waits);
@@ -295,16 +316,17 @@ function signInScreen() {
   const { step, name, address, expected, account = "", release, another, there } = now;
   if (step === "starting" || step === "waiting") {
     const open = step === "waiting";
-    return card(glyph("globe"), h("h1", {}, another ? t("Add another account on {name}", { name }) : t("Finish signing in in your browser")),
+    return card(glyph("globe"), h("h1", { ...!open && onTitle }, another ? t("Add another account on {name}", { name }) : open ? t("Finish signing in with your browser") : t("Preparing sign-in")),
       h("p", {}, another ? t("Sign in as the other account in your browser and approve full access for Reslope. Then you return here.")
         : expected ? t("Sign in to {name} as {expected} and approve full access for Reslope. Then you return here.", { name, expected })
-        : t("We opened {address} in your browser. Sign in there and approve full access for Reslope. Then you return here.", { address })),
+        : open ? t("We opened {address} in your browser. Sign in there and approve full access for Reslope. Then you return here.", { address })
+        : t("Your browser opens {address}. Sign in there and approve full access for Reslope. Then you return here.", { address })),
       h("div", { class: "msg", role: "status" }, icon("loader-circle", 16, "spin"), h("span", {}, open ? t("Waiting for your browser…") : t("Waiting for {address}…", { address }))),
-      h("div", { class: "acts" }, button(t("Open the browser again"), "btn", () => void app.openBrowser(), { "data-first": true, disabled: !open }),
-        !expected && button(t("Copy link"), "btn ghost", () => void app.copyAddress(), { disabled: !open }), back));
+      h("div", { class: "acts" }, button(t("Open the browser again"), "btn", () => void app.openBrowser(), { "data-first": open, disabled: !open }),
+        !expected && button(t("Copy link"), "btn ghost", () => void app.copyAddress().then(done => tell(done ? t("Copied") : t("This link no longer works. Start the sign-in again."))), { disabled: !open }), back));
   }
   if (step === "finishing") {
-    return card(glyph("globe"), h("h1", {}, t("Finishing your sign-in")), h("p", {}, t("You’re back from your browser. Opening your account on {name}.", { name })),
+    return card(glyph("globe"), h("h1", onTitle, t("Finishing your sign-in")), h("p", {}, t("You’re back from your browser. Opening your account on {name}.", { name })),
       h("div", { class: "msg", role: "status" }, icon("loader-circle", 16, "spin"), h("span", {}, t("Waiting for {address}…", { address }))), h("div", { class: "acts" }, back));
   }
   if (step === "done") {
@@ -363,7 +385,7 @@ const size = (bytes: number) => bytes >= 1e9 ? t("{size} GB", { size: (bytes / 1
 function librarySection({ id, name }: Account) {
   const now = state.here ?? { is: "off" as const };
   const [title, about] = now.is === "running" ? [t("The library is running"), t("Since {time}", { time: moment(now.since) })]
-    : now.is === "starting" ? [t("The library is starting…"), now.slow ? slowly[now.slow]() : t("This usually takes a few seconds.")]
+    : now.is === "starting" ? now.slow === "stop" ? stillStops : [t("The library is starting…"), now.slow ? tooLong : t("This usually takes a few seconds.")]
     : now.is === "stopped" ? [ran(now.reason) ? t("The library stopped at {time}", { time: moment(now.at) }) : t("The library is not running"), reasons[now.reason]]
     : facts?.folder ? [t("The library is not running"), t("It starts when you open it.")] : [t("No library yet"), t("Open it to set it up.")];
   const row = (key: string, title: Child, about: Child, ...rest: Child[]) => h("div", { class: "row", "data-id": key }, h("div", { class: "main wrap whole" }, h("b", {}, title), h("small", {}, about)), ...rest);
@@ -374,7 +396,7 @@ function librarySection({ id, name }: Account) {
       row(id, h("span", {}, h("i", { class: "light " + now.is, "aria-hidden": "true" }), title), about,
         (folder || now.is === "stopped") && button(t("Show log"), "btn sm", () => void app.showLog(), { "data-first": true }),
         now.is === "off" ? button(t("Open"), "btn sm", () => openServer(id), { "aria-label": t("Open {name}", { name }), "data-first": true })
-          : button(t("Restart"), now.is === "stopped" ? "btn sm primary" : "btn sm", () => void app.restart(), { disabled: now.is === "starting" && now.slow !== "start" })),
+          : button(t("Restart"), now.is === "stopped" && !needsApp(now.reason) ? "btn sm primary" : "btn sm", () => void app.restart(), { disabled: now.is === "starting" && now.slow !== "start" })),
       folder && row("folder", folder, space.filter(Boolean).join(", "), button(state.mac ? t("Show in Finder") : t("Show in folder"), "btn sm", () => void app.showFolder())),
       state.mac && row("login", t("Open Reslope when you log in"), login === "approval" ? t("macOS asks for your approval first.") : refused ? t("macOS has not allowed this. Look under Login Items in System Settings.")
         : t("The library runs while Reslope runs. Closing the window keeps it running, quitting stops it."),
@@ -385,12 +407,14 @@ function librarySection({ id, name }: Account) {
 }
 
 /** The agent that Settings shows, and one that is just being connected or disconnected. */
-let chosen: Agent = "claude", changing = false;
+let chosen: Agent = "claude", changing: Agent | null = null;
+const spins = (label: string, now: boolean): Child[] => [now && icon("loader-circle", 14, "spin"), label];
 async function change(agent: Agent, on: boolean) {
   if (changing) return;
-  changing = true;
+  changing = agent;
+  draw();
   const name = agents[agent], done = await (on ? app.connectAgent(agent) : app.disconnectAgent(agent)).then(() => true, () => false);
-  changing = false;
+  changing = null;
   await learn();
   if (!done) tell(on ? t("{name} could not be connected. Check that the library is running, then try again.", { name }) : t("{name} is still connected, because the library did not answer. Try again when it is running.", { name }));
   // The button that was pressed is gone.
@@ -405,15 +429,20 @@ function agentsSection(connected: Access[]) {
     : t("A connected agent has full access to your library on this computer. It can read, change and delete everything in it.")))),
   connected.length > 0 && h("div", { class: "rows" }, ...connected.map(({ agent, since, used }) => h("div", { class: "row", "data-id": "agent-" + agent },
     h("div", { class: "main wrap whole" }, h("b", {}, agents[agent]), h("small", {}, since === undefined ? t("Connected") : [t("Connected {time}", { time: moment(since) }), used === undefined ? t("never used") : t("last used {time}", { time: moment(used) })].join(", "))),
-    button(t("Disconnect"), "btn sm", () => void change(agent, false), { "aria-label": t("Disconnect {name}", { name: agents[agent] }) })))),
+    button(spins(t("Disconnect"), changing === agent), "btn sm", () => void change(agent, false), { "aria-disabled": changing && "true", "aria-label": t("Disconnect {name}", { name: agents[agent] }) })))),
   h("div", { class: "seg", role: "group", "aria-label": t("Agent") }, ...names.map(agent => button(agents[agent], "", () => { chosen = agent; draw(); }, { "aria-pressed": String(agent === chosen) }))),
   ...access ? [h("p", { class: "note" }, where), h("div", { class: "code" }, h("pre", {}, access.text), button(icon("copy"), "btn ghost icon", () => void app.copyForAgent(chosen).then(() => tell(t("Copied"))), { id: "copy", "aria-label": t("Copy") })),
-    h("div", { class: "msg" }, icon("info"), h("div", {}, h("b", {}, t("Reslope has to be running")), h("span", {}, t("The window can be closed. If you move the app to another folder, copy this again."))))]
-    : [h("div", { class: "acts" }, button(t("Connect {name}", { name }), "btn", () => void change(chosen, true), { disabled: !runs })), !runs && h("p", { class: "note" }, t("Open your library first."))]);
+    h("div", { class: "msg" }, icon("info"), h("div", {}, h("b", {}, t("Reslope has to be running")), h("span", {}, state.mac ? t("The window can be closed. If you move the app to another folder, copy this again.")
+      : t("Keep Reslope open. You can minimize the window. If you move the app to another folder, copy this again."))))]
+    : [h("div", { class: "acts" }, button(spins(t("Connect {name}", { name }), changing === chosen), "btn", () => void change(chosen, true), { "aria-disabled": changing && "true", disabled: !runs })), !runs && h("p", { class: "note" }, t("Open your library first."))]);
 }
 
 /** With the other reasons it did not run, so there is no time to tell. */
 const ran = (reason: Reason) => !["in-use", "newer", "parts", "no-room", "no-copy", "linked", "put-back"].includes(reason);
+
+/** A restart alone ends the same way, so it is not the first thing to do. */
+const needsApp = (reason: Reason) => reason === "newer" || reason === "parts";
+const tooLong = t("This takes longer than usual. The log says what it is doing."), stillStops = [t("The library is still stopping"), t("After that, it starts again.")];
 
 /** The library on this computer while it does not run. */
 function hereScreen() {
@@ -427,15 +456,16 @@ function hereScreen() {
     if (reason === "put-back") return card(glyph("rotate-ccw-clock"), h("h1", { "data-say": true }, t("Your library is as before the update")), h("p", { "data-say": true }, before ? t("To open it, install version {version} of the app again.", { version: before }) : t("To open it, install the version from before the update again.")),
       h("div", { class: "acts" }, mainButton(t("Get that version"), () => void app.getVersionBefore()), button(t("Try this version again"), "btn", () => void app.restart())));
     const when = !ran(reason) ? "" : restarts > 1 ? t("The library stopped at {time}, and {count} restarts failed.", { time, count: restarts }) : t("The library stopped at {time}.", { time });
-    return card(glyph("triangle-alert", "danger"), h("h1", { "data-say": true }, t("{name} stopped", { name })),
-      h("p", { "data-say": true }, [reasons[reason], when, t("Your library is still in the data folder.")].filter(Boolean).join(" ")),
-      h("div", { class: "acts" }, mainButton(t("Restart"), () => void tryAgain()), log, facts?.folder && button(t("Show data folder"), "btn ghost", () => void app.showFolder())),
+    return card(glyph("triangle-alert", "danger"), h("h1", { "data-say": true }, reason === "disk-full" ? t("Your library stopped") : t("Your library could not start")),
+      h("p", { "data-say": true }, [reasons[reason], when, facts?.folder && t("Your library is still in the data folder.")].filter(Boolean).join(" ")),
+      h("div", { class: "acts" }, mainButton(t("Restart"), () => void tryAgain(), false, needsApp(reason) ? "btn" : undefined), log, facts?.folder && button(t("Show data folder"), "btn ghost", () => void app.showFolder())),
       before !== undefined && (reason === "failed" || reason === "newer") && h("div", { class: "msg" }, icon("rotate-ccw-clock"), h("div", {}, h("b", {}, t("You can go back to before the update")),
         h("span", {}, t("The app has a copy of the database from then, and nothing you made is missing in it. The version from before the update can open it.")),
         button(t("Put the copy back"), "btn sm", () => void app.startWith("put-back")))),
       reason === "disk-full" && h("div", { class: "msg" }, icon("info"), h("div", {}, h("b", {}, t("Free some space before you restart")), h("span", {}, (facts?.free !== undefined ? t("This disk has {free} left.", { free: size(facts.free) }) + " " : "") + t("Nothing can be saved in the library until it runs.")))));
   }
-  const { first = false, step = "folder", restart = 0, slow } = now?.is === "starting" ? now : {};
+  const { first = false, step = "folder", restart = 0, slow } = now?.is === "starting" ? now : {}, showLog = button(t("Show log"), "btn", () => void app.showLog());
+  if (slow === "stop") return card(glyph("laptop"), h("h1", { "data-say": true }, stillStops[0]), h("p", { "data-say": true }, stillStops[1]), h("div", { class: "acts" }, showLog));
   const steps = [
     ["folder", first ? t("Data folder created") : t("Data folder found")],
     ...step === "copy" ? [["copy", t("Copying the database before the update")]] : [],
@@ -448,28 +478,24 @@ function hereScreen() {
       : state.servers.length > 1 && h("p", {}, t("Your servers are ready to use meanwhile.")),
     h("ul", { class: "steps" }, ...steps.map(([, label], index) =>
       h("li", { class: index < at ? "ok" : index > at ? "todo" : "", "aria-current": index === at && "step", "data-say": index === at }, index < at ? icon("check") : index > at ? icon("circle") : icon("loader-circle", 16, "spin"), label))),
-    slow && h("p", { "data-say": true }, slowly[slow]()),
-    slow && h("div", { class: "acts" }, button(t("Show log"), "btn", () => void app.showLog()), slow === "start" && button(t("Restart"), "btn", () => void app.restart())));
+    slow && h("p", { "data-say": true }, tooLong),
+    slow && h("div", { class: "acts" }, showLog, button(t("Restart"), "btn", () => void app.restart())));
 }
-const slowly = {
-  start: () => t("This takes longer than usual. The log says what it is doing."),
-  stop: () => t("The library is still stopping. After that, it starts again."),
-};
 const clock = (time: number) => new Date(time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 /** With the day, unless it is today. */
 const moment = (time: number) => new Date(time).toDateString() === new Date().toDateString() ? clock(time) : new Date(time).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
 
 /** Newer versions of the app in Settings. */
 function updatesSection(updates: Updates) {
-  const { on, version } = updates;
+  const { on, version } = updates, busy = updates.is === "looking" || updates.is === "loading";
   const about = updates.is === "looking" ? t("Looking for a newer version…") : updates.is === "newest" ? t("No newer version at {time}", { time: moment(updates.at) })
     : updates.is === "silent" ? t("Could not look for a newer version at {time}", { time: moment(updates.at) }) : updates.is === "loading" ? t("Downloading version {version}. After the download, it is installed when you quit the app.", { version: updates.next })
     : updates.is === "failed" ? t("Version {version} could not be downloaded.", { version: updates.next }) : updates.is === "ready" ? t("Version {version} is ready. It is installed when you quit the app.", { version: updates.next })
     : updates.is === "found" ? (state.mac ? t("There is version {version}. To let the app update itself, move it to the Applications folder.", { version: updates.next }) : t("There is version {version}. Install it over this one.", { version: updates.next })) : "";
   const get = (updates.is === "found" || updates.is === "failed") && button(t("Get version {version}", { version: updates.next }), "btn sm primary", () => void app.getUpdate(), { id: "update" });
   const act = updates.is === "ready" ? button(t("Restart to update"), "btn sm primary", () => void app.getUpdate(), { id: "update" })
-    // Never disabled, because that would take the keyboard away from it. A press while the app looks or downloads does nothing.
-    : updates.is !== "found" && button(t("Look now"), "btn sm", () => void app.lookForUpdate());
+    // A press while the app looks or downloads does nothing. `disabled` would take the keyboard away from it.
+    : updates.is !== "found" && button(spins(t("Look now"), busy), "btn sm", () => void app.lookForUpdate(), { "aria-disabled": busy && "true" });
   return h("section", {}, h("div", { class: "sec" }, h("div", {}, h("h2", {}, t("Updates")))),
     h("div", { class: "rows" },
       h("div", { class: "row", "data-id": "version" }, h("div", { class: "main wrap whole" }, h("b", {}, t("Version {version}", { version })), about && h("small", { role: "status" }, about)), act, get),
@@ -481,8 +507,8 @@ function updatesSection(updates: Updates) {
 const screens = {
   here: hereScreen,
   welcome: () => card(h("h1", {}, t("Welcome to Reslope")), h("p", {}, state.here ? t("Keep a library on this computer, or add a server to see your team’s work.") : t("Add a server to see your team’s work.")),
-    state.damaged && h("div", { class: "msg warn" }, icon("circle-alert"), h("span", {}, t("Your list of servers was damaged, so the app set it aside and started a new one."))),
-    h("div", { class: "rows clip" }, pick("server", t("Add a server"), t("You need its address and an account"), () => go("add"), true),
+    state.damaged && h("div", { class: "msg warn" }, icon("circle-alert"), h("span", {}, t("Your list of servers was damaged, so the app set it aside and started a new one. Add your servers again."))),
+    h("div", { class: "rows clip" }, pick("server", t("Add a server"), t("Enter your server address"), () => go("add"), true),
       ...state.servers.filter(({ here }) => here).map(({ id, name }) => pick("laptop", name, t("Works without a server and without internet"), () => openServer(id))))),
   add: addScreen,
   "sign-in": signInScreen,
@@ -618,6 +644,32 @@ function dialog() {
     }))));
 }
 
+/** Before something unfinished is lost. `Escape` and a click beside it are Cancel, as in every question. */
+function askLeaving(what: Leaving) {
+  menu = false;
+  asking = null;
+  leaving = what;
+  draw();
+  document.querySelector<HTMLElement>(".dialog button")?.focus();
+}
+function leavingDialog() {
+  const close = () => {
+    leaving = null;
+    draw();
+    if (screen) focusFirst();
+  };
+  const { what } = leaving!, quits = what === "quit", from = leaving!.what === "quit" ? leaving!.from : [];
+  return h("div", { class: "scrim", click: event => { if (event.target === event.currentTarget) close(); } }, h("div", { class: "dialog", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "leaves", "aria-describedby": "loses" },
+    h("div", { class: "body" }, h("h2", { id: "leaves" }, quits ? t("Quit Reslope?") : t("Reload this page?")),
+      h("p", { class: "lead", id: "loses" }, quits ? t("Something is not finished, such as an upload or a comment. It is lost when the app quits.") : t("Something on it is not finished, such as an upload or a comment. It is lost when the page reloads.")),
+      quits && h("ul", {}, ...state.servers.filter(({ id }) => from.includes(id)).map(({ name, address, account }) => h("li", {}, icon("server"), [name, account ?? address].join(" · "))))),
+    h("div", { class: "acts" }, button(t("Cancel"), "btn", close), button(quits ? t("Quit") : t("Reload"), "btn danger", () => {
+      // First, because a question that goes away without it means that the person stays.
+      void app.leave(what);
+      close();
+    }))));
+}
+
 /** The dialog looks the same for a later link, so its buttons stay. They mean the link of that moment. */
 function openWith(id: string) {
   if (!link || Date.now() < tooEarly) return;
@@ -629,11 +681,11 @@ function openWith(id: string) {
 /** More than one account can open the link from the browser, or the page there cannot be left now. */
 function linkDialog({ server, accounts, unfinished }: Offer) {
   const close = () => { link = null; draw(); }, host = server.replace(/^https:\/\//, ""), places = accounts.flatMap(id => state.servers.find(server => server.id === id) ?? []);
-  return h("div", { class: "scrim move", click: event => { if (event.target === event.currentTarget) close(); } }, h("div", { class: "dialog", role: "dialog", "aria-modal": "true", "aria-labelledby": "opens" },
-    h("header", {}, h("h2", { id: "opens", ...fromLink }, unfinished ? t("The artifact was not opened") : t("Open with")), button(icon("x"), "btn ghost icon", close, { "aria-label": t("Close") })),
-    unfinished ? h("div", { class: "body" }, h("p", {}, t("Something on {address} is not finished. Finish it there, then open the link again.", { address: host }))) :
+  return h("div", { class: "scrim move", click: event => { if (event.target === event.currentTarget) close(); } }, h("div", { class: "dialog", role: "dialog", "aria-labelledby": "opens" },
+    h("header", {}, h("h2", { id: "opens", ...onTitle }, unfinished ? t("The artifact was not opened") : t("Open with")), button(icon("x"), "btn ghost icon", close, { "aria-label": t("Close") })),
+    unfinished ? h("div", { class: "body" }, h("p", {}, t("The page from {address} that is open in the app has something unfinished. Finish it on that page, then open the link again.", { address: host }))) :
     h("div", { class: "body" }, h("p", {}, t("A link in your browser leads to an artifact on {address}. Which account do you want to use?", { address: host })),
-      h("div", { class: "rows clip" }, ...places.map(({ id, name, account = host, signedIn }) => h("button", { type: "button", class: "pick", "data-id": id, click: () => openWith(id) },
+      h("div", { class: "rows clip" }, ...places.map(({ id, name, account = host, signedIn }) => h("button", { type: "button", class: "pick", "data-id": id, "data-early": true, click: () => openWith(id) },
         h("span", {}, h("b", {}, name), h("small", {}, signedIn === false ? t("{account} · Signed out", { account }) : account)), icon("chevron-right")))))));
 }
 
@@ -668,20 +720,23 @@ document.body.append(said);
 let covered = false, drawn: ReturnType<typeof showing> = null, drawnStep: string | undefined, drawnHere: string | undefined;
 /** Parts that look the same stay in place, so that a message from the main process does not take a click or the focus away. */
 function draw() {
-  const name = showing(), asks = dialog() ?? (linkAsks() ? linkDialog(link!) : state.move ? moveWindow(state.move, { mac: state.mac, act: (act, value = "", state = "", seen = "", here = "") => void app.move(act, value, state, seen, here), close: () => { closeMove(); draw(); }, signIn: signInFor, settings: () => go("servers"), draw }) : null);
+  const name = showing(), asks = dialog() ?? (leaving ? leavingDialog() : linkAsks() ? linkDialog(link!) : state.move ? moveWindow(state.move, { mac: state.mac, act: (act, value = "", state = "", seen = "", here = "") => void app.move(act, value, state, seen, here), close: () => { closeMove(); draw(); }, signIn: signInFor, settings: () => go("servers"), draw }) : null);
   // Without a screen its place stays, so that the menu keeps its own when a screen comes or goes.
   const under = [strip(), name ? screens[name]() : h("div")];
   // The cards of two servers can look the same, and the buttons of each mean its own server.
   if (!screen) under[1].setAttribute("data-server", current()?.id ?? "");
   // The strip stays in use beside the window about Get and Send. What it opens closes that window.
-  if (asks) for (const part of asking ? under : under.slice(1)) part.setAttribute("inert", "");
+  if (asks) for (const part of asking || leaving ? under : under.slice(1)) part.setAttribute("inert", "");
   document.documentElement.toggleAttribute("data-mac", state.mac);
   if (state.theme === "system") delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = state.theme;
   const parts = [...under, ...(menu ? [h("div", { class: "away", click: () => toggleMenu(false) }), switcher()] : []), ...(asks ? [asks] : []), ...(toast ? [h("div", { class: "toast", role: "status" }, toast)] : [])];
   countDown();
   // Also in the parts on the screen, which then stay, with the focus and a click that has just begun.
-  for (const part of [document, ...parts]) markNews(part);
+  for (const part of [document, ...parts]) {
+    markNews(part);
+    markEarly(part);
+  }
   /** The same button in a new part. Two servers have the same ones, so the row and the whole name count. */
   const named = (button: Element) => (button.closest<HTMLElement>("[data-id]")?.dataset.id ?? "") + " " + (button.ariaLabel ?? button.textContent);
   const rows = () => [...document.querySelectorAll<HTMLElement>(".row[data-id]")], focused = document.activeElement;
@@ -701,6 +756,8 @@ function draw() {
     const row = at < 0 ? undefined : rows().find(row => row.dataset.id === id) ?? rows().at(Math.min(at, rows().length - 1));
     ([...document.querySelectorAll("button")].find(button => named(button) === named(focused)) ?? row?.querySelector("button"))?.focus({ preventScroll: true });
   }
+  if (asksQuit && leaving?.what !== "quit") void app.leave("stay");
+  asksQuit = leaving?.what === "quit";
   const cover = menu || !!screen || mustAnswer();
   if (cover !== covered) void app.cover(covered = cover);
   // A screen that comes by itself is ready for Enter.
@@ -719,16 +776,17 @@ addEventListener("focus", () => { if (state.here && screen === "servers") void l
 document.addEventListener("keydown", event => {
   if (event.key !== "Escape") return;
   if (menu) toggleMenu(false);
-  else if (asking) document.querySelector<HTMLElement>(".dialog button")?.click();
+  else if (asking || leaving) document.querySelector<HTMLElement>(".dialog button")?.click();
   else if (linkAsks()) { link = null; draw(); }
   else if (state.move) { closeMove(); draw(); }
   else if (screen) go(null);
 });
 /** From the strip to what is below it in this view, and back. The ring shows also after a click with the mouse. */
 function nextPart() {
-  if (menu || asking || linkAsks() || state.move) return;
+  if (menu || asking || leaving || linkAsks() || state.move) return;
   const how = { focusVisible: true };
-  if (showing() && document.activeElement?.closest(".strip")) focusFirst(how);
+  // While something is on, the usual button can be off or missing.
+  if (showing() && document.activeElement?.closest(".strip")) (document.querySelector<HTMLElement>("[data-first]:not(:disabled)") ?? document.querySelector<HTMLElement>("main button:enabled"))?.focus(how);
   else document.querySelector<HTMLElement>(".switch, .back")?.focus(how);
 }
 
@@ -748,7 +806,7 @@ document.addEventListener("pointermove", event => {
 });
 for (const end of ["pointerup", "pointercancel"]) document.addEventListener(end, () => { dragged = null; });
 
-app.onShow(next => next === "switch-account" ? void switchAccount() : next === "next-part" ? nextPart() : go(next));
+app.onShow(next => next === "switch-account" ? void switchAccount() : next === "next-part" ? nextPart() : next && typeof next === "object" ? askLeaving(next) : go(next));
 app.onLink(takeLink);
 app.onState(next => {
   if (!take(next)) return;
