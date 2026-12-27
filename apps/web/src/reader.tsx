@@ -3,7 +3,7 @@ import { cn } from "@reslope/ui/cn";
 import "@reslope/ui/reader/reader.css";
 import "./floating-reader.css";
 import { ReaderLivePanel } from "./reader-live-panel";
-import { menuClass, popup, popupClass, ReaderGroup } from "./reader-group";
+import { menuClass, popup, ReaderGroup } from "./reader-group";
 import { stageWrapClass, viewerClass } from "./reader-frame";
 import { cloneElement, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type AnchorHTMLAttributes, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
@@ -116,6 +116,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   const comparisonDialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { if (comparison) comparisonDialog.current?.showModal(); }, [comparison]);
   const [sharing, setSharing] = useState<HTMLElement | null>(null);
+  const savingShare = useRef(false);
   const [actionSlot, setActionSlot] = useState<HTMLDivElement | null>(null);
   const [indicatorSlot, setIndicatorSlot] = useState<HTMLSpanElement | null>(null);
   const toggle = useRef<HTMLButtonElement>(null);
@@ -366,7 +367,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     {surface === "delete" && <SiteDeleteDialog slug={slug} title={title} onClose={closeSurface} onDeleted={() => { void navigate("/"); }} />}
     {surface === "download" && createPortal(<DownloadDialog slug={slug} request={request} versionId={selectedVersion} onClose={closeSurface} />, document.body)}
     {sheet ? <Dialog title={t("Versions")} open={surface === "versions"} onOpenChange={show("versions")} finalFocus={toggle}>{versionList}</Dialog>
-      : <Popover label={t("Versions")} {...popup} anchor={toggle} className={cn("w-85", opaque, popupClass)} open={surface === "versions"} onOpenChange={show("versions")} finalFocus={toggle}>
+      : <Popover label={t("Versions")} {...popup} anchor={toggle} className={cn("w-85", opaque)} open={surface === "versions"} onOpenChange={show("versions")} finalFocus={toggle}>
         <div className="mb-2 flex items-center justify-between"><h2 className="m-0 ps-0.5 text-[15px]/[22px] font-semibold">{t("Versions")}</h2>
           <PopoverClose render={<Button variant="ghost" size="sm" iconOnly aria-label={t("Close")} />}><X /></PopoverClose></div>
         {versionList}
@@ -391,12 +392,13 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
         {wayOut && <VersionLink className="reader-way-out flex min-h-11 max-w-full min-w-0 items-center underline underline-offset-3" href={wayOut.href} title={wayOut.label} onClick={follow}><span className="truncate">{wayOut.label}</span></VersionLink>}
         {!wayOut && move?.word && <Button variant="ghost" size="sm" className="-me-3 min-h-11 px-3 text-[length:inherit] underline underline-offset-3" onClick={move.open}>{move.word.next}</Button>}
       </>}
-      panel={{ word: older ? "older" : status?.draft ? "draft" : word ? "retired" : null, open: sharing ? "share" : surface || livePanel ? "more" : null, menu: surface === "menu",
+      panel={{ word: older ? "older" : status?.draft ? "draft" : word ? "retired" : null, open: sharing ? "share" : covered || comparison ? "dialog" : surface ? "more" : null, menu: surface === "menu",
+        comments: Boolean(discussion), saving: savingShare,
         first: wayOut && <MenuLinkItem closeOnClick label={wayOut.label} icon={<ArrowRight size={16} />} render={<VersionLink href={wayOut.href} />} onClick={follow} />,
         share: on => { if (on) share(); else setSharing(null); },
         more: on => {
           if (on) { setSharing(null); reveal(); setSurface("menu"); }
-          else { setSurface(undefined); if (livePanel) closeLive(); }
+          else setSurface(undefined);
         } }}
       tools={(menuBox, content, first) => <>
         <InlineMenu open={surface === "menu"} container={menuBox} className={menuClass} finalFocus={() => toggle.current?.ariaExpanded === "true" /* else what the menu opened has it */}
@@ -424,7 +426,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
           src:path(previewTarget(slug, v.id, "", shareToken)) })}</section>)}</div>
     </NativeDialog>}
     {sharing && <SharePanel slug={slug} artifactTitle={title} linkPath={exit}
-      anchor={sharing} independent={independentShare} refresh={refresh} onClose={() => setSharing(null)} />}
+      anchor={sharing} independent={independentShare} refresh={refresh} onSaving={now => { savingShare.current = now; }} onClose={() => setSharing(null)} />}
     {discussion && <CommentSession.Provider value={{ auth: { loading: false, oidcEnabled: discussion.oidcEnabled,
       user: discussion.userId ? { id: discussion.userId } : null }, replaceBrowserUrl: replaceUrl }}>
       <CommentWorkspace key={JSON.stringify([discussion.siteId, version.id, discussion.shareId, discussion.userId])}

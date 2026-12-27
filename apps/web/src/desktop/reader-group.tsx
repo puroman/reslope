@@ -25,6 +25,9 @@ function Like({ likes: { count, liked }, known, saving, onPress }: NonNullable<R
     disabled={known === "not yet"} closeOnClick={!failed} onClick={() => { if (!saving) void onPress(); }} />;
 }
 
+/** Every question and form over the page. */
+const dialogs = ".ds-dialog[data-open], dialog[open]";
+
 /** The app's panel has the buttons. This says how the reader stands, does what the panel asks for, and draws what opens. */
 function PanelGroup({ toggle, news, back, tools, panel }: floating.ReaderGroupProps) {
   const { t } = useUi();
@@ -32,22 +35,51 @@ function PanelGroup({ toggle, news, back, tools, panel }: floating.ReaderGroupPr
   const [x, setX] = useState(0);
   const [menuBox, setMenuBox] = useState<HTMLElement | null>(null);
   const parked = useRef<HTMLDivElement>(null);
-  const { word, open, menu, first, share, more } = panel!;
+  const { word, open, menu, first, saving, share, more } = panel!;
+  const shown = open ?? (comments?.shown ? "comments" : null);
+  const [home, setHome] = useState(0);
 
+  const say = () => {
+    const { left, width } = menuBox?.getBoundingClientRect() ?? {};
+    tell({ comments: !panel!.comments || comments === null ? null : { open: comments?.open ?? null, unread: comments?.unread ?? 0, ready: Boolean(comments) },
+      share: true, word, open: shown, tab: menu && left !== undefined ? { left, width: width! } : null, home });
+  };
+  useEffect(say);
+  const resized = useEffectEvent(say);
   useEffect(() => {
-    tell({ comments: comments === null ? null : { open: comments?.open ?? null, unread: comments?.unread ?? 0 }, share: true, word, open: open ?? (comments?.shown ? "comments" : null) });
-  });
-  useEffect(() => () => tell(null), []);
+    const listen = () => resized();
+    window.addEventListener("resize", listen);
+    return () => { window.removeEventListener("resize", listen); tell(null); };
+  }, []);
+
+  // The keyboard goes back from a menu that it closed. After a press, on the page or on the panel, it is where the press was.
+  const pressed = useRef(false), wasMenu = useRef(false);
+  useEffect(() => {
+    const closed = wasMenu.current && !menu;
+    wasMenu.current = menu;
+    if (!closed || shown || pressed.current) return;
+    const frame = requestAnimationFrame(() => { if (!document.querySelector(dialogs)) toggle.current?.focus({ preventScroll: true }); });
+    return () => cancelAnimationFrame(frame);
+  }, [menu, shown, toggle]);
+  useEffect(() => {
+    const listen = ({ type }: Event) => { pressed.current = type === "pointerdown"; };
+    for (const type of ["pointerdown", "keydown"]) window.addEventListener(type, listen, true);
+    return () => { for (const type of ["pointerdown", "keydown"]) window.removeEventListener(type, listen, true); };
+  }, []);
 
   const act = useEffectEvent(({ detail }: CustomEvent<{ act: "back" | "comments" | "share" | "more"; on: boolean; x: number }>) => {
     const { act, on, x } = detail;
+    if (act === "back") { parked.current!.querySelector<HTMLElement>("[data-viewer-return]")?.click(); return; }
+    // What was typed into a dialog is not lost by a press on the panel. Share keeps nothing back, but it finishes what it saves.
+    if (open === "share" ? saving.current : open === "dialog" || !open && document.querySelector(dialogs)) return;
     if (Number.isFinite(x)) setX(x);
-    if (act === "back") parked.current!.querySelector<HTMLElement>("[data-viewer-return]")?.click();
-    else if (act === "share") { if (on !== (open === "share")) share(on); }
-    else if (act === "more") { if (on !== (open === "more")) more(on); }
-    else if (act === "comments" && comments && on !== (comments.shown && !open)) {
+    if (on === (shown === act) || act === "comments" && !comments) return;
+    pressed.current = true;
+    if (act === "share") share(on);
+    else if (act === "more") more(on);
+    else {
       share(false);
-      if (!on || !comments.shown) comments.press();
+      if (!on || !comments!.shown) comments!.press();
       else more(false);
     }
   });
@@ -62,6 +94,12 @@ function PanelGroup({ toggle, news, back, tools, panel }: floating.ReaderGroupPr
     <div ref={parked} hidden>{back}{tools?.(menuBox, undefined, <>{first}{like && <Like {...like} />}</>)}</div>
     {/* The keyboard comes back to this place, and the app takes it on to the panel. */}
     <Pressable ref={toggle} tabIndex={-1} aria-label={t("Artifact actions")} aria-expanded={false} onClick={() => more(true)}
+      onFocus={({ currentTarget, relatedTarget }) => {
+        currentTarget.blur();
+        // What closed late does not take the keyboard from a dialog that is open by now.
+        if (document.querySelector(dialogs)) (relatedTarget as HTMLElement | null)?.focus({ preventScroll: true });
+        else setHome(home => home + 1);
+      }}
       className="pointer-events-none fixed top-0 left-(--x) h-0 w-px opacity-0" style={{ "--x": `${x}px` } as CSSProperties} />
     {/* The artifact is a page of its own and would keep a press beside the menu to itself. */}
     {menu && <div className="fixed inset-0 z-(--layer-popover)" />}
@@ -73,5 +111,4 @@ function PanelGroup({ toggle, news, back, tools, panel }: floating.ReaderGroupPr
 /** These take the place of `../reader-group.tsx`. Until the app's panel has the buttons, the group floats as in the browser. */
 export const ReaderGroup = inPanel ? PanelGroup : floating.ReaderGroup;
 export const menuClass = inPanel ? cn(floating.menuClass, surfaceClass) : floating.menuClass;
-export const popup = inPanel ? { side: "bottom", align: "start", sideOffset: 0 } as const : floating.popup;
-export const popupClass = inPanel ? "rounded-t-none border-t-0 [--glass-strong:var(--reader-tab,var(--popover))] data-starting-style:scale-100 data-ending-style:scale-100" : floating.popupClass;
+export const popup = inPanel ? { side: "bottom", align: "start", sideOffset: 8 } as const : floating.popup;
