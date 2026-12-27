@@ -21,10 +21,10 @@ export const phoneClock: FeedClock = {
 /** What somebody would see change in a comment. */
 const wordingOf = ({ body, mentions = [] }: { body: string; mentions?: CommentMention[] }) => JSON.stringify([body.trim(), mentions.map(({ userId, start }) => [userId, start])]);
 
-/** What the server has said about the comments of an artifact. */
 /** The person adds this emoji to a comment, or takes it back. */
 export interface Reacting { message: string; emoji: string; reacted: boolean }
 
+/** What the server has said about the comments of an artifact. */
 export interface Discussion {
   /** Whether this person may read them. Nothing until the server has said it. */
   canRead?: boolean;

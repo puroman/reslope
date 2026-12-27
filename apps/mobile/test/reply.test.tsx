@@ -1841,7 +1841,7 @@ describe("a reaction", () => {
   it("can only be seen by who may not answer, and not on a deleted comment", async () => {
     const { server, asked } = reactingOn((sample, ...given) => sample.react(...given), row => ({ ...row, permissions: { ...row.permissions, canReply: false, messages: {} } }));
     await split(server);
-    await press(() => chip("👍"));
+    await act(async () => (chip("👍") as HTMLElement).click());
     assert.deepEqual([shown(), asked, button("👍")], [["👍2", "👀1 mine"], [], undefined]);
     await leave();
     await split(reactingOn(() => Promise.reject(refusal(500)), row => ({ ...row, messages: { ...row.messages, items: row.messages.items.map(each => ({ ...each, content: { state: "deleted", deletedAt: 1, deletedBy: "alex" } as const })) } })).server);
