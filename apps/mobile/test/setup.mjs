@@ -70,7 +70,7 @@ const Keyboard = { ...web.Keyboard, addListener: (name, told) => {
   return { remove: () => { all.delete(told); if (!all.size) delete keyboard[name]; } };
 } };
 globalThis.requestAnimationFrame ??= run => setTimeout(run);
-/** Where each view is that asks, and how large. */
+/** Where each view is that asks, and how large, and with `content` how long what scrolls is. */
 globalThis.viewSize = { x: 0, y: 0, width: 400, height: 800 };
 /** VoiceOver's own gesture for back, as the page on the screen takes it. An iPhone lays a view that may collapse beside its
     children, and then the gesture does not come from inside them. */
@@ -84,9 +84,14 @@ const View = ({ onAccessibilityEscape, onLayout, ...props }) => {
   }, [onAccessibilityEscape, props.collapsable]);
   return createElement(web.View, { ...props, dataSet: { class: props.className } });
 };
+const ScrollView = ({ onContentSizeChange, ...props }) => {
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- As a phone does it: for a new size, not for a new function.
+  useLayoutEffect(() => { onContentSizeChange?.(viewSize.width, viewSize.content ?? 0); }, [viewSize]);
+  return createElement(web.ScrollView, props);
+};
 /** It takes Escape for Android's way back, once a fade is over, which jsdom does not draw. */
 const Modal = props => createElement(web.Modal, { ...props, animationType: "none" });
-mock.module("react-native", () => ({ ...web, Modal, BackHandler, Keyboard, View, Pressable, TextInput, FlatList, Image, PlatformColor: name => name,
+mock.module("react-native", () => ({ ...web, Modal, BackHandler, Keyboard, View, ScrollView, Pressable, TextInput, FlatList, Image, PlatformColor: name => name,
   Share: { sharedAction: "sharedAction", share: (...asked) => phone.sheet(...asked) } }));
 
 /** The phone's files by name, and what the app sends: a test can take the place of `phone.fetch`. */

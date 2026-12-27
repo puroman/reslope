@@ -369,12 +369,27 @@ describe("the button at rest", () => {
 
   it("scrolls its menu if that is longer than the screen, and then cannot be dragged by it", async () => {
     await visit();
-    assert.equal(finger.enabled, true);
-    // Everything here is as high as the screen, so the menu is too.
+    const whole = viewSize, can = [];
     await menu();
-    assert.equal(finger.enabled, false);
-    await press("Close the menu");
-    assert.equal(finger.enabled, true);
+    can.push(finger.enabled);
+    try {
+      viewSize = { ...whole, content: 900 };
+      await draw();
+      can.push(finger.enabled);
+      await press("Close the menu");
+      can.push(finger.enabled);
+    } finally { viewSize = whole; }
+    assert.deepEqual(can, [true, false, true]);
+  });
+
+  it("draws all but the number inside of its surface", async () => {
+    [discussion, card, versions] = [sampleComments(), "v3", [version(4, { current: true }), version(3, { official: true })]];
+    await visit();
+    await press("Show controls, 2 unread");
+    await press("More");
+    const cut = named("Hide controls")!.closest(".overflow-hidden, [data-class*='overflow-hidden']")!, group = cut.parentElement!;
+    assert.ok(["Close the menu", "Share", "Comments, 2 unread", "Official · v3. Versions", "Pin"].every(name => cut.contains(named(name)!)));
+    assert.deepEqual([...group.children].filter(each => each !== cut).map(each => each.textContent), ["", "2"]);
   });
 });
 

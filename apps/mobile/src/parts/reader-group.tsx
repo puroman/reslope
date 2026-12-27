@@ -111,8 +111,8 @@ export function ReaderGroup({ state, onState, buttons, badge, label, menu, tag, 
     { size, buttons: length + 2, tag: shows || tagWidth.get() > 1 ? { width: tagWidth.get(), height: tagHeight.get() } : undefined, menu: { width: menuWidth, height: menuHeight.get() } }));
   const box = useAnimatedStyle(() => { const { surface } = drawn.get(); return { width: surface.width, height: surface.height, transform: [{ translateX: x.get() + surface.x }, { translateY: y.get() + surface.y }] }; });
   const faded = useAnimatedStyle(() => ({ opacity: fade.get() }));
-  const tagPlace = useAnimatedStyle(() => ({ transform: [{ translateX: drawn.get().tag.x }, { translateY: drawn.get().tag.y }] }));
-  const menuPlace = useAnimatedStyle(() => ({ width: drawn.get().menu.width, transform: [{ translateX: drawn.get().menu.x }, { translateY: drawn.get().menu.y }] }));
+  const tagPlace = useAnimatedStyle(() => ({ opacity: drawn.get().seen, transform: [{ translateX: drawn.get().tag.x }, { translateY: drawn.get().tag.y }] }));
+  const menuPlace = useAnimatedStyle(() => ({ opacity: drawn.get().seen, width: drawn.get().menu.width, transform: [{ translateX: drawn.get().menu.x }, { translateY: drawn.get().menu.y }] }));
   const badgePlace = useAnimatedStyle(() => { const { button, step } = drawn.get(), p = way.open.get(); return { transform: [{ translateX: button.x + step * (length + 1) * p + size - 14 - 5 * p }, { translateY: button.y - 5 * (1 - p) }] }; });
   const turned = useAnimatedStyle(() => ({ transform: [{ rotate: `${180 * way.down.get()}deg` }] })), marked = useAnimatedStyle(() => ({ opacity: way.open.get() }));
 
@@ -211,7 +211,7 @@ export function ReaderGroup({ state, onState, buttons, badge, label, menu, tag, 
 
 /** The place of a button in the row, counted from the one that stays. */
 function Spot({ at, drawn, children }: { at: number; drawn: SharedValue<ReturnType<typeof shape>>; children: ReactNode }) {
-  const style = useAnimatedStyle(() => ({ transform: [{ translateX: drawn.get().button.x + drawn.get().step * at }, { translateY: drawn.get().button.y }] }));
+  const style = useAnimatedStyle(() => ({ opacity: at ? drawn.get().seen : 1, transform: [{ translateX: drawn.get().button.x + drawn.get().step * at }, { translateY: drawn.get().button.y }] }));
   return <Animated.View pointerEvents="box-none" style={[{ position: "absolute", top: 0, left: 0 }, style]}>{children}</Animated.View>;
 }
 

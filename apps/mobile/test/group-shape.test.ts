@@ -32,6 +32,22 @@ describe("the shape of the reader's group", () => {
     }
   });
 
+  it("keeps its words and its button in the surface on the whole way, also when it turns to the other side", () => {
+    const steps = Array.from({ length: 11 }, (_, at) => at / 10);
+    for (const open of steps) for (const right of steps) for (const down of steps) {
+      const { surface, tag, button } = shape({ open, more: 0, right, down }, parts);
+      for (const [{ x, y }, width, height] of [[tag, 80, 20], [button, size, size]] as const) assert.ok(x >= -0.01 && y >= -0.01 && x + width <= surface.width + 0.01 && y + height <= surface.height + 0.01, `${open} ${right} ${down}`);
+    }
+  });
+
+  it("shows nothing that crosses something else while it turns", () => {
+    const seen = (open: number, right: number, down: number) => shape({ open, more: 0, right, down }, parts).seen;
+    for (const { right, down } of sides) assert.deepEqual([seen(0, right, down), seen(1, right, down)], [1, 1]);
+    assert.deepEqual([seen(0, 0.5, 0), seen(1, 0.5, 0), seen(1, 0, 0.5)], [0, 0, 0]);
+    // At rest its words are beside the button, above and below.
+    assert.equal(seen(0, 0, 0.5), 1);
+  });
+
   it("changes without a jump", () => {
     for (const way of sides) for (const from of ["open", "more"] as const) {
       let before = shape({ open: 1, more: 0, ...way, [from]: 0 }, parts);
