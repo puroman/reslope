@@ -94,13 +94,16 @@ export const menuClass = "[&_[role=menuitem]]:min-h-11 [&_[role=menuitem]]:gap-3
 
 /** How Versions stands at the group. */
 export const popup = { side: "top", align: "end", sideOffset: 8 } as const;
-export const popupClass = "";
 
 /** What the desktop app's top panel shows and does in the place of this group (`desktop/reader-group.tsx`). A page in the browser has no use for it. */
 export interface InPanel {
   word: "older" | "draft" | "retired" | null;
-  /** What came out of the panel last and is still open. */
-  open: "share" | "more" | null;
+  /** This person may have comments here. */
+  comments: boolean;
+  /** What came out of the panel last and is still open. A dialog that the menu opened has its own way out. */
+  open: "share" | "more" | "dialog" | null;
+  /** Share is saving and cannot close now. */
+  saving: RefObject<boolean>;
   menu: boolean;
   /** The first entry of the menu: the way to the version that counts. */
   first?: ReactNode;

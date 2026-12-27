@@ -4,7 +4,8 @@ import test from "node:test";
 import type { Page } from "puppeteer-core";
 import { startDesktop } from "./desktop-app.mts";
 
-const idle = { comments: { open: 0, unread: 0 }, share: true, word: null, open: null };
+const idle = { comments: { open: 0, unread: 0, ready: true }, share: true, word: null, open: null };
+const one = { ...idle, comments: { open: 1, unread: 0, ready: true } };
 /* The artifact tries to speak as the app does, and tells of a press as every artifact may. */
 const html = `<!doctype html><title>Q</title><h1>Net revenue grew</h1><script>addEventListener("message", ({ data }) => { if (data === "try") {
   const detail = { act: "more", on: true, x: 0 };
@@ -27,8 +28,9 @@ test("The app's panel has the reader's controls", async t => {
   await signIn(page);
 
   const state = () => page.evaluate(() => (window as any).reslopeReader);
-  const says = (wanted: object) => page.waitForFunction(wanted => JSON.stringify((window as any).reslopeReader) === wanted, {}, JSON.stringify(wanted))
+  const says = (wanted: object) => page.waitForFunction(wanted => { const now = (window as any).reslopeReader; return JSON.stringify(now && { ...now, tab: undefined, home: undefined }) === wanted; }, {}, JSON.stringify(wanted))
     .catch(async () => { assert.deepEqual(await state(), wanted); });
+  const frame = () => page.evaluate(() => new Promise(requestAnimationFrame));
   const act = (act: string, on = true, x = 120) => page.evaluate(detail => { window.dispatchEvent(new CustomEvent("reslope:reader-act", { detail })); }, { act, on, x });
   const menu = ".reader-panel-menu [role=menu]";
   const box = (selector: string) => page.$eval(selector, element => { const { left, top, right, bottom, width } = element.getBoundingClientRect(); return { left, top, right, bottom, width }; });
@@ -41,13 +43,25 @@ test("The app's panel has the reader's controls", async t => {
     assert.equal(await state(), undefined);
   });
 
-  await page.evaluateOnNewDocument(() => { (window as any).reslopePanel = true; });
+  await page.evaluateOnNewDocument(() => {
+    (window as any).reslopePanel = true;
+    const said: string[] = (window as any).said = [];
+    addEventListener("reslope:reader", () => { said.push(JSON.stringify((window as any).reslopeReader)); });
+  });
   await page.goto(address);
 
   await t.test("The page tells how the reader stands and draws no group of its own", async () => {
     await says(idle);
+    assert.deepEqual(await state(), { ...idle, tab: null, home: 0 });
     assert.equal(await page.$(".reader-group, .reader-back"), null);
     assert.equal(await page.$eval("[data-viewer-return]", element => element.checkVisibility()), false);
+  });
+
+  await t.test("The place for comments is there from the first state, and is ready once a press opens them", async () => {
+    const said: { comments: object | null }[] = await page.evaluate(() => (window as any).said.map((state: string) => JSON.parse(state)));
+    assert.deepEqual(said[0].comments, { open: null, unread: 0, ready: false });
+    assert.ok(said.every(({ comments }) => comments), "never without comments on the way");
+    assert.deepEqual(said.at(-1)!.comments, idle.comments);
   });
 
   await t.test("The menu comes out of the panel at full width and only grows downwards", async () => {
@@ -79,6 +93,63 @@ test("The app's panel has the reader's controls", async t => {
     await says(idle);
   });
 
+  await t.test("The panel hears where the menu stands, and nothing once it is closed", async () => {
+    const tab = async () => (await state()).tab;
+    await act("more", true, 300);
+    await says({ ...idle, open: "more" });
+    await settled(page);
+    const { left, width } = await box(menu);
+    assert.deepEqual(await tab(), { left, width });
+    assert.equal(left, 300);
+    await page.setViewport({ width: 500, height: 700 });
+    await page.waitForFunction(() => (window as any).reslopeReader.tab.left === innerWidth - 274);
+    assert.equal((await box(menu)).left, 226);
+    await page.setViewport({ width: 1100, height: 700 });
+    await page.waitForFunction(() => (window as any).reslopeReader.tab.left === 300);
+    await act("more", false);
+    await says(idle);
+    assert.equal(await tab(), null);
+  });
+
+  await t.test("The keyboard goes back to the panel after Escape, but not after a press beside the menu", async () => {
+    const { home } = await state();
+    const gone = () => page.evaluate(() => document.activeElement === document.body);
+    await act("more");
+    await page.waitForSelector(menu);
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(home => (window as any).reslopeReader.home === home + 1, {}, home);
+    assert.ok(await gone());
+    for (const close of [() => page.mouse.click(800, 500), () => act("more", false)]) {
+      await act("more");
+      await page.waitForSelector(menu);
+      await close();
+      await page.waitForSelector(menu, { hidden: true });
+      await frame(); await frame();
+      assert.equal((await state()).home, home + 1);
+    }
+    await act("more");
+    await choose("Rename");
+    await page.waitForSelector(".ds-dialog input");
+    await settled(page);
+    assert.equal((await state()).home, home + 1, "the dialog has the keyboard");
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(home => (window as any).reslopeReader.home === home + 2, {}, home);
+    await says(idle);
+  });
+
+  await t.test("What is typed into a dialog stays, whatever the panel asks for", async () => {
+    await act("more");
+    await choose("Rename");
+    await page.locator(".ds-dialog input").fill("Half a name");
+    await says({ ...idle, open: "dialog" });
+    for (const name of ["comments", "share", "more"]) for (const on of [true, false]) await act(name, on);
+    await frame(); await frame();
+    await says({ ...idle, open: "dialog" });
+    assert.equal(await page.$eval(".ds-dialog input", input => (input as HTMLInputElement).value), "Half a name");
+    await page.keyboard.press("Escape");
+    await says(idle);
+  });
+
   await t.test("In the smallest window the menu stays inside and scrolls", async () => {
     await page.setViewport({ width: 480, height: 360 });
     await act("more", true, 430);
@@ -100,7 +171,9 @@ test("The app's panel has the reader's controls", async t => {
     await settled(page);
     await says({ ...idle, open: "more" });
     const { left, top } = await box(".ds-popover");
-    assert.deepEqual({ left: Math.round(left), top }, { left: 120, top: 0 });
+    assert.deepEqual({ left: Math.round(left), top: Math.round(top) }, { left: 120, top: 8 });
+    assert.equal((await state()).tab, null);
+    assert.equal(await page.$eval(".ds-popover", element => new Set(getComputedStyle(element).borderRadius.split(" ")).size), 1, "every corner is round");
     await act("more", false);
     await says(idle);
     await page.waitForSelector(".version-list", { hidden: true });
@@ -123,14 +196,43 @@ test("The app's panel has the reader's controls", async t => {
     await says({ ...idle, open: "comments" });
     await page.locator(".activity-panel textarea").fill("Is this final?");
     await page.keyboard.down("Control"); await page.keyboard.press("Enter"); await page.keyboard.up("Control");
-    await says({ ...idle, comments: { open: 1, unread: 0 }, open: "comments" });
+    await says({ ...one, open: "comments" });
     // While it is being sent, the comments stay.
     await page.waitForSelector(".activity-panel textarea[placeholder^=Reply]");
     await act("comments", false);
-    await says({ ...idle, comments: { open: 1, unread: 0 } });
+    await says(one);
+    // The comments give the keyboard back while Share is already open. It stays in Share.
+    await act("share");
+    await page.waitForFunction(() => document.activeElement?.closest(".unified-share"));
+    const { home } = await state();
+    await settled(page); await frame(); await frame();
+    assert.equal((await state()).home, home);
+    assert.ok(await page.evaluate(() => Boolean(document.activeElement?.closest(".unified-share"))), "the keyboard is in Share");
+    await act("share", false);
+    await says(one);
   });
 
-  const one = { ...idle, comments: { open: 1, unread: 0 } };
+  await t.test("Share does not close while it saves", async () => {
+    await act("share");
+    await says({ ...one, open: "share" });
+    await page.evaluate(() => {
+      const send = window.fetch;
+      window.fetch = async (...sent) => { if (sent[1]?.method === "PUT" && String(sent[0]).endsWith("/main-sharing")) await new Promise<void>(go => { (window as any).letGo = go; }); return send(...sent); };
+    });
+    await page.locator(".unified-share [data-ask=audience]").click();
+    await page.locator("[role=menuitemradio][aria-checked=false]").click();
+    await page.waitForFunction(() => document.querySelector(".unified-share .ds-dialog-foot button")?.textContent === "Cancel");
+    await page.locator(".unified-share .ds-dialog-foot button:last-child").click();
+    await page.waitForFunction(() => (window as any).letGo);
+    await act("share", false); await act("more"); await act("comments");
+    await frame(); await frame();
+    await says({ ...one, open: "share" });
+    await page.evaluate(() => { (window as any).letGo(); });
+    await page.waitForFunction(() => { const close = document.querySelector<HTMLButtonElement>(".unified-share .ds-dialog-head button"); return close && !close.disabled; });
+    await act("share", false);
+    await says(one);
+  });
+
   await t.test("The like is an entry of the menu", async () => {
     await act("more");
     await choose("Like");
@@ -148,8 +250,8 @@ test("The app's panel has the reader's controls", async t => {
       window.addEventListener("message", ({ data }) => { if (data === "tried") done(); });
       document.querySelector("iframe")!.contentWindow!.postMessage("try", "*");
     }));
-    await page.evaluate(() => new Promise(requestAnimationFrame));
-    assert.deepEqual(await state(), one);
+    await frame();
+    await says(one);
     assert.equal(await page.$(menu), null);
     await act("more");
     await page.waitForSelector(menu);
