@@ -567,7 +567,7 @@ describe("a reply", () => {
     await type("Thanks");
     await press(() => button("Send"));
     assert.equal(button("Load more replies"), undefined);
-    assert.match(sheet(), /The first one\..*Thanks$/);
+    assert.match(sheet(), /The first one\..*Thanks[^a-z]*$/);
   });
 
   it("does not move the thread under a picture, also not once that is closed", async () => {
@@ -1503,7 +1503,7 @@ describe("a new comment", () => {
 });
 
 describe("a comment that is there", () => {
-  const menus = () => [...document.querySelectorAll("nav")].filter(each => /^(Edit)?(Delete)?$/.test(each.textContent!));
+  const menus = () => [...document.querySelectorAll("nav")].map(each => each.textContent!.replace(/[^a-z]/gi, "")).filter(text => /^(Edit)?(Delete)?$/.test(text));
   const question = () => document.querySelector("[role=alertdialog]"), answer = (name: string) => press(() => [...question()!.querySelectorAll("button")].find(each => each.textContent === name)!);
   const label = () => field()?.getAttribute("aria-label"), canSave = () => button("Save")!.getAttribute("aria-disabled") !== "true";
   const mine = "Yes. I will put both numbers in this line.";
@@ -1516,13 +1516,13 @@ describe("a comment that is there", () => {
 
   it("has the menu only with what the server lets this person do", async () => {
     await split(sampleComments());
-    assert.deepEqual(menus().map(each => each.textContent), ["EditDelete"]);
+    assert.deepEqual(menus(), ["", "EditDelete", ""]);
     await leave();
     // A moderator, and somebody who may do nothing any more.
     for (const [grants, names] of [[{ canEdit: false, canDelete: true }, ["Delete", "Delete", "Delete"]], [{ canEdit: false, canDelete: false }, []]] as const) {
       const sample = sampleComments(), granted = <T extends { messages: { items: { id: string }[] }; permissions: { messages: object } }>(each: T) => ({ ...each, permissions: { ...each.permissions, messages: Object.fromEntries(each.messages.items.map(({ id }) => [id, grants])) } });
       await split({ ...sample, thread: async id => granted(await sample.thread(id)), async list(...given) { const page = await sample.list(...given); return { ...page, items: page.items.map(granted) }; } });
-      assert.deepEqual(menus().map(each => each.textContent), names);
+      assert.deepEqual(menus().filter(Boolean), names);
       await leave();
     }
   });
@@ -1533,13 +1533,13 @@ describe("a comment that is there", () => {
     await type("Half a reply");
     await press(() => button("Edit"));
     assert.deepEqual([label(), field()!.value, canSave()], ["Edit comment", mine, true]);
-    assert.equal(document.querySelectorAll("[role=dialog] [aria-selected=true]").length, 1);
+    assert.equal(document.querySelectorAll("[role=dialog] [aria-selected=true]:not([role=button])").length, 1);
     await type("Yes, both numbers.");
     await press(() => button("Save"));
     assert.deepEqual(sent.map(({ kind, body }) => `${kind} ${body}`), ["edit Yes, both numbers."]);
     assert.match(sheet(), /\(you\)1h · editedYes, both numbers\./);
     assert.deepEqual([label(), field()!.value], ["Reply", "Half a reply"]);
-    assert.equal(document.querySelectorAll("[role=dialog] [aria-selected=true]").length, 0);
+    assert.equal(document.querySelectorAll("[role=dialog] [aria-selected=true]:not([role=button])").length, 0);
   });
 
   it("stays as it was after the cross, and nothing goes out without a change", async () => {
@@ -1612,7 +1612,7 @@ describe("a comment that is there", () => {
     assert.deepEqual(asked, ["split-1 1"]);
     assert.match(sheet(), /\(you\)1hThis comment was deleted\./);
     assert.ok(!sheet().includes(mine));
-    assert.deepEqual([menus(), label(), announced.at(-1)], [[], "Reply", "This comment was deleted."]);
+    assert.deepEqual([menus(), label(), announced.at(-1)], [["", ""], "Reply", "This comment was deleted."]);
   });
 
   it("says that the replies stay only if there are some", async () => {
@@ -1661,5 +1661,57 @@ describe("a comment that is there", () => {
       }
       await leave();
     }
+  });
+});
+
+describe("a reaction", () => {
+  const chips = () => [...document.querySelectorAll("[role=dialog] [role=button][aria-label*=reaction]")], shown = () => chips().map(each => `${each.textContent}${each.getAttribute("aria-selected") === "true" ? " mine" : ""}`);
+  const chip = (emoji: string) => chips().find(each => each.textContent!.startsWith(emoji))!, inMenu = (emoji: string, at = 0) => [...document.querySelectorAll("nav")].filter(each => each.textContent!.includes("👍"))[at]!.querySelectorAll("button")[["👍", "❤️", "🎉", "👀", "🙏", "😄"].indexOf(emoji)]!;
+  function reactingOn(react: (sample: CommentServer, ...given: Parameters<CommentServer["react"]>) => ReturnType<CommentServer["react"]>, change: (row: CommentThreadDetail) => CommentThreadDetail = row => row) {
+    const sample = sampleComments(), asked: string[] = [];
+    return { asked, server: { ...sample, thread: async id => change(await sample.thread(id)), async list(...given) { const page = await sample.list(...given); return { ...page, items: page.items.map(change) }; },
+      react(...given) { asked.push(given.slice(1).join(" ")); return react(sample, ...given); } } as CommentServer };
+  }
+  const split = async (server: CommentServer) => { await open(server); await press(() => row("Priya Nair")); };
+
+  it("is added and taken back with a tap on its count, or from the menu of the comment", async () => {
+    const { server, asked } = reactingOn((sample, ...given) => sample.react(...given));
+    await split(server);
+    assert.deepEqual([shown(), chips().map(each => each.getAttribute("aria-label"))], [["👍2", "👀1 mine"], ["👍: 2 reactions", "👀: 1 reaction"]]);
+    await press(() => chip("👍"));
+    assert.deepEqual(shown(), ["👍3 mine", "👀1 mine"]);
+    await press(() => chip("👀"));
+    assert.deepEqual(shown(), ["👍3 mine"]);
+    await press(() => inMenu("👍"));
+    await press(() => inMenu("😄"));
+    // The next comment has none yet.
+    await press(() => inMenu("🎉", 1));
+    assert.deepEqual(shown(), ["👍2", "😄1 mine", "🎉1 mine"]);
+    assert.deepEqual(asked, ["split-0 👍 true", "split-0 👀 false", "split-0 👍 false", "split-0 😄 true", "split-1 🎉 true"]);
+  });
+
+  it("is there before the server answers, once, and goes back with a word about why if it is not taken", async () => {
+    for (const [cause, words] of [[new Error("No answer"), "No answer from the server. Try again."], [refusal(500), "The server had a problem."], [refusal(409), "This comment can’t take another reaction from you."], [refusal(404), "This comment is gone."], [refusal(403), "You can’t do that any more."]] as const) {
+      const { promise, reject } = Promise.withResolvers<never>(), { server, asked } = reactingOn(() => promise);
+      await split(server);
+      await press(() => chip("👍"));
+      await press(() => chip("👍"));
+      assert.deepEqual([shown(), asked.length], [["👍3 mine", "👀1 mine"], 1]);
+      await act(async () => reject(cause));
+      await settle();
+      assert.deepEqual(shown(), ["👍2", "👀1 mine"]);
+      assert.ok(sheet().includes(words), sheet());
+      await leave();
+    }
+  });
+
+  it("can only be seen by who may not answer, and not on a deleted comment", async () => {
+    const { server, asked } = reactingOn((sample, ...given) => sample.react(...given), row => ({ ...row, permissions: { ...row.permissions, canReply: false, messages: {} } }));
+    await split(server);
+    await press(() => chip("👍"));
+    assert.deepEqual([shown(), asked, button("👍")], [["👍2", "👀1 mine"], [], undefined]);
+    await leave();
+    await split(reactingOn(() => Promise.reject(refusal(500)), row => ({ ...row, messages: { ...row.messages, items: row.messages.items.map(each => ({ ...each, content: { state: "deleted", deletedAt: 1, deletedBy: "alex" } as const })) } })).server);
+    assert.deepEqual([shown(), button("👍")], [[], undefined]);
   });
 });

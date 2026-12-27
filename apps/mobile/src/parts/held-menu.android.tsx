@@ -8,7 +8,7 @@ import { MenuPopup } from "./menu.android";
 
 /** The three dots are plain views, and Compose gets a host only when somebody opens the menu: a host for each card would
     make a list slow. */
-export function HeldMenu({ onPress, items, onItem, dots, button, children }: HeldMenuProps) {
+export function HeldMenu({ onPress, signs = [], items, onItem, dots, button, children }: HeldMenuProps) {
   const [open, setOpen] = useState<boolean>();
   const show = () => setOpen(true), ripple = { borderless: true, radius: 20, color: useColors()["bg-active"] };
   return (
@@ -29,7 +29,7 @@ export function HeldMenu({ onPress, items, onItem, dots, button, children }: Hel
       {open !== undefined && (
         <View pointerEvents="box-none" className={`absolute right-0 ${button ? "top-12" : "bottom-0"}`}>
           <Host matchContents>
-            <Box><MenuPopup open={open} onClose={() => setOpen(false)} groups={[{ items: items.map(item => ({ ...item, onPress: () => onItem(item.id) })) }]} /></Box>
+            <Box><MenuPopup open={open} onClose={() => setOpen(false)} groups={[{ row: true, items: signs }, { items }].filter(({ items }) => items.length > 0).map(group => ({ ...group, items: group.items.map(item => ({ ...item, onPress: () => onItem(item.id) })) }))} /></Box>
           </Host>
         </View>
       )}
