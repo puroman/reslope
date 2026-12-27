@@ -124,7 +124,7 @@ describe("publishing a file from another app", () => {
 
   it("sends nothing to a server that would ignore the private start, or that does not answer", async () => {
     const old = server({ features: ["preview-address"] });
-    assert.deepEqual(await publish(library, shared(), { ...choices, audience: "anyone" }), { kind: "too-old", release: "0.4.0" });
+    assert.deepEqual(await publish(library, shared(), { ...choices, audience: "anyone" }), { kind: "too-old" });
     assert.deepEqual([old.artifacts, old.count("POST artifacts"), old.count("POST uploads")], [[], 0, 0]);
     old.instead = () => "lost";
     assert.deepEqual(await publish(library, shared(), choices), { kind: "unreachable" });
