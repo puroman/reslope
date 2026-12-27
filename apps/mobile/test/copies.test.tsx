@@ -39,7 +39,7 @@ function answer(path: string, { headers: sent, body }: RequestInit) {
   if (preview) {
     if (!server.keys.includes(preview[1]!)) return file(`{"error":"file not found"}`, "application/json", 404);
     const name = decodeURIComponent(preview[2]!), found = server.files[name || "index.html"];
-    return found === undefined ? file("", "application/json", 404) : file(found, name.endsWith(".html") || !name ? "text/html; charset=utf-8" : undefined);
+    return found === undefined ? file("", "application/json", 404) : file(found, name.endsWith(".html") || !name ? "text/html; charset=utf-8" : /\.pdf$/i.test(name) ? "application/pdf" : undefined);
   }
   if (!person) return json({ code: "session_ended" }, 401, echo);
   if (!server.open) return json({ error: "site not found" }, 404, echo);
@@ -260,9 +260,22 @@ describe("keeping a copy", () => {
     assert.deepEqual(await look(), [["single", undefined]]);
   });
 
-  it("does not begin for a document", async () => {
-    asked.length = 0;
-    assert.deepEqual([await keepOffline(library(), { ...report, kind: "document" }), asked], [{ ok: false, reason: "problem" }, []]);
+  describe("of a document", () => {
+    const document = () => keepOffline(library(), { ...report, kind: "document" });
+    it("brings only the PDF that the server shows", async () => {
+      for (const [files, wanted] of [[["index.html", "original/Plan.PDF"], "original/Plan.PDF"], [["index.html", "original/slides.pptx", "preview.pdf"], "preview.pdf"]] as const) {
+        server.files = Object.fromEntries(files.map(name => [name, `the bytes of ${name}`]));
+        asked.length = 0;
+        assert.deepEqual([await document(), read(), asked.filter(({ path }) => path.startsWith("/api/preview/")).map(({ path }) => path.split("/").slice(4).join("/"))], [{ ok: true }, `the bytes of ${wanted}`, [wanted]]);
+      }
+    });
+    it("keeps nothing without a PDF, or if the server says that it is something else", async () => {
+      server.files = { "index.html": "<p>Download</p>", "original/brief.docx": "PK" };
+      assert.deepEqual([await document(), disk("/")], [{ ok: false, reason: "problem" }, []]);
+      server.files = { "index.html": "", "original/page.pdf": "<script>" };
+      instead = path => path.endsWith("page.pdf") ? file("<script>", "text/html; charset=utf-8") : undefined;
+      assert.deepEqual([await document(), disk("/"), disk("-loose")], [{ ok: false, reason: "problem" }, [], []]);
+    });
   });
 });
 

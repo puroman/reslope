@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { dirname } from "node:path";
+import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -28,6 +30,14 @@ it("keeps the app's data out of Android's backup", () => {
   // These also hold for a move to a new phone by cable, and leave out the secure store.
   assert.equal($["android:dataExtractionRules"], "@xml/secure_store_data_extraction_rules");
   assert.equal($["android:fullBackupContent"], "@xml/secure_store_backup_rules");
+});
+
+it("starts nothing of the app in the process that reads a PDF", async () => {
+  const add = createRequire(import.meta.url)("../plugins/pdf-process.cjs"), change = async (contents: string) => (await add({ name: "a", slug: "a" }).mods.android.mainApplication({ modResults: { contents }, modRequest: { nextMod: (app: unknown) => app } })).modResults.contents as string;
+  assert.match(await change("  override fun onCreate() {\n    super.onCreate()\n    loadReactNative(this)\n"), /super\.onCreate\(\)\n.*\n    if \(android\.os\.Process\.myUid\(\) % 100_000 >= 90_000\) return\n    loadReactNative/);
+  await assert.rejects(change("  override fun onCreate() {}"), /MainApplication has changed/);
+  const said = await readFile(join(dirname(createRequire(import.meta.url).resolve("react-native-webview/package.json")), "android/src/main/AndroidManifestNew.xml"), "utf8");
+  assert.match(said, /<service android:name="\.PdfPages" android:process=":pdf" android:isolatedProcess="true" android:exported="false" \/>/);
 });
 
 it("can reach a server without encryption on both systems", () => {
