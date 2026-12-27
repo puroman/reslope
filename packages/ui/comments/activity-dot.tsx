@@ -24,7 +24,7 @@ const badgeClass = cn("indicator-badge absolute -top-1 right-0 min-w-4 rounded-f
 const peekClass = cn("indicator-peek absolute grid w-max max-w-[min(290px,72vw)] gap-2 px-3 py-2 text-left wrap-anywhere whitespace-normal", overlaySurface, opaque, bodyText, "font-medium",
   "invisible scale-94 opacity-0 [transition:opacity_var(--duration-base)_var(--ease-out),scale_var(--duration-base)_var(--ease-out),visibility_0s_linear_var(--duration-base)]",
   "group-data-[half=bottom]/dot:bottom-[calc(100%+var(--space-2))] group-data-[half=bottom]/dot:origin-bottom group-data-[half=top]/dot:top-[calc(100%+var(--space-2))] group-data-[half=top]/dot:origin-top",
-  "group-data-[side=left]/dot:left-0 group-data-[side=right]/dot:right-0 max-sm:group-not-data-side/dot:right-0 sm:group-not-data-side/dot:left-1/2 sm:group-not-data-side/dot:-translate-x-1/2",
+  "group-data-[side=left]/dot:left-0 group-data-[side=right]/dot:right-0",
   "group-hover/dot:visible group-hover/dot:scale-100 group-hover/dot:opacity-100 group-hover/dot:delay-0",
   "group-focus-visible/dot:visible group-focus-visible/dot:scale-100 group-focus-visible/dot:opacity-100 group-focus-visible/dot:delay-0",
   "data-show:visible data-show:scale-100 data-show:opacity-100 data-show:delay-0",
@@ -33,12 +33,12 @@ const rowClass = cn("peek-row grid grid-cols-[auto_minmax(0,1fr)_auto] items-sta
   "motion-safe:animate-fade-in motion-safe:[animation-fill-mode:both] motion-safe:nth-2:[animation-delay:var(--duration-instant)] motion-safe:nth-3:[animation-delay:var(--duration-fast)]",
   "[&>svg]:mt-0.5 [&>svg]:text-(--color-text-secondary) data-[kind=Likes]:[&>svg]:fill-current data-[kind=Likes]:[&>svg]:text-ring");
 
-/** What the reader's button tells about the comments: how many are open, how much is new, and a preview that shows itself for a moment when something arrives. */
-export function ActivityDot({ items, count, total, open, quiet }: { items: Activity<unknown>[]; count: number;
+export const NewsBadge = ({ count }: { count: number }) => <b key={count} className={badgeClass}>{count > 9 ? "9+" : count}</b>;
+
+/** What the reader's button tells about the comments: how much is new, and a preview that shows itself for a moment when something arrives. */
+export function ActivityDot({ items, count, total, quiet }: { items: Activity<unknown>[]; count: number;
   /** How many things are new, also those that are not loaded, or null when only the server could tell. */
   total: number | null;
-  /** The open comments. */
-  open: number;
   /** The reader is looking at the news already, so nothing needs announcing. */
   quiet: boolean }) {
   const { t } = useUi();
@@ -51,9 +51,8 @@ export function ActivityDot({ items, count, total, open, quiet }: { items: Activ
     return () => clearTimeout(timer);
   }, [newest, quiet]);
   return <>
-    {open > 0 && <span className="indicator-open inline-flex items-center gap-1.5 tabular-nums [&>svg]:text-(--color-text-secondary)" role="img" aria-label={t(open === 1 ? "1 open comment" : "{n} open comments", { n: open })}><MessageCircle size={16} />{open}</span>}
     {count > 0 && <>
-    <b key={count} className={badgeClass}>{count > 9 ? "9+" : count}</b>
+    <NewsBadge count={count} />
     <span className={peekClass} data-show={(newest && !quiet && newest !== shown) || undefined} role="status">
       {news.slice(0, ROWS).map(item => {
         const Icon = icons[item.kind], text = excerpt(item);
