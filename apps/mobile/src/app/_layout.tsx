@@ -9,9 +9,9 @@ import { loadCover, openArtifact, previewAddress, readArtifacts, readAudience, r
 import { commentServer } from "@/comments";
 import { checkServer } from "@/connections";
 import { keptCover } from "@/covers";
-import { askAccess } from "@/access";
-import { tidyCopies } from "@/copies";
-import { checkCopies } from "@/copying";
+import { openCopy } from "@/copy";
+import { copiesTurn, dropCopy, folderOf, subscribeCopies, tidyCopies } from "@/copies";
+import { checkCopies, copyFor, isGone, keep, makingOf, stopKeeping } from "@/copying";
 import { DataProvider, type Data } from "@/data";
 import { t } from "@/i18n";
 import { hasUnread, readNotice, readNotices, readNoticeTarget } from "@/notices";
@@ -36,7 +36,8 @@ AppState.addEventListener("change", state => {
 const world: Omit<Data, "accounts" | "allowsHttp" | "twoColumns" | "appearance" | "controlsPlace"> = {
   checkServer, signIn: signInTo, signOut, closeLeft, openLibrary, serverRelease, setAllowsHttp, setTwoColumns, setAppearance, setControlsPlace, readArtifacts, readFolders, readNotices, readNoticeTarget, readNotice, hasUnread, openArtifact, previewAddress, readVersions, readAudience, commentServer, beginSave, setPinned, keptCover, loadCover, rememberOpened, rememberWord,
   recents: recentsOf,
-  isGone: async (...asked) => (await askAccess(...asked)).is === "gone",
+  isGone,
+  copies: { subscribe: subscribeCopies, turn: copiesTurn, find: copyFor, open: copy => openCopy(folderOf(copy)), keep, making: makingOf, stop: stopKeeping, remove: dropCopy },
   sendFor: ({ id }) => fetchFor(id),
   readAccounts: () => void loadAccounts(),
   openInBrowser: (baseUrl, page = "") => void Linking.openURL(baseUrl + page).catch(() => {}),

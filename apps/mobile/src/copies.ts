@@ -1,6 +1,7 @@
 import { uuid } from "expo";
 import { Directory, File, Paths } from "expo-file-system";
 import { z } from "zod";
+import { leaveOutOfBackup } from "@/backup";
 import { openCopy, type CopyIndex } from "@/copy";
 
 // What the phone keeps of artifacts: `copies/<account>/<copy>/`. A copy is there whole or not at all. It is made in the folder `loose`, moved out in one
@@ -15,6 +16,10 @@ const spare = 200 * 1024 ** 2;
 
 const about = z.strictObject({
   slug: z.string().regex(/^[\w-]{1,100}$/), title: z.string(), version: z.string().min(1),
+  /** Of that version, if the app knew it. */
+  number: z.int().optional(),
+  /** What the original uses of its server. A copy gets nothing of it. */
+  uses: z.array(z.string()),
   /** Whose copy it is, by the server's id. */
   person: z.string().min(1),
   size: z.int().min(0), keptAt: z.int(),
@@ -27,12 +32,27 @@ const parts = new Set<{ account: string; size: number; stop: AbortController }>(
 
 export class NoRoom extends Error {}
 
+let turn = 0;
+const listeners = new Set<() => void>();
+/** Another number after each change of what is kept. */
+export const copiesTurn = () => turn;
+/** Hears of these changes, and of how far a copy is that is being made. */
+export function subscribeCopies(listener: () => void) {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+export function tellOfCopies(changed: boolean) {
+  if (changed) turn++;
+  for (const listener of listeners) listener();
+}
+
 /** Out of its place in one step. The rest can wait for the next start. */
 function throwAway(folder: Directory) {
   if (!folder.exists) return;
   loose.create({ intermediates: true, idempotent: true });
   const out = new Directory(loose, uuid.v4());
   folder.moveSync(out);
+  tellOfCopies(true);
   // Not `folder`: that is another object of the same place, or the new one, as the system likes.
   try { out.delete(); } catch { /* The next start does it. */ }
 }
@@ -72,7 +92,8 @@ export function keepCopiesOf(accounts: string[]) {
 
 /** Only at the start, when nothing is being made. */
 export function tidyCopies() {
-  try { if (loose.exists) loose.delete(); } catch { /* The next start tries again. */ }
+  // What is in it, and not the folder: that is marked for the backup.
+  try { if (loose.exists) for (const each of loose.list()) each.delete(); } catch { /* The next start tries again. */ }
 }
 
 /** Room for a new copy. `drop` belongs at its end in any case. */
@@ -83,6 +104,10 @@ export function beginCopy(account: string, slug: string) {
   // The one that this takes the place of does not count.
   const others = folders(all).flatMap(({ name }) => copiesIn(name)).reduce((sum, copy) => sum + (copy.account === account && copy.slug === slug ? 0 : copy.size), 0);
   const goesOn = () => { if (signal.aborted || !parts.has(part)) throw new Error("This copy has ended"); };
+  for (const place of [all, loose]) {
+    place.create({ intermediates: true, idempotent: true });
+    leaveOutOfBackup(place);
+  }
   parts.add(part);
   folder().create({ intermediates: true, idempotent: true });
   return {
@@ -110,6 +135,7 @@ export function beginCopy(account: string, slug: string) {
       const older = copiesIn(account).filter(copy => copy.slug === slug);
       of(account).create({ intermediates: true, idempotent: true });
       folder().moveSync(new Directory(of(account), name));
+      tellOfCopies(true);
       try { older.forEach(dropCopy); } catch { /* `copiesOf` finds it. */ }
     },
     drop() {
