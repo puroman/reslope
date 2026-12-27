@@ -719,6 +719,7 @@ it("has the reader's buttons and the colour on a page inside an artifact, which 
   await go(acme, "/s/" + slug);
   await strips(...all);
   await inStrip("comments");
+  await click(acme.view, `document.querySelector(".activity-panel [data-thread-id]")`);
   await click(acme.view, link(acme.server.address + part));
   await showsIn(acme, part, "Guide");
   await until(async () => await app.ask("runInUpload", acme.view, `getComputedStyle(document.documentElement).backgroundColor`).catch(() => "") === "rgb(10, 125, 90)", "The reader does not show the second page");
