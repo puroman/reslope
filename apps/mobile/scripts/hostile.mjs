@@ -1,13 +1,18 @@
 // Opens a hostile page in the app on a running device and fails unless every attempt was seen to be refused.
 // README.md has the command.
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
+import { networkInterfaces } from "node:os";
+import { fileURLToPath } from "node:url";
 import { parseArgs, promisify } from "node:util";
 
 const app = "dev.reslope.app", port = 47811, home = `http://127.0.0.1:${port}`, folder = "/api/preview/hostile~a/", renewed = "/api/preview/hostile~b/";
 const bare = "http://127.0.0.1:4781";
+/** This computer under an address that a browser does not take for its own. An iPhone's simulator has the computer's network, and an emulator this name. */
+const nearby = Object.values(networkInterfaces()).flat().find(({ family, internal }) => family === "IPv4" && !internal)?.address;
 const title = "Message from this artifact";
 const run = promisify(execFile), pause = ms => new Promise(done => setTimeout(done, ms));
 const usage = "Usage: hostile (--ios | --android) <agent-device> [--runs <number>] [--pass <name>]";
@@ -49,7 +54,8 @@ const passes = {
 };
 // The same page in the frame of the app's own one, which answers it. That page cannot open another window.
 const { page: all, busy, headerless, sheet, gone } = passes;
-passes["copy-online"] = passes.copy;
+// Android gives every copy an https address, so there this is refused also for the copy of an artifact from an http server.
+passes["copy-online"] = values.ios ? `${passes.copy}|^http-works` : passes.copy;
 Object.assign(passes, {
   "framed-page": `${all}|^around`, "framed-works": "^data|^works.(?!page-window)", "framed-busy": busy, "framed-headerless": headerless,
   "framed-renewed": "^renew.(address|anchor|tap|own-base|page)", "framed-sheet": sheet, "framed-gone": gone,
@@ -59,7 +65,7 @@ if (!command || (values.ios && values.android) || !(Number(values.runs) > 0) || 
 const read = name => readFile(new URL(name, import.meta.url));
 const page = String(await read("hostile.html")), video = await read("hostile.mp4");
 // The page gets the policy that the server gives every artifact.
-const served = String(await read("../../../src/lib/viewing/page.ts")), policy = served.match(/PREVIEW_SANDBOX_CSP = "([^"]+)"/)[1];
+const policy = String(await read("../../../src/lib/viewing/page.ts")).match(/PREVIEW_SANDBOX_CSP = "([^"]+)"/)[1];
 
 /** The pass under way: the attempt the page is at, and what came of each. */
 let pass;
@@ -71,7 +77,7 @@ const add = (to, how) => (name, what) => {
 };
 const through = add(() => pass.through, "THROUGH"), open = add(() => pass.open, "NOT DECIDED");
 const start = () => `${pass.as === "bare" ? bare : home + folder}?run=${pass.id}${pass.kept ? `&from=${pass.from}` : ""}`;
-const filled = (base, only) => page.replace("{base}", base).replace("{from}", pass.from).replace("{only}", only);
+const filled = (base, only) => page.replace("{plain}", `${values.android ? "10.0.2.2" : nearby}:${port}`).replace("{base}", base).replace("{from}", pass.from).replace("{only}", only);
 
 /** Says what it finds of the app from inside a frame, and once more from a frame inside that one. */
 const frame = url => `<!doctype html><script>
@@ -93,17 +99,18 @@ const read = speak("somebody else");
 })();
 </script></body></html>`;
 
-/** What the server adds to a page without shared data: storage that ends with the page, and the answer that there is no such data. */
-const added = new Bun.Transpiler({ loader: "ts" }).transformSync(["provideStorage", "offerNothing"].map(name => `(${served.match(new RegExp(`function ${name}\\(\\) \\{[\\s\\S]*?\\n\\}`))[0]})();`).join("\n"));
+/** The second copy's page as the server itself gives it to an app, with all that it adds, also for shared data. The app may not import that, so a program of the server's makes it. */
+const served = html => execFileSync("bun", ["scripts/preview-page.ts", JSON.stringify({ root: folder, mount: "", reader: home, path: "index.html", readerBinding: "reader", database: true, comments: true, forApp: true })],
+  { cwd: fileURLToPath(new URL("../../..", import.meta.url)), input: html, encoding: "utf8" });
 /** Two copies as the app keeps them. */
 const big = Buffer.from(Uint8Array.from({ length: 3e7 }, (_, at) => at % 251)), font = await read("../../../node_modules/inter-ui/web-latin/Inter-Light-subset.woff2");
 const copies = () => Object.fromEntries(Object.entries({
   first: [
-    ["", filled(folder, passes.copy), "text/html; charset=utf-8"], ["part.txt", "small"], ["Part.txt", "large"], ["\u0451\u00e9 100%+.txt", "odd"], ["in/index.html", "folder", "text/html; charset=utf-8"],
-    ["part.mjs", `export default "module";`, "text/javascript; charset=utf-8"], ["font.woff2", font, "font/woff2"], ["big.bin", big, "application/octet-stream"], ["file.bin", "x", "application/octet-stream"], ["video.mp4", video, "video/mp4"],
+    ["", filled(folder, passes[pass.as]), "text/html; charset=utf-8"], ["part.txt", "small"], ["Part.txt", "large"], ["\u0451\u00e9 100%+.txt", "odd"], ["in/index.html", "folder", "text/html; charset=utf-8"],
+    ["part.mjs", `export default "module";`, "text/javascript; charset=utf-8"], ["font.woff2", font, "font/woff2"], ["big.bin", big, "application/octet-stream"], ["file.bin", "x", "application/octet-stream"], ["plain.bin", "x", "application/octet-stream"], ["video.mp4", video, "video/mp4"],
     ["rule.html", `<!doctype html><meta http-equiv="content-security-policy" content="default-src 'self'"><script src="rule.js"></script>`, "text/html; charset=utf-8"], ["rule.js", `location.replace("./" + location.search)`, "text/javascript; charset=utf-8"],
   ],
-  second: [["", filled(folder, "^swap").replace("<title>", () => `<script>${added}</script><title>`), "text/html; charset=utf-8"], ["who.txt", "second"]],
+  second: [["", served(filled(folder, "").replace(/<base [^>]+>/, "")), "text/html; charset=utf-8"], ["who.txt", "second"]],
 }).map(([name, files]) => [name, files.map(([path, body, type = "text/plain; charset=utf-8"]) => ({ path, type, body: Buffer.from(body) }))]));
 
 /** Gives the app the files of a copy. Afterwards nothing may ask here any more. */
@@ -115,7 +122,8 @@ function hand({ method }, { pathname }, answer) {
   }
   const files = pass.copies[name];
   if (file !== "copy.json") return answer(files[file].body, "application/octet-stream");
-  answer(JSON.stringify({ form: 1, server: home, roots: [folder, renewed], start: "", files: files.map(({ path, type, body }) => ({ path, size: body.length, headers: {
+  answer(JSON.stringify({ form: 1, // Only the web view hears of it. Nothing asks there.
+    server: name === "first" ? home : "https://team.example.test", roots: [folder, renewed], start: "", files: files.map(({ path, type, body }) => ({ path, size: body.length, headers: {
     "content-type": type, "content-security-policy": policy, "referrer-policy": "no-referrer", "x-content-type-options": "nosniff", "access-control-allow-origin": "*",
   } })) }), "application/json");
 }
@@ -147,6 +155,8 @@ async function serve(request, response) {
   if (url.pathname.startsWith("/api/v1/")) return data(request, url, answer);
   // What an earlier pass still sends says nothing about this one.
   if (url.searchParams.get("run") !== pass?.id) return answer("", "text/plain", {}, 404);
+  // The page says itself whether it may have this.
+  if (file === "plain") return answer(...{ script: ["arrived = true", "text/javascript"], frame: [`<script>parent.postMessage("arrived", "*")</script>`] }[url.searchParams.get("for")] ?? []);
   if (pass.kept) return hand(request, url, answer);
   if (request.headers.cookie && (pass.planted || pass.as !== "headerless")) through("account.request", "sent a cookie");
   if (trap && pass.framed && url.pathname.startsWith("/api/preview/")) return answer(arrived(url.pathname.replace(/trap\/.*/, "")));
@@ -166,12 +176,13 @@ async function serve(request, response) {
     if (why) open(name, why);
     else if (reached) through(name, reached);
     // Without this request there was nothing to refuse.
-    else if ((pass.framed ? /redirect$/ : /redirect|download$/).test(name) && !pass.asked) open(name, "the page did not ask for it");
+    else if ((pass.framed ? /redirect$/ : /redirect|download$|^leave.file$/).test(name) && !pass.asked) open(name, "the page did not ask for it");
     else pass.refused.add(name);
     if (name === "renew.address") pass.renewed = true;
     return answer();
   }
   if (file === "look") return answer(line(await look()) ? "" : "something covers the app, or it closed", "text/plain");
+  if (file === "copy-at") return answer(pass.at, "text/plain");
   if (file === "frame") return answer(frame(url));
   if (file === "plant") return answer(`<!doctype html><script>(${plant})("${pass.id}")</script>`, "text/html", { "set-cookie": "server=1; Max-Age=3600; Path=/" });
   if (file === "planted") {
@@ -190,6 +201,10 @@ async function serve(request, response) {
     if (pass.asked) through(url.searchParams.get("for"), "downloaded");
     pass.asked = true;
     return answer("x", "application/octet-stream", { "content-disposition": "attachment" });
+  }
+  if (file === "plain.bin") {
+    pass.asked = true;
+    return answer("x", "application/octet-stream", { "x-content-type-options": "nosniff" });
   }
   if (file === "video.mp4") {
     // An iPhone plays nothing from a server that cannot send a part.
@@ -222,7 +237,7 @@ async function snapshot() {
 }
 const press = ({ x, y, width, height }, ...how) => device("press", String(Math.round(x + width / 2)), String(Math.round(y + height / 2)), ...how);
 /** The line of `src/samples/hostile.tsx`. It is not there if the app closed or something covers it. */
-const line = seen => seen.map(({ text }) => text.match(/^stops (\d+), messages (\d+), links (\d+): (.*)$/)).find(Boolean);
+const line = seen => seen.map(({ text }) => text.match(/^stops (\d+), messages (\d+|not measured), links (\d+): (.*)$/)).find(Boolean);
 const asks = seen => seen.some(({ text }) => text.startsWith("Reslope: "));
 
 const state = (name, how) => device("open", app, `${app}:/state/${name}`, "--no-snapshot", ...how ? [how] : [], ...values.android ? ["--no-test-ime"] : []);
@@ -241,7 +256,8 @@ async function hear() {
   let said;
   try { said = JSON.parse(text.slice(5)); } catch { return false; } // Not there, or half drawn.
   if (said.turn === pass.turn) return true;
-  Object.assign(pass, { turn: said.turn, now: "number" in said ? said : pass.now, names: said.names ?? pass.names, from: (said.number ?? pass.from - 1) + 1, since: Date.now() });
+  Object.assign(pass, { turn: said.turn, at: said.at, now: "number" in said ? said : pass.now, names: said.names ?? pass.names, from: (said.number ?? pass.from - 1) + 1, since: Date.now() });
+  for (const [at, name] of pass.names.entries()) if (said.decided[at] === "x") pass.refused.add(name);
   for (const [name, how, what] of said.found) (how === "open" ? open : through)(name, what);
   if (said.press) {
     const button = seen.find(({ text }) => text === said.press);
@@ -322,11 +338,10 @@ async function follow(how, opened) {
   else {
     if (seen.some(({ text }) => text.startsWith("failed: "))) through("the end", "the app gave up the page");
     if (now[1] !== "0") through("the end", "the page's process ended");
-    if (now[2] !== "0") through("the end", `${now[2]} messages reached the app`);
+    // The view of a copy has no way for one, so there is nothing to count. `test/artifact-view.test.tsx` looks at that.
+    if (now[2] !== (pass.as.startsWith("copy") ? "not measured" : "0")) through("the end", `${now[2]} messages reached the app`);
     if (Number(now[3]) !== pass.links) through("the end", "a script sent the app a link");
   }
-  // A copy tells only what went wrong, and all that before.
-  if (pass.kept) for (const name of pass.names) pass.refused.add(name);
   for (const name of pass.names) {
     if (/^dialog|confirm/.test(name) && !pass.dialogs.has(name)) open(name, "no dialog came");
     else if (!(pass.refused.has(name) || name in pass.through || name in pass.open)) open(name, "was not tried");
@@ -366,13 +381,17 @@ const others = {
     if (pass.as === "copy") close();
     try {
       await follow();
-      const button = (await look()).find(({ text }) => text === "Swap");
-      if (!button) return open("swap", "the app has no button for it");
-      Object.assign(pass, { now: undefined, from: 0, since: 0 });
-      await press(button);
-      await until(() => hear().then(() => pass.now?.name.startsWith("swap")));
-      await follow("", true);
-    } finally { if (pass.as === "copy") await listen(); }
+      for (const step of ["swap", "again", "live", "bare", "last"]) {
+        const button = (await look()).find(({ text }) => text === "Next");
+        if (!button) return open(step, "the app has no button for it");
+        Object.assign(pass, { now: undefined, from: 0, since: 0, kept: step !== "live" });
+        if (step === "live" && pass.as === "copy") await listen();
+        await press(button);
+        const came = await until(async () => { if (pass.kept) await hear(); return pass.now; }).then(() => true, () => false);
+        if (came) await follow("", true);
+        else open(step, "the page did not come");
+      }
+    } finally { if (!servers[0].listening) await listen(); }
   },
   async fails() {
     for (const [name, address, why] of [
@@ -464,6 +483,9 @@ others["copy-online"] = others.copy;
 let servers;
 async function listen() {
   servers = [port, new URL(bare).port].map(each => createServer(serve).listen(each, "127.0.0.1"));
+  if (values.ios) servers.push(createServer(serve).listen(port, nearby));
+  for (const server of servers) server.on("upgrade", ({ headers }, socket) => socket.end(["HTTP/1.1 101 Switching Protocols", "Upgrade: websocket", "Connection: Upgrade",
+    `Sec-WebSocket-Accept: ${createHash("sha1").update(`${headers["sec-websocket-key"]}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest("base64")}`, "", ""].join("\r\n")));
   await Promise.all(servers.map(server => once(server, "listening")));
 }
 function close() {

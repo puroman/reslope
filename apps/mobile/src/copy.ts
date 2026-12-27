@@ -1,5 +1,6 @@
 import { canonicalPreviewPath } from "@reslope/contracts/discussions/preview-path";
 import { Directory, File } from "expo-file-system";
+import { Platform } from "react-native";
 import { z } from "zod";
 
 // A kept copy is one folder: `copy.json`, and the files beside it under their numbers. What is in it came from a page that nobody vouches for, so
@@ -43,7 +44,9 @@ export function openCopy(folder: Directory): OpenCopy | undefined {
   try {
     const { server, roots, start, files } = index.parse(JSON.parse(new File(folder, "copy.json").textSync()));
     if (!files.every(({ size }, number) => { const file = new File(folder, String(number)); return file.exists && file.size === size; })) return;
-    const known = new Map(files.map(({ path, headers }, number) => [path, [number, headers]]));
+    // Under https a browser loads nothing without it. An iPhone does not know that of a copy's address, so there the policy says it.
+    const secure = Platform.OS === "ios" && server.startsWith("https:") ? "; upgrade-insecure-requests" : "";
+    const known = new Map(files.map(({ path, headers }, number) => [path, [number, { ...headers, "content-security-policy": headers["content-security-policy"] + secure }]]));
     // As the server does: a folder shows its index, and the address itself the first page.
     for (const [path, file] of known) if (path.endsWith("/index.html")) for (const end of [-11, -10]) if (!known.has(path.slice(0, end))) known.set(path.slice(0, end), file);
     if (!known.has("")) known.set("", known.get(start)!);
