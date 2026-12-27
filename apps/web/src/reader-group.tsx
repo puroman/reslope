@@ -148,19 +148,26 @@ export function ReaderGroup({ stage, toggle, onToggle, onPanel, word, loud, news
     // The artifact gets no part of a quick drag. The pressed button keeps its click.
     (event.target as Element).setPointerCapture(event.pointerId);
   }
-  function move(event: PointerEvent) {
+  /** Where the finger has the button now, or null while it may still be a click. */
+  function dragged(event: PointerEvent) {
     const { pointer, x, y, from } = start.current ?? {};
-    if (pointer !== event.pointerId || !from || !shape || !room) return;
+    if (pointer !== event.pointerId || !from || !shape || !room) return null;
     const by = { x: event.clientX - x!, y: event.clientY - y! };
-    if (!moved.current && Math.hypot(by.x, by.y) < DRAG_FROM) return;
+    if (!moved.current && Math.hypot(by.x, by.y) < DRAG_FROM) return null;
     moved.current = true;
     const { surface } = shape, within = (value: number, least: number, most: number) => Math.max(least, Math.min(value, most));
-    setDrag({ x: within(from.x + by.x, room.left - surface.left, room.right - surface.right), y: within(from.y + by.y, room.top - surface.top, room.bottom - surface.bottom) });
+    return { x: within(from.x + by.x, room.left - surface.left, room.right - surface.right), y: within(from.y + by.y, room.top - surface.top, room.bottom - surface.bottom) };
+  }
+  function move(event: PointerEvent) {
+    const next = dragged(event);
+    if (next) setDrag(next);
   }
   function drop(event: PointerEvent) {
     if (start.current?.pointer !== event.pointerId) return;
+    // The last movement may not be drawn yet.
+    const last = event.type === "pointerup" ? dragged(event) : null;
     start.current = null;
-    if (drag && shape && room && event.type === "pointerup") setPlace(placeAt(drag.x, drag.y, shape.surface, open ? RIM : 0, room, size));
+    if (last && shape && room) setPlace(placeAt(last.x, last.y, shape.surface, open ? RIM : 0, room, size));
     setDrag(null);
   }
   function click(event: MouseEvent) {

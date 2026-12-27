@@ -114,6 +114,14 @@ test("the group can be dragged to every edge, at rest and open, and stays there"
     await open();
     assert.deepEqual(await spot(page), at, edge);
   }
+  // Also a quick drag ends under the finger, whatever is drawn of it.
+  await page.evaluate(() => {
+    const button = document.querySelector(".reader-toggle")!, { left, top } = button.getBoundingClientRect(), [x, y] = [left + 22, top + 22];
+    button.setPointerCapture = () => {};
+    const send = (type: string, clientX: number, clientY: number) => button.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 7, clientX, clientY }));
+    send("pointerdown", x, y); send("pointermove", x - 40, y); send("pointermove", x, 200); send("pointerup", x, 600);
+  });
+  assert.equal((await spot(page))[1], 600 - 22);
   await revealReader(page);
   // A drag may begin on any button of the row, which then does nothing.
   await drag(page, "#reader-tools .reader-share", 60, 500);
