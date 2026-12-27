@@ -6,6 +6,7 @@ import { PageSection } from "../page-section";
 import { answerInTime } from "../reader/site-data";
 import { useUi } from "../runtime";
 import { useAudienceText } from "./audience-text";
+import { onlyHere } from "./only-here";
 import { PREFERENCES, readNewArtifactPolicy, type Defaults } from "./new-artifact-policy";
 import type { AccessAudience } from "./share-model";
 import { unanswered } from "./sharing-request";
@@ -80,7 +81,8 @@ export default function NewArtifactAccess({ access, opened }: { access: AccountL
       </SettingsItem>}
     </>;
   }
-  if (access.error !== undefined && !error) return null;
+  // Where nobody else can open anything there is nothing to choose.
+  if (onlyHere() || access.error !== undefined && !error) return null;
   return <PageSection id="new-artifacts" title={t("New artifacts")} opened={opened}>
     {error && <Banner tone="danger" announce="assertive">{error}</Banner>}
     {access.error === undefined && <SettingsRows aria-busy={busy || undefined}>{rows()}</SettingsRows>}
