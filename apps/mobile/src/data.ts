@@ -14,6 +14,7 @@ import type { Person } from "@/comment-answers";
 import type { Copy } from "@/copies";
 import type { OpenCopy } from "@/copy";
 import type { keepOffline } from "@/copying";
+import type { arrange, publish } from "@/publishing";
 
 /** Why the app cannot use a server. `off`: nobody can sign in there. */
 export interface Problem { problem: AddressProblem | "off"; address: string }
@@ -300,6 +301,10 @@ export interface Data {
   openLink(address: string): Promise<void>;
   /** Makes room for a file of an artifact, once the person has agreed to it. Throws if the phone has none. */
   beginSave(name: string): Saving;
+  /** Publishes a file from another app, first for nobody else. After the signal it goes no further. Never throws. */
+  publish: typeof publish;
+  /** Puts a published artifact into its folder and lets others in, and says what did not work. Never throws. */
+  arrange: typeof arrange;
   /** Opens the system's sheet to pass on a link. It changes nothing about who can open it. */
   share(title: string, address: string): void;
   /** The setting "Library layout": two columns with small pictures, and not one with large ones. */

@@ -35,6 +35,7 @@
     "plugins": [
       "./plugins/cleartext.cjs",
       "./plugins/pdf-process.cjs",
+      "./plugins/share.cjs",
       "expo-router",
       ["expo-secure-store", { "faceIDPermission": false }],
       ["expo-splash-screen", {

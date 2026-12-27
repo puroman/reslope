@@ -1,18 +1,24 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
+import { UploadProblem, type QuotaDetails } from "@reslope/ui/upload/core/problem";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Platform } from "react-native";
-import { DataProvider, type Data } from "../src/data.ts";
+import { DataProvider, type Data, type Library } from "../src/data.ts";
 import { sampleData, studio, team } from "../src/samples/data.ts";
-import { NewArtifact, type NewFile, type Publication } from "../src/screens/new-artifact.tsx";
+import type { Choices, Outcome } from "../src/publishing.ts";
+import { NewArtifact } from "../src/screens/new-artifact.tsx";
+import type { Share } from "../src/shares.ts";
 
-let root: Root, published: Publication[], cancelled: number, world: Partial<Data>, file: NewFile;
+let root: Root, sent: ({ library: Library; signal?: AbortSignal; events: Parameters<Data["publish"]>[3] } & Choices)[], opened: unknown[], cancelled: number, world: Partial<Data>, file: { name: string; size: number }, outcome: Outcome | Promise<Outcome>;
+const publish: Data["publish"] = async (library, _share, choices, events, signal) => { sent.push({ library, ...choices, events, signal }); return outcome; };
 const draw = () => act(async () => root.render(
-  <DataProvider value={{ ...sampleData, allowsHttp: false, setAllowsHttp() {}, openLibrary() {}, ...world }}><NewArtifact file={file} onCancel={() => { cancelled++; }} onPublish={publication => published.push(publication)} /></DataProvider>));
+  <DataProvider value={{ ...sampleData, allowsHttp: false, setAllowsHttp() {}, openLibrary() {}, publish, ...world }}><NewArtifact file={file as Share} onCancel={() => { cancelled++; }} onPublished={({ library, slug, title }) => opened.push([library.id, slug, title])} /></DataProvider>));
 const text = () => document.body.textContent!, field = () => document.querySelector("input")!;
 const button = (name: string) => [...document.querySelectorAll<HTMLElement>("button, [role=button]")].find(each => (each.getAttribute("aria-label") ?? each.textContent)!.startsWith(name));
 const press = (name: string) => act(async () => button(name)!.click());
+/** Also after a try that did not work. */
+const send = () => press(button("Publish") ? "Publish" : "Try again");
 const type = (value: string) => act(async () => {
   Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!.call(field(), value);
   field().dispatchEvent(new window.Event("input", { bubbles: true }));
@@ -24,7 +30,7 @@ const both = { accounts: { libraries: [team, studio], current: team } };
 
 beforeEach(() => {
   Platform.OS = "ios";
-  [published, cancelled, world, file] = [[], 0, {}, { name: "Vendor agreement.pdf", size: 1.6 * 1024 ** 2 }];
+  [sent, opened, cancelled, world, file, outcome] = [[], [], 0, {}, { name: "Vendor agreement.pdf", size: 1.6 * 1024 ** 2 }, { kind: "unreachable" }];
   root = createRoot(document.body.appendChild(document.createElement("main")));
 });
 afterEach(async () => {
@@ -38,12 +44,12 @@ it("is private and in no folder until the person chooses otherwise, and offers n
   assert.match(text(), /PDF · 1.6 MB.*Publishing to Team as alex@example.test/);
   assert.deepEqual(names("Who can open it"), ["Private", "Members of this workspace", "Signed-in users", "Anyone with the link"]);
   assert.deepEqual([chosen("Folder"), chosen("Who can open it")], ["No folder", "Private"]);
-  await press("Publish");
+  await send();
   await type("  Agreement 2027 ");
   await choose("Folder", "Legal");
   await choose("Who can open it", "Anyone with the link");
-  await press("Publish");
-  assert.deepEqual(published.map(({ library, title, folder, audience }) => [library.id, title, folder?.id, audience]), [["team", "Vendor agreement", undefined, "private"], ["team", "Agreement 2027", "legal", "anyone"]]);
+  await send();
+  assert.deepEqual(sent.map(({ library, title, folder, audience }) => [library.id, title, folder?.id, audience]), [["team", "Vendor agreement", undefined, "private"], ["team", "Agreement 2027", "legal", "anyone"]]);
   await press("Cancel");
   assert.equal(cancelled, 1);
 });
@@ -55,8 +61,8 @@ it("takes the file's name for an empty title, without its ending and no longer t
     await draw();
     assert.deepEqual([field().value, text().includes(kind)], [title, true], name);
     await type(" ");
-    await press("Publish");
-    assert.equal(published.at(-1)!.title, title);
+    await send();
+    assert.equal(sent.at(-1)!.title, title);
   }
 });
 
@@ -84,23 +90,23 @@ describe("when a sign-in has ended", () => {
     world = { accounts: { libraries: [ended, studio], current: ended } };
     await draw();
     assert.match(text(), /Choose a server/);
-    await press("Publish");
-    assert.equal(published.length, 0);
+    await send();
+    assert.equal(sent.length, 0);
     await choose("Choose a server", "Studio");
-    await press("Publish");
-    assert.deepEqual(published.map(({ library, audience }) => [library.id, audience]), [["studio", "private"]]);
+    await send();
+    assert.deepEqual(sent.map(({ library, audience }) => [library.id, audience]), [["studio", "private"]]);
   });
 
   it("starts with one that works, and says so if there is none", async () => {
     world = { accounts: { libraries: [ended, { ...studio, insecure: true }], current: ended } };
     await draw();
     assert.match(text(), /Sign in again/);
-    await press("Publish");
+    await send();
     world = { accounts: { libraries: [ended, studio], current: ended } };
     await act(async () => root.render(null));
     await draw();
-    await press("Publish");
-    assert.deepEqual(published.map(each => each.library.id), ["studio"]);
+    await send();
+    assert.deepEqual(sent.map(each => each.library.id), ["studio"]);
   });
 });
 
@@ -126,6 +132,118 @@ it("has Publish below the page on Android, and only there", async () => {
   Platform.OS = "android";
   await draw();
   assert.equal([...document.querySelectorAll("[role=button]")].filter(each => each.textContent === "Publish").length, 1);
-  await press("Publish");
-  assert.equal(published.length, 1);
+  await send();
+  assert.equal(sent.length, 1);
+});
+
+const problem = (kind: UploadProblem["kind"], message = "", quota?: QuotaDetails): Outcome => ({ kind: "stopped", problem: new UploadProblem(kind, message, quota) });
+const alert = () => document.querySelector("[role=alert]")?.textContent;
+/** What a person can still change. */
+const open = () => [!field().readOnly && !field().disabled ? "title" : "", ...[...document.querySelectorAll("fieldset, nav")].filter(each => each.querySelector("[role=menuitemradio]")).map(each => /Folder|Who can|Team|Studio/.exec(each.textContent!)![0])].filter(Boolean);
+
+it("says how far it is, holds everything still meanwhile, and stops when the person leaves", async () => {
+  let done!: (outcome: Outcome) => void;
+  outcome = new Promise(resolve => { done = resolve; });
+  world = both;
+  await draw();
+  await choose("Folder", "Legal");
+  await send();
+  assert.deepEqual([open(), button("Publishing…")!.getAttribute("aria-busy"), alert()], [[], "true", undefined]);
+  assert.match(text(), /FolderLegal/);
+  await press("Publishing…");
+  assert.equal(sent.length, 1);
+  await act(async () => sent[0]!.events!.progress!(62.9, 100));
+  assert.match(text(), /62%/);
+  assert.ok(button("Publishing… 62%"));
+  await act(async () => sent[0]!.events!.progress!(100, 100));
+  assert.doesNotMatch(text(), /%/);
+  await act(async () => sent[0]!.events!.processing!({ status: "queued" } as never));
+  assert.ok(button("Publishing…"));
+  await press("Cancel");
+  assert.deepEqual([cancelled, sent[0]!.signal!.aborted], [1, false]);
+  await act(async () => root.render(null));
+  assert.equal(sent[0]!.signal!.aborted, true);
+  await act(async () => done({ kind: "published", slug: "late" }));
+  assert.deepEqual(opened, []);
+});
+
+it("opens the artifact once it is there", async () => {
+  outcome = { kind: "published", slug: "agreement" };
+  await draw();
+  await type("Agreement");
+  await send();
+  assert.deepEqual(opened, [["team", "agreement", "Agreement"]]);
+});
+
+it("says why nothing was published, and lets the person change everything", async () => {
+  for (const [came, words] of [
+    [{ kind: "unreachable" }, "The connection was lost. Nothing was published."],
+    [{ kind: "too-old" }, "This server runs an older Reslope. To publish from the phone it has to be on version 0.4.0 or newer. Until then, publish in your browser."],
+    [problem("refused", "The archive has a password"), "The archive has a password"],
+    [problem("quota", "", { kind: "sites", limit: 10, used: 10, requested: 1 }), "You have 10 of 10 artifacts. Delete one first."],
+    [problem("quota", "", { kind: "bytes", limit: 10 * 1024 ** 2, used: 9 * 1024 ** 2, requested: 2 * 1024 ** 2 }), "You use 9 MB of 10 MB, and this upload needs 2 MB more. Delete an artifact or upload smaller files."],
+  ] as [Outcome, string][]) {
+    outcome = came;
+    announced.length = 0;
+    await act(async () => root.render(null));
+    await draw();
+    await send();
+    assert.deepEqual([alert(), announced, open(), button("Try again")?.getAttribute("aria-busy")], [words, [words], ["title", "Folder", "Who can"], "false"]);
+  }
+  // It was the other server's.
+  world = both;
+  await draw();
+  await choose("Team", "Studio");
+  assert.deepEqual([alert(), Boolean(button("Publish"))], [undefined, true]);
+});
+
+it("holds the choices still while nobody knows whether it arrived, and never says that nothing was published", async () => {
+  const unclear = "It is not clear whether the upload arrived. Try again to check.";
+  outcome = problem("unknown", unclear);
+  await draw();
+  await choose("Who can open it", "Anyone with the link");
+  await send();
+  assert.deepEqual([alert(), open()], [unclear, []]);
+  outcome = { kind: "unreachable" };
+  await send();
+  assert.deepEqual([alert(), open()], [unclear, []]);
+  outcome = { kind: "published", slug: "agreement" };
+  await send();
+  assert.deepEqual([opened.length, sent.map(({ title, audience }) => [title, audience])], [1, Array(3).fill(["Vendor agreement", "anyone"])]);
+  outcome = problem("refused", "No");
+  await act(async () => root.render(null));
+  await draw();
+  await send();
+  assert.equal(open().length, 3);
+});
+
+it("sends nothing again when only the folder or the access is missing", async () => {
+  const arranged: unknown[] = [];
+  let missing: "folder" | "access" | undefined = "access";
+  world = { ...both, arrange: async (library, slug, { folder, audience }) => { arranged.push([library.id, slug, folder?.id, audience]); return missing; } };
+  outcome = { kind: "published", slug: "agreement", missing: "folder" };
+  await draw();
+  await choose("Folder", "Legal");
+  await choose("Who can open it", "Anyone with the link");
+  await send();
+  assert.deepEqual([alert(), open()], ["Published, but it isn’t in the folder yet, and only you can open it. Tap “Try again” to do only the rest.", ["Folder", "Who can"]]);
+  // The server may not allow everyone, and the person can choose fewer.
+  await choose("Who can open it", "Signed-in users");
+  await send();
+  assert.equal(alert(), "Published, but the access wasn’t changed, and only you can open it. Tap “Try again” to repeat only this step.");
+  missing = undefined;
+  await send();
+  assert.deepEqual([sent.length, arranged, opened], [1, Array(2).fill(["team", "agreement", "legal", "login"]), [["team", "agreement", "Vendor agreement"]]]);
+});
+
+it("says that the address is not encrypted if that is why no server is left", async () => {
+  const plain = { ...team, insecure: true };
+  world = { accounts: { libraries: [plain], current: plain } };
+  await draw();
+  assert.match(text(), /Team’s address isn’t encrypted. You can allow that in Reslope’s settings./);
+  assert.doesNotMatch(text(), /expired/);
+  world = { ...world, allowsHttp: true };
+  await act(async () => root.render(null));
+  await draw();
+  assert.match(text(), /Publishing to Team/);
 });

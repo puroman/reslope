@@ -13,7 +13,7 @@ function opensNothing(path: string) {
 }
 
 it("opens no screen for an address from outside, such as the end of a sign-in", () => {
-  for (const path of ["dev.reslope.app:/signed-in?code=1&state=2", "dev.reslope.app:///signed-in?code=1", "DEV.RESLOPE.APP:/signed-in?code=1", "dev.reslope.app:/x", "dev.reslope.app:/", "/",
+  for (const path of ["dev.reslope.app:/signed-in?code=1&state=2", "dev.reslope.app:///signed-in?code=1", "DEV.RESLOPE.APP:/signed-in?code=1", "dev.reslope.app:/x", "dev.reslope.app://expo-sharing", "dev.reslope.app:/", "/",
     "dev.reslope.app:/signed-in?next=dev.reslope.app:/state/first-typing", "https://team.example.test/state/first-typing"]) opensNothing(path);
 });
 
