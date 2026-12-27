@@ -52,8 +52,8 @@ function artifact({ slug, title, kind, relationship, authorName, updatedAt, thum
 
 const isOffline = (error: unknown) => error instanceof RequestError && error.failure.reason === "offline";
 
-/** What came of a question to the server, as a page of a list. */
-async function answer<T>(signal: AbortSignal, work: (signal: AbortSignal) => Promise<Omit<Extract<Page<T>, { ok: true }>, "ok">>): Promise<Page<T>> {
+/** What came of a question to the server, for a list. */
+export async function answer<T extends object>(signal: AbortSignal, work: (signal: AbortSignal) => Promise<T>): Promise<{ ok: true } & T | { ok: false; reason: "offline" | "refused" }> {
   let late = false;
   try {
     return { ok: true, ...await within(20_000, signal, async stop => {

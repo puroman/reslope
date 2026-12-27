@@ -151,6 +151,16 @@ The first page lists the artifacts that "All" shows in the browser, in the same 
 - **Pictures on the phone** lie in one folder for each account in the system's cache folder, through [`src/covers.ts`](src/covers.ts). Signing out deletes the folder. A picture that shows shared data stays in memory, as the server asks.
 - **Neither system keeps an answer**, because its own cache is shared by all accounts and signing out does not clear it. `sender()` says so with every request.
 
+## Notifications
+
+[`Notifications`](src/screens/notifications.tsx) is the only page with more than one account in it, so it has no key of an account.
+
+- **One list for each account** is behind it, in [`createInbox`](src/screens/inbox.ts): each is a `createFeed` of its own and asks only its own server. The page shows them together, the newest first.
+- **It ends where the shortest one ends.** An account that has more could still bring something newer than what the others have below that time. So only that account is asked for the next page.
+- **An account that is signed out** takes its rows with it at once, and an answer that is still on its way is dropped.
+- **An account without an answer** gets a line above the list, and so does one that has to sign in again or has an address without encryption. Only if none answers does the page say so itself. A slow server holds the others back for two seconds at most.
+- **What the server says** becomes a `Notice` in [`src/notices.ts`](src/notices.ts). A row that cannot be read, or that the person may not open any more, is left out there. If a page has only such rows, the app looks at up to five more by itself.
+
 ## An open artifact
 
 A tap on any card opens [`ArtifactPage`](src/screens/artifact.tsx): the artifact on the whole screen, with one round button of the app over it. The system's own way back works too.

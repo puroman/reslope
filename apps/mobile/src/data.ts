@@ -53,6 +53,10 @@ export function tellApart(library: Library, all: Library[]) {
     ? shortAddress({ baseUrl, allowInsecureHttp: insecure }) : whose;
 }
 
+/** The same in one line, where nothing else says which library it is. */
+export const nameAmong = (library: Library, all: Library[]) =>
+  all.some(({ id, name }) => id !== library.id && name === library.name) ? `${library.name}, ${tellApart(library, all)}` : library.name;
+
 /** An account that the person has just signed out of. */
 export interface Left {
   /** The library's, and whose it was if another one here has the same name. */
@@ -108,6 +112,27 @@ export interface Artifact {
 /** One page of a list. `offline`: there was no answer. `refused`: the server answered with something else. `gone`: the folder
     was deleted. */
 export type Page<T> = { ok: true; pinned: T[]; items: T[]; more: boolean; gone?: boolean } | { ok: false; reason: "offline" | "refused" };
+
+/** A reply or a mention that the server tells this person about. Names and texts come from other people. */
+export interface Notice {
+  id: string;
+  createdAt: number;
+  read: boolean;
+  /** They were named in it. Otherwise it is a reply where they follow the discussion. */
+  mentioned: boolean;
+  author?: string;
+  /** An agent wrote it for the author. */
+  agent: boolean;
+  /** Empty if there is only a picture. */
+  excerpt: string;
+  /** The artifact's. */
+  title: string;
+  /** It was written through a link that somebody shared. */
+  shared?: { name?: string };
+}
+
+/** Where the next page of notices begins. */
+export interface NoticesAfter { time: number; id: string }
 
 /** Why an artifact does not open. `missing`: it is gone, or this person may not see it. `unreachable`: there was no answer. */
 export type Unopened = "missing" | "unreachable" | "problem";
@@ -190,6 +215,8 @@ export interface Data {
   readArtifacts(library: Library, page: number, signal: AbortSignal, where?: Where): Promise<Page<Artifact>>;
   /** All folders of the person in the library, in one page. Never throws. */
   readFolders(library: Library, signal: AbortSignal): Promise<Page<Folder>>;
+  /** What the server tells this person about, the newest first, without what they may no longer open. Never throws. */
+  readNotices(library: Library, after: NoticesAfter | undefined, signal: AbortSignal): Promise<{ ok: true; items: Notice[]; next?: NoticesAfter } | { ok: false; reason: "offline" | "refused" }>;
   /** Pins an artifact for this person or takes the pin away. False if the server did not do it. Never throws. */
   setPinned(library: Library, artifact: Artifact, pinned: boolean): Promise<boolean>;
   /** The address of an artifact's picture if this phone has it already. */
