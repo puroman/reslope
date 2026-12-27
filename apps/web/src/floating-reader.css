@@ -100,14 +100,16 @@
     gap: var(--space-0-5);
     width: max-content;
     max-width: calc(var(--room) - 8px);
-    transition: opacity var(--fade) var(--ease-out), translate var(--grow) var(--settle), visibility 0s linear var(--hide, 0s);
+    /* Cut off where the surface ends, so no button stands on the bare page while the surface grows or shrinks. */
+    clip-path: inset(calc(var(--space-4) * -1));
+    transition: opacity var(--fade) var(--ease-out), translate var(--grow) var(--settle), clip-path var(--grow) var(--settle), visibility 0s linear var(--hide, 0s);
   }
   [data-side="left"] > .reader-tools { left: 0; }
   [data-side="right"] > .reader-tools { right: calc(var(--dot-hit) * -1); flex-direction: row-reverse; }
   .reader-tools .reader-engagement { display: contents; }
   .reader-group[data-stage="rest"] > .reader-tools { opacity: 0; visibility: hidden; --hide: var(--fade); }
-  [data-stage="rest"][data-side="left"] > .reader-tools { translate: calc(var(--space-6) * -1); }
-  [data-stage="rest"][data-side="right"] > .reader-tools { translate: var(--space-6); }
+  [data-stage="rest"][data-side="left"] > .reader-tools { translate: calc(var(--space-6) * -1); clip-path: inset(calc(var(--space-4) * -1) calc(100% - var(--dot-hit)) calc(var(--space-4) * -1) calc(var(--space-4) * -1)); }
+  [data-stage="rest"][data-side="right"] > .reader-tools { translate: var(--space-6); clip-path: inset(calc(var(--space-4) * -1) calc(var(--space-4) * -1) calc(var(--space-4) * -1) calc(100% - var(--dot-hit))); }
 
   /* The line and the menu are fixed to the edge at the row, so they stand still while the surface grows. */
   .reader-state, .reader-menu { position: absolute; }

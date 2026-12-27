@@ -144,16 +144,19 @@ test("a tap on the page and scrolling fold the group, and Escape goes one step a
   await revealReader(page);
   await tell(page, { type: "artifact:preview-interaction", dismissReader: true });
   await folded();
-  await openReaderMore(page);
+  await revealReader(page);
+  await page.focus(".reader-share");
   await tell(page, { type: "artifact:preview-scroll", direction: "down" });
   await folded();
+  const atToggle = () => page.evaluate(() => document.activeElement!.matches(".reader-toggle"));
+  assert.equal(await atToggle(), true, "the keyboard stays with the group");
   await openReaderMore(page);
   await page.keyboard.press("Escape");
   await page.waitForSelector(readerMenu, { hidden: true });
   assert.ok(await page.$(openReader), "only the menu closed");
   await page.keyboard.press("Escape");
   await folded();
-  assert.equal(await page.evaluate(() => document.activeElement!.matches(".reader-toggle")), true);
+  assert.equal(await atToggle(), true);
 });
 
 for (const [width, height] of [[1280, 800], [390, 844]]) {
