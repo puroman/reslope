@@ -250,12 +250,14 @@ describe("the button at rest", () => {
     return [...box.style.transform.matchAll(/-?[\d.]+/g), ...[box.style.width, box.style.height].map(size => [size])].map(([number]) => Math.round(Number.parseFloat(number!)));
   };
   const at = (button?: string) => surface(button).slice(0, 2);
-  const hears = (name: "onActivate" | "onUpdate" | "onFinalize", dx = 0, dy = 0) => act(async () => { finger[name]!({ translationX: dx, translationY: dy }); });
+  /** The finger comes down at 340, 20. */
+  const hears = (name: "onBegin" | "onActivate" | "onUpdate" | "onFinalize", dx = 0, dy = 0, canceled = false) => act(async () => { finger[name]!({ absoluteX: 340 + dx, absoluteY: 20 + dy, canceled }); });
   const drag = async (dx: number, dy: number) => {
-    await hears("onActivate");
+    await hears("onBegin");
+    await hears("onActivate", dx / 2, dy / 2);
     await hears("onUpdate", dx, dy);
     const during = at();
-    await hears("onFinalize");
+    await hears("onFinalize", dx, dy);
     return during;
   };
 
@@ -270,6 +272,20 @@ describe("the button at rest", () => {
     await visit();
     assert.deepEqual(at(), [24, 368]);
     assert.deepEqual(shown(), bare);
+  });
+
+  it("is where a quick finger is, and goes by where that was lifted", async () => {
+    await visit();
+    await hears("onBegin");
+    await hears("onActivate", -60, 40);
+    assert.deepEqual(at(), [268, 40]);
+    await hears("onFinalize", -240, 368);
+    assert.deepEqual([at(), place], [[24, 368], { side: "left", height: 0.5 }]);
+    // Taken away by the system, which then names no place.
+    await hears("onBegin");
+    await hears("onActivate", 0, -184);
+    await hears("onFinalize", -340, -20, true);
+    assert.deepEqual([at(), place], [[24, 184], { side: "left", height: 0.25 }]);
   });
 
   it("stays on the page, and goes back if it was not brought to the other side", async () => {
