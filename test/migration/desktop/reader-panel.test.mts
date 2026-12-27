@@ -99,9 +99,20 @@ test("The app's panel has the reader's controls", async t => {
     assert.equal((await box(menu)).left, 226);
     await page.setViewport({ width: 1100, height: 700 });
     await page.waitForFunction(() => (window as any).reslopeReader.tab.left === 300);
+    const closing = page.evaluate(selector => new Promise<number[]>(done => {
+      let gone = 0;
+      const look = () => {
+        gone ||= (window as any).reslopeReader.tab?.gone ?? 0;
+        if (document.querySelector(selector)) requestAnimationFrame(look); else done([gone, Date.now()]);
+      };
+      look();
+    }), menu);
     await act("more", false);
     await says(idle);
-    assert.equal(await tab(), null);
+    // It says beforehand when the last of the menu goes.
+    const [said, gone] = await closing;
+    assert.ok(Math.abs(gone - said) < 60, `It says ${said}, and the menu goes at ${gone}`);
+    await page.waitForFunction(() => (window as any).reslopeReader.tab === null);
   });
 
   await t.test("The keyboard goes back to the panel after Escape, but not after a press beside the menu", async () => {
