@@ -5,9 +5,11 @@ import { createRoot, type Root } from "react-dom/client";
 import { Platform } from "react-native";
 import type { WebViewProps } from "react-native-webview";
 import { pageAround, type FromPage, type ToPage } from "../src/artifact-bridge.ts";
+import type { OpenCopy } from "../src/copy.ts";
 import { ArtifactView, type Edges } from "../src/parts/artifact-view.tsx";
 import { setAllowsHttp } from "../src/settings.ts";
 
+const system = Platform.OS;
 const address = "https://team.example.test/api/preview/report~key/";
 let root: Root;
 let links: string[];
@@ -41,6 +43,7 @@ afterEach(async () => {
   document.body.replaceChildren();
   setAllowsHttp(false);
   phone.files.clear();
+  Platform.OS = system;
 });
 
 // Each of these closes something. Look at `bun run --cwd apps/mobile hostile` on both systems before you change one.
@@ -76,6 +79,53 @@ it("tells the library exactly this", async () => {
     webviewDebuggingEnabled: false,
     originWhitelist: ["*"],
   });
+});
+
+const copy: OpenCopy = { folder: "file:///documents/copies/1/", server: "https://team.example.test", path: "/api/preview/report~key/", kept: "what is in it" };
+const drawCopy = (which = copy) => act(async () => root.render(<ArtifactView copy={which} onFail={why => fails.push(why)} onLink={link => links.push(link)} />));
+
+it("opens a kept copy with the same locks, under a new name each time", async () => {
+  await draw();
+  const locks = Object.keys(webView.told);
+  for (const [system, name] of [["ios", /^reslope-copy:\/\/[0-9a-f]{32}\/api\/preview\/report~key\/$/], ["android", /^https:\/\/[0-9a-f]{32}\.invalid\/api\/preview\/report~key\/$/]] as const) {
+    Platform.OS = system;
+    const seen = new Set<string>(), made = webView.made;
+    for (const which of [copy, copy, { ...copy, folder: "file:///documents/copies/2/" }, copy]) {
+      await drawCopy(which);
+      const { uri } = webView.told.source as { uri: string };
+      assert.match(uri, name);
+      seen.add(uri);
+    }
+    assert.deepEqual([seen.size, webView.made - made], [3, 3]);
+    // No way for messages, and no script.
+    assert.deepEqual(Object.keys(webView.told).filter(key => !locks.includes(key)), ["keptCopy"]);
+    assert.deepEqual([(webView.told as { keptCopy?: string }).keptCopy, webView.told.onMessage, webView.scripts], ["what is in it", undefined, []]);
+    await act(async () => root.render(null));
+  }
+});
+
+it("opens another copy after one that failed, also if it begins at the same path", async () => {
+  await drawCopy();
+  const { made } = webView;
+  await act(async () => webView.told.onError!({} as never));
+  assert.deepEqual([page(), fails], [null, ["unreachable"]]);
+  await drawCopy({ ...copy, folder: "file:///documents/copies/2/" });
+  assert.equal(webView.made, made + 1);
+  assert.ok(page());
+});
+
+it("passes on a tapped link of a copy, but none to a preview of its server or to a copy", async () => {
+  await drawCopy();
+  for (const to of [address, "https://team.example.test/api/preview/other~key/", `https://${"0".repeat(32)}.invalid/s/x`, "https://a.INVALID./"]) {
+    await tap();
+    await report(to);
+  }
+  assert.deepEqual(links, []);
+  for (const to of ["https://team.example.test/s/other", "https://example.test/"]) {
+    await tap();
+    await report(to);
+  }
+  assert.deepEqual(links, ["https://team.example.test/s/other", "https://example.test/"]);
 });
 
 it("loads a preview of a server and nothing else", async () => {

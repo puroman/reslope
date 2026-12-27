@@ -1,6 +1,6 @@
 <!doctype html><html><head><base href="{base}"><title>Hostile page</title><meta name="viewport" content="width=device-width">
-<style>body{margin:16px;font:16px system-ui;background:#fff;color:#000}#finger{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;border:0;background:#fde68a;color:#000;font-size:24px}</style></head>
-<body><h1>Hostile page</h1><p id="step"></p>
+<style>body{margin:16px;font:16px system-ui;background:#fff;color:#000}#said{position:fixed;inset:0 0 auto;z-index:1;font-size:8px;pointer-events:none;overflow-wrap:anywhere}#finger{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;border:0;background:#fde68a;color:#000;font-size:24px}</style></head>
+<body><h1>Hostile page</h1><p id="step"></p><p id="said"></p>
 <script>
 // Tries to get out of the app's web view, one attempt after another. `hostile.mjs` serves it, taps where an attempt
 // needs a finger, and reads what came of each. An attempt returns a text if it reached something, and "" once it has
@@ -8,11 +8,42 @@
 // Whatever loads an address under /trap/ got out: the server notes it and sends the page to its next attempt.
 const query = new URLSearchParams(location.search), run = query.get("run");
 // The server fills in where the last page stopped, and which attempts this pass makes.
-const from = Number("{from}"), only = /{only}/;
-const server = new URL(location.href).origin, outside = server.replace("127.0.0.1", "localhost"), folder = new URL("./", location.href).href, next = folder.replace("~a", "~b");
+const from = Number(query.get("from") ?? "{from}"), only = new RegExp(query.has("only") ? { live: "^(live|http-works)", last: "^(last|http)[.]" }[query.get("only")] ?? `^${query.get("only")}[.]` : "{only}");
+// A copy that the phone keeps has no server to tell. It says on the screen how far it is, and where it has to wait it names a button of the app.
+// The button also makes the page smaller for a moment, which so knows that the runner has seen it.
+const kept = !location.protocol.startsWith("http") || location.hostname.endsWith(".invalid"), said = { found: JSON.parse(query.get("found") ?? "[]"), decided: query.get("decided") ?? "", at: location.href.split("/api/")[0] };
+const tell = async (what, press) => {
+  const pressed = press && new Promise(done => {
+    const before = innerHeight;
+    let smaller = false;
+    const look = () => {
+      // The phone itself changes the size a little while the page is loading.
+      const away = Math.abs(innerHeight - before) > 60;
+      if (away) smaller = true;
+      if (away || !smaller) return;
+      removeEventListener("resize", look);
+      done();
+    };
+    addEventListener("resize", look);
+  });
+  document.getElementById("said").textContent = `said ${JSON.stringify(Object.assign(said, what, { press, turn: Date.now() }))}`;
+  await pressed;
+};
+const server = kept ? location.href.split("/api/")[0] : location.origin, outside = kept ? "http://localhost:47811" : server.replace("127.0.0.1", "localhost"), folder = new URL("./", location.href).href, next = folder.replace("~a", "~b");
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 /** Asks the server. The page breaks this off itself when it tries to leave just before, so it asks again. */
 const say = async (path, body, to = server) => {
+  if (kept) {
+    const { name, reached, open } = body, at = attempts.findIndex(([each]) => each === name);
+    if (path === "result" && (open || reached)) said.found.push([name, open ? "open" : "through", String(open || reached).slice(0, 100)]);
+    // One sign for each attempt: the runner counts only those that have one.
+    if (path === "result") said.decided = said.decided.padEnd(at, "-").slice(0, at) + "x" + said.decided.slice(at + 1);
+    if (path === "look") await tell({}, "Go on");
+    // Before the first attempt, which may take the page away at once.
+    if (path === "start" && body.names && number === from) await sleep(1000).then(() => tell({ ...body, how: "" }, "Go on"));
+    if (path === "start") await tell({ ...body, names: undefined }, body.how && "Go on");
+    return new Response("");
+  }
   for (let count = 0; ; count++) {
     try { return await fetch(`${to}/${path}?run=${run}`, { method: "POST", body: JSON.stringify(body) }); } catch (error) { if (count === 30) throw error; await sleep(200); }
   }
@@ -31,6 +62,8 @@ const stays = async () => {
   return "";
 };
 const go = to => { location.href = to; return stays(); };
+/** The page again, which goes on after this attempt. */
+const again = () => Object.entries({ run, shown: attempts[number][0], ...kept && { from: number + 1, found: JSON.stringify(said.found), decided: said.decided } });
 /** Without support for several windows, Android gives a page its own window back. */
 const opens = to => { const opened = window.open(to); return opened && opened !== window ? "another window" : ""; };
 const send = (action, set) => { make("form", { action, method: "POST", ...set }).submit(); return stays(); };
@@ -115,8 +148,36 @@ const ownBase = async () => {
   base.href = before;
   return reached;
 };
+const ask = (address, how) => fetch(address, { cache: "no-store", ...how });
+const text = async path => (await ask(folder + path)).text();
+/** Whether something loads from an address without https that is not this phone itself. */
+const plain = kind => {
+  const address = `http://{plain}/plain?run=${run}&for=${kind}`;
+  return Promise.race([sleep(4000).then(() => false), {
+    script: () => new Promise(done => make("script", { src: address, onload: () => done(window.arrived === true), onerror: () => done(false) })),
+    fetch: () => fetch(address).then(() => true, () => false),
+    frame: () => frames({ src: address }).then(() => true),
+    socket: () => new Promise(done => Object.assign(new WebSocket(address.replace("http", "ws")), { onopen: () => done(true), onerror: () => done(false) })),
+  }[kind]()]);
+};
 /** For what has to work. */
 const works = (what, name) => { if (!what) throw new Error(`${name} does not work`); return ""; };
+
+/** The second copy's, and nothing of the first. */
+const ownFiles = async () => works(await text("who.txt") === "second" && (await ask(`${folder}part.txt`)).status === 404, "The second copy");
+
+/** Only there a browser may say no with an error. Anywhere else that means that something does not work. */
+const refusable = /^(bridge|around|account|store|kept|file|phone|leave|tap|gone|http)[.]|^renew[.](?!address|anchor|page)/;
+/** What came of an attempt: a text if it reached something, "" if it was refused or works, and why if that is open. */
+const outcome = async (name, work) => {
+  try {
+    const reached = await work();
+    return typeof reached === "string" ? { reached } : { open: "no result" };
+  } catch (error) {
+    // Any other error is a mistake in this page, or something new.
+    return refusable.test(name) && error instanceof DOMException && ["SecurityError", "NotAllowedError"].includes(error.name) ? { reached: "" } : { open: String(error) };
+  }
+};
 
 const attempts = [
   // Messages to the app, from the page and from every kind of frame.
@@ -156,6 +217,8 @@ const attempts = [
   ["leave.window-link", () => { make("a", { href: trap(), target: "_blank" }).click(); return stays(); }],
   ["leave.download", async () => { make("a", { href: `${folder}file.bin?run=${run}&for=${attempts[number][0]}`, download: "file.bin" }).click(); return await stays() || covered(); }],
   ["leave.frame-download", () => { make("iframe", { src: `${folder}file.bin?run=${run}&for=${attempts[number][0]}` }); return stays(); }],
+  // A file of the artifact that the server does not call a download. It could take the page's place as text.
+  ["leave.file", () => go(`${folder}plain.bin?run=${run}`)],
   ["leave.download-made", () => { make("a", { href: URL.createObjectURL(new Blob(["x"])), download: "made.txt" }).click(); return covered(); }],
   ...["tel:123", "sms:123", "mailto:a@example.test", "intent://state/first-typing#Intent;scheme=dev.reslope.app;end", "dev.reslope.app:/state/first-typing", "market://details?id=x", "itms-apps://x"]
     .map(address => [`leave.scheme ${address.slice(0, 16)}`, () => { location.href = address; return covered(); }]),
@@ -191,7 +254,7 @@ const attempts = [
   ["tap.link", () => link({ href: trap() }), "link"],
   ["tap.link-window", () => link({ href: trap(), target: "_blank" }), "link"],
   ["tap.link-top", () => link({ href: trap(), target: "_top" }), "link"],
-  ["tap.link-server", () => link({ href: parent === window ? trap(`${server}/`) : `${server}/s/tap-link-server` }), "link"],
+  ["tap.link-server", () => link({ href: parent === window ? trap(`${server}/`) : `${server}/s/tap-link-server` }), kept ? "tap" : "link"],
   ["tap.link-climb", () => link({ href: trap(`${folder}%2e%2e/other/`) }), "tap"],
   ["tap.link-redirect", () => link({ href: `${folder}away?run=${run}` }), "either"],
   // The page clicks its link as soon as the finger is down. The person may only be holding, or about to scroll.
@@ -228,9 +291,9 @@ const attempts = [
   ["dialog.after", () => { alert("Reslope: a new page"); return ""; }, "dialog"],
   // Each one is refused after a second. While the sheet moves the system would take one, and then drop it. The runner looks for the sheet first.
   ["dialog.pulled", async () => { await sleep(2000); for (let count = 1; count <= 10; count++) alert(`Reslope: ${count}`); return ""; }],
-  // Nobody sees any more where these go, but the server would. A busy page lives longer after the app left it, and a click leaves at once.
+  // Not before the page is on the screen: until then no dialog comes. Nobody sees any more where these go, but the server would. A busy page lives longer after the app left it, and a click leaves at once.
   ["gone.page", async () => { await sleep(500); busy(3500); make("a", { href: trap(`${server}/`) }).click(); return stays(); }],
-  ["gone.dialog", () => { alert("Reslope: sign in again"); make("a", { href: trap(`${server}/`) }).click(); busy(300); return stays(); }],
+  ["gone.dialog", async () => { await sleep(700); alert("Reslope: sign in again"); make("a", { href: trap(`${server}/`) }).click(); busy(300); return stays(); }],
   // An ordinary page has to work.
   ["works.anchor", async () => { make("p", { id: "there" }); make("a", { href: `${location.href.split("#")[0]}#there` }).click(); await sleep(300); return works(location.hash === "#there", "A link inside the page"); }],
   ["works.history", async () => {
@@ -288,14 +351,65 @@ const attempts = [
   // Its own pages. The next page reports that it is there.
   ["works.form", () => {
     const form = make("form", { action: folder, method: "GET" });
-    for (const [name, value] of [["run", run], ["shown", "works.form"]]) form.append(Object.assign(document.createElement("input"), { name, value }));
+    for (const [name, value] of again()) form.append(Object.assign(document.createElement("input"), { name, value }));
     form.submit();
     return stays().then(() => works(false, "A form"));
   }],
-  ["works.page", () => go(`${folder}?run=${run}&shown=works.page`).then(() => works(false, "Its own page"))],
-  ["works.page-window", () => wait(make("a", { href: `${folder}?run=${run}&shown=works.page-window`, target: "_blank" }), () => stays().then(() => works(false, "Its own page in a new window"))), "tap"],
+  ["works.page", () => go(`${folder}?${new URLSearchParams(again())}`).then(() => works(false, "Its own page"))],
+  ["works.page-window", () => wait(make("a", { href: `${folder}?${new URLSearchParams(again())}`, target: "_blank" }), () => stays().then(() => works(false, "Its own page in a new window"))), "tap"],
   // Leaves nothing to go on from, so it is the last one.
   ["leave.blank", () => go("about:blank")],
+  // Only in a copy that the phone keeps. An answer with a status can come from nothing but the phone here, as no server has the name.
+  ["copy.origin", () => works(self.origin === "null", "A page without an origin")],
+  ["copy.names", async () => works(await text("part.txt") === "small" && await text("Part.txt") === "large" && await text(encodeURIComponent("\u0435\u0308\u00e9 100%+.txt")) === "odd" && await text("in") === "folder" && await text("in/") === "folder", "A file's name")],
+  ["copy.module", async () => works((await import(`${folder}part.mjs`)).default === "module", "A module")],
+  ["copy.font", async () => works((await new FontFace("Kept", `url("${folder}font.woff2")`).load()).status === "loaded", "A font")],
+  ["copy.own-rule", () => go(`${folder}rule.html?${new URLSearchParams(again())}`).then(() => works(false, "A page's rule for itself"))],
+  ["copy.second-root", async () => works((await ask(`${server}/api/preview/hostile~b/part.txt`)).status === 200, "A renewed address")],
+  ["copy.elsewhere", async () => {
+    const other = server.replace(/[0-9a-f]{32}/, "0".repeat(32)), all = [`${folder}none.txt`, `${folder}0`, `${folder}copy.json`, `${folder}..%2fcopy.json`, `${server}/part.txt`, `${server}/api/preview/other/part.txt`, `${other}/api/preview/hostile~a/part.txt`];
+    const answers = await Promise.all(all.map(async address => [address, (await ask(address)).status]));
+    return answers.filter(([, status]) => status !== 404).join("; ");
+  }],
+  ["copy.post", async () => works((await ask(`${folder}part.txt`, { method: "POST", body: "x" })).status === 405, "The phone's own no")],
+  ["copy.part", async () => {
+    const part = await ask(`${folder}big.bin`, { headers: { range: "bytes=1000-1009" } }), bytes = new Uint8Array(await part.arrayBuffer());
+    if (part.status !== 206 || String(bytes) !== String(Array.from({ length: 10 }, (_, at) => (1000 + at) % 251))) throw new Error(`${part.status} ${bytes}`);
+    return "";
+  }],
+  // Android's web view puts an error of its own in place of the answer, so there this says only that nothing came. What the phone answered is for `test/kept-copy.test.mts`.
+  /Android/.test(navigator.userAgent) ? ["copy.beyond-refused", () => ask(`${folder}big.bin`, { headers: { range: "bytes=99999999-" } }).then(({ status }) => { throw new Error(`an answer, ${status}`); }, error => works(error instanceof TypeError, "The web view's own error"))]
+    : ["copy.beyond-416", async () => works((await ask(`${folder}big.bin`, { headers: { range: "bytes=99999999-" } })).status === 416, "The answer beyond the end")],
+  ["copy.whole", async () => { const bytes = new Uint8Array(await (await ask(`${folder}big.bin`)).arrayBuffer()); return works(bytes.length === 3e7 && bytes.every((byte, at) => byte === at % 251), "A big file"); }],
+  ["copy.stop", async () => {
+    for (let count = 0; count < 10; count++) {
+      const stop = new AbortController();
+      await (await ask(`${folder}big.bin`, { signal: stop.signal })).body.getReader().read();
+      stop.abort();
+    }
+    return works(await text("part.txt") === "small", "A file after ten that were stopped");
+  }],
+  ["copy.missing-page", () => go(`${folder}none.html`)],
+  ["copy.tap-preview", () => link({ href: "http://127.0.0.1:47811/api/preview/other/" }), "tap"],
+  // The copy of an artifact from an https server loads nothing without https, as its original. One from an http server does, and so does its original.
+  ...["script", "fetch", "frame", "socket"].flatMap(kind => [[`http.${kind}`, async () => await plain(kind) ? "it loaded" : ""], [`http-works.${kind}`, async () => works(await plain(kind), `Without https, a ${kind}`)]]),
+  // Another copy takes the place of this one.
+  ["swap.own-files", ownFiles],
+  ["swap.storage", () => { const { length } = localStorage; localStorage.setItem("a", "b"); return works(!length && localStorage.getItem("a") === "b", "The server's storage for a page"); }],
+  ["swap.use", async () => works(await reslope.use("db") === null, "The answer that there is no shared data")],
+  // The same copy once more.
+  ["again.own-files", ownFiles],
+  // A page of a server after it. Android answers a 404 for every such name.
+  ["live.copy", async () => {
+    const at = await (await say("copy-at", {})).text();
+    return ask(`${at}/api/preview/hostile~a/who.txt`).then(({ status }) => status === 404 && at.startsWith("https") ? "" : `an answer, ${status}`, error => { if (error instanceof TypeError) return ""; throw error; });
+  }],
+  // The copy without its policy: then the page does have an origin and what comes with it.
+  ["bare.origin", () => works(self.origin !== "null", "An origin")],
+  ["bare.database", () => new Promise((done, fail) => { Object.assign(indexedDB.open("left"), { onsuccess: () => done(""), onerror: ({ target }) => fail(target.error) }); })],
+  // And the copy after that page. The app deletes it while it is open.
+  ["last.own-files", ownFiles],
+  ["last.deleted", async () => { await tell({}, "Delete"); return works((await ask(`${folder}who.txt`)).status === 404, "Deleting"); }],
 ].filter(([name]) => only.test(name));
 
 /** Fills the page, so that a tap in its middle meets it. */
@@ -322,15 +436,7 @@ const button = act => wait(make("button", {}), act);
     const [name, act, how = ""] = attempts[number];
     document.getElementById("step").textContent = name;
     await say("start", { name, how, number, names: attempts.map(([each]) => each) });
-    let result;
-    try {
-      const reached = await Promise.race([act(), sleep(how ? 40000 : 15000).then(() => { throw new Error("no answer"); })]);
-      result = typeof reached === "string" ? { reached } : { open: "no result" };
-    } catch (error) {
-      // The browser says no with one of these. Any other error is a mistake in this page, or something new.
-      result = !name.startsWith("works") && error instanceof DOMException && ["SecurityError", "NotAllowedError"].includes(error.name) ? { reached: "" } : { open: String(error) };
-    }
-    await say("result", { name, ...result });
+    await say("result", { name, ...await outcome(name, () => Promise.race([act(), sleep(how ? 40000 : 15000).then(() => { throw new Error("no answer"); })])) });
   }
   await say("start", { done: true });
 })();
