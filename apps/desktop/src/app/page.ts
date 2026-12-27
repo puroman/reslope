@@ -27,6 +27,8 @@ function tell(text: string) {
   toast = text;
   if (text) toasted = setTimeout(() => { toast = ""; draw(); }, 4000);
   draw();
+  // The notice can take the room of the button that was pressed.
+  if (text) document.activeElement?.scrollIntoView?.({ block: "nearest" });
 }
 /** Counts the forms, so that an answer for one that was cancelled is dropped. */
 let turn = 0;
@@ -355,7 +357,7 @@ function ask(what: "remove" | "sign-out", id: string) {
 /** After the person signed out, or after the server ended the sign-in. */
 function signedOut(expired: boolean) {
   const { id = "", name = "", account = "", here } = current() ?? {};
-  if (here) return card(glyph("key-round", "warn"), h("h1", {}, t("Sign in to {name} again", { name })),
+  if (here) return card(glyph("key-round", "warn"), h("h1", {}, t("Sign in to your library again")),
     h("p", {}, t("The library doesn’t know this app any more. Signing in starts the library again, and your page stays as it is.")),
     h("div", { class: "acts" }, mainButton(t("Sign in"), () => void tryAgain())));
   return card(...expired
@@ -446,18 +448,18 @@ const tooLong = t("This takes longer than usual. The log says what it is doing."
 
 /** The library on this computer while it does not run. */
 function hereScreen() {
-  const now = state.here, name = current()?.name ?? "";
+  const now = state.here;
   if (now?.is === "stopped") {
     const time = clock(now.at), { reason, restarts, before } = now, log = button(t("Show log"), "btn", () => void app.showLog());
     if (reason === "no-room" || reason === "no-copy" || reason === "linked") return card(glyph("copy", "warn"), h("h1", { "data-say": true }, t("Your library is not open yet")), h("p", { "data-say": true }, reasons[reason]),
-      h("div", { class: "acts" }, mainButton(t("Try again"), () => void tryAgain()), button(t("Open without a copy"), "btn", () => void app.startWith("no-copy")), log),
       h("div", { class: "msg" }, icon("info"), h("div", {}, h("b", {}, t("The copy is your way back")), h("span", {}, (reason === "no-room" && facts?.free !== undefined ? t("This disk has {free} left.", { free: size(facts.free) }) + " " : "")
-        + t("Without a copy, you cannot go back to the version before if this one has a problem with your library.")))));
+        + t("Without a copy, you cannot go back to the version before if this one has a problem with your library.")))),
+      h("div", { class: "acts" }, mainButton(t("Try again"), () => void tryAgain()), button(t("Open without a copy"), "btn", () => void app.startWith("no-copy")), log));
     if (reason === "put-back") return card(glyph("rotate-ccw-clock"), h("h1", { "data-say": true }, t("Your library is as before the update")), h("p", { "data-say": true }, before ? t("To open it, install version {version} of the app again.", { version: before }) : t("To open it, install the version from before the update again.")),
       h("div", { class: "acts" }, mainButton(t("Get that version"), () => void app.getVersionBefore()), button(t("Try this version again"), "btn", () => void app.restart())));
-    const when = !ran(reason) ? "" : restarts > 1 ? t("The library stopped at {time}, and {count} restarts failed.", { time, count: restarts }) : t("The library stopped at {time}.", { time });
+    const when = ran(reason) && t("The last of {count} restarts failed at {time}.", { time, count: restarts }), why = reasons[reason];
     return card(glyph("triangle-alert", "danger"), h("h1", { "data-say": true }, reason === "disk-full" ? t("Your library stopped") : t("Your library could not start")),
-      h("p", { "data-say": true }, [reasons[reason], when, facts?.folder && t("Your library is still in the data folder.")].filter(Boolean).join(" ")),
+      h("p", { "data-say": true }, [...reason === "failed" ? [when, why] : [why, when], facts?.folder && t("Your library is still in the data folder.")].filter(Boolean).join(" ")),
       h("div", { class: "acts" }, mainButton(t("Restart"), () => void tryAgain(), false, needsApp(reason) ? "btn" : undefined), log, facts?.folder && button(t("Show data folder"), "btn ghost", () => void app.showFolder())),
       before !== undefined && (reason === "failed" || reason === "newer") && h("div", { class: "msg" }, icon("rotate-ccw-clock"), h("div", {}, h("b", {}, t("You can go back to before the update")),
         h("span", {}, t("The app has a copy of the database from then, and nothing you made is missing in it. The version from before the update can open it.")),
@@ -467,12 +469,12 @@ function hereScreen() {
   const { first = false, step = "folder", restart = 0, slow } = now?.is === "starting" ? now : {}, showLog = button(t("Show log"), "btn", () => void app.showLog());
   if (slow === "stop") return card(glyph("laptop"), h("h1", { "data-say": true }, stillStops[0]), h("p", { "data-say": true }, stillStops[1]), h("div", { class: "acts" }, showLog));
   const steps = [
-    ["folder", first ? t("Data folder created") : t("Data folder found")],
+    ["folder", step === "folder" ? first ? t("Creating the data folder") : t("Looking for the data folder") : first ? t("Data folder created") : t("Data folder found")],
     ...step === "copy" ? [["copy", t("Copying the database before the update")]] : [],
     ["database", first ? t("Creating the database") : t("Starting the database")],
     ["library", t("Opening the library")],
   ], at = steps.findIndex(([name]) => name === step);
-  return card(glyph("laptop"), h("h1", {}, first ? t("Setting up your library") : restart ? t("Starting {name} again", { name }) : t("Starting {name}", { name })),
+  return card(glyph("laptop"), h("h1", {}, first ? t("Setting up your library") : restart ? t("Restarting your library") : t("Starting your library")),
     first ? h("p", {}, state.mac ? t("Reslope keeps a library on this Mac. It works without a server and without internet.") : t("Reslope keeps a library on this computer. It works without a server and without internet."))
       : restart ? h("p", {}, t("It stopped by itself. This is restart {count} of 3.", { count: restart }))
       : state.servers.length > 1 && h("p", {}, t("Your servers are ready to use meanwhile.")),
@@ -541,7 +543,7 @@ function serverSection(accounts: Account[]) {
   h("div", { class: "rows" }, ...accounts.map(entry => {
     const { id, account, title, signedIn, saved } = entry;
     const person = signedIn !== undefined, who = account ?? t("No account");
-    const about = person ? signedIn ? t("Signed in") : t("Signed out") : saved ? "" : t("Until you quit");
+    const about = person ? signedIn ? t("Signed in") : entry.expired ? t("Session expired") : t("Signed out") : saved ? "" : t("Until you quit");
     const act = (label: string, look: string, named: string, click: () => void) => button(label, look + " sm", click, { "aria-label": named });
     return h("div", { class: "row", "data-id": id }, h("i", { class: "who", "aria-hidden": "true" }, person ? [...who][0].toUpperCase() : icon("server", 14)),
       h("div", { class: "main wrap" }, h("b", {}, ...breakable(who)), about && h("small", {}, about)),
@@ -594,7 +596,7 @@ function switcher() {
   return h("div", { class: "menu", role: "menu", "aria-label": t("Servers"), keydown: moveInMenu },
     ...state.servers.flatMap((server, index, list) => {
       const { id, name, address, account, title, shared, current } = server;
-      const about = address !== name && h("small", {}, address);
+      const twin = list.some(other => other.name === name && other.address !== address), about = address !== name && h("small", { class: twin && "whole" }, address);
       return [
         // A server with several accounts stands once above them.
         shared && list[index - 1]?.address !== address && h("div", { class: "server", role: "presentation" }, h("b", {}, name), about),
@@ -686,7 +688,8 @@ function linkDialog({ server, accounts, unfinished }: Offer) {
     unfinished ? h("div", { class: "body" }, h("p", {}, t("The page from {address} that is open in the app has something unfinished. Finish it on that page, then open the link again.", { address: host }))) :
     h("div", { class: "body" }, h("p", {}, t("A link in your browser leads to an artifact on {address}. Which account do you want to use?", { address: host })),
       h("div", { class: "rows clip" }, ...places.map(({ id, name, account = host, signedIn }) => h("button", { type: "button", class: "pick", "data-id": id, "data-early": true, click: () => openWith(id) },
-        h("span", {}, h("b", {}, name), h("small", {}, signedIn === false ? t("{account} · Signed out", { account }) : account)), icon("chevron-right")))))));
+        h("span", {}, h("b", {}, name), h("small", {}, signedIn === false ? t("{account} · Signed out", { account }) : account)), icon("chevron-right"))))),
+    unfinished && h("footer", {}, button(t("Close"), "btn", close))));
 }
 
 const focusFirst = (how?: FocusOptions) => document.querySelector<HTMLElement>("[data-first]")?.focus(how);

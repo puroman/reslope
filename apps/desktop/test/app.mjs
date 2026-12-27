@@ -218,6 +218,8 @@ const actions = {
   },
   /** Asks the app's own view for a screen, as the app does it. */
   show: screen => views[0].send("show", screen),
+  /** The question about a link from the browser, without the link. */
+  offer: link => views[0].send("link", link),
   /** macOS gives the app a link from the browser. */
   link: address => app.emit("open-url", { preventDefault() {} }, address),
   /** Chooses an item of the menu bar. */
