@@ -1,4 +1,3 @@
-import { once } from "node:events";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
@@ -13,6 +12,7 @@ import { tab } from "./app/tint";
 import { createAppView } from "./app/view";
 import { accountsFor, linkIn, readLink, wordsAgain } from "./browser-link";
 import { createCleanUp, removeLeftFolders, type Ending } from "./clean-up";
+import { endPage } from "./end-page";
 import { registerInterface } from "./interface";
 import { createLinks, type Link } from "./links";
 import { createMoves } from "./links/moves";
@@ -843,14 +843,7 @@ async function start() {
     troubles.delete(id);
     if (view) {
       if (!window.isDestroyed()) window.contentView.removeChildView(view);
-      const { webContents } = view;
-      const pid = webContents.getOSProcessId();
-      if (pid) {
-        const ended = once(webContents, "render-process-gone");
-        // Not a forced crash, because on Linux the process can take many seconds to end after one.
-        try { process.kill(pid, "SIGKILL"); } catch { /* It has just ended by itself. */ }
-        await ended;
-      }
+      await endPage(view.webContents);
     }
     await stored.closeAllConnections();
     if (await servers.kept.get(id)) await requests.signOut(id);

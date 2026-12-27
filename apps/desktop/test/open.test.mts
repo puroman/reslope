@@ -573,6 +573,28 @@ it("leaves an artifact with Back, also when its page hangs or knows nothing of i
   await atHome(acme);
 });
 
+it("stays itself when a page ends while Back waits for it, and takes two presses as one", async () => {
+  const { slug } = await publish(acme, "Ends");
+  const hangs = async () => {
+    await go(acme, "/s/" + slug);
+    await strips(...all);
+    void run(acme.view, "while (true);").catch(() => {});
+    await pause(300);
+  };
+  await hangs();
+  await inStrip("back");
+  await pause(300);
+  await app.ask("crash", acme.view);
+  await atHome(acme);
+  await strips("sidebar");
+  await hangs();
+  await run(0, `{ const back = document.querySelector("#back"); back.click(); back.click(); }`);
+  await atHome(acme);
+  await pause(1500);
+  await atHome(acme);
+  await strips("sidebar");
+});
+
 it("has the reader's buttons in the strip, with the mouse and the keyboard", async () => {
   const { slug, versionId } = await publish(acme, "Harbor lights", "<style>html { background: #ff5a36 }</style>"), colleague = await personAt(acme.server, "collaborator");
   await acme.ask(`/artifacts/${slug}/main-sharing`, json({ action: "custom", policy: { audience: "login", comments: true } }, "PUT"));
