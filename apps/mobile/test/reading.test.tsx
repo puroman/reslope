@@ -399,6 +399,15 @@ describe("the copy that the phone keeps", () => {
     }
   });
 
+  it("says that the phone cannot show it, not that the server had a problem, and asks nobody again", async () => {
+    void reading.openCopy();
+    await later();
+    asked = [];
+    await reading.failed("problem");
+    await pass(5 * minute);
+    assert.deepEqual([reading.now().kept, what(), asked.length], [undefined, "copy", 0]);
+  });
+
   it("opens at once if the server did not answer a moment ago, and only then is the server asked", async () => {
     asked = [];
     void reading.openCopy();
@@ -422,7 +431,7 @@ describe("the copy that the phone keeps", () => {
     assert.equal(open(), true);
     void reading.failed("problem");
     await later();
-    assert.equal(what(), "problem");
+    assert.equal(what(), "copy");
   });
 
   it("is no copy if the phone has none, or if the person has gone meanwhile", async () => {
