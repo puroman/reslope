@@ -683,6 +683,7 @@ expo-navigation-bar	58.0.4	MIT	workspace
 expo-router	58.1.2	MIT	workspace
 expo-secure-store	58.0.4	MIT	workspace
 expo-server	58.1.2	MIT	workspace
+expo-sharing	58.0.25	MIT	workspace
 expo-splash-screen	58.0.16	MIT	workspace
 expo-status-bar	58.0.6	MIT	workspace
 expo-system-ui	58.0.7	MIT	workspace
