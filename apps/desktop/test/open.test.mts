@@ -715,7 +715,7 @@ it("has the reader's buttons and the colour on a page inside an artifact, which 
   const html = (color: string) => `<!doctype html><title>Guide</title><style>html { background: ${color} }</style><h1>Guide</h1>`;
   const { slug, versionId } = await acme.ask("/artifacts", json({ mode: "folder", title: "Guide", files: [{ path: "index.html", content: html("#fff") }, { path: "part2.html", content: html("#0a7d5a") }] }));
   const part = `/s/${slug}/part2.html`;
-  await comment(acme, slug, versionId, `See ${acme.server.address}${part}`);
+  await comment(acme, slug, versionId, `See [part 2](${acme.server.address}${part})`);
   await go(acme, "/s/" + slug);
   await strips(...all);
   await inStrip("comments");
