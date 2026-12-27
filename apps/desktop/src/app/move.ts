@@ -207,7 +207,7 @@ export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, 
   const { body, foot } = at === "loading" ? { body: [h("p", { class: "lead", role: "status" }, t("One moment…"))], foot: [] } : at === "choose" ? choose() : at === "get" ? getting() : at === "run" ? running() : at === "links" ? several()
     : at === "problem" && ending ? problem(ending as Problem) : linked();
   const name = !title ? t("Get and Send") : at === "choose" ? t("Send “{title}” to a server", names) : view.move === "first-get" ? t("Get “{title}” to {here}", names) : server ? t("“{title}” on {server}", names) : t("“{title}”", names);
-  return h("div", { class: "scrim move", click: event => { if (event.target === event.currentTarget) close(); } },
+  return h("div", { class: "scrim move top", click: event => { if (event.target === event.currentTarget) close(); } },
     h("div", { class: "dialog", role: "dialog", "aria-labelledby": "moves" },
       h("header", {}, h("h2", { id: "moves" }, name), button(icon("x"), "btn ghost icon", close, { "aria-label": t("Close"), "data-first": true })),
       h("div", { class: "body" }, ...body), foot.some(Boolean) && h("footer", {}, ...foot)));
