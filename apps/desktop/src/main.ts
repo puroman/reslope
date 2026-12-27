@@ -102,7 +102,7 @@ async function start() {
   const local = parts ? createLocal(parts, data, () => void hereChanged(), hereOpens) : null;
   const updatesFile = join(data, "updates.json");
   const updates = versions ? createUpdates({
-    version: app.getVersion(), on: readOn(updatesFile) ?? looksByItself, ask: () => askVersions(versions), load: replaceable ? () => loadUpdate(versions) : undefined,
+    version: app.getVersion(), on: readOn(updatesFile) ?? looksByItself, keep: on => replaceFile(updatesFile, JSON.stringify({ on })), ask: () => askVersions(versions), load: replaceable ? () => loadUpdate(versions) : undefined,
     changed: () => void state().then(ownView.sendState),
   }) : null;
   const hereRuns = () => local?.state().is === "running", hereAnswers = () => !!local?.answers();
@@ -245,10 +245,7 @@ async function start() {
       const now = local?.state(), before = now?.is === "stopped" ? now.before : undefined;
       if (before !== undefined) await shell.openExternal(releases + (/^\d+\.\d+\.\d+$/.test(before) ? "/tag/v" + before : ""));
     },
-    lookByItself: async on => {
-      updates?.turn(on);
-      await replaceFile(updatesFile, JSON.stringify({ on }));
-    },
+    lookByItself: async on => updates?.turn(on),
     lookForUpdate: async () => { void updates?.look(); },
     getUpdate: async () => {
       const now = updates?.state();
