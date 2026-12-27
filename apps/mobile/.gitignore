@@ -4,3 +4,4 @@ dist/
 /android/
 expo-env.d.ts
 src/uniwind-types.d.ts
+/modules/*/android/build/
