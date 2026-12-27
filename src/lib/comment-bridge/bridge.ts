@@ -138,6 +138,8 @@ export function startCommentBridge(options: BridgeOptions, canonicalPath: Canoni
       refreshWords();
     }
   }, true);
+  // The finger scrolls the page.
+  document.addEventListener("pointercancel", () => { pressed = hovered = null; if (selecting) overlay.outline(null); }, true);
   document.addEventListener("click", event => { if (selecting || swallowClick) take(event); swallowClick = false; }, true);
   document.addEventListener("keydown", event => {
     if (!overlay.offer.contains(event.target as Node)) pointer = null;

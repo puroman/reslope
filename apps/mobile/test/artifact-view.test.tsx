@@ -420,7 +420,8 @@ describe("a question to the page about its comments", () => {
     const { command } = toScript().at(-1)!;
     assert.ok(command.type === "locate");
     await fromScript(at(command.threadId));
-    assert.match(webView.scripts.at(-1)!, /reslope-mark.*top:40px/);
+    await act(() => new Promise(done => setTimeout(done, 170)));
+    assert.match(webView.scripts.findLast(script => script.includes("reslope-mark"))!, /top:40px/);
     await act(() => new Promise(done => setTimeout(done, 320)));
     assert.deepEqual(answers, [{ place: heading }]);
   });

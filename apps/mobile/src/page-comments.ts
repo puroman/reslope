@@ -16,8 +16,8 @@ const words = ["ready", "selected", "cancelled", "located", "places"];
 const longest = 6 * (COMMENT_LIMITS.quote + COMMENT_LIMITS.selector + 2048) + 1024;
 /** How long the page may look for the place of a comment. It says so itself after 1.5 seconds. */
 const search = 4000;
-/** How long the person sees the place that they have chosen before the comments open, and how long the page may take to say where it is. */
-const sight = 300, soon = 700;
+/** How long the page has to lie still before the mark is drawn, how long the person sees it before the comments open, and how long both may take. */
+const still = 150, sight = 300, soon = 1500;
 /** How many messages come at once, and how often the app looks for them. */
 const most = 20, often = 100;
 /** The page is told neither which artifact nor which version this is. */
@@ -25,9 +25,9 @@ const scope = { siteId: "this", versionId: "this", entry: { kind: "main" } } as 
 
 /**
  * Asks the server's script for comments, which is in every page of an artifact, one question. The page can imitate all that this script says. So a place
- * counts only while the person chooses one and has just tapped, and nothing is heard before the question and after `close`. There is one answer. The mark goes on with a page that scrolls.
+ * counts only while the person chooses one and has just tapped, and nothing is heard before the question and after `close`. There is one answer. The mark goes while the page scrolls.
  */
-export function askPage(question: PageQuestion, { post, tapped, mark, answer }: { post: (command: PreviewCommentCommand) => void; tapped: () => boolean; /** Draws where the place is. */ mark: (place: PreviewPlace) => void; answer: (said: PageAnswer) => void }) {
+export function askPage(question: PageQuestion, { post, tapped, mark, answer }: { post: (command: PreviewCommentCommand) => void; tapped: () => boolean; /** Draws where the place is, or nothing any more. */ mark: (place?: PreviewPlace) => void; answer: (said: PageAnswer) => void }) {
   const preview = createPreview(clock, randomUUID);
   let asked = false, over = false, chosen: CommentAnchor | undefined, stopWaiting = () => {}, stopLooking = () => {};
   function end(said: PageAnswer) {
@@ -58,13 +58,17 @@ export function askPage(question: PageQuestion, { post, tapped, mark, answer }: 
       stopWaiting = clock.after(soon, () => end({ place: selected }));
     }
   });
-  // It says so again with each step while it scrolls.
+  // It says so again with each step while it scrolls. The app hears that too late to draw a mark that keeps up.
   const unmark = preview.places.subscribe(() => {
-    const [place] = preview.places.getState(), found = chosen;
+    const [place] = preview.places.getState();
     if (!place) return;
-    mark(place);
+    mark();
     stopLooking();
-    if (found) stopLooking = clock.after(sight, () => end({ place: found }));
+    stopLooking = clock.after(still, () => {
+      mark(place);
+      const found = chosen;
+      if (found) stopLooking = clock.after(sight, () => end({ place: found }));
+    });
   });
   const close = preview.open({
     scope, post, canonical: path => canonicalPreviewPath(path, true), inWindow: point => point, pressed() {},
@@ -103,8 +107,15 @@ export function wayToPage(run: (script: string) => void) {
   return { post: (command: PreviewCommentCommand) => run(saying(command)), close() { clearInterval(timer); run(finish); } };
 }
 
+/** Around a point of a picture or of a PDF's page, which has no size of its own. */
+const ring = 28;
 /** Draws over the page where a place is, as the web does, or nothing any more. A page that publishes itself leaves it out. For the window of the web view: around an artifact with shared data that is the app's own. */
-export const marking = (place?: PreviewPlace) => `try{document.getElementById("reslope-mark")?.remove();${place ? `const mark=document.createElement("div");mark.id="reslope-mark";mark.dataset.artifactCommentOverlay="true";mark.dataset.artifactBootstrap="";mark.style.cssText="all:revert;position:fixed;box-sizing:border-box;pointer-events:none;z-index:2147483646;left:${place.x}px;top:${place.y}px;width:${place.width}px;height:${place.height}px;border-bottom:2px solid #23988f;border-radius:4px 4px 0 0;background:#76ded340";document.documentElement.append(mark)` : ""}}catch{}void 0`;
+export function marking(place?: PreviewPlace) {
+  if (!place) return `try{document.getElementById("reslope-mark")?.remove()}catch{}void 0`;
+  const { x, y, width, height } = place, point = !width && !height;
+  const look = point ? `left:${x - ring / 2}px;top:${y - ring / 2}px;width:${ring}px;height:${ring}px;border:2px solid #23988f;border-radius:50%` : `left:${x}px;top:${y}px;width:${width}px;height:${height}px;border-bottom:2px solid #23988f;border-radius:4px 4px 0 0`;
+  return `try{document.getElementById("reslope-mark")?.remove();const mark=document.createElement("div");mark.id="reslope-mark";mark.dataset.artifactCommentOverlay="true";mark.dataset.artifactBootstrap="";mark.style.cssText="all:revert;position:fixed;box-sizing:border-box;pointer-events:none;z-index:2147483646;background:#76ded340;${look}";document.documentElement.append(mark)}catch{}void 0`;
+}
 
 /** What `fetch` came to. Android gives a text as it is written in a script. */
 export function readPage(text: string): unknown {
