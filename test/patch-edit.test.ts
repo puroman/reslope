@@ -88,7 +88,9 @@ it("uses the normal version compare-and-swap when another edit commits during pa
   const storage = getStorage();
   const readRange = storage.readRange.bind(storage);
   let winner: string;
-  vi.spyOn(storage, "readRange").mockImplementationOnce(async (...args) => {
+  vi.spyOn(storage, "readRange").mockImplementation(async (...args) => {
+    // Only the read of the edit has `currentOnly`. The search index reads the same file in the background, at any moment.
+    if (!args[5]?.currentOnly || winner) return readRange(...args);
     const response = await edit({ path, content: "Winner" });
     expect(response.status).toBe(200);
     winner = (await response.json()).versionId;
