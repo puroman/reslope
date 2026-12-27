@@ -61,7 +61,7 @@ export function ReplyField({ comments, composer, thread, may, feed, gone = false
   }, [body]);
   // The person has chosen another comment to change, or is done with it. One that was begun earlier only waits.
   const [wasEdited, setWasEdited] = useState(edited), turned = useRef(false);
-  if (edited !== wasEdited) setWasEdited(edited);
+  if (edited !== wasEdited) { setWasEdited(edited); setFocused(false); setCaret(undefined); }
   const turn = useEffectEvent(() => {
     if (!edited) return field.current?.blur();
     setCaret(body.length);
@@ -103,11 +103,12 @@ export function ReplyField({ comments, composer, thread, may, feed, gone = false
         {onPick && !over && <Pressable accessibilityRole="button" accessibilityLabel={t("Comment on a place")} disabled={!comments.moves(composer)} onPress={onPick} className="-ml-2 size-12 items-center justify-center rounded-full active:opacity-60 disabled:opacity-40"><Icon name="comment" color="text-secondary" /></Pressable>}
         {/* The space around the text belongs to the field, or long text would run under its border. So all of it takes the tap. */}
         <Pressable accessible={false} onPress={() => field.current?.focus()} className={`flex-1 flex-row items-end rounded-[26px] border py-3 pl-5 android:bg-bg-active ${focused ? "border-ring" : "border-border-field android:border-transparent"}`}>
-          <TextInput ref={field} accessibilityLabel={spoken} placeholder={label} placeholderTextColorClassName="accent-muted-foreground" multiline autoFocus={focus && Platform.OS !== "android"} maxLength={COMMENT_LIMITS.body} value={body}
+          {/* Each text has a field of its own: a phone says a moment later what was typed, and that would land in the other one. */}
+          <TextInput key={edited ?? "own"} ref={field} accessibilityLabel={spoken} placeholder={label} placeholderTextColorClassName="accent-muted-foreground" multiline autoFocus={focus && Platform.OS !== "android"} maxLength={COMMENT_LIMITS.body} value={body}
             // Without this the keyboard would close while the reply is on its way.
             onChangeText={next => {
-              // The tap on "Send" makes an iPhone correct the last word, before this is drawn anew.
-              if (!mayType || composer.getState().sending) return;
+              // The tap on a button makes an iPhone correct the last word, before this is drawn anew.
+              if (!mayType || composer.getState().sending || composer.getState().target !== target) return;
               composer.type(next);
               // What follows an erased text is one of its own, about the version on the screen.
               if (!edited && body.trim() && !next.trim()) void comments.decide(composer, false);

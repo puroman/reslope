@@ -86,6 +86,8 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
   let looking: object | undefined;
   /** The last message that the server took. It counts once all that the person wrote has gone out. */
   let taken: string | undefined;
+  /** The comments with a change that the server was sent and did not confirm. It may have it, or get it later. */
+  const unsure = new Set<string>();
   /** What the next new comment is about, if the artifact's page or the person has named it. */
   let place: CommentAnchor | undefined;
 
@@ -245,12 +247,14 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     const composer: Composer = createComposer({ clock, newId: randomUUID, store, outbox: {
       async send(target, text, id) {
         if (target.kind === "create") begun = { ...target, requestId: id, sent: { body: text.body, bodyFormat: text.format, mentions: text.mentions } };
+        if (target.kind === "edit") unsure.add(target.message.id);
         const no = (cause: unknown) => { visits.forEach(({ store }) => store(threadId)); return refused(isSignedOut, isHere)(cause); };
         const thread = target.kind === "create" ? await create(target, text, id).catch(no) : target.thread;
         const message = target.kind === "create" ? thread.messages.items[0]! : await server.send(target, text, id).catch(no);
         // If the artifact was left meanwhile, the composer does not find it by itself.
         if (target.kind === "edit" && !threadId && !isHere()) drafts.write(drafts.read().filter(each => each.requestId !== begun.requestId || each.body.trim() !== text.body));
         taken = message.id;
+        unsure.delete(message.id);
         return { thread, message };
       },
       latest: async ({ thread: { thread }, message: { id } }) => (await threadWith(server, thread.id, id).catch(refused(isForbidden, isHere))).messages.items.find(each => each.id === id),
@@ -320,13 +324,14 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     if (!list || list.getState().busy) return;
     const id = chosen()?.thread.id, isHere = () => discussion.canRead && looking === sight, isKept = () => [...composers.values()].includes(composer);
     const { target, text } = composer.getState(), edits = id && target?.kind === "edit";
-    // Nothing is new in it.
-    if (edits && target.message.content.state === "visible" && wordingOf(target.message.content) === wordingOf(text)) return decide(composer, false);
+    // Nothing is new in it, and the server has nothing else as far as the app knows. Otherwise the server decides.
+    if (edits && !unsure.has(target.message.id) && chosen()!.messages.items.find(each => each.id === target.message.id)?.revision === target.message.revision && target.message.content.state === "visible" && wordingOf(target.message.content) === wordingOf(text)) return decide(composer, false);
     let failed = false;
     set({ ...discussion, unsent: tried(composer), said: undefined });
     await list.occupy(async () => {
       try {
         await composer.send();
+        if (edits) unsure.delete(target.message.id);
         if (isKept()) set({ ...discussion, sent: taken });
       } catch (cause) {
         failed = true;
@@ -410,8 +415,9 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
       if (problem) tell(isChanged ? t("Somebody changed this comment. Try again.") : whyNot(problem.cause), again);
       return false;
     }
-    const { composer } = discussion, target = composer?.getState().target;
-    if (target?.kind === "edit" && target.message.id === message.id) void decide(composer!, false);
+    const { composer } = discussion, { target, text } = composer?.getState() ?? {};
+    // What was typed meanwhile stays, to be copied.
+    if (target?.kind === "edit" && target.message.id === message.id && target.message.content.state === "visible" && wordingOf(target.message.content) === wordingOf(text!)) void decide(composer!, false);
     return true;
   }
 
