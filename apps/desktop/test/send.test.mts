@@ -231,6 +231,59 @@ it("shows in the library what is on a server, and opens the window from the menu
   await until(async () => await word() === "Changes not sent", "The card does not say it");
 });
 
+it("says in the library on this computer that nobody else can open an artifact, and shares as before on a server", async () => {
+  const plan = await publish(1), theirs = await publish(1, undefined, there);
+  await start();
+  const other = await signIn(), view = await openLibrary();
+  const words = (page: number, selector: string) => app.ask<string | null>("run", page, `document.querySelector(${JSON.stringify(selector)})?.innerText.replace(/\\s+/g, " ").trim() ?? null`);
+  const shows = (page: number, words: string) => until(() => app.ask("run", page, `document.body.innerText.replace(/\\s+/g, " ").includes(${JSON.stringify(words)})`), `The page does not say “${words}”`);
+  const gone = (page: number) => until(async () => await words(page, "[role=dialog]") === null, "The dialog stays");
+  const cardMenu = (slug: string) => `[data-slug="${slug}"] .ds-card-actions button`;
+  /** Chooses a file, reads who will be able to open it, and leaves. */
+  async function upload(page: number, sentence: string) {
+    await app.ask("run", page, `{ const files = new DataTransfer(), input = document.querySelector("input[type=file]"); files.items.add(new File(["<title>Plan</title>"], "plan.html")); input.files = files.files; input.dispatchEvent(new Event("change", { bubbles: true })); }`);
+    await shows(page, sentence);
+    await pressIn(page, "[role=dialog] button", "Cancel");
+    await gone(page);
+  }
+  await upload(view, "Only on this computer. Nobody else can open it.");
+  await pressIn(view, cardMenu(plan.slug));
+  await pressIn(view, "[role=menuitem]", "Share");
+  await shows(view, "Nobody else can open it here. Send it to a server to share it.");
+  assert.equal(await words(view, "[role=dialog] h2"), "Only on this computer");
+  assert.doesNotMatch((await words(view, "body"))!, /Copy link|administrators/);
+  await pressIn(view, "[role=dialog] button", "Send to a server");
+  await says("Send “Autumn plan” to a server");
+  await gone(view);
+  await press("Send to Reslope");
+  await says("Both have the same newest version.");
+  await press("Close");
+  // The reader has the same dialog, which now names the server.
+  await app.ask("run", view, `void location.assign("/s/${plan.slug}")`);
+  await pressIn(view, ".reader-indicator");
+  await until(() => app.ask("run", view, `!!document.querySelector("button.reader-share")`), "The reader has no Share");
+  await app.ask("run", view, `void document.querySelector("button.reader-share").click()`);
+  await shows(view, "Nobody else can open this copy. It is also on Reslope, and you can share it there.");
+  assert.equal(await words(view, "[role=dialog] h2"), "Share “Autumn plan”");
+  await pressIn(view, "[role=dialog] button", "Share it on Reslope");
+  await says("Both have the same newest version.");
+  await press("Close");
+  await app.ask("run", view, `void location.assign("/account")`);
+  await shows(view, "Appearance");
+  assert.equal(await words(view, "#new-artifacts"), null);
+
+  // The page of a server, from the same files, is as it was.
+  await app.ask("menu", "Servers", "Reslope");
+  await back(other);
+  await upload(other, "Only you and administrators will be able to open it.");
+  await pressIn(other, cardMenu(theirs.slug));
+  await pressIn(other, "[role=menuitem]", "Share");
+  await shows(other, "Share “Autumn plan”");
+  await shows(other, "Copy link");
+  await app.ask("run", other, `void location.assign("/account")`);
+  await shows(other, "Who can open them");
+});
+
 it("gets an artifact from the page of a server, also when nobody has opened the library yet", async () => {
   const plan = await publish(2, undefined, there);
   await start();
