@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { Loader2 } from "lucide-react";
 import type { ReaderVersion } from "@reslope/contracts/browser";
@@ -38,7 +38,7 @@ const REPLACEMENTS: Record<string, { accept: string; refusal: string }> = {
 };
 const replacing = ({ kind, lone }: NextVersion) => REPLACEMENTS[kind === "folder" && lone ? "page" : kind];
 
-const feedbackClass = cn("inline-upload-feedback fixed end-4 bottom-[calc(var(--reader-bottom,0px)+1rem+env(safe-area-inset-bottom,0px))] z-(--layer-overlay) grid w-max max-w-[min(27.5rem,calc(100%-2rem))] gap-2 p-3 text-base/6 sm:text-sm/5",
+const feedbackClass = cn("inline-upload-feedback fixed end-4 bottom-[calc(var(--reader-bottom-end,0px)+1rem+env(safe-area-inset-bottom,0px))] z-(--layer-overlay) grid w-max max-w-[min(27.5rem,calc(100%-2rem))] gap-2 p-3 text-base/6 sm:text-sm/5",
   // A problem alone is its own card.
   "has-[>.ds-banner:only-child]:border-0 has-[>.ds-banner:only-child]:p-0", overlaySurface);
 
@@ -46,8 +46,10 @@ type Question = { content: Picked; version?: NextVersion; overtaken?: boolean; /
 
 /** Uploads a new artifact or the next version of one: the choice of a file, the question, the progress and the outcome.
     `published` is only called while this page is still open. */
-export function useUpload({ request, guest, account, published, renderJob }: {
+export function useUpload({ request, guest, account, published, renderJob, finalFocus }: {
   request: typeof fetch; guest?: boolean; /** The person signed in, null for nobody. Without it no upload is remembered. */ account?: string | null; published: (slug: string, version?: NextVersion) => void; renderJob?: (versionId: string) => ReactNode;
+  /** What gets the keyboard back from the question, when the button that began the upload may be gone. */
+  finalFocus?: RefObject<HTMLElement | null>;
 }) {
   const { t, path } = useUi();
   const person = useRef(account);
@@ -144,7 +146,7 @@ export function useUpload({ request, guest, account, published, renderJob }: {
         {problem && <ProblemNotice problem={problem} again={again} close={close} />}
       </aside>, document.body)}
 
-      {asking && <UploadConfirmation {...asking} guest={guest} account={account} onClose={(agreed, access) => { setAsking(null); if (agreed) void send({ ...asking, access }); }} />}
+      {asking && <UploadConfirmation {...asking} guest={guest} account={account} finalFocus={finalFocus} onClose={(agreed, access) => { setAsking(null); if (agreed) void send({ ...asking, access }); }} />}
       {previous && <ConfirmDialog title={t("Previous upload found")}
         body={t("This browser cannot tell whether you sent this file before. Look at the earlier upload, or send the file as a new one.")}
         confirmLabel={t("View previous task")} cancelLabel={t("Upload selected file")}
