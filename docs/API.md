@@ -246,6 +246,7 @@ While a job holds a publication key, `GET /api/v1/operations/<key>` returns `sta
 | `GET /api/v1/artifacts/<slug>/comments/options` | Filter choices |
 | `GET /api/v1/artifacts/<slug>/comments/mentions` | People you can mention |
 | `GET, POST /api/v1/notifications` | Your [notifications](COMMENTS.md#notifications), `unread=1` for the unread ones, `badge=1` for whether there are any; mark one (`id`) or all up to a time (`through`) as read |
+| `GET /api/v1/notifications/<id>` | [Where a notification leads](#open-a-notification) |
 | `GET, PUT /api/v1/artifacts/<slug>/likes` | [Read or change a like](#read-or-change-a-like) |
 | `POST /api/v1/artifacts/<slug>/comments/attachments` | Add an image |
 | `GET, DELETE /api/v1/artifacts/<slug>/comments/attachments/<id>` | Read or delete one |
@@ -862,6 +863,22 @@ Add `?activity=1` to `GET` or `"activity":true` to the `PUT` body. Only signed-i
 | `activity[].createdAt` | integer | Unix milliseconds |
 | `activity[].own` | boolean | Whether it is yours |
 
+### Open a notification
+
+`GET /api/v1/notifications/<id>` says which comment a notification is about, and on which version to show it. Send the person's [web session](APP-SIGN-IN.md) as the cookie: a token gives 401. A notification of somebody else, or one whose discussion you can no longer open, gives 404. Asking does not mark it as read.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `slug` | string | Artifact with the discussion |
+| `title` | string | Its title |
+| `scope.siteId` | string | Its id |
+| `scope.versionId` | string | Version to show. The current one if you may not read the version that was commented on |
+| `scope.entry` | object | `{"kind":"main"}`, or `{"kind":"share","shareId":"…"}` for a discussion of a separate link |
+| `filePath` | string | First file of that version |
+| `packagePaths` | boolean | Whether the version was published as a package |
+| `threadId` | string | Discussion |
+| `messageId` | string | Comment in it |
+
 ### Open a separate link
 
 Anyone with the token from `/v/<token>` can call `GET /api/v1/shares/<token>`. Keep it private. Use `version` to request a particular version. The answer is 200 even when access is denied. A successful read can record a visit on each call.
@@ -1338,7 +1355,6 @@ Only the web app uses these. They can change in any release. If you need one, [o
 - `POST /api/v1/auth/logout`
 - `POST /api/v1/device/approve`
 - `POST /api/v1/me/tokens`
-- `GET /api/v1/notifications/<id>`
 - `GET /api/v1/oauth/authorize`
 
 Retired, always answered with 410:

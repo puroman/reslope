@@ -3,11 +3,13 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { accountsNow, loadAccounts, openLibrary, signOut, useAccounts } from "../src/accounts.ts";
+import ArtifactScreen from "../src/app/artifact/[slug].tsx";
 import Start from "../src/app/index.tsx";
 import NotificationsPage from "../src/app/notifications.tsx";
 import { connections, requests } from "../src/connections.ts";
-import { DataProvider, type Library, type Notice } from "../src/data.ts";
-import { readNotices } from "../src/notices.ts";
+import { DataProvider, type CommentServer, type Data, type Library, type Notice } from "../src/data.ts";
+import { readNotice, readNotices, readNoticeTarget } from "../src/notices.ts";
+import { sampleComments } from "../src/samples/comments.ts";
 import { sampleData, studio, team } from "../src/samples/data.ts";
 import { createInbox } from "../src/screens/inbox.ts";
 import { setAllowsHttp, useAllowsHttp } from "../src/settings.ts";
@@ -98,13 +100,17 @@ describe("one list from several accounts", () => {
 describe("the notifications", () => {
   let root: Root, page = <NotificationsPage />;
   /** What each server says, by its name in the address, and what it was asked. */
-  let says: Record<string, unknown>, asked: string[];
+  let says: Record<string, unknown>, asked: string[], went: string[];
+  /** Where each notice leads, by its id: an answer, or a status. */
+  let leads: Record<string, unknown>;
+  /** What the artifact's own server says once it is open. */
+  let preview: Awaited<ReturnType<Data["previewAddress"]>>, comments: Partial<CommentServer>;
   const real = phone.fetch, hour = 3_600_000;
   const item = (id: string, more = {}) => ({ id, available: true, createdAt: Date.now() - 2 * hour, readAt: null, author: "Priya Nair", agent: false, mentioned: false, excerpt: `Text of ${id}`, siteTitle: "Q3 revenue review", shared: false, ...more });
   const all = (...items: unknown[]) => ({ items, nextCursor: null, unread: 1 });
   function App() {
     const accounts = useAccounts(), allowsHttp = useAllowsHttp();
-    return accounts && <DataProvider value={{ ...sampleData, readNotices, accounts, openLibrary, allowsHttp, setAllowsHttp }}>{page}</DataProvider>;
+    return accounts && <DataProvider value={{ ...sampleData, readNotices, readNoticeTarget, readNotice, openInBrowser: (base, path) => void went.push(`${base}${path}`), commentServer: ({ id }) => { went.push(`comments of ${id}`); return { ...sampleComments(), ...comments }; }, previewAddress: async ({ id }, slug, _signal, { version }) => { went.push(`${slug} ${version} of ${id}`); return preview; }, accounts, openLibrary, allowsHttp, setAllowsHttp }}>{page}</DataProvider>;
   }
   const draw = () => act(async () => { root.render(<App />); await settled(); });
   const text = () => document.body.textContent!;
@@ -117,7 +123,8 @@ describe("the notifications", () => {
   }
 
   beforeEach(() => {
-    [says, asked, page] = [{}, [], <NotificationsPage />];
+    [says, asked, page, went, leads] = [{}, [], <NotificationsPage />, [], {}];
+    [preview, comments] = [{ ok: false, reason: "unreachable" }, {}];
     phone.went.length = 0;
     phone.fetch = async (address, init) => {
       const url = new URL(address), headers = new Headers(init.headers), name = url.hostname.split(".")[0]!, person = headers.get("cookie")?.split("=")[1];
@@ -125,8 +132,16 @@ describe("the notifications", () => {
       if (url.pathname === "/api/v1/auth/app-session") return json({ account: { id: name }, expiresAt: Date.now() + 1e6 }, 200, { "set-cookie": `${url.protocol === "https:" ? "__Host-" : ""}reslope_session=${name}; Path=/` });
       if (url.pathname === "/oauth/token") return says[name] === "ended" ? json({ error: "invalid_grant" }, 400) : json({ access_token: name, refresh_token: name, expires_in: 3600 });
       if (url.pathname === "/api/v1/auth/me") return json({ user: person ? { id: person } : null });
+      const lead = url.pathname.match(/^\/api\/v1\/notifications\/(.+)$/)?.[1];
+      if (lead) {
+        asked.push(`${person} ${name} ${lead}`);
+        const said = await leads[lead];
+        if (said === undefined) throw new Error("No route");
+        return typeof said === "number" ? json({ error: "No" }, said) : json(said);
+      }
       if (url.pathname !== "/api/v1/notifications") return new Response(null, { status: 404 });
-      asked.push(`${person} ${name}${url.search}`);
+      asked.push(`${person} ${name}${url.search}${init.method === "POST" ? ` ${init.body}` : ""}`);
+      if (init.method === "POST") return json({}, await says.marks as number ?? 200);
       const said = await says[name];
       if (said === undefined) throw new Error("No route");
       if (said === "ended") return json({ error: "No" }, 401);
@@ -228,6 +243,153 @@ describe("the notifications", () => {
     await draw();
     await act(async () => { await signOut(id); late(all(item("b"))); await settled(); });
     assert.deepEqual(rows(), ["Unread, Priya Nair replied, 2 hours ago, Text of a, Q3 revenue review"]);
+  });
+
+  const target = (more = {}) => ({ slug: "q3", title: "Q3 revenue review", scope: { siteId: "s", artifactId: "s", versionId: "v2", entry: { kind: "main" } }, filePath: "index.html", packagePaths: false, threadId: "t1", messageId: "m1", later: true, ...more });
+
+  it("leads to the comment, in the artifact and as the account that the notice is of", async () => {
+    says = { team: all(), studio: all(item("a")) };
+    leads.a = target();
+    const { id } = await add("studio");
+    await add("team");
+    await draw();
+    asked = [];
+    await press("Text of a");
+    assert.deepEqual([asked, phone.went], [["studio studio a"], [`navigate ${JSON.stringify({ pathname: "/artifact/[slug]", params: { slug: "q3", title: "Q3 revenue review", version: "v2", thread: "t1", message: "m1", library: id, notice: "a" } })}`]]);
+    assert.equal(accountsNow()!.current!.name, "team");
+    assert.match(rows()[0]!, /^Unread/);
+  });
+
+  it("goes nowhere with an answer that is none", async () => {
+    says.team = all(item("a"));
+    await add("team");
+    await draw();
+    for (const wrong of [target({ slug: "../q3" }), target({ threadId: "" }), target({ scope: { versionId: "v2" } }), { slug: "q3" }, 500]) {
+      leads.a = wrong;
+      await press("Text of a");
+      assert.match(text(), /The server had a problem/);
+    }
+    delete leads.a;
+    await press("Text of a");
+    assert.match(text(), /No answer from team/);
+    assert.deepEqual([phone.went, rows().length], [[], 1]);
+  });
+
+  it("takes a row away that cannot be opened any more, and only that one", async () => {
+    says.team = all(item("a"), item("b"));
+    leads.a = 404;
+    await add("team");
+    await draw();
+    await press("Text of a");
+    assert.match(text(), /You can’t open this discussion any more/);
+    assert.deepEqual([rows().length, text().includes("Text of b"), phone.went], [1, true, []]);
+    // The next list of the server says what there is.
+    await act(async () => { lists.list.refreshControl!.props.onRefresh!(); await settled(); });
+    assert.equal(rows().length, 2);
+  });
+
+  it("follows only the last tap, and none after the page was left", async () => {
+    const late: ((said: unknown) => void)[] = [];
+    leads = { a: new Promise(done => { late.push(done); }), b: target({ slug: "b" }), c: new Promise(done => { late.push(done); }) };
+    says.team = all(item("a"), item("b"), item("c"));
+    await add("team");
+    await draw();
+    await press("Text of a");
+    await press("Text of b");
+    await act(async () => { late[0]!(target()); await settled(); });
+    assert.deepEqual([phone.went.length, phone.went[0]!.includes('"slug":"b"'), text().includes("No answer")], [1, true, false]);
+    await press("Text of c");
+    await act(async () => root.render(null));
+    await act(async () => { late[1]!(target()); await settled(); });
+    assert.equal(phone.went.length, 1);
+  });
+
+  for (const how of ["the app goes away", "another page opens"]) it(`opens nothing by itself later if ${how} meanwhile`, async () => {
+    const late = Promise.withResolvers<unknown>(), busy = () => document.querySelector("article [role=progressbar]");
+    leads.a = late.promise;
+    says.team = all(item("a"));
+    await add("team");
+    await draw();
+    await press("Text of a");
+    assert.ok(busy());
+    const turn = (value: string) => act(async () => { Object.defineProperty(document, "visibilityState", { value, configurable: true }); document.dispatchEvent(new window.Event("visibilitychange")); await settled(); });
+    if (how === "the app goes away") await turn("hidden");
+    else await act(async () => { window.dispatchEvent(new window.Event("leave")); });
+    await turn("visible");
+    late.resolve(target());
+    await act(settled);
+    assert.deepEqual([phone.went, busy(), rows().length], [[], null, 1]);
+    assert.ok(!/No answer|had a problem/.test(text()));
+  });
+
+  it("opens one from a share link in the browser", async () => {
+    says.team = all(item("a", { shared: true }));
+    await add("team");
+    await draw();
+    asked = [];
+    await press("Text of a");
+    assert.deepEqual([went, asked, phone.went], [["https://team.example.test/notifications/a"], [], []]);
+  });
+
+  it("shows one as read once the server knows, and only that one of that account", async () => {
+    says = { team: all(item("a")), studio: all(item("a")), marks: 500 };
+    const library = await add("studio");
+    await add("team");
+    await draw();
+    const unread = () => rows().filter(row => row!.startsWith("Unread")).map(row => row!.split(" · ").at(-1)).sort();
+    await act(async () => { assert.equal(await readNotice(library, "a"), false); });
+    assert.deepEqual([unread(), asked.at(-1)], [["studio", "team"], 'studio studio {"id":"a"}']);
+    says.marks = 200;
+    await act(async () => { assert.equal(await readNotice(library, "a"), true); });
+    assert.deepEqual(unread(), ["team"]);
+  });
+
+  it("does not bring a row back that is gone, when the server marks it as read later", async () => {
+    const late = Promise.withResolvers<number>();
+    says = { team: all(item("a"), item("b")), marks: late.promise };
+    leads.a = 404;
+    const library = await add("team");
+    await draw();
+    const marks = readNotice(library, "a");
+    await press("Text of a");
+    late.resolve(200);
+    await act(async () => { assert.equal(await marks, true); });
+    assert.deepEqual([rows().length, text().includes("Text of a")], [1, false]);
+  });
+
+  it("takes the row away also if the thread is gone once the artifact is open", async () => {
+    says.team = all(item("a"), item("b"));
+    const { id } = await add("team");
+    page = <><NotificationsPage /><ArtifactScreen /></>;
+    preview = { ok: true, address: { url: "https://team.example.test/api/preview/q3~local/", versionId: "v2", binding: "local", expiresAt: Date.now() + 5e5 } };
+    comments.thread = async () => { throw Object.assign(new Error("Gone"), { status: 404 }); };
+    window.history.replaceState(null, "", `/?slug=q3&title=Q3&version=v2&library=${id}&notice=a&thread=t1&message=m1`);
+    await draw();
+    await act(async () => { webView.told.onLoad!({} as never); await settled(); });
+    window.history.replaceState(null, "", "/");
+    assert.match(text(), /You can’t open this discussion any more/);
+    assert.deepEqual([text().includes("Text of a"), text().includes("Text of b")], [false, true]);
+  });
+
+  it("opens the artifact as the notice's account, whatever library is open, and goes back when that has ended", async () => {
+    const { id } = await add("studio");
+    await add("team");
+    page = <ArtifactScreen />;
+    window.history.replaceState(null, "", `/?slug=q3&title=Q3&version=v2&library=${id}&notice=a&thread=t1&message=m1`);
+    await draw();
+    assert.deepEqual([went, phone.went, asked], [[`q3 v2 of ${id}`], [], []]);
+    await act(async () => { await signOut(id); await settled(); });
+    assert.deepEqual(phone.went, ["dismissTo /notifications"]);
+    phone.went.length = 0;
+    setAllowsHttp(true);
+    const { id: open } = await add("lab", "http");
+    await act(async () => root.render(null));
+    window.history.replaceState(null, "", `/?slug=q3&title=Q3&version=v2&library=${open}&notice=a&thread=t1&message=m1`);
+    await draw();
+    assert.deepEqual(phone.went, []);
+    await act(async () => { setAllowsHttp(false); await settled(); });
+    assert.deepEqual(phone.went, ["dismissTo /notifications"]);
+    window.history.replaceState(null, "", "/");
   });
 
   it("goes back to the library where no account can be asked", async () => {

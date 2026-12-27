@@ -101,7 +101,7 @@ export function openArtifact({ slug, title, kind, page }: Artifact) {
 }
 
 /** What came of a question about one artifact. */
-async function about<T extends object>(signal: AbortSignal, work: (signal: AbortSignal) => Promise<T>): Promise<{ ok: true } & T | { ok: false; reason: Unopened }> {
+export async function about<T extends object>(signal: AbortSignal, work: (signal: AbortSignal) => Promise<T>): Promise<{ ok: true } & T | { ok: false; reason: Unopened }> {
   let late = false;
   try {
     return { ok: true, ...await within(20_000, signal, async stop => {
