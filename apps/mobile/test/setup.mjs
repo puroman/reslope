@@ -2,7 +2,7 @@
 // They prove what a screen shows and does. How it looks and feels on a phone needs a device.
 import { mock } from "bun:test";
 import { JSDOM } from "jsdom";
-import { cloneElement, createContext, createElement, useContext, useEffect, useImperativeHandle, useLayoutEffect, useRef } from "react";
+import { cloneElement, createContext, createElement, useContext, useEffect, useImperativeHandle, useLayoutEffect, useReducer, useRef } from "react";
 
 const { window } = new JSDOM("", { url: "https://app.example.test", pretendToBeVisual: true });
 Object.assign(globalThis, { window, document: window.document, IS_REACT_ACT_ENVIRONMENT: true });
@@ -12,6 +12,12 @@ for (const name of ["navigator", "Node", "HTMLElement", "ShadowRoot", "Event", "
 const web = await import("react-native-web");
 // As a phone names it.
 window.HTMLTextAreaElement.prototype.setSelection = window.HTMLTextAreaElement.prototype.setSelectionRange;
+/** What can be read on the screen, without what is there but hidden from everybody. */
+globalThis.readable = () => {
+  const page = document.body.cloneNode(true);
+  for (const each of page.querySelectorAll("[aria-hidden=true]")) each.remove();
+  return page.textContent;
+};
 /** What was read aloud. */
 globalThis.announced = [];
 /** Whether a screen reader is on, who waits to hear that, and what it was sent to last. */
@@ -232,10 +238,24 @@ mock.module("expo-status-bar", () => ({ StatusBar: bar("clock") }));
 mock.module("expo-navigation-bar", () => ({ NavigationBar: bar("buttons") }));
 mock.module("expo-constants", () => ({ default: { expoConfig: { version: "1.2.3" } } }));
 const fade = { duration: () => fade, reduceMotion: () => fade };
-mock.module("react-native-reanimated", () => ({ default: { View: ({ children }) => createElement("div", null, children) }, useSharedValue: first => { const { current } = useRef({ now: first }); return useRef({ get: () => current.now, set: next => { current.now = next; } }).current; }, useAnimatedStyle: () => ({}), withTiming: to => to, FadeInDown: null, FadeOutDown: null, FadeIn: fade, FadeOut: fade, Keyframe: class { duration() { return this; } }, ReduceMotion: {}, useReducedMotion: () => false }));
-/** Fingers need a device. */
-const gesture = () => ({});
-mock.module("react-native-gesture-handler", () => ({ GestureDetector: box, GestureHandlerRootView: box, usePanGesture: gesture, usePinchGesture: gesture, useSimultaneousGestures: gesture, useTapGesture: gesture }));
+/** Every view whose place can change, so that it is drawn again when a value does. A movement is over at once. */
+const moving = new Set();
+/** With "Reduce Motion". */
+globalThis.stillness = { on: false };
+const Moving = ({ style, entering, exiting, ...props }) => {
+  const [, again] = useReducer(count => count + 1, 0);
+  useLayoutEffect(() => { moving.add(again); return () => { moving.delete(again); }; }, []);
+  return createElement(web.View, { ...props, style: [style].flat(9).map(each => each?.now?.() ?? each) });
+};
+mock.module("react-native-reanimated", () => ({ default: { View: Moving }, useSharedValue: first => { const { current } = useRef({ now: first }); return useRef({ get: () => current.now, set: next => { if (Object.is(current.now, next)) return; current.now = next; for (const again of [...moving]) again(); } }).current; },
+  useDerivedValue: get => ({ get }), useAnimatedStyle: now => ({ now }), withTiming: to => to, withSpring: to => to,
+  interpolate: (value, [from, to], [first, last]) => first + (last - first) * Math.max(0, Math.min(1, (value - from) / (to - from))),
+  FadeInDown: null, FadeOutDown: null, FadeIn: fade, FadeOut: fade, Keyframe: class { duration() { return this; } }, ReduceMotion: {}, useReducedMotion: () => stillness.on }));
+mock.module("react-native-worklets", () => ({ scheduleOnRN: (run, ...given) => run(...given) }));
+/** Fingers need a device. A test can do with this what the last drag hears. */
+globalThis.finger = {};
+const gesture = () => ({}), pan = heard => { globalThis.finger = heard; return {}; };
+mock.module("react-native-gesture-handler", () => ({ GestureDetector: box, GestureHandlerRootView: ({ onLayout, style, ...props }) => createElement(View, { ...props, onLayout }), usePanGesture: pan, usePinchGesture: gesture, useSimultaneousGestures: gesture, useTapGesture: gesture }));
 /** A finger draws the row to the right: here that is a double click. */
 const Swipeable = ({ ref, enabled, onSwipeableWillOpen, children }) => {
   useImperativeHandle(ref, () => ({ close() {} }));
@@ -288,7 +308,7 @@ mock.module("@expo/ui/swift-ui/modifiers", () => Object.fromEntries(
     .concat([["disabled", (disabled = true) => ({ disabled })], ["accessibilityLabel", label => ({ "aria-label": label })], ["accessibilityHint", hint => ({ "aria-description": hint })],
       // A double click stands for dragging the sheet to its full height.
       ["presentationDetents", (_, { selection, onSelectionChange }) => ({ "data-height": JSON.stringify(selection), onDoubleClick: () => onSelectionChange("large") })],
-       ["shapes", { rectangle: nothing, capsule: nothing }]])));
+       ["shapes", { rectangle: nothing, capsule: nothing, roundedRectangle: nothing }]])));
 // As on an iPhone, a tap on a button also closes the alert and says so.
 const alert = ({ title, isPresented, onIsPresentedChange, children }) =>
   isPresented && createElement("div", { role: "alertdialog", onClick: () => onIsPresentedChange?.(false) }, title, children);
