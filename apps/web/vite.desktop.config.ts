@@ -20,6 +20,8 @@ const replacements = new Map([
   [at("../../packages/ui/comments/reader-actions.tsx"), desktop + "reader-actions.tsx"],
   [at("../../packages/contracts/src/instance.ts"), desktop + "instance.ts"],
   [at("../../packages/ui/reader/new-tabs.ts"), desktop + "new-tabs.ts"],
+  [at("../../packages/ui/sharing/only-here.ts"), desktop + "only-here.ts"],
+  [at("../../packages/ui/sharing/share-panel.tsx"), desktop + "share-panel.tsx"],
   [at("../../packages/ui/user-avatar.tsx"), desktop + "user-avatar.tsx"],
   [at("../../packages/ui/account/switch-account.ts"), desktop + "switch-account.ts"],
 ]);
