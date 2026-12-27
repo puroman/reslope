@@ -2,6 +2,54 @@
 
 This file lists the changes people notice in each release: what is new, what is faster, what is fixed and what to do when upgrading. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). While Reslope is below 1.0, a minor version may contain breaking changes, and they always come first. Changes for the next release are in [changelog](changelog).
 
+## 0.4.0 (2026-12-27)
+
+Tokens and sign-ins can be limited to reading, apps can publish privately first, and the API says "artifact" and "workspace". The addresses from before 0.3 are gone: update the command line on every computer to 0.3 or later before you upgrade the server.
+
+### Breaking changes
+
+- **The API addresses from before 0.3 are gone.** `/api/sites/…`, `/api/me/sites` and other addresses without a version answer `410` and name the new address. **Before you upgrade:** update the command line on every computer to 0.3 or later, and change your own scripts to `/api/v1/…`. ([where each address went](docs/API.md))
+- **The agent tool names `reslope_get_site` and `reslope_rollback` are gone.** They are `reslope_get_artifact` and `reslope_restore_version` since 0.2. **Before you upgrade:** change prompts and scripts that call the old names.
+
+### Added
+
+- **Sign in to only read.** `reslope login --read-only` keeps a sign-in that changes nothing, for example for an agent. `reslope tokens create --read-only` makes such a token for another program. ([details](cli/README.md#your-tokens-apps-and-notifications))
+- **The command line knows tokens that can only read.** `reslope tokens list` and `reslope whoami` say which access a token has. A command that would change something exits with 3 instead of 1, and says why. ([details](cli/README.md#your-tokens-apps-and-notifications))
+- **The unreleased desktop app brings an artifact from a server to your computer.** Choose "Get to This Mac" in its menu. The newest version comes as a private artifact that you can open without internet, and later the app says when there is a newer one. ([details](apps/desktop/README.md))
+- **The unreleased desktop app gets newer versions from a server.** When someone adds a version to an artifact that you sent, its card in your library says "Newer on Acme". Choose "On Acme" in its menu, then "Get newest version". If both sides changed, you choose which one to keep, and "Take theirs" saves yours first. ([details](apps/desktop/README.md))
+- **The unreleased desktop app sends artifacts from the library on your computer to a server.** Choose "Send to a server" in the menu of an artifact. It is private there until you share it. Later, a word on the card says when changes are not sent, and only the new versions go. If the server refuses a version for its size, you can skip that one. ([details](apps/desktop/README.md))
+- **The unreleased desktop app says when your library takes long to start.** After half a minute you can read the log or restart it, and nothing is lost if the database was still repairing itself. ([details](apps/desktop/README.md))
+- **The unreleased phone app opens a notification at its comment.** A tap brings the artifact with the discussion and marks the comment in it. Back returns to your notifications. ([details](docs/PHONE.md#see-who-wrote-to-you))
+- **Your own app can ask where a notification leads.** `GET /api/v1/notifications/<id>` is now a public address and stays as described. ([details](docs/API.md#open-a-notification))
+- **The unreleased phone app marks notifications as read.** Swipe one to the right, or choose "Mark all as read". A dot on the bell says that something is unread on any of your servers. ([details](docs/PHONE.md#see-who-wrote-to-you))
+- **The unreleased phone app lists your notifications.** The bell in the library shows who mentioned you and who replied to you, from all your servers in one list. ([details](docs/PHONE.md#see-who-wrote-to-you))
+- **Keep an artifact offline from the library of the unreleased phone app.** Hold a card, or tap its three dots on Android, and choose "Keep offline". A mark shows which ones are on your phone. ([details](docs/PHONE.md#read-without-a-connection))
+- **Read an artifact without a connection in the unreleased phone app.** Choose "Keep offline" behind the three dots of an open artifact. It then opens from the phone when your server cannot be reached, and the button says "Offline" with the version. Signing out deletes the copies. ([details](docs/PHONE.md#read-without-a-connection))
+- **Keep documents offline in the unreleased phone app.** PDF, Word and slide files can now be kept too, and open without a connection. ([details](docs/PHONE.md#read-without-a-connection))
+- **Find your offline copies in the unreleased phone app.** Without a connection the library lists what you keep, even if you have just opened the app. "Offline" in the menu at the top shows every copy with its size, and you can update or remove it there. Settings has a limit for all of them. ([details](docs/PHONE.md#read-without-a-connection))
+- **A page can open the comments in the unreleased phone app.** If an artifact has its own button for a comment, tap it to write one about that place. The place stands above the field, and one tap makes the comment about the whole artifact instead.
+- **A page can publish its next version in the unreleased phone app.** If an artifact has its own button for saving changes to itself, it now works here too, for people who may edit it. You stay on the version that you were looking at, and the round button takes you to the new one. ([details](docs/PHONE.md))
+- **A page can save a file in the unreleased phone app.** If an artifact offers a file, such as a table as CSV, tap its button. The app shows the name and size and asks first. Then you choose where the file goes. ([details](docs/PHONE.md))
+- **Open a picture in a comment full screen in the unreleased phone app.** Tap it, then pinch or tap twice to read small print. After you send a new comment, the list now scrolls up to it.
+- **A program can sign in with a code to read only.** It asks for `"scopes": ["read"]` at `POST /api/v1/device/start`, and the page that allows it says so. The token does not end, and you can revoke it in Settings.
+- **Apps can publish privately first.** With `start=private` nobody else can open a new artifact until its owner chooses who can, whatever the workspace gives new artifacts. The phone app will use it for files from other apps. ([details](docs/API.md#what-a-server-can-do))
+- **A personal token can be limited to reading.** Send `"access": "read"` to `POST /api/v1/me/tokens`. Such a token reads what you can read, also with the tools of an agent, and changes nothing. Settings, Apps and tokens, has the choice for a new token and shows which tokens can only read. The unreleased desktop app follows.
+
+### Changed
+
+- **The API says "artifact" and "workspace".** Answers have the new names beside the old ones, such as `artifacts` beside `sites` and `workspaceId` beside `tenantId`, and requests take either. Workspaces are at `/api/v1/workspaces`; `/api/v1/tenants` still works. The old names stay for this release. ([all names](docs/API.md))
+
+### Fixed
+
+- **A firewall no longer signs you out of a server.** If something between you and the server blocks the sign-in, the unreleased desktop and phone apps now say that they can't reach the server, and you stay signed in. ([details](packages/connections/README.md))
+- **The unreleased desktop app sends more reliably after an interruption.** A page with a very long title can be sent, a version with too many folders can be skipped, a failed upload can no longer turn up later as a second copy, and a version that arrived late is recognised as yours.
+- **The first Send of the unreleased desktop app takes an Office file of up to 24 MB.** Above about 18 MB it was refused, because the file travelled packed into text, which makes it a third larger. A server with this release takes the file as it is; an older server keeps the old limit.
+- **A page that offers itself as a download.** The file no longer has the server's scripts, the visitor's theme or the address the page was opened at. That address could show the artifact to whoever got the file, for up to 30 minutes.
+- **A page that saves itself.** A page that publishes its own HTML no longer stores the server's scripts, the address it was opened at or the reader's theme with it. Before, the next version could not publish again.
+- **The unreleased phone app closes a page that you may not open any more.** If an artifact is deleted or no longer shared with you while you are in another app, its page goes when you come back. Before, it could stay for up to half an hour.
+- **Settings with large text on a phone.** The names of apps, tokens and uploads stay readable: "Revoke" stands below the name, not beside it.
+- **Signing in with large text on a phone.** The sign-in page and the other pages with one question no longer stick out of the screen.
+
 ## 0.3.12 (2026-12-26)
 
 Links inside PDF, Word and PowerPoint files work. What you save goes to the account you opened the page with, a published version no longer changes afterwards, and the web app is easier to use with large text and with the keyboard.
