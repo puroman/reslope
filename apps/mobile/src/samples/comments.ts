@@ -73,6 +73,8 @@ export function sampleComments(which: "report" | "none" | "long" = "report"): Co
   const fresh = those.filter(({ unread }) => unread).map(({ id, said }) => ({ id: `${id}-${said.length - 1}`, threadId: id, createdAt: Date.now() - said.at(-1)![1] }));
   const left = () => ({ initialized: true, since: Date.now() - day, snapshotAt: Date.now(), hasMore: false, messages: fresh.filter(({ id }) => !read.has(id)) });
   const all = (status?: string) => threads.filter(each => !status || each.thread.resolution.status === status);
+  /** The app may still hold the old one, and a server never changes that. */
+  const replace = (messages: { items: CommentMessage[] }, next: CommentMessage) => { messages.items = messages.items.map(each => each.id === next.id ? next : each); return next; };
   let drafts: Draft[] = [];
   return {
     who: async () => ({ siteId: scope.siteId, userId: me, filePath: "index.html" }),
@@ -100,14 +102,14 @@ export function sampleComments(which: "report" | "none" | "long" = "report"): Co
     async send({ kind, thread: { thread: { id } }, ...edit }, { body, format, mentions }) {
       const { messages } = threads.find(each => each.thread.id === id)!, content = { state: "visible", body, format, mentions } as const;
       const old = kind === "edit" && "message" in edit ? messages.items.find(each => each.id === edit.message.id) : undefined;
-      if (old) return Object.assign(old, { content, revision: old.revision + 1, editedAt: Date.now() });
+      if (old) return replace(messages, { ...old, content, revision: old.revision + 1, editedAt: Date.now() });
       const [message] = [{ ...messages.items[0]!, id: `${id}-${messages.items.length}`, isRoot: false, createdAt: Date.now(), authorUserId: me, authorDisplayName: nameOf("You"), attachments: undefined, content }];
       messages.items = [...messages.items, message];
       return message;
     },
     async remove({ thread: { id } }, message) {
-      const old = threads.find(each => each.thread.id === id)!.messages.items.find(each => each.id === message.id)!;
-      Object.assign(old, { content: { state: "deleted", deletedAt: Date.now(), deletedBy: me }, revision: old.revision + 1, attachments: [] });
+      const { messages } = threads.find(each => each.thread.id === id)!, old = messages.items.find(each => each.id === message.id)!;
+      replace(messages, { ...old, content: { state: "deleted", deletedAt: Date.now(), deletedBy: me }, revision: old.revision + 1, attachments: [] });
     },
     people: async (_scope, word) => ["Jonas Weber", "Johanna Lind", "Priya Nair", "Sam Okafor", "Mei Tanaka", "Lena Fischer"]
       .filter(label => label.toLowerCase().includes(word.toLowerCase())).map(label => ({ userId: idOf(label), label })),

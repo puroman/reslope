@@ -88,7 +88,8 @@ export function Thread({ row: { thread, messages: { items, nextCursor }, permiss
         )}
       </SheetScroll>
       <Alert open={asked?.open ?? false} title={t("Delete this comment?")} message={doomed?.isRoot && (items.length > 1 || nextCursor) ? t("The replies stay.") : t("You can’t undo this.")} action={t("Delete")} danger onCancel={answer}
-        onAction={() => { answer(); if (doomed) void onDelete(doomed).then(done => { if (done) AccessibilityInfo.announceForAccessibility(t("This comment was deleted.")); }); }} />
+        // As it was when the question came: nobody was asked about a later wording.
+        onAction={() => { answer(); if (asked) void onDelete(asked.message).then(done => { if (done) AccessibilityInfo.announceForAccessibility(t("This comment was deleted.")); }); }} />
       {opened && <FullPicture address={opened.address} label={opened.label} size={opened.size} onClose={() => setFull(undefined)} />}
     </View>
   );
