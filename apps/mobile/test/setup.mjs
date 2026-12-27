@@ -180,7 +180,7 @@ mock.module("react-native-safe-area-context", () => ({ SafeAreaInsetsContext: in
 const button = ({ onPress, onClick, icon, accessibilityLabel, label, modifiers = [], children }) =>
   createElement("button", { onClick: onPress ?? onClick, "data-icon": icon, "aria-label": accessibilityLabel, ...Object.assign({}, ...modifiers) }, children ?? label);
 const box = ({ children }) => createElement("div", null, children);
-const Toolbar = Object.assign(box, { Button: button, SearchBarSlot: () => null, Menu: box, MenuAction: button });
+const Toolbar = Object.assign(box, { Button: button, View: box, SearchBarSlot: () => null, Menu: box, MenuAction: button });
 /** The iPhone's search field: what it was given last, and what the app told it. */
 globalThis.searchBar = { told: [] };
 const SearchBar = props => {

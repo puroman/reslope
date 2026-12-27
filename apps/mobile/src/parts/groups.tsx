@@ -46,6 +46,8 @@ interface Choice extends BaseRow {
   chosen: number;
   /** What the row says in place of the chosen one. */
   value?: string;
+  /** A second line below the title, in place of any value. */
+  subtitle?: string;
   onChoose: (index: number) => void;
 }
 
@@ -101,8 +103,8 @@ function GroupRow(row: Row) {
     return <SwitchRow title={row.title} on={row.on} onChange={row.onChange} modifiers={[card]} />;
   }
 
-  const choices = "options" in row && row.options.map((option, index) => <Text key={option} modifiers={[tag(index)]}>{option}</Text>);
-  if (choices && !stacked && !row.value) {
+  const choices = "options" in row && row.options.map((option, index) => <Text key={index} modifiers={[tag(index)]}>{option}</Text>);
+  if (choices && !stacked && !row.value && !row.subtitle) {
     return (
       <Picker selection={row.chosen} onSelectionChange={row.onChoose} modifiers={[card, pickerStyle("menu"), tint(colors["muted-foreground"])]}
         label={<Text modifiers={[font({ textStyle: "body", weight: "medium" }), foregroundStyle(colors.foreground)]}>{row.title}</Text>}>
@@ -111,7 +113,8 @@ function GroupRow(row: Row) {
     );
   }
 
-  const { title, value, icon, kind, opens, hint, onPress }: PlainRow | ActionRow = "options" in row ? { title: row.title, value: row.value ?? row.options[row.chosen]!, opens: "choice", onPress() {} } : row;
+  const { title, value, icon, kind, opens, hint, onPress }: PlainRow | ActionRow = "options" in row
+    ? { title: row.title, ...(row.subtitle ? { subtitle: row.subtitle } : { value: row.value ?? row.options[row.chosen] }), opens: "choice", onPress() {} } : row;
   const quiet = foregroundStyle(colors["muted-foreground"]);
   const strong = [
     font({ textStyle: "body", weight: kind === "danger" ? "regular" : "medium" }),
