@@ -44,17 +44,23 @@ class SharedFileModule : Module() {
     val said = mutableMapOf<String, Any?>("several" to ((intent.clipData?.itemCount ?: 0) > 1))
     try {
       val address = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)?.takeIf(::isForeign) ?: return said
-      said["type"] = context.contentResolver.getType(address) ?: intent.type
-      context.contentResolver.query(address, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use {
-        if (it.moveToFirst()) {
-          said["name"] = it.getColumnIndex(OpenableColumns.DISPLAY_NAME).takeIf { at -> at >= 0 }?.let(it::getString)?.take(1000)
-          said["size"] = it.getColumnIndex(OpenableColumns.SIZE).takeIf { at -> at >= 0 }?.let(it::getLong)
+      val other = open(address) ?: return said
+      other.use {
+        said["type"] = it.getType(address) ?: intent.type
+        it.query(address, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { row ->
+          if (row.moveToFirst()) {
+            said["name"] = row.getColumnIndex(OpenableColumns.DISPLAY_NAME).takeIf { at -> at >= 0 }?.let(row::getString)?.take(1000)
+            said["size"] = row.getColumnIndex(OpenableColumns.SIZE).takeIf { at -> at >= 0 }?.let(row::getLong)
+          }
         }
       }
       source = address
     } catch (_: Exception) { /* The other app's fault: without a source there is no file. */ }
     return said + ("readable" to (source != null))
   }
+
+  /** With the usual way, Android ends this app together with the other one while a file is being read. */
+  private fun open(address: Uri) = context.contentResolver.acquireUnstableContentProviderClient(address)
 
   private fun isForeign(address: Uri): Boolean {
     // Before the "@" stands a user of the phone, and Android opens the same provider without it.
@@ -65,7 +71,8 @@ class SharedFileModule : Module() {
   private fun copy(to: File, limit: Long): Long {
     val signal = CancellationSignal()
     copying = signal
-    val file = context.contentResolver.openAssetFileDescriptor(source ?: throw IOException("Nothing to copy"), "r", signal) ?: throw IOException("No file")
+    val address = source ?: throw IOException("Nothing to copy")
+    val file = open(address)?.use { it.openTypedAssetFileDescriptor(address, "*/*", null, signal) } ?: throw IOException("No file")
     var written = 0L
     file.createInputStream().use { from ->
       to.outputStream().use { out ->

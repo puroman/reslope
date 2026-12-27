@@ -23,8 +23,8 @@ const endings: Record<string, string> = {
   "text/html": ".html", "application/xhtml+xml": ".html", "application/pdf": ".pdf",
   "application/msword": ".doc", "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
   "application/vnd.ms-powerpoint": ".ppt", "application/vnd.openxmlformats-officedocument.presentationml.presentation": ".pptx",
-  "application/zip": ".zip", "application/x-zip-compressed": ".zip", "application/vnd.rar": ".rar", "application/x-rar-compressed": ".rar",
-  "application/x-7z-compressed": ".7z", "application/x-tar": ".tar",
+  "application/zip": ".zip", "application/x-zip-compressed": ".zip", "application/rar": ".rar", "application/vnd.rar": ".rar", "application/x-rar-compressed": ".rar",
+  "application/x-7z-compressed": ".7z", "application/x-tar": ".tar", "application/x-gtar-compressed": ".tgz",
 };
 const isKnown = (name: string) => Boolean(uploadFileKind(name) ?? archiveFormat(name));
 
