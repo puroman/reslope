@@ -1037,12 +1037,16 @@ describe("a new comment", () => {
       assert.deepEqual([button(name), Boolean(field())], [undefined, true]);
     });
 
-    it("has it in words too while there is no comment at all", async () => {
+    it("has it in words too while there is no comment at all and no place yet", async () => {
       const words = () => [...document.querySelectorAll("[role=button]")].filter(each => each.textContent === name);
       for (const [kind, expected] of [["none", 1], [undefined, 0]] as const) {
         await open({ ...sampleComments(kind) });
         assert.equal(words().length, expected);
-        if (expected) await press(() => words()[0]);
+        if (expected) {
+          await press(() => words()[0]);
+          await chooses();
+          assert.deepEqual([words().length, sheet().includes("No comments yet")], [0, true]);
+        }
         await leave();
       }
       assert.equal(picks, 1);

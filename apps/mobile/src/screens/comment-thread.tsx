@@ -1,7 +1,7 @@
 import type { CommentMessage, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
 import type { DiscussionFeed } from "@reslope/ui/comments/core/feed";
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type ComponentRef } from "react";
-import { ActivityIndicator, AppState, Pressable, Text, View, type LayoutChangeEvent } from "react-native";
+import { AccessibilityInfo, ActivityIndicator, AppState, Pressable, Text, View, type LayoutChangeEvent } from "react-native";
 import { ago } from "@/ago";
 import { useData } from "@/data";
 import { t } from "@/i18n";
@@ -23,7 +23,7 @@ export function hold(before: string[], seen: CommentMessage[]) {
 }
 
 /** One thread with all that was said in it. What was on the screen for a moment counts as read. */
-export function Thread({ row: { thread, messages: { items, nextCursor } }, feed, onSee, load, footer, sent, goal }: { row: CommentThreadDetail; feed: DiscussionFeed; onSee: (ids: string[]) => void; load: LoadPicture; /** Something is below it. */ footer: boolean; /** The last reply of this person. The thread goes to its end once it is there. */ sent?: string; /** The person came for this one. */ goal?: Goal }) {
+export function Thread({ row: { thread, messages: { items, nextCursor } }, feed, onSee, load, footer, sent, goal, onGo, missed }: { row: CommentThreadDetail; feed: DiscussionFeed; onSee: (ids: string[]) => void; load: LoadPicture; /** Something is below it. */ footer: boolean; /** The last reply of this person. The thread goes to its end once it is there. */ sent?: string; /** The person came for this one. */ goal?: Goal; /** To the place in the artifact. */ onGo?: () => void; /** Why it did not go there. */ missed?: string }) {
   const [held, setHeld] = useState<string[]>([]);
   const see = (ids: string[]) => { onSee(ids); setHeld(before => hold(before, items.filter(({ id }) => ids.includes(id)))); };
   const [full, setFull] = useState<Omit<FullPictureProps, "onClose"> & { id: string }>();
@@ -49,11 +49,14 @@ export function Thread({ row: { thread, messages: { items, nextCursor } }, feed,
     if (!went.current) requestAnimationFrame(() => scroll.current?.scrollTo({ y: Math.max(0, y - 60), animated: false }));
     went.current = true;
   };
+  useEffect(() => { if (missed) AccessibilityInfo.announceForAccessibility(missed); }, [missed]);
   const more = () => { feed.clearProblem(); void feed.loadReplies(); };
   return (
     <View onLayout={onBox} onTouchStart={onTouch} className="flex-1">
       <SheetScroll ref={scroll} footer={footer} onScroll={onScroll} scrollEventThrottle={100}>
-        {spot && <View className="px-5 pt-1 pb-2"><Spot>{spot}</Spot></View>}
+        {spot && (onGo ? <Pressable accessibilityRole="button" accessibilityLabel={t("Show this part: {part}", { part: spot })} onPress={onGo} className="min-h-12 justify-center px-5 active:opacity-60"><Spot>{spot}</Spot></Pressable>
+          : <View className="px-5 pt-1 pb-2"><Spot>{spot}</Spot></View>)}
+        {missed && <Text className="px-5 pb-2 text-[13px]/[18px] text-text-secondary">{missed}</Text>}
         {items.map(message => <Message key={message.id} message={message} reader={access?.userId} load={load} held={held} onOpen={({ id, width, height }, address, label) => setFull({ id, address, label, size: { width, height } })} onLink={address => void behind(openLink(address))} isGoal={message.id === goal?.message} onLayout={event => { onThing(message.id)(event); if (message.id === goal?.message) goGoal(event.nativeEvent.layout.y); }} />)}
         {nextCursor && (problem ? <View className="px-5"><Again text={t("Some replies didn’t load.")} onPress={more} /></View> : (
           <View className="min-h-12 justify-center px-5">

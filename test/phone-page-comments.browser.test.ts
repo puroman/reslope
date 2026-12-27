@@ -98,6 +98,26 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's questions to a page th
     close();
   });
 
+  for (const path of ["/", "/shared"]) it(`goes to a place far down, marks it for a moment and leaves nothing behind (${path})`, async () => {
+    await open(path);
+    const find = { kind: "html", schemaVersion: 1, filePath: "sub/index.html", selector: "#end", quote: { exact: "The last line" }, viewport: { width: 390, height: 700 } } as const;
+    const close = ask({ find, covered: { top: 60, bottom: 0 } });
+    await page.waitForSelector("#reslope-mark", slow);
+    expect(answers).toEqual([{ found: true }]);
+    const [mark, end] = await page.evaluate(() => ["reslope-mark", "end"].map(id => document.getElementById(id)!.getBoundingClientRect().top));
+    expect(Math.abs(mark! - end!)).toBeLessThan(3);
+    expect(end).toBeGreaterThan(60);
+    expect(end).toBeLessThan(680);
+    // The page can be used meanwhile.
+    expect(await selects()).toBe(false);
+    await vi.waitFor(() => { expect(answers).toEqual([{ found: true }, { ended: "seen" }]); }, slow);
+    close();
+    await vi.waitFor(async () => { expect(await left()).toEqual([true, false, false, false]); });
+    answers.length = 0;
+    ask({ find: { ...find, selector: "#gone", quote: { exact: "Nobody wrote this" } } });
+    await vi.waitFor(() => { expect(answers).toEqual([{ found: false }]); }, slow);
+  });
+
   it("ends when the page goes on to another one", async () => {
     await open();
     const close = ask({});

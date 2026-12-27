@@ -3,16 +3,20 @@ import { canonicalPreviewPath } from "@reslope/contracts/discussions/preview-pat
 import { createPreview } from "@reslope/ui/comments/core/preview";
 import { longestWord } from "./comment-words";
 
-/** The app asks the page of an artifact to let the person choose a place. `covered`: so much of it lies under the controls and the comments then. */
-export interface PageQuestion { covered?: { top: number; bottom: number } }
-/** `ended`: the page has gone on or stopped the choice, or never said a word. */
-export type PageAnswer = { place: CommentAnchor } | { ended: "by the page" | "silent" };
+/** The app asks the page of an artifact to let the person choose a place, or to go to the one in `find`. `covered`: so much of it lies under the controls
+    and the comments then. */
+export interface PageQuestion { find?: CommentAnchor; covered?: { top: number; bottom: number } }
+/** `elsewhere`: the place is in another file than the one on the screen. `ended`: the page has gone on or stopped the choice, never said a word, or the
+    person has seen the place that was found. */
+export type PageAnswer = { place: CommentAnchor } | { found: true } | { found: false; elsewhere?: boolean } | { ended: "by the page" | "silent" | "seen" };
 
 const clock = { now: () => Date.now(), after(time: number, run: () => void) { const timer = setTimeout(run, time); return () => clearTimeout(timer); } };
 /** All that counts of what the script says. */
-const words = ["ready", "selected", "cancelled", "places"];
+const words = ["ready", "selected", "cancelled", "located", "places"];
 /** How long the page has to lie still before the mark is drawn, how long the person sees it before the comments open, and how long both may take. */
 const still = 150, sight = 300, soon = 1500;
+/** How long a page may look for a place, and show one. The script gives up and stops showing it by itself after 1.5 seconds. */
+const search = 4000;
 /** How many messages come at once, and how often the app looks for them. */
 const most = 20, often = 100;
 /** The page is told neither which artifact nor which version this is. */
@@ -20,11 +24,12 @@ const scope = { siteId: "this", versionId: "this", entry: { kind: "main" } } as 
 
 /**
  * Asks the server's script for comments, which is in every page of an artifact, one question. The page can imitate all that this script says. So a place
- * counts only while the person chooses one and has just tapped, and nothing is heard before the question and after `close`. There is one answer.
+ * counts only while the person chooses one and has just tapped, and nothing is heard before the question and after `close`. There is one answer,
+ * and after `found` one more when the mark is gone.
  */
 export function askPage(question: PageQuestion, { newId, post, tapped, mark, answer }: { newId: () => string; post: (command: PreviewCommentCommand) => void; tapped: () => boolean; /** Draws where the place is, or nothing any more. */ mark: (place?: PreviewPlace) => void; answer: (said: PageAnswer) => void }) {
-  const preview = createPreview(clock, newId);
-  let asked = false, over = false, chosen: CommentAnchor | undefined, stopWaiting = () => {}, stopLooking = () => {};
+  const preview = createPreview(clock, newId), { find } = question;
+  let asked = false, over = false, there = false, shown = false, chosen: CommentAnchor | undefined, stopWaiting = () => {}, stopLooking = () => {};
   function end(said: PageAnswer) {
     if (over) return;
     over = true;
@@ -32,12 +37,21 @@ export function askPage(question: PageQuestion, { newId, post, tapped, mark, ans
   }
   const ignore = preview.subscribe(() => {
     if (over || chosen) return;
-    const { ready, unavailable, selecting, selected } = preview.getState();
+    const { ready, unavailable, selecting, selected, filePath, outcome } = preview.getState();
     if (unavailable) return end({ ended: "silent" });
     if (!ready) return;
     if (!asked) {
       asked = true;
-      return preview.select();
+      if (!find) return preview.select();
+      if (find.kind === "html" && find.filePath !== filePath) return end({ found: false, elsewhere: true });
+      stopWaiting = clock.after(search, () => end(there ? { ended: "seen" } : { found: false }));
+      return preview.locate({ threadId: newId(), anchor: find });
+    }
+    if (find) {
+      if (!outcome || there) return;
+      if (outcome === "missing") return end({ found: false });
+      there = true;
+      return answer({ found: true });
     }
     if (selecting) return;
     if (!selected) return end({ ended: "by the page" });
@@ -51,12 +65,14 @@ export function askPage(question: PageQuestion, { newId, post, tapped, mark, ans
   // It says so again with each step while it scrolls. The app hears that too late to draw a mark that keeps up.
   const unmark = preview.places.subscribe(() => {
     const [place] = preview.places.getState(), found = chosen;
-    if (!place || !found || over) return;
+    if (over || !found && !there) return;
+    if (!place) return shown ? end({ ended: "seen" }) : undefined;
     mark();
     stopLooking();
     stopLooking = clock.after(still, () => {
       mark(place);
-      stopLooking = clock.after(sight, () => end({ place: found }));
+      shown = there;
+      if (found) stopLooking = clock.after(sight, () => end({ place: found }));
     });
   });
   const close = preview.open({
