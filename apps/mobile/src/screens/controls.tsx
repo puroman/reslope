@@ -70,6 +70,8 @@ export function Controls({ library, slug, title, page, edges, tag, onLatest, new
   const then = (act: () => void) => () => { setState("rest"); act(); }, versions = then(onVersions);
   // An iPhone does not say what is at the bottom. Its glass can be read over the other kind of page too.
   const upper = behind(edges?.top), lower = behind(edges?.bottom || edges?.top);
+  /** Android's sheet lies on the bar of the system and takes its part of the rest. */
+  const bar = ios ? 0 : bottom;
   const above = top + (ios ? 0 : 8), below = ios ? Math.max(bottom, 16) : bottom + 16;
   const items: MenuItem[] = [...(pin ? [pin] : []), ...keeping, { title: t("Versions"), icon: "history", disabled: offline, onPress: onVersions }, { title: t("Open in browser"), icon: "external", disabled: offline, onPress: () => openInBrowser(library.baseUrl, page) }];
   return (
@@ -82,7 +84,7 @@ export function Controls({ library, slug, title, page, edges, tag, onLatest, new
       tag={tag === undefined ? undefined : offline ? { text: tag } : { text: tag, label: t("{version}. Versions", { version: tag }), onPress: versions, action: state !== "rest" && away ? { label: t("Latest"), about: t("Open the latest version"), onPress: then(away) } : undefined }}
       news={failed ?? news}
       place={controlsPlace} onPlace={setControlsPlace} top={above} bottom={below}
-      taken={keyboard && keyboard + (ios ? 8 : bottom + 8)} covered={covered ? 0.6 : 0}
+      taken={keyboard && keyboard + (ios ? 8 : bottom + 8)} covered={covered ? height => bar + 0.6 * (height - bar) : undefined}
       page={controlsPlace.height < 0.5 ? upper : lower} corner={upper} />
   );
 }

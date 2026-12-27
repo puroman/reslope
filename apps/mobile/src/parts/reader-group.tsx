@@ -49,11 +49,11 @@ interface Props {
   onBack: () => void;
   place: Place;
   onPlace: (place: Place) => void;
-  /** What stays free above and below, and now also for the keyboard, and which part of the height for a sheet. */
+  /** What stays free above and below, and now also for the keyboard, and how much of this height a sheet takes. */
   top: number;
   bottom: number;
   taken: number;
-  covered: number;
+  covered?: (height: number) => number;
   /** What the page is like behind it, and at the top. */
   page?: PageBehind;
   corner?: PageBehind;
@@ -82,7 +82,7 @@ function Part({ from, to, way, shown, children, style }: { from: number; to: num
 export function ReaderGroup({ state, onState, buttons, badge, label, menu, tag, news, onBack, place, onPlace, top, bottom, taken, covered, page, corner: behind }: Props) {
   const [screen, setScreen] = useState<{ width: number; height: number }>(), [words, setWords] = useState({ width: 0, height: 0 }), [list, setList] = useState(0), [drops, setDrops] = useState(0), { fontScale } = useWindowDimensions();
   const still = useReducedMotion(), colors = useColors(), open = state !== "rest", more = state === "more", right = place.side === "left", said = news ?? tag;
-  const { width = 0, height = 0 } = screen ?? {}, area: Area = { left: side, top, right: width - side, bottom: height - bottom }, free = { ...area, bottom: height - Math.max(bottom, taken, covered && covered * height + 12) };
+  const { width = 0, height = 0 } = screen ?? {}, area: Area = { left: side, top, right: width - side, bottom: height - bottom }, free = { ...area, bottom: height - Math.max(bottom, taken, covered ? covered(height) + 12 : 0) };
   const resting = { x: right ? side : area.right - size, y: within(top + place.height * Math.max(1, area.bottom - size - top), top, free.bottom - size) }, down = resting.y + size / 2 < (free.top + free.bottom) / 2;
   const menuWidth = Math.min(274 * Math.min(fontScale, 1.4), width - 2 * side), line = said ? Math.max(40, words.height + 12) : 0, longest = Math.max(size, free.bottom - free.top - size - line - (down ? size : 0));
   const parts = { size, buttons: buttons.length + 2, tag: said && words.width ? words : undefined, menu: { width: menuWidth, height: Math.min(list, longest) } };
