@@ -1,9 +1,10 @@
 const { withAndroidManifest, withPlugins } = require("expo/config-plugins");
 
-/** What another app can hand to Reslope. Android's file managers often do not know a page or an archive, and call it `octet-stream`. */
+/** What another app can hand to Reslope. Android's file managers often do not know a page or an archive, and call it `octet-stream`. Its own names are
+    `rar` and `gtar-compressed`. */
 const android = ["text/html", "application/xhtml+xml", "application/pdf", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  "application/vnd.ms-powerpoint", "application/vnd.openxmlformats-officedocument.presentationml.presentation", "application/zip", "application/x-zip-compressed", "application/vnd.rar",
-  "application/x-rar-compressed", "application/x-7z-compressed", "application/x-tar", "application/gzip", "application/x-gzip", "application/octet-stream"];
+  "application/vnd.ms-powerpoint", "application/vnd.openxmlformats-officedocument.presentationml.presentation", "application/zip", "application/x-zip-compressed", "application/rar", "application/vnd.rar",
+  "application/x-rar-compressed", "application/x-7z-compressed", "application/x-tar", "application/x-gtar", "application/x-gtar-compressed", "application/gzip", "application/x-gzip", "application/octet-stream"];
 /** The last one is what an iPhone calls a RAR archive as long as no app has given it a name. */
 const iphone = ["public.html", "public.xhtml", "com.adobe.pdf", "com.microsoft.word.doc", "org.openxmlformats.wordprocessingml.document", "com.microsoft.powerpoint.ppt",
   "org.openxmlformats.presentationml.presentation", "public.zip-archive", "org.7-zip.7-zip-archive", "public.tar-archive", "org.gnu.gnu-zip-archive", "com.rarlab.rar-archive", "dyn.ah62d4rv4ge81e2pw"];

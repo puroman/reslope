@@ -42,7 +42,7 @@ it("gives a file a plain name whose ending says what it is", () => {
     ["Lunch menu.html", "", "Lunch menu.html"], ["Lunch.HTM", "text/plain", "Lunch.HTM"], ["a.tar.gz", "", "a.tar.gz"], ["a.TGZ", "", "a.TGZ"], ["slides.pptx", "application/octet-stream", "slides.pptx"],
     ["../../secrets/a.pdf", "", "a.pdf"], ["C:\\Users\\ada\\a.pdf", "", "a.pdf"], ["Lunch\u202Efdp.html\n", "", "Lunch fdp.html"], ["a\u0000b.zip", "", "a b.zip"],
     ["Lunch", "text/html; charset=utf-8", "Lunch.html"], ["Lunch v1.2", "APPLICATION/PDF", "Lunch v1.2.pdf"], ["page.xhtml", "application/xhtml+xml", "page.xhtml.html"],
-    ["", "application/zip", "Untitled.zip"], [".pdf", "", "Untitled.pdf"], ["\u3164.pdf", "", "Untitled.pdf"],
+    ["", "application/zip", "Untitled.zip"], ["Site", "application/rar", "Site.rar"], ["Site", "application/x-gtar-compressed", "Site.tgz"], [".pdf", "", "Untitled.pdf"], ["\u3164.pdf", "", "Untitled.pdf"],
     ["photo.png", "image/png", undefined], ["Lunch.txt", "text/plain", undefined], ["Lunch", "application/octet-stream", undefined], ["notes.gz", "application/gzip", undefined], ["pdf", "", undefined],
   ] as const) assert.deepEqual([said, fileName(said, type)], [said, name]);
   const long = fileName("x".repeat(5000) + ".tar.gz", "")!;

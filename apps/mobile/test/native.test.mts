@@ -65,7 +65,9 @@ it("is in the share sheets only of a build that asks for it, for one file at a t
   // Android starts the app's own activity again with what it was started with before, so an old file would come back.
   assert.deepEqual([send!.at, send!.action.map(({ $ }) => $["android:name"]), more], ["dev.reslope.sharedfile.ShareActivity", ["android.intent.action.SEND"], []]);
   const types = send!.data!.map(({ $ }) => $["android:mimeType"]!);
-  assert.ok(types.includes("text/html") && types.includes("application/pdf") && !types.some(type => /\*|^image|^text\/plain$/.test(type)));
+  // What Android itself calls the endings that a server takes, asked on Android 16.
+  for (const type of ["text/html", "application/xhtml+xml", "application/pdf", "application/zip", "application/rar", "application/x-7z-compressed", "application/x-tar", "application/x-gtar-compressed", "application/gzip", "application/octet-stream"]) assert.ok(types.includes(type), type);
+  assert.ok(!types.some(type => /\*|^image|^text\/plain$/.test(type)));
 });
 
 it("shares with its extension on an iPhone a folder, and never the secrets", async () => {
