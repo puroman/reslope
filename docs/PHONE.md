@@ -32,6 +32,8 @@ Tap an artifact to open it on the whole screen. To go back, swipe from the left 
 
 Open an artifact, tap the round button and then **Comments**. Write in the field **Add a comment** at the bottom and tap the arrow. This also works if there is no comment yet. To answer somebody, tap their comment first. Type `@` to mention a person.
 
+To comment on one part of the artifact, tap **Comment on a place** beside the field and then that part. Its links and buttons do nothing while you choose. The comments open again with the place above the field, and what you had written comes along. Tap the cross beside the place, or **Whole page** while you choose, for a comment on the whole artifact. A copy that you read offline and a file without pages have no such button.
+
 If you may only read the comments, the app says so in the place of the field. If there is no **Comments** in the button, they are turned off for this artifact or you may not read them.
 
 ## Read without a connection

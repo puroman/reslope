@@ -12,7 +12,7 @@ const place = { kind: "html", schemaVersion: 1, selector: "h1", quote: { exact: 
 const file = { op: "save", name: "votes.csv", size: 9 };
 const wait = (time = 0) => new Promise(done => setTimeout(done, time));
 
-let sent: { address: string; init: RequestInit }[], told: ToPage[], links: string[], shows: number, lates: number, empty: boolean[], last: number, composes: unknown[][], opens: boolean, publishes: number, saves: string[], givePlace: () => Promise<Saving | undefined>;
+let sent: { address: string; init: RequestInit }[], told: ToPage[], links: string[], shows: number, lates: number, empty: boolean[], last: number, composes: unknown[][], comments: unknown[], opens: boolean, publishes: number, saves: string[], givePlace: () => Promise<Saving | undefined>;
 let answer: (init: RequestInit) => Promise<Response>, bridge: ReturnType<typeof openBridge>;
 const say = (message: object) => { bridge.hear(JSON.stringify({ nonce, id: ++last, ...message })); return wait(); };
 const count = () => sent.length;
@@ -20,14 +20,14 @@ const count = () => sent.length;
 const open = () => {
   last = 0;
   bridge = openBridge({
-    baseUrl, slug: "a trip/..", address, nonce, onLink: link => { links.push(link); }, onCompose: (...place) => { composes.push(place); return opens; }, onPublish: () => { publishes++; },
+    baseUrl, slug: "a trip/..", address, nonce, onLink: link => { links.push(link); }, onCompose: (...place) => { composes.push(place); return opens; }, onComments: said => { comments.push(said); }, onPublish: () => { publishes++; },
     onSave: (name, size, signal) => { saves.push(`ask ${name} ${size}`); signal.addEventListener("abort", () => saves.push("stopped")); return givePlace(); }, onShow: () => { shows++; }, onLate: () => { lates++; }, onEmpty: left => { empty.push(left); },
     send: async (to, init = {}) => { sent.push({ address: String(to), init }); return answer(init); },
     run: script => { new Function("artifactPage", script)((message: ToPage) => { told.push(message); }); },
   });
 };
 beforeEach(() => {
-  sent = []; told = []; links = []; empty = []; composes = []; saves = []; opens = true; shows = lates = publishes = 0;
+  sent = []; told = []; comments = []; links = []; empty = []; composes = []; saves = []; opens = true; shows = lates = publishes = 0;
   answer = async () => Response.json({ document: null });
   open();
 });
@@ -42,6 +42,21 @@ describe("a comment that the page asks for", () => {
     bridge.close();
     await say({ op: "compose", file: "index.html" });
     assert.equal(composes.length, 2);
+  });
+});
+
+describe("what the script for comments says", () => {
+  it("goes to the app as it is, and the app's questions to the script", async () => {
+    await say({ op: "comments", said: [{ event: { type: "ready" } }] });
+    await say({ op: "comments", said: null });
+    assert.deepEqual([comments, told, count()], [[[{ event: { type: "ready" } }], null], [], 0]);
+    for (const said of [undefined, "text", {}]) await say({ op: "comments", said });
+    assert.equal(comments.length, 2);
+    told.length = 0;
+    const command = { protocol: "artifact-comments", schemaVersion: 1, channelId: "c", scope: { siteId: "this", versionId: "this", entry: { kind: "main" } }, command: { type: "cancel" } } as const;
+    bridge.comments(command);
+    bridge.comments(null);
+    assert.deepEqual(told, [{ comments: command }, { comments: null }]);
   });
 });
 

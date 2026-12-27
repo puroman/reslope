@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { Platform } from "react-native";
+import { AppState, Platform } from "react-native";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { DataProvider, type Artifact, type Audience, type CommentServer, type Data, type Place, type Version } from "../src/data.ts";
 import type { Copy } from "../src/copies.ts";
@@ -10,6 +10,7 @@ import { dropPins, pinsOf } from "../src/pins.ts";
 import { sampleComments } from "../src/samples/comments.ts";
 import { sampleData, team } from "../src/samples/data.ts";
 import { ArtifactPage } from "../src/screens/artifact.tsx";
+import { at as marked, fromScript, heading, toScript } from "./page-script.ts";
 
 const system = Platform.OS;
 const refusal = (status: number) => Object.assign(new Error("Refused"), { status });
@@ -893,6 +894,143 @@ describe("the comments of an artifact", () => {
     for (let each = 0; each < 20 && !sheet().includes("By product"); each++) await act(settled);
     assert.match(sheet(), /Comments4.*By product/);
     assert.equal(await asks(), false);
+  });
+
+  describe("on a place", () => {
+    const line = "Tap the part you want to comment on.", commentsOpen = async () => { for (let each = 0; each < 20 && !named("Comment on a place"); each++) await act(settled); };
+    const starts = async () => { await press("Show controls, 2 unread"); await press("Comments, 2 unread"); await commentsOpen(); await press("Comment on a place"); };
+    const asks = () => toScript().at(-1)?.command.type, picking = () => [readable().includes(line), named("Cancel") !== undefined, named("Whole page") !== undefined];
+    const finger = (type: string) => act(async () => { document.querySelector("iframe")!.dispatchEvent(Object.assign(new window.Event(type, { bubbles: true }), { pageX: 9, pageY: 9 })); });
+    const chooses = async () => {
+      await finger("touchstart");
+      await finger("touchend");
+      await fromScript({ type: "selected", anchor: heading, position: { x: 1, y: 2 } });
+      const { command } = toScript().at(-1)!;
+      assert.ok(command.type === "locate");
+      await fromScript(marked(command.threadId));
+      await act(() => new Promise(done => setTimeout(done, 480)));
+    };
+    beforeEach(async () => { webView.scripts.length = 0; discussion = sampleComments(); await visitAll(); });
+
+    it("are begun with a tap in the page, which says what to do and has the way back", async () => {
+      assert.equal(webView.scripts.length, 0);
+      await starts();
+      assert.deepEqual([picking(), sheet(), shown(), badge(), asks()], [[true, true, true], undefined, ["Back"], undefined, "markers"]);
+      assert.ok(announced.includes(line));
+      await fromScript({ type: "ready", filePath: "index.html" });
+      await chooses();
+      await commentsOpen();
+      assert.deepEqual([picking(), /By product/.test(sheet()!), document.activeElement?.tagName], [[false, false, false], true, "TEXTAREA"]);
+      assert.ok(webView.scripts.at(-1)!.includes("reslopeComments.end()"));
+      // The next time they open for reading.
+      await press("Close");
+      await press("Show controls, 2 unread");
+      await press("Comments, 2 unread");
+      await commentsOpen();
+      assert.notEqual(document.activeElement?.tagName, "TEXTAREA");
+    });
+
+    it("are about the whole artifact with \"Whole page\", also after another place", async () => {
+      await starts();
+      await fromScript({ type: "ready", filePath: "index.html" });
+      await chooses();
+      await commentsOpen();
+      await press("Comment on a place");
+      await press("Whole page");
+      await commentsOpen();
+      assert.deepEqual([picking(), /By product/.test(sheet()!), document.activeElement?.tagName], [[false, false, false], false, "TEXTAREA"]);
+    });
+
+    describe("are not asked for any more", () => {
+      const ended = () => webView.scripts.at(-1)!.includes("reslopeComments.end()");
+      /** What the page is asked ten times a second, and what it says now after the person has tapped. */
+      const nothingMore = async () => {
+        const { length } = webView.scripts, { told } = webView, before = [sheet(), readable()];
+        await finger("touchstart");
+        await finger("touchend");
+        const { channelId, scope } = toScript()[0]!, late = [{ type: "ready", filePath: "index.html" }, { type: "selected", anchor: { ...heading, quote: { exact: "Too late" } }, position: { x: 1, y: 2 } }];
+        await act(async () => { told.onMessage!({ nativeEvent: { data: JSON.stringify(late.map(event => ({ protocol: "artifact-comments", schemaVersion: 1, channelId, scope, event }))) } } as never); });
+        await act(() => new Promise(done => setTimeout(done, 250)));
+        assert.deepEqual([webView.scripts.length, [sheet(), readable()]], [length, before]);
+      };
+      const ways: Record<string, () => Promise<void>> = {
+        "once one is chosen": async () => { await fromScript({ type: "ready", filePath: "index.html" }); await chooses(); await commentsOpen(); assert.match(sheet()!, /By product/); },
+        "after ×": () => press("Cancel"),
+        "after \"Whole page\"": async () => { await press("Whole page"); await commentsOpen(); },
+        "after Android's back": () => act(async () => { assert.equal(wayBack.at(-1)!(), true); }),
+        "after VoiceOver's way back": () => act(async () => voiceOverBack!()),
+        "in the background": () => act(async () => { away("background"); }),
+        "once the frame has another page": () => act(async () => { webView.told.onMessage!({ nativeEvent: { data: "null" } } as never); }),
+      };
+      const { addEventListener } = AppState, { setInterval: begin, clearInterval: end } = globalThis, asking = new Set<unknown>();
+      let away: (state: string) => void;
+      beforeEach(() => {
+        const waits = new Set<typeof away>();
+        away = state => { for (const each of [...waits]) each(state); };
+        asking.clear();
+        Object.assign(globalThis, {
+          setInterval: (...[run, time]: Parameters<typeof begin>) => { const timer = begin(run, time); if (time === 100) asking.add(timer); return timer; },
+          clearInterval: (timer: Parameters<typeof end>[0]) => { asking.delete(timer); end(timer); },
+        });
+        AppState.addEventListener = ((_: string, each: typeof away) => { waits.add(each); return { remove: () => { waits.delete(each); } }; }) as never;
+      });
+      afterEach(() => { AppState.addEventListener = addEventListener; Object.assign(globalThis, { setInterval: begin, clearInterval: end }); });
+
+      for (const [name, leaves] of Object.entries(ways)) it(name, async () => {
+        await starts();
+        await leaves();
+        assert.deepEqual([picking(), done(), asking.size, ended()], [[false, false, false], [], 0, true]);
+        await nothingMore();
+      });
+
+      it("once the page has stopped", async () => {
+        await starts();
+        assert.equal(asking.size, 1);
+        await act(async () => { webView.told.onContentProcessDidTerminate!({} as never); await settled(); });
+        assert.deepEqual([picking(), asking.size, sheet()], [[false, false, false], 0, undefined]);
+      });
+
+      it("once the artifact is left", async () => {
+        await starts();
+        later();
+        await press("Back");
+        assert.deepEqual(done(), ["leave"]);
+        await act(async () => root.render(null));
+        assert.equal(asking.size, 0);
+      });
+
+      it("once another version comes", async () => {
+        await starts();
+        const { made } = webView;
+        // The open one is there no more, so the newest takes its place with the first page that is not found.
+        refused.v3 = "missing";
+        await act(async () => { webView.told.onHttpError!({ nativeEvent: { statusCode: 404 } } as never); await settled(); });
+        await act(settled);
+        assert.deepEqual([webView.made > made, picking(), asking.size], [true, [false, false, false], 0]);
+      });
+    });
+
+    it("are chosen without a touch if a screen reader presses them", async () => {
+      await starts();
+      await fromScript({ type: "ready", filePath: "index.html" });
+      await fromScript({ type: "selected", anchor: heading, position: { x: 1, y: 2 } });
+      assert.equal(asks(), "select");
+      await act(async () => screenReader.told!(true));
+      await fromScript({ type: "selected", anchor: heading, position: { x: 1, y: 2 } });
+      assert.equal(asks(), "locate");
+    });
+
+    it("say so if the page never answers", async () => {
+      await starts();
+      await act(() => new Promise(done => setTimeout(done, 2700)));
+      assert.deepEqual([picking(), readable().includes("Couldn’t choose a place here")], [[false, false, false], true]);
+    });
+
+    it("leave the touch to the page, and nothing that the artifact asks for opens meanwhile", async () => {
+      await starts();
+      await touch();
+      assert.deepEqual(picking(), [true, true, true]);
+    });
   });
 
   it("have no number if nothing is unread, and one with a plus if the server left some out", async () => {

@@ -5,7 +5,7 @@ import { Stack } from "expo-router";
 import { useTheme } from "expo-router/react-navigation";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
-import { AppState, Platform, View } from "react-native";
+import { AppState, Platform, useWindowDimensions, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useData, type Library, type Version } from "@/data";
@@ -20,6 +20,7 @@ import { useKeyboardHeight } from "@/parts/keyboard";
 import { Loading } from "@/parts/loading";
 import type { MenuItem } from "@/parts/menu";
 import type { MessageProps } from "@/parts/message";
+import type { PageAnswer, PageQuestion } from "@/page-comments";
 import { Comments, type Goal } from "@/screens/comment-list";
 import { useComments } from "@/screens/comments";
 import type { Copy } from "@/copies";
@@ -61,7 +62,7 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
     return view && { copy, view };
   }, version, copyFirst);
   const there = shown && !stopped && !problem, { state, setState, back, touched } = useControls(there), open = state !== "rest", [list, setList] = useState(false), [said, setSaid] = useState<{ text: string; key: number; waits?: boolean; action?: MessageProps["action"] } | undefined>(() => published ? { text: t("Published"), key: 0, action: { label: t("Share"), onPress: () => share(title, `${library.baseUrl}/s/${encodeURIComponent(slug)}`) } } : undefined);
-  const comments = useComments(library, slug, there ? address?.versionId : undefined), [talk, setTalk] = useState(false), [comes, setComes] = useState(goal !== undefined);
+  const comments = useComments(library, slug, there ? address?.versionId : undefined), [talk, setTalk] = useState(false), /** They have chosen a place for a new comment. */ [writes, setWrites] = useState(false), [ask, setAsk] = useState<PageQuestion>(), { height } = useWindowDimensions(), insets = useSafeAreaInsets(), [comes, setComes] = useState(goal !== undefined);
   /** This phone's web view is too old for the app's own page. */
   const [unable, setUnable] = useState(false);
   /** The page saves this file, from the question on. It has no `answer` once the person has given theirs. */
@@ -102,10 +103,17 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
   /** One thing at a time: nothing opens over what the person has opened meanwhile. */
   const busy = !there || choosing || open || list || talk || asking;
   const compose = (file: string, target?: CommentComposerTarget) => {
-    if (busy || !comments.place(file, target)) return false;
+    if (busy || !comments.place(target ? { ...target, filePath: file } : { kind: "document", schemaVersion: 1, filePath: file })) return false;
     setTalk(true);
     return true;
   };
+  const write = () => { setState("rest"); setWrites(true); setTalk(true); };
+  const picked = (answer: PageAnswer) => {
+    if ("place" in answer && comments.place(answer.place, true)) return write();
+    setState("rest");
+    if (!("ended" in answer && answer.ended === "by the page")) say(t("Couldn’t choose a place here"));
+  };
+  const closeTalk = () => { setTalk(false); setComes(false); setWrites(false); };
   const save = async (name: string, size: number, signal: AbortSignal) => {
     if (busy) return;
     const agreed = await new Promise<boolean>(answer => {
@@ -179,12 +187,12 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
           <View className="flex-1" onTouchStart={touched} accessibilityElementsHidden={choosing} importantForAccessibility={choosing ? "no-hide-descendants" : "auto"}>
             {unreadable ? <Unreadable key={address.versionId} title={title} onShow={reading.shown} onBrowser={() => openInBrowser(library.baseUrl, page)} />
               : <ArtifactView address={address.url} page={address.versionId} shared={shared} onShow={show} onEdges={setColors} onStop={reading.stopped}
-                  onFail={why => void reading.failed(why)} onLink={link => { opened.current = true; openLink(link); }} onCompose={compose} onSave={save} onPublish={look} />}
+                  onFail={why => void reading.failed(why)} onLink={link => { opened.current = true; openLink(link); }} ask={state === "pick" ? ask : undefined} onAnswer={picked} onCompose={compose} onSave={save} onPublish={look} />}
           </View>
         )}
         {there && !choosing && <Controls library={library} slug={slug} title={title} page={page} edges={edges} tag={kept ? offlineTag(kept.copy.number) : tagOf(known)} offline={!!kept} keeping={keeping} audience={whoOpens(audience, recents(library).opened.some(each => each.slug === slug && each.own))}
-          comments={comments} news={news} onLatest={latest && (() => void choose(latest))} covered={covered} state={state} setState={next => { opened.current = true; if (!open) setSaid(undefined); setState(next); }} onComments={() => setTalk(true)} onVersions={() => { if (answer?.ok === false) again(); setList(true); }} onLeave={onLeave} />}
-        <Comments library={library} comments={comments} open={talk} goal={comes ? goal : undefined} onLeave={onLeave} onClose={() => { setTalk(false); setComes(false); }} />
+          comments={comments} news={news} onLatest={latest && (() => void choose(latest))} covered={covered} state={state} setState={next => { opened.current = true; if (!open) setSaid(undefined); setState(next); }} onComments={() => setTalk(true)} onWhole={() => { comments.whole(); write(); }} onVersions={() => { if (answer?.ok === false) again(); setList(true); }} onLeave={onLeave} />}
+        <Comments library={library} comments={comments} open={talk} goal={comes ? goal : undefined} onLeave={onLeave} onClose={closeTalk} writes={writes} onPick={kept || unreadable ? undefined : () => { closeTalk(); setAsk({ covered: { top: insets.top + 120, bottom: 0.6 * height } }); setState("pick"); }} />
         <Versions library={library} answer={answer} shown={address?.versionId} open={list} onClose={() => setList(false)} onAgain={again} onChoose={version => void choose(version)} />
         <Alert open={asking?.answer !== undefined} title={t("Save this file?")} message={asking ? t("This artifact wants to save {name} ({size}).", { name: asking.name, size: fmtBytes(asking.size) }) : ""} action={t("Save")} onAction={() => asking?.answer?.(true)} onCancel={() => asking?.answer?.(false)} />
         <NoRoom open={full} onClose={() => setFull(false)} onCopies={onCopies} />

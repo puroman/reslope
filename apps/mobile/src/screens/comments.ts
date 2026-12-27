@@ -1,4 +1,4 @@
-import type { CommentAnchor, CommentComposerTarget, CommentScope, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
+import type { CommentAnchor, CommentScope, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
 import { createComposer, type Composer } from "@reslope/ui/comments/core/composer";
 import { draftKey, type Draft } from "@reslope/ui/comments/core/drafts";
 import { createDiscussionFeed, isRefused, statusOf, threadWith, type DiscussionFeed, type FeedClock } from "@reslope/ui/comments/core/feed";
@@ -70,7 +70,7 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
   let stopAsking: (() => void) | undefined;
   /** Somebody looks at the lists. Each time they are opened it is another one. */
   let looking: object | undefined;
-  /** What the next new comment is about, if the artifact's page has named it. */
+  /** What the next new comment is about, if the artifact's page or the person has named it. */
   let place: CommentAnchor | undefined;
 
   function set(next: Discussion) {
@@ -229,7 +229,7 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     return composer;
   }
 
-  /** The person writes a new comment, about the whole artifact if its page has not named a place. What they began before goes on: at its own
+  /** The person writes a new comment, about the whole artifact if no place is named. What they began before goes on: at its own
       place in this version, and from another version here, unless the server may have it there. */
   function begin() {
     const access = discussion.open?.getState().access, { scope } = about, anchor = place ?? about.anchor;
@@ -294,15 +294,21 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     aim();
   }
 
+  /** Whether this new comment can be about another place: it is not on its way, and the server cannot have it already. */
+  function moves(composer: Composer) {
+    const { target, sending, conflict, drafts } = composer.getState();
+    return !sending && !conflict && (!target || target.kind === "create" && !drafts?.some(each => each.requestId && draftKey(each) === draftKey(target)));
+  }
+
   /** The place that a new comment is about, unless that is the whole artifact. `file`: it is not in the file that the artifact opens with.
       `leave`: it is about the whole artifact after all. Not for one that the server may have already. */
   function spot(composer: Composer): { anchor: CommentAnchor; file?: string; leave?: () => void } | undefined {
-    const { target, sending, drafts } = composer.getState();
+    const { target } = composer.getState();
     if (target?.kind !== "create") return;
     const file = target.anchor.filePath === about.anchor?.filePath ? undefined : target.anchor.filePath;
     if (target.anchor.kind === "document" && !file) return;
-    const { scope, anchor } = about, asked = drafts?.some(each => each.requestId && draftKey(each) === draftKey(target));
-    return { anchor: target.anchor, file, ...anchor && !sending && !asked && { leave() { if (composer.reposition()) composer.open({ kind: "create", scope, anchor }); } } };
+    const { scope, anchor } = about;
+    return { anchor: target.anchor, file, ...anchor && moves(composer) && { leave() { if (composer.reposition()) composer.open({ kind: "create", scope, anchor }); } } };
   }
 
   /** A place counts until the comments are closed, unless something was written about it. */
@@ -436,13 +442,18 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     decide,
     spot,
     hush,
-    /** The artifact's page names what a new comment is about: a place in one of its files, or all of that file. False if none can be written now. */
-    place(filePath: string, target?: CommentComposerTarget) {
-      if (discussion.canRead === false || discussion.fresh?.getState().sending) return false;
-      place = target ? { ...target, filePath } : { kind: "document", schemaVersion: 1, filePath };
+    moves,
+    /** What a new comment is about, as the artifact's page or the person has named it. False if none can be written now. `along`: what the person has begun
+        to write as a new comment is about this place then. */
+    place(anchor: CommentAnchor, along = false) {
+      const { canRead, fresh } = discussion;
+      if (canRead === false || fresh?.getState().sending || along && fresh && !(moves(fresh) && fresh.reposition())) return false;
+      place = anchor;
       if (discussion.canRead) begin();
       return true;
     },
+    /** What the person writes as a new comment is about the whole artifact. */
+    whole() { if (discussion.fresh) spot(discussion.fresh)?.leave?.(); },
     people(scope: CommentScope, word: string) {
       const sight = looking;
       return server.people(scope, word).catch(refused(isSignedOut, () => Boolean(sight) && looking === sight));

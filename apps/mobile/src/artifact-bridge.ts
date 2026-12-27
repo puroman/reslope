@@ -2,7 +2,7 @@ import { MAX_DOCUMENT_BYTES } from "@reslope/contracts/artifact-data";
 import { dataPageWriteHeader, dataPageWriteRequest, dataReadRequest, dataRuntimeRequest, runtimePublishRequest } from "@reslope/contracts/artifact-data-http";
 import { dataRuntimeProtocol, downloadLimits, validateDownload } from "@reslope/contracts/artifact-data-runtime";
 import type { PreviewAddress } from "@reslope/contracts/browser";
-import { commentComposerTargetSchema, type CommentComposerTarget } from "@reslope/contracts/discussions/contracts";
+import { commentComposerTargetSchema, type CommentComposerTarget, type PreviewCommentCommand } from "@reslope/contracts/discussions/contracts";
 import { canonicalPreviewPath } from "@reslope/contracts/discussions/preview-path";
 import { RequestError } from "@reslope/connections/requests";
 import { z } from "zod";
@@ -49,11 +49,12 @@ const message = z.discriminatedUnion("op", [
   z.strictObject({ ...common, op: z.literal("stop"), call: z.number() }),
   z.strictObject({ ...common, op: z.literal("link"), address: z.string().max(2048) }),
   z.strictObject({ ...common, op: z.literal("compose"), file: z.string().max(1024), target: commentComposerTargetSchema.optional() }),
+  z.strictObject({ ...common, op: z.literal("comments"), said: z.array(z.unknown()).nullable() }),
   z.strictObject({ ...common, op: z.literal("save"), name: z.string().refine(isFileName), size: z.int().min(0).max(downloadLimits.maxBytes) }),
   z.strictObject({ ...common, op: z.literal("part"), save: z.number(), at: z.number(), data: z.string().regex(/^[A-Za-z\d+/]*={0,2}$/) }),
 ]);
 type Said<Op> = Extract<z.infer<typeof message>, { op: Op }>;
-type Call = Exclude<z.infer<typeof message>, { op: "shown" | "empty" | "stop" | "link" | "compose" | "save" | "part" }>;
+type Call = Exclude<z.infer<typeof message>, { op: "shown" | "empty" | "stop" | "link" | "compose" | "comments" | "save" | "part" }>;
 
 /** What the page says, before it adds the one-time value and the number. */
 export type FromPage = { op: string; [argument: string]: unknown };
@@ -61,6 +62,7 @@ export type FromPage = { op: string; [argument: string]: unknown };
 export type ToPage =
   | { start: { nonce: string; address: string; binding: string; part: number } }
   | { renew: string }
+  | { comments: PreviewCommentCommand | null }
   | { id: number; status?: number; headers?: Record<string, string>; body?: string; events?: true }
   | { id: number; event: string }
   | { id: number; end: true };
@@ -93,6 +95,9 @@ interface Opening {
   /** The page asks for a new comment about a place in one of the artifact's files, or about all of that file. Whether a person has just tapped
       is for the caller to know. Says whether the comments opened, which is all that the page hears. */
   onCompose: (file: string, target?: CommentComposerTarget) => boolean;
+  /** What the server's script for comments in the artifact says, or nothing if its page has made room for another one. Only while `comments` asks it.
+      The artifact can imitate all of it, so `askPage` checks each word. */
+  onComments: (said: unknown[] | null) => void;
   /** The page asks to save a file. Shows the person this name and this size, and gives a place for the bytes only if they agree. Whether they
       have just tapped is for the caller to know. The signal says that the page has given up. */
   onSave: (name: string, size: number, signal: AbortSignal) => Promise<Saving | undefined>;
@@ -111,7 +116,7 @@ interface Opening {
  * trusted: server, account, artifact and version are fixed here for as long as the page is open. The page names one of a few
  * operations, and the request is built anew from checked arguments.
  */
-export function openBridge({ baseUrl, slug, address, nonce, send, run, onLink, onCompose, onSave, onPublish, onShow, onLate, onEmpty }: Opening) {
+export function openBridge({ baseUrl, slug, address, nonce, send, run, onLink, onCompose, onComments, onSave, onPublish, onShow, onLate, onEmpty }: Opening) {
   const running = new Map<number, AbortController>();
   let last = 0, closed = false, known = false, publishing = false, late: ReturnType<typeof setTimeout> | undefined;
 
@@ -251,6 +256,7 @@ export function openBridge({ baseUrl, slug, address, nonce, send, run, onLink, o
           const file = canonicalPreviewPath(asked.file, true);
           return tell({ id, ...file !== null && onCompose(file, asked.target) && { status: 200 } });
         }
+        case "comments": return onComments(asked.said);
         case "save": return void save(asked);
         case "part": return void take(asked);
         default:
@@ -265,6 +271,9 @@ export function openBridge({ baseUrl, slug, address, nonce, send, run, onLink, o
       tell({ renew: url });
       return true;
     },
+
+    /** Says something to the server's script for comments in the artifact, and hears it from then on. With nothing to say it is heard no more. */
+    comments(command: PreviewCommentCommand | null) { tell({ comments: command }); },
 
     /** The page is gone, the person has signed out, or another version takes its place. Nothing comes back after this. */
     close() {

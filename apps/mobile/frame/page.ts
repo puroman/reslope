@@ -5,6 +5,7 @@ import { ARTIFACT_CANVAS_FIELD, canvasColorFromMessage, FRAME_MESSAGES } from "@
 import { downloadLimits } from "@reslope/contracts/artifact-data-runtime";
 import { platformDestination } from "@reslope/contracts/preview-navigation";
 import type { FromPage, ToPage } from "../src/artifact-bridge";
+import { longestWord } from "../src/comment-words";
 
 // The app's own page around an artifact that uses shared data. It runs under the server's address, with the artifact in a
 // frame that can reach nothing of it. `bun run frame` builds it into `src/artifact-page.ts`.
@@ -97,9 +98,13 @@ const shownFile = () => new Promise<string | undefined>(resolve => {
   post({ protocol: "artifact-comments", schemaVersion: 1, channelId, scope: { siteId: "this", versionId: "this", entry: { kind: "main" } }, command: { type: "markers", markers: [], visible: false } });
 });
 
+/** The app asks that script something now. */
+let asks = false;
+
 /** The app opens its comments for the place that the artifact names. */
 async function compose(target: CommentComposerTarget | undefined, signal: AbortSignal) {
-  const file = await shownFile();
+  // The script for comments speaks with one at a time.
+  const file = asks ? undefined : await shownFile();
   return file !== undefined && !signal.aborted && await ask({ op: "compose", file, target }) === 200;
 }
 
@@ -157,8 +162,13 @@ window.addEventListener("message", ({ source, data }) => {
   } else if (data.type === "artifact:platform-navigation-ready") {
     // Every page of the artifact says this once, at its start. A short one can have loaded before the word is here.
     begun = true;
+    if (asks) tell({ op: "comments", said: null });
+    asks = false;
     if (silent) frame.dispatchEvent(new Event("load"));
     post({ type: "artifact:platform-navigation-enabled" });
+  } else if (data.protocol === "artifact-comments") {
+    // The artifact can post anything.
+    if (asks && JSON.stringify(data).length <= longestWord) tell({ op: "comments", said: [data] });
   } else if (data.type === "artifact:external-navigation") tell({ op: "link", address: data.url });
   else if (data.type === "artifact:platform-navigation") {
     // A page of the server, seen from where that is mounted.
@@ -205,5 +215,8 @@ window.artifactPage = message => {
   } else if ("renew" in message) {
     renewed = message.renew;
     post({ type: FRAME_MESSAGES.address, url: renewed });
+  } else if ("comments" in message) {
+    asks = message.comments !== null;
+    if (message.comments) post(message.comments);
   } else calls.get(message.id)?.(message);
 };

@@ -7,7 +7,9 @@ import type { WebViewProps } from "react-native-webview";
 import { pageAround, type FromPage, type ToPage } from "../src/artifact-bridge.ts";
 import type { OpenCopy } from "../src/copy.ts";
 import { ArtifactView, type Edges } from "../src/parts/artifact-view.tsx";
+import type { PageAnswer, PageQuestion } from "../src/page-comments.ts";
 import { setAllowsHttp } from "../src/settings.ts";
+import { at, fromScript, heading, toScript } from "./page-script.ts";
 
 const system = Platform.OS;
 const address = "https://team.example.test/api/preview/report~key/";
@@ -49,8 +51,8 @@ afterEach(async () => {
 // Each of these closes something. Look at `bun run --cwd apps/mobile hostile` on both systems before you change one.
 it("tells the library exactly this", async () => {
   await draw();
-  const { ref: _view, onFileDownload, onOpenWindow, onContentProcessDidTerminate, onRenderProcessGone, onLoad, onLoadStart, onLoadProgress, onPageEdges, onError, onHttpError, renderError, ...told } = webView.told as WebViewProps & { ref: unknown; onPageEdges: unknown };
-  for (const handler of [onFileDownload, onOpenWindow, onContentProcessDidTerminate, onRenderProcessGone, onLoad, onLoadStart, onLoadProgress, onPageEdges, onError, onHttpError, renderError]) assert.equal(typeof handler, "function");
+  const { ref: _view, onFileDownload, onOpenWindow, onContentProcessDidTerminate, onRenderProcessGone, onLoad, onLoadStart, onLoadProgress, onPageEdges, onError, onHttpError, onMessage, renderError, ...told } = webView.told as WebViewProps & { ref: unknown; onPageEdges: unknown };
+  for (const handler of [onFileDownload, onOpenWindow, onContentProcessDidTerminate, onRenderProcessGone, onLoad, onLoadStart, onLoadProgress, onPageEdges, onError, onHttpError, onMessage, renderError]) assert.equal(typeof handler, "function");
   assert.deepEqual(told, {
     source: { uri: address },
     dialogTitle: "Message from this artifact",
@@ -86,7 +88,7 @@ const drawCopy = (which = copy) => act(async () => root.render(<ArtifactView cop
 
 it("opens a kept copy with the same locks, under a new name each time", async () => {
   await draw();
-  const locks = Object.keys(webView.told);
+  const locks = Object.keys(webView.told).filter(key => key !== "onMessage");
   for (const [system, name] of [["ios", /^reslope-copy:\/\/[0-9a-f]{32}\/api\/preview\/report~key\/$/], ["android", /^https:\/\/[0-9a-f]{32}\.invalid\/api\/preview\/report~key\/$/]] as const) {
     Platform.OS = system;
     const seen = new Set<string>(), made = webView.made;
@@ -98,7 +100,7 @@ it("opens a kept copy with the same locks, under a new name each time", async ()
     }
     assert.deepEqual([seen.size, webView.made - made], [3, 3]);
     // No way for messages, and no script.
-    assert.deepEqual(Object.keys(webView.told).filter(key => !locks.includes(key)), ["keptCopy"]);
+    assert.deepEqual(Object.keys(webView.told).filter(key => !locks.includes(key)), ["keptCopy", "onMessage"]);
     assert.deepEqual([(webView.told as { keptCopy?: string }).keptCopy, webView.told.onMessage, webView.scripts], ["what is in it", undefined, []]);
     await act(async () => root.render(null));
   }
@@ -380,6 +382,51 @@ for (const event of ["onContentProcessDidTerminate", "onRenderProcessGone"] as c
   });
 }
 
+describe("a question to the page about its comments", () => {
+  const ask = {}, answers: PageAnswer[] = [], asks = (question?: PageQuestion, to = address) => act(async () => root.render(<ArtifactView address={to} page="ver_1" ask={question} onAnswer={said => answers.push(said)} onFail={() => {}} onLink={() => {}} />));
+  const chosen = { type: "selected", anchor: heading, position: { x: 1, y: 2 } } as const, goes = () => webView.scripts.filter(script => /reslopeComments|reslope-mark/.test(script)).length;
+  beforeEach(() => { answers.length = 0; mock.timers.enable({ apis: ["setInterval"] }); });
+  afterEach(() => mock.timers.reset());
+
+  it("puts something into the page only from the question to its end, and hears nothing else", async () => {
+    await asks();
+    await act(async () => webView.told.onMessage!({ nativeEvent: { data: "[]" } } as never));
+    mock.timers.tick(1000);
+    assert.equal(webView.scripts.length, 0);
+    await asks(ask);
+    assert.equal(toScript()[0]!.command.type, "markers");
+    mock.timers.tick(300);
+    assert.equal(webView.scripts.filter(script => script.includes("said.splice(0)")).length, 3);
+    // Another address for the same page is not another question.
+    const { length } = toScript();
+    await asks(ask, "https://team.example.test/api/preview/report~key2/");
+    assert.equal(toScript().length, length);
+    await asks();
+    assert.deepEqual([toScript().at(-1)!.command.type, webView.scripts.at(-1)!.includes("reslopeComments.end()")], ["cancel", true]);
+    const last = goes();
+    mock.timers.tick(1000);
+    assert.equal(goes(), last);
+    await fromScript({ type: "ready", filePath: "index.html" }, chosen);
+    assert.deepEqual(answers, []);
+  });
+
+  it("is answered with a place only after a tap, which it marks", async () => {
+    await asks(ask);
+    await fromScript({ type: "ready", filePath: "index.html" });
+    await fromScript(chosen);
+    assert.equal(toScript().at(-1)!.command.type, "select");
+    await tap();
+    await fromScript(chosen);
+    const { command } = toScript().at(-1)!;
+    assert.ok(command.type === "locate");
+    await fromScript(at(command.threadId));
+    await act(() => new Promise(done => setTimeout(done, 170)));
+    assert.match(webView.scripts.findLast(script => script.includes("reslope-mark"))!, /top:40px/);
+    await act(() => new Promise(done => setTimeout(done, 320)));
+    assert.deepEqual(answers, [{ place: heading }]);
+  });
+});
+
 describe("an artifact with shared data", () => {
   const baseUrl = "https://team.example.test/reslope", first = `${baseUrl}/api/preview/votes~key/`, next = `${baseUrl}/api/preview/votes~key2/`;
   let composes: string[], saves: string[], opens: boolean, unable: number, asked: { address: string; signal: AbortSignal }[], ids: number;
@@ -396,7 +443,7 @@ describe("an artifact with shared data", () => {
 
   it("tells the library as much as for every other page, and gives it the app's own page once", async () => {
     await draw();
-    const { source: _uri, ref: _ref, onOpenWindow: _window, onLoadStart: _begun, onLoadProgress: _progress, onHttpError: _status, onLoad: _load, onError: _error, onFileDownload: _file, onPageEdges: _edges, onContentProcessDidTerminate: _end, onRenderProcessGone: _gone, ...same } = webView.told as WebViewProps & { ref: unknown; onPageEdges: unknown };
+    const { source: _uri, ref: _ref, onOpenWindow: _window, onLoadStart: _begun, onLoadProgress: _progress, onHttpError: _status, onLoad: _load, onError: _error, onFileDownload: _file, onPageEdges: _edges, onContentProcessDidTerminate: _end, onRenderProcessGone: _gone, onMessage: _message, ...same } = webView.told as WebViewProps & { ref: unknown; onPageEdges: unknown };
     await open();
     const { source, ref: _view, onMessage, onLoad, onError, onHttpError, onFileDownload, onPageEdges, onContentProcessDidTerminate, onRenderProcessGone, ...told } = webView.told as WebViewProps & { ref: unknown; onPageEdges: unknown };
     for (const handler of [onMessage, onLoad, onError, onHttpError, onFileDownload, onPageEdges, onContentProcessDidTerminate, onRenderProcessGone]) assert.equal(typeof handler, "function");
