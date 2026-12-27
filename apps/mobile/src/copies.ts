@@ -3,14 +3,13 @@ import { Directory, File, Paths } from "expo-file-system";
 import { z } from "zod";
 import { leaveOutOfBackup } from "@/backup";
 import { openCopy, type CopyIndex } from "@/copy";
+import { offlineLimit } from "@/settings";
 
 // What the phone keeps of artifacts: `copies/<account>/<copy>/`. A copy is there whole or not at all. It is made in the folder `loose`, moved out in one
 // step, and moved back in to delete it. The start empties that folder, whatever ended the app before. Only names of our own are on the disk.
 const all = new Directory(Paths.document, "copies"), loose = new Directory(Paths.document, "copies-loose");
 const of = (account: string) => new Directory(all, account);
 
-/** For all accounts together. */
-const limit = 1024 ** 3;
 /** What the phone itself needs to go on. */
 const spare = 200 * 1024 ** 2;
 
@@ -23,6 +22,9 @@ const about = z.strictObject({
   /** Whose copy it is, by the server's id. */
   person: z.string().min(1),
   size: z.int().min(0), keptAt: z.int(),
+  kind: z.enum(["single", "folder", "document"]).default("single"),
+  /** The picture that its card had. The name is part of a file's. */
+  cover: z.string().regex(/^[\w.-]{1,150}$/).optional(),
 });
 type About = z.infer<typeof about>;
 export interface Copy extends About { account: string; name: string }
@@ -69,6 +71,20 @@ const folders = (folder: Directory) => folder.exists ? folder.list().filter(each
 const copiesIn = (account: string) => folders(of(account)).flatMap(({ name }): Copy[] => {
   try { return [{ ...about.parse(JSON.parse(new File(of(account), name, "about.json").textSync())), account, name }]; } catch { return []; }
 });
+
+/** How many copies the phone has of an account, also while nobody is signed in to it. */
+export const countCopies = (account: string) => copiesIn(account).length;
+/** What all of them take, for every account. */
+export const usedByCopies = () => folders(all).flatMap(({ name }) => copiesIn(name)).reduce((sum, { size }) => sum + size, 0);
+
+/** Those of which the server has another version, as it said since the app began. */
+const outdated = new Set<string>();
+export const isOutdated = ({ name }: Copy) => outdated.has(name);
+export function setOutdated(copy: Copy, is: boolean) {
+  if (is === isOutdated(copy)) return;
+  if (is) outdated.add(copy.name); else outdated.delete(copy.name);
+  tell(true);
+}
 
 /** What this person has kept with this account, the newest first. If somebody else has taken the account over, the earlier person's copies go. */
 export function copiesOf(account: string, person: string) {
@@ -119,7 +135,7 @@ export function beginCopy(account: string, slug: string) {
   /** The one that this takes the place of does not count. */
   const count = () => {
     const others = folders(all).flatMap(({ name }) => copiesIn(name)).filter(copy => copy.account !== account || copy.slug !== slug);
-    if (isFull() || others.reduce((sum, copy) => sum + copy.size, part.size) > limit) throw new NoRoom();
+    if (isFull() || others.reduce((sum, copy) => sum + copy.size, part.size) > offlineLimit()) throw new NoRoom();
     counted = part.size;
   };
   for (const place of [all, loose]) {

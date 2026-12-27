@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { Text, View } from "react-native";
-import { useData, type Artifact, type Library } from "@/data";
+import { useData, type Library, type Pictured } from "@/data";
 import type { CoverQueue } from "./cover-queue";
 import { Icon } from "./icon";
 import { Picture } from "./picture";
 
 export interface CoverProps {
   library: Library;
-  artifact: Artifact;
+  artifact: Pictured;
   queue: CoverQueue;
   /** Each card asks at most once for each of these. */
   round: number;

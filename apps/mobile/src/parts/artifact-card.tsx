@@ -8,7 +8,8 @@ import { HeldMenu, type HeldMenuProps } from "./held-menu";
 import { Icon } from "./icon";
 import { rowClass, type Ends } from "./rows";
 
-interface Props extends Omit<CoverProps, "small"> {
+interface Props extends Omit<CoverProps, "small" | "artifact"> {
+  artifact: Artifact;
   onPress: (artifact: Artifact) => void;
   /** Pins it, or unpins it if it is pinned. */
   onPin: (artifact: Artifact) => void;

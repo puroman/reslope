@@ -41,6 +41,9 @@ export const isUsable = ({ expired, insecure }: Library, allowsHttp: boolean) =>
 export const appearances = ["system", "light", "dark"] as const;
 export type Appearance = (typeof appearances)[number];
 
+/** What all offline copies together may take, in bytes. The second one counts until the person chooses. */
+export const offlineLimits = [500 * 1024 ** 2, 1024 ** 3, 2 * 1024 ** 3, 5 * 1024 ** 3] as const;
+
 /** Where the round button of an open artifact stands. */
 export interface Place {
   side: "left" | "right";
@@ -114,6 +117,9 @@ export interface Artifact {
   /** The picture's version. Without it there is no picture. */
   cover?: string;
 }
+
+/** What a picture of an artifact in a list needs. */
+export type Pictured = Pick<Artifact, "slug" | "title" | "kind" | "cover">;
 
 /** One page of a list. `offline`: there was no answer. `refused`: the server answered with something else. `gone`: the folder
     was deleted. */
@@ -235,9 +241,9 @@ export interface Data {
   /** Pins an artifact for this person or takes the pin away. False if the server did not do it. Never throws. */
   setPinned(library: Library, artifact: Artifact, pinned: boolean): Promise<boolean>;
   /** The address of an artifact's picture if this phone has it already. */
-  keptCover(library: Library, artifact: Artifact): string | undefined;
+  keptCover(library: Library, artifact: Pictured): string | undefined;
   /** Asks the server for the picture. `undefined` if there is none. Throws if there was no answer. */
-  loadCover(library: Library, artifact: Artifact, signal: AbortSignal): Promise<string | undefined>;
+  loadCover(library: Library, artifact: Pictured, signal: AbortSignal): Promise<string | undefined>;
   recents(library: Library): Recents;
   /** The person has opened this one, or searched for this word. */
   rememberOpened(library: Library, artifact: Artifact): void;
@@ -256,6 +262,14 @@ export interface Data {
     turn(): number;
     /** This person's copy of an artifact. */
     find(library: Library, slug: string): Promise<Copy | undefined>;
+    /** All of this person, the newest first. Nothing while nobody is signed in. */
+    all(library: Library): Promise<Copy[]>;
+    /** How many there are of an account, also while nobody is signed in to it. */
+    count(account: string): number;
+    /** The bytes of all copies of all accounts. */
+    used(): number;
+    /** Whether the server has said that it has another version. */
+    outdated(copy: Copy): boolean;
     /** Nothing if the copy is damaged. */
     open(copy: Copy): OpenCopy | undefined;
     /** Goes on when the person leaves the artifact. Never throws. */
@@ -291,6 +305,9 @@ export interface Data {
   /** The setting "Appearance". */
   appearance: Appearance;
   setAppearance(appearance: Appearance): void;
+  /** The setting "Offline storage", one of `offlineLimits`. */
+  offlineLimit: number;
+  setOfflineLimit(bytes: number): void;
   controlsPlace: Place;
   setControlsPlace(place: Place): void;
   /** The setting "Allow unencrypted servers". */

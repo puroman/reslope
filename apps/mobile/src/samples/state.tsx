@@ -22,6 +22,7 @@ import { FolderPage } from "@/screens/folder";
 import { Library } from "@/screens/library";
 import { License, LicenseList } from "@/screens/licenses";
 import { Notifications } from "@/screens/notifications";
+import { Offline } from "@/screens/offline";
 import { OpenLibrary } from "@/screens/open-library";
 import { Settings } from "@/screens/settings";
 import { SignIn } from "@/screens/sign-in";
@@ -37,7 +38,7 @@ const waiting = (reason: "closed" | "declined" | "offline") => <SignInWaiting ad
 /** The library that is open, as the first page shows it. */
 function Current({ signedIn, searchFor }: { signedIn?: boolean; searchFor?: string }) {
   const { current } = useData().accounts;
-  return <Library key={current!.id} library={current!} signedIn={signedIn} searchFor={searchFor} onAccount={() => {}} onSettings={() => {}} onNotifications={() => {}} onFolder={() => {}} />;
+  return <Library key={current!.id} library={current!} signedIn={signedIn} searchFor={searchFor} onAccount={() => {}} onSettings={() => {}} onNotifications={() => {}} onFolder={() => {}} onOffline={() => {}} onCopy={() => {}} />;
 }
 
 /** What opens search: the field of an iPhone, Android's button. */
@@ -50,7 +51,7 @@ function Leaving() {
 }
 
 const only = (library: Shown) => ({ libraries: [library], current: library });
-const expired = { accounts: only({ ...team, expired: true }) };
+const expired = { accounts: only({ ...team, expired: true }), copies: { ...sampleData.copies, count: () => 0 } };
 const two = { accounts: { libraries: [team, studio], current: team } };
 /** Not in the prototype. */
 const long = { accounts: only({ ...team, name: "Harbour Print and Northwind Supplies, shared library" }) };
@@ -69,7 +70,7 @@ function CommentLinks() {
 const never = new Promise<never>(() => {});
 /** `scripts/shots.mjs` serves the page. */
 const served = "http://127.0.0.1:47811/api/preview/sample/";
-const report = (version?: string, kind?: string) => <ArtifactPage library={team} slug="q3-revenue-review" title="Q3 revenue review" kind={kind} version={version} onBack={() => {}} onLeave={() => {}} />;
+const report = (version?: string, kind?: string) => <ArtifactPage library={team} slug="q3-revenue-review" title="Q3 revenue review" kind={kind} version={version} onCopies={() => {}} onBack={() => {}} onLeave={() => {}} />;
 const artifact = report();
 const unopened = (reason: Unopened) => ({ screen: artifact, data: { previewAddress: async () => ({ ok: false as const, reason }) } });
 const preview = (url: string, uses?: string[]): Partial<Data> => ({ previewAddress: async (_library, _slug, _signal, { version = "v4" }) => ({ ok: true, address: { url, versionId: version, binding: "sample", expiresAt: Date.now() + 1_800_000, uses } }) });
@@ -78,7 +79,7 @@ const copied = `<!doctype html><meta name="viewport" content="width=device-width
 <h1>Q3 revenue review</h1><p>Net revenue closed at $4.82M, 9% above plan.</p>`;
 /** The server is away, and the phone has a copy: a real one, as the web view takes it from the disk. */
 const kept: Partial<Data> = { ...unopened("unreachable").data, copies: { ...sampleData.copies,
-  find: async () => ({ account: team.id, name: "sample", slug: "q3-revenue-review", title: "Q3 revenue review", version: "v4", number: 4, uses: [], person: "alex", size: copied.length, keptAt: 0 }),
+  find: async () => ({ account: team.id, name: "sample", slug: "q3-revenue-review", title: "Q3 revenue review", kind: "single", version: "v4", number: 4, uses: [], person: "alex", size: copied.length, keptAt: 0 }),
   open() {
     const folder = new Directory(Paths.cache, "sample-copy"), policy = "sandbox allow-downloads allow-forms allow-modals allow-popups allow-scripts";
     folder.create({ intermediates: true, idempotent: true });
@@ -89,7 +90,8 @@ const kept: Partial<Data> = { ...unopened("unreachable").data, copies: { ...samp
   },
 } };
 
-const answer = (reason: "offline" | "refused") => ({ data: { readArtifacts: async () => ({ ok: false as const, reason }) } });
+const none = { copies: { ...sampleData.copies, all: async () => [], count: () => 0, used: () => 0 } };
+const answer = (reason: "offline" | "refused", more: Partial<Data> = none) => ({ data: { readArtifacts: async () => ({ ok: false as const, reason }), ...more } });
 
 const told = <Notifications onLibrary={() => {}} onOpen={() => {}} />;
 
@@ -172,6 +174,12 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "reader-dialog": { screen: <ArtifactView address={served} page="sample" onLink={() => {}} onFail={() => {}} />, tap: ["Remove row", "Message from this artifact"] },
   "offline-copy": { screen: artifact, data: kept },
   "offline-copycontrols": { screen: artifact, data: kept, tap: ["Show controls", "Share, not available offline"] },
+  "offline-library": { screen: <Current />, ...answer("offline", {}) },
+  "offline-problem": { screen: <Current />, ...answer("refused", {}) },
+  "offline-list": { screen: <Offline onOpen={() => {}} />, data: two },
+  "offline-one": { screen: <Offline onOpen={() => {}} /> },
+  "offline-none": { screen: <Offline onOpen={() => {}} />, data: none },
+  "offline-full": { screen: artifact, data: { ...preview(served), copies: { ...sampleData.copies, keep: async () => ({ ok: false, reason: "room" }) } }, tap: ["Keep offline", "Show copies"] },
   "notifications-list": { screen: told },
   "notifications-two": { screen: told, data: two },
   "notifications-opened": { screen: <Reader state="notifications-opened" thread="split" goal="split-2" /> },
@@ -237,11 +245,12 @@ function Sample({ data, children }: { data?: Partial<Data>; children: ReactNode 
   const [twoColumns, setTwoColumns] = useState(data?.twoColumns ?? false);
   const [appearance, setAppearance] = useState<Appearance>("system");
   useEffect(() => Uniwind.setTheme(appearance), [appearance]);
+  const [offlineLimit, setOfflineLimit] = useState(sampleData.offlineLimit);
   const [controlsPlace, setControlsPlace] = useState(sampleData.controlsPlace);
   const [accounts, setAccounts] = useState(data?.accounts ?? sampleData.accounts);
   const openLibrary = (id: string) => setAccounts({ ...accounts, current: accounts.libraries.find(library => library.id === id) });
   const closeLeft = () => setAccounts({ ...accounts, left: undefined });
-  return <DataProvider value={{ ...sampleData, ...data, accounts, openLibrary, closeLeft, allowsHttp, setAllowsHttp, twoColumns, setTwoColumns, appearance, setAppearance, controlsPlace, setControlsPlace }}>{children}</DataProvider>;
+  return <DataProvider value={{ ...sampleData, ...data, accounts, openLibrary, closeLeft, allowsHttp, setAllowsHttp, twoColumns, setTwoColumns, appearance, setAppearance, controlsPlace, setControlsPlace, offlineLimit, setOfflineLimit }}>{children}</DataProvider>;
 }
 
 function StateList({ unknown }: { unknown: string }) {

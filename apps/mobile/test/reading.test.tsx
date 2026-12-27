@@ -399,6 +399,22 @@ describe("the copy that the phone keeps", () => {
     }
   });
 
+  it("opens at once if the server did not answer a moment ago, and only then is the server asked", async () => {
+    asked = [];
+    void reading.openCopy();
+    await later();
+    assert.deepEqual([open(), asked.length], [true, 0]);
+    await pass(0);
+    await answer("first", "v2");
+    assert.deepEqual([open(), reading.now().online], [true, "v2"]);
+    void reading.openCopy();
+    await later();
+    gone = true;
+    await pass(0);
+    await answer("missing");
+    assert.equal(what(), "missing");
+  });
+
   it("takes the place of a page that did not come", async () => {
     await answer("first");
     void reading.failed("unreachable");

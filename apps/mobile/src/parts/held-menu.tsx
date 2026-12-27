@@ -10,8 +10,8 @@ export interface HeldMenuProps {
   items: { id: string; title: string; icon: IconName }[];
   /** Gets the item's id. */
   onItem: (id: string) => void;
-  /** On Android three dots at the lower right open the menu too. Leave a space of 40 for them. */
-  dots?: boolean;
+  /** On Android three dots at the lower right open the menu too, or in a `row` at its middle. Leave a space of 40 for them. */
+  dots?: boolean | "row";
   /** One `Pressable` without an `onPress`. It names the items as its accessibility actions: nothing else says that they are there. */
   children: ReactElement<PressableProps>;
 }

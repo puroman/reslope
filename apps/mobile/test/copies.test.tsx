@@ -3,9 +3,11 @@ import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { Platform } from "react-native";
 import { accountsNow, comeBack, loadAccounts, signInTo, signOut } from "../src/accounts.ts";
 import { dropUnnamedSecrets, connections, requests, signIn } from "../src/connections.ts";
-import { copiesOf, folderOf, makingOf, removeCopy, stopMaking, subscribeCopies, tidyCopies } from "../src/copies.ts";
+import { copiesOf, countCopies, folderOf, isOutdated, makingOf, removeCopy, stopMaking, subscribeCopies, tidyCopies, usedByCopies } from "../src/copies.ts";
 import { openCopy } from "../src/copy.ts";
 import { checkCopies, copiesFor, isGone, keepOffline } from "../src/copying.ts";
+import { offlineLimits } from "../src/data.ts";
+import { setOfflineLimit } from "../src/settings.ts";
 
 const baseUrl = "https://team.example.test", hour = 60 * 60_000, start = Date.now();
 const policy = "sandbox allow-downloads allow-forms allow-modals allow-popups allow-scripts";
@@ -235,6 +237,29 @@ describe("keeping a copy", () => {
     assert.deepEqual(await keep(), { ok: false, reason: "room" });
   });
 
+  it("takes no more than the person allows, and a lower limit deletes nothing", async () => {
+    await keep();
+    const about = disk("/").find(name => name.endsWith("about.json"))!;
+    phone.files.set(about, JSON.stringify({ ...JSON.parse(phone.files.get(about)!), size: 600 * 1024 ** 2 }));
+    const other = () => keepOffline(library(), { ...report, slug: "other" });
+    try {
+      setOfflineLimit(offlineLimits[0]);
+      assert.deepEqual([await other(), await kept()], [{ ok: false, reason: "room" }, ["report v1 alex"]]);
+      setOfflineLimit(offlineLimits[1]);
+      assert.deepEqual(await other(), { ok: true });
+    } finally { setOfflineLimit(offlineLimits[1]); }
+    assert.deepEqual([countCopies(library().id), usedByCopies()], [2, 600 * 1024 ** 2 + 24]);
+  });
+
+  it("knows its kind and picture, and one from before that is a web page", async () => {
+    await keepOffline(library(), { ...report, cover: "v1.p2" });
+    const about = disk("/").find(name => name.endsWith("about.json"))!, look = async () => (await copiesFor(library())).map(({ kind, cover }) => [kind, cover]);
+    assert.deepEqual(await look(), [["folder", "v1.p2"]]);
+    const { kind: _kind, cover: _cover, ...older } = JSON.parse(phone.files.get(about)!);
+    phone.files.set(about, JSON.stringify(older));
+    assert.deepEqual(await look(), [["single", undefined]]);
+  });
+
   it("does not begin for a document", async () => {
     asked.length = 0;
     assert.deepEqual([await keepOffline(library(), { ...report, kind: "document" }), asked], [{ ok: false, reason: "problem" }, []]);
@@ -291,6 +316,18 @@ describe("an app that was ended", () => {
     phone.stuck = false;
     tidyCopies();
     assert.deepEqual(disk(), []);
+  });
+});
+
+describe("a start without a network", () => {
+  it("has the copies of who is signed in, and deletes none", async () => {
+    await keep();
+    instead = () => { throw new Error("No route"); };
+    later(9 * 24 * hour);
+    await loadAccounts();
+    await settled();
+    await checkCopies();
+    assert.deepEqual([library().expired, await kept()], [false, ["report v1 alex"]]);
   });
 });
 
@@ -443,6 +480,19 @@ describe("a sign-in that the server has ended", () => {
 
 describe("access that was lost", () => {
   beforeEach(async () => { await keep(); });
+
+  it("is not all that the question tells: also whether the server has another version, until that one is kept", async () => {
+    const [copy] = await copiesFor(library());
+    later(2 * hour);
+    await checkCopies();
+    assert.equal(isOutdated(copy!), false);
+    server.version = "v2";
+    later(2 * hour);
+    await checkCopies();
+    assert.equal(isOutdated(copy!), true);
+    await keep();
+    assert.deepEqual((await copiesFor(library())).map(copy => [copy.version, isOutdated(copy)]), [["v2", false]]);
+  });
 
   it("takes the copy on the server's own word", async () => {
     await checkCopies();

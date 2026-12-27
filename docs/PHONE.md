@@ -32,9 +32,13 @@ Tap an artifact to open it on the whole screen. To go back, swipe from the left 
 
 Open an artifact, tap the round button, then **More** and **Keep offline**. The phone keeps the version that you are looking at. Without a connection, or if your server is down, the artifact then opens from the phone, and the button says **Offline** with the version. Comments, sharing and other versions need the server, and so does live data. When the server is back, a message offers its page.
 
-- The phone keeps one version of each artifact. If a newer one is out, open it and choose **Keep offline** again. It takes the place of the earlier one.
-- To delete a copy, choose **Remove offline copy** in the same menu.
-- All copies together can take 1 GB. PDF, Word and slide files cannot be kept.
+While your server cannot be reached, the library lists the artifacts that you keep, also if you open the app without a connection. Tap one to read it. Pull the list down to try the server again.
+
+For all your copies, tap the name at the top and choose **Offline**. It shows the version and size of each one and how much space they take.
+
+- The phone keeps one version of each artifact. If a newer one is out, tap **Update** in **Offline**, or open the artifact and choose **Keep offline** again. It takes the place of the earlier one.
+- To delete a copy, choose **Remove offline copy** in the artifact's menu. In **Offline**, swipe the row to the left on an iPhone, or tap the three dots on Android. **Undo** brings it back.
+- All copies together can take 1 GB. To change that, open **Settings** and choose **Offline storage**. A lower limit deletes nothing. PDF, Word and slide files cannot be kept.
 - Copies are only on this phone and not in its backup. They go when you sign out, when your server ends your sign-in, and when you may not open the artifact any more.
 
 ## See who wrote to you

@@ -19,6 +19,20 @@ export function useKept(library: Library, slug: string) {
   return { copy, size };
 }
 
+/** What the phone keeps of these libraries, by library. Nothing until it has looked. */
+export function useCopies(libraries: Library[]) {
+  const { copies } = useData(), turn = useSyncExternalStore(copies.subscribe, copies.turn), [kept, setKept] = useState<{ library: Library; copies: Copy[] }[]>();
+  const ids = libraries.map(({ id }) => id).join(" ");
+  useEffect(() => {
+    let here = true;
+    Promise.all(libraries.map(async library => ({ library, copies: await copies.all(library) }))).then(found => { if (here) setKept(found); }, () => {});
+    return () => { here = false; };
+    // The list is a new one each time.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [copies, ids, turn]);
+  return kept;
+}
+
 /** How far a copy is. Most are there before anybody could read this. */
 export function Making({ size, onStop }: { size: number; onStop: () => void }) {
   const [late, setLate] = useState(false), text = t("Keeping offline…");
