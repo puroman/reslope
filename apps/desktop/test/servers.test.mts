@@ -64,6 +64,14 @@ it("lists an address once", async () => {
   assert.ok((await servers.entries()).every(entry => entry.saved));
 });
 
+it("lists an address for this run once, also when the app is started with it again", async () => {
+  const servers = await createServers(nameOf, memoryStores().store);
+  const first = await servers.addForThisRun("https://team.example.test/");
+  await servers.addForThisRun("https://studio.example.test");
+  assert.equal((await servers.addForThisRun("https://team.example.test"))?.id, first?.id);
+  assert.deepEqual(await names(servers), ["team.example.test*", "studio.example.test"]);
+});
+
 it("keeps several accounts on one server, together and told apart by their account", async () => {
   const servers = await createServers(nameOf, memoryStores().store), baseUrl = "https://team.example.test";
   const add = (account: object, label = "Team", at = baseUrl) => servers.kept.add({ baseUrl: at, label, account });

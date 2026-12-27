@@ -87,7 +87,7 @@ export async function createServers(nameOf: (account: Account) => string | undef
 
     addForThisRun: async (baseUrl: string) => {
       const added = await forThisRun.add({ baseUrl });
-      const [known] = await keptAt(added.baseUrl);
+      const known = (await keptAt(added.baseUrl))[0] ?? (await forThisRun.list()).find(({ id, baseUrl }) => id !== added.id && baseUrl === added.baseUrl && !leaving.has(id));
       if (known) await forThisRun.remove(added.id);
       else await forThisRun.rename(added.id, shortAddress(added));
       return open((known ?? added).id);

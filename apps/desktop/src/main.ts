@@ -66,9 +66,10 @@ app.on("open-url", (event, link) => {
 /** Without a window this app is about to end, and a new one starts then. */
 const startAgain = (link?: string) => app.relaunch({ args: wordsAgain(process.argv.slice(1), link) });
 
+/** From the source, the second word is the app itself. */
+const { values } = parseArgs({ args: process.argv.slice(app.isPackaged ? 1 : 2), options: { server: { type: "string" }, "local-parts": { type: "string" }, versions: { type: "string" } }, strict: false });
+
 async function start() {
-  // From the source, the second value is the app itself.
-  const { values } = parseArgs({ args: process.argv.slice(app.isPackaged ? 1 : 2), options: { server: { type: "string" }, "local-parts": { type: "string" }, versions: { type: "string" } }, strict: false });
   // The packed app has the parts of a library inside. From the source, only a switch says where some are.
   const parts = app.isPackaged ? join(process.resourcesPath, "local") : typeof values["local-parts"] === "string" && values["local-parts"];
   // The same for the list of versions. An app that is run from its disk image or from the downloads cannot be replaced.
@@ -965,11 +966,12 @@ async function start() {
   powerMonitor.on("resume", () => unread.sleep(false));
   // On Linux no view has the keyboard after the window was minimised.
   window.on("restore", () => front().webContents.focus());
-  app.on("second-instance", (_event, words) => {
-    const link = linkIn(words);
-    if (link) openLink(link);
-    else if (window.isDestroyed()) startAgain();
-    else toFront();
+  app.on("second-instance", (_event, words, _folder, more) => {
+    const link = linkIn(words), server = (more as { server?: unknown } | undefined)?.server;
+    if (link) return openLink(link);
+    if (window.isDestroyed()) return startAgain();
+    toFront();
+    if (typeof server === "string") void servers.addForThisRun(server).then(() => { ownView.show(null); return update(); }).catch(() => {});
   });
   // A click in the Dock, or the app opened again. macOS itself brings a window back that is not hidden.
   app.on("activate", () => {
@@ -1007,7 +1009,8 @@ if (app.isPackaged && ["remote-debugging-port", "remote-debugging-pipe", "log-ne
   console.error("Reslope does not start with remote debugging or a network log. An app from the source does.");
   app.exit(1);
 // Two running apps would renew the same tokens, and the server ends a sign-in when it sees that.
-} else if (!app.requestSingleInstanceLock()) app.quit();
+// The words of the second start arrive in another order, so its server goes along by itself.
+} else if (!app.requestSingleInstanceLock({ server: values.server })) app.quit();
 else {
   registerInterface();
   app.enableSandbox();
