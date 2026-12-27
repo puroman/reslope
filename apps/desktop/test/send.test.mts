@@ -325,6 +325,40 @@ it("gets the newest version of the server", async () => {
   assert.equal((await versionsThere(slug)).length, 3);
 });
 
+it("says on the page of the server that there is a newer version, without a visit to the library", async () => {
+  const plan = await publish(1);
+  await start();
+  const other = await signIn(), view = await openLibrary();
+  await askFor(view, plan.slug);
+  await press("Send to Reslope");
+  await says("Both have the same newest version.");
+  await press("Close");
+  const { slug } = linkOf(plan.slug), [{ id }] = await versionsThere(slug);
+  /** The line under the button More in the reader. */
+  const line = async (words: string) => {
+    await until(() => app.ask("run", other, `!!document.querySelector(".fs-viewer")`).catch(() => false), "The reader does not open");
+    await pressIn(other, "button[aria-label=More]");
+    await until(() => app.ask("run", other, `[...document.querySelectorAll("[role=menuitem]")].some(item => item.innerText.replace(/\\s+/g, " ").trim() === ${JSON.stringify(`On ${name} ${words}`)})`), `The menu does not say “${words}”`, 15_000);
+  };
+  await app.ask("menu", "Servers", "Reslope");
+  await back(other);
+  await app.ask("run", other, `void location.assign("/s/${slug}")`);
+  await line("Same on both");
+  // Only what the app itself asks for gets no answer.
+  acme.answerInstead((path, response, { headers }) => {
+    if (!headers.authorization || !path.startsWith("/api/v1/artifacts/")) return false;
+    response.writeHead(503).end();
+    return true;
+  });
+  await app.ask("focusWindow");
+  await until(() => app.ask("run", other, `window.reslopeMoves["${slug}"].unsure`), "The page does not hear that nobody could compare", 15_000);
+  acme.answerInstead(null);
+  await publish(1, { slug, versionId: id }, there);
+  await app.ask("run", other, "void location.reload()");
+  await pause(500);
+  await line("Newer on Reslope");
+});
+
 it("lets the person choose when both sides changed, saves mine before it takes theirs, and opens it", async () => {
   const plan = await publish(1);
   await start();
