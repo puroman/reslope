@@ -1,6 +1,11 @@
 /* The frame that the reader and the notification view share. The artifact always fills the window: controls, panels and
    sheets lie over it and never move it or change its size. Only the notification view has a bar at the top.
    data-dock tells the cards and pins what a docked panel covers. */
+@property --edge-left { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --edge-top { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --edge-right { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --edge-bottom { syntax: "<length>"; inherits: true; initial-value: 0px; }
+
 @layer components {
   .fs-viewer[data-floating] {
     --header-height: 0px;
@@ -52,7 +57,7 @@
     -webkit-user-select: none;
   }
   .reader-group:not([data-placed]) { visibility: hidden; }
-  .reader-group[data-live]:not([data-dragging]) { transition: translate var(--grow) var(--settle); }
+  .reader-group[data-live] { transition: --edge-left var(--grow) var(--settle), --edge-top var(--grow) var(--settle), --edge-right var(--grow) var(--settle), --edge-bottom var(--grow) var(--settle), translate var(--move, var(--grow)) var(--settle); }
 
   .reader-surface, .reader-back {
     background: var(--dot-tint);
@@ -60,14 +65,13 @@
     box-shadow: var(--dot-shadow);
     outline: 1px solid transparent;
   }
-  .reader-surface { position: absolute; inset: var(--top) var(--right) var(--bottom) var(--left); overflow: hidden; border-radius: calc(var(--dot-hit) / 2); }
+  .reader-surface { position: absolute; inset: var(--edge-top) var(--edge-right) var(--edge-bottom) var(--edge-left); overflow: hidden; border-radius: calc(var(--dot-hit) / 2); }
   .reader-group:not([data-stage="rest"]) .reader-surface { border-radius: calc(var(--dot-hit) / 2 + var(--space-1)); }
   .reader-group[data-stage="menu"] .reader-surface { background: var(--dot-full); }
   .reader-group[data-live] .reader-surface {
-    transition: left var(--grow) var(--settle), top var(--grow) var(--settle), right var(--grow) var(--settle), bottom var(--grow) var(--settle),
-      border-radius var(--grow) var(--ease-out), background-color var(--grow) var(--ease-out);
+    transition: border-radius var(--grow) var(--ease-out), background-color var(--grow) var(--ease-out);
   }
-  .reader-group[data-dragging] { --dot-shadow: var(--dot-edge), var(--shadow-lg), var(--shadow-lg); }
+  .reader-group[data-dragging] { --move: 0ms; --dot-shadow: var(--dot-edge), var(--shadow-lg), var(--shadow-lg); }
 
   .reader-group[data-dragging] :is(.reader-toggle, a, button) { cursor: grabbing; }
   .reader-toggle > svg { position: absolute; inset: 0; margin: auto; width: var(--dot-icon); height: var(--dot-icon); transition: opacity var(--fade) var(--ease-out), rotate var(--grow) var(--settle); }
@@ -77,7 +81,9 @@
   .reader-toggle:where(:not(.reader-indicator)) > svg:where(:not(:last-child)) { rotate: 90deg; }
   .reader-toggle:not(.reader-indicator)::after { background: color-mix(in oklch, var(--foreground) 8%, transparent); }
 
-  /* The word stands in the surface at rest, but belongs to the button. */
+  /* The word stands in the surface at rest, but belongs to the button. Word and row are cut off where the surface ends just
+     now, so nothing of them stands on the bare page while it grows, shrinks or turns to the other side. */
+  .reader-word, .reader-tools { --out: calc(var(--space-4) * -1); }
   .reader-word {
     position: absolute;
     top: 0;
@@ -88,8 +94,8 @@
     white-space: nowrap;
     transition: opacity var(--fade) var(--ease-out), visibility 0s linear var(--hide, 0s);
   }
-  [data-side="right"] > .reader-word { right: 100%; padding: 0 var(--space-1) 0 var(--space-4); }
-  [data-side="left"] > .reader-word { left: 100%; padding: 0 var(--space-4) 0 var(--space-1); }
+  [data-side="right"] > .reader-word { clip-path: inset(var(--out) var(--out) var(--out) calc(100% + var(--edge-left))); right: 100%; padding: 0 var(--space-1) 0 var(--space-4); }
+  [data-side="left"] > .reader-word { clip-path: inset(var(--out) calc(100% + var(--dot-hit) + var(--edge-right)) var(--out) var(--out)); left: 100%; padding: 0 var(--space-4) 0 var(--space-1); }
   .reader-toggle:not(.reader-indicator) > .reader-word { opacity: 0; visibility: hidden; }
 
   .reader-tools {
@@ -100,16 +106,14 @@
     gap: var(--space-0-5);
     width: max-content;
     max-width: calc(var(--room) - 8px);
-    /* Cut off where the surface ends, so no button stands on the bare page while the surface grows or shrinks. */
-    clip-path: inset(calc(var(--space-4) * -1));
-    transition: opacity var(--fade) var(--ease-out), translate var(--grow) var(--settle), clip-path var(--grow) var(--settle), visibility 0s linear var(--hide, 0s);
+    transition: opacity var(--fade) var(--ease-out), translate var(--grow) var(--settle), visibility 0s linear var(--hide, 0s);
   }
-  [data-side="left"] > .reader-tools { left: 0; }
-  [data-side="right"] > .reader-tools { right: calc(var(--dot-hit) * -1); flex-direction: row-reverse; }
+  [data-side="left"] > .reader-tools { left: 0; clip-path: inset(var(--out) calc(100% + var(--edge-right)) var(--out) var(--out)); }
+  [data-side="right"] > .reader-tools { right: calc(var(--dot-hit) * -1); clip-path: inset(var(--out) var(--out) var(--out) calc(100% - var(--dot-hit) + var(--edge-left))); flex-direction: row-reverse; }
   .reader-tools .reader-engagement { display: contents; }
   .reader-group[data-stage="rest"] > .reader-tools { opacity: 0; visibility: hidden; --hide: var(--fade); }
-  [data-stage="rest"][data-side="left"] > .reader-tools { translate: calc(var(--space-6) * -1); clip-path: inset(calc(var(--space-4) * -1) calc(100% - var(--dot-hit)) calc(var(--space-4) * -1) calc(var(--space-4) * -1)); }
-  [data-stage="rest"][data-side="right"] > .reader-tools { translate: var(--space-6); clip-path: inset(calc(var(--space-4) * -1) calc(var(--space-4) * -1) calc(var(--space-4) * -1) calc(100% - var(--dot-hit))); }
+  [data-stage="rest"][data-side="left"] > .reader-tools { translate: calc(var(--space-6) * -1); }
+  [data-stage="rest"][data-side="right"] > .reader-tools { translate: var(--space-6); }
 
   /* The line and the menu are fixed to the edge at the row, so they stand still while the surface grows. */
   .reader-state, .reader-menu { position: absolute; }
