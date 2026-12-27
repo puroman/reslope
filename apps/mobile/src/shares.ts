@@ -36,7 +36,7 @@ export function fileName(said: string, type: string): string | undefined {
   return (cleanName(name.slice(0, -ending.length), 200 - ending.length) || t("Untitled")) + ending;
 }
 
-/** What waits to be taken in. `size` is what the other app says, if it says anything. */
+/** What waits to be taken in. `size` is what the other app says, if it says anything. Some say -1. */
 interface Found { name: string; type: string; size?: number; copy(to: File, limit: number): Promise<number> }
 
 /** An iPhone's share sheet puts it into a folder that the app and its extension share (`patches/expo-sharing@….patch`), and opens the app. */
@@ -109,7 +109,7 @@ async function takeIn({ name: said, type, size = 0, copy }: Found): Promise<Shar
     if (copied > limit) return "large";
     if (copied > room) return "room";
     // Half a file would be published as a whole one.
-    return copied && (!size || copied === size) ? { file, name, size: copied } : "unreadable";
+    return copied && (size <= 0 || copied === size) ? { file, name, size: copied } : "unreadable";
   } catch { return "unreadable"; }
 }
 
