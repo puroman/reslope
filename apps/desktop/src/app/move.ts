@@ -85,7 +85,8 @@ export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, 
     const { n = 1, total = 1 } = view, what = view.move === "take" ? n < 2 ? t("Saving your version") : t("Getting the version of {server}", names) : view.move === "get" || view.move === "first-get" ? t("Getting the newest version") : total > 1 ? t("Sending version {n} of {total}", { n, total }) : t("Sending the newest version");
     return {
       body: [h("div", { class: "going" }, h("p", { role: "status" }, what), h("progress", { "aria-label": what, max: String(total), value: total > 1 && view.move !== "take" && String(n - .5) })),
-        h("p", { class: "lead" }, total > 1 && view.move !== "take" ? t("You can close this window. If you stop, the versions already on {server} stay there.", names) : t("You can close this window."))],
+        h("p", { class: "lead" }, t("You can close this message. The transfer goes on while Reslope is open."),
+          total > 1 && view.move !== "take" && " " + t("If you stop, the versions already on {server} stay there.", names))],
       foot: [plain(t("Stop"), () => act("stop"))],
     };
   }
@@ -167,7 +168,7 @@ export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, 
       say = (known ? t("It was changed on {here} and on {server}.", names) : t("The version that both had is no longer on {here}. So Reslope cannot tell what is new here.", names)) + (asks && maySend ? " " + t("Which one do you want as the newest on both?") : "");
       other = see;
       if (!asks && !comparing) main = primary(t("Check again"), () => act("compare"));
-      if (!maySend) refusal = t("You have read-only access to this artifact on {server}.", names);
+      if (!maySend) refusal = t("You can open it on {server}, but not change it there.", names);
       if (asks) options = h("div", { class: "rows" },
         maySend && option(t("Your version from {here}", names), when(mine) + (!known ? t("Only your newest version goes to {server}.", names) : notSent === 1 ? t("Your new version goes to {server}.", names) : t("Your {n} new versions go to {server}.", n))
           + " " + t("The version there stays in its list of versions."), plain(t("Keep mine"), () => start(undefined, "keep"))),
