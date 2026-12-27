@@ -12,7 +12,7 @@ import { HeldMenu } from "@/parts/held-menu";
 import { Message, type MessageProps } from "@/parts/message";
 import { endsOf, RowGap, type Ends } from "@/parts/rows";
 import { SwipeAway } from "@/parts/swipe";
-import { useCopies } from "@/screens/keeping";
+import { useCopies, useKeep } from "@/screens/keeping";
 import { bytesText } from "@/size";
 
 type Say = (text: string, action?: MessageProps["action"]) => void;
@@ -86,15 +86,14 @@ function Group({ copies, ...props }: GroupProps) {
 const removing = t("Remove offline copy");
 
 function Item({ library, copy, ends: { first, last }, onOpen, onRemove, say }: Omit<GroupProps, "copies"> & { copy: Copy; ends: Ends }) {
-  const { copies, readVersions } = useData(), [queue] = useState(coverQueue), [updating, setUpdating] = useState(false), old = copies.outdated(copy);
+  const { copies } = useData(), keep = useKeep(), [queue] = useState(coverQueue), [updating, setUpdating] = useState(false), old = copies.outdated(copy);
   // Beside large text there is no room for it, and on Android there are the dots.
   const below = useWindowDimensions().fontScale > 1.3 || Platform.OS === "android";
   const update = async () => {
     setUpdating(true);
-    const answer = await readVersions(library, copy.slug, new AbortController().signal), newest = answer.ok ? answer.versions.find(({ current }) => current) : undefined;
-    const done = await copies.keep(library, { ...copy, number: newest?.number }, newest?.id);
+    const done = await keep(library, copy);
     setUpdating(false);
-    if (done.ok) say(newest?.number === undefined ? t("Updated") : t("Updated to v{n}", { n: newest.number }));
+    if (done.ok) say(done.number === undefined ? t("Updated") : t("Updated to v{n}", { n: done.number }));
     else if (done.reason !== "stopped") say(done.reason === "room" ? t("There’s no room for this copy") : t("Couldn’t update this copy"));
   };
   const remove = () => onRemove(copy);

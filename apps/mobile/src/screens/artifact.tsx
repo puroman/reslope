@@ -23,9 +23,8 @@ import { Comments, type Goal } from "@/screens/comment-list";
 import { useComments } from "@/screens/comments";
 import type { Copy } from "@/copies";
 import { Controls, useControls } from "@/screens/controls";
-import { Making, useKept } from "@/screens/keeping";
+import { Making, NoRoom, useKept } from "@/screens/keeping";
 import { useReading, type Reading } from "@/screens/reading";
-import { bytesText } from "@/size";
 import { offlineTag, tagOf, useVersions, Versions, whoOpens } from "@/screens/versions";
 
 interface Props {
@@ -53,7 +52,7 @@ const live = ["db", "user", "connectors"];
 
 /** One artifact on the whole screen, with nothing of the app around it and one button over it. */
 export function ArtifactPage({ library, slug, title, kind, version, goal, copyFirst, onCopies, onBack, onLeave }: Props) {
-  const { previewAddress, isGone, sendFor, beginSave, openInBrowser, openLink, recents, copies, offlineLimit } = useData(), [colors, setColors] = useState<Edges>();
+  const { previewAddress, isGone, sendFor, beginSave, openInBrowser, openLink, recents, copies } = useData(), [colors, setColors] = useState<Edges>();
   const { address, kept, online, version: chosen, shown, stopped, problem, reading } = useReading((signal, which) => previewAddress(library, slug, signal, which), signal => isGone(library, slug, signal), async () => {
     const copy = await copies.find(library, slug).catch(() => undefined), view = copy && copies.open(copy);
     return view && { copy, view };
@@ -180,7 +179,7 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
       <Comments library={library} comments={comments} open={talk} goal={comes ? goal : undefined} onLeave={onLeave} onClose={() => { setTalk(false); setComes(false); }} />
       <Versions library={library} answer={answer} shown={address?.versionId} open={list} onClose={() => setList(false)} onAgain={again} onChoose={version => void choose(version)} />
       <Alert open={asking?.answer !== undefined} title={t("Save this file?")} message={asking ? t("This artifact wants to save {name} ({size}).", { name: asking.name, size: fmtBytes(asking.size) }) : ""} action={t("Save")} onAction={() => asking?.answer?.(true)} onCancel={() => asking?.answer?.(false)} />
-      <Alert open={full} title={t("No room for this copy")} message={t("Your copies take {used} of {limit}. Remove some, or free up space on this phone.", { used: bytesText(copies.used()), limit: bytesText(offlineLimit) })} cancel={t("Not now")} action={t("Show copies")} onCancel={() => setFull(false)} onAction={() => { setFull(false); onCopies(); }} />
+      <NoRoom open={full} onClose={() => setFull(false)} onCopies={onCopies} />
       {/* Without the server nothing brings it back. */}
       <Alert open={removing} title={t("Remove this offline copy?")} message={t("You need a connection to open this artifact again.")} action={t("Remove")} danger onCancel={() => setRemoving(false)} onAction={() => {
         setRemoving(false);

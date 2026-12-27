@@ -7,7 +7,7 @@ import { router } from "expo-router";
 import { fetchFor } from "@/accounts";
 import { readBytes } from "@/answer";
 import { keepCover, tidyCovers } from "@/covers";
-import type { Artifact, Audience, Data, Folder, Library, Page, Pictured, Unopened, Version, Where } from "@/data";
+import { versionOf, type Artifact, type Audience, type Data, type Folder, type Library, type Page, type Pictured, type Unopened, type Version, type Where } from "@/data";
 import { folderGone } from "@/gone-folders";
 import { t } from "@/i18n";
 import { renewOpened, renewPin } from "@/recents";
@@ -95,8 +95,8 @@ export function readFolders(library: Library, signal: AbortSignal): Promise<Page
 }
 
 /** Only what finds the artifact is in the route, never the address of its preview. */
-export function openArtifact({ slug, title, kind, page }: Artifact) {
-  const version = new URLSearchParams(page.split("?")[1]).get("version");
+export function openArtifact(artifact: Artifact) {
+  const { slug, title, kind } = artifact, version = versionOf(artifact);
   router.navigate({ pathname: "/artifact/[slug]", params: { slug, title, kind, ...(version && { version }) } });
 }
 
