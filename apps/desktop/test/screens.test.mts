@@ -40,6 +40,27 @@ it("says once what happened to the library", async () => {
   }
 });
 
+it("names the library when it starts, and says what the first step is doing", async () => {
+  const at = (more: object) => draw({ ...base, servers: [here], trouble: "here", here: { is: "starting", first: false, step: "folder", restart: 0, ...more } });
+  const words = async (more: object) => { const page = await at(more); return [page.text("h1"), page.text(".steps li")]; };
+  assert.deepEqual(await words({}), ["Starting your library", "Looking for the data folder"]);
+  assert.deepEqual(await words({ step: "library", restart: 1 }), ["Restarting your library", "Data folder found"]);
+  assert.deepEqual(await words({ first: true }), ["Setting up your library", "Creating the data folder"]);
+  assert.deepEqual(await words({ first: true, step: "database" }), ["Setting up your library", "Data folder created"]);
+  assert.equal((await draw({ ...base, servers: [here], trouble: "expired", here: { is: "running", since: 0 } })).text("h1"), "Sign in to your library again");
+});
+
+it("tells a session that has expired from a sign-out in Settings too", async () => {
+  const page = await draw({ ...base, servers: [{ ...acme, signedIn: false, expired: true }, { ...acme, id: "b", current: false, signedIn: false }] });
+  page.heard.onShow("servers" as unknown as object);
+  assert.deepEqual(page.all("[data-id] small").map(({ textContent }) => textContent), ["Session expired", "Signed out"]);
+});
+
+it("says how a first Send that stopped goes on", async () => {
+  const page = await draw({ ...base, servers: [here, acme], move: { title: "Plan", versions: 3, server: "Acme", at: "link", link: { there: true }, press: { move: "send" } } });
+  assert.equal(page.text(".dialog .body p"), "The first transfer stopped early. Select Send to resume.");
+});
+
 it("says what is lost without a copy before the button that goes on without it", async () => {
   const page = await draw({ ...base, servers: [here], trouble: "here", here: { is: "stopped", at: Date.now(), reason: "no-copy", restarts: 0 } });
   const [, , , notice, buttons] = page.all(".card > *");
