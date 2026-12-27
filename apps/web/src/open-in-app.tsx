@@ -2,6 +2,9 @@ import { AppWindow } from "lucide-react";
 import { MenuLinkItem } from "@reslope/ui/design";
 import { useUi } from "@reslope/ui/runtime";
 
+/** Nobody can download the desktop app yet, so the menu does not offer it. Its first release turns this on. */
+const appIsOut = false;
+
 /** Whether the desktop app can be on this computer. An iPad calls itself a Mac, but a Mac has no touch screen. */
 export const mayHaveApp = ({ userAgent, maxTouchPoints }: Pick<Navigator, "userAgent" | "maxTouchPoints">) =>
   /Macintosh/.test(userAgent) ? maxTouchPoints < 2 : /X11|Wayland/.test(userAgent) && /Linux/.test(userAgent) && !/Android|CrOS/.test(userAgent);
@@ -20,7 +23,7 @@ export function appLink(artifact: string, search: string, version: string | null
 /** A page cannot know whether the app is installed. Without it, the browser says so or does nothing. */
 export function OpenInApp({ slug, version, account }: { slug: string; version?: string | null; account: string }) {
   const { t, path } = useUi();
-  if (import.meta.env.VITE_DESKTOP || !mayHaveApp(navigator)) return null;
+  if (!appIsOut || import.meta.env.VITE_DESKTOP || !mayHaveApp(navigator)) return null;
   return <MenuLinkItem closeOnClick label={t("Open in the app")} icon={<AppWindow size={16} />}
     href={appLink(location.origin + path("/s/" + encodeURIComponent(slug)), location.search, version, account)} />;
 }

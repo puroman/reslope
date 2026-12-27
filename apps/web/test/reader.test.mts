@@ -92,7 +92,7 @@ test("Escape goes back one step at a time and returns the keyboard", async t => 
 
 test("each reader sees only what they may do", async t => {
   const { api, page, open } = await start(t);
-  const everyone = ["Versions", "Pin", "Download"], signedIn = ["Versions", "Pin", "Open in the app", "Download"];
+  const everyone = ["Versions", "Pin", "Download"], signedIn = everyone;
   for (const [account, expected, upload] of [
     ["owner", [...signedIn, "Rename", "Delete", "Connections"], true],
     ["editor", [...signedIn, "Rename"], true],
@@ -122,7 +122,8 @@ test("each reader sees only what they may do", async t => {
   assert.equal(await page.$eval(".reader-share svg", icon => icon.classList.contains("lucide-share")), true);
 });
 
-test("the menu hands an open artifact to the desktop app, and only where that app can be", async t => {
+// Until `appIsOut` in open-in-app.tsx is on. Then "Open in the app" also stands after "Pin" for everybody who is signed in.
+test("the menu hands an open artifact to the desktop app, and only where that app can be", { skip: "The desktop app is not out" }, async t => {
   const { api, page, open } = await start(t);
   const link = () => page.$eval(`${readerMenu} a[role=menuitem]`, item => (item as HTMLAnchorElement).href);
   await open("/s/q3?version=ver-prior&tab=2", "owner");
