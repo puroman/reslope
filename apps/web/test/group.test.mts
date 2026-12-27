@@ -132,6 +132,30 @@ test("the group can be dragged to every edge, at rest and open, and stays there"
   await openReaderMore(page);
 });
 
+test("a press on an entry counts from the moment the menu opens, also where the surface is still growing", async t => {
+  const { page, open } = await start(t, { width: 1400, height: 900, motion: "no-preference" });
+  for (const [touch, hold, later] of [[false, 0, 0], [false, 0, 60], [false, 90, 20], [true, 0, 0], [true, 0, 60], [false, 0, 400]] as const) {
+    await page.setViewport({ width: touch ? 390 : 1400, height: touch ? 844 : 900, isMobile: touch, hasTouch: touch });
+    await open();
+    await revealReader(page);
+    await still(page);
+    const { x, y } = await page.evaluate(async later => {
+      document.querySelector<HTMLElement>('#reader-tools [aria-label="More"]')!.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+      let entry: HTMLElement | undefined;
+      while (!(entry = [...document.querySelectorAll<HTMLElement>('.reader-menu [role="menuitem"]')].find(({ textContent }) => textContent === "Versions"))) await new Promise(requestAnimationFrame);
+      if (later) await new Promise(resolve => setTimeout(resolve, later));
+      const { left, top, width, height } = entry.getBoundingClientRect();
+      return { x: left + width / 2, y: top + height / 2 };
+    }, later);
+    if (touch) await page.touchscreen.tap(x, y);
+    else await page.mouse.click(x, y, { delay: hold });
+    await page.waitForSelector(".version-list", { visible: true });
+    await still(page);
+    assert.ok(await page.$(".version-list"), "and the list stays");
+    assert.equal(await page.$(readerMenu), null);
+  }
+});
+
 test("nothing leaves the surface while words come or the group turns to the other side of its button", async t => {
   const { api, page, open } = await start(t, { motion: "no-preference" });
   /** Looks for parts of the group beside its surface, in every frame. Only what can be seen can be hit. */
