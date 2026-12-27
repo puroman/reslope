@@ -8,7 +8,7 @@ import Start from "../src/app/index.tsx";
 import NotificationsPage from "../src/app/notifications.tsx";
 import { connections, requests } from "../src/connections.ts";
 import { DataProvider, type CommentServer, type Data, type Library, type Notice } from "../src/data.ts";
-import { readNotice, readNotices, readNoticeTarget } from "../src/notices.ts";
+import { hasUnread, readNotice, readNotices, readNoticeTarget } from "../src/notices.ts";
 import { sampleComments } from "../src/samples/comments.ts";
 import { sampleData, studio, team } from "../src/samples/data.ts";
 import { createInbox } from "../src/screens/inbox.ts";
@@ -110,7 +110,7 @@ describe("the notifications", () => {
   const all = (...items: unknown[]) => ({ items, nextCursor: null, unread: 1 });
   function App() {
     const accounts = useAccounts(), allowsHttp = useAllowsHttp();
-    return accounts && <DataProvider value={{ ...sampleData, readNotices, readNoticeTarget, readNotice, openInBrowser: (base, path) => void went.push(`${base}${path}`), commentServer: ({ id }) => { went.push(`comments of ${id}`); return { ...sampleComments(), ...comments }; }, previewAddress: async ({ id }, slug, _signal, { version }) => { went.push(`${slug} ${version} of ${id}`); return preview; }, accounts, openLibrary, allowsHttp, setAllowsHttp }}>{page}</DataProvider>;
+    return accounts && <DataProvider value={{ ...sampleData, readNotices, readNoticeTarget, readNotice, hasUnread, openInBrowser: (base, path) => void went.push(`${base}${path}`), commentServer: ({ id }) => { went.push(`comments of ${id}`); return { ...sampleComments(), ...comments }; }, previewAddress: async ({ id }, slug, _signal, { version }) => { went.push(`${slug} ${version} of ${id}`); return preview; }, accounts, openLibrary, allowsHttp, setAllowsHttp }}>{page}</DataProvider>;
   }
   const draw = () => act(async () => { root.render(<App />); await settled(); });
   const text = () => document.body.textContent!;
@@ -141,7 +141,8 @@ describe("the notifications", () => {
       }
       if (url.pathname !== "/api/v1/notifications") return new Response(null, { status: 404 });
       asked.push(`${person} ${name}${url.search}${init.method === "POST" ? ` ${init.body}` : ""}`);
-      if (init.method === "POST") return json({}, await says.marks as number ?? 200);
+      if (init.method === "POST") return json({}, await (says[`${name} marks`] ?? says.marks) as number ?? 200);
+      if (url.search === "?badge=1") return json({ hasUnread: says[name] }, says[name] === 503 ? 503 : 200);
       const said = await says[name];
       if (said === undefined) throw new Error("No route");
       if (said === "ended") return json({ error: "No" }, 401);
@@ -337,11 +338,60 @@ describe("the notifications", () => {
     await add("team");
     await draw();
     const unread = () => rows().filter(row => row!.startsWith("Unread")).map(row => row!.split(" · ").at(-1)).sort();
-    await act(async () => { assert.equal(await readNotice(library, "a"), false); });
+    await act(async () => { assert.equal(await readNotice(library, { id: "a" }), false); });
     assert.deepEqual([unread(), asked.at(-1)], [["studio", "team"], 'studio studio {"id":"a"}']);
     says.marks = 200;
-    await act(async () => { assert.equal(await readNotice(library, "a"), true); });
+    await act(async () => { assert.equal(await readNotice(library, { id: "a" }), true); });
     assert.deepEqual(unread(), ["team"]);
+  });
+
+  const unreadOnes = () => rows().filter(row => row!.startsWith("Unread")).map(row => row!.match(/Text of \w+/)![0]);
+
+  it("marks a row as read when it is swiped to the right, or with a screen reader", async () => {
+    says.team = all(item("a"), item("b"), item("c", { readAt: 1 }));
+    await add("team");
+    await draw();
+    asked = [];
+    const swipe = (id: string) => act(async () => { document.querySelector(`[aria-label*="Text of ${id}"]`)!.parentElement!.parentElement!.dispatchEvent(new window.MouseEvent("dblclick", { bubbles: true })); await settled(); });
+    await swipe("b");
+    await swipe("c");
+    assert.deepEqual([asked, unreadOnes()], [['team team {"id":"b"}'], ["Text of a"]]);
+    says.marks = 503;
+    await swipe("a");
+    assert.match(text(), /team didn’t mark it as read/);
+    says.marks = 200;
+    await act(async () => { cardActions[rows()[0]!]!.choose("Mark as read"); await settled(); });
+    assert.deepEqual([unreadOnes(), phone.went], [[], []]);
+  });
+
+  it("marks all as read up to the newest that is in the list, and says who did not hear it", async () => {
+    const [newest, older] = [Date.now() - hour, Date.now() - 3 * hour];
+    says = { team: all(item("a", { createdAt: newest, readAt: 1 }), item("b", { createdAt: older }), item("c", { createdAt: older - 1 })), studio: all(item("d", { createdAt: newest })), lab: all(item("e", { readAt: 1 })), print: all(item("f", { createdAt: older - 2 })), "studio marks": 503, "print marks": 503 };
+    for (const name of ["studio", "lab", "print", "team"]) await add(name);
+    await draw();
+    asked = [];
+    await press("Mark all as read");
+    assert.deepEqual([asked.sort(), unreadOnes()], [[`print print {"through":${older - 2}}`, `studio studio {"through":${newest}}`, `team team {"through":${older}}`], ["Text of d", "Text of f"]]);
+    assert.match(text(), /studio didn’t mark them as read/);
+    asked = [];
+    says["studio marks"] = says["print marks"] = 200;
+    await press("Try again");
+    assert.equal(asked.length, 1);
+    await press("Try again");
+    assert.deepEqual([asked.sort(), unreadOnes(), text().includes("didn’t mark"), text().includes("Mark all")], [[`print print {"through":${older - 2}}`, `studio studio {"through":${newest}}`], [], false, false]);
+  });
+
+  it("leaves one unread that came while the others were marked", async () => {
+    const a = item("a");
+    says.team = all(a);
+    await add("team");
+    await draw();
+    let late!: (said: unknown) => void;
+    says.team = new Promise(resolve => { late = resolve; });
+    await act(async () => { lists.list.refreshControl!.props.onRefresh!(); await settled(); });
+    await press("Mark all as read");
+    await act(async () => { late(all(item("b", { createdAt: Date.now() - hour }), a)); await settled(); });
+    assert.deepEqual([rows().length, unreadOnes(), text().includes("didn’t mark")], [2, ["Text of b"], false]);
   });
 
   it("does not bring a row back that is gone, when the server marks it as read later", async () => {
@@ -350,7 +400,7 @@ describe("the notifications", () => {
     leads.a = 404;
     const library = await add("team");
     await draw();
-    const marks = readNotice(library, "a");
+    const marks = readNotice(library, { id: "a" });
     await press("Text of a");
     late.resolve(200);
     await act(async () => { assert.equal(await marks, true); });
@@ -407,5 +457,43 @@ describe("the notifications", () => {
     await add("lab", "http");
     await draw();
     assert.equal(document.querySelector("[aria-label=Notifications]"), null);
+  });
+
+  it("has a dot on the bell while any account has something unread, and asks each once a minute", async () => {
+    const { setInterval, clearInterval } = globalThis, turns = new Map<number, () => void>();
+    globalThis.setInterval = ((run: () => void, ms: number) => ms === 60_000 ? turns.set(1, run) && 1 : setInterval(run, ms)) as typeof setInterval;
+    globalThis.clearInterval = ((id: number) => { if (!turns.delete(id)) clearInterval(id); }) as typeof clearInterval;
+    const minute = () => act(async () => { turns.get(1)!(); await settled(); }), bell = () => document.querySelector("[aria-label^=Notifications]")!.getAttribute("aria-label");
+    const show = (value: string) => { Object.defineProperty(document, "visibilityState", { value, configurable: true }); document.dispatchEvent(new window.Event("visibilitychange")); };
+    try {
+      page = <Start />;
+      says = { team: false, studio: true };
+      await add("lab", "http");
+      await add("studio");
+      await add("team");
+      await draw();
+      assert.deepEqual([asked.sort(), bell()], [["studio studio?badge=1", "team team?badge=1"], "Notifications, unread"]);
+      says.studio = 503;
+      await minute();
+      assert.equal(bell(), "Notifications, unread");
+      for (const studio of [false, "yes"]) {
+        says = { team: false, studio };
+        await minute();
+        assert.equal(bell(), "Notifications");
+      }
+      asked = [];
+      await act(async () => { show("hidden"); turns.get(1)!(); await settled(); });
+      assert.deepEqual(asked, []);
+      says.studio = true;
+      await act(async () => { show("visible"); await settled(); });
+      assert.deepEqual([asked.length, bell()], [2, "Notifications, unread"]);
+      says = { team: false, studio: false, lab: true };
+      await act(async () => { setAllowsHttp(true); await settled(); });
+      assert.equal(bell(), "Notifications, unread");
+      await act(async () => { setAllowsHttp(false); await settled(); });
+      assert.equal(bell(), "Notifications");
+      await act(async () => { window.dispatchEvent(new window.Event("leave")); });
+      assert.equal(turns.size, 0);
+    } finally { show("visible"); setAllowsHttp(false); Object.assign(globalThis, { setInterval, clearInterval }); }
   });
 });

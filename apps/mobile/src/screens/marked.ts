@@ -1,12 +1,14 @@
 import type { Notice } from "@/data";
 import type { Changes } from "@/screens/feed";
 
-/** What came of a notice on this phone, by its account and id. */
-const marked = new Map<string, "read" | "gone">(), listeners = new Set<() => void>();
+/** The person has read it, it can't be opened any more, or for a whole account: they have read all up to this time. */
+type Mark = "read" | "gone" | number;
+/** What came of a notice on this phone, by its account and id, and of a whole account without an id. */
+const marked = new Map<string, Mark>(), listeners = new Set<() => void>();
 const keyOf = (library: string, id: string) => `${library} ${id}`;
 
-/** The person has read it, and the server knows, or it can't be opened any more. */
-export function markNotice(library: string, id: string, as: "read" | "gone") {
+/** Read only once the server knows. */
+export function markNotice(library: string, id: string, as: Mark) {
   const key = keyOf(library, id);
   // The server may say later that it has marked it as read.
   if (marked.get(key) !== "gone") marked.set(key, as);
@@ -24,7 +26,7 @@ export const withMarks = (library: string): Changes<Notice> => ({
     return () => { for (const key of known) marked.delete(key); };
   },
   apply: (pinned, items) => ({ pinned, items: items.flatMap(each => {
-    const as = marked.get(keyOf(library, each.id));
-    return as === "gone" ? [] : as ? { ...each, read: true } : each;
+    const as = marked.get(keyOf(library, each.id)), through = marked.get(keyOf(library, ""));
+    return as === "gone" ? [] : as || each.createdAt <= Number(through) ? { ...each, read: true } : each;
   }) }),
 });
