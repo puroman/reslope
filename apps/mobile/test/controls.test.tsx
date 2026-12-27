@@ -346,10 +346,10 @@ describe("the button at rest", () => {
     }
   });
 
-  it("leaves the page to the finger where the group is not", async () => {
+  it("is measured by what does not move, and leaves the page to the finger where it is not", async () => {
     await visit();
     const [root, ...others] = document.querySelectorAll<HTMLElement>("[data-gestures]");
-    assert.deepEqual([others.length, root!.parentElement!.style.width], [0, "48px"]);
+    assert.deepEqual([others.length, root!.contains(document.querySelector("iframe")), root!.contains(named("Show controls")!)], [0, true, true]);
   });
 
   it("does not move without a finger that has moved, and jumps with \"Reduce Motion\"", async () => {
