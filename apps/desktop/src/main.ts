@@ -26,7 +26,7 @@ import { secretFiles } from "./secrets";
 import { scripts } from "./sidebar";
 import { createServerView, type ServerView, type SessionState } from "./server-view";
 import { checkServer, shortAddress, type Found } from "./servers/check";
-import { createServers, type Entry } from "./servers/list";
+import { createServers, serverTitle, type Entry } from "./servers/list";
 import { createSignInFlow, type Target } from "./sign-in/flow";
 import { fileStore, replaceFile } from "./store";
 import { createUnread, type Answer } from "./unread";
@@ -115,7 +115,7 @@ async function start() {
     if (!place?.signedIn) throw new RequestError({ ok: false, reason: "signed-out" });
     return requests.fetchFor(place.id)(address, init);
   };
-  const places = async () => Promise.all((await servers.kept.list()).flatMap(({ id, baseUrl, label, account }) => account.subject && cleanUp.get(id) !== "remove" ? [{ id, baseUrl, server: label, accountId: account.subject, account: nameOf(account) ?? "" }] : [])
+  const places = async () => Promise.all((await servers.kept.list()).flatMap((item, _, list) => item.account.subject && cleanUp.get(item.id) !== "remove" ? [{ id: item.id, baseUrl: item.baseUrl, server: item.label, title: serverTitle(item, list), accountId: item.account.subject, account: nameOf(item.account) ?? "" }] : [])
     .map(async place => ({ ...place, signedIn: await isSignedIn(place.id) })));
   const moves = local ? createMoves({ open: () => createLinks(local.folder, local.fetch, asAccount), library: local.fetch, server: asAccount, places, changed: () => {
     void tellMoves();
