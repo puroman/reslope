@@ -22,13 +22,15 @@ type Props = {
   independent?: { path: string; label: string };
   linkPath?: string;
   refresh: () => void;
+  /** Until a change is saved, nobody may take the dialog away. */
+  onSaving?: (now: boolean) => void;
 };
 export default function SharePanel(props: Props) {
   return <ToastProvider><ShareDialog {...props} /></ToastProvider>;
 }
 
 /** The dialog for one artifact: its people and its link. It opens nothing else; a question replaces what it shows. */
-function ShareDialog({ slug, artifactTitle: title, anchor, onClose, independent, linkPath, refresh }: Props) {
+function ShareDialog({ slug, artifactTitle: title, anchor, onClose, independent, linkPath, refresh, onSaving }: Props) {
   const { t, locale, path } = useUi(), audience = useAudienceText(), toast = useToast();
   const [open, setOpen] = useState(true);
   const [asked, setAsked] = useState<{ ask: Ask; revision: number; done?: boolean } | null>(null);
@@ -38,6 +40,7 @@ function ShareDialog({ slug, artifactTitle: title, anchor, onClose, independent,
   const controller = useSharing(slug, open && !independent, refresh);
   const { sharing, status, load, write, asksPasscode } = controller;
   const panel = sharing?.panel, link = sharing?.link, saving = status === "saving";
+  useEffect(() => { onSaving?.(saving); return () => onSaving?.(false); }, [saving, onSaving]);
 
   // A question about settings that changed elsewhere goes away, and an answered one stays until the new settings are here.
   const ask = asked && link && asked.revision === link.revision && !(asked.done && status === "ready") ? asked.ask : null;
