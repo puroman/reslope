@@ -213,6 +213,16 @@ describe("publishing a file from another app", () => {
     assert.equal(team.artifacts[0]!.policy.audience, "tenant");
   });
 
+  it("goes no further once the person has left, and what is there already stays private", async () => {
+    const team = server(), stop = new AbortController(), choice = { ...choices, folder: harbour, audience: "anyone" as const };
+    team.lose = what => { if (what === "POST artifacts") stop.abort(); return false; };
+    assert.equal(kindOf(await publish(library, shared(), choice, {}, stop.signal)), "unknown");
+    assert.deepEqual([team.artifacts.map(({ policy, folder }) => [policy.audience, folder]), team.count("PUT"), team.count("POST artifacts"), remembered().length], [[["private", undefined]], 0, 1, 1]);
+    assert.deepEqual([await publish(library, shared(), choice, {}, stop.signal), team.count("POST artifacts")], [{ kind: "unreachable" }, 1]);
+    assert.equal(kindOf(await publish(library, shared(), choice)), "published");
+    assert.equal(team.artifacts.length, 1);
+  });
+
   it("sends nothing that the phone could not find again", async () => {
     const team = server();
     phone.full = true;

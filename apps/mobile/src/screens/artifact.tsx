@@ -39,6 +39,8 @@ interface Props {
   goal?: Goal;
   /** The server did not answer a moment ago, so what the phone keeps opens first. */
   copyFirst?: boolean;
+  /** The person has just published it. */
+  published?: boolean;
   /** To everything that the phone keeps. */
   onCopies: () => void;
   /** To the library. */
@@ -51,13 +53,13 @@ interface Props {
 const live = ["db", "user", "connectors"];
 
 /** One artifact on the whole screen, with nothing of the app around it and one button over it. */
-export function ArtifactPage({ library, slug, title, kind, version, goal, copyFirst, onCopies, onBack, onLeave }: Props) {
-  const { previewAddress, isGone, sendFor, beginSave, openInBrowser, openLink, recents, copies } = useData(), [colors, setColors] = useState<Edges>();
+export function ArtifactPage({ library, slug, title, kind, version, goal, copyFirst, published, onCopies, onBack, onLeave }: Props) {
+  const { previewAddress, isGone, sendFor, beginSave, openInBrowser, openLink, share, recents, copies } = useData(), [colors, setColors] = useState<Edges>();
   const { address, kept, online, version: chosen, shown, stopped, problem, reading } = useReading((signal, which) => previewAddress(library, slug, signal, which), signal => isGone(library, slug, signal), async () => {
     const copy = await copies.find(library, slug).catch(() => undefined), view = copy && copies.open(copy);
     return view && { copy, view };
   }, version, copyFirst);
-  const there = shown && !stopped && !problem, { open, setOpen, touched } = useControls(there), [list, setList] = useState(false), [said, setSaid] = useState<{ text: string; key: number; waits?: boolean; action?: MessageProps["action"] }>();
+  const there = shown && !stopped && !problem, { open, setOpen, touched } = useControls(there), [list, setList] = useState(false), [said, setSaid] = useState<{ text: string; key: number; waits?: boolean; action?: MessageProps["action"] } | undefined>(() => published ? { text: t("Published"), key: 0, action: { label: t("Share"), onPress: () => share(title, `${library.baseUrl}/s/${encodeURIComponent(slug)}`) } } : undefined);
   const comments = useComments(library, slug, there ? address?.versionId : undefined), [talk, setTalk] = useState(false), [comes, setComes] = useState(goal !== undefined);
   /** This phone's web view is too old for the app's own page. */
   const [unable, setUnable] = useState(false);

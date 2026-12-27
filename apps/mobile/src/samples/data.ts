@@ -136,6 +136,8 @@ export const sampleData: Omit<Data, "allowsHttp" | "setAllowsHttp" | "openLibrar
   recents: ({ id }) => ({ opened: newest(id).slice(0, 3), words: ["northwind", "dashboard", "Priya Nair"] }),
   rememberOpened() {},
   rememberWord() {},
+  publish: () => new Promise(() => {}),
+  arrange: async () => [],
   openArtifact() {},
   previewAddress: async () => ({ ok: false, reason: "unreachable" }),
   isGone: async () => false,
