@@ -20,7 +20,7 @@ afterEach(() => { asked?.close(); mock.timers.reset(); });
 
 describe("the question for a place", () => {
   it("is answered with what the person has tapped, once they have seen it marked", () => {
-    ask({ op: "choose", covered: { top: 90, bottom: 500 } });
+    ask({ covered: { top: 90, bottom: 500 } });
     say(ready);
     assert.equal(did().at(-1), "select");
     chosen();
@@ -43,7 +43,7 @@ describe("the question for a place", () => {
 
   it("does not wait long for a page that never says where the place is, or that never stops to say so", () => {
     for (const moves of [false, true]) {
-      ask({ op: "choose" });
+      ask({});
       say(ready);
       chosen();
       for (let time = 0; time < 1500; time += 100) { if (moves) say(at(thread(), time)); mock.timers.tick(100); }
@@ -53,7 +53,7 @@ describe("the question for a place", () => {
   });
 
   it("goes on without a tap, and takes no place that a file of the artifact cannot have", () => {
-    ask({ op: "choose" });
+    ask({});
     say(ready);
     tapped = false;
     chosen();
@@ -66,7 +66,7 @@ describe("the question for a place", () => {
   });
 
   it("keeps the next tap in the page from the artifact, until it is over", () => {
-    ask({ op: "choose" });
+    ask({});
     say(ready);
     chosen();
     assert.deepEqual(did().slice(-2), ["select", "locate"]);
@@ -75,7 +75,7 @@ describe("the question for a place", () => {
   });
 
   it("hears nothing before the page is ready, of another question, of another kind or too long", () => {
-    ask({ op: "choose" });
+    ask({});
     chosen();
     say(ready);
     say({ type: "selected", anchor: heading, position: { x: 1, y: 2 } }, { channelId: "4d2f7a8e-0f0e-4b43-9a4e-0d3a5b1c2d3e" });
@@ -89,19 +89,19 @@ describe("the question for a place", () => {
 
   it("ends when the page goes, stops it, or never answers", () => {
     for (const end of [() => asked.hear(null), () => say({ type: "cancelled" })]) {
-      ask({ op: "choose" });
+      ask({});
       say(ready);
       end();
       assert.deepEqual(answers.splice(0), [{ ended: "by the page" }]);
       asked.close();
     }
-    ask({ op: "choose" });
+    ask({});
     wait(5000);
     assert.deepEqual(answers, [{ ended: "silent" }]);
   });
 
   it("says nothing after it was taken back", () => {
-    ask({ op: "choose" });
+    ask({});
     say(ready);
     chosen();
     const marked = at(thread());
@@ -109,26 +109,6 @@ describe("the question for a place", () => {
     say(marked);
     wait(5000);
     assert.deepEqual([answers, marks], [[], []]);
-  });
-});
-
-describe("the question where a comment is", () => {
-  const marker = { threadId: "thread", anchor: heading };
-
-  it("is answered by the page, or with no after a while", () => {
-    for (const outcome of ["exact", "missing"] as const) {
-      ask({ op: "find", marker });
-      say(ready);
-      say({ type: "located", threadId: "other", outcome: "exact" });
-      assert.deepEqual(answers, []);
-      say({ type: "located", threadId: "thread", outcome });
-      assert.deepEqual(answers.splice(0), [{ found: outcome === "exact" }]);
-      asked.close();
-    }
-    ask({ op: "find", marker });
-    say(ready);
-    mock.timers.tick(4000);
-    assert.deepEqual(answers, [{ found: false }]);
   });
 });
 

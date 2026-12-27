@@ -424,6 +424,19 @@ describe.skipIf(!process.env.E2E_CHROME)("comment placement on real pages", () =
     expect((await next("selected") as Selected).anchor).toMatchObject({ kind: "html" });
   });
 
+  it("chooses what Enter or a screen reader presses, but nothing that the page presses itself", async () => {
+    const { page, frame, send, next, settle } = await reader(`<a id="link" href="/away" onclick="window.pressed=true">Read more</a><p>Text</p>`);
+    await send({ type: "select" });
+    await frame.waitForFunction(() => document.documentElement.hasAttribute("data-artifact-comment-select"));
+    await frame.$eval("#link", link => { (link as HTMLElement).click(); });
+    await settle();
+    expect(await frame.evaluate(() => document.documentElement.hasAttribute("data-artifact-comment-select"))).toBe(true);
+    await frame.focus("#link");
+    await page.keyboard.press("Enter");
+    expect((await next("selected") as Selected).anchor).toMatchObject({ kind: "html", quote: { exact: "Read more" } });
+    expect(await frame.evaluate(() => [(window as unknown as { pressed?: boolean }).pressed ?? false, location.pathname])).toEqual([false, "/frame"]);
+  });
+
   describe("an untrusted page", () => {
     it("does not swallow the next click after a cancelled press", async () => {
       const page = await reader('<button id="go" onclick="this.textContent=\'Clicked\'">Go</button><p id="text" style="height:200px">Text</p>');

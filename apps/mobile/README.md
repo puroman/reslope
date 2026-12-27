@@ -256,8 +256,8 @@ A person can choose a part of the page for a new comment. The server puts its sc
 
 - **Around shared data** the app's own page passes the words on, only while there is a question.
 - **A page that is opened by itself** has no way to the app and gets none. The script talks to the window around its page, which is then the page itself. For as long as there is a question, a script of the app keeps what it says in the page, and the app fetches that ten times a second. When the question ends, nothing of this is left there.
-- **The page can imitate every word,** so a place counts only while the person chooses one and has just tapped, with a path that a file of the artifact can have. The person sees it above the field, and nothing is sent without their tap on the arrow. The page learns neither the artifact's id, nor its version, nor who reads it.
-- **It ends** with a choice, "Whole page", the cross, both ways back, another page and a page that stops. If the script never answers, the app says that no place can be chosen here.
+- **The page can imitate every word,** so a place counts only while the person chooses one and has just tapped, with a path that a file of the artifact can have. VoiceOver and TalkBack press without a touch, so while one of them is on no tap is asked for. What comes is limited in size before it is read, and then has to fit the same schema as on the web. The person sees it above the field, and nothing is sent without their tap on the arrow. The page learns neither the artifact's id, nor its version, nor who reads it.
+- **It ends** with a choice, "Whole page", the cross, both ways back, the app in the background, another page or version and a page that stops. What comes later is not heard. If the script never answers, the app says that no place can be chosen here.
 
 ## A file from another app
 

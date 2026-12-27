@@ -163,7 +163,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     const speak = () => frame().evaluate(() => { parent.postMessage({ protocol: "artifact-comments", event: { type: "ready" } }, "*"); });
     await speak();
     const link = (await (await frame().$("#out"))!.boundingBox())!, tap = () => page.mouse.click(link.x + 4, link.y + 4);
-    const { answers, close } = question({ op: "choose" });
+    const { answers, close } = question({});
     await vi.waitFor(async () => { expect(await frame().$eval("html", root => root.hasAttribute("data-artifact-comment-select"))).toBe(true); });
     expect(words.length).toBeGreaterThan(0);
     await tap();
@@ -179,7 +179,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     await tap();
     await vi.waitFor(() => { expect(links).toEqual(["https://news.example.test/a"]); });
     // Another page of the artifact ends the question.
-    const next = question({ op: "choose" });
+    const next = question({});
     await vi.waitFor(async () => { expect(await frame().$eval("html", root => root.hasAttribute("data-artifact-comment-select"))).toBe(true); });
     await frame().evaluate(() => { location.href = "more.html"; });
     await vi.waitFor(() => { expect(next.answers).toEqual([{ ended: "by the page" }]); });

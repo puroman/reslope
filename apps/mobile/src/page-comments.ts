@@ -1,21 +1,18 @@
 import { COMMENT_LIMITS, type CommentAnchor, type PreviewCommentCommand, type PreviewPlace } from "@reslope/contracts/discussions/contracts";
 import { canonicalPreviewPath } from "@reslope/contracts/discussions/preview-path";
-import { createPreview, type CommentMarker } from "@reslope/ui/comments/core/preview";
+import { createPreview } from "@reslope/ui/comments/core/preview";
 import { randomUUID } from "expo-crypto";
 
-/** What the app can ask the page of an artifact: to let the person choose a place, or to go to the one of a comment. `covered`: so much of it
-    lies under the controls and the comments then. */
-export type PageQuestion = ({ op: "choose" } | { op: "find"; marker: CommentMarker }) & { covered?: { top: number; bottom: number } };
+/** The app asks the page of an artifact to let the person choose a place. `covered`: so much of it lies under the controls and the comments then. */
+export interface PageQuestion { covered?: { top: number; bottom: number } }
 /** `ended`: the page has gone on or stopped the choice, or never said a word. */
-export type PageAnswer = { place: CommentAnchor } | { found: boolean } | { ended: "by the page" | "silent" };
+export type PageAnswer = { place: CommentAnchor } | { ended: "by the page" | "silent" };
 
 const clock = { now: () => Date.now(), after(time: number, run: () => void) { const timer = setTimeout(run, time); return () => clearTimeout(timer); } };
 /** All that counts of what the script says. */
-const words = ["ready", "selected", "cancelled", "located", "places"];
+const words = ["ready", "selected", "cancelled", "places"];
 /** More than a place can have, also if each of its characters is written with six. */
 const longest = 6 * (COMMENT_LIMITS.quote + COMMENT_LIMITS.selector + 2048) + 1024;
-/** How long the page may look for the place of a comment. It says so itself after 1.5 seconds. */
-const search = 4000;
 /** How long the page has to lie still before the mark is drawn, how long the person sees it before the comments open, and how long both may take. */
 const still = 150, sight = 300, soon = 1500;
 /** How many messages come at once, and how often the app looks for them. */
@@ -25,7 +22,7 @@ const scope = { siteId: "this", versionId: "this", entry: { kind: "main" } } as 
 
 /**
  * Asks the server's script for comments, which is in every page of an artifact, one question. The page can imitate all that this script says. So a place
- * counts only while the person chooses one and has just tapped, and nothing is heard before the question and after `close`. There is one answer. The mark goes while the page scrolls.
+ * counts only while the person chooses one and has just tapped, and nothing is heard before the question and after `close`. There is one answer.
  */
 export function askPage(question: PageQuestion, { post, tapped, mark, answer }: { post: (command: PreviewCommentCommand) => void; tapped: () => boolean; /** Draws where the place is, or nothing any more. */ mark: (place?: PreviewPlace) => void; answer: (said: PageAnswer) => void }) {
   const preview = createPreview(clock, randomUUID);
@@ -37,37 +34,31 @@ export function askPage(question: PageQuestion, { post, tapped, mark, answer }: 
   }
   const ignore = preview.subscribe(() => {
     if (over || chosen) return;
-    const { ready, unavailable, selecting, selected, outcome } = preview.getState();
+    const { ready, unavailable, selecting, selected } = preview.getState();
     if (unavailable) return end({ ended: "silent" });
     if (!ready) return;
     if (!asked) {
       asked = true;
-      if (question.op === "choose") return preview.select();
-      stopWaiting = clock.after(search, () => end({ found: false }));
-      return preview.locate(question.marker);
+      return preview.select();
     }
-    if (question.op === "find") { if (outcome) end({ found: outcome !== "missing" }); }
-    else if (selecting) return;
-    else if (!selected) end({ ended: "by the page" });
-    else {
-      // Without a tap the person goes on choosing. After one the page still takes the next for a choice, so a second tap opens no link.
-      if (canonicalPreviewPath(selected.filePath, true) === selected.filePath && tapped()) chosen = selected;
-      preview.select();
-      if (!chosen) return;
-      preview.locate({ threadId: randomUUID(), anchor: chosen });
-      stopWaiting = clock.after(soon, () => end({ place: selected }));
-    }
+    if (selecting) return;
+    if (!selected) return end({ ended: "by the page" });
+    // Without a tap the person goes on choosing. After one the page still takes the next for a choice, so a second tap opens no link.
+    if (canonicalPreviewPath(selected.filePath, true) === selected.filePath && tapped()) chosen = selected;
+    preview.select();
+    if (!chosen) return;
+    preview.locate({ threadId: randomUUID(), anchor: chosen });
+    stopWaiting = clock.after(soon, () => end({ place: selected }));
   });
   // It says so again with each step while it scrolls. The app hears that too late to draw a mark that keeps up.
   const unmark = preview.places.subscribe(() => {
-    const [place] = preview.places.getState();
-    if (!place) return;
+    const [place] = preview.places.getState(), found = chosen;
+    if (!place || !found || over) return;
     mark();
     stopLooking();
     stopLooking = clock.after(still, () => {
       mark(place);
-      const found = chosen;
-      if (found) stopLooking = clock.after(sight, () => end({ place: found }));
+      stopLooking = clock.after(sight, () => end({ place: found }));
     });
   });
   const close = preview.open({

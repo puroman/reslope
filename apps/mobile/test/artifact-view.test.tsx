@@ -383,7 +383,7 @@ for (const event of ["onContentProcessDidTerminate", "onRenderProcessGone"] as c
 }
 
 describe("a question to the page about its comments", () => {
-  const ask = { op: "choose" } as const, answers: PageAnswer[] = [], asks = (question?: PageQuestion, to = address) => act(async () => root.render(<ArtifactView address={to} page="ver_1" ask={question} onAnswer={said => answers.push(said)} onFail={() => {}} onLink={() => {}} />));
+  const ask = {}, answers: PageAnswer[] = [], asks = (question?: PageQuestion, to = address) => act(async () => root.render(<ArtifactView address={to} page="ver_1" ask={question} onAnswer={said => answers.push(said)} onFail={() => {}} onLink={() => {}} />));
   const chosen = { type: "selected", anchor: heading, position: { x: 1, y: 2 } } as const, goes = () => webView.scripts.filter(script => /reslopeComments|reslope-mark/.test(script)).length;
   beforeEach(() => { answers.length = 0; mock.timers.enable({ apis: ["setInterval"] }); });
   afterEach(() => mock.timers.reset());
