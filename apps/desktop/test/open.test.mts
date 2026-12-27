@@ -250,8 +250,8 @@ it("shows its window again with the artifact when a link comes while the window 
   await showsIn(acme, "/s/" + slug, "Behind the window");
 });
 
-it("asks which account opens the link, and takes the one that the page names", async () => {
-  const { slug } = await publish(acme, "For two"), address = `${acme.server.address}/s/${slug}`;
+/** Adds a second account on the first server, whose page is then in front. */
+async function addColleague() {
   const second = await personAt(acme.server, "collaborator"), { user } = await second.ask("/auth/me");
   await app.ask("show", "servers");
   const add = `document.querySelector('[aria-label="Add account on ${new URL(acme.server.address).host}"]')`;
@@ -262,6 +262,12 @@ it("asks which account opens the link, and takes the one that the page names", a
   await press("Open Reslope");
   await until(async () => ![acme.view, north.view].includes(await front()) && await front(), "The second account is not there");
   const view = await front();
+  return { ...second, user, view };
+}
+
+it("asks which account opens the link, and takes the one that the page names", async () => {
+  const { slug } = await publish(acme, "For two"), address = `${acme.server.address}/s/${slug}`;
+  const { user, view } = await addColleague();
   await go(north, "/");
   await app.ask("link", linkTo(address));
   await says("Open with");
@@ -353,6 +359,25 @@ it("drops a link that comes in the same moment as a question", async () => {
   await says("Enter the address you use for Reslope in the browser.");
   await pause(300);
   assert.equal(await run(0, `document.querySelector("#address").value`), "");
+});
+
+it("says that a link was not opened while the person adds a server, and keeps what they typed", async () => {
+  const { slug } = await publish(acme, "Comes too early"), address = `${acme.server.address}/s/${slug}`;
+  await go(north, "/");
+  await app.ask("menu", "File", "Add server…");
+  await until(() => run(0, `document.activeElement?.id === "address"`), "There is no field for the address");
+  await run(0, `{ const field = document.querySelector("#address"); field.value = "studio.exam"; field.dispatchEvent(new Event("input")); field.setSelectionRange(3, 3); window.field = field; }`);
+  await app.ask("link", linkTo(address));
+  await says("The link was not opened. Finish here, then open it again.");
+  const kept = () => run(0, `(field => [field === window.field, field === document.activeElement, field.value, field.selectionStart])(document.querySelector("#address"))`);
+  assert.deepEqual(await kept(), [true, true, "studio.exam", 3]);
+  await until(async () => !await run(0, `!!document.querySelector(".toast")`), "The notice stays");
+  assert.deepEqual(await kept(), [true, true, "studio.exam", 3]);
+  // The app does not open it later by itself.
+  await press("Cancel");
+  await until(async () => await front() === north.view, "The page is not back");
+  await app.ask("link", linkTo(address));
+  await showsIn(acme, "/s/" + slug, "Comes too early");
 });
 
 it("does not take away a page that holds something unfinished", async () => {
@@ -449,4 +474,65 @@ it("opens the server of a second start in the app that runs", async () => {
     await until(async () => ![acme.view, north.view].includes(await front()) && (await app.ask<string>("address", await front())).startsWith(address), "The server of the second start is not there");
     await app.ask("run", 0, `reslope.state().then(({ servers }) => reslope.remove(servers.find(server => server.current).id))`);
   } finally { more.closeAllConnections(); more.close(); }
+});
+
+it("gives the strip the colour of the artifact on the screen", async () => {
+  const page = (color: string, more = "") => `<style>body { margin: 0; min-height: 100vh; background: ${color}; }</style>${more}`;
+  // This one does not follow the theme of the reader, so it says its colour only once.
+  const own = `<script>document.documentElement.dataset.theme = "own";</script>`;
+  const [orange, dark, white, unknown, second] = await Promise.all([publish(acme, "Orange", page("oklch(0.7 0.2 40)", own)), publish(acme, "Dark", page("#10182b")), publish(acme, "White", page("#fff")),
+    publish(acme, "See-through", page("rgba(255, 0, 0, .5)")), publish(acme, "For the team", page("#0a7d5a"))]);
+  await acme.ask(`/artifacts/${second.slug}/sharing`, json({ visibility: "team" }, "PUT"));
+  const strip = () => run<string>(0, `getComputedStyle(document.querySelector(".strip")).backgroundColor`), usual = await strip();
+  const has = (color: string, what: string) => until(async () => await strip() === color, `${what}: the strip is not ${color}`);
+  const theme = (mode: string) => run(acme.view, `{ localStorage.setItem("reslope:theme", "${mode}"); void dispatchEvent(new StorageEvent("storage", { key: "reslope:theme" })); }`);
+  const open = async ({ slug }: { slug: string }) => go(acme, "/s/" + slug);
+
+  await open(dark);
+  await has("rgb(16, 24, 43)", "Dark");
+  assert.equal(await run(0, `getComputedStyle(document.querySelector(".switch b")).color`), "rgb(255, 255, 255)");
+  await open(white);
+  await has("rgb(255, 255, 255)", "White");
+  await open(unknown);
+  await has(usual, "Not opaque");
+  await open(orange);
+  await until(async () => /^rgb\(2\d\d, \d+, \d+\)$/.test(await strip()), "Orange: the strip has another colour");
+  const color = await strip();
+
+  // The menu has its own colours, and the strip behind it stays.
+  await run(0, `void document.querySelector(".switch").click()`);
+  await until(() => run(0, `!!document.querySelector(".menu")`), "There is no menu");
+  const plain = await run(0, `getComputedStyle(document.body).color`);
+  assert.deepEqual([await strip(), await run(0, `getComputedStyle(document.querySelector(".menu .conn")).color`)], [color, plain]);
+  // A screen of the app is not about the artifact.
+  await app.ask("show", "servers");
+  await has(usual, "Settings");
+  await app.ask("show", null);
+  await has(color, "Back from Settings");
+
+  await theme("dark");
+  await until(() => run(0, `document.documentElement.dataset.theme === "dark"`), "The app does not take the theme");
+  await pause(500);
+  assert.equal(await strip(), color, "The theme has painted over the artifact");
+  await theme("light");
+
+  // By the page itself, without a load.
+  await run(acme.view, "void history.back()");
+  await has(usual, "Not opaque, after Back");
+  await open(orange);
+  await has(color, "Orange again");
+  await go(acme, "/");
+  await has("oklch(0.964 0.002 286)", "The library");
+
+  const colleague = await addColleague(), of = async () => (await run<{ servers: { id: string; current: boolean }[] }>(0, "reslope.state()")).servers.find(({ current }) => current)!.id;
+  const id = await of();
+  await app.ask("load", colleague.view, `${acme.server.address}/s/${second.slug}`);
+  await has("rgb(10, 125, 90)", "The second account");
+  await open(dark);
+  await has("rgb(16, 24, 43)", "The first account");
+  await run(0, `reslope.open(${JSON.stringify(id)})`);
+  await has("rgb(10, 125, 90)", "The second account again");
+  await app.ask("crash", colleague.view);
+  await says("This page stopped working.");
+  await has("oklch(0.964 0.002 286)", "A page that has ended");
 });

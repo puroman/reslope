@@ -258,6 +258,8 @@ const actions = {
   },
   /** The person takes the app out of the login items there. */
   removeLogin: () => { login = "not-registered"; },
+  /** The person comes back from another program. A window on a test's screen may never get the keyboard. */
+  focusWindow: () => { BaseWindow.getAllWindows()[0].emit("focus"); },
   /** A click on the app in the Dock. */
   activate: () => { app.emit("activate", {}, false); },
   theme: source => { nativeTheme.themeSource = source; },

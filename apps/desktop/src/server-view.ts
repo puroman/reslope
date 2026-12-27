@@ -4,7 +4,7 @@ import type { Trouble } from "./app/calls";
 import { fromInterface, guardContents, guardSession } from "./guard";
 import { interfacePage, serveFiles } from "./interface";
 import { createSidebar, type PageSidebar } from "./sidebar";
-import { destination, isSignOut, mayInterfaceRequest, mayOpenPage, namesAccount, readArtifact, serverOf, wantsSession } from "./rules";
+import { destination, isReader, isSignOut, mayInterfaceRequest, mayOpenPage, namesAccount, readArtifact, serverOf, wantsSession } from "./rules";
 import { isUnfinished } from "./unfinished";
 
 interface Host {
@@ -44,6 +44,10 @@ export type SessionState = "ready" | Exclude<Trouble, "loading" | "ended">;
 export interface ServerView {
   view: WebContentsView;
   sidebar: PageSidebar;
+  /** The background of the artifact that the page shows. */
+  color(): string | undefined;
+  /** The artifact that the page shows. */
+  artifact(): string | undefined;
   /** Opens the page again from the app's files, also after its process has ended. */
   reload(): void;
   /** Whether the page holds something that a reload or the end of the app would lose. */
@@ -149,7 +153,7 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     if (result !== "down" && mine === turn) settle(result);
     return false;
   }
-  let told = "";
+  let told = "", read: string | undefined;
   const say = () => { if (told && drawn && !contents.isDestroyed()) contents.mainFrame.executeJavaScript(told).catch(() => {}); };
   /** Runs when the interface seems to be signed out. */
   async function checkSession() {
@@ -171,7 +175,7 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   own.webRequest.onCompleted(details => {
     const { statusCode, url, method } = details;
     const artifact = statusCode === 200 && fromInterface(details, server) && readArtifact(method, url, server);
-    if (artifact) onRead(artifact);
+    if (artifact) onRead(read = artifact);
     if (statusCode !== 401 || !fromInterface(details, server) || !mayInterfaceRequest(url, server) || trouble && trouble !== "loading") return;
     // The page stays, and what it asks for next gets its answer.
     sure.until = 0;
@@ -249,7 +253,11 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     onAddress();
     takeSteps();
   });
-  contents.on("did-navigate-in-page", onAddress);
+  contents.on("did-navigate-in-page", (_event, _address, isMainFrame) => {
+    onAddress();
+    // The colour of an artifact ends with its address.
+    if (isMainFrame) onSidebar();
+  });
   contents.on("dom-ready", () => {
     // Also comes for Chromium's own error page, and late for the page that this one takes the place of.
     if (!arrived) return;
@@ -316,7 +324,7 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     return result === "ready";
   }
   open(home);
-  return { view, sidebar, reload, unfinished: async () => drawn && !contents.isDestroyed() && isUnfinished(async script => contents.mainFrame.executeJavaScript(script)), tell: script => {
+  return { view, sidebar, color: () => isReader(contents.getURL(), server) ? sidebar.color() : undefined, artifact: () => isReader(contents.getURL(), server) ? read : undefined, reload, unfinished: async () => drawn && !contents.isDestroyed() && isUnfinished(async script => contents.mainFrame.executeJavaScript(script)), tell: script => {
     if (script === told) return;
     told = script;
     say();
