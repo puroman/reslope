@@ -409,6 +409,21 @@ describe.skipIf(!process.env.E2E_CHROME)("comment placement on real pages", () =
     });
   });
 
+  it("marks nothing for a finger that scrolls while a place is chosen", async () => {
+    const { page, frame, send, next, settle } = await reader(`<p style="margin:0;height:200px">First</p><p style="margin:0;height:2000px">Second</p>`);
+    const marked = () => frame.$$eval("[data-artifact-comment-overlay] > div", layers => layers.some(layer => layer.style.display !== "none"));
+    await send({ type: "select" });
+    await frame.waitForFunction(() => document.documentElement.hasAttribute("data-artifact-comment-select"));
+    const finger = await page.touchscreen.touchStart(200, 400);
+    for (const y of [380, 300, 200, 100]) await finger.move(200, y);
+    await finger.end();
+    await frame.waitForFunction(() => scrollY > 0);
+    await settle();
+    expect(await marked()).toBe(false);
+    await page.touchscreen.tap(200, 300);
+    expect((await next("selected") as Selected).anchor).toMatchObject({ kind: "html" });
+  });
+
   describe("an untrusted page", () => {
     it("does not swallow the next click after a cancelled press", async () => {
       const page = await reader('<button id="go" onclick="this.textContent=\'Clicked\'">Go</button><p id="text" style="height:200px">Text</p>');

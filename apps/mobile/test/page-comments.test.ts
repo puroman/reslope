@@ -4,7 +4,7 @@ import type { PreviewCommentCommand, PreviewCommentEvent, PreviewPlace } from "@
 import { askPage, marking, readPage, wayToPage, type PageAnswer, type PageQuestion } from "../src/page-comments.ts";
 import { at, heading } from "./page-script.ts";
 
-let posted: PreviewCommentCommand[], answers: PageAnswer[], marks: PreviewPlace[], tapped: boolean, asked: ReturnType<typeof askPage>;
+let posted: PreviewCommentCommand[], answers: PageAnswer[], marks: (PreviewPlace | undefined)[], tapped: boolean, asked: ReturnType<typeof askPage>;
 const ask = (question: PageQuestion) => { asked = askPage(question, { post: command => { posted.push(command); }, tapped: () => tapped, mark: place => { marks.push(place); }, answer: said => { answers.push(said); } }); };
 const say = (event: object, change: object = {}) => { const { channelId, scope } = posted.at(-1)!; asked.hear([{ protocol: "artifact-comments", schemaVersion: 1, channelId, scope, event, ...change }]); };
 /** Each time that words can be selected is said too, which is never here. */
@@ -28,8 +28,11 @@ describe("the question for a place", () => {
     assert.deepEqual([command.type === "locate" && command.anchor, command.type === "locate" && command.covered, answers], [heading, { top: 0, bottom: 500 }, []]);
     say(at(thread()));
     say(at(thread(), 80));
+    // Not at the place that it has scrolled away from.
+    mock.timers.tick(150);
+    assert.deepEqual(marks.map(mark => mark?.y), [undefined, undefined, 80]);
     mock.timers.tick(299);
-    assert.deepEqual([marks.map(({ y }) => y), answers], [[40, 80], []]);
+    assert.deepEqual(answers, []);
     mock.timers.tick(1);
     assert.deepEqual(answers, [{ place: heading }]);
     // Nothing more counts.
@@ -43,7 +46,7 @@ describe("the question for a place", () => {
       ask({ op: "choose" });
       say(ready);
       chosen();
-      for (let time = 0; time < 700; time += 100) { if (moves) say(at(thread(), time)); mock.timers.tick(100); }
+      for (let time = 0; time < 1500; time += 100) { if (moves) say(at(thread(), time)); mock.timers.tick(100); }
       assert.deepEqual(answers.splice(0), [{ place: heading }]);
       asked.close();
     }
@@ -183,5 +186,8 @@ it("marks a place with a part that nobody can tap and that a page which publishe
   assert.deepEqual([run(marking(place))!.style.top, run(marking({ ...place, y: 90 }))!.style.top], ["40px", "90px"]);
   const mark = document.getElementById("reslope-mark")!;
   assert.deepEqual([document.querySelectorAll("#reslope-mark").length, mark.style.pointerEvents, { ...mark.dataset }], [1, "none", { artifactCommentOverlay: "true", artifactBootstrap: "" }]);
+  // A point has no size of its own.
+  const { left, top, width, height } = run(marking({ ...place, x: 100, y: 90, width: 0, height: 0 }))!.style;
+  assert.deepEqual([left, top, width, height], ["86px", "76px", "28px", "28px"]);
   assert.equal(run(marking()), null);
 });
