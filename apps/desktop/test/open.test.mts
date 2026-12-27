@@ -415,7 +415,10 @@ it("loads a page again that came by a link, although a picture in it never arriv
     assert.equal(await run(acme.view, "window.old"), true);
     await press("Close");
     await until(async () => await front() === acme.view, "The page is not back");
+    // The page always says that it is not finished. That costs one more press, and it cannot stop it.
     await app.ask("menu", "View", "Reload page");
+    await says("Reload this page?");
+    await press("Reload");
     await until(() => run(acme.view, "!window.old").catch(() => false), "The page does not load again");
     assert.equal(await front(), acme.view);
   } finally { acme.server.answerInstead(null); }

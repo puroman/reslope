@@ -173,6 +173,7 @@ async function start() {
       // The menu and Settings say what is new.
       if (on) void unread.look(true);
     },
+    leave: async () => onScreen()?.reload(),
     openLink: async (address, id) => {
       if (!id) wanted = address;
       else if (await servers.open(id)) {
@@ -856,6 +857,14 @@ async function start() {
     ownView.show("next-part");
   }
 
+  /** Asks only if the page holds something unfinished. Nothing changes for a person who has gone on meanwhile. */
+  async function askReload(server: ServerView) {
+    const asks = await server.unfinished();
+    if (window.isDestroyed() || server !== onScreen() || covered) return;
+    if (asks) ownView.show("reload");
+    else server.reload();
+  }
+
   /** The items of the menu bar that are about the page, each with what says whether there is something to do. */
   let pageItems: { id: string; can: () => boolean }[] = [];
   function refreshMenu() {
@@ -896,7 +905,7 @@ async function start() {
       { role: "fileMenu", submenu: mac ? [add, line, close] : [add, line, settings, line, close, { role: "quit" }] },
       { role: "editMenu" },
       { label: t("View"), submenu: [
-        page(t("Reload page"), "CmdOrCtrl+R", server => server.reload(), () => !!shown && !covered),
+        page(t("Reload page"), "CmdOrCtrl+R", server => void askReload(server), () => !!shown && !covered),
         page(t("Back"), mac ? "Cmd+[" : "Alt+Left", server => server.step(-1), () => !!history()?.canGoBack()),
         page(t("Forward"), mac ? "Cmd+]" : "Alt+Right", server => server.step(1), () => !!history()?.canGoForward()),
         line,

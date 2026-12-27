@@ -1171,7 +1171,7 @@ it("gives the app's calls to its own view only", async () => {
   await startWithServers();
   assert.match(await ask("preload", 0), /preload\.cjs$/);
   const own = await ask("run", 0, "Object.keys(reslope).sort()");
-  assert.deepEqual(own, ["add", "addAccount", "approveLogin", "check", "connectAgent", "copyAddress", "copyForAgent", "cover", "disconnectAgent", "getUpdate", "getVersionBefore", "library", "lookByItself", "lookForUpdate", "move", "moveWindow", "onLink", "onShow", "onState", "open", "openAtLogin", "openBrowser", "openLink", "remove", "restart", "retry", "showFolder", "showLog", "signIn", "signInAgain", "signOut", "startWith", "state", "stopSignIn", "toggleSidebar"]);
+  assert.deepEqual(own, ["add", "addAccount", "approveLogin", "check", "connectAgent", "copyAddress", "copyForAgent", "cover", "disconnectAgent", "getUpdate", "getVersionBefore", "leave", "library", "lookByItself", "lookForUpdate", "move", "moveWindow", "onLink", "onShow", "onState", "open", "openAtLogin", "openBrowser", "openLink", "remove", "restart", "retry", "showFolder", "showLog", "signIn", "signInAgain", "signOut", "startWith", "state", "stopSignIn", "toggleSidebar"]);
   for (const view of [1, 2]) {
     assert.equal(await ask("preload", view), null);
     assert.equal(await ask("run", view, "typeof reslope + typeof require + typeof process"), "undefined".repeat(3));
@@ -1528,6 +1528,7 @@ it("does not let a page stop a reload, a removal or the end of the app", async (
   };
   await hold(2);
   await ask("menu", "View", "Reload page");
+  await click(".btn.danger", "Reload");
   await eventually(async () => loads, ["Team", "Studio", "Studio"]);
   await eventually(() => ask("loading", 2), false);
   await hold(2);
@@ -1540,6 +1541,44 @@ it("does not let a page stop a reload, a removal or the end of the app", async (
   await hold(1);
   app.send([0, "quit"]);
   assert.ok(await until(() => app.exitCode !== null, 10_000), "The page kept the app open");
+});
+
+it("asks before a reload only when the page holds something unfinished", async () => {
+  await startWithServers();
+  await drawn(2);
+  /** Each question that the app has shown, also one that is gone at once. */
+  await ask("run", 0, `{ window.asked = []; new MutationObserver(() => { const title = document.querySelector("#leaves")?.textContent; if (title) asked.push(title); }).observe(document.body, { childList: true }); }`);
+  const reload = () => ask("menu", "View", "Reload page"), asked = () => ask("run", 0, "asked.length > 0"), kept = () => ask("run", 2, "!!window.kept");
+  await ask("run", 2, "void (window.kept = true)");
+  await reload();
+  await eventually(kept, false);
+  assert.equal(await asked(), false, "It asks although nothing is unfinished");
+
+  await drawn(2);
+  await ask("run", 2, `void (window.kept = true, addEventListener("beforeunload", event => event.preventDefault()))`);
+  // Cancel has the keyboard. Escape is the same, and so is a second press of the keys: the item is off.
+  for (const cancel of [() => click(".dialog .btn", "Cancel"), () => ask("key", 0, "Escape", [])]) {
+    await reload();
+    await eventually(() => shows("#leaves"), "Reload this page?");
+    assert.equal(await focus(), "Cancel");
+    await reload();
+    await cancel();
+    await eventually(() => ask("order"), [0, 2]);
+    await pause(300);
+    assert.equal(await kept(), true);
+  }
+  await reload();
+  await click(".btn.danger", "Reload");
+  await eventually(kept, false);
+
+  // A page that hangs does not answer, so the app does not wait for it.
+  await drawn(2);
+  await ask("run", 2, `void (addEventListener("beforeunload", event => event.preventDefault()), setTimeout(() => { for (const end = Date.now() + 4000; Date.now() < end;); }, 50))`);
+  await pause(200);
+  const count = loads.length;
+  await reload();
+  await eventually(async () => loads.length, count + 1);
+  assert.equal(await shows("#leaves"), null);
 });
 
 it("brings its own view back", async () => {

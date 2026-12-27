@@ -5,6 +5,7 @@ import { fromInterface, guardContents, guardSession } from "./guard";
 import { interfacePage, serveFiles } from "./interface";
 import { createSidebar, type PageSidebar } from "./sidebar";
 import { destination, isSignOut, mayInterfaceRequest, mayOpenPage, namesAccount, readArtifact, serverOf, wantsSession } from "./rules";
+import { isUnfinished } from "./unfinished";
 
 interface Host {
   /** Called with null when the page can be shown. */
@@ -45,6 +46,8 @@ export interface ServerView {
   sidebar: PageSidebar;
   /** Opens the page again from the app's files, also after its process has ended. */
   reload(): void;
+  /** Whether the page holds something that a reload or the end of the app would lose. */
+  unfinished(): Promise<boolean>;
   /** Runs a script in the page now, and in each page after it. The same one again does nothing. */
   tell(script: string): void;
   /** Opens an artifact of this server. */
@@ -79,7 +82,7 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   };
   own.on("will-download", download);
   contents.once("destroyed", () => own.off("will-download", download));
-  // A page cannot stop a reload, and the question it could ask would be a dialog of its own.
+  // A page cannot stop a reload, and the question it could ask would be a dialog of its own. The app asks before it: see unfinished.ts.
   contents.on("will-prevent-unload", event => {
     if (unfinished) unfinished();
     else event.preventDefault();
@@ -313,7 +316,7 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     return result === "ready";
   }
   open(home);
-  return { view, sidebar, reload, tell: script => {
+  return { view, sidebar, reload, unfinished: async () => drawn && !contents.isDestroyed() && isUnfinished(async script => contents.mainFrame.executeJavaScript(script)), tell: script => {
     if (script === told) return;
     told = script;
     say();
