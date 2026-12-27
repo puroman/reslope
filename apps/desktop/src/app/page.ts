@@ -140,7 +140,16 @@ function takeLink(next: Offer) {
     if (next.accounts.length === 1 && !next.unfinished) return void app.openLink(next.address, next.accounts[0]);
   }
   tooEarly = Date.now() + 1000;
+  markEarly(document);
+  setTimeout(() => markEarly(document), 1010);
   if (screen) void app.openLink(next.address, "");
+}
+/** Shows for how long a button does nothing. It is not `disabled`, because that would take the keyboard away from it. */
+function markEarly(within: ParentNode) {
+  for (const button of within.querySelectorAll("[data-early]")) {
+    if (Date.now() < tooEarly) button.setAttribute("aria-disabled", "true");
+    else button.removeAttribute("aria-disabled");
+  }
 }
 /** A person who is not signed in there signs in first. Without a connection any more, the server is added again. */
 function signInFor(place?: string) {
@@ -217,7 +226,7 @@ function addScreen() {
   const input = h("input", { id: "address", value: address, placeholder: "team.example.test", autocomplete: "off", spellcheck: "false",
     readonly: checking, "aria-invalid": problem && "true", "aria-describedby": problem && "wrong", "data-first": !link, input: () => changed() }) as HTMLInputElement;
   const allow = h("input", { id: "allow", type: "checkbox", change: () => { send.disabled = !allow.checked; } }) as HTMLInputElement;
-  const send = h("button", { class: "btn primary", disabled: insecure || checking || problem === "busy" && !!wait(), "data-wait": problem === "busy" }, checking && icon("loader-circle", 16, "spin"),
+  const send = h("button", { class: "btn primary", disabled: insecure || checking || problem === "busy" && !!wait(), "data-wait": problem === "busy", "data-early": !!link }, checking && icon("loader-circle", 16, "spin"),
     checking ? t("Checking…") : problem && !insecure ? t("Try again") : t("Continue")) as HTMLButtonElement;
   const about = problem && !checking && message(problem), permission = insecure && !checking && h("label", { class: "check" }, allow, t("Connect without encryption to this server"));
   /** What the app said, and the permission, are about the address from before. The field stays, with its caret. */
@@ -398,12 +407,14 @@ function librarySection({ id, name }: Account) {
 }
 
 /** The agent that Settings shows, and one that is just being connected or disconnected. */
-let chosen: Agent = "claude", changing = false;
+let chosen: Agent = "claude", changing: Agent | null = null;
+const spins = (label: string, now: boolean): Child[] => [now && icon("loader-circle", 14, "spin"), label];
 async function change(agent: Agent, on: boolean) {
   if (changing) return;
-  changing = true;
+  changing = agent;
+  draw();
   const name = agents[agent], done = await (on ? app.connectAgent(agent) : app.disconnectAgent(agent)).then(() => true, () => false);
-  changing = false;
+  changing = null;
   await learn();
   if (!done) tell(on ? t("{name} could not be connected. Check that the library is running, then try again.", { name }) : t("{name} is still connected, because the library did not answer. Try again when it is running.", { name }));
   // The button that was pressed is gone.
@@ -418,12 +429,12 @@ function agentsSection(connected: Access[]) {
     : t("A connected agent has full access to your library on this computer. It can read, change and delete everything in it.")))),
   connected.length > 0 && h("div", { class: "rows" }, ...connected.map(({ agent, since, used }) => h("div", { class: "row", "data-id": "agent-" + agent },
     h("div", { class: "main wrap whole" }, h("b", {}, agents[agent]), h("small", {}, since === undefined ? t("Connected") : [t("Connected {time}", { time: moment(since) }), used === undefined ? t("never used") : t("last used {time}", { time: moment(used) })].join(", "))),
-    button(t("Disconnect"), "btn sm", () => void change(agent, false), { "aria-label": t("Disconnect {name}", { name: agents[agent] }) })))),
+    button(spins(t("Disconnect"), changing === agent), "btn sm", () => void change(agent, false), { "aria-disabled": changing && "true", "aria-label": t("Disconnect {name}", { name: agents[agent] }) })))),
   h("div", { class: "seg", role: "group", "aria-label": t("Agent") }, ...names.map(agent => button(agents[agent], "", () => { chosen = agent; draw(); }, { "aria-pressed": String(agent === chosen) }))),
   ...access ? [h("p", { class: "note" }, where), h("div", { class: "code" }, h("pre", {}, access.text), button(icon("copy"), "btn ghost icon", () => void app.copyForAgent(chosen).then(() => tell(t("Copied"))), { id: "copy", "aria-label": t("Copy") })),
     h("div", { class: "msg" }, icon("info"), h("div", {}, h("b", {}, t("Reslope has to be running")), h("span", {}, state.mac ? t("The window can be closed. If you move the app to another folder, copy this again.")
       : t("Keep Reslope open. You can minimize the window. If you move the app to another folder, copy this again."))))]
-    : [h("div", { class: "acts" }, button(t("Connect {name}", { name }), "btn", () => void change(chosen, true), { disabled: !runs })), !runs && h("p", { class: "note" }, t("Open your library first."))]);
+    : [h("div", { class: "acts" }, button(spins(t("Connect {name}", { name }), changing === chosen), "btn", () => void change(chosen, true), { "aria-disabled": changing && "true", disabled: !runs })), !runs && h("p", { class: "note" }, t("Open your library first."))]);
 }
 
 /** With the other reasons it did not run, so there is no time to tell. */
@@ -476,15 +487,15 @@ const moment = (time: number) => new Date(time).toDateString() === new Date().to
 
 /** Newer versions of the app in Settings. */
 function updatesSection(updates: Updates) {
-  const { on, version } = updates;
+  const { on, version } = updates, busy = updates.is === "looking" || updates.is === "loading";
   const about = updates.is === "looking" ? t("Looking for a newer version…") : updates.is === "newest" ? t("No newer version at {time}", { time: moment(updates.at) })
     : updates.is === "silent" ? t("Could not look for a newer version at {time}", { time: moment(updates.at) }) : updates.is === "loading" ? t("Downloading version {version}. After the download, it is installed when you quit the app.", { version: updates.next })
     : updates.is === "failed" ? t("Version {version} could not be downloaded.", { version: updates.next }) : updates.is === "ready" ? t("Version {version} is ready. It is installed when you quit the app.", { version: updates.next })
     : updates.is === "found" ? (state.mac ? t("There is version {version}. To let the app update itself, move it to the Applications folder.", { version: updates.next }) : t("There is version {version}. Install it over this one.", { version: updates.next })) : "";
   const get = (updates.is === "found" || updates.is === "failed") && button(t("Get version {version}", { version: updates.next }), "btn sm primary", () => void app.getUpdate(), { id: "update" });
   const act = updates.is === "ready" ? button(t("Restart to update"), "btn sm primary", () => void app.getUpdate(), { id: "update" })
-    // Never disabled, because that would take the keyboard away from it. A press while the app looks or downloads does nothing.
-    : updates.is !== "found" && button(t("Look now"), "btn sm", () => void app.lookForUpdate());
+    // A press while the app looks or downloads does nothing. `disabled` would take the keyboard away from it.
+    : updates.is !== "found" && button(spins(t("Look now"), busy), "btn sm", () => void app.lookForUpdate(), { "aria-disabled": busy && "true" });
   return h("section", {}, h("div", { class: "sec" }, h("div", {}, h("h2", {}, t("Updates")))),
     h("div", { class: "rows" },
       h("div", { class: "row", "data-id": "version" }, h("div", { class: "main wrap whole" }, h("b", {}, t("Version {version}", { version })), about && h("small", { role: "status" }, about)), act, get),
@@ -644,11 +655,11 @@ function openWith(id: string) {
 /** More than one account can open the link from the browser, or the page there cannot be left now. */
 function linkDialog({ server, accounts, unfinished }: Offer) {
   const close = () => { link = null; draw(); }, host = server.replace(/^https:\/\//, ""), places = accounts.flatMap(id => state.servers.find(server => server.id === id) ?? []);
-  return h("div", { class: "scrim move", click: event => { if (event.target === event.currentTarget) close(); } }, h("div", { class: "dialog", role: "dialog", "aria-modal": "true", "aria-labelledby": "opens" },
+  return h("div", { class: "scrim move", click: event => { if (event.target === event.currentTarget) close(); } }, h("div", { class: "dialog", role: "dialog", "aria-labelledby": "opens" },
     h("header", {}, h("h2", { id: "opens", ...onTitle }, unfinished ? t("The artifact was not opened") : t("Open with")), button(icon("x"), "btn ghost icon", close, { "aria-label": t("Close") })),
-    unfinished ? h("div", { class: "body" }, h("p", {}, t("Something on {address} is not finished. Finish it there, then open the link again.", { address: host }))) :
+    unfinished ? h("div", { class: "body" }, h("p", {}, t("The page from {address} that is open in the app has something unfinished. Finish it on that page, then open the link again.", { address: host }))) :
     h("div", { class: "body" }, h("p", {}, t("A link in your browser leads to an artifact on {address}. Which account do you want to use?", { address: host })),
-      h("div", { class: "rows clip" }, ...places.map(({ id, name, account = host, signedIn }) => h("button", { type: "button", class: "pick", "data-id": id, click: () => openWith(id) },
+      h("div", { class: "rows clip" }, ...places.map(({ id, name, account = host, signedIn }) => h("button", { type: "button", class: "pick", "data-id": id, "data-early": true, click: () => openWith(id) },
         h("span", {}, h("b", {}, name), h("small", {}, signedIn === false ? t("{account} · Signed out", { account }) : account)), icon("chevron-right")))))));
 }
 
@@ -696,7 +707,10 @@ function draw() {
   const parts = [...under, ...(menu ? [h("div", { class: "away", click: () => toggleMenu(false) }), switcher()] : []), ...(asks ? [asks] : []), ...(toast ? [h("div", { class: "toast", role: "status" }, toast)] : [])];
   countDown();
   // Also in the parts on the screen, which then stay, with the focus and a click that has just begun.
-  for (const part of [document, ...parts]) markNews(part);
+  for (const part of [document, ...parts]) {
+    markNews(part);
+    markEarly(part);
+  }
   /** The same button in a new part. Two servers have the same ones, so the row and the whole name count. */
   const named = (button: Element) => (button.closest<HTMLElement>("[data-id]")?.dataset.id ?? "") + " " + (button.ariaLabel ?? button.textContent);
   const rows = () => [...document.querySelectorAll<HTMLElement>(".row[data-id]")], focused = document.activeElement;
@@ -743,7 +757,8 @@ document.addEventListener("keydown", event => {
 function nextPart() {
   if (menu || asking || linkAsks() || state.move) return;
   const how = { focusVisible: true };
-  if (showing() && document.activeElement?.closest(".strip")) focusFirst(how);
+  // While something is on, the usual button can be off or missing.
+  if (showing() && document.activeElement?.closest(".strip")) (document.querySelector<HTMLElement>("[data-first]:not(:disabled)") ?? document.querySelector<HTMLElement>("main button:enabled"))?.focus(how);
   else document.querySelector<HTMLElement>(".switch, .back")?.focus(how);
 }
 

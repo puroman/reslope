@@ -615,6 +615,11 @@ it("says when a start takes long, and stops it for another one only when the per
   await press(name);
   await says("Setting up your library");
   await says("This takes longer than usual. The log says what it is doing.");
+  // F6 finds a button also where none is the first one to press.
+  await app.ask("key", 0, "F6", []);
+  await until(() => app.ask("run", 0, `document.activeElement.matches(".switch")`), "The strip does not have the keyboard");
+  await app.ask("key", 0, "F6", []);
+  await until(async () => await focused() === "Show log", "F6 leaves the keyboard on the strip");
   await press("Show log");
   await until(() => app.shown.length, "The log is not shown");
   assert.deepEqual(app.shown, [join(profile, "this-computer.log")]);
