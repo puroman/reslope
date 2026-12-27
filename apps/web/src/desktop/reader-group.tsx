@@ -4,8 +4,8 @@ import type { ReaderActionsProps } from "@reslope/ui/comments/reader-actions";
 import { cn } from "@reslope/ui/cn";
 import { MenuItem, Pressable } from "@reslope/ui/design";
 import { useUi } from "@reslope/ui/runtime";
-import * as floating from "../reader-group";
-import { discussions, inPanel, tell } from "./reader-panel";
+import { menuClass as inPage, type ReaderGroupProps } from "../reader-group";
+import { discussions, tell } from "./reader-panel";
 
 export type { InPanel, ReaderGroupProps } from "../reader-group";
 
@@ -28,8 +28,8 @@ function Like({ likes: { count, liked }, known, saving, onPress }: NonNullable<R
 /** Every question and form over the page. */
 const dialogs = ".ds-dialog[data-open], dialog[open]";
 
-/** The app's panel has the buttons. This says how the reader stands, does what the panel asks for, and draws what opens. */
-function PanelGroup({ toggle, news, back, tools, panel }: floating.ReaderGroupProps) {
+/** Takes the place of `../reader-group.tsx`. The app's panel has the buttons. This says how the reader stands, does what the panel asks for, and draws what opens. */
+export function ReaderGroup({ toggle, news, back, tools, panel }: ReaderGroupProps) {
   const { t } = useUi();
   const { comments, like } = useSyncExternalStore(discussions.subscribe, discussions.get);
   const [x, setX] = useState(0);
@@ -108,7 +108,6 @@ function PanelGroup({ toggle, news, back, tools, panel }: floating.ReaderGroupPr
   </>;
 }
 
-/** These take the place of `../reader-group.tsx`. Until the app's panel has the buttons, the group floats as in the browser. */
-export const ReaderGroup = inPanel ? PanelGroup : floating.ReaderGroup;
-export const menuClass = inPanel ? cn(floating.menuClass, surfaceClass) : floating.menuClass;
-export const popup = inPanel ? { side: "bottom", align: "start", sideOffset: 8 } as const : floating.popup;
+export const menuClass = cn(inPage, surfaceClass);
+/** How Versions stands at the panel. */
+export const popup = { side: "bottom", align: "start", sideOffset: 8 } as const;
