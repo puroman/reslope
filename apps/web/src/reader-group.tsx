@@ -199,6 +199,16 @@ export function ReaderGroup({ stage, toggle, onToggle, onPanel, word, loud, news
     event.stopPropagation();
   }
 
+  /** Hands a press on to the button or entry that is about to stand there. All of them have their size at once, only the group and its row still move. */
+  function pressAhead({ clientX, clientY }: MouseEvent) {
+    const group = root.current!, tools = group.querySelector(".reader-tools")!, now = group.getBoundingClientRect(), slid = parseFloat(getComputedStyle(tools).translate) || 0;
+    const x = clientX + now.left - shape!.x, y = clientY + now.top - shape!.y;
+    [...group.querySelectorAll(".reader-tools button, .reader-state :is(a, button), .reader-menu [role=menuitem]")].find(part => {
+      const { left, top, right, bottom } = part.getBoundingClientRect(), across = tools.contains(part) ? x + slid : x;
+      return across >= left && across < right && y >= top && y < bottom;
+    })?.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
+  }
+
   // The first place is there at once. Only what changes later moves.
   const [live, setLive] = useState(false);
   const placed = shape !== null;
@@ -227,6 +237,10 @@ export function ReaderGroup({ stage, toggle, onToggle, onPanel, word, loud, news
     {/* The artifact is a page of its own and would keep a press beside the menu to itself. */}
     {stage === "menu" && <div className="fixed inset-0 z-(--layer-popover)" />}
     {back && <div className={cn("reader-back", awayClass)} data-on={open && placed || undefined}>{back}</div>}
+    {/* The surface needs a moment to its size, and what it does not cover yet takes no press. This has the size at once. */}
+    {open && shape && !drag && <div className="reader-press fixed top-(--top) left-(--left) z-(--layer-popover) h-(--height) w-(--width) touch-none"
+      style={{ "--left": `${left}px`, "--top": `${shape.y + shape.surface.top}px`, "--width": `${right! - left!}px`, "--height": `${shape.surface.bottom - shape.surface.top}px` } as CSSProperties}
+      onPointerDown={event => event.currentTarget.setPointerCapture(event.pointerId)} onClick={pressAhead} />}
     <div ref={root} role="group" aria-label={t("Artifact actions")} className={cn("reader-group", awayClass)} data-stage={stage} data-placed={placed || undefined} data-live={live || undefined}
       data-side={shape && !shape.leftwards ? "left" : "right"} data-half={shape && !shape.upwards ? "top" : "bottom"} data-dragging={drag ? "" : undefined}
       style={{ "--x": `${at?.x ?? 0}px`, "--y": `${at?.y ?? 0}px`, "--room": room ? `${room.right - room.left + 2 * RIM}px` : undefined,
