@@ -18,7 +18,7 @@ module.exports = config => {
   config = withAndroidManifest(config, all => {
     const named = (name, more) => ({ $: { "android:name": name, ...more } });
     all.modResults.manifest.application[0].activity.push({
-      ...named("dev.reslope.sharedfile.ShareActivity", { "android:exported": "true", "android:theme": "@android:style/Theme.NoDisplay" }),
+      ...named("dev.reslope.sharedfile.ShareActivity", { "android:exported": "true", "android:requireContentUriPermissionFromCaller": "read", "android:theme": "@android:style/Theme.NoDisplay" }),
       "intent-filter": [{ action: [named("android.intent.action.SEND")], category: [named("android.intent.category.DEFAULT")], data: android.map(type => ({ $: { "android:mimeType": type } })) }],
     });
     return all;

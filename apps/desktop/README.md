@@ -250,10 +250,10 @@ To try it from the source, name a list of your own: `bun run --cwd apps/desktop 
 
 ### For a release
 
-The tag of a release starts `.github/workflows/desktop-release.yml`. For a tag that is there already, start it by hand:
+The tag of a release starts `.github/workflows/desktop-release.yml`. To run it again for an unpublished tag, use the tag's name in place of `vX.Y.Z`.
 
 ```sh
-gh workflow run desktop-release.yml -f tag=v0.4.0
+gh workflow run desktop-release.yml --ref main -f tag=vX.Y.Z
 ```
 
 It takes only a tag on `main`. It builds the app from that tag on GitHub's own Macs and Linux machines, tries it there, signs the one for macOS and has Apple check it. Then it leaves a draft of the release with the files, their SHA-256 and the list for [updates](#updates). The draft has no notes, and is not marked as the latest release. If a step fails, there is no draft. A second run replaces the files of the draft and keeps the notes that somebody has written meanwhile. It never touches a release that is published.
@@ -261,6 +261,18 @@ It takes only a tag on `main`. It builds the app from that tag on GitHub's own M
 Only a person can publish the draft, and [CONTRIBUTING.md](../../CONTRIBUTING.md#publish-a-release) says when.
 
 On macOS the workflow does not run `sign-in.test.mts` and `open.test.mts`, which need Docker. Run them on a Mac yourself, on the commit of the tag.
+
+#### Rehearse signing before a release
+
+In **Actions → Desktop app for a release → Run workflow**, choose `main`, leave the tag empty and select **Sign and test the Mac app from main without creating a release**. The same command from a terminal is
+
+```sh
+gh workflow run desktop-release.yml --ref main -f rehearse=true
+```
+
+This uses the commit on `main` when you start the run. It builds and tests only the Mac app on GitHub, uses the real certificate and sends the app and disk image to Apple. As in a release, the build passes the unsigned files to the signing job as a workflow artifact that people with read access can download.
+
+The rehearsal ends after **Try the signed app**. It uploads no signed files to GitHub and creates no tag or draft. Only a real release tests the Linux packages, collects the files and update list (`gather`) and creates the draft (`draft`). An empty tag alone fails the check.
 
 #### Signing for macOS
 

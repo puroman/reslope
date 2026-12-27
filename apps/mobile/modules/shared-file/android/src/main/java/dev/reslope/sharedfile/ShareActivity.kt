@@ -13,7 +13,7 @@ import java.util.concurrent.atomic.AtomicReference
 class ShareActivity : Activity() {
   override fun onCreate(state: Bundle?) {
     super.onCreate(state)
-    waiting.set(intent)
+    waiting.set(++last to intent)
     val app = Intent().setComponent(packageManager.getLaunchIntentForPackage(packageName)?.component)
     // The right to read the file would end with this activity.
     val withFile = Intent(app).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).apply { clipData = intent.clipData }
@@ -22,7 +22,9 @@ class ShareActivity : Activity() {
   }
 
   companion object {
-    /** What was handed over last. */
-    internal val waiting = AtomicReference<Intent?>()
+    private var last = 0
+
+    /** What was handed over last, with its number. */
+    internal val waiting = AtomicReference<Pair<Int, Intent>?>()
   }
 }
