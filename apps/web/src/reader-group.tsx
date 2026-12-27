@@ -31,9 +31,11 @@ function useSize() {
     if (!node) return;
     const measure = () => setSize(was => was.width === node.offsetWidth && was.height === node.offsetHeight ? was : { width: node.offsetWidth, height: node.offsetHeight });
     measure();
-    const watching = new ResizeObserver(measure);
+    const watching = new ResizeObserver(measure), joining = new MutationObserver(measure);
     watching.observe(node);
-    return () => { watching.disconnect(); };
+    // A button that joins the row counts at once, not with the next frame.
+    joining.observe(node, { childList: true, subtree: true });
+    return () => { watching.disconnect(); joining.disconnect(); };
   }, []);
   return [size, ref] as const;
 }
@@ -199,8 +201,9 @@ export function ReaderGroup({ stage, toggle, onToggle, onPanel, word, loud, news
     event.stopPropagation();
   }
 
-  /** Hands a press on to the button or entry that is about to stand there. All of them have their size at once, only the group and its row still move. */
-  function pressAhead({ clientX, clientY }: MouseEvent) {
+  /** Hands a press beside every button on to the button or entry that is about to stand there. All of them have their size at once, only the group and its row still move. */
+  function pressAhead({ clientX, clientY, target, currentTarget }: MouseEvent) {
+    if (!open || !currentTarget.contains(target as Element) || (target as Element).closest("button, a, [role=menuitem]")) return;
     const group = root.current!, tools = group.querySelector(".reader-tools")!, now = group.getBoundingClientRect(), slid = parseFloat(getComputedStyle(tools).translate) || 0;
     const x = clientX + now.left - shape!.x, y = clientY + now.top - shape!.y;
     [...group.querySelectorAll(".reader-tools button, .reader-state :is(a, button), .reader-menu [role=menuitem]")].find(part => {
@@ -247,7 +250,7 @@ export function ReaderGroup({ stage, toggle, onToggle, onPanel, word, loud, news
         "--row-height": `${row.height + 2 * RIM}px`, "--line-height": `${news || line ? strip.height : 0}px`, "--menu-width": `${wide}px`, "--line-width": `${stage === "menu" ? wide : row.width + 2 * RIM}px`,
         "--edge-left": `${surface?.left ?? 0}px`, "--edge-top": `${surface?.top ?? 0}px`, "--edge-right": `${-(surface?.right ?? 0)}px`, "--edge-bottom": `${-(surface?.bottom ?? 0)}px`,
         "--menu-height": stage === "menu" ? `${shape?.menu}px` : undefined } as CSSProperties}
-      onPointerDown={press} onPointerMove={move} onPointerUp={drop} onLostPointerCapture={drop} onClickCapture={click} onDragStart={event => event.preventDefault()}>
+      onPointerDown={press} onPointerMove={move} onPointerUp={drop} onLostPointerCapture={drop} onClickCapture={click} onClick={pressAhead} onDragStart={event => event.preventDefault()}>
       <Pressable ref={toggle} className={cn(toggleClass, !open && "reader-indicator")} data-placed={placed || undefined} data-dragging={drag ? "" : undefined}
         data-side={shape && !shape.leftwards ? "left" : "right"} data-half={shape && !shape.upwards ? "top" : "bottom"}
         aria-expanded={open} aria-controls="reader-tools" aria-describedby={open ? undefined : "reader-news"} aria-label={word && !open ? `${word}. ${name}` : name}
