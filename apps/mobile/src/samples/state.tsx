@@ -1,9 +1,11 @@
 import { ArtifactApiError } from "@reslope/client";
+import { Directory, File, Paths } from "expo-file-system";
 import { Link, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useState, type ReactElement, type ReactNode } from "react";
 import { LogBox, Platform, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Uniwind } from "uniwind";
+import { openCopy } from "@/copy";
 import { DataProvider, useData, type Appearance, type CommentServer, type Data, type Library as Shown, type Problem, type Unopened } from "@/data";
 import { ArtifactView } from "@/parts/artifact-view";
 import { Button } from "@/parts/button";
@@ -71,6 +73,21 @@ const report = (version?: string, kind?: string) => <ArtifactPage library={team}
 const artifact = report();
 const unopened = (reason: Unopened) => ({ screen: artifact, data: { previewAddress: async () => ({ ok: false as const, reason }) } });
 const preview = (url: string, uses?: string[]): Partial<Data> => ({ previewAddress: async (_library, _slug, _signal, { version = "v4" }) => ({ ok: true, address: { url, versionId: version, binding: "sample", expiresAt: Date.now() + 1_800_000, uses } }) });
+
+const copied = `<!doctype html><meta name="viewport" content="width=device-width"><style>:root { color-scheme: light dark; } body { margin: 72px 20px; font: 16px/24px system-ui; }</style>
+<h1>Q3 revenue review</h1><p>Net revenue closed at $4.82M, 9% above plan.</p>`;
+/** The server is away, and the phone has a copy: a real one, as the web view takes it from the disk. */
+const kept: Partial<Data> = { ...unopened("unreachable").data, copies: { ...sampleData.copies,
+  find: async () => ({ account: team.id, name: "sample", slug: "q3-revenue-review", title: "Q3 revenue review", version: "v4", number: 4, uses: [], person: "alex", size: copied.length, keptAt: 0 }),
+  open() {
+    const folder = new Directory(Paths.cache, "sample-copy"), policy = "sandbox allow-downloads allow-forms allow-modals allow-popups allow-scripts";
+    folder.create({ intermediates: true, idempotent: true });
+    new File(folder, "0").write(copied);
+    new File(folder, "copy.json").write(JSON.stringify({ form: 1, server: team.baseUrl, roots: ["/api/preview/sample/"], start: "index.html", files: [{ path: "index.html", size: copied.length,
+      headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": policy, "referrer-policy": "no-referrer", "x-content-type-options": "nosniff", "access-control-allow-origin": "*" } }] }));
+    return openCopy(folder);
+  },
+} };
 
 const answer = (reason: "offline" | "refused") => ({ data: { readArtifacts: async () => ({ ok: false as const, reason }) } });
 
@@ -153,6 +170,8 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "reader-no-live-data": { screen: artifact, data: preview(served, ["db", "preview-frame"]) },
   "reader-deadlink": { screen: artifact, data: preview(served), tap: ["Next page", "Go to the first page"] },
   "reader-dialog": { screen: <ArtifactView address={served} page="sample" onLink={() => {}} onFail={() => {}} />, tap: ["Remove row", "Message from this artifact"] },
+  "offline-copy": { screen: artifact, data: kept },
+  "offline-copycontrols": { screen: artifact, data: kept, tap: ["Show controls", "Share, not available offline"] },
   "notifications-list": { screen: told },
   "notifications-two": { screen: told, data: two },
   "notifications-opened": { screen: <Reader state="notifications-opened" thread="split" goal="split-2" /> },
