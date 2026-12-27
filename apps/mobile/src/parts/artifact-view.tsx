@@ -27,7 +27,7 @@ interface Online {
   /** What the app asks the page about its comments. Only while there is a question does the app put anything into the page or hear it. Another object is
       another question. */
   ask?: PageQuestion;
-  /** Said once for each question. */
+  /** Said once for each question, and once more after a place was found. */
   onAnswer?: (answer: PageAnswer) => void;
   /** A person tapped something and the page asks for a new comment, about a place in one of the artifact's files or about all of that file. The
       page chose both. Says whether the comments opened. Only for `shared`. */
@@ -189,7 +189,7 @@ function useQuestion({ ask, onAnswer }: Pick<Online, "ask" | "onAnswer">, tapped
       draw();
       close();
     };
-    const { close: end } = asked.current = askPage(ask, { newId: randomUUID, post, tapped: () => just(), mark: place => draw(place), answer(said) { stop(); answer(said); } });
+    const { close: end } = asked.current = askPage(ask, { newId: randomUUID, post, tapped: () => just(), mark: place => draw(place), answer(said) { if (!("found" in said && said.found)) stop(); answer(said); } });
     return stop;
   }, [ask]);
   return (said: unknown) => asked.current?.hear(said);

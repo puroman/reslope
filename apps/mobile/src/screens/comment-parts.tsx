@@ -7,7 +7,7 @@ import { t } from "@/i18n";
 
 const tones = ["bg-avatar-0", "bg-avatar-1", "bg-avatar-2", "bg-avatar-3", "bg-avatar-4", "bg-avatar-5", "bg-avatar-6", "bg-avatar-7"];
 /** Without the characters that change the direction of what follows. */
-const oneLine = (text: string) => text.replace(/[\s\p{Cc}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]+/gu, " ").trim();
+export const oneLine = (text: string) => text.replace(/[\s\p{Cc}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]+/gu, " ").trim();
 
 /** The place in the artifact that a comment is about. Nothing if it is about all of it. */
 export function spotOf({ anchor, context }: Pick<CommentThread, "anchor"> & Partial<CommentThread>) {

@@ -10,7 +10,7 @@ const say = (event: object, change: object = {}) => { const { channelId, scope }
 /** Each time that words can be selected is said too, which is never here. */
 const did = () => posted.map(({ command }) => command.type).filter(type => type !== "text-selection"), ready: PreviewCommentEvent["event"] = { type: "ready", filePath: "index.html" };
 const chosen = (anchor: object = heading) => say({ type: "selected", anchor, position: { x: 1, y: 2 } });
-const thread = () => { const { command } = posted.at(-1)!; assert.ok(command.type === "locate"); return command.threadId; };
+const sought = () => posted.flatMap(({ command }) => command.type === "locate" ? [command] : []).at(-1)!, thread = () => sought().threadId;
 
 /** Timers that others have set count too. */
 const wait = (ms: number) => { for (let time = 0; time < ms; time += 50) mock.timers.tick(50); };
@@ -109,6 +109,50 @@ describe("the question for a place", () => {
     say(marked);
     wait(5000);
     assert.deepEqual([answers, marks], [[], []]);
+  });
+});
+
+describe("the question where a comment is", () => {
+  const find = () => { ask({ find: heading, covered: { top: 60, bottom: 0 } }); say(ready); }, located = (outcome: "exact" | "missing", threadId = thread()) => say({ type: "located", threadId, outcome });
+
+  it("is answered at once, and again when the mark is gone, which follows the page until then", () => {
+    tapped = false;
+    find();
+    const { anchor, covered, threadId: id } = sought();
+    assert.deepEqual([[anchor, covered], did().includes("select")], [[heading, { top: 60, bottom: 0 }], false]);
+    located("exact", crypto.randomUUID());
+    assert.deepEqual(answers, []);
+    located("exact");
+    assert.deepEqual(answers, [{ found: true }]);
+    for (const y of [40, 80]) { say(at(id, y)); mock.timers.tick(150); }
+    assert.deepEqual([marks.at(-1)?.y, answers.length], [80, 1]);
+    say({ type: "places", places: [] });
+    assert.deepEqual(answers, [{ found: true }, { ended: "seen" }]);
+    wait(5000);
+    assert.equal(answers.length, 2);
+  });
+
+  it("is a no if the place is gone or the page does not say, and names a place in another file", () => {
+    find();
+    located("missing");
+    assert.deepEqual(answers.splice(0), [{ found: false }]);
+    asked.close();
+    find();
+    wait(4000);
+    assert.deepEqual(answers.splice(0), [{ found: false }]);
+    asked.close();
+    const { length } = posted;
+    ask({ find: { ...heading, filePath: "more/b.html" } });
+    say(ready);
+    assert.deepEqual([answers, posted.slice(length).some(({ command }) => command.type === "locate")], [[{ found: false, elsewhere: true }], false]);
+  });
+
+  it("does not last for ever if the page never takes the mark away", () => {
+    find();
+    const id = thread();
+    located("exact");
+    for (let time = 0; time < 4000; time += 100) { say(at(id, time)); mock.timers.tick(100); }
+    assert.deepEqual(answers, [{ found: true }, { ended: "seen" }]);
   });
 });
 

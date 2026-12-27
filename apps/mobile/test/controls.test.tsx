@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
-import { act } from "react";
+import { act, type ComponentProps } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { AppState, Platform } from "react-native";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { DataProvider, type Artifact, type Audience, type CommentServer, type Data, type Place, type Version } from "../src/data.ts";
 import type { Copy } from "../src/copies.ts";
 import { dropPins, pinsOf } from "../src/pins.ts";
+import type { CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
 import { sampleComments } from "../src/samples/comments.ts";
 import { sampleData, team } from "../src/samples/data.ts";
 import { ArtifactPage } from "../src/screens/artifact.tsx";
@@ -20,7 +21,7 @@ const settled = () => new Promise(done => setTimeout(done, 5));
 const artifact: Artifact = { slug: "a", title: "Title of a", kind: "single", own: true, updatedAt: 0, official: true, pinned: false, page: "/s/a?version=v3" };
 const version = (number: number, more: Partial<Version> = {}): Version => ({ id: `v${number}`, number, current: false, official: false, createdAt: Date.now() - 2 * 3_600_000, own: false, author: "Mei Tanaka", ...more });
 /** What the page did: where it led, what it shared, what the server was asked. */
-let did: string[], kind: string, root: Root, opened: Artifact[], place: Place, world: Partial<Data>, published: boolean, card: string | undefined, versions: Version[] | "unreachable" | "problem", audience: Audience | undefined, refused: Record<string, "missing" | "unreachable" | "problem">, slow: Promise<unknown> | undefined, uses: Record<string, string[]>, discussion: CommentServer, below: number;
+let did: string[], kind: string, root: Root, opened: Artifact[], place: Place, world: Partial<Data>, published: boolean, card: string | undefined, versions: Version[] | "unreachable" | "problem", audience: Audience | undefined, refused: Record<string, "missing" | "unreachable" | "problem">, slow: Promise<unknown> | undefined, uses: Record<string, string[]>, discussion: CommentServer, below: number, goal: ComponentProps<typeof ArtifactPage>["goal"];
 
 function Page() {
   return (
@@ -35,7 +36,7 @@ function Page() {
       commentServer: () => discussion,
       recents: () => ({ opened, words: [] }), controlsPlace: place, setControlsPlace: next => { place = next; root.render(<Page />); },
       share: (...link) => { did.push(`share ${link.join(" ")}`); }, openInBrowser: (base, page) => { did.push(`browser ${base}${page}`); }, ...world }}>
-      <ArtifactPage library={team} slug="a" title="Title of a" kind={kind} version={card} published={published} onCopies={() => { did.push("copies"); }} onBack={() => {}} onLeave={() => { did.push("leave"); }} />
+      <ArtifactPage library={team} slug="a" title="Title of a" kind={kind} version={card} goal={goal} published={published} onCopies={() => { did.push("copies"); }} onBack={() => {}} onLeave={() => { did.push("leave"); }} />
     </DataProvider></SafeAreaInsetsContext>
   );
 }
@@ -894,6 +895,86 @@ describe("the comments of an artifact", () => {
     for (let each = 0; each < 20 && !sheet().includes("By product"); each++) await act(settled);
     assert.match(sheet(), /Comments4.*By product/);
     assert.equal(await asks(), false);
+  });
+
+  describe("lead to their place", () => {
+    const part = "Show this part: Net revenue closed at $4.82M", gone = "This part isn’t on the page any more.";
+    const waitFor = async (name: string) => { for (let each = 0; each < 20 && !named(name); each++) await act(settled); };
+    const opens = async () => {
+      await press("Show controls, 2 unread");
+      await press("Comments, 2 unread");
+      const row = () => [...document.querySelectorAll<HTMLElement>("[role=dialog] [role=button], [role=dialog] button")].find(each => (each.getAttribute("aria-label") ?? each.textContent)!.includes("Net revenue closed"));
+      for (let each = 0; each < 20 && !row(); each++) await act(settled);
+      await act(async () => { row()!.click(); await settled(); });
+      await waitFor(part);
+    };
+    const go = async () => { await press(part); await fromScript({ type: "ready", filePath: "index.html" }); }, asked = () => toScript().flatMap(({ command }) => command.type === "locate" ? [command] : []).at(-1)!;
+    const from = (change: (row: CommentThreadDetail) => CommentThreadDetail): CommentServer => { const server = sampleComments(); return { ...server, list: async (...which) => { const page = await server.list(...which); return { ...page, items: page.items.map(change) }; }, thread: async (...which) => change(await server.thread(...which)) }; };
+    const older = (row: CommentThreadDetail): CommentThreadDetail => ({ ...row, space: { ...row.space, versionId: "v2" }, originalVersion: { number: 2, preview: null } });
+    beforeEach(async () => { webView.scripts.length = 0; discussion = sampleComments(); await visitAll(); });
+    afterEach(() => { goal = undefined; });
+
+    it("with a tap on it: they go away, and the page marks it for a moment", async () => {
+      await opens();
+      await go();
+      assert.ok(sheet());
+      const { threadId } = asked();
+      await fromScript({ type: "located", threadId, outcome: "exact" }, marked(threadId));
+      assert.equal(sheet(), undefined);
+      await act(() => new Promise(done => setTimeout(done, 200)));
+      assert.ok(webView.scripts.some(script => script.includes("createElement")));
+      assert.ok(!webView.scripts.some(script => script.includes("reslopeComments.end()")));
+      await fromScript({ type: "places", places: [] });
+      assert.ok(webView.scripts.at(-1)!.includes("reslopeComments.end()"));
+    });
+
+    it("or stay and say that it is not there any more, and of which version it is", async () => {
+      for (const [change, text] of [[(row: CommentThreadDetail) => row, gone], [older, `${gone} The comment was written on version 2.`]] as const) {
+        discussion = from(change);
+        await act(async () => root.render(null));
+        await visitAll();
+        await opens();
+        await go();
+        await fromScript({ type: "located", threadId: asked().threadId, outcome: "missing" });
+        assert.ok(sheet()!.includes(text));
+        assert.ok(announced.includes(text));
+        assert.equal(sheet()!.includes("version 2"), change === older);
+      }
+    });
+
+    it("or name the page that it is on", async () => {
+      await opens();
+      await press(part);
+      await fromScript({ type: "ready", filePath: "more/b.html" });
+      assert.ok(sheet()!.includes("This part is on another page: index.html"));
+    });
+
+    it("but not in another version without its words, which could be anything there", async () => {
+      discussion = from(row => { const { quote: _, ...anchor } = row.thread.anchor as Extract<typeof row.thread.anchor, { kind: "html" }>; return { ...older(row), thread: { ...row.thread, anchor } }; });
+      await act(async () => root.render(null));
+      await visitAll();
+      await opens();
+      await press(part);
+      assert.deepEqual([sheet()!.includes(gone), toScript().length], [true, 0]);
+    });
+
+    it("from a notification too", async () => {
+      await act(async () => root.render(null));
+      goal = { thread: "split", message: "split-2", onThere() {}, onGone() {} };
+      await visitAll();
+      await waitFor(part);
+      await go();
+      await fromScript({ type: "located", threadId: asked().threadId, outcome: "exact" });
+      assert.equal(sheet(), undefined);
+    });
+
+    it("but not once they are closed", async () => {
+      await opens();
+      await go();
+      await press("Back to comments");
+      await press("Close");
+      assert.ok(webView.scripts.at(-1)!.includes("reslopeComments.end()"));
+    });
   });
 
   describe("on a place", () => {
