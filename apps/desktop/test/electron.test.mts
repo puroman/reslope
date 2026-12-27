@@ -486,6 +486,7 @@ it("explains why an address cannot be added", async () => {
   await type(installationsAddress + "/broken");
   await click(".btn.primary");
   await eventually(() => shows(".msg b"), installationsAddress.replace("http://", "") + "/broken answers with error 503");
+  assert.deepEqual(await ask("run", 0, `[".msg b", ".msg span", "label"].map(part => getComputedStyle(document.querySelector(part)).userSelect)`), ["text", "text", "none"]);
   // A busy one says when it can be asked again, and only then the button works.
   await type(installationsAddress + "/busy");
   await click(".btn.primary");

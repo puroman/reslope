@@ -84,7 +84,7 @@ section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin
 .btn.ghost:hover { background: var(--row-hover); }
 .btn.sm { min-height: 28px; padding: 0 9px; }
 .btn.icon { width: 28px; min-height: 28px; padding: 0; color: var(--color-text-secondary); }
-.btn:disabled { opacity: .5; }
+.btn:disabled, [aria-disabled="true"] { opacity: .5; }
 .acts { display: flex; flex-wrap: wrap; gap: 8px; scroll-margin-bottom: 16px; }
 .field { display: grid; gap: 6px; }
 .field label { font: var(--ui-strong); }
@@ -103,6 +103,8 @@ section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin
 .msg.warn svg { color: var(--warning-foreground); }
 .check { display: flex; align-items: flex-start; gap: 9px; font: var(--ui); }
 .check input { width: 16px; height: 16px; margin: 1px 0 0; accent-color: var(--primary); }
+/* What a person may want to send to somebody: addresses, paths and what went wrong. */
+.msg :is(b, span), .sec h3 + p, .row[data-id="folder"] b, .card:has(.glyph:is([data-tone="warn"], [data-tone="danger"])) > :is(h1, p) { user-select: text; }
 .steps { display: grid; gap: 10px; }
 .light { display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: var(--success); }
 .light.stopped { border-radius: 2px; background: var(--destructive); }
