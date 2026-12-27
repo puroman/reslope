@@ -17,6 +17,9 @@ function between(a: Color, b: Color) {
 }
 export const contrast = (a: string, b: string) => between(parse(a), parse(b));
 
+/** The part of the strip that is one surface with the menu below it: the menu's usual colour, with a little of what is under it. CSS, for the strip and for the page, which have the same `--card`. */
+export const tab = (background?: string) => background ? `color-mix(in oklab, var(--card) 90%, ${background})` : "var(--card)";
+
 /** The colours of the strip on a background that an artifact has chosen. All text has a contrast of at least 4.5:1, also under the pointer. */
 export function tint(background: string) {
   const under = parse(background), [text, other] = between(under, black) >= between(under, white) ? [black, white] : [white, black];

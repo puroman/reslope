@@ -1,4 +1,3 @@
-import { once } from "node:events";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
@@ -9,9 +8,11 @@ import { createSignIn, type Outcome, type Send } from "@reslope/connections/sign
 import { translatorFor } from "@reslope/contracts/i18n";
 import { app, autoUpdater, BaseWindow, clipboard, dialog, Menu, nativeTheme, powerMonitor, screen, session, shell, type Input, type MenuItemConstructorOptions, type WebContentsView, type WebPreferences } from "electron";
 import type { Screen, Theme, Trouble } from "./app/calls";
+import { tab } from "./app/tint";
 import { createAppView } from "./app/view";
 import { accountsFor, linkIn, readLink, wordsAgain } from "./browser-link";
 import { createCleanUp, removeLeftFolders, type Ending } from "./clean-up";
+import { endPage } from "./end-page";
 import { registerInterface } from "./interface";
 import { createLinks, type Link } from "./links";
 import { createMoves } from "./links/moves";
@@ -37,7 +38,7 @@ const t = translatorFor("en");
 const isolated: WebPreferences = { sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true };
 const mac = process.platform === "darwin";
 /** The height of the app's strip. The strip in app.css has the same. */
-const strip = 36;
+const strip = 44;
 const day = 86_400_000;
 const releases = "https://github.com/puroman/reslope/releases";
 const documentation = "https://github.com/puroman/reslope/blob/main/apps/desktop/README.md";
@@ -163,7 +164,7 @@ async function start() {
   const window = new BaseWindow({
     ...place, show: !atLogin,
     minWidth: smallest.width, minHeight: smallest.height, title: "Reslope", backgroundColor: background(theme),
-    ...(mac && { titleBarStyle: "hidden", trafficLightPosition: { x: 14, y: 12 } }),
+    ...(mac && { titleBarStyle: "hidden", trafficLightPosition: { x: 14, y: 16 } }),
   });
   const ownView = createAppView(isolated, {
     state,
@@ -175,6 +176,7 @@ async function start() {
     },
     leave: async what => {
       if (what === "reload") return onScreen()?.reload();
+      if (what === "back") return onScreen()?.back(true);
       const asked = asksQuit;
       asksQuit = null;
       if (what === "quit") asked?.go();
@@ -195,6 +197,15 @@ async function start() {
       // As with the button in the page: the next key is for the page.
       page.view.webContents.focus();
       await page.sidebar.toggle();
+    },
+    readerAct: async (act, on, x, at) => {
+      const page = onScreen();
+      // The page can have changed since the button was drawn.
+      if (!page || page.reading()?.at !== at) return;
+      // Closing leaves the keyboard on the button.
+      if (on) page.view.webContents.focus();
+      if (act === "back") return askLeave(page, act);
+      if (front() === page.view) await page.reader.press(act, on, x / page.view.webContents.getZoomFactor(), tab(page.color()));
     },
     moveWindow: async (x, y, start) => {
       if (window.isMaximized() || window.isFullScreen()) return;
@@ -502,7 +513,14 @@ async function start() {
     refreshMenu();
   }
 
-  async function state() {
+  /** One after the other, so that a state with a higher number is never one that was read earlier. */
+  let lastState: Promise<unknown> = Promise.resolve();
+  function state() {
+    const next = lastState.catch(() => {}).then(readState);
+    lastState = next;
+    return next;
+  }
+  async function readState() {
     const number = ++states;
     const entries = await servers.entries(), at = flow.server() ?? (await servers.current())?.baseUrl ?? "";
     const accounts = await Promise.all(entries.map(async entry => {
@@ -510,8 +528,9 @@ async function start() {
       const signedIn = person ? await isSignedIn(id) : undefined;
       return { ...entry, signedIn, expired: signedIn === false && cleanUp.get(id) !== "sign-out", unread: signedIn || id === here ? unread.of(id) : undefined };
     }));
-    const shownId = entries.find(entry => entry.current)?.id ?? "", trouble = troubleOf(shownId) ?? null;
-    return { number, servers: accounts, busyUntil: waits.get(at), trouble, status: errors.get(shownId), sidebar: trouble ? null : views.get(shownId)?.sidebar.state() ?? null, theme, color: trouble ? undefined : views.get(shownId)?.color(), signingIn: flow.state(), mac, damaged: store.damaged(), here: hereState(), updates: updates?.state(), move: moves?.view() ?? undefined };
+    const shownId = entries.find(entry => entry.current)?.id ?? "", trouble = troubleOf(shownId) ?? null, page = trouble ? undefined : views.get(shownId);
+    const { slug = "", ...reading } = page?.reading() ?? {}, copies = shownId === here ? moves?.words() : undefined;
+    return { number, servers: accounts, busyUntil: waits.get(at), trouble, status: errors.get(shownId), sidebar: page?.sidebar.state() ?? null, theme, color: page?.color(), reader: "at" in reading ? { ...reading, copies: copies && Object.hasOwn(copies, slug) ? copies[slug] : undefined } : undefined, signingIn: flow.state(), mac, damaged: store.damaged(), here: hereState(), updates: updates?.state(), move: moves?.view() ?? undefined };
   }
 
   /** Without the address, which no page of the app needs. */
@@ -556,9 +575,9 @@ async function start() {
     for (const { view } of views.values()) view.setBackgroundColor(background(theme));
   }
 
-  /** Only the page on the screen is asked about its sidebar, and only while there is something to see. */
-  function watchSidebar() {
-    for (const [id, { view, sidebar }] of views) sidebar.watch(view === shown && ["loading", undefined].includes(troubleOf(id)));
+  /** Only the page on the screen is asked about its sidebar and its reader, and only while there is something to see. */
+  function watchPage() {
+    for (const [id, { view, sidebar, reader }] of views) for (const part of [sidebar, reader]) part.watch(view === shown && ["loading", undefined].includes(troubleOf(id)));
   }
 
   /** The library on this computer has started, stopped or come a step further. */
@@ -579,7 +598,7 @@ async function start() {
       window.showInactive();
       return appears();
     } else if (onHere) {
-      watchSidebar();
+      watchPage();
       arrange();
     }
     ownView.sendState(await state());
@@ -630,7 +649,16 @@ async function start() {
         },
         onRead: artifact => lookAt(id, artifact),
         openHere: address => openHere(address, () => server.view === front()),
-        onSidebar: () => {
+        onHome: from => {
+          // The state first, because a button that was off cannot take the keyboard.
+          void state().then(next => {
+            ownView.sendState(next);
+            if (window.isDestroyed() || server.view !== front() || !server.view.webContents.isFocused()) return;
+            ownView.view.webContents.focus();
+            ownView.show({ reader: from });
+          });
+        },
+        onPage: () => {
           if (views.get(id) !== server || server.view !== shown) return;
           takeTheme();
           void state().then(ownView.sendState);
@@ -643,7 +671,7 @@ async function start() {
           else troubles.delete(id);
           if (trouble !== "down") errors.delete(id);
           if (server.view === shown) arrange();
-          watchSidebar();
+          watchPage();
           // The account can be signed in again, or no more.
           void tellMoves();
           void state().then(ownView.sendState);
@@ -674,7 +702,7 @@ async function start() {
       window.contentView.addChildView(view, 0);
     }
     shown = current ? views.get(current.id)?.view : undefined;
-    watchSidebar();
+    watchPage();
     takeTheme();
     // On Linux the menu bar takes space from the window, so it comes first.
     setMenu(await servers.entries());
@@ -816,14 +844,7 @@ async function start() {
     troubles.delete(id);
     if (view) {
       if (!window.isDestroyed()) window.contentView.removeChildView(view);
-      const { webContents } = view;
-      const pid = webContents.getOSProcessId();
-      if (pid) {
-        const ended = once(webContents, "render-process-gone");
-        // Not a forced crash, because on Linux the process can take many seconds to end after one.
-        try { process.kill(pid, "SIGKILL"); } catch { /* It has just ended by itself. */ }
-        await ended;
-      }
+      await endPage(view.webContents);
     }
     await stored.closeAllConnections();
     if (await servers.kept.get(id)) await requests.signOut(id);
@@ -870,11 +891,11 @@ async function start() {
   }
 
   /** Asks only if the page holds something unfinished. Nothing changes for a person who has gone on meanwhile. */
-  async function askReload(server: ServerView) {
-    const asks = await server.unfinished();
-    if (window.isDestroyed() || server !== onScreen() || covered) return;
-    if (asks) ownView.show({ what: "reload" });
-    else server.reload();
+  async function askLeave(server: ServerView, what: "reload" | "back") {
+    const at = server.reading()?.at, asks = await server.unfinished();
+    if (window.isDestroyed() || server !== onScreen() || covered || server.reading()?.at !== at) return;
+    if (asks) ownView.show({ what });
+    else await server[what]();
   }
   /** The question about a quit that is on the screen, and what its button does. */
   let asksQuit: { at: number; go(): void } | null = null;
@@ -933,7 +954,7 @@ async function start() {
       { role: "fileMenu", submenu: mac ? [add, line, close] : [add, line, settings, line, close, quit] },
       { role: "editMenu" },
       { label: t("View"), submenu: [
-        page(t("Reload page"), "CmdOrCtrl+R", server => void askReload(server), () => !!shown && !covered),
+        page(t("Reload page"), "CmdOrCtrl+R", server => void askLeave(server, "reload"), () => !!shown && !covered),
         page(t("Back"), mac ? "Cmd+[" : "Alt+Left", server => server.step(-1), () => !!history()?.canGoBack()),
         page(t("Forward"), mac ? "Cmd+]" : "Alt+Right", server => server.step(1), () => !!history()?.canGoForward()),
         line,

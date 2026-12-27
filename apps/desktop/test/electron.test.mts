@@ -895,7 +895,10 @@ it("opens a page of the server in the browser only for the link that a person pr
   await goTo(2, "/Studio/s/guide");
   await eventually(() => ask("runInUpload", 2, "document.title").catch(() => null), "Upload");
   await drawn(2);
-  await ask("run", 2, `document.body.insertAdjacentHTML("beforeend", '<a id="test" target="_blank" rel="noopener" style="position:fixed;z-index:99;inset:0 auto auto 0;width:90px;height:30px"></a>')`);
+  await ask("run", 2, `document.body.insertAdjacentHTML("beforeend", '<a id="test" target="_blank" rel="noopener" style="position:fixed;z-index:99;inset:0 auto auto 0;width:90px;height:30px;background:#fff"></a>')`);
+  // Chromium gives a press above an artifact to what its last drawn frame shows there, so the link has a colour and is drawn first.
+  await ask("run", 2, "new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))");
+  await pause(200);
   const before = opened.length;
   const press = async (address: string) => {
     await ask("run", 2, `void (document.querySelector("#test").href = ${JSON.stringify(address)})`);
@@ -1006,6 +1009,9 @@ it("has no sidebar button to press where there is no sidebar", async () => {
   // An open artifact has none.
   await goTo(2, "/Studio/s/guide");
   await eventually(() => ask("runInUpload", 2, "document.title").catch(() => null), "Upload");
+  await eventually(sidebarButton, null);
+  // A page of a server that has no artifact and no sidebar.
+  await goTo(2, "/Studio/for-agents");
   await eventually(sidebarButton, "off");
   // A click of a test never moves the keyboard to another view. That a real one cannot is due to this: the button that is off belongs to the area that moves the window.
   const area = () => ask("run", 0, `getComputedStyle(document.querySelector("#sidebar")).webkitAppRegion`);
@@ -1054,13 +1060,13 @@ it("lets no uploaded page touch the sidebar or its button", async () => {
     await pause(500);
     assert.deepEqual([await sidebarIn(2), await sidebarButton()], [["open", "open"], "true"]);
     assert.equal(await ask("run", 0, "document.documentElement.dataset.theme ?? null"), null);
-    // In the reader, where the button is off.
+    // In the reader, where the strip has no such button.
     await goTo(2, "/Studio/s/guide");
     await eventually(async () => (await reached()).length > 1, true);
-    await eventually(sidebarButton, "off");
+    await eventually(sidebarButton, null);
     await pause(500);
     assert.deepEqual(new Set(await reached()), new Set(["2"]));
-    assert.deepEqual([await ask("run", 2, "document.documentElement.dataset.sidebar ?? null"), await sidebarButton()], [null, "off"]);
+    assert.deepEqual([await ask("run", 2, "document.documentElement.dataset.sidebar ?? null"), await sidebarButton()], [null, null]);
   } finally { inUpload = ""; }
 });
 
@@ -1171,7 +1177,7 @@ it("gives the app's calls to its own view only", async () => {
   await startWithServers();
   assert.match(await ask("preload", 0), /preload\.cjs$/);
   const own = await ask("run", 0, "Object.keys(reslope).sort()");
-  assert.deepEqual(own, ["add", "addAccount", "approveLogin", "check", "connectAgent", "copyAddress", "copyForAgent", "cover", "disconnectAgent", "getUpdate", "getVersionBefore", "leave", "library", "lookByItself", "lookForUpdate", "move", "moveWindow", "onLink", "onShow", "onState", "open", "openAtLogin", "openBrowser", "openLink", "remove", "restart", "retry", "showFolder", "showLog", "signIn", "signInAgain", "signOut", "startWith", "state", "stopSignIn", "toggleSidebar"]);
+  assert.deepEqual(own, ["add", "addAccount", "approveLogin", "check", "connectAgent", "copyAddress", "copyForAgent", "cover", "disconnectAgent", "getUpdate", "getVersionBefore", "leave", "library", "lookByItself", "lookForUpdate", "move", "moveWindow", "onLink", "onShow", "onState", "open", "openAtLogin", "openBrowser", "openLink", "readerAct", "remove", "restart", "retry", "showFolder", "showLog", "signIn", "signInAgain", "signOut", "startWith", "state", "stopSignIn", "toggleSidebar"]);
   for (const view of [1, 2]) {
     assert.equal(await ask("preload", view), null);
     assert.equal(await ask("run", view, "typeof reslope + typeof require + typeof process"), "undefined".repeat(3));
@@ -1182,6 +1188,7 @@ it("gives the app's calls to its own view only", async () => {
   // The name of an agent becomes the name of a file.
   for (const call of ["connectAgent", "disconnectAgent", "copyForAgent"]) for (const name of ["'../claude'", "'toString'", "['claude']", ""]) await assert.rejects(ask("run", 0, `reslope.${call}(${name})`), new RegExp("Refused: " + call));
   for (const values of ["'1', 0, true", "0.5, 0, true", "1e9, 0, true", "0, 0"]) await assert.rejects(ask("run", 0, `reslope.moveWindow(${values})`), /Refused: moveWindow/);
+  for (const values of ["'versions', true, 0, 1", "'more', 1, 0, 1", "'more', true, 0.5, 1", "'more', true, 0, '1'", "'more', true, 0"]) await assert.rejects(ask("run", 0, `reslope.readerAct(${values})`), /Refused: readerAct/);
 });
 
 it("keeps the app's own view on its own files", async () => {
