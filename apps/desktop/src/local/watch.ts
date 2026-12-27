@@ -92,7 +92,7 @@ export function watch(start: Start, { say, changed, pauses = [500, 3000, 9000], 
         continue;
       }
       if (lasting.includes(reason) || restarts >= pauses.length) {
-        say(`Stopped. ${reasons[reason]}`);
+        say(reason === "failed" ? "Stopped." : `Stopped. ${reasons[reason]}`);
         return become({ is: "stopped", at: Date.now(), reason, restarts, before: ended!.before });
       }
       become({ is: "starting", first: false, step: "folder", restart: restarts + 1 });

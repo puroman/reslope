@@ -455,9 +455,9 @@ function hereScreen() {
         + t("Without a copy, you cannot go back to the version before if this one has a problem with your library.")))));
     if (reason === "put-back") return card(glyph("rotate-ccw-clock"), h("h1", { "data-say": true }, t("Your library is as before the update")), h("p", { "data-say": true }, before ? t("To open it, install version {version} of the app again.", { version: before }) : t("To open it, install the version from before the update again.")),
       h("div", { class: "acts" }, mainButton(t("Get that version"), () => void app.getVersionBefore()), button(t("Try this version again"), "btn", () => void app.restart())));
-    const when = !ran(reason) ? "" : restarts > 1 ? t("The library stopped at {time}, and {count} restarts failed.", { time, count: restarts }) : t("The library stopped at {time}.", { time });
+    const when = ran(reason) && t("The last of {count} restarts failed at {time}.", { time, count: restarts }), why = reasons[reason];
     return card(glyph("triangle-alert", "danger"), h("h1", { "data-say": true }, reason === "disk-full" ? t("Your library stopped") : t("Your library could not start")),
-      h("p", { "data-say": true }, [reasons[reason], when, facts?.folder && t("Your library is still in the data folder.")].filter(Boolean).join(" ")),
+      h("p", { "data-say": true }, [...reason === "failed" ? [when, why] : [why, when], facts?.folder && t("Your library is still in the data folder.")].filter(Boolean).join(" ")),
       h("div", { class: "acts" }, mainButton(t("Restart"), () => void tryAgain(), false, needsApp(reason) ? "btn" : undefined), log, facts?.folder && button(t("Show data folder"), "btn ghost", () => void app.showFolder())),
       before !== undefined && (reason === "failed" || reason === "newer") && h("div", { class: "msg" }, icon("rotate-ccw-clock"), h("div", {}, h("b", {}, t("You can go back to before the update")),
         h("span", {}, t("The app has a copy of the database from then, and nothing you made is missing in it. The version from before the update can open it.")),
@@ -686,7 +686,8 @@ function linkDialog({ server, accounts, unfinished }: Offer) {
     unfinished ? h("div", { class: "body" }, h("p", {}, t("The page from {address} that is open in the app has something unfinished. Finish it on that page, then open the link again.", { address: host }))) :
     h("div", { class: "body" }, h("p", {}, t("A link in your browser leads to an artifact on {address}. Which account do you want to use?", { address: host })),
       h("div", { class: "rows clip" }, ...places.map(({ id, name, account = host, signedIn }) => h("button", { type: "button", class: "pick", "data-id": id, "data-early": true, click: () => openWith(id) },
-        h("span", {}, h("b", {}, name), h("small", {}, signedIn === false ? t("{account} · Signed out", { account }) : account)), icon("chevron-right")))))));
+        h("span", {}, h("b", {}, name), h("small", {}, signedIn === false ? t("{account} · Signed out", { account }) : account)), icon("chevron-right"))))),
+    unfinished && h("footer", {}, button(t("Close"), "btn", close))));
 }
 
 const focusFirst = (how?: FocusOptions) => document.querySelector<HTMLElement>("[data-first]")?.focus(how);
