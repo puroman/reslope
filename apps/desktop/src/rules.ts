@@ -125,6 +125,10 @@ export const mayOpenPage = (address: string, server: Server) => destination(addr
 export const isArtifact = (address: string, server: Server) =>
   destination(address, server) === "page" && /^\/[csv]\/[\w-]+\/?$/.test(new URL(address).pathname.slice(server.base.length));
 
+/** Whether the page shows one artifact, and so has its colour. */
+export const isReader = (address: string, server: Server) =>
+  destination(address, server) === "page" && /^\/[sv]\/[\w-]+\/?$/.test(new URL(address).pathname.slice(server.base.length));
+
 /** Rule B: links that the system browser may open instead. */
 export function opensInBrowser(address: string, origin: string) {
   const url = parse(address);

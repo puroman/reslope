@@ -6,7 +6,7 @@ import { cn } from "../cn";
 import { Avatar, Button, Checkbox, Dot, EmptyState, Input, Popover, Pressable, Select } from "../design";
 import { smallText } from "../design/overlay";
 import { useNextRow } from "../next-row";
-import { usePhone } from "../use-phone";
+import { useLow, usePhone } from "../use-phone";
 import { usePanelPlace } from "./activity-panel";
 import { bodyText, headingText, quietText, touchRow } from "./classes";
 import { CommentHighlight } from "./comment-highlight";
@@ -216,19 +216,19 @@ export function DiscussionList({ feed, state, counts, rows, filters, options, fi
   /** What to tell a person who cannot start a comment here. */
   closed?: string;
 }) {
-  const t = useT(), phone = usePhone();
+  const t = useT(), phone = usePhone(), low = useLow();
   const { tab } = filters;
   const [title, hint] = filters.search ? ["No comments match your search.", "Try other words."]
     : tab === "all" && filters.status === "resolved" ? ["Nothing resolved yet", "Resolved comments stay here, and you can reopen them."] : EMPTY[tab];
   const all = filters.status && counts?.[filters.status];
   // The server does not count unread comments. Once all of them are here, the rows tell.
   const matching = tab !== "unread" ? state.total : state.hasMore ? null : rows.length;
-  return <div className="grid gap-0.5 py-2">
+  return <div className={cn("grid gap-0.5 py-2", low && !rows.length && "my-auto")}>
     {state.drawn && hidesSome(filters) && typeof all === "number" && matching !== null &&
       <p className={cn("comment-matching m-0 tabular-nums", quietText)} role="status">{t("{n} of {total}", { n: matching, total: all })}</p>}
     {rows.map(detail => <DiscussionRow key={detail.thread.id} detail={detail} options={options} filePath={filePath} shownVersion={shownVersion} query={filters.search}
       unread={unread.has(detail.thread.id)} selected={detail.thread.id === selectedId} busy={state.busy} onChoose={onChoose} onResolve={onResolve} />)}
-    {!rows.length && !state.problem && state.drawn && state.access?.canRead && <div className="comment-empty">
+    {!rows.length && !state.problem && state.drawn && state.access?.canRead && <div className={cn("comment-empty", low && "[&>.ds-empty]:py-0" /* so that the box to write in stays in sight */)}>
       <EmptyState heading="h3" icon={<MessageCircle size={20} />} title={t(title)}>{title !== EMPTY.all[0] ? t(hint) : closed || t(phone ? PHONE_HINT : hint)}</EmptyState>
     </div>}
     <LoadMore feed={feed} state={state} />
