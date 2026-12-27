@@ -7,6 +7,7 @@ import { Banner, Button, Dialog } from "../design";
 import { smallText } from "../design/overlay";
 import { answerInTime } from "../reader/site-data";
 import { useUi } from "../runtime";
+import { onlyHere } from "../sharing/only-here";
 import { readNewArtifactPolicy } from "../sharing/new-artifact-policy";
 import { fmtBytes, sizeOf, type Picked } from "./core/files";
 import type { NextVersion } from "./use-upload";
@@ -55,7 +56,7 @@ function useReaders(guest: boolean, account: string | null | undefined, version?
   useEffect(() => { if (asks) void read(); }, [asks, read]);
   const now = typeof next === "string" && next !== "failed" ? next : undefined, known = typeof next === "string" ? undefined : next;
   return {
-    text: guest ? t(READERS.private) : version ? now && (now === "private" ? t("The owner and everyone it is shared with will be able to open it.") : open(now))
+    text: onlyHere() ? t("Only on this computer. Nobody else can open it.") : guest ? t(READERS.private) : version ? now && (now === "private" ? t("The owner and everyone it is shared with will be able to open it.") : open(now))
       : known === null ? t("Your workspace decides who will be able to open it.") : known && (known.several && known.policy.audience === "tenant" ? t("Members of {workspace} will be able to open it.", { workspace: known.workspace.name }) : open(known.policy.audience)),
     /** What the server compares before it publishes. */
     access: known ? `${known.workspace.id}:${known.policy.audience}` : now,
