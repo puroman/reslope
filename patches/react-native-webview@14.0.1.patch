@@ -1,12 +1,24 @@
+diff --git a/android/src/main/AndroidManifestNew.xml b/android/src/main/AndroidManifestNew.xml
+index a024c062b205413cd1a32d0b731cd25cc8772d29..6b9f1ffc34e48d77eb82cafa1886ea9a34fc0c0c 100644
+--- a/android/src/main/AndroidManifestNew.xml
++++ b/android/src/main/AndroidManifestNew.xml
+@@ -22,5 +22,6 @@
+         android:name="android.support.FILE_PROVIDER_PATHS"
+         android:resource="@xml/file_provider_paths" />
+     </provider>
++    <service android:name=".PdfPages" android:process=":pdf" android:isolatedProcess="true" android:exported="false" />
+   </application>
+ </manifest>
 diff --git a/android/src/main/java/com/reactnativecommunity/webview/KeptCopy.kt b/android/src/main/java/com/reactnativecommunity/webview/KeptCopy.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..9de10e8904fab175fa8d094b28d112c5eb163544
+index 0000000000000000000000000000000000000000..1f9fe7ccb301e5b85c8a5288dd3d425fe003c76d
 --- /dev/null
 +++ b/android/src/main/java/com/reactnativecommunity/webview/KeptCopy.kt
-@@ -0,0 +1,82 @@
+@@ -0,0 +1,95 @@
 +package com.reactnativecommunity.webview
 +
 +import java.io.ByteArrayInputStream
++import java.io.Closeable
 +import java.io.File
 +import java.io.FileInputStream
 +import java.io.IOException
@@ -17,26 +29,35 @@ index 0000000000000000000000000000000000000000..9de10e8904fab175fa8d094b28d112c5
 +import org.json.JSONObject
 +
 +/** Answers for one kept copy of an artifact, from the phone alone. The app has checked what `text` says: the copy's folder, the paths its pages
-+    begin with, and for each path the number of its file there and the headers that the server sent with it. */
-+internal class KeptCopy(text: String) {
++    begin with, and for each path the number of its file there and the headers that the server sent with it. A document is one PDF, for which `pages`
++    gets the file and the words for one page of many. */
++internal class KeptCopy(text: String, pages: (File, String) -> Pages) {
++  /** The page of HTML around all pages of a PDF is 0. Nothing if there is no such page or the file is none. */
++  interface Pages : Closeable { fun read(page: Int): InputStream? }
++
 +  class Answer(val status: Int, val reason: String, val headers: Map<String, String>, val body: InputStream)
 +
 +  private val said = JSONObject(text)
 +  private val folder = File(URI(said.getString("folder")))
 +  private val roots = said.getJSONArray("roots").let { all -> List(all.length(), all::getString) }
 +  private val files = said.getJSONObject("files")
++  private val pages = if (said.has("pdf")) pages(File(folder, "0"), said.getString("pdf")) else null
 +
 +  /** Nothing is read any more once the page is gone, also not of a file on its way. */
 +  @Volatile private var open = true
-+  fun close() { open = false }
++  fun close() {
++    open = false
++    pages?.close()
++  }
 +
 +  fun has(path: String) = named(path)?.let(files::has) == true
 +
-+  fun answer(method: String, path: String, range: String?): Answer {
++  fun answer(method: String, path: String, range: String?, query: String? = null): Answer {
 +    if (method != "GET") return none(405, "Method Not Allowed")
 +    val found = named(path)?.let(files::optJSONArray)
 +    val file = found?.let { File(folder, it.getInt(0).toString()) }
 +    if (!open || file == null || !file.isFile) return none(404, "Not Found")
++    if (pages != null) return (if (query == null) 0 else query.toIntOrNull()?.takeIf { it > 0 })?.let(pages::read)?.let { Answer(200, "OK", drawn(if (query == null) "text/html; charset=utf-8" else "image/jpeg"), it) } ?: none(415, "Unsupported Media Type")
 +    val sent = found.getJSONObject(1)
 +    val headers = sent.keys().asSequence().associateWith(sent::getString) + mapOf("cache-control" to "no-store", "accept-ranges" to "bytes")
 +    val total = file.length()
@@ -81,6 +102,9 @@ index 0000000000000000000000000000000000000000..9de10e8904fab175fa8d094b28d112c5
 +    /** No server can have such a name, so what is not answered here goes nowhere. */
 +    fun owns(host: String?) = host != null && host.trimEnd('.').endsWith(".invalid", ignoreCase = true)
 +
++    /** Nothing but these pictures loads. A browser waits with those that are not on the screen only where scripts could run, and the second rule allows none. */
++    private fun drawn(type: String) = mapOf("content-type" to type, "content-security-policy" to "sandbox allow-scripts; default-src 'none'; img-src 'self'; style-src 'unsafe-inline'", "x-content-type-options" to "nosniff", "cache-control" to "no-store")
++
 +    fun none(status: Int, reason: String, more: Map<String, String> = emptyMap()) = Answer(status, reason, more + mapOf(
 +      "content-type" to "text/plain; charset=utf-8", "content-security-policy" to "sandbox", "x-content-type-options" to "nosniff", "access-control-allow-origin" to "*", "cache-control" to "no-store",
 +    ), ByteArrayInputStream(ByteArray(0)))
@@ -88,7 +112,7 @@ index 0000000000000000000000000000000000000000..9de10e8904fab175fa8d094b28d112c5
 +}
 diff --git a/android/src/main/java/com/reactnativecommunity/webview/LockedWebView.kt b/android/src/main/java/com/reactnativecommunity/webview/LockedWebView.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..83fbb67cff2f31d3b84b63a3c930f00e3dc617bd
+index 0000000000000000000000000000000000000000..38f6e10c80970b62bf6e96a7214ca94d49841f75
 --- /dev/null
 +++ b/android/src/main/java/com/reactnativecommunity/webview/LockedWebView.kt
 @@ -0,0 +1,156 @@
@@ -189,7 +213,7 @@ index 0000000000000000000000000000000000000000..83fbb67cff2f31d3b84b63a3c930f00e
 +  /** Whatever happens here, the network hears nothing of it. */
 +  private fun answered(request: WebResourceRequest): WebResourceResponse {
 +    val range = request.requestHeaders?.entries?.find { it.key.equals("range", ignoreCase = true) }?.value
-+    val answer = copy?.takeIf { request.url.toString().startsWith(web.lockedTo) }?.answer(request.method, request.url.encodedPath ?: "/", range) ?: KeptCopy.none(404, "Not Found")
++    val answer = copy?.takeIf { request.url.toString().startsWith(web.lockedTo) }?.answer(request.method, request.url.encodedPath ?: "/", range, request.url.encodedQuery) ?: KeptCopy.none(404, "Not Found")
 +    val type = answer.headers.getValue("content-type").split("; charset=")
 +    return WebResourceResponse(type[0], type.getOrNull(1), answer.status, answer.reason, answer.headers, answer.body)
 +  }
@@ -349,6 +373,150 @@ index 0000000000000000000000000000000000000000..8ef565f2c64c5b47b3e9767c3d3cefbe
 +  override fun getEventData() = colors
 +  companion object { const val NAME = "topPageEdges" }
 +}
+diff --git a/android/src/main/java/com/reactnativecommunity/webview/PdfPages.kt b/android/src/main/java/com/reactnativecommunity/webview/PdfPages.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..9e6e4f0824ad1e7ee32237aba2fac009cbcb278c
+--- /dev/null
++++ b/android/src/main/java/com/reactnativecommunity/webview/PdfPages.kt
+@@ -0,0 +1,138 @@
++package com.reactnativecommunity.webview
++
++import android.app.Service
++import android.content.ComponentName
++import android.content.Context
++import android.content.Intent
++import android.content.ServiceConnection
++import android.graphics.Bitmap
++import android.graphics.Color
++import android.graphics.pdf.PdfRenderer
++import android.os.Binder
++import android.os.Build
++import android.os.IBinder
++import android.os.Parcel
++import android.os.ParcelFileDescriptor
++import android.os.Process
++import android.os.RemoteException
++import android.text.TextUtils
++import java.io.ByteArrayOutputStream
++import java.io.File
++import java.io.IOException
++import java.io.InputStream
++import java.io.OutputStream
++import java.util.concurrent.CompletableFuture
++import java.util.concurrent.TimeUnit
++import kotlin.concurrent.thread
++import kotlin.math.roundToInt
++import kotlin.math.sqrt
++
++private const val READ = IBinder.FIRST_CALL_TRANSACTION
++/** Pages of one document. */
++private const val MOST = 10_000
++/** Picture elements of one page, four bytes each. */
++private const val LARGEST = 12_000_000f
++
++/** Reads a PDF that nobody vouches for: a page of HTML that shows all its pages, and the picture of each. Android's web view cannot show a PDF, and
++    what reads one has had holes, so this has a process of its own without the app's rights, files and network. It gets one open file and what to write to. */
++class PdfPages : Service() {
++  private var pdf: PdfRenderer? = null
++
++  override fun onBind(intent: Intent) = object : Binder() {
++    override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
++      if (code != READ) return super.onTransact(code, data, reply, flags)
++      val (file, out) = List(2) { ParcelFileDescriptor.CREATOR.createFromParcel(data) }
++      // Says only when it has all of it that it has something: a document can end this process or keep it for ever.
++      val bytes = try { read(file, data.readInt(), data.readInt(), data.readString()!!) } catch (_: Throwable) { null }
++      reply!!.writeInt(if (bytes == null) 0 else 1)
++      // The other side reads after the answer, and may stop at any time.
++      thread { try { ParcelFileDescriptor.AutoCloseOutputStream(out).use { it.write(bytes ?: ByteArray(0)) } } catch (_: IOException) {} }
++      return true
++    }
++  }
++
++  /** One after the other: only one page may be open. */
++  @Synchronized private fun read(file: ParcelFileDescriptor, page: Int, width: Int, words: String): ByteArray? {
++    val pdf = pdf ?: PdfRenderer(file).also { pdf = it }
++    if (pdf.pageCount !in maxOf(1, page)..MOST) return null
++    return ByteArrayOutputStream().also { if (page == 0) pdf.html(words, it) else pdf.picture(page - 1, width, it) }.toByteArray()
++  }
++
++  /** The next document gets a new process. */
++  override fun onUnbind(intent: Intent): Boolean {
++    Process.killProcess(Process.myPid())
++    return false
++  }
++}
++
++private fun PdfRenderer.picture(at: Int, width: Int, out: OutputStream) = openPage(at).use { page ->
++  val scale = minOf(width / page.width.toFloat(), sqrt(LARGEST / page.width / page.height))
++  val picture = Bitmap.createBitmap((page.width * scale).roundToInt().coerceAtLeast(1), (page.height * scale).roundToInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
++  picture.eraseColor(Color.WHITE)
++  page.render(picture, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
++  picture.compress(Bitmap.CompressFormat.JPEG, 90, out)
++}
++
++/** Looks as the server's own page for a document in the app. */
++private fun PdfRenderer.html(words: String, out: OutputStream) = out.bufferedWriter().use { to ->
++  to.write("""<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>
++:root { color-scheme: light dark; background: #e4e4e6; }
++body { margin: 0; padding: 12px 0 40px; }
++div { position: relative; width: calc(100% - 24px); margin: 0 auto 14px; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
++img { display: block; width: 100%; height: 100%; }
++a { position: absolute; }
++@media (prefers-color-scheme: dark) { :root { background: #22252a; } }
++</style>""")
++  for (at in 1..pageCount) openPage(at - 1).use { page ->
++    val (width, height) = page.width.toFloat() to page.height.toFloat()
++    // Before Android 15 the system tells nothing of what is on a page, and of links inside the document it never does.
++    val text = if (Build.VERSION.SDK_INT >= 35) page.textContents.joinToString(" ") { it.text } else ""
++    val links = if (Build.VERSION.SDK_INT >= 35) page.linkContents.filter { it.uri.scheme?.lowercase() in setOf("http", "https") } else emptyList()
++    val name = words.replace("{n}", "$at").replace("{count}", "$pageCount")
++    to.write("""<div style="max-width:${width * 1.5}px;aspect-ratio:$width/$height"><img loading="lazy" src="?$at" alt="${TextUtils.htmlEncode("$name. $text")}">""")
++    for (link in links) for (place in link.bounds) {
++      val address = TextUtils.htmlEncode("${link.uri}")
++      to.write("""<a href="$address" aria-label="$address" style="left:${place.left / width * 100}%;top:${place.top / height * 100}%;width:${place.width() / width * 100}%;height:${place.height() / height * 100}%"></a>""")
++    }
++    to.write("</div>\n")
++  }
++}
++
++/** The app's side of it, for one document. */
++internal class PdfReader(private val context: Context, private val file: File, private val words: String) : KeptCopy.Pages, ServiceConnection {
++  @Volatile private var service = CompletableFuture<IBinder>()
++  // Twice as wide as the screen, for two fingers.
++  private val width = (context.resources.displayMetrics.run { minOf(widthPixels, heightPixels) } * 2).coerceAtMost(2400)
++  private val bound = context.bindService(Intent(context, PdfPages::class.java), this, Context.BIND_AUTO_CREATE)
++
++  override fun onServiceConnected(name: ComponentName, binder: IBinder) { service.complete(binder) }
++  /** A page has ended the process. The system starts another. */
++  override fun onServiceDisconnected(name: ComponentName) { service = CompletableFuture() }
++
++  /** Waits for the process, so not for the main thread. */
++  override fun read(page: Int): InputStream? {
++    val data = Parcel.obtain()
++    val reply = Parcel.obtain()
++    return try {
++      val binder = service.get(10, TimeUnit.SECONDS)
++      ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { pdf ->
++        val (from, to) = ParcelFileDescriptor.createPipe()
++        val body = ParcelFileDescriptor.AutoCloseInputStream(from)
++        to.use {
++          pdf.writeToParcel(data, 0)
++          it.writeToParcel(data, 0)
++          data.writeInt(page)
++          data.writeInt(width)
++          data.writeString(words)
++          val opened = try { binder.transact(READ, data, reply, 0) && reply.readInt() > 0 } catch (_: RemoteException) { false }
++          if (opened) body else { body.close(); null }
++        }
++      }
++    } catch (_: Exception) { null } finally {
++      data.recycle()
++      reply.recycle()
++    }
++  }
++
++  override fun close() { if (bound) context.unbindService(this) }
++}
 diff --git a/android/src/main/java/com/reactnativecommunity/webview/RNCWebView.java b/android/src/main/java/com/reactnativecommunity/webview/RNCWebView.java
 index 80c68034b193a47bedb56ca527352de9548e8ac6..108ecf8ed0335b3322169a772a2f4905722179f7 100644
 --- a/android/src/main/java/com/reactnativecommunity/webview/RNCWebView.java
@@ -391,7 +559,7 @@ index 209b85525f0ceadae168b7575de00eafe4dba1d0..46d069f0661d69919f18a4e454e56b50
            webView,
            code,
 diff --git a/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewManagerImpl.kt b/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewManagerImpl.kt
-index f83033b3597a425da159555233bacce250ccfce0..68795ee42d00a27657eefc9c9192747877baf09f 100644
+index f83033b3597a425da159555233bacce250ccfce0..1be49946bd481748acea059dfdfc710110735e9e 100644
 --- a/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewManagerImpl.kt
 +++ b/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewManagerImpl.kt
 @@ -13,9 +13,12 @@ import android.view.ViewGroup
@@ -465,7 +633,7 @@ index f83033b3597a425da159555233bacce250ccfce0..68795ee42d00a27657eefc9c91927478
 +                view.lockedTo = Regex("^https?://[^/?#@]+(/[^?#]*(?=/))?").find(url ?: "")?.value?.plus("/") ?: "nothing"
 +                if (open) return // A new address for the open page: only its folder changes, and nothing loads.
 +                view.keptCopy?.let {
-+                    client.copy = KeptCopy(it)
++                    client.copy = KeptCopy(it) { file, words -> PdfReader(view.context.applicationContext, file, words) }
 +                    view.lockedTo = Regex("^https://[0-9a-f]+\\.invalid/").find(url ?: "")?.value ?: "nothing"
 +                }
                  val previousUrl = view.url

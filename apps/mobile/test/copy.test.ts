@@ -52,6 +52,15 @@ it("takes the policy also with the hosts of a package, without downloads", () =>
   for (const policy of ["sandbox allow-forms allow-modals allow-popups allow-scripts", `${page["content-security-policy"]}; connect-src 'self' https://api.example.test wss://live.example.test:8443`]) assert.ok(open({ ...good, files: [{ ...good.files[0]!, headers: headers("text/html; charset=utf-8", policy) }] }), policy);
 });
 
+it("is a PDF only by its name and its type together, and with nothing beside it", () => {
+  const document = (path: string, type: string, ...more: object[]) => open({ ...good, start: path, files: [{ path, size: 5, headers: headers(type) }, ...more] });
+  const { path, kept } = document("original/A plan.pdf", "application/pdf")!, { pdf, files } = JSON.parse(kept);
+  assert.deepEqual([path, pdf, files[""]], ["/api/preview/report~a/original/A%20plan.pdf", "Page {n} of {count}", [0, headers("application/pdf")]]);
+  assert.equal(JSON.parse(open()!.kept).pdf, undefined);
+  for (const [name, type] of [["x.pdf", "text/html; charset=utf-8"], ["x.PDF", "application/octet-stream"], ["index.html", "application/pdf"], ["", "application/pdf"]] as const) assert.equal(document(name, type), undefined, `${name} ${type}`);
+  assert.equal(document("x.pdf", "application/pdf", good.files[1]!), undefined);
+});
+
 it("opens nothing if one thing in it is odd", () => {
   const file = (change: object) => ({ ...good, files: [good.files[0], { ...good.files[1], ...change }] }), policy = (text: string) => file({ headers: headers("text/html", text) });
   const { "referrer-policy": _, ...four } = page;

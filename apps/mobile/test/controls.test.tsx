@@ -825,7 +825,7 @@ describe("a copy that the phone keeps", () => {
     assert.match(text(), /Kept offline/);
   });
 
-  it("says why there is none, and does not offer one of a document", async () => {
+  it("says why there is none, and offers one of a document only if that has pages", async () => {
     for (const [reason, says] of [["room", /No room for this copyYour copies take 616 MB of 1 GB\. Remove some, or free up space on this phone\./], ["problem", /Couldn’t keep this offline/]] as const) {
       await menu();
       await press("Keep offline");
@@ -835,6 +835,11 @@ describe("a copy that the phone keeps", () => {
       root = createRoot(document.querySelector("main")!);
     }
     kind = "document";
+    await menu();
+    assert.ok(named("Keep offline"));
+    await act(async () => root.unmount());
+    root = createRoot(document.querySelector("main")!);
+    uses = { v3: ["downloads"] };
     await menu();
     assert.deepEqual([named("Keep offline"), named("Versions") !== undefined], [undefined, true]);
   });
