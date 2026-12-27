@@ -244,6 +244,50 @@ it("compares a link again only after a rest", async () => {
   expect(asked).toEqual([]);
 });
 
+/** An artifact that is the same on both sides, and what its page on the server hears about it. */
+async function onBoth(more: Partial<Parameters<typeof createMoves>[0]> = {}) {
+  const slug = await make(1), moves = open(60_000, more);
+  await moves.show(slug);
+  moves.begin("new", undefined, "acme");
+  await moves.until({ at: "link", link: { state: "same" } as never });
+  const { there } = moves.there()!;
+  moves.close();
+  asked = [];
+  return { moves, slug, there, word: () => moves.wordsThere(place)[there] };
+}
+
+it("compares an artifact when its page on the server opens, once each time", async () => {
+  const { moves, there, word } = await onBoth();
+  await add(there, remote);
+  expect(word()).toEqual({ server: "Acme", state: "same", maySend: true });
+  await Promise.all([moves.lookThere("acme", there), moves.lookThere("acme", there)]);
+  expect(word()).toMatchObject({ state: "newer-there" });
+  expect(asked.filter(path => path.startsWith(`/api/v1/artifacts/${there}?`))).toHaveLength(1);
+});
+
+it("asks nothing for a page of the server that has no copy here, or one of another account", async () => {
+  const { moves, there } = await onBoth();
+  places = [place, { ...place, id: "sam", accountId: "sam", account: "sam@acme.com" }];
+  await moves.lookThere("acme", "something-else");
+  await moves.lookThere("sam", there);
+  await moves.lookThere("gone", there);
+  expect(asked).toEqual([]);
+});
+
+it("does not say that both are the same when the server could not be asked", async () => {
+  const { moves, slug, there, word } = await onBoth({ patience: 300 });
+  const same = { server: "Acme", state: "same", maySend: true };
+  for (const answer of [() => new Response(null, { status: 503 }), (signal?: AbortSignal | null) => new Promise((_, reject) => signal!.addEventListener("abort", () => reject(signal!.reason)))]) {
+    intercept = (_path, _method, signal) => answer(signal);
+    await moves.lookThere("acme", there);
+    expect(word()).toEqual({ ...same, unsure: true });
+    expect(moves.words()[slug]).toEqual({ ...same, unsure: true });
+    intercept = () => {};
+    await moves.lookThere("acme", there);
+    expect(word()).toEqual(same);
+  }
+});
+
 /** The window of an artifact that is on both sides, with the state that was known last, while the comparison waits for `go`. */
 async function drawn(state: "gone-there" | "not-sent", gone: boolean) {
   const slug = await make(2), first = open(), path = join(library, "links.json");
