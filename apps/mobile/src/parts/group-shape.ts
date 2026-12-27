@@ -43,6 +43,8 @@ export function shape({ open, more, right, down }: Way, { size, buttons, tag, me
       x: between(along(-size, tag?.width ?? 0, size, right), along(pad, wide, size, right) + margin, open) - surface.x,
       y: between((size - (tag?.height ?? 0)) / 2, along(-size - pad, line, size, down) + (line - (tag?.height ?? 0)) / 2, open) - surface.y,
     },
+    /** Buttons, words and menu that change places when it turns to the other side are gone while they cross. */
+    seen: within(4 * Math.min(Math.abs(right * 2 - 1), between(1, Math.abs(down * 2 - 1), open)) - 2, 0, 1),
     menu: { x: along(pad, menuWidth, size, right) - surface.x, y: along(-size - pad - line, menu.height, size, down) - surface.y, width: menuWidth },
   };
 }
