@@ -47,7 +47,7 @@ export function Header({ title, menu, onCancel, action: finish, hidden, buttons 
           {/* The system's own strong button blends its text into the glass, so dark text on a light one would be gone. */}
           {action && (
             <Stack.Toolbar.View hidesSharedBackground>
-              <Pressable accessibilityRole="button" accessibilityLabel={action.part === undefined ? action.label : t("Publishing… {percent}%", { percent: action.part })} aria-busy={action.busy} disabled={action.disabled || action.busy} onPress={action.onPress}
+              <Pressable accessibilityRole="button" accessibilityLabel={action.part === undefined ? action.label : t("Publishing… {percent}%", { percent: action.part })} aria-busy={Boolean(action.busy)} disabled={action.disabled || action.busy} onPress={action.onPress}
                 className={`h-11 min-w-16 items-center justify-center overflow-hidden rounded-full bg-primary px-4 active:opacity-80 ${action.part === undefined ? "disabled:opacity-64" : ""}`}>
                 {action.part !== undefined && <Filled part={action.part} />}
                 <Text allowFontScaling={false} className="text-[17px] font-medium text-primary-foreground">{action.label}</Text>

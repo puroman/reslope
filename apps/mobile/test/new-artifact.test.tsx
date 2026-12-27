@@ -188,7 +188,7 @@ it("says why nothing was published, and lets the person change everything", asyn
     await act(async () => root.render(null));
     await draw();
     await send();
-    assert.deepEqual([alert(), announced, open(), Boolean(button("Try again"))], [words, [words], ["title", "Folder", "Who can"], true]);
+    assert.deepEqual([alert(), announced, open(), button("Try again")?.getAttribute("aria-busy")], [words, [words], ["title", "Folder", "Who can"], "false"]);
   }
   // It was the other server's.
   world = both;
