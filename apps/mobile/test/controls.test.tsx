@@ -352,7 +352,7 @@ describe("the button at rest", () => {
     assert.deepEqual([others.length, root!.contains(document.querySelector("iframe")), root!.contains(named("Show controls")!)], [0, true, true]);
   });
 
-  it("does not move without a finger that has moved, and jumps with \"Reduce Motion\"", async () => {
+  it("does not move without a finger that has moved, and only fades with \"Reduce Motion\"", async () => {
     await visit();
     assert.equal(finger.minDistance, 6);
     await hears("onFinalize");
@@ -360,35 +360,45 @@ describe("the button at rest", () => {
     await press("Show controls");
     assert.ok(stillness.moves > 0);
     await press("Hide controls");
-    Object.assign(stillness, { on: true, moves: 0 });
+    Object.assign(stillness, { on: true, moves: 0, fades: 0 });
     try {
       await press("Show controls");
-      assert.deepEqual([surface()[2], stillness.moves], [156, 0]);
+      assert.deepEqual([surface()[2], stillness.moves, stillness.fades], [156, 0, 1]);
     } finally { stillness.on = false; }
   });
 
   it("scrolls its menu if that is longer than the screen, and then cannot be dragged by it", async () => {
     await visit();
-    const whole = viewSize, can = [];
-    await menu();
-    can.push(finger.enabled);
+    const whole = viewSize;
     try {
-      viewSize = { ...whole, content: 900 };
-      await draw();
-      can.push(finger.enabled);
-      await press("Close the menu");
-      can.push(finger.enabled);
+      for (const height of [0, 1]) {
+        [place, viewSize] = [{ side: "right", height }, whole];
+        await draw();
+        await menu();
+        const can = [finger.enabled];
+        // So narrow that the menu does not fit beside the way back.
+        viewSize = { ...whole, width: 320, content: 900 };
+        await draw();
+        can.push(finger.enabled);
+        const [, y, , tall] = surface() as [number, number, number, number];
+        await press("Close the menu");
+        assert.deepEqual([...can, finger.enabled], [true, false, true]);
+        // It is below that, and its buttons are still on the screen.
+        assert.deepEqual([y, y + tall], [56, 788], `${height}`);
+        await press("Hide controls");
+      }
     } finally { viewSize = whole; }
-    assert.deepEqual(can, [true, false, true]);
   });
 
-  it("draws all but the number inside of its surface", async () => {
+  it("draws all but the number inside of its surface, with the button that stays on top", async () => {
     [discussion, card, versions] = [sampleComments(), "v3", [version(4, { current: true }), version(3, { official: true })]];
     await visit();
     await press("Show controls, 2 unread");
     await press("More");
     const cut = named("Hide controls")!.closest(".overflow-hidden, [data-class*='overflow-hidden']")!, group = cut.parentElement!;
     assert.ok(["Close the menu", "Share", "Comments, 2 unread", "Official · v3. Versions", "Pin"].every(name => cut.contains(named(name)!)));
+    // What passes the button while the group opens does not take a quick second tap from it.
+    assert.deepEqual([...cut.querySelectorAll("[style*='z-index: 1']")].flatMap(each => [...each.querySelectorAll("[role=button]")].map(button => button.getAttribute("aria-label"))), ["Hide controls"]);
     assert.deepEqual([...group.children].filter(each => each !== cut).map(each => each.textContent), ["", "2"]);
   });
 });

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, Platform, Pressable, ScrollView, Text, useWindowDimensions, View, type HostInstance } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
-import Animated, { interpolate, useAnimatedStyle, useDerivedValue, useReducedMotion, useSharedValue, withSpring, withTiming, type SharedValue } from "react-native-reanimated";
+import Animated, { interpolate, ReduceMotion, useAnimatedStyle, useDerivedValue, useReducedMotion, useSharedValue, withSpring, withTiming, type SharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import type { Place } from "@/data";
 import { t } from "@/i18n";
@@ -84,7 +84,7 @@ export function ReaderGroup({ state, onState, buttons, badge, label, menu, tag, 
   const still = useReducedMotion(), colors = useColors(), open = state !== "rest", more = state === "more", right = place.side === "left", said = news ?? tag;
   const { width = 0, height = 0 } = screen ?? {}, area: Area = { left: side, top, right: width - side, bottom: height - bottom }, free = { ...area, bottom: height - Math.max(bottom, taken, covered ? covered(height) + 12 : 0) };
   const resting = { x: right ? side : area.right - size, y: within(top + place.height * Math.max(1, area.bottom - size - top), top, free.bottom - size) }, down = resting.y + size / 2 < (free.top + free.bottom) / 2;
-  const menuWidth = Math.min(274 * Math.min(fontScale, 1.4), width - 2 * side), line = said ? Math.max(40, words.height + 12) : 0, longest = Math.max(size, free.bottom - free.top - size - line - (down ? size : 0));
+  const menuWidth = Math.min(274 * Math.min(fontScale, 1.4), width - 2 * side), line = said ? Math.max(40, words.height + 12) : 0, /* Below the way back. */ longest = Math.max(size, free.bottom - free.top - 2 * size - 3 * pad - line);
   const parts = { size, buttons: buttons.length + 2, tag: said && words.width ? words : undefined, menu: { width: menuWidth, height: Math.min(list, longest) } };
   const target = shape({ open: Number(open), more: Number(more), right: Number(right), down: Number(down) }, parts);
   const at = fit(resting, target.surface, free, open ? pad : 0), corner = open ? clear(at, target, area, size) : at;
@@ -104,7 +104,7 @@ export function ReaderGroup({ state, onState, buttons, badge, label, menu, tag, 
     first.current = state;
     if (!still) return;
     fade.set(0);
-    fade.set(withTiming(1, { duration: 140 }));
+    fade.set(withTiming(1, { duration: 140, reduceMotion: ReduceMotion.Never }));
   }, [state, still, fade]);
 
   const drawn = useDerivedValue(() => shape({ open: way.open.get(), more: way.more.get(), right: way.right.get(), down: way.down.get() },
@@ -209,10 +209,10 @@ export function ReaderGroup({ state, onState, buttons, badge, label, menu, tag, 
   );
 }
 
-/** The place of a button in the row, counted from the one that stays. */
+/** The place of a button in the row, counted from the one that stays. That one is above all that passes it: a quick second tap is for it. */
 function Spot({ at, drawn, children }: { at: number; drawn: SharedValue<ReturnType<typeof shape>>; children: ReactNode }) {
   const style = useAnimatedStyle(() => ({ opacity: at ? drawn.get().seen : 1, transform: [{ translateX: drawn.get().button.x + drawn.get().step * at }, { translateY: drawn.get().button.y }] }));
-  return <Animated.View pointerEvents="box-none" style={[{ position: "absolute", top: 0, left: 0 }, style]}>{children}</Animated.View>;
+  return <Animated.View pointerEvents="box-none" style={[{ position: "absolute", top: 0, left: 0, zIndex: at ? 0 : 1 }, style]}>{children}</Animated.View>;
 }
 
 function Push({ ref, label, disabled, expanded, press, onPress, children }: Pick<GroupButton, "label" | "disabled" | "onPress"> & { ref?: React.Ref<HostInstance>; expanded?: boolean; press: string; children: ReactNode }) {
