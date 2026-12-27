@@ -33,7 +33,7 @@ function Page() {
       commentServer: () => discussion,
       recents: () => ({ opened, words: [] }), controlsPlace: place, setControlsPlace: next => { place = next; root.render(<Page />); },
       share: (...link) => { did.push(`share ${link.join(" ")}`); }, openInBrowser: (base, page) => { did.push(`browser ${base}${page}`); }, ...world }}>
-      <ArtifactPage library={team} slug="a" title="Title of a" kind={kind} version={card} onBack={() => {}} onLeave={() => { did.push("leave"); }} />
+      <ArtifactPage library={team} slug="a" title="Title of a" kind={kind} version={card} onCopies={() => { did.push("copies"); }} onBack={() => {}} onLeave={() => { did.push("leave"); }} />
     </DataProvider>
   );
 }
@@ -792,13 +792,13 @@ describe("a copy that the phone keeps", () => {
   let copy: Copy | undefined, making: number | undefined, answer: (is: Awaited<ReturnType<Data["copies"]["keep"]>>) => Promise<void>, fails: boolean;
   const heard = new Set<() => void>(), tell = () => { turn++; for (const each of heard) each(); }, told = () => act(async () => { tell(); await settled(); });
   let turn = 0;
-  const of = (version: string, number?: number): Copy => ({ account: team.id, name: `copy of ${version}`, slug: "a", title: "Title of a", version, number, uses: [], person: "alex", size: 10, keptAt: 0 });
+  const of = (version: string, number?: number): Copy => ({ account: team.id, name: `copy of ${version}`, slug: "a", title: "Title of a", kind: "folder", version, number, uses: [], person: "alex", size: 10, keptAt: 0 });
   const off = (name: string) => (named(name) as HTMLButtonElement | undefined)?.disabled, text = () => document.body.textContent!, wait = (time: number) => act(async () => { await new Promise(done => setTimeout(done, time)); });
   const menu = async () => { await visit(); await press("Show controls"); };
   beforeEach(() => {
     [copy, making, fails, kind] = [undefined, undefined, false, "folder"];
     world = { copies: {
-      subscribe: listener => { heard.add(listener); return () => { heard.delete(listener); }; }, turn: () => turn, find: async () => copy, making: () => making,
+      subscribe: listener => { heard.add(listener); return () => { heard.delete(listener); }; }, turn: () => turn, find: async () => copy, all: async () => copy ? [copy] : [], count: () => Number(copy !== undefined), used: () => 616 * 1024 ** 2, outdated: () => false, making: () => making,
       open: ({ name }) => ({ folder: name, server: team.baseUrl, path: "/index.html", kept: "{}" }),
       keep: (_, { slug, number }, version) => { did.push(`keep ${slug} ${version} ${number}`); making = 0; tell(); return new Promise(done => { answer = async is => { making = undefined; if (is.ok) copy = of(version!, number); done(is); tell(); await settled(); }; }); },
       stop: () => { did.push("stop"); }, remove({ version }) { if (fails) throw new Error("The phone cannot do it"); did.push(`remove ${version}`); copy = undefined; tell(); },
@@ -826,7 +826,7 @@ describe("a copy that the phone keeps", () => {
   });
 
   it("says why there is none, and does not offer one of a document", async () => {
-    for (const [reason, says] of [["room", /There’s no room for this copy/], ["problem", /Couldn’t keep this offline/]] as const) {
+    for (const [reason, says] of [["room", /No room for this copyYour copies take 616 MB of 1 GB\. Remove some, or free up space on this phone\./], ["problem", /Couldn’t keep this offline/]] as const) {
       await menu();
       await press("Keep offline");
       await act(() => answer({ ok: false, reason }));

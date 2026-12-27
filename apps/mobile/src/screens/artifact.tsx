@@ -25,6 +25,7 @@ import type { Copy } from "@/copies";
 import { Controls, useControls } from "@/screens/controls";
 import { Making, useKept } from "@/screens/keeping";
 import { useReading, type Reading } from "@/screens/reading";
+import { bytesText } from "@/size";
 import { offlineTag, tagOf, useVersions, Versions, whoOpens } from "@/screens/versions";
 
 interface Props {
@@ -37,6 +38,10 @@ interface Props {
   version?: string;
   /** The comment that the person came for. The comments open there. */
   goal?: Goal;
+  /** The server did not answer a moment ago, so what the phone keeps opens first. */
+  copyFirst?: boolean;
+  /** To everything that the phone keeps. */
+  onCopies: () => void;
   /** To the library. */
   onBack: () => void;
   /** To where the person came from. */
@@ -47,12 +52,12 @@ interface Props {
 const live = ["db", "user", "connectors"];
 
 /** One artifact on the whole screen, with nothing of the app around it and one button over it. */
-export function ArtifactPage({ library, slug, title, kind, version, goal, onBack, onLeave }: Props) {
-  const { previewAddress, isGone, sendFor, beginSave, openInBrowser, openLink, recents, copies } = useData(), [colors, setColors] = useState<Edges>();
+export function ArtifactPage({ library, slug, title, kind, version, goal, copyFirst, onCopies, onBack, onLeave }: Props) {
+  const { previewAddress, isGone, sendFor, beginSave, openInBrowser, openLink, recents, copies, offlineLimit } = useData(), [colors, setColors] = useState<Edges>();
   const { address, kept, online, version: chosen, shown, stopped, problem, reading } = useReading((signal, which) => previewAddress(library, slug, signal, which), signal => isGone(library, slug, signal), async () => {
     const copy = await copies.find(library, slug).catch(() => undefined), view = copy && copies.open(copy);
     return view && { copy, view };
-  }, version);
+  }, version, copyFirst);
   const there = shown && !stopped && !problem, { open, setOpen, touched } = useControls(there), [list, setList] = useState(false), [said, setSaid] = useState<{ text: string; key: number; waits?: boolean; action?: MessageProps["action"] }>();
   const comments = useComments(library, slug, there ? address?.versionId : undefined), [talk, setTalk] = useState(false), [comes, setComes] = useState(goal !== undefined);
   /** This phone's web view is too old for the app's own page. */
@@ -61,7 +66,7 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, onBack
   const [asking, setAsking] = useState<{ name: string; size: number; answer?: (yes: boolean) => void }>();
   /** The person has opened something since then. The app does not hear when the system's own sheet or browser closes. */
   const opened = useRef(false);
-  const { copy, size } = useKept(library, slug), [removing, setRemoving] = useState(false);
+  const { copy, size } = useKept(library, slug), [removing, setRemoving] = useState(false), [full, setFull] = useState(false);
   /** The person has read that this version is there on the server. */
   const [told, setTold] = useState<string>();
   /** The server is asked for another version. The page waits below, in case that does not open. */
@@ -132,11 +137,12 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, onBack
     if (!framed && uses.some(name => live.includes(name))) say(kept ? t("Its live data needs a connection") : t("Its live data needs the browser"));
   };
   // A notification does not say it.
-  const form = kind ?? recents(library).opened.find(each => each.slug === slug)?.kind;
+  const card = recents(library).opened.find(each => each.slug === slug), form = kind ?? card?.kind;
   const keep = async (id: string, number?: number, older?: boolean) => {
-    const done = await copies.keep(library, { slug, title, kind: form as "single", number }, id);
+    const done = await copies.keep(library, { slug, title, kind: form as "single", cover: card?.cover, number }, id);
     if (done.ok) say(older && number !== undefined ? t("Version {n} kept offline", { n: number }) : t("Kept offline"));
-    else if (done.reason !== "stopped") say(done.reason === "room" ? t("There’s no room for this copy") : t("Couldn’t keep this offline"));
+    else if (done.reason === "room") setFull(true);
+    else if (done.reason !== "stopped") say(t("Couldn’t keep this offline"));
   };
   const remove = (copy: Copy) => {
     try { copies.remove(copy); } catch { return say(t("Couldn’t remove the copy")); }
@@ -174,6 +180,7 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, onBack
       <Comments library={library} comments={comments} open={talk} goal={comes ? goal : undefined} onLeave={onLeave} onClose={() => { setTalk(false); setComes(false); }} />
       <Versions library={library} answer={answer} shown={address?.versionId} open={list} onClose={() => setList(false)} onAgain={again} onChoose={version => void choose(version)} />
       <Alert open={asking?.answer !== undefined} title={t("Save this file?")} message={asking ? t("This artifact wants to save {name} ({size}).", { name: asking.name, size: fmtBytes(asking.size) }) : ""} action={t("Save")} onAction={() => asking?.answer?.(true)} onCancel={() => asking?.answer?.(false)} />
+      <Alert open={full} title={t("No room for this copy")} message={t("Your copies take {used} of {limit}. Remove some, or free up space on this phone.", { used: bytesText(copies.used()), limit: bytesText(offlineLimit) })} cancel={t("Not now")} action={t("Show copies")} onCancel={() => setFull(false)} onAction={() => { setFull(false); onCopies(); }} />
       {/* Without the server nothing brings it back. */}
       <Alert open={removing} title={t("Remove this offline copy?")} message={t("You need a connection to open this artifact again.")} action={t("Remove")} danger onCancel={() => setRemoving(false)} onAction={() => {
         setRemoving(false);

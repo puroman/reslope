@@ -44,6 +44,8 @@ interface Choice extends BaseRow {
   options: string[];
   /** Its place in `options`. */
   chosen: number;
+  /** What the row says in place of the chosen one. */
+  value?: string;
   onChoose: (index: number) => void;
 }
 
@@ -100,7 +102,7 @@ function GroupRow(row: Row) {
   }
 
   const choices = "options" in row && row.options.map((option, index) => <Text key={option} modifiers={[tag(index)]}>{option}</Text>);
-  if (choices && !stacked) {
+  if (choices && !stacked && !row.value) {
     return (
       <Picker selection={row.chosen} onSelectionChange={row.onChoose} modifiers={[card, pickerStyle("menu"), tint(colors["muted-foreground"])]}
         label={<Text modifiers={[font({ textStyle: "body", weight: "medium" }), foregroundStyle(colors.foreground)]}>{row.title}</Text>}>
@@ -109,7 +111,7 @@ function GroupRow(row: Row) {
     );
   }
 
-  const { title, value, icon, kind, opens, hint, onPress }: PlainRow | ActionRow = "options" in row ? { title: row.title, value: row.options[row.chosen]!, opens: "choice", onPress() {} } : row;
+  const { title, value, icon, kind, opens, hint, onPress }: PlainRow | ActionRow = "options" in row ? { title: row.title, value: row.value ?? row.options[row.chosen]!, opens: "choice", onPress() {} } : row;
   const quiet = foregroundStyle(colors["muted-foreground"]);
   const strong = [
     font({ textStyle: "body", weight: kind === "danger" ? "regular" : "medium" }),

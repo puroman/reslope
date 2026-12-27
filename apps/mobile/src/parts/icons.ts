@@ -14,6 +14,7 @@ export const icons = {
   choice: Icon.select({ ios: "chevron.up.chevron.down", android: import("@expo/material-symbols/arrow_drop_down.xml") }),
   close: Icon.select({ ios: "xmark", android: import("@expo/material-symbols/close.xml") }),
   comments: Icon.select({ ios: "bubble", android: import("@expo/material-symbols/chat_bubble.xml") }),
+  delete: Icon.select({ ios: "trash", android: import("@expo/material-symbols/delete.xml") }),
   document: Icon.select({ ios: "doc.text", android: import("@expo/material-symbols/description.xml") }),
   empty: Icon.select({ ios: "shippingbox", android: import("@expo/material-symbols/package_2.xml") }),
   external: Icon.select({ ios: "arrow.up.right.square", android: import("@expo/material-symbols/open_in_new.xml") }),
