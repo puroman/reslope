@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { revokeShare } from "./fixtures/stored";
+import { revokeShare, updateSiteVisibility } from "./fixtures/stored";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as metadata from "@/lib/db";
 import { closeDbForTests, rbacQuery } from "@/lib/db";
@@ -14,7 +14,8 @@ import * as analytics from "@/lib/product-analytics";
 import { publicationPolicy } from "@/lib/publication-policy";
 import { mintSession } from "@/lib/session";
 import { hashToken } from "@/lib/share";
-import { createSite } from "@/lib/sites";
+import { createSite, replaceSiteContent } from "@/lib/sites";
+import { testAudit } from "./helpers";
 
 const origin = "https://comments.example";
 afterEach(async () => {
@@ -22,10 +23,10 @@ afterEach(async () => {
   await closeDbForTests();
 });
 
-async function identity() {
+async function identity(displayName?: string) {
   const user = await upsertUser({
     authProvider: "discussion-writes", providerSubject: createId("subject"),
-    email: `${createId("mail")}@example.com`, emailVerified: true,
+    email: `${createId("mail")}@example.com`, emailVerified: true, displayName,
   });
   const { cookie } = await mintSession(new Request(origin), user.id);
   return { id: user.id, cookie: cookie.split(";")[0] };
@@ -33,7 +34,7 @@ async function identity() {
 
 /** A visitor's own thread behind a link, with a reply from the owner. */
 async function fixture() {
-  const owner = await identity(), visitor = await identity();
+  const owner = await identity("Owner"), visitor = await identity();
   const { site } = await createSite({ mode: "paste", html: "<html><body>Comment</body></html>" }, { ownerId: owner.id });
   const token = createId("token");
   const share = await createShare({
@@ -115,6 +116,76 @@ it("answers a repeated create or reply without a second comment, notification or
   expect(await stored()).toMatchObject(before);
   expect(events(captured)).toEqual(["comment_created", "comment_replied"]);
   await expect(replyComment(f.request(), f.site.slug, f.threadId, { ...reply, body: "Changed" })).rejects.toMatchObject({ statusCode: 409 });
+});
+
+describe("a request that is repeated after the artifact got a new version", () => {
+  /** A reader without the version history, whose comment and reply were saved but never answered. */
+  async function repeated() {
+    const f = await fixture();
+    const request = (cookie = f.visitor.cookie) => new Request(`${origin}/api/comments`, { method: "POST", headers: { cookie, origin } });
+    const mention = { userId: f.owner.id, label: "Owner", start: 0, end: 6 };
+    const create = { ...f.input("@Owner once"), mentions: [mention], scope: { siteId: f.site.id, versionId: f.site.currentVersionId, entry: { kind: "main" as const } } };
+    const { detail } = await createComment(request(), f.site.slug, create), threadId = detail.thread.id;
+    const reply = { body: "@Owner again", mentions: [mention], clientRequestId: randomUUID() };
+    const message = await replyComment(request(), f.site.slug, threadId, reply);
+    await replaceSiteContent(f.site.slug, { mode: "paste", html: "<h1>Next</h1>" }, testAudit());
+    const again = {
+      create: (change: object = {}, cookie?: string) => createComment(request(cookie), f.site.slug, { ...create, ...change }),
+      reply: (change: object = {}, cookie?: string) => replyComment(request(cookie), f.site.slug, threadId, { ...reply, ...change }),
+    };
+    return { ...f, request, threadId, messageId: detail.messages.items[0].id, replyId: message.id, again };
+  }
+  const comments = async () => {
+    const { rbac_audit: _audit, ...rest } = await stored();
+    void _audit;
+    return rest;
+  };
+  const closeReplies = (siteId: string) => rbacQuery("UPDATE site_comment_settings SET main_policy='off' WHERE site_id=$1", [siteId]);
+
+  it("is answered with what was saved, and writes, notifies and counts nothing", async () => {
+    const f = await repeated(), before = await comments(), captured = vi.spyOn(analytics, "captureEvent");
+    expect(await f.again.create()).toMatchObject({ replayed: true, detail: { thread: { id: f.threadId } } });
+    await closeReplies(f.site.id);
+    expect((await f.again.reply()).id).toBe(f.replyId);
+    expect(await comments()).toEqual(before);
+    expect(events(captured)).toEqual([]);
+  });
+
+  it("is not found once the person may not read the discussion any more", async () => {
+    const f = await repeated();
+    await updateSiteVisibility(f.site.id, "private");
+    await expect(f.again.create()).rejects.toMatchObject({ statusCode: 404 });
+    await expect(f.again.reply()).rejects.toMatchObject({ statusCode: 404 });
+  });
+
+  it("is a conflict with other content, and nobody else's", async () => {
+    const f = await repeated(), other = await identity(), before = await comments();
+    await expect(f.again.create({ body: "Changed", mentions: [] })).rejects.toMatchObject({ statusCode: 409 });
+    await expect(f.again.create({}, other.cookie)).rejects.toMatchObject({ statusCode: 403 });
+    await closeReplies(f.site.id);
+    await expect(f.again.reply({ body: "Changed", mentions: [] })).rejects.toMatchObject({ statusCode: 409 });
+    await expect(f.again.reply({}, other.cookie)).rejects.toMatchObject({ statusCode: 403 });
+    expect(await comments()).toEqual(before);
+  });
+
+  it("does not bring back the text of a comment that was deleted", async () => {
+    const f = await repeated();
+    for (const id of [f.replyId, f.messageId]) await mutateMessage(f.request(), f.site.slug, f.threadId, id, { expectedRevision: 1 }, "delete");
+    const before = await comments(), { detail } = await f.again.create(), reply = await f.again.reply();
+    expect([...detail.messages.items, reply].map(({ content }) => content.state)).toEqual(["deleted", "deleted", "deleted"]);
+    expect(JSON.stringify([detail, reply])).not.toMatch(/once|again/);
+    expect(await comments()).toEqual(before);
+  });
+
+  it("is refused exactly as a first request if nothing was saved", async () => {
+    const f = await repeated(), before = await stored(), clientRequestId = randomUUID();
+    await expect(f.again.create({ clientRequestId })).rejects.toMatchObject({ statusCode: 403, message: "Comment creation is not allowed" });
+    const scope = { siteId: f.site.id, versionId: "ver_missing", entry: { kind: "main" } };
+    await expect(f.again.create({ clientRequestId, scope })).rejects.toMatchObject({ statusCode: 404 });
+    await closeReplies(f.site.id);
+    await expect(f.again.reply({ clientRequestId })).rejects.toMatchObject({ statusCode: 403, message: "Replies are not allowed" });
+    expect(await stored()).toEqual(before);
+  });
 });
 
 it.skipIf(process.env.RESLOPE_DB_DRIVER !== "postgres")("stores objects, not encoded strings, in every jsonb column", async () => {

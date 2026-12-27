@@ -195,6 +195,16 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
 
   const tried = (composer: Composer, unsent?: { body: string; cause: unknown }) => new Map(discussion.unsent).set(composer, unsent);
 
+  /** A new comment that was begun in another version is asked for there first: its answer may have been lost. If that version has none and
+      takes none, it goes to the version on the screen, as the same request. So no server can have it twice, also not one that refuses before it looks. */
+  async function create(...[target, text, id]: Parameters<CommentServer["create"]>) {
+    try { return await server.create(target, text, id); } catch (cause) {
+      const { scope, anchor } = about;
+      if (target.scope.versionId === scope.versionId || !anchor || ![403, 404, 409].includes(statusOf(cause))) throw cause;
+      return server.create({ kind: "create", scope, anchor }, text, id).catch(other => { throw statusOf(other) === 409 ? cause : other; });
+    }
+  }
+
   function write(threadId?: string) {
     const drafts = server.drafts(about.userId, about.scope.siteId), isHere = () => composers.get(threadId) === composer;
     // The others can change what is theirs meanwhile, also one of an earlier visit that still waits for its answer.
@@ -221,7 +231,7 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
       async send(target, text, id) {
         if (target.kind === "create") begun = { ...target, requestId: id, sent: { body: text.body, bodyFormat: text.format, mentions: text.mentions } };
         const no = (cause: unknown) => { visits.forEach(({ store }) => store(threadId)); return refused(isSignedOut, isHere)(cause); };
-        const thread = target.kind === "create" ? await server.create(target, text, id).catch(no) : target.thread;
+        const thread = target.kind === "create" ? await create(target, text, id).catch(no) : target.thread;
         const message = target.kind === "create" ? thread.messages.items[0]! : await server.send(target, text, id).catch(no);
         // If the artifact was left meanwhile, the composer does not find it by itself.
         if (target.kind === "edit" && !threadId && !isHere()) drafts.write(drafts.read().filter(each => each.requestId !== begun.requestId || each.body.trim() !== text.body));
@@ -240,7 +250,7 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
   }
 
   /** The person writes a new comment, about the whole artifact if no place is named. What they began before goes on: at its own
-      place in this version, and from another version here, unless the server may have it there. */
+      place in this version, and from another version here, unless the server may have it there: `create` asks for that. */
   function begin() {
     const access = discussion.open?.getState().access, { scope } = about, anchor = place ?? about.anchor;
     if (!access || !anchor) return;
@@ -252,7 +262,7 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     // A new wording of one that the server has goes first.
     if (target?.kind === "edit") return;
     if (named) composer.open({ kind: "create", scope, anchor });
-    else composer.open({ kind: "create", scope, anchor, ...draft?.anchor && (draft.scope.versionId === scope.versionId || draft.requestId && access.canReadVersions) && { scope: draft.scope, anchor: draft.anchor } }, draft);
+    else composer.open({ kind: "create", scope, anchor, ...draft?.anchor && (draft.scope.versionId === scope.versionId || draft.requestId) && { scope: draft.scope, anchor: draft.anchor } }, draft);
   }
 
   const visit = {
