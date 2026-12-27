@@ -7,6 +7,7 @@ import { reasons, type Reason } from "../local/reasons";
 import type { Updates } from "../updates";
 import { button, h, icon, type Child } from "./elements";
 import { moveWindow } from "./move";
+import { differsAtEnd } from "./namesake";
 import { tint } from "./tint";
 
 declare global { interface Window { reslope: Bridge } }
@@ -26,10 +27,17 @@ let toast = "", toasted: ReturnType<typeof setTimeout> | undefined;
 function tell(text: string) {
   clearTimeout(toasted);
   toast = text;
-  if (text) toasted = setTimeout(() => { toast = ""; draw(); }, 4000);
-  draw();
+  if (text) toasted = setTimeout(() => { toast = ""; drawToast(); }, 4000);
+  // A form keeps what was typed in it.
+  if (screen === "add") drawToast();
+  else draw();
   // The notice can take the room of the button that was pressed.
   if (text) document.activeElement?.scrollIntoView?.({ block: "nearest" });
+}
+const toastPart = () => toast && h("div", { class: "toast", role: "status" }, toast);
+function drawToast() {
+  document.querySelector(".toast")?.remove();
+  if (toast) said.before(toastPart() as Node);
 }
 /** Counts the forms, so that an answer for one that was cancelled is dropped. */
 let turn = 0;
@@ -135,7 +143,7 @@ function closeMove() {
 function takeLink(next: Offer) {
   if (mustAnswer() && !link?.unfinished) {
     // The later link to the same server takes the place of the one on the screen. Any other one is dropped.
-    if (link?.server !== next.server || next.unfinished) return;
+    if (link?.server !== next.server || next.unfinished) return tell(t("The link was not opened. Finish here, then open it again."));
     link = { ...next, accounts: link.accounts };
   } else {
     // Closes a menu or Settings.
@@ -561,12 +569,12 @@ function strip() {
       h("span", {}, !server ? t("Back") : server.here ? t("Back to the library") : t("Back to {name}", { name: server.name }))));
   }
   // Two servers can have the same name, and then only the address tells them apart.
-  const namesake = server && state.servers.some(({ name, address }) => name === server.name && address !== server.address);
-  const about = !server ? [] : server.account ? [namesake && server.address, server.account] : [server.address];
+  const namesakes = !server ? [] : state.servers.filter(({ name, address }) => name === server.name && address !== server.address).map(({ address }) => address);
+  const address = server && (namesakes.length ? h("span", { class: "twin", "data-end": differsAtEnd(server.address, namesakes) }, h("bdi", {}, server.address)) : !server.account && server.address !== server.name && h("span", {}, server.address));
   return h("header", { class: "strip" },
     button(icon("panel-left"), "btn ghost icon", () => void app.toggleSidebar(), { id: "sidebar", "aria-label": t("Show or hide the sidebar"), title: t("Show or hide the sidebar") + (state.mac ? "  ⌘\\" : "  Ctrl+\\") }),
     h("button", { type: "button", class: "switch", "aria-haspopup": "menu", "aria-expanded": String(menu), click: () => toggleMenu(!menu) },
-    h("b", {}, server?.name ?? t("No server yet")), ...about.map(text => text && text !== server!.name && h("span", {}, text)), h("i", { class: "marks" }), icon("chevrons-up-down", 14)),
+    h("b", {}, server?.name ?? t("No server yet")), address, server?.account && server.account !== server.name && h("span", {}, server.account), h("i", { class: "marks" }), icon("chevrons-up-down", 14)),
     (state.updates?.is === "ready" || state.updates?.is === "found") && h("button", { type: "button", class: "btn ghost sm", id: "news", title: t("There is version {version}", { version: state.updates.next }), click: () => {
       go("servers");
       document.querySelector<HTMLElement>("#update")?.focus();
@@ -738,7 +746,7 @@ function draw() {
   const colors = !name && state.color ? tint(state.color) : null;
   document.documentElement.toggleAttribute("data-tint", !!colors);
   for (const [part, color] of Object.entries(colors ?? {})) document.documentElement.style.setProperty("--tint-" + part, color);
-  const parts = [...under, ...(menu ? [h("div", { class: "away", click: () => toggleMenu(false) }), switcher()] : []), ...(asks ? [asks] : []), ...(toast ? [h("div", { class: "toast", role: "status" }, toast)] : [])];
+  const parts = [...under, ...(menu ? [h("div", { class: "away", click: () => toggleMenu(false) }), switcher()] : []), ...(asks ? [asks] : []), ...(toast ? [toastPart() as HTMLElement] : [])];
   countDown();
   // Also in the parts on the screen, which then stay, with the focus and a click that has just begun.
   for (const part of [document, ...parts]) {

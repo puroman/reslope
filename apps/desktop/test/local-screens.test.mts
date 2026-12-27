@@ -405,14 +405,14 @@ it("cuts a long name in the strip, and no short one", async () => {
   assert.deepEqual(await strip(), { name, cut: false, fits: true });
   await quit();
 
-  const long = "a-very-long-name-of-a-server.".repeat(5) + "localhost:1";
-  writeFileSync(join(profile, "servers.json"), JSON.stringify({ connections: [{ id: "long", baseUrl: address, allowInsecureHttp: true, label: long, createdAt: 1 }, { id: "alone", baseUrl: "https://" + long, label: long, createdAt: 2 }] }));
+  const long = "a-very-long-name-of-a-server.".repeat(5) + "localhost:1", other = "of-another-team." + long;
+  writeFileSync(join(profile, "servers.json"), JSON.stringify({ connections: [{ id: "long", baseUrl: address, allowInsecureHttp: true, label: other, createdAt: 1 }, { id: "alone", baseUrl: "https://" + long, label: long, createdAt: 2 }] }));
   rmSync(join(profile, "window.json"));
   app = openApp(profile, parts);
   await until(async () => await inFront() === 1, "The server is not there");
   await small();
   // Beside its address it gets half of the space, and alone all of it.
-  assert.deepEqual(await strip(), { name: long, cut: true, fits: true });
+  assert.deepEqual(await strip(), { name: other, cut: true, fits: true });
   await app.ask("menu", "Servers", (await app.ask<string[]>("labels", "Servers"))[2]);
   await until(async () => await app.ask("run", 0, `document.querySelectorAll(".switch span").length`) === 0, "It is not the name alone");
   assert.deepEqual(await strip(), { name: long, cut: true, fits: true });

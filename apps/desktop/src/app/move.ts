@@ -66,7 +66,7 @@ export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, 
             document.querySelector<HTMLInputElement>(".move input[name=place]:checked")?.focus();
           } }),
           h("div", { class: "main wrap" }, h("b", {}, server), h("small", {}, signedIn ? account : t("{account} · Signed out", { account })))))),
-        h("dl", {}, fact("lock", t("It is private there"), t("Only you can open it on {server} until you share it.", to)),
+        h("dl", {}, fact("lock", t("It is private there"), t("Only you and the administrators of {server} can open it until you share it.", to)),
           fact("server", versions === 1 ? t("Its version goes to {server}", to) : t("All {n} versions go to {server}", to), t("The title, description and tags go only this first time.")),
           fact("monitor", t("These stay on {here}", names), t("Comments, sharing, shared data, connections and the official mark."))),
       ],
