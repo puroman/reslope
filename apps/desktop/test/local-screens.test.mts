@@ -215,11 +215,10 @@ it("says why the library stopped and when, and starts it again with its page as 
   const region = `document.querySelector("[role=status]")`;
   await until(async () => await app.ask("run", 0, `${region}.textContent`) === "Opening the library", "The step is not said");
   await app.ask("run", 0, `void (window.region = ${region})`);
-  await says(`${name} stopped`, 25_000);
-  assert.match(await app.ask("run", 0, `window.region.isConnected && document.querySelectorAll("[role=status]").length === 1 && window.region.textContent`), new RegExp(`^${name} stopped\\. The disk is full\\.`));
-  const said = await text();
-  assert.match(said, /The disk is full\. The library stopped at \d\d:\d\d( [AP]M)?, and 3 restarts failed\. Your library is still in the data folder\./);
-  assert.match(said, /Free some space before you restart/);
+  await says("Your library stopped", 25_000);
+  assert.match(await app.ask("run", 0, `window.region.isConnected && document.querySelectorAll("[role=status]").length === 1 && window.region.textContent`), /^Your library stopped\. The disk is full\./);
+  await says(/The disk is full\. The library stopped at \d\d:\d\d( [AP]M)?, and 3 restarts failed\. Your library is still in the data folder\./);
+  assert.match(await text(), /Free some space before you restart/);
   assert.equal(await focused(), "Restart");
   assert.match((await lines())[0], /Local library Stopped at \d\d:\d\d/);
   await press("Show log");
@@ -233,9 +232,11 @@ it("says why the library stopped and when, and starts it again with its page as 
   // Another try would end the same way, so there is none.
   set("fail-keeper", "A newer version of Reslope has used this library");
   process.kill(server(), "SIGKILL");
-  await says(`${name} stopped`);
-  assert.match(await text(), /Update the app to open it\. Your library is still in the data folder\./);
+  await says("Your library could not start");
+  await says(/Update the app to open it\. Your library is still in the data folder\./);
   assert.equal(await focused(), "Restart");
+  // It would end the same way before the update.
+  assert.equal(await app.ask("run", 0, `document.activeElement.className`), "btn");
 });
 
 it("asks before a new version opens the library without a copy, and offers the copy when that version fails", async () => {
@@ -597,7 +598,7 @@ it("tells in Settings how the library is, where its data is and how much space i
 
   set("fail-server", "Error: ENOSPC: no space left on device");
   process.kill(server(), "SIGKILL");
-  await says(`${name} stopped`, 25_000);
+  await says("Your library stopped", 25_000);
   await says(/This disk has [\d.]+ [GM]B left\. Nothing can be saved/);
   assert.equal(await focused(), "Restart");
   await press("Show data folder");
@@ -628,7 +629,10 @@ it("says when a start takes long, and stops it for another one only when the per
   await until(() => app.ask("run", 0, `!!${restart}`), "There is no Restart");
   await press("Restart");
   await until(() => app.ask("run", 0, `!${restart}`), "It offers a second press");
-  await says("The library is still stopping. After that, it starts again.");
+  await says("The library is still stopping");
+  await says("After that, it starts again.");
+  // The steps are about the start that comes after it.
+  assert.deepEqual(await steps(), []);
   assert.equal(await app.ask("run", 0, `!${restart}`), true);
   unset("hold-keeper");
   await until(async () => await inFront() === 1, "The page is not there", 20_000);
@@ -729,7 +733,7 @@ it("starts at login without a window on macOS, and shows it when the library doe
   set("fail-keeper", "A newer version of Reslope has used this library");
   app = openApp(profile, parts, "--at-login", "--server=" + address);
   await shown();
-  await says(`${name} stopped`);
+  await says("Your library could not start");
   assert.equal(await inFront(), 0);
   assert.deepEqual((await app.ask<{ step: string }[]>("steps")).filter(({ step }) => ["to the front", "takes the keyboard"].includes(step)), []);
   await quit();
@@ -745,7 +749,7 @@ it("starts at login without a window on macOS, and shows it when the library doe
   set("fail-server", "Error: ENOSPC: no space left on device");
   process.kill(server(), "SIGKILL");
   await until(onScreen, "The window is not there", 25_000);
-  await says(`${name} stopped`);
+  await says("Your library stopped");
 });
 
 /** A list of versions that sends the app on to another address, as GitHub does. */

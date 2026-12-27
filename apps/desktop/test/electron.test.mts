@@ -2012,7 +2012,7 @@ it("starts with an empty list when the file is damaged, and keeps the file", asy
   assert.equal(kept.length, 1);
   assert.match(kept[0], /^servers\.json\.damaged-/);
   assert.equal(readFileSync(join(profile, kept[0]), "utf8"), damaged);
-  assert.equal(await shows(".msg"), "Your list of servers was damaged, so the app set it aside and started a new one.");
+  assert.equal(await shows(".msg"), "Your list of servers was damaged, so the app set it aside and started a new one. Add your servers again.");
   await stop();
   await startAgain();
   await eventually(() => shows("h1").catch(() => null), "Welcome to Reslope");

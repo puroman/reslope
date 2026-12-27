@@ -291,7 +291,7 @@ const stopped = (step: Extract<Trouble, "busy" | "too-old" | "too-new" | "storag
   card(...reason(step, { name: "", address: "", ...current(), isNew: false }), h("div", { class: "acts" }, retryButton(t("Try again"), step === "busy")));
 
 /** The one thing to do on a screen. It says when the app is at it. */
-const mainButton = (label: string, click: () => void, waits = false) => h("button", { type: "button", class: "btn primary", disabled: form.checking || waits && !!wait(), "data-first": true, "data-wait": waits, click },
+const mainButton = (label: string, click: () => void, waits = false, look = "btn primary") => h("button", { type: "button", class: look, disabled: form.checking || waits && !!wait(), "data-first": true, "data-wait": waits, click },
   form.checking && icon("loader-circle", 16, "spin"), form.checking ? t("Checking…") : label);
 const signInButton = () => mainButton(t("Sign in"), () => void signIn(() => app.signIn(current()?.id ?? ""), current()));
 const retryButton = (label: string, waits = false) => mainButton(label, () => void tryAgain(), waits);
@@ -376,7 +376,7 @@ const size = (bytes: number) => bytes >= 1e9 ? t("{size} GB", { size: (bytes / 1
 function librarySection({ id, name }: Account) {
   const now = state.here ?? { is: "off" as const };
   const [title, about] = now.is === "running" ? [t("The library is running"), t("Since {time}", { time: moment(now.since) })]
-    : now.is === "starting" ? [t("The library is starting…"), now.slow ? slowly[now.slow]() : t("This usually takes a few seconds.")]
+    : now.is === "starting" ? now.slow === "stop" ? stillStops : [t("The library is starting…"), now.slow ? tooLong : t("This usually takes a few seconds.")]
     : now.is === "stopped" ? [ran(now.reason) ? t("The library stopped at {time}", { time: moment(now.at) }) : t("The library is not running"), reasons[now.reason]]
     : facts?.folder ? [t("The library is not running"), t("It starts when you open it.")] : [t("No library yet"), t("Open it to set it up.")];
   const row = (key: string, title: Child, about: Child, ...rest: Child[]) => h("div", { class: "row", "data-id": key }, h("div", { class: "main wrap whole" }, h("b", {}, title), h("small", {}, about)), ...rest);
@@ -387,7 +387,7 @@ function librarySection({ id, name }: Account) {
       row(id, h("span", {}, h("i", { class: "light " + now.is, "aria-hidden": "true" }), title), about,
         (folder || now.is === "stopped") && button(t("Show log"), "btn sm", () => void app.showLog(), { "data-first": true }),
         now.is === "off" ? button(t("Open"), "btn sm", () => openServer(id), { "aria-label": t("Open {name}", { name }), "data-first": true })
-          : button(t("Restart"), now.is === "stopped" ? "btn sm primary" : "btn sm", () => void app.restart(), { disabled: now.is === "starting" && now.slow !== "start" })),
+          : button(t("Restart"), now.is === "stopped" && !needsApp(now.reason) ? "btn sm primary" : "btn sm", () => void app.restart(), { disabled: now.is === "starting" && now.slow !== "start" })),
       folder && row("folder", folder, space.filter(Boolean).join(", "), button(state.mac ? t("Show in Finder") : t("Show in folder"), "btn sm", () => void app.showFolder())),
       state.mac && row("login", t("Open Reslope when you log in"), login === "approval" ? t("macOS asks for your approval first.") : refused ? t("macOS has not allowed this. Look under Login Items in System Settings.")
         : t("The library runs while Reslope runs. Closing the window keeps it running, quitting stops it."),
@@ -421,12 +421,17 @@ function agentsSection(connected: Access[]) {
     button(t("Disconnect"), "btn sm", () => void change(agent, false), { "aria-label": t("Disconnect {name}", { name: agents[agent] }) })))),
   h("div", { class: "seg", role: "group", "aria-label": t("Agent") }, ...names.map(agent => button(agents[agent], "", () => { chosen = agent; draw(); }, { "aria-pressed": String(agent === chosen) }))),
   ...access ? [h("p", { class: "note" }, where), h("div", { class: "code" }, h("pre", {}, access.text), button(icon("copy"), "btn ghost icon", () => void app.copyForAgent(chosen).then(() => tell(t("Copied"))), { id: "copy", "aria-label": t("Copy") })),
-    h("div", { class: "msg" }, icon("info"), h("div", {}, h("b", {}, t("Reslope has to be running")), h("span", {}, t("The window can be closed. If you move the app to another folder, copy this again."))))]
+    h("div", { class: "msg" }, icon("info"), h("div", {}, h("b", {}, t("Reslope has to be running")), h("span", {}, state.mac ? t("The window can be closed. If you move the app to another folder, copy this again.")
+      : t("Keep Reslope open. You can minimize the window. If you move the app to another folder, copy this again."))))]
     : [h("div", { class: "acts" }, button(t("Connect {name}", { name }), "btn", () => void change(chosen, true), { disabled: !runs })), !runs && h("p", { class: "note" }, t("Open your library first."))]);
 }
 
 /** With the other reasons it did not run, so there is no time to tell. */
 const ran = (reason: Reason) => !["in-use", "newer", "parts", "no-room", "no-copy", "linked", "put-back"].includes(reason);
+
+/** A restart alone ends the same way, so it is not the first thing to do. */
+const needsApp = (reason: Reason) => reason === "newer" || reason === "parts";
+const tooLong = t("This takes longer than usual. The log says what it is doing."), stillStops = [t("The library is still stopping"), t("After that, it starts again.")];
 
 /** The library on this computer while it does not run. */
 function hereScreen() {
@@ -440,15 +445,16 @@ function hereScreen() {
     if (reason === "put-back") return card(glyph("rotate-ccw-clock"), h("h1", { "data-say": true }, t("Your library is as before the update")), h("p", { "data-say": true }, before ? t("To open it, install version {version} of the app again.", { version: before }) : t("To open it, install the version from before the update again.")),
       h("div", { class: "acts" }, mainButton(t("Get that version"), () => void app.getVersionBefore()), button(t("Try this version again"), "btn", () => void app.restart())));
     const when = !ran(reason) ? "" : restarts > 1 ? t("The library stopped at {time}, and {count} restarts failed.", { time, count: restarts }) : t("The library stopped at {time}.", { time });
-    return card(glyph("triangle-alert", "danger"), h("h1", { "data-say": true }, t("{name} stopped", { name })),
-      h("p", { "data-say": true }, [reasons[reason], when, t("Your library is still in the data folder.")].filter(Boolean).join(" ")),
-      h("div", { class: "acts" }, mainButton(t("Restart"), () => void tryAgain()), log, facts?.folder && button(t("Show data folder"), "btn ghost", () => void app.showFolder())),
+    return card(glyph("triangle-alert", "danger"), h("h1", { "data-say": true }, reason === "disk-full" ? t("Your library stopped") : t("Your library could not start")),
+      h("p", { "data-say": true }, [reasons[reason], when, facts?.folder && t("Your library is still in the data folder.")].filter(Boolean).join(" ")),
+      h("div", { class: "acts" }, mainButton(t("Restart"), () => void tryAgain(), false, needsApp(reason) ? "btn" : undefined), log, facts?.folder && button(t("Show data folder"), "btn ghost", () => void app.showFolder())),
       before !== undefined && (reason === "failed" || reason === "newer") && h("div", { class: "msg" }, icon("rotate-ccw-clock"), h("div", {}, h("b", {}, t("You can go back to before the update")),
         h("span", {}, t("The app has a copy of the database from then, and nothing you made is missing in it. The version from before the update can open it.")),
         button(t("Put the copy back"), "btn sm", () => void app.startWith("put-back")))),
       reason === "disk-full" && h("div", { class: "msg" }, icon("info"), h("div", {}, h("b", {}, t("Free some space before you restart")), h("span", {}, (facts?.free !== undefined ? t("This disk has {free} left.", { free: size(facts.free) }) + " " : "") + t("Nothing can be saved in the library until it runs.")))));
   }
-  const { first = false, step = "folder", restart = 0, slow } = now?.is === "starting" ? now : {};
+  const { first = false, step = "folder", restart = 0, slow } = now?.is === "starting" ? now : {}, showLog = button(t("Show log"), "btn", () => void app.showLog());
+  if (slow === "stop") return card(glyph("laptop"), h("h1", { "data-say": true }, stillStops[0]), h("p", { "data-say": true }, stillStops[1]), h("div", { class: "acts" }, showLog));
   const steps = [
     ["folder", first ? t("Data folder created") : t("Data folder found")],
     ...step === "copy" ? [["copy", t("Copying the database before the update")]] : [],
@@ -461,13 +467,9 @@ function hereScreen() {
       : state.servers.length > 1 && h("p", {}, t("Your servers are ready to use meanwhile.")),
     h("ul", { class: "steps" }, ...steps.map(([, label], index) =>
       h("li", { class: index < at ? "ok" : index > at ? "todo" : "", "aria-current": index === at && "step", "data-say": index === at }, index < at ? icon("check") : index > at ? icon("circle") : icon("loader-circle", 16, "spin"), label))),
-    slow && h("p", { "data-say": true }, slowly[slow]()),
-    slow && h("div", { class: "acts" }, button(t("Show log"), "btn", () => void app.showLog()), slow === "start" && button(t("Restart"), "btn", () => void app.restart())));
+    slow && h("p", { "data-say": true }, tooLong),
+    slow && h("div", { class: "acts" }, showLog, button(t("Restart"), "btn", () => void app.restart())));
 }
-const slowly = {
-  start: () => t("This takes longer than usual. The log says what it is doing."),
-  stop: () => t("The library is still stopping. After that, it starts again."),
-};
 const clock = (time: number) => new Date(time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 /** With the day, unless it is today. */
 const moment = (time: number) => new Date(time).toDateString() === new Date().toDateString() ? clock(time) : new Date(time).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
@@ -494,7 +496,7 @@ function updatesSection(updates: Updates) {
 const screens = {
   here: hereScreen,
   welcome: () => card(h("h1", {}, t("Welcome to Reslope")), h("p", {}, state.here ? t("Keep a library on this computer, or add a server to see your team’s work.") : t("Add a server to see your team’s work.")),
-    state.damaged && h("div", { class: "msg warn" }, icon("circle-alert"), h("span", {}, t("Your list of servers was damaged, so the app set it aside and started a new one."))),
+    state.damaged && h("div", { class: "msg warn" }, icon("circle-alert"), h("span", {}, t("Your list of servers was damaged, so the app set it aside and started a new one. Add your servers again."))),
     h("div", { class: "rows clip" }, pick("server", t("Add a server"), t("Enter your server address"), () => go("add"), true),
       ...state.servers.filter(({ here }) => here).map(({ id, name }) => pick("laptop", name, t("Works without a server and without internet"), () => openServer(id))))),
   add: addScreen,
