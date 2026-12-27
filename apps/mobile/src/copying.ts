@@ -4,7 +4,7 @@ import { accountsNow, fetchFor } from "@/accounts";
 import { readBytes } from "@/answer";
 import { about, previewAddress } from "@/artifacts";
 import { connections } from "@/connections";
-import { beginCopy, copiesOf, dropCopy, NoRoom } from "@/copies";
+import { beginCopy, copiesOf, isFull, NoRoom, removeCopy } from "@/copies";
 import { keptHeaders, type CopyIndex } from "@/copy";
 import type { Artifact, Library, Unopened } from "@/data";
 import { sender } from "@/request";
@@ -37,29 +37,29 @@ const listOf = (library: Library, slug: string, version: string, signal: AbortSi
 
 /**
  * Keeps one version of an artifact on the phone, whole or not at all. An earlier copy stays until this one is complete. The signal ends it at once, and so
- * does signing out. `onSize` hears how many bytes have come. Not for documents. Never throws.
+ * do signing out and removing the artifact's copy. Refused while one of it is being made. `onSize` hears how many bytes have come. Not for documents. Never throws.
  */
 export async function keepOffline(library: Library, { slug, title, kind }: Pick<Artifact, "slug" | "title" | "kind">, version: string | undefined, signal: AbortSignal, onSize?: (bytes: number) => void): Promise<{ ok: true } | { ok: false; reason: Unopened | "room" | "stopped" }> {
   const stop = new AbortController(), end = () => stop.abort();
   let copy: ReturnType<typeof beginCopy> | undefined;
   try {
     if (kind === "document") throw new Refused("problem");
-    const person = await personOf(library.id);
-    if (!person) throw new Refused("problem");
     copy = beginCopy(library.id, slug);
     const { signal: leaves } = copy, making = copy;
     for (const each of [signal, leaves]) {
       each.addEventListener("abort", end);
       if (each.aborted) end();
     }
+    const person = await personOf(library.id);
+    if (!person) throw new Refused("problem");
 
     let address: PreviewAddress | undefined, since = 0, asking: Promise<PreviewAddress> | undefined;
     const roots: string[] = [], root = ({ url }: PreviewAddress) => new URL(".", url).pathname;
     /** A new address of the same version. All who need one share it. */
     const renew = () => asking ??= (async () => {
-      const answer = await previewAddress(library, slug, stop.signal, { version: address?.versionId ?? version });
+      const wanted = address?.versionId ?? version, answer = await previewAddress(library, slug, stop.signal, { version: wanted });
       if (!answer.ok) throw new Refused(answer.reason);
-      if (address && answer.address.versionId !== address.versionId) throw new Refused("problem");
+      if (wanted && answer.address.versionId !== wanted) throw new Refused("problem");
       [address, since] = [answer.address, Date.now()];
       if (!roots.includes(root(address))) roots.push(root(address));
       return address;
@@ -123,12 +123,12 @@ export async function keepOffline(library: Library, { slug, title, kind }: Pick<
       }
     }));
     // Somebody else may have signed in to this server meanwhile. Nothing comes between this and the last step.
-    if (await personOf(library.id) !== person) throw new Refused("problem");
+    if (await personOf(library.id) !== person || stop.signal.aborted) throw new Refused("problem");
     copy.keep({ form: 1, server: library.baseUrl, roots, start, files }, { title, version: versionId, person });
     return { ok: true };
   } catch (error) {
     if (signal.aborted || copy?.signal.aborted) return { ok: false, reason: "stopped" };
-    return { ok: false, reason: error instanceof NoRoom ? "room" : error instanceof Refused ? error.reason : "problem" };
+    return { ok: false, reason: error instanceof Refused ? error.reason : error instanceof NoRoom || isFull() ? "room" : "problem" };
   } finally {
     end();
     for (const each of [signal, copy?.signal]) each?.removeEventListener("abort", end);
@@ -136,28 +136,37 @@ export async function keepOffline(library: Library, { slug, title, kind }: Pick<
   }
 }
 
-/** What the person of this account has kept, the newest first. */
+/** What the person of this account has kept, the newest first. Nothing while nobody is signed in. */
 export async function copiesFor({ id }: Library) {
   const person = await personOf(id);
-  return person ? copiesOf(id, person) : [];
+  return person && accountsNow()?.libraries.some(library => library.id === id && !library.expired) ? copiesOf(id, person) : [];
 }
+
+/** Asks the server about one artifact. If it is gone for this person, so are its copies. */
+async function check(library: Library, slug: string, signal: AbortSignal) {
+  const { is } = await askAccess(library, slug, signal);
+  if (is === "gone") try { removeCopy(library.id, slug); } catch { /* The next check asks again. */ }
+  return is;
+}
+
+/** For an open page. */
+export const isGone = async (...asked: Parameters<typeof check>) => await check(...asked) === "gone";
 
 /** When the server last said of a copy that the person may have it. */
 const allowed = new Map<string, number>();
 let checking = false;
 
-/** Deletes the copies of what the person may not open any more. Asks for one after the other, and for each at most once an hour. Never throws. */
+/** Deletes the copies of what the person may not open any more. Asks for one after the other, and after a yes not again for an hour. Never throws. */
 export async function checkCopies() {
   if (checking) return;
   checking = true;
   try {
-    for (const library of accountsNow()?.libraries ?? []) if (!library.expired) for (const copy of await copiesFor(library)) {
+    for (const library of accountsNow()?.libraries ?? []) for (const copy of await copiesFor(library)) {
       if (Date.now() - (allowed.get(copy.name) ?? -Infinity) < hour) continue;
-      const { is } = await askAccess(library, copy.slug, new AbortController().signal);
+      const is = await check(library, copy.slug, new AbortController().signal);
       // It will not say more about the others now.
-      if (is === "unknown") break;
-      allowed.set(copy.name, Date.now());
-      if (is === "gone") dropCopy(copy);
+      if (is === "silent") break;
+      if (is === "open") allowed.set(copy.name, Date.now());
     }
   } catch { /* The next time. */ } finally { checking = false; }
 }

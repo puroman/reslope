@@ -23,16 +23,20 @@ type About = z.infer<typeof about>;
 export interface Copy extends About { account: string; name: string }
 
 /** Copies that are being made. */
-const parts = new Set<{ account: string; size: number; stop: AbortController }>();
+const parts = new Set<{ account: string; slug: string; stop: AbortController }>();
+const stopMaking = (account: string, slug?: string) => { for (const part of parts) if (part.account === account && (!slug || part.slug === slug)) part.stop.abort(); };
 
+export const isFull = () => Paths.availableDiskSpace < spare;
 export class NoRoom extends Error {}
 
-/** Out of its place in one step. The rest can wait for the next start. */
+/** Out of its place in one step. The rest can wait for the next start. Throws if the phone can neither move nor delete it. */
 function throwAway(folder: Directory) {
   if (!folder.exists) return;
-  loose.create({ intermediates: true, idempotent: true });
   const out = new Directory(loose, uuid.v4());
-  folder.moveSync(out);
+  try {
+    loose.create({ intermediates: true, idempotent: true });
+    folder.moveSync(out);
+  } catch { return folder.delete(); }
   // Not `folder`: that is another object of the same place, or the new one, as the system likes.
   try { out.delete(); } catch { /* The next start does it. */ }
 }
@@ -57,11 +61,17 @@ export function copiesOf(account: string, person: string) {
 
 export const folderOf = ({ account, name }: Copy) => new Directory(of(account), name);
 
-export const dropCopy = (copy: Copy) => throwAway(folderOf(copy));
+const dropCopy = (copy: Copy) => throwAway(folderOf(copy));
+
+/** No copy of this artifact stays, and one that is being made does not arrive any more. Throws if the phone cannot do it. */
+export function removeCopy(account: string, slug: string) {
+  stopMaking(account, slug);
+  copiesIn(account).filter(copy => copy.slug === slug).forEach(dropCopy);
+}
 
 /** Nothing of an account stays, and nothing that is being made for it arrives any more. Throws if the phone cannot do it. */
 export function dropCopies(account: string) {
-  for (const part of parts) if (part.account === account) part.stop.abort();
+  stopMaking(account);
   throwAway(of(account));
 }
 
@@ -75,45 +85,53 @@ export function tidyCopies() {
   try { if (loose.exists) loose.delete(); } catch { /* The next start tries again. */ }
 }
 
-/** Room for a new copy. `drop` belongs at its end in any case. */
+/** Begins a new copy, one at a time of each artifact. `drop` belongs at its end in any case. */
 export function beginCopy(account: string, slug: string) {
-  const name = uuid.v4(), part = { account, size: 0, stop: new AbortController() }, { signal } = part.stop;
+  if ([...parts].some(part => part.account === account && part.slug === slug)) throw new Error("This one is being made already");
+  const name = uuid.v4(), part = { account, slug, stop: new AbortController() }, { signal } = part.stop;
+  let size = 0, counted = 0;
   // Never one object for longer: after a move it stands for the new place.
   const folder = () => new Directory(loose, name);
-  // The one that this takes the place of does not count.
-  const others = folders(all).flatMap(({ name }) => copiesIn(name)).reduce((sum, copy) => sum + (copy.account === account && copy.slug === slug ? 0 : copy.size), 0);
-  const goesOn = () => { if (signal.aborted || !parts.has(part)) throw new Error("This copy has ended"); };
-  parts.add(part);
+  const goesOn = () => { if (signal.aborted) throw new Error("This copy has ended"); };
+  /** The one that this takes the place of does not count. */
+  const count = () => {
+    const others = folders(all).flatMap(({ name }) => copiesIn(name)).filter(copy => copy.account !== account || copy.slug !== slug);
+    if (isFull() || others.reduce((sum, copy) => sum + copy.size, size) > limit) throw new NoRoom();
+    counted = size;
+  };
   folder().create({ intermediates: true, idempotent: true });
+  parts.add(part);
   return {
-    /** The account is leaving. */
+    /** The account is leaving, or the artifact was removed. */
     signal,
-    size: () => part.size,
+    size: () => size,
     /** Begins a file, and gives what adds to it. */
     file(number: number) {
       goesOn();
-      if (Paths.availableDiskSpace < spare) throw new NoRoom();
       const file = new File(folder(), String(number));
       file.writeSync(new Uint8Array());
       return (bytes: Uint8Array) => {
         goesOn();
-        part.size += bytes.byteLength;
-        if (others + [...parts].reduce((sum, { size }) => sum + size, 0) > limit) throw new NoRoom();
+        size += bytes.byteLength;
+        if (!counted || size - counted > 4 * 1024 ** 2) count();
         file.writeSync(bytes, { append: true });
       };
     },
     /** The last step, all at once: whoever may stop it has to do so before. */
     keep(index: CopyIndex, what: Omit<About, "slug" | "size" | "keptAt">) {
       goesOn();
-      for (const [file, content] of Object.entries({ "copy.json": index, "about.json": about.parse({ ...what, slug, size: part.size, keptAt: Date.now() }) })) new File(folder(), file).writeSync(JSON.stringify(content));
+      // Others may have come meanwhile.
+      count();
+      const older = copiesIn(account).filter(copy => copy.slug === slug), keptAt = Math.max(Date.now(), ...older.map(copy => copy.keptAt + 1));
+      for (const [file, content] of Object.entries({ "copy.json": index, "about.json": about.parse({ ...what, slug, size, keptAt }) })) new File(folder(), file).writeSync(JSON.stringify(content));
       if (!openCopy(folder())) throw new Error("This copy would not open");
-      const older = copiesIn(account).filter(copy => copy.slug === slug);
       of(account).create({ intermediates: true, idempotent: true });
       folder().moveSync(new Directory(of(account), name));
       try { older.forEach(dropCopy); } catch { /* `copiesOf` finds it. */ }
     },
     drop() {
       parts.delete(part);
+      part.stop.abort();
       try { if (folder().exists) folder().delete(); } catch { /* The next start does it. */ }
     },
   };

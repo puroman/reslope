@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { accountsNow, comeBack, loadAccounts, signInTo, signOut } from "../src/accounts.ts";
 import { dropUnnamedSecrets, connections, requests, signIn } from "../src/connections.ts";
-import { copiesOf, dropCopy, folderOf, tidyCopies } from "../src/copies.ts";
+import { copiesOf, folderOf, removeCopy, tidyCopies } from "../src/copies.ts";
 import { openCopy } from "../src/copy.ts";
-import { checkCopies, copiesFor, keepOffline } from "../src/copying.ts";
+import { checkCopies, copiesFor, isGone, keepOffline } from "../src/copying.ts";
 
 const baseUrl = "https://team.example.test", hour = 60 * 60_000, start = Date.now();
 const policy = "sandbox allow-downloads allow-forms allow-modals allow-popups allow-scripts";
@@ -44,7 +44,7 @@ function answer(path: string, { headers: sent, body }: RequestInit) {
     server.keys.push(String(asked.length));
     return json({ url: `${baseUrl}/api/preview/report~${asked.length}/`, versionId: server.version, binding: "same", expiresAt: Date.now() + 30 * 60_000 }, 200, echo);
   }
-  if (pathname.endsWith("/export")) return json({ slug: "report", versionId: searchParams.get("version"), files: Object.keys(server.files) }, 200, echo);
+  if (pathname.endsWith("/export")) return json({ slug: pathname.split("/")[4], versionId: searchParams.get("version"), files: Object.keys(server.files) }, 200, echo);
   throw new Error(`Nobody asks for ${path}`);
 }
 
@@ -74,6 +74,12 @@ const again = async (person: string) => {
   return signInTo({ baseUrl, allowInsecureHttp: false, name: "Team" }, library().id).open();
 };
 const later = (time: number) => mock.timers.setTime(Date.now() + time);
+/** An answer that waits until the test lets it go. */
+function held() {
+  let release = () => {};
+  const until = new Promise<void>(done => { release = done; });
+  return { until, release: async () => { release(); await settled(); } };
+}
 
 beforeEach(async () => {
   mock.timers.enable({ apis: ["Date"], now: start });
@@ -168,6 +174,52 @@ describe("keeping a copy", () => {
     assert.deepEqual([await keep(), disk()], [{ ok: false, reason: "room" }, []]);
   });
 
+  it("stops also in the last moment, before the copy counts", async () => {
+    const { get } = connections, stop = new AbortController(), whole = () => disk("-loose").length > 2;
+    connections.get = async id => { const found = await get(id); if (whole()) stop.abort(); return found; };
+    try { assert.deepEqual([await keep(stop.signal), await kept()], [{ ok: false, reason: "stopped" }, []]); } finally { connections.get = get; }
+  });
+
+  it("goes on alone: a second one of the same artifact does not begin", async () => {
+    const last = held();
+    instead = path => path.includes("%C3%BC") ? last.until.then(() => file("text")) : undefined;
+    const first = keep();
+    await settled();
+    assert.equal((await keep()).ok, false);
+    await last.release();
+    assert.deepEqual([await first, await kept(), await keep()], [{ ok: true }, ["report v1 alex"], { ok: true }]);
+  });
+
+  it("takes only the version that was asked for", async () => {
+    assert.deepEqual([await keepOffline(library(), report, "v0", never()), disk()], [{ ok: false, reason: "problem" }, []]);
+  });
+
+  it("counts the others again before the copy counts", async () => {
+    await keep();
+    const about = disk("/").find(name => name.endsWith("about.json"))!, last = held();
+    // 30 bytes are left, and each copy has 24.
+    phone.files.set(about, JSON.stringify({ ...JSON.parse(phone.files.get(about)!), size: 1024 ** 3 - 30 }));
+    instead = path => path.includes("%C3%BC") ? last.until.then(() => file("text")) : undefined;
+    const slow = keepOffline(library(), { ...report, slug: "slow" }, undefined, never());
+    await settled();
+    instead = undefined;
+    assert.deepEqual(await keepOffline(library(), { ...report, slug: "quick" }, undefined, never()), { ok: true });
+    await last.release();
+    assert.deepEqual([await slow, (await kept()).length], [{ ok: false, reason: "room" }, 2]);
+  });
+
+  it("looks at the free space while a long file comes, and a full disk is no room", async () => {
+    let came = 0;
+    instead = path => path.includes("%C3%BC") ? file(new ReadableStream({ pull(stream) {
+      if (++came === 2) phone.space = 1000;
+      if (came < 6) stream.enqueue(new Uint8Array(5 * 1024 ** 2)); else stream.close();
+    } }, { highWaterMark: 0 })) : undefined;
+    assert.deepEqual([await keep(), came, disk()], [{ ok: false, reason: "room" }, 2, []]);
+    instead = path => { if (path.includes("%C3%BC")) { phone.full = true; phone.space = 1000; } return undefined; };
+    phone.space = undefined;
+    assert.deepEqual(await keep(), { ok: false, reason: "room" });
+  });
+
   it("does not begin for a document", async () => {
     asked.length = 0;
     assert.deepEqual([await keepOffline(library(), { ...report, kind: "document" }, undefined, never()), asked], [{ ok: false, reason: "problem" }, []]);
@@ -205,10 +257,20 @@ describe("an app that was ended", () => {
     assert.equal(disk("/").filter(name => name.endsWith("about.json")).length, 1);
   });
 
+  it("the same if the phone's clock went back meanwhile", async () => {
+    await keep();
+    server.version = "v2";
+    later(-5 * 60_000);
+    const before = [...phone.files].filter(([name]) => name.startsWith("documents/copies/"));
+    await keep();
+    for (const [name, text] of before) phone.files.set(name, text);
+    assert.deepEqual(await kept(), ["report v2 alex"]);
+  });
+
   it("while it deleted: the copy is out of its place already, and the start does the rest", async () => {
     await keep();
     phone.stuck = true;
-    dropCopy((await copiesFor(library()))[0]!);
+    removeCopy(library().id, "report");
     assert.deepEqual([await kept(), disk("/"), disk("-loose").length > 0], [[], [], true]);
     tidyCopies();
     phone.stuck = false;
@@ -233,12 +295,12 @@ describe("signing out", () => {
     assert.deepEqual([await went, disk()], [true, []]);
   });
 
-  it("does not happen if the phone cannot move the copies away", async () => {
+  it("does not happen if the phone can neither move the copies away nor delete them", async () => {
     await keep();
     const { id } = library();
-    phone.ends = true;
+    phone.ends = phone.stuck = true;
     assert.equal(await signOut(id), false);
-    phone.ends = false;
+    phone.ends = phone.stuck = false;
     assert.deepEqual([(await connections.list()).map(each => each.id), await kept()], [[id], ["report v1 alex"]]);
   });
 });
@@ -278,10 +340,18 @@ describe("the list of accounts", () => {
     phone.files.delete("documents/servers.json");
     await dropUnnamedSecrets();
     assert.deepEqual(disk(), there);
+    const { connections: [row], currentId } = JSON.parse(list), other = { ...row, id: "other" }, secrets = [...phone.secrets.keys()];
+    const wrong = { "a selection that is not there": { connections: [other], currentId }, "no selection": { connections: [other], currentId: null }, "a row without a server": { connections: [{ ...other, baseUrl: undefined }], currentId: "other" },
+      "one good row and one that is not": { connections: [other, { id: currentId }], currentId: "other" }, "the same row twice": { connections: [other, other], currentId: "other" }, "a selection of nothing": { connections: [], currentId } };
+    for (const [what, damaged] of Object.entries(wrong)) {
+      phone.files.set("documents/servers.json", JSON.stringify({ version: 1, ...damaged }));
+      await dropUnnamedSecrets();
+      assert.deepEqual([disk(), [...phone.secrets.keys()]], [there, secrets], what);
+    }
     phone.files.set("documents/servers.json", list);
     await dropUnnamedSecrets();
     assert.deepEqual(disk(), there);
-    phone.files.set("documents/servers.json", `{"version":1,"connections":[{"id":"other"}]}`);
+    phone.files.set("documents/servers.json", JSON.stringify({ version: 1, connections: [other], currentId: "other" }));
     await dropUnnamedSecrets();
     assert.deepEqual(disk(), []);
     phone.files.set("documents/servers.json", list);
@@ -305,6 +375,25 @@ describe("a sign-in that the server has ended", () => {
     release();
     await settled();
     assert.deepEqual(disk(), []);
+  });
+
+  it("takes them also if the phone cannot move them away", async () => {
+    await keep();
+    end();
+    phone.ends = true;
+    await signIn.keepAlive(library().id);
+    assert.deepEqual(disk(), []);
+  });
+
+  it("shows none while nobody is signed in, and has them again afterwards", async () => {
+    await keep();
+    const secrets = new Map(phone.secrets);
+    phone.secrets.clear();
+    await loadAccounts();
+    assert.deepEqual([library().expired, await kept(), disk().length > 0], [true, [], true]);
+    for (const [name, secret] of secrets) phone.secrets.set(name, secret);
+    await loadAccounts();
+    assert.deepEqual(await kept(), ["report v1 alex"]);
   });
 
   it("leaves them for every other answer", async () => {
@@ -350,6 +439,65 @@ describe("access that was lost", () => {
     later(hour);
     await checkCopies();
     assert.deepEqual(disk(), []);
+  });
+
+  it("takes it also when the open page asks, at once and with one that is coming", async () => {
+    await checkCopies();
+    const last = held();
+    server.version = "v2";
+    instead = path => path.includes("%C3%BC") ? last.until.then(() => file("text")) : undefined;
+    const coming = keep();
+    await settled();
+    server.open = false;
+    assert.deepEqual([await isGone(library(), "report", never()), disk("/")], [true, []]);
+    await last.release();
+    assert.deepEqual([await coming, disk()], [{ ok: false, reason: "stopped" }, []]);
+  });
+
+  it("asks again after a removal that failed", async () => {
+    server.open = false;
+    phone.ends = phone.stuck = true;
+    await checkCopies();
+    assert.equal((await kept()).length, 1);
+    phone.ends = phone.stuck = undefined;
+    await checkCopies();
+    assert.deepEqual(disk(), []);
+  });
+
+  it("does not come from an answer that is older than the sign-in, or than another answer", async () => {
+    const gone = () => json({ error: "site not found" }, 404, { "reslope-account": "alex" });
+    for (const between of [() => again("alex"), () => isGone(library(), "report", never())]) {
+      const old = held();
+      let first = true;
+      instead = path => { if (!first || !path.endsWith("/preview-address")) return; first = false; return old.until.then(gone); };
+      const asking = isGone(library(), "report", never());
+      await settled();
+      await between();
+      await old.release();
+      assert.deepEqual([await asking, (await kept()).length], [false, 1]);
+    }
+  });
+
+  it("is asked about every copy, unless the server says nothing at all", async () => {
+    later(1);
+    assert.deepEqual(await keepOffline(library(), { ...report, slug: "newer" }, undefined, never()), { ok: true });
+    server.open = false;
+    const echo = { "reslope-account": "alex" }, about = (answer: () => Response) => (path: string) => path.includes("/newer/preview-address") ? answer() : undefined;
+    for (const answer of [() => json({ error: "slow down" }, 429, echo), () => json({ code: "other" }, 401, echo), () => { throw new Error("No route"); }]) {
+      instead = about(answer);
+      asked.length = 0;
+      await checkCopies();
+      assert.deepEqual([(await kept()).length, asked.some(({ path }) => path.includes("/report/"))], [2, false]);
+    }
+    instead = about(() => new Response("<h1>Blocked</h1>", { status: 403, headers: { "content-type": "text/html" } }));
+    await checkCopies();
+    assert.deepEqual(await kept(), ["newer v1 alex"]);
+  });
+
+  it("is not known behind a firewall that also blocks new sessions: the library stays open", async () => {
+    const html = () => new Response("<h1>Blocked</h1>", { status: 403, headers: { "content-type": "text/html" } });
+    instead = path => path.endsWith("/preview-address") ? json({ code: "session_ended" }, 401) : path.endsWith("/auth/me") ? json({ user: null }) : path.endsWith("/app-session") ? html() : undefined;
+    assert.deepEqual([await isGone(library(), "report", never()), library().expired, (await kept()).length], [false, false, 1]);
   });
 
   it("leaves it for everything else", async () => {
