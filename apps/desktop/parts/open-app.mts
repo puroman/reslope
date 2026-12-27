@@ -1,7 +1,19 @@
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { quietElectron } from "./quiet-electron.mts";
+
+/** What an app does that does not end, for the logs of test/mac/run.sh. */
+function look(app: number, logs: string) {
+  const keep = (name: string, program: string, ...values: string[]) => execFile(program, values, { maxBuffer: 64e6 }, (error, out) => writeFileSync(join(logs, `hang-${app}-${name}.txt`), out || String(error)));
+  execFile("/usr/bin/pgrep", ["-P", String(app)], (_, found) => {
+    const all = [String(app), ...found.split("\n").filter(Boolean)];
+    keep("processes", "/bin/ps", "-o", "pid,ppid,stat,etime,command", "-p", all.join());
+    keep("files", "/usr/sbin/lsof", "-nP", "-p", String(app));
+    for (const id of all) keep("sample-" + id, "/usr/bin/sample", id, "1", "-mayDie", "-file", "/dev/stdout");
+  });
+}
 
 /** Starts the built app with a library from `parts`. All that it writes is in `profile`, which needs a short path for the sockets. */
 export const openApp = (profile: string, parts: string, ...more: string[]) => openProgram(quietElectron(), profile, [join(import.meta.dirname, "../test/app.mjs"), "--local-parts=" + parts, ...more]);
@@ -11,6 +23,12 @@ export function openProgram(program: string, profile: string, values: string[] =
   // A packed app encrypts its cookies, and the keychain of the person at this computer is never used.
   const child = spawn(program, [...values, "--user-data-dir=" + profile, process.platform === "darwin" ? "--use-mock-keychain" : "--password-store=basic"],
     { stdio: ["inherit", "inherit", "inherit", "ipc"], env: { ...process.env, TMPDIR: profile, XDG_RUNTIME_DIR: profile, ...env } });
+  const logs = process.env.RESLOPE_RUN_LOGS, end = child.kill.bind(child);
+  if (logs) child.kill = signal => {
+    const late = signal !== "SIGKILL" && setTimeout(() => look(child.pid!, logs), 5000);
+    if (late) child.once("exit", () => clearTimeout(late));
+    return end(signal);
+  };
   let asked = 0;
   /** What the app would have shown outside its window. */
   const shown: string[] = [], faults: string[] = [];

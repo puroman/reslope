@@ -29,6 +29,7 @@ perl -MFcntl=:flock -e 'open my $lock, ">&=", 9 or exit 1; exit !flock $lock, LO
 ours() { pgrep -fl "$desktop/|/tmp/reslope-[^ ]*/(parts|library|local)" | grep -v "$here/run.sh" | cut -c1-150; }
 [ -z "$(ours)" ] || { echo "Something of an earlier run is still on:"; ours; exit 1; }
 log=$out/$(date +%m%d-%H%M%S); mkdir -p "$log"; group=
+export RESLOPE_RUN_LOGS=$log # A quit of more than 5 s leaves hang-* files there
 
 end() { [ -n "$group" ] && kill -TERM -- "-$group" 2>/dev/null && sleep 3 && kill -KILL -- "-$group" 2>/dev/null; group=; }
 last() {
