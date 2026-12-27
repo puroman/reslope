@@ -144,7 +144,7 @@ export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, 
       say = (notChecked === "offline" ? t("{server} did not answer.", names) : notChecked === "busy" ? t("{server} is busy. Wait a minute, then try again.", names) : t("You are signed out of {server}.", names)) + last;
       main = notChecked === "signed-out" ? primary(t("Sign in to {server}", names), () => signIn(place)) : link.there ? primary(t("Check again"), () => act("compare")) : primary(t("Try again"), () => start());
     } else if (state === undefined) {
-      say = t("The first Send did not get to its end. Send goes on from there.");
+      say = t("The first transfer stopped early. Select Send to resume.");
       main = primary(t("Send"), () => start());
     } else if (state === "not-sent" && !link.there) {
       say = t("Not sent to {server} yet.", names);
