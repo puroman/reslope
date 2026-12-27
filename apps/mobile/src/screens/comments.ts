@@ -192,7 +192,8 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     try { return await server.create(target, text, id); } catch (cause) {
       const { scope, anchor } = about;
       if (target.scope.versionId === scope.versionId || !anchor || ![403, 404, 409].includes(statusOf(cause))) throw cause;
-      return server.create({ kind: "create", scope, anchor }, text, id).catch(other => { throw statusOf(other) === 409 ? cause : other; });
+      // It knows this request, but not from here. So it may have the comment in yet another version, and that is no refusal: the id stays.
+      return server.create({ kind: "create", scope, anchor }, text, id).catch(other => { throw statusOf(other) === 409 ? new Error("The server has this request") : other; });
     }
   }
 
