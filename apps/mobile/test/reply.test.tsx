@@ -905,6 +905,40 @@ describe("a new comment", () => {
     assert.deepEqual(drafts(server), []);
   });
 
+  it("never goes out under a new id while the server may have it in a version between", async () => {
+    const saved = new Map<string, string>();
+    // As the server does it: it knows an id only with what it came with, and takes a new one only in its latest version.
+    let latest = "v4", lost = 0;
+    const { server, sent } = creating(async (sample, ...given) => {
+      const [{ scope: { versionId } }, , id] = given;
+      if (!lost++) throw new Error("No answer");
+      if (saved.has(id) && saved.get(id) !== versionId) throw refusal(409);
+      if (!saved.has(id) && versionId !== latest) throw refusal(403);
+      saved.set(id, versionId);
+      if (lost === 3) throw new Error("No answer");
+      return sample.create(...given);
+    }, { access: () => rights({ canReadVersions: false }) });
+    await open(server);
+    await type("Ship it");
+    await press(() => button("Send"));
+    for (latest of ["v5", "v6"]) {
+      await leave();
+      await open(server, latest);
+      await press(() => button("Send"));
+      assert.equal(field()!.value, "Ship it");
+    }
+    await press(() => button("Send"));
+    assert.deepEqual([...saved.values()], ["v5"]);
+    assert.equal(new Set(sent.map(({ id }) => id)).size, 1);
+    assert.match(sheet(), /Not sent/);
+    // The person sees it in the list and erases the text. What they write then is another comment.
+    await type(" ");
+    await type("About v6");
+    await press(() => button("Send"));
+    assert.deepEqual([...saved.values()], ["v5", "v6"]);
+    assert.equal(field()!.value, "");
+  });
+
   it("is about the version on the screen once what the server may have in the other one was erased", async () => {
     let lost = true;
     const { server, sent } = creating((sample, ...given) => { if (lost) { lost = false; return Promise.reject(new Error("No answer")); } return sample.create(...given); });
