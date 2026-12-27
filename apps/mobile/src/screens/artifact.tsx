@@ -18,12 +18,12 @@ import { Header, useTopSpace } from "@/parts/header";
 import { useKeyboardHeight } from "@/parts/keyboard";
 import { Loading } from "@/parts/loading";
 import type { MenuItem } from "@/parts/menu";
-import { Message, type MessageProps } from "@/parts/message";
+import type { MessageProps } from "@/parts/message";
 import { Comments, type Goal } from "@/screens/comment-list";
 import { useComments } from "@/screens/comments";
 import type { Copy } from "@/copies";
 import { Controls, useControls } from "@/screens/controls";
-import { Making, NoRoom, useKept } from "@/screens/keeping";
+import { NoRoom, useKept, useMaking } from "@/screens/keeping";
 import { useReading, type Reading } from "@/screens/reading";
 import { offlineTag, tagOf, useVersions, Versions, whoOpens } from "@/screens/versions";
 
@@ -59,7 +59,7 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
     const copy = await copies.find(library, slug).catch(() => undefined), view = copy && copies.open(copy);
     return view && { copy, view };
   }, version, copyFirst);
-  const there = shown && !stopped && !problem, { open, setOpen, touched } = useControls(there), [list, setList] = useState(false), [said, setSaid] = useState<{ text: string; key: number; waits?: boolean; action?: MessageProps["action"] } | undefined>(() => published ? { text: t("Published"), key: 0, action: { label: t("Share"), onPress: () => share(title, `${library.baseUrl}/s/${encodeURIComponent(slug)}`) } } : undefined);
+  const there = shown && !stopped && !problem, { state, setState, back, touched } = useControls(there), open = state !== "rest", [list, setList] = useState(false), [said, setSaid] = useState<{ text: string; key: number; waits?: boolean; action?: MessageProps["action"] } | undefined>(() => published ? { text: t("Published"), key: 0, action: { label: t("Share"), onPress: () => share(title, `${library.baseUrl}/s/${encodeURIComponent(slug)}`) } } : undefined);
   const comments = useComments(library, slug, there ? address?.versionId : undefined), [talk, setTalk] = useState(false), [comes, setComes] = useState(goal !== undefined);
   /** This phone's web view is too old for the app's own page. */
   const [unable, setUnable] = useState(false);
@@ -78,8 +78,6 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
   if (talk && !there) setTalk(false);
   if (comes && there && !talk) setTalk(true);
   if (choosing && !there) setChoosing(false);
-  // The controls lie over the message, and once is enough.
-  if (open && said && !said.waits) setSaid(undefined);
   const say = (text: string, waits?: boolean, action?: MessageProps["action"]) => setSaid(before => ({ text, key: (before?.key ?? 0) + 1, waits, action }));
   // The open copy is not the kept one any more: the person or the server has taken it away, or a newer one has come.
   const lost = kept && copy !== undefined && copy?.name !== kept.copy.name;
@@ -154,6 +152,11 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
       : size !== undefined ? [{ title: t("Keeping offline…"), icon: "offline", disabled: true, onPress() {} }]
         : copy?.version === address.versionId ? [{ title: t("Remove offline copy"), icon: "offline-off", onPress: () => remove(copy) }]
           : [{ title: t("Keep offline"), subtitle: copy?.number === undefined ? undefined : t("Your copy is v{n}", { n: copy.number }), icon: "offline", onPress: () => void keep(address.versionId, known?.number, known && !known.current) }];
+  const making = useMaking(size, () => copies.stop(library.id, slug)), covered = list || talk;
+  const news = said ? said.waits && covered ? undefined : { ...said, action: said.action && { ...said.action, onPress() { setSaid(undefined); said.action!.onPress(); } }, onDone: () => setSaid(undefined) }
+    : covered || asking ? undefined
+      : making ?? (online && told !== online ? { key: online, text: online === kept?.copy.version || chosen ? t("{name} can be reached again", { name: library.name }) : t("There’s a newer version"), action: { label: t("Open"), onPress: () => void reading.open() }, onDone: () => setTold(online) } : undefined);
+  const latest = known && !known.current && answer?.ok ? answer.versions.find(({ current }) => current) : undefined;
   if (problem) {
     return (
       <View className="flex-1 bg-background">
@@ -164,7 +167,7 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
     );
   }
   return (
-    <Screen edges={edges} onEscape={open ? () => setOpen(false) : onLeave}>
+    <Screen edges={edges} onEscape={open ? back : onLeave}>
       <Bars edges={edges} />
       <Header title={title} hidden={!stopped} />
       {kept && <View className="flex-1" onTouchStart={touched}><ArtifactView copy={kept.view} onShow={show} onEdges={setColors} onStop={reading.stopped} onFail={why => void reading.failed(why)} onLink={link => void openLink(link)} /></View>}
@@ -177,7 +180,7 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
         </View>
       )}
       {there && !choosing && <Controls library={library} slug={slug} title={title} page={page} edges={edges} tag={kept ? offlineTag(kept.copy.number) : tagOf(known)} offline={!!kept} keeping={keeping} audience={whoOpens(audience, recents(library).opened.some(each => each.slug === slug && each.own))}
-        comments={comments} open={open} setOpen={now => { opened.current = true; setOpen(now); }} onComments={() => setTalk(true)} onVersions={() => { if (answer?.ok === false) again(); setList(true); }} onLeave={onLeave} />}
+        comments={comments} news={news} onLatest={latest && (() => void choose(latest))} covered={covered} state={state} setState={next => { opened.current = true; if (!open) setSaid(undefined); setState(next); }} onComments={() => setTalk(true)} onVersions={() => { if (answer?.ok === false) again(); setList(true); }} onLeave={onLeave} />}
       <Comments library={library} comments={comments} open={talk} goal={comes ? goal : undefined} onLeave={onLeave} onClose={() => { setTalk(false); setComes(false); }} />
       <Versions library={library} answer={answer} shown={address?.versionId} open={list} onClose={() => setList(false)} onAgain={again} onChoose={version => void choose(version)} />
       <Alert open={asking?.answer !== undefined} title={t("Save this file?")} message={asking ? t("This artifact wants to save {name} ({size}).", { name: asking.name, size: fmtBytes(asking.size) }) : ""} action={t("Save")} onAction={() => asking?.answer?.(true)} onCancel={() => asking?.answer?.(false)} />
@@ -188,10 +191,6 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
         if (!kept) return;
         try { copies.remove(kept.copy); onBack(); } catch { say(t("Couldn’t remove the copy")); }
       }} />
-      {there && (said ? !(said.waits && (open || list || talk)) && <Message key={said.key} text={said.text} action={said.action && { ...said.action, onPress() { setSaid(undefined); said.action!.onPress(); } }} onDone={() => setSaid(undefined)} />
-        : open || list || talk || asking ? undefined
-          : size !== undefined ? <Making size={size} onStop={() => copies.stop(library.id, slug)} />
-            : online && told !== online && <Message text={online === kept?.copy.version || chosen ? t("{name} can be reached again", { name: library.name }) : t("There’s a newer version")} action={{ label: t("Open"), onPress: () => void reading.open() }} onDone={() => setTold(online)} />)}
       {(choosing || !shown && !stopped) && <View className="absolute inset-0 bg-background"><Loading label={title} /></View>}
     </Screen>
   );

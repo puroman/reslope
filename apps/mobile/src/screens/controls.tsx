@@ -1,47 +1,50 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { BackHandler, Platform, View } from "react-native";
+import { BackHandler, Platform, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useData, type Library } from "@/data";
 import { t } from "@/i18n";
-import { Appear } from "@/parts/appear";
 import type { Edges } from "@/parts/artifact-view";
 import { isDark } from "@/parts/contrast";
-import { Floating } from "@/parts/floating";
-import { Handle } from "@/parts/handle";
 import { useKeyboardHeight } from "@/parts/keyboard";
 import type { MenuItem } from "@/parts/menu";
-import { Round, type RoundProps } from "@/parts/round";
+import { ReaderGroup, type GroupNews, type GroupState } from "@/parts/reader-group";
 import { useScreenReader } from "@/parts/screen-reader";
 import { useCard } from "@/screens/artifacts";
 import { useUnread, type createComments } from "@/screens/comments";
 import { useFailedPin } from "@/screens/failed-pin";
 
-/** Whether the controls of an artifact are shown. They only are over a page that is there. */
+/** What the controls of an artifact show. They only are over a page that is there. */
 export function useControls(there: boolean) {
-  const [open, setOpen] = useState(false), reader = useScreenReader();
-  if (open && !there) setOpen(false);
-  // A person who listens has no other way to put them away. For the others Android's Back leaves at once.
+  const [state, setState] = useState<GroupState>("rest"), reader = useScreenReader(), open = state !== "rest";
+  if (open && !there) setState("rest");
+  const back = () => setState(now => now === "more" ? "open" : "rest");
+  // A person who listens has no other way to put them away. For the others Android's Back closes the menu, and then leaves.
+  const takes = state === "more" || open && reader;
   useEffect(() => {
-    if (!open || !reader) return;
-    const back = BackHandler.addEventListener("hardwareBackPress", () => { setOpen(false); return true; });
-    return () => back.remove();
-  }, [open, reader]);
+    if (!takes) return;
+    const hears = BackHandler.addEventListener("hardwareBackPress", () => { back(); return true; });
+    return () => hears.remove();
+  }, [takes]);
   return {
-    open, setOpen,
+    state, setState, back,
     /** The person has touched the page. With a screen reader they only want to hear what is there. */
-    touched() { if (!reader) setOpen(false); },
+    touched() { if (!reader) setState("rest"); },
   };
 }
 
-interface Props extends Pick<ReturnType<typeof useControls>, "open" | "setOpen"> {
+interface Props extends Pick<ReturnType<typeof useControls>, "state" | "setState"> {
   library: Library;
   slug: string;
   title: string;
   /** The artifact's page on its server. */
   page: string;
   edges?: Edges;
-  /** What the round button says of the version on the screen, if that needs saying. */
+  /** What the group says of the version on the screen, if that needs saying. */
   tag?: string;
+  /** Opens the newest version, if the one on the screen is an older one. */
+  onLatest?: () => void;
+  /** What the page has to say for a moment. */
+  news?: GroupNews;
   /** A copy of the phone is open, so nothing that asks the server works. */
   offline?: boolean;
   /** What the menu offers about that copy. */
@@ -49,6 +52,8 @@ interface Props extends Pick<ReturnType<typeof useControls>, "open" | "setOpen">
   /** Who can open the artifact, if that is known. */
   audience?: string;
   comments: ReturnType<typeof createComments>;
+  /** Something lies over the lower part of the page. */
+  covered: boolean;
   onComments: () => void;
   onVersions: () => void;
   onLeave: () => void;
@@ -56,46 +61,34 @@ interface Props extends Pick<ReturnType<typeof useControls>, "open" | "setOpen">
 
 const behind = (color?: string) => color === undefined ? undefined : isDark(color) ? "dark" as const : "light" as const;
 
-/** One quiet button over an artifact. It brings the way back and what the person can do with the artifact. */
-export function Controls({ library, slug, title, page, edges, tag, offline = false, keeping, audience, comments, open, setOpen, onComments, onVersions, onLeave }: Props) {
-  const { controlsPlace, setControlsPlace, openInBrowser, share } = useData(), { top, bottom } = useSafeAreaInsets(), keyboard = useKeyboardHeight();
-  const pin = usePin(library, slug), [used, setUsed] = useState(false), [menu, setMenu] = useState(false);
-  const unread = useUnread(comments), badge = unread?.count ? unread.text : undefined, withUnread = (label: string) => badge ? `${label}, ${t("{n} unread", { n: badge })}` : label;
-  const hide = () => setOpen(false), ios = Platform.OS === "ios";
+/** One quiet button over an artifact. It opens to what the person can do with the artifact, and brings the way back. */
+export function Controls({ library, slug, title, page, edges, tag, onLatest, news, offline = false, keeping, audience, comments, covered, state, setState, onComments, onVersions, onLeave }: Props) {
+  const { controlsPlace, setControlsPlace, openInBrowser, share } = useData(), { top, bottom } = useSafeAreaInsets(), keyboard = useKeyboardHeight(), { height } = useWindowDimensions();
+  const pin = usePin(library, slug), failed = useFailedPin(library), ios = Platform.OS === "ios", away = offline ? undefined : onLatest;
+  const unread = useUnread(comments), badge = !offline && unread?.count ? unread.text : undefined, withUnread = (label: string) => badge ? `${label}, ${t("{n} unread", { n: badge })}` : label;
+  /** The group closes first, so that nothing opens over it. */
+  const then = (act: () => void) => () => { setState("rest"); act(); }, versions = then(onVersions);
   // An iPhone does not say what is at the bottom. Its glass can be read over the other kind of page too.
   const upper = behind(edges?.top), lower = behind(edges?.bottom || edges?.top);
-  const above = top + (ios ? 0 : 8), below = keyboard ? keyboard + (ios ? 8 : bottom + 8) : ios ? Math.max(bottom, 16) : bottom + 16;
-  const versions = () => { hide(); onVersions(); };
-  const said: RoundProps["tag"] = tag === undefined ? undefined : offline ? { text: tag } : { text: tag, label: t("{version}. Versions", { version: tag }), onPress: versions };
-  // The tag stays while the controls are shown, between the way back and the capsule.
-  const handle = (!open || said) && (
-    <Handle key="handle" icon="more" label={withUnread(t("Show controls"))} badge={badge} onPress={() => { setUsed(true); setMenu(false); setOpen(true); }} focus={used} page={controlsPlace.height < 0.5 ? upper : lower}
-      tag={said} alone={open} taken={open ? { top: controlsPlace.side === "left" ? above + 56 : above, bottom: below + 74 } : undefined}
-      place={controlsPlace} onPlace={setControlsPlace} top={above} bottom={below} />
-  );
-  if (!open) return <>{handle}<FailedPin library={library} /></>;
-  const items: MenuItem[] = [...(pin ? [pin] : []), ...keeping, { title: t("Versions"), icon: "history", disabled: offline, onPress: versions }, { title: t("Open in browser"), icon: "external", disabled: offline, onPress: () => openInBrowser(library.baseUrl, page) }];
+  const above = top + (ios ? 0 : 8), below = ios ? Math.max(bottom, 16) : bottom + 16;
+  const items: MenuItem[] = [...(pin ? [pin] : []), ...keeping, { title: t("Versions"), icon: "history", disabled: offline, onPress: onVersions }, { title: t("Open in browser"), icon: "external", disabled: offline, onPress: () => openInBrowser(library.baseUrl, page) }];
   return (
-    <>
-      {handle}
-      {!menu && <Appear style={{ position: "absolute", top: above, left: ios ? 16 : 8 }}><Round icon="back" label={t("Back")} onPress={onLeave} focus page={upper} /></Appear>}
-      {/* An open menu hangs on its button, which only cannot be seen then. */}
-      {/* The system says how large the capsule is only while it comes, and it would stay where one without a height begins. So the height is fixed. */}
-      <Appear style={{ position: "absolute", left: 0, right: 0, bottom: below, height: 66, alignItems: "center", justifyContent: "flex-end" }}>
-        <View style={{ opacity: menu ? 0 : 1 }}>
-          <Floating page={lower} onMenu={now => { setMenu(now); if (!now) hide(); }} actions={[
-            ...(unread || offline ? [{ icon: "comments" as const, label: offline ? t("Comments, not available offline") : withUnread(t("Comments")), badge, disabled: offline, onPress: () => { hide(); onComments(); } }] : []),
-            { icon: "share", label: offline ? t("Share, not available offline") : t("Share"), disabled: offline, onPress: () => { hide(); share(title, library.baseUrl + page); } },
-            { icon: "more", label: t("More"), menu: [{ title: audience, items: items.map(item => ({ ...item, onPress() { hide(); item.onPress(); } })) }] },
-          ]} />
-        </View>
-      </Appear>
-    </>
+    <ReaderGroup state={state} onState={setState} label={withUnread(t("Show controls"))} badge={badge} onBack={onLeave}
+      buttons={[
+        { icon: "share", label: offline ? t("Share, not available offline") : t("Share"), disabled: offline, onPress: then(() => share(title, library.baseUrl + page)) },
+        ...(unread || offline ? [{ icon: "comments" as const, label: offline ? t("Comments, not available offline") : withUnread(t("Comments")), disabled: offline, onPress: then(onComments) }] : []),
+      ]}
+      menu={{ title: audience, items: items.map(item => ({ ...item, onPress: then(item.onPress) })) }}
+      tag={tag === undefined ? undefined : offline ? { text: tag } : { text: tag, label: t("{version}. Versions", { version: tag }), onPress: versions, action: state !== "rest" && away ? { label: t("Latest"), about: t("Open the latest version"), onPress: then(away) } : undefined }}
+      news={failed ?? news}
+      place={controlsPlace} onPlace={setControlsPlace} top={above} bottom={below}
+      taken={Math.max(keyboard && keyboard + (ios ? 8 : bottom + 8), covered ? height * sheetHeight + 12 : 0)}
+      page={controlsPlace.height < 0.5 ? upper : lower} corner={upper} />
   );
 }
 
-/** Only while the controls are away, which would lie over it: then it waits for the button or the library. */
-const FailedPin = ({ library }: Pick<Props, "library">) => useFailedPin(library);
+/** Of the screen. The comments open to this. */
+const sheetHeight = 0.6;
 
 /** The same as in the menu of its card, which is the last one that the person has opened. */
 function usePin(library: Library, slug: string): MenuItem | undefined {
