@@ -48,9 +48,12 @@ const press = (name: string) => act(async () => { named(name)!.click(); await se
 /** Opens the menu of the group and takes one of its items. */
 const menu = async () => { if (named("Show controls")) await press("Show controls"); await press("More"); };
 const pick = async (name: string) => { await menu(); await press(name); };
-/** Where the surface of the group is about to be. */
-const early = () => document.querySelector<HTMLElement>("[data-testid=early]");
-const tapEarly = (y: number) => act(async () => { early()!.dispatchEvent(new MouseEvent("click", { bubbles: true, clientY: Number.parseFloat(early()!.style.top) + y })); await settled(); });
+/** Lies over the group while that moves, where it is about to be. */
+const early = () => document.querySelector<HTMLElement>("[data-testid=early]")?.parentElement?.style;
+const tapEarly = (x: number, y: number) => act(async () => {
+  document.querySelector("[data-testid=early]")!.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: Number.parseFloat(early()!.left) + x, clientY: Number.parseFloat(early()!.top) + y }));
+  await settled();
+});
 /** Without what the server was asked. */
 const done = () => did.filter(each => !/^(ask|versions)/.test(each));
 /** Which of the controls are on the screen. */
@@ -385,31 +388,46 @@ describe("the button at rest", () => {
     } finally { stillness.on = false; }
   });
 
-  it("gives a quick finger the entry that is about to be there, and the page behind nothing", async () => {
-    const whole = viewSize, tap = (y: number) => tapEarly(56 + y);
+  it("gives a quick finger what is about to be there, and the page behind nothing", async () => {
+    const whole = viewSize, size = () => [early()!.left, early()!.top, early()!.width, early()!.height].map(Number.parseFloat);
     viewSize = { ...whole, content: 100, named: { Versions: { y: 4, height: 48 }, "Open in browser": { y: 52, height: 48 } } };
+    // What moves is still on its way.
+    stillness.short = 0.1;
     try {
       await visit();
-      assert.equal(early(), null);
+      assert.equal(early(), undefined);
       await press("Show controls");
-      await tap(70);
+      const open = size();
+      // The row is drawn from the right: Share, More and "×". The rest of the surface only keeps the touch.
+      await tapEarly(130, 2);
       assert.deepEqual([done(), named("More") !== undefined], [[], true]);
-      await press("More");
-      assert.ok(away(early()!));
-      const { left, top, width, height } = early()!.style;
-      assert.deepEqual([left, top, width, height].map(Number.parseFloat), surface());
-      await tap(-20);
-      await tap(102);
+      await tapEarly(80, 28);
+      assert.ok(named("Close the menu"));
+      const [, , width, height] = size();
+      assert.deepEqual([open[2], open[3], width, height], [156, 56, 274, 156]);
+      await tapEarly(100, 36 + 20);
+      await tapEarly(100, 56 + 102);
       assert.deepEqual([done(), named("Close the menu") !== undefined], [[], true]);
-      await tap(70);
-      assert.deepEqual([done().length, named("Show controls") !== undefined, early()], [1, true, null]);
+      await tapEarly(100, 56 + 70);
+      assert.deepEqual([done().length, named("Show controls") !== undefined, early()], [1, true, undefined]);
       assert.match(done()[0]!, /^browser /);
+      await press("Show controls");
+      await tapEarly(30, 28);
+      assert.deepEqual([done().length, named("Show controls") !== undefined], [2, true]);
+      assert.match(done()[1]!, /^share /);
+      await press("Show controls");
+      await tapEarly(130, 28);
+      assert.ok(named("Show controls"));
       // It may have been scrolled, so which entry is there is not known.
       viewSize = { ...viewSize, content: 900 };
       await menu();
-      await tap(70);
-      assert.deepEqual([done().length, named("Close the menu") !== undefined], [1, true]);
-    } finally { viewSize = whole; }
+      await tapEarly(100, 56 + 70);
+      assert.deepEqual([done().length, named("Close the menu") !== undefined], [2, true]);
+      stillness.short = 0;
+      await press("Hide controls");
+      await press("Show controls");
+      assert.equal(early()!.height, "0px");
+    } finally { [viewSize, stillness.short] = [whole, 0]; }
   });
 
   it("scrolls its menu if that is longer than the screen, and then cannot be dragged by it", async () => {
@@ -1005,7 +1023,8 @@ describe("a copy that the phone keeps", () => {
     viewSize = { ...whole, named: { Versions: { y: -2000, height: 4000 } } };
     try {
       await draw();
-      await tapEarly(100);
+      await tapEarly(100, 100);
+      await tapEarly(Number.parseFloat(early()!.width) - 28 - 2 * 50, 28);
       assert.ok(named("Close the menu"));
     } finally { viewSize = whole; }
     assert.equal(document.querySelector("[aria-label^='Offline']"), null);

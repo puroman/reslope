@@ -155,17 +155,18 @@ export function ReaderGroup({ state, onState, buttons, badge, label, menu, tag, 
   }, [open]);
   const [since, setSince] = useState(0), go = (next: GroupState) => { if (!open) setSince(Date.now()); onState(next); };
   const entries = useRef<{ y: number; height: number }[]>([]);
-  /** For a finger that is where the menu is about to be. A long menu can be scrolled, so there it only keeps the touch. */
-  const early = (y: number) => {
-    if (more && list <= longest) menu.items.find((item, index) => { const entry = entries.current[index]; return !item.disabled && entry && y >= entry.y && y < entry.y + entry.height; })?.onPress();
+  /** For a finger that comes while the group moves: what is going to be there counts, not what passes. A long menu can be scrolled, so there it only keeps the touch. */
+  const early = (x: number, y: number) => {
+    const { button, step, menu: { y: from } } = target, at = Math.round((x - button.x - size / 2) / step);
+    if (y >= button.y && y < button.y + size) [{ onPress: () => go("rest") }, { onPress: () => go(more ? "open" : "more") }, ...buttons].find((each: Partial<GroupButton>, index) => index === at && !each.disabled)?.onPress?.();
+    else if (list <= longest) menu.items.find((item, index) => { const entry = entries.current[index]; return !item.disabled && entry && y - from >= entry.y && y - from < entry.y + entry.height; })?.onPress();
   };
+  const moving = useAnimatedStyle(() => ({ height: Math.abs(way.open.get() - 1) + Math.abs(way.more.get() - Number(more)) > 0.03 || Math.abs(x.get() - corner.x) + Math.abs(y.get() - corner.y) > 2 ? target.surface.height : 0 }));
   const ink = useInk(page), icon = (name: IconName) => <SurfaceIcon icon={name} page={page} size={size} />, press = `${ink}1f`;
   return (
     <View pointerEvents="box-none" className="absolute inset-0" onLayout={({ nativeEvent: { layout } }) => setScreen({ width: layout.width, height: layout.height })}>
       {/* It can appear where the person has just tapped twice. */}
       {screen && open && <Appear style={{ position: "absolute", top, left: side }}><Round icon="back" label={t("Back")} onPress={() => { if (Date.now() - since > 350) onBack(); }} page={behind} /></Appear>}
-      {/* As large as the surface is going to be. Until it is, the page behind would get the touch and put the group away. By the place on the screen: Android counts the other one from what lies there when the finger is lifted. */}
-      {screen && open && <Pressable testID="early" accessible={false} aria-hidden style={{ position: "absolute", left: corner.x + target.surface.x, top: corner.y + target.surface.y, width: target.surface.width, height: target.surface.height }} onPress={({ nativeEvent }) => early(nativeEvent.pageY - corner.y - target.surface.y - target.menu.y)} />}
       {/* The finger is heard inside of what moves: Android gives a view no touches and no place where it lies outside of the one around it. */}
       {screen && (
         <Animated.View style={[{ position: "absolute", top: 0, left: 0 }, box]}>
@@ -219,6 +220,12 @@ export function ReaderGroup({ state, onState, buttons, badge, label, menu, tag, 
               )}
             </View>
           </GestureDetector>
+        </Animated.View>
+      )}
+      {/* Over the group while it moves, as large as it is going to be: the page behind would get the touch and put it away. By the place on the screen: Android counts the other one from what lies there when the finger is lifted. */}
+      {screen && open && (
+        <Animated.View style={[{ position: "absolute", left: corner.x + target.surface.x, top: corner.y + target.surface.y, width: target.surface.width }, moving]}>
+          <Pressable testID="early" accessible={false} aria-hidden style={{ flex: 1 }} onPress={({ nativeEvent: { pageX, pageY } }) => early(pageX - corner.x - target.surface.x, pageY - corner.y - target.surface.y)} />
         </Animated.View>
       )}
     </View>
