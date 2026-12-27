@@ -76,13 +76,14 @@ async function openLibrary() {
   }, "The library is not there");
   return view;
 }
-async function signIn() {
+async function signIn(server = acme, person = there.person) {
+  const before = opened.length;
   await app.ask("menu", "File", "Add server…");
   await until(() => app.ask("run", 0, `!!document.querySelector("#address")`), "There is no field for the address");
-  await app.ask("run", 0, `void (document.querySelector("#address").value = ${JSON.stringify(acme.address)})`);
+  await app.ask("run", 0, `void (document.querySelector("#address").value = ${JSON.stringify(server.address)})`);
   await press("Continue");
-  await until(() => opened.length, "The browser does not open");
-  assert.equal((await fetch(await there.person.approve(opened.at(-1)!))).status, 200);
+  await until(() => opened.length > before, "The browser does not open");
+  assert.equal((await fetch(await person.approve(opened.at(-1)!))).status, 200);
   await says("Signed in to Reslope");
   await press("Open Reslope");
   await until(async () => (await app.ask<number[]>("order")).at(-1), "The server is not there");
@@ -156,6 +157,29 @@ async function pressIn(view: number, selector: string, words = "") {
   await until(() => app.ask("run", view, `!!(${find})`), `The page has no ${selector} “${words}”`);
   await app.ask("run", view, `void ${find}.click()`);
 }
+
+it("tells two servers called Reslope apart in Send, but gives the page only the name", async () => {
+  const plan = await publish(1);
+  await start();
+  await signIn();
+  const view = await openLibrary();
+  await signIn(mine, library.person);
+  await app.ask("menu", "Servers", name);
+  await askFor(view, plan.slug);
+  await says("Send “Autumn plan” to a server");
+  const titles = [acme, mine].map(server => "Reslope · " + new URL(server.address).host);
+  assert.deepEqual(await app.ask("run", 0, '[...document.querySelectorAll(".choice b")].map(row => row.textContent)'), titles);
+  await press("Send to " + titles[0]);
+  await says("Both have the same newest version.");
+  await knows(view, { [plan.slug]: { server: "Reslope", state: "same", maySend: true } });
+  await press("Send to another server");
+  await press("Send to " + titles[1]);
+  await says("Both have the same newest version.");
+  await press("Close");
+  await askFor(view, plan.slug);
+  await says("It is on more than one server.");
+  assert.deepEqual(await app.ask("run", 0, '[...document.querySelectorAll(".dialog .pick b")].map(row => row.textContent).sort()'), titles.sort());
+});
 
 it("shows in the library what is on a server, and opens the window from the menus and from the reader", async () => {
   const plan = await publish(1);
