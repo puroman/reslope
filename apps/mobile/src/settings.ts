@@ -1,3 +1,4 @@
+import { requireOptionalNativeModule } from "expo";
 import { setBackgroundColorAsync } from "expo-system-ui";
 import { useSyncExternalStore } from "react";
 import { Uniwind } from "uniwind";
@@ -9,12 +10,19 @@ const listeners = new Set<() => void>();
 let settings = load();
 // Before the first page is drawn.
 if (settings.appearance !== "system") show(settings.appearance);
+else tellAndroid("system");
 
 /** For the whole app, also for the system's own parts. */
 function show(appearance: Appearance) {
   Uniwind.setTheme(appearance);
+  tellAndroid(appearance);
   // What lies behind the pages was made black or white as the phone is set, and is seen until the first page is there. "Null" makes it anew.
   void setBackgroundColorAsync(null).catch(() => {});
+}
+
+/** `modules/night-mode`. Android keeps it, so each start says it again. */
+function tellAndroid(appearance: Appearance) {
+  requireOptionalNativeModule<{ set(appearance: Appearance): void }>("NightMode")?.set(appearance);
 }
 
 function load(): { allowsHttp: boolean; twoColumns: boolean; appearance: Appearance; controlsPlace: Place; offlineLimit: number } {
