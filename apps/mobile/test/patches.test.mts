@@ -114,6 +114,20 @@ it("answers for a kept copy from the phone alone, and only with the one that the
   assert.match(handler!, /isEqualToString:@"GET"\]\) return \[self answer:task status:405 headers:nil\];/);
 });
 
+it("answers each of a page's three dialogs once on an iPhone, also when the page is left", async () => {
+  const source = await readFile(join(library, "apple/RNCWebViewImpl.m"), "utf8");
+  const body = (start: string, end: string) => { const from = source.indexOf(start); assert.ok(from > 0, start); return source.slice(from, source.indexOf(end, from)); };
+  // The system ends the app if a page gets no answer, or two.
+  for (const kind of ["AlertPanelWithMessage", "ConfirmPanelWithMessage", "TextInputPanelWithPrompt"]) {
+    const asked = body(`webView runJavaScript${kind}:`, "#else").split("\n").filter(line => /completionHandler/.test(line)).slice(1);
+    assert.match(asked[0]!, /if \(\[self refusesDialog\]\) return /);
+    assert.match(asked[1]!, /once\)\(dispatch_block_t\) = \[self answerOf:alert orLeft:/);
+    for (const line of asked.slice(2)) assert.match(line, /^ +once\(/);
+  }
+  assert.match(body("- (void)didMoveToWindow\n", "\n}"), /if \(self\.window == nil\) \[self leaveDialog\];/);
+  assert.match(body("- (void)destroyWebView\n", "\n}"), /\[self leaveDialog\];/);
+});
+
 it("is used in one part only", async () => {
   const source = join(app, "src"), users = [];
   for (const file of await readdir(source, { recursive: true })) {
