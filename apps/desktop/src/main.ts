@@ -761,7 +761,7 @@ async function start() {
     const any = (await places()).length;
     if (!inFront()) return;
     if (any) await moves?.show(artifact);
-    else ownView.show("add");
+    else ownView.show("add-to-send");
   }
 
   /** Opens an artifact of a server in the list, for an account that is signed in if there is one. If the page with the link is not in front any more, nothing opens, also not in the browser. */
@@ -1113,6 +1113,8 @@ async function start() {
   });
   for (const [id, ending] of cleanUp.left()) void leave(id, finish(id, ending));
   setInterval(() => void keepSignedIn(), day);
+  // Chromium can keep what a page stores in memory for half a minute, and a crash would take a comment with it.
+  setInterval(() => onScreen()?.view.webContents.session.flushStorageData(), 5000);
   void lookForServer();
   unread.start();
   updates?.start();

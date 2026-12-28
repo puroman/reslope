@@ -58,6 +58,24 @@ it("tells a session that has expired from a sign-out in Settings too", async () 
   assert.deepEqual(page.all("[data-id] small").map(({ textContent }) => textContent), ["Session expired", "Signed out"]);
 });
 
+it("has the keyboard on the button that gets an artifact, also after a wait", async () => {
+  const get = { title: "Plan", server: "Acme", at: "get", move: "first-get", press: { move: "first-get" } }, focused = (page: Awaited<ReturnType<typeof draw>>) => page.window.document.activeElement.textContent;
+  assert.equal(focused(await draw({ ...base, move: get })), "Get to This Mac");
+  const page = await draw({ ...base, move: { ...get, at: "loading" } });
+  assert.equal(focused(page), "Get “Plan” to This Mac");
+  page.heard.onState({ ...base, number: 1, move: get });
+  assert.equal(focused(page), "Get to This Mac");
+});
+
+it("says why a Send without a server asks for one, and only then", async () => {
+  const page = await draw({ ...base, servers: [here], here: { is: "running", since: 0 } });
+  page.heard.onShow("add-to-send" as unknown as object);
+  assert.equal(page.text("main p"), "To send an artifact, add a server first. Enter the address you use for Reslope in the browser.");
+  assert.equal(page.window.document.activeElement.id, "address");
+  page.heard.onShow("add" as unknown as object);
+  assert.equal(page.text("main p"), "Enter the address you use for Reslope in the browser.");
+});
+
 it("says how a first Send that stopped goes on", async () => {
   const page = await draw({ ...base, servers: [here, acme], move: { title: "Plan", versions: 3, server: "Acme", at: "link", link: { there: true }, press: { move: "send" } } });
   assert.equal(page.text(".dialog .body p"), "The first transfer stopped early. Select Send to resume.");

@@ -98,7 +98,7 @@ svg { flex: none; display: block; }
 .page { display: flex; flex-direction: column; }
 .head { flex: none; padding: 0 32px; border-bottom: 1px solid var(--border); background: var(--card); }
 .head h1 { max-width: 720px; margin: auto; padding: 12px 0; font: 600 15px/22px var(--font-ui); }
-.scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 24px 32px 40px; }
+.scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable both-edges; padding: 24px 32px 40px; }
 .col { max-width: 720px; margin: 0 auto; display: grid; gap: 12px; }
 .sec { display: flex; align-items: end; gap: 12px; }
 .sec > div { flex: 1; min-width: 0; }

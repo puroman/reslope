@@ -58,7 +58,9 @@ const showing = () => screen ?? (!current() ? "welcome" : state.trouble);
 const linkAsks = () => !screen && link;
 const mustAnswer = () => screen === "add" || screen === "sign-in" && signingIn()?.step !== "done" || !!asking || !!leaving || !!linkAsks() || !!state.move;
 
-function go(next: typeof screen, about: Offer | null = null) {
+/** "Add a server" is there because of a Send that had none. */
+let toSend = false;
+function go(next: typeof screen, about: Offer | null = null, sends = false) {
   turn++;
   closeMove();
   if (next !== "sign-in") {
@@ -67,6 +69,7 @@ function go(next: typeof screen, about: Offer | null = null) {
     void app.stopSignIn();
   }
   screen = next;
+  toSend = sends;
   menu = false;
   asking = leaving = null;
   form = { address: next === "add" && about ? about.server : "" };
@@ -252,7 +255,7 @@ function addScreen() {
     send.disabled = false;
     send.textContent = t("Continue");
   }
-  return card(h("h1", { ...link && onTitle }, t("Add a server")), h("p", {}, link ? t("A link in your browser leads to {address}. Continue only if you know this server.", { address: link.server }) : t("Enter the address you use for Reslope in the browser.")),
+  return card(h("h1", { ...link && onTitle }, t("Add a server")), h("p", {}, link ? t("A link in your browser leads to {address}. Continue only if you know this server.", { address: link.server }) : (toSend ? t("To send an artifact, add a server first.") + " " : "") + t("Enter the address you use for Reslope in the browser.")),
     h("form", { class: "card", submit: event => {
       event.preventDefault();
       if (link && Date.now() < tooEarly) return;
@@ -696,9 +699,9 @@ function leavingDialog() {
     if (screen) focusFirst();
   };
   const { what, from } = leaving!, [title, loses, go] = {
-    leave: [t("Leave this page?"), t("Something on it is not finished, such as a title, a comment or an upload. It is lost when you leave."), t("Leave")],
-    reload: [t("Reload this page?"), t("Something on it is not finished, such as a title, a comment or an upload. It is lost when the page reloads."), t("Reload")],
-    quit: [t("Quit Reslope?"), t("Something is not finished, such as a title, a comment or an upload. It is lost when the app quits."), t("Quit")],
+    leave: [t("Leave this page?"), t("Something on it is not finished, such as a title or an upload. It is lost when you leave."), t("Leave")],
+    reload: [t("Reload this page?"), t("Something on it is not finished, such as a title or an upload. It is lost when the page reloads."), t("Reload")],
+    quit: [t("Quit Reslope?"), t("Something is not finished, such as a title or an upload. It is lost when the app quits."), t("Quit")],
   }[what];
   return h("div", { class: "scrim", click: event => { if (event.target === event.currentTarget) close(); } }, h("div", { class: "dialog", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "leaves", "aria-describedby": "loses" },
     h("div", { class: "body" }, h("h2", { id: "leaves" }, title), h("p", { class: "lead", id: "loses" }, loses),
@@ -908,7 +911,7 @@ function takeBack(id: ReaderAct, late = false) {
   // By then the person can have gone on to another button.
   if (!late || !document.activeElement?.closest(".group")) document.getElementById(id)?.focus({ focusVisible: true } as FocusOptions);
 }
-app.onShow(next => next === "switch-account" ? void switchAccount() : next === "next-part" ? nextPart() : next && typeof next === "object" ? "reader" in next ? takeBack(next.reader, next.late) : askLeaving(next) : go(next));
+app.onShow(next => next === "switch-account" ? void switchAccount() : next === "add-to-send" ? go("add", null, true) : next === "next-part" ? nextPart() : next && typeof next === "object" ? "reader" in next ? takeBack(next.reader, next.late) : askLeaving(next) : go(next));
 app.onLink(takeLink);
 app.onState(next => {
   if (!take(next)) return;
