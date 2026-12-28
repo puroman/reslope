@@ -311,11 +311,13 @@ mock.module("@expo/ui", () => ({
 }));
 mock.module("@expo/ui/community/segmented-control", () => ({ SegmentedControl: ({ values, selectedIndex, onChange }) =>
   createElement("div", { role: "tablist" }, values.map((name, index) => createElement("button", { key: name, role: "tab", "aria-selected": index === selectedIndex, onClick: () => onChange({ nativeEvent: { selectedSegmentIndex: index } }) }, name))) }));
+/** On an iPhone what is in here keeps clear of the clock and the lower edge by itself, unless it is told not to. */
+const host = ({ ignoreSafeArea = "none", children }) => createElement("div", { "data-ignores": ignoreSafeArea }, children);
 /** As in SwiftUI, what it holds is made anew when it gets another modifier or loses one. */
 const stack = ({ modifiers = [], children }) => createElement("div", { ...Object.assign({}, ...modifiers), key: modifiers.length }, children);
 mock.module("@expo/ui/swift-ui", () => ({
   Alert: Object.assign(alert, { Trigger: () => null, Message: box, Actions: box }),
-  Button: button, ControlGroup: box, Form: box, Host: box, HStack: box, VStack: stack, RNHostView: box, Spacer: () => null, Text: text, Image: symbol, Section: section, Toggle: toggle,
+  Button: button, ControlGroup: box, Form: box, Host: host, HStack: box, VStack: stack, RNHostView: box, Spacer: () => null, Text: text, Image: symbol, Section: section, Toggle: toggle,
   Menu: ({ label, children }) => createElement("nav", null, label, children),
   Overlay: Object.assign(box, { Content: box }),
   // It slides away for as long as a test says.
