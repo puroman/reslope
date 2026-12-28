@@ -30,7 +30,7 @@ function Reader({ opened }: { opened?: string }) {
       <iframe key={key} ref={frame} className="fs-frame" title="Preview" sandbox="allow-scripts"
         src={previewTarget("demo", version ?? "v2", "index.html")} />
     </div></div>
-    <div className="reader-header"><div className="reader-engagement" ref={setSlot} /></div>
+    <div className="reader-engagement flex fixed top-2 left-1/2 -translate-x-1/2 z-(--layer-header)" ref={setSlot} />
     <AnchoredWorkspace {...comments} initialThreadId={opened} frameRef={frame} floating={{ reveal: () => {}, actionSlot: slot }}
       previewGeneration={key} onPreviewVersionChange={setVersion} />
   </div>;

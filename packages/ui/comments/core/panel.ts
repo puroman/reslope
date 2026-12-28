@@ -9,8 +9,8 @@ export type Edge = "e" | "w" | "s" | "sw" | "se";
 
 export const usualSize: PanelSize = { width: 380, height: 0, dock: 380 };
 const LEAST = { width: 300, height: 200 }, WIDEST_DOCK = 720;
-/** Free space around the floating panel and the cards, and the height of the bar. */
-const MARGIN = 8, HEADER = 60;
+/** Free space around the floating panel and the cards, and above the panel. */
+const MARGIN = 8, ABOVE = 60;
 /** Dropping the panel this close to a side docks it. */
 const DOCK_ZONE = 64;
 
@@ -29,13 +29,13 @@ export function parseSize(text: string | null): PanelSize {
 export function floatingBox({ size, contents, put, room }: {
   size: PanelSize; /** The height of what is inside, or 0 while unknown. */ contents: number; put: Point | null; room: Room;
 }): Box & { mostHeight: number } {
-  const mostHeight = Math.max(LEAST.height, room.height - HEADER - MARGIN);
+  const mostHeight = Math.max(LEAST.height, room.height - ABOVE - MARGIN);
   const width = between(LEAST.width, size.width, room.width - 2 * MARGIN);
   const height = size.height ? between(LEAST.height, size.height, mostHeight) : Math.min(contents || 320, mostHeight);
   const lowest = room.height - height - MARGIN;
   const corner = { x: room.width - width - 20, y: lowest };
   const { x, y } = put ?? corner;
-  return { left: between(MARGIN, x, room.width - width - MARGIN), top: between(HEADER, y, lowest), width, height, mostHeight };
+  return { left: between(MARGIN, x, room.width - width - MARGIN), top: between(ABOVE, y, lowest), width, height, mostHeight };
 }
 
 /** Moves one edge or corner of the panel. The opposite one stays, and so does a side that is not pulled. */
@@ -78,10 +78,10 @@ export function settled(rests: { step: SheetStep; height: number }[], height: nu
   return rests.reduce((best, rest) => Math.abs(rest.height - height) < Math.abs(best.height - height) ? rest : best).step;
 }
 
-/** The part of the window in which a card may stand: under the bar, which ends at `top`, and beside a docked panel. */
-export function cardStage(room: Room, dock: { side: Side; width: number } | null, top: number): Box {
+/** The part of the window in which a card may stand: beside a docked panel. */
+export function cardStage(room: Room, dock: { side: Side; width: number } | null): Box {
   const taken = dock?.width ?? 0;
-  return { left: MARGIN + (dock?.side === "left" ? taken : 0), top: top + MARGIN, width: room.width - taken - 2 * MARGIN, height: room.height - top - 2 * MARGIN };
+  return { left: MARGIN + (dock?.side === "left" ? taken : 0), top: MARGIN, width: room.width - taken - 2 * MARGIN, height: room.height - 2 * MARGIN };
 }
 const CARD_SIDES = ["right", "below", "above", "left"] as const;
 export type CardSide = typeof CARD_SIDES[number];
