@@ -33,6 +33,7 @@ export async function rememberShareAccess(q: RbacQuery, request: Request, site: 
   );
 }
 
+/** A visit to any version counts: `opensDiscussion` decides which versions the link shows now. */
 export async function receiptShare(site: Site, versionId: string, userId: string, shareId?: string): Promise<ShareRow | null> {
   if (site.deletedAt || site.takenDownAt || !(await publicationPolicy.allowsVersion(site, versionId))) return null;
   const now = Date.now();
@@ -40,11 +41,11 @@ export async function receiptShare(site: Site, versionId: string, userId: string
     `SELECT sh.* FROM share_access_receipts r
     JOIN comment_spaces sp ON sp.id=r.space_id JOIN site_shares sh ON sh.id=sp.share_id AND sh.site_id=sp.site_id
     JOIN sites s ON s.id=sp.site_id JOIN tenants t ON t.id=s.tenant_id JOIN users u ON u.id=r.user_id
-    WHERE r.user_id=$1 AND sp.site_id=$2 AND sp.version_id=$3 AND r.tenant_id=s.tenant_id
-    AND r.revoked_at IS NULL AND r.expires_at>$4 AND r.access_revision=sh.access_revision
+    WHERE r.user_id=$1 AND sp.site_id=$2 AND r.tenant_id=s.tenant_id
+    AND r.revoked_at IS NULL AND r.expires_at>$3 AND r.access_revision=sh.access_revision
     AND s.deleted_at IS NULL AND s.taken_down_at IS NULL AND t.disabled_at IS NULL AND u.disabled_at IS NULL
-    ${shareId ? "AND sh.id=$5" : ""}`,
-    [userId, site.id, versionId, now, ...(shareId ? [shareId] : [])],
+    ${shareId ? "AND sh.id=$4" : ""}`,
+    [userId, site.id, now, ...(shareId ? [shareId] : [])],
   );
   const visitor = linkVisitor({ userId }, async () => null); // the receipt proves the passcode; a new one changes access_revision
   for (const share of rows.map(toShareRow)) {
@@ -63,6 +64,8 @@ export async function returnsByLink(site: Site, session: Session | null): Promis
   if (!session) return false;
   const spaces = await rbacQuery(`SELECT DISTINCT sp.version_id FROM share_access_receipts r JOIN comment_spaces sp ON sp.id=r.space_id
     WHERE r.user_id=$1 AND sp.site_id=$2`, [session.userId, site.id]);
-  for (const { version_id } of spaces) if (await sessionReceiptShare(site, String(version_id), session)) return true;
+  if (!spaces.length) return false;
+  const versions = new Set([site.currentVersionId, site.officialVersionId, ...spaces.map(space => String(space.version_id))]);
+  for (const version of versions) if (version && await sessionReceiptShare(site, version, session)) return true;
   return false;
 }
