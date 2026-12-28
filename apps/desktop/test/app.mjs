@@ -93,12 +93,18 @@ app.on("session-created", session => session.on("will-download", (event, item) =
 }));
 /** The sessions whose page's process has ended, and for each clearing whether that came first. */
 const ended = new Set(), cleared = [];
+let keepsWork = false;
 /** One cookie arrives after the first clearing, like one that the page wrote just before its end. */
 app.on("session-created", session => {
   const clear = session.clearData.bind(session), closeAll = session.closeAllConnections.bind(session);
   session.closeAllConnections = () => {
     note("begins to clear");
     return closeAll();
+  };
+  const clearStorage = session.clearStorageData.bind(session);
+  session.clearStorageData = async options => {
+    if (keepsWork && options?.storages?.includes("localstorage")) throw new Error("The storage cannot be cleared");
+    return clearStorage(options);
   };
   let late = true;
   session.clearData = async () => {
@@ -387,6 +393,8 @@ const actions = {
   minimized: () => BaseWindow.getAllWindows()[0].isMinimized(),
   cookies: async view => (await sessions[view].cookies.get({})).length,
   cleared: () => cleared,
+  /** From now on nobody can clear what the pages have stored. */
+  keepWork: () => { keepsWork = true; },
   steps: () => steps,
   spoken: () => spoken.join("\n"),
   /** The names of the cookies in a view's session, and whether they outlive the app. */
