@@ -15,9 +15,9 @@ import { connections, requests } from "../src/connections.ts";
 import { keepCover, keptCover, tidyCovers } from "../src/covers.ts";
 import { Picture } from "../src/parts/picture.tsx";
 import type { Copy } from "../src/copies.ts";
-import { DataProvider, type Data } from "../src/data.ts";
+import { DataProvider, type Data, type Library } from "../src/data.ts";
 import { pinsOf } from "../src/pins.ts";
-import { recentsOf, rememberOpened, rememberWord } from "../src/recents.ts";
+import { recentsOf, rememberOpened, rememberWord, renewOpened } from "../src/recents.ts";
 import { sampleComments } from "../src/samples/comments.ts";
 import { sampleData } from "../src/samples/data.ts";
 import { createFeed } from "../src/screens/feed.ts";
@@ -1347,11 +1347,29 @@ describe("the page of a library", () => {
     assert.deepEqual([files(), recentsOf(alex)], [[], { opened: [], words: [] }]);
   });
 
-  it("leaves nothing behind if the person opens something while the account goes", async t => {
-    const alex = await add("alex"), remove = connections.remove.bind(connections);
-    t.mock.method(connections, "remove", async (id: string) => { rememberOpened(alex, { ...art("a"), page: "/s/a" }); return remove(id); });
-    await signOut(alex.id);
-    assert.deepEqual([[...phone.files.keys()].filter(name => name.includes("recent-")), recentsOf(alex).opened], [[], []]);
+  it("leaves nothing behind if the person opens something while the account goes or after that, also on a phone that deletes nothing more then", async t => {
+    const alex = await add("alex"), sam = await add("sam"), remove = connections.remove.bind(connections), open = (library: Library) => { rememberOpened(library, { ...art("a"), page: "/s/a" }); rememberWord(library, "revenue"); };
+    [alex, sam].forEach(open);
+    const files = () => [...phone.files.keys()].filter(name => name.includes("recent-")), { files: disk } = phone;
+    t.mock.method(connections, "remove", async (id: string) => {
+      assert.deepEqual(files(), [`documents/recent-${sam.id}.json`], "all of it goes before the account");
+      open(alex);
+      disk.delete = name => { if (name.includes("recent-")) throw new Error("Not now"); return Map.prototype.delete.call(disk, name); };
+      return remove(id);
+    }, { times: 1 });
+    try { assert.equal(await signOut(alex.id), true); } finally { Reflect.deleteProperty(disk, "delete"); }
+    open(alex);
+    renewOpened(alex, [{ ...art("a"), title: "Late" }]);
+    assert.deepEqual([files(), recentsOf(alex)], [[`documents/recent-${sam.id}.json`], { opened: [], words: [] }]);
+    assert.deepEqual(recentsOf(sam).words, ["revenue"]);
+  });
+
+  it("keeps the recent ones again if the account could not leave", async t => {
+    const alex = await add("alex");
+    t.mock.method(connections, "remove", async () => { throw new Error("Not now"); }, { times: 1 });
+    assert.equal(await signOut(alex.id), false);
+    rememberWord(alex, "revenue");
+    assert.deepEqual([recentsOf(alex).words, /revenue/.test(String(phone.files.get(`documents/recent-${alex.id}.json`)))], [["revenue"], true]);
   });
 
   it("offers the right change of a recent artifact's pin, also after a change in the browser", async () => {

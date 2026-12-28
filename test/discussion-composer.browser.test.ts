@@ -357,6 +357,136 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     expect(await stored()).toEqual([]);
   });
 
+  describe("while the comments are turned off", () => {
+    const held = ".comment-held", OFF = "You can no longer write here. Your draft is preserved.";
+    const off = async () => { api.allow({ canCreate: false, canReply: false }); await comeBack(); await page.waitForSelector(held); };
+    const mayBeSent = () => page.$eval('.comment-composer[data-active] button[type="submit"]', node => !(node as HTMLButtonElement).disabled);
+
+    it.each(["comment", "reply", "edit"] as const)("keeps the text of a %s to be copied and says why it cannot be sent", async kind => {
+      const id = api.add(kind === "edit" ? "u-ada" : "u-ben", "Said before"), field = kind === "comment" ? editor : kind === "reply" ? reply : '.comment-composer[data-kind="edit"] textarea';
+      await open();
+      if (kind !== "comment") await openThread(id);
+      if (kind === "edit") await editMessage();
+      await page.type(field, " I agree");
+      const box = (await page.$(field))!, before = await box.evaluate(node => (node as HTMLTextAreaElement).value);
+      await off();
+      expect(await text(held)).toBe(OFF);
+      expect(await mayBeSent()).toBe(false);
+      await page.keyboard.type(" with Ben");
+      await sendByKeyboard();
+      await typed(before + " with Ben", field);
+      expect(api.count(({ method }) => method !== "GET")).toBe(0);
+      api.allow({});
+      await comeBack();
+      await page.waitForSelector(held, { hidden: true });
+      expect(await mayBeSent()).toBe(true);
+      expect(await box.evaluate(node => node.isConnected && node === document.activeElement)).toBe(true);
+    });
+  });
+
+  it("keeps an image on its way when the comments are turned off, and lets its writer take it away", async () => {
+    await open();
+    await page.waitForSelector(editor + ":enabled");
+    await page.focus(editor);
+    const upload = api.hold(isUpload, 500);
+    await attach("figure.png");
+    await upload.arrived;
+    api.allow({ canCreate: false, canReply: false });
+    await comeBack();
+    await page.waitForSelector(".comment-held");
+    upload.release();
+    await page.waitForSelector('.comment-upload-pending [role="alert"]');
+    await page.locator('.comment-upload-pending [aria-label="Remove image"]').click();
+    await page.waitForSelector(".comment-held", { hidden: true });
+  });
+
+  it("holds an edit when its writer may not even read the comments any more", async () => {
+    const id = api.add("u-ada", "Approve 38?");
+    await open();
+    await openThread(id);
+    await editMessage();
+    await page.type(edit, " Or 40?");
+    api.allow({ canRead: false, canCreate: false, canReply: false });
+    await comeBack();
+    await page.waitForSelector(".comment-held");
+    await typed("Approve 38? Or 40?", edit);
+    expect(await page.$eval('.comment-composer[data-active] button[type="submit"]', node => (node as HTMLButtonElement).disabled)).toBe(true);
+  });
+
+  describe("while the artifact is closed to its reader", () => {
+    const covered = () => page.evaluate(() => document.documentElement.dataset.closed);
+    const isPage = ({ path }: Request) => path.endsWith("/artifacts/demo");
+    const sendable = () => page.$eval('.comment-composer[data-active] button[type="submit"]', node => !(node as HTMLButtonElement).disabled);
+    const shut = async () => { api.shut(true); await comeBack(); await expect.poll(covered).toBe("true"); };
+
+    it("keeps the text of an edit without its discussion, and goes on with it there", async () => {
+      const id = api.add("u-ada", "Approve 38?");
+      await open();
+      await openThread(id);
+      await editMessage();
+      await page.type(edit, " Or 40?");
+      await shut();
+      await typed("Approve 38? Or 40?", edit);
+      expect(await sendable()).toBe(false);
+      expect(await page.$(".comment-message-menu")).toBeNull();
+      api.shut(false);
+      await comeBack();
+      await expect.poll(covered).toBe("false");
+      await page.waitForSelector(".thread-scroll");
+      await typed("Approve 38? Or 40?", edit);
+      expect(await sendable()).toBe(true);
+    });
+
+    it("stays closed while the server gives no clear answer, and sends nothing", async () => {
+      await open();
+      await write("Is this right?");
+      await shut();
+      const asked = api.count(isPage);
+      api.refuse(503, isPage, 20);
+      await comeBack();
+      await expect.poll(() => api.count(isPage)).toBeGreaterThan(asked);
+      await page.focus(editor);
+      await sendByKeyboard();
+      expect([await covered(), await sendable(), api.posted()]).toEqual(["true", false, []]);
+      await typed("Is this right?");
+    });
+
+    it("is not closed when only its discussion is, as behind a link whose reader looks at another version", async () => {
+      await open("&share&pinned");
+      await write("Is this right?");
+      api.refuse(404, ({ path }) => path.includes("/comments"), 50);
+      const asked = api.count(isPage);
+      await comeBack();
+      await expect.poll(() => api.count(isPage)).toBeGreaterThan(asked);
+      await page.waitForSelector(".comment-error");
+      expect(await covered()).toBe("false");
+    });
+
+    it.each([["&share", "false", 1], ["&pinned", "true", 0]] as const)("with %s tells a newer version from an earlier one that is over", async (query, closed, notices) => {
+      api.allow({ canReadVersions: false, canAggregate: false });
+      await open(query);
+      await write("Is this right?");
+      api.supersede("v3");
+      await comeBack();
+      await page.waitForSelector(".comment-newer, .comment-error");
+      expect([await covered(), (await page.$$(".comment-newer")).length]).toEqual([closed, notices]);
+      await typed("Is this right?");
+    });
+  });
+
+  it("says that a comment was deleted while its writer was editing it", async () => {
+    const id = api.add("u-ada", "Approve 38?");
+    await open();
+    await openThread(id);
+    await editMessage();
+    await page.type('.comment-composer[data-kind="edit"] textarea', " Or 40?");
+    api.erase(id);
+    await comeBack();
+    await page.waitForSelector(".comment-held");
+    expect(await text(".comment-held")).toBe("This comment was deleted. Your draft is preserved.");
+    await typed("Approve 38? Or 40?", '.comment-composer[data-kind="edit"] textarea');
+  });
+
   describe("while a new version takes the place of the one that a reader may see", () => {
     const newer = ".comment-newer", GONE = "This discussion is no longer available with your current access.";
     const replaced = async () => { api.supersede("v3"); await comeBack(); };

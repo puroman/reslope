@@ -2,7 +2,17 @@ import { ARTIFACT_CANVAS_FIELD, FRAME_MESSAGES, renewedAddress, topSpace } from 
 
 export { ARTIFACT_CANVAS_FIELD, canvasColorFromMessage } from "@reslope/contracts/preview-canvas";
 
-export function previewCanvasBootstrap(targetOrigin: string): string {
+const FOLLOW_READER = `window.addEventListener("message", function (event) {
+        if (event.source !== parent || (target !== "*" && event.origin !== target)) return;
+        const theme = event.data?.[field];
+        if (theme === "light" || theme === "dark") follow(theme);
+      });`;
+const FOLLOW_SYSTEM = `const dark = matchMedia("(prefers-color-scheme: dark)"), system = function () { follow(dark.matches ? "dark" : "light"); };
+      dark.addEventListener("change", system);
+      system();`;
+
+/** `forApp`: a phone app says neither light nor dark, and may show the page without one around it. The page then follows the system. */
+export function previewCanvasBootstrap(targetOrigin: string, forApp = false): string {
   const target = JSON.stringify(targetOrigin);
   const field = JSON.stringify(ARTIFACT_CANVAS_FIELD);
   return `<script data-artifact-bootstrap>(function () {
@@ -76,7 +86,7 @@ export function previewCanvasBootstrap(targetOrigin: string): string {
       } catch {}
     }
 
-    if (parent !== window) {
+    if (${forApp ? "true" : "parent !== window"}) {
       let authoredTheme = root.hasAttribute("data-theme");
       function onAuthoredTheme() {
         authoredTheme = true;
@@ -85,10 +95,7 @@ export function previewCanvasBootstrap(targetOrigin: string): string {
       }
       const themeObserver = new MutationObserver(onAuthoredTheme);
       themeObserver.observe(root, { attributes: true, attributeFilter: ["data-theme"] });
-      window.addEventListener("message", function (event) {
-        if (event.source !== parent || (target !== "*" && event.origin !== target)) return;
-        const theme = event.data?.[field];
-        if (theme !== "light" && theme !== "dark") return;
+      function follow(theme) {
         if (themeObserver.takeRecords().length) onAuthoredTheme();
         if (authoredTheme || root.dataset.theme === theme) return;
         root.dataset.theme = theme;
@@ -96,7 +103,8 @@ export function previewCanvasBootstrap(targetOrigin: string): string {
         // Ignore our own write. An authored write of the same value still takes ownership.
         themeObserver.takeRecords();
         send();
-      });
+      }
+      ${forApp ? FOLLOW_SYSTEM : FOLLOW_READER}
     }
 
     send();
