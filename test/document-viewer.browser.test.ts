@@ -11,7 +11,7 @@ const PAGES = 60;
 const OLDER = "delete Uint8Array.prototype.toHex; delete Uint8Array.fromBase64; delete Map.prototype.getOrInsertComputed; delete Math.sumPrecise;\n";
 
 describe.skipIf(!process.env.E2E_CHROME)("PDF viewer in the browser", () => {
-  let browser: Browser, android: Browser, server: Server, origin: string, page: Page, stuck: boolean, older: boolean, linked: Uint8Array | undefined;
+  let browser: Browser, android: Browser, server: Server, origin: string, page: Page, stuck: boolean, older: boolean, linked: Uint8Array | undefined, held: Promise<void> | undefined;
 
   beforeAll(async () => {
     const pdf = buildCommentPdf(PAGES);
@@ -31,6 +31,7 @@ describe.skipIf(!process.env.E2E_CHROME)("PDF viewer in the browser", () => {
       } else if (pathname === "/doc/original/Report.pdf") response.end(linked ?? pdf);
       else if (pathname.startsWith("/vendor/pdfjs/")) {
         if (stuck) return;
+        await held;
         response.setHeader("Content-Type", "text/javascript");
         const bytes = await readFile(path.join("public", pathname)).catch(() => null);
         response.writeHead(bytes ? 200 : 404).end(bytes && older && pathname.endsWith(".mjs") ? OLDER + bytes : bytes);
@@ -54,7 +55,7 @@ describe.skipIf(!process.env.E2E_CHROME)("PDF viewer in the browser", () => {
   }
   beforeEach(async () => {
     stuck = older = false;
-    linked = undefined;
+    linked = held = undefined;
     await visit(browser);
   });
   afterEach(() => page.close());
@@ -114,6 +115,24 @@ describe.skipIf(!process.env.E2E_CHROME)("PDF viewer in the browser", () => {
     }));
     expect(buttons).toEqual([true, true, true, true]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  });
+
+  it.each(["/doc/", "/app/"])("shows on %s that a slow document is coming, until its first page or a message is there", async path => {
+    const waits = () => page.$eval("#wait", sign => sign.checkVisibility({ opacityProperty: true }));
+    let arrive = () => {};
+    held = new Promise(resolve => { arrive = resolve; });
+    await page.goto(origin + path, { waitUntil: "domcontentloaded" });
+    await expect.poll(waits).toBe(true);
+    expect(await drawn()).toEqual([]);
+    arrive();
+    await expect.poll(drawn, { timeout: 15_000 }).toContain(1);
+    expect(await waits()).toBe(false);
+
+    stuck = true;
+    await hurry();
+    await page.goto(origin + path, { waitUntil: "domcontentloaded" });
+    await page.waitForSelector("#err", { visible: true });
+    expect(await waits()).toBe(false);
   });
 
   it("promises an app no download while the document loads", async () => {
