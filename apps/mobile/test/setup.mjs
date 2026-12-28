@@ -339,11 +339,11 @@ mock.module("@expo/ui/jetpack-compose", () => ({
   SelectableDropdownMenuItem: Object.assign(({ selected, onClick, children }) => createElement("button", { role: "switch", "aria-checked": selected, onClick }, children), menuItem),
   // Android's Back goes to the last of them that hears it, or else it closes the sheet.
   BackHandler: ({ enabled, onBack }) => { useEffect(() => { androidAsked.back = enabled ? onBack : undefined; }); return null; },
-  ModalBottomSheet: ({ ref, contentColor, onDismissRequest, children }) => {
+  ModalBottomSheet: ({ ref, contentColor, navigationBarContentColor = contentColor, onDismissRequest, children }) => {
     useEffect(() => { androidAsked.dismiss = onDismissRequest; });
-    // As in Material: a light color for what it holds makes the clock and the buttons of its window light.
-    const icons = { "#ffffff": "light", "#000000": "dark", foreground: theme.dark ? "light" : "dark" }[contentColor];
-    useEffect(() => { bars.sheet = icons; return () => { delete bars.sheet; }; }, [icons]);
+    // As in Material with our patch: a light color for what it holds makes the clock of its window light, and the buttons too if they have none of their own.
+    const [clock, buttons] = [contentColor, navigationBarContentColor].map(color => ({ "#ffffff": "light", "#000000": "dark", foreground: theme.dark ? "light" : "dark" })[color]);
+    useEffect(() => { bars.sheet = { clock, buttons }; return () => { delete bars.sheet; }; }, [clock, buttons]);
     useImperativeHandle(ref, () => ({ hide: async () => { androidAsked.hidden = true; await androidAsked.sliding; } }));
     return createElement("div", { role: "dialog" }, children);
   },
