@@ -47,12 +47,12 @@ const Face = ({ pin: { draft, root }, name }: { pin: Pin; name: string }) => dra
 /** Their distance from the controls. */
 const clear = 8;
 /** The spots without those that would be under a control. Beside "…" a pin steps to the side, and at the open row and the way back above or below it. What the open menu covers, and
-    what finds no free place, is not drawn. Two that meet share one pin. */
-export function clearOf(boxes: readonly Box[], how: "rest" | "open" | "more", spots: readonly PinSpot[], room: { width: number; height: number }): PinSpot[] {
+    what finds no free place, is not drawn. Two that meet share one pin. `top`: what an iPhone has above that for its clock and battery. */
+export function clearOf(boxes: readonly Box[], how: "rest" | "open" | "more", spots: readonly PinSpot[], room: { width: number; height: number }, top = 0): PinSpot[] {
   const under = (x: number, y: number) => boxes.findIndex(box => x < box.x + box.width + clear && x + PIN > box.x - clear && y < box.y + box.height + clear && y + PIN > box.y - clear);
-  const inside = (x: number, y: number) => x >= 0 && y >= 0 && x + PIN <= room.width && y + PIN <= room.height, free: PinSpot[] = [];
-  for (const { x, y, ids } of spots) {
-    const at = under(x, y), box = boxes[at], sides = !box ? [[x, y] as const] : at === 0 && how === "more" ? []
+  const inside = (x: number, y: number) => x >= 0 && y >= top && x + PIN <= room.width && y + PIN <= room.height, free: PinSpot[] = [];
+  for (const { x, y: line, ids } of spots) {
+    const y = Math.max(line, top), at = under(x, y), box = boxes[at], sides = !box ? [[x, y] as const] : at === 0 && how === "more" ? []
       : at === 0 && how === "rest" ? [[box.x - clear - PIN, y] as const, [box.x + box.width + clear, y] as const]
         : [[x, box.y - clear - PIN] as const, [x, box.y + box.height + clear] as const].sort((one, two) => Math.abs(one[1] - y) - Math.abs(two[1] - y));
     const to = sides.find(side => inside(...side) && under(...side) < 0);
@@ -81,11 +81,12 @@ interface PagePinsProps {
 
 /** Over the page, while it lies still. They come and go as the way back does. The page keeps its own colors in both themes, and so do its pins. */
 export function PagePins({ pins, places, frame, boxes, how, selected, unread, onChoose }: PagePinsProps) {
-  const { messages } = useSyncExternalStore(unread.subscribe, unread.getState), { top } = useSafeAreaInsets();
+  const { messages } = useSyncExternalStore(unread.subscribe, unread.getState), { top: above } = useSafeAreaInsets();
   const known = new Map(pins.map(pin => [pin.id, pin])), news = new Set(messages.map(({ threadId }) => threadId));
   // Android's web view begins below the clock.
-  const there = places ? inRoom(places, frame, Platform.OS === "ios" ? top : 0).filter(({ threadId }) => known.has(threadId)) : [], open = there.find(({ threadId, seen }) => seen && threadId === selected);
-  const spots = clearOf(boxes.map(box => ({ ...box, x: box.x - frame.x, y: box.y - frame.y })), how, pinSpots(there, frame), frame);
+  const top = Platform.OS === "ios" ? above : 0;
+  const there = places ? inRoom(places, frame, top).filter(({ threadId }) => known.has(threadId)) : [], open = there.find(({ threadId, seen }) => seen && threadId === selected);
+  const spots = clearOf(boxes.map(box => ({ ...box, x: box.x - frame.x, y: box.y - frame.y })), how, pinSpots(there, frame), frame, top);
   return (
     <View pointerEvents="box-none" style={{ position: "absolute", left: frame.x, top: frame.y, width: frame.width, height: frame.height, overflow: "hidden" }}>
       {open && spots.length > 0 && <View pointerEvents="none" style={{ position: "absolute", left: open.x, top: open.y, width: open.width, height: open.height }} className="rounded-t-[4px] border-b-2 border-avatar-2 bg-brand/25" />}
