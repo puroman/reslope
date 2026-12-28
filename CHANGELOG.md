@@ -2,6 +2,170 @@
 
 This file lists the changes people notice in each release: what is new, what is faster, what is fixed and what to do when upgrading. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). While Reslope is below 1.0, a minor version may contain breaking changes, and they always come first. Changes for the next release are in [changelog](changelog).
 
+## 0.4.1 (2026-12-28)
+
+You can move the reader controls to any edge and open PDFs and text files directly from uploaded folders. This release includes the server, web app and command line only.
+
+### Added
+
+- **PDFs and text files open from the list of an uploaded folder or archive.** Until now only pages, pictures, video and sound did. Text files are shown as they are written, up to 2 MiB: notes, Markdown, tables as CSV, JSON, code. This also works in folders uploaded earlier. Hidden files such as `.env` and Office files still only appear in the list. ([details](docs/API.md#uploads))
+- **A page in an uploaded folder can offer one of its files.** A link with the attribute `download` asks "Download file?" and saves that file. Until now people had to download the whole artifact. Hidden files such as `.env` are not given out this way. The phone app does not have this yet. ([details](docs/API.md#artifacts))
+- **A line at the top says that the next page is on its way** when the server takes longer than a moment. Before, a click on an artifact gave no sign until the page was there.
+
+#### Phone app (in development)
+
+- **Publish a file from another app on your phone.** Share a page, PDF, Word file, PowerPoint file or archive to Reslope, and choose its folder and who can open it. It stays private until you let others in. Your server has to be on version 0.4.0 or newer. ([details](docs/PHONE.md#publish-a-file-from-another-app))
+- **Answer comments on a shared link in the phone app.** A reply or mention there opens in the app and no longer in the browser. The app names the link, and only its readers see your answer. ([details](docs/PHONE.md#see-who-wrote-to-you))
+- **Add pictures to a comment in the phone app.** Tap the picture button in the field and choose up to four photos. The app sees only those, and removes where they were taken before they leave the phone. ([details](docs/PHONE.md#write-a-comment))
+- **Comment on a part of an artifact in the phone app.** Tap the new button beside the comment field, then the part you mean. The place stands above the field, and the comment appears there on the web too. Tap the place in a comment to see that part of the page. ([details](docs/PHONE.md#write-a-comment))
+- **The phone app lists the comments that you began and did not send.** They stand above the comments of an artifact. A tap opens the discussion, or the new comment, with your text in the field, also if the discussion was resolved meanwhile. If you began it about a part of another version, that version opens. The cross discards a draft after a question. ([details](docs/PHONE.md#write-a-comment))
+- **Change or delete your comment in the phone app.** Tap the three dots beside your name, or hold the comment. A changed comment says "edited", and a deleted one leaves its replies in place. If you may moderate the comments, you can delete those of others too. ([details](docs/PHONE.md#write-a-comment))
+- **React to a comment in the phone app.** Tap the three dots beside the name, or hold the comment, and choose an emoji. The counts stand below the comment: a tap on one adds yours or takes it back. ([details](docs/PHONE.md#write-a-comment))
+- **React with any emoji in the phone app.** The button after the six emoji in the menu of a comment opens all of them, in groups and with a search. ([details](docs/PHONE.md#write-a-comment))
+- **You can like an artifact in the phone app.** Open the round button and tap **More**, then **Like**. It shows how many people like the artifact, and a tap on **Liked** takes yours back. ([details](docs/PHONE.md))
+- **In the phone app, a tap on the place of a comment also opens the file or the version that it is in.** A part in another file of the artifact is no longer only named: the file opens at that part. If the page has changed since the comment, **Open version …** shows the part as it was. ([details](docs/PHONE.md#write-a-comment))
+
+### Changed
+
+- **The buttons on an open artifact are one group now.** The round button opens into a row with Comments, Share and the heart, and "…" lets the same surface grow into the menu. It rests at the right, can be dragged to any edge of the window and stays there, and scrolling or a tap on the page folds it. An older version, a draft or a retired artifact says so on the button itself. Back stands alone at the top left.
+- **A single picture, video or sound that you upload opens by itself, under its file's name.** It used to be a list called "Files" with one line that did nothing. In a longer list, pictures, videos and sounds are now links.
+- **A notification opens the usual reader**, with its comment open and on the version it was written on. Before, it had a bar of its own without Share, Versions or the way back.
+
+#### Phone app (in development)
+
+- **The controls of an artifact in the phone app stay together.** The round button grows into Comments, Share and More, and from there into the menu, at the place where you put it. Before, they appeared in three places. You can drag it while it is open too. The version and short messages are part of it, and **Latest** opens the newest version. ([details](docs/PHONE.md#find-an-artifact))
+- **Comments in the phone app say when you may only read them.** Before, the field for a new one was just missing. ([details](docs/PHONE.md#write-a-comment))
+
+#### Desktop app (in development)
+
+- **A link into the desktop app now asks before it takes the place of a page with something unfinished.** You can leave the page or stay. Before, the link did not open, and you had to open it again.
+- **The desktop app's panel takes the colour of the open artifact.** Its text stays readable on every colour. In the library and in the app's own screens the panel looks as before.
+- **In the desktop app, the buttons of an open artifact are in the strip at the top.** Back, Comments, Share and More stand beside the account, and nothing floats over the page any more.
+- **A server that was away comes back by itself in the desktop app.** The screen "This server can’t be reached" looks again every ten seconds. You no longer have to press "Try again".
+
+### Fixed
+
+- **An open page closes when its reader loses access.** After an artifact was made private or deleted, or its link ended, the page stayed readable until it was loaded again. It now closes by itself. Whoever is writing a comment keeps the text to copy it, and the page behind it is covered.
+- **A comment being written stays when comments are turned off.** The field used to go away with the text, or offered a Save that could not work. It now says why nothing can be sent, and goes on once comments are back.
+- **"Copy your text before you leave" can be read in full.** When an artifact is closed to somebody who is still writing a comment, the comments covered the end of that line in a window narrower than about 1280 pixels. The line under the text now says the same instead of "Your draft is preserved".
+- **A double click in an artifact no longer answers a question of the reader.** When an artifact asks to open a link or to save a file, the confirming button waits for half a second. Cancel works at once.
+- **A comment that was sent no longer comes back as a draft.** This happened if you left the artifact before the server
+  had answered, opened it again and wrote something else.
+- **The page says when a change was lost because you were signed out.** An upload, a comment or a new name was refused without a word, and the sign-in page came.
+- **A dialog no longer acts on what is long out of date.** When someone else renamed, published or deleted meanwhile:
+  - Rename shows the title that was saved in between, for artifacts and for folders, and asks before it replaces it.
+  - Delete and Restore ask once more when a new version came in between.
+  - Moving an artifact says where it came from and what its folder is called now. Share and Move show the new names.
+  - A deleted artifact is called "no longer available" everywhere, and not "site not found".
+- **An open page gets its new title** as soon as you come back to it. It used to need a reload.
+- **Versions is read again each time it opens,** also on the page of an older version.
+- **A new version no longer shuts out people who comment through a share link.** If you wrote through a link that follows the newest version, you can come back without the link after somebody publishes again. A link to one fixed version still opens only that version, and changing or revoking a link still ends this at once. ([details](docs/COMMENTS.md))
+- **A new version no longer interrupts a comment.** Whoever is writing goes on in the same field. Reslope says that there is a new version, and takes the text there when they ask for it.
+- **A comment sent again is there once, also after a new version.** If the answer to a comment or reply got lost, sending it again gives you the one that was saved, even if you may no longer write there. Before, the phone app could post it a second time when the artifact got a new version in between.
+- **A reply is not lost when its link moves on to another version.** Its text is offered there again, and goes on as a comment on the whole page once you open it.
+- **A notification whose discussion cannot be opened gives better advice:** read the discussion through the link you were sent. It used to send you back to the same message.
+- **A new version uploaded while somebody renames the artifact** shows the new title in the second question.
+- **A page without a `<head>` tag looks in Reslope as it does on its own.** Browsers ignored its doctype and drew it by the rules of old pages, so sizes, distances and pictures could be off. Such an artifact can look slightly different from before, although nobody changed it. In the phone app it also keeps the light or dark theme it chose. ([details](docs/ARTIFACT-RUNTIME.md#where-a-page-runs))
+- **Links to files the reader cannot display now explain how to get the file.** You can return to the folder or download the whole artifact.
+- **The space around an artifact matches more pages.** A page can paint its background with a gradient, on one element over the whole page, or in a colour such as `oklch()`, which Tailwind uses. The space around it now has that colour. It was white before.
+- **Back brings the library to where you were.** Before, it began at its top again after every artifact. A new page, search or folder still begins at the top.
+- **A search says where it looked.** In a folder or in "Shared with you" it said "No artifact matches" although the library had it. Now it names the place, and "Search everywhere" keeps your word and looks in the whole library.
+- **The line at the top stays until the artifact is there.** Before, it ended too early, and with a slow server the reader was empty for seconds.
+- **The dark theme opens an artifact without a white flash.**
+- **In Rename, what you typed stays when the keyboard comes back to the title.** Before, all of it was selected again, and the next letter replaced it.
+- **The open library shows what is new by itself:** what your agent publishes, and your own upload as soon as it is ready. It waits while you have scrolled or have a menu open, so nothing moves under you.
+- **The reader's Back leads to the same place in the library.** It used to begin at the top again.
+- **Back from a notification leads to where you opened it.** It used to lead to "All".
+- **"Search everywhere" leaves the keyboard in the search field.** It used to be nowhere.
+- **The word "Deleted" goes when you open the next artifact.** It used to stand over it.
+- **Pictures in a comment keep the order in which you chose them.** It no longer matters which one arrives first, or
+  whether one has to be tried again. The order in a sent comment needs the new server. With an older one, a sent comment
+  still shows its pictures in the order in which they arrived.
+- **Choosing a place for a comment works with the keyboard, and leaves no stray mark on a phone.** Enter on a link or a button chooses it. A finger that scrolls while you choose marks nothing. ([details](docs/COMMENTS.md))
+- **Editing a comment goes on after its last letter.** The caret used to stand before the first one.
+- **Back leads to the last list also after a link from another app.** An artifact opened that way into a window that showed a search or a folder led back to All.
+- **A slow PDF or Office document says that it is opening.** The window stayed empty until the first page was drawn.
+- **Deleting an artifact leads back to where you opened it.** Reslope returns to the same folder, page and place in the list instead of the top of All.
+- **Ctrl+K always puts the cursor in Search.** It also works when the narrow sidebar was closed, and while a message such as "Deleted" is on the screen.
+- **A picture, video or sound can be replaced directly.** Upload new version takes a file of the same kind, without a ZIP around it.
+- **The line that asks for a place to comment stays beside the docked comments.** Its first words were cut off in a narrow window.
+- **The notice about a new version keeps its close button in the corner.** It no longer drops to a line of its own.
+- **The comments close right after you post one.** A press on Close or Escape was lost until the list had been read again.
+- **No label lies over an artifact any more while the mouse rests on it.** Screen readers still hear its name.
+- **The reader says "Pinned", "Unpinned" and "Deleted" when it is done.** It used to go back to the library without a word.
+- **Enter uploads in "Upload this file?".** The keyboard used to be on the X, so Enter closed the question.
+- **Download says in one sentence what you get for this artifact.** It used to explain archives, folders and documents for a single page too.
+
+#### Phone app (in development)
+
+- **Artifacts follow light and dark mode in the phone app.** An artifact that changes its look only by the reader's `data-theme` stayed light on a dark phone. It now follows the phone, also while it is open. One that chooses its own theme keeps it. ([details](docs/ARTIFACT-RUNTIME.md#where-a-page-runs))
+- **The phone app notices sooner that you may not open an artifact any more.** If only a shared link still shows it to you, Share, Versions and Keep offline go as soon as the server refuses one of them. If the artifact is gone for you, its offline copy goes when its page says so, not up to an hour later. Without a connection every copy stays.
+- **A new version no longer closes the comments of a shared link while you write in the phone app.** Your text stays, and
+  one tap opens the newer version with it, for the readers of the same link. This needs the new server. ([details](docs/PHONE.md#see-who-wrote-to-you))
+- **A message from an artifact closes when the iPhone app shows another screen.** It used to stay over the new screen
+  until you answered it. The artifact gets the same answer as from "Cancel".
+- **Android's Back leads from a comment to the list of comments.** It closed all of them. From the list it closes them, as before.
+- **The round button over an artifact is at its place at once in the phone app.** It flew in from the left edge when an artifact or another version opened.
+- **The phone app tells the truth about a comment that is on its way.** A reply that was sent while you left the artifact no longer comes back in its field, and what you change in it meanwhile is what goes out if the server refused the first text. On an iPhone, a comment whose last word is corrected as you tap Send no longer stays in the field. A comment that was not sent says so also after you closed the comments. "Some replies didn't load" goes away once the app asks for them again. On an iPhone, the list no longer shows for a moment when a tap on a place closes the comments.
+- **The clock can be read above a full picture in the phone app.** Over a white artifact on a phone in dark mode, the icons at the top were dark on the dark background of the picture. They now follow the background.
+- **A new version no longer closes the comments while you write in the phone app.** Your text stays in the field, and the app offers the newer version. One tap opens it with your text. ([details](docs/PHONE.md#write-a-comment))
+- **The phone app offers Keep offline and Pin in an artifact that you opened from a notification.** They were missing until you had opened it once from the library.
+- **A notification no longer covers your offline copy with comments that never load.** Without a connection the phone app shows the copy. The comments open once you open the artifact from your server. ([details](docs/PHONE.md#see-who-wrote-to-you))
+- **On an iPhone, an artifact that begins with a picture goes on behind the clock.** There was a white band above it, and one at the bottom of the screen.
+- **Signing out in the phone app deletes what you opened and searched for in every case.** An artifact opened at the same moment could leave its title on the phone.
+- **On Android, the strip under the three buttons has the color of the open sheet.** Comments in dark mode over a light artifact had a light strip.
+- **Android's clock can be read above open comments.** With a white artifact on a phone in dark mode, the icons at the top were white too while the comments or the versions were open. They now follow the page, as they do without them.
+- **A tall picture in a comment no longer begins under the phone's clock.** Over the whole screen it first fits between the clock and the bottom of the screen. Enlarged, it can still use all of the screen.
+
+#### Desktop app (in development)
+
+- **The desktop app's library on this computer no longer offers "Shared with you" and "Public".** Nothing can ever be there.
+- **The desktop app asks before you quit in the middle of an upload.** It asks only when a page has something unfinished, and says on which server. Quitting from the Dock and logging out do not ask.
+- **Reload page in the desktop app asks before an upload or a comment is lost.** It asks only when something on the page is unfinished.
+- **A comment that you are writing is still there after the desktop app quits.** It stays on this computer, for your account only, until you send it, sign out, or leave it alone for a week. A crash can cost the last seconds.
+- **Open a copy after removing its account.** When you get the same artifact with another account, the desktop app can now open the copy already on your computer.
+- **Skip the right Office version.** If another Office file is too large after you skip the first one, Send shows the number of the version it will skip.
+- **Choose a server with the arrow keys.** Keyboard focus stays on the selected server in Send.
+- **Get changes when you can only view an artifact.** The desktop app explains how to get the server version and save yours separately without asking which version to send.
+- **Keep a transfer going.** The progress message explains that you can dismiss it while Reslope stays open.
+- **In the desktop app's library on this computer, Share says that nobody else can open the artifact.** It leads to Send to a server instead of a link that works nowhere else, and an upload there no longer names administrators.
+- **The desktop app no longer speaks of a new tab when a page links to another site.** The app has no tabs, so the button now says "Open link".
+- **A comment that you are writing survives a crash of the desktop app also after you switch to another account.** Before, only the account on the screen was safe.
+- **Adding a server in the desktop app says what is really wrong.** A busy server is called busy, with the time to wait, and no longer "not a Reslope server", also in the phone app. An old message goes away as soon as you change the address, and an empty address gets a hint.
+- **Signing in tells you where it is.** The app says that it opened your browser only once it has, and that the link is copied. On Linux without a password store, it says what to set up.
+- **Settings in the desktop app list your agents again when one agent's file cannot be read.** Before, that one file hid all of them. The log now says which file it is.
+- **The window about Get and Send stays closed in the desktop app.** It could come back for a moment after you closed it, and your next press on "Send to a server" was then lost.
+- **"Connect an agent" in the library on this computer opens the right place.** The desktop app shows that part of Settings at once. Before, it sent you to a browser page that said "Library locked".
+- **Questions of the desktop app stand in one place.** They open in the middle, as in the browser, and at the bottom of a narrow window. A link that could not open has a Close button.
+- **Every way out of a page in the desktop app asks before a title that you are typing is lost.** Back and Forward in the menu bar, their keys and the buttons at the side of the mouse took it away without a question.
+- **In the desktop app, the edge of a text field is easy to see.** It has the same colour as in the browser.
+- **The keyboard stays with the page in the desktop app.** Search with Ctrl+K works right after you rename an artifact and go back, and C pins the next comment after you resolve one.
+- **The desktop app sends nothing to the address of your local library once it has ended.** A request that was still waiting while the app quit could reach another program that had just taken the address, with the session of the library.
+- **The library stays in the desktop app when its session ends while it looks for news.** Before, it could go for a moment, and with it the message that an upload had failed.
+- **The desktop app says once why the library on your computer did not start.** The screen no longer repeats its title.
+- **The desktop app speaks of your library when it starts, not of your computer.** Settings also says when a session has expired.
+- **A link to a comment opens in the desktop app.** Before, the app said that it could not reach the server, unless the artifact was already open.
+- **"Reload page" works while a discussion is open in the desktop app.** Before, it did nothing then.
+- **A server that you remove from the desktop app leaves nothing behind.** The next start deletes its folder, and a download from it that was just beginning is refused.
+- **A second start of the desktop app with `--server` opens that server in the app that already runs.** Before, the second start ended without a word.
+- **Tell servers with the same name apart when sending.** The desktop app shows their addresses in the list, on the Send button and when you choose between linked copies.
+- **The desktop app keeps your theme when you sign out.** Now and then a sign-out in the page also reset how the interface looks.
+- **Every server and account stays in view in a small window of the desktop app.** Send no longer hides the place that you choose, and it names the account when two are on one server. A long title leaves room for the buttons, and a notice no longer covers one. The buttons under a longer text stay in view.
+- **The desktop app is clearer in small places.** Enter now gets an artifact in the window "Get to This Mac". "Send to a server" says why it asks for a server first. The question before you leave a page no longer says that a comment is lost, because the app keeps it.
+- **A crash of the desktop app costs less of a comment.** Before, half a minute of typing could be gone. Now it is a few seconds.
+- **The desktop app's strip is easier to read.** The keyboard's ring can be seen on every colour, the open menu's part goes together with the menu, and a long server name is cut only when there is no room for it.
+- **The desktop app says clearly what your own library does.** It no longer says that your computer stopped when only the library did, tells a failed start from a stop, and no longer shows the steps of a start while the library is still stopping.
+- **On Linux, the desktop app tells you to keep its window open for a connected agent.** Closing it ends the app there, and the agent could not reach the library any more.
+- **The desktop app says who can open what you send.** Before the first transfer it now names the administrators of the server too. The page of a server compares an artifact with the copy on this computer each time you open it, and does not say "Same on both" when it could not ask.
+- **The desktop app no longer drops a link from the browser in silence.** While you add a server, a notice says that the link was not opened, and what you typed stays.
+- **Two servers with the same name can be told apart in the smallest window.** Their address stays in the panel, and the name gives way first.
+- **A title that you are typing is no longer lost when a link opens another artifact on that server.** The desktop app asks first. In the browser, closing or reloading the page now asks first.
+- **The desktop app remembers your choice about updates also when you quit right after it.** The switch now moves only when the choice is saved.
+- **The keyboard no longer gets lost while a sign-in in the desktop app waits for the server.** It waits on the title, and goes to the button as soon as there is something to press.
+- **Buttons in the desktop app show when they have to wait.** That is so right after a link from the browser, while an agent is being connected or disconnected, and while the app looks for updates. Before, a press did nothing and nothing said why.
+- **F6 in the desktop app always finds a button to go to**, also while a slow start or a sign-in is on.
+- **You can select addresses, the path of your data folder and error messages** in the desktop app, for example to send them to somebody.
+
 ## 0.4.0 (2026-12-27)
 
 Tokens and sign-ins can be limited to reading, apps can publish privately first, and the API says "artifact" and "workspace". The addresses from before 0.3 are gone: update the command line on every computer to 0.3 or later before you upgrade the server.
