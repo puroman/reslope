@@ -12,11 +12,12 @@ import { Icon } from "@/parts/icon";
 import { FullPicture, type FullPictureProps } from "@/parts/full-picture";
 import { HeldMenu, type HeldMenuProps } from "@/parts/held-menu";
 import type { MessageProps } from "@/parts/message";
-import { SheetScroll } from "@/parts/sheet";
+import { Sheet, SheetScroll } from "@/parts/sheet";
 import { Author, authorOf, Beside, Spot, spotOf } from "@/screens/comment-parts";
 import { Attached, type LoadPicture, type OpenPicture } from "@/screens/comment-picture";
 import { CommentText, plainText } from "@/screens/comment-text";
 import type { Goal } from "@/screens/comment-list";
+import { EmojiList } from "@/screens/emoji-list";
 import { phoneClock, type Reacting } from "@/screens/comments";
 import { useSights } from "@/screens/sights";
 
@@ -33,7 +34,9 @@ export function Thread({ row: { thread, messages: { items, nextCursor }, permiss
   const [full, setFull] = useState<Omit<FullPictureProps, "onClose"> & { id: string }>();
   // It goes with its comment.
   const opened = full && items.some(({ content, attachments }) => content.state === "visible" && attachments?.some(({ id }) => id === full.id)) ? full : undefined;
-  const { access, busy, problem } = useSyncExternalStore(feed.subscribe, feed.getState), { behind, onTouch, onBox, onScroll, onThing } = useSights(see, items.map(({ id }) => id), Boolean(opened));
+  /** The comment that the person chooses an emoji for. Each time the list begins anew. */
+  const [choice, setChoice] = useState<{ id: string; open: boolean; time: number }>(), about = choice && items.find(({ id }) => id === choice.id), chooses = Boolean(choice?.open && about && permissions.canReply), closeList = () => setChoice(now => now && { ...now, open: false });
+  const { access, busy, problem } = useSyncExternalStore(feed.subscribe, feed.getState), { behind, onTouch, onBox, onScroll, onThing } = useSights(see, items.map(({ id }) => id), Boolean(opened) || chooses);
   const { openLink } = useData(), spot = spotOf(thread), { resolution } = thread;
   const scroll = useRef<ComponentRef<typeof SheetScroll>>(null), isThere = items.some(({ id }) => id === sent), [last, setLast] = useState({ sent, isNew: false }), came = last.isNew && isThere;
   // One that was there already has only another wording.
@@ -75,7 +78,7 @@ export function Thread({ row: { thread, messages: { items, nextCursor }, permiss
           : <View className="px-5 pt-1 pb-2"><Spot>{spot}</Spot></View>)}
         {missed && <Text className="px-5 pb-2 text-[13px]/[18px] text-text-secondary">{missed.text}</Text>}
         {missed?.action && <Pressable accessibilityRole="button" onPress={missed.action.onPress} className="min-h-12 justify-center px-5 active:opacity-60"><Text className="text-base font-medium text-foreground">{missed.action.label}</Text></Pressable>}
-        {items.map(message => <Message key={message.id} message={message} reader={access?.userId} load={load} held={held} onOpen={({ id, width, height }, address, label) => setFull({ id, address, label, size: { width, height } })} onLink={address => void behind(openLink(address))} isGoal={message.id === goal?.message} isEdited={message.id === editing} may={permissions.messages[message.id]} reacting={reacting?.message === message.id ? reacting : undefined} onReact={permissions.canReply ? onReact : undefined} onEdit={onEdit} onDelete={() => setAsked({ message, open: true })} onLayout={event => { onThing(message.id)(event); places.current.set(message.id, event.nativeEvent.layout.y); if (message.id === goal?.message) goGoal(event.nativeEvent.layout.y); }} />)}
+        {items.map(message => <Message key={message.id} message={message} reader={access?.userId} load={load} held={held} onOpen={({ id, width, height }, address, label) => setFull({ id, address, label, size: { width, height } })} onLink={address => void behind(openLink(address))} isGoal={message.id === goal?.message} isEdited={message.id === editing} may={permissions.messages[message.id]} reacting={reacting?.message === message.id ? reacting : undefined} onReact={permissions.canReply ? onReact : undefined} onAll={() => setChoice(now => ({ id: message.id, open: true, time: (now?.time ?? 0) + 1 }))} onEdit={onEdit} onDelete={() => setAsked({ message, open: true })} onLayout={event => { onThing(message.id)(event); places.current.set(message.id, event.nativeEvent.layout.y); if (message.id === goal?.message) goGoal(event.nativeEvent.layout.y); }} />)}
         {nextCursor && (problem ? <View className="px-5"><Again text={t("Some replies didn’t load.")} onPress={more} /></View> : (
           <View className="min-h-12 justify-center px-5">
             {busy ? <ActivityIndicator accessibilityLabel={t("Loading…")} colorClassName="accent-text-secondary" />
@@ -94,6 +97,9 @@ export function Thread({ row: { thread, messages: { items, nextCursor }, permiss
       <Alert open={asked?.open ?? false} title={t("Delete this comment?")} message={doomed?.isRoot && (items.length > 1 || nextCursor) ? t("The replies stay.") : t("You can’t undo this.")} action={t("Delete")} danger onCancel={answer}
         // As it was when the question came: nobody was asked about a later wording.
         onAction={() => { answer(); if (asked) void onDelete(asked.message).then(done => { if (done) AccessibilityInfo.announceForAccessibility(t("This comment was deleted.")); }); }} />
+      <Sheet open={chooses} onClose={closeList} title={t("Choose a reaction")} resizable="full" scrolls>
+        {choice && <EmojiList key={choice.time} chosen={about?.reactions?.flatMap(({ emoji, reacted }) => reacted ? [emoji] : []) ?? []} onChoose={emoji => { closeList(); if (about) onReact(about, emoji); }} />}
+      </Sheet>
       {opened && <FullPicture address={opened.address} label={opened.label} size={opened.size} onClose={() => setFull(undefined)} />}
     </View>
   );
@@ -110,14 +116,14 @@ export function withTap(reactions: CommentReaction[] = [], tap?: Reacting): Comm
 /** A comment leads nowhere. The menu wants an address, and nothing opens it. */
 const menuOnly = "https://comment.invalid";
 
-function Message({ message, reader, load, held, isGoal, isEdited, may, reacting, onReact, onEdit, onDelete, onOpen, onLink, onLayout }: { message: CommentMessage; reader?: string | null; load: LoadPicture; held: string[]; isGoal: boolean; isEdited: boolean; may?: { canEdit: boolean; canDelete: boolean }; reacting?: Reacting; /** Not without the right to it. */ onReact?: (message: CommentMessage, emoji: string) => void; onEdit: (message: CommentMessage) => void; onDelete: () => void; onOpen: OpenPicture; onLink: (address: string) => void; onLayout: (event: LayoutChangeEvent) => void }) {
+function Message({ message, reader, load, held, isGoal, isEdited, may, reacting, onReact, onAll, onEdit, onDelete, onOpen, onLink, onLayout }: { message: CommentMessage; reader?: string | null; load: LoadPicture; held: string[]; isGoal: boolean; isEdited: boolean; may?: { canEdit: boolean; canDelete: boolean }; reacting?: Reacting; /** Not without the right to it. */ onReact?: (message: CommentMessage, emoji: string) => void; /** To every emoji. */ onAll: () => void; onEdit: (message: CommentMessage) => void; onDelete: () => void; onOpen: OpenPicture; onLink: (address: string) => void; onLayout: (event: LayoutChangeEvent) => void }) {
   const { content } = message, author = authorOf(message, reader), { short, words } = ago(message.createdAt), isMarked = isGoal || isEdited, isEditedBefore = content.state === "visible" && message.editedAt !== null;
   const items: HeldMenuProps["items"] = content.state !== "visible" ? [] : [
     ...(may?.canEdit ? [{ id: "edit", title: t("Edit"), icon: "edit" } as const] : []),
     ...(may?.canDelete ? [{ id: "delete", title: t("Delete"), icon: "delete", danger: true } as const] : []),
   ];
   const reactions = content.state === "visible" ? withTap(message.reactions, reacting) : [], react = (emoji: string) => onReact?.(message, emoji);
-  const signs = onReact && content.state === "visible" ? COMMENT_EMOJI.map(emoji => ({ id: emoji, title: emoji, on: reactions.some(each => each.emoji === emoji && each.reacted) })) : [];
+  const signs: HeldMenuProps["signs"] & {} = onReact && content.state === "visible" ? [...COMMENT_EMOJI.map(emoji => ({ id: emoji, title: emoji, on: reactions.some(each => each.emoji === emoji && each.reacted) })), { id: "all", title: t("More emoji"), icon: "emoji" }] : [];
   const all = (
     <Pressable accessible={false} className={`flex-row gap-3 px-5 py-3 ${isMarked ? "bg-accent-subtle" : "ios:bg-sheet"}`}>
       {isMarked && <View className="absolute inset-y-0 left-0 w-[3px] bg-accent-text" />}
@@ -144,7 +150,7 @@ function Message({ message, reader, load, held, isGoal, isEdited, may, reacting,
   );
   return (
     <View onLayout={onLayout}>
-      {items.length + signs.length ? <HeldMenu address={menuOnly} button={t("Message actions")} signs={signs} items={items} onItem={id => id === "edit" ? onEdit(message) : id === "delete" ? onDelete() : react(id)}>{all}</HeldMenu> : all}
+      {items.length + signs.length ? <HeldMenu address={menuOnly} button={t("Message actions")} signs={signs} items={items} onItem={id => id === "edit" ? onEdit(message) : id === "delete" ? onDelete() : id === "all" ? onAll() : react(id)}>{all}</HeldMenu> : all}
     </View>
   );
 }

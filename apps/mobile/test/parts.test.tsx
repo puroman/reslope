@@ -118,20 +118,25 @@ it("opens the menu on Android also with a button that has a name", async () => {
   assert.deepEqual([calls, document.querySelector("nav")], [["delete"], null]);
 });
 
-it("puts short signs beside each other above the items, and says which are chosen", async () => {
-  const calls: string[] = [], signs = ["👍", "❤️", "🎉", "👀"].map(id => ({ id, title: id, on: id === "🎉" })), items = [{ id: "edit", title: "Edit", icon: "edit" } as const];
+it("puts short signs and a button beside each other above the items, and says which are chosen", async () => {
+  const calls: string[] = [], signs = [...["👍", "❤️", "🎉", "👀"].map(id => ({ id, title: id, on: id === "🎉" })), { id: "all", title: "More emoji", icon: "emoji" } as const], items = [{ id: "edit", title: "Edit", icon: "edit" } as const];
   const names = () => [...document.querySelectorAll("nav button")].map(each => `${each.getAttribute("aria-label") ?? each.textContent}${each.getAttribute("aria-checked") === "true" ? " chosen" : ""}`);
   for (const Held of [HeldMenu, iosHeldMenu]) {
-    for (const [given, wanted] of [[items, ["👍", "❤️", "🎉 chosen", "👀", "Edit"]], [[], ["👍", "❤️", "🎉 chosen", "👀"]]] as const) {
+    for (const [given, wanted] of [[items, ["👍", "❤️", "🎉 chosen", "👀", "More emoji", "Edit"]], [[], ["👍", "❤️", "🎉 chosen", "👀", "More emoji"]]] as const) {
       await draw(<Held address="https://team.example.test/s/a" button="Message actions" signs={signs} items={[...given]} onItem={id => calls.push(id)}><Pressable accessibilityLabel="Comment" /></Held>);
       if (Held === HeldMenu) await press(document.querySelector("[aria-label='Message actions']")!);
       assert.deepEqual(names(), wanted);
-      await press([...document.querySelectorAll("nav button")][3]);
-      assert.equal(calls.pop(), "👀");
+      // Only what can be chosen is a switch.
+      assert.deepEqual([3, 4].map(at => document.querySelectorAll("nav button")[at]!.hasAttribute("aria-checked")), [true, false]);
+      for (const [at, id] of [[3, "👀"], [4, "all"]] as const) {
+        if (!document.querySelector("nav button")) await press(document.querySelector("[aria-label='Message actions']")!);
+        await press([...document.querySelectorAll("nav button")][at]);
+        assert.equal(calls.pop(), id);
+      }
     }
   }
   // Touch and hold on an iPhone has the same.
-  assert.deepEqual(Object.keys((globalThis as unknown as { cardMenus: Record<string, object> }).cardMenus.Comment!), ["👍", "❤️", "🎉", "👀"]);
+  assert.deepEqual(Object.keys((globalThis as unknown as { cardMenus: Record<string, object> }).cardMenus.Comment!), ["👍", "❤️", "🎉", "👀", "More emoji"]);
 });
 
 for (const [system, { SwitchCard }] of Object.entries({ iPhone: iosSwitch, Android: androidSwitch })) {

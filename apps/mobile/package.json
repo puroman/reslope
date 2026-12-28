@@ -14,7 +14,8 @@
     "shots": "bun scripts/shots.mjs",
     "hostile": "bun scripts/hostile.mjs",
     "frame": "bun scripts/frame.mjs",
-    "licenses": "bun scripts/licenses.mjs"
+    "licenses": "bun scripts/licenses.mjs",
+    "emoji": "bun scripts/emoji.mjs"
   },
   "dependencies": {
     "@expo/material-symbols": "0.1.1",
