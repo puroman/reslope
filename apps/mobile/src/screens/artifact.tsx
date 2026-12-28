@@ -22,6 +22,8 @@ import { useKeyboardHeight } from "@/parts/keyboard";
 import { Loading } from "@/parts/loading";
 import type { MenuItem } from "@/parts/menu";
 import type { MessageProps } from "@/parts/message";
+import { usePanelWidth } from "@/parts/panel";
+import { Holds, useSide } from "@/parts/side-sheet";
 import type { PageAnswer, PageQuestion } from "@/page-comments";
 import { Comments, type Goal } from "@/screens/comment-list";
 import { Left } from "@/screens/comment-drafts";
@@ -81,7 +83,7 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
     return view && { copy, view };
   }, version, copyFirst);
   const there = shown && !stopped && !problem, { state, setState, back, touched } = useControls(there), open = state !== "rest", [list, setList] = useState(false), [said, setSaid] = useState<{ text: string; key: number; waits?: boolean; action?: MessageProps["action"] } | undefined>(() => published ? { text: t("Published"), key: 0, action: { label: t("Share"), onPress: () => share(title, `${library.baseUrl}/s/${encodeURIComponent(slug)}`) } } : undefined);
-  const /** The version in which the comments of the link are open, until the person chooses another one. */ [at, setAt] = useState(version), [barred, setBarred] = useState(false), /** The link that let the person in has ended. */ ended = problem === "missing" && at !== undefined && goal?.link !== undefined, /** It goes on in the newest version, if it opens that one. Its discussion does not come back after another version: what the person writes would go to other readers than they think. */ stays = !moved || chosen === undefined && !barred, link = ended || address && stays ? goal?.link : undefined, comments = useComments(library, slug, ended ? at : there ? address?.versionId : undefined, link), [talk, setTalk] = useState(false), /** They have chosen a place for a new comment. */ [writes, setWrites] = useState(false), [trip, setTrip] = useState<Trip>(), [missed, setMissed] = useState<{ thread: string; text: string; action?: MessageProps["action"] }>(), /** The file that a comment led to, in place of the first page. */ [file, setFile] = useState<{ path: string; version: string; turn: number }>(), { height } = useWindowDimensions(), insets = useSafeAreaInsets(), /** Once the phone has turned, other parts of the page are covered. */ ask = useMemo((): PageQuestion => ({ covered: { top: insets.top + 120, bottom: 0.6 * height } }), [insets.top, height]), [comes, setComes] = useState(goal !== undefined);
+  const /** The version in which the comments of the link are open, until the person chooses another one. */ [at, setAt] = useState(version), [barred, setBarred] = useState(false), /** The link that let the person in has ended. */ ended = problem === "missing" && at !== undefined && goal?.link !== undefined, /** It goes on in the newest version, if it opens that one. Its discussion does not come back after another version: what the person writes would go to other readers than they think. */ stays = !moved || chosen === undefined && !barred, link = ended || address && stays ? goal?.link : undefined, comments = useComments(library, slug, ended ? at : there ? address?.versionId : undefined, link), [talk, setTalk] = useState(false), /** They have chosen a place for a new comment. */ [writes, setWrites] = useState(false), [trip, setTrip] = useState<Trip>(), [missed, setMissed] = useState<{ thread: string; text: string; action?: MessageProps["action"] }>(), /** The file that a comment led to, in place of the first page. */ [file, setFile] = useState<{ path: string; version: string; turn: number }>(), { height } = useWindowDimensions(), insets = useSafeAreaInsets(), { side, hold } = useSide(), beside = usePanelWidth(), /** Once the phone has turned, other parts of the page are covered. */ ask = useMemo((): PageQuestion => ({ covered: { top: insets.top + 120, bottom: side ? 0 : 0.6 * height } }), [insets.top, height, side]), [comes, setComes] = useState(goal !== undefined);
   /** This phone's web view is too old for the app's own page. */
   const [unable, setUnable] = useState(false);
   /** The page saves this file, from the question on. It has no `answer` once the person has given theirs. */
@@ -184,7 +186,7 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
     aim(row);
   };
   const went = ({ row, arrived }: Trip, answer: PageAnswer) => {
-    if ("found" in answer && answer.found) return closeTalk();
+    if ("found" in answer && answer.found) return side ? undefined : closeTalk();
     setTrip(undefined);
     if ("found" in answer) {
       if (!answer.elsewhere || arrived) return missing(row);
@@ -262,7 +264,7 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
       : size !== undefined ? [{ title: t("Keeping offline…"), icon: "offline", disabled: true, onPress() {} }]
         : copy?.version === address.versionId ? [{ title: t("Remove offline copy"), icon: "offline-off", onPress: () => remove(copy) }]
           : [{ title: t("Keep offline"), subtitle: copy?.number === undefined ? undefined : t("Your copy is v{n}", { n: copy.number }), icon: "offline", onPress: () => void keep(address.versionId, known?.number, known && !known.current) }];
-  const making = useMaking(size, () => copies.stop(library.id, slug)), covered = list || talk;
+  const making = useMaking(size, () => copies.stop(library.id, slug)), covered = list || talk, panel = side && covered ? beside : undefined;
   const news = said ? said.waits && covered ? undefined : { ...said, action: said.action && { ...said.action, onPress() { setSaid(undefined); said.action!.onPress(); } }, onDone: () => setSaid(undefined) }
     : covered || asking ? undefined
       : making ?? (online && told !== online ? { key: online, text: online === kept?.copy.version || chosen ? t("{name} can be reached again", { name: library.name }) : t("There’s a newer version"), action: { label: t("Open"), onPress: () => void reading.open() }, onDone: () => setTold(online) } : undefined);
@@ -280,7 +282,7 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
   return (
     // Around the page too: one that moves with the finger measures wrongly on Android, and one that lies over the page takes its touches.
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <Screen edges={edges} onEscape={open ? back : onLeave}>
+      <Screen edges={edges} panel={panel} onEscape={open ? back : panel === undefined ? onLeave : () => { setList(false); setTrip(undefined); closeTalk(); }}>
         <Bars edges={edges} />
         <Header title={title} hidden={!stopped} />
         {kept && <View className="flex-1" onTouchStart={touched}><ArtifactView copy={kept.view} onShow={show} onEdges={setColors} onStop={reading.stopped} onFail={why => void reading.failed(why)} onLink={link => void openLink(link)} /></View>}
@@ -293,9 +295,9 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
           </View>
         )}
         {there && !choosing && <Controls library={library} slug={slug} title={title} page={page} edges={edges} tag={kept ? offlineTag(kept.copy.number) : tagOf(known)} offline={!!kept} like={like} keeping={keeping} audience={whoOpens(audience, recents(library).opened.some(each => each.slug === slug && each.own))}
-          comments={comments} news={news} onLatest={latest && (() => void choose(latest))} covered={covered} state={state} setState={next => { opened.current = true; if (!open) setSaid(undefined); setState(next); }} onComments={() => { setTrip(undefined); setTalk(true); }} onWhole={() => { comments.whole(); write(); }} onVersions={() => { if (answer?.ok === false) again(); setList(true); }} onLeave={onLeave} guest={guest} />}
-        <Comments library={library} comments={comments} open={talk} goal={comes ? goal : undefined} onLeave={onLeave} onClose={() => { /* The system also says so after the app has closed them. */ if (talk) setTrip(undefined); else if (next) return; closeTalk(); }} writes={writes} onGo={kept || unreadable ? undefined : go} missed={missed} onVisit={visit} onNewest={() => turn(undefined, "newest")} onPick={kept || unreadable ? undefined : () => { closeTalk(); setTrip(undefined); setState("pick"); }} />
-        <Versions library={library} answer={answer} shown={address?.versionId} open={list} onClose={() => setList(false)} onAgain={again} onChoose={version => void choose(version)} />
+          comments={comments} news={news} onLatest={latest && (() => void choose(latest))} panel={panel} covered={covered && !side} state={state} setState={next => { opened.current = true; if (!open) setSaid(undefined); setState(next); }} onComments={() => { setTrip(undefined); setTalk(true); }} onWhole={() => { comments.whole(); write(); }} onVersions={() => { if (answer?.ok === false) again(); setList(true); }} onLeave={onLeave} guest={guest} />}
+        <Holds value={hold}><Comments library={library} comments={comments} open={talk} side={side} goal={comes ? goal : undefined} onLeave={onLeave} onClose={() => { /* The system also says so after the app has closed them. */ if (talk) setTrip(undefined); else if (next) return; closeTalk(); }} writes={writes} onGo={kept || unreadable ? undefined : go} missed={missed} onVisit={visit} onNewest={() => turn(undefined, "newest")} onPick={kept || unreadable ? undefined : () => { closeTalk(); setTrip(undefined); setState("pick"); }} /></Holds>
+        <Versions library={library} answer={answer} shown={address?.versionId} open={list} side={side} onClose={() => setList(false)} onAgain={again} onChoose={version => void choose(version)} />
         <Alert open={asking?.answer !== undefined} title={t("Save this file?")} message={asking ? t("This artifact wants to save {name} ({size}).", { name: asking.name, size: fmtBytes(asking.size) }) : ""} action={t("Save")} onAction={() => asking?.answer?.(true)} onCancel={() => asking?.answer?.(false)} />
         <NoRoom open={full} onClose={() => setFull(false)} onCopies={onCopies} />
         {/* Without the server nothing brings it back. */}
@@ -328,13 +330,14 @@ function Bars({ edges }: { edges?: Edges }) {
 /** An iPhone's web view fills the screen: the system keeps the start of the page below the clock and puts its color around it.
     Android's does not know how, so there the page has the screen below the clock and above the three buttons, if there are any,
     and the app continues its colors. It ends above the keyboard too, which would hide the field that the person types in.
-    On a turned phone it ends at the notch on both systems, and beside it is the color of its upper edge. */
-function Screen({ edges, onEscape, children }: { edges?: Edges; onEscape: () => void; children: ReactNode }) {
-  const top = useTopSpace(), { left, right, bottom } = useSafeAreaInsets(), keyboard = useKeyboardHeight();
-  const sides = { paddingLeft: left, paddingRight: right, ...((left || right) && edges && { backgroundColor: edges.top }) };
+    On a turned phone it ends at the notch on both systems, and beside it is the color of its upper edge. A `panel` at the right side takes
+    that much of it, and then it ends above the keyboard on an iPhone too, so that a slide stays whole. */
+function Screen({ edges, panel, onEscape, children }: { edges?: Edges; panel?: number; onEscape: () => void; children: ReactNode }) {
+  const top = useTopSpace(), { left, right, bottom } = useSafeAreaInsets(), keyboard = useKeyboardHeight(panel !== undefined);
+  const sides = { paddingLeft: left, paddingRight: panel ?? right, ...((left || right) && edges && { backgroundColor: edges.top }) };
   // VoiceOver's gesture for back has to work from inside the page too, where nothing else hears it. If this view may collapse, the
   // system gets the page beside it and not in it.
-  if (Platform.OS === "ios") return <View className="flex-1 bg-background" style={sides} collapsable={false} onAccessibilityEscape={onEscape}>{children}</View>;
+  if (Platform.OS === "ios") return <View className="flex-1 bg-background" style={{ ...sides, ...(panel !== undefined && keyboard > 0 && { paddingBottom: keyboard }) }} collapsable={false} onAccessibilityEscape={onEscape}>{children}</View>;
   // The line that stands for gestures needs less, and a page may run under that.
   const height = bottom > 40 ? bottom : 0;
   return (

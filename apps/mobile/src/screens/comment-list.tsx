@@ -15,12 +15,14 @@ import { Icon } from "@/parts/icon";
 import type { IconName } from "@/parts/icons";
 import { Loading } from "@/parts/loading";
 import { Message, type MessageProps } from "@/parts/message";
-import { Sheet, SheetScroll } from "@/parts/sheet";
+import type { SheetScroll } from "@/parts/sheet";
+import { SideSheet } from "@/parts/side-sheet";
 import { Drafts } from "@/screens/comment-drafts";
 import { Author, authorOf, Beside, picturesOf, Spot, spotOf } from "@/screens/comment-parts";
 import { CommentText, plainText } from "@/screens/comment-text";
 import { Thread } from "@/screens/comment-thread";
 import type { createComments } from "@/screens/comments";
+import { usePlaces } from "@/screens/comment-places";
 import { ReplyField } from "@/screens/reply-field";
 
 /** The comment that a person came for, and what hears that they have it before them, or that its thread is gone. `link`: it is in the discussion of that link.
@@ -47,7 +49,9 @@ interface Props {
   writes?: boolean;
   /** To where the person came from. The thread of the goal leads there, not to the list. */
   onLeave?: () => void;
-  /** How high it is when it opens. */
+  /** They are beside the page, and not in a sheet over it. */
+  side?: boolean;
+  /** How high the sheet is when it opens. */
   height?: "half" | "full";
   testID?: string;
 }
@@ -64,8 +68,8 @@ function begun(composer: Composer) {
 const isBare = (list?: FeedState) => list?.drawn && !list.rows.length && !list.loading && !list.problem && !list.arrived;
 const useFeedState = (feed?: DiscussionFeed) => useSyncExternalStore(feed?.subscribe ?? never, () => feed?.getState());
 
-/** The comments of an artifact in a sheet over it: the open ones, and below them the resolved ones if the person wants to see them. */
-export function Comments({ library: { name }, comments, open, onClose, goal, onPick, onGo, onVisit, onNewest, missed, writes: focus, onLeave, height = "half", testID }: Props) {
+/** The comments of an artifact in a sheet over it or a panel beside it: the open ones, and below them the resolved ones if the person wants to see them. */
+export function Comments({ library: { name }, comments, open, onClose, goal, onPick, onGo, onVisit, onNewest, missed, writes: focus, onLeave, side = false, height = "half", testID }: Props) {
   const { canRead, problem, open: feed, resolved, withResolved = false, said, fresh, begun: waiting = [], sent, goal: aim, reacting, ...now } = useSyncExternalStore(comments.subscribe, comments.now);
   const last = open ? undefined : now.last, composer = last ? last.composer : now.composer;
   const list = useFeedState(feed), old = useFeedState(resolved), unread = useSyncExternalStore(comments.unread.subscribe, comments.unread.getState).messages;
@@ -87,7 +91,7 @@ export function Comments({ library: { name }, comments, open, onClose, goal, onP
   const from = last?.list ?? (old?.selected ? resolved : feed), there = last?.row ?? old?.selected ?? list?.selected, thread = canRead && (there ?? writes);
   const isOpen = thread && thread.thread.resolution.status === "open", may = there && thread && thread.permissions[isOpen ? "canResolve" : "canReopen"];
   const mayBegin = list?.access?.canCreate === true, /** There is a newer version, and new comments go there. */ onward = !mayBegin && list?.access?.canReply && onNewest ? () => comments.moveOn(onNewest) : undefined;
-  const scroll = useRef<ComponentRef<typeof SheetScroll>>(null), seen = useRef<string>(undefined);
+  const scroll = useRef<ComponentRef<typeof SheetScroll>>(null), places = usePlaces(side, open), seen = useRef<string>(undefined);
   /** Once for each comment: later it is where the list has it. */
   const onSent = (y: number) => {
     if (seen.current !== sent) scroll.current?.scrollTo({ y });
@@ -99,15 +103,21 @@ export function Comments({ library: { name }, comments, open, onClose, goal, onP
     if (waiting.length > had.current) scroll.current?.scrollTo({ y: 0, animated: false });
     had.current = waiting.length;
   }, [waiting.length]);
-  const field = thread ? from && composer && (isOpen || changed || writes) && (thread.permissions.canReply || writes) && <ReplyField key={thread.thread.id} comments={comments} composer={composer} thread={thread} may={thread.permissions.canReply} feed={from} gone={!there} older={Boolean(link && onward) && thread.space.versionId === comments.version} to={to} />
-    : shown && feed && (fresh && (mayBegin || begins || onward) ? <ReplyField key="new" comments={comments} composer={fresh} may={mayBegin} feed={feed} onPick={onPick} onward={onward} focus={focus} to={to} />
+  /** The field with the keyboard. It has it again where the phone makes it anew. */
+  const [typing, setTyping] = useState<string>(), at = !open ? undefined : thread ? thread.thread.id : "new", typed = { typing: typing !== undefined && typing === at, onTyping: (on: boolean) => setTyping(on ? at : undefined) };
+  if (typing !== undefined && typing !== at) setTyping(undefined);
+  /** The phone has turned since they opened. Then only a field that still has the keyboard gets it. */
+  const [since, setSince] = useState({ open, side, turned: false });
+  if (since.open !== open || since.side !== side) setSince({ open, side, turned: since.open === open });
+  const field = thread ? from && composer && (isOpen || changed || writes) && (thread.permissions.canReply || writes) && <ReplyField key={thread.thread.id} comments={comments} composer={composer} thread={thread} may={thread.permissions.canReply} feed={from} gone={!there} older={Boolean(link && onward) && thread.space.versionId === comments.version} to={to} {...typed} />
+    : shown && feed && (fresh && (mayBegin || begins || onward) ? <ReplyField key="new" comments={comments} composer={fresh} may={mayBegin} feed={feed} onPick={onPick} onward={onward} focus={focus && !since.turned} to={to} {...typed} />
       : list.access?.canCreate === false && <Text className="px-5 py-4 text-center text-[15px]/[20px] text-text-secondary">{t("You can read these comments, but not write one.")}</Text>);
   // Whoever writes sees all the time who will read it.
   const footer = to && (thread || shown) ? <><Text numberOfLines={2} className="px-5 pt-2 text-[13px]/[18px] font-medium text-text-secondary">{to}</Text>{field}</> : field;
   return (
-    <Sheet open={open} onClose={onClose} title={t("Comments")} count={count || undefined} resizable={height} scroll={scroll} testID={testID} over={thread && from ? {
+    <SideSheet side={side} open={open} onClose={onClose} title={t("Comments")} count={count || undefined} resizable={height} scroll={scroll} scrolled={{ onScroll: event => places.onScroll("list", event), onContentSizeChange: (_, high) => places.onHeight("list", high, scroll.current) }} testID={testID} over={thread && from ? {
       ...(aim && onLeave ? { back: t("Back"), onBack: onLeave } : { back: t("Back to comments"), onBack: () => comments.choose(from, null) }),
-      content: <Thread key={thread.thread.id} row={thread} feed={from} goal={aim && goal} onSee={open ? comments.unread.see : unseen} load={comments.picture} footer={Boolean(footer)} sent={sent} onGo={onGo && (() => onGo(thread))} missed={missed?.thread === thread.thread.id ? missed : undefined} editing={changed} reacting={reacting} onReact={(message, emoji) => void comments.react(from, thread, message, emoji)} onEdit={comments.edit} onDelete={message => comments.remove(from, thread, message)} />,
+      content: <Thread key={thread.thread.id} row={thread} feed={from} goal={aim && goal} onSee={open ? comments.unread.see : unseen} load={comments.picture} places={places} footer={side || Boolean(footer)} sent={sent} onGo={onGo && (() => onGo(thread))} missed={missed?.thread === thread.thread.id ? missed : undefined} editing={changed} reacting={reacting} onReact={(message, emoji) => void comments.react(from, thread, message, emoji)} onEdit={comments.edit} onDelete={message => comments.remove(from, thread, message)} />,
       button: may ? { label: isOpen ? t("Resolve") : t("Reopen"), busy: from.getState().busy, onPress: () => void comments.end(from, thread, isOpen === true) } : undefined,
     } : undefined} footer={footer} message={said && <Message key={said.key} text={said.text} action={said.action} onDone={comments.hush} />} button={some ? {
       icon: "filter", label: t("Filter"),
@@ -139,7 +149,7 @@ export function Comments({ library: { name }, comments, open, onClose, goal, onP
               )}
             </View>
           )}
-    </Sheet>
+    </SideSheet>
   );
 }
 
