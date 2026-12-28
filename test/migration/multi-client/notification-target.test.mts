@@ -83,10 +83,12 @@ for (const mount of ["", "/migration"]) {
       assert.equal(opened!.status(), 200);
       await member.waitForFunction(({ id, detailText }) => [...document.querySelectorAll(".comment-conversation [data-message-id]")]
         .some(el => (el as HTMLElement).dataset.messageId === id && el.textContent.includes(detailText)), {}, { id: messageId, detailText });
-      assert.equal(await member.$eval(".notification-viewer-header strong", el => el.textContent), title);
+      assert.equal(await member.$eval(".fs-viewer h1", el => el.textContent), title);
+      // The link that this person was given opens the discussion here, and not the artifact with all that belongs to it.
+      assert.equal(await member.$(".reader-share"), null);
       const iframe = await member.waitForSelector("iframe.fs-frame");
       assert.equal(await iframe!.evaluate(el => el.contentDocument), null);
-      assert.equal(await iframe!.evaluate(el => new URL(el.src).searchParams.get("__artifact_version")), versionId);
+      assert.equal(await iframe!.evaluate(el => new URL((el as HTMLIFrameElement).src).searchParams.get("__artifact_version")), versionId);
       const frame = await iframe!.contentFrame();
       const titleElement = await frame!.waitForSelector("h1");
       assert.equal(await titleElement!.evaluate(el => el.textContent), "Private revision");

@@ -63,9 +63,10 @@ function Screen({ data }: { data: ShellPage }) {
     unavailable: { title: t("Could not load this page"), description: undefined },
   };
   const error = Object.hasOwn(errors, data.page) ? errors[data.page as keyof typeof errors] : undefined;
+  const artifact = data.page === "artifact" ? data.artifact : data.page === "notification-target" ? data.target?.artifact : undefined;
 
   return (
-    <Document data={data}><UiProvider siteName={name} t={t} path={path} locale={data.locale} emailDomains={data.page === "artifact" ? data.artifact.management?.emailDomains ?? data.instance?.signInDomains : data.instance?.signInDomains}><ThemeProvider><LucideProvider><TooltipProvider><ToastRegion><ConfirmProvider>
+    <Document data={data}><UiProvider siteName={name} t={t} path={path} locale={data.locale} emailDomains={artifact?.management?.emailDomains ?? data.instance?.signInDomains}><ThemeProvider><LucideProvider><TooltipProvider><ToastRegion><ConfirmProvider>
       <a className="skip-link" href="#main">{t("Skip to content")}</a>
       <PageProgress />
       <FolderSync signInEnabled={Boolean(data.instance?.signInEnabled)} />
