@@ -29,6 +29,7 @@ export function folderSharingApi() {
       return [200, { confirmation, items: scope.enabled ? impact(policy("login"), "default") : [], excluded: scope.excluded, unchanged: 1,
         scope: { enabled: scope.enabled, revision: scope.revision }, requiresConfirmation: true }];
     }
+    if (path === "/api/v1/me/folders") return [200, { folders: [{ id: "f1", name: scope.name }], assign: {} }];
     if (path === "/api/v1/me/sharing/move") {
       if (stale) return conflict;
       const items = body!.folderId === "f1" ? impact(scope.policy, "folder") : [];

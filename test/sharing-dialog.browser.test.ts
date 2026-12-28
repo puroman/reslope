@@ -199,6 +199,19 @@ describe.skipIf(!process.env.E2E_CHROME)("Sharing dialog in the browser", () => 
     expect(api.writes()).toHaveLength(1);
   });
 
+  it("names the artifact as it is called now, and says when it is gone", async () => {
+    await open();
+    await choose("Private");
+    api.rename("Plans for 2027");
+    await button("Change access").click();
+    await levelIs("Private");
+    await expect.poll(title).toBe("Share “Plans for 2027”");
+    api.rename(null);
+    await refresh();
+    await shows("This artifact is no longer available.");
+    expect(await page.$("::-p-text(Try again)")).toBeNull();
+  });
+
   it("never copies a known passcode link alone during or after a failed refresh", async () => {
     api.setup(asksPasscode);
     await open();
