@@ -1228,14 +1228,14 @@ describe("beside the page of a turned phone", () => {
     }
   });
 
+  const scrolled = () => [...document.querySelectorAll("*")].map(({ scrollTop }) => scrollTop).filter(Boolean);
+  const scrolls = async (word: string, y: number, drags = false) => {
+    let box = find(word)!.parentElement!;
+    while (!/overflow-y|scroll|r-WebkitOverflowScrolling/.test(box.className) || box.scrollTop === undefined || !/r-overflowY/.test(box.className)) box = box.parentElement!;
+    Object.defineProperties(box, { scrollHeight: { value: 1000, configurable: true }, offsetHeight: { value: 300, configurable: true } });
+    await act(async () => { if (drags) box.dispatchEvent(new window.Event("wheel", { bubbles: true })); box.scrollTop = y; box.dispatchEvent(new window.Event("scroll")); await new Promise(done => setTimeout(done, 150)); });
+  };
   it("the list and a discussion are at the same part after a turn", async () => {
-    const scrolled = () => [...document.querySelectorAll("*")].map(({ scrollTop }) => scrollTop).filter(Boolean);
-    const scrolls = async (word: string, y: number) => {
-      let box = find(word)!.parentElement!;
-      while (!/overflow-y|scroll|r-WebkitOverflowScrolling/.test(box.className) || box.scrollTop === undefined || !/r-overflowY/.test(box.className)) box = box.parentElement!;
-      Object.defineProperties(box, { scrollHeight: { value: 1000, configurable: true }, offsetHeight: { value: 300, configurable: true } });
-      await act(async () => { box.scrollTop = y; box.dispatchEvent(new window.Event("scroll")); await new Promise(done => setTimeout(done, 150)); });
-    };
     await comments();
     await scrolls("Net revenue closed", 250);
     // Android measures what its sheet holds more than once, and at first narrower than it will be.
@@ -1252,6 +1252,25 @@ describe("beside the page of a turned phone", () => {
     await act(settled);
     // The list waits below it, a quarter down as before.
     assert.deepEqual(scrolled(), [200, 400]);
+  });
+
+  for (const [what, word] of [["list", "Net revenue closed"], ["discussion", "Show this part"]] as const) it(`a drag right after a turn moves the ${what} for good`, async () => {
+    await comments();
+    if (what === "discussion") await discuss();
+    await scrolls(word, 250);
+    [viewSize, beside, below] = [{ ...upright, content: 1200 }, 0, 34];
+    await draw();
+    await act(settled);
+    assert.deepEqual(scrolled(), [300]);
+    await scrolls(word, 600, true);
+    viewSize = { ...upright, content: 800 };
+    await draw();
+    await act(settled);
+    assert.deepEqual(scrolled(), [600]);
+    [viewSize, beside, below] = [{ ...wide, content: 500 }, 59, 21];
+    await draw();
+    await act(settled);
+    assert.deepEqual(scrolled(), [300]);
   });
 
   it("both end above the keyboard, on an iPhone as it comes", async () => {
