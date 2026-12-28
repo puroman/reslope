@@ -69,8 +69,9 @@ export function discussionApi(now: number) {
     if (resource === "versions") return [200, { currentVersionId: only ?? "v2", versions: versions.map(({ id, number, at, who }, index) =>
       ({ id, number, createdAt: at, current: index === 0, fileCount: 1, source: "edit", actor: { id: who, name: PEOPLE[who], own: who === viewer } })) }];
     if (resource !== "comments") return [404, {}];
-    const asked = query.get("versionId") ?? (body?.scope as CommentScope | undefined)?.versionId ?? threads.find(({ detail }) => detail.thread.id === id)?.detail.space.versionId;
-    if (only && asked && asked !== only) return [404, {}];
+    // A discussion goes on across the versions, but nobody begins one on a version that is over.
+    if (only && id === "permissions" && query.get("versionId") !== only) return [404, {}];
+    if (only && !id && method === "POST" && !sent.has(body.clientRequestId) && (body.scope as CommentScope).versionId !== only) return [403, {}];
     if (id === "permissions") return [200, { userId: viewer || null, isAuthenticated: Boolean(viewer), needsLogin: false, canRead: true, canCreate: true, canReply: true,
       canAggregate: true, canManageSettings: true, canModerate: true, canResolveAny: true, canReadVersions: true, ...allowed }];
     if (id === "options") return [200, { versions: [{ id: "v2", entry: "index.html", createdAt: now, number: 2 }, { id: "v1", entry: "index.html", createdAt: now - 864e5, number: 1 }],
@@ -111,7 +112,7 @@ export function discussionApi(now: number) {
         (!query.get("answered") || Boolean(detail.thread.resultVersionId)) &&
         (!query.get("mentioned") || messages.some(m => m.content.state === "visible" && m.content.body.includes("@" + PEOPLE[viewer]))) &&
         (!query.get("unread") || messages.some(m => m.authorUserId !== viewer && m.createdAt > (readThrough.get(viewer) ?? now) && !receipts.has(m.id))) &&
-        (!query.get("versionId") || detail.space.versionId === query.get("versionId")) &&
+        (!query.get("versionId") || (only && query.get("history")) || detail.space.versionId === query.get("versionId")) &&
         (!query.get("authorUserId") || detail.thread.createdBy === query.get("authorUserId")) &&
         (!query.get("q") || messages.some(m => m.content.state === "visible" && m.content.body.toLowerCase().includes(query.get("q")!.toLowerCase()))))
         .sort((a, b) => b.detail.thread.updatedAt - a.detail.thread.updatedAt);
