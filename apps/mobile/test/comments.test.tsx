@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import type { CommentScope, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
+import type { CommentScope, CommentMessage, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
 import type { FeedClock } from "@reslope/ui/comments/core/feed";
 import { accountsNow, loadAccounts } from "../src/accounts.ts";
 import { commentServer } from "../src/comments.ts";
@@ -93,6 +93,16 @@ describe("the comments on a server", () => {
     says = { ...message, threadId: "t2" };
     await assert.rejects(send(), { status: 502 });
     for (status of [401, 403, 404, 409]) await assert.rejects(send(), { status });
+  });
+
+  it("delete one as it was read, and takes only that for an answer", async () => {
+    const remove = () => server.remove(row as unknown as CommentThreadDetail, { ...message, id: "m/1", revision: 3 } as unknown as CommentMessage), gone = { state: "deleted", deletedAt: 7, deletedBy: "alex" };
+    stop.abort();
+    says = { ...message, id: "m/1", content: gone };
+    await remove();
+    assert.deepEqual(was(), ["alex", "DELETE", "a%20b/comments/t1/messages/m%2F1", { expectedRevision: 3 }]);
+    for (says of [{ ...message, id: "m/1" }, { ...message, content: gone }]) await assert.rejects(remove(), { status: 502 });
+    for (status of [401, 403, 404, 409]) await assert.rejects(remove(), { status });
   });
 
   it("take a new comment, whether it is new to the server or there already", async () => {
