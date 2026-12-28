@@ -142,7 +142,7 @@ function Group({ screen: { width, height }, state, onState, buttons, badge, labe
   /** Where the finger wanted it counts, also if the way back was there. */
   const drop = (cornerX: number, cornerY: number) => {
     const middle = cornerX + target.surface.x + target.surface.width / 2;
-    onPlace({ side: middle < width / 2 ? "left" : "right", height: within((cornerY - top) / Math.max(1, area.bottom - size - top), 0, 1) });
+    onPlace({ side: middle < (area.left + area.right) / 2 ? "left" : "right", height: within((cornerY - top) / Math.max(1, area.bottom - size - top), 0, 1) });
     setDrops(drops + 1);
   };
   /** By the place on the screen: a quick finger is far away before it counts as a drag, and its way is counted from there. */

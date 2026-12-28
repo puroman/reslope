@@ -50,7 +50,7 @@ function Round({ icon, label, onPress }: { icon: IconName; label: string; onPres
 
 /** Compose's own half state pushes the bottom of the sheet off the screen, and with it the footer. So a resizable sheet
     changes its height instead: by a drag on its top, a tap on the handle or the keyboard. */
-function Shown({ sheet, onClose, title, count, button, resizable, scrolls, footer, over, message, scroll, testID, children }: SheetProps & { sheet: RefObject<ModalBottomSheetRef | null> }) {
+function Shown({ sheet, onClose, title, count, button, resizable, scrolls, footer, over, message, scroll, scrolled, testID, children }: SheetProps & { sheet: RefObject<ModalBottomSheetRef | null> }) {
   const colors = useColors();
   const { width, height } = useWindowDimensions();
   const [full, setFull] = useState(resizable === "full");
@@ -109,7 +109,7 @@ function Shown({ sheet, onClose, title, count, button, resizable, scrolls, foote
               <View testID={testID} collapsable={false} className="flex-1">
                 {top}
                 <View className="flex-1">
-                  <View {...(over ? waiting : { className: "flex-1" })}>{scrolls ? children : <SheetScroll ref={scroll}>{children}</SheetScroll>}</View>
+                  <View {...(over ? waiting : { className: "flex-1" })}>{scrolls ? children : <SheetScroll ref={scroll} {...scrolled}>{children}</SheetScroll>}</View>
                   {over && <View className="absolute inset-0">{over.content}</View>}
                   <SafeAreaInsetsContext.Provider value={none}>{message}</SafeAreaInsetsContext.Provider>
                 </View>
