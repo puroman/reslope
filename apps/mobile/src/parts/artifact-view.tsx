@@ -10,6 +10,7 @@ import type { OpenCopy } from "@/copy";
 import { t } from "@/i18n";
 import type { CommentMarker } from "@reslope/ui/comments/core/preview";
 import { askPage, followPlaces, marking, readPage, wayToPage, type PageAnswer, type PageQuestion, type Places } from "@/page-comments";
+import { keepsPlace } from "@/page-place";
 import { allowsHttp } from "@/settings";
 import { fileIn, isPreview, web } from "@/web-address";
 import { Button } from "./button";
@@ -118,6 +119,9 @@ const locked: WebViewProps = {
   // In place of the library's own page in English.
   renderError: () => <View />,
 };
+
+/** The app's one script in every page and frame of an iPhone, always the same text. Only there does the patch give it a world of its own, so Android gets none. */
+const placed = (): WebViewProps => Platform.OS === "ios" ? { injectedJavaScriptBeforeContentLoaded: keepsPlace, injectedJavaScriptBeforeContentLoadedForMainFrameOnly: false } : {};
 
 /** An iPhone does not tell a tap on a link from a click by a script, so a link counts only this soon after a touch
     that ended where it began. A page learns of a touch at its start, when the person may only want to scroll. */
@@ -282,6 +286,7 @@ function Page({ uri, start, copy, ask, onAnswer, pins, onPins, onLink, onFail, o
     <View className="flex-1 overflow-hidden" {...touches}>
       <WebView
         {...locked}
+        {...placed()}
         {...added}
         ref={view}
         // With the patch, a new address here loads nothing. The page is then kept to the folder of that one.
@@ -383,6 +388,7 @@ function Framed({ uri, start, version, shared, ask, onAnswer, onLink, onCompose,
     <View className="flex-1 overflow-hidden" {...touches}>
       <WebView
         {...locked}
+        {...placed()}
         {...added}
         ref={view}
         source={source}
