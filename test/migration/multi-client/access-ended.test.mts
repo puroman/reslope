@@ -71,6 +71,18 @@ test("What an open page shows once it is closed to its reader", { timeout: 120_0
     await page.keyboard.type(" say no");
     assert.deepEqual([await seen(), await state()], [false, [true, "I would say no"]]);
     assert.ok(!(await text(page)).includes("Is this right?"));
+    // The line keeps clear of the comments, on whichever side they are, and stays whole.
+    const line = () => page.evaluate(words => {
+      const box = [...document.querySelectorAll(".fs-stage [role=alert]")].find(node => node.textContent === words)!.getBoundingClientRect();
+      const panel = document.querySelector(".activity-panel")!.getBoundingClientRect();
+      return { free: box.right <= panel.left || box.left >= panel.right, inside: box.left >= 0 && box.right <= innerWidth };
+    }, covered);
+    for (const width of [900, 1120, 1280]) {
+      await page.setViewport({ width, height: 900 });
+      await page.waitForFunction(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true)))));
+      assert.deepEqual(await line(), { free: true, inside: true }, `${width}`);
+      if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/closed-${width}.png` });
+    }
     await opened("login");
     await page.waitForFunction(words => !document.body.innerText.includes(words), {}, covered);
     await says(page, "Is this right?");
