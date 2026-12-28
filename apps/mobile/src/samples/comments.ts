@@ -6,7 +6,8 @@ const [minute, hour, day] = [60_000, 3_600_000, 86_400_000];
 const me = "alex", scope = { siteId: "report", versionId: "v4", entry: { kind: "main" } } as const;
 
 type Said = [author: string, age: number, text: string];
-interface Sample { id: string; also?: Partial<CommentMessage>; spot?: string; unread?: true; resolved?: [by: string, age: number]; said: Said[]; /** What comes only on demand. */ rest?: Said[] }
+type Liked = [emoji: string, count: number, reacted?: true];
+interface Sample { id: string; also?: Partial<CommentMessage>; spot?: string; unread?: true; resolved?: [by: string, age: number]; said: Said[]; /** What comes only on demand. */ rest?: Said[]; /** On the first comment. */ liked?: Liked[] }
 /** Those of the prototype's report. */
 const samples: Sample[] = [
   { id: "vienna", spot: "Central Europe", unread: true, said: [["Sam Okafor", 25 * minute, "@Alex does this include the Vienna office?"]] },
@@ -14,7 +15,7 @@ const samples: Sample[] = [
     ["Priya Nair", 2 * hour, "Can we split expansion from new business here? The board will ask which one moved."],
     ["You", hour, "Yes. I will put both numbers in this line."],
     ["Priya Nair", 40 * minute, "@Alex thanks. Rounded to one decimal is enough."],
-  ] },
+  ], liked: [["👍", 2], ["👀", 1, true]] },
   { id: "board", said: [["Jonas Weber", day, "Can this go to the board on Friday? If so, let’s settle the open numbers first."]] },
   { id: "cycle", spot: "41 days", said: [["Mei Tanaka", day + hour, "The approval step alone is nine of these days."], ["Jonas Weber", day + minute, "I can show that as its own bar."]] },
   { id: "title", spot: "Monthly revenue, thousand dollars", resolved: ["You", 2 * day], said: [["Lena Fischer", 3 * day, "Say the currency in the title, not on every bar."], ["You", 2 * day, "Done in version 3."]] },
@@ -45,10 +46,10 @@ const messages = (id: string, said: Said[], first = 0) => said.map(([author, age
   content: { state: "visible", body, format: "lightweight", mentions: body.startsWith("@Alex") ? [{ userId: me, label: "Alex", start: 0, end: 5 }] : [] },
 }));
 
-function thread({ id, spot, resolved, said, also, rest }: Sample): CommentThreadDetail {
+function thread({ id, spot, resolved, said, also, rest, liked = [] }: Sample): CommentThreadDetail {
   const now = Date.now(), createdAt = now - said[0]![1], base = { schemaVersion: 1, filePath: "index.html" } as const;
   const anchor: CommentAnchor = spot ? { ...base, kind: "html", selector: "p", quote: { exact: spot }, viewport: { width: 390, height: 844 } } : { ...base, kind: "document" };
-  const items = messages(id, said).map((message, at) => at ? message : { ...message, ...also });
+  const items = messages(id, said).map((message, at) => at ? message : { ...message, reactions: liked.map(([emoji, count, reacted = false]) => ({ emoji, count, reacted })), ...also });
   return {
     space: { ...scope, id: "main", createdAt },
     thread: {
@@ -103,13 +104,19 @@ export function sampleComments(which: "report" | "none" | "long" = "report"): Co
       const { messages } = threads.find(each => each.thread.id === id)!, content = { state: "visible", body, format, mentions } as const;
       const old = kind === "edit" && "message" in edit ? messages.items.find(each => each.id === edit.message.id) : undefined;
       if (old) return replace(messages, { ...old, content, revision: old.revision + 1, editedAt: Date.now() });
-      const [message] = [{ ...messages.items[0]!, id: `${id}-${messages.items.length}`, isRoot: false, createdAt: Date.now(), authorUserId: me, authorDisplayName: nameOf("You"), attachments: undefined, content }];
+      const [message] = [{ ...messages.items[0]!, id: `${id}-${messages.items.length}`, isRoot: false, createdAt: Date.now(), authorUserId: me, authorDisplayName: nameOf("You"), attachments: undefined, reactions: undefined, content }];
       messages.items = [...messages.items, message];
       return message;
     },
     async remove({ thread: { id } }, message) {
       const { messages } = threads.find(each => each.thread.id === id)!, old = messages.items.find(each => each.id === message.id)!;
       replace(messages, { ...old, content: { state: "deleted", deletedAt: Date.now(), deletedBy: me }, revision: old.revision + 1, attachments: [] });
+    },
+    async react(id, messageId, emoji, reacted) {
+      const { messages } = threads.find(each => each.thread.id === id)!, old = messages.items.find(each => each.id === messageId)!, { reactions = [] } = old, there = reactions.find(each => each.emoji === emoji);
+      const next = there ? reactions.map(each => each === there ? { emoji, count: each.count + (reacted ? 1 : -1), reacted } : each).filter(({ count }) => count > 0) : [...reactions, { emoji, count: 1, reacted }];
+      replace(messages, { ...old, reactions: next });
+      return next;
     },
     people: async (_scope, word) => ["Jonas Weber", "Johanna Lind", "Priya Nair", "Sam Okafor", "Mei Tanaka", "Lena Fischer"]
       .filter(label => label.toLowerCase().includes(word.toLowerCase())).map(label => ({ userId: idOf(label), label })),

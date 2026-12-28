@@ -105,6 +105,17 @@ describe("the comments on a server", () => {
     for (status of [401, 403, 404, 409]) await assert.rejects(remove(), { status });
   });
 
+  it("add an emoji or take it back, and give what the comment has then", async () => {
+    const react = (reacted: boolean) => server.react("t1", "m/1", "👍", reacted), taken = [{ emoji: "👍", count: 2, reacted: true }];
+    stop.abort();
+    says = [...taken, { emoji: "", count: 1, reacted: false }, { emoji: "👀", count: 0, reacted: false }];
+    assert.deepEqual(await react(true), taken);
+    assert.deepEqual(was(), ["alex", "PUT", "a%20b/comments/t1/messages/m%2F1/reactions", { emoji: "👍", reacted: true }]);
+    says = {};
+    await assert.rejects(react(false), { status: 502 });
+    for (status of [401, 403, 404, 409]) await assert.rejects(react(false), { status });
+  });
+
   it("take a new comment, whether it is new to the server or there already", async () => {
     const target = { kind: "create", scope, anchor: { kind: "document", schemaVersion: 1, filePath: "index.html" } } as const, id = crypto.randomUUID();
     const create = () => server.create(target, { body: "Yes", format: "lightweight", mentions: [], images: [] }, id);

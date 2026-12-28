@@ -9,6 +9,7 @@ import * as androidAlert from "../src/parts/alert.android.tsx";
 import * as iosGroups from "../src/parts/groups.tsx";
 import * as androidGroups from "../src/parts/groups.android.tsx";
 import { HeldMenu } from "../src/parts/held-menu.android.tsx";
+import { HeldMenu as iosHeldMenu } from "../src/parts/held-menu.tsx";
 import * as iosSearch from "../src/parts/search-field.tsx";
 import { SearchField } from "../src/parts/search-field.android.tsx";
 import * as iosSwitch from "../src/parts/switch.tsx";
@@ -115,6 +116,22 @@ it("opens the menu on Android also with a button that has a name", async () => {
   await press(document.querySelector("[aria-label='Message actions']")!);
   await press([...document.querySelectorAll("nav button")].at(-1));
   assert.deepEqual([calls, document.querySelector("nav")], [["delete"], null]);
+});
+
+it("puts short signs beside each other above the items, and says which are chosen", async () => {
+  const calls: string[] = [], signs = ["👍", "❤️", "🎉", "👀"].map(id => ({ id, title: id, on: id === "🎉" })), items = [{ id: "edit", title: "Edit", icon: "edit" } as const];
+  const names = () => [...document.querySelectorAll("nav button")].map(each => `${each.getAttribute("aria-label") ?? each.textContent}${each.getAttribute("aria-checked") === "true" ? " chosen" : ""}`);
+  for (const Held of [HeldMenu, iosHeldMenu]) {
+    for (const [given, wanted] of [[items, ["👍", "❤️", "🎉 chosen", "👀", "Edit"]], [[], ["👍", "❤️", "🎉 chosen", "👀"]]] as const) {
+      await draw(<Held address="https://team.example.test/s/a" button="Message actions" signs={signs} items={[...given]} onItem={id => calls.push(id)}><Pressable accessibilityLabel="Comment" /></Held>);
+      if (Held === HeldMenu) await press(document.querySelector("[aria-label='Message actions']")!);
+      assert.deepEqual(names(), wanted);
+      await press([...document.querySelectorAll("nav button")][3]);
+      assert.equal(calls.pop(), "👀");
+    }
+  }
+  // Touch and hold on an iPhone has the same.
+  assert.deepEqual(Object.keys((globalThis as unknown as { cardMenus: Record<string, object> }).cardMenus.Comment!), ["👍", "❤️", "🎉", "👀"]);
 });
 
 for (const [system, { SwitchCard }] of Object.entries({ iPhone: iosSwitch, Android: androidSwitch })) {

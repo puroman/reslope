@@ -8,6 +8,8 @@ export interface HeldMenuProps {
   /** Where a tap leads, as an address. */
   address: string;
   onPress?: () => void;
+  /** Short signs beside each other above the items, each with whether it is chosen. */
+  signs?: { id: string; title: string; on: boolean }[];
   items: { id: string; title: string; icon: IconName; danger?: boolean }[];
   /** Gets the item's id. */
   onItem: (id: string) => void;
@@ -21,14 +23,18 @@ export interface HeldMenuProps {
 
 type SymbolName = ComponentProps<typeof Link.MenuAction>["icon"];
 
+/** The system puts three beside each other, and what follows below each other. */
+const rows = <T,>(signs: T[]) => Array.from({ length: Math.ceil(signs.length / 3) }, (_, at) => signs.slice(at * 3, at * 3 + 3));
+
 /** A card with the system's menu for it: touch and hold lifts the card. The router's link adds one interaction to the card
     and draws nothing, so it costs less than SwiftUI's menu, which needs a host around each card. */
-export function HeldMenu({ address, onPress, items, onItem, button, children }: HeldMenuProps) {
+export function HeldMenu({ address, onPress, signs = [], items, onItem, button, children }: HeldMenuProps) {
   const card = (
     // The page opens it, not the router.
     <Link href={address as `https:${string}`} asChild role={onPress ? "button" : "none"} onPress={event => { event.preventDefault(); onPress?.(); }}>
       <Link.Trigger>{children}</Link.Trigger>
       <Link.Menu>
+        {rows(signs).map(row => <Link.Menu key={row[0]!.id} inline elementSize="medium">{row.map(({ id, title, on }) => <Link.MenuAction key={id} isOn={on} onPress={() => onItem(id)}>{title}</Link.MenuAction>)}</Link.Menu>)}
         {items.map(({ id, title, icon, danger }) => <Link.MenuAction key={id} destructive={danger} icon={icons[icon] as SymbolName} onPress={() => onItem(id)}>{title}</Link.MenuAction>)}
       </Link.Menu>
     </Link>
@@ -37,7 +43,7 @@ export function HeldMenu({ address, onPress, items, onItem, button, children }: 
   return (
     <View>
       {card}
-      <View className="absolute top-0 right-2"><Menu label={button} icon="more" quiet groups={[{ items: items.map(item => ({ ...item, onPress: () => onItem(item.id) })) }]} /></View>
+      <View className="absolute top-0 right-2"><Menu label={button} icon="more" quiet groups={[...rows(signs).map(items => ({ row: true, items })), { items }].filter(({ items }) => items.length > 0).map(group => ({ ...group, items: group.items.map(item => ({ ...item, onPress: () => onItem(item.id) })) }))} /></View>
     </View>
   );
 }

@@ -1,6 +1,6 @@
 import { Icon } from "@expo/ui";
 import { Box, DropdownMenuGroup, DropdownMenuItem, DropdownMenuPopup, IconButton, Row, SelectableDropdownMenuItem, Shape, Spacer, Text, TextButton } from "@expo/ui/jetpack-compose";
-import { background, clip, height, IntrinsicSize, padding, semantics, Shapes, size, weight, width } from "@expo/ui/jetpack-compose/modifiers";
+import { background, clip, height, IntrinsicSize, padding, semantics, Shapes, size, toggleable, weight, width } from "@expo/ui/jetpack-compose/modifiers";
 import { Fragment, useState } from "react";
 import { View } from "react-native";
 import { useColors, type Colors } from "@/theme";
@@ -46,19 +46,25 @@ export function MenuPopup({ groups, open, onClose }: Pick<MenuProps, "groups"> &
   const colors = useColors();
   return (
     <DropdownMenuPopup expanded={open} onDismissRequest={onClose}>
-      {groups.map(({ title, items }, index) => (
+      {groups.map(({ title, row, items }, index) => (
         <Fragment key={index}>
           {index > 0 && <Spacer modifiers={[height(2)]} />}
           <DropdownMenuGroup shapes={{ index, count: groups.length }} containerColor={colors.tone}>
             {/* Material's own label for a group is not in `@expo/ui`. */}
             {title && <Text color={colors["text-secondary"]} style={small} modifiers={[padding(16, 12, 16, 8)]}>{title}</Text>}
-            {items.map((item, place) => menuItem(item, { index: place, count: items.length }, colors, onClose))}
+            {row ? <Row modifiers={[padding(8, 4, 8, 4)]}>{items.map(item => sign(item, colors, onClose))}</Row> : items.map((item, place) => menuItem(item, { index: place, count: items.length }, colors, onClose))}
           </DropdownMenuGroup>
         </Fragment>
       ))}
     </DropdownMenuPopup>
   );
 }
+
+const sign = ({ id, title, on = false, onPress }: MenuItem, colors: Colors, close: () => void) => (
+  <Box key={id ?? title} contentAlignment="center" modifiers={[size(44, 48), toggleable(on, () => { close(); onPress(); }), semantics({ contentDescription: title })]}>
+    <Box contentAlignment="center" modifiers={[size(40, 40), clip(Shapes.Circle), ...(on ? [background(colors["bg-active"])] : [])]}><Text style={{ fontSize: 22 }}>{title}</Text></Box>
+  </Box>
+);
 
 function menuItem({ id, title, subtitle, icon, avatar, on, danger, disabled, onPress }: MenuItem, shape: { index: number; count: number }, colors: Colors, close: () => void) {
   const color = danger ? colors.destructive : disabled ? faint(colors.foreground) : colors.foreground;
