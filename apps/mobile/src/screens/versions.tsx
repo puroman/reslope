@@ -18,8 +18,8 @@ export function useVersions(library: Library, slug: string, address: object | un
   const ask = useEffectEvent((signal: AbortSignal) => {
     void data.readVersions(library, slug, signal).then(next => {
       if (signal.aborted) return;
-      // What is known is better than an error that nobody has asked for.
-      setAnswer(before => next.ok || doubt || !before?.ok ? next : before);
+      // What is known is better than an error that nobody has asked for, but not than a no.
+      setAnswer(before => next.ok || doubt || !before?.ok || next.reason === "missing" ? next : before);
       if (next.ok) setDoubt(false);
     });
     void data.readAudience(library, slug, signal).then(next => { if (!signal.aborted) setAudience(next); });
@@ -30,7 +30,7 @@ export function useVersions(library: Library, slug: string, address: object | un
     ask(stop.signal);
     return () => stop.abort();
   }, [address, turn]);
-  return { answer, audience, doubt, again() { setAnswer(undefined); setTurn(turn + 1); }, look() { setDoubt(true); setTurn(turn => turn + 1); } };
+  return { answer, audience, doubt, again() { setAnswer(undefined); setTurn(turn + 1); }, recheck() { setTurn(turn => turn + 1); }, look() { setDoubt(true); setTurn(turn => turn + 1); } };
 }
 
 /** What the round button says of the version on the screen: nothing if it is the newest. */

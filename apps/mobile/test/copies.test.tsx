@@ -129,6 +129,11 @@ describe("keeping a copy", () => {
     assert.equal(disk("/").filter(name => name.endsWith("about.json")).length, 1);
   });
 
+  it("says that the server refuses it if only a link shows the page, and keeps nothing", async () => {
+    instead = path => path.includes("/export?") ? json({ error: "site not found" }, 404) : undefined;
+    assert.deepEqual([await keep(), disk()], [{ ok: false, reason: "missing" }, []]);
+  });
+
   it("ends if another version comes with a new address, or the list is of another one", async () => {
     // The address has ended, and there is a newer version meanwhile.
     instead = path => {

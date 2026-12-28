@@ -217,6 +217,8 @@ describe("what the server says beside the page of an artifact", () => {
       says(wrong);
       assert.deepEqual(await readVersions(alex, "a", never), { ok: false, reason: "problem" });
     }
+    says({ error: "site not found" }, 404);
+    assert.deepEqual(await readVersions(alex, "a", never), { ok: false, reason: "missing" });
     says({ versions: [version] }, 500);
     assert.deepEqual(await readVersions(alex, "a", never), { ok: false, reason: "problem" });
     phone.fetch = async () => { throw new Error("No route"); };

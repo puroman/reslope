@@ -153,6 +153,7 @@ function version(said: unknown): Version[] {
 export function readVersions(library: Library, slug: string, signal: AbortSignal): ReturnType<Data["readVersions"]> {
   return about(signal, async stop => {
     const response = await fetchFor(library.id)(`${library.baseUrl}/api/v1/artifacts/${encodeURIComponent(slug)}/versions?activity`, { signal: stop, headers: { accept: "application/json" } });
+    if (response.status === 404) throw new ArtifactApiError(404, "The server shows no versions");
     const bytes = response.status === 200 ? await readBytes(response, versionsSize) : undefined, said = JSON.parse(new TextDecoder().decode(bytes))?.versions;
     if (!Array.isArray(said)) throw new Error("These are no versions");
     return { versions: said.flatMap(version) };
