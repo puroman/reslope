@@ -282,8 +282,9 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
         : copy?.version === address.versionId ? [{ title: t("Remove offline copy"), icon: "offline-off", onPress: () => remove(copy) }]
           : [{ title: t("Keep offline"), subtitle: copy?.number === undefined ? undefined : t("Your copy is v{n}", { n: copy.number }), icon: "offline", onPress: () => void keep(address.versionId, known?.number, known && !known.current) }];
   const making = useMaking(size, () => copies.stop(library.id, slug)), covered = list || talk, panel = side && covered ? beside : undefined;
-  // A phone that is turned back has its new size at once, and the room beside the notch or a panel goes only when the app has heard of it. The page never gets that narrow.
-  const whole = { width: "100%", alignSelf: "center", minWidth: Math.min(width, height, width - insets.left - (panel ?? insets.right)) } as const;
+  // A phone that is turned back has its new size at once, and the app hears of that and of the room beside the notch or a panel later, one by one. The page never gets that
+  // narrow: an upright iPhone has no room at its sides. A narrow Android window can have the buttons there.
+  const whole = { width: "100%", alignSelf: "center", minWidth: width < height && Platform.OS === "ios" ? width : Math.min(width, height, width - insets.left - (panel ?? insets.right)) } as const;
   const news = said ? said.waits && covered ? undefined : { ...said, action: said.action && { ...said.action, onPress() { setSaid(undefined); said.action!.onPress(); } }, onDone: () => setSaid(undefined) }
     : covered || asking ? undefined
       : making ?? (online && told !== online ? { key: online, text: online === kept?.copy.version || chosen ? t("{name} can be reached again", { name: library.name }) : t("There’s a newer version"), action: { label: t("Open"), onPress: () => void reading.open() }, onDone: () => setTold(online) } : undefined);
