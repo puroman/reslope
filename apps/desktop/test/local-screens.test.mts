@@ -249,6 +249,14 @@ it("asks before a new version opens the library without a copy, and offers the c
   await says("Your library is not open yet");
   assert.match(await text(), /makes a copy of the database\. There is too little space for it\./);
   assert.match(await text(), /This disk has .+ left\. Without a copy, you cannot go back/);
+  // Every button is in reach in the smallest window, without scrolling.
+  await app.ask("size", 480, 360);
+  await until(() => app.ask("run", 0, "innerWidth <= 480 && innerHeight <= 360"), "The window does not get small");
+  assert.deepEqual(await app.ask("run", 0, `[...document.querySelectorAll(".acts .btn")].filter(button => {
+    const { left, right, top, bottom } = button.getBoundingClientRect();
+    return bottom > innerHeight || !button.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2));
+  }).map(button => button.innerText)`), []);
+  await app.ask("size", 900, 600);
   assert.equal(await focused(), "Try again");
   set("fail-initdb", "No");
   await press("Try again");
@@ -551,6 +559,16 @@ it("keeps the keyboard in Settings at the button of the same server when the num
     await until(async () => (await rows())[1] !== before, "The numbers are the same");
     assert.equal(await app.ask("run", 0, "document.activeElement.ariaLabel ?? document.activeElement.innerText"), button);
   }
+  // The scrollbar has a place of its own, so nothing moves when it goes.
+  assert.ok(await app.ask("run", 0, `(() => {
+    const list = document.querySelector(".scroll"), left = () => list.firstElementChild.getBoundingClientRect().left, before = left();
+    list.style.overflowY = "hidden";
+    const same = left() === before;
+    list.style.overflowY = "scroll";
+    const still = left() === before;
+    list.style.overflowY = "";
+    return same && still;
+  })()`), "The page moves with the scrollbar");
   // It does not go to that button when the person has moved on in the list.
   await app.ask("size", 480, 420);
   await until(() => app.ask("run", 0, `document.querySelector(".scroll").scrollHeight > document.querySelector(".scroll").clientHeight + 100`), "All fits");
@@ -559,6 +577,28 @@ it("keeps the keyboard in Settings at the button of the same server when the num
   await comesBack();
   await until(async () => (await rows())[1] !== before, "The numbers are the same");
   assert.equal(await app.ask("run", 0, `document.querySelector(".scroll").scrollTop`), 0);
+});
+
+it("connects an agent in Settings and not in the browser, and goes back to the library", async () => {
+  await openLibrary();
+  const page = await app.ask("address", 1), link = `document.querySelector("#to-agents")`;
+  // The page of this library has no sidebar. parts/agents.test.mts has the real one.
+  await app.ask("run", 1, `document.body.insertAdjacentHTML("beforeend", '<a id="to-agents" href="/for-agents">To the agents</a>')`);
+  for (const press of [`${link}.click()`, `${link}.href = "/for-agents/reference"; ${link}.target = "_blank"; ${link}.click()`]) {
+    await app.ask("run", 1, press);
+    await until(async () => await inFront() === 0 && await focused() === "Claude Code", "The keyboard is not at the agents");
+    assert.ok(await app.ask("run", 0, `(() => { const part = document.querySelector(".seg").getBoundingClientRect(); return part.top > 0 && part.bottom <= innerHeight; })()`));
+    await app.ask("run", 0, `document.querySelector(".back").click()`);
+    await isBack();
+    assert.equal(await app.ask("address", 1), page);
+  }
+  assert.deepEqual(app.opened, []);
+});
+
+it("says why a Send leads to a new server when there is none", async () => {
+  await openLibrary();
+  await app.ask("run", 1, `void location.assign("/api/desktop/move?artifact=first")`);
+  await says("To send an artifact, add a server first.");
 });
 
 it("tells in Settings how the library is, where its data is and how much space it has", async () => {

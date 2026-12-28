@@ -30,10 +30,11 @@ export function openProgram(program: string, profile: string, values: string[] =
     return end(signal);
   };
   let asked = 0;
-  /** What the app would have shown outside its window. */
-  const shown: string[] = [], faults: string[] = [];
-  child.on("message", (message: { shown?: string; fault?: string }) => {
+  /** What the app would have shown outside its window, and opened in the browser. */
+  const shown: string[] = [], opened: string[] = [], faults: string[] = [];
+  child.on("message", (message: { shown?: string; opened?: string; fault?: string }) => {
     if (message.shown) shown.push(message.shown);
+    if (message.opened) opened.push(message.opened);
     if (message.fault) faults.push(message.fault);
   });
   /** Runs one of the actions in test/app.mjs. */
@@ -42,7 +43,7 @@ export function openProgram(program: string, profile: string, values: string[] =
       const hear = (message: { id?: number; result?: unknown; error?: string }) => {
         if (message.id !== id) return;
         child.off("message", hear);
-        if (message.error) failed(new Error(message.error));
+        if (message.error) failed(new Error(`${message.error} It was asked: ${values.map(String).join(" ").slice(0, 300)}`));
         else done(message.result as T);
       };
       child.on("message", hear);
@@ -50,6 +51,6 @@ export function openProgram(program: string, profile: string, values: string[] =
     child.send([id, ...values]);
     return answer;
   }
-  return Object.assign(child, { gone: once(child, "exit"), ask, shown, faults });
+  return Object.assign(child, { gone: once(child, "exit"), ask, shown, opened, faults });
 }
 export type App = ReturnType<typeof openApp>;

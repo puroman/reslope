@@ -25,13 +25,13 @@ export function FeedLink({ slug, href, ...props }: AnchorHTMLAttributes<HTMLAnch
 export function useFeedItemActions({ folders = [], viewer, anonymous }: Pick<Presentation, "folders" | "viewer" | "anonymous">) {
   const localPins = usePins(null);
   const { t, request, json } = useUi();
-  const navigate = useNavigate();
+  const navigate = useNavigate(), { pathname } = useLocation();
   const revalidator = useRevalidator();
   const refresh = () => { void revalidator.revalidate(); };
   const moveOf = useMoves();
   const actions = useSiteActions({ request, navigate, refresh });
   const { add: showToast } = useToast();
-  useEffect(() => { if (actions.toast) showToast({ title: actions.toast }); }, [actions.toast, showToast]);
+  useEffect(() => { if (actions.toast) showToast({ title: actions.toast, data: { page: pathname } }); }, [actions.toast, showToast, pathname]);
   const [sharing, setSharing] = useState<{ item: Item; anchor: HTMLElement } | null>(null);
   /** The moves that ask first, one after another. */
   const [moves, setMoves] = useState<{ slugs: string[]; folder: { id: string; name: string } | null; preview: SharingPreview }[]>([]);

@@ -93,6 +93,7 @@ add("welcome-remote", {});
 add("welcome-damaged", { damaged: true });
 add("welcome-local-damaged", { damaged: true, servers: [{ ...local(), current: false }], here: { is: "off" } });
 add("add-address", {}, { screen: "add" });
+add("add-to-send", { servers: [local()], here: { is: "running", since: at } }, { screen: "add-to-send" });
 add("add-blur", {}, { screen: "add", keys: ["Tab"] });
 add("add-empty", {}, { screen: "add", keys: ["Enter"] });
 add("add-http-edit", {}, { screen: "add", input: "http://studio.example.test", expect: "#allow",

@@ -2,6 +2,8 @@ import { ArtifactApiError } from "@reslope/client";
 import { RequestError } from "@reslope/connections/requests";
 import { commentAttachmentSchema, type CommentScope } from "@reslope/contracts/discussions/contracts";
 import { isMain, scopeQuery } from "@reslope/ui/comments/core/view";
+import { statusOf } from "@reslope/ui/comments/core/feed";
+import { askAccess } from "@/access";
 import { fetchFor } from "@/accounts";
 import { readBytes } from "@/answer";
 import { inMemory, readPicture, within } from "@/artifacts";
@@ -52,6 +54,12 @@ export function commentServer(library: Library, slug: string, signal: AbortSigna
   const thread = (id: string) => `/comments/${encodeURIComponent(id)}`;
   /** An artifact's own discussion goes on through its versions, and that of a link stays with one. */
   const whole = <T>(scope: CommentScope, yes: T) => ({ ...scopeQuery(scope), ...(isMain(scope) && { history: yes }) });
+  /** The version that has taken the place of the open one for this person. */
+  let newer: string | undefined;
+  const rights = async (scope: CommentScope) => {
+    const access = await ask("/comments/permissions", readAccess, scopeQuery({ ...scope, versionId: newer ?? scope.versionId }));
+    return newer ? { ...access, canCreate: false } : access;
+  };
 
   return {
     async who(version) {
@@ -59,7 +67,16 @@ export function commentServer(library: Library, slug: string, signal: AbortSigna
       if (!discussion) throw new ArtifactApiError(404, "The server names no discussion");
       return discussion;
     },
-    access: scope => ask("/comments/permissions", readAccess, scopeQuery(scope)),
+    /** Who may see only the newest version gets a 404 for the open one as soon as there is a newer one. Its discussion goes on there, and only new comments
+        do not go here any more. A link's discussion does not go on. */
+    access: scope => rights(scope).catch(async cause => {
+      if (!isMain(scope) || ![403, 404].includes(statusOf(cause))) throw cause;
+      const now = await askAccess(library, slug, signal);
+      if (now.is === "gone" || now.is === "open" && now.version === (newer ?? scope.versionId)) throw cause;
+      if (now.is !== "open") throw new Error("The server does not say whether there is a newer version");
+      newer = now.version;
+      return rights(scope);
+    }),
     list: ({ query }, cursor) => ask("/comments", readThreads, { ...query, limit: String(threads), ...(cursor && { cursor }) }),
     thread: id => ask(thread(id), readThread),
     replies: (id, cursor) => ask(`${thread(id)}/messages`, readReplies, { cursor }),
