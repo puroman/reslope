@@ -142,7 +142,8 @@ describe.skipIf(!process.env.E2E_CHROME)("Reader panels in the browser", () => {
     await press("Restore version 3");
     await page.waitForSelector(alert);
     expect([await text(alert), (await text("main p")).at(-1), bodies]).toEqual([["Version 8 was published meanwhile. Restore version 3 all the same?"], "This adds version 9. The other versions stay.", []]);
-    await press("Restore version 3");
+    // The keyboard is still at the button.
+    await page.keyboard.press("Enter");
     await note("3 is restored");
     expect(bodies).toEqual([{ versionId: "id3" }]);
   });
@@ -234,7 +235,10 @@ describe.skipIf(!process.env.E2E_CHROME)("Reader panels in the browser", () => {
     await press("Delete");
     await page.waitForSelector(alert);
     expect([await text(alert), await text(".ds-dialog-title"), asked.includes("DELETE ")]).toEqual([[words], [`Delete "${title}"?`], false]);
-    await press("Delete");
+    // The keyboard is where the question began, and not outside of it.
+    expect(await page.evaluate(() => document.activeElement?.textContent)).toBe("Cancel");
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Enter");
     await note("deleted closed");
   });
 

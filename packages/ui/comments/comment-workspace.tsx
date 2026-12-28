@@ -835,7 +835,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     </div>
     </> : <div className={cn("flex items-center justify-between ps-4 pe-2 pt-2 font-medium", bodyText)}>{t(orphan?.kind === "edit" ? "Edit comment" : "Reply")}
       <Button variant="ghost" size="sm" iconOnly aria-label={t("Close")} onClick={cancel}><X /></Button></div>}
-    {editing && !selected && <ComposerForm {...box} kind="edit" target={target} placeholder={t("Edit comment")} />}
+    {editing && !selected && <div className="flex-none p-2"><ComposerForm {...box} kind="edit" target={target} placeholder={t("Edit comment")} /></div>}
     {!editing && (thread.permissions.canReply || (held && inThread)
       ? <ComposerForm {...box} key={thread.thread.id} kind="reply" target={inThread} placeholder={askedAuthor ? t("Reply to {name}…", { name: askedAuthor }) : t("Reply…")}
         onStart={() => begin({ kind: "reply", thread })} />

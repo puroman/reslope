@@ -1,8 +1,8 @@
 import { SITE_NAME } from "@reslope/contracts/brand-card";
 import { RouterLink } from "./router-link";
 import { FileX, LockKeyhole, Search, Server } from "lucide-react";
-import { useCallback, useContext, useMemo } from "react";
-import { useLoaderData, useLocation } from "react-router";
+import { useCallback, useContext, useEffect, useEffectEvent, useMemo } from "react";
+import { useLoaderData, useLocation, useRevalidator } from "react-router";
 import { ArtifactPage } from "./reader";
 import { NotificationTargetPage } from "./notification-target";
 import { AuthorizationPage, DeviceActivationPage, MainPasscodePage, ReaderRecoveryPage, SharePage } from "./browser-pages";
@@ -35,7 +35,28 @@ export function AccountWatch({ signInEnabled, madeFor }: { signInEnabled: boolea
   return null;
 }
 
-export const Shell = () => <Screen data={useLoaderData<ShellPage>()} />;
+/** Asks for the page again by itself, less and less often, and at once when the connection or the person comes back. */
+function ComeBack() {
+  const { state, revalidate } = useRevalidator();
+  const ask = useEffectEvent(() => { if (state === "idle" && !document.hidden) void revalidate(); });
+  useEffect(() => {
+    let wait = 4000, timer = setTimeout(again, wait);
+    function again() { ask(); timer = setTimeout(again, wait = Math.min(wait * 1.5, 60_000)); }
+    const now = () => ask();
+    window.addEventListener("online", now);
+    document.addEventListener("visibilitychange", now);
+    return () => { clearTimeout(timer); window.removeEventListener("online", now); document.removeEventListener("visibilitychange", now); };
+  }, []);
+  return null;
+}
+
+export function Shell() {
+  const data = useLoaderData<ShellPage>();
+  return <>
+    <Screen data={data} />
+    {data.page === "unavailable" && <ComeBack />}
+  </>;
+}
 
 /** Takes the place of a screen that failed while it was drawn, instead of the router's page with the stack trace. The console has the error. */
 export const Crashed = () => <Screen data={{ page: "unavailable", locale: localeFor(globalThis.document?.documentElement.lang) ?? "en" }} />;
@@ -57,8 +78,9 @@ function Screen({ data }: { data: ShellPage }) {
   const accountPage = data.page === "account" ? data : null;
   const listing = "presentation" in data ? data.presentation : undefined;
   const landing = data.page === "home" && data.instance?.signInEnabled && !listing && !recent;
+  const ofArtifact = /^\/s\/[^/]+\/?$/.test(pathname);
   const errors = {
-    "not-found": { title: t("Page not found"), description: t("Check the address, or go to your library.") },
+    "not-found": { title: t("Page not found"), description: t(ofArtifact ? "It was deleted, or the address is not right." : "Check the address, or go to your library.") },
     forbidden: { title: t("Access denied"), description: t("Your account cannot open this page.") },
     gone: { title: t("Artifact unavailable"), description: t("This artifact is no longer available.") },
     unavailable: { title: t("Could not load this page"), description: undefined },
@@ -90,7 +112,7 @@ function Screen({ data }: { data: ShellPage }) {
           artifact={data.artifact} previewFile={data.previewFile} collection={collectionToken ?? undefined} readerBinding={data.readerBinding} />}
         {data.page === "administration" && <AdministrationPage />}
         {data.page === "notification-target" && <NotificationTargetPage key={data.target?.messageId} target={data.target} />}
-        {data.page === "not-found" && /^\/s\/[^/]+\/?$/.test(pathname) && <ForgetUnavailableVisit />}
+        {data.page === "not-found" && ofArtifact && <ForgetUnavailableVisit />}
         {error && (
           <FocusCard title={error.title} description={error.description} glyph={
             data.page === "unavailable" ? <Server size={20} /> : data.page === "forbidden" ? <LockKeyhole size={20} />
