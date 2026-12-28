@@ -43,7 +43,7 @@ function Screen() {
   }, []);
   useEffect(() => { Object.assign(window, { pick: (next: CommentAnchor) => { setAnchor(next); setSelecting(false); } }); }, []);
   return <div className="fs-viewer" data-floating data-device="desktop">
-    <div className="reader-header"><div className="reader-engagement" ref={setActionSlot} /></div>
+    <div className="reader-engagement flex fixed top-2 left-1/2 -translate-x-1/2 z-(--layer-header)" ref={setActionSlot} />
     <CommentWorkspace slug="demo" scope={scope} filePath="index.html"
       {...selectable && { selectionActive: selecting, selectedAnchor: anchor, onStartSelection: () => setSelecting(true),
         onCancelSelection: () => { setSelecting(false); setAnchor(null); } }}

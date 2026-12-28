@@ -326,7 +326,7 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
   const pin = (id: string) => `[data-pin="${id}"]`;
   const pins = () => desk.page().$$eval("[data-pin]", nodes => nodes.length);
   const inPage = async () => (await frame()).evaluate(() => document.documentElement.outerHTML);
-  const bar = '.reader-header [aria-label="Comments"]', writing = ".place-card .comment-composer";
+  const bar = '.reader-engagement [aria-label="Comments"]', writing = ".place-card .comment-composer";
   const quote = () => desk.page().$eval(writing + " .comment-quote-text", node => node.textContent).catch(() => null);
   const arrive = async () => {
     await desk.arrive();
@@ -484,7 +484,7 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
       await expect.poll(pins, { timeout: 5000 }).toBe(1);
       // Escape in a comment inside the sheet goes back to the list, so there the list is what closes.
       const list = kind === "sheet" && way === "Escape";
-      await page.locator(list ? ".reader-header [aria-label=\"Comments\"]" : pin(id)).click();
+      await page.locator(list ? ".reader-engagement [aria-label=\"Comments\"]" : pin(id)).click();
       await page.waitForSelector(list ? ".comment-summary" : ".comment-conversation");
       await page.waitForFunction(surface => document.querySelector(surface)!.getAnimations().length === 0, {}, surface);
       await expect.poll(() => page.evaluate(() => (window.history.state as { commentStep?: { open: boolean } } | null)?.commentStep?.open)).toBe(true);

@@ -1,5 +1,5 @@
-/* The frame that the reader and the notification view share. The artifact always fills the window: controls, panels and
-   sheets lie over it and never move it or change its size. Only the notification view has a bar at the top.
+/* The frame of the reader. The artifact always fills the window: controls, panels and sheets lie over it and never move
+   it or change its size.
    data-dock tells the cards and pins what a docked panel covers. */
 @property --edge-left { syntax: "<length>"; inherits: true; initial-value: 0px; }
 @property --edge-top { syntax: "<length>"; inherits: true; initial-value: 0px; }
@@ -8,18 +8,11 @@
 
 @layer components {
   .fs-viewer[data-floating] {
-    --header-height: 0px;
     /* With very large text the buttons stop growing, so that the row still fits a phone. */
     --dot-hit: clamp(44px, 2.75rem, 56px);
     /* Where the room for the comments begins. */
     --reader-top: env(safe-area-inset-top, 0px);
     background: var(--reader-canvas);
-  }
-  .fs-viewer[data-floating]:has(> .reader-header) {
-    --header-height: calc(var(--space-12) + var(--space-2) + env(safe-area-inset-top));
-    --reader-top: var(--header-height);
-    --reader-left: max(var(--space-2), env(safe-area-inset-left));
-    --reader-right: max(var(--space-2), env(safe-area-inset-right));
   }
   /* The controls: one surface of glass that changes its size, and what stands on it. reader-group.tsx says how large and
      where. Each edge of the surface moves for itself, so those that stay do not tremble. */
@@ -159,32 +152,6 @@
   }
   @supports (transition-timing-function: linear(0, 1)) {
     .reader-group, .reader-back { --settle: linear(0, .05 6%, .165 12%, .308 18%, .476 25%, .646 33%, .794 42%, .886 50%, .947 58%, .99 68%, 1.011 80%, 1); }
-  }
-
-  .reader-header {
-    position: fixed;
-    inset: 0 0 auto;
-    z-index: var(--layer-header);
-    height: var(--header-height);
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    padding: env(safe-area-inset-top) var(--reader-right) 0 var(--reader-left);
-    color: var(--foreground);
-    font: var(--type-body);
-    background: var(--glass-strong);
-    backdrop-filter: var(--blur);
-    border-bottom: 1px solid var(--border);
-  }
-  .reader-engagement { display: flex; align-items: center; gap: var(--space-1); }
-
-  @media (max-width: 720px) {
-    .fs-viewer[data-floating]:has(> .reader-header) { --header-height: calc(var(--control-lg) + var(--space-1) + 1px + env(safe-area-inset-top)); }
-    .reader-header { gap: 0; }
-    .reader-engagement { gap: 0; min-width: 0; }
-  }
-  @media (forced-colors: active) {
-    .reader-header { backdrop-filter: none; }
   }
 
   /* The preview extends behind Safari's browser controls. Interactive chrome respects the safe area. */
