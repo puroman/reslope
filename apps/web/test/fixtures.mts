@@ -425,12 +425,13 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
       const owns = actor === "member" || actor === "owner", edits = owns || actor === "editor", comments = edits || actor === "commenter";
       const route = url.pathname.slice(apiPath.length);
       const requested = url.searchParams.get("version");
-      // "reply" is about the version before. "by-link" is for someone who has the discussion through a link, and not the artifact.
-      if (route === "/api/v1/notifications/reply" || route === "/api/v1/notifications/by-link") {
-        const byLink = route.endsWith("by-link");
+      // "reply" is about the version before. "by-link" is for someone who has the discussion through a link, and not the artifact. "shared-reply" is from such a discussion too, for someone who has both.
+      const notice = /^\/api\/v1\/notifications\/(reply|by-link|shared-reply)$/.exec(route)?.[1];
+      if (notice) {
+        const byLink = notice === "by-link";
         if (!actor || notificationsGone) return response.writeHead(404).end('{"error":"Notification not available"}');
-        return read({ slug: "q3", title: readerTitle, filePath: "index.html", packagePaths: false, threadId: byLink ? "linked-example" : "prior-example", messageId: "pricing-message",
-          scope: { siteId: "fixture-reader", versionId: byLink ? "ver-linked" : readerVersions[1].id, entry: byLink ? { kind: "share", shareId: "share-one" } : { kind: "main" } } });
+        return read({ slug: "q3", title: readerTitle, filePath: "index.html", packagePaths: false, threadId: { reply: "prior-example", "by-link": "linked-example" }[notice] ?? "shared-example", messageId: "pricing-message",
+          scope: { siteId: "fixture-reader", versionId: byLink ? "ver-linked" : readerVersions[1].id, entry: notice === "reply" ? { kind: "main" } : { kind: "share", shareId: "share-one" } } });
       }
       if (route === "/api/v1/artifacts/q3" && requested === "ver-linked") return response.writeHead(403).end('{"error":"Access denied","code":"reader_forbidden"}');
       if (route === "/api/v1/notifications" && request.method === "POST") return read({ ok: true });
@@ -468,9 +469,9 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
         snapshotAt: Date.now(), hasMore: false, messages: [],
       });
       if (route === "/api/v1/artifacts/q3/comments/pricing-example") return read(readerThread);
-      const noticed = /^\/api\/v1\/artifacts\/q3\/comments\/(prior|linked)-example$/.exec(route)?.[1];
+      const noticed = /^\/api\/v1\/artifacts\/q3\/comments\/(prior|linked|shared)-example$/.exec(route)?.[1];
       if (noticed) return read({ ...readerThread, thread: { ...readerThread.thread, id: `${noticed}-example` },
-        space: { ...readerThread.space, ...(noticed === "linked" ? { versionId: "ver-linked", entry: { kind: "share", shareId: "share-one" } } : { versionId: readerVersions[1].id }) } });
+        space: { ...readerThread.space, versionId: noticed === "linked" ? "ver-linked" : readerVersions[1].id, ...(noticed !== "prior" && { entry: { kind: "share", shareId: "share-one" } }) } });
       if (route === "/api/v1/artifacts/q3/comments" || route === "/api/v1/artifacts/q3/comments/aggregate") {
         return read({ items: [readerThread], total: 1, nextCursor: null });
       }

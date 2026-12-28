@@ -242,6 +242,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
       __artifact_version: selectedVersion, __artifact_listing: "1", ...(shareToken ? { __artifact_share: shareToken } : {}),
       ...(binding && { [dataRuntimeProtocol.readerBindingParam]: binding }),
     })}`} />;
+  const menus = !opened?.byLink || Boolean(directoryAction);
   const exit = rememberedVersion ? route + "?" + new URLSearchParams({ version: rememberedVersion }) : route;
   /** What stands over the page and has its own way out. */
   const covered = Boolean(sharing) || livePanel || Boolean(surface && surface !== "versions" && surface !== "menu");
@@ -411,7 +412,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
         {!wayOut && move?.word && <Button variant="ghost" size="sm" className="-me-3 min-h-11 px-3 text-[length:inherit] underline underline-offset-3" onClick={move.open}>{move.word.next}</Button>}
       </>}
       panel={{ word: older ? "older" : status?.draft ? "draft" : word ? "retired" : null, open: sharing ? "share" : covered || comparison ? "dialog" : surface ? "more" : null, menu: surface === "menu",
-        comments: Boolean(discussion), shares: !opened?.byLink, saving: savingShare,
+        comments: Boolean(discussion), shares: !opened?.byLink, menus, saving: savingShare,
         first: wayOut && <MenuLinkItem closeOnClick label={wayOut.label} icon={<ArrowRight size={16} />} render={<VersionLink href={wayOut.href} />} onClick={follow} />,
         share: on => { if (on) share(); else setSharing(null); },
         more: on => {
@@ -419,7 +420,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
           else setSurface(undefined);
         } }}
       tools={(menuBox, content, first) => <>
-        {(!opened?.byLink || directoryAction || first) && <InlineMenu open={surface === "menu"} container={menuBox} className={menuClass} finalFocus={() => toggle.current?.ariaExpanded === "true" /* else what the menu opened has it */}
+        {(menus || first) && <InlineMenu open={surface === "menu"} container={menuBox} className={menuClass} finalFocus={() => toggle.current?.ariaExpanded === "true" /* else what the menu opened has it */}
           onOpenChange={(next, { reason, event }) => {
             // A press on the group may begin a drag, so there only a click counts. The keyboard clicks without a press.
             if (reason === "trigger-press" && event instanceof window.MouseEvent && event.detail) return;
@@ -457,7 +458,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
         slug={slug} scope={{ siteId: discussion.siteId, versionId: version.id,
           entry: discussion.shareId ? { kind: "share", shareId: discussion.shareId } : { kind: "main" } }}
         filePath={discussion.filePath} packagePaths={discussion.packagePaths} shareToken={shareToken}
-        initialThreadId={opened?.threadId} notification={opened} address={opened && exit}
+        initialThreadId={opened?.threadId} notification={opened} byLink={opened?.byLink} address={opened && exit}
         previewGeneration={frameKey} readerBinding={binding}
         frameRef={frameRef} runtimeComposer={commentComposer} onPreviewVersionChange={viewHistoryVersion} />
     </CommentSession.Provider>}

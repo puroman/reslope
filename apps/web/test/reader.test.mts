@@ -682,11 +682,27 @@ test("a notification opens the usual reader with its comment, on the version it 
   assert.deepEqual((await names()).map(name => name.split(".")[0]), ["More", "Share"]);
 
   // Whoever has only the discussion, by a link, gets the discussion and nothing that would be refused.
+  const asked = api.requests.length;
   await open("/notifications/by-link", "commenter");
   await page.waitForSelector(conversation, { visible: true });
   assert.equal(new URLSearchParams(await source()).get("__artifact_version"), "ver-linked");
   await revealReader(page);
   assert.deepEqual(await names(), []);
+  const engagement = () => api.requests.slice(asked).filter(({ path }) => /\/(likes|versions)$/.test(path)).map(({ path }) => path);
+  assert.equal(await page.$(".quick-love"), null);
+  // Also once the discussion is closed, when the page no longer is about the notification.
+  await page.keyboard.press("Escape");
+  await page.waitForSelector(conversation, { hidden: true });
+  await page.evaluate(() => new Promise(done => setTimeout(done, 300)));
+  assert.equal(await page.$(".quick-love"), null);
+  assert.deepEqual(engagement(), []);
+
+  // The owner has the likes, also when the comment was written behind a link.
+  await open("/notifications/shared-reply", "owner");
+  await page.waitForSelector(conversation, { visible: true });
+  await revealReader(page);
+  await page.waitForSelector(".quick-love", { visible: true });
+  assert.ok(engagement().includes("/api/v1/artifacts/q3/likes"));
 
   const refused = async () => {
     await page.waitForFunction(() => document.querySelector("h1")?.textContent === "You cannot open this discussion");

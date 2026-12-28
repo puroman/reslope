@@ -197,8 +197,35 @@ it("opens an artifact in the app from a notice about a comment, an older version
   await click(acme.view, `document.querySelector(".notification-bell")`);
   await click(acme.view, `[...document.querySelectorAll("a[href*='/notifications/']")].find(link => link.innerText.includes("Much discussed"))`);
   await until(() => run(acme.view, `!!document.querySelector(".fs-viewer") && document.body.innerText.includes("Is this right?")`), "The notice does not open");
+  await strips(...all);
+  await inStrip("more");
+  await sees(acme, pageMenu);
+  await inStrip("more");
+  await sees(acme, pageMenu, false);
   await pause(500);
   assert.deepEqual(opened, []);
+  await inStrip("back");
+  await atHome(acme);
+  await strips("sidebar");
+});
+
+it("has only the way back and the comments in the strip for a person who has the discussion by a link", async () => {
+  const colleague = await personAt(acme.server, "collaborator"), page = "<style>html { background: #ff5a36 }</style>By a link";
+  const { slug, versionId } = await colleague.ask("/artifacts", json({ mode: "paste", title: "By a link", html: page }));
+  const { discussion: { siteId } } = await colleague.ask(`/artifacts/${slug}?view=metadata&controls=reader`);
+  const { token, share } = await colleague.ask(`/artifacts/${slug}/shares`, json({ policy: "login", mode: "comment", versionId }));
+  const byLink = (body: object) => ({ ...json(body), headers: { "content-type": "application/json", "x-artifact-share": token } });
+  const { detail, thread = detail?.thread } = await acme.ask(`/artifacts/${slug}/comments`, byLink({ body: "Is this done?", bodyFormat: "lightweight", clientRequestId: crypto.randomUUID(),
+    scope: { siteId, versionId, entry: { kind: "share", shareId: share.id } }, anchor: { kind: "document", filePath: "index.html", schemaVersion: 1 } }));
+  await colleague.ask(`/artifacts/${slug}/comments/${thread.id}/messages`, byLink({ body: "It is.", bodyFormat: "lightweight", clientRequestId: crypto.randomUUID() }));
+  await go(acme, "/");
+  await click(acme.view, `document.querySelector(".notification-bell")`);
+  await click(acme.view, `[...document.querySelectorAll("a[href*='/notifications/']")].find(link => link.innerText.includes("By a link"))`);
+  await until(() => run(acme.view, `!!document.querySelector(".fs-viewer") && document.body.innerText.includes("Is this done?")`), "The notice does not open");
+  await strips("back", "comments");
+  await until(async () => await run(0, `getComputedStyle(document.querySelector(".strip")).backgroundColor`) === "rgb(255, 90, 54)", "The strip does not have the colour of the artifact");
+  await inStrip("back");
+  await atHome(acme);
 });
 
 const linkTo = (address: string, account = "") => "dev.reslope.desktop:/open?" + new URLSearchParams({ url: address, account });

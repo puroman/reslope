@@ -740,6 +740,7 @@ function markReader(within: ParentNode) {
   const off = silent || said.open === "dialog" || mustAnswer(), { open, unread = 0, ready } = said.comments ?? {};
   comments.hidden = !said.comments;
   share.hidden = !said.share;
+  more.hidden = said.more === false;
   comments.disabled = off || !ready;
   share.disabled = more.disabled = off;
   comments.ariaExpanded = String(said.open === "comments");

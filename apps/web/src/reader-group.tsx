@@ -104,6 +104,8 @@ export interface InPanel {
   comments: boolean;
   /** Who can open the artifact is for this person to see. */
   shares: boolean;
+  /** The menu has more than what the group itself puts there. */
+  menus: boolean;
   /** What came out of the panel last and is still open. A dialog that the menu opened has its own way out. */
   open: "share" | "more" | "dialog" | null;
   /** Share is saving and cannot close now. */
