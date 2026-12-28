@@ -90,7 +90,8 @@ export function createUploads({ send, now, wait, digest, account, saved, newKey,
       : status === 0 || isPassing({ status, data }) && data.code !== "idempotency_conflict" ? "unknown" : "refused";
     const message = data.error === "internal error"
       ? t("The server could not process this upload. Try again. If it still fails, ask the administrator to look at the upload logs.")
-      : typeof data.error === "string" && data.error || fallback;
+      : status === 404 && /^site not found$/i.test(String(data.error)) ? t("This artifact is no longer available.")
+        : typeof data.error === "string" && data.error || fallback;
     return new UploadProblem(kind, status === 0 ? noAnswer : message, quota);
   }
   function accept(answer: Answer, fallback: string, noAnswer?: string) {
