@@ -15,6 +15,7 @@ import type { IconName } from "@/parts/icons";
 import { Loading } from "@/parts/loading";
 import { Message, type MessageProps } from "@/parts/message";
 import { Sheet, SheetScroll } from "@/parts/sheet";
+import { Drafts } from "@/screens/comment-drafts";
 import { Author, authorOf, Beside, picturesOf, Spot, spotOf } from "@/screens/comment-parts";
 import { CommentText, plainText } from "@/screens/comment-text";
 import { Thread } from "@/screens/comment-thread";
@@ -59,7 +60,7 @@ const useFeedState = (feed?: DiscussionFeed) => useSyncExternalStore(feed?.subsc
 
 /** The comments of an artifact in a sheet over it: the open ones, and below them the resolved ones if the person wants to see them. */
 export function Comments({ library: { name }, comments, open, onClose, goal, onPick, onGo, missed, writes: focus, onLeave, height = "half", testID }: Props) {
-  const { canRead, problem, open: feed, resolved, withResolved = false, said, fresh, sent, goal: aim, reacting, ...now } = useSyncExternalStore(comments.subscribe, comments.now);
+  const { canRead, problem, open: feed, resolved, withResolved = false, said, fresh, begun: waiting = [], sent, goal: aim, reacting, ...now } = useSyncExternalStore(comments.subscribe, comments.now);
   const last = open ? undefined : now.last, composer = last ? last.composer : now.composer;
   const list = useFeedState(feed), old = useFeedState(resolved), unread = useSyncExternalStore(comments.unread.subscribe, comments.unread.getState).messages;
   useEffect(() => {
@@ -85,7 +86,7 @@ export function Comments({ library: { name }, comments, open, onClose, goal, onP
     if (seen.current !== sent) scroll.current?.scrollTo({ y });
     seen.current = sent;
   };
-  const footer = thread ? from && composer && (isOpen || changed) && (thread.permissions.canReply || writes) && <ReplyField key={thread.thread.id} comments={comments} composer={composer} thread={thread} may={thread.permissions.canReply} feed={from} gone={!there} />
+  const footer = thread ? from && composer && (isOpen || changed || writes) && (thread.permissions.canReply || writes) && <ReplyField key={thread.thread.id} comments={comments} composer={composer} thread={thread} may={thread.permissions.canReply} feed={from} gone={!there} />
     : shown && feed && (fresh && (mayBegin || begins) ? <ReplyField key="new" comments={comments} composer={fresh} may={mayBegin} feed={feed} onPick={onPick} focus={focus} />
       : list.access?.canCreate === false && <Text className="px-5 py-4 text-center text-[15px]/[20px] text-text-secondary">{t("You can read these comments, but not write one.")}</Text>);
   return (
@@ -103,6 +104,7 @@ export function Comments({ library: { name }, comments, open, onClose, goal, onP
         : !feed || !list || !shown ? <Missing name={name} problem={canRead ? list?.problem?.cause : problem} again={canRead && feed ? feed.refresh : comments.again} />
           : (
             <View className="pb-6">
+              {waiting.length > 0 && <Drafts comments={comments} drafts={waiting} />}
               {list.arrived > 0 && list.rows.length > 0 && (
                 <Pressable accessibilityRole="button" onPress={() => void feed.refresh()} className="min-h-12 items-center justify-center px-5 active:opacity-60">
                   <Text className="text-base font-medium text-accent-text">{countText(t, list.arrived, "{n} new comment", "{n} new comments")}</Text>
