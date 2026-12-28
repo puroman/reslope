@@ -308,7 +308,8 @@ describe.skipIf(!process.env.E2E_CHROME)("An artifact in the frame of an app", (
   it("does nothing until it is asked", async () => {
     const { page, frame } = await show("sticky", { answers: false });
     await scroll(frame, 300, 400);
-    expect(await frame.evaluate(() => [document.adoptedStyleSheets.length, document.documentElement.getAttributeNames().length])).toEqual([0, 0]);
+    // Light or dark comes from the system, so nobody has to ask for it.
+    expect(await frame.evaluate(() => [document.adoptedStyleSheets.length, document.documentElement.getAttributeNames()])).toEqual([0, ["data-theme", "data-artifact-theme"]]);
     expect(new Set(await page.evaluate(() => (window as unknown as Outer).heard))).toEqual(new Set(["artifact:platform-navigation-ready", "__artifactCanvas", "artifact:preview-scroll"]));
   });
 });
