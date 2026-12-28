@@ -37,6 +37,9 @@ export function readLink(text: string): BrowserLink | null {
     const value = page.searchParams.get(key);
     if (value && name.test(value)) address.searchParams.set(key, value);
   }
+  // As the browser has it while a discussion is open.
+  const comment = new URLSearchParams(page.hash.slice(1)).get("comment");
+  if (comment && name.test(comment)) address.searchParams.set("thread", comment);
   const account = link.searchParams.get("account");
   return { server: page.origin + base, address: address.href, account: account && account.length <= 200 ? account : undefined };
 }
