@@ -37,6 +37,8 @@ export interface Reader {
   /** Null for a person who has no comments here. The button works only when they are `ready`. */
   comments: { open: number | null; unread: number; ready: boolean } | null;
   share: boolean;
+  /** False when the menu would be empty. An older server does not say it. */
+  more?: false;
   /** What a reader has to know about this version. */
   word: "older" | "draft" | "retired" | null;
   /** What is open over the artifact. With a dialog, only the way back works. */

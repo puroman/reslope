@@ -125,9 +125,9 @@ export const mayOpenPage = (address: string, server: Server) => destination(addr
 export const isArtifact = (address: string, server: Server) =>
   destination(address, server) === "page" && /^\/[csv]\/[\w-]+\/?$/.test(new URL(address).pathname.slice(server.base.length));
 
-/** The page of one artifact, also deeper inside it as links in comments lead: its slug, "" behind a shared link, and null on any other page. */
+/** The page of one artifact, also deeper inside it as links in comments lead: its slug, "" behind a shared link or a notification, and null on any other page. */
 export function readerSlug(address: string, server: Server) {
-  const found = destination(address, server) === "page" && /^\/(?:s\/([\w-]+)(\/.*)?|v\/[\w-]+\/?)$/.exec(new URL(address).pathname.slice(server.base.length));
+  const found = destination(address, server) === "page" && /^\/(?:s\/([\w-]+)(\/.*)?|(?:v|notifications)\/[\w-]+\/?)$/.exec(new URL(address).pathname.slice(server.base.length));
   return found ? found[1] ?? "" : null;
 }
 
