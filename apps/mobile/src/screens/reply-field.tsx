@@ -12,6 +12,7 @@ import { Icon } from "@/parts/icon";
 import { hasLostPicture, type createComments } from "@/screens/comments";
 import { Spot, spotOf } from "@/screens/comment-parts";
 import { plainText } from "@/screens/comment-text";
+import { useHold } from "@/parts/side-sheet";
 import { Pictures } from "@/screens/reply-pictures";
 import { People, usePeople } from "@/screens/people";
 
@@ -33,12 +34,16 @@ interface Props {
   onward?: () => Promise<void>;
   /** The person is going to write at once. */
   focus?: boolean;
+  /** They have written here until now. */
+  typing?: boolean;
+  onTyping?: (on: boolean) => void;
   /** Whose discussion it is, if it is not the artifact's own. */
   to?: string;
 }
 
 /** What the person answers in a thread, or a new comment. It is kept as it is typed. Where they may not answer any more it can still be copied. */
-export function ReplyField({ comments, composer, thread, may, feed, gone = false, older, onPick, onward, focus, to }: Props) {
+export function ReplyField({ comments, composer, thread, may, feed, gone = false, older, onPick, onward, focus: asked, typing = false, onTyping, to }: Props) {
+  const [goesOn] = useState(typing), focus = asked || goesOn;
   const { target, text, sending, uploads, uploading, saved, conflict } = useSyncExternalStore(composer.subscribe, composer.getState), { busy } = useSyncExternalStore(feed.subscribe, feed.getState);
   const { unsent, unkept } = useSyncExternalStore(comments.subscribe, comments.now), field = useRef<ComponentRef<typeof TextInput>>(null), [focused, setFocused] = useState(false), [leaves, setLeaves] = useState(false);
   const place = comments.spot(composer), { body } = text, edited = thread && target?.kind === "edit" ? target.message.id : undefined, label = edited ? t("Edit comment") : thread ? t("Reply") : t("Add a comment"), failure = unsent?.get(composer), cause = failure?.text.body === body && failure.text.images === text.images ? failure.cause : undefined, status = statusOf(cause), isGone = hasLostPicture(text, failure);
@@ -63,6 +68,8 @@ export function ReplyField({ comments, composer, thread, may, feed, gone = false
     setUnread({ target, count: await comments.add(composer, instead).catch(() => 1) });
     setChoosing(false);
   }
+  // The phone's pictures lie over it.
+  useHold(choosing);
   // Android's sheet is a window of its own, and the system shows no keyboard for one that is not in front yet.
   useEffect(() => {
     if (!focus || Platform.OS !== "android") return;
@@ -87,7 +94,7 @@ export function ReplyField({ comments, composer, thread, may, feed, gone = false
   const [wasEdited, setWasEdited] = useState(edited), turned = useRef(false);
   if (edited !== wasEdited) { setWasEdited(edited); setFocused(false); setCaret(undefined); }
   const turn = useEffectEvent(() => {
-    if (!edited) return field.current?.blur();
+    if (!edited) { onTyping?.(false); return field.current?.blur(); }
     setCaret(body.length);
     field.current?.focus();
     field.current?.setSelection(body.length, body.length);
@@ -133,7 +140,7 @@ export function ReplyField({ comments, composer, thread, may, feed, gone = false
           {/* Large text has the whole width, and the buttons a line of their own. */}
           <View className={`flex-row items-end justify-end ${isLarge ? "flex-wrap" : ""}`}>
             {/* Each text has a field of its own: a phone says a moment later what was typed, and that would land in the other one. */}
-            <TextInput key={edited ?? "own"} ref={field} accessibilityLabel={spoken} placeholder={label} placeholderTextColorClassName="accent-muted-foreground" multiline autoFocus={focus && Platform.OS !== "android"} maxLength={COMMENT_LIMITS.body} value={body}
+            <TextInput key={edited ?? "own"} ref={field} accessibilityLabel={spoken} placeholder={label} placeholderTextColorClassName="accent-muted-foreground" multiline disableFullscreenUI autoFocus={focus && Platform.OS !== "android"} maxLength={COMMENT_LIMITS.body} value={body}
               // Without this the keyboard would close while the reply is on its way.
               onChangeText={next => {
                 // The tap on a button makes an iPhone correct the last word, before this is drawn anew.
@@ -141,7 +148,7 @@ export function ReplyField({ comments, composer, thread, may, feed, gone = false
                 composer.type(next);
                 // What follows an erased text is one of its own, about the version on the screen.
                 if (!edited && body.trim() && !next.trim() && !text.images.length && !uploads.length) void comments.decide(composer, false);
-              }} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onSelectionChange={({ nativeEvent: { selection } }) => setCaret(selection.end)}
+              }} onFocus={() => { setFocused(true); onTyping?.(true); }} onBlur={() => { setFocused(false); onTyping?.(false); }} onSelectionChange={({ nativeEvent: { selection } }) => setCaret(selection.end)}
               className={`p-0 text-[16px] text-foreground ${some ? "max-h-22" : "max-h-35"} ${isLarge ? "mb-2 w-full pr-5" : "mb-1 flex-1"}`} />
             {comments.canAdd() && (
               <Pressable accessibilityRole="button" accessibilityLabel={full ? `${t("Add pictures")}. ${t("A comment can have 4 pictures.")}` : t("Add pictures")} aria-busy={choosing} disabled={!mayAdd || full} onPress={() => void choose()} className="-my-2 size-11 items-center justify-center rounded-full active:opacity-60 disabled:opacity-40 android:size-12">
