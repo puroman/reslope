@@ -8,10 +8,11 @@ import { StorageError } from "@/lib/storage/rules/objects";
 import { safeRelativePath } from "@/lib/storage/rules/paths";
 import type { SiteKind, Version } from "@/lib/types";
 import { declaresComments } from "@reslope/contracts/capabilities";
-import { mediaTag, PACKAGE_ENTRY, packageLandingPage } from "@reslope/contracts/package-contract";
+import { mediaTag, opensAsText, PACKAGE_ENTRY, packageLandingPage } from "@reslope/contracts/package-contract";
 import { rasterMediaType, rasterTypes } from "@reslope/contracts/raster-image";
+import { refreshDirectory } from "./package-directory";
 import { packageBase, packageCss, packageHtml } from "./package-links";
-import { completeFragment, framePage, insertInHead, mediaPage, packageLocationScript, viewingPolicy, type PageFrame } from "./page";
+import { completeFragment, framePage, insertInHead, mediaPage, packageLocationScript, textPage, viewingPolicy, type PageFrame } from "./page";
 import { stillPage } from "./still";
 
 /** One version's stored files. */
@@ -70,8 +71,8 @@ const TYPES: Record<string, string> = {
   ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
 };
 const PAGE = /\.html?$/i, VIDEO = /\.(mp4|mov|webm)$/i, RANGED = /\.(mp[34]|mov|webm|m4a|ogg|wav|pdf)$/i;
-/** What a package may show. Everything else in it stays listed and unopened. */
-const PACKAGE_FILE = /\.(html?|css|m?js|json|map|png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|otf|mp[34]|mov|m4a|webm|ogg|wav|wasm)$/i;
+/** What a page of a package may load. A person can also open text; everything else stays listed and unopened. */
+const PACKAGE_FILE = /\.(html?|css|m?js|json|map|png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|otf|mp[34]|mov|m4a|webm|ogg|wav|wasm|pdf)$/i;
 const SHARED = "public, max-age=60", REVALIDATE = "private, no-cache, must-revalidate", NEVER = "no-store";
 const SLICE_BYTES = 1024 * 1024, MAX_RANGE_BYTES = 8 * SLICE_BYTES;
 
@@ -151,13 +152,18 @@ export async function openFile(version: OpenVersion, ask: FileRequest): Promise<
     const directory = packaged && target === PACKAGE_ENTRY, extension = path.extname(target).toLowerCase();
     if (packaged && !directory) {
       if (!listed(target)) return missing();
-      if (ask.navigation && !PAGE.test(target) && !shown) return instead(415, unopenedPage(target, root));
+      if (ask.navigation && !PAGE.test(target) && !shown && extension !== ".pdf") {
+        const text = await readText(target);
+        return text === null ? instead(415, unopenedPage(target, root)) : sendPage(insertInHead(textPage(text), packageLocationScript(false, reader)), { path: target });
+      }
       if (!PACKAGE_FILE.test(target)) return refuse(415, "This package file is not a preview resource");
     }
     if (packaged && ask.download) return refuse(403, "Individual package downloads are not supported");
     const original = version.kind === "document" && target.startsWith("original/");
-    if (ask.navigation && extension === ".pdf" && !ask.download && !original) return sendPage(bundledPdfViewer(mount, target, ask.thumbnail, ask.forApp), { path: target, document: true });
     const location = packaged ? packageLocationScript(directory, reader) : "";
+    if (ask.navigation && extension === ".pdf" && !ask.download && !original) {
+      return sendPage(insertInHead(bundledPdfViewer(mount, target, { thumbnail: ask.thumbnail, forApp: ask.forApp, packaged }), location), { path: target, document: true });
+    }
     if (shown) return sendPage(insertInHead(mediaPage(target), location), { path: target });
 
     const headers: Record<string, string> = { "content-type": TYPES[extension] ?? "application/octet-stream", "cache-control": SHARED };
@@ -169,12 +175,19 @@ export async function openFile(version: OpenVersion, ask: FileRequest): Promise<
     return send(200, packaged && extension === ".css" ? packageCss(Buffer.from(bytes).toString("utf8"), packageBase(target, root), root) : bytes, headers);
   }
 
+  /** The text of a file in a package, or null if it is not one that opens. */
+  async function readText(target: string): Promise<string | null> {
+    if (!packageMeta!.files.some(file => file.path === target && opensAsText(file))) return null;
+    const bytes = await files.read(target);
+    return bytes.includes(0) ? null : new TextDecoder().decode(bytes);
+  }
+
   async function sendArtifactPage(target: string, directory: boolean, index: string | null, location: string, headers: Record<string, string>) {
     let html = Buffer.from(await files.read(target)).toString("utf8"), base = root, extra = location;
     const document = version.kind === "document" && target === entry;
     const fragment = !ask.download && (target === entry || target === index) ? completeFragment(html) : null;
     if (fragment) html = fragment.html;
-    if (directory) html = html.replaceAll("<details open>", "<details>"); // lists stored by earlier releases
+    if (directory) html = refreshDirectory(html, packageMeta!.files);
     if (document) html = refreshDocumentWrapper(mount, html, ask.thumbnail, ask.forApp) ?? html;
     if (packaged && !directory) ({ html, base } = packageHtml(html, target, root));
     if (ask.gallery) html = prepareRasterGallery(html, base, root, () => { extra = rasterBootstrap(root) + location; });

@@ -21,6 +21,11 @@ export const isPackageInternal = (path: string) => path === PACKAGE_DIR || path.
 const MEDIA: [tag: "img" | "video" | "audio", names: RegExp][] = [["img", /\.(png|jpe?g|gif|webp|avif|svg)$/i], ["video", /\.(mp4|mov|webm)$/i], ["audio", /\.(mp3|m4a|ogg|wav)$/i]];
 /** The element that shows a picture, a video or a sound, if the file is one. */
 export const mediaTag = (path: string) => MEDIA.find(([, names]) => names.test(path))?.[0];
+const TEXT = /\.(txt|text|log|md|markdown|csv|tsv|json|jsonl|ndjson|xml|ya?ml|toml|css|scss|less|[cm]?[jt]s|[jt]sx|vue|svelte|py|rb|go|rs|java|kt|swift|c|h|cc|cpp|hpp|cs|php|r|lua|sql|sh|bash|zsh|ps1|diff|patch|tex|rst|srt|vtt|graphql|proto)$/i;
+/** Whether a file of a package opens as plain text. Hidden files do not, because secrets are kept in them; a long one would be slow. */
+export const opensAsText = ({ path, size }: PackageFile) => TEXT.test(path) && !/(^|\/)\./.test(path) && size <= 2 * 1024 * 1024;
+/** Whether a file of a package has a page of its own, so that a link to it leads somewhere. */
+export const opensAsPage = (file: PackageFile) => /\.(html?|pdf)$/i.test(file.path) || Boolean(mediaTag(file.path)) || opensAsText(file);
 /** What a package is called when neither a person nor its folder or archive gives it a name. */
 export const packageTitle = (paths: readonly string[], others = "Files") => paths.length === 1 ? paths[0].split("/").pop()! : others;
 /** The page a package opens on, or null when it only has its list of files. */
