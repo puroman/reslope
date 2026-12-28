@@ -315,8 +315,8 @@ export interface Data {
   sendFor(library: Library): Send;
   /** The versions that this person may read, the newest first. Never throws. */
   readVersions(library: Library, slug: string, signal: AbortSignal): Promise<{ ok: true; versions: Version[] } | { ok: false; reason: Unopened }>;
-  /** Who can open the artifact, or `undefined` if the server does not say it now. Never throws. */
-  readAudience(library: Library, slug: string, signal: AbortSignal): Promise<Audience | undefined>;
+  /** Who can open the artifact, and its card without the picture, or `undefined` if the server does not say it now. Never throws. */
+  readDetails(library: Library, slug: string, signal: AbortSignal): Promise<{ audience?: Audience; card?: Artifact } | undefined>;
   /** Asks nothing by itself. The signal ends what is on its way. */
   commentServer(library: Library, slug: string, signal: AbortSignal): CommentServer;
   /** Opens a page in the phone's own browser. */
