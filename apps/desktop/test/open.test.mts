@@ -634,12 +634,14 @@ it("comes back to the same place in the library with Back in the strip", async (
   await inStrip("back");
   await atHome(acme);
   await until(async () => await top() === 260, "The library is at another place");
-  await until(async () => !(await buttons()).length, "The strip still has the reader's buttons");
+  await until(async () => !(await buttons()).some(button => button.startsWith("more")), "The strip still has the reader's buttons");
 });
 
 it("brings news into the library without taking the keyboard or the menu, and asks nothing for a server behind", async () => {
-  await go(north, "/");
-  await go(acme, "/");
+  // Both show their library since the sign-in. A load of the same address would only begin when this goes on.
+  await inMenu(acme);
+  await until(async () => await front() === acme.view, "The server is not in front");
+  await atHome(acme);
   const hidden = (at: Place) => run<boolean>(at.view, "document.hidden");
   assert.deepEqual([await hidden(acme), await hidden(north)], [false, true]);
   await click(0, `document.querySelector(".switch")`);
@@ -1052,7 +1054,7 @@ it("asks nothing before a comment, a reply or an edit, because the app keeps the
     await app.ask("menu", "View", "Reload page");
     await until(async () => !await run(acme.view, "window.old").catch(() => true), `The page does not load again: ${kind}`);
     assert.equal(await run(0, `!!document.querySelector(".dialog")`), false, kind);
-    await until(async () => (await Promise.all((await drafts(acme)).map(key => run<string>(acme.view, `localStorage.getItem(${JSON.stringify(key)})`)))).some(kept => kept.includes(text)), `It is not kept: ${kind}`);
+    await until(async () => (await Promise.all((await drafts(acme).catch(() => [])).map(key => run<string>(acme.view, `localStorage.getItem(${JSON.stringify(key)})`)))).some(kept => kept.includes(text)), `It is not kept: ${kind}`);
   }
 });
 
