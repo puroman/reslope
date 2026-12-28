@@ -1212,6 +1212,22 @@ describe("beside the page of a turned phone", () => {
     assert.equal(least()[0], "393px");
   });
 
+  for (const open of [false, true]) it(`the page is as wide as an iPhone that is turned back, also before the app hears that the notch is gone, with the comments ${open ? "open" : "closed"}`, async () => {
+    const least = () => { let box: HTMLElement = document.querySelector("iframe")!; while (!box.style.minWidth) box = box.parentElement!; return box.style.minWidth; };
+    if (open) await comments();
+    // The new size with the room of the old one.
+    viewSize = upright;
+    await draw();
+    assert.equal(least(), "393px");
+    await turn(upright);
+    assert.equal(least(), "393px");
+    // A narrow window beside another app can have Android's buttons at its side.
+    Platform.OS = "android";
+    [viewSize, beside] = [{ width: 260, height: 360 }, 48];
+    await draw();
+    assert.equal(least(), `${260 - 2 * 48}px`);
+  });
+
   for (const system of ["ios", "android"] as const) it(`the comments are a panel, and the page and its button keep clear of it, on ${system}`, async () => {
     Platform.OS = system;
     await draw();
