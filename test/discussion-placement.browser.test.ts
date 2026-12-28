@@ -699,7 +699,7 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
     await (await frame()).focus("a");
     await desk.page().keyboard.press("Escape");
     await desk.page().waitForSelector(".comment-selection", { hidden: true });
-    expect(await quote()).toBeNull();
+    await expect.poll(quote).toBeNull();
   });
 
   it("keeps the choice of an element going when the page finishes loading meanwhile", async () => {
