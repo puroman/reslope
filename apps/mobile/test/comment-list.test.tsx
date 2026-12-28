@@ -811,6 +811,9 @@ describe("a thread in the sheet", () => {
   });
 
   it("shows a picture once its comment is on the screen, and asks again in the same place for one that does not come", async () => {
+    // The looks come twenty times as fast here.
+    const { setInterval } = globalThis, look = () => act(() => new Promise(done => setTimeout(done, 70)));
+    globalThis.setInterval = ((run: () => void, ms: number) => setInterval(run, ms / 20)) as typeof setInterval;
     const images = () => [...document.querySelectorAll("[role=dialog] img")].map(each => each.getAttribute("src")!.slice(0, 22)), words = () => sheet().split("Picture").length - 1;
     const asked: string[] = [], waiting: (() => void)[] = [], sample = sampleComments("long"), sizes = new Set<string>();
     const again = () => button("Picture, photo.png, Try again") as HTMLElement | undefined, place = () => again() ?? document.querySelector<HTMLElement>("[aria-label='Picture, photo.png']");
@@ -859,6 +862,7 @@ describe("a thread in the sheet", () => {
     assert.deepEqual(gone.map(({ aborted }) => aborted), [false, false]);
     await press(() => button("Back to comments"));
     assert.deepEqual(gone.map(({ aborted }) => aborted), [true, true]);
+    globalThis.setInterval = setInterval;
   });
 
   it("opens a picture over everything until it is closed, and what comes under it is not read", async () => {
