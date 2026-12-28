@@ -13,6 +13,8 @@ function open(html: string) {
   document.body.append(iframe);
   const frame = iframe.contentWindow!;
   vi.spyOn(frame.parent, "postMessage").mockImplementation(() => {});
+  // The app's page takes its theme from a dark phone. jsdom has no such setting.
+  Object.assign(frame, { matchMedia: () => Object.assign(new EventTarget(), { matches: true }) });
   frame.document.open();
   frame.document.write(html);
   frame.document.close();
@@ -33,7 +35,7 @@ afterEach(() => { document.documentElement.removeAttribute("data-artifact-commen
 
 it.each([false, true])("gives a page that publishes its own HTML back what its author wrote (in an app: %s)", forApp => {
   const { root, theme } = open(framed(page, forApp));
-  theme("dark");
+  if (!forApp) theme("dark");
   comment(root);
   const own = root.outerHTML;
   for (const added of ["board~key", "binding", "data-artifact-comment-overlay", 'data-theme="dark"']) expect(own).toContain(added);
