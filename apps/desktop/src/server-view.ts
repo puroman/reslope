@@ -46,6 +46,8 @@ interface Host {
   onRead(artifact: string): void;
   /** A link leads to another server. False if the browser may open it instead. */
   openHere(address: string): Promise<boolean>;
+  /** Shows where the app connects agents. Only the library on this computer has it. */
+  agents?(): void;
 }
 
 export type SessionState = "ready" | Exclude<Trouble, "loading" | "ended">;
@@ -94,7 +96,7 @@ let pages = 0;
 const withoutPlace = (address: string) => address.replace(/#.*$/, "");
 
 /** The interface for one server, in its own browser session. It gets the rules of the shell, and no preload script. */
-export function createServerView(isolated: WebPreferences, connection: Connection, partition: string, { onTrouble, onPage, onHome, onAddress, onStep, onDownload, inFront, there, reached, session: personsSession, account, signOut, signIn, switchAccount, move, onRead, openHere }: Host): ServerView {
+export function createServerView(isolated: WebPreferences, connection: Connection, partition: string, { onTrouble, onPage, onHome, onAddress, onStep, onDownload, inFront, there, reached, session: personsSession, account, signOut, signIn, switchAccount, move, onRead, openHere, agents }: Host): ServerView {
   const own = session.fromPartition(partition), server = serverOf(connection);
   const scheme = server.origin.slice(0, server.origin.indexOf(":"));
   /** The one page load that the app is about to answer itself, instead of the server. */
@@ -104,7 +106,7 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   // Dialogs of a page would cover the whole window, and a page that loads could take the keyboard, even from behind.
   const view = new WebContentsView({ webPreferences: { ...isolated, session: own, disableDialogs: true, focusOnNavigation: false } });
   const contents = view.webContents;
-  guardContents(contents, server, () => void signInAgain(), switchAccount, move, openHere);
+  guardContents(contents, server, () => void signInAgain(), switchAccount, move, openHere, agents);
   const download = (event: { preventDefault(): void }, _item: unknown, from: unknown) => {
     if (from !== contents || !inFront()) event.preventDefault();
     else onDownload();
@@ -256,7 +258,8 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     if (type === "mouseUp") onStep(by);
   });
 
-  const isPage = (address: string) => ["page", "browser"].includes(destination(address, server) ?? "");
+  /** What shows in this window. With `agents`, the guard stops what the browser would show, so no load begins. */
+  const isPage = (address: string) => ["page", ...agents ? [] : ["browser"]].includes(destination(address, server) ?? "");
   // Every page load comes here first: of the app, of the page itself, and Back and Forward.
   contents.on("did-start-navigation", ({ url, isMainFrame, isSameDocument }) => {
     if (isMainFrame && !(isSameDocument && isSamePage(url))) left++;
@@ -393,7 +396,10 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     say();
   }, show: artifact => open(home + "s/" + encodeURIComponent(artifact)), open,
   forget: async () => {
-    const done = await Promise.race([pause(500, false), contents.mainFrame.executeJavaScript(forgetScript).then(done => done === true, () => false)]);
+    const ask = async () => contents.mainFrame.executeJavaScript(forgetScript);
+    let done = false;
+    // A page that is just leaving never answers, and after a sign-out in the page it often is. The next one can.
+    for (let n = 0; n < 2 && !done && !contents.isDestroyed(); n++) done = await Promise.race([pause(500, false), ask().then(done => done === true, () => false)]);
     if (done || contents.isDestroyed()) return done;
     settle("signed-out");
     await endPage(contents);

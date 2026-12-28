@@ -1389,6 +1389,8 @@ it("keeps every choice and button in reach in a small window", async () => {
   const closes = async () => {
     await ask("key", 0, "Escape", []);
     await eventually(() => shows(".dialog"), null);
+    // The view leaves the window out of every state until the main process has closed it. This asks the same after it, so then that is over.
+    await ask("run", 0, `reslope.move("close", "", "", "", "").then(() => reslope.state()).then(() => null)`);
   };
   const servers = [...before.servers, at("x", "alex@example.test"), at("y", "beth@example.test")];
   const move = { title: "Plan", versions: 2, server: "Studio", account: "alex@example.test", place: "x" };
