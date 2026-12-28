@@ -904,7 +904,11 @@ document.addEventListener("pointermove", event => {
 });
 for (const end of ["pointerup", "pointercancel"]) document.addEventListener(end, () => { dragged = null; });
 
-app.onShow(next => next === "switch-account" ? void switchAccount() : next === "next-part" ? nextPart() : next && typeof next === "object" ? "reader" in next ? document.getElementById(next.reader)?.focus({ focusVisible: true } as FocusOptions) : askLeaving(next) : go(next));
+function takeBack(id: ReaderAct, late = false) {
+  // By then the person can have gone on to another button.
+  if (!late || !document.activeElement?.closest(".group")) document.getElementById(id)?.focus({ focusVisible: true } as FocusOptions);
+}
+app.onShow(next => next === "switch-account" ? void switchAccount() : next === "next-part" ? nextPart() : next && typeof next === "object" ? "reader" in next ? takeBack(next.reader, next.late) : askLeaving(next) : go(next));
 app.onLink(takeLink);
 app.onState(next => {
   if (!take(next)) return;
