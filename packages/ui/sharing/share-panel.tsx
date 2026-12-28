@@ -30,7 +30,7 @@ export default function SharePanel(props: Props) {
 }
 
 /** The dialog for one artifact: its people and its link. It opens nothing else; a question replaces what it shows. */
-function ShareDialog({ slug, artifactTitle: title, anchor, onClose, independent, linkPath, refresh, onSaving }: Props) {
+function ShareDialog({ slug, artifactTitle, anchor, onClose, independent, linkPath, refresh, onSaving }: Props) {
   const { t, locale, path } = useUi(), audience = useAudienceText(), toast = useToast();
   const [open, setOpen] = useState(true);
   const [asked, setAsked] = useState<{ ask: Ask; revision: number; done?: boolean } | null>(null);
@@ -38,7 +38,7 @@ function ShareDialog({ slug, artifactTitle: title, anchor, onClose, independent,
   const [copied, setCopied] = useState<string | false | null>(null);
   const searchRef = useRef<HTMLInputElement>(null), cancelRef = useRef<HTMLButtonElement>(null), body = useRef<HTMLDivElement>(null);
   const controller = useSharing(slug, open && !independent, refresh);
-  const { sharing, status, load, write, asksPasscode } = controller;
+  const { sharing, status, gone, title = artifactTitle, load, write, asksPasscode } = controller;
   const panel = sharing?.panel, link = sharing?.link, saving = status === "saving";
   useEffect(() => { onSaving?.(saving); return () => onSaving?.(false); }, [saving, onSaving]);
 
@@ -119,7 +119,7 @@ function ShareDialog({ slug, artifactTitle: title, anchor, onClose, independent,
     </>}
     <div ref={body} className={asking ? "hidden" : "grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4"} aria-busy={status === "loading"}>
       {independent ? <div><b className="font-medium">{independent.label}</b><p className={hint}>{t("You share only what this link allows.")}</p></div>
-        : status === "failed" ? <Banner again={() => { setAsked(null); setRefused(false); void load(); }}>{t("Access changed elsewhere or could not be loaded.")}</Banner>
+        : status === "failed" ? gone ? <Banner>{t("This artifact is no longer available.")}</Banner> : <Banner again={() => { setAsked(null); setRefused(false); void load(); }}>{t("Access changed elsewhere or could not be loaded.")}</Banner>
           : !panel ? <><Skeleton height="var(--control-lg)" /><Waiting rows={4} picture /></> : <>
           {!panel.viewerId ? <Banner icon={<LogIn />} actions={<ButtonLink size="sm" target="_blank" rel="noopener noreferrer"
             href={path(`/api/auth/login?return_to=${encodeURIComponent(path(window.location.pathname + window.location.search))}`)}>{t("Sign in")}</ButtonLink>}>

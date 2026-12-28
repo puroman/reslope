@@ -3,7 +3,7 @@ import { act, createElement as h, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { ToastProvider } from "@reslope/ui/design";
+import { ToastRegion } from "@reslope/ui/design";
 import { UiProvider } from "@reslope/ui/runtime";
 import { translatorFor } from "@reslope/contracts/i18n";
 import { useFeedItemActions } from "../apps/web/src/feed-item-actions";
@@ -17,11 +17,12 @@ vi.mock("@reslope/ui/sharing/move-dialog", () => ({ default: function Question({
 } }));
 
 const host = document.createElement("div");
-let root: ReturnType<typeof createRoot>, calls: string[], answers: (() => void)[], shared: boolean;
+let root: ReturnType<typeof createRoot>, calls: string[], answers: (() => void)[], shared: boolean, filed: { folders: { id: string; name: string }[]; assign: Record<string, string> };
 beforeEach(async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  calls = []; answers = []; shared = false;
+  calls = []; answers = []; shared = false; filed = { folders: [{ id: "folder", name: "Folder" }], assign: {} };
   vi.stubGlobal("fetch", async (url: RequestInfo | URL, init?: RequestInit) => {
+    if (String(url).endsWith("/me/folders")) return Response.json(filed);
     const body = init?.body ? JSON.parse(String(init.body)) as { slugs: string[]; confirmation?: string } : null;
     calls.push(`${init?.method} ${String(url).split("/").slice(-2).join("/")}${body ? ` ${body.slugs.join()}${body.confirmation ? " confirmed" : ""}` : ""}`);
     if (!body?.confirmation) await new Promise<void>(answer => { answers.push(answer); });
@@ -33,7 +34,7 @@ beforeEach(async () => {
   }
   document.body.append(host);
   root = createRoot(host);
-  const router = createMemoryRouter([{ path: "/", element: h(UiProvider, { t: translatorFor("en"), path: route => route, children: h(ToastProvider, null, h(Cards)) }) }]);
+  const router = createMemoryRouter([{ path: "/", element: h(UiProvider, { t: translatorFor("en"), path: route => route, children: h(ToastRegion, null, h(Cards)) }) }]);
   await act(async () => root.render(h(RouterProvider, { router })));
 });
 afterEach(async () => {
@@ -64,4 +65,14 @@ it("asks about one move after another", async () => {
   expect(host.querySelector("dialog")!.textContent).toBe("twoDone");
   await press("Done");
   expect(host.querySelector("dialog")).toBeNull();
+});
+
+it.each([
+  ["renamed the folder", { folders: [{ id: "folder", name: "Reports" }], assign: {} }, "Moved to Reports"],
+  ["moved the artifact", { folders: [{ id: "folder", name: "Folder" }, { id: "other", name: "Drafts" }], assign: { one: "other" } }, "Moved from Drafts to Folder"],
+])("says where an artifact went when another tab has %s", async (_what, now, words) => {
+  filed = now;
+  await press("Move one");
+  await answer();
+  expect(document.body.textContent).toContain(words);
 });
