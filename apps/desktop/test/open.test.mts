@@ -889,7 +889,7 @@ it("saves a file of a folder under its own name after the question of the page",
   await click(acme.view, `document.querySelector("a")`, true);
   await until(() => run(acme.view, `/Download file\\?[^]*Tide table\\.csv/.test(document.querySelector("[role=alertdialog]")?.innerText)`), "The page does not ask");
   await strips("back", "comments off", "share off", "more off");
-  await click(acme.view, `[...document.querySelectorAll("[role=alertdialog] button")].find(button => button.innerText.trim() === "Download")`);
+  await click(acme.view, button("Download"));
   await until(() => readdirSync(join(profile, "saved")).join() === "Tide table.csv" && readFileSync(join(profile, "saved/Tide table.csv"), "utf8") === "high;low", "The file is not saved");
   await strips(...all);
 });
