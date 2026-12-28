@@ -35,6 +35,8 @@ describe("the comments of a link that somebody shared", () => {
   let missing: string | undefined;
   /** The version that the link shows, if a newer one has come since then. */
   let newest: string | undefined;
+  /** What the server says about the list of versions if it gives none, and about a new copy. */
+  let unlisted: "missing" | "unreachable" | "problem", keeps: "missing" | "unreachable" | "problem";
   let root: Root, server: CommentServer, drafts: Draft[], did: string[], versions: Version[] | undefined, ended: boolean, copy: Copy | undefined, cut: boolean, /** Only the comments have ended. */ stays: boolean, goal: Parameters<typeof ArtifactPage>[0]["goal"];
   /** Those of the artifact itself, of "Board review" and of another link. Each has threads of its own: "split", "board-link/split", "other/split". */
   let talks: Map<string, CommentServer>;
@@ -49,8 +51,8 @@ describe("the comments of a link that somebody shared", () => {
   function Page() {
     return <DataProvider value={{ ...sampleData, allowsHttp: false, setAllowsHttp() {}, openLibrary() {},
       previewAddress: async (_library, _slug, _signal, { version: id = "v5" }) => cut ? { ok: false, reason: "unreachable" } : ended || id === missing ? { ok: false, reason: "missing" } : { ok: true, address: { url: `https://team.example.test/api/preview/${id}~key/`, versionId: id, binding: "b", expiresAt: Date.now() + 1_800_000, uses: [] } },
-      readVersions: async () => versions ? { ok: true, versions } : { ok: false, reason: "missing" },
-      copies: { ...sampleData.copies, find: async () => copy, open: () => ({ folder: "one", server: team.baseUrl, path: "/index.html", kept: "{}" }) },
+      readVersions: async () => { did.push("versions"); return versions ? { ok: true, versions } : { ok: false, reason: unlisted }; },
+      copies: { ...sampleData.copies, keep: async () => ({ ok: false, reason: keeps }), find: async () => copy, open: () => ({ folder: "one", server: team.baseUrl, path: "/index.html", kept: "{}" }) },
       isGone: async (_library, _slug, _signal, id) => { did.push(`gone ${id}`); return ended && !stays || newest !== undefined && id === "v4"; },
       commentServer: () => server, share: (...link) => { did.push(`share ${link.join(" ")}`); }, openInBrowser: (base, page) => { did.push(`browser ${base}${page}`); } } as Data}>
       <ArtifactPage library={team} slug="a" title="Title of a" kind="folder" version="v4" goal={goal} onCopies={() => {}} onBack={() => {}} onLeave={() => { did.push("leave"); }} />
@@ -77,7 +79,7 @@ describe("the comments of a link that somebody shared", () => {
 
   beforeEach(() => {
     [drafts, did, versions, ended, copy, cut, stays, newest] = [[], [], undefined, false, undefined, false, false, undefined];
-    missing = undefined;
+    [missing, unlisted, keeps] = [undefined, "missing", "missing"];
     goal = { thread: "board-link/split", message: "split-2", link: board, page: "/notifications/n1", onThere: () => { did.push("there"); }, onGone: () => { did.push("lost"); } };
     talks = new Map(["main", board.id, "other"].map(name => [name, sampleComments()]));
     const at = (scope: CommentScope) => { if (ended) throw refusal(404); return talks.get(nameOf(scope))!; }, of = (id: string) => { const [talk, rest] = split(id); if (ended) throw refusal(404); return [talk, rest, talks.get(talk)!] as const; };
@@ -214,6 +216,57 @@ describe("the comments of a link that somebody shared", () => {
     assert.deepEqual([named("Keep offline"), named("Versions"), named("Share")], [undefined, undefined, undefined]);
     await press(() => named("Open in browser"));
     assert.equal(did.at(-1), `browser ${team.baseUrl}/notifications/n1`);
+  });
+
+  const offered = () => ["Keep offline", "Versions", "Share"].filter(named);
+  /** The menu with all that a person's own access gives, and then that ends. The link goes on. */
+  const ends = async () => {
+    versions = [version("v5", true), version("v4")];
+    await open();
+    await menu();
+    assert.deepEqual(offered(), ["Keep offline", "Versions", "Share"]);
+    [versions, missing] = [undefined, "v5"];
+    did.length = 0;
+  };
+  for (const [what, tap] of [
+    ["a copy", () => press(() => named("Keep offline"))],
+    ["another version", async () => { await press(() => named("Close the menu")); await press(() => named("Open the latest version")); }],
+  ] as const) it(`take what needs the person's own access away once the server refuses ${what}, and leave the page`, async () => {
+    await ends();
+    await tap();
+    await settle();
+    assert.ok(did.includes("versions") && did.includes("gone v4"));
+    await menu();
+    assert.deepEqual([offered(), named("Open in browser") !== undefined, document.querySelector("iframe") !== null], [[], true, true]);
+  });
+
+  it("leave it there if the server is only away or in trouble", async () => {
+    for (const reason of ["unreachable", "problem"] as const) {
+      await ends();
+      [keeps, unlisted] = [reason, reason];
+      await press(() => named("Keep offline"));
+      await settle();
+      assert.deepEqual(did.filter(each => each !== "versions" && !/^(access|unread|list|read)/.test(each)), []);
+      await menu();
+      assert.deepEqual(offered(), ["Keep offline", "Versions", "Share"]);
+      await leave();
+    }
+  });
+
+  it("have the server asked about the artifact itself once the page is gone, if the phone keeps a copy of it", async () => {
+    for (const has of [true, false]) {
+      copy = has ? { account: team.id, name: "one", slug: "a", title: "Title of a", kind: "folder", version: "v3", uses: [], person: "alex", size: 10, keptAt: 0 } : undefined;
+      ended = false;
+      await open();
+      did.length = 0;
+      ended = true;
+      await turn("hidden");
+      await turn("visible");
+      await settle();
+      assert.match(readable(), /This artifact isn’t here/);
+      assert.deepEqual(did.filter(each => each.startsWith("gone")), has ? ["gone v4", "gone undefined"] : ["gone v4"]);
+      await leave();
+    }
   });
 
   it("leave everything as it is for who may open the artifact anyway, and stay with their version", async () => {
