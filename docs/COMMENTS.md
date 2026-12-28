@@ -129,7 +129,8 @@ message sends each person at most one notification, for a reply or a mention, an
 
 The inbox checks access again each time it is opened. A notification you can no longer open shows no
 text. After you write in a share discussion or follow it, the server remembers for up to 30 days that
-the link admitted you, so the notification opens without the link. Changing the link's rules or
+the link admitted you, so the notification opens without the link. If the link follows the
+newest version, that also holds for versions published later. Changing the link's rules or
 revoking it ends that at once.
 
 An agent or app can read the inbox with your token too. It sees what you see, except a discussion that only
