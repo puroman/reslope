@@ -372,6 +372,10 @@ function ask(what: "remove" | "sign-out", id: string) {
   draw();
   document.querySelector<HTMLElement>(".dialog button")?.focus();
 }
+/** From the account menu of a page. Right after a switch the state can still name the account before, so the question is about the one whose page asked. */
+function askSignOut(id: string) {
+  if (!mustAnswer()) ask("sign-out", id);
+}
 
 /** After the person signed out, or after the server ended the sign-in. */
 function signedOut(expired: boolean) {
@@ -691,6 +695,7 @@ function dialog() {
         out ? point("users", t("The account stays in the menu."))
           : point("trash", person ? t("What this app stored for this account on this computer is removed too, such as your sign-in and cookies.")
             : t("What this app stored for this server on this computer is removed too, such as your sign-in and cookies.")),
+        out && point("trash", t("Unsent comments, pins and folders kept here are deleted.")),
         !out && person && point("users", shared ? t("Your other accounts stay.") : t("It is the only account on {name} here, so the server leaves the app too.", { name })))),
     h("div", { class: "acts" }, button(t("Cancel"), "btn", close), button(out ? t("Sign out") : t("Remove"), out ? "btn primary" : "btn danger", () => {
       close();
@@ -937,7 +942,7 @@ function takeBack(id: ReaderAct) {
   button?.focus({ focusVisible: true } as FocusOptions);
   keepOrGive();
 }
-app.onShow(next => next === "switch-account" ? void switchAccount() : next === "agents" ? void showAgents() : next === "add-to-send" ? go("add", null, true) : next === "next-part" ? nextPart() : next && typeof next === "object" ? "reader" in next ? takeBack(next.reader) : askLeaving(next) : go(next));
+app.onShow(next => next === "switch-account" ? void switchAccount() : next === "agents" ? void showAgents() : next === "add-to-send" ? go("add", null, true) : next === "next-part" ? nextPart() : next && typeof next === "object" ? "reader" in next ? takeBack(next.reader) : "signOut" in next ? askSignOut(next.signOut) : askLeaving(next) : go(next));
 app.onLink(takeLink);
 function renew(next: State) {
   if (!take(next)) return;

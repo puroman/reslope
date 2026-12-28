@@ -2,7 +2,7 @@ import type { BrowserAccount } from "@reslope/contracts/browser";
 import { ChevronDown, LogIn, LogOut, Repeat, Settings, User2 } from "lucide-react";
 import { useState } from "react";
 import { errorText } from "./account/classes";
-import { switchAccount } from "./account/switch-account";
+import { signOut, switchAccount } from "./account/switch-account";
 import { cn } from "./cn";
 import { Button, ButtonLink } from "./design/button";
 import { touchArea } from "./design/control-classes";
@@ -88,7 +88,8 @@ export default function AccountButton({ account, variant, configured, path, hasS
       <MenuItem disabled={pending} closeOnClick={false} icon={<Repeat size={14} />} label={t("Switch account")}
         onClick={() => switchAccount({ leave: another => void leave(another), close: () => setOpen(false), path: mounted })} />
       {exit === "failed" && <p role="alert" className={cn(errorText, "px-2 py-1")}>{t("Could not sign out. Try again.")}</p>}
-      <MenuItem disabled={pending} closeOnClick={false} icon={<LogOut size={14} />} label={t("Sign out")} onClick={() => void leave(false)} />
+      <MenuItem disabled={pending} closeOnClick={false} icon={<LogOut size={14} />} label={t("Sign out")}
+        onClick={() => signOut({ leave: another => void leave(another), close: () => setOpen(false), path: mounted })} />
     </>}
   </Menu>;
   const placed = <span className="account-trigger inline-flex items-center">{control}</span>;
