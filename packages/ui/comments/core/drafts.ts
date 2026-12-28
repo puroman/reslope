@@ -51,9 +51,9 @@ export function draftKey({ kind, scope, anchor, threadId = "", messageId = "" }:
 /** A short name for a draft that says nothing about it. */
 export const draftId = (draft: Draft) => fingerprint(draftKey(draft));
 
-/** Whether a new comment was begun on a version that this reader can no longer open. Its text goes on here instead. */
+/** Whether a comment or a reply was begun on a version that this reader can no longer open. Its text goes on here instead. An edit has nothing to change here. */
 export const goesOnHere = ({ kind, scope }: Draft, here: CommentScope, versions: boolean) =>
-  kind === "create" && scope.versionId !== here.versionId && sameCommentScope({ ...scope, versionId: here.versionId }, here) && !(isMain(here) && versions);
+  kind !== "edit" && scope.versionId !== here.versionId && sameCommentScope({ ...scope, versionId: here.versionId }, here) && !(isMain(here) && versions);
 
 /** Whether a draft may be shown on this page. The main page also offers drafts for older versions and for shares it manages. */
 export function mayResume(draft: Draft, here: CommentScope, everyDiscussion: boolean) {

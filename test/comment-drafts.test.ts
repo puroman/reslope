@@ -102,7 +102,8 @@ describe("draft rules", () => {
     expect([goesOnHere(old, scope, false), goesOnHere(old, scope, true), goesOnHere(comment(), scope, false)]).toEqual([true, false, false]);
     // Whoever visits through a link sees one version of it, whatever else they may open.
     expect([goesOnHere(linked, share, true), goesOnHere(linked, scope, false), goesOnHere(old, share, false)]).toEqual([true, false, false]);
-    expect(goesOnHere(reply({ scope: old.scope }), scope, false)).toBe(false);
+    expect([goesOnHere(reply({ scope: old.scope }), scope, false), goesOnHere(reply({ scope: old.scope }), scope, true)]).toEqual([true, false]);
+    expect(goesOnHere(comment({ kind: "edit", scope: old.scope }), scope, false)).toBe(false);
   });
 
   it("put the last text on top even when the clock was set back", () => {

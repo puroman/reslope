@@ -25,6 +25,8 @@ export function discussionApi(now: number) {
   const receipts = new Set<string>();
   let ids = 0;
   let viewer = "u-ada";
+  /** The only version that this reader may see, once there is a newer one. */
+  let only: string | null = null;
   /** What this reader may do beyond or below the usual. */
   let allowed: Record<string, boolean> = {};
 
@@ -64,9 +66,11 @@ export function discussionApi(now: number) {
       return [200, { count: 2 + likes.length, liked: likes.some(({ who }) => who === viewer), activity: likes.map(({ who, at }) =>
         ({ id: "like-" + who, name: PEOPLE[who], avatar: null, createdAt: at, own: who === viewer })) }];
     }
-    if (resource === "versions") return [200, { versions: versions.map(({ id, number, at, who }, index) =>
+    if (resource === "versions") return [200, { currentVersionId: only ?? "v2", versions: versions.map(({ id, number, at, who }, index) =>
       ({ id, number, createdAt: at, current: index === 0, fileCount: 1, source: "edit", actor: { id: who, name: PEOPLE[who], own: who === viewer } })) }];
     if (resource !== "comments") return [404, {}];
+    const asked = query.get("versionId") ?? (body?.scope as CommentScope | undefined)?.versionId ?? threads.find(({ detail }) => detail.thread.id === id)?.detail.space.versionId;
+    if (only && asked && asked !== only) return [404, {}];
     if (id === "permissions") return [200, { userId: viewer || null, isAuthenticated: Boolean(viewer), needsLogin: false, canRead: true, canCreate: true, canReply: true,
       canAggregate: true, canManageSettings: true, canModerate: true, canResolveAny: true, canReadVersions: true, ...allowed }];
     if (id === "options") return [200, { versions: [{ id: "v2", entry: "index.html", createdAt: now, number: 2 }, { id: "v1", entry: "index.html", createdAt: now - 864e5, number: 1 }],
@@ -198,6 +202,8 @@ export function discussionApi(now: number) {
       const { messages } = threads.find(({ detail }) => detail.thread.id === id)!;
       for (let n = 0; n < count; n++) messages.push(message(id, author, "From the near future", now + 300_000 + n));
     },
+    /** Shows a new version to a reader who may not see the earlier ones. */
+    supersede: (version: string) => { only = version; },
     /** Changes what the reader may do. */
     allow: (rights: Record<string, boolean>) => { allowed = rights; },
     /** Gives one person another name in all messages so far. */
@@ -217,7 +223,7 @@ export function discussionApi(now: number) {
     reset() {
       for (const list of [threads, log, rules, shares, guests, likes, versions]) list.length = 0;
       images.clear(); sent.clear(); readThrough.clear(); receipts.clear();
-      ids = 0; viewer = "u-ada"; allowed = {};
+      ids = 0; viewer = "u-ada"; allowed = {}; only = null;
     },
     count: (match: (exchange: Exchange) => boolean) => log.filter(match).length,
     /** Answers the next matching requests with this HTTP status. */
