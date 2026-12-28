@@ -118,6 +118,19 @@ it("gives the keyboard back to the button that was open last", async () => {
   }
 });
 
+it("gives the keyboard to a button that was off as soon as it is on, but not when the person has gone on to the next one", async () => {
+  const { shows, find, heard, window } = await drawReader(), now = () => window.document.activeElement.id;
+  shows(1, "dialog");
+  heard.onShow({ reader: "more" });
+  assert.notEqual(now(), "more");
+  shows(1, null);
+  heard.onShow({ reader: "more", late: true });
+  assert.equal(now(), "more");
+  find("#share").focus();
+  heard.onShow({ reader: "more", late: true });
+  assert.equal(now(), "share");
+});
+
 it("lets Tab go on from the strip when the app says what is wrong with the page", async () => {
   const tab = async (more: object) => {
     const page = await draw({ ...base, ...more }), key = new page.window.KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });

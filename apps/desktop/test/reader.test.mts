@@ -55,8 +55,8 @@ it("knows what closed last when the page gives the keyboard back", async () => {
   reader.watch(true);
   reader.page(true);
   await pause(1);
-  // Share closes over the comments, which then close too. A question comes from the menu.
-  for (const [open, home] of [["comments", 0], ["share", 0], ["comments", 1], [null, 2], ["more", 2], ["dialog", 2], [null, 2], [null, 3]] as const) {
+  // Share closes over the comments, which then close too. A question comes from the menu. At last, More opens before the app has heard that Share has closed.
+  for (const [open, home] of [["comments", 0], ["share", 0], ["comments", 1], [null, 2], ["more", 2], ["dialog", 2], [null, 2], [null, 3], ["share", 3], ["more", 4]] as const) {
     answer!(JSON.stringify({ ...idle, open, home }));
     await pause(1);
     change!();
