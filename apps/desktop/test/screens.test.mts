@@ -3,6 +3,7 @@ import { it } from "node:test";
 import { fileURLToPath } from "node:url";
 // @ts-expect-error jsdom ships no types
 import { JSDOM } from "jsdom";
+import { validArguments, type Calls } from "../src/app/calls";
 import type { Reason } from "../src/local/reasons";
 
 const here = { id: "h", name: "This Mac", address: "Local library", title: "This Mac", shared: false, current: true, saved: true, here: true };
@@ -19,7 +20,11 @@ async function draw(state: object, more: Record<string, unknown> = {}) {
   window.Element.prototype.checkVisibility = () => true;
   const heard: Record<string, (value: object) => void> = {};
   const calls: Record<string, unknown> = { state: async () => state, library: async () => ({ folder: "/library" }), ...more };
-  window.reslope = new Proxy({}, { get: (_, name: string) => name.startsWith("on") ? (listener: () => void) => { heard[name] = listener; } : calls[name] ?? (async () => {}) });
+  window.reslope = new Proxy({}, { get: (_, name: string) => name.startsWith("on") ? (listener: () => void) => { heard[name] = listener; } : async (...values: unknown[]) => {
+    // As the preload script and the main process do.
+    if (!validArguments(name as keyof Calls, values)) throw new Error("Refused: " + name);
+    return (calls[name] as ((...values: unknown[]) => unknown) | undefined)?.(...values);
+  } });
   window.noDrawings = new Proxy({}, { get: () => [] });
   window.eval(script);
   await new Promise(done => setTimeout(done, 50));
@@ -56,6 +61,66 @@ it("tells a session that has expired from a sign-out in Settings too", async () 
   const page = await draw({ ...base, servers: [{ ...acme, signedIn: false, expired: true }, { ...acme, id: "b", current: false, signedIn: false }] });
   page.heard.onShow("servers" as unknown as object);
   assert.deepEqual(page.all("[data-id] small").map(({ textContent }) => textContent), ["Session expired", "Signed out"]);
+});
+
+it("goes to the agents in Settings with the keyboard, also when it does not know them yet", async () => {
+  let answer = (_facts: object) => {};
+  const page = await draw({ ...base, servers: [here], here: { is: "running", since: 0 } }, { library: () => new Promise<object>(done => { answer = done; }) });
+  const shown: (string | undefined | null)[] = [];
+  page.window.Element.prototype.scrollIntoView = function (this: HTMLElement) { shown.push(this.querySelector("h2")?.textContent); };
+  const settle = () => new Promise(done => setTimeout(done, 20));
+  page.heard.onShow("agents" as unknown as object);
+  assert.equal(page.text("h1"), "Settings");
+  answer({ folder: "/library", agents: [] });
+  await settle();
+  assert.deepEqual([page.window.document.activeElement.textContent, shown], ["Claude Code", ["Connect an agent"]]);
+  // The person can have gone on before the answer.
+  const later = await draw({ ...base, servers: [here], here: { is: "running", since: 0 } }, { library: () => new Promise<object>(done => { answer = done; }) });
+  later.heard.onShow("agents" as unknown as object);
+  later.heard.onShow("add" as unknown as object);
+  answer({ folder: "/library", agents: [] });
+  await settle();
+  assert.equal(later.window.document.activeElement.tagName, "INPUT");
+});
+
+it("does not bring a closed window about Get and Send back with a state from before", async () => {
+  const move = { title: "Plan", versions: 1, server: "Acme", at: "link", link: { state: "same", there: true } }, covers: boolean[] = [];
+  let state: object = { ...base, servers: [here], move }, closed = () => {};
+  const page = await draw(state, { state: async () => state, move: () => new Promise<void>(done => { closed = done; }), cover: async (on: boolean) => { covers.push(on); } });
+  page.all(".dialog button").find(button => button.ariaLabel === "Close")!.click();
+  page.heard.onState({ ...base, number: 1, servers: [here], move });
+  assert.deepEqual([page.all(".dialog").length, covers], [0, [true, false]]);
+  // The next one opens, also when it was asked for in between.
+  page.heard.onState({ ...base, number: 2, servers: [here], move: { ...move, title: "Other" } });
+  state = { ...base, number: 3, servers: [here], move: { ...move, title: "Other" } };
+  closed();
+  await new Promise(done => setTimeout(done, 20));
+  assert.match(page.text(".dialog h2")!, /Other/);
+  // Also when the app gives no answer after the close.
+  state = Promise.reject(new Error("No answer"));
+  page.all(".dialog button").find(button => button.ariaLabel === "Close")!.click();
+  closed();
+  await new Promise(done => setTimeout(done, 20));
+  page.heard.onState({ ...base, number: 4, servers: [here], move });
+  assert.match(page.text(".dialog h2")!, /Plan|Acme/);
+});
+
+it("has the keyboard on the button that gets an artifact, also after a wait", async () => {
+  const get = { title: "Plan", server: "Acme", at: "get", move: "first-get", press: { move: "first-get" } }, focused = (page: Awaited<ReturnType<typeof draw>>) => page.window.document.activeElement.textContent;
+  assert.equal(focused(await draw({ ...base, move: get })), "Get to This Mac");
+  const page = await draw({ ...base, move: { ...get, at: "loading" } });
+  assert.equal(focused(page), "Get “Plan” to This Mac");
+  page.heard.onState({ ...base, number: 1, move: get });
+  assert.equal(focused(page), "Get to This Mac");
+});
+
+it("says why a Send without a server asks for one, and only then", async () => {
+  const page = await draw({ ...base, servers: [here], here: { is: "running", since: 0 } });
+  page.heard.onShow("add-to-send" as unknown as object);
+  assert.equal(page.text("main p"), "To send an artifact, add a server first. Enter the address you use for Reslope in the browser.");
+  assert.equal(page.window.document.activeElement.id, "address");
+  page.heard.onShow("add" as unknown as object);
+  assert.equal(page.text("main p"), "Enter the address you use for Reslope in the browser.");
 });
 
 it("says how a first Send that stopped goes on", async () => {

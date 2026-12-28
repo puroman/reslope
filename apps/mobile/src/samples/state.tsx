@@ -238,6 +238,8 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "comments-no-reply": { screen: <Reader state="comments-no-reply" thread="split" text={written} sends />, data: comments({ send: async () => { throw new ArtifactApiError(403, "Replies are not allowed"); } }) },
   "comments-new": { screen: <Reader state="comments-new" text="Ready to go from my side." /> },
   "comments-new-place": { screen: <Reader state="comments-new-place" text="Is this before or after refunds?" about="Net revenue closed at $4.82M, 9% above plan. Expansion in existing accounts carried the quarter" /> },
+  "comments-newer": { screen: <Reader state="comments-newer" text="Ready to go from my side." />, data: comments({ access: async scope => ({ ...await sampleComments().access(scope), canCreate: false }) }) },
+  "comments-newer-place": { screen: <Reader state="comments-newer-place" text="Is this before or after refunds?" about="Net revenue closed at $4.82M, 9% above plan. Expansion in existing accounts carried the quarter" />, data: comments({ access: async scope => ({ ...await sampleComments().access(scope), canCreate: false }) }) },
   "comments-new-unsent": { screen: <Reader state="comments-new-unsent" text="Ready to go from my side." sends />, data: comments({ create: async () => { throw new Error("No route"); } }) },
   "comments-drafts": { screen: <Reader state="comments-drafts" />, data: begun },
   "comments-drafts-thread": { screen: <Reader state="comments-drafts-thread" tap={["Draft, Good, I’ll round it. The chart is yours.", "Send"]} />, tap: ["Draft, Good, I’ll round it. The chart is yours.", "Send"], data: begun },

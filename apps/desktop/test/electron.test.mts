@@ -1389,6 +1389,8 @@ it("keeps every choice and button in reach in a small window", async () => {
   const closes = async () => {
     await ask("key", 0, "Escape", []);
     await eventually(() => shows(".dialog"), null);
+    // The view leaves the window out of every state until the main process has closed it. This asks the same after it, so then that is over.
+    await ask("run", 0, `reslope.move("close", "", "", "", "").then(() => reslope.state()).then(() => null)`);
   };
   const servers = [...before.servers, at("x", "alex@example.test"), at("y", "beth@example.test")];
   const move = { title: "Plan", versions: 2, server: "Studio", account: "alex@example.test", place: "x" };
@@ -2225,6 +2227,29 @@ it("keeps the list for the next start, and explains a server that is gone", asyn
   await ask("run", 1, "void window.close()");
   await click(".btn.primary", "Try again");
   await eventually(() => ask("order"), [0, 2]);
+});
+
+it("shows a server again by itself soon after it is back", async () => {
+  await startWithServers();
+  await stop();
+  const { port } = installations.address() as AddressInfo;
+  installations.closeAllConnections();
+  await new Promise(done => installations.close(done));
+  try {
+    await startAgain();
+    await eventually(() => shows("h1").catch(() => null), "This server can’t be reached.");
+    // Trying says nothing while it does not help.
+    await ask("run", 0, `{ window.changes = 0; new MutationObserver(() => { window.changes++; }).observe(document.body, { childList: true, subtree: true, characterData: true }); }`);
+    await pause(12_000);
+    assert.equal(await ask("run", 0, "changes"), 0);
+    await click(".switch");
+  } finally { await once(installations.listen(port, "127.0.0.1"), "listening"); }
+  // Not under an open menu, whose keyboard would go to the page.
+  await pause(12_000);
+  assert.deepEqual([(await ask("order")).at(-1), await ask("run", 0, `document.hasFocus() && !!document.activeElement.closest(".menu")`)], [0, true]);
+  await ask("key", 0, "Escape", []);
+  await eventually(async () => (await ask("order")).at(-1), 1, 20_000);
+  await eventually(() => ask("run", 1, `document.title.includes("Studio")`), true);
 });
 
 it("starts with an empty list when the file is damaged, and keeps the file", async () => {

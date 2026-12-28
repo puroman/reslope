@@ -232,6 +232,10 @@ test("the reader says that it has pinned, unpinned and deleted, and what a downl
   // The word is still there in the library.
   await page.waitForSelector(".home-upload-trigger");
   await page.waitForSelector(".ds-toast-title ::-p-text(Deleted)");
+  // It goes with the library, and does not stand over the next artifact.
+  await page.$eval('main a[href^="/s/"]', link => (link as HTMLElement).click());
+  await page.waitForSelector(".fs-frame");
+  await page.waitForSelector(".ds-toast-title", { hidden: true, timeout: 1500 });
   assert.deepEqual(done, ["PUT /api/v1/me/pins/q3", "DELETE /api/v1/me/pins/q3", "DELETE /api/v1/artifacts/q3"]);
 });
 
@@ -660,6 +664,17 @@ test("the line stays until the artifact is there, and the dark theme waits for i
   }
 });
 
+test("Back from a notification leads to where the bell was", async t => {
+  const { api, page, open } = await start(t);
+  await open("/s/q3", "member");
+  await page.goto(api.apiUrl + "/?scope=owned");
+  await page.locator(".notification-bell").click();
+  await Promise.all([page.waitForNavigation(), page.locator('.notification-row a[href*="/notifications/reply"]').click()]);
+  await page.waitForSelector(".reader-indicator[data-placed]");
+  await revealReader(page);
+  await page.waitForFunction(() => document.querySelector("[data-viewer-return]")?.getAttribute("href") === "/?scope=owned");
+});
+
 test("a notification opens the usual reader with its comment, on the version it was written on", { timeout: 60_000 }, async t => {
   const { api, page, open } = await start(t);
   const conversation = ".comment-conversation [data-message-id=pricing-message]";
@@ -776,7 +791,8 @@ test("the reader says when the artifact's page did not arrive, and never of one 
     assert.equal(await page.$eval(".fs-stage .ds-banner", node => (node as HTMLElement).innerText.replace(/\s+/g, " ")), "Could not load the artifact. Try again");
     // The controls of the reader stay in reach.
     assert.ok(await page.$eval(".reader-indicator", node => { const { x, y, width, height } = node.getBoundingClientRect(); return node.contains(document.elementFromPoint(x + width / 2, y + height / 2)); }));
-    // A second failure says so again, and then the page arrives.
+    // A second failure says so again, and then the page arrives. An answer at once would leave the banner away for a frame only, which the browser's look can miss.
+    api.changePreview(() => ({ ...refused, wait: 300 }));
     await page.locator(".fs-stage .ds-banner button").click();
     await page.waitForSelector(banner, { hidden: true });
     await page.waitForSelector(banner);

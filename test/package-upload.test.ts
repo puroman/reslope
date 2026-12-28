@@ -92,6 +92,12 @@ describe("A package version", () => {
     await expect(replaceSiteContent(slug, { mode: "paste", html: "Small" }, testAudit(), versionId)).rejects.toThrow(/shape cannot change/);
   });
 
+  it("is called like its only file when nobody gives it a name", async () => {
+    const titleOf = async (files: Record<string, string>) => (await getSite((await publish(files, { folder: {} })).siteId))!.title;
+    expect(await titleOf({ "trip/Bay.png": "1" })).toBe("Bay.png");
+    expect(await titleOf({ "Bay.png": "1", "Cape.png": "2" })).toBe("Files");
+  });
+
   it("rejects a folder with neither files nor directories", async () => {
     const upload = await createUploadSession({ ownerKey: "a:survey", packageOptions: { source: "folder" } });
     await expect(preparePackage(upload)).rejects.toThrow(/no files or folders/);
@@ -327,7 +333,7 @@ describe("Media on a package page", () => {
     expect(part.headers["content-range"]).toBe("bytes 2-5/10");
   });
 
-  it("allows image comments after video and audio ranges but refuses direct navigation", async () => {
+  it("opens a picture, a video and a sound in a page of the package, and serves their ranges", async () => {
     const bytes = "0123456789";
     const { slug } = await publish({ "clip.mov": bytes, "voice.m4a": bytes, "chart.png": bytes }, { folder: {} });
     for (const file of ["clip.mov", "voice.m4a"]) {
@@ -335,16 +341,40 @@ describe("Media on a package page", () => {
       expect(part.status).toBe(206);
       expect(part.headers["content-range"]).toBe("bytes 2-5/10");
     }
-    const page = await servePreviewFile(slug, ["chart.png"], { navigation: true, image: true });
-    expect(page.status).toBe(200);
-    expect(page.headers["content-type"]).toContain("text/html");
-    expect(page.headers["content-security-policy"]).not.toContain("allow-downloads");
-    expect((await servePreviewFile(slug, ["chart.png"], { navigation: true })).status).toBe(415);
+    for (const [file, tag, ask] of [["chart.png", "img", {}], ["chart.png", "img", { image: true }], ["clip.mov", "video", {}], ["voice.m4a", "audio", {}]] as const) {
+      const page = await servePreviewFile(slug, [file], { navigation: true, ...ask });
+      expect(page.status).toBe(200);
+      expect(page.headers["content-type"]).toContain("text/html");
+      expect(page.headers["content-security-policy"]).toBe("sandbox allow-forms allow-modals allow-popups allow-scripts");
+      expect(String(page.body)).toContain(`<${tag} src="${file}"`);
+    }
   });
 
-  it("refuses page navigation straight to the image bytes", async () => {
-    const { slug } = await publish();
-    expect((await servePreviewFile(slug, ["coast", "bay.png"], { navigation: true })).status).toBe(415);
+  it("opens a package of one picture, video or sound on it, and keeps its list", async () => {
+    for (const [file, tag] of [["my chart.png", "img"], ["clip.mov", "video"], ["voice.m4a", "audio"]]) {
+      const { slug } = await publish({ [file]: "0123456789" }, { folder: {} }), link = encodeURIComponent(file);
+      for (const ask of [{}, { navigation: true }, { thumbnail: true }]) {
+        const page = await servePreviewFile(slug, [], ask);
+        expect(page.status).toBe(200);
+        expect(String(page.body)).toContain(`<${tag} src="${link}"`);
+        if ("thumbnail" in ask) expect(String(page.body)).not.toContain("<script");
+      }
+      expect(String((await servePreviewFile(slug, [], { listing: true })).body)).toContain(`href="${link}"`);
+      expect(String((await servePreviewFile(slug, [file])).body)).not.toContain("<html");
+    }
+    for (const files of [{ "a.png": "1", "b.png": "2" }, { "data.bin": "1" }] as Record<string, string>[]) {
+      expect(String((await servePreviewFile((await publish(files, { folder: {} })).slug, [])).body)).toContain('id="file-tree"');
+    }
+  });
+
+  it("writes the name of a file into its page as text", async () => {
+    const name = '"><script>x.png', { slug } = await publish({ [name]: "1" }, { folder: {} });
+    expect(String((await servePreviewFile(slug, [])).body)).not.toContain(name);
+  });
+
+  it("refuses page navigation straight to a file that no page shows", async () => {
+    const { slug } = await publish({ "index.html": "x", "notes.pdf": "%PDF", "data.json": "{}" }, { folder: {} });
+    for (const file of ["notes.pdf", "data.json"]) expect((await servePreviewFile(slug, [file], { navigation: true })).status).toBe(415);
   });
 });
 

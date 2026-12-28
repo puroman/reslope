@@ -177,6 +177,8 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     await openThread(id);
     await editMessage();
     expect(await value(edit)).toBe("Already posted");
+    // The keyboard goes on after the last letter.
+    expect(await page.$eval(edit, node => [(node as HTMLTextAreaElement).selectionStart, (node as HTMLTextAreaElement).selectionEnd])).toEqual([14, 14]);
     await page.keyboard.press("Escape");
     await closed();
     expect(await page.$(saved)).toBeNull();

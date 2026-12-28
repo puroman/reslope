@@ -80,7 +80,7 @@ export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, 
       body: [ending?.is === "stopped" && banner("", "info", null, t("Stopped. Nothing was changed.")),
         h("dl", {}, fact("monitor", t("Only the newest version comes"), t("With its title, description and tags. You can then open it without internet.")),
           fact("server", t("These stay on {server}", names), t("Older versions, comments, sharing, shared data, connections and the official mark.")))],
-      foot: [plain(t("Cancel"), close), primary(t("Get to {here}", names), () => start())],
+      foot: [plain(t("Cancel"), close), button(t("Get to {here}", names), "btn primary", () => start(), { ...inFull(t("Get to {here}", names)), "data-first": true })],
     };
   }
 
@@ -210,9 +210,10 @@ export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, 
   const { body, foot } = at === "loading" ? { body: [h("p", { class: "lead", role: "status" }, t("One moment…"))], foot: [] } : at === "choose" ? choose() : at === "get" ? getting() : at === "run" ? running() : at === "links" ? several()
     : at === "problem" && ending ? problem(ending as Problem) : linked();
   const name = !title ? t("Get and Send") : at === "choose" ? t("Send “{title}” to a server", names) : view.move === "first-get" ? t("Get “{title}” to {here}", names) : server ? t("“{title}” on {server}", names) : t("“{title}”", names);
+  // While it loads, the keyboard is on the title. A button would keep it.
   return h("div", { class: "scrim move top", click: event => { if (event.target === event.currentTarget) close(); } },
     h("div", { class: "dialog", role: "dialog", "aria-labelledby": "moves" },
-      h("header", {}, h("h2", { id: "moves" }, name), button(icon("x"), "btn ghost icon", close, { "aria-label": t("Close"), "data-first": true })),
+      h("header", {}, h("h2", { id: "moves", ...at === "loading" && { tabindex: "-1", "data-first": true } }, name), button(icon("x"), "btn ghost icon", close, { "aria-label": t("Close"), "data-first": at !== "get" })),
       h("div", { class: "body" }, ...body), foot.some(Boolean) && h("footer", {}, ...foot)));
 }
 interface Parts { body: Child[]; foot: Child[] }

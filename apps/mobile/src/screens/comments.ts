@@ -440,6 +440,15 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     return true;
   }
 
+  /** The person goes on in the newest version, which takes what is about the whole artifact into its field by itself. `open` says why it does not open. */
+  async function moveOn(open: () => Promise<object | undefined>) {
+    hush();
+    if (isUploading(discussion.fresh)) return;
+    if (discussion.fresh?.store() === false) return say(t("Could not save the change."));
+    whole();
+    if (await open()) say(t("Couldn’t open that version"));
+  }
+
   /** Its field would lose a picture that is on its way. */
   function isUploading(composer?: Composer) {
     const isIt = Boolean(composer && (composer.getState().uploading || waits.has(composer)));
@@ -602,6 +611,9 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     const { scope, anchor } = about;
     return { anchor: target.anchor, file, ...anchor && moves(composer) && { leave() { if (composer.reposition()) composer.open({ kind: "create", scope, anchor }); } } };
   }
+
+  /** What the person writes as a new comment is about the whole artifact. */
+  function whole() { if (discussion.fresh) spot(discussion.fresh)?.leave?.(); }
 
   /** A place counts until the comments are closed, unless something was written about it. */
   function forget() {
@@ -801,8 +813,8 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
       if (discussion.canRead) begin();
       return true;
     },
-    /** What the person writes as a new comment is about the whole artifact. */
-    whole() { if (discussion.fresh) spot(discussion.fresh)?.leave?.(); },
+    whole,
+    moveOn,
     people(scope: CommentScope, word: string) {
       const sight = looking;
       return server.people(scope, word).catch(refused(isSignedOut, () => Boolean(sight) && looking === sight));

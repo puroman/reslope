@@ -404,8 +404,8 @@ const actions = {
   minimized: () => BaseWindow.getAllWindows()[0].isMinimized(),
   cookies: async view => (await sessions[view].cookies.get({})).length,
   cleared: () => cleared,
-  /** From now on nobody can clear what the pages have stored. */
-  keepWork: () => { keepsWork = true; },
+  /** From now on nobody can clear what the pages have stored, or can again. */
+  keepWork: (on = true) => { keepsWork = on; },
   steps: () => steps,
   spoken: () => spoken.join("\n"),
   /** The names of the cookies in a view's session, and whether they outlive the app. */

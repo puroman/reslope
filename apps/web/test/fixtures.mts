@@ -250,6 +250,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
     <section><article><h2>Individual</h2>For a single workspace.</article><article><h2>Team</h2>For growing teams.</article><article><h2>Enterprise</h2>For larger organizations.</article></section>
     </main></body></html>`;
   let readerArrival = 0;
+  const published: typeof memberSites = [];
   let shareWithdrawn = false, notificationsGone = false;
   let readerChange: Record<string, unknown> = {};
   let previewAnswer: PreviewAnswer | undefined;
@@ -483,7 +484,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
     if (focusSurfaces && request.method === "HEAD" && url.pathname === apiPath + "/api/preview/team-a") {
       return response.writeHead(200).end();
     }
-    if (focusSurfaces && url.pathname === apiPath + "/api/v1/notifications") {
+    if ((focusSurfaces || readerFixture) && url.pathname === apiPath + "/api/v1/notifications") {
       const items = [
         { id: "mention", createdAt: 1_700_000_000_000, readAt: null, mentioned: true, excerpt: "Could you review the final numbers?" },
         { id: "reply", createdAt: 1_699_999_000_000, readAt: 1_700_000_000_000, mentioned: false, excerpt: "I updated the planning notes." },
@@ -651,7 +652,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
       const asked = url.searchParams.get("scope") ?? url.searchParams.get("tab") ?? "feed";
       // Like the server, which has no list for Recent.
       const scope = asked === "recent" ? "owned" : asked;
-      const sites = guest ? [] : scope === "public" ? publicSites : memberSites.filter(site => (
+      const sites = guest ? [] : scope === "public" ? publicSites : [...published, ...memberSites].filter(site => (
         scope === "feed" || (scope === "owned" && site.relationship === "owned") ||
         (scope === "collab" && site.relationship === "shared") || (scope === "pinned" && site.pinned)
       ));
@@ -711,6 +712,8 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
     changePreview(answer?: PreviewAnswer) { previewAnswer = answer; },
     /** From now on nobody may read what the notifications are about. */
     takeNotifications() { notificationsGone = true; },
+    /** An agent has published something for the member. */
+    publish(slug: string, title: string) { published.unshift({ ...memberSites[1], slug, title, updatedAt: Date.now() }); },
     fail() { status = 503; },
     recover() { status = 200; },
     setDisplayName(value: string) { displayName = value; },

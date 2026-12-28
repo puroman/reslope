@@ -18,5 +18,10 @@ export interface PackageMeta {
 const EXTENSIONS: [extension: RegExp, format: ArchiveFormat][] = [[/\.(tar\.gz|tgz)$/i, "tar.gz"], [/\.tar$/i, "tar"], [/\.zip$/i, "zip"], [/\.rar$/i, "rar"], [/\.7z$/i, "7z"]];
 export const archiveFormat = (name: string) => EXTENSIONS.find(([extension]) => extension.test(name))?.[1];
 export const isPackageInternal = (path: string) => path === PACKAGE_DIR || path.startsWith(PACKAGE_DIR + "/");
+const MEDIA: [tag: "img" | "video" | "audio", names: RegExp][] = [["img", /\.(png|jpe?g|gif|webp|avif|svg)$/i], ["video", /\.(mp4|mov|webm)$/i], ["audio", /\.(mp3|m4a|ogg|wav)$/i]];
+/** The element that shows a picture, a video or a sound, if the file is one. */
+export const mediaTag = (path: string) => MEDIA.find(([, names]) => names.test(path))?.[0];
+/** What a package is called when neither a person nor its folder or archive gives it a name. */
+export const packageTitle = (paths: readonly string[], others = "Files") => paths.length === 1 ? paths[0].split("/").pop()! : others;
 /** The page a package opens on, or null when it only has its list of files. */
 export const packageLandingPage = ({ files }: Pick<PackageMeta, "files">) => files.find(({ path }) => /^index\.html?$/i.test(path))?.path ?? null;
