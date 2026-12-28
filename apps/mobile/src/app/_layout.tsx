@@ -15,6 +15,7 @@ import { checkCopies, copiesFor, copyFor, isGone, keepOffline } from "@/copying"
 import { DataProvider, type Data } from "@/data";
 import { t } from "@/i18n";
 import { hasUnread, readNotice, readNotices, readNoticeTarget } from "@/notices";
+import { clearPictures } from "@/pictures";
 import { arrange, publish } from "@/publishing";
 import { recentsOf, rememberOpened, rememberWord } from "@/recents";
 import { beginSave, dropSaves } from "@/saves";
@@ -31,6 +32,7 @@ export const unstable_settings = { anchor: "index" };
 tidyCopies();
 void loadAccounts().then(checkCopies);
 dropSaves();
+clearPictures();
 listenForShares();
 AppState.addEventListener("change", state => {
   if (state !== "active") return;

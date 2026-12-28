@@ -95,16 +95,16 @@ export function sampleComments(which: "report" | "none" | "long" = "report"): Co
       threads[at] = { ...before, thread: { ...before.thread, revision: before.thread.revision + 1, resolution } };
       return threads[at].thread;
     },
-    async create(_target, { body, format, mentions }) {
-      const begun = thread({ id: `new-${threads.length}`, said: [["You", 0, body]], also: { content: { state: "visible", body, format, mentions } } });
+    async create(_target, { body, format, mentions, images }) {
+      const begun = thread({ id: `new-${threads.length}`, said: [["You", 0, body]], also: { content: { state: "visible", body, format, mentions }, attachments: images } });
       threads.unshift(begun);
       return begun;
     },
-    async send({ kind, thread: { thread: { id } }, ...edit }, { body, format, mentions }) {
+    async send({ kind, thread: { thread: { id } }, ...edit }, { body, format, mentions, images }) {
       const { messages } = threads.find(each => each.thread.id === id)!, content = { state: "visible", body, format, mentions } as const;
       const old = kind === "edit" && "message" in edit ? messages.items.find(each => each.id === edit.message.id) : undefined;
-      if (old) return replace(messages, { ...old, content, revision: old.revision + 1, editedAt: Date.now() });
-      const [message] = [{ ...messages.items[0]!, id: `${id}-${messages.items.length}`, isRoot: false, createdAt: Date.now(), authorUserId: me, authorDisplayName: nameOf("You"), attachments: undefined, reactions: undefined, content }];
+      if (old) return replace(messages, { ...old, content, attachments: images, revision: old.revision + 1, editedAt: Date.now() });
+      const [message] = [{ ...messages.items[0]!, id: `${id}-${messages.items.length}`, isRoot: false, createdAt: Date.now(), authorUserId: me, authorDisplayName: nameOf("You"), attachments: images, reactions: undefined, content }];
       messages.items = [...messages.items, message];
       return message;
     },
@@ -121,6 +121,8 @@ export function sampleComments(which: "report" | "none" | "long" = "report"): Co
     likes: { read: async () => likes, save: async liked => likes = { count: likes.count + Number(liked) - Number(likes.liked), liked } },
     people: async (_scope, word) => ["Jonas Weber", "Johanna Lind", "Priya Nair", "Sam Okafor", "Mei Tanaka", "Lena Fischer"]
       .filter(label => label.toLowerCase().includes(word.toLowerCase())).map(label => ({ userId: idOf(label), label })),
+    upload: async (_scope, { name, size }) => ({ image: { id: `sample-${name}`, name, mimeType: "image/png", byteSize: size, width: 1200, height: 800 }, resized: false }),
+    forget: async () => {},
     drafts: () => ({ read: () => drafts, write(next) { drafts = next; } }),
     unread: async () => left(),
     async markRead(_scope, _userId, { messageIds = [] }) {

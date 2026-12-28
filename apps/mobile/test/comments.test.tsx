@@ -21,17 +21,17 @@ const rights = { canRead: true, canReply: true, canCreate: true, canAggregate: t
 
 describe("the comments on a server", () => {
   const real = phone.fetch, scope: CommentScope = { siteId: "site", versionId: "v2", entry: { kind: "main" } };
-  let asked: { address: string; method: string; person?: string; body?: unknown }[], says: unknown, status: number, server: CommentServer, stop: AbortController;
+  let asked: { address: string; method: string; person?: string; body?: unknown }[], says: unknown, status: number, server: CommentServer, stop: AbortController, more: Record<string, string>;
   beforeEach(async () => {
-    [asked, says, status, stop] = [[], {}, 200, new AbortController()];
+    [asked, says, status, stop, more] = [[], {}, 200, new AbortController(), {}];
     phone.fetch = async (address, init) => {
       const { origin, pathname } = new URL(address), headers = new Headers(init.headers), person = headers.get("authorization")?.slice(7) ?? headers.get("cookie")?.split("=")[1];
       const answer = (body: string | Uint8Array<ArrayBuffer>, code = 200, more = {}) => new Response(body, { status: code, headers: { "content-type": "application/json", "reslope-account": headers.get("reslope-account") ?? "", ...more } });
       if (pathname === "/api/v1/auth/app-session") return answer(JSON.stringify({ account: { id: person }, expiresAt: Date.now() + 1e6 }), 200, { "set-cookie": `__Host-reslope_session=${person}; Path=/` });
       if (pathname === "/api/v1/auth/me") return answer(JSON.stringify({ user: person ? { id: person } : null }));
       if (!pathname.startsWith("/api/v1/artifacts/")) return new Response(null, { status: 404 });
-      asked.push({ address: address.slice(`${origin}/api/v1/artifacts/`.length), method: init.method ?? "GET", person, ...(init.body ? { body: JSON.parse(String(init.body)) } : {}) });
-      return answer(typeof says === "string" || says instanceof Uint8Array ? says as string : JSON.stringify(says), status);
+      asked.push({ address: address.slice(`${origin}/api/v1/artifacts/`.length), method: init.method ?? "GET", person, ...(init.body ? { body: init.body instanceof Uint8Array ? [headers.get("content-type"), new TextDecoder().decode(init.body)] : JSON.parse(String(init.body)) } : {}) });
+      return answer(typeof says === "string" || says instanceof Uint8Array ? says as string : JSON.stringify(says), status, more);
     };
     const { id } = await connections.add({ baseUrl: "https://team.example.test", allowInsecureHttp: false, label: "Team", account: { subject: "alex", email: "alex@example.test" } }, { accessToken: "alex", refreshToken: "alex" });
     await loadAccounts();
@@ -94,7 +94,9 @@ describe("the comments on a server", () => {
 
   it("take a reply and a new wording of it, also after the artifact was left, and only an answer to that", async () => {
     const thread = row as unknown as CommentThreadDetail, text = { body: "Yes", format: "lightweight", mentions: [], images: [] } as const, id = crypto.randomUUID();
-    const send = (edit?: object) => server.send(edit ? { kind: "edit", thread, message: edit as never } : { kind: "reply", thread }, { ...text, mentions: [], images: [] }, id);
+    // The thread has the comment that is changed.
+    const having = (edit: object) => ({ ...thread, messages: { ...thread.messages, items: [{ ...message, ...edit }] } }) as unknown as CommentThreadDetail;
+    const send = (edit?: object) => server.send(edit ? { kind: "edit", thread: having(edit), message: edit as never } : { kind: "reply", thread }, { ...text, mentions: [], images: [] }, id);
     says = { ...message, id: "m/2", isRoot: false };
     stop.abort();
     assert.equal((await send()).id, "m/2");
@@ -115,6 +117,63 @@ describe("the comments on a server", () => {
     assert.deepEqual(was(), ["alex", "DELETE", "a%20b/comments/t1/messages/m%2F1", { expectedRevision: 3 }]);
     for (says of [{ ...message, id: "m/1" }, { ...message, content: gone }]) await assert.rejects(remove(), { status: 502 });
     for (status of [401, 403, 404, 409]) await assert.rejects(remove(), { status });
+  });
+
+  const picture = { id: "cat_1", name: "a.jpg", mimeType: "image/jpeg", byteSize: 3, width: 4, height: 5 };
+
+  it("take a picture for a comment there, and say what became of it", async () => {
+    const give = (signal = new AbortController().signal) => server.upload({ ...scope, id: "s" } as CommentScope, new File(["abc"], "Käse.jpg", { type: "image/jpeg" }), signal);
+    [says, status] = [picture, 201];
+    assert.deepEqual(await give(), { image: picture, resized: false });
+    const [person, method, address, [type, body]] = was() as [string, string, string, [string, string]], [, boundary] = /^multipart\/form-data; boundary=(\S+)$/.exec(type)!;
+    assert.deepEqual([person, method, address], ["alex", "POST", "a%20b/comments/attachments"]);
+    assert.deepEqual(body.split(`--${boundary}`).map(part => part.trim()), ["", `Content-Disposition: form-data; name="scope"\r\n\r\n${JSON.stringify(scope)}`, 'Content-Disposition: form-data; name="file"; filename="Käse.jpg"\r\n\r\nabc', "--"]);
+    more = { "x-artifact-image-resized": "true" };
+    assert.equal((await give()).resized, true);
+    for (says of [{ ...picture, mimeType: "image/heic" }, "no JSON"]) await assert.rejects(give(), { status: 502 });
+    for (const [is, code] of [[413, "image_too_large"], [400, "image_invalid"]] as const) {
+      [says, status] = [{ error: "No", code }, is];
+      await assert.rejects(give(), { status, code });
+    }
+    // Of a 429 the app's requests keep only that the server is busy.
+    [says, status] = [{ error: "No", code: "image_limit" }, 429];
+    await assert.rejects(give(), { status: 429, code: undefined });
+    [says, status] = ["<html>", 500];
+    await assert.rejects(give(), { status: 500, code: undefined });
+    const count = asked.length;
+    await assert.rejects(give(AbortSignal.abort()));
+    assert.equal(asked.length, count);
+  });
+
+  it("delete one that no comment has, also after the artifact was left", async () => {
+    stop.abort();
+    await server.forget("cat/1");
+    assert.deepEqual(was(), ["alex", "DELETE", "a%20b/comments/attachments/cat%2F1"]);
+    status = 404;
+    await assert.rejects(server.forget("cat_1"), { status: 404 });
+  });
+
+  it("hear of the pictures of a comment, and of those of an edit only if they have changed", async () => {
+    const id = crypto.randomUUID(), text = { body: "", format: "lightweight" as const, mentions: [] }, other = { ...picture, id: "cat_2" }, ids = () => (asked.at(-1)!.body as { attachmentIds?: string[] }).attachmentIds;
+    const thread = { ...row, messages: { ...row.messages, items: [{ ...message, attachments: [picture] }] } } as unknown as CommentThreadDetail;
+    says = row;
+    await server.create({ kind: "create", scope, anchor: { kind: "document", schemaVersion: 1, filePath: "index.html" } }, { ...text, images: [picture, other] as never }, id);
+    assert.deepEqual(ids(), ["cat_1", "cat_2"]);
+    says = message;
+    await server.send({ kind: "reply", thread }, { ...text, images: [other] as never }, id);
+    assert.deepEqual(ids(), ["cat_2"]);
+    for (const [images, expected] of [[[picture], undefined], [[picture, other], ["cat_1", "cat_2"]], [[], []]] as const) {
+      await server.send({ kind: "edit", thread, message: thread.messages.items[0]! }, { ...text, images: images as never }, id);
+      assert.deepEqual(ids(), expected);
+    }
+    // One that the thread has not loaded: what the person sees is what they mean.
+    says = { ...message, id: "m9" };
+    await server.send({ kind: "edit", thread, message: { ...thread.messages.items[0]!, id: "m9" } }, { ...text, images: [] }, id);
+    assert.deepEqual(ids(), []);
+    [says, status] = [{ error: "No", code: "image_unavailable" }, 409];
+    await assert.rejects(server.send({ kind: "reply", thread }, { ...text, images: [other] as never }, id), { status: 409, reason: "image_unavailable" });
+    says = { error: "No", code: "other" };
+    await assert.rejects(server.send({ kind: "reply", thread }, { ...text, images: [] }, id), (cause: object) => !("reason" in cause));
   });
 
   it("ask for the likes of the artifact, and like it also after it was left", async () => {
