@@ -77,6 +77,7 @@ export const readThread = (said: unknown) => row.parse(said);
 /** The same without what was said in it. */
 export const readStatus = (said: unknown) => thread.parse(said);
 export const readMessage = (said: unknown) => message.parse(said);
+export const readLikes = (said: unknown) => z.object({ count: z.number().int().nonnegative(), liked: z.boolean() }).parse(said);
 export const readReactions = (said: unknown) => listOf(reaction).parse(said);
 /** The server compares a name letter by letter. One that the app would show in another way cannot be sent, so it is left out. */
 export const readPeople = (said: unknown): Person[] => z.object({ items: listOf(person) }).parse(said).items;

@@ -105,6 +105,18 @@ describe("the comments on a server", () => {
     for (status of [401, 403, 404, 409]) await assert.rejects(remove(), { status });
   });
 
+  it("ask for the likes of the artifact, and like it also after it was left", async () => {
+    says = { count: 2, liked: true, activity: [{ id: "x", name: "Mei" }] };
+    assert.deepEqual(await server.likes.read(), { count: 2, liked: true });
+    assert.deepEqual(was(), ["alex", "GET", "a%20b/likes"]);
+    stop.abort();
+    assert.deepEqual(await server.likes.save(true), { count: 2, liked: true });
+    assert.deepEqual(was(), ["alex", "PUT", "a%20b/likes", { liked: true }]);
+    await assert.rejects(server.likes.read());
+    for (says of [{ count: "2", liked: true }, { count: 2 }, { count: -1, liked: true }, "no JSON"]) await assert.rejects(server.likes.save(false), { status: 502 });
+    for (status of [401, 403, 404]) await assert.rejects(server.likes.save(false), { status });
+  });
+
   it("add an emoji or take it back, and give what the comment has then", async () => {
     const react = (reacted: boolean) => server.react("t1", "m/1", "👍", reacted), taken = [{ emoji: "👍", count: 2, reacted: true }];
     stop.abort();

@@ -6,6 +6,7 @@ import type { SharingPolicy } from "@reslope/contracts/sharing-policy";
 import type { Target, Text } from "@reslope/ui/comments/core/composer";
 import type { DraftStore } from "@reslope/ui/comments/core/drafts";
 import type { DiscussionSource } from "@reslope/ui/comments/core/feed";
+import type { LikesSource } from "@reslope/ui/comments/core/likes";
 import type { ReadMark, Unread } from "@reslope/ui/comments/core/unread";
 import { createContext, useContext } from "react";
 import type { Send } from "@/answer";
@@ -184,6 +185,8 @@ export interface CommentServer extends Pick<DiscussionSource, "access" | "list" 
   create(target: Extract<Target, { kind: "create" }>, text: Text, requestId: string): Promise<CommentThreadDetail>;
   /** Sends a reply, or a new wording of one. It goes on when the artifact is left. The same id again gives the reply that is there already. */
   send(target: Exclude<Target, { kind: "create" }>, text: Text, requestId: string): Promise<CommentMessage>;
+  /** How many people like the artifact, and whether this one does. A like goes on when the artifact is left. */
+  likes: LikesSource;
   /** Who can be named there, by a part of the name. */
   people(scope: CommentScope, word: string): Promise<Person[]>;
   /** What this person has begun to write under the artifact. It is kept on this phone. */
