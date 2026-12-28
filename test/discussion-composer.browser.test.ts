@@ -337,7 +337,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     beforeEach(() => api.allow({ canReadVersions: false, canAggregate: false }));
 
     it("lets them write on in the same place and takes the words along when they ask for it", async () => {
-      api.add("u-ben", "Only for version 2");
+      api.add("u-ben", "Said on version 2");
       await open();
       await write("Why is Basic 38");
       const field = await page.$(editor);
@@ -351,7 +351,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
       expect(await field!.evaluate(node => node.isConnected && node === document.activeElement)).toBe(true);
       expect(await text(newer)).toContain("There is a new version of this page. Your text goes on there as a comment on the whole page.");
       expect(await text("#artifact-comments")).not.toContain(GONE);
-      expect(await text("#artifact-comments")).not.toContain("Only for version 2");
+      expect(await text("#artifact-comments")).not.toContain("Said on version 2");
       // Sending does not post to a version that is over, nor to one that nobody has seen.
       await sendByKeyboard();
       await typed("Why is Basicx 38");
@@ -363,8 +363,8 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
       await expect.poll(stored).toEqual([]);
     });
 
-    it("keeps the field of a reply without the discussion, and goes on with it as a comment", async () => {
-      const id = api.add("u-ben", "Only for version 2");
+    it("keeps the field of a reply without the discussion, and goes on with it in the thread", async () => {
+      const id = api.add("u-ben", "Said on version 2");
       await open();
       await openThread(id);
       await page.type(reply, "I agree");
@@ -372,12 +372,66 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
       await page.waitForSelector(newer);
       await page.keyboard.type(" with Ben");
       await typed("I agree with Ben", reply);
-      expect(await text("#artifact-comments")).not.toContain("Only for version 2");
+      expect(await text(newer)).toContain("There is a new version of this page. Your draft is preserved.");
+      expect(await text("#artifact-comments")).not.toContain("Said on version 2");
       await page.locator(newer + " ::-p-text(Show new version)").click();
-      await typed("I agree with Ben");
-      await expect.poll(focused).toBe("Comment");
+      await page.waitForSelector("::-p-text(Said on version 2)");
+      await typed("I agree with Ben", reply);
+      await expect.poll(focused).toBe("Reply");
+    });
+
+    it("sends a reply to its thread without another look", async () => {
+      const id = api.add("u-ben", "Said on version 2");
+      await open();
+      await openThread(id);
+      await page.type(reply, "Agreed");
+      await replaced();
+      await page.waitForSelector(newer);
+      await sendByKeyboard();
+      await expect.poll(() => api.posted()).toMatchObject([{ body: "Agreed" }]);
+      await expect.poll(stored).toEqual([]);
+    });
+
+    it("goes on with the text that was being written, and not with an older draft", async () => {
+      const id = api.add("u-ben", "Said on version 2");
+      await open();
+      await openThread(id);
+      await page.type(reply, "An answer for later");
+      await page.locator('[aria-label="All comments"]').click();
+      // Leaving a thread is a step back in the history, which takes a moment.
+      await page.waitForFunction(() => !location.hash);
+      await new Promise(resolve => setTimeout(resolve, 300));
+      await write("The words of now");
+      await replaced();
+      await page.locator(newer + " ::-p-text(Show new version)").click();
+      await page.waitForSelector(newer, { hidden: true });
+      await typed("The words of now");
+      expect((await stored()).map(({ body }) => body).sort()).toEqual(["An answer for later", "The words of now"]);
+    });
+
+    it("asks for the earlier copy first when the answer to a comment was lost", async () => {
+      await open();
+      await write("Sent once");
+      api.lose(({ method, path }) => method === "POST" && path.endsWith("/comments"));
       await send();
-      await expect.poll(() => api.posted()).toMatchObject([{ body: "I agree with Ben", scope: { versionId: "v3" }, anchor: { kind: "document" } }]);
+      await page.waitForSelector(".comment-error");
+      await page.waitForNetworkIdle({ idleTime: 100 });
+      await replaced();
+      await page.waitForSelector(newer);
+      expect(await text(newer)).toContain("Your draft is preserved.");
+      await sendByKeyboard();
+      await expect.poll(stored).toEqual([]);
+      expect(new Set(api.posted().map(({ clientRequestId }) => clientRequestId)).size).toBe(1);
+      expect(new Set(api.posted().map(({ scope }) => (scope as { versionId: string }).versionId))).toEqual(new Set(["v2"]));
+    });
+
+    it("offers nobody to mention any more", async () => {
+      await open();
+      await write("@");
+      await page.waitForSelector("[role=listbox] [role=option]");
+      await replaced();
+      await page.waitForSelector(newer);
+      expect(await page.$("[role=listbox]")).toBeNull();
     });
 
     it("says so after a refused send, before the page has noticed", async () => {

@@ -44,6 +44,20 @@ for (const mount of ["", "/migration"]) {
       const [saved] = await Promise.all([page.waitForResponse(response => response.request().method() === "POST" && response.url().endsWith(`/${slug}/comments`)), page.locator('.comment-composer[data-active] button[type="submit"]').click()]);
       const { space, messages } = await saved.json();
       assert.deepEqual([saved.status(), space.versionId, messages.items[0].content.body], [201, second, "Why is Basic 38, and not the other rate? Thanks."], account);
+
+      // A reply goes to its thread, also from a page that shows the version before.
+      const answer = '.comment-composer[data-kind="reply"] textarea';
+      await page.waitForSelector(answer + ":enabled");
+      await page.type(answer, "One more thing");
+      await send(owner, `/artifacts/${slug}/versions`, "POST", { mode: "paste", html: "<h1>Basic 30</h1>" });
+      await page.waitForSelector(newer);
+      await page.keyboard.type(": yearly?");
+      assert.equal(await shown(), second);
+      const [replied] = await Promise.all([page.waitForResponse(response => response.request().method() === "POST" && response.url().endsWith("/messages")), page.locator('.comment-composer[data-active] button[type="submit"]').click()]);
+      assert.deepEqual([replied.status(), (await replied.json()).content.body], [200, "One more thing: yearly?"], account);
+      // Nothing is being written any more. For whoever may edit, the page now moves on by itself. The other one is told in the list.
+      if (viewerAccess === "edit") await page.waitForFunction(id => document.querySelector<HTMLElement>("[data-artifact-version]")?.dataset.artifactVersion !== id, {}, second);
+      else await page.waitForSelector(".comment-panel .ds-banner ::-p-text(There is a new version of this page.)");
       await context.close();
     }
   });
