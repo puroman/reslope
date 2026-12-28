@@ -222,9 +222,17 @@ const CardLink = ({ children, ...props }) => {
   return cloneElement(card, { onPress: props.onPress });
 };
 const Link = Object.assign(props => createElement(props.asChild ? CardLink : TextLink, props), { Trigger: () => null, Menu: () => null, MenuAction: () => null });
+/** Which way each screen of the app may turn, by its route, and `all` the others. */
+globalThis.orientations = {};
+/** The app's navigator. It opens no screen here. */
+const Navigator = ({ screenOptions, children }) => {
+  orientations.all = screenOptions.orientation;
+  for (const { props: { name, options } } of [children].flat()) orientations[name] = options.orientation;
+  return null;
+};
 mock.module("expo-router", () => ({
-  Link,
-  Stack: { Screen: ({ options: { title, headerLeft, statusBarStyle } }) => { useEffect(() => { if (statusBarStyle) bars.clock = statusBarStyle; }, [statusBarStyle]); return title && createElement(web.Text, { role: "heading" }, headerLeft ? headerLeft({}) : title); }, SearchBar, Toolbar },
+  Link, DarkTheme: { dark: true, colors: {} }, DefaultTheme: { dark: false, colors: {} }, ThemeProvider: box,
+  Stack: Object.assign(Navigator, { Screen: ({ options: { title, headerLeft, statusBarStyle } }) => { useEffect(() => { if (statusBarStyle) bars.clock = statusBarStyle; }, [statusBarStyle]); return title && createElement(web.Text, { role: "heading" }, headerLeft ? headerLeft({}) : title); }, SearchBar, Toolbar }),
   Redirect: ({ href }) => { useEffect(() => { phone.went.push(`redirect ${href}`); }, [href]); return null; },
   router: Object.fromEntries(["navigate", "dismissTo", "dismissAll", "replace", "back"].map(way => [way, to => { phone.went.push(to === undefined ? way : `${way} ${typeof to === "string" ? to : JSON.stringify(to)}`); }]).concat([["canDismiss", () => true]])),
   // A "leave" event stands for another screen that opens over this one, and "back" for its end.

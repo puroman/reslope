@@ -24,11 +24,13 @@ const settled = () => new Promise(done => setTimeout(done, 5));
 const artifact: Artifact = { slug: "a", title: "Title of a", kind: "single", own: true, updatedAt: 0, official: true, pinned: false, page: "/s/a?version=v3" };
 const version = (number: number, more: Partial<Version> = {}): Version => ({ id: `v${number}`, number, current: false, official: false, createdAt: Date.now() - 2 * 3_600_000, own: false, author: "Mei Tanaka", ...more });
 /** What the page did: where it led, what it shared, what the server was asked. */
-let did: string[], kind: string, root: Root, opened: Artifact[], place: Place, world: Partial<Data>, published: boolean, card: string | undefined, versions: Version[] | "unreachable" | "problem", audience: Audience | undefined, refused: Record<string, "missing" | "unreachable" | "problem">, slow: Promise<unknown> | undefined, uses: Record<string, string[]>, discussion: CommentServer, below: number, goal: ComponentProps<typeof ArtifactPage>["goal"], reader = team;
+let did: string[], kind: string, root: Root, opened: Artifact[], place: Place, world: Partial<Data>, published: boolean, card: string | undefined, versions: Version[] | "unreachable" | "problem", audience: Audience | undefined, refused: Record<string, "missing" | "unreachable" | "problem">, slow: Promise<unknown> | undefined, uses: Record<string, string[]>, discussion: CommentServer, above: number, beside: number, below: number, goal: ComponentProps<typeof ArtifactPage>["goal"], reader = team;
 
+/** The same one each time that the page is drawn, as in the app. */
+const commentServer = () => discussion;
 function Page() {
   return (
-    <SafeAreaInsetsContext value={{ top: 0, right: 0, bottom: below, left: 0 }}><DataProvider value={{ ...sampleData, allowsHttp: false, setAllowsHttp() {}, openLibrary() {},
+    <SafeAreaInsetsContext value={{ top: above, right: beside, bottom: below, left: beside }}><DataProvider value={{ ...sampleData, allowsHttp: false, setAllowsHttp() {}, openLibrary() {},
       previewAddress: async (_library, _slug, _signal, { version: id = "v4" }) => {
         did.push(`ask ${id}`);
         await slow;
@@ -36,7 +38,7 @@ function Page() {
       },
       readVersions: async () => { did.push("versions"); return typeof versions === "string" ? { ok: false, reason: versions } : { ok: true, versions }; },
       readDetails: async () => ({ audience }),
-      commentServer: () => discussion,
+      commentServer,
       recents: () => ({ opened, words: [] }), controlsPlace: place, setControlsPlace: next => { place = next; root.render(<Page />); },
       share: (...link) => { did.push(`share ${link.join(" ")}`); }, openInBrowser: (base, page) => { did.push(`browser ${base}${page}`); }, ...world }}>
       <ArtifactPage library={reader} slug="a" title="Title of a" kind={kind} version={card} goal={goal} published={published} onCopies={() => { did.push("copies"); }} onBack={() => {}} onLeave={() => { did.push("leave"); }} />
@@ -78,7 +80,7 @@ beforeEach(() => {
   [card, versions, audience, refused, uses, slow] = ["v3", [version(3, { current: true, official: true })], undefined, {}, {}, undefined];
   [discussion, reader] = [silent, team];
   Object.assign(screenReader, { on: false, at: undefined });
-  [viewSize, below] = [{ width: 400, height: 800 }, 0];
+  [viewSize, below, above, beside] = [{ width: 400, height: 800 }, 0, 0, 0];
   dropPins(team.id);
   root = createRoot(document.body.appendChild(document.createElement("main")));
 });
@@ -441,7 +443,8 @@ describe("the button at rest", () => {
   it("is at the same part of the height on another screen", async () => {
     [place, viewSize] = [{ side: "left", height: 0.5 }, { width: 800, height: 400 }];
     await visit();
-    assert.deepEqual(at(), [24, 168]);
+    // Turned, it keeps a little off the upper edge too, where an iPhone has no clock.
+    assert.deepEqual(at(), [24, 176]);
   });
 
   it("goes above the keyboard and back to its place", async () => {
@@ -549,7 +552,7 @@ describe("the button at rest", () => {
       assert.deepEqual(at(), [323, 363]);
       viewSize = { width: 800, height: 400 };
       await draw();
-      assert.deepEqual(at(), [723, 163]);
+      assert.deepEqual(at(), [723, 171]);
     } finally { watch.disconnect(); [viewSize, stillness.short] = [whole, 0]; }
   });
 
@@ -595,6 +598,59 @@ describe("the button at rest", () => {
     } finally { [viewSize, stillness.short] = [whole, 0]; }
   });
 
+  describe("with the phone turned", () => {
+    /** As an iPhone says it: the notch at one side counts at both, and there is no clock. */
+    const turn = async () => { [viewSize, above, beside, below] = [{ width: 852, height: 393 }, 0, 59, 21]; await draw(); };
+    const upright = async () => { [viewSize, above, beside, below] = [{ width: 393, height: 852 }, 59, 0, 34]; await draw(); };
+
+    it("is in the same corner, clear of the notch and the edges, and so is the way back", async () => {
+      for (const [side, height, corner] of [["right", 1, [852 - 63 - 48, 393 - 21 - 48]], ["left", 1, [63, 393 - 21 - 48]], ["right", 0, [852 - 63 - 48, 16]], ["left", 0, [63, 16]]] as const) {
+        place = { side, height };
+        await upright();
+        await comes();
+        const before = at();
+        await turn();
+        assert.deepEqual([at(), place], [corner, { side, height }]);
+        await press("Show controls");
+        let back = named("Back")!;
+        while (!back.style.left) back = back.parentElement!;
+        assert.deepEqual([back.style.left, back.style.top], ["63px", "16px"]);
+        await press("Hide controls");
+        await upright();
+        assert.deepEqual(at(), before);
+        await act(async () => root.render(null));
+      }
+    });
+
+    it("has all of its menu on the screen, beside the way back, at every corner", async () => {
+      for (const side of ["left", "right"] as const) for (const height of [0, 0.5, 1]) for (const content of [220, 900]) {
+        place = { side, height };
+        await turn();
+        await comes();
+        viewSize = { ...viewSize, content };
+        await draw();
+        await menu();
+        const [x, y, width, tall] = surface() as [number, number, number, number], name = `${side} ${height} ${content}`;
+        assert.ok(x >= 59 && x + width <= 852 - 59 && y >= 12 && y + tall <= 393 - 17, `${name}: ${x} ${y} ${width} ${tall}`);
+        assert.ok(side === "right" || x >= 63 + 48 + 8 || y >= 16 + 48 + 8, `${name} lies on the way back`);
+        // Without a way back above it there is room for more.
+        if (content === 220) assert.equal(tall, 48 + 8 + 220, name);
+        await act(async () => root.render(null));
+      }
+    });
+
+    it("keeps the page, the menu and what is said while it turns", async () => {
+      await upright();
+      await comes();
+      await menu();
+      const { made } = webView, page = document.querySelector("iframe");
+      await turn();
+      assert.deepEqual([webView.made, document.querySelector("iframe") === page, named("Close the menu") !== undefined], [made, true, true]);
+      await upright();
+      assert.deepEqual([webView.made, document.querySelector("iframe") === page, named("Close the menu") !== undefined], [made, true, true]);
+    });
+  });
+
   it("scrolls its menu if that is longer than the screen, and then cannot be dragged by it", async () => {
     await visit();
     const whole = viewSize;
@@ -628,6 +684,32 @@ describe("the button at rest", () => {
     // What passes the button while the group opens does not take a quick second tap from it.
     assert.deepEqual([...cut.querySelectorAll("[style*='z-index: 1']")].flatMap(each => [...each.querySelectorAll("[role=button]")].map(button => button.getAttribute("aria-label"))), ["Hide controls"]);
     assert.deepEqual([...group.children].filter(each => each !== cut).map(each => each.textContent), ["", "2"]);
+  });
+});
+
+describe("the page of a turned phone", () => {
+  /** What lies around the page, and its color. */
+  const around = () => { let box: HTMLElement = document.querySelector("iframe")!; while (!box.style.paddingLeft) { box = box.parentElement!; if (box === document.body) return; } return [box.style.paddingLeft, box.style.paddingRight, box.style.backgroundColor]; };
+
+  for (const system of ["ios", "android"] as const) it(`keeps clear of the notch, with the color of its upper edge beside it, on ${system}`, async () => {
+    Platform.OS = system;
+    [viewSize, beside, below] = [{ width: 852, height: 393 }, 59, 21];
+    await draw();
+    await comes("#102030");
+    assert.deepEqual(around(), ["59px", "59px", "rgb(16, 32, 48)"]);
+  });
+
+  it("has Android's three buttons at its side in the color of that side", async () => {
+    Platform.OS = "android";
+    [viewSize, above, beside] = [{ width: 800, height: 360 }, 24, 48];
+    await draw();
+    await comes("#102030");
+    await act(async () => { (webView.told as { onPageEdges: (event: object) => void }).onPageEdges({ nativeEvent: { top: "#102030", bottom: "#ffffff" } }); });
+    assert.deepEqual([bars.clock, bars.buttons], ["light", "light"]);
+    // Upright they are below it.
+    [viewSize, beside, below] = [{ width: 360, height: 800 }, 0, 48];
+    await draw();
+    assert.deepEqual([bars.clock, bars.buttons], ["light", "dark"]);
   });
 });
 
@@ -1445,6 +1527,20 @@ describe("the comments of an artifact", () => {
       await press("Comments, 2 unread");
       await commentsOpen();
       assert.notEqual(document.activeElement?.tagName, "TEXTAREA");
+    });
+
+    it("keep a text that the person is writing while the phone turns", async () => {
+      await starts();
+      await press("Whole page");
+      await commentsOpen();
+      const field = document.querySelector("textarea")!, { made } = webView;
+      await act(async () => { Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!.call(field, "Half a sent"); field.dispatchEvent(new window.Event("input", { bubbles: true })); });
+      [viewSize, beside, below] = [{ width: 852, height: 393 }, 59, 21];
+      await draw();
+      assert.deepEqual([document.querySelector("textarea") === field, field.value, webView.made], [true, "Half a sent", made]);
+      [viewSize, beside, below] = [{ width: 400, height: 800 }, 0, 0];
+      await draw();
+      assert.deepEqual([document.querySelector("textarea") === field, field.value, webView.made], [true, "Half a sent", made]);
     });
 
     it("are about the whole artifact with \"Whole page\", also after another place", async () => {
