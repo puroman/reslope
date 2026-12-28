@@ -227,6 +227,15 @@ it("leaves the page the space that the search field does not take", async () => 
 });
 
 describe("a full picture", () => {
+  it("begins between the clock and the system's buttons, in the middle", async () => {
+    for (const [top, bottom, sizes] of [[0, 0, ["200px", "800px"]], [24, 48, ["176px", "704px"]], [59, 34, ["170.5px", "682px"]]] as const) {
+      await draw(<SafeAreaInsetsContext.Provider value={{ top, right: 0, bottom, left: 0 }}><FullPicture address="data:," label="Tall" size={{ width: 1, height: 4 }} onClose={() => {}} /></SafeAreaInsetsContext.Provider>);
+      const { width, height } = (document.querySelector("[aria-label=Tall]")!.firstElementChild as HTMLElement).style;
+      assert.deepEqual([width, height], sizes);
+      await draw(<p />);
+    }
+  });
+
   for (const [system, dark, icons] of [["ios", false, "default"], ["ios", true, "default"], ["android", false, "dark-content"], ["android", true, "light-content"]] as const) {
     it(`has a clock for its own background until it closes, on ${system} in ${dark ? "dark" : "light"} mode`, async t => {
       const was = Platform.OS;
