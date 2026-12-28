@@ -1,0 +1,100 @@
+diff --git a/android/src/main/java/expo/modules/ui/ModalBottomSheetView.kt b/android/src/main/java/expo/modules/ui/ModalBottomSheetView.kt
+index d43f4db808c2c61427a3b425241db4e7d5bb33c9..bb9ea856c42e4913ade1cc32a44a720202b118d6 100644
+--- a/android/src/main/java/expo/modules/ui/ModalBottomSheetView.kt
++++ b/android/src/main/java/expo/modules/ui/ModalBottomSheetView.kt
+@@ -7,6 +7,7 @@ import android.app.Dialog
+ import android.content.Context
+ import android.graphics.Color
+ import android.view.KeyEvent
++import android.view.Window
+ import android.view.inputmethod.InputMethodManager
+ import androidx.compose.foundation.layout.WindowInsets
+ import androidx.compose.material3.BottomSheetDefaults
+@@ -19,6 +20,9 @@ import androidx.compose.material3.rememberModalBottomSheetState
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.DisposableEffect
+ import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.SideEffect
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
+ import androidx.compose.runtime.rememberCoroutineScope
+ import androidx.compose.ui.graphics.Color as ComposeColor
+ import androidx.compose.ui.graphics.luminance
+@@ -26,6 +30,7 @@ import androidx.compose.ui.graphics.takeOrElse
+ import androidx.compose.ui.platform.LocalLayoutDirection
+ import androidx.compose.ui.platform.LocalView
+ import androidx.compose.ui.window.DialogWindowProvider
++import androidx.core.view.WindowCompat
+ import expo.modules.kotlin.records.Field
+ import expo.modules.kotlin.records.Record
+ import expo.modules.kotlin.types.OptimizedRecord
+@@ -48,6 +53,7 @@ data class ModalBottomSheetViewProps(
+   val initialFullyExpanded: Boolean = false,
+   val containerColor: Color? = null,
+   val contentColor: Color? = null,
++  val navigationBarContentColor: Color? = null,
+   val scrimColor: Color? = null,
+   val showDragHandle: Boolean = true,
+   val sheetGesturesEnabled: Boolean = true,
+@@ -166,6 +172,8 @@ fun FunctionalComposableScope.ModalBottomSheetContent(
+     )
+   }
+ 
++  val sheetWindow = remember { mutableStateOf<Window?>(null) }
++
+   ModalBottomSheet(
+     sheetState = sheetState,
+     onDismissRequest = onDismissRequest,
+@@ -190,9 +198,20 @@ fun FunctionalComposableScope.ModalBottomSheetContent(
+     modifier = ModifierRegistry.applyModifiers(props.modifiers, appContext, composableScope, globalEventDispatcher)
+   ) {
+     ForwardKeyEventsToActivity(appContext.currentActivity)
++    val sheetView = LocalView.current
++    SideEffect { sheetWindow.value = (sheetView.parent as? DialogWindowProvider)?.window }
+     Children(UIComposableScope(), filter = { !isSlotView(it) })
+   }
+ 
++  // Material3 gives both bars the content color whenever the sheet changes. This comes after it.
++  val window = sheetWindow.value
++  val navigationBarContentColor = props.navigationBarContentColor.composeOrNull
++  if (window != null && navigationBarContentColor != null) {
++    SideEffect {
++      WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = navigationBarContentColor.luminance() < 0.5f
++    }
++  }
++
+   LaunchedEffect(Unit) {
+     if (props.initialFullyExpanded && !props.skipPartiallyExpanded) {
+       try {
+diff --git a/build/jetpack-compose/ModalBottomSheet/index.d.ts b/build/jetpack-compose/ModalBottomSheet/index.d.ts
+index c2297b5e4b5b0d5ae066658219b338c15610f8c9..be828120486de89f960ee3980255755cc2c3924c 100644
+--- a/build/jetpack-compose/ModalBottomSheet/index.d.ts
++++ b/build/jetpack-compose/ModalBottomSheet/index.d.ts
+@@ -65,6 +65,11 @@ export interface ModalBottomSheetProps {
+      * The preferred color of the content inside the bottom sheet.
+      */
+     contentColor?: ColorValue;
++    /**
++     * What the buttons of the system's navigation bar are light or dark by. The content color if it is left out.
++     * @platform android
++     */
++    navigationBarContentColor?: ColorValue;
+     /**
+      * The color of the scrim overlay behind the bottom sheet.
+      */
+diff --git a/src/jetpack-compose/ModalBottomSheet/index.tsx b/src/jetpack-compose/ModalBottomSheet/index.tsx
+index 1755ee1de5ad442cf7ca17f0230043c939c0c3b5..7eab3da47f4685538bdd474a98d78608a670afd7 100644
+--- a/src/jetpack-compose/ModalBottomSheet/index.tsx
++++ b/src/jetpack-compose/ModalBottomSheet/index.tsx
+@@ -80,6 +80,11 @@ export interface ModalBottomSheetProps {
+    * The preferred color of the content inside the bottom sheet.
+    */
+   contentColor?: ColorValue;
++  /**
++   * What the buttons of the system's navigation bar are light or dark by. The content color if it is left out.
++   * @platform android
++   */
++  navigationBarContentColor?: ColorValue;
+   /**
+    * The color of the scrim overlay behind the bottom sheet.
+    */

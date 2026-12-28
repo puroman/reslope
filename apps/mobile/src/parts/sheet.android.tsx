@@ -97,9 +97,9 @@ function Shown({ sheet, onClose, title, count, button, resizable, scrolls, foote
   );
   return (
     <Host style={{ position: "absolute" }}>
-      {/* Its window has a clock and buttons of its own. Material makes them light or dark by this color, which nothing else here takes.
-          The system draws a strip under three buttons, so they can be read over the sheet too. */}
-      <ModalBottomSheet ref={sheet} onDismissRequest={onClose} skipPartiallyExpanded containerColor={colors.sheet} contentColor={behind ? isDark(behind) ? "#ffffff" : "#000000" : colors.foreground}
+      {/* Its window has a clock and buttons of its own. Material makes them light or dark by the first of these colors, which nothing else
+          here takes, and our patch the buttons by the second. */}
+      <ModalBottomSheet ref={sheet} onDismissRequest={onClose} skipPartiallyExpanded containerColor={colors.sheet} contentColor={behind ? isDark(behind) ? "#ffffff" : "#000000" : colors.foreground} navigationBarContentColor={colors.foreground}
         scrimColor={resizable && "transparent"} showDragHandle={!resizable} sheetGesturesEnabled={!resizable}>
         {/* The sheet's window hears Back, and would close with all that it holds. */}
         <BackHandler enabled={over !== undefined} onBack={() => over?.onBack()} />

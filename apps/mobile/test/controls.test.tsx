@@ -685,7 +685,7 @@ describe("the version on the screen", () => {
         await comes(top);
         assert.deepEqual(bars, { clock: icons, buttons: icons });
         await press("Official · v3. Versions");
-        assert.deepEqual(bars, { clock: icons, buttons: icons, sheet: icons });
+        assert.deepEqual(bars, { clock: icons, buttons: icons, sheet: { clock: icons, buttons: dark ? "light" : "dark" } });
         await choose("Version 3");
         assert.deepEqual(bars, { clock: icons, buttons: icons });
       } finally {

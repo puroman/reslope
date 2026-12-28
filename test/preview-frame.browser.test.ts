@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import { launch, type Browser, type Frame, type Page } from "puppeteer-core";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { FRAME_MESSAGES } from "@reslope/contracts/preview-canvas";
-import { framePage } from "@/lib/viewing/page";
+import { authoredSource, framePage } from "@/lib/viewing/page";
 
 const HEIGHT = 700, CLOCK = 59, MOUNT = "/team", OLD = `${MOUNT}/api/preview/trip~v3.old/`, NEW = `${MOUNT}/api/preview/trip~v3.new-1_a/`;
 type Outer = Window & { clock: number; stays: unknown[]; heard: string[]; color: string; apply: () => void };
@@ -58,6 +58,11 @@ const pages: Record<string, string> = {
   shade: '<body style="margin:0"><div style="background:#ff5a36;min-height:100vh">Page</div><div style="position:fixed;inset:0;background:rgba(0,0,0,.5)"><dialog open>Question</dialog></div></body>',
   header: `<body style="margin:0"><header style="height:200px;background:#ff5a36">A header alone</header>${text(50)}</body>`,
   marked: '<style>[data-theme=light]{background:#fff}[data-theme=dark]{background:#0a141e}</style><body>Knows only the mark</body>',
+  // Whole pages without a head tag.
+  light: '<!doctype html><html lang="en" data-theme="light"><meta charset="utf-8"><style>[data-theme=dark]{background:#0a141e}</style><p>Chose light</p>',
+  noted: '<!-- A note --><!DOCTYPE html>\n<!-- Another --><html data-theme="light"><title>Chose light</title><p>Text</p>',
+  headless: '<!doctype html><html lang="en"><meta charset="utf-8"><style>[data-theme=dark]{background:#0a141e}</style><p>Chose nothing</p>',
+  rootless: '<!doctype html><meta charset="utf-8"><style>[data-theme=dark]{background:#0a141e}</style><p>Chose nothing</p>',
 };
 
 describe.skipIf(!process.env.E2E_CHROME)("An artifact in the frame of an app", () => {
@@ -73,7 +78,7 @@ describe.skipIf(!process.env.E2E_CHROME)("An artifact in the frame of an app", (
       if (!page) return void answer.writeHead(404).end();
       answer.setHeader("content-security-policy", "sandbox allow-downloads allow-forms allow-modals allow-popups allow-scripts");
       const [, root, folder = "", name] = at;
-      answer.end(framePage(`<!doctype html><html><head></head>${page}</html>`, { root, base: root + folder, mount: MOUNT, path: `${folder}${name}.html`, forApp: true,
+      answer.end(framePage(page.startsWith("<!") ? page : `<!doctype html><html><head></head>${page}</html>`, { root, base: root + folder, mount: MOUNT, path: `${folder}${name}.html`, forApp: true,
         reader: searchParams.has("anyone") ? "*" : origin }));
     });
     await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
@@ -129,6 +134,18 @@ describe.skipIf(!process.env.E2E_CHROME)("An artifact in the frame of an app", (
       await theme(value);
       await shown.waitForFunction(color => getComputedStyle(document.documentElement).backgroundColor === color, { timeout: 5000 }, color);
       if (shown === frame) await page.waitForFunction(color => (window as unknown as Outer).color === color, { timeout: 5000 }, color);
+    }
+  });
+
+  // Only a browser shows this: jsdom gives the root the page's own attributes afterwards.
+  it.each([["light", "light"], ["noted", "light"], ["headless", undefined], ["rootless", undefined]])("draws a page without a head tag as on its own, with the theme it chose: %s", async (name, chosen) => {
+    const { page, frame } = await show(name);
+    for (const system of ["dark", "light"]) {
+      await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: system }]);
+      await frame.goto(origin + OLD + name + ".html");
+      const [mode, theme, lang, own] = await frame.evaluate(() => [document.compatMode, document.documentElement.dataset.theme, document.documentElement.lang, document.documentElement.outerHTML]);
+      expect([mode, theme, lang]).toEqual(["CSS1Compat", chosen ?? system, /lang="(\w+)"/.exec(pages[name])?.[1] ?? ""]);
+      expect(/^<html[^>]*>/.exec(authoredSource(own!))![0]).toBe(/<html[^>]*>/.exec(pages[name])?.[0] ?? "<html>");
     }
   });
 

@@ -323,7 +323,7 @@ PY
 Put `index.html` at the root. Ordinary website uploads prefer it, then a unique `.html` page (ignore root
 `preview.html` if another page exists), then a nested `index.html`. With no candidate, expect 400. ZIP intake
 can flatten a sole wrapper such as `dist/`. Use `.html` for entry detection even though the viewer can display
-`.htm`. Give pages a doctype and explicit `<head>` for reader injection and standards layout. See the separate
+`.htm`. Give pages a doctype for standards layout. See the separate
 rules below for directory packages.
 
 ## Save a recovery key before writing
@@ -1161,7 +1161,7 @@ find "$FOLDER" \( -name node_modules -o -name .git \) -prune -print
 find "$FOLDER" \( -name '*.csv' -o -name '*.md' -o -name '*.jsx' -o -name '*.cjs' -o -name '*.avif' \) -print
 ```
 
-Verify an explicit `<head>` in each page and a root `index.html` for a web project. Check each asset's served
+Verify a doctype in each page and a root `index.html` for a web project. Check each asset's served
 type and how the page uses it. Test against the sandbox and deployment connection policy.
 
 #### Rebuild the interactions
