@@ -34,6 +34,8 @@ export interface Reacting { message: string; emoji: string; reacted: boolean }
 export interface Discussion {
   /** Whether this person may read them. Nothing until the server has said it. */
   canRead?: boolean;
+  /** The server has never let the person in. */
+  barred?: boolean;
   /** Why the server has not said it. */
   problem?: unknown;
   /** The lists, once the person may read. */
@@ -142,12 +144,13 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
   /** The server says no, to whatever it was asked: the lists go, and nothing more is asked until the artifact is opened again. */
   function refuse() {
     ask(false);
-    close({ canRead: false });
+    close({ canRead: false, ...(about ? {} : { barred: true }) });
     collect();
   }
 
-  /** Whether this is written in the discussion on the screen. Another one under the same artifact has other readers. */
-  const isOurs = (scope: CommentScope) => opensHere(scope, about.scope, false);
+  /** Whether this is written in the discussion on the screen. Another one under the same artifact has other readers. Those of a link stay
+      the same in every version. */
+  const isOurs = (scope: CommentScope) => opensHere({ ...scope, versionId: about.scope.versionId }, about.scope, false);
 
   /** What this person has begun to write in this discussion. What they began in another one stays as it is, and is not to be seen here. */
   function shelf(): DraftStore {
@@ -750,6 +753,7 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
 
   return {
     link,
+    version: versionId,
     now: () => discussion,
     subscribe(listener: () => void) {
       listeners.add(listener);
@@ -838,6 +842,10 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     },
   };
 }
+
+/** Whether the link still lets the person in, in whatever version it shows now. Only the server's own no ends it. */
+export const goesOn = (server: CommentServer, { id, site: siteId }: ShareLink, versionId: string) =>
+  server.access({ siteId, versionId, entry: { kind: "share", shareId: id } }).then(({ canRead }) => canRead, cause => !isRefused(cause));
 
 /** The comments of the artifact on the screen, or of that link to it, for as long as it is there. `versionId` is the version that the person sees, if they see one. */
 export function useComments(library: Library, slug: string, versionId = "", link?: ShareLink) {

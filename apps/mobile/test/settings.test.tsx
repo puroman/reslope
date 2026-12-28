@@ -77,10 +77,10 @@ it("keeps where the button of an artifact stands, and takes only a place that is
 it("has the person's appearance at once and from the first picture after a restart", async () => {
   for (const appearance of ["dark", "light"] as const) {
     setAppearance(appearance);
-    assert.deepEqual(theme, { asked: appearance, behind: appearance });
+    assert.deepEqual(theme, { asked: appearance, behind: appearance, dark: false });
     Object.assign(theme, { asked: undefined, behind: undefined });
     await start();
-    assert.deepEqual(theme, { asked: appearance, behind: appearance });
+    assert.deepEqual(theme, { asked: appearance, behind: appearance, dark: false });
   }
   setAppearance("system");
   assert.equal(theme.asked, "system");

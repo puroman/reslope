@@ -1,5 +1,6 @@
+import { useTheme } from "expo-router/react-navigation";
 import { useState } from "react";
-import { Modal, PixelRatio, View } from "react-native";
+import { Modal, PixelRatio, Platform, StatusBar, View } from "react-native";
 import { GestureDetector, GestureHandlerRootView, usePanGesture, usePinchGesture, useSimultaneousGestures, useTapGesture } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -20,9 +21,12 @@ export interface FullPictureProps {
 
 /** One picture over the whole screen, also over a sheet. Two fingers make it larger, one moves it, and two taps do both. */
 export function FullPicture({ onClose, ...picture }: FullPictureProps) {
-  const { top } = useSafeAreaInsets(), [room, setRoom] = useState<Size>(), [failed, setFailed] = useState(false);
+  const { top } = useSafeAreaInsets(), [room, setRoom] = useState<Size>(), [failed, setFailed] = useState(false), [there, setThere] = useState(false), { dark } = useTheme();
   return (
-    <Modal animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
+    <Modal onShow={() => setThere(true)} animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
+      {/* Its window begins with the clock of the page below, which can be of another color than the background here. An iPhone's keeps that
+          one until the app asks for another than before. The app asks for light or dark, so "default" is one, and it follows the mode. */}
+      {there && <StatusBar barStyle={Platform.OS === "ios" ? "default" : dark ? "light-content" : "dark-content"} />}
       <GestureHandlerRootView style={{ flex: 1 }}>
         <View collapsable={false} onAccessibilityEscape={onClose} onLayout={({ nativeEvent: { layout: { width, height } } }) => setRoom({ width, height })} className="flex-1 bg-background">
           {failed ? <View className="flex-1 justify-center"><Again text={t("Picture")} onPress={() => setFailed(false)} /></View>

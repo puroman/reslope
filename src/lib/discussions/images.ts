@@ -48,10 +48,11 @@ export const dropImage = (q: Query, id: string, now: number) =>
 /** Makes `ids` the images of a message. False when one of them is not this author's to use here. */
 export async function claimImages(q: Query, scope: CommentScope, authorId: string, messageId: string, ids: string[], now: number) {
   if (ids.length > IMAGES_PER_MESSAGE || new Set(ids).size !== ids.length) fail(400, "Choose up to four distinct images");
-  for (const id of ids) {
+  for (const [place, id] of ids.entries()) {
     const [row] = await q("SELECT * FROM comment_attachments WHERE id=$1 AND owner_id=$2 AND deleted_at IS NULL AND ready=1", [id, authorId]);
     if (!row || !sameCommentScope(scopeOf(row), scope) || (row.message_id !== messageId && !isDraft(row, now))) return false;
-    await q("UPDATE comment_attachments SET message_id=$2 WHERE id=$1", [id, messageId]);
+    // A message shows its images by this time, so it now says their place in `ids`. When they arrived only matters for a draft.
+    await q("UPDATE comment_attachments SET message_id=$2,created_at=$3 WHERE id=$1", [id, messageId, now + place]);
   }
   const { params, list } = parameters(messageId, now);
   await q(`UPDATE comment_attachments SET deleted_at=$2 WHERE message_id=$1 AND deleted_at IS NULL${ids.length ? ` AND id NOT IN (${list(ids)})` : ""}`, params);

@@ -56,10 +56,20 @@ export function commentServer(library: Library, slug: string, signal: AbortSigna
   const whole = <T>(scope: CommentScope, yes: T) => ({ ...scopeQuery(scope), ...(isMain(scope) && { history: yes }) });
   /** The version that has taken the place of the open one for this person. */
   let newer: string | undefined;
-  const rights = async (scope: CommentScope) => {
-    const access = await ask("/comments/permissions", readAccess, scopeQuery({ ...scope, versionId: newer ?? scope.versionId }));
-    return newer ? { ...access, canCreate: false } : access;
-  };
+  /** Who may see only the newest version gets a 404 for the open one as soon as there is a newer one. The question is then about that one, and a no to
+      that counts. So a link that shows the newest version goes on, and one that has ended does not. */
+  async function inNewest<T>(version: string, question: (version: string) => Promise<T>) {
+    try { return await question(newer ?? version); } catch (cause) {
+      if (![403, 404].includes(statusOf(cause))) throw cause;
+      const now = await askAccess(library, slug, signal);
+      if (now.is === "gone" || now.is === "open" && now.version === (newer ?? version)) throw cause;
+      if (now.is !== "open") throw new Error("The server does not say whether there is a newer version");
+      newer = now.version;
+      return question(newer);
+    }
+  }
+  /** An artifact's own discussion goes on in the open version too. That of a link begins anew with each. */
+  const inLink = <T>(scope: CommentScope, question: (scope: CommentScope) => Promise<T>) => isMain(scope) ? question(scope) : inNewest(scope.versionId, versionId => question({ ...scope, versionId }));
 
   return {
     async who(version) {
@@ -67,17 +77,15 @@ export function commentServer(library: Library, slug: string, signal: AbortSigna
       if (!discussion) throw new ArtifactApiError(404, "The server names no discussion");
       return discussion;
     },
-    /** Who may see only the newest version gets a 404 for the open one as soon as there is a newer one. Its discussion goes on there, and only new comments
-        do not go here any more. A link's discussion does not go on. */
-    access: scope => rights(scope).catch(async cause => {
-      if (!isMain(scope) || ![403, 404].includes(statusOf(cause))) throw cause;
-      const now = await askAccess(library, slug, signal);
-      if (now.is === "gone" || now.is === "open" && now.version === (newer ?? scope.versionId)) throw cause;
-      if (now.is !== "open") throw new Error("The server does not say whether there is a newer version");
-      newer = now.version;
-      return rights(scope);
+    /** New comments do not go to the open version any more once there is a newer one. */
+    access: scope => inNewest(scope.versionId, async versionId => {
+      const access = await ask("/comments/permissions", readAccess, scopeQuery({ ...scope, versionId }));
+      return newer ? { ...access, canCreate: false } : access;
     }),
-    list: ({ query }, cursor) => ask("/comments", readThreads, { ...query, limit: String(threads), ...(cursor && { cursor }) }),
+    list({ query }, cursor) {
+      const from = (version?: string) => ask("/comments", readThreads, { ...query, ...(version && { versionId: version }), limit: String(threads), ...(cursor && { cursor }) });
+      return query.shareId ? inNewest(query.versionId!, from) : from();
+    },
     thread: id => ask(thread(id), readThread),
     replies: (id, cursor) => ask(`${thread(id)}/messages`, readReplies, { cursor }),
     setStatus: ({ thread: { id, revision } }, status) => ask(`${thread(id)}/status`, said => {
@@ -85,8 +93,8 @@ export function commentServer(library: Library, slug: string, signal: AbortSigna
       if (now.id !== id || now.resolution.status !== status) throw new Error("This is no answer to that");
       return now;
     }, {}, { expectedRevision: revision, status }, "PATCH"),
-    unread: scope => ask("/comments/unread", readUnread, whole(scope, "true")),
-    markRead: (scope, readerId, read) => ask("/comments/unread", readUnread, {}, { ...whole(scope, true), readerId, ...read }),
+    unread: scope => inLink(scope, here => ask("/comments/unread", readUnread, whole(here, "true"))),
+    markRead: (scope, readerId, read) => inLink(scope, here => ask("/comments/unread", readUnread, {}, { ...whole(here, true), readerId, ...read })),
     create: ({ scope, anchor }, { body, format: bodyFormat, mentions, images }, clientRequestId) =>
       ask("/comments", readThread, {}, { scope, anchor, body, bodyFormat, mentions, ...images.length && { attachmentIds: idsOf(images) }, clientRequestId }, "POST", new AbortController().signal),
     send(target, { body, format: bodyFormat, mentions, images }, clientRequestId) {
