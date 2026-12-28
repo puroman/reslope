@@ -32,7 +32,7 @@ Tap an artifact to open it on the whole screen. To go back, swipe from the left 
 
 Open an artifact, tap the round button and then **Comments**. Write in the field **Add a comment** at the bottom and tap the arrow. This also works if there is no comment yet. To answer somebody, tap their comment first. Type `@` to mention a person.
 
-What you have not sent stays on this phone for a week. It stands above the comments as **Draft**: tap it to go on with it, or tap the cross to discard it. If its discussion is gone, the tap shows the whole text, and you can hold it to copy it.
+What you have not sent stays on this phone for a week. It stands above the comments as **Draft**: tap it to go on with it, or tap the cross to discard it. A comment about a part of another version opens that version again, with your text and its part. If that version is gone, the text goes on as a comment about the whole artifact, and the app says so. If its discussion is gone, the tap shows the whole text, and you can hold it to copy it.
 
 To comment on one part of the artifact, tap **Comment on a place** beside the field and then that part. Its links and buttons do nothing while you choose. The comments open again with the place above the field, and what you had written comes along. Tap the cross beside the place, or **Whole page** while you choose, for a comment on the whole artifact. A copy that you read offline and a file without pages have no such button.
 

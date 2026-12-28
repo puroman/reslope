@@ -37,6 +37,8 @@ interface Props {
   onGo?: (thread: CommentThreadDetail) => void;
   /** Why the page is not at the place of a thread, and what the person can do. */
   missed?: { thread: string; text: string; action?: MessageProps["action"] };
+  /** The person goes on with a comment about a place in another version. Says why that does not open. */
+  onVisit?: Parameters<Props["comments"]["resume"]>[1];
   /** They have chosen one, and write now. */
   writes?: boolean;
   /** To where the person came from. The thread of the goal leads there, not to the list. */
@@ -59,7 +61,7 @@ const isBare = (list?: FeedState) => list?.drawn && !list.rows.length && !list.l
 const useFeedState = (feed?: DiscussionFeed) => useSyncExternalStore(feed?.subscribe ?? never, () => feed?.getState());
 
 /** The comments of an artifact in a sheet over it: the open ones, and below them the resolved ones if the person wants to see them. */
-export function Comments({ library: { name }, comments, open, onClose, goal, onPick, onGo, missed, writes: focus, onLeave, height = "half", testID }: Props) {
+export function Comments({ library: { name }, comments, open, onClose, goal, onPick, onGo, onVisit, missed, writes: focus, onLeave, height = "half", testID }: Props) {
   const { canRead, problem, open: feed, resolved, withResolved = false, said, fresh, begun: waiting = [], sent, goal: aim, reacting, ...now } = useSyncExternalStore(comments.subscribe, comments.now);
   const last = open ? undefined : now.last, composer = last ? last.composer : now.composer;
   const list = useFeedState(feed), old = useFeedState(resolved), unread = useSyncExternalStore(comments.unread.subscribe, comments.unread.getState).messages;
@@ -86,6 +88,12 @@ export function Comments({ library: { name }, comments, open, onClose, goal, onP
     if (seen.current !== sent) scroll.current?.scrollTo({ y });
     seen.current = sent;
   };
+  // One that has come meanwhile is above what the person sees.
+  const had = useRef(0);
+  useEffect(() => {
+    if (waiting.length > had.current) scroll.current?.scrollTo({ y: 0, animated: false });
+    had.current = waiting.length;
+  }, [waiting.length]);
   const footer = thread ? from && composer && (isOpen || changed || writes) && (thread.permissions.canReply || writes) && <ReplyField key={thread.thread.id} comments={comments} composer={composer} thread={thread} may={thread.permissions.canReply} feed={from} gone={!there} />
     : shown && feed && (fresh && (mayBegin || begins) ? <ReplyField key="new" comments={comments} composer={fresh} may={mayBegin} feed={feed} onPick={onPick} focus={focus} />
       : list.access?.canCreate === false && <Text className="px-5 py-4 text-center text-[15px]/[20px] text-text-secondary">{t("You can read these comments, but not write one.")}</Text>);
@@ -104,7 +112,7 @@ export function Comments({ library: { name }, comments, open, onClose, goal, onP
         : !feed || !list || !shown ? <Missing name={name} problem={canRead ? list?.problem?.cause : problem} again={canRead && feed ? feed.refresh : comments.again} />
           : (
             <View className="pb-6">
-              {waiting.length > 0 && <Drafts comments={comments} drafts={waiting} />}
+              {waiting.length > 0 && <Drafts comments={comments} drafts={waiting} onVisit={onVisit} />}
               {list.arrived > 0 && list.rows.length > 0 && (
                 <Pressable accessibilityRole="button" onPress={() => void feed.refresh()} className="min-h-12 items-center justify-center px-5 active:opacity-60">
                   <Text className="text-base font-medium text-accent-text">{countText(t, list.arrived, "{n} new comment", "{n} new comments")}</Text>
