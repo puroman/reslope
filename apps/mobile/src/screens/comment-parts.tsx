@@ -37,9 +37,9 @@ export const Spot = ({ file, children }: { file?: string; children?: string }) =
   </View>
 );
 
-export const Initial = ({ id, name }: { id?: string; name: string }) => (
-  <View className={`size-8 items-center justify-center rounded-full ${tones[participantTone(id ?? name)]}`}>
-    <Text allowFontScaling={false} className="text-[13px]/[18px] font-medium text-on-avatar">{[...name][0]!.toUpperCase()}</Text>
+export const Initial = ({ id, name, small }: { id?: string; name: string; /** For a pin on the page. */ small?: boolean }) => (
+  <View className={`${small ? "size-[22px]" : "size-8"} items-center justify-center rounded-full ${tones[participantTone(id ?? name)]}`}>
+    <Text allowFontScaling={false} className={`${small ? "text-[11px]/[14px]" : "text-[13px]/[18px]"} font-medium text-on-avatar`}>{[...name][0]!.toUpperCase()}</Text>
   </View>
 );
 

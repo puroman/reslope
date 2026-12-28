@@ -8,7 +8,8 @@ import type { Send } from "@/answer";
 import { openBridge, pageAround, type Saving } from "@/artifact-bridge";
 import type { OpenCopy } from "@/copy";
 import { t } from "@/i18n";
-import { askPage, marking, readPage, wayToPage, type PageAnswer, type PageQuestion } from "@/page-comments";
+import type { CommentMarker } from "@reslope/ui/comments/core/preview";
+import { askPage, followPlaces, marking, readPage, wayToPage, type PageAnswer, type PageQuestion, type Places } from "@/page-comments";
 import { allowsHttp } from "@/settings";
 import { fileIn, isPreview, web } from "@/web-address";
 import { Button } from "./button";
@@ -31,6 +32,10 @@ interface Online {
   ask?: PageQuestion;
   /** Said once for each question, and once more after a place was found. */
   onAnswer?: (answer: PageAnswer) => void;
+  /** Where comments are, for pins over the page. Only while there are some and no question does the app follow them. The page never gets these ids. Not for `shared`. */
+  pins?: readonly CommentMarker[];
+  /** Where they are in the web view, or nothing while the page moves and once they are not followed any more. */
+  onPins?: (now?: Places) => void;
   /** A person tapped something and the page asks for a new comment, about a place in one of the artifact's files or about all of that file. The
       page chose both. Says whether the comments opened. Only for `shared`. */
   onCompose?: (file: string, target?: CommentComposerTarget) => boolean;
@@ -133,7 +138,7 @@ const failureOf = (status: number) => !status ? "unreachable" : status === 404 |
 /** Shows a page that nobody vouches for. It reaches no message to the app, no account, no file and no other address. One that uses shared data
     is in a frame of the app's own page, which answers it. */
 export function ArtifactView({ onLink, onFail, onShow, onEdges, onStop, ...what }: Props) {
-  const copy = "copy" in what ? what.copy : undefined, { address = "", page = "", file, shared, ask, onAnswer, onCompose, onSave, onPublish } = "copy" in what ? {} as Partial<Online> : what;
+  const copy = "copy" in what ? what.copy : undefined, { address = "", page = "", file, shared, ask, onAnswer, pins, onPins, onCompose, onSave, onPublish } = "copy" in what ? {} as Partial<Online> : what;
   const uri = copy ? copy.path : preview(address), key = uri && (copy?.folder ?? [new URL(uri).origin, page, shared?.binding].join(" "));
   const [stopped, setStopped] = useState<string>();
   const [failed, setFailed] = useState<string>();
@@ -153,7 +158,7 @@ export function ArtifactView({ onLink, onFail, onShow, onEdges, onStop, ...what 
   };
   if (copy) return <Copied key={key} {...given} copy={copy} />;
   // Another page never gets the web view of the one before it.
-  return shared ? <Framed key={key} {...given} version={page} shared={shared} ask={ask} onAnswer={onAnswer} onCompose={onCompose} onSave={onSave} onPublish={onPublish} /> : <Page key={key} {...given} ask={ask} onAnswer={onAnswer} />;
+  return shared ? <Framed key={key} {...given} version={page} shared={shared} ask={ask} onAnswer={onAnswer} onCompose={onCompose} onSave={onSave} onPublish={onPublish} /> : <Page key={key} {...given} ask={ask} onAnswer={onAnswer} pins={pins} onPins={onPins} />;
 }
 
 type Given = Pick<Told, "onLink" | "onFail" | "onShow" | "onEdges"> & { uri: string; /** What loads first. It lies in the folder of `uri`. */ start: string; onStop: () => void };
@@ -197,6 +202,26 @@ function useQuestion({ ask, onAnswer }: Pick<Online, "ask" | "onAnswer">, tapped
   return (said: unknown) => asked.current?.hear(said);
 }
 
+/** Follows the places of the pins in a page that is opened by itself, anew with each page that has `loaded` there. Not beside a question: both would be the one that the page answers. */
+function usePins({ ask, pins, onPins }: Pick<Online, "ask" | "pins" | "onPins">, loaded: number, run: (script: string) => void) {
+  const followed = useRef<ReturnType<typeof followPlaces>>(undefined), on = pins !== undefined && !ask;
+  const inject = useEffectEvent(run), show = useEffectEvent((now?: Places) => onPins?.(now));
+  useEffect(() => {
+    if (!on) return;
+    const { post, close } = wayToPage(script => inject(script), true), stop = () => {
+      if (!followed.current) return;
+      followed.current = undefined;
+      follows.close();
+      close();
+      show();
+    };
+    const follows = followed.current = followPlaces({ newId: randomUUID, post, show: now => show(now), end: stop });
+    return stop;
+  }, [on, loaded]);
+  useEffect(() => { if (pins) followed.current?.tell(pins); }, [on, loaded, pins]);
+  return (said: unknown) => followed.current?.hear(said);
+}
+
 const random = () => Array.from(getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, "0")).join("");
 
 /** Under a name that no server can have and that is new each time. So nothing of this copy is there for another one, and the page's own rule `'self'`
@@ -206,7 +231,7 @@ function Copied({ copy, uri: path, start: _, ...given }: Given & { copy: OpenCop
   return <Page {...given} uri={uri} start={uri} copy={copy} />;
 }
 
-function Page({ uri, start, copy, ask, onAnswer, onLink, onFail, onShow, onEdges, onStop }: Given & Pick<Online, "ask" | "onAnswer"> & { copy?: OpenCopy }) {
+function Page({ uri, start, copy, ask, onAnswer, pins, onPins, onLink, onFail, onShow, onEdges, onStop }: Given & Pick<Online, "ask" | "onAnswer" | "pins" | "onPins"> & { copy?: OpenCopy }) {
   const view = useRef<WebView<object>>(null), { touches, tapped } = useTap();
   const [answered, setAnswered] = useState(false), [first] = useState({ uri, start });
   // Until the server has answered, the first address is on its way. The library would refuse it under the folder of another.
@@ -221,7 +246,8 @@ function Page({ uri, start, copy, ask, onAnswer, onLink, onFail, onShow, onEdges
   }, [folders]);
   useEffect(renew, [renew]);
 
-  const hear = useQuestion({ ask, onAnswer }, tapped, script => view.current?.injectJavaScript(script));
+  const inject = (script: string) => view.current?.injectJavaScript(script), hear = useQuestion({ ask, onAnswer }, tapped, inject);
+  const [loaded, setLoaded] = useState(0), hearPins = usePins({ ask, pins, onPins }, loaded, inject);
   /** Only the first word counts: more can follow before the view is gone. */
   const told = useRef(false);
   const fail: Told["onFail"] = why => {
@@ -265,7 +291,7 @@ function Page({ uri, start, copy, ask, onAnswer, onLink, onFail, onShow, onEdges
           if (link && !isPreview(link, copy?.server ?? uri) && !/\.invalid\.?$/.test(link.hostname) && tapped()) onLink(link.href);
         }}
         // The page cannot send anything. With the patch this is what a script of the app came to, if that is a text.
-        onMessage={copy ? undefined : ({ nativeEvent: { data } }) => hear(readPage(data))}
+        onMessage={copy ? undefined : ({ nativeEvent: { data } }) => { const said = readPage(data); hear(said); hearPins(said); }}
         // Both systems start at a tenth and go on with the first bytes of the answer.
         onLoadProgress={({ nativeEvent: { progress } }) => {
           if (progress > 0.15) setAnswered(true);
@@ -275,6 +301,7 @@ function Page({ uri, start, copy, ask, onAnswer, onLink, onFail, onShow, onEdges
         onLoad={() => {
           // A page that was on its way during the renewal still has the old address.
           renew();
+          setLoaded(count => count + 1);
           // One with nothing in it to see.
           show();
         }}

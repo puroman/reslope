@@ -1,5 +1,6 @@
 import type { CommentComposerTarget, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
 import type { Draft } from "@reslope/ui/comments/core/drafts";
+import type { Pin } from "@reslope/ui/comments/core/overview";
 import { carries } from "@reslope/ui/comments/core/placement";
 import { fmtBytes } from "@reslope/ui/upload/core/files";
 import { NavigationBar } from "expo-navigation-bar";
@@ -15,6 +16,7 @@ import { t } from "@/i18n";
 import { Alert } from "@/parts/alert";
 import { ArtifactView, type Edges } from "@/parts/artifact-view";
 import { Button } from "@/parts/button";
+import type { Box } from "@/parts/group-shape";
 import { Centered } from "@/parts/centered";
 import { Behind, isDark } from "@/parts/contrast";
 import { Header, useTopSpace } from "@/parts/header";
@@ -24,7 +26,7 @@ import type { MenuItem } from "@/parts/menu";
 import type { MessageProps } from "@/parts/message";
 import { usePanelWidth } from "@/parts/panel";
 import { Holds, useSide } from "@/parts/side-sheet";
-import type { PageAnswer, PageQuestion } from "@/page-comments";
+import type { PageAnswer, PageQuestion, Places } from "@/page-comments";
 import { Comments, type Goal } from "@/screens/comment-list";
 import { Left } from "@/screens/comment-drafts";
 import { goesOn, useComments } from "@/screens/comments";
@@ -32,6 +34,7 @@ import type { Copy } from "@/copies";
 import { Controls, useControls } from "@/screens/controls";
 import { useLike } from "@/screens/likes";
 import { NoRoom, useKept, useMaking } from "@/screens/keeping";
+import { marksOf, PagePins, Shared, usePins } from "@/screens/page-pins";
 import { useReading, type Reading } from "@/screens/reading";
 import { offlineTag, tagOf, useVersions, Versions, whoOpens } from "@/screens/versions";
 
@@ -134,6 +137,10 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
   // Without the app's page around it an artifact gets nothing that it uses. It is then a page like any other.
   const framed = !unable && uses.length > 0 && !uses.includes("preview-frame");
   const shared = address && framed ? { baseUrl: library.baseUrl, slug, binding: address.binding, send: sendFor(library), onUnable: () => setUnable(true) } : undefined;
+  // Without them the person sees the page alone. While they choose a place, a tap has to reach it. An artifact with shared data has the app's own page around it.
+  const { pins, selected } = usePins(comments, there && !choosing && !asking && !kept && !unreadable && !uses.some(name => live.includes(name)) && !framed && state !== "pick" && (open || list || talk), talk), marks = useMemo(() => marksOf(pins), [pins]);
+  const [places, setPlaces] = useState<Places>(), /** Where the page and the controls are on the screen. */ [frame, setFrame] = useState<Box>(), [boxes, setBoxes] = useState<Box[]>([]), /** Several comments share the pin that the person has tapped. */ [whose, setWhose] = useState<{ pins: Pin[]; y: number }>(), nobody = () => setWhose(undefined);
+  if (whose && !pins) setWhose(undefined);
   /** Opens another version, or says why not. `draft`: the person goes on with it there. */
   const turn = async (id?: string, draft?: typeof next) => {
     setChoosing(true);
@@ -167,6 +174,16 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
   const closeTalk = () => { setTalk(false); setComes(false); setWrites(false); setMissed(undefined); setNext(undefined); };
   /** Beside the place if the comments are open, and over the page if not. */
   const tell = ({ thread: { id } }: CommentThreadDetail, text: string, action?: MessageProps["action"]) => talk ? setMissed({ thread: id, text, action }) : say(text);
+  const openPin = (pin: Pin) => {
+    nobody();
+    setState("rest");
+    setList(false);
+    setTrip(undefined);
+    setMissed(undefined);
+    if (pin.draft) setWrites(true);
+    comments.openPin(pin);
+    setTalk(true);
+  };
   const missing = (row: CommentThreadDetail) => {
     const { space, originalVersion: from } = row;
     if (!from || space.versionId === address?.versionId) return tell(row, t("This part isn’t on the page any more."));
@@ -288,14 +305,17 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
         {kept && <View className="flex-1" onTouchStart={touched}><ArtifactView copy={kept.view} onShow={show} onEdges={setColors} onStop={reading.stopped} onFail={why => void reading.failed(why)} onLink={link => void openLink(link)} /></View>}
         {address && (
           // Hears of a touch as the page does, and takes nothing from it.
-          <View className="flex-1" onTouchStart={touched} accessibilityElementsHidden={choosing} importantForAccessibility={choosing ? "no-hide-descendants" : "auto"}>
+          <View className="flex-1" onTouchStart={touched} onLayout={({ nativeEvent: { layout } }) => setFrame(layout)} accessibilityElementsHidden={choosing} importantForAccessibility={choosing ? "no-hide-descendants" : "auto"}>
             {unreadable ? <Unreadable key={address.versionId} title={title} onShow={reading.shown} onBrowser={() => openInBrowser(library.baseUrl, page)} />
               : <ArtifactView key={file?.turn} file={file?.path} address={address.url} page={address.versionId} shared={shared} onShow={show} onEdges={setColors} onStop={reading.stopped}
-                  onFail={why => void reading.failed(why)} onLink={link => { opened.current = true; openLink(link); }} ask={trip?.ask ?? (state === "pick" ? ask : undefined)} onAnswer={picked} onCompose={compose} onSave={save} onPublish={look} />}
+                  onFail={why => void reading.failed(why)} onLink={link => { opened.current = true; openLink(link); }} ask={trip?.ask ?? (state === "pick" ? ask : undefined)} onAnswer={picked} onCompose={compose} onSave={save} onPublish={look} pins={marks} onPins={setPlaces} />}
           </View>
         )}
+        {/* Not in the view above: a touch on a pin is none on the page. */}
+        {address && frame && <PagePins pins={pins ?? []} places={places} frame={frame} boxes={boxes} how={state === "pick" ? "rest" : state} selected={selected} unread={comments.unread} onChoose={(those, y) => { if (those.length > 1) setWhose({ pins: those, y }); else openPin(those[0]!); }} />}
         {there && !choosing && <Controls library={library} slug={slug} title={title} page={page} edges={edges} tag={kept ? offlineTag(kept.copy.number) : tagOf(known)} offline={!!kept} like={like} keeping={keeping} audience={whoOpens(audience, recents(library).opened.some(each => each.slug === slug && each.own))}
-          comments={comments} news={news} onLatest={latest && (() => void choose(latest))} panel={panel} covered={covered && !side} state={state} setState={next => { opened.current = true; if (!open) setSaid(undefined); setState(next); }} onComments={() => { setTrip(undefined); setTalk(true); }} onWhole={() => { comments.whole(); write(); }} onVersions={() => { if (answer?.ok === false) again(); setList(true); }} onLeave={onLeave} guest={guest} />}
+          comments={comments} news={news} onLatest={latest && (() => void choose(latest))} panel={panel} covered={covered && !side} onBoxes={setBoxes} state={state} setState={next => { opened.current = true; if (!open) setSaid(undefined); setState(next); }} onComments={() => { setTrip(undefined); setTalk(true); }} onWhole={() => { comments.whole(); write(); }} onVersions={() => { if (answer?.ok === false) again(); setList(true); }} onLeave={onLeave} guest={guest} />}
+        {whose && <Shared {...whose} right={panel ?? insets.right} onChoose={openPin} onClose={nobody} />}
         <Holds value={hold}><Comments library={library} comments={comments} open={talk} side={side} goal={comes ? goal : undefined} onLeave={onLeave} onClose={() => { /* The system also says so after the app has closed them. */ if (talk) setTrip(undefined); else if (next) return; closeTalk(); }} writes={writes} onGo={kept || unreadable ? undefined : go} missed={missed} onVisit={visit} onNewest={() => turn(undefined, "newest")} onPick={kept || unreadable ? undefined : () => { closeTalk(); setTrip(undefined); setState("pick"); }} /></Holds>
         <Versions library={library} answer={answer} shown={address?.versionId} open={list} side={side} onClose={() => setList(false)} onAgain={again} onChoose={version => void choose(version)} />
         <Alert open={asking?.answer !== undefined} title={t("Save this file?")} message={asking ? t("This artifact wants to save {name} ({size}).", { name: asking.name, size: fmtBytes(asking.size) }) : ""} action={t("Save")} onAction={() => asking?.answer?.(true)} onCancel={() => asking?.answer?.(false)} />
