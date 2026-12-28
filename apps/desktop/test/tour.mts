@@ -390,6 +390,8 @@ async function show(app: App, page: Page, stop: Stop, theme: "light" | "dark") {
   const { state, screen, offer, check, facts, input, click, scroll, reduced } = stop;
   await page.emulateMedia({ colorScheme: theme, reducedMotion: reduced ? "reduce" : "no-preference" });
   await app.ask("show", null);
+  // A question about Get and Send that has just closed: until the app has confirmed it, no state brings one back.
+  await app.ask("run", 0, "reslope.state().then(() => reslope.state()).then(() => reslope.state()).then(() => true)");
   await app.ask("show", { tour: true, check, wait: stop.id === "agent-wait", copy: stop.id.split("sign-copy-")[1], facts: facts ?? {}, failAgent: stop.id.startsWith("agent-") && stop.id.endsWith("-failed") });
   // Keep background unread checks from replacing a fixture. The same number is
   // accepted again, and the profile is discarded after the tour.
