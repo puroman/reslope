@@ -105,6 +105,14 @@ async function queued(auth?: Auth, target?: Target) {
 }
 
 describe("Submitting the same menu more than once", () => {
+  it("calls a package without a name like its only file, from the queue to the artifact", async () => {
+    const { versionId: id } = await (await begin(post("/api/v1/uploads", operator, { package: { source: "folder" } }))).json(), path = "/api/v1/uploads/" + id;
+    await upload(new Request(`${origin}${path}/files/Menu.png`, { method: "PUT", headers: writeHeaders(operator), body: "1" }), { params: Promise.resolve({ versionId: id, relpath: ["Menu.png"] }) });
+    expect(await (await commit(post(path + "/commit?async=1", operator), params(id))).json()).toMatchObject({ title: "Menu.png" });
+    await runNextPackageJob();
+    expect(await (await poll(id, operator)).json()).toMatchObject({ status: "completed", title: "Menu.png", result: { title: "Menu.png" } });
+  });
+
   it("publishes bytes and capabilities together and keeps the answer after upload cleanup", async () => {
     const job = await prepare();
     const capabilities = { room: { topics: { orders: "interact" } }, db: {} };

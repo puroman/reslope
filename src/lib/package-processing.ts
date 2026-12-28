@@ -19,7 +19,7 @@ import { getStorage, getUploads } from "@/lib/storage";
 import type { UploadSession } from "@/lib/upload-session";
 import { assertComplete } from "@/lib/uploads";
 import { translatorFor, type Locale } from "@reslope/contracts/i18n";
-import { archiveFormat, isPackageInternal, PACKAGE_ORIGINAL, type ArchiveFormat, type PackageFile, type PackageMeta } from "@reslope/contracts/package-contract";
+import { archiveFormat, isPackageInternal, PACKAGE_ORIGINAL, packageTitle, type ArchiveFormat, type PackageFile, type PackageMeta } from "@reslope/contracts/package-contract";
 
 const SLICE_BYTES = 1024 * 1024;
 const READER_TIMEOUT_MS = 120_000;
@@ -48,7 +48,7 @@ export async function preparePackage(upload: UploadSession, locale: Locale = "en
   if (!meta.files.length && !meta.directories.length) throw new BadRequestError(`The ${meta.source} contains no files or folders`);
   await progress({ stage: "publishing", processed: meta.files.length, total: meta.files.length });
   const t = translatorFor(locale);
-  await writePackageDirectory(upload.siteId, upload.versionId, meta, upload.title || meta.archive?.name || t("Files"), t);
+  await writePackageDirectory(upload.siteId, upload.versionId, meta, upload.title || meta.archive?.name || packageTitle(meta.files.map(file => file.path), t("Files")), t);
   return meta;
 }
 
