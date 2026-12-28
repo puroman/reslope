@@ -13,7 +13,7 @@ import * as iosSheet from "../src/parts/sheet.tsx";
 import * as androidSheet from "../src/parts/sheet.android.tsx";
 
 /** What `setup.mjs` notes of Android's snackbar and sheet. */
-const asked = (globalThis as unknown as { androidAsked: { message?: string; actionLabel?: string; duration?: string; end?: (result: string) => void; hidden?: boolean; sliding?: Promise<void>; undrawn?: boolean } }).androidAsked;
+const asked = (globalThis as unknown as { androidAsked: { message?: string; actionLabel?: string; duration?: string; end?: (result: string) => void; hidden?: boolean; sliding?: Promise<void>; undrawn?: boolean; back?: () => void; dismiss?: () => void } }).androidAsked;
 let root: Root;
 const draw = (element: ReactElement) => act(async () => root.render(element));
 const press = (element: Element | undefined | null) => act(async () => (element as HTMLElement).click());
@@ -281,6 +281,16 @@ describe("Android's sheet", () => {
     } finally {
       theme.dark = false;
     }
+  });
+
+  it("goes back from what lies over it with the system's Back, and closes without that", async () => {
+    const sheet = (over?: { back: string; onBack: () => void; content: ReactElement }) => <Sheet open onClose={call("close")} title="Comments" resizable="half" over={over}><p>The list</p></Sheet>;
+    const back = () => act(async () => (asked.back ?? asked.dismiss)!());
+    await draw(sheet({ back: "Back to comments", onBack: call("back"), content: <p>One thread</p> }));
+    await back();
+    await draw(sheet());
+    await back();
+    assert.deepEqual(calls, ["back", "close"]);
   });
 
   it("keeps a drag that is under way when it is drawn again", async () => {
