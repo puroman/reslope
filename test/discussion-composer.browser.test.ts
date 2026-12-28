@@ -137,6 +137,18 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     expect(await text(".comment-composer .comment-error")).toContain("No answer from the server. The change may have been saved.");
   });
 
+  it("lets the reader close the comments while the list is read again after a comment", async () => {
+    await open();
+    await write("Done here");
+    const held = api.hold(({ method, path }) => method === "GET" && /\/comments(\/aggregate)?$/.test(path));
+    await send();
+    await held.arrived;
+    await page.waitForSelector(".comment-conversation");
+    await page.locator('[aria-label="Close comments"]').click();
+    await page.waitForSelector(".comment-panel", { hidden: true, timeout: 2000 });
+    held.release();
+  });
+
   it("starts a comment on a place from the header of a phone and still offers replies", async () => {
     const id = api.add("u-ben", "Where are the figures?");
     await page.setViewport({ width: 390, height: 844 });
