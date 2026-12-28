@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { AGENT_PREVIEW_IMAGE, agentPreviewImagePage, findAgentPreview } from "@/lib/agent-preview";
-import { bundledPdfViewer, missingPage, refreshDocumentWrapper } from "@/lib/documents/pages";
+import { bundledPdfViewer, missingPage, refreshDocumentWrapper, unopenedPage } from "@/lib/documents/pages";
 import { BadRequestError } from "@/lib/errors";
 import { prepareRasterGallery, rasterBootstrap } from "@/lib/raster-gallery";
 import { StorageError } from "@/lib/storage/rules/objects";
@@ -143,14 +143,15 @@ export async function openFile(version: OpenVersion, ask: FileRequest): Promise<
     if (found === "directory") found = await files.stat(target = `${asked}/index.html`);
     // A single-page app owns its addresses: one without an extension opens the entry page.
     if (!packaged && found !== "file" && !path.extname(asked)) found = await files.stat(target = entry);
-    const missing = () => ask.navigation ? send(404, missingPage(asked, root), { "content-type": TYPES[".html"], "cache-control": NEVER }) : refuse(404, "file not found");
+    const instead = (status: number, page: string) => send(status, page, { "content-type": TYPES[".html"], "cache-control": NEVER });
+    const missing = () => ask.navigation ? instead(404, missingPage(asked, root)) : refuse(404, "file not found");
     if (found !== "file") return missing();
 
     const shown = mediaTag(target) && (packaged && (ask.navigation || target === only) || ask.image && mediaTag(target) === "img");
     const directory = packaged && target === PACKAGE_ENTRY, extension = path.extname(target).toLowerCase();
     if (packaged && !directory) {
       if (!listed(target)) return missing();
-      if (ask.navigation && !PAGE.test(target) && !shown) return refuse(415, "This file cannot be previewed");
+      if (ask.navigation && !PAGE.test(target) && !shown) return instead(415, unopenedPage(target, root));
       if (!PACKAGE_FILE.test(target)) return refuse(415, "This package file is not a preview resource");
     }
     if (packaged && ask.download) return refuse(403, "Individual package downloads are not supported");

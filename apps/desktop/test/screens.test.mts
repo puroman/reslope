@@ -183,17 +183,34 @@ it("gives the keyboard back to the button that was open last", async () => {
   }
 });
 
-it("gives the keyboard to a button that was off as soon as it is on, but not when the person has gone on to the next one", async () => {
-  const { shows, find, heard, window } = await drawReader(), now = () => window.document.activeElement.id;
+it("gives the keyboard to a button that was off under a question, and to the page when no button has it any more", async () => {
+  const covers: boolean[] = [], { shows, heard, window } = await drawReader({ cover: async (on: boolean) => { covers.push(on); } }), now = () => window.document.activeElement.id;
+  const later = () => new Promise(done => setTimeout(done, 80));
+  window.document.hasFocus = () => true;
   shows(1, "dialog");
   heard.onShow({ reader: "more" });
-  assert.notEqual(now(), "more");
   shows(1, null);
-  heard.onShow({ reader: "more", late: true });
-  assert.equal(now(), "more");
-  find("#share").focus();
-  heard.onShow({ reader: "more", late: true });
-  assert.equal(now(), "share");
+  await later();
+  assert.deepEqual([now(), covers], ["more", []]);
+  shows(1, "comments");
+  await later();
+  assert.deepEqual(covers, []);
+  // Once, although more news comes before the page has taken it.
+  shows(1, "dialog");
+  shows(1, "dialog");
+  shows(2, "dialog");
+  await later();
+  assert.deepEqual(covers, [false]);
+});
+
+it("leaves the keyboard in the strip when news comes just while a person goes there", async () => {
+  const covers: boolean[] = [], { shows, heard, window } = await drawReader({ cover: async (on: boolean) => { covers.push(on); } });
+  window.document.hasFocus = () => true;
+  // The view has the keyboard already, and hears only after the news which button gets it.
+  shows(1, "comments");
+  heard.onShow("next-part" as unknown as object);
+  await new Promise(done => setTimeout(done, 80));
+  assert.deepEqual([window.document.activeElement.className, covers], ["switch", []]);
 });
 
 it("lets Tab go on from the strip when the app says what is wrong with the page", async () => {
