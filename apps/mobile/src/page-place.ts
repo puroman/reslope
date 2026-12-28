@@ -1,0 +1,80 @@
+/**
+ * What keeps an iPhone's page at its place while the phone turns. With another width a page is longer or shorter, and the system leaves it at another
+ * part. It also scrolls by itself, shortly before the new width and after it, and in one turn there can be more than one.
+ *
+ * So this notes what is a quarter down the screen each time a scroll has rested. With a new width it puts that back in every frame until the page has
+ * rested, and the note stays until somebody scrolls: turned back, the page is where it was. A finger, a wheel or a key ends it. So does a scroll while
+ * all sizes have been the same for a while, which is the page's own. The system's come sooner, about 30 ms after a new size.
+ *
+ * It is one fixed text. With the patch it runs in every frame of every page, in a world of scripts that no page sees and that has no way to the app.
+ */
+export const keepsPlace = `(() => {
+  const rested = 200, own = 150, quiet = 300, most = 1500;
+  const line = () => innerHeight / 4, now = () => performance.now();
+  let wide = innerWidth, note, moved, timer, put, until;
+  const take = () => {
+    note = moved = undefined;
+    let part, box;
+    for (const by of [0, 20, 40]) {
+      const found = document.elementFromPoint(innerWidth / 2, line() + by), its = found?.getBoundingClientRect();
+      if (its?.height && !(its.height >= box?.height)) [part, box] = [found, its];
+    }
+    let scroller = part;
+    while (scroller && !scroller.scrollTop) scroller = scroller.parentElement;
+    if (scroller) note = { part, scroller, down: (line() - box.top) / box.height, at: scroller.scrollTop };
+  };
+  const later = () => {
+    moved ??= now();
+    clearTimeout(timer);
+    timer = setTimeout(take, rested);
+  };
+  const keep = () => {
+    const { part, scroller, down } = note, ended = new AbortController, how = { capture: true, passive: true, signal: ended.signal };
+    let sizes, sized, stirred, at;
+    const end = somebody => {
+      put = undefined;
+      ended.abort();
+      note.at = scroller.scrollTop;
+      if (!somebody) return;
+      note = undefined;
+      later();
+    };
+    const mine = put = () => {
+      const time = now(), box = part.getBoundingClientRect(), all = [innerWidth, innerHeight, scroller.scrollHeight, box.height].map(Math.round).join();
+      if (!box.height) return end(true);
+      if (all !== sizes) [sizes, sized, stirred] = [all, time, time];
+      else if (Math.abs(scroller.scrollTop - at) > 1) {
+        if (time - sized > own) return end(true);
+        stirred = time;
+      }
+      if (time > until || time - stirred > quiet) return end();
+      scroller.scrollBy({ top: box.top + down * box.height - line(), behavior: "instant" });
+      at = scroller.scrollTop;
+    };
+    for (const kind of ["touchstart", "touchmove", "wheel", "keydown"]) addEventListener(kind, () => end(true), how);
+    const each = () => {
+      if (put !== mine) return;
+      put();
+      requestAnimationFrame(each);
+    };
+    each();
+  };
+  addEventListener("scroll", ({ target }) => {
+    if (put) put();
+    else if (note ? note.scroller.scrollTop !== note.at : (target.scrollingElement ?? target).scrollTop) later();
+  }, { capture: true, passive: true });
+  addEventListener("resize", () => {
+    const turned = innerWidth !== wide;
+    wide = innerWidth;
+    if (turned) until = now() + most;
+    if (put) return put();
+    // Who has scrolled for longer than that before the turn was not the system.
+    if (now() - moved > rested) note = undefined;
+    if (!turned || !note) return later();
+    clearTimeout(timer);
+    moved = undefined;
+    keep();
+  });
+  // More above the place moves it without a scroll.
+  new ResizeObserver(() => put || later()).observe(document.documentElement);
+})()`;
