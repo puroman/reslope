@@ -10,7 +10,7 @@ const refusal = z.strictObject({ error: z.string(), code: z.string().optional() 
 
 type Access = { is: "open"; version: string } | { is: "gone" | "unknown" | "silent" };
 
-/** The last question about each artifact. */
+/** The last question about each artifact, or about one version of it. */
 const newest = new Map<string, Promise<Access>>();
 
 /**
@@ -19,15 +19,15 @@ const newest = new Map<string, Promise<Access>>();
  * has to come from the server itself and be about this person: no network, a firewall's page, a redirect, a session that has ended and a server in trouble
  * all say nothing. A newer question about the same artifact answers for the older ones, and none counts after another sign-in. Never throws.
  */
-export async function askAccess(library: Library, slug: string, signal: AbortSignal): Promise<Access> {
-  const key = `${library.id} ${slug}`;
-  newest.set(key, question(library, slug, signal));
+export async function askAccess(library: Library, slug: string, signal: AbortSignal, version?: string): Promise<Access> {
+  const page = `${encodeURIComponent(slug)}/preview-address${version ? `?v=${encodeURIComponent(version)}` : ""}`, key = `${library.id} ${page}`;
+  newest.set(key, question(library, page, signal));
   let last, said;
   do said = await (last = newest.get(key)!); while (last !== newest.get(key));
   return accountsNow()?.libraries.includes(library) ? said : { is: "silent" };
 }
 
-async function question({ id, baseUrl }: Library, slug: string, signal: AbortSignal): Promise<Access> {
+async function question({ id, baseUrl }: Library, page: string, signal: AbortSignal): Promise<Access> {
   try {
     return await within(20_000, signal, async stop => {
       const person = (await connections.get(id))?.account.subject;
@@ -38,7 +38,7 @@ async function question({ id, baseUrl }: Library, slug: string, signal: AbortSig
         if (!person || response.redirected || response.headers.get("reslope-account") !== person || !response.headers.get("content-type")?.startsWith("application/json")) return;
         try { return { status: response.status, said: JSON.parse(new TextDecoder().decode(await readBytes(response, 64 * 1024))) }; } catch { return; }
       };
-      const answer = await ask(`artifacts/${encodeURIComponent(slug)}/preview-address`);
+      const answer = await ask(`artifacts/${page}`);
       if (answer?.status === 200 && typeof answer.said?.versionId === "string") return { is: "open", version: answer.said.versionId };
       if (answer?.status !== 404 || !refusal.safeParse(answer.said).success) return { is: "unknown" };
       // It says the same to nobody at all.

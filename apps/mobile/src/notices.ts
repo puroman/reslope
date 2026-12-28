@@ -36,13 +36,14 @@ export function readNotices(library: Library, after: NoticesAfter | undefined, s
   });
 }
 
-const target = z.object({ slug: z.string().regex(/^[\w-]{1,100}$/), title: text(longestTitle), scope: z.object({ versionId: id }), threadId: id, messageId: id });
+const target = z.object({ slug: z.string().regex(/^[\w-]{1,100}$/), title: text(longestTitle), threadId: id, messageId: id, filePath: z.string().min(1).max(1024).optional().catch(undefined),
+  scope: z.object({ versionId: id, siteId: id, entry: z.discriminatedUnion("kind", [z.object({ kind: z.literal("main") }), z.object({ kind: z.literal("share"), shareId: id })]) }) });
 
 export function readNoticeTarget(library: Library, id: string, signal: AbortSignal): ReturnType<Data["readNoticeTarget"]> {
   return about(signal, async stop => {
     const client = createArtifactClient({ baseUrl: library.baseUrl, fetch: fetchFor(library.id) as typeof fetch });
-    const { slug, title, scope: { versionId: version }, threadId: thread, messageId: message } = target.parse(await client.notificationTarget(id, { signal: stop }));
-    return { target: { slug, title: title || t("Untitled"), version, thread, message } };
+    const { slug, title, scope: { versionId: version, siteId: site, entry }, filePath: file, threadId: thread, messageId: message } = target.parse(await client.notificationTarget(id, { signal: stop }));
+    return { target: { slug, title: title || t("Untitled"), version, thread, message, ...(entry.kind === "share" && { link: { id: entry.shareId, site, file } }) } };
   });
 }
 

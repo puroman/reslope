@@ -437,3 +437,36 @@ it("writes no part of an answer to a log or to analytics", async () => {
     vi.restoreAllMocks();
   }
 });
+
+it("lets an app into the comments of a link with a passcode only after its person has written there, and not into the artifact's own", async () => {
+  const owner = await member(), reader = await member(), { slug, versionId } = await publish(owner), item = `/api/v1/artifacts/${slug}`;
+  const { token, passcode, share: { id: shareId } } = await (await call(owner, "POST", `${item}/shares`, { mode: "comment", policy: "passcode", versionId })).json();
+  const { discussion: { siteId } } = await (await call(owner, "GET", `${item}?view=metadata&controls=reader`)).json();
+  const main = { siteId, versionId, entry: { kind: "main" } }, scope = { ...main, entry: { kind: "share", shareId } }, query = `?versionId=${versionId}&shareId=${shareId}`;
+  const said = (body: string) => ({ body, bodyFormat: "lightweight", mentions: [], clientRequestId: randomUUID() }), about = (scope: object, body: string) => ({ ...said(body), scope, anchor: { kind: "document", schemaVersion: 1, filePath: "index.html" } });
+  const app = await (await appOf(reader)).session();
+  const as = (headers: Headers, method: string, path: string, body?: unknown) => send(path, { method, headers: { origin: base(), "content-type": "application/json", ...headers }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const statusOf = async (method: string, path: string, body?: unknown) => (await as(app, method, item + path, body)).status;
+  const page = `/preview-address?v=${versionId}`, reads = () => Promise.all([page, `/comments/permissions${query}`, `/comments${query}`, `/comments/unread${query}`].map(path => statusOf("GET", path)));
+  expect(await reads()).toEqual([404, 404, 404, 404]);
+
+  // In the browser, with the link and its passcode.
+  const unlocked = (await as({}, "POST", `/api/v1/shares/${token}/unlock`, { passcode })).headers.get("set-cookie")!.split(";")[0];
+  const browser = { ...reader.headers, cookie: [new globalThis.Headers(reader.headers).get("cookie"), unlocked].filter(Boolean).join("; "), "x-artifact-share": token };
+  const { thread: { id } } = await (await as(browser, "POST", `${item}/comments`, about(scope, "Through the link"))).json();
+  await call(owner, "POST", `${item}/comments/${id}/messages`, said("An answer"));
+
+  const [notice] = (await (await as(app, "GET", "/api/v1/notifications")).json()).items;
+  expect(await (await as(app, "GET", `/api/v1/notifications/${notice.id}`)).json()).toMatchObject({ slug, threadId: id, filePath: "index.html", scope });
+  expect(await reads()).toEqual([200, 200, 200, 200]);
+  expect(await statusOf("POST", `/comments/${id}/messages`, said("From the app"))).toBe(200);
+  expect(await statusOf("POST", "/comments", about(scope, "New from the app"))).toBe(201);
+  // Neither the artifact's own comments, nor the versions and the list of files that a copy needs.
+  for (const path of [`/comments/permissions?versionId=${versionId}`, `/comments?versionId=${versionId}&history=true`, "/versions", `/export?manifest=1&version=${versionId}`]) expect(await statusOf("GET", path), path).toBe(404);
+  expect(await statusOf("POST", "/comments", about(main, "Not here"))).toBe(404);
+  expect((await (await call(owner, "GET", `${item}/comments?versionId=${versionId}&history=true`)).json()).items).toEqual([]);
+
+  await call(owner, "PATCH", `${item}/shares/${shareId}`, { policy: "passcode", passcode: "brandnew" });
+  expect(await reads()).toEqual([404, 404, 404, 404]);
+  expect(await statusOf("POST", `/comments/${id}/messages`, said("Too late"))).toBe(404);
+});

@@ -147,8 +147,8 @@ async function check(library: Library, slug: string, signal: AbortSignal) {
   return access;
 }
 
-/** For an open page. */
-export const isGone = async (...asked: Parameters<typeof check>) => (await check(...asked)).is === "gone";
+/** For an open page. A no to one version says nothing about the others, so it takes no copy away. */
+export const isGone = async (library: Library, slug: string, signal: AbortSignal, version?: string) => (await (version ? askAccess : check)(library, slug, signal, version)).is === "gone";
 
 /** When the server last said of a copy that the person may have it. */
 const allowed = new Map<string, number>();

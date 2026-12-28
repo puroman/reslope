@@ -305,7 +305,8 @@ mock.module("@expo/ui/swift-ui", () => ({
   Menu: ({ label, children }) => createElement("nav", null, label, children),
   Overlay: Object.assign(box, { Content: box }),
   // It slides away for as long as a test says.
-  BottomSheet: ({ isPresented, children }) => (isPresented || phone.slides) && createElement("div", { role: "dialog" }, children),
+  // A double click swipes it away.
+  BottomSheet: ({ isPresented, onIsPresentedChange, children }) => (isPresented || phone.slides) && createElement("div", { role: "dialog", onDoubleClick: () => onIsPresentedChange?.(false) }, children),
   Picker: ({ label, selection, onSelectionChange, children }) => createElement("fieldset", null, label, children.map((option, index) => createElement("button", { key: index, role: "menuitemradio", "aria-checked": index === selection, onClick: () => onSelectionChange(index) }, option))),
   LabeledContent: ({ label, children }) => createElement("div", null, createElement("span", null, label), children),
 }));

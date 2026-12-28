@@ -6,7 +6,7 @@ import { pinOf } from "@reslope/ui/comments/core/overview";
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type ComponentRef, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { ago } from "@/ago";
-import type { Library } from "@/data";
+import type { Library, ShareLink } from "@/data";
 import { t } from "@/i18n";
 import { Again } from "@/parts/again";
 import { Button } from "@/parts/button";
@@ -22,8 +22,9 @@ import { Thread } from "@/screens/comment-thread";
 import type { createComments } from "@/screens/comments";
 import { ReplyField } from "@/screens/reply-field";
 
-/** The comment that a person came for, and what hears that they have it before them, or that its thread is gone. */
-export interface Goal { thread: string; message: string; onThere: () => void; onGone: () => void }
+/** The comment that a person came for, and what hears that they have it before them, or that its thread is gone. `link`: it is in the discussion of that link.
+    `page`: the browser's way there. */
+export interface Goal { thread: string; message: string; link?: ShareLink; page?: string; onThere: () => void; onGone: () => void }
 
 interface Props {
   library: Library;
@@ -69,7 +70,8 @@ export function Comments({ library: { name }, comments, open, onClose, goal, onP
     comments.look(open, goal);
     return () => comments.look(false);
   }, [comments, open, goal]);
-  const isGone = statusOf(aim?.problem) === 404, lost = useEffectEvent(() => goal?.onGone());
+  const { link } = comments, to = link && [t("Shared discussion"), link.name].filter(Boolean).join(" · ");
+  const isGone = statusOf(aim?.problem) === 404 || link && canRead === false, lost = useEffectEvent(() => goal?.onGone());
   useEffect(() => { if (isGone) lost(); }, [isGone]);
   // An older server does not count them.
   const counts = list?.counts, shown = canRead && list?.drawn && !aim, some = shown && (withResolved || counts?.resolved !== 0), count = shown ? counts?.open ?? list.total : 0;
@@ -94,9 +96,11 @@ export function Comments({ library: { name }, comments, open, onClose, goal, onP
     if (waiting.length > had.current) scroll.current?.scrollTo({ y: 0, animated: false });
     had.current = waiting.length;
   }, [waiting.length]);
-  const footer = thread ? from && composer && (isOpen || changed || writes) && (thread.permissions.canReply || writes) && <ReplyField key={thread.thread.id} comments={comments} composer={composer} thread={thread} may={thread.permissions.canReply} feed={from} gone={!there} />
-    : shown && feed && (fresh && (mayBegin || begins) ? <ReplyField key="new" comments={comments} composer={fresh} may={mayBegin} feed={feed} onPick={onPick} focus={focus} />
+  const field = thread ? from && composer && (isOpen || changed || writes) && (thread.permissions.canReply || writes) && <ReplyField key={thread.thread.id} comments={comments} composer={composer} thread={thread} may={thread.permissions.canReply} feed={from} gone={!there} to={to} />
+    : shown && feed && (fresh && (mayBegin || begins) ? <ReplyField key="new" comments={comments} composer={fresh} may={mayBegin} feed={feed} onPick={onPick} focus={focus} to={to} />
       : list.access?.canCreate === false && <Text className="px-5 py-4 text-center text-[15px]/[20px] text-text-secondary">{t("You can read these comments, but not write one.")}</Text>);
+  // Whoever writes sees all the time who will read it.
+  const footer = to && (thread || shown) ? <><Text numberOfLines={2} className="px-5 pt-2 text-[13px]/[18px] font-medium text-text-secondary">{to}</Text>{field}</> : field;
   return (
     <Sheet open={open} onClose={onClose} title={t("Comments")} count={count || undefined} resizable={height} scroll={scroll} testID={testID} over={thread && from ? {
       ...(aim && onLeave ? { back: t("Back"), onBack: onLeave } : { back: t("Back to comments"), onBack: () => comments.choose(from, null) }),
@@ -106,12 +110,13 @@ export function Comments({ library: { name }, comments, open, onClose, goal, onP
       icon: "filter", label: t("Filter"),
       menu: [{ items: [{ title: counts ? t("Show resolved ({n})", { n: counts.resolved }) : t("Show resolved"), on: withResolved, onPress: () => comments.showResolved(!withResolved) }] }],
     } : undefined}>
-      {canRead === false ? <Notice icon="comments" title={t("You can’t read these comments")} text={t("They may be turned off, or open to members only.")} />
-        : isGone ? <Notice icon="missing" title={t("You can’t open this discussion any more")} />
+      {isGone ? <><Notice icon="missing" title={t("You can’t open this discussion any more")} />{canRead === false && waiting.length > 0 && <Drafts comments={comments} drafts={waiting} over />}</>
+        : canRead === false ? <Notice icon="comments" title={t("You can’t read these comments")} text={t("They may be turned off, or open to members only.")} />
         : aim ? <Missing name={name} problem={aim.problem} again={comments.seek} />
         : !feed || !list || !shown ? <Missing name={name} problem={canRead ? list?.problem?.cause : problem} again={canRead && feed ? feed.refresh : comments.again} />
           : (
             <View className="pb-6">
+              {link && <Text className="px-5 pt-1 pb-2 text-[15px]/[21px] text-text-secondary">{t("This link has its own comments. Readers of other links do not see them.")}</Text>}
               {waiting.length > 0 && <Drafts comments={comments} drafts={waiting} onVisit={onVisit} />}
               {list.arrived > 0 && list.rows.length > 0 && (
                 <Pressable accessibilityRole="button" onPress={() => void feed.refresh()} className="min-h-12 items-center justify-center px-5 active:opacity-60">

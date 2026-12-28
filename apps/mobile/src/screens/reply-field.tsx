@@ -26,15 +26,17 @@ interface Props {
   onPick?: () => void;
   /** The person is going to write at once. */
   focus?: boolean;
+  /** Whose discussion it is, if it is not the artifact's own. */
+  to?: string;
 }
 
 /** What the person answers in a thread, or a new comment. It is kept as it is typed. Where they may not answer any more it can still be copied. */
-export function ReplyField({ comments, composer, thread, may, feed, gone = false, onPick, focus }: Props) {
+export function ReplyField({ comments, composer, thread, may, feed, gone = false, onPick, focus, to }: Props) {
   const { target, text, sending, saved, conflict } = useSyncExternalStore(composer.subscribe, composer.getState), { busy } = useSyncExternalStore(feed.subscribe, feed.getState);
   const { unsent, unkept } = useSyncExternalStore(comments.subscribe, comments.now), field = useRef<ComponentRef<typeof TextInput>>(null), [focused, setFocused] = useState(false);
   const place = comments.spot(composer), { body } = text, edited = thread && target?.kind === "edit" ? target.message.id : undefined, label = edited ? t("Edit comment") : thread ? t("Reply") : t("Add a comment"), failure = unsent?.get(composer), cause = failure?.body === body ? failure.cause : undefined, status = statusOf(cause);
   // The page can have chosen another place than the person meant, and this is all that a screen reader says before they write.
-  const spoken = [label, place && spotOf(place), place?.file].filter(Boolean).join(", ");
+  const spoken = [label, to, place && spotOf(place), place?.file].filter(Boolean).join(", ");
   const now = edited ? thread!.messages.items.find(({ id }) => id === edited) : undefined, lost = now && (now.content.state === "deleted" ? t("This comment was deleted.") : thread!.permissions.messages[now.id]?.canEdit === false && t("You can’t change this comment any more."));
   const over = gone ? t("This thread is gone.") : lost ? lost : !may ? thread ? t("You can’t reply here any more.") : t("You can’t comment here any more.") : undefined;
   const unsaved = status === 400 && text.mentions.length ? t("Not saved. Somebody you named has another name now or can’t be named here. Delete the name and choose them again.") : [0, 502, 504].includes(status) ? t("No answer from the server. The change may have been saved.") : t("Could not save the change.");
