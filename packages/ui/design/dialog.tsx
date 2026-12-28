@@ -51,7 +51,7 @@ export function Dialog({ title, description, footer, children, trigger, alert, i
       </BaseDialog.Close>}
     </header>
     {(description != null || children != null) && <div className={cn("grid grid-cols-[minmax(0,1fr)] gap-4 overflow-auto px-5 pt-2 pb-4 [scrollbar-gutter:stable]", size === "drawer" && "flex-1 grid-rows-[minmax(0,1fr)]")}>
-      {description != null && <BaseDialog.Description className="m-0 text-(--color-text-secondary)">{description}</BaseDialog.Description>}
+      {description != null && <BaseDialog.Description className="m-0 text-(--color-text-secondary) wrap-anywhere">{description}</BaseDialog.Description>}
       {children}
     </div>}
     {footer != null && footer !== false && <footer className="ds-dialog-foot flex flex-wrap justify-end gap-2 border-t border-border px-5 py-3">{footer}</footer>}

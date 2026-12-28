@@ -38,8 +38,8 @@ interface Host {
   signOut(): Promise<boolean>;
   /** The interface asks for a sign-in, and the connection has no person. */
   signIn(): void;
-  /** The person wants to go on as somebody else on this server. */
-  switchAccount(): void;
+  /** The person wants to go on as somebody else on this server, or to sign out. The app asks which one, or whether it is meant. */
+  askPerson(what: "switch-account" | "sign-out"): void;
   /** The interface asks for the window about Get and Send of this artifact. */
   move(artifact: string): void;
   /** The interface has read this artifact for its reader. */
@@ -96,7 +96,7 @@ let pages = 0;
 const withoutPlace = (address: string) => address.replace(/#.*$/, "");
 
 /** The interface for one server, in its own browser session. It gets the rules of the shell, and no preload script. */
-export function createServerView(isolated: WebPreferences, connection: Connection, partition: string, { onTrouble, onPage, onHome, onAddress, onStep, onDownload, inFront, there, reached, session: personsSession, account, signOut, signIn, switchAccount, move, onRead, openHere, agents }: Host): ServerView {
+export function createServerView(isolated: WebPreferences, connection: Connection, partition: string, { onTrouble, onPage, onHome, onAddress, onStep, onDownload, inFront, there, reached, session: personsSession, account, signOut, signIn, askPerson, move, onRead, openHere, agents }: Host): ServerView {
   const own = session.fromPartition(partition), server = serverOf(connection);
   const scheme = server.origin.slice(0, server.origin.indexOf(":"));
   /** The one page load that the app is about to answer itself, instead of the server. */
@@ -106,7 +106,7 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   // Dialogs of a page would cover the whole window, and a page that loads could take the keyboard, even from behind.
   const view = new WebContentsView({ webPreferences: { ...isolated, session: own, disableDialogs: true, focusOnNavigation: false } });
   const contents = view.webContents;
-  guardContents(contents, server, () => void signInAgain(), switchAccount, move, openHere, agents);
+  guardContents(contents, server, () => void signInAgain(), askPerson, move, openHere, agents);
   const download = (event: { preventDefault(): void }, _item: unknown, from: unknown) => {
     if (from !== contents || !inFront()) event.preventDefault();
     else onDownload();
