@@ -25,6 +25,7 @@ import { packageHtml, packageReference } from "@/lib/viewing/package-links";
 import { updateSiteVisibility } from "./fixtures/stored";
 import { committed, folderFiles, testAudit, u8 } from "./helpers";
 import { putUserSiteRole } from "./site-role";
+import { buildCommentPdf } from "./fixtures/comment-pdf";
 
 const origin = "http://localhost";
 const root = "/api/preview/atlas~pass/";
@@ -372,17 +373,45 @@ describe("Media on a package page", () => {
     expect(String((await servePreviewFile(slug, [])).body)).not.toContain(name);
   });
 
+  it("opens a PDF in the viewer and text as it is written, without offering the single file", async () => {
+    const written = "\n# Tides\n<script>alert(1)</script> & more";
+    const { slug } = await publish({ "index.html": "x", "docs/notes.pdf": "%PDF", "docs/Read me.md": written, "data.json": "{}" }, { folder: {} });
+    const pdf = await servePreviewFile(slug, ["docs", "notes.pdf"], { navigation: true });
+    expect(pdf.status).toBe(200);
+    expect(String(pdf.body)).toContain('id="stage"');
+    expect(String(pdf.body)).not.toMatch(/Download|\?dl=|download=/);
+    const bytes = await servePreviewFile(slug, ["docs", "notes.pdf"]);
+    expect([bytes.status, bytes.headers["content-type"]]).toEqual([200, "application/pdf"]);
+    expect((await servePreviewFile(slug, ["docs", "notes.pdf"], { download: true })).status).toBe(403);
+
+    const text = await servePreviewFile(slug, ["docs", "Read me.md"], { navigation: true });
+    expect([text.status, text.headers["content-type"], text.headers["content-security-policy"]])
+      .toEqual([200, "text/html; charset=utf-8", "sandbox allow-forms allow-modals allow-popups allow-scripts"]);
+    expect(String(text.body)).toContain("<pre>\n\n# Tides\n&lt;script&gt;alert(1)&lt;/script&gt; &amp; more</pre>");
+    expect((await servePreviewFile(slug, ["docs", "Read me.md"])).status).toBe(415);
+    expect(String((await servePreviewFile(slug, ["data.json"], { navigation: true })).body)).toContain("<pre>\n{}</pre>");
+    expect((await servePreviewFile(slug, ["data.json"])).headers["content-type"]).toContain("application/json");
+  });
+
+  it("takes comments on a PDF page and on a text file of a package", async () => {
+    const { siteId, versionId } = await publish({ "docs/notes.pdf": new TextDecoder().decode(buildCommentPdf(2)), "docs/plan.md": "# Tides" }, { folder: {} });
+    const comment = async (anchor: Parameters<typeof prepareCommentEvidence>[2]) => prepareCommentEvidence((await getSite(siteId))!, (await getVersion(versionId))!, anchor);
+    expect(await comment({ kind: "pdf", schemaVersion: 1, filePath: "docs/notes.pdf", page: 2, region: { kind: "rect", rect: { x: 0, y: 0, width: 1, height: 1 } } }))
+      .toMatchObject({ excerpt: "Page 2 of 2", rendition: { filePath: "docs/notes.pdf" } });
+    expect(await comment({ kind: "document", schemaVersion: 1, filePath: "docs/plan.md" })).toMatchObject({ excerpt: null });
+  });
+
   it("refuses page navigation straight to a file that no page shows", async () => {
-    const { slug } = await publish({ "index.html": "x", "notes.pdf": "%PDF", "data.json": "{}", "a<i>.csv": "1,2" }, { folder: {} });
-    for (const [file, shown] of [["notes.pdf", "notes.pdf"], ["data.json", "data.json"], ["a<i>.csv", "a&lt;i&gt;.csv"]]) {
-      const page = await servePreviewFile(slug, [file], { navigation: true }), text = String(page.body);
+    const { slug } = await publish({ "index.html": "x", "notes.docx": "%PDF", ".env": "1,2", ".aws/keys.json": "1,2", "server.key": "1,2", "a<i>.csv": "1,2\0" }, { folder: {} });
+    for (const [file, shown] of [["notes.docx", "notes.docx"], [".env", ".env"], [".aws/keys.json", "keys.json"], ["server.key", "server.key"], ["a<i>.csv", "a&lt;i&gt;.csv"]]) {
+      const page = await servePreviewFile(slug, file.split("/"), { navigation: true }), text = String(page.body);
       expect([page.status, page.headers["content-type"], page.headers["content-security-policy"]])
         .toEqual([415, "text/html; charset=utf-8", "sandbox allow-forms allow-modals allow-popups allow-scripts"]);
       expect(text).toContain(`${shown} does not open here. It is in the download of the whole artifact.`);
       expect(text).toContain(`<a href="/api/preview/${slug}/">Open the start page</a>`);
       expect(text).not.toMatch(/%PDF|1,2/);
     }
-    expect((await servePreviewFile(slug, ["notes.pdf"])).headers["content-type"]).toContain("application/json");
+    expect((await servePreviewFile(slug, ["notes.docx"])).headers["content-type"]).toContain("application/json");
   });
 });
 

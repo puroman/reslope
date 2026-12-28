@@ -2,7 +2,7 @@ import { checkTree } from "@/lib/archives/tree";
 import { BadRequestError } from "@/lib/errors";
 import { packageDirectoryStyle } from "@/lib/package-directory-style";
 import { safeRelativePath } from "@/lib/storage/rules/paths";
-import { mediaTag, PACKAGE_DIR, type PackageFile } from "@reslope/contracts/package-contract";
+import { opensAsPage, PACKAGE_DIR, type PackageFile } from "@reslope/contracts/package-contract";
 import type { Translator } from "@reslope/contracts/i18n";
 import { escapeHtml } from "./page";
 
@@ -38,11 +38,21 @@ function fileSize(bytes: number): string {
   return `${(bytes / divisor).toLocaleString("en", { maximumFractionDigits: 1 })} ${unit}`;
 }
 
-function fileRow({ path, size }: PackageFile): string {
+function fileRow(file: PackageFile): string {
+  const { path, size } = file;
   const [type, , mark] = TYPES.find(([, names]) => names.test(path))!;
   const row = `${icon(type, SHEET + mark)}<span class="name">${escapeHtml(path.split("/").pop()!)}</span><small>${fileSize(size)}</small>`;
-  const link = escapeHtml(path.split("/").map(encodeURIComponent).join("/"));
-  return `<li data-path="${escapeHtml(path)}">${/\.html?$/i.test(path) || mediaTag(path) ? `<a class="file-row" href="${link}">${row}</a>` : `<div class="file-row">${row}</div>`}</li>`;
+  return `<li data-path="${escapeHtml(path)}">${opensAsPage(file) ? linkTo(path, row) : `<div class="file-row">${row}</div>`}</li>`;
+}
+const linkTo = (path: string, row: string) => `<a class="file-row" href="${escapeHtml(path.split("/").map(encodeURIComponent).join("/"))}">${row}</a>`;
+
+/** Brings a list that an earlier release stored up to date: closed folders, and a link to each file that opens by now. */
+export function refreshDirectory(html: string, files: PackageFile[]): string {
+  const opening = new Map(files.filter(opensAsPage).map(({ path }) => [escapeHtml(path), path]));
+  return html.replaceAll("<details open>", "<details>").replace(/(<li data-path="([^"]*)">)<div class="file-row">([^]*?)<\/div>(?=<\/li>)/g, (line, start: string, name: string, row: string) => {
+    const path = opening.get(name);
+    return path === undefined ? line : start + linkTo(path, row);
+  });
 }
 
 type Folder = Map<string, Folder | PackageFile>;
