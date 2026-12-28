@@ -370,6 +370,47 @@ describe("sending", () => {
     expect(bodies()).toEqual(["Written elsewhere"]);
   });
 
+  /** Sends a reply and leaves the page. The reader is back before the answer, so the new page has read the draft. */
+  async function comeBackTooSoon(body: string) {
+    const left = start();
+    let accept = () => {};
+    outbox.send.mockImplementationOnce(() => new Promise(resolve => { accept = () => resolve({ thread: thread(), message: message(body) }); }));
+    left.open(reply);
+    left.type(body);
+    const sending = left.send();
+    left.stop();
+    const composer = start();
+    await composer.restore(anywhere, source, "ada");
+    return { composer, async answer() { accept(); await sending; } };
+  }
+
+  it("does not store a sent draft again when the reader is back before the answer", async () => {
+    const { composer, answer } = await comeBackTooSoon("Sent before I was back");
+    expect(composer.getState().text.body).toBe("Sent before I was back");
+    await answer();
+    composer.open(comment());
+    composer.type("Written elsewhere");
+    composer.save();
+    expect([bodies(), composer.getState().drafts!.map(({ body }) => body)]).toEqual([["Written elsewhere"], ["Written elsewhere"]]);
+    composer.stop();
+    expect(bodies()).toEqual(["Written elsewhere"]);
+  });
+
+  it("does not store it again either when that page only closes", async () => {
+    const { composer, answer } = await comeBackTooSoon("Sent and closed");
+    await answer();
+    composer.stop();
+    expect(bodies()).toEqual([]);
+  });
+
+  it("keeps what the reader has changed since, as a change of the same request", async () => {
+    const { composer, answer } = await comeBackTooSoon("Sent, then changed");
+    composer.type("Sent, then changed again");
+    await answer();
+    composer.stop();
+    expect(stored).toMatchObject([{ body: "Sent, then changed again", requestId: "request-1", sent: { body: "Sent, then changed" } }]);
+  });
+
   it("sends nothing without a text or during an upload", async () => {
     const composer = start();
     expect(await composer.send()).toBeUndefined();
@@ -480,6 +521,25 @@ describe("after a lost answer", () => {
     await composer.send().catch(() => composer.send());
     expect(visible()).toEqual(["One"]);
     expect(stored).toEqual([]);
+  });
+
+  it.each([["takes", "Two"], ["refuses", "Another"]])("posts a changed text once when the reader is back too soon and the server %s the first one", async (does, changed) => {
+    const left = start();
+    fate = ["before"];
+    left.open(reply);
+    left.type("One");
+    await failing(left);
+    left.type(changed);
+    if (does === "takes") posts.set("request-1", message("One"));
+    else fate = [422];
+    const sending = left.send();
+    left.stop();
+    const composer = start();
+    composer.open(reply);
+    expect(composer.getState().text.body).toBe(changed);
+    await sending;
+    composer.open(comment());
+    expect([visible(), stored]).toEqual([[changed], []]);
   });
 
   it("changes the images too", async () => {
