@@ -163,9 +163,13 @@ export function bundledPdfViewer(mount: string, path: string, thumbnail = false,
   return thumbnail ? posterPage(name) : viewerPage(mount, name, path, path, forApp);
 }
 
-/** Stands where a link in an artifact leads to a page that the artifact does not have. */
-export const missingPage = (name: string, start: string) => page("Page not found", `body { display: grid; place-content: center; gap: 12px; padding: 24px; text-align: center; }
+const insteadPage = (title: string, text: string, start: string) => page(title, `body { display: grid; place-content: center; gap: 12px; padding: 24px; text-align: center; }
 p { margin: 0; overflow-wrap: anywhere; }
 a { color: #8fc1f0; padding: 12px; }
-`, `<p>This artifact has no page ${escapeHtml(name)}.</p>
+`, `<p>${escapeHtml(text)}</p>
 <a href="${escapeHtml(start)}">Open the start page</a>`);
+/** Stands where a link in an artifact leads to a page that the artifact does not have. */
+export const missingPage = (name: string, start: string) => insteadPage("Page not found", `This artifact has no page ${name}.`, start);
+/** Stands where a link in a package leads to a file that the preview does not open. */
+export const unopenedPage = (name: string, start: string) =>
+  insteadPage("This file does not open here", `${name} does not open here. It is in the download of the whole artifact.`, start);
