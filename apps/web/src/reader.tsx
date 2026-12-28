@@ -477,7 +477,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
         slug={slug} scope={{ siteId: discussion.siteId, versionId: version.id,
           entry: discussion.shareId ? { kind: "share", shareId: discussion.shareId } : { kind: "main" } }}
         filePath={discussion.filePath} packagePaths={discussion.packagePaths} shareToken={shareToken}
-        onClosed={setClosed} initialThreadId={opened?.threadId} notification={opened} byLink={opened?.byLink} address={opened && exit}
+        latest={!opened && !query.get("version")} onClosed={setClosed} initialThreadId={opened?.threadId} notification={opened} byLink={opened?.byLink} address={opened && exit}
         previewGeneration={frameKey} readerBinding={binding}
         frameRef={frameRef} runtimeComposer={commentComposer} onPreviewVersionChange={viewHistoryVersion} />
     </CommentSession.Provider>}

@@ -29,6 +29,8 @@ export function discussionApi(now: number) {
   let only: string | null = null;
   /** What this reader may do beyond or below the usual. */
   let allowed: Record<string, boolean> = {};
+  /** The artifact is not open to this reader. */
+  let shut = false;
 
   const message = (threadId: string, author: string, body: string, at: number, isRoot = false): CommentMessage => ({
     id: `m${++ids}`, threadId, authorUserId: author, authorDisplayName: PEOPLE[author], isRoot,
@@ -60,12 +62,16 @@ export function discussionApi(now: number) {
 
   function answer({ method, path, query }: Exchange, body: Record<string, never>): [number, unknown] {
     const [, , , , , resource, id, part, messageId, reactions] = path.split("/");
+    if (shut) return [404, {}];
     if (resource === "likes") {
       const mine = likes.findIndex(({ who }) => who === viewer);
       if (method === "PUT" && body.liked !== mine >= 0) { if (mine < 0) likes.unshift({ who: viewer, at: time() }); else likes.splice(mine, 1); }
       return [200, { count: 2 + likes.length, liked: likes.some(({ who }) => who === viewer), activity: likes.map(({ who, at }) =>
         ({ id: "like-" + who, name: PEOPLE[who], avatar: null, createdAt: at, own: who === viewer })) }];
     }
+    // The page itself: a version that is over is not open to every reader.
+    if (!resource && query.get("view") === "metadata") return only && ![null, only].includes(query.get("version_id")) ? [404, {}]
+      : [200, { version: { id: query.get("version_id") ?? only ?? "v2" } }];
     if (resource === "versions") return [200, { currentVersionId: only ?? "v2", versions: versions.map(({ id, number, at, who }, index) =>
       ({ id, number, createdAt: at, current: index === 0, fileCount: 1, source: "edit", actor: { id: who, name: PEOPLE[who], own: who === viewer } })) }];
     if (resource !== "comments") return [404, {}];
@@ -205,6 +211,8 @@ export function discussionApi(now: number) {
     },
     /** Shows a new version to a reader who may not see the earlier ones. */
     supersede: (version: string) => { only = version; },
+    /** Closes the whole artifact to the reader, or opens it again. */
+    shut: (now: boolean) => { shut = now; },
     /** Changes what the reader may do. */
     allow: (rights: Record<string, boolean>) => { allowed = rights; },
     /** Gives one person another name in all messages so far. */
@@ -230,7 +238,7 @@ export function discussionApi(now: number) {
     reset() {
       for (const list of [threads, log, rules, shares, guests, likes, versions]) list.length = 0;
       images.clear(); sent.clear(); readThrough.clear(); receipts.clear();
-      ids = 0; viewer = "u-ada"; allowed = {}; only = null;
+      ids = 0; viewer = "u-ada"; allowed = {}; only = null; shut = false;
     },
     count: (match: (exchange: Exchange) => boolean) => log.filter(match).length,
     /** Answers the next matching requests with this HTTP status. */

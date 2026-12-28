@@ -208,6 +208,19 @@ describe("polling", () => {
       feed.select(null);
     }
   });
+  it("shows a discussion again only as the server has it by then", async () => {
+    const { feed, source, lost } = await started("ada", [row("a")]);
+    feed.select(row("a"));
+    source.access.mockRejectedValueOnce(refusal(404));
+    source.thread.mockRejectedValueOnce(refusal(503)).mockRejectedValueOnce(refusal(404));
+    await tick(10_000);
+    expect(feed.getState()).toMatchObject({ denied: true, selected: null });
+    await vi.waitFor(async () => { await tick(1000); expect(source.thread).toHaveBeenCalledTimes(1); }, { timeout: 60_000 });
+    expect(feed.getState()).toMatchObject({ denied: true, selected: null });
+    await vi.waitFor(async () => { await tick(1000); expect(source.thread).toHaveBeenCalledTimes(2); }, { timeout: 60_000 });
+    expect(feed.getState()).toMatchObject({ denied: false, selected: null });
+    expect(lost).toHaveBeenCalledTimes(1);
+  });
   it("never overlaps reads, and stops for good", async () => {
     const { feed, start, source, hold } = await started("ada", [row("a")]);
     const answer = hold("list");

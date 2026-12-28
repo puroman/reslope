@@ -16,6 +16,9 @@ import { ReaderGroup } from "../../apps/web/src/reader-group";
 /** "?share" opens the page of a share link. */
 const shared = new URLSearchParams(window.location.search).has("share");
 const scopeOf = (versionId: string) => ({ siteId: "site", versionId, entry: shared ? { kind: "share" as const, shareId: "s1" } : { kind: "main" as const } });
+/** "?pinned" names the version in the address, so a newer one does not take its place. */
+const pinned = new URLSearchParams(window.location.search).has("pinned");
+const closed = (now: boolean) => { document.documentElement.dataset.closed = String(now); };
 const guest = new URLSearchParams(window.location.search).has("guest");
 const session = {
   auth: { user: guest ? null : { id: "u-ada" }, oidcEnabled: true, loading: false },
@@ -47,7 +50,7 @@ function Screen() {
   useEffect(() => { Object.assign(window, { pick: (next: CommentAnchor) => { setAnchor(next); setSelecting(false); } }); }, []);
   return <div className="fs-viewer" data-floating data-device="desktop">
     <div className="reader-engagement flex fixed top-2 left-1/2 -translate-x-1/2 z-(--layer-header)" ref={setActionSlot} />
-    <CommentWorkspace key={version} slug="demo" scope={useMemo(() => scopeOf(version), [version])} filePath="index.html"
+    <CommentWorkspace key={version} slug="demo" scope={useMemo(() => scopeOf(version), [version])} filePath="index.html" latest={!pinned} onClosed={closed}
       {...selectable && { selectionActive: selecting, selectedAnchor: anchor, onStartSelection: () => setSelecting(true),
         onCancelSelection: () => { setSelecting(false); setAnchor(null); } }}
       floating={{ reveal: () => {}, actionSlot, indicatorSlot, compare: () => {} }} onLocateThread={() => {}}

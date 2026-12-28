@@ -115,7 +115,7 @@ export function createDiscussionFeed(source: DiscussionSource, clock: FeedClock,
   let lastAnswer = "";
   let touched = false;
   /** The discussion that was open when this reader was shut out. It opens again with their access. */
-  let shutOut: CommentThreadDetail | null = null;
+  let shutOut: string | null = null;
 
   /** Pages shown, pages wanted, and how many pages of replies the reader opened per discussion. */
   let shown = 1;
@@ -157,7 +157,7 @@ export function createDiscussionFeed(source: DiscussionSource, clock: FeedClock,
 
   /** The server refused this reader, so nothing of what they saw stays. */
   function deny(cause: unknown) {
-    shutOut ??= state.selected;
+    shutOut ??= state.selected?.thread.id ?? null;
     update({ access: null, denied: true, loading: false, ...empty, ...leaveReplies(), problem: { cause, from: "read" } });
   }
 
@@ -195,8 +195,11 @@ export function createDiscussionFeed(source: DiscussionSource, clock: FeedClock,
       const access = await need(source.access(view.scope));
       if (access.userId !== viewerId) { const around = page; stop(); around?.identityChanged(access.userId); return; }
       admitted = true;
-      if (!access.canRead) shutOut ??= state.selected;
-      update({ access, denied: false, ...(access.canRead && shutOut && { selected: shutOut }) });
+      if (!access.canRead) shutOut ??= state.selected?.thread.id ?? null;
+      // It may have changed meanwhile, so the server is asked for it before anything shows again.
+      const back = access.canRead && shutOut !== null
+        ? await need(source.thread(shutOut)).catch(cause => { if (cause === superseded || !isGone(cause)) throw cause; page?.selectionLost(cause); return null; }) : null;
+      update({ access, denied: false, ...(back && { selected: back }) });
       if (access.canRead) shutOut = null;
       else {
         update({ ...empty, problem: remaining(awaited) });

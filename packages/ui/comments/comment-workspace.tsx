@@ -92,6 +92,8 @@ export interface CommentWorkspaceProps {
   historical?: boolean;
   previewVersionId?: string;
   onDismissInitialThread?: () => void;
+  /** The address shows whatever version is the latest, so a newer one takes the place of this one. */
+  latest?: boolean;
   /** Whether the server has closed this page to the reader while they have it open. */
   onClosed?: (closed: boolean) => void;
 }
@@ -188,33 +190,42 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     refused: () => setNotice(t("Your draft is not saved on this device. Leave this page open.")) });
   const { target } = writing;
   const written = target !== null && hasContent({ body: writing.text.body, attachments: writing.text.images });
-  /** The reader is still writing for a discussion that the server no longer shows them. The field stays, and nothing else. An edit cannot go on without its comment. */
-  const outlasting = state.denied && target !== null && target.kind !== "edit";
-  const orphan = (outlasting || access?.canRead === false) && target?.kind === "reply" ? target.thread : null;
+  /** An edit that says the same as the comment is on no draft shelf, and nothing is lost without it. */
+  const started = written || writing.uploads.length > 0, drafted = target?.kind !== "edit" || Boolean(writing.drafts?.some(draft => draftKey(draft) === keyOf(target)));
+  /** The reader is still writing for a discussion that the server no longer shows them. The field stays, and nothing else. */
+  const outlasting = state.denied && target !== null && drafted;
+  const orphan = (outlasting || access?.canRead === false) && target && target.kind !== "create" ? target : null;
   const edited = target?.kind === "edit" ? selected?.messages.items.find(({ id }) => id === target.message.id) : undefined;
-  /** Why the text cannot be sent although the page is open. It stays to be copied. */
-  const held = !written || state.denied || !access ? null
-    : edited?.content.state === "deleted" ? "This comment was deleted."
-    : (target.kind === "create" ? !access.canCreate && sameCommentScope(target.scope, scope)
-      : target.kind === "reply" ? !access.canRead || selected?.permissions.canReply === false
-      : edited && !selected?.permissions.messages[edited.id]?.canEdit) ? "You can no longer write here." : null;
-  /** A refusal may only mean that this version is not the current one any more. */
-  const refused = isGone(state.problem?.cause) && !access?.canReadVersions && scope.entry.kind === "main" && !shareToken;
-  /** The version that replaced this one, "closed" if the artifact is not open to this reader any more, and undefined before the server was asked. */
-  const [found, setFound] = useState<{ id: string } | "closed" | null>(), look = refused ? found : undefined, refusal = state.problem?.cause;
-  const newer = look && look !== "closed" ? look.id : null;
-  const closedNow = state.denied && isGone(refusal) && (!refused || look === "closed");
-  const { onClosed } = props;
+  /** What this address shows now, once the server has refused the reader here. Undefined before the server has told. */
+  const [page, setPage] = useState<"open" | "closed" | { newer: string }>();
+  const refusal = state.problem?.cause, refused = state.denied || (isGone(refusal) && !access?.canReadVersions);
+  if (!refused && page) setPage(undefined);
+  const closedNow = page === "closed", newer = typeof page === "object" ? page.newer : null;
+  const { onClosed, latest: followsLatest = true } = props;
   useEffect(() => { onClosed?.(closedNow); }, [closedNow, onClosed]);
   useEffect(() => {
-    if (!refused) return;
+    if (!refused || !isGone(refusal)) return;
     let current = true;
-    commentRequest<{ currentVersionId?: string }>(appPath(`/api/v1/artifacts/${encodeURIComponent(slug)}/versions`))
-      .then(({ currentVersionId: id }) => id && id !== scope.versionId ? { id } : null, cause => isRefused(cause) ? "closed" as const : null)
-      .then(answer => { if (current) setFound(answer); });
+    const shown = (versionId?: string) => commentRequest<{ version: { id: string } }>(
+      appPath(`/api/v1/artifacts/${encodeURIComponent(slug)}?${new URLSearchParams({ view: "metadata", ...(versionId && { version_id: versionId }) })}`), shareToken).then(({ version }) => version.id);
+    const refusedToo = (cause: unknown) => { if (isRefused(cause)) return null; throw cause; };
+    // A refusal may only mean that this version is not the current one any more.
+    const look = async () => {
+      if (await shown(scope.versionId).catch(refusedToo)) return "open";
+      const id = followsLatest ? await shown().catch(refusedToo) : null;
+      return id ? { newer: id } : "closed";
+    };
+    // Without an answer everything stays as it was: what was closed is not shown again.
+    look().catch(() => null).then(answer => { if (current) setPage(before => answer ?? before ?? "open"); });
     return () => { current = false; };
-  }, [refused, refusal, appPath, slug, scope.versionId]);
-  const error = state.problem && !(refused && look === undefined) ? explain(state.problem.cause, written, state.problem.from === "read") : "";
+  }, [refused, refusal, appPath, slug, scope.versionId, shareToken, followsLatest]);
+  /** Why the text cannot be sent. It stays to be copied. */
+  const held = !started || state.denied || !access ? null
+    : edited?.content.state === "deleted" ? "This comment was deleted."
+    : (target?.kind === "create" ? !access.canCreate && sameCommentScope(target.scope, scope)
+      : target?.kind === "reply" ? !access.canRead || selected?.permissions.canReply === false
+      : edited && !selected?.permissions.messages[edited.id]?.canEdit) ? "You can no longer write here." : null;
+  const error = state.problem && !(refused && isGone(refusal) && !page) ? explain(refusal, written, state.problem.from === "read") : "";
   /** The text goes on in the newer version. One that may have been posted already stays a draft, so that nobody posts it twice. */
   const moves = target?.kind === "create" && Boolean(writing.text.body.trim()) && !writing.drafts?.some(draft => draft.requestId && draftKey(draft) === keyOf(target));
   /** What to say about the version that replaced this one, and what becomes of the text. A reply can still be sent to its thread. */
@@ -244,7 +255,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
   const locateRef = useRef(onLocateThread);
   useEffect(() => { locateRef.current = onLocateThread; });
   const overviewAllowed = seesEveryDiscussion(scope, access);
-  const thread = selected ?? orphan;
+  const thread = selected ?? orphan?.thread ?? null;
   /** The thread stands in the panel instead of the list. */
   const inside = thread !== null && (sheet || open), panel = open || inside;
   const showing = visible && (open || selected !== null);
@@ -586,7 +597,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     return () => window.removeEventListener("reslope:before-comment-scope-change", before);
   }, []);
   // A refused reader is offered no drafts, but may still be writing.
-  const nothingToLose = offered?.length === 0 && (!props.historical || closedNow) && writing.uploads.length === 0 && !(outlasting && written) && !selecting && !pinned;
+  const nothingToLose = offered?.length === 0 && (!props.historical || closedNow) && writing.uploads.length === 0 && !(outlasting && started) && !selecting && !pinned;
   useEffect(() => { if (nothingToLose) window.dispatchEvent(new Event("reslope:comment-draft-cleared")); }, [nothingToLose]);
 
   /** Stops writing or choosing a place. The text stays as a draft. */
@@ -641,7 +652,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
   async function submit() {
     // The text is for a version that is over. The reader looks at the new one before it is sent there.
     if (newer && moves) { showNewer(); return; }
-    if (held) return;
+    if (held || closedNow) return;
     let shown = false;
     await feed.occupy(async () => {
       feed.clearProblem();
@@ -750,7 +761,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     ...(goesTo === "main" || eligibleShares.some(({ id }) => id === goesTo) ? [] : [{ id: goesTo, label: t("Unavailable discussion"), disabled: true }])];
   /** What the boxes have in common. */
   const box: Omit<ComposerFormProps, "kind" | "target" | "placeholder"> = {
-    composer, writing, busy, dropping, refused: state.denied, held: held !== null, waiting: restoringDraft, endpoint, shareToken,
+    composer, writing, busy, dropping, refused: state.denied, held: held !== null || closedNow, waiting: restoringDraft, endpoint, shareToken,
     onSend: () => void submit(), onClose: cancel, onDiscard: discard,
     onAcceptConflict() { composer.acceptConflict(); feed.clearProblem(); },
     onReposition: props.onStartSelection && target?.kind === "create" ? () => choosePlace(target.scope, true) : undefined,
@@ -816,8 +827,9 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
         threadRef.current?.focus({ preventScroll: true });
       }} />}
     </div>
-    </> : <div className={cn("flex items-center justify-between ps-4 pe-2 pt-2 font-medium", bodyText)}>{t("Reply")}
+    </> : <div className={cn("flex items-center justify-between ps-4 pe-2 pt-2 font-medium", bodyText)}>{t(orphan?.kind === "edit" ? "Edit comment" : "Reply")}
       <Button variant="ghost" size="sm" iconOnly aria-label={t("Close")} onClick={cancel}><X /></Button></div>}
+    {editing && !selected && <ComposerForm {...box} kind="edit" target={target} placeholder={t("Edit comment")} />}
     {!editing && (thread.permissions.canReply || (held && inThread)
       ? <ComposerForm {...box} key={thread.thread.id} kind="reply" target={inThread} placeholder={askedAuthor ? t("Reply to {name}…", { name: askedAuthor }) : t("Reply…")}
         onStart={() => begin({ kind: "reply", thread })} />
