@@ -357,6 +357,20 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     expect(await stored()).toEqual([]);
   });
 
+  it("offers the text of a reply once more when its link has moved on to another version", async () => {
+    const earlier = { siteId: "site", versionId: "v1", entry: { kind: "share", shareId: "s1" } };
+    await seed({ '["v1",{"kind":"share","shareId":"s1"},"reply","t-old",""]': { scope: earlier, kind: "reply", threadId: "t-old", requestId: null, body: "I would wait", updatedAt: now - 9000 } });
+    await open("&share");
+    await page.waitForSelector(saved);
+    expect(api.posted()).toEqual([]);
+    await page.locator(saved + " a").click();
+    await typed("I would wait");
+    await page.waitForSelector("::-p-text(Your reply is now a comment on the whole page.)");
+    await send();
+    await expect.poll(() => api.posted()).toMatchObject([{ body: "I would wait", scope: { versionId: "v2", entry: { kind: "share" } } }]);
+    await expect.poll(stored).toEqual([]);
+  });
+
   describe("while the comments are turned off", () => {
     const held = ".comment-held", OFF = "You can no longer write here. Your draft is preserved.";
     const off = async () => { api.allow({ canCreate: false, canReply: false }); await comeBack(); await page.waitForSelector(held); };
