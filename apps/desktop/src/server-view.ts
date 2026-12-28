@@ -115,7 +115,10 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   const sidebar = createSidebar(async script => contents.mainFrame.executeJavaScript(script), onPage);
   const reader = createReader(async script => contents.mainFrame.executeJavaScript(script), onPage, onHome);
   /** Another number on each page, and how many pages have begun to load. */
-  let at = 0, left = 0;
+  let at = 0, left = 0, path = "";
+  const pathOf = (address: string) => address.replace(/[?#].*/s, "");
+  /** A page often writes its own address anew, above all while it starts. That makes no other page of it. */
+  const isSamePage = (address: string) => pathOf(address) === path;
 
   let trouble: Trouble | null = "loading", arrived = false, drawn = false, answered = false, turn = 0;
   /** Chromium left the page in the view empty. */
@@ -253,7 +256,7 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   const isPage = (address: string) => ["page", "browser"].includes(destination(address, server) ?? "");
   // Every page load comes here first: of the app, of the page itself, and Back and Forward.
   contents.on("did-start-navigation", ({ url, isMainFrame, isSameDocument }) => {
-    if (isMainFrame) left++;
+    if (isMainFrame && !(isSameDocument && isSamePage(url))) left++;
     if (!isMainFrame || isSameDocument) return;
     if (!isPage(url)) return;
     answerOnce(url.replace(/#.*$/, ""));
@@ -265,20 +268,22 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     arrived = drawn = answered = whole = false;
     void ask().then(result => { if (mine === turn && !contents.isDestroyed()) settle(result); });
   });
-  contents.on("did-navigate", () => {
+  contents.on("did-navigate", (_event, address) => {
     arrived = true;
     broken = false;
     at = ++pages;
+    path = pathOf(address);
     sidebar.page(false);
     reader.page(false);
     onPage();
     onAddress();
     takeSteps();
   });
-  contents.on("did-navigate-in-page", (_event, _address, isMainFrame) => {
+  contents.on("did-navigate-in-page", (_event, address, isMainFrame) => {
     onAddress();
-    if (!isMainFrame) return;
+    if (!isMainFrame || isSamePage(address)) return;
     at = ++pages;
+    path = pathOf(address);
     // The colour of an artifact ends with its address.
     onPage();
   });
