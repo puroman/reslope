@@ -585,6 +585,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
   }, [runtimeComposerRef]);
 
   async function submit() {
+    let shown = false;
     await feed.occupy(async () => {
       feed.clearProblem();
       setUnsentCause(null);
@@ -611,8 +612,10 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
       }
       // The field that had the keyboard is gone or was locked.
       requestAnimationFrame(() => { if (document.activeElement === document.body) (threadRef.current ?? listRef.current)?.focus({ preventScroll: true }); });
-      await feed.refresh();
+      shown = true;
     });
+    // The comment is there, so nobody waits for the list before they go on or close it.
+    if (shown) await feed.refresh();
   }
   async function like() {
     const failed = t("Could not confirm your like. Try again.");

@@ -67,7 +67,7 @@ export default function SiteVersionWatcher({ slug, versionId, frameRef, autoRefr
   if (!fresh || (fresh.applied && quiet)) return null;
   const label = fresh.number ? t("Version {n} is here", { n: fresh.number }) : t("Artifact updated");
   return <div ref={notice} className={noticeClass} role="status">
-    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1"><span className="min-w-0 flex-[1_1_8rem] wrap-anywhere">{fresh.applied ? t("{label}. The page updates itself.", { label }) : label}</span>
+    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1"><span className="min-w-32 flex-[1_1_8rem] wrap-anywhere">{fresh.applied ? t("{label}. The page updates itself.", { label }) : label}</span>
     {!fresh.applied && <Button variant="primary" size="sm" className="max-w-full whitespace-normal" onClick={() => { if (requestArtifactRefresh(fresh.id)) dismiss(); }}>{t("Refresh to view")}</Button>}</div>
     <Pressable className="grid size-8 flex-none place-items-center rounded-md outline-current hover:bg-current/12" aria-label={t("Dismiss")} onClick={dismiss}><X size={16} aria-hidden="true" /></Pressable>
   </div>;
