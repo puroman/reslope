@@ -633,6 +633,18 @@ it("leaves an artifact with Back, also when its page hangs or knows nothing of i
   await atHome(acme);
 });
 
+it("leaves the keyboard in the page when the next press comes just while a menu closes", async () => {
+  await go(acme, "/s/" + (await publish(acme, "Quick")).slug);
+  await strips(...all);
+  await inStrip("more");
+  await sees(acme, pageMenu);
+  await app.ask("focusOnceClosed", acme.view);
+  await app.ask("key", acme.view, "Escape", []);
+  await sees(acme, pageMenu, false);
+  await pause(500);
+  assert.equal(await app.ask("hasKeyboard", acme.view), true, "The app took the keyboard after the press");
+});
+
 it("takes a press also when the page writes its own address anew meanwhile, but not for another artifact", async () => {
   const [one, other] = [await publish(acme, "One"), await publish(acme, "Other")];
   await go(acme, "/s/" + one.slug);
@@ -654,6 +666,7 @@ it("takes a press also when the page writes its own address anew meanwhile, but 
 });
 
 it("goes back also when a page writes its own address anew right after the press, as each does while it starts", async () => {
+  await go(acme, "/");
   await app.ask("load", acme.view, acme.server.address + "/s/nothing-here");
   await strips("back");
   await until(() => run(acme.view, `document.readyState === "complete"`), "The page does not load");
