@@ -107,12 +107,13 @@ function route(path: string) {
  * Rule B: what happens when the window itself wants to go somewhere on the server. It never goes there: the app opens a page of the interface from its own files,
  * shows its own screen, or passes the address to the browser.
  */
-export function destination(address: string, { origin, base }: Server): "page" | "sign-in" | "switch-account" | "move" | "browser" | null {
+export function destination(address: string, { origin, base }: Server): "page" | "sign-in" | "switch-account" | "sign-out" | "move" | "browser" | null {
   const url = parse(address);
   if (!url || url.origin !== origin || url.username || url.password || !(url.pathname + "/").startsWith(base + "/")) return null;
   const path = url.pathname.slice(base.length);
   // The interface also tries this address by itself, without a person.
   if (path === "/api/auth/login") return url.searchParams.has("silent") ? null : url.searchParams.has("switch_account") ? "switch-account" : "sign-in";
+  if (path === "/api/desktop/sign-out") return "sign-out";
   if (path === "/api/desktop/move") return movedArtifact(address) ? "move" : null;
   if (/^\/(api|oauth\/decision)(\/|$)/.test(path)) return null;
   return inBrowser.includes(route(path)) ? "browser" : "page";
