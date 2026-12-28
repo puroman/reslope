@@ -258,11 +258,12 @@ it("takes the reason from what a program says, and after it was ready only a ful
     if (ready) await firstLine(program, program.child.stdio[3]);
     return (await program.failure).reason;
   }
-  for (const [words, before, after] of [
+  // All at once, because one after the other they need a good part of the time limit.
+  await Promise.all([
     ["Cannot find module '@napi-rs/canvas'", "parts", "failed"], ["Another Reslope server is using this library", "in-use", "failed"],
     ["A newer version of Reslope has used this library", "newer", "failed"], ["No space left on device", "disk-full", "disk-full"],
     ["Could not initialize PostgreSQL (53100).", "disk-full", "disk-full"], ["Tide table", "failed", "failed"],
-  ]) assert.deepEqual([await reason(words, false), await reason(words, true)], [before, after], words);
+  ].map(async ([words, before, after]) => assert.deepEqual(await Promise.all([reason(words!, false), reason(words!, true)]), [before, after], words)));
   await log.written();
 });
 

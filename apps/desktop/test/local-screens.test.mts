@@ -579,6 +579,22 @@ it("keeps the keyboard in Settings at the button of the same server when the num
   assert.equal(await app.ask("run", 0, `document.querySelector(".scroll").scrollTop`), 0);
 });
 
+it("connects an agent in Settings and not in the browser, and goes back to the library", async () => {
+  await openLibrary();
+  const page = await app.ask("address", 1), link = `document.querySelector("#to-agents")`;
+  // The page of this library has no sidebar. parts/agents.test.mts has the real one.
+  await app.ask("run", 1, `document.body.insertAdjacentHTML("beforeend", '<a id="to-agents" href="/for-agents">To the agents</a>')`);
+  for (const press of [`${link}.click()`, `${link}.href = "/for-agents/reference"; ${link}.target = "_blank"; ${link}.click()`]) {
+    await app.ask("run", 1, press);
+    await until(async () => await inFront() === 0 && await focused() === "Claude Code", "The keyboard is not at the agents");
+    assert.ok(await app.ask("run", 0, `(() => { const part = document.querySelector(".seg").getBoundingClientRect(); return part.top > 0 && part.bottom <= innerHeight; })()`));
+    await app.ask("run", 0, `document.querySelector(".back").click()`);
+    await isBack();
+    assert.equal(await app.ask("address", 1), page);
+  }
+  assert.deepEqual(app.opened, []);
+});
+
 it("says why a Send leads to a new server when there is none", async () => {
   await openLibrary();
   await app.ask("run", 1, `void location.assign("/api/desktop/move?artifact=first")`);

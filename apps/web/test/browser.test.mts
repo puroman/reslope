@@ -1228,7 +1228,8 @@ test("a search without a result names where it looked, and leads to everywhere",
     assert.equal(await empty(), `Nothing found${words}Search everywhere`);
     await page.click(".ds-empty button");
     await at(heading, "?q=orange");
-    assert.equal(await empty(), "Nothing foundNo artifact matches “orange”.");
+    // The address changes before the page does, and the heading is the same in both places.
+    await page.waitForFunction(() => document.querySelector(".ds-empty")?.textContent === "Nothing foundNo artifact matches “orange”.");
     // The button is gone, and the search goes on in its field.
     assert.equal(await page.evaluate(() => document.activeElement?.ariaLabel), "Search artifacts");
   }
