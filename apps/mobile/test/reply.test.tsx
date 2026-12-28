@@ -31,10 +31,11 @@ async function type(text: string) {
 const refusal = (status: number) => Object.assign(new Error("Refused"), { status });
 
 let root: Root, picks: number, focused: boolean, visits: string[], visited: "missing" | "unreachable" | undefined, show: (open: boolean) => void, refresh: () => void, comments: ReturnType<typeof useComments>;
+let onNewest: (() => Promise<undefined>) | undefined;
 function Page({ version = "v4" }: { version?: string }) {
   const own = useComments(team, "q3-revenue-review", version), [open, setOpen] = useState(true);
   useEffect(() => { comments = own; show = setOpen; refresh = () => void own.now().open!.refresh(); }, [own]);
-  return <Comments library={team} comments={own} open={open} onClose={() => setOpen(false)} writes={focused} onVisit={async ({ scope }) => { visits.push(scope.versionId); return visited && { reason: visited }; }} onPick={version === "none" ? undefined : () => { picks++; }} />;
+  return <Comments library={team} comments={own} open={open} onClose={() => setOpen(false)} writes={focused} onVisit={async ({ scope }) => { visits.push(scope.versionId); return visited && { reason: visited }; }} onNewest={onNewest} onPick={version === "none" ? undefined : () => { picks++; }} />;
 }
 async function open(server: CommentServer, version?: string) {
   await act(async () => root.render(<DataProvider value={{ ...sampleData, commentServer: () => server } as unknown as Data}><Page version={version} /></DataProvider>));
@@ -47,7 +48,7 @@ function answering(send: (sample: CommentServer, ...given: Parameters<CommentSer
   return { sample, sent, server: { ...sample, ...change, send(...given) { sent.push({ kind: given[0].kind, id: given[2], body: given[1].body }); return send(sample, ...given); } } as CommentServer };
 }
 
-beforeEach(() => { [picks, focused, visits, visited] = [0, false, [], undefined]; root = createRoot(document.body.appendChild(document.createElement("main"))); });
+beforeEach(() => { onNewest = undefined; [picks, focused, visits, visited] = [0, false, [], undefined]; root = createRoot(document.body.appendChild(document.createElement("main"))); });
 afterEach(async () => {
   await act(async () => root.unmount());
   document.body.replaceChildren();
@@ -823,6 +824,26 @@ describe("a new comment", () => {
     await leave();
     await open(creating(undefined, { who: async () => ({ siteId: "report", userId: "alex" }) }).server);
     assert.deepEqual([field(), Boolean(row("Priya Nair"))], [null, true], "a server that names no file");
+  });
+
+  it("goes to a newer version without its place, which the app says before", async () => {
+    let canCreate = true, went = 0;
+    onNewest = async () => { went++; return undefined; };
+    const { server, sent } = creating(undefined, { access: () => rights({ canCreate }) });
+    await open(server);
+    await act(async () => { comments.place({ kind: "html", schemaVersion: 1, filePath: "index.html", selector: "h1", quote: { exact: "By product" }, viewport: { width: 390, height: 700 } }); });
+    await type("Half");
+    canCreate = false;
+    await act(async () => refresh());
+    await settle();
+    assert.match(sheet(), /There’s a newer version\. Your comment goes there, about the whole artifact\./);
+    await press(() => button("Open the newer version"));
+    await leave();
+    canCreate = true;
+    await open(server, "v5");
+    assert.deepEqual([went, field()!.value, sheet().includes("By product")], [1, "Half", false]);
+    await press(() => button("Send"));
+    assert.deepEqual([sent.map(({ version, body }) => [version, body]), drafts(server)], [[["v5", "Half"]], []]);
   });
 
   it("goes out once after a lost answer, and what was changed since is its new wording", async () => {
