@@ -1071,16 +1071,18 @@ it("keeps a comment that was written some seconds before a crash", async () => {
   const { slug } = await publish(acme, "Being discussed");
   await go(acme, "/s/" + slug);
   await openField(acme);
-  await write(acme, thought);
-  await until(async () => (await drafts(acme)).length, "The draft is not stored");
-  await pause(6000);
+  // Chromium writes the first change to the disk by itself after some seconds, and those after it more and more rarely.
+  for (const more of ["", " And", " more."]) {
+    await write(acme, thought + more);
+    await pause(6000);
+  }
   app.kill("SIGKILL");
   await app.gone;
   await startAgain();
   await until(async () => (await app.ask<string>("address", await front())).startsWith(acme.server.address), "The server is not there");
   acme.view = await front();
   await go(acme, "/s/" + slug);
-  assert.equal(await openField(acme), thought);
+  assert.equal(await openField(acme), thought + " more.");
 });
 
 /** From the screen that says that the session has ended, or that the person signed out. */
