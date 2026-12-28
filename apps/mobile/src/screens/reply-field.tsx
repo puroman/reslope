@@ -80,7 +80,8 @@ export function ReplyField({ comments, composer, thread, may, feed, gone = false
           <TextInput ref={field} accessibilityLabel={spoken} placeholder={label} placeholderTextColorClassName="accent-muted-foreground" multiline autoFocus={focus && Platform.OS !== "android"} maxLength={COMMENT_LIMITS.body} value={body}
             // Without this the keyboard would close while the reply is on its way.
             onChangeText={next => {
-              if (!mayType) return;
+              // The tap on "Send" makes an iPhone correct the last word, before this is drawn anew.
+              if (!mayType || composer.getState().sending) return;
               composer.type(next);
               // What follows an erased text is one of its own, about the version on the screen.
               if (body.trim() && !next.trim()) void comments.decide(composer, false);

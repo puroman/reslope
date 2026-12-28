@@ -682,8 +682,11 @@ it("takes the strip's part of the menu away with the last of the menu, and its c
   /** What each frame shows until `films` is taken away. */
   const film = (view: number, what: string) => run(view, `{ const frames = window.films = []; const look = () => { if (window.films !== frames) return; frames.push([Date.now(), ${what}]); requestAnimationFrame(look); }; look(); }`);
   const films = <T,>(view: number) => run<[number, T][]>(view, `(frames => { window.films = null; return frames; })(window.films)`);
+  /** The longest time around the moments `from` and `to` in which a process did nothing. */
+  const still = (times: number[], from: number, to: number) => Math.max(0, ...times.slice(1).flatMap((time, index) => time > from - 100 && times[index]! < to ? time - times[index]! : []));
   const wrong: string[] = [];
-  for (const [name, next] of [["closed", () => app.ask("key", acme.view, "Escape", [])], ["Versions", () => choose(acme, "Versions")], ["Share", () => inStrip("share")], ["Rename", () => choose(acme, "Rename")]] as const) {
+  /** Opens the menu, ends it, and compares when the two views show it. A busy computer can stop a process longer than the 50 ms, and then the way is taken again. */
+  const ends = async (name: string, next: () => unknown, tries = 3): Promise<unknown> => {
     await inStrip("more");
     await sees(acme, pageMenu);
     // Off the button, which would show that too.
@@ -692,26 +695,42 @@ it("takes the strip's part of the menu away with the last of the menu, and its c
     const before = await run<string>(0, seen);
     await film(0, seen);
     await film(acme.view, `!!document.querySelector("${pageMenu}")`);
+    await app.ask("beat");
     await next();
     await until(() => run(acme.view, `!document.querySelector("${pageMenu}")`), "The menu stays");
     await pause(500);
-    const [strip, page] = [await films<string>(0), await films<boolean>(acme.view)], last = await run<string>(0, seen);
-    const from = strip.find(([, look]) => look !== before)?.[0] ?? Infinity, gone = page.find(([, there]) => !there)![0];
+    const beats = await app.ask<number[]>("beats"), [strip, page] = [await films<string>(0), await films<boolean>(acme.view)], last = await run<string>(0, seen);
+    const from = strip.find(([, look]) => look !== before)?.[0] ?? Infinity, gone = page.find(([, there]) => !there)![0], [start, end] = [Math.min(from, gone), Math.max(from, gone)];
     const looks = [...new Set(strip.map(([, look]) => look))];
-    if (Math.abs(from - gone) > 50) wrong.push(`${name}: the strip changes ${from - gone} ms after the menu`);
     if (String(looks) !== String([before, last])) wrong.push(`${name}: ${looks.join(" then ")}`);
     await idle();
-  }
+    if (end - start <= 50) return;
+    const stops = { strip: still(strip.map(([time]) => time), start, end), page: still(page.map(([time]) => time), start, end), main: still(beats, start, end) }, busy = Math.max(...Object.values(stops)) > 50;
+    if (busy && tries > 1) return ends(name, next, tries - 1);
+    wrong.push(`${name}: the strip changes ${from - gone} ms after the menu, ${strip.filter(([time]) => time > start && time < end).length} frames later. ${busy ? "Not measurable in three tries" : "No process stood still"}: ${JSON.stringify(stops)}`);
+  };
+  await ends("closed", () => app.ask("key", acme.view, "Escape", []));
+  await ends("Versions", () => choose(acme, "Versions"));
+  await ends("Share", () => inStrip("share"));
+  await ends("Rename", () => choose(acme, "Rename"));
   assert.deepEqual(wrong, []);
 
   // The keyboard's ring, on the strip and on the menu's part.
-  const ring = (id: string) => run<string>(0, `(button => { button.focus({ focusVisible: true }); return [button.matches(":focus-visible"), getComputedStyle(button, "::before").outlineColor].join(" "); })(document.querySelector("#${id}"))`);
+  const ring = async (id: string) => {
+    let said = "";
+    // A press on the strip gives the keyboard to the page, and that can come after this has taken it.
+    await until(async () => {
+      await app.ask("focus", 0);
+      said = await run<string>(0, `(button => { button.focus({ focusVisible: true }); return [button.matches(":focus-visible"), getComputedStyle(button, "::before").outlineColor].join(" "); })(document.querySelector("#${id}"))`);
+      return said.startsWith("true ");
+    }, `${id} has no ring`);
+    return said;
+  };
   for (const color of ["#ff5a00", "#0f766e", "#0b6b57", "#ffffff", "#0b0b0c"]) {
     const other = await publish(acme, color, `<style>body { background: ${color}; min-height: 100vh; }</style>`);
     await go(acme, "/s/" + other.slug);
     await strips(...all);
     await until(async () => await run(0, `document.documentElement.hasAttribute("data-tint") && document.documentElement.style.getPropertyValue("--tint-back")`) === color, "The strip is not " + color);
-    await app.ask("focus", 0);
     for (const id of all) {
       const said = await ring(id);
       assert.match(said, /^true rgb\(/, `${id} on ${color}`);
@@ -721,7 +740,6 @@ it("takes the strip's part of the menu away with the last of the menu, and its c
   }
   await inStrip("more");
   await until(() => run(0, `document.documentElement.hasAttribute("data-tab")`), "The strip does not join the menu");
-  await app.ask("focus", 0);
   assert.equal(await ring("share"), "true " + await run(0, `{ const probe = document.body.appendChild(document.createElement("i")); probe.style.color = "var(--ring)"; const color = getComputedStyle(probe).color; probe.remove(); color; }`));
 });
 

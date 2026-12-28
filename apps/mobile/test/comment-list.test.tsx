@@ -167,7 +167,8 @@ describe("the comment that a notification leads to", () => {
     come("long", "long-3");
     await open({ ...sample, replies: async (...asked) => { if (++calls === 1) return late.promise; await again.promise; return sample.replies(...asked); } });
     await turn("hidden");
-    if (when === "after") await turn("visible");
+    // The list is there again before that.
+    if (when === "after") { await turn("visible"); await settle(); }
     late.reject(new Error("Offline"));
     await settle();
     assert.equal(calls > 1, when === "after");
@@ -907,6 +908,26 @@ describe("a thread in the sheet", () => {
     await act(async () => refresh());
     await settle();
     assert.equal(Boolean(full()), false, "it goes with its comment");
+  });
+
+  it("stays to be seen while the sheet slides away, and does not count as read then", async t => {
+    phone.slides = true;
+    t.after(() => { phone.slides = false; });
+    const sample = sampleComments(), marked: unknown[] = [];
+    await open({ ...sample, markRead: async (scope, userId, read) => { marked.push(read.messageIds); return sample.markRead(scope, userId, read); } });
+    await press(() => row("Priya Nair"));
+    const before = sheet();
+    await act(async () => show(false));
+    assert.equal(sheet(), before);
+    await look();
+    await look();
+    await act(async () => askUnread());
+    await settle();
+    assert.deepEqual([sheet(), marked], [before, []]);
+    await act(async () => show(true));
+    await settle();
+    assert.equal(button("Back to comments"), undefined);
+    assert.equal(rows().length, 4);
   });
 
   it("counts as read what was on the screen at two looks, and nothing in the list", async () => {
