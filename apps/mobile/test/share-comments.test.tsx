@@ -4,6 +4,7 @@ import type { CommentScope, CommentThreadDetail } from "@reslope/contracts/discu
 import type { Draft } from "@reslope/ui/comments/core/drafts";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import type { Copy } from "../src/copies.ts";
 import { DataProvider, type CommentServer, type Data, type Version } from "../src/data.ts";
 import { sampleComments } from "../src/samples/comments.ts";
 import { sampleData, team } from "../src/samples/data.ts";
@@ -28,7 +29,7 @@ const whole = { kind: "document", schemaVersion: 1, filePath: "index.html" } as 
 const gone = "You can’t open this discussion any more";
 
 describe("the comments of a link that somebody shared", () => {
-  let root: Root, server: CommentServer, drafts: Draft[], did: string[], versions: Version[] | undefined, ended: boolean, goal: Parameters<typeof ArtifactPage>[0]["goal"];
+  let root: Root, server: CommentServer, drafts: Draft[], did: string[], versions: Version[] | undefined, ended: boolean, copy: Copy | undefined, cut: boolean, goal: Parameters<typeof ArtifactPage>[0]["goal"];
   /** Those of the artifact itself, of "Board review" and of another link. Each has threads of its own: "split", "board-link/split", "other/split". */
   let talks: Map<string, CommentServer>;
   const nameOf = ({ entry }: CommentScope) => entry.kind === "share" ? entry.shareId : "main", idIn = (talk: string, id: string) => talk === "main" ? id : `${talk}/${id}`;
@@ -41,8 +42,9 @@ describe("the comments of a link that somebody shared", () => {
 
   function Page() {
     return <DataProvider value={{ ...sampleData, allowsHttp: false, setAllowsHttp() {}, openLibrary() {},
-      previewAddress: async (_library, _slug, _signal, { version: id = "v5" }) => ended ? { ok: false, reason: "missing" } : { ok: true, address: { url: `https://team.example.test/api/preview/${id}~key/`, versionId: id, binding: "b", expiresAt: Date.now() + 1_800_000, uses: [] } },
+      previewAddress: async (_library, _slug, _signal, { version: id = "v5" }) => cut ? { ok: false, reason: "unreachable" } : ended ? { ok: false, reason: "missing" } : { ok: true, address: { url: `https://team.example.test/api/preview/${id}~key/`, versionId: id, binding: "b", expiresAt: Date.now() + 1_800_000, uses: [] } },
       readVersions: async () => versions ? { ok: true, versions } : { ok: false, reason: "missing" },
+      copies: { ...sampleData.copies, find: async () => copy, open: () => ({ folder: "one", server: team.baseUrl, path: "/index.html", kept: "{}" }) },
       isGone: async (_library, _slug, _signal, id) => { did.push(`gone ${id}`); return ended; },
       commentServer: () => server, share: (...link) => { did.push(`share ${link.join(" ")}`); }, openInBrowser: (base, page) => { did.push(`browser ${base}${page}`); } } as Data}>
       <ArtifactPage library={team} slug="a" title="Title of a" kind="folder" version="v4" goal={goal} onCopies={() => {}} onBack={() => {}} onLeave={() => { did.push("leave"); }} />
@@ -68,7 +70,7 @@ describe("the comments of a link that somebody shared", () => {
   const turn = (value: string) => act(async () => { Object.defineProperty(document, "visibilityState", { value, configurable: true }); document.dispatchEvent(new window.Event("visibilitychange")); await new Promise(done => setTimeout(done, 20)); });
 
   beforeEach(() => {
-    [drafts, did, versions, ended] = [[], [], undefined, false];
+    [drafts, did, versions, ended, copy, cut] = [[], [], undefined, false, undefined, false];
     goal = { thread: "board-link/split", message: "split-2", link: board, page: "/notifications/n1", onThere: () => { did.push("there"); }, onGone: () => { did.push("lost"); } };
     talks = new Map(["main", board.id, "other"].map(name => [name, sampleComments()]));
     const at = (scope: CommentScope) => { if (ended) throw refusal(404); return talks.get(nameOf(scope))!; }, of = (id: string) => { const [talk, rest] = split(id); if (ended) throw refusal(404); return [talk, rest, talks.get(talk)!] as const; };
@@ -219,5 +221,25 @@ describe("the comments of a link that somebody shared", () => {
     await list();
     assert.doesNotMatch(sheet(), /Shared discussion|This link has/);
     assert.deepEqual([talksOf(), field()!.getAttribute("aria-label")], [["main"], "Add a comment"]);
+  });
+
+  for (const [whose, link] of [["the artifact's own", undefined], ["a link's", board]] as const) it(`wait while the phone shows its own copy without a connection, and open with the server's page: ${whose}`, async () => {
+    versions = [version("v4", true)];
+    if (!link) goal = { ...goal!, thread: "split", link };
+    copy = { account: team.id, name: "one", slug: "a", title: "Title of a", kind: "folder", version: "v4", number: 4, uses: [], person: "alex", size: 1, keptAt: 0 };
+    cut = true;
+    await open();
+    assert.deepEqual([sheet(), document.querySelector("[aria-label^='Show controls']") !== null, did], ["", true, []]);
+    assert.match(readable(), /Offline · v4/);
+    cut = false;
+    await turn("hidden");
+    await turn("visible");
+    assert.equal(sheet(), "");
+    await press(() => document.querySelector("[aria-label^='Show controls']"));
+    await press(() => named("More"));
+    await press(() => named(`Open from ${team.name}`));
+    await comes();
+    assert.match(sheet(), /Rounded to one decimal is enough\./);
+    assert.deepEqual([talksOf(), did.includes("there")], [[link ? link.id : "main"], true]);
   });
 });

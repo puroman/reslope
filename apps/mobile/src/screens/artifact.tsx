@@ -96,7 +96,8 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
   // Without the page there is nothing to choose a version for. A new one has taken its place then, or comes.
   if (list && !there) setList(false);
   if (talk && !there) setTalk(false);
-  if (comes && there && !talk) setTalk(true);
+  // Over a copy they would wait for a server that is not there.
+  if (comes && there && address && !talk) setTalk(true);
   const arrives = there && next !== undefined && next.scope.versionId === address?.versionId;
   if (arrives && !talk) setTalk(true);
   // Without a question it waits for the page of another version.
