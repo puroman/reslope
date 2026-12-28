@@ -451,6 +451,16 @@ function agentsSection(connected: Access[]) {
     : [h("div", { class: "acts" }, button(spins(t("Connect {name}", { name }), changing === chosen), "btn", () => void change(chosen, true), { "aria-disabled": changing && "true", disabled: !runs })), !runs && h("p", { class: "note" }, t("Open your library first."))]);
 }
 
+async function showAgents() {
+  go("servers");
+  const mine = turn;
+  if (!facts?.agents) await learn();
+  const chosen = document.querySelector<HTMLElement>(".seg [aria-pressed=true]");
+  if (mine !== turn || !chosen) return;
+  chosen.focus({ preventScroll: true });
+  chosen.closest("section")!.scrollIntoView();
+}
+
 /** With the other reasons it did not run, so there is no time to tell. */
 const ran = (reason: Reason) => !["in-use", "newer", "parts", "no-room", "no-copy", "linked", "put-back"].includes(reason);
 
@@ -908,7 +918,7 @@ function takeBack(id: ReaderAct, late = false) {
   // By then the person can have gone on to another button.
   if (!late || !document.activeElement?.closest(".group")) document.getElementById(id)?.focus({ focusVisible: true } as FocusOptions);
 }
-app.onShow(next => next === "switch-account" ? void switchAccount() : next === "next-part" ? nextPart() : next && typeof next === "object" ? "reader" in next ? takeBack(next.reader, next.late) : askLeaving(next) : go(next));
+app.onShow(next => next === "switch-account" ? void switchAccount() : next === "agents" ? void showAgents() : next === "next-part" ? nextPart() : next && typeof next === "object" ? "reader" in next ? takeBack(next.reader, next.late) : askLeaving(next) : go(next));
 app.onLink(takeLink);
 app.onState(next => {
   if (!take(next)) return;
