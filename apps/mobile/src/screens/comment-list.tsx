@@ -13,7 +13,7 @@ import { Button } from "@/parts/button";
 import { Icon } from "@/parts/icon";
 import type { IconName } from "@/parts/icons";
 import { Loading } from "@/parts/loading";
-import { Message } from "@/parts/message";
+import { Message, type MessageProps } from "@/parts/message";
 import { Sheet, SheetScroll } from "@/parts/sheet";
 import { Author, authorOf, Beside, picturesOf, Spot, spotOf } from "@/screens/comment-parts";
 import { CommentText, plainText } from "@/screens/comment-text";
@@ -34,8 +34,8 @@ interface Props {
   onPick?: () => void;
   /** The person wants to see the place that a thread is about. */
   onGo?: (thread: CommentThreadDetail) => void;
-  /** Why the page did not go to the place of a thread. */
-  missed?: { thread: string; text: string };
+  /** Why the page is not at the place of a thread, and what the person can do. */
+  missed?: { thread: string; text: string; action?: MessageProps["action"] };
   /** They have chosen one, and write now. */
   writes?: boolean;
   /** To where the person came from. The thread of the goal leads there, not to the list. */
@@ -91,7 +91,7 @@ export function Comments({ library: { name }, comments, open, onClose, goal, onP
   return (
     <Sheet open={open} onClose={onClose} title={t("Comments")} count={count || undefined} resizable={height} scroll={scroll} testID={testID} over={thread && from ? {
       ...(aim && onLeave ? { back: t("Back"), onBack: onLeave } : { back: t("Back to comments"), onBack: () => comments.choose(from, null) }),
-      content: <Thread key={thread.thread.id} row={thread} feed={from} goal={aim && goal} onSee={open ? comments.unread.see : unseen} load={comments.picture} footer={Boolean(footer)} sent={sent} onGo={onGo && (() => onGo(thread))} missed={missed?.thread === thread.thread.id ? missed.text : undefined} editing={changed} reacting={reacting} onReact={(message, emoji) => void comments.react(from, thread, message, emoji)} onEdit={comments.edit} onDelete={message => comments.remove(from, thread, message)} />,
+      content: <Thread key={thread.thread.id} row={thread} feed={from} goal={aim && goal} onSee={open ? comments.unread.see : unseen} load={comments.picture} footer={Boolean(footer)} sent={sent} onGo={onGo && (() => onGo(thread))} missed={missed?.thread === thread.thread.id ? missed : undefined} editing={changed} reacting={reacting} onReact={(message, emoji) => void comments.react(from, thread, message, emoji)} onEdit={comments.edit} onDelete={message => comments.remove(from, thread, message)} />,
       button: may ? { label: isOpen ? t("Resolve") : t("Reopen"), busy: from.getState().busy, onPress: () => void comments.end(from, thread, isOpen === true) } : undefined,
     } : undefined} footer={footer} message={said && <Message key={said.key} text={said.text} action={said.action} onDone={comments.hush} />} button={some ? {
       icon: "filter", label: t("Filter"),

@@ -10,7 +10,7 @@ import type { OpenCopy } from "@/copy";
 import { t } from "@/i18n";
 import { askPage, marking, readPage, wayToPage, type PageAnswer, type PageQuestion } from "@/page-comments";
 import { allowsHttp } from "@/settings";
-import { isPreview, web } from "@/web-address";
+import { fileIn, isPreview, web } from "@/web-address";
 import { Button } from "./button";
 import { Icon } from "./icon";
 import { useScreenReader } from "./screen-reader";
@@ -22,6 +22,8 @@ interface Online {
   address: string;
   /** Which page it is, such as the id of the version. Another one gets a new view. */
   page: string;
+  /** The file that a new view begins with, in place of the first page. */
+  file?: string;
   /** For an artifact that uses shared data. `page` is then the id of its version. */
   shared?: Shared;
   /** What the app asks the page about its comments. Only while there is a question does the app put anything into the page or hear it. Another object is
@@ -131,7 +133,7 @@ const failureOf = (status: number) => !status ? "unreachable" : status === 404 |
 /** Shows a page that nobody vouches for. It reaches no message to the app, no account, no file and no other address. One that uses shared data
     is in a frame of the app's own page, which answers it. */
 export function ArtifactView({ onLink, onFail, onShow, onEdges, onStop, ...what }: Props) {
-  const copy = "copy" in what ? what.copy : undefined, { address = "", page = "", shared, ask, onAnswer, onCompose, onSave, onPublish } = "copy" in what ? {} as Partial<Online> : what;
+  const copy = "copy" in what ? what.copy : undefined, { address = "", page = "", file, shared, ask, onAnswer, onCompose, onSave, onPublish } = "copy" in what ? {} as Partial<Online> : what;
   const uri = copy ? copy.path : preview(address), key = uri && (copy?.folder ?? [new URL(uri).origin, page, shared?.binding].join(" "));
   const [stopped, setStopped] = useState<string>();
   const [failed, setFailed] = useState<string>();
@@ -141,7 +143,7 @@ export function ArtifactView({ onLink, onFail, onShow, onEdges, onStop, ...what 
   // The system's own page for this would show the address.
   if (failed === place) return <View className="flex-1" />;
   const given: Given = {
-    uri, onLink, onShow, onEdges,
+    uri, start: file === undefined ? uri : fileIn(uri, file) + (picture.test(file) ? "?__artifact_image=1" : ""), onLink, onShow, onEdges,
     onFail: why => { setFailed(place); onFail(why); },
     onStop: () => {
       setStopped(key);
@@ -154,7 +156,7 @@ export function ArtifactView({ onLink, onFail, onShow, onEdges, onStop, ...what 
   return shared ? <Framed key={key} {...given} version={page} shared={shared} ask={ask} onAnswer={onAnswer} onCompose={onCompose} onSave={onSave} onPublish={onPublish} /> : <Page key={key} {...given} ask={ask} onAnswer={onAnswer} />;
 }
 
-type Given = Pick<Told, "onLink" | "onFail" | "onShow" | "onEdges"> & { uri: string; onStop: () => void };
+type Given = Pick<Told, "onLink" | "onFail" | "onShow" | "onEdges"> & { uri: string; /** What loads first. It lies in the folder of `uri`. */ start: string; onStop: () => void };
 
 /** Hears of each touch as the page does, and knows whether a person has just tapped. One tap counts once. */
 function useTap() {
@@ -199,16 +201,16 @@ const random = () => Array.from(getRandomValues(new Uint8Array(16)), byte => byt
 
 /** Under a name that no server can have and that is new each time. So nothing of this copy is there for another one, and the page's own rule `'self'`
     means this copy alone. With the patch the phone answers for everything under such a name. */
-function Copied({ copy, uri: path, ...given }: Given & { copy: OpenCopy }) {
+function Copied({ copy, uri: path, start: _, ...given }: Given & { copy: OpenCopy }) {
   const [uri] = useState(() => (Platform.OS === "ios" ? `reslope-copy://${random()}` : `https://${random()}.invalid`) + path);
-  return <Page {...given} uri={uri} copy={copy} />;
+  return <Page {...given} uri={uri} start={uri} copy={copy} />;
 }
 
-function Page({ uri, copy, ask, onAnswer, onLink, onFail, onShow, onEdges, onStop }: Given & Pick<Online, "ask" | "onAnswer"> & { copy?: OpenCopy }) {
+function Page({ uri, start, copy, ask, onAnswer, onLink, onFail, onShow, onEdges, onStop }: Given & Pick<Online, "ask" | "onAnswer"> & { copy?: OpenCopy }) {
   const view = useRef<WebView<object>>(null), { touches, tapped } = useTap();
-  const [answered, setAnswered] = useState(false), [first] = useState(uri);
+  const [answered, setAnswered] = useState(false), [first] = useState({ uri, start });
   // Until the server has answered, the first address is on its way. The library would refuse it under the folder of another.
-  const address = answered ? uri : first, folder = folderOf(address);
+  const address = answered ? uri : first.start, folder = folderOf(answered ? uri : first.uri);
   /** The newest folder first, then those that the page may still have. */
   const [folders, setFolders] = useState([folder]);
   if (folders[0] !== folder) setFolders([folder, ...folders]);
@@ -295,11 +297,11 @@ function Page({ uri, copy, ask, onAnswer, onLink, onFail, onShow, onEdges, onSto
  * can send the app messages, and what it says is checked in `src/artifact-bridge.ts`. All that the system tells of the web view is about this
  * page and not about the artifact.
  */
-function Framed({ uri, version, shared, ask, onAnswer, onLink, onCompose, onSave, onPublish, onFail, onShow, onEdges, onStop }: Given & Pick<Online, "ask" | "onAnswer" | "onCompose" | "onSave" | "onPublish"> & { version: string; shared: Shared }) {
+function Framed({ uri, start, version, shared, ask, onAnswer, onLink, onCompose, onSave, onPublish, onFail, onShow, onEdges, onStop }: Given & Pick<Online, "ask" | "onAnswer" | "onCompose" | "onSave" | "onPublish"> & { version: string; shared: Shared }) {
   const view = useRef<WebView<object>>(null), bridge = useRef<ReturnType<typeof openBridge>>(undefined), { touches, tapped } = useTap();
   const { baseUrl, slug, binding, onUnable } = shared;
   // One object for as long as this lasts, as the text is long.
-  const [source] = useState(() => ({ html: pageAround(baseUrl), baseUrl: `${new URL(baseUrl).origin}/` })), [first] = useState(uri);
+  const [source] = useState(() => ({ html: pageAround(baseUrl), baseUrl: `${new URL(baseUrl).origin}/` })), [first] = useState({ uri, start });
   const loaded = useRef(false), shown = useRef(false), edges = useRef<Edges>(undefined);
 
   const send = useEffectEvent<Send>((...request) => shared.send(...request));
@@ -329,7 +331,7 @@ function Framed({ uri, version, shared, ask, onAnswer, onLink, onCompose, onSave
   });
   useEffect(() => {
     const opened = bridge.current = openBridge({
-      baseUrl, slug, address: { url: first, versionId: version, binding }, nonce: random(),
+      baseUrl, slug, address: { url: first.start, versionId: version, binding }, nonce: random(),
       send: (...request) => send(...request), run: script => view.current?.injectJavaScript(script), onLink: address => link(address), onCompose: (file, target) => compose(file, target), onComments: said => heard(said), onSave: (...asked) => save(...asked), onPublish: () => published(), onShow: () => show(),
       // Only a new address tells whether the artifact is there.
       onLate: () => fail("missing"), onEmpty: left => empty(left),
@@ -338,7 +340,7 @@ function Framed({ uri, version, shared, ask, onAnswer, onLink, onCompose, onSave
   }, [baseUrl, slug, version, binding, first]);
 
   /** The artifact goes on under the new address, and nothing loads again. */
-  const renew = useCallback(() => { if (loaded.current && uri !== first) bridge.current?.renew({ url: uri, versionId: version, binding }); }, [uri, first, version, binding]);
+  const renew = useCallback(() => { if (loaded.current && uri !== first.uri) bridge.current?.renew({ url: uri, versionId: version, binding }); }, [uri, first, version, binding]);
   useEffect(renew, [renew]);
 
   const added = {
@@ -375,6 +377,9 @@ function Framed({ uri, version, shared, ask, onAnswer, onLink, onCompose, onSave
     </View>
   );
 }
+
+/** Such a file comes in a page of the server, which can be asked about comments. */
+const picture = /\.(png|jpe?g|gif|webp|avif|svg)$/i;
 
 const folderOf = (address: string) => new URL(".", address).href;
 

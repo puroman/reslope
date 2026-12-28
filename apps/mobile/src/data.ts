@@ -258,6 +258,9 @@ export interface Data {
       page that is open goes on. Whoever has the address can open the artifact until it ends, so it stays in memory: never in a
       route, a file, a log or in what a person shares. Never throws. */
   previewAddress(library: Library, slug: string, signal: AbortSignal, known: { version?: string; binding?: string }): Promise<{ ok: true; address: PreviewAddress } | { ok: false; reason: Unopened }>;
+  /** Whether the version at that address has this file. Also false if the person may not see the artifact any more, and `undefined` if the server
+      does not say. Never throws. */
+  findFile(library: Library, address: PreviewAddress, path: string, signal: AbortSignal): Promise<boolean | undefined>;
   /** What the phone keeps of artifacts, to open it without the server. */
   copies: {
     /** Hears of every change of what is kept, and of how far a copy is that is being made. */

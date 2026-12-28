@@ -8,6 +8,9 @@ export function web(address: string) {
   }
 }
 
+/** One file of the artifact that the server shows at `root`. Its path is only a name in that folder, so it leads nowhere else. */
+export const fileIn = (root: string, path: string) => new URL(new URL(".", root).pathname + path.split("/").map(encodeURIComponent).join("/"), root).href;
+
 /** Whether it leads to a preview on the server of that page. Such an address holds the key to an artifact, so it stays in here. */
 export function isPreview({ hostname, pathname }: URL, page: string) {
   // With a dot at its end it is the same host.

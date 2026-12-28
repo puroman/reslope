@@ -11,6 +11,7 @@ import { Alert } from "@/parts/alert";
 import { Icon } from "@/parts/icon";
 import { FullPicture, type FullPictureProps } from "@/parts/full-picture";
 import { HeldMenu, type HeldMenuProps } from "@/parts/held-menu";
+import type { MessageProps } from "@/parts/message";
 import { SheetScroll } from "@/parts/sheet";
 import { Author, authorOf, Beside, Spot, spotOf } from "@/screens/comment-parts";
 import { Attached, type LoadPicture, type OpenPicture } from "@/screens/comment-picture";
@@ -26,7 +27,7 @@ export function hold(before: string[], seen: CommentMessage[]) {
 }
 
 /** One thread with all that was said in it. What was on the screen for a moment counts as read. */
-export function Thread({ row: { thread, messages: { items, nextCursor }, permissions }, feed, onSee, load, footer, sent, goal, onGo, missed, editing, reacting, onReact, onEdit, onDelete }: { row: CommentThreadDetail; feed: DiscussionFeed; onSee: (ids: string[]) => void; load: LoadPicture; /** Something is below it. */ footer: boolean; /** The last reply of this person. The thread goes to its end once it is there. */ sent?: string; /** The person came for this one. */ goal?: Goal; /** To the place in the artifact. */ onGo?: () => void; /** Why it did not go there. */ missed?: string; /** The comment that the person changes. */ editing?: string; reacting?: Reacting; onReact: (message: CommentMessage, emoji: string) => void; onEdit: (message: CommentMessage) => void; /** True once it is deleted. */ onDelete: (message: CommentMessage) => Promise<boolean> }) {
+export function Thread({ row: { thread, messages: { items, nextCursor }, permissions }, feed, onSee, load, footer, sent, goal, onGo, missed, editing, reacting, onReact, onEdit, onDelete }: { row: CommentThreadDetail; feed: DiscussionFeed; onSee: (ids: string[]) => void; load: LoadPicture; /** Something is below it. */ footer: boolean; /** The last reply of this person. The thread goes to its end once it is there. */ sent?: string; /** The person came for this one. */ goal?: Goal; /** To the place in the artifact. */ onGo?: () => void; /** Why it is not there. */ missed?: { text: string; action?: MessageProps["action"] }; /** The comment that the person changes. */ editing?: string; reacting?: Reacting; onReact: (message: CommentMessage, emoji: string) => void; onEdit: (message: CommentMessage) => void; /** True once it is deleted. */ onDelete: (message: CommentMessage) => Promise<boolean> }) {
   const [held, setHeld] = useState<string[]>([]);
   const see = (ids: string[]) => { onSee(ids); setHeld(before => hold(before, items.filter(({ id }) => ids.includes(id)))); };
   const [full, setFull] = useState<Omit<FullPictureProps, "onClose"> & { id: string }>();
@@ -64,14 +65,16 @@ export function Thread({ row: { thread, messages: { items, nextCursor }, permiss
   /** It stays while its question closes: an iPhone still shows the words. */
   const [asked, setAsked] = useState<{ message: CommentMessage; open: boolean }>(), answer = () => setAsked(now => now && { ...now, open: false });
   const doomed = items.find(({ id }) => id === asked?.message.id) ?? asked?.message;
-  useEffect(() => { if (missed) AccessibilityInfo.announceForAccessibility(missed); }, [missed]);
+  const why = missed?.text;
+  useEffect(() => { if (why) AccessibilityInfo.announceForAccessibility(why); }, [why]);
   const more = () => { feed.clearProblem(); void feed.loadReplies(); };
   return (
     <View onLayout={onBox} onTouchStart={onTouch} className="flex-1">
       <SheetScroll ref={scroll} footer={footer} onScroll={onScroll} scrollEventThrottle={100}>
         {spot && (onGo ? <Pressable accessibilityRole="button" accessibilityLabel={t("Show this part: {part}", { part: spot })} onPress={onGo} className="min-h-12 justify-center px-5 active:opacity-60"><Spot>{spot}</Spot></Pressable>
           : <View className="px-5 pt-1 pb-2"><Spot>{spot}</Spot></View>)}
-        {missed && <Text className="px-5 pb-2 text-[13px]/[18px] text-text-secondary">{missed}</Text>}
+        {missed && <Text className="px-5 pb-2 text-[13px]/[18px] text-text-secondary">{missed.text}</Text>}
+        {missed?.action && <Pressable accessibilityRole="button" onPress={missed.action.onPress} className="min-h-12 justify-center px-5 active:opacity-60"><Text className="text-base font-medium text-foreground">{missed.action.label}</Text></Pressable>}
         {items.map(message => <Message key={message.id} message={message} reader={access?.userId} load={load} held={held} onOpen={({ id, width, height }, address, label) => setFull({ id, address, label, size: { width, height } })} onLink={address => void behind(openLink(address))} isGoal={message.id === goal?.message} isEdited={message.id === editing} may={permissions.messages[message.id]} reacting={reacting?.message === message.id ? reacting : undefined} onReact={permissions.canReply ? onReact : undefined} onEdit={onEdit} onDelete={() => setAsked({ message, open: true })} onLayout={event => { onThing(message.id)(event); places.current.set(message.id, event.nativeEvent.layout.y); if (message.id === goal?.message) goGoal(event.nativeEvent.layout.y); }} />)}
         {nextCursor && (problem ? <View className="px-5"><Again text={t("Some replies didn’t load.")} onPress={more} /></View> : (
           <View className="min-h-12 justify-center px-5">
