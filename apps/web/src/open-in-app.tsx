@@ -1,4 +1,5 @@
 import { AppWindow } from "lucide-react";
+import { linkedComment } from "@reslope/ui/comments/core/placement";
 import { MenuLinkItem } from "@reslope/ui/design";
 import { useUi } from "@reslope/ui/runtime";
 
@@ -10,13 +11,10 @@ export const mayHaveApp = ({ userAgent, maxTouchPoints }: Pick<Navigator, "userA
   /Macintosh/.test(userAgent) ? maxTouchPoints < 2 : /X11|Wayland/.test(userAgent) && /Linux/.test(userAgent) && !/Android|CrOS/.test(userAgent);
 
 /** The link that the desktop app takes. Another program can read it, so it says no more than what to open, and with which account. */
-export function appLink(artifact: string, search: string, version: string | null | undefined, account: string) {
+export function appLink(artifact: string, { search, hash }: Pick<Location, "search" | "hash">, version: string | null | undefined, account: string) {
   const page = new URL(artifact), query = new URLSearchParams(search);
   if (version) page.searchParams.set("version", version);
-  for (const key of ["comments", "thread"]) {
-    const value = query.get(key);
-    if (value) page.searchParams.set(key, value);
-  }
+  for (const [key, value] of [["comments", query.get("comments")], ["thread", linkedComment(hash, search)]] as const) if (value) page.searchParams.set(key, value);
   return "dev.reslope.desktop:/open?" + new URLSearchParams({ url: page.href, account });
 }
 
@@ -25,5 +23,5 @@ export function OpenInApp({ slug, version, account }: { slug: string; version?: 
   const { t, path } = useUi();
   if (!appIsOut || import.meta.env.VITE_DESKTOP || !mayHaveApp(navigator)) return null;
   return <MenuLinkItem closeOnClick label={t("Open in the app")} icon={<AppWindow size={16} />}
-    href={appLink(location.origin + path("/s/" + encodeURIComponent(slug)), location.search, version, account)} />;
+    href={appLink(location.origin + path("/s/" + encodeURIComponent(slug)), location, version, account)} />;
 }
