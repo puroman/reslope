@@ -26,6 +26,7 @@ import { Comments, type Goal } from "@/screens/comment-list";
 import { useComments } from "@/screens/comments";
 import type { Copy } from "@/copies";
 import { Controls, useControls } from "@/screens/controls";
+import { useLike } from "@/screens/likes";
 import { NoRoom, useKept, useMaking } from "@/screens/keeping";
 import { useReading, type Reading } from "@/screens/reading";
 import { offlineTag, tagOf, useVersions, Versions, whoOpens } from "@/screens/versions";
@@ -96,6 +97,7 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
   if (file && file.version !== address?.versionId) setFile(undefined);
   if (choosing && !there) setChoosing(false);
   const say = (text: string, waits?: boolean, action?: MessageProps["action"]) => setSaid(before => ({ text, key: (before?.key ?? 0) + 1, waits, action }));
+  const like = useLike(library, slug, { there: there && address !== undefined, offline: kept !== undefined, say });
   // The open copy is not the kept one any more: the person or the server has taken it away, or a newer one has come.
   const lost = kept && copy !== undefined && copy?.name !== kept.copy.name;
   useEffect(() => { if (lost) void reading.open(); }, [lost, reading]);
@@ -252,7 +254,7 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
                   onFail={why => void reading.failed(why)} onLink={link => { opened.current = true; openLink(link); }} ask={trip?.ask ?? (state === "pick" ? ask : undefined)} onAnswer={picked} onCompose={compose} onSave={save} onPublish={look} />}
           </View>
         )}
-        {there && !choosing && <Controls library={library} slug={slug} title={title} page={page} edges={edges} tag={kept ? offlineTag(kept.copy.number) : tagOf(known)} offline={!!kept} keeping={keeping} audience={whoOpens(audience, recents(library).opened.some(each => each.slug === slug && each.own))}
+        {there && !choosing && <Controls library={library} slug={slug} title={title} page={page} edges={edges} tag={kept ? offlineTag(kept.copy.number) : tagOf(known)} offline={!!kept} like={like} keeping={keeping} audience={whoOpens(audience, recents(library).opened.some(each => each.slug === slug && each.own))}
           comments={comments} news={news} onLatest={latest && (() => void choose(latest))} covered={covered} state={state} setState={next => { opened.current = true; if (!open) setSaid(undefined); setState(next); }} onComments={() => { setTrip(undefined); setTalk(true); }} onWhole={() => { comments.whole(); write(); }} onVersions={() => { if (answer?.ok === false) again(); setList(true); }} onLeave={onLeave} />}
         <Comments library={library} comments={comments} open={talk} goal={comes ? goal : undefined} onLeave={onLeave} onClose={() => { /* The system also says so after the app has closed them. */ if (talk) setTrip(undefined); closeTalk(); }} writes={writes} onGo={kept || unreadable ? undefined : go} missed={missed} onPick={kept || unreadable ? undefined : () => { closeTalk(); setTrip(undefined); setAsk({ covered: { top: insets.top + 120, bottom: 0.6 * height } }); setState("pick"); }} />
         <Versions library={library} answer={answer} shown={address?.versionId} open={list} onClose={() => setList(false)} onAgain={again} onChoose={version => void choose(version)} />

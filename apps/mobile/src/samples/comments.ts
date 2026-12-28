@@ -76,7 +76,7 @@ export function sampleComments(which: "report" | "none" | "long" = "report"): Co
   const all = (status?: string) => threads.filter(each => !status || each.thread.resolution.status === status);
   /** The app may still hold the old one, and a server never changes that. */
   const replace = (messages: { items: CommentMessage[] }, next: CommentMessage) => { messages.items = messages.items.map(each => each.id === next.id ? next : each); return next; };
-  let drafts: Draft[] = [];
+  let drafts: Draft[] = [], likes = { count: 3, liked: false };
   return {
     who: async () => ({ siteId: scope.siteId, userId: me, filePath: "index.html" }),
     access: async () => ({
@@ -118,6 +118,7 @@ export function sampleComments(which: "report" | "none" | "long" = "report"): Co
       replace(messages, { ...old, reactions: next });
       return next;
     },
+    likes: { read: async () => likes, save: async liked => likes = { count: likes.count + Number(liked) - Number(likes.liked), liked } },
     people: async (_scope, word) => ["Jonas Weber", "Johanna Lind", "Priya Nair", "Sam Okafor", "Mei Tanaka", "Lena Fischer"]
       .filter(label => label.toLowerCase().includes(word.toLowerCase())).map(label => ({ userId: idOf(label), label })),
     drafts: () => ({ read: () => drafts, write(next) { drafts = next; } }),
