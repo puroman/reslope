@@ -30,7 +30,7 @@ export type DraftStorage = () => { getItem(key: string): string | null; setItem(
 
 /**
  * Drafts live under one key per reader and artifact, as an object of drafts by their key: in a browser in the tab's
- * session storage. They stay there across updates, so this format has to stay readable.
+ * session storage, in the desktop app in the local storage. They stay there across updates, so this format has to stay readable.
  */
 export function storedDrafts(storage: DraftStorage, userId: string, siteId: string, now: () => number): DraftStore {
   const place = "artifact:comment-drafts:v1:" + JSON.stringify([userId, siteId]);

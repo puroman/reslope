@@ -9,12 +9,12 @@ import type { Unread } from "../unread";
 import type { Updates } from "../updates";
 
 export type Screen = "add" | "servers" | "sign-in";
-/** What the main process can ask the app's own view for: a screen, the other accounts of the server, the next part of the window for the keyboard, the button of what the reader has just closed, the question before something unfinished is lost, or no screen. */
-export type Show = Screen | "switch-account" | "next-part" | { reader: ReaderAct } | Leaving | null;
+/** What the main process can ask the app's own view for: a screen, the other accounts of the server, the next part of the window for the keyboard, the button of what the reader has just closed (`late` comes after the state, for a button that was off until then), the question before something unfinished is lost, or no screen. */
+export type Show = Screen | "switch-account" | "next-part" | { reader: ReaderAct; late?: true } | Leaving | null;
 /** What would end something unfinished, and with a quit the ids of the servers whose pages hold it. */
 export type Leaving = { what: "reload" | "leave" | "quit"; from: string[] };
-/** A link from the browser: the artifact, its server, and the accounts that can open it. `unfinished` says that it did not open, because the page there holds something that is not saved. */
-export interface Offer { address: string; server: string; accounts: string[]; unfinished?: boolean }
+/** A link from the browser: the artifact, its server, and the accounts that can open it. */
+export interface Offer { address: string; server: string; accounts: string[] }
 
 /**
  * Why the interface for a server cannot be shown: it is still opening, the server gave no answer, the page's process ended, the person signed out,
@@ -37,6 +37,8 @@ export interface Reader {
   /** Null for a person who has no comments here. The button works only when they are `ready`. */
   comments: { open: number | null; unread: number; ready: boolean } | null;
   share: boolean;
+  /** False when the menu would be empty. An older server does not say it. */
+  more?: false;
   /** What a reader has to know about this version. */
   word: "older" | "draft" | "retired" | null;
   /** What is open over the artifact. With a dialog, only the way back works. */

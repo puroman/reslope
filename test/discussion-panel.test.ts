@@ -50,14 +50,13 @@ it("starts docked at the right unless the window is narrow or the reader chose o
 });
 
 describe("where a card stands", () => {
-  const stage = cardStage(room, { side: "right", width: 380 }, 60), size = { width: 340, height: 300 };
+  const stage = cardStage(room, { side: "right", width: 380 }), size = { width: 340, height: 300 };
   const spot = (left: number, top: number, kept?: "left" | "below") => cardBox({ stage, size, kept, place: { left, top, width: 28, height: 28 } });
 
-  it("keeps to the part of the window that the bar and a docked panel leave free", () => {
-    expect(stage).toEqual({ left: 8, top: 68, width: 884, height: 724 });
-    expect(cardStage(room, { side: "left", width: 380 }, 60)).toMatchObject({ left: 388, width: 884 });
-    expect(cardStage(room, null, 60)).toMatchObject({ left: 8, width: 1264 });
-    expect(cardStage(room, null, 0)).toMatchObject({ top: 8, height: 784 });
+  it("keeps to the part of the window that a docked panel leaves free", () => {
+    expect(stage).toEqual({ left: 8, top: 8, width: 884, height: 784 });
+    expect(cardStage(room, { side: "left", width: 380 })).toMatchObject({ left: 388, width: 884 });
+    expect(cardStage(room, null)).toMatchObject({ left: 8, width: 1264 });
   });
 
   it("stands beside its place without covering it", () => {
@@ -73,10 +72,10 @@ describe("where a card stands", () => {
   });
 
   it("stands in the upper corner without a place, and where there is more room below or above a wide one", () => {
-    expect(cardBox({ stage, size, place: null })).toEqual({ x: 552, y: 68, side: null });
+    expect(cardBox({ stage, size, place: null })).toEqual({ x: 552, y: 8, side: null });
     const wide = { left: 20, top: 100, width: 860, height: 500 };
     expect(cardBox({ stage, size, place: wide })).toEqual({ x: 540, y: 492, side: "below" });
-    expect(cardBox({ stage, size, place: { ...wide, top: 280 } })).toEqual({ x: 540, y: 68, side: "above" });
+    expect(cardBox({ stage, size, place: { ...wide, top: 280 } })).toEqual({ x: 540, y: 8, side: "above" });
   });
 
   it("moves no farther than its place while the page scrolls", () => {

@@ -22,7 +22,7 @@ function Panels() {
   const { request } = useUi();
   const panels: Record<string, ReactNode> = {
     "/history": <Versions selected={new URLSearchParams(location.search).get("version") ?? "id7"} />,
-    "/download": <SiteDownload slug={slug} request={request} />,
+    "/download": <SiteDownload slug={slug} kind="folder" request={request} />,
     "/title": <RenameDialog slug={slug} title="Quarterly report" onSaved={() => note("renamed")} onClose={() => note(`${document.body.dataset.note ?? ""} closed`)} />,
   };
   return <main id="main" style={{ padding: 24 }}>{panels[location.pathname]}</main>;

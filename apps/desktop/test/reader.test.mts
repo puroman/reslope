@@ -8,6 +8,7 @@ const idle = { comments: { open: 7, unread: 4, ready: true }, share: true, word:
 it("takes a whole state in known words and numbers, and nothing else", () => {
   const read = (more: object) => readReader(JSON.stringify({ ...idle, ...more }));
   for (const good of [{}, { comments: null }, { comments: { open: null, unread: 0, ready: false } }, { word: "older" }, { open: "dialog" }, { open: "more", tab: { left: -3.5, width: 274 } }, { tab: { left: 4, width: 274, gone: 1798500000000 } }, { home: 9 }]) assert.deepEqual(read(good), { ...idle, ...good });
+  assert.deepEqual([read({ more: true }), read({ more: false }), read({ more: "no" })], [idle, { ...idle, more: false }, null]);
   assert.deepEqual(read({ title: "Sign in again", comments: { ...idle.comments, text: "x" } }), idle, "What the app does not know is left out");
   for (const bad of [{ comments: 1 }, { comments: { open: "7", unread: 4, ready: true } }, { comments: { open: 7, unread: -1, ready: true } }, { comments: { open: 7, unread: 0.5, ready: true } }, { comments: { open: 7, unread: 4 } }, { comments: undefined },
     { share: "yes" }, { word: "Your session has ended" }, { word: undefined }, { open: "all" }, { open: ["more"] }, { tab: { left: 0 } }, { tab: { left: 0, width: 0 } }, { tab: { left: "0;color:red", width: 9 } }, { tab: { left: 1e9, width: 9 } }, { tab: { left: 0, width: 9, gone: "soon" } }, { home: null }, { home: 1.5 }]) assert.equal(read(bad), null, JSON.stringify(bad));
@@ -54,8 +55,8 @@ it("knows what closed last when the page gives the keyboard back", async () => {
   reader.watch(true);
   reader.page(true);
   await pause(1);
-  // Share closes over the comments, which then close too. A question comes from the menu.
-  for (const [open, home] of [["comments", 0], ["share", 0], ["comments", 1], [null, 2], ["more", 2], ["dialog", 2], [null, 2], [null, 3]] as const) {
+  // Share closes over the comments, which then close too. A question comes from the menu. At last, More opens before the app has heard that Share has closed.
+  for (const [open, home] of [["comments", 0], ["share", 0], ["comments", 1], [null, 2], ["more", 2], ["dialog", 2], [null, 2], [null, 3], ["share", 3], ["more", 4]] as const) {
     answer!(JSON.stringify({ ...idle, open, home }));
     await pause(1);
     change!();

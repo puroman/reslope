@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDraftShelf, draftKey, goesOnHere, mayResume, type Draft } from "@reslope/ui/comments/core/drafts";
 import { storedDrafts } from "@reslope/ui/comments/core/stored-drafts";
 
@@ -126,5 +126,46 @@ describe("draft rules", () => {
     shelf.release();
     stored = [];
     expect(shelf.list()).toEqual([]);
+  });
+});
+
+describe("drafts in the desktop app", () => {
+  afterEach(() => { vi.unstubAllGlobals(); vi.resetModules(); });
+  /** The module as a page loads it, over what the disk has. */
+  async function desktop(items: Record<string, string> = {}) {
+    const page = { reslopeSignedOut: false }, disk: Record<string, string> = Object.create({
+      getItem: (key: string) => Object.hasOwn(disk, key) ? disk[key] : null, setItem: (key: string, text: string) => { disk[key] = text; }, removeItem: (key: string) => { delete disk[key]; },
+    });
+    Object.assign(disk, items);
+    vi.stubGlobal("localStorage", disk);
+    vi.stubGlobal("window", page);
+    const { draftStorage } = await import("../apps/web/src/desktop/draft-storage");
+    return { page, disk, drafts: (user = "ada") => storedDrafts(draftStorage, user, "site", Date.now) };
+  }
+  const place = (site: string) => `artifact:comment-drafts:v1:["ada","${site}"]`;
+
+  it("are on the disk for the same reader only, and leave no empty entry", async () => {
+    const { disk, drafts } = await desktop();
+    drafts().write([reply()]);
+    expect(drafts().read()).toEqual([reply({ updatedAt: expect.any(Number) as unknown as number })]);
+    expect(drafts("ben").read()).toEqual([]);
+    expect(Object.keys(disk)).toEqual([place("site")]);
+    drafts().write([]);
+    expect(Object.keys(disk)).toEqual([]);
+  });
+
+  it("go from the disk after a week, also those of artifacts that nobody opens again", async () => {
+    const at = (updatedAt: number) => JSON.stringify({ one: reply({ updatedAt }) }), old = Date.now() - 8 * 86_400_000;
+    const both = JSON.stringify({ old: reply({ updatedAt: old }), one: reply({ updatedAt: Date.now() }) });
+    const { disk } = await desktop({ [place("old")]: at(old), [place("new")]: both, [place("empty")]: "{}", [place("damaged")]: "not json", "reslope:theme": "dark" });
+    expect(Object.keys(disk)).toEqual([place("new"), "reslope:theme"]);
+    expect(Object.keys(JSON.parse(disk[place("new")]))).toEqual(["one"]);
+  });
+
+  it("are not stored again by a page that is still there after a sign-out", async () => {
+    const { page, disk, drafts } = await desktop();
+    page.reslopeSignedOut = true;
+    drafts().write([reply()]);
+    expect([Object.keys(disk), drafts().read()]).toEqual([[], []]);
   });
 });

@@ -1372,8 +1372,8 @@ it("fits long names on every screen of a sign-in", async () => {
         .filter(element => getComputedStyle(element).textOverflow !== "ellipsis").map(({ className, tagName }) => tagName + "." + className)`), [], step);
     }
   }
-  // Declined, expired and timed out share one title.
-  assert.equal(titles.size, 14);
+  // Declined and expired share one title.
+  assert.equal(titles.size, 15);
   await click(".btn", "Back");
   await eventually(() => ask("order"), [0, 2]);
   assert.deepEqual(readList(), ["Team", "Studio"]);

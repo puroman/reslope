@@ -72,13 +72,13 @@ export function useFeedItemActions({ folders = [], viewer, anonymous }: Pick<Pre
   }
   /** An owner manages here and does the rest in the reader. Without accounts this menu is all there is, and a visitor only reads. */
   function render(item: Item) {
-    const { id: slug, title, permissions, folderId = null } = item;
+    const { id: slug, title, kind, permissions, folderId = null } = item;
     const href = item.history?.href ?? artifactReferenceHref(slug, item.status);
     const own = Boolean(viewer || anonymous);
     const pins = own && item.pinned !== undefined, files = own && folders.length > 0 && (anonymous || item.relationship !== "public");
     // Recent may know nothing about an artifact but its address, and a menu without a line is no menu.
     if (viewer && !pins && !files && !permissions?.canManageSharing && !permissions?.canDelete) return null;
-    return <FeedActionsMenu slug={slug} href={href} title={title} request={request} SiteLink={FeedLink} folders={folders} folderId={folderId} pinned={Boolean(item.pinned)}
+    return <FeedActionsMenu slug={slug} kind={kind} href={href} title={title} request={request} SiteLink={FeedLink} folders={folders} folderId={folderId} pinned={Boolean(item.pinned)}
       first={moveOf(slug)?.line}
       onCopy={viewer ? undefined : () => void actions.copyLink(slug, item.history?.href)}
       download={!item.history || item.history.href === artifactReferenceHref(slug)} onFork={anonymous ? () => void actions.fork(slug, href) : undefined}

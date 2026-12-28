@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type AnchorHTMLAttributes, type ComponentType, type ReactNode } from "react";
+import { useEffect, useRef, useState, type AnchorHTMLAttributes, type ComponentProps, type ComponentType, type ReactNode } from "react";
 import { ArrowUpRight, Copy, Download, Ellipsis, Folder, FolderInput, Inbox, Link2, Pin, PinOff, Trash2, UserPlus } from "lucide-react";
 import { Button } from "./design/button";
 import { Menu, MenuGroup, MenuItem, MenuLinkItem, MenuRadioGroup, MenuRadioItem } from "./design/menu";
@@ -8,8 +8,8 @@ import { useUi } from "./runtime";
 type ItemLink = ComponentType<AnchorHTMLAttributes<HTMLAnchorElement> & { slug: string; href: string }>;
 
 /** The one menu of a card. It offers what it gets a callback for. */
-export default function FeedActionsMenu({ slug, href, title, SiteLink, request, pinned, folderId, folders, download, first, onShare, onCopy, onPin, onFork, onFile, onDelete }: {
-  slug: string; href: string; title: string; SiteLink: ItemLink; request: typeof fetch;
+export default function FeedActionsMenu({ slug, kind, href, title, SiteLink, request, pinned, folderId, folders, download, first, onShare, onCopy, onPin, onFork, onFile, onDelete }: {
+  slug: string; kind: ComponentProps<typeof SiteDownload>["kind"]; href: string; title: string; SiteLink: ItemLink; request: typeof fetch;
   pinned: boolean; folderId: string | null; folders: readonly { id: string; name: string }[];
   /** A line of the host, above all others. */
   first?: ReactNode;
@@ -52,7 +52,7 @@ export default function FeedActionsMenu({ slug, href, title, SiteLink, request, 
       </MenuGroup>
     </Menu>
     {downloads > 0 && <span ref={downloadHost} className="sr-only" inert aria-hidden="true">
-      <SiteDownload slug={slug} request={request} />
+      <SiteDownload slug={slug} kind={kind} request={request} />
     </span>}
   </>;
 }
