@@ -1178,9 +1178,16 @@ for (const way of ["in Settings", "in the page", "without a page"]) it(`takes a 
   assert.deepEqual([await drafts(acme), await run(acme.view, `localStorage.getItem("reslope:theme")`)], [[], way === "without a page" ? null : "dark"]);
 });
 
-/** The files of the pages' storage that have these words, as they are or with two bytes for a letter. */
-const filesWith = (words: string) => readdirSync(join(profile, "Partitions"), { recursive: true, withFileTypes: true }).filter(file => file.isFile())
-  .map(file => join(file.parentPath, file.name)).filter(path => (text => text.includes(words) || text.includes(Buffer.from(words, "utf16le")))(readFileSync(path)));
+/** The files of the pages' storage that have these words, as they are or with two bytes for a letter. Chromium replaces a file at any time. If one is gone before it is read, all are looked at anew, because its words can be in the next one. */
+function filesWith(words: string, tries = 5): string[] {
+  try {
+    return readdirSync(join(profile, "Partitions"), { recursive: true, withFileTypes: true }).filter(file => file.isFile())
+      .map(file => join(file.parentPath, file.name)).filter(path => (text => text.includes(words) || text.includes(Buffer.from(words, "utf16le")))(readFileSync(path)));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT" || tries < 2) throw error;
+    return filesWith(words, tries - 1);
+  }
+}
 
 it("leaves nothing of a signed-out person in a file after the next start, also when the storage could not be cleared", async () => {
   const { slug } = await publish(acme, "Being discussed");
