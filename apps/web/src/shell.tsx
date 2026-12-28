@@ -2,7 +2,7 @@ import { SITE_NAME } from "@reslope/contracts/brand-card";
 import { RouterLink } from "./router-link";
 import { FileX, LockKeyhole, Search, Server } from "lucide-react";
 import { useCallback, useContext, useEffect, useEffectEvent, useMemo } from "react";
-import { useLoaderData, useLocation, useRevalidator } from "react-router";
+import { useLoaderData, useLocation, useNavigate, useRevalidator } from "react-router";
 import { ArtifactPage } from "./reader";
 import { NotificationTargetPage } from "./notification-target";
 import { AuthorizationPage, DeviceActivationPage, MainPasscodePage, ReaderRecoveryPage, SharePage } from "./browser-pages";
@@ -19,6 +19,7 @@ import { PageProgress } from "./page-progress";
 import { PageToasts } from "./page-toasts";
 import { Collection } from "./collection";
 import { ForgetUnavailableVisit } from "./recent-directory";
+import { lastListing } from "@reslope/ui/reader/viewer-return";
 import { Directory } from "./directory";
 import { Document, DocumentContext } from "./document";
 import { localeFor, translator } from "./i18n";
@@ -46,6 +47,20 @@ function ComeBack() {
     window.addEventListener("online", now);
     document.addEventListener("visibilitychange", now);
     return () => { clearTimeout(timer); window.removeEventListener("online", now); document.removeEventListener("visibilitychange", now); };
+  }, []);
+  return null;
+}
+
+/** Back in the strip of the desktop app, on a page that took the place of an artifact: to the list it was opened from. */
+function BackFromStrip({ basePath }: { basePath: string }) {
+  const navigate = useNavigate();
+  const act = useEffectEvent((event: Event) => {
+    if ((event as CustomEvent<{ act: string }>).detail.act === "back") void navigate(lastListing(basePath), { state: { back: true } });
+  });
+  useEffect(() => {
+    const listen = (event: Event) => act(event);
+    window.addEventListener("reslope:reader-act", listen);
+    return () => window.removeEventListener("reslope:reader-act", listen);
   }, []);
   return null;
 }
@@ -94,6 +109,7 @@ function Screen({ data }: { data: ShellPage }) {
       <PageProgress />
       <PageToasts />
       <FolderSync signInEnabled={Boolean(data.instance?.signInEnabled)} />
+      {(error || recovery) && ofArtifact && <BackFromStrip basePath={basePath} />}
       {data.instance?.analytics && <BrowserAnalyticsMount analytics={data.instance.analytics} basePath={basePath} signInEnabled={Boolean(data.instance.signInEnabled)} />}
       <WelcomeNotice />
       {guide ? <AgentPage data={guide} /> : accountPage ? <AccountPage key={accountPage.account.user?.id ?? "guest"} data={accountPage} />
