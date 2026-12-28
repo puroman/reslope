@@ -7,7 +7,7 @@ import puppeteer, { type Browser, type Page } from "puppeteer-core";
 import { build } from "vite";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { rbacQuery } from "@/lib/db";
-import { createSite, replaceSiteContent } from "@/lib/sites";
+import { createSite, renameSite, replaceSiteContent } from "@/lib/sites";
 import type { UploadInput } from "@/lib/types";
 import { folderFiles, testAudit } from "./helpers";
 import { tailwind } from "./fixtures/tailwind";
@@ -541,7 +541,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
   describe("a new version", () => {
     const FOLDER: UploadInput = { mode: "folder", files: folderFiles({ "index.html": "<h1>First</h1>" }) };
     const open = async (content: UploadInput = FOLDER) => {
-      const { site } = await createSite(content, { anonOwnerId: "anon_owner" });
+      const { site } = await createSite({ title: "Quarterly report", ...content }, { anonOwnerId: "anon_owner" });
       await page.browserContext().setCookie({ name: "reslope_anon", value: "anon_owner", domain: "127.0.0.1", path: "/", httpOnly: true, secure: false, expires: -1 } as never);
       await page.goto(`${origin}/version?slug=${site.slug}&kind=${site.kind}`);
       return site;
@@ -698,8 +698,9 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
       expect(await versions(site.id)).toBe(2);
       // Once more: the second question holds no longer either.
       await someoneElse(site.slug);
+      await renameSite(site.slug, "Annual report");
       await confirm();
-      await says("Version 3, published since");
+      await says("It becomes version 4 of “Annual report”. Version 3, published since");
       expect(await versions(site.id)).toBe(3);
       await confirm();
       await ready(4);
