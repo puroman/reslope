@@ -86,6 +86,21 @@ it("has the person's appearance at once and from the first picture after a resta
   assert.equal(theme.asked, "system");
 });
 
+it("tells Android itself too, with each choice and each start, so that a turn cannot bring the phone's light or dark back", async () => {
+  const told: string[] = [];
+  phone.native.NightMode = { set: (appearance: string) => { told.push(appearance); } };
+  try {
+    for (const appearance of ["dark", "light", "system"] as const) {
+      setAppearance(appearance);
+      await start();
+    }
+    // Android keeps it, also where the file is lost.
+    phone.files.clear();
+    await start();
+    assert.deepEqual(told, ["dark", "dark", "light", "light", "system", "system", "system"]);
+  } finally { delete phone.native.NightMode; }
+});
+
 it("leaves light and dark to the phone unless the file names one of them", async () => {
   for (const text of ["", "null", "{}", "{\"appearance\":\"system\"}", "{\"appearance\":\"Dark\"}", "{\"appearance\":true}", "{\"appearance\":[\"dark\"]}"]) {
     phone.files.set("documents/settings.json", text);

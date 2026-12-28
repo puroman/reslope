@@ -85,3 +85,13 @@ it("lets the app's own code alone read what another app hands over", async () =>
   const names = (JSON.parse(stdout).modules as { packageName: string }[]).map(({ packageName }) => packageName);
   assert.deepEqual(names.filter(name => /shar/.test(name)), ["shared-file"]);
 });
+
+it("has Android know the app's own light or dark, and follow the phone again", async () => {
+  const source = await readFile(join(app, "modules/night-mode/android/src/main/java/dev/reslope/nightmode/NightModeModule.kt"), "utf8");
+  assert.match(source, /SDK_INT >= 31\)/);
+  for (const line of [/"dark" -> UiModeManager\.MODE_NIGHT_YES\n/, /"light" -> UiModeManager\.MODE_NIGHT_NO\n/, /else -> UiModeManager\.MODE_NIGHT_AUTO\n/, /\.setApplicationNightMode\(/]) assert.match(source, line);
+  // The other one is for the whole phone.
+  assert.doesNotMatch(source, /\bsetNightMode/);
+  const { stdout } = await promisify(execFile)("bunx", ["expo-modules-autolinking", "resolve", "-p", "android", "--json"], { cwd: app, maxBuffer: 2 ** 26 });
+  assert.ok((JSON.parse(stdout).modules as { packageName: string }[]).some(({ packageName }) => packageName === "night-mode"));
+});
