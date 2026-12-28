@@ -343,7 +343,10 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   const home = connection.baseUrl + "/";
   const reload = () => {
     turn++;
-    open(isPage(contents.getURL()) ? contents.getURL() : home);
+    const address = contents.getURL();
+    // To load an address with a "#" again, such as that of an open discussion, would only move within the page.
+    if (isPage(address) && address.includes("#")) contents.reload();
+    else open(isPage(address) ? address : home);
   };
   let goesBack: Promise<void> | undefined;
   /** A second press while the first is under way changes nothing. */

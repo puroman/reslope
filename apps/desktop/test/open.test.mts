@@ -629,7 +629,7 @@ it("comes back to the same place in the library with Back in the strip", async (
   await run(acme.view, `void (${list}.scrollTop = 260)`);
   await until(async () => await top() === 260, "The library has not scrolled");
   // Not with click(), which scrolls.
-  await run(acme.view, `void [...document.querySelectorAll("#feed-results a[href*='/s/']")].find(link => { const box = link.getBoundingClientRect(); return box.top > 200 && box.bottom < innerHeight - 40; }).click()`);
+  await run(acme.view, `void [...document.querySelectorAll("#feed-results a[href*='/s/']")].find(link => { const box = link.getBoundingClientRect(); return box.top > 60 && box.top < innerHeight - 60; }).click()`);
   await strips(...all);
   await inStrip("back");
   await atHome(acme);
