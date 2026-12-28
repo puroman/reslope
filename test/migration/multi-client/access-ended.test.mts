@@ -39,7 +39,8 @@ test("What an open page shows once it is closed to its reader", { timeout: 120_0
   const closing = (["private", "deleted"] as const).map(async end => {
     const { slug, opened } = await publish("Budget " + end, "login");
     const { page, read, close } = await visitor("team");
-    await openPage(page, `${publicUrl}/s/${slug}`);
+    await openPage(page, `${publicUrl}/?scope=team`);
+    await page.locator(`a[href$="/s/${slug}"]`).click();
     await page.waitForSelector("iframe.fs-frame");
     await page.waitForFunction(() => document.querySelector(".reader-indicator"));
     const listed = () => page.evaluate(async (url, slug) => (await (await fetch(url)).text()).includes(slug), `${publicUrl}/api/v1/feed?scope=team&controls=cards`, slug);
@@ -51,6 +52,9 @@ test("What an open page shows once it is closed to its reader", { timeout: 120_0
     assert.ok(got.length > 2);
     assert.deepEqual(got.filter(([status]) => ![401, 403, 404, 410].includes(status)), [], end);
     assert.ok(!await listed(), end);
+    // Back in the strip of the desktop app leads to the list it was opened from.
+    await page.evaluate(() => { window.dispatchEvent(new CustomEvent("reslope:reader-act", { detail: { act: "back", on: true, x: 0 } })); });
+    await page.waitForFunction(() => location.search === "?scope=team" && document.querySelector("#feed-filters [aria-current]"), { timeout: 5000 });
     await close();
   });
 
@@ -71,6 +75,18 @@ test("What an open page shows once it is closed to its reader", { timeout: 120_0
     await page.keyboard.type(" say no");
     assert.deepEqual([await seen(), await state()], [false, [true, "I would say no"]]);
     assert.ok(!(await text(page)).includes("Is this right?"));
+    // The line keeps clear of the comments, on whichever side they are, and stays whole.
+    const line = () => page.evaluate(words => {
+      const box = [...document.querySelectorAll(".fs-stage [role=alert]")].find(node => node.textContent === words)!.getBoundingClientRect();
+      const panel = document.querySelector(".activity-panel")!.getBoundingClientRect();
+      return { free: box.right <= panel.left || box.left >= panel.right, inside: box.left >= 0 && box.right <= innerWidth };
+    }, covered);
+    for (const width of [900, 1120, 1280]) {
+      await page.setViewport({ width, height: 900 });
+      await page.waitForFunction(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true)))));
+      assert.deepEqual(await line(), { free: true, inside: true }, `${width}`);
+      if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/closed-${width}.png` });
+    }
     await opened("login");
     await page.waitForFunction(words => !document.body.innerText.includes(words), {}, covered);
     await says(page, "Is this right?");

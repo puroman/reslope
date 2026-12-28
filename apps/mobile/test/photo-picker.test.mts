@@ -78,12 +78,54 @@ const jar = (...names: string[]) => names.map(name => {
   return found;
 }).join(delimiter);
 
-it("get the same size on Android", { skip: !process.env.PHOTO_PICKER_TEST, timeout: 60_000 }, async () => {
+/** What the rules in `Photo.kt` say to this `main`, on the JVM alone. */
+async function android(main: string, ...told: string[]) {
   const work = await mkdtemp(join(tmpdir(), "photo-picker-")), java = process.env.JAVA_HOME ? join(process.env.JAVA_HOME, "bin/java") : "java", needed = jar("org.jetbrains.kotlin:kotlin-stdlib");
   try {
-    await writeFile(join(work, "Main.kt"), "package dev.reslope.photopicker\nfun main(told: Array<String>) = println(told.map { it.split(\"x\").map(String::toInt).let { (width, height) -> shrink(width, height) } })\n");
+    await writeFile(join(work, "Main.kt"), `package dev.reslope.photopicker\nfun main(told: Array<String>) = println(${main})\n`);
     execFileSync(java, ["-cp", jar("org.jetbrains.kotlin:kotlin-compiler-embeddable", "org.jetbrains.kotlin:kotlin-stdlib", "org.jetbrains.kotlin:kotlin-script-runtime", "org.jetbrains.kotlin:kotlin-reflect", "org.jetbrains.kotlin:kotlin-daemon-embeddable", "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm", "org.jetbrains:annotations"),
       "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler", "-no-stdlib", "-no-reflect", "-nowarn", "-cp", needed, "-d", join(work, "out"), join(kotlin, "Photo.kt"), join(work, "Main.kt")], { stdio: "pipe" });
-    assert.deepEqual(JSON.parse(execFileSync(java, ["-cp", [join(work, "out"), needed].join(delimiter), "dev.reslope.photopicker.MainKt", ...asked], { encoding: "utf8" })), told);
+    return JSON.parse(execFileSync(java, ["-cp", [join(work, "out"), needed].join(delimiter), "dev.reslope.photopicker.MainKt", ...told], { encoding: "utf8" })) as unknown;
   } finally { await rm(work, { recursive: true }); }
+}
+
+it("get the same size on Android", { skip: !process.env.PHOTO_PICKER_TEST, timeout: 60_000 }, async () => {
+  assert.deepEqual(await android('told.map { it.split("x").map(String::toInt).let { (width, height) -> shrink(width, height) } }', ...asked), told);
+});
+
+// EXIF says which side of the upright picture the stored first row and the stored first column are. Stored, the corners are A B above and C D below.
+// Here is what the upright one has at the top left, the top right, the bottom left and the bottom right.
+const corners = {
+  1: "ABCD", // top, left
+  2: "BADC", // top, right
+  3: "DCBA", // bottom, right
+  4: "CDAB", // bottom, left
+  5: "ACBD", // left, top
+  6: "CADB", // right, top
+  7: "DBCA", // right, bottom
+  8: "BDAC", // left, bottom
+  0: "ABCD", 9: "ABCD", [-1]: "ABCD",
+};
+
+it("come out upright on Android 7 and 8 from each of the eight EXIF orientations", { skip: !process.env.PHOTO_PICKER_TEST, timeout: 60_000 }, async () => {
+  const asked = Object.keys(corners), values = await android("told.map { upright(it.toInt())?.toList() }", ...asked) as (number[] | null)[], width = 3, height = 2;
+  const made = asked.map((orientation, index) => {
+    const turn = values[index];
+    if (!turn) return [orientation, "ABCD", width, height, "as it was"];
+    assert.deepEqual([turn.length, turn.slice(6)], [9, [0, 0, 1]]);
+    const [a, b, c, d, e, f] = turn as [number, number, number, number, number, number], to = (x: number, y: number) => [a * x + b * y + c, d * x + e * y + f] as const;
+    // As `createBitmap` does it: what the whole picture covers then begins at 0,0.
+    const all = [to(0, 0), to(width, 0), to(0, height), to(width, height)], xs = all.map(([x]) => x), ys = all.map(([, y]) => y), left = Math.min(...xs), top = Math.min(...ys), wide = Math.max(...xs) - left, high = Math.max(...ys) - top;
+    // By the middle of the pixel in each corner.
+    const now = new Map<string, unknown>([["A", 0, 0], ["B", width - 1, 0], ["C", 0, height - 1], ["D", width - 1, height - 1]].map(([name, x, y]) => { const [atX, atY] = to(Number(x) + 0.5, Number(y) + 0.5); return [`${atX - left - 0.5},${atY - top - 0.5}`, name] as const; }));
+    return [orientation, [[0, 0], [wide - 1, 0], [0, high - 1], [wide - 1, high - 1]].map(place => now.get(place.join(",")) ?? "?").join(""), wide, high, "turned"];
+  });
+  assert.deepEqual(made, Object.entries(corners).map(([orientation, those]) => [orientation, those, ...["5", "6", "7", "8"].includes(orientation) ? [height, width] : [width, height], those === "ABCD" ? "as it was" : "turned"]));
+});
+
+it("are turned on Android 7 and 8 by that rule alone", async () => {
+  const module = await readFile(join(kotlin, "PhotoPickerModule.kt"), "utf8"), old = /private fun drawOld[^]*?\n  \}\n/.exec(module)![0];
+  assert.match(old, /= upright\(.*TAG_ORIENTATION, 1\)\) \?: return picture\n/);
+  assert.match(old, /return Bitmap\.createBitmap\(picture, 0, 0, picture\.width, picture\.height, Matrix\(\)\.apply \{ setValues\(turn\) \}, true\)/);
+  assert.doesNotMatch(old, /\bwhen\b|setRotate/);
 });

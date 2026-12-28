@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { setTimeout as delay } from "node:timers/promises";
 import test from "node:test";
 import { mountPath, openPage, startClientHarness } from "./fixture.mts";
 
@@ -43,11 +44,18 @@ for (const mount of mounts) {
       await page.waitForSelector(dialog, { visible: true });
       assert.equal(await page.$eval(dialog + " h2", el => el.textContent), "Return to Public?");
       assert.equal(page.url(), address);
+      const yes = (await (await page.$(dialog + ' ::-p-aria([name="Continue"][role="button"])'))!.boundingBox())!;
       await page.locator(dialog + ' ::-p-aria([name="Cancel"][role="button"])').click();
       await page.waitForSelector(dialog, { hidden: true });
       assert.equal(page.url(), address);
       await link!.click();
       await page.waitForSelector(dialog);
+      // The second press of a double click lands where the answer has just appeared.
+      await delay(150);
+      await page.mouse.click(yes.x + yes.width / 2, yes.y + yes.height / 2);
+      await delay(300);
+      assert.equal(page.url(), address);
+      assert.equal(await page.$eval(dialog + " h2", el => el.textContent), "Return to Public?");
       await Promise.all([page.waitForNavigation(), page.locator(dialog + ' ::-p-aria([name="Continue"][role="button"])').click()]);
       assert.equal(page.url(), publicUrl + (mount ? "" : "/") + "?scope=public");
       await page.waitForSelector('::-p-aria([name="Public"][role="heading"])', { visible: true });

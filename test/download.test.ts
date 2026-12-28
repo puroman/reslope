@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { downloadSite } from "@reslope/ui/reader/download";
+import { downloadFile, downloadSite } from "@reslope/ui/reader/download";
 
 function browser(href = "https://example.com/s/test") {
   const node = {
@@ -41,6 +41,15 @@ describe("Saving bytes from the application", () => {
     expect(revoke).not.toHaveBeenCalled();
     later.mock.calls[0][0]();
     expect(revoke).toHaveBeenCalledWith("blob:file");
+  });
+
+  it("asks for one file with the version and the link on screen, and keeps its name", async () => {
+    const { node } = browser(), request = vi.fn<typeof fetch>(async () => new Response("1,2")), open = { slug: "a", versionId: "v1" };
+    await downloadFile(request, open, "data/a&b.csv");
+    expect(request).toHaveBeenLastCalledWith("/api/v1/artifacts/a/download?version=v1&file=data%2Fa%26b.csv&delivery=direct", { cache: "no-store" });
+    expect(node.download).toBe("a&b.csv");
+    await downloadFile(request, { ...open, shareToken: "link" }, "b.csv");
+    expect(request.mock.lastCall![1]).toEqual({ cache: "no-store", headers: { "x-artifact-share": "link" } });
   });
 
   it("asks for the current version and supplies a missing filename", async () => {
