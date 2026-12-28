@@ -373,8 +373,16 @@ describe("Media on a package page", () => {
   });
 
   it("refuses page navigation straight to a file that no page shows", async () => {
-    const { slug } = await publish({ "index.html": "x", "notes.pdf": "%PDF", "data.json": "{}" }, { folder: {} });
-    for (const file of ["notes.pdf", "data.json"]) expect((await servePreviewFile(slug, [file], { navigation: true })).status).toBe(415);
+    const { slug } = await publish({ "index.html": "x", "notes.pdf": "%PDF", "data.json": "{}", "a<i>.csv": "1,2" }, { folder: {} });
+    for (const [file, shown] of [["notes.pdf", "notes.pdf"], ["data.json", "data.json"], ["a<i>.csv", "a&lt;i&gt;.csv"]]) {
+      const page = await servePreviewFile(slug, [file], { navigation: true }), text = String(page.body);
+      expect([page.status, page.headers["content-type"], page.headers["content-security-policy"]])
+        .toEqual([415, "text/html; charset=utf-8", "sandbox allow-forms allow-modals allow-popups allow-scripts"]);
+      expect(text).toContain(`${shown} does not open here. It is in the download of the whole artifact.`);
+      expect(text).toContain(`<a href="/api/preview/${slug}/">Open the start page</a>`);
+      expect(text).not.toMatch(/%PDF|1,2/);
+    }
+    expect((await servePreviewFile(slug, ["notes.pdf"])).headers["content-type"]).toContain("application/json");
   });
 });
 
