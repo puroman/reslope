@@ -200,6 +200,20 @@ describe("the way to a page that is opened by itself", () => {
     way.close();
   });
 
+  it("says which part of the page a person sees who has zoomed in, from where its places count", t => {
+    Object.assign(document, { scrollingElement: { clientWidth: 402, clientHeight: 778 } });
+    t.after(() => { Reflect.deleteProperty(document, "scrollingElement"); });
+    // Both have scrolled by 14 and moved by 53 and 201 in it. An iPhone counts that as scrolled too, as a real one said.
+    for (const [scrolled, part] of [[[53, 215], [0, 0]], [[0, 14], [53, 201]]] as const) {
+      const { window, results, run } = page(), way = wayToPage(run, true);
+      Object.assign(window, { scrollX: scrolled[0], scrollY: scrolled[1], visualViewport: { offsetLeft: 53, offsetTop: 201, pageLeft: 53, pageTop: 215, width: 284 } });
+      mock.timers.tick(100);
+      way.close();
+      const [view] = readPage(results.find(each => typeof each === "string") as string) as [number[]];
+      assert.deepEqual(view, [...part, 284, 402, 778]);
+    }
+  });
+
   it("reads what it fetches on both systems, and no nonsense", () => {
     const text = JSON.stringify([{ a: "“x”" }]);
     // Android gives a text as it is written in a script.

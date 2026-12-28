@@ -163,8 +163,9 @@ const begin = `try{(()=>{const own=window.postMessage,said=[];window.reslopeComm
 /** A page can also change what makes the text. So its length is seen before it leaves the page, and no page can lie about that. */
 const longest = most * longestWord;
 const fetching = (first = "") => `(text=>typeof text==="string"&&text.length<=${longest}?text:"[]")(window.reslopeComments?JSON.stringify([${first}...window.reslopeComments.said.splice(0)]):"null")`, fetch = fetching();
-/** With the part of the page that its window shows, and the size of the window before any zoom. Without an answer the pins would stay where they are. */
-const fetchView = `try{${fetching("((view,page)=>[view.offsetLeft,view.offsetTop,view.width,page.clientWidth,page.clientHeight])(window.visualViewport,document.scrollingElement),")}}catch{"[]"}`;
+/** With the part of the page that its window shows, and the size of the window before any zoom. Without an answer the pins would stay where they are.
+    A place counts from where the page has scrolled to. On an iPhone that goes with a person who has zoomed in, in Chrome it does not, and `offsetTop` is the same in both. */
+const fetchView = `try{${fetching("((view,page)=>[view.pageLeft-window.scrollX,view.pageTop-window.scrollY,view.width,page.clientWidth,page.clientHeight])(window.visualViewport,document.scrollingElement),")}}catch{"[]"}`;
 const finish = `try{window.reslopeComments.end()}catch{}void 0`;
 /** The script listens to nobody but the server's page, so this says that it comes from there. */
 const saying = (command: PreviewCommentCommand) => `try{window.dispatchEvent(new MessageEvent("message",{source:window,origin:window.location.origin,data:${JSON.stringify(command)}}))}catch{}void 0`;
