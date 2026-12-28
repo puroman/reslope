@@ -26,6 +26,9 @@ const between = (from: number, to: number, part: number) => { "worklet"; return 
 const along = (before: number, length: number, size: number, part: number) => { "worklet"; return between(size + before - length, -before, part); };
 export const within = (value: number, least: number, most: number) => { "worklet"; return Math.max(least, Math.min(value, Math.max(least, most))); };
 
+/** How much the words are seen beside "…" while there is `room` for a part of them. They are drawn at their whole width at once, and would lie over the dots, which begin a margin inside their button. */
+export const seenWords = (width: number, room: number) => { "worklet"; return within(2 - 2 * (width - room) / margin, 0, 1); };
+
 export function shape({ open, more, right, down }: Way, { size, row, tag, menu }: Parts) {
   "worklet";
   const line = tag ? Math.max(40, tag.height + 12) : 0, words = tag ? tag.width + margin : 0, high = size + 2 * pad + line;
