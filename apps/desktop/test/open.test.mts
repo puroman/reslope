@@ -620,6 +620,42 @@ async function choose(at: Place, entry: string) {
   await click(at.view, `[...document.querySelectorAll("[role=menuitem]")].find(item => item.innerText.trim() === ${JSON.stringify(entry)})`);
 }
 
+it("comes back to the same place in the library with Back in the strip", async () => {
+  for (let n = 0; n < 14; n++) await publish(acme, "One of many " + n);
+  await go(acme, "/");
+  await app.ask("size", 900, 520);
+  const list = `[...document.querySelectorAll("#main, #main *")].find(part => part.scrollHeight > part.clientHeight + 300 && /auto|scroll/.test(getComputedStyle(part).overflowY))`, top = () => run<number>(acme.view, `Math.round(${list}?.scrollTop ?? -1)`);
+  await until(async () => await top() === 0, "The library does not scroll");
+  await run(acme.view, `void (${list}.scrollTop = 260)`);
+  await until(async () => await top() === 260, "The library has not scrolled");
+  // Not with click(), which scrolls.
+  await run(acme.view, `void [...document.querySelectorAll("#feed-results a[href*='/s/']")].find(link => { const box = link.getBoundingClientRect(); return box.top > 200 && box.bottom < innerHeight - 40; }).click()`);
+  await strips(...all);
+  await inStrip("back");
+  await atHome(acme);
+  await until(async () => await top() === 260, "The library is at another place");
+  await until(async () => !(await buttons()).length, "The strip still has the reader's buttons");
+});
+
+it("brings news into the library without taking the keyboard or the menu, and asks nothing for a server behind", async () => {
+  await go(north, "/");
+  await go(acme, "/");
+  const hidden = (at: Place) => run<boolean>(at.view, "document.hidden");
+  assert.deepEqual([await hidden(acme), await hidden(north)], [false, true]);
+  await click(0, `document.querySelector(".switch")`);
+  await until(() => run(0, `!!document.querySelector(".menu")`), "The menu does not open");
+  await publish(acme, "Just arrived");
+  const focused = `document.activeElement.className + " " + document.activeElement.innerText`, before = await run(0, focused);
+  for (const { view } of [acme, north]) await run(view, `void dispatchEvent(new Event("reslope:library-changed"))`);
+  await until(() => run(acme.view, `document.querySelector("#feed-results").innerText.includes("Just arrived")`), "The library does not show what is new");
+  assert.deepEqual([await front(), await run(0, focused), await run(0, `!!document.querySelector(".menu")`)], [0, before, true]);
+  const count = north.server.calls.length;
+  await pause(1000);
+  assert.equal(north.server.calls.slice(count).length, 0);
+  await app.ask("key", 0, "Escape", []);
+  await until(async () => await front() === acme.view, "The page is not back");
+});
+
 it("leaves an artifact with Back, also when its page hangs or knows nothing of it", async () => {
   const { slug } = await publish(acme, "Hangs");
   await go(acme, "/s/" + slug);
