@@ -488,7 +488,7 @@ for (const basePath of ["", "/team/artifacts"]) {
     // Back counts no click right after it came up.
     await new Promise(resolve => setTimeout(resolve, 400));
     const [directory] = await Promise.all([page.waitForNavigation(), page.click("[data-viewer-return]")]);
-    assert.equal(new URL(page.url()).pathname, basePath + "/");
+    assert.equal(new URL(page.url()).pathname, basePath || "/");
     assert.equal(directory!.headers()["x-frame-options"], "SAMEORIGIN");
 
     await page.setJavaScriptEnabled(false);
@@ -956,7 +956,7 @@ async function openLibrary(t: TestContext, search: string, signedIn = true) {
   const at = (heading: string, wanted: string) => page.waitForFunction((title, address) =>
     document.querySelector("h1")?.textContent === title && location.search === address && !document.getElementById("web-state"), {}, heading, wanted);
   await page.goto(api.apiUrl + "/" + search);
-  return { page, at, origin: api.apiUrl };
+  return { api, page, at, origin: api.apiUrl };
 }
 
 test("Recent offers Pin or Unpin only where it knows which", { timeout: 30_000 }, async t => {
@@ -1096,6 +1096,120 @@ test("Back brings the library to where it was, and everything new begins at its 
   await page.evaluate(() => document.getElementById("feed-scope-feed")!.click());
   await at("All", "");
   assert.equal(await top(), 0);
+  // The reader's own Back is a link and not a step in the history. It leads to the last visit, which was at the top.
+  const throughReader = async () => {
+    await page.$eval('main a[href^="/s/"]', link => (link as HTMLElement).click());
+    await page.waitForSelector(".fs-frame");
+    await revealReader(page);
+    await page.waitForFunction(() => document.querySelector("[data-viewer-return]")?.getAttribute("href") !== null);
+    await page.$eval("[data-viewer-return]", link => (link as HTMLElement).click());
+  };
+  await throughReader();
+  await at("All", "");
+  assert.equal(await top(), 0);
+  await scroll(120);
+  await throughReader();
+  await at("All", "");
+  assert.equal(await top(), 120);
+  await page.evaluate(() => document.getElementById("feed-scope-owned")!.click());
+  await at("Yours", "?scope=owned");
+  await scroll(60);
+  await throughReader();
+  await at("Yours", "?scope=owned");
+  assert.equal(await top(), 60);
+});
+
+test("what an agent publishes comes into the open library, and moves nothing under a person", { timeout: 60_000 }, async t => {
+  const { api, page, at } = await openLibrary(t, "");
+  await page.setViewport({ width: 1280, height: 400 });
+  await at("All", "");
+  await page.waitForSelector("#feed-results[data-ready]");
+  const first = () => page.$eval(".lib-item", item => (item as HTMLElement).dataset.slug);
+  const comes = (slug: string) => page.waitForFunction(slug => document.querySelector<HTMLElement>(".lib-item")?.dataset.slug === slug, {}, slug);
+  const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+  const loads = () => api.requests.filter(({ path }) => path === "/api/v1/feed").length;
+  const back = () => page.evaluate(() => { window.dispatchEvent(new Event("focus")); });
+  assert.equal(await first(), "team-a");
+  // Back at the window.
+  api.publish("fresh-1", "First run");
+  await back();
+  await comes("fresh-1");
+  assert.equal(await page.$eval("[data-result-count]", count => count.textContent), "14");
+  // By itself, once its time has come.
+  api.publish("fresh-2", "Second run");
+  await page.evaluate(() => { const now = Date.now; Date.now = () => now() + 31_000; });
+  await comes("fresh-2");
+
+  // Whoever has scrolled keeps the list, and gets what is new at its top.
+  const scroll = (top: number) => page.$eval(".app-scroll", (list, top) => { list.scrollTop = top; }, top);
+  await scroll(90);
+  api.publish("fresh-3", "Third run");
+  await wait(2100);
+  await back();
+  await wait(1000);
+  assert.equal(await first(), "fresh-2");
+  assert.equal(await page.$eval(".app-scroll", list => list.scrollTop), 90);
+  await scroll(0);
+  await comes("fresh-3");
+
+  // So does a menu, which stands at its card.
+  await page.click('.lib-item [aria-label^="Actions for"]');
+  await page.waitForSelector("[role=menu]");
+  api.publish("fresh-4", "Fourth run");
+  await wait(2100);
+  await back();
+  await wait(1000);
+  assert.equal(await first(), "fresh-3");
+  await page.keyboard.press("Escape");
+  await comes("fresh-4");
+
+  // An answer that comes after the person has scrolled changes nothing either.
+  await page.setRequestInterception(true);
+  let answer: (() => void) | undefined;
+  const hold = (request: HTTPRequest) => {
+    if (new URL(request.url()).pathname === "/" && request.resourceType() === "fetch") answer = () => void request.continue();
+    else void request.continue();
+  };
+  const asking = async () => {
+    while (!answer) await wait(50);
+    const go = answer;
+    answer = undefined;
+    return go;
+  };
+  page.on("request", hold);
+  api.publish("fresh-5", "Fifth run");
+  await wait(2100);
+  await back();
+  const late = await asking();
+  await scroll(70);
+  await wait(50);
+  late();
+  await wait(500);
+  assert.equal(await first(), "fresh-4");
+  await scroll(0);
+  (await asking())();
+  await comes("fresh-5");
+  page.off("request", hold);
+  await page.setRequestInterception(false);
+
+  // A failure is not worth a word: nobody asked. The list stays, and the next time brings what is new.
+  await wait(2100);
+  await page.setOfflineMode(true);
+  await back();
+  await wait(1000);
+  assert.equal(await page.$("[role=alert], .ds-banner"), null);
+  assert.equal(await first(), "fresh-5");
+  await page.setOfflineMode(false);
+  api.publish("fresh-6", "Sixth run");
+  await wait(1100);
+  await back();
+  await comes("fresh-6");
+  // Coming back again and again asks only once.
+  await wait(500);
+  const asked = loads();
+  for (let i = 0; i < 5; i++) await back();
+  await wait(1000);
+  assert.equal(loads(), asked);
 });
 
 test("a search without a result names where it looked, and leads to everywhere", { timeout: 30_000 }, async t => {
@@ -1115,7 +1229,17 @@ test("a search without a result names where it looked, and leads to everywhere",
     await page.click(".ds-empty button");
     await at(heading, "?q=orange");
     assert.equal(await empty(), "Nothing foundNo artifact matches “orange”.");
+    // The button is gone, and the search goes on in its field.
+    assert.equal(await page.evaluate(() => document.activeElement?.ariaLabel), "Search artifacts");
   }
+  // A closed sidebar stays closed.
+  await page.setViewport({ width: 390, height: 800 });
+  await page.goto(`${origin}/?folder=work&q=orange`);
+  await at(heading, "?folder=work&q=orange");
+  await page.waitForSelector(".ds-empty button");
+  await page.click(".ds-empty button");
+  await at(heading, "?q=orange");
+  assert.equal(await page.evaluate(() => document.activeElement?.id), "main");
 });
 
 test("Searching keeps the place of an old address", { timeout: 30_000 }, async t => {
