@@ -570,6 +570,12 @@
             "description": "Version id. The default is the latest one the caller may read."
           },
           {"name": "v", "in": "query", "schema": {"type": "string"}, "description": "Short form of version."},
+          {
+            "name": "file",
+            "in": "query",
+            "schema": {"type": "string"},
+            "description": "Path of one file of an uploaded folder or archive, which is sent instead of the whole. A file or folder whose name starts with a dot is refused."
+          },
           {"name": "delivery", "in": "query", "schema": {"enum": ["direct"]}},
           {
             "name": "include_data",
@@ -589,13 +595,14 @@
         ],
         "responses": {
           "200": {
-            "description": "The original archive or a ZIP of the files. With delivery=direct, a signed link where storage can make one.",
+            "description": "The original archive or a ZIP of the files, or the one file that was asked for. With delivery=direct, a signed link where storage can make one.",
             "content": {
               "application/zip": {"schema": {"type": "string", "format": "binary"}},
               "application/gzip": {"schema": {"type": "string", "format": "binary"}},
               "application/x-tar": {"schema": {"type": "string", "format": "binary"}},
               "application/vnd.rar": {"schema": {"type": "string", "format": "binary"}},
               "application/x-7z-compressed": {"schema": {"type": "string", "format": "binary"}},
+              "application/octet-stream": {"schema": {"type": "string", "format": "binary"}},
               "application/json": {
                 "schema": {"type": "object", "required": ["url", "expiresIn"], "properties": {"url": {"type": "string"}, "expiresIn": {"type": "integer"}}}
               }
