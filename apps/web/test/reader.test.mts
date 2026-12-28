@@ -201,6 +201,40 @@ test("a version opens from the list and an older one can be restored", async t =
   await page.waitForFunction(() => !location.search);
 });
 
+test("the reader says that it has pinned, unpinned and deleted, and what a download is", async t => {
+  const { api, page, open } = await start(t);
+  const done: string[] = [];
+  await page.setRequestInterception(true);
+  page.on("request", request => {
+    const { pathname } = new URL(request.url());
+    if (!["PUT", "DELETE"].includes(request.method())) return void request.continue();
+    done.push(`${request.method()} ${pathname}`);
+    void request.respond({ contentType: "application/json", body: "{}" });
+  });
+  for (const [kind, words] of [["single", "You get the page as a ZIP file."], ["folder", "You get the archive that was uploaded, or else a ZIP file with everything in it."],
+    ["document", "You get a ZIP file. The document is in its “original” folder."]] as const) {
+    api.changeReader({ kind });
+    await open("/s/q3", "member");
+    await openReaderMore(page);
+    await page.locator(readerItem("Download")).click();
+    await page.waitForSelector("dialog[open]");
+    assert.deepEqual(await page.$$eval("dialog[open] p", lines => lines.map(line => line.textContent)), [words]);
+  }
+  await page.keyboard.press("Escape");
+  for (const [name, said] of [["Pin", "Pinned"], ["Unpin", "Unpinned"]]) {
+    await openReaderMore(page);
+    await page.locator(readerItem(name)).click();
+    await page.waitForFunction(text => document.querySelector(".reader-word")?.textContent === text, {}, said);
+  }
+  await openReaderMore(page);
+  await page.locator(readerItem("Delete")).click();
+  await page.locator("[role=alertdialog] .ds-dialog-foot button:last-child").click();
+  // The word is still there in the library.
+  await page.waitForSelector(".home-upload-trigger");
+  await page.waitForSelector(".ds-toast-title ::-p-text(Deleted)");
+  assert.deepEqual(done, ["PUT /api/v1/me/pins/q3", "DELETE /api/v1/me/pins/q3", "DELETE /api/v1/artifacts/q3"]);
+});
+
 test("a new version is not called older because of a list from before it", async t => {
   const { api, page, open } = await start(t);
   await open("/s/q3", "owner");
