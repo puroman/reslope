@@ -38,19 +38,19 @@ export default function PreviewNavigation({ frameRef, files }: { frameRef: RefOb
   if (destination.external) {
     const { url } = destination;
     // The desktop app opens it in the browser, or in the app if it leads to an artifact on another server there.
-    return <ConfirmDialog title={t("Open {site}?", { site: new URL(url).host })} body={newTabs ? t("This link leaves the preview and opens in a new tab: {url}", { url }) : t("This link leaves the preview: {url}", { url })}
+    return <ConfirmDialog fromArtifact title={t("Open {site}?", { site: new URL(url).host })} body={newTabs ? t("This link leaves the preview and opens in a new tab: {url}", { url }) : t("This link leaves the preview: {url}", { url })}
       confirmLabel={newTabs ? t("Open in a new tab") : t("Open link")} onClose={close} onConfirm={async () => openTab(url)} />;
   }
   if (destination.external === undefined) {
     const { file, from } = destination;
-    return files && <ConfirmDialog title={t("Download file?")} body={t("This artifact wants to save {filename}.", { filename: file.split("/").pop()!.replace(BLANKS, " ") })}
+    return files && <ConfirmDialog fromArtifact title={t("Download file?")} body={t("This artifact wants to save {filename}.", { filename: file.split("/").pop()!.replace(BLANKS, " ") })}
       confirmLabel={t("Download")} cancelPrimary onClose={close}
       onConfirm={() => downloadFile(request, from, file).catch(failure => { throw new Error((failure as Error).message || t("Could not start the download.")); })} />;
   }
   const { path, newTab } = destination;
   const title = path.startsWith("/c/") ? t("Open this collection?") : /^\/[sv]\//.test(path) ? t("Open this artifact?")
     : t("Return to {destination}?", { destination: t(PLACES[path] ?? "Home") });
-  return <ConfirmDialog title={title} body={t("It opens outside the preview, in your own browser session.")}
+  return <ConfirmDialog fromArtifact title={title} body={t("It opens outside the preview, in your own browser session.")}
     confirmLabel={t(newTab ? "Open in a new tab" : "Continue")} onClose={close}
     onConfirm={async () => {
       const href = mounted(path);

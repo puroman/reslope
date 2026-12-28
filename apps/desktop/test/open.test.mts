@@ -109,7 +109,7 @@ async function click(view: number, find: string, inside = false) {
     return app.ask("runInUpload", view, "!!document.documentElement.dataset.clicked").catch(() => true);
   }, "The artifact sees no click");
 }
-const button = (label: string) => `[...document.querySelectorAll("button")].find(button => button.innerText.trim() === ${JSON.stringify(label)})`;
+const button = (label: string) => `[...document.querySelectorAll("button")].find(button => !button.disabled && button.innerText.trim() === ${JSON.stringify(label)})`;
 const link = (href: string) => `[...document.querySelectorAll("a[href]")].find(link => link.href === ${JSON.stringify(href)})`;
 /** Chooses the server in the menu bar. */
 async function inMenu(at: Place) {
