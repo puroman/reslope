@@ -105,6 +105,19 @@ describe.skipIf(!process.env.E2E_CHROME)("Updates while reading a publication", 
     expect(await page.$(toast)).toBeNull();
   });
 
+  it("keeps the way to close it beside the text when the button needs a line of its own", async () => {
+    await page.evaluate(() => window.watcherFixture.setAutomatic(false));
+    for (const width of [1280, 320]) {
+      await page.setViewport({ width, height: 640 });
+      await update("v" + width, 2);
+      const [close, text] = await page.$eval(toast, notice => [notice.querySelector("[aria-label=Dismiss]")!, notice.querySelector("span")!].map(node => node.getBoundingClientRect().toJSON()));
+      expect(close.left).toBeGreaterThan(text.left + 100);
+      expect(close.top).toBeLessThan(await page.$eval(refresh, button => button.getBoundingClientRect().bottom));
+      if (width === 1280) expect(await page.$eval(refresh, button => button.getBoundingClientRect().top)).toBeLessThan(text.bottom);
+      expect(await page.$eval(toast, notice => notice.scrollWidth <= notice.clientWidth)).toBe(true);
+    }
+  });
+
   it("an earlier timer cannot dismiss a newer update waiting on the editor", async () => {
     await update();
     await block(true);
