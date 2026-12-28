@@ -100,9 +100,39 @@ describe("the comments on a server", () => {
     newest = "v4";
     assert.deepEqual([await ask(), questions], [newer, [`${mayAsk}v3`, "preview-address ", `${mayAsk}v4`]]);
     await assert.rejects(ask(link as never), { status: 404 });
-    assert.equal(questions.length, 1, "a link's discussion never leads to another one");
+    assert.deepEqual(questions, [`${mayAsk}v4`, "preview-address "], "a link that has ended does not lead to the artifact's own discussion");
     newest = undefined;
     await assert.rejects(ask(), { status: 404 });
+  });
+
+  it("of a link go on with the newest version that it shows, and end with the link", async () => {
+    const plain = phone.fetch, link = { ...scope, entry: { kind: "share", shareId: "x1" } } as const, request = { everyDiscussion: false, query: { versionId: "v2", shareId: "x1", status: "open" } };
+    const library = accountsNow()!.libraries[0]!;
+    let shows: string | undefined = "v3", opens: string | undefined = "v3", questions: string[] = [];
+    phone.fetch = async (address, init) => {
+      const { pathname, searchParams } = new URL(address), path = pathname.split("/a%20b/")[1];
+      if (!path) return plain(address, init);
+      const said = init?.body ? JSON.parse(String(init.body)) : Object.fromEntries(searchParams), isAddress = path === "preview-address";
+      questions.push(`${path} ${isAddress ? "" : `${said.versionId} ${said.shareId}`}`.trim());
+      const ok = isAddress ? opens : said.versionId === shows && said.shareId === "x1";
+      return new Response(JSON.stringify(!ok ? { error: "Artifact not found" } : isAddress ? { versionId: opens } : path.endsWith("permissions") ? rights : path.endsWith("unread") ? { since: 1, initialized: true, snapshotAt: 9, hasMore: false, messages: [] } : { items: [], nextCursor: null }),
+        { status: ok ? 200 : 404, headers: { "content-type": "application/json", "reslope-account": "alex" } });
+    };
+    // Whichever question comes first finds the newer version.
+    for (const [path, ask] of [["comments/permissions", (it: typeof server) => it.access(link)], ["comments", (it: typeof server) => it.list(request)], ["comments/unread", (it: typeof server) => it.unread(link)], ["comments/unread", (it: typeof server) => it.markRead(link, "alex", { through: 9 })]] as const) {
+      const fresh = commentServer(library, "a b", new AbortController().signal);
+      [shows, opens, questions] = ["v3", "v3", []];
+      await ask(fresh);
+      assert.deepEqual(questions, [`${path} v2 x1`, "preview-address", `${path} v3 x1`]);
+      questions = [];
+      assert.deepEqual([(await fresh.access(link)).canCreate, questions], [false, ["comments/permissions v3 x1"]]);
+      // The person may open the artifact without the link too.
+      shows = undefined;
+      await assert.rejects(ask(fresh), { status: 404 });
+      // As an older server says it.
+      opens = undefined;
+      await assert.rejects(ask(commentServer(library, "a b", new AbortController().signal)), { status: 404 });
+    }
   });
 
   it("are asked for with the link whose they are, and then without the artifact's other versions", async () => {
@@ -412,7 +442,7 @@ describe("the comments of the artifact on the screen", () => {
       open();
       comments.look(true);
       await pass(600);
-      assert.deepEqual([comments.now(), asked.at(-1), timers], [{ canRead: false }, Object.keys(no)[0], []]);
+      assert.deepEqual([comments.now(), asked.at(-1), timers], [{ canRead: false, barred: true }, Object.keys(no)[0], []]);
       leave();
       asked = [];
     }
