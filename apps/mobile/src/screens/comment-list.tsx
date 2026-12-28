@@ -99,7 +99,7 @@ export function Comments({ library: { name }, comments, open, onClose, goal, onP
     if (waiting.length > had.current) scroll.current?.scrollTo({ y: 0, animated: false });
     had.current = waiting.length;
   }, [waiting.length]);
-  const field = thread ? from && composer && (isOpen || changed || writes) && (thread.permissions.canReply || writes) && <ReplyField key={thread.thread.id} comments={comments} composer={composer} thread={thread} may={thread.permissions.canReply} feed={from} gone={!there} to={to} />
+  const field = thread ? from && composer && (isOpen || changed || writes) && (thread.permissions.canReply || writes) && <ReplyField key={thread.thread.id} comments={comments} composer={composer} thread={thread} may={thread.permissions.canReply} feed={from} gone={!there} older={Boolean(link && onward) && thread.space.versionId === comments.version} to={to} />
     : shown && feed && (fresh && (mayBegin || begins || onward) ? <ReplyField key="new" comments={comments} composer={fresh} may={mayBegin} feed={feed} onPick={onPick} onward={onward} focus={focus} to={to} />
       : list.access?.canCreate === false && <Text className="px-5 py-4 text-center text-[15px]/[20px] text-text-secondary">{t("You can read these comments, but not write one.")}</Text>);
   // Whoever writes sees all the time who will read it.

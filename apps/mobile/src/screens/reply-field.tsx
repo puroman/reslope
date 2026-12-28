@@ -25,6 +25,8 @@ interface Props {
   feed: DiscussionFeed;
   /** Somebody has deleted the thread. */
   gone?: boolean;
+  /** It stayed with an older version, which the link does not show any more. */
+  older?: boolean;
   /** The person wants to choose the place that this new comment is about. */
   onPick?: () => void;
   /** To the newest version, where new comments go. */
@@ -36,7 +38,7 @@ interface Props {
 }
 
 /** What the person answers in a thread, or a new comment. It is kept as it is typed. Where they may not answer any more it can still be copied. */
-export function ReplyField({ comments, composer, thread, may, feed, gone = false, onPick, onward, focus, to }: Props) {
+export function ReplyField({ comments, composer, thread, may, feed, gone = false, older, onPick, onward, focus, to }: Props) {
   const { target, text, sending, uploads, uploading, saved, conflict } = useSyncExternalStore(composer.subscribe, composer.getState), { busy } = useSyncExternalStore(feed.subscribe, feed.getState);
   const { unsent, unkept } = useSyncExternalStore(comments.subscribe, comments.now), field = useRef<ComponentRef<typeof TextInput>>(null), [focused, setFocused] = useState(false), [leaves, setLeaves] = useState(false);
   const place = comments.spot(composer), { body } = text, edited = thread && target?.kind === "edit" ? target.message.id : undefined, label = edited ? t("Edit comment") : thread ? t("Reply") : t("Add a comment"), failure = unsent?.get(composer), cause = failure?.text.body === body && failure.text.images === text.images ? failure.cause : undefined, status = statusOf(cause), isGone = hasLostPicture(text, failure);
@@ -44,7 +46,7 @@ export function ReplyField({ comments, composer, thread, may, feed, gone = false
   const spoken = [label, to, place && spotOf(place), place?.file].filter(Boolean).join(", ");
   const now = edited ? thread!.messages.items.find(({ id }) => id === edited) : undefined, lost = now && (now.content.state === "deleted" ? t("This comment was deleted.") : thread!.permissions.messages[now.id]?.canEdit === false && t("You can’t change this comment any more."));
   const some = text.images.length + uploads.length;
-  const over = gone ? t("This thread is gone.") : lost ? lost : may ? undefined : thread ? t("You can’t reply here any more.")
+  const over = gone ? older ? t("There’s a newer version. Replies can’t go to this thread any more.") : t("This thread is gone.") : lost ? lost : may ? undefined : thread ? t("You can’t reply here any more.")
     : !onward ? t("You can’t comment here any more.")
       : [place ? t("There’s a newer version. Your comment goes there, about the whole artifact.") : t("There’s a newer version. New comments go there."), some > 0 && t("Add its pictures again.")].filter(Boolean).join(" ");
   const unsaved = status === 400 && text.mentions.length ? t("Not saved. Somebody you named has another name now or can’t be named here. Delete the name and choose them again.") : [0, 502, 504].includes(status) ? t("No answer from the server. The change may have been saved.") : t("Could not save the change.");
