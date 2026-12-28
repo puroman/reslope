@@ -23,6 +23,8 @@ import { useFreshLibrary } from "./use-fresh-library";
 
 /** How far each entry of the history was scrolled, and each address when it was last open, for the ways back to them. */
 const scrolled = new Map<string, number>();
+/** The keyboard was at the results, as after a search. The next ones, which are built anew, take it over. */
+let hadKeyboard = false;
 
 export function Directory({ listing, t, recent }: { listing: Presentation; recent?: RecentShelf; t: ReturnType<typeof translator> }) {
   const { path } = useUi();
@@ -61,6 +63,13 @@ export function Directory({ listing, t, recent }: { listing: Presentation; recen
     scroller.current?.scrollTo({ top });
     scrolled.set(address, top);
   }, [key, address, back, missed, recent?.ready]);
+
+  useLayoutEffect(() => {
+    const results = scroller.current;
+    if (hadKeyboard) results?.focus({ preventScroll: true });
+    hadKeyboard = false;
+    return () => { hadKeyboard = results !== null && results === document.activeElement; };
+  }, []);
 
   function change(patch: Record<string, string>) {
     const next = new URLSearchParams(params);
