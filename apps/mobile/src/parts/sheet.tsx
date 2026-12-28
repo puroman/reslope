@@ -32,7 +32,7 @@ export interface SheetProps {
   /** What a resizable sheet holds scrolls with this. */
   scroll?: Ref<ComponentRef<typeof ScrollView>>;
   /** Hears of that. */
-  scrolled?: Pick<ScrollViewProps, "onScroll" | "onContentSizeChange">;
+  scrolled?: Pick<ScrollViewProps, "onScroll" | "onScrollBeginDrag" | "onContentSizeChange">;
   testID?: string;
   children: ReactNode;
 }

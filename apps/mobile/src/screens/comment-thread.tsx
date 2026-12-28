@@ -77,7 +77,7 @@ export function Thread({ row: { thread, messages: { items, nextCursor }, permiss
   const more = () => { feed.clearProblem(); void feed.loadReplies(); };
   return (
     <View onLayout={onBox} onTouchStart={() => { onTouch(); setAway(false); }} className="flex-1">
-      <SheetScroll ref={scroll} footer={footer} onContentSizeChange={(_, high) => kept.onHeight(thread.id, high, scroll.current)} onScroll={event => { onScroll(event); kept.onScroll(thread.id, event); }} scrollEventThrottle={100}>
+      <SheetScroll ref={scroll} footer={footer} onContentSizeChange={(_, high) => kept.onHeight(thread.id, high, scroll.current)} onScrollBeginDrag={() => kept.release(thread.id)} onScroll={event => { onScroll(event); kept.onScroll(thread.id, event); }} scrollEventThrottle={100}>
         {spot && (onGo ? <Pressable accessibilityRole="button" accessibilityLabel={t("Show this part: {part}", { part: spot })} onPress={onGo} className="min-h-12 justify-center px-5 active:opacity-60"><Spot>{spot}</Spot></Pressable>
           : <View className="px-5 pt-1 pb-2"><Spot>{spot}</Spot></View>)}
         {missed && <Text className="px-5 pb-2 text-[13px]/[18px] text-text-secondary">{missed.text}</Text>}
