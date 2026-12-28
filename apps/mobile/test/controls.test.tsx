@@ -11,6 +11,8 @@ import type { CommentThreadDetail } from "@reslope/contracts/discussions/contrac
 import type { Likes, LikesSource } from "@reslope/ui/comments/core/likes";
 import { sampleComments } from "../src/samples/comments.ts";
 import { sampleData, studio, team } from "../src/samples/data.ts";
+import * as sheets from "../src/parts/sheet.tsx";
+import * as androidSheets from "../src/parts/sheet.android.tsx";
 import { ArtifactPage } from "../src/screens/artifact.tsx";
 import { at as marked, fromScript, heading, toScript } from "./page-script.ts";
 
@@ -630,6 +632,26 @@ describe("the version on the screen", () => {
     await comes();
     assert.deepEqual([page(), tag(), shown()], ["v4", undefined, bare]);
   });
+
+  for (const dark of [false, true]) for (const [name, top, icons] of [["white", "#ffffff", "dark"], ["dark", "#0b1020", "light"]] as const) {
+    it(`leaves the clock readable on a ${name} page with Android's list open and closed, in ${dark ? "dark" : "light"} mode`, async () => {
+      const own = { ...sheets };
+      replaceFile("../src/parts/sheet.tsx", androidSheets);
+      [Platform.OS, theme.dark] = ["android", dark];
+      try {
+        await draw();
+        await comes(top);
+        assert.deepEqual(bars, { clock: icons, buttons: icons });
+        await press("Official · v3. Versions");
+        assert.deepEqual(bars, { clock: icons, buttons: icons, sheet: icons });
+        await choose("Version 3");
+        assert.deepEqual(bars, { clock: icons, buttons: icons });
+      } finally {
+        theme.dark = false;
+        replaceFile("../src/parts/sheet.tsx", own);
+      }
+    });
+  }
 
   it("is the one that the list calls open, which also comes from the menu and takes the place of the controls", async () => {
     for (const [opens, name] of [["v2", "Version 2, Mei Tanaka, 2 hours ago"], [undefined, "Version 4, You, 2 hours ago"]] as const) {

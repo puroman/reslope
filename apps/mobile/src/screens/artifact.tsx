@@ -16,7 +16,7 @@ import { Alert } from "@/parts/alert";
 import { ArtifactView, type Edges } from "@/parts/artifact-view";
 import { Button } from "@/parts/button";
 import { Centered } from "@/parts/centered";
-import { isDark } from "@/parts/contrast";
+import { Behind, isDark } from "@/parts/contrast";
 import { Header, useTopSpace } from "@/parts/header";
 import { useKeyboardHeight } from "@/parts/keyboard";
 import { Loading } from "@/parts/loading";
@@ -319,7 +319,7 @@ function Screen({ edges, onEscape, children }: { edges?: Edges; onEscape: () => 
   const height = bottom > 40 ? bottom : 0;
   return (
     <View className="flex-1 bg-background" style={{ paddingTop: top, paddingBottom: keyboard ? keyboard + bottom : height, ...(edges && { backgroundColor: edges.top }) }}>
-      {children}
+      <Behind value={edges?.top}>{children}</Behind>
       <View className="absolute inset-x-0 bottom-0" style={{ height, backgroundColor: edges?.bottom }} />
     </View>
   );
