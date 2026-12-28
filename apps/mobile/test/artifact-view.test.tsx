@@ -8,6 +8,7 @@ import { pageAround, type FromPage, type ToPage } from "../src/artifact-bridge.t
 import type { OpenCopy } from "../src/copy.ts";
 import { ArtifactView, type Edges } from "../src/parts/artifact-view.tsx";
 import type { PageAnswer, PageQuestion } from "../src/page-comments.ts";
+import { keepsPlace } from "../src/page-place.ts";
 import { setAllowsHttp } from "../src/settings.ts";
 import { at, fromScript, heading, toScript } from "./page-script.ts";
 
@@ -86,6 +87,9 @@ it("tells the library exactly this", async () => {
 const copy: OpenCopy = { folder: "file:///documents/copies/1/", server: "https://team.example.test", path: "/api/preview/report~key/", kept: "what is in it" };
 const drawCopy = (which = copy) => act(async () => root.render(<ArtifactView copy={which} onFail={why => fails.push(why)} onLink={link => links.push(link)} />));
 
+/** What the library would run in every page. */
+const scripts = () => Object.entries(webView.told).filter(([key]) => /^injected/.test(key));
+
 it("opens a kept copy with the same locks, under a new name each time", async () => {
   await draw();
   const locks = Object.keys(webView.told).filter(key => key !== "onMessage");
@@ -99,8 +103,9 @@ it("opens a kept copy with the same locks, under a new name each time", async ()
       seen.add(uri);
     }
     assert.deepEqual([seen.size, webView.made - made], [3, 3]);
-    // No way for messages, and no script.
-    assert.deepEqual(Object.keys(webView.told).filter(key => !locks.includes(key)), ["keptCopy", "onMessage"]);
+    // No way for messages, and no script but the fixed one.
+    assert.deepEqual(Object.keys(webView.told).filter(key => !locks.includes(key) && !key.startsWith("injected")), ["keptCopy", "onMessage"]);
+    assert.deepEqual(scripts(), system === "ios" ? [["injectedJavaScriptBeforeContentLoaded", keepsPlace], ["injectedJavaScriptBeforeContentLoadedForMainFrameOnly", false]] : []);
     assert.deepEqual([(webView.told as { keptCopy?: string }).keptCopy, webView.told.onMessage, webView.scripts], ["what is in it", undefined, []]);
     await act(async () => root.render(null));
   }
