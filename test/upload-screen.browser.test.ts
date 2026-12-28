@@ -619,6 +619,22 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
       expect((await rbacQuery("SELECT entry,file_count AS files FROM versions WHERE site_id=$1 ORDER BY created_at DESC LIMIT 1", [site.id]))[0]).toMatchObject({ entry: "report.html", files: 1 });
     });
 
+    it("replaces a single picture with a picture", async () => {
+      const site = await open(), last = async () => (await rbacQuery("SELECT package_meta AS meta FROM versions WHERE site_id=$1 ORDER BY created_at DESC LIMIT 1", [site.id]))[0].meta;
+      await choose(await save("Trail.zip", zipSync({ "Trail.png": Buffer.from("first") }, { level: 0 })));
+      await confirm();
+      await ready(2);
+      await page.reload();
+      await pick(next, await save("Trail.html", "<h1>No picture</h1>"));
+      await page.waitForFunction(() => document.querySelector(".inline-upload-feedback [role=alert]")?.textContent?.includes("This artifact is one file. Choose a file of the same kind, or an archive."));
+      expect(await page.$eval("input[type=file]", input => (input as HTMLInputElement).accept)).toBe(".png,.jpg,.jpeg,.gif,.webp,.avif,.svg,.zip,.rar,.7z,.tar,.tar.gz,.tgz");
+      await press("Close");
+      await choose(await save("Trail 2.png", "second"));
+      await confirm();
+      await ready(3);
+      expect(JSON.stringify(await last())).toContain("Trail 2.png");
+    });
+
     describe.each(["page", "archive"])("when others can open the artifact by now: %s", kind => {
       const opensTo = async (id: string, audience: string) => {
         await rbacQuery("UPDATE sites SET visibility=$1 WHERE id=$2", [audience === "anyone" ? "unlisted" : "private", id]);
