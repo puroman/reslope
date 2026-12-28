@@ -26,6 +26,7 @@ const server = createServer((request, response) => {
     return request.pipe(passed);
   }
   if (path === "/api/v1/auth/me" && existsSync(join(process.argv[2], "hold-who"))) {
+    response.setHeader("connection", "close");
     held.push(() => sendJson(response, answerApi("Library", [], path, { id: "local", name: "Local", email: "" })));
     return writeFileSync(join(process.argv[2], "asked-who"), "");
   }
@@ -40,6 +41,8 @@ process.on("SIGTERM", () => {
   if (!existsSync(join(process.argv[2], "hold-end"))) process.exit(0);
   // Its port is free at once, and it ends later, as the real one can.
   server.close();
+  // No connection stays that the next request could take.
+  server.closeIdleConnections();
   if (held.length) setTimeout(() => { for (const answer of held) answer(); }, 300);
   else server.closeAllConnections();
   setTimeout(() => process.exit(0), 700);
