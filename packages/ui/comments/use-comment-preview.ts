@@ -5,7 +5,6 @@ import { browserRandomId } from "../browser-random-id";
 import { useUi } from "../runtime";
 import { isSheet } from "../use-phone";
 import { createPreview } from "./core/preview";
-import { barEnd } from "./place-card";
 import { previewAlreadyLoaded, resetPreviewLoad } from "./preview-load";
 import { browserClock } from "./use-discussion-feed";
 
@@ -43,7 +42,7 @@ export function useCommentPreview({ frameRef, scope, generation = 0, packagePath
         const { top, height } = frame.getBoundingClientRect(), page = frame.closest("[data-floating]");
         // A sheet lies over the lower part. One that is not there yet, or takes everything, counts as half of the page.
         const sheet = page?.querySelector<HTMLElement>(".comment-composer-sheet:not([data-leaving] *)") ?? page?.querySelector<HTMLElement>('.activity-panel[data-mode="sheet"]:not([data-detent="full"], [data-leaving] *)');
-        return { top: Math.max(0, Math.round(Math.max(barEnd(frame), window.visualViewport?.offsetTop ?? 0) - top)),
+        return { top: Math.max(0, Math.round((window.visualViewport?.offsetTop ?? 0) - top)),
           bottom: isSheet() ? Math.round(sheet ? Math.max(0, top + height - sheet.offsetTop) : height / 2) : 0 };
       },
       inWindow({ x, y }) {

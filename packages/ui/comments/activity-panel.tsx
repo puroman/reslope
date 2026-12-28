@@ -55,21 +55,20 @@ function follow(press: PointerPress<HTMLElement>, moved: (by: Way, x: number) =>
   target.setPointerCapture(pointerId);
 }
 
-/* The panel fills the room under the bar and moves with the same curve when the bar comes and goes. */
-const withBar = "duration-(--duration-base) ease-(--ease-out)";
+const smoothly = "duration-(--duration-base) ease-(--ease-out)";
 const quickly = "in-data-leaving:duration-(--duration-fast)";
 /* It comes and leaves with transitions, so that a change of mind halfway turns it around where it is. */
 const modeClass = {
   /* Until the reader moves it, it hangs from the lower corner and only grows upwards. */
-  float: cn(cardSurface, "left-0 h-[var(--panel-height,auto)] rounded-xl transition-[opacity,scale] not-data-put:transition-[opacity,scale,max-height]", withBar, quickly,
+  float: cn(cardSurface, "left-0 h-[var(--panel-height,auto)] rounded-xl transition-[opacity,scale] not-data-put:transition-[opacity,scale,max-height]", smoothly, quickly,
     "starting:scale-98 starting:opacity-0 in-data-leaving:scale-98 in-data-leaving:opacity-0",
     "not-data-put:bottom-2 not-data-put:max-h-[max(200px,calc(100dvh-var(--reader-top)-var(--space-3)))] not-data-put:[translate:var(--panel-left)_0]",
-    "data-put:top-(--header-height) data-put:max-h-[var(--panel-max-height,none)] data-put:[translate:var(--panel-left)_calc(max(calc(var(--header-height)+var(--space-1-5)),var(--panel-top))-var(--header-height))]"),
-  dock: cn("top-(--reader-top) left-0 transition-[top,transform]", withBar, "bottom-0 border-border bg-card text-foreground",
+    "data-put:top-0 data-put:max-h-[var(--panel-max-height,none)] data-put:[translate:var(--panel-left)_var(--panel-top)]"),
+  dock: cn("top-(--reader-top) left-0 transition-[top,transform]", smoothly, "bottom-0 border-border bg-card text-foreground",
     "starting:[transform:translateX(var(--dock-from))] in-data-leaving:[transform:translateX(var(--dock-from))]",
     "data-[side=left]:border-r data-[side=left]:[--dock-from:-100%] data-[side=right]:border-l data-[side=right]:[--dock-from:100%] data-[side=right]:[translate:calc(100vw-100%)_0]"),
   /* It is never lower than the box to write in. The text above that box gives way: see `givesWay`.
-     Fully open it takes everything under the header, whose buttons stay in reach. Above a keyboard in a low window it needs that room too. */
+     Fully open it takes the whole window. Above a keyboard in a low window it needs that room too. */
   sheet: cn(cardSurface, sheetPlace, "ps-[env(safe-area-inset-left)] pe-[env(safe-area-inset-right)] h-[48%] max-h-(--sheet-most) transition-[height,max-height,translate] duration-(--duration-slow) ease-(--ease-out) data-pulled:transition-none [--sheet-most:calc(var(--comment-viewport-height,100dvh)-var(--reader-top))]", quickly,
     "starting:[translate:0_100%] in-data-leaving:[translate:0_100%]",
     "data-[detent=full]:h-(--sheet-most) data-[detent=full]:rounded-none data-[detent=mini]:h-[max(168px,30%)] not-data-[detent=typing]:min-h-fit data-[detent=typing]:h-auto data-[detent=typing]:max-h-(--comment-viewport-height)"),
@@ -198,7 +197,7 @@ export function ActivityPanel({ children, close, thread, typing }: {
   const mode = sheet ? "sheet" : side ? "dock" : "float";
   const floats = !sheet && !side, full = step === "full" && !typing;
   return <>
-    {sheet && full && <div className={cn("activity-scrim bg-(--color-scrim) transition-opacity starting:opacity-0 in-data-leaving:opacity-0", withBar, quickly, behindClass)} onClick={() => setStep("peek")} />}
+    {sheet && full && <div className={cn("activity-scrim bg-(--color-scrim) transition-opacity starting:opacity-0 in-data-leaving:opacity-0", smoothly, quickly, behindClass)} onClick={() => setStep("peek")} />}
     {target && <div className={cn("activity-dock-guide pointer-events-none w-95 bg-(--color-accent-subtle) data-[side=left]:right-auto data-[side=right]:left-auto", behindClass)} data-side={target} />}
     <div ref={root} className={cn("activity-panel [--panel-tools:2.75rem] data-[mode=sheet]:[--panel-tools:3.25rem] pointer-coarse:[--panel-tools:52px] pointer-coarse:data-[mode=sheet]:[--panel-tools:52px] fixed z-(--layer-overlay) flex w-[var(--panel-width,100%)] flex-col overflow-hidden", bodyText, modeClass[mode])} data-mode={mode} data-side={side} data-detent={sheet && typing ? "typing" : step} data-put={floats && put !== null || undefined}
       style={{
