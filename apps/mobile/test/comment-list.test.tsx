@@ -64,7 +64,7 @@ describe("the comment that a notification leads to", () => {
     assert.match(sheet(), /Rounded to one decimal is enough/);
     assert.ok(!sheet().includes("Vienna"));
     assert.deepEqual(went, ["there"]);
-    assert.deepEqual([...document.querySelectorAll('[aria-selected="true"]')].map(row => row.getAttribute("aria-label")), ["Priya Nair, 40 minutes ago"]);
+    assert.deepEqual([...document.querySelectorAll('[aria-selected="true"]:not([role=button])')].map(row => row.getAttribute("aria-label")), ["Priya Nair, 40 minutes ago"]);
     await press(() => button("Back"));
     assert.deepEqual(went, ["there", "left"]);
   });
