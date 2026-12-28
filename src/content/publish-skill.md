@@ -481,7 +481,10 @@ without it. Even when supported, review every file before sending. Original arch
 OS metadata absent from the displayed tree and are removed with the version.
 
 A package has a generated directory. A root `index.html` or `index.htm` can open directly. So does a single picture, video or sound. HTML pages use the
-sandbox and other files can appear in listings without individual downloads. Replace the entire version to edit
+sandbox. From the list, people can also open pictures, video, sound, PDFs and text files of up to 2 MiB, such as Markdown, CSV,
+JSON and code. Hidden files and everything else, such as `.env` or `.docx`, are only listed. The download of the whole
+artifact contains all of them, including `.env`. To offer one file, link to it with `download`: `<a href="data/sales.csv" download>`.
+The reader asks the person and saves it. This does not work for hidden files, and not yet in the phone app. Replace the entire version to edit
 it. A package can replace a folder artifact. Download a readable revision via
 `/api/v1/artifacts/<slug>/download?version=<id>` for its retained archive or a ZIP of a folder. Use `/export` for a
 source ZIP. A retained ZIP can be returned byte for byte. Generated exports omit internal package assets.
@@ -825,7 +828,7 @@ confirmation and open from the host in a fresh tab, including destinations that 
 reopen from outside the preview. Reloading alone may preserve them.
 
 Link to a regular website's bundled PDF by relative path to use the PDF.js reader with download. Byte fetches
-and Range requests still retrieve the PDF. Package downloads are whole-version only.
+and Range requests still retrieve the PDF. In a package, only a link with `download` saves a single file.
 
 ### Declare capabilities per version
 

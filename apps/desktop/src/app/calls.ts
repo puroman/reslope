@@ -9,8 +9,8 @@ import type { Unread } from "../unread";
 import type { Updates } from "../updates";
 
 export type Screen = "add" | "servers" | "sign-in";
-/** What the main process can ask the app's own view for: a screen, the part of Settings that connects agents, the one that adds a server for a Send, the other accounts of the server, the next part of the window for the keyboard, the button of what the reader has just closed, the question before something unfinished is lost, or no screen. */
-export type Show = Screen | "agents" | "add-to-send" | "switch-account" | "next-part" | { reader: ReaderAct } | Leaving | null;
+/** What the main process can ask the app's own view for: a screen, the part of Settings that connects agents, the one that adds a server for a Send, the other accounts of the server, the question before a sign-out of this account, the next part of the window for the keyboard, the button of what the reader has just closed, the question before something unfinished is lost, or no screen. */
+export type Show = Screen | "agents" | "add-to-send" | "switch-account" | "next-part" | { signOut: string } | { reader: ReaderAct } | Leaving | null;
 /** What would end something unfinished, and with a quit the ids of the servers whose pages hold it. */
 export type Leaving = { what: "reload" | "leave" | "quit"; from: string[] };
 /** A link from the browser: the artifact, its server, and the accounts that can open it. */

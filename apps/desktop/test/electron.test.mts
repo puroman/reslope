@@ -951,7 +951,8 @@ it("opens and closes the sidebar of the page from the strip", async () => {
   // The name stands once, and so does the button.
   assert.deepEqual(await ask("run", 2, `[...document.querySelectorAll(".app-brand, [aria-controls=feed-filters]")].length`), 0);
   await ask("run", 2, "void (window.kept = true)");
-  // A click by a script does not give the keyboard to the strip, as the click of a person does.
+  // A click by a script does not give the keyboard to the strip, as the click of a person does. So its button has it before. On no button, the app would give it back to the page just when the click comes.
+  await ask("run", 0, `document.querySelector("#sidebar").focus()`);
   await ask("focus", 0);
   await eventually(() => Promise.all([0, 2].map(view => ask("run", view, "document.hasFocus()"))), [true, false]);
   await click("#sidebar");
