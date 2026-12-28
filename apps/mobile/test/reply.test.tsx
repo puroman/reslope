@@ -569,7 +569,7 @@ describe("a reply", () => {
     await type("Thanks");
     await press(() => button("Send"));
     assert.equal(button("Load more replies"), undefined);
-    assert.match(sheet(), /The first one\..*Thanks[^a-z]*$/);
+    assert.match(sheet(), /The first one\..*Thanks[^a-z]*(More emoji)?[^a-z]*$/);
   });
 
   it("does not move the thread under a picture, also not once that is closed", async () => {
@@ -1505,7 +1505,7 @@ describe("a new comment", () => {
 });
 
 describe("a comment that is there", () => {
-  const menus = () => [...document.querySelectorAll("nav")].map(each => each.textContent!.replace(/[^a-z]/gi, "")).filter(text => /^(Edit)?(Delete)?$/.test(text));
+  const menus = () => [...document.querySelectorAll("nav")].map(each => each.textContent!.replace("More emoji", "").replace(/[^a-z]/gi, "")).filter(text => /^(Edit)?(Delete)?$/.test(text));
   const question = () => document.querySelector("[role=alertdialog]"), answer = (name: string) => press(() => [...question()!.querySelectorAll("button")].find(each => each.textContent === name)!);
   const label = () => field()?.getAttribute("aria-label"), canSave = () => button("Save")!.getAttribute("aria-disabled") !== "true";
   const mine = "Yes. I will put both numbers in this line.";
@@ -1848,6 +1848,85 @@ describe("a reaction", () => {
     await leave();
     await split(reactingOn(() => Promise.reject(refusal(500)), row => ({ ...row, messages: { ...row.messages, items: row.messages.items.map(each => ({ ...each, content: { state: "deleted", deletedAt: 1, deletedBy: "alex" } as const })) } })).server);
     assert.deepEqual([shown(), button("👍")], [[], undefined]);
+  });
+});
+
+describe("any other emoji", () => {
+  const list = () => document.querySelector("[role=dialog] [role=dialog]"), search = () => list()!.querySelector("input")!;
+  const inList = () => [...list()!.querySelectorAll<HTMLElement>("[role=button]")], emoji = (name: string) => inList().find(each => each.textContent === name)!;
+  const headings = () => [...list()!.querySelectorAll("[role=heading]")].map(each => each.textContent);
+  const chips = () => [...document.querySelectorAll("[role=dialog] [role=button][aria-label*=reaction]")].map(each => each.textContent);
+  const find = (text: string) => act(async () => {
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!.call(search(), text);
+    search().dispatchEvent(new window.Event("input", { bubbles: true }));
+  });
+  /** A server, what it was asked, and the list for the first comment of a thread. */
+  async function all(react?: CommentServer["react"], change: (row: CommentThreadDetail) => CommentThreadDetail = row => row) {
+    const sample = sampleComments(), asked: string[] = [];
+    await open({ ...sample, async list(...given) { const page = await sample.list(...given); return { ...page, items: page.items.map(change) }; }, thread: async id => change(await sample.thread(id)),
+      react(...given) { asked.push(given.slice(1).join(" ")); return (react ?? sample.react)(...given); } });
+    await press(() => row("Priya Nair"));
+    await press(() => button("More emoji"));
+    return asked;
+  }
+
+  it("stands in its group, says its own name, and is added once with a tap, which closes the list", async () => {
+    const asked = await all();
+    assert.deepEqual(headings(), ["Smileys and people", "Animals and nature", "Food and drink", "Travel and places", "Activities", "Objects", "Symbols", "Flags"]);
+    assert.ok(inList().length > 1800);
+    assert.ok(inList().every(each => each.getAttribute("aria-label") === each.textContent));
+    await act(async () => { emoji("🧇").click(); emoji("🧇").click(); });
+    await settle();
+    assert.deepEqual([list(), asked, chips()], [null, ["split-0 🧇 true"], ["👍2", "👀1", "🧇1"]]);
+  });
+
+  it("is marked if the person has it already, and a tap takes it back", async () => {
+    const asked = await all();
+    assert.deepEqual(inList().filter(each => each.getAttribute("aria-selected") === "true").map(each => each.textContent), ["👀"]);
+    await press(() => emoji("👀"));
+    assert.deepEqual([list(), asked, chips()], [null, ["split-0 👀 false"], ["👍2"]]);
+  });
+
+  it("is found by its words in any order, with accents or capitals, and the list begins anew the next time", async () => {
+    await all();
+    for (const [text, found] of [["waffle", ["🧇"]], [" Popper PARTY ", ["🎉"]], ["Piñata", ["🪅"]]] as const) {
+      await find(text);
+      assert.deepEqual(inList().map(each => each.textContent), found, text);
+    }
+    assert.deepEqual(headings(), ["Activities"]);
+    await press(() => button("Close"));
+    await press(() => button("More emoji"));
+    assert.deepEqual([search().value, headings().length], ["", 8]);
+  });
+
+  it("says so if none has the words, also in letters that no word has", async () => {
+    await all();
+    for (const text of ["qqq", "сердце", "red qqq"]) {
+      await find(text);
+      assert.deepEqual([inList().length, list()!.textContent!.includes("No emoji found")], [0, true], text);
+    }
+    await find("");
+    assert.equal(headings().length, 8);
+  });
+
+  it("goes again with a word about why if the server refuses it", async () => {
+    const asked = await all(() => Promise.reject(refusal(409)));
+    await press(() => emoji("🧇"));
+    assert.deepEqual([asked.length, chips()], [1, ["👍2", "👀1"]]);
+    assert.match(sheet(), /This comment can’t take another reaction from you\./);
+  });
+
+  it("leaves everything as it was if the person closes the list, or may not answer any more", async () => {
+    let canReply = true;
+    const asked = await all(undefined, row => ({ ...row, permissions: { ...row.permissions, canReply } }));
+    await type("Half");
+    await press(() => [...document.querySelectorAll<HTMLElement>("[role=dialog] [role=dialog] button")].find(each => each.getAttribute("aria-label") === "Close")!);
+    assert.deepEqual([list(), asked, chips(), field()!.value], [null, [], ["👍2", "👀1"], "Half"]);
+    await press(() => button("More emoji"));
+    canReply = false;
+    await act(async () => refresh());
+    await settle();
+    assert.deepEqual([list(), button("More emoji"), asked], [null, undefined, []]);
   });
 });
 
