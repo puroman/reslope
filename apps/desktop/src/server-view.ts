@@ -90,13 +90,16 @@ export interface ServerView {
 /** How many pages all views have shown. */
 let pages = 0;
 
+/** Chromium names a page load with the place in the page, the part after "#", which no server ever gets. */
+const withoutPlace = (address: string) => address.replace(/#.*$/, "");
+
 /** The interface for one server, in its own browser session. It gets the rules of the shell, and no preload script. */
 export function createServerView(isolated: WebPreferences, connection: Connection, partition: string, { onTrouble, onPage, onHome, onAddress, onStep, onDownload, inFront, there, reached, session: personsSession, account, signOut, signIn, switchAccount, move, onRead, openHere }: Host): ServerView {
   const own = session.fromPartition(partition), server = serverOf(connection);
   const scheme = server.origin.slice(0, server.origin.indexOf(":"));
   /** The one page load that the app is about to answer itself, instead of the server. */
   let prepared: { address: string } | null = null;
-  guardSession(own, server, address => address === prepared?.address, account, ready, there);
+  guardSession(own, server, address => withoutPlace(address) === prepared?.address, account, ready, there);
   serveFiles(own, server);
   // Dialogs of a page would cover the whole window, and a page that loads could take the keyboard, even from behind.
   const view = new WebContentsView({ webPreferences: { ...isolated, session: own, disableDialogs: true, focusOnNavigation: false } });
@@ -219,7 +222,7 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     };
     // While this is in place, it gets every request of the session. All but the page load fail.
     own.protocol.handle(scheme, ({ url }) => {
-      if (prepared !== mine || url !== address) return Response.error();
+      if (prepared !== mine || withoutPlace(url) !== address) return Response.error();
       // First forgets the address, and leaves the network to the page before the page can run.
       disarm();
       return interfacePage(server);
@@ -259,7 +262,7 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     if (isMainFrame && !(isSameDocument && isSamePage(url))) left++;
     if (!isMainFrame || isSameDocument) return;
     if (!isPage(url)) return;
-    answerOnce(url.replace(/#.*$/, ""));
+    answerOnce(withoutPlace(url));
     const mine = ++turn;
     // A page that is shown stays while the next one loads.
     if (trouble) set("loading");

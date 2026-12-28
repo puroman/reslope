@@ -1036,6 +1036,14 @@ it("keeps a comment that is being written when the app quits or its window close
   assert.equal(last[0], "");
 });
 
+it("opens the address of a discussion", async () => {
+  const { slug, versionId } = await publish(acme, "Being discussed");
+  const thread = await comment(acme, slug, versionId, "Is this right?");
+  await go(acme, "/");
+  await go(acme, `/s/${slug}#comment=${thread}`);
+  await until(() => run(acme.view, `!!document.querySelector(".activity-panel, .comment-panel")?.innerText.includes("Is this right?")`), "The discussion does not open");
+});
+
 it("asks nothing before a comment, a reply or an edit, because the app keeps them", async () => {
   const { slug, versionId } = await publish(acme, "Being discussed");
   await comment(acme, slug, versionId, "Is this right?");
