@@ -27,6 +27,9 @@ export const icons = {
   history: Icon.select({ ios: "clock.arrow.circlepath", android: import("@expo/material-symbols/history.xml") }),
   kept: Icon.select({ ios: "arrow.down.circle.fill", android: import("@expo/material-symbols/offline_pin.xml") }),
   key: Icon.select({ ios: "key", android: import("@expo/material-symbols/key.xml") }),
+  like: Icon.select({ ios: "heart", android: import("@expo/material-symbols/favorite.xml") }),
+  // Material has no filled one here.
+  liked: Icon.select({ ios: "heart.fill", android: import("@expo/material-symbols/heart_check.xml") }),
   missing: Icon.select({ ios: ios26 ? "text.page.slash" : "doc.text", android: import("@expo/material-symbols/scan_delete.xml") }),
   more: Icon.select({ ios: "ellipsis", android: import("@expo/material-symbols/more_vert.xml") }),
   "no-answer": Icon.select({ ios: "icloud.slash", android: import("@expo/material-symbols/cloud_off.xml") }),
