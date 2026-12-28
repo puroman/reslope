@@ -7,7 +7,7 @@ import { askAccess } from "@/access";
 import { fetchFor } from "@/accounts";
 import { readBytes } from "@/answer";
 import { inMemory, readPicture, within } from "@/artifacts";
-import { readAccess, readDiscussion, readLikes, readMessage, readPeople, readReactions, readReplies, readStatus, readThread, readThreads, readUnread } from "@/comment-answers";
+import { readAccess, readDiscussion, readLikes, readMessage, readOverview, readPeople, readReactions, readReplies, readStatus, readThread, readThreads, readUnread } from "@/comment-answers";
 import type { CommentServer, Library } from "@/data";
 import { draftsOf } from "@/drafts";
 import { chooserOf } from "@/pictures";
@@ -86,6 +86,7 @@ export function commentServer(library: Library, slug: string, signal: AbortSigna
       const from = (version?: string) => ask("/comments", readThreads, { ...query, ...(version && { versionId: version }), limit: String(threads), ...(cursor && { cursor }) });
       return query.shareId ? inNewest(query.versionId!, from) : from();
     },
+    overview: scope => inLink(scope, here => ask("/comments/overview", readOverview, whole(here, "true"))),
     thread: id => ask(thread(id), readThread),
     replies: (id, cursor) => ask(`${thread(id)}/messages`, readReplies, { cursor }),
     setStatus: ({ thread: { id, revision } }, status) => ask(`${thread(id)}/status`, said => {

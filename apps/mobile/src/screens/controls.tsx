@@ -7,6 +7,7 @@ import type { Edges } from "@/parts/artifact-view";
 import { isDark } from "@/parts/contrast";
 import { useKeyboardHeight } from "@/parts/keyboard";
 import type { MenuItem } from "@/parts/menu";
+import type { Box } from "@/parts/group-shape";
 import { ReaderGroup, type GroupNews, type GroupState } from "@/parts/reader-group";
 import { useScreenReader } from "@/parts/screen-reader";
 import { useCard } from "@/screens/artifacts";
@@ -65,6 +66,8 @@ interface Props extends Pick<ReturnType<typeof useControls>, "state" | "setState
   /** A sheet lies over the lower part of the page, as high as the comments when they open. */
   covered: boolean;
   onComments: () => void;
+  /** Where they are on the screen, for what has to keep clear of them. */
+  onBoxes: (boxes: Box[]) => void;
   /** The new comment is about the whole artifact, and not about a place that the person would tap. */
   onWhole: () => void;
   onVersions: () => void;
@@ -76,7 +79,7 @@ interface Props extends Pick<ReturnType<typeof useControls>, "state" | "setState
 const behind = (color?: string) => color === undefined ? undefined : isDark(color) ? "dark" as const : "light" as const;
 
 /** One quiet button over an artifact. It opens to what the person can do with the artifact, and brings the way back. */
-export function Controls({ library, slug, title, page, edges, tag, onLatest, news, offline = false, like, keeping, audience, comments, panel, covered, state, setState, onComments, onWhole, onVersions, onLeave, guest }: Props) {
+export function Controls({ library, slug, title, page, edges, tag, onLatest, news, offline = false, like, keeping, audience, comments, panel, covered, state, setState, onComments, onBoxes, onWhole, onVersions, onLeave, guest }: Props) {
   const { controlsPlace, setControlsPlace, openInBrowser, share } = useData(), { top, left, right, bottom } = useSafeAreaInsets(), keyboard = useKeyboardHeight();
   const pin = usePin(library, slug), failed = useFailedPin(library), ios = Platform.OS === "ios", away = offline ? undefined : onLatest;
   const unread = useUnread(comments), badge = !offline && unread?.count ? unread.text : undefined, withUnread = (label: string) => badge ? `${label}, ${t("{n} unread", { n: badge })}` : label;
@@ -98,7 +101,7 @@ export function Controls({ library, slug, title, page, edges, tag, onLatest, new
       tag={tag === undefined ? undefined : offline ? { text: tag } : { text: tag, label: t("{version}. Versions", { version: tag }), onPress: versions, action: state !== "rest" && away ? { label: t("Latest"), about: t("Open the latest version"), onPress: then(away) } : undefined }}
       pick={{ text: t("Tap the part you want to comment on."), label: t("Whole page"), onPress: then(onWhole) }}
       news={failed ?? news}
-      place={controlsPlace} onPlace={setControlsPlace} top={above} left={left} right={panel === undefined ? right : panel + 8} bottom={below}
+      place={controlsPlace} onPlace={setControlsPlace} onBoxes={onBoxes} top={above} left={left} right={panel === undefined ? right : panel + 8} bottom={below}
       taken={keyboard && keyboard + (ios ? 8 : bottom + 8)} covered={covered ? height => bar + 0.6 * (height - bar) : undefined}
       page={controlsPlace.height < 0.5 ? upper : lower} corner={upper} />
   );
