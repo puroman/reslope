@@ -1,5 +1,6 @@
 import { Info } from "lucide-react";
 import { useState } from "react";
+import type { FolderState } from "@reslope/contracts/folders";
 import type { SharingPreview } from "@reslope/contracts/sharing-policy";
 import { Banner } from "../design";
 import { useUi } from "../runtime";
@@ -8,7 +9,7 @@ import ImpactPreview from "./impact-preview";
 import SharingDialog from "./sharing-dialog";
 
 /** Asks before a move that changes who can open the artifacts. `folder` is null when they leave theirs. */
-export default function MoveSharingDialog({ slugs, folder, initialPreview, onClose, onSaved }: {
+export default function MoveSharingDialog({ slugs, folder: chosen, initialPreview, onClose, onSaved }: {
   slugs: string[];
   folder: { id: string; name: string } | null;
   initialPreview: SharingPreview;
@@ -16,13 +17,14 @@ export default function MoveSharingDialog({ slugs, folder, initialPreview, onClo
   onSaved: () => void;
 }) {
   const { t, json } = useUi();
-  const [preview, setPreview] = useState(initialPreview);
+  const [preview, setPreview] = useState(initialPreview), [folder, setFolder] = useState(chosen);
   const send = (confirmation?: string) =>
     json<SharingPreview>("/api/v1/me/sharing/move", { method: "POST", body: { slugs, folderId: folder?.id ?? null, confirmation } });
   async function move() {
     try { await send(preview.confirmation); }
     catch (failure) {
-      await send().then(setPreview, () => {});
+      await Promise.all([send().then(setPreview),
+        folder && json<FolderState>("/api/v1/me/folders").then(({ folders }) => setFolder(folders.find(({ id }) => id === folder.id) ?? folder))]).catch(() => {});
       throw failure;
     }
     onSaved();

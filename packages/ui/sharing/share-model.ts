@@ -14,7 +14,7 @@ export type LinkState = SharingState & {
   follow: Pick<SharingState, "policy" | "source" | "sourceId" | "sourceName"> | null;
 };
 /** Everything the Share dialog shows. `link` is null for people who may not change it. */
-export interface Sharing { panel: SharePanelData; link: LinkState | null }
+export interface Sharing { panel: SharePanelData; link: LinkState | null; /** What the artifact is called now, if the server said so. */ title?: string }
 
 /** "public" is open access that the public list also shows. The access menu shows both as "anyone". */
 export function accessAudience({ audience }: Pick<SharingPolicy, "audience">): AccessAudience {

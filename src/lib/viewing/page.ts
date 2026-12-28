@@ -110,7 +110,7 @@ export interface PageFrame {
   readerBinding?: string;
   database?: boolean;
   comments?: boolean;
-  /** Opened at the address an app asked for. Only then a page around it can ask for room and renew its address. */
+  /** Opened at the address an app asked for. Only then a page around it can ask for room and renew its address, and light or dark come from the system. */
   forApp?: boolean;
 }
 
@@ -118,7 +118,7 @@ export function framePage(html: string, { root, mount, reader, path, base = root
   const comment = [path, reader, document, root, packaged] as const;
   const composer = comments && readerBinding && reader !== "*" ? commentPreviewInvocation(...comment) : undefined;
   return insertInHead(html,
-    pageStart(base, mount) + previewInteractionBootstrap() + (composer ? "" : commentPreviewBootstrap(...comment)) + previewCanvasBootstrap(reader) + (forApp ? previewFrameBootstrap(reader, root) : "") +
+    pageStart(base, mount) + previewInteractionBootstrap() + (composer ? "" : commentPreviewBootstrap(...comment)) + previewCanvasBootstrap(reader, forApp) + (forApp ? previewFrameBootstrap(reader, root) : "") +
     previewLocationBootstrap() + runtimeScript(readerBinding, reader, database, composer));
 }
 

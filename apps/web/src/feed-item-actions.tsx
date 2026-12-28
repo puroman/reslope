@@ -1,5 +1,5 @@
 import { readLocal, writeLocal } from "@reslope/ui/local-store";
-import { FOLDERS_KEY, parseFolders, serializeFolders, assignSite } from "@reslope/contracts/folders";
+import { FOLDERS_KEY, parseFolders, serializeFolders, assignSite, type FolderState } from "@reslope/contracts/folders";
 import { usePins } from "@reslope/ui/feed/use-pins";
 import { useEffect, useRef, useState, type AnchorHTMLAttributes } from "react";
 import { Link, useLocation, useNavigate, useRevalidator } from "react-router";
@@ -7,7 +7,7 @@ import { useToast } from "@reslope/ui/design";
 import FeedActionsMenu from "@reslope/ui/feed-actions-menu";
 import { useSiteActions } from "@reslope/ui/site-actions";
 import { useUi } from "@reslope/ui/runtime";
-import ConfirmDialog from "@reslope/ui/confirm-dialog";
+import SiteDeleteDialog from "@reslope/ui/reader/site-delete-action";
 import SharePanel from "@reslope/ui/sharing/share-panel";
 import MoveSharingDialog from "@reslope/ui/sharing/move-dialog";
 import { artifactReferenceHref } from "@reslope/ui/feed/artifact-status";
@@ -29,11 +29,12 @@ export function useFeedItemActions({ folders = [], viewer, anonymous }: Pick<Pre
   const revalidator = useRevalidator();
   const refresh = () => { void revalidator.revalidate(); };
   const moveOf = useMoves();
-  const actions = useSiteActions({ request, navigate, refresh });
+  const actions = useSiteActions({ request, navigate });
   const { add: showToast } = useToast();
   useEffect(() => { if (actions.toast) showToast({ title: actions.toast, data: { page: pathname } }); }, [actions.toast, showToast, pathname]);
   const [sharing, setSharing] = useState<{ item: Item; anchor: HTMLElement } | null>(null);
   /** The moves that ask first, one after another. */
+  const [deleting, setDeleting] = useState<{ slug: string; title: string } | null>(null);
   const [moves, setMoves] = useState<{ slugs: string[]; folder: { id: string; name: string } | null; preview: SharingPreview }[]>([]);
   const [move] = moves;
   /** The cards with a change under way. Another card does not wait for them. */
@@ -58,12 +59,16 @@ export function useFeedItemActions({ folders = [], viewer, anonymous }: Pick<Pre
     }
     moving.current.add(item.id);
     try {
-      const body = { slugs: [item.id], folderId }, folder = folders.find(({ id }) => id === folderId) ?? null;
-      const preview = await json<SharingPreview>("/api/v1/me/sharing/move", { method: "POST", body });
+      const body = { slugs: [item.id], folderId };
+      // Another tab may have moved the artifact or renamed a folder since this page was read.
+      const [preview, now] = await Promise.all([json<SharingPreview>("/api/v1/me/sharing/move", { method: "POST", body }), json<FolderState>("/api/v1/me/folders").catch(() => null)]);
+      const named = (id: string | null) => (now?.folders ?? folders).find(folder => folder.id === id) ?? null;
+      const folder = named(folderId), from = now && (now.assign[item.id] ?? null) !== (item.folderId ?? null) ? named(now.assign[item.id] ?? null) : null;
       if (preview.items.length) setMoves(waiting => [...waiting, { slugs: body.slugs, folder, preview }]);
       else {
         await json("/api/v1/me/sharing/move", { method: "POST", body: { ...body, confirmation: preview.confirmation } });
-        actions.flash(folder ? t("Moved to {name}", { name: folder.name }) : t("Moved out of the folder"));
+        actions.flash(!folder ? from ? t("Moved out of {from}", { from: from.name }) : t("Moved out of the folder")
+          : from && from.id !== folder.id ? t("Moved from {from} to {name}", { from: from.name, name: folder.name }) : t("Moved to {name}", { name: folder.name }));
         refresh();
       }
     } catch (error) {
@@ -83,15 +88,13 @@ export function useFeedItemActions({ folders = [], viewer, anonymous }: Pick<Pre
       onCopy={viewer ? undefined : () => void actions.copyLink(slug, item.history?.href)}
       download={!item.history || item.history.href === artifactReferenceHref(slug)} onFork={anonymous ? () => void actions.fork(slug, href) : undefined}
       onShare={permissions?.canManageSharing ? anchor => setSharing({ item, anchor }) : undefined} onPin={pins ? () => void togglePin(item) : undefined}
-      onFile={files ? id => void fileIn(item, id) : undefined} onDelete={permissions?.canDelete ? () => actions.remove(slug, title) : undefined} />;
+      onFile={files ? id => void fileIn(item, id) : undefined} onDelete={permissions?.canDelete ? () => setDeleting({ slug, title }) : undefined} />;
   }
   const dialogs = <>
     {sharing && <SharePanel key={sharing.item.id} slug={sharing.item.id} artifactTitle={sharing.item.title ?? sharing.item.id} anchor={sharing.anchor}
       refresh={refresh} onClose={() => setSharing(null)} />}
     {move && <MoveSharingDialog key={move.slugs.join()} slugs={move.slugs} folder={move.folder} initialPreview={move.preview} onSaved={refresh} onClose={() => setMoves(waiting => waiting.slice(1))} />}
-    {actions.deleteRequest && <ConfirmDialog danger title={t('Delete "{title}"?', { title: actions.deleteRequest.title })}
-      body={t("It leaves the library and its link stops working.")}
-      confirmLabel={t("Delete")} onConfirm={actions.confirmDelete} onClose={actions.cancelDelete} />}
+    {deleting && <SiteDeleteDialog key={deleting.slug} {...deleting} onDeleted={() => { actions.flash(t("Deleted")); refresh(); }} onClose={() => setDeleting(null)} />}
   </>;
   return { render, dialogs };
 }
