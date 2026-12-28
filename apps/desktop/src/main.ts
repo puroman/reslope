@@ -666,11 +666,6 @@ async function start() {
           if (server.view !== front() || !server.view.webContents.isFocused()) return;
           ownView.view.webContents.focus();
           ownView.show({ reader: from });
-          // Again after the state, because a button that was off cannot take the keyboard.
-          void state().then(next => {
-            ownView.sendState(next);
-            if (!window.isDestroyed()) ownView.show({ reader: from, late: true });
-          });
         },
         onPage: () => {
           if (views.get(id) !== server || server.view !== shown) return;
@@ -1115,7 +1110,7 @@ async function start() {
   for (const [id, ending] of cleanUp.left()) void leave(id, finish(id, ending));
   setInterval(() => void keepSignedIn(), day);
   // Chromium can keep what a page stores in memory for half a minute, and a crash would take a comment with it.
-  setInterval(() => onScreen()?.view.webContents.session.flushStorageData(), 5000);
+  setInterval(() => { for (const { view } of views.values()) view.webContents.session.flushStorageData(); }, 5000);
   void lookForServer();
   unread.start();
   updates?.start();

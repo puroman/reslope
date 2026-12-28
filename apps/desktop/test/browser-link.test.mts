@@ -6,9 +6,12 @@ import { accountsFor, linkIn, readLink, wordsAgain } from "../src/browser-link.t
 const link = (page: string, more: Record<string, string> = {}) => "dev.reslope.desktop:/open?" + new URLSearchParams({ url: page, ...more });
 
 it("reads an artifact, its version and its discussion, and drops all else", () => {
-  assert.deepEqual(readLink(link("https://pages.example.test/s/plan?version=ver_1&thread=th-2&comments=all&share=secret&token=x#comment=9", { account: "maya", more: "x" })),
+  assert.deepEqual(readLink(link("https://pages.example.test/s/plan?version=ver_1&thread=th-2&comments=all&share=secret&token=x#more=9", { account: "maya", more: "x" })),
     { server: "https://pages.example.test", address: "https://pages.example.test/s/plan?version=ver_1&comments=all&thread=th-2", account: "maya" });
   assert.deepEqual(readLink(link("http://192.168.0.7:4310/tools/reslope/s/plan/")), { server: "http://192.168.0.7:4310/tools/reslope", address: "http://192.168.0.7:4310/tools/reslope/s/plan", account: undefined });
+  // The address of a discussion names it after the "#", and that counts before the other way.
+  assert.equal(readLink(link("https://pages.example.test/s/plan?thread=th-1#comment=th-2"))!.address, "https://pages.example.test/s/plan?thread=th-2");
+  assert.equal(readLink(link("https://pages.example.test/s/plan#comment=" + encodeURIComponent('"><script>')))!.address, "https://pages.example.test/s/plan");
   assert.equal(readLink(link("https://pages.example.test/s/plan?version=" + encodeURIComponent('"><script>')))!.address, "https://pages.example.test/s/plan");
 });
 
