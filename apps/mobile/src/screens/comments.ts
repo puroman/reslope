@@ -22,7 +22,9 @@ export const phoneClock: FeedClock = {
 /** What somebody would see change in a comment. */
 const wordingOf = ({ body, mentions = [] }: { body: string; mentions?: CommentMention[] }, images: CommentAttachment[] = []) => JSON.stringify([body.trim(), mentions.map(({ userId, start }) => [userId, start]), images.map(({ id }) => id)]);
 /** The server does not have a picture of this comment any more, or not for this discussion. It has not saved the comment then. */
-export const isPictureLost = (cause: unknown) => (cause as { reason?: unknown } | undefined)?.reason === "image_unavailable";
+const isPictureLost = (cause: unknown) => (cause as { reason?: unknown } | undefined)?.reason === "image_unavailable";
+/** That was so at the last try, and since then the person has taken none away. The server does not say which one it is. */
+export const hasLostPicture = ({ images }: Text, unsent?: { text: Text; cause: unknown }) => isPictureLost(unsent?.cause) && unsent!.text.images.every(({ id }) => images.some(each => each.id === id));
 
 /** The person adds this emoji to a comment, or takes it back. */
 export interface Reacting { message: string; emoji: string; reacted: boolean }
@@ -98,6 +100,8 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
   let taken: string | undefined;
   /** The comments with a change that the server was sent and did not confirm. It may have it, or get it later. */
   const unsure = new Set<string>();
+  /** What the person has sent while its pictures were on their way. Each goes once, when the last one is there. */
+  const waits = new Set<Composer>();
   /** What the next new comment is about, if the artifact's page or the person has named it. */
   let place: CommentAnchor | undefined;
 
@@ -153,9 +157,15 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     return row;
   }
 
+  /** It keeps what was written, and does not go by itself any more. */
+  function halt(composer: Composer) {
+    waits.delete(composer);
+    composer.stop();
+  }
+
   /** Nobody writes any more. What was written is kept. */
   function close(next: Discussion) {
-    for (const composer of composers.values()) composer.stop();
+    for (const composer of composers.values()) halt(composer);
     composers.clear();
     set(next);
   }
@@ -183,6 +193,7 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
       replies: (id, cursor) => server.replies(id, cursor).catch(refused(isForbidden, isHere)),
     }, clock, about.userId);
     made.show(about.scope, { ...openOnes, status, sort: "activity" });
+    made.subscribe(goOn);
     // What is new is offered only above open ones that somebody reads. Otherwise the list draws itself anew.
     made.subscribe(() => {
       const { arrived, rows, loading, problem } = made.getState();
@@ -300,6 +311,7 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
       forget: ({ id }) => forgetPictures([id]),
     } });
     composer.start(() => set({ ...discussion, unkept: true }));
+    composer.subscribe(goOn);
     // Nothing comes back by itself. This only reads what there is.
     void composer.restore(() => false, server, about.userId);
     composers.set(threadId, composer);
@@ -373,9 +385,9 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
 
   /** Its field would lose a picture that is on its way. */
   function isUploading(composer?: Composer) {
-    const { uploading = false } = composer?.getState() ?? {};
-    if (uploading) say(t("Wait until the pictures are uploaded."));
-    return uploading;
+    const isIt = Boolean(composer && (composer.getState().uploading || waits.has(composer)));
+    if (isIt) say(t("Wait until the pictures are uploaded."));
+    return isIt;
   }
 
   /** Throws away something that waits. */
@@ -388,7 +400,7 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     } catch { return say(t("Could not save the change.")); }
     forgetPictures(new Set([draft, draft.sent].flatMap(each => each?.attachments?.map(({ id }) => id) ?? [])));
     // It has read the drafts before, and would write this one back.
-    composer?.stop();
+    if (composer) halt(composer);
     composers.delete(threadId);
     if (composer && composer === discussion.fresh) {
       if (target?.kind === "create" && target.scope.versionId === about.scope.versionId) place = target.anchor;
@@ -405,7 +417,7 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
       if (!composer || composer === from || sending || !composer.store()) return;
       const kept = shelf().read();
       if (drafts?.every(({ requestId }) => !requestId || kept.some(each => each.requestId === requestId))) return;
-      composer.stop();
+      halt(composer);
       composers.delete(threadId);
       if (!threadId) set({ ...discussion, fresh: undefined });
       aim();
@@ -434,14 +446,43 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     if (thread && !isUploading(discussion.composer)) discussion.composer?.open({ kind: "edit", thread, message });
   }
 
-  /** Sends what the person wrote in the open thread, and then shows that thread to its end. A new comment appears in the list. */
+  /** The list that the person is in. It does one change after the other. */
+  const listNow = () => discussion.resolved?.getState().selected ? discussion.resolved : discussion.open;
+
+  /** Sends what has waited for its pictures, also after the person has gone elsewhere under this artifact. If one has failed, it stays where it was written. */
+  function goOn() {
+    for (const composer of waits) {
+      const { uploads, uploading } = composer.getState(), hasFailed = uploads.some(({ problem }) => problem);
+      if (!hasFailed && (uploading || listNow()?.getState().busy)) continue;
+      waits.delete(composer);
+      set({ ...discussion });
+      if (!hasFailed) void send(composer);
+      else tellUnsent(composer);
+    }
+  }
+
+  /** The thread that this is written in. A new comment has none. */
+  const threadBy = (composer: Composer) => [...composers].find(([, each]) => each === composer)?.[0];
+
+  /** Says that it did not go out, unless its field is on the screen and says so. */
+  function tellUnsent(composer: Composer, id = threadBy(composer), edits = id && composer.getState().target?.kind === "edit") {
+    if (chosen()?.thread.id !== id) say(edits ? t("Your change was not saved. It is still in its thread.") : id ? t("Your reply was not sent. It is still in its thread.") : t("Your comment was not sent. It is still below the list."));
+  }
+
+  /** Sends what the person wrote in a thread, and then shows that thread to its end. A new comment appears in the list. */
   async function send(composer: Composer): Promise<void> {
-    const { open, resolved } = discussion, list = resolved?.getState().selected ? resolved : open, sight = looking;
+    const list = listNow(), sight = looking;
     if (!list || list.getState().busy) return;
-    const id = chosen()?.thread.id, isHere = () => discussion.canRead && looking === sight, isKept = () => [...composers.values()].includes(composer);
-    const { target, text } = composer.getState(), edits = id && target?.kind === "edit";
+    const { target, text, uploads, uploading } = composer.getState();
+    if (uploads.some(({ problem }) => problem) || hasLostPicture(text, discussion.unsent?.get(composer))) return;
+    if (uploading) {
+      waits.add(composer);
+      return set({ ...discussion, unsent: tried(composer), said: undefined });
+    }
+    const id = threadBy(composer), isHere = () => discussion.canRead && looking === sight, isKept = () => [...composers.values()].includes(composer);
+    const edits = id && target?.kind === "edit";
     // Nothing is new in it, and the server has nothing else as far as the app knows. Otherwise the server decides.
-    if (edits && !unsure.has(target.message.id) && chosen()!.messages.items.find(each => each.id === target.message.id)?.revision === target.message.revision && target.message.content.state === "visible" && wordingOf(target.message.content, target.message.attachments) === wordingOf(text, text.images)) return decide(composer, false);
+    if (edits && !unsure.has(target.message.id) && chosen()?.messages.items.find(each => each.id === target.message.id)?.revision === target.message.revision && target.message.content.state === "visible" && wordingOf(target.message.content, target.message.attachments) === wordingOf(text, text.images)) return decide(composer, false);
     let failed = false;
     set({ ...discussion, unsent: tried(composer), said: undefined });
     await list.occupy(async () => {
@@ -454,7 +495,7 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
         // Its field says so, also if the comments were closed meanwhile.
         if (isKept()) set({ ...discussion, unsent: tried(composer, { text: composer.getState().text, cause }) });
         if (!isHere()) return;
-        if (chosen()?.thread.id !== id) say(edits ? t("Your change was not saved. It is still in its thread.") : id ? t("Your reply was not sent. It is still in its thread.") : t("Your comment was not sent. It is still below the list."));
+        tellUnsent(composer, id, edits);
         // The rights, or the thread itself, are others now.
         if (!isRefused(cause)) return;
       } finally {
@@ -470,6 +511,7 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
 
   /** It was changed somewhere else after this wording of it was begun: which of the two stays? */
   async function decide(composer: Composer, mine: boolean): Promise<void> {
+    waits.delete(composer);
     if (mine) {
       composer.acceptConflict();
       return send(composer);
@@ -485,7 +527,7 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
   /** Whether this new comment can be about another place: it is not on its way, and the server cannot have it already. */
   function moves(composer: Composer) {
     const { target, sending, uploading, conflict, drafts } = composer.getState();
-    return !sending && !uploading && !conflict && (!target || target.kind === "create" && !drafts?.some(each => each.requestId && draftKey(each) === draftKey(target)));
+    return !sending && !uploading && !waits.has(composer) && !conflict && (!target || target.kind === "create" && !drafts?.some(each => each.requestId && draftKey(each) === draftKey(target)));
   }
 
   /** The place that a new comment is about, unless that is the whole artifact. `file`: it is not in the file that the artifact opens with.
@@ -671,6 +713,8 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     remove,
     react,
     send,
+    /** Whether it goes by itself when its pictures are there. */
+    waits: (composer: Composer) => waits.has(composer),
     resume,
     discard,
     decide,
@@ -681,7 +725,7 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
         to write as a new comment is about this place then. */
     place(anchor: CommentAnchor, along = false) {
       const { canRead, fresh } = discussion;
-      if (canRead === false || fresh?.getState().sending || fresh?.getState().uploading || along && fresh && !(moves(fresh) && fresh.reposition())) return false;
+      if (canRead === false || fresh && (fresh.getState().sending || fresh.getState().uploading || waits.has(fresh)) || along && fresh && !(moves(fresh) && fresh.reposition())) return false;
       place = anchor;
       if (discussion.canRead) begin();
       return true;
