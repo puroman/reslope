@@ -12,9 +12,10 @@ const PAGE = 3;
 
 /** An in-memory sharing API for one artifact owned by Ada. Tests can hold, refuse and inspect its calls. */
 export function sharingApi() {
-  let panel: SharePanelData, main: LinkState, features: string[] | undefined;
+  let panel: SharePanelData, main: LinkState, features: string[] | undefined, title: string | null;
   function reset() {
     features = ["sharing-confirmation"];
+    title = "Pricing and plans";
     main = { policy: { audience: "tenant", comments: true }, source: "manual", sourceId: null, sourceName: null, revision: 1, pending: false,
       passcode: null, organization: { name: "Sample Workspace", canSelect: true }, links: 1, members: 2, canStop: true,
       follow: { policy: { audience: "public", comments: true }, source: "folder", sourceId: "f1", sourceName: "Launch" } };
@@ -43,6 +44,8 @@ export function sharingApi() {
       return [200, panel.bindings[index]];
     }
     const resource = path.split("/")[5];
+    if (title === null) return [404, { error: "site not found" }];
+    if (!resource && query.get("view") === "metadata") return [200, { title, version: { id: "v1" } }];
     if (resource === "main-sharing") {
       if (!allowed) return [403, { error: "Reason required" }];
       if (method === "GET") return [200, main];
@@ -80,6 +83,8 @@ export function sharingApi() {
   return {
     calls, writes, refuse, hold, handle, reset: start,
     main: () => main,
+    /** Someone gives the artifact another title, or deletes it with null. */
+    rename: (next: string | null) => { title = next; },
     setup(change: { panel?: Partial<SharePanelData>; main?: Partial<LinkState>; oldServer?: boolean }) {
       if (change.oldServer) features = undefined;
       Object.assign(panel, change.panel);
