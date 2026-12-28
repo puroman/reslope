@@ -304,16 +304,10 @@ const actions = {
   key: (view, keyCode, modifiers) => views[view].sendInputEvent({ type: "keyDown", keyCode, modifiers }),
   // In the frame, because the same call on the view waits for a page that is loading, and a navigation that was stopped can look like that forever.
   // A script in the empty page before the first one never gets an answer when that one comes.
-  async run(view, script) {
-    for (let tries = 0; ; tries++) try {
-      const { mainFrame } = views[view];
-      if (["", "about:blank"].includes(mainFrame.url)) throw new Error("There is no page yet");
-      return mainFrame.executeJavaScript(script);
-    } catch (error) {
-      // While one page takes the place of another, Electron refuses the frame at once. The script did not get to it, so it can go to the next page.
-      if (tries === 40 || !error.message.startsWith("Render frame was disposed")) throw error;
-      await new Promise(done => setTimeout(done, 25));
-    }
+  run(view, script) {
+    const { mainFrame } = views[view];
+    if (["", "about:blank"].includes(mainFrame.url)) throw new Error("There is no page yet");
+    return mainFrame.executeJavaScript(script);
   },
   /** The page of an upload inside the interface. */
   runInUpload: (view, script) => views[view].mainFrame.framesInSubtree.find(frame => frame.url.includes("/api/preview/")).executeJavaScript(script),
