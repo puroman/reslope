@@ -370,7 +370,8 @@ it("does not send a request that waited until the library had ended", async () =
   const { port } = new URL(await app.ask("address", 1));
   set("hold-end");
   set("hold-who");
-  // It waits for the answer to who is signed in, which comes when another program has the address.
+  // Without the cookie the app asks anew who is signed in. The answer comes when another program has the address.
+  await app.ask("loseCookies", 1);
   await app.ask("run", 1, `void fetch("/api/v1/feed?controls=cards").catch(() => {})`);
   await until(() => existsSync(join(parts, "asked-who")), "The app has not asked who is signed in");
   app.kill();
