@@ -58,6 +58,21 @@ it("tells a session that has expired from a sign-out in Settings too", async () 
   assert.deepEqual(page.all("[data-id] small").map(({ textContent }) => textContent), ["Session expired", "Signed out"]);
 });
 
+it("does not bring a closed window about Get and Send back with a state from before", async () => {
+  const move = { title: "Plan", versions: 1, server: "Acme", at: "link", link: { state: "same", there: true } }, covers: boolean[] = [];
+  let state: object = { ...base, servers: [here], move }, closed = () => {};
+  const page = await draw(state, { state: async () => state, move: () => new Promise<void>(done => { closed = done; }), cover: async (on: boolean) => { covers.push(on); } });
+  page.all(".dialog button").find(button => button.ariaLabel === "Close")!.click();
+  page.heard.onState({ ...base, number: 1, servers: [here], move });
+  assert.deepEqual([page.all(".dialog").length, covers], [0, [true, false]]);
+  // The next one opens, also when it was asked for in between.
+  page.heard.onState({ ...base, number: 2, servers: [here], move: { ...move, title: "Other" } });
+  state = { ...base, number: 3, servers: [here], move: { ...move, title: "Other" } };
+  closed();
+  await new Promise(done => setTimeout(done, 20));
+  assert.match(page.text(".dialog h2")!, /Other/);
+});
+
 it("says how a first Send that stopped goes on", async () => {
   const page = await draw({ ...base, servers: [here, acme], move: { title: "Plan", versions: 3, server: "Acme", at: "link", link: { there: true }, press: { move: "send" } } });
   assert.equal(page.text(".dialog .body p"), "The first transfer stopped early. Select Send to resume.");
