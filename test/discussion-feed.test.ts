@@ -194,6 +194,20 @@ describe("polling", () => {
     await tick();
     expect(all.source.list).toHaveBeenCalledTimes(1);
   });
+  it("opens the discussion again with the access of its reader, unless they closed it meanwhile", async () => {
+    for (const closes of [false, true]) {
+      const { feed, source } = await started("ada", [row("a")]);
+      feed.select(row("a"));
+      source.access.mockRejectedValueOnce(Object.assign(new Error(), { status: 404 }));
+      await tick(10_000);
+      expect(feed.getState()).toMatchObject({ denied: true, selected: null, rows: [] });
+      if (closes) feed.select(null);
+      await tick(60_000);
+      expect(feed.getState().denied).toBe(false);
+      expect(feed.getState().selected?.thread.id).toBe(closes ? undefined : "a");
+      feed.select(null);
+    }
+  });
   it("never overlaps reads, and stops for good", async () => {
     const { feed, start, source, hold } = await started("ada", [row("a")]);
     const answer = hold("list");

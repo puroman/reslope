@@ -702,6 +702,19 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
     await expect.poll(quote).toBeNull();
   });
 
+  it("lets nobody choose a place once the comments are turned off, and holds a refresh back until then", async () => {
+    await desk.visit();
+    await begin();
+    await desk.page().waitForSelector(".comment-selection");
+    const refresh = () => desk.page().evaluate(() => window.dispatchEvent(new CustomEvent("reslope:before-comment-scope-change", { cancelable: true, detail: { automatic: true } })));
+    expect(await refresh()).toBe(false);
+    api.allow({ canCreate: false });
+    await desk.comeBack();
+    await desk.page().waitForSelector(".comment-selection", { hidden: true });
+    await desk.page().waitForSelector(".comment-notice ::-p-text(New comments are off here.)");
+    expect(await refresh()).toBe(true);
+  });
+
   it("keeps the choice of an element going when the page finishes loading meanwhile", async () => {
     previews.slowPicture = true;
     void desk.page().goto(desk.origin()).catch(() => {});
