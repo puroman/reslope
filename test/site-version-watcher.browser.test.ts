@@ -113,6 +113,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Updates while reading a publication", 
       const [close, text] = await page.$eval(toast, notice => [notice.querySelector("[aria-label=Dismiss]")!, notice.querySelector("span")!].map(node => node.getBoundingClientRect().toJSON()));
       expect(close.left).toBeGreaterThan(text.left + 100);
       expect(close.top).toBeLessThan(await page.$eval(refresh, button => button.getBoundingClientRect().bottom));
+      if (width === 1280) expect(await page.$eval(refresh, button => button.getBoundingClientRect().top)).toBeLessThan(text.bottom);
       expect(await page.$eval(toast, notice => notice.scrollWidth <= notice.clientWidth)).toBe(true);
     }
   });
