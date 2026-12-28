@@ -169,6 +169,23 @@ describe.skipIf(!process.env.E2E_CHROME)("The discussion panel in the browser", 
       expect(await reserved()).toEqual(["left", "380px"]);
     });
 
+    it("leaves the line that asks for a place the room beside it", async () => {
+      for (const side of ["left", "right"] as const) {
+        await open({ width: 1024, query: "&select" });
+        await place(side);
+        await page.keyboard.press("c");
+        await page.waitForSelector(".comment-selection");
+        // The panel stays beside the page when the window is made narrower while a place is being chosen.
+        for (const width of [1024, 900]) {
+          await page.setViewport({ width, height: 800 });
+          await still();
+          const line = await box(".comment-selection"), dock = await box();
+          expect(line.x).toBeGreaterThanOrEqual(side === "left" ? dock.x + dock.width : 0);
+          expect(line.x + line.width).toBeLessThanOrEqual(side === "left" ? width : dock.x);
+        }
+      }
+    });
+
     it("changes sides, floats again and frees the space", async () => {
       await open();
       await place("left");
