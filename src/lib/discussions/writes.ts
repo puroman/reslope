@@ -1,4 +1,4 @@
-import { canActOnComment, describeCommentPermissions, type CommentTargetAction } from "@/lib/comments/permissions";
+import { canActOnComment, describeCommentPermissions, type CommentAccessFacts, type CommentTargetAction } from "@/lib/comments/permissions";
 import type {
   AssociateCommentInput, CommentContext, CommentMessage, CommentReaction, CommentScope, CreateCommentInput,
   DeleteCommentInput, EditCommentInput, ReplyCommentInput, ResolveCommentInput,
@@ -28,16 +28,20 @@ export interface DiscussionWriter extends DiscussionViewer {
 
 const REACTIONS_PER_AUTHOR = 12, REACTIONS_PER_MESSAGE = 64;
 
-export async function assertCanCreate(viewer: DiscussionViewer, scope: CommentScope) {
-  if (!describeCommentPermissions(await readAccess(viewer, scope)).canCreate) fail(403, "Comment creation is not allowed");
+export function assertCanCreate(access: CommentAccessFacts) {
+  if (!describeCommentPermissions(access).canCreate) fail(403, "Comment creation is not allowed");
 }
 
-/** Starts a thread. `evidence` is null when the caller found an earlier copy of this request. */
+/**
+ * Starts a thread. `evidence` is null when the caller found an earlier copy of this request. Such a copy is answered
+ * to its author as long as they may read it, even where they may not write any more: they never heard that it was saved.
+ */
 export async function createThread(q: Query, writer: DiscussionWriter, input: CreateCommentInput, evidence: CommentContext | null) {
-  await assertCanCreate(writer, input.scope);
+  const access = await readAccess(writer, input.scope);
   const request = { type: "create", ...input };
   const earlier = await findRepeat(q, writer, input.clientRequestId, request);
   if (earlier) return { id: String(earlier.thread_id), replayed: true };
+  assertCanCreate(access);
   if (!evidence) return fail(409, "Replayed comment is no longer available");
   const id = writer.newId("cth"), now = Date.now();
   await q("INSERT INTO comment_threads(id,space_id,created_by,anchor,context_snapshot,created_at,updated_at) VALUES($1,$2,$3,$4::text::jsonb,$5::text::jsonb,$6,$6)",
@@ -48,10 +52,10 @@ export async function createThread(q: Query, writer: DiscussionWriter, input: Cr
 
 export async function reply(q: Query, writer: DiscussionWriter, threadId: string, input: ReplyCommentInput) {
   const { found, access } = await openThread(q, writer, threadId);
-  if (!describeCommentPermissions(access).canReply) fail(403, "Replies are not allowed");
   const request = { type: "reply", threadId, ...input };
   const earlier = await findRepeat(q, writer, input.clientRequestId, request);
   if (earlier) return { message: await withImages(q, earlier), replayed: true };
+  if (!describeCommentPermissions(access).canReply) fail(403, "Replies are not allowed");
   const now = Date.now();
   const row = await addMessage(q, writer, { threadId, scope: found.space, root: false, input, request, now });
   await touch(q, threadId, now);

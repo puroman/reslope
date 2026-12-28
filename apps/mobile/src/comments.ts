@@ -67,6 +67,11 @@ export function commentServer(library: Library, slug: string, signal: AbortSigna
         return now;
       }, {}, old ? { ...text, expectedRevision: old.revision } : { ...text, clientRequestId }, old ? "PATCH" : "POST", new AbortController().signal);
     },
+    // It goes on when the artifact is left, as what is sent does.
+    remove: ({ thread: { id } }, message) => ask(`${thread(id)}/messages/${encodeURIComponent(message.id)}`, said => {
+      const now = readMessage(said);
+      if (now.id !== message.id || now.content.state !== "deleted") throw new Error("This is no answer to that");
+    }, {}, { expectedRevision: message.revision }, "DELETE", new AbortController().signal),
     people: (scope, word) => ask("/comments/mentions", readPeople, { ...scopeQuery(scope), q: word }),
     drafts: (userId, siteId) => draftsOf(library, userId, siteId),
     picture: (id, gone) => within(60_000, gone, async stop => {

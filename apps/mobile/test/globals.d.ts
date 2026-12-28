@@ -20,6 +20,8 @@ declare const phone: {
   /** The secure store by name, and whether it refuses everything. */
   secrets: Map<string, { value: string; keychainAccessible?: string }>;
   locked?: boolean;
+  /** An iPhone's sheet is closed and still slides away. */
+  slides?: boolean;
   /** What the system's browser does with an address. */
   browser: (address: string, returnAddress: string, options?: { createTask?: boolean }) => Promise<{ type: string; url?: string }>;
   /** Android's question for a place, and the iPhone's sheet. */

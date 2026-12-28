@@ -86,7 +86,7 @@ const toDraft = ({ body, format, mentions, images }: Text) => ({ body, bodyForma
 const fromDraft = ({ body, bodyFormat = "plain", mentions = [], attachments = [] }: NonNullable<Draft["sent"]>): Text =>
   ({ body, format: bodyFormat, mentions, images: attachments });
 
-/** These answers come before the server looks for an earlier copy of a request, so they say nothing about that copy. */
+/** These answers come before the server looks for an earlier copy of a request, so they say nothing about that copy. A 403 does so on older servers. */
 const UNDECIDED = [401, 403, 404, 408, 429];
 /** Whether nothing was saved for certain. A lost connection or a failing server leaves that open. */
 function nothingSaved(cause: unknown, repeated: boolean) {
