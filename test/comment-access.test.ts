@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { rbacQuery as sql, rbacTransaction } from "@/lib/db";
 import { getShare } from "@/lib/db-shares";
-import { rememberShareAccess, returnsByLink } from "@/lib/notifications/receipts";
+import { receiptShare, rememberShareAccess, returnsByLink } from "@/lib/notifications/receipts";
 import { requireCommentAccess, resolveCommentAccess, resolveCommentRecipientAccess } from "@/lib/comments/access";
 import { describeCommentPermissions, type CommentAccessFacts } from "@/lib/comments/permissions";
 import { getSiteBySlug } from "@/lib/db-sites";
 import { discussionViewer } from "@/lib/comments/viewer";
+import { mentionAudience } from "@/lib/comments/mentions";
+import { mayMention } from "@/lib/discussions/mentions";
 import { visibleSpaces } from "@/lib/discussions/visibility";
 import { parameters } from "@/lib/discussions/model";
 import { authorizePreview } from "@/lib/preview-access";
@@ -162,16 +164,28 @@ describe("Returning by a link after a newer version", () => {
   });
 
   it("refuses a disabled account, somebody else, another link and a wrong token", async () => {
-    const { opens, link: { token }, reader, site, newer, ...b } = await returned();
-    const other = (await b.another()).id, stranger = await account();
+    const { opens, link: { token }, reader, site, newer, another } = await returned();
+    const other = (await another()).id, stranger = await account();
     expect(await opens(newer, stranger)).toBe(false);
     expect(await opens(newer, {})).toBe(false);
     expect(await opens(newer, reader, other)).toBe(false);
     expect(await opens(newer, { ...reader, token: token + "x" })).toBe(false);
-    expect(await b.comesBack()).toBe(true);
+    const shown = (await getSiteBySlug(site.slug))!;
+    expect(await receiptShare(shown, newer, reader.id)).not.toBeNull();
     await sql("UPDATE users SET disabled_at=1 WHERE id=$1", [reader.id]);
-    expect(describeCommentPermissions(await resolveCommentRecipientAccess(site, { siteId: site.id, versionId: newer, entry: { kind: "main" } }, reader.id)).canRead).toBe(false);
-    expect(await b.comesBack()).toBe(false);
+    expect(await receiptShare(shown, newer, reader.id)).toBeNull();
+  });
+
+  it("can be mentioned in the newer version after writing there without the link", async () => {
+    const { reader, link, newer, start, answer, site } = await returned();
+    const scope = { ...link.scope, versionId: newer }, other = await account();
+    const { thread } = await start(link.as(other), scope);
+    const mentionable = async () => mayMention(sql, mentionAudience((await getSiteBySlug(site.slug))!, scope, { userId: other.id }), reader.id);
+    expect(await mentionable()).toBe(false);
+    await answer(thread, reader);
+    expect(await mentionable()).toBe(true);
+    await revokeShare(link.id);
+    expect(await mentionable()).toBe(false);
   });
 
   it("lists for an editor what others wrote through the link in the newest version", async () => {

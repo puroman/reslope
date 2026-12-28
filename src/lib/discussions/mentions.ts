@@ -27,7 +27,7 @@ function audienceSql({ scope, ownerId }: MentionAudience, bind: ReturnType<typeo
   const now = bind(Date.now());
   // A link's readers count only while the link still admits them.
   const admitted = `EXISTS (SELECT 1 FROM share_access_receipts r JOIN comment_spaces sp ON sp.id=r.space_id JOIN site_shares sh ON sh.id=sp.share_id JOIN sites s ON s.id=sp.site_id
-    WHERE r.user_id=u.id AND ${space} AND r.tenant_id=s.tenant_id AND r.revoked_at IS NULL AND r.expires_at>${now}
+    WHERE r.user_id=u.id AND sp.site_id=${site} AND sp.share_id=${share} AND r.tenant_id=s.tenant_id AND r.revoked_at IS NULL AND r.expires_at>${now}
     AND r.access_revision=sh.access_revision AND sh.revoked_at IS NULL AND (sh.expires_at IS NULL OR sh.expires_at>${now}) AND sh.mode IN ('comment','edit'))`;
   const anyMember = `EXISTS (SELECT 1 FROM authorization_site_members mem WHERE mem.site_id=${site} AND mem.user_id=u.id)`;
   return { member, listed: `(${member} OR (${admitted} AND (${anyMember} OR ${wrote})))` };
