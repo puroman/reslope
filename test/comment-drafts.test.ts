@@ -91,9 +91,10 @@ describe("draft rules", () => {
     expect(mayResume(comment({ scope: share }), scope, reader)).toBe(false);
     expect(mayResume(comment({ scope: share }), scope, manager)).toBe(true);
     expect(mayResume(comment(), share, manager)).toBe(false);
-    // A link that shows a newer version offers the new comment again, but not a reply to a discussion it no longer has.
+    // A link that shows a newer version offers the new comment again, and the text of a reply to a discussion it no longer has. An edit has nowhere to go.
     expect(mayResume(comment({ scope: { ...share, versionId: "v1" } }), share, reader)).toBe(true);
-    expect(mayResume(reply({ scope: { ...share, versionId: "v1" } }), share, reader)).toBe(false);
+    expect(mayResume(reply({ scope: { ...share, versionId: "v1" } }), share, reader)).toBe(true);
+    expect(mayResume(reply({ kind: "edit", messageId: "m1", scope: { ...share, versionId: "v1" } }), share, reader)).toBe(false);
     expect(mayResume(comment({ scope: { ...scope, siteId: "other" } }), scope, manager)).toBe(false);
   });
 
@@ -102,7 +103,8 @@ describe("draft rules", () => {
     expect([goesOnHere(old, scope, false), goesOnHere(old, scope, true), goesOnHere(comment(), scope, false)]).toEqual([true, false, false]);
     // Whoever visits through a link sees one version of it, whatever else they may open.
     expect([goesOnHere(linked, share, true), goesOnHere(linked, scope, false), goesOnHere(old, share, false)]).toEqual([true, false, false]);
-    expect(goesOnHere(reply({ scope: old.scope }), scope, false)).toBe(false);
+    // The main discussion goes on across versions, a link's does not.
+    expect([goesOnHere(reply({ scope: old.scope }), scope, false), goesOnHere(reply({ scope: linked.scope }), share, false)]).toEqual([false, true]);
   });
 
   it("put the last text on top even when the clock was set back", () => {

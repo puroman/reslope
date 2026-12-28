@@ -399,7 +399,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     onRestored={from => { closeSurface(); setMessage(t("Version {from} is restored", { from })); void navigate(route, { state: location.state }); }} />;
   return <div className={viewerClass} ref={viewerRef} data-floating data-artifact-version={version.id} data-reader-data={livePanel || undefined}>
     {tracker}
-    <PreviewNavigation frameRef={frameRef} />
+    <PreviewNavigation frameRef={frameRef} files={closed ? undefined : { slug, versionId: selectedVersion, shareToken }} />
     {downloadQuestion}
     {isLive && <SiteVersionWatcher key={slug} slug={slug} versionId={version.id} frameRef={frameRef} autoRefresh={permissions?.canEditContent} quiet={Boolean(message)} />}
     <div className={stageWrapClass}>
