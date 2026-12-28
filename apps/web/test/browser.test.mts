@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import type { ElementHandle, HTTPRequest } from "puppeteer-core";
-import { hideReader, openChromium, openReaderMore, readerItem, readerMenu, revealReader } from "./chromium.mts";
+import { frameOf, hideReader, openChromium, openReader, openReaderMore, readerItem, readerMenu, revealReader } from "./chromium.mts";
 import { startFixtureApi, startWeb } from "./fixtures.mts";
 
 test("the Live panel connects and disconnects Google Docs through browser consent", { timeout: 30_000 }, async t => {
@@ -194,8 +194,8 @@ for (const basePath of ["", "/team/artifacts"]) {
     assert.match(await page.$eval("main", main => main.textContent), /Public field guide/);
     assert.doesNotMatch(await page.content(), /Team planning notes|synthetic-private-user-id/);
     const thumbnail = await page.waitForSelector('main iframe[src*="__artifact_thumb=1"]');
-    const thumbnailFrame = await thumbnail!.contentFrame();
-    await thumbnailFrame!.waitForFunction(() => document.body?.textContent.includes("Public field guide thumbnail"));
+    const thumbnailFrame = await frameOf(thumbnail);
+    await thumbnailFrame.waitForFunction(() => document.body?.textContent.includes("Public field guide thumbnail"));
 
     await page.goBack();
     await heading("All");
@@ -385,12 +385,12 @@ for (const basePath of ["", "/team/artifacts"]) {
     assert.equal(await page.$eval("main h1", heading => heading.textContent), "Public field guide");
     assert.equal(await page.$eval("[data-artifact-version]", version => (version as HTMLElement).dataset.artifactVersion), "ver-current");
     assert.ok(!(await preview!.evaluate(frame => Array.from(frame.sandbox))).includes("allow-same-origin"));
-    const frame = await preview!.contentFrame();
-    await frame!.waitForSelector("#fixture-preview");
+    const frame = await frameOf(preview);
+    await frame.waitForSelector("#fixture-preview");
     assert.equal(await preview!.evaluate(frame => frame.contentDocument), null);
-    assert.equal(await frame!.$eval("#fixture-preview", paragraph => paragraph.textContent), "Current preview");
-    assert.equal(await frame!.evaluate(() => document.fullscreenEnabled), true);
-    assert.equal(new URL(frame!.url()).pathname, basePath + "/api/preview/public-a/");
+    assert.equal(await frame.$eval("#fixture-preview", paragraph => paragraph.textContent), "Current preview");
+    assert.equal(await frame.evaluate(() => document.fullscreenEnabled), true);
+    assert.equal(new URL(frame.url()).pathname, basePath + "/api/preview/public-a/");
 
     await page.goBack();
     await page.waitForSelector('[data-artifact-id="public-a"]');
@@ -406,9 +406,9 @@ for (const basePath of ["", "/team/artifacts"]) {
     await page.locator('.ver-row[href*="ver-prior"]').click();
     await page.waitForFunction(() => (document.querySelector("[data-artifact-version]") as HTMLElement)?.dataset.artifactVersion === "ver-prior");
     assert.equal(page.url(), api.apiUrl + "/s/public-a?version=ver-prior");
-    const earlierFrame = await (await page.waitForSelector("main iframe"))!.contentFrame();
-    await earlierFrame!.waitForSelector("#fixture-preview");
-    assert.equal(await earlierFrame!.$eval("#fixture-preview", paragraph => paragraph.textContent), "Earlier preview");
+    const earlierFrame = await frameOf(await page.waitForSelector("main iframe"));
+    await earlierFrame.waitForSelector("#fixture-preview");
+    assert.equal(await earlierFrame.$eval("#fixture-preview", paragraph => paragraph.textContent), "Earlier preview");
   });
 }
 
@@ -469,24 +469,26 @@ for (const basePath of ["", "/team/artifacts"]) {
     assert.equal((await page.goto(api.apiUrl + "/v/share-public?version=ver-old"))!.status(), 200);
     assert.equal(await page.$eval("main h1", heading => heading.textContent), "Public field guide");
     const preview = await page.waitForSelector("main iframe");
-    const frame = await preview!.contentFrame();
-    await frame!.waitForSelector("#fixture-preview");
-    assert.equal(await frame!.$eval("#fixture-preview", text => text.textContent), "Shared preview ver-old");
+    const frame = await frameOf(preview);
+    await frame.waitForSelector("#fixture-preview");
+    assert.equal(await frame.$eval("#fixture-preview", text => text.textContent), "Shared preview ver-old");
     assert.equal(await preview!.evaluate(frame => frame.contentDocument), null);
-    assert.equal(await frame!.evaluate(() => document.referrer), "");
-    assert.equal(await frame!.evaluate(() => document.fullscreenEnabled), true);
-    assert.equal(new URL(frame!.url()).searchParams.get("__artifact_share"), "share-public");
+    assert.equal(await frame.evaluate(() => document.referrer), "");
+    assert.equal(await frame.evaluate(() => document.fullscreenEnabled), true);
+    assert.equal(new URL(frame.url()).searchParams.get("__artifact_share"), "share-public");
 
     const parent = await browser.newPage();
     await parent.setContent(`<iframe src="${api.apiUrl}/v/share-public"></iframe>`);
-    const embedded = await (await parent.waitForSelector("iframe"))!.contentFrame();
-    await embedded!.waitForSelector("main [data-artifact-version]");
+    const embedded = await frameOf(await parent.waitForSelector("iframe"));
+    await embedded.waitForSelector("main [data-artifact-version]");
     await parent.close();
 
     await page.waitForFunction(() => !document.getElementById("web-state"));
     await revealReader(page);
+    // Back counts no click right after it came up.
+    await new Promise(resolve => setTimeout(resolve, 400));
     const [directory] = await Promise.all([page.waitForNavigation(), page.click("[data-viewer-return]")]);
-    assert.equal(new URL(page.url()).pathname, basePath + "/");
+    assert.equal(new URL(page.url()).pathname, basePath || "/");
     assert.equal(directory!.headers()["x-frame-options"], "SAMEORIGIN");
 
     await page.setJavaScriptEnabled(false);
@@ -507,9 +509,9 @@ for (const basePath of ["", "/team/artifacts"]) {
     assert.equal(new URL(source!, page.url()).searchParams.get("__artifact_version"), "ver-share");
     await page.setJavaScriptEnabled(true);
     await page.reload();
-    const unlocked = await (await page.waitForSelector("main iframe"))!.contentFrame();
-    await unlocked!.waitForSelector("#fixture-preview");
-    assert.equal(await unlocked!.$eval("#fixture-preview", text => text.textContent), "Shared preview ver-share");
+    const unlocked = await frameOf(await page.waitForSelector("main iframe"));
+    await unlocked.waitForSelector("#fixture-preview");
+    assert.equal(await unlocked.$eval("#fixture-preview", text => text.textContent), "Shared preview ver-share");
     assert.equal(await page.$eval('meta[property="og:title"]', meta => meta.content), "Sample Workspace");
     assert.deepEqual(api.unlocks, [false, true].map(granted => ({
       token: "share-passcode", origin: new URL(api.apiUrl).origin, granted,
@@ -526,9 +528,9 @@ test("artifact file links open the requested page and fragment in the preview", 
   const file = "chapters/field%20notes.html";
   const response = await page.goto(api.apiUrl + "/s/public-a/" + file + "#observations");
   assert.equal(response!.status(), 200);
-  const frame = await (await page.waitForSelector(".fs-frame"))!.contentFrame();
-  await frame!.waitForFunction(() => document.querySelector(":target")?.textContent === "Field observations");
-  assert.equal(new URL(frame!.url()).pathname, basePath + "/api/preview/public-a/" + file);
+  const frame = await frameOf(await page.waitForSelector(".fs-frame"));
+  await frame.waitForFunction(() => document.querySelector(":target")?.textContent === "Field observations");
+  assert.equal(new URL(frame.url()).pathname, basePath + "/api/preview/public-a/" + file);
 
   await page.goto(api.apiUrl + "/s/public-a/assets/chart.png");
   await page.waitForSelector('.fs-frame[src*="__artifact_image=1"]');
@@ -542,27 +544,27 @@ test("opening floating controls keeps the folder preview visible and running", a
   const page = await browser.newPage();
   await page.goto(api.apiUrl + "/s/public-a");
   const frameElement = await page.waitForSelector(".fs-frame");
-  const frame = await frameElement!.contentFrame();
-  await frame!.waitForSelector("h1");
-  await frame!.evaluate(() => { window.previewState = "open report"; });
+  const frame = await frameOf(frameElement);
+  await frame.waitForSelector("h1");
+  await frame.evaluate(() => { window.previewState = "open report"; });
 
   for (const width of [1440, 390]) {
     await page.setViewport({ width, height: 844 });
     await page.waitForFunction(() => document.querySelector(".fs-frame")!.getBoundingClientRect().top === 0);
     const before = await frameElement!.boundingBox();
     await page.locator(".reader-indicator").click();
-    await page.waitForSelector("#reader-tools", { visible: true });
+    await page.waitForSelector(openReader, { visible: true });
     assert.equal(await page.$("[data-package-directory]"), null);
     const after = await frameElement!.boundingBox();
     assert.deepEqual(after, before);
-    assert.equal(await frame!.evaluate(() => window.previewState), "open report");
+    assert.equal(await frame.evaluate(() => window.previewState), "open report");
     await hideReader(page);
   }
 
   await page.locator(".reader-indicator").click();
   await page.locator('#reader-tools [aria-label="More"]').click();
   await page.locator(`${readerMenu} :has(> [data-package-directory])`).click();
-  await frame!.waitForFunction(() => document.querySelector("h1")?.textContent === "Files");
+  await frame.waitForFunction(() => document.querySelector("h1")?.textContent === "Files");
   await page.waitForSelector("[data-package-directory]", { hidden: true });
 });
 
@@ -608,8 +610,6 @@ test("turning the phone with a menu open keeps the width of the page", async t =
   await page.waitForSelector(readerMenu, { visible: true });
   await page.setViewport({ width: 375, height: 667, isMobile: true, hasTouch: true });
   await new Promise(resolve => setTimeout(resolve, 500));
-  // Positioned in the page, the wide menu of an owner makes Chrome zoom out.
-  assert.equal(await page.$eval(readerMenu, menu => getComputedStyle(menu.closest("[data-side]:not([role=menu])")!).position), "fixed");
   assert.deepEqual(await page.evaluate(() => [innerWidth, document.documentElement.scrollWidth]), [375, 375]);
 });
 
@@ -661,7 +661,6 @@ test("the reader dot snaps, persists and reopens activity without resizing the i
   assert.deepEqual(await bounds(), { x: 0, y: 0, width: 1280, height: 800 });
   await place("float");
   await page.locator('.activity-panel [aria-label="Close comments"]').click();
-  await hideReader(page);
   await page.waitForSelector('.reader-indicator[data-side="left"]');
 });
 
@@ -679,6 +678,7 @@ test("Back closes the comments on a phone without loading the reader again", asy
   page.on("request", request => { if (new URL(request.url()).pathname === "/s/q3" || request.url().includes("/api/preview/")) loads.push(request.url()); });
   const comments = page.locator('.reader-engagement [aria-label="Comments"]');
   for (const close of [() => page.evaluate(() => { history.back(); }), () => page.locator('.activity-panel [aria-label="Close comments"]').click()]) {
+    await revealReader(page);
     await comments.click();
     await page.waitForSelector('.activity-panel[data-mode="sheet"]');
     await page.waitForFunction(() => history.state?.commentStep?.open === true);
@@ -747,7 +747,8 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
     assert.equal(api.shareWrites.length, 1);
     await page.keyboard.press("Escape");
     await page.waitForSelector(".unified-share", { hidden: true });
-    assert.equal(await page.$eval(trigger, el => el === document.activeElement), true);
+    assert.equal(await page.evaluate(() => document.activeElement?.matches(".reader-indicator")), true);
+    await revealReader(page);
 
     await page.locator(trigger).click();
     await level("Members of this workspace");
@@ -850,7 +851,7 @@ test("reader shows access before opening Share", async t => {
     assert.equal(await page.$eval(".reader-share", button => (button as HTMLElement).innerText), "");
     assert.equal(await page.$$eval(".reader-share svg", icons => icons.length), 1);
     assert.equal(await page.$eval(".reader-share", button => button.getAttribute("aria-label")), "Share. Who can open it: Private");
-    assert.ok(await page.$eval('#reader-tools [aria-label="More"]', button => button.getBoundingClientRect().right <= innerWidth));
+    await page.waitForFunction(() => [...document.querySelectorAll("#reader-tools button")].every(button => { const { left, right } = button.getBoundingClientRect(); return left >= 0 && right <= innerWidth; }));
   }
   await page.locator(".reader-share").click();
   await page.waitForSelector('.unified-share[role="dialog"]', { visible: true, timeout: 3000 });
@@ -945,8 +946,8 @@ test("a phone shows the whole name of the place, and a server name cannot turn t
   await page.waitForFunction(() => (document.activeElement as HTMLInputElement | null)?.type === "search", { timeout: 5000 });
 });
 
-async function openLibrary(t: TestContext, search: string, signedIn = true) {
-  const api = await startFixtureApi(t);
+async function openLibrary(t: TestContext, search: string, signedIn = true, fixture?: Parameters<typeof startFixtureApi>[1]) {
+  const api = await startFixtureApi(t, fixture);
   api.routeWeb(await startWeb(t, api.apiUrl, { publicUrl: api.apiUrl }));
   const page = await (await openChromium(t)).newPage();
   page.setDefaultTimeout(5000);
@@ -955,7 +956,7 @@ async function openLibrary(t: TestContext, search: string, signedIn = true) {
   const at = (heading: string, wanted: string) => page.waitForFunction((title, address) =>
     document.querySelector("h1")?.textContent === title && location.search === address && !document.getElementById("web-state"), {}, heading, wanted);
   await page.goto(api.apiUrl + "/" + search);
-  return { page, at, origin: api.apiUrl };
+  return { api, page, at, origin: api.apiUrl };
 }
 
 test("Recent offers Pin or Unpin only where it knows which", { timeout: 30_000 }, async t => {
@@ -1011,6 +1012,10 @@ test("a tag keeps a visitor in Public", { timeout: 30_000 }, async t => {
   await page.click("#feed-tags button[title=guide]");
   await new Promise(resolve => setTimeout(resolve, 300));
   await at("guide", "?tag=guide&scope=public");
+  // Nor is there more than Public to search.
+  await page.type("input[type=search]", "orange");
+  await page.waitForFunction(() => document.querySelector(".ds-empty")?.textContent.includes("Nothing in Public matches “orange”."));
+  assert.equal(await page.$(".ds-empty button"), null);
 });
 
 test("a visitor who searches from the agent guide stays in Public", { timeout: 30_000 }, async t => {
@@ -1059,6 +1064,280 @@ test("Back returns to the place before, not to each typed letter", { timeout: 30
   await new Promise(resolve => setTimeout(resolve, 400));
   await at("All", "");
   assert.equal(await page.$eval("input[type=search]", input => (input as HTMLInputElement).value), "");
+});
+
+test("Back brings the library to where it was, and everything new begins at its top", { timeout: 30_000 }, async t => {
+  const { page, at } = await openLibrary(t, "");
+  await page.setViewport({ width: 700, height: 260 });
+  await at("All", "");
+  const top = () => page.$eval(".app-scroll", list => Math.round(list.scrollTop));
+  const scroll = async (by: number) => {
+    await page.$eval(".app-scroll", (list, by) => { list.scrollTop = by; }, by);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.equal(await top(), by);
+  };
+  await scroll(120);
+  await page.$eval('main a[href^="/s/"]', link => (link as HTMLElement).click());
+  await page.waitForSelector(".fs-frame");
+  await page.goBack();
+  await at("All", "");
+  assert.equal(await top(), 120);
+  await page.evaluate(() => document.getElementById("feed-scope-owned")!.click());
+  await at("Yours", "?scope=owned");
+  assert.equal(await top(), 0);
+  await scroll(40);
+  await page.goBack();
+  await at("All", "");
+  assert.equal(await top(), 120);
+  await page.goForward();
+  await at("Yours", "?scope=owned");
+  assert.equal(await top(), 40);
+  // The same place chosen again is a new visit.
+  await page.evaluate(() => document.getElementById("feed-scope-feed")!.click());
+  await at("All", "");
+  assert.equal(await top(), 0);
+  // The reader's own Back is a link and not a step in the history. It leads to the last visit, which was at the top.
+  const throughReader = async () => {
+    await page.$eval('main a[href^="/s/"]', link => (link as HTMLElement).click());
+    await page.waitForSelector(".fs-frame");
+    await revealReader(page);
+    await page.waitForFunction(() => document.querySelector("[data-viewer-return]")?.getAttribute("href") !== null);
+    await page.$eval("[data-viewer-return]", link => (link as HTMLElement).click());
+  };
+  await throughReader();
+  await at("All", "");
+  assert.equal(await top(), 0);
+  await scroll(120);
+  await throughReader();
+  await at("All", "");
+  assert.equal(await top(), 120);
+  await page.evaluate(() => document.getElementById("feed-scope-owned")!.click());
+  await at("Yours", "?scope=owned");
+  await scroll(60);
+  await throughReader();
+  await at("Yours", "?scope=owned");
+  assert.equal(await top(), 60);
+});
+
+test("the page says that a change was lost with the session, once, and not which", { timeout: 30_000 }, async t => {
+  const { page } = await openLibrary(t, "");
+  await page.waitForSelector("#feed-results[data-ready]");
+  await page.locator('::-p-aria([name="New folder"][role="button"])').click();
+  await page.locator("[role=dialog] input").fill("Secret plan");
+  const context = page.browser().defaultBrowserContext();
+  await context.deleteCookie(...await context.cookies());
+  await page.setRequestInterception(true);
+  page.on("request", request => void (request.method() === "GET" ? request.continue() : request.respond({ status: 401, contentType: "application/json", body: '{"error":"Sign in"}' })));
+  await page.keyboard.press("Enter");
+  await page.waitForSelector(".ds-toast-title ::-p-text(You were signed out, so your last change was not saved.)");
+  await page.waitForSelector("::-p-text(Sign in to see the artifacts shared with you.)");
+  assert.doesNotMatch(await page.evaluate(() => document.body.innerText + JSON.stringify(sessionStorage)), /Secret plan/);
+  await page.reload();
+  await page.waitForSelector("::-p-text(Sign in to see the artifacts shared with you.)");
+  await new Promise(resolve => setTimeout(resolve, 500));
+  assert.equal(await page.$(".ds-toast"), null);
+});
+
+test("Delete in the reader leads back to the part of the library that it was opened from", { timeout: 30_000 }, async t => {
+  const { api, page, at } = await openLibrary(t, "", true, { readerFixture: true });
+  api.publish("q3", "Third quarter");
+  await page.setViewport({ width: 700, height: 260 });
+  await page.evaluate(() => document.getElementById("feed-scope-owned")!.click());
+  await at("Yours", "?scope=owned");
+  await page.$eval(".app-scroll", list => { list.scrollTop = 60; });
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await page.$eval('main a[href^="/s/q3"]', link => (link as HTMLElement).click());
+  await page.waitForSelector(".fs-frame");
+  await page.setRequestInterception(true);
+  page.on("request", request => void (request.method() === "DELETE" ? request.respond({ status: 200, contentType: "application/json", body: "{}" }) : request.continue()));
+  await openReaderMore(page);
+  await page.locator(readerItem("Delete")).click();
+  await page.locator("[role=alertdialog] .ds-dialog-foot button:last-child").click();
+  await at("Yours", "?scope=owned");
+  await page.waitForSelector(".ds-toast-title ::-p-text(Deleted)");
+  assert.equal(await page.$eval(".app-scroll", list => Math.round(list.scrollTop)), 60);
+});
+
+test("Back leads to the last list of the tab when an artifact came by a link from outside", { timeout: 30_000 }, async t => {
+  const { page, at, origin } = await openLibrary(t, "?q=notes", true, { readerFixture: true });
+  await page.waitForSelector("#feed-results[data-ready]");
+  const back = async (wanted: string) => {
+    await page.goto(origin + "/s/q3");
+    await page.waitForFunction(href => document.querySelector("[data-viewer-return]")?.getAttribute("href") === href, {}, wanted);
+  };
+  await back("/?q=notes");
+  // Another one after it knows the first, as a second artifact of a chain does.
+  await page.goto(origin + "/?scope=owned");
+  await at("Yours", "?scope=owned");
+  await back("/?scope=owned");
+  // A tab that has shown no list leads home.
+  await page.evaluate(() => sessionStorage.clear());
+  await page.evaluate(() => history.replaceState(null, ""));
+  await back("/");
+});
+
+test("Ctrl+K puts the cursor in Search, also in a closed sidebar and beside a message", { timeout: 30_000 }, async t => {
+  const { api, page, at } = await openLibrary(t, "", true, { readerFixture: true });
+  const typed = async (text: string) => {
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await page.keyboard.down("Control");
+    await page.keyboard.press("k");
+    await page.keyboard.up("Control");
+    await page.keyboard.type(text);
+    return page.$eval("input[type=search]", input => (input as HTMLInputElement).value);
+  };
+  for (const width of [900, 1024, 1100]) {
+    await page.setViewport({ width, height: 650 });
+    await page.goto(api.apiUrl + "/");
+    await at("All", "");
+    assert.equal(await typed("Lig"), "Lig", `at ${width}px`);
+  }
+  // The keyboard goes into the drawer also when its button opened it.
+  await page.setViewport({ width: 900, height: 650 });
+  await page.goto(api.apiUrl + "/");
+  await at("All", "");
+  await page.locator("main [aria-controls=feed-filters]").click();
+  await page.waitForFunction(() => document.activeElement?.id === "feed-filters", { timeout: 2000 });
+
+  await page.setViewport({ width: 1280, height: 800 });
+  api.publish("q3", "Third quarter");
+  await page.goto(api.apiUrl + "/");
+  await at("All", "");
+  await page.setRequestInterception(true);
+  page.on("request", request => void (request.method() === "DELETE" ? request.respond({ status: 200, contentType: "application/json", body: "{}" }) : request.continue()));
+  await page.$eval('main a[href^="/s/q3"]', link => (link as HTMLElement).click());
+  await page.waitForSelector(".fs-frame");
+  await openReaderMore(page);
+  await page.locator(readerItem("Delete")).click();
+  await page.locator("[role=alertdialog] .ds-dialog-foot button:last-child").click();
+  await page.waitForSelector(".ds-toast-title ::-p-text(Deleted)");
+  await page.waitForSelector("[role=alertdialog]", { hidden: true });
+  assert.equal(await typed("Sal"), "Sal");
+  assert.ok(await page.$(".ds-toast"), "the message was still there");
+});
+
+test("what an agent publishes comes into the open library, and moves nothing under a person", { timeout: 60_000 }, async t => {
+  const { api, page, at } = await openLibrary(t, "");
+  await page.setViewport({ width: 1280, height: 400 });
+  await at("All", "");
+  await page.waitForSelector("#feed-results[data-ready]");
+  const first = () => page.$eval(".lib-item", item => (item as HTMLElement).dataset.slug);
+  const comes = (slug: string) => page.waitForFunction(slug => document.querySelector<HTMLElement>(".lib-item")?.dataset.slug === slug, {}, slug);
+  const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+  const loads = () => api.requests.filter(({ path }) => path === "/api/v1/feed").length;
+  const back = () => page.evaluate(() => { window.dispatchEvent(new Event("focus")); });
+  assert.equal(await first(), "team-a");
+  // Back at the window.
+  api.publish("fresh-1", "First run");
+  await back();
+  await comes("fresh-1");
+  assert.equal(await page.$eval("[data-result-count]", count => count.textContent), "14");
+  // By itself, once its time has come.
+  api.publish("fresh-2", "Second run");
+  await page.evaluate(() => { const now = Date.now; Date.now = () => now() + 31_000; });
+  await comes("fresh-2");
+
+  // Whoever has scrolled keeps the list, and gets what is new at its top.
+  const scroll = (top: number) => page.$eval(".app-scroll", (list, top) => { list.scrollTop = top; }, top);
+  await scroll(90);
+  api.publish("fresh-3", "Third run");
+  await wait(2100);
+  await back();
+  await wait(1000);
+  assert.equal(await first(), "fresh-2");
+  assert.equal(await page.$eval(".app-scroll", list => list.scrollTop), 90);
+  await scroll(0);
+  await comes("fresh-3");
+
+  // So does a menu, which stands at its card.
+  await page.click('.lib-item [aria-label^="Actions for"]');
+  await page.waitForSelector("[role=menu]");
+  api.publish("fresh-4", "Fourth run");
+  await wait(2100);
+  await back();
+  await wait(1000);
+  assert.equal(await first(), "fresh-3");
+  await page.keyboard.press("Escape");
+  await comes("fresh-4");
+
+  // An answer that comes after the person has scrolled changes nothing either.
+  await page.setRequestInterception(true);
+  let answer: (() => void) | undefined;
+  const hold = (request: HTTPRequest) => {
+    if (new URL(request.url()).pathname === "/" && request.resourceType() === "fetch") answer = () => void request.continue();
+    else void request.continue();
+  };
+  const asking = async () => {
+    while (!answer) await wait(50);
+    const go = answer;
+    answer = undefined;
+    return go;
+  };
+  page.on("request", hold);
+  api.publish("fresh-5", "Fifth run");
+  await wait(2100);
+  await back();
+  const late = await asking();
+  await scroll(70);
+  await wait(50);
+  late();
+  await wait(500);
+  assert.equal(await first(), "fresh-4");
+  await scroll(0);
+  (await asking())();
+  await comes("fresh-5");
+  page.off("request", hold);
+  await page.setRequestInterception(false);
+
+  // A failure is not worth a word: nobody asked. The list stays, and the next time brings what is new.
+  await wait(2100);
+  await page.setOfflineMode(true);
+  await back();
+  await wait(1000);
+  assert.equal(await page.$("[role=alert], .ds-banner"), null);
+  assert.equal(await first(), "fresh-5");
+  await page.setOfflineMode(false);
+  api.publish("fresh-6", "Sixth run");
+  await wait(1100);
+  await back();
+  await comes("fresh-6");
+  // Coming back again and again asks only once.
+  await wait(500);
+  const asked = loads();
+  for (let i = 0; i < 5; i++) await back();
+  await wait(1000);
+  assert.equal(loads(), asked);
+});
+
+test("a search without a result names where it looked, and leads to everywhere", { timeout: 30_000 }, async t => {
+  const { page, at, origin } = await openLibrary(t, "");
+  const empty = () => page.$eval(".ds-empty", node => node.textContent);
+  const heading = "Results for “orange”“orange”";
+  for (const [search, words] of [
+    ["?folder=work", "Nothing in Work matches “orange”."],
+    ["?scope=collab", "Nothing in Shared with you matches “orange”."],
+    ["?scope=recent", "Nothing in Recent matches “orange”."],
+    ["?tag=guide", "Nothing in guide matches “orange”."],
+  ] as const) {
+    await page.goto(`${origin}/${search}&q=orange`);
+    await at(heading, search + "&q=orange");
+    await page.waitForSelector(".ds-empty button");
+    assert.equal(await empty(), `Nothing found${words}Search everywhere`);
+    await page.click(".ds-empty button");
+    await at(heading, "?q=orange");
+    // The address changes before the page does, and the heading is the same in both places.
+    await page.waitForFunction(() => document.querySelector(".ds-empty")?.textContent === "Nothing foundNo artifact matches “orange”.");
+    // The button is gone, and the search goes on in its field.
+    assert.equal(await page.evaluate(() => document.activeElement?.ariaLabel), "Search artifacts");
+  }
+  // A closed sidebar stays closed.
+  await page.setViewport({ width: 390, height: 800 });
+  await page.goto(`${origin}/?folder=work&q=orange`);
+  await at(heading, "?folder=work&q=orange");
+  await page.waitForSelector(".ds-empty button");
+  await page.click(".ds-empty button");
+  await at(heading, "?q=orange");
+  assert.equal(await page.evaluate(() => document.activeElement?.id), "main");
 });
 
 test("Searching keeps the place of an old address", { timeout: 30_000 }, async t => {

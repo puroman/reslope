@@ -2,7 +2,17 @@ import { ARTIFACT_CANVAS_FIELD, FRAME_MESSAGES, renewedAddress, topSpace } from 
 
 export { ARTIFACT_CANVAS_FIELD, canvasColorFromMessage } from "@reslope/contracts/preview-canvas";
 
-export function previewCanvasBootstrap(targetOrigin: string): string {
+const FOLLOW_READER = `window.addEventListener("message", function (event) {
+        if (event.source !== parent || (target !== "*" && event.origin !== target)) return;
+        const theme = event.data?.[field];
+        if (theme === "light" || theme === "dark") follow(theme);
+      });`;
+const FOLLOW_SYSTEM = `const dark = matchMedia("(prefers-color-scheme: dark)"), system = function () { follow(dark.matches ? "dark" : "light"); };
+      dark.addEventListener("change", system);
+      system();`;
+
+/** `forApp`: a phone app says neither light nor dark, and may show the page without one around it. The page then follows the system. */
+export function previewCanvasBootstrap(targetOrigin: string, forApp = false): string {
   const target = JSON.stringify(targetOrigin);
   const field = JSON.stringify(ARTIFACT_CANVAS_FIELD);
   return `<script data-artifact-bootstrap>(function () {
@@ -10,32 +20,73 @@ export function previewCanvasBootstrap(targetOrigin: string): string {
     const field = ${field};
     const root = document.documentElement;
 
-    function usable(color) {
-      return color && color !== "transparent" && color !== "rgba(0, 0, 0, 0)" && color !== "rgba(0,0,0,0)";
+    /** What the reader understands. Chrome gives a colour such as oklch() back as it is written, so a pixel says what it is in rgb(). */
+    function rgb(color) {
+      if (/^rgb/.test(color)) return color;
+      try {
+        // The pen would stay black.
+        if (!CSS.supports("color", color)) return "";
+        const pen = document.createElement("canvas").getContext("2d");
+        pen.canvas.width = pen.canvas.height = 1;
+        pen.fillStyle = color;
+        pen.fillRect(0, 0, 1, 1);
+        const [red, green, blue, alpha] = pen.getImageData(0, 0, 1, 1).data;
+        return alpha === 255 ? "rgb(" + [red, green, blue].join(", ") + ")" : "rgba(" + [red, green, blue, (alpha / 255).toFixed(2)].join(", ") + ")";
+      } catch { return ""; }
+    }
+    function plain(node) {
+      const color = rgb(getComputedStyle(node).backgroundColor);
+      return /^rgba\\(.*, 0(\\.0+)?\\)$/.test(color) ? "" : color;
+    }
+    function opaque(color) { return /^rgb\\(/.test(color) && color; }
+    /**
+     * The first full colour of a gradient, first of one that lets nothing through. Dots and lines do, so with "whole" they do not count.
+     * The address of a picture can hold anything, also the text of a gradient.
+     */
+    function gradient(node, whole) {
+      const image = getComputedStyle(node).backgroundImage.replace(/url\\("(?:[^"\\\\]|\\\\.)*"\\)/g, "");
+      const layers = Array.from(image.matchAll(/-gradient(\\((?:[^()]|\\((?:[^()]|\\([^()]*\\))*\\))*\\))/g), function ([, inside]) {
+        return Array.from(inside.matchAll(/[a-z]+\\([^()]*\\)/g), function ([part]) { return rgb(part); }).filter(Boolean);
+      });
+      return layers.find(function (colors) { return colors.length && colors.every(opaque); })?.[0] || !whole && layers.flat().find(opaque) || "";
+    }
+    /** Whether it lies on nearly all that a person sees of the page. */
+    function covers(node) {
+      const { left, right, top, bottom } = node.getBoundingClientRect();
+      return Math.min(right, innerWidth) - Math.max(left, 0) >= innerWidth * .9 && Math.min(bottom, innerHeight) - Math.max(top, 0) >= innerHeight * .9;
     }
     function pick() {
-      for (const node of [root, document.body]) {
-        if (!node) continue;
-        try {
-          const color = getComputedStyle(node).backgroundColor;
-          if (usable(color)) return color;
-        } catch {}
-      }
-      return "#ffffff";
+      const page = [root, document.body].filter(Boolean);
+      try {
+        for (const look of [plain, gradient]) for (const node of page) {
+          const color = look(node);
+          if (color) return color;
+        }
+        for (const node of document.elementsFromPoint(innerWidth / 2, innerHeight / 2)) {
+          const color = covers(node) && (gradient(node, true) || opaque(plain(node)) || gradient(node));
+          if (color) return color;
+        }
+      } catch {}
+      // Not "#ffffff", which older servers say when they do not know the colour.
+      return "rgb(255, 255, 255)";
     }
     function send() {
       try { parent.postMessage({ [field]: pick() }, target); } catch {}
     }
+    let waiting = 0;
+    function soon() {
+      waiting ||= requestAnimationFrame(function () { waiting = 0; send(); });
+    }
     function watchCanvas() {
       try {
-        const observer = new MutationObserver(send);
+        const observer = new MutationObserver(soon);
         const options = { attributes: true, attributeFilter: ["style", "class"] };
         observer.observe(root, options);
         if (document.body) observer.observe(document.body, options);
       } catch {}
     }
 
-    if (parent !== window) {
+    if (${forApp ? "true" : "parent !== window"}) {
       let authoredTheme = root.hasAttribute("data-theme");
       function onAuthoredTheme() {
         authoredTheme = true;
@@ -44,10 +95,7 @@ export function previewCanvasBootstrap(targetOrigin: string): string {
       }
       const themeObserver = new MutationObserver(onAuthoredTheme);
       themeObserver.observe(root, { attributes: true, attributeFilter: ["data-theme"] });
-      window.addEventListener("message", function (event) {
-        if (event.source !== parent || (target !== "*" && event.origin !== target)) return;
-        const theme = event.data?.[field];
-        if (theme !== "light" && theme !== "dark") return;
+      function follow(theme) {
         if (themeObserver.takeRecords().length) onAuthoredTheme();
         if (authoredTheme || root.dataset.theme === theme) return;
         root.dataset.theme = theme;
@@ -55,7 +103,8 @@ export function previewCanvasBootstrap(targetOrigin: string): string {
         // Ignore our own write. An authored write of the same value still takes ownership.
         themeObserver.takeRecords();
         send();
-      });
+      }
+      ${forApp ? FOLLOW_SYSTEM : FOLLOW_READER}
     }
 
     send();

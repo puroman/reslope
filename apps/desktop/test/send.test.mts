@@ -53,7 +53,7 @@ async function until(ready: () => unknown, what: string, ms = 8000) {
 const text = () => app.ask<string>("run", 0, "document.body.innerText").catch(() => "");
 const says = (words: string) => until(async () => (await text()).replace(/\s+/g, " ").includes(words), `It does not say “${words}”`);
 async function press(label: string) {
-  const find = `[...document.querySelectorAll("button:not(:disabled)")].findLast(button => (button.ariaLabel ?? button.innerText).trim() === ${JSON.stringify(label)})`;
+  const find = `[...document.querySelectorAll("button:not(:disabled)")].findLast(button => button.checkVisibility() && (button.ariaLabel ?? button.innerText).trim() === ${JSON.stringify(label)})`;
   await until(() => app.ask("run", 0, `!!(${find})`), `There is no button “${label}”`);
   await app.ask("run", 0, `void ${find}.click()`);
 }
@@ -76,13 +76,14 @@ async function openLibrary() {
   }, "The library is not there");
   return view;
 }
-async function signIn() {
+async function signIn(server = acme, person = there.person) {
+  const before = opened.length;
   await app.ask("menu", "File", "Add server…");
   await until(() => app.ask("run", 0, `!!document.querySelector("#address")`), "There is no field for the address");
-  await app.ask("run", 0, `void (document.querySelector("#address").value = ${JSON.stringify(acme.address)})`);
+  await app.ask("run", 0, `void (document.querySelector("#address").value = ${JSON.stringify(server.address)})`);
   await press("Continue");
-  await until(() => opened.length, "The browser does not open");
-  assert.equal((await fetch(await there.person.approve(opened.at(-1)!))).status, 200);
+  await until(() => opened.length > before, "The browser does not open");
+  assert.equal((await fetch(await person.approve(opened.at(-1)!))).status, 200);
   await says("Signed in to Reslope");
   await press("Open Reslope");
   await until(async () => (await app.ask<number[]>("order")).at(-1), "The server is not there");
@@ -116,11 +117,25 @@ function holdAfter(count: number) {
   acme.answerInstead((path, _response, request) => request.method === "POST" && /\/(publications|versions)$/.test(path) && ++seen > count);
 }
 
+it("keeps focus on the selected server for the next arrow key", async () => {
+  await start();
+  const state = await app.ask<object>("run", 0, "reslope.state()");
+  const places = ["Acme", "North", "South"].map(server => ({ id: server, server, account: "maya@example.org", signedIn: true }));
+  await app.ask("sendState", { ...state, move: { at: "choose", title: "Plan", versions: 1, places, press: { move: "new" } } }, 100_000);
+  await says("Send to Acme");
+  await app.ask("focus", 0);
+  await app.ask("run", 0, 'document.querySelector(".move input:checked").focus()');
+  for (const server of ["North", "South"]) {
+    await app.ask("key", 0, "Down", []);
+    await says("Send to " + server);
+    assert.equal(await app.ask("run", 0, "document.activeElement.value"), server);
+  }
+});
+
 it("sends an artifact for the first time, later sends only what is new, and opens it there", async () => {
   const plan = await publish(3);
   await start();
-  await signIn();
-  const view = await openLibrary();
+  const page = await signIn(), view = await openLibrary();
   await askFor(view, plan.slug);
   await says("Send “Autumn plan” to a server");
   await says("All 3 versions go to Reslope");
@@ -143,7 +158,20 @@ it("sends an artifact for the first time, later sends only what is new, and open
   await press("Send 1 version");
   await says("Both have the same newest version.");
   assert.equal((await versionsThere(link.there)).length, 4);
+  // The page of the server can hold something that is not finished.
+  await app.ask("run", page, `void addEventListener("beforeunload", event => event.preventDefault())`);
+  const before = await app.ask("address", page);
   await press("Open on Reslope");
+  await says("Leave this page?");
+  await press("Cancel");
+  await back(page);
+  await closes();
+  assert.equal(await app.ask("address", page), before);
+  await openLibrary();
+  await askFor(view, plan.slug);
+  await press("Open on Reslope");
+  await says("Leave this page?");
+  await press("Leave");
   await until(async () => (await app.ask<string>("address", (await app.ask<number[]>("order")).at(-1)!)) === `${acme.address}/s/${link.there}`, "It does not open there");
   await closes();
 });
@@ -152,10 +180,33 @@ it("sends an artifact for the first time, later sends only what is new, and open
 const knows = (view: number, links: object) => until(async () => isDeepStrictEqual(await app.ask("run", view, "window.reslopeMoves"), links), "The page does not hear of it");
 /** Waits for the first element of the page with this selector and text, and presses it. */
 async function pressIn(view: number, selector: string, words = "") {
-  const find = `[...document.querySelectorAll(${JSON.stringify(selector)})].find(element => element.innerText.includes(${JSON.stringify(words)}))`;
+  const find = `[...document.querySelectorAll(${JSON.stringify(selector)})].find(element => element.innerText.replace(/\\s+/g, " ").includes(${JSON.stringify(words)}))`;
   await until(() => app.ask("run", view, `!!(${find})`), `The page has no ${selector} “${words}”`);
   await app.ask("run", view, `void ${find}.click()`);
 }
+
+it("tells two servers called Reslope apart in Send, but gives the page only the name", async () => {
+  const plan = await publish(1);
+  await start();
+  await signIn();
+  const view = await openLibrary();
+  await signIn(mine, library.person);
+  await app.ask("menu", "Servers", name);
+  await askFor(view, plan.slug);
+  await says("Send “Autumn plan” to a server");
+  const titles = [acme, mine].map(server => "Reslope · " + new URL(server.address).host);
+  assert.deepEqual(await app.ask("run", 0, '[...document.querySelectorAll(".choice b")].map(row => row.textContent)'), titles);
+  await press("Send to " + titles[0]);
+  await says("Both have the same newest version.");
+  await knows(view, { [plan.slug]: { server: "Reslope", state: "same", maySend: true } });
+  await press("Send to another server");
+  await press("Send to " + titles[1]);
+  await says("Both have the same newest version.");
+  await press("Close");
+  await askFor(view, plan.slug);
+  await says("It is on more than one server.");
+  assert.deepEqual(await app.ask("run", 0, '[...document.querySelectorAll(".dialog .pick b")].map(row => row.textContent).sort()'), titles.sort());
+});
 
 it("shows in the library what is on a server, and opens the window from the menus and from the reader", async () => {
   const plan = await publish(1);
@@ -179,9 +230,10 @@ it("shows in the library what is on a server, and opens the window from the menu
   await publish(1, plan);
   // A page that nobody sees does not wait for new versions, so it loads again. The app hears of the version from what the reader asks for.
   await app.ask("run", view, "void location.reload()");
-  await until(() => app.ask("run", view, `!!document.querySelector(".reader-indicator .reader-word")?.innerText.includes("Changes not sent")`), "The reader does not say it", 15_000);
-  await pressIn(view, ".reader-indicator");
-  await pressIn(view, ".reader-state button", "Send");
+  await until(() => app.ask("run", view, `window.reslopeMoves?.[${JSON.stringify(plan.slug)}]?.state === "not-sent"`), "The page does not hear it", 15_000);
+  await until(() => app.ask("run", 0, `document.querySelector(".about")?.innerText === "Changes not sent"`), "The strip does not say it");
+  await press("More");
+  await pressIn(view, "[role=menuitem]", "On Reslope Changes not sent");
   await says("1 version from " + name + " is not on Reslope yet.");
   // An artifact gets none of it, and the page of the server only what is about its own artifact.
   assert.equal(await app.ask("runInUpload", view, "let seen; try { seen = typeof top.reslopeMoves; } catch { seen = 'refused'; } [typeof window.reslopeMoves, seen].join()"), "undefined,refused");
@@ -189,6 +241,60 @@ it("shows in the library what is on a server, and opens the window from the menu
   await press("Close");
   await app.ask("run", view, `void location.assign("/")`);
   await until(async () => await word() === "Changes not sent", "The card does not say it");
+});
+
+it("says in the library on this computer that nobody else can open an artifact, and shares as before on a server", async () => {
+  const plan = await publish(1), theirs = await publish(1, undefined, there);
+  await start();
+  const other = await signIn(), view = await openLibrary();
+  const words = (page: number, selector: string) => app.ask<string | null>("run", page, `document.querySelector(${JSON.stringify(selector)})?.innerText.replace(/\\s+/g, " ").trim() ?? null`);
+  const shows = (page: number, words: string) => until(() => app.ask("run", page, `document.body.innerText.replace(/\\s+/g, " ").includes(${JSON.stringify(words)})`), `The page does not say “${words}”`);
+  const gone = (page: number) => until(async () => await words(page, "[role=dialog]") === null, "The dialog stays");
+  const cardMenu = (slug: string) => `[data-slug="${slug}"] .ds-card-actions button`;
+  /** Chooses a file, reads who will be able to open it, and leaves. */
+  async function upload(page: number, sentence: string) {
+    await app.ask("run", page, `{ const files = new DataTransfer(), input = document.querySelector("input[type=file]"); files.items.add(new File(["<title>Plan</title>"], "plan.html")); input.files = files.files; input.dispatchEvent(new Event("change", { bubbles: true })); }`);
+    await shows(page, sentence);
+    await pressIn(page, "[role=dialog] button", "Cancel");
+    await gone(page);
+  }
+  const places = (page: number) => app.ask<string[]>("run", page, `[...document.querySelectorAll("[id^=feed-scope-]")].map(place => place.id.slice("feed-scope-".length))`);
+  assert.deepEqual(await places(view), ["feed", "owned", "pinned", "recent"], "nothing can be shared or public here");
+  await upload(view, "Only on this computer. Nobody else can open it.");
+  await pressIn(view, cardMenu(plan.slug));
+  await pressIn(view, "[role=menuitem]", "Share");
+  await shows(view, "Nobody else can open it here. Send it to a server to share it.");
+  assert.equal(await words(view, "[role=dialog] h2"), "Only on this computer");
+  assert.doesNotMatch((await words(view, "body"))!, /Copy link|administrators/);
+  await pressIn(view, "[role=dialog] button", "Send to a server");
+  await says("Send “Autumn plan” to a server");
+  await gone(view);
+  await press("Send to Reslope");
+  await says("Both have the same newest version.");
+  await press("Close");
+  // The reader has the same dialog, which now names the server.
+  await app.ask("run", view, `void location.assign("/s/${plan.slug}")`);
+  await press("Share");
+  await shows(view, "Nobody else can open this copy. It is also on Reslope, and you can share it there.");
+  assert.equal(await words(view, "[role=dialog] h2"), "Share “Autumn plan”");
+  await pressIn(view, "[role=dialog] button", "Share it on Reslope");
+  await says("Both have the same newest version.");
+  await press("Close");
+  await app.ask("run", view, `void location.assign("/account")`);
+  await shows(view, "Appearance");
+  assert.equal(await words(view, "#new-artifacts"), null);
+
+  // The page of a server, from the same files, is as it was.
+  await app.ask("menu", "Servers", "Reslope");
+  await back(other);
+  assert.deepEqual(await places(other), ["feed", "owned", "collab", "pinned", "recent", "public"]);
+  await upload(other, "Only you and administrators will be able to open it.");
+  await pressIn(other, cardMenu(theirs.slug));
+  await pressIn(other, "[role=menuitem]", "Share");
+  await shows(other, "Share “Autumn plan”");
+  await shows(other, "Copy link");
+  await app.ask("run", other, `void location.assign("/account")`);
+  await shows(other, "Who can open them");
 });
 
 it("gets an artifact from the page of a server, also when nobody has opened the library yet", async () => {
@@ -208,8 +314,13 @@ it("gets an artifact from the page of a server, also when nobody has opened the 
     return view && await app.ask("run", view, `!!document.querySelector("#feed-results") && !!window.reslopeMoves`).catch(() => false);
   }, "The server's page does not hear that there is a library");
   await pressIn(view, `[data-slug="${plan.slug}"] .ds-card-actions button`);
+  await app.ask("size", 480, 360);
+  await until(() => app.ask("run", 0, "innerWidth <= 480 && innerHeight <= 360"), "The window does not get small");
   await pressIn(view, "[role=menuitem]", "Get to " + name);
   await says("Get “Autumn plan” to " + name);
+  await until(async () => await app.ask("run", 0, "document.activeElement.innerText") === "Get to " + name, "The keyboard is not on the button");
+  assert.equal(await app.ask("run", 0, `document.querySelector(".move .dialog").scrollTop`), 0, "The window about Get does not begin at its top");
+  await app.ask("size", 1200, 800);
   // An uploaded page cannot ask for it. Only the app's own view starts it.
   assert.equal(existsSync(join(profile, "library/links.json")), false);
   await press("Get to " + name);
@@ -284,6 +395,40 @@ it("gets the newest version of the server", async () => {
   await says("The newest version is on " + name + ".");
   assert.equal(await versionsHere(), 2);
   assert.equal((await versionsThere(slug)).length, 3);
+});
+
+it("says on the page of the server that there is a newer version, without a visit to the library", async () => {
+  const plan = await publish(1);
+  await start();
+  const other = await signIn(), view = await openLibrary();
+  await askFor(view, plan.slug);
+  await press("Send to Reslope");
+  await says("Both have the same newest version.");
+  await press("Close");
+  const { slug } = linkOf(plan.slug), [{ id }] = await versionsThere(slug);
+  /** The line under the button More in the reader. */
+  const line = async (words: string) => {
+    await until(() => app.ask("run", other, `!!document.querySelector(".fs-viewer")`).catch(() => false), "The reader does not open");
+    await pressIn(other, "button[aria-label=More]");
+    await until(() => app.ask("run", other, `[...document.querySelectorAll("[role=menuitem]")].some(item => item.innerText.replace(/\\s+/g, " ").trim() === ${JSON.stringify(`On ${name} ${words}`)})`), `The menu does not say “${words}”`, 15_000);
+  };
+  await app.ask("menu", "Servers", "Reslope");
+  await back(other);
+  await app.ask("run", other, `void location.assign("/s/${slug}")`);
+  await line("Same on both");
+  // The page is there already.
+  acme.answerInstead((path, response) => {
+    if (!path.startsWith("/api/v1/artifacts/")) return false;
+    response.writeHead(503).end();
+    return true;
+  });
+  await app.ask("focusWindow");
+  await until(() => app.ask("run", other, `window.reslopeMoves["${slug}"].unsure`), "The page does not hear that nobody could compare", 15_000);
+  acme.answerInstead(null);
+  await publish(1, { slug, versionId: id }, there);
+  await app.ask("run", other, "void location.reload()");
+  await pause(500);
+  await line("Newer on Reslope");
 });
 
 it("lets the person choose when both sides changed, saves mine before it takes theirs, and opens it", async () => {
@@ -402,7 +547,7 @@ it("says what a server refused, that it is not there any more, and that the pers
   await says("You are signed out of Reslope. This is what was known last.");
   const count = writes().length;
   await press("Sign in to Reslope");
-  await says("Finish signing in in your browser");
+  await says("Finish signing in with your browser");
   assert.equal(writes().length, count);
 });
 

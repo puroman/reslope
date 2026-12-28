@@ -1,5 +1,5 @@
 import { cleanName } from "@reslope/connections/names";
-import { commentAnchorSchema, commentAttachmentSchema, commentIdSchema as id, type CommentMessage, type CommentPage, type CommentThread, type CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
+import { commentAnchorSchema, commentAttachmentSchema, commentIdSchema as id, type CommentMessage, type CommentPage, type CommentReaction, type CommentThread, type CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
 import { mentionsSchema, type MentionCandidatePage } from "@reslope/contracts/discussions/mention-types";
 import { z } from "zod";
 
@@ -14,13 +14,16 @@ const pageOf = <T>(item: z.ZodType<T>) => z.object({
   counts: z.object({ open: z.number().int().nonnegative(), resolved: z.number().int().nonnegative() }).optional().catch(undefined),
 });
 
+/** The server lets only emoji through. */
+const reaction: z.ZodType<CommentReaction> = z.object({ emoji: z.string().min(1).max(128), count: z.number().int().positive(), reacted: yes });
+
 const message: z.ZodType<CommentMessage> = z.object({
   id, revision: z.number(), createdAt: time, threadId: id, isRoot: z.boolean(), editedAt: time.nullable(), authorUserId: z.string(), authorDisplayName: name,
   content: z.discriminatedUnion("state", [
     z.object({ state: z.literal("visible"), body: z.string(), format: z.enum(["plain", "lightweight"]).optional().catch("plain"), mentions: mentionsSchema.optional().catch(undefined) }),
     z.object({ state: z.literal("deleted"), deletedAt: time, deletedBy: z.string() }),
   ]),
-  attachments: listOf(commentAttachmentSchema).optional().catch(undefined),
+  attachments: listOf(commentAttachmentSchema).optional().catch(undefined), reactions: listOf(reaction).optional().catch(undefined),
 });
 
 const thread: z.ZodType<CommentThread> = z.object({
@@ -41,13 +44,15 @@ const row: z.ZodType<CommentThreadDetail> = z.object({
   space: z.object({ id: z.string(), createdAt: time, siteId: id, versionId: id,
     entry: z.discriminatedUnion("kind", [z.object({ kind: z.literal("main") }), z.object({ kind: z.literal("share"), shareId: id })]) }),
   thread, messages: pageOf(message),
+  // Its `preview` says that this person may open it.
+  originalVersion: z.object({ number: z.number().int().positive(), preview: z.object({ entry: z.string(), packagePaths: yes }).nullable().catch(null) }).optional().catch(undefined),
   permissions: z.object({ canReply: yes, canResolve: yes, canReopen: yes, messages: grants }),
 }).refine(begins);
 
 const access = z.object({
   canRead: z.boolean(), canCreate: yes, canReply: yes, canManageSettings: yes, canModerate: yes, canResolveAny: yes,
   userId: z.string().nullable(), isAuthenticated: yes, needsLogin: yes, canReadVersions: yes,
-  // It would add the discussions of every share link. The app shows the artifact's own one.
+  // It would add the discussions of every share link. The app shows one at a time.
 }).transform(said => ({ ...said, canAggregate: false }));
 
 const unread = z.object({
@@ -72,6 +77,8 @@ export const readThread = (said: unknown) => row.parse(said);
 /** The same without what was said in it. */
 export const readStatus = (said: unknown) => thread.parse(said);
 export const readMessage = (said: unknown) => message.parse(said);
+export const readLikes = (said: unknown) => z.object({ count: z.number().int().nonnegative(), liked: z.boolean() }).parse(said);
+export const readReactions = (said: unknown) => listOf(reaction).parse(said);
 /** The server compares a name letter by letter. One that the app would show in another way cannot be sent, so it is left out. */
 export const readPeople = (said: unknown): Person[] => z.object({ items: listOf(person) }).parse(said).items;
 export const readThreads = (said: unknown): CommentPage<CommentThreadDetail> => pageOf(row).parse(said);

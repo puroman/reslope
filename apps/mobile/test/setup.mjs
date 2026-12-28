@@ -2,7 +2,7 @@
 // They prove what a screen shows and does. How it looks and feels on a phone needs a device.
 import { mock } from "bun:test";
 import { JSDOM } from "jsdom";
-import { cloneElement, createContext, createElement, useContext, useEffect, useImperativeHandle, useLayoutEffect, useRef } from "react";
+import { cloneElement, createContext, createElement, useContext, useEffect, useImperativeHandle, useLayoutEffect, useReducer, useRef } from "react";
 
 const { window } = new JSDOM("", { url: "https://app.example.test", pretendToBeVisual: true });
 Object.assign(globalThis, { window, document: window.document, IS_REACT_ACT_ENVIRONMENT: true });
@@ -12,14 +12,22 @@ for (const name of ["navigator", "Node", "HTMLElement", "ShadowRoot", "Event", "
 const web = await import("react-native-web");
 // As a phone names it.
 window.HTMLTextAreaElement.prototype.setSelection = window.HTMLTextAreaElement.prototype.setSelectionRange;
+/** What can be read on the screen, without what is there but hidden from everybody. */
+globalThis.readable = () => {
+  const page = document.body.cloneNode(true);
+  for (const each of page.querySelectorAll("[aria-hidden=true]")) each.remove();
+  return page.textContent;
+};
 /** What was read aloud. */
 globalThis.announced = [];
 /** Whether a screen reader is on, who waits to hear that, and what it was sent to last. */
-globalThis.screenReader = { on: false, told: undefined, at: undefined };
+const readers = new Set();
+globalThis.screenReader = { on: false, get told() { return readers.size ? now => { for (const told of [...readers]) told(now); } : undefined; }, at: undefined };
 Object.assign(web.AccessibilityInfo, {
   announceForAccessibilityWithOptions: text => { announced.push(text); },
+  announceForAccessibility: text => { announced.push(text); },
   isScreenReaderEnabled: async () => screenReader.on,
-  addEventListener: (_, told) => { screenReader.told = told; return { remove: () => { screenReader.told = undefined; } }; },
+  addEventListener: (_, told) => { readers.add(told); return { remove: () => { readers.delete(told); } }; },
   sendAccessibilityEvent: view => { screenReader.at = view.getAttribute("aria-label"); },
 });
 // The web version drops the hint and the classes.
@@ -42,7 +50,7 @@ const Pressable = ({ accessibilityActions: offered, onAccessibilityAction, onLay
   const name = props.accessibilityLabel;
   if (props.onPressIn) pressables[name] = props;
   // eslint-disable-next-line react-hooks/exhaustive-deps -- As a phone does it: for a new size, not for a new function.
-  useLayoutEffect(() => { onLayout?.({ nativeEvent: { layout: viewSize } }); }, [viewSize]);
+  useLayoutEffect(() => { onLayout?.({ nativeEvent: { layout: viewSize.named?.[name] ?? viewSize } }); }, [viewSize]);
   useLayoutEffect(() => {
     if (!offered) return;
     const mine = cardActions[name] = { names: offered.map(({ label }) => label), choose: label => onAccessibilityAction({ nativeEvent: { actionName: offered.find(each => each.label === label).name } }) };
@@ -52,7 +60,7 @@ const Pressable = ({ accessibilityActions: offered, onAccessibilityAction, onLay
 };
 /** Android's way back: each function that waits for it, the last one first in line. */
 globalThis.wayBack = [];
-const BackHandler = { addEventListener: (_, back) => { wayBack.push(back); return { remove: () => { wayBack.splice(wayBack.indexOf(back), 1); } }; } };
+const BackHandler = { exitApp: () => { phone.went.push("exit"); }, addEventListener: (_, back) => { wayBack.push(back); return { remove: () => { wayBack.splice(wayBack.indexOf(back), 1); } }; } };
 /** What waits for the keyboard, by the name of the event. */
 globalThis.keyboard = {};
 const waiting = {};
@@ -63,7 +71,7 @@ const Keyboard = { ...web.Keyboard, addListener: (name, told) => {
   return { remove: () => { all.delete(told); if (!all.size) delete keyboard[name]; } };
 } };
 globalThis.requestAnimationFrame ??= run => setTimeout(run);
-/** Where each view is that asks, and how large. */
+/** Where each view is that asks, and how large, with `content` how long what scrolls is, and with `named` where these buttons are. */
 globalThis.viewSize = { x: 0, y: 0, width: 400, height: 800 };
 /** VoiceOver's own gesture for back, as the page on the screen takes it. An iPhone lays a view that may collapse beside its
     children, and then the gesture does not come from inside them. */
@@ -77,16 +85,28 @@ const View = ({ onAccessibilityEscape, onLayout, ...props }) => {
   }, [onAccessibilityEscape, props.collapsable]);
   return createElement(web.View, { ...props, dataSet: { class: props.className } });
 };
+const ScrollView = ({ onContentSizeChange, ...props }) => {
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- As a phone does it: for a new size, not for a new function.
+  useLayoutEffect(() => { onContentSizeChange?.(viewSize.width, viewSize.content ?? 0); }, [viewSize]);
+  return createElement(web.ScrollView, props);
+};
 /** It takes Escape for Android's way back, once a fade is over, which jsdom does not draw. */
-const Modal = props => createElement(web.Modal, { ...props, animationType: "none" });
-mock.module("react-native", () => ({ ...web, Modal, BackHandler, Keyboard, View, Pressable, TextInput, FlatList, Image, PlatformColor: name => name,
+const Modal = props => createElement(web.Modal, { ...props, animationType: "none", onShow: () => {
+  // An iPhone's window ignores what the app had asked for before it was there.
+  if (web.Platform.OS === "ios") delete bars.picture;
+  props.onShow?.();
+} });
+const StatusBar = ({ barStyle }) => { useEffect(() => { bars.picture = barStyle; return () => { delete bars.picture; }; }, [barStyle]); return null; };
+mock.module("react-native", () => ({ ...web, Modal, StatusBar, BackHandler, Keyboard, View, ScrollView, Pressable, TextInput, FlatList, Image, PlatformColor: name => name,
   Share: { sharedAction: "sharedAction", share: (...asked) => phone.sheet(...asked) } }));
 
 /** The phone's files by name, and what the app sends: a test can take the place of `phone.fetch`. */
 globalThis.phone = { files: new Map(), fetch: globalThis.fetch };
 /** The folders that an iPhone's backup leaves out. */
 phone.leftOut = [];
-mock.module("expo", () => ({ uuid: { v4: () => crypto.randomUUID() }, requireNativeModule: () => ({ leaveOut(folder) { phone.leftOut.push(folder); } }) }));
+phone.native = {};
+mock.module("expo", () => ({ uuid: { v4: () => crypto.randomUUID() }, requireNativeModule: () => ({ leaveOut(folder) { phone.leftOut.push(folder); } }),
+  requireOptionalNativeModule: name => phone.native[name] ?? null }));
 mock.module("expo/fetch", () => ({ fetch: (...request) => phone.fetch(...request) }));
 /** Where the app's own pages wanted to go. */
 phone.went = [];
@@ -141,7 +161,7 @@ mock.module("expo-file-system", () => {
   }
   class File {
     // An address of the system stands for a file outside the app.
-    constructor(folder, ...names) { Object.assign(this, { path: at(folder, ...names), name: names.at(-1) }); }
+    constructor(folder, ...names) { Object.assign(this, { path: at(folder, ...names).replace("file:///", ""), name: names.at(-1) }); }
     get uri() { return `file:///${this.path}`; }
     // Android looks only at a name without spaces.
     get type() { return /^[^\s#]+\.csv$/.test(this.name) ? "text/csv" : ""; }
@@ -173,7 +193,7 @@ mock.module("expo-file-system", () => {
       phone.files.delete(this.path);
     }
   }
-  return { Paths: { document: "documents", cache: "cache", get availableDiskSpace() { return phone.space ?? 1e12; } }, Directory, File };
+  return { FileMode: { ReadOnly: "r" }, Paths: { document: "documents", cache: "cache", get availableDiskSpace() { return phone.space ?? 1e12; } }, Directory, File };
 });
 const insets = createContext({ top: 0, right: 0, bottom: 0, left: 0 });
 mock.module("react-native-safe-area-context", () => ({ SafeAreaInsetsContext: insets, useSafeAreaInsets: () => useContext(insets) }));
@@ -196,7 +216,7 @@ const CardLink = ({ children, ...props }) => {
   const [{ props: { children: card } }, { props: { children: items } }] = children;
   const { accessibilityLabel: name } = card.props;
   useLayoutEffect(() => {
-    const menu = cardMenus[name] = Object.fromEntries(items.map(({ props }) => [props.children, props.onPress]));
+    const menu = cardMenus[name] = Object.fromEntries(items.flat().flatMap(({ props }) => props.inline ? props.children : { props }).map(({ props }) => [props.children, props.onPress]));
     return () => { if (cardMenus[name] === menu) delete cardMenus[name]; };
   });
   return cloneElement(card, { onPress: props.onPress });
@@ -206,7 +226,7 @@ mock.module("expo-router", () => ({
   Link,
   Stack: { Screen: ({ options: { title, headerLeft, statusBarStyle } }) => { useEffect(() => { if (statusBarStyle) bars.clock = statusBarStyle; }, [statusBarStyle]); return title && createElement(web.Text, { role: "heading" }, headerLeft ? headerLeft({}) : title); }, SearchBar, Toolbar },
   Redirect: ({ href }) => { useEffect(() => { phone.went.push(`redirect ${href}`); }, [href]); return null; },
-  router: Object.fromEntries(["navigate", "dismissTo", "back"].map(way => [way, to => { phone.went.push(to === undefined ? way : `${way} ${typeof to === "string" ? to : JSON.stringify(to)}`); }])),
+  router: Object.fromEntries(["navigate", "dismissTo", "dismissAll", "replace", "back"].map(way => [way, to => { phone.went.push(to === undefined ? way : `${way} ${typeof to === "string" ? to : JSON.stringify(to)}`); }]).concat([["canDismiss", () => true]])),
   // A "leave" event stands for another screen that opens over this one, and "back" for its end.
   useFocusEffect: effect => {
     const behind = useRef(false);
@@ -221,18 +241,33 @@ mock.module("expo-router", () => ({
   },
   useLocalSearchParams: () => Object.fromEntries(new URLSearchParams(window.location.search)),
 }));
-mock.module("expo-router/react-navigation", () => ({ useHeaderHeight: () => 0, useTheme: () => ({ dark: false }) }));
-/** How the clock and Android's buttons are drawn now. */
+mock.module("expo-router/react-navigation", () => ({ useHeaderHeight: () => 0, useTheme: () => ({ dark: theme.dark }) }));
+globalThis.replaceFile = (path, exports) => mock.module(new URL(path, import.meta.url).pathname, () => exports);
+/** How the clock and Android's buttons are drawn now, and both in the window of Android's sheet. */
 globalThis.bars = {};
 const bar = name => ({ style }) => { useEffect(() => { bars[name] = style; }, [style]); return null; };
 mock.module("expo-status-bar", () => ({ StatusBar: bar("clock") }));
 mock.module("expo-navigation-bar", () => ({ NavigationBar: bar("buttons") }));
 mock.module("expo-constants", () => ({ default: { expoConfig: { version: "1.2.3" } } }));
 const fade = { duration: () => fade, reduceMotion: () => fade };
-mock.module("react-native-reanimated", () => ({ default: { View: ({ children }) => createElement("div", null, children) }, useSharedValue: first => { const { current } = useRef({ now: first }); return useRef({ get: () => current.now, set: next => { current.now = next; } }).current; }, useAnimatedStyle: () => ({}), withTiming: to => to, FadeInDown: null, FadeOutDown: null, FadeIn: fade, FadeOut: fade, Keyframe: class { duration() { return this; } }, ReduceMotion: {}, useReducedMotion: () => false }));
-/** Fingers need a device. */
-const gesture = () => ({});
-mock.module("react-native-gesture-handler", () => ({ GestureDetector: box, GestureHandlerRootView: box, usePanGesture: gesture, usePinchGesture: gesture, useSimultaneousGestures: gesture, useTapGesture: gesture }));
+/** Every view whose place can change, so that it is drawn again when a value does. A movement is over at once. */
+const moving = new Set();
+/** With "Reduce Motion", and how often something has moved nevertheless. A movement stops `short` of its end. */
+globalThis.stillness = { on: false, moves: 0, fades: 0, short: 0 };
+const Moving = ({ style, entering, exiting, ...props }) => {
+  const [, again] = useReducer(count => count + 1, 0);
+  useLayoutEffect(() => { moving.add(again); return () => { moving.delete(again); }; }, []);
+  return createElement(web.View, { ...props, style: [style].flat(9).map(each => each?.now?.() ?? each) });
+};
+mock.module("react-native-reanimated", () => ({ default: { View: Moving }, useSharedValue: first => { const { current } = useRef({ now: first }); return useRef({ get: () => current.now, set: next => { if (Object.is(current.now, next)) return; current.now = next; for (const again of [...moving]) again(); } }).current; },
+  useDerivedValue: get => ({ get }), useAnimatedStyle: now => ({ now }), withTiming: (to, { reduceMotion } = {}) => { if (reduceMotion === "never") stillness.fades++; return to; }, withSpring: to => { stillness.moves++; return to - stillness.short; },
+  interpolate: (value, [from, to], [first, last]) => first + (last - first) * Math.max(0, Math.min(1, (value - from) / (to - from))),
+  FadeInDown: null, FadeOutDown: null, FadeIn: fade, FadeOut: fade, Keyframe: class { duration() { return this; } }, ReduceMotion: { Never: "never" }, useReducedMotion: () => stillness.on }));
+mock.module("react-native-worklets", () => ({ scheduleOnRN: (run, ...given) => run(...given) }));
+/** Fingers need a device. A test can do with this what the last drag hears. */
+globalThis.finger = {};
+const gesture = () => ({}), pan = heard => { globalThis.finger = heard; return {}; };
+mock.module("react-native-gesture-handler", () => ({ GestureDetector: box, GestureHandlerRootView: ({ children }) => createElement("div", { "data-gestures": "" }, children), usePanGesture: pan, usePinchGesture: gesture, useSimultaneousGestures: gesture, useTapGesture: gesture }));
 /** A finger draws the row to the right: here that is a double click. */
 const Swipeable = ({ ref, enabled, onSwipeableWillOpen, children }) => {
   useImperativeHandle(ref, () => ({ close() {} }));
@@ -240,7 +275,7 @@ const Swipeable = ({ ref, enabled, onSwipeableWillOpen, children }) => {
 };
 mock.module("react-native-gesture-handler/ReanimatedSwipeable", () => ({ default: Swipeable }));
 /** The theme the app asked for last, and the one that what lies behind the pages was made for. */
-globalThis.theme = { asked: undefined, behind: undefined };
+globalThis.theme = { asked: undefined, behind: undefined, dark: false };
 mock.module("expo-system-ui", () => ({ setBackgroundColorAsync: async () => { theme.behind = theme.asked; } }));
 mock.module("uniwind", () => ({ Uniwind: { setTheme: name => { theme.asked = name; } }, useCSSVariable: names => names.map(name => name.replace("--color-", "")) }));
 
@@ -272,10 +307,12 @@ mock.module("@expo/ui/community/segmented-control", () => ({ SegmentedControl: (
 const stack = ({ modifiers = [], children }) => createElement("div", { ...Object.assign({}, ...modifiers), key: modifiers.length }, children);
 mock.module("@expo/ui/swift-ui", () => ({
   Alert: Object.assign(alert, { Trigger: () => null, Message: box, Actions: box }),
-  Button: button, Form: box, Host: box, HStack: box, VStack: stack, RNHostView: box, Spacer: () => null, Text: text, Image: symbol, Section: section, Toggle: toggle,
+  Button: button, ControlGroup: box, Form: box, Host: box, HStack: box, VStack: stack, RNHostView: box, Spacer: () => null, Text: text, Image: symbol, Section: section, Toggle: toggle,
   Menu: ({ label, children }) => createElement("nav", null, label, children),
   Overlay: Object.assign(box, { Content: box }),
-  BottomSheet: ({ isPresented, children }) => isPresented && createElement("div", { role: "dialog" }, children),
+  // It slides away for as long as a test says.
+  // A double click swipes it away.
+  BottomSheet: ({ isPresented, onIsPresentedChange, children }) => (isPresented || phone.slides) && createElement("div", { role: "dialog", onDoubleClick: () => onIsPresentedChange?.(false) }, children),
   Picker: ({ label, selection, onSelectionChange, children }) => createElement("fieldset", null, label, children.map((option, index) => createElement("button", { key: index, role: "menuitemradio", "aria-checked": index === selection, onClick: () => onSelectionChange(index) }, option))),
   LabeledContent: ({ label, children }) => createElement("div", null, createElement("span", null, label), children),
 }));
@@ -285,12 +322,14 @@ mock.module("@expo/ui/swift-ui/modifiers", () => Object.fromEntries(
     .concat([["disabled", (disabled = true) => ({ disabled })], ["accessibilityLabel", label => ({ "aria-label": label })], ["accessibilityHint", hint => ({ "aria-description": hint })],
       // A double click stands for dragging the sheet to its full height.
       ["presentationDetents", (_, { selection, onSelectionChange }) => ({ "data-height": JSON.stringify(selection), onDoubleClick: () => onSelectionChange("large") })],
-       ["shapes", { rectangle: nothing, capsule: nothing }]])));
+       ["shapes", { rectangle: nothing, capsule: nothing, roundedRectangle: nothing }]])));
 // As on an iPhone, a tap on a button also closes the alert and says so.
 const alert = ({ title, isPresented, onIsPresentedChange, children }) =>
   isPresented && createElement("div", { role: "alertdialog", onClick: () => onIsPresentedChange?.(false) }, title, children);
 const dialog = ({ modifiers = [], onDismissRequest, children }) => createElement("div", { ...Object.assign({}, ...modifiers), role: "alertdialog", onClick: event => { if (event.target === event.currentTarget) onDismissRequest(); } }, children);
 const menuItem = Object.assign(button, { Text: box, SupportingText: box, LeadingIcon: box, SelectedLeadingIcon: () => null });
+/** A plain box, unless a tap does something. */
+const tapped = ({ modifiers = [], children }) => { const { onClick, ...props } = Object.assign({}, ...modifiers); return onClick ? createElement("button", { ...props, onClick }, children) : createElement("div", null, children); };
 /** What Android was asked for last: a snackbar, which `end` finishes, and a sheet that slid away, which takes until `sliding` is done.
     Until Compose has drawn it, a snackbar's host refuses: once for `undrawn`. */
 globalThis.androidAsked = {};
@@ -298,7 +337,13 @@ mock.module("@expo/ui/jetpack-compose", () => ({
   Badge: box, BadgedBox: Object.assign(box, { Badge: box }), IconButton: button, FilledIconButton: button, HorizontalFloatingToolbar: box, Spacer: () => null, RNHostView: box, Snackbar: () => null,
   DropdownMenuPopup: ({ expanded, children }) => expanded && createElement("nav", null, children), DropdownMenuGroup: box, DropdownMenuItem: menuItem,
   SelectableDropdownMenuItem: Object.assign(({ selected, onClick, children }) => createElement("button", { role: "switch", "aria-checked": selected, onClick }, children), menuItem),
-  ModalBottomSheet: ({ ref, children }) => {
+  // Android's Back goes to the last of them that hears it, or else it closes the sheet.
+  BackHandler: ({ enabled, onBack }) => { useEffect(() => { androidAsked.back = enabled ? onBack : undefined; }); return null; },
+  ModalBottomSheet: ({ ref, contentColor, navigationBarContentColor = contentColor, onDismissRequest, children }) => {
+    useEffect(() => { androidAsked.dismiss = onDismissRequest; });
+    // As in Material with our patch: a light color for what it holds makes the clock of its window light, and the buttons too if they have none of their own.
+    const [clock, buttons] = [contentColor, navigationBarContentColor].map(color => ({ "#ffffff": "light", "#000000": "dark", foreground: theme.dark ? "light" : "dark" })[color]);
+    useEffect(() => { bars.sheet = { clock, buttons }; return () => { delete bars.sheet; }; }, [clock, buttons]);
     useImperativeHandle(ref, () => ({ hide: async () => { androidAsked.hidden = true; await androidAsked.sliding; } }));
     return createElement("div", { role: "dialog" }, children);
   },
@@ -312,12 +357,12 @@ mock.module("@expo/ui/jetpack-compose", () => ({
     } }));
     return null;
   },
-  Host: box, Box: box, LazyColumn: box, Row: box, Switch: () => null, Shape: { RoundedCorner: () => null }, Text: text, TextButton: button,
+  Host: box, Box: tapped, LazyColumn: box, Row: box, Switch: () => null, Shape: { RoundedCorner: () => null }, Text: text, TextButton: button,
   AlertDialog: Object.assign(dialog, { Title: heading, Text: box, DismissButton: box, ConfirmButton: box }),
 }));
 mock.module("@expo/ui/jetpack-compose/modifiers", () => ({
   animateContentSize: nothing, fillMaxHeight: nothing, height: nothing, padding: nothing, size: nothing,
   clickable: onClick => ({ onClick }), fillMaxSize: nothing, fillMaxWidth: nothing, testID: id => ({ "data-testid": id }), verticalScroll: nothing,
   background: nothing, clip: nothing, IntrinsicSize: {}, Shapes: {}, weight: nothing, width: nothing, semantics: ({ contentDescription }) => ({ "aria-label": contentDescription }),
-  toggleable: (on, onClick, { role }) => ({ "aria-checked": on, onClick, role }),
+  toggleable: (on, onClick, { role } = {}) => ({ "aria-checked": on, onClick, role }),
 }));

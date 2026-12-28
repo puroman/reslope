@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { FileUp } from "lucide-react";
 import type { SharingPolicy } from "@reslope/contracts/sharing-policy";
 import { countText } from "@reslope/contracts/i18n";
@@ -7,6 +7,7 @@ import { Banner, Button, Dialog } from "../design";
 import { smallText } from "../design/overlay";
 import { answerInTime } from "../reader/site-data";
 import { useUi } from "../runtime";
+import { onlyHere } from "../sharing/only-here";
 import { readNewArtifactPolicy } from "../sharing/new-artifact-policy";
 import { fmtBytes, sizeOf, type Picked } from "./core/files";
 import type { NextVersion } from "./use-upload";
@@ -55,7 +56,7 @@ function useReaders(guest: boolean, account: string | null | undefined, version?
   useEffect(() => { if (asks) void read(); }, [asks, read]);
   const now = typeof next === "string" && next !== "failed" ? next : undefined, known = typeof next === "string" ? undefined : next;
   return {
-    text: guest ? t(READERS.private) : version ? now && (now === "private" ? t("The owner and everyone it is shared with will be able to open it.") : open(now))
+    text: onlyHere() ? t("Only on this computer. Nobody else can open it.") : guest ? t(READERS.private) : version ? now && (now === "private" ? t("The owner and everyone it is shared with will be able to open it.") : open(now))
       : known === null ? t("Your workspace decides who will be able to open it.") : known && (known.several && known.policy.audience === "tenant" ? t("Members of {workspace} will be able to open it.", { workspace: known.workspace.name }) : open(known.policy.audience)),
     /** What the server compares before it publishes. */
     access: known ? `${known.workspace.id}:${known.policy.audience}` : now,
@@ -65,8 +66,8 @@ function useReaders(guest: boolean, account: string | null | undefined, version?
 
 /** Asks before a new page or a new version is uploaded. Closing it any other way than with the upload button gives false.
     `overtaken` says that someone else published a version since the file was chosen, `changed` that the access is no longer what the person agreed to. */
-export function UploadConfirmation({ content, version, overtaken, changed, guest = false, account, onClose }: {
-  content: Picked; version?: NextVersion; overtaken?: boolean; changed?: boolean; guest?: boolean; account?: string | null; onClose: (agreed: boolean, access?: string) => void;
+export function UploadConfirmation({ content, version, overtaken, changed, guest = false, account, finalFocus, onClose }: {
+  content: Picked; version?: NextVersion; overtaken?: boolean; changed?: boolean; guest?: boolean; account?: string | null; finalFocus?: RefObject<HTMLElement | null>; onClose: (agreed: boolean, access?: string) => void;
 }) {
   const { t } = useUi();
   const [open, setOpen] = useState(true);
@@ -80,18 +81,20 @@ export function UploadConfirmation({ content, version, overtaken, changed, guest
   }, [read, readers.ready]);
   // Another question is not what a double tap lands on: a repeated one waits by itself.
   useEffect(() => allowPresses(), []);
-  // The banner with the focus is gone once another try has worked.
-  useEffect(() => { if (readers.ready && read && again) upload.current?.focus(); }, [readers.ready, read, again]);
+  const surface = () => upload.current?.closest<HTMLElement>("[role=dialog]") ?? null;
+  // The keyboard waits on the dialog until there is something to agree to, and goes to the button unless the person has moved it.
+  // A repeated question stays there: it has something new to read. The banner with the focus is gone once another try has worked.
+  useEffect(() => { if (readers.ready && read && (again || !repeated && document.activeElement === surface())) upload.current?.focus(); }, [readers.ready, read, again, repeated]);
   const { files, folder } = content;
   const name = folder?.name ?? (files.length === 1 ? files[0].path : countText(t, files.length, "{n} file", "{n} files"));
   const text = <p className="m-0 min-h-5 text-pretty text-(--color-text-secondary)" role="status">{[
     repeated && readers.text,
     version && t("It becomes version {n} of “{title}”.", { n: version.number, title: version.title }),
     version && overtaken && t("Version {n}, published since you chose this file, stays in the list.", { n: version.number - 1 }),
-    version?.official && t("Version {n} stays the official one.", { n: version.official }),
+    version?.official && t("The official version stays the same."),
     !repeated && readers.text,
   ].filter(Boolean).join(" ")}</p>;
-  return <Dialog open={open} disablePointerDismissal onOpenChange={setOpen} onOpenChangeComplete={shown => { if (!shown) onClose(agreed.current !== null, agreed.current?.access); }}
+  return <Dialog open={open} initialFocus={() => upload.current?.disabled || repeated ? surface() : upload.current} finalFocus={finalFocus} disablePointerDismissal onOpenChange={setOpen} onOpenChangeComplete={shown => { if (!shown) onClose(agreed.current !== null, agreed.current?.access); }}
     title={t(changed ? "Who can open it has changed" : overtaken ? "Someone published a newer version" : version ? "Upload a new version" : folder ? "Upload this folder?" : files.length === 1 ? "Upload this file?" : "Upload these files?")}
     footer={<>
       <Button onClick={() => setOpen(false)}>{t("Cancel")}</Button>

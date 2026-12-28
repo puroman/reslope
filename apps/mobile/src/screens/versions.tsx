@@ -16,13 +16,20 @@ type Answer = Awaited<ReturnType<Data["readVersions"]>>;
 export function useVersions(library: Library, slug: string, address: object | undefined) {
   const data = useData(), [answer, setAnswer] = useState<Answer>(), [audience, setAudience] = useState<Audience>(), [turn, setTurn] = useState(0), [doubt, setDoubt] = useState(false);
   const ask = useEffectEvent((signal: AbortSignal) => {
-    void data.readVersions(library, slug, signal).then(next => {
+    const versions = data.readVersions(library, slug, signal);
+    void versions.then(next => {
       if (signal.aborted) return;
-      // What is known is better than an error that nobody has asked for.
-      setAnswer(before => next.ok || doubt || !before?.ok ? next : before);
+      // What is known is better than an error that nobody has asked for, but not than a no.
+      setAnswer(before => next.ok || doubt || !before?.ok || next.reason === "missing" ? next : before);
       if (next.ok) setDoubt(false);
     });
-    void data.readAudience(library, slug, signal).then(next => { if (!signal.aborted) setAudience(next); });
+    void data.readDetails(library, slug, signal).then(async next => {
+      // Opened by a notification, its card is not known yet. Who has it only through a link is refused the versions, and gets none.
+      const isNew = next?.card && !data.recents(library).opened.some(each => each.slug === slug) && (await versions).ok;
+      if (signal.aborted) return;
+      if (isNew) data.rememberOpened(library, next!.card!);
+      setAudience(next?.audience);
+    });
   });
   useEffect(() => {
     if (!address) return;
@@ -30,7 +37,7 @@ export function useVersions(library: Library, slug: string, address: object | un
     ask(stop.signal);
     return () => stop.abort();
   }, [address, turn]);
-  return { answer, audience, doubt, again() { setAnswer(undefined); setTurn(turn + 1); }, look() { setDoubt(true); setTurn(turn => turn + 1); } };
+  return { answer, audience, doubt, again() { setAnswer(undefined); setTurn(turn + 1); }, recheck() { setTurn(turn => turn + 1); }, look() { setDoubt(true); setTurn(turn => turn + 1); } };
 }
 
 /** What the round button says of the version on the screen: nothing if it is the newest. */

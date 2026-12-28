@@ -6,7 +6,6 @@ import { StrictMode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import AnchoredWorkspace, { previewTarget } from "@reslope/ui/comments/anchored-workspace";
 import { CommentSession } from "@reslope/ui/comments/session";
-import SharedCommentShell from "@reslope/ui/comments/shared-comment-shell";
 import { LucideProvider } from "@reslope/ui/design";
 import { UiProvider } from "@reslope/ui/runtime";
 
@@ -19,7 +18,7 @@ const words = (text: string, values?: Record<string, string | number>) =>
   text.replace(/\{(\w+)\}/g, (match, key) => String(values?.[key] ?? match));
 
 /** As the reader does, a new frame shows the version that the discussions ask for. */
-function Reader() {
+function Reader({ opened }: { opened?: string }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const [version, setVersion] = useState<string | null>(null);
@@ -31,24 +30,16 @@ function Reader() {
       <iframe key={key} ref={frame} className="fs-frame" title="Preview" sandbox="allow-scripts"
         src={previewTarget("demo", version ?? "v2", "index.html")} />
     </div></div>
-    <div className="reader-header"><div className="reader-engagement" ref={setSlot} /></div>
-    <AnchoredWorkspace {...comments} frameRef={frame} floating={{ reveal: () => {}, actionSlot: slot }}
+    <div className="reader-engagement flex fixed top-2 left-1/2 -translate-x-1/2 z-(--layer-header)" ref={setSlot} />
+    <AnchoredWorkspace {...comments} initialThreadId={opened} frameRef={frame} floating={{ reveal: () => {}, actionSlot: slot }}
       previewGeneration={key} onPreviewVersionChange={setVersion} />
   </div>;
 }
 
-/** "?notification=<id>" opens the page a notification leads to, which keeps one frame. */
-function Notification({ id }: { id: string }) {
-  return <SharedCommentShell header={null} comments={{ ...comments, initialThreadId: id }}>
-    <div className="fs-stage-wrap"><div className="fs-stage">
-      <iframe className="fs-frame" title="Preview" sandbox="allow-scripts" src={previewTarget("demo", "v2", "index.html")} />
-    </div></div>
-  </SharedCommentShell>;
-}
-
-const target = new URLSearchParams(window.location.search).get("notification");
+/** "?notification=<id>" opens the reader as a notification does. */
+const target = new URLSearchParams(window.location.search).get("notification") ?? undefined;
 createRoot(document.getElementById("root")!).render(<StrictMode><LucideProvider>
   <UiProvider t={words} path={path => path}>
-    <CommentSession.Provider value={session}>{target ? <Notification id={target} /> : <Reader />}</CommentSession.Provider>
+    <CommentSession.Provider value={session}><Reader opened={target} /></CommentSession.Provider>
   </UiProvider>
 </LucideProvider></StrictMode>);

@@ -66,14 +66,15 @@ export const scopeOf = (target: Target): CommentScope => target.kind === "create
 const describe = (target: Target) => ({ kind: target.kind, scope: scopeOf(target),
   ...(target.kind === "create" ? { anchor: target.anchor } : { threadId: target.thread.thread.id }),
   ...(target.kind === "edit" && { messageId: target.message.id, revision: target.message.revision }) });
-const keyOf = (target: Target) => draftKey(describe(target));
+export const keyOf = (target: Target) => draftKey(describe(target));
 
 function posted(target: Target): Text {
   if (target.kind !== "edit" || target.message.content.state !== "visible") return blank;
   const { body, format = "plain", mentions = [] } = target.message.content;
   return { body, format, mentions, images: target.message.attachments ?? [] };
 }
-const imageIds = ({ images }: Text) => images.map(image => image.id).join();
+/** Without their order: older servers keep another one. */
+const imageIds = ({ images }: Text) => images.map(image => image.id).sort().join();
 /** The text as the server stores it. */
 const saved = (text: Text): Text => ({ ...text, body: text.body.trim(), mentions: normalizedMentions(text.body, text.mentions) });
 const wording = (text: Text) => {
@@ -86,7 +87,11 @@ const toDraft = ({ body, format, mentions, images }: Text) => ({ body, bodyForma
 const fromDraft = ({ body, bodyFormat = "plain", mentions = [], attachments = [] }: NonNullable<Draft["sent"]>): Text =>
   ({ body, format: bodyFormat, mentions, images: attachments });
 
-/** These answers come before the server looks for an earlier copy of a request, so they say nothing about that copy. */
+/** The text that was posted in the end, for each request on its way there. The reader may have left the page before that and come back, so another composer has the draft. */
+const posts = new Map<string, string>();
+const isPosted = (draft: Draft) => draft.requestId !== null && posts.get(draft.requestId) === wording(fromDraft(draft));
+
+/** These answers come before the server looks for an earlier copy of a request, so they say nothing about that copy. A 403 does so on older servers. */
 const UNDECIDED = [401, 403, 404, 408, 429];
 /** Whether nothing was saved for certain. A lost connection or a failing server leaves that open. */
 function nothingSaved(cause: unknown, repeated: boolean) {
@@ -113,7 +118,7 @@ async function revive(draft: Draft, source: Pick<DiscussionSource, "access" | "t
  */
 export function createComposer({ store, outbox, clock, newId }: ComposerTools) {
   const listeners = new Set<() => void>();
-  const shelf = createDraftShelf(store, clock.now);
+  const shelf = createDraftShelf(store, clock.now, isPosted);
   let state: ComposerState = { ...closed, sending: false, drafts: null, restoring: true };
   /** The last request and what it said, until the server has answered it. The server may have saved it. */
   let request: { id: string; text: Text } | null = null;
@@ -205,7 +210,10 @@ export function createComposer({ store, outbox, clock, newId }: ComposerTools) {
       const { image, resized } = await done;
       if (!uploading.has(id)) return;
       if (resized) update({ resized: [...state.resized, image.id] });
-      write({ images: [...state.text.images, image] });
+      const { uploads, text: { images } } = state, at = uploads.findIndex(each => each.id === id), { ahead } = uploads[at];
+      const next = images.findIndex(each => ahead.includes(each.id)), place = next < 0 ? images.length : next;
+      setUploads(uploads.map((each, index) => index < at ? { ...each, ahead: [...each.ahead, image.id] } : each));
+      write({ images: [...images.slice(0, place), image, ...images.slice(place)] });
       save();
       forgetUpload(id);
     } catch (cause) {
@@ -215,10 +223,11 @@ export function createComposer({ store, outbox, clock, newId }: ComposerTools) {
   }
   /**
    * Sends the text, but repeats an unanswered request first: the server answers with the comment it has, or saves it now.
-   * With `replaces`, that comment still says the earlier text.
+   * With `replaces`, that comment still says the earlier text. `ids` gets every request that was tried.
    */
-  async function deliver(target: Target, text: Text): Promise<Posted & { replaces?: true }> {
+  async function deliver(target: Target, text: Text, ids: Set<string>): Promise<Posted & { replaces?: true }> {
     const repeated = request !== null, current = request ??= { id: newId(), text };
+    ids.add(current.id);
     // Stored first: after a reload the same request can be repeated without posting twice.
     save();
     const unchanged = same(current.text, text);
@@ -241,11 +250,11 @@ export function createComposer({ store, outbox, clock, newId }: ComposerTools) {
         else if (left?.requestId === current.id) { shelf.keep({ ...left, requestId: null, sent: undefined }); shelf.save(); }
         throw cause;
       }
-      return deliver(target, text);
+      return deliver(target, text, ids);
     }
     // The same text again: whatever became of the comment meanwhile stays.
     if (!repeated || unchanged) return done;
-    if (done.message.content.state === "deleted") { request = null; return deliver(target, text); }
+    if (done.message.content.state === "deleted") { request = null; return deliver(target, text, ids); }
     return same(posted({ kind: "edit", ...done }), text) ? done : { ...done, replaces: true };
   }
   /** The comment that an unanswered request left behind gets the text, as an edit. */
@@ -278,7 +287,7 @@ export function createComposer({ store, outbox, clock, newId }: ComposerTools) {
       cancelUploads();
       setUploads([]);
       show(target);
-      if (moving && target.kind === "create" && !shelf.find(keyOf(target))) {
+      if (moving && hasContent({ body: moving.text.body, attachments: moving.text.images }) && target.kind === "create" && !shelf.find(keyOf(target))) {
         shelf.drop(moving.key);
         update({ text: moving.text });
         save();
@@ -317,7 +326,7 @@ export function createComposer({ store, outbox, clock, newId }: ComposerTools) {
       const { accepted, refusal } = pickImages(files, state.text.images.length + state.uploads.length);
       update({ imageRefusal: refusal });
       const added = accepted.map(file => ({ id: newId(), file }));
-      setUploads([...state.uploads, ...added.map(({ id, file }) => ({ id, name: file.name, percent: 0, problem: null }))]);
+      setUploads([...state.uploads, ...added.map(({ id, file }) => ({ id, name: file.name, percent: 0, problem: null, ahead: [] }))]);
       added.forEach(({ id, file }) => void upload(id, file));
     },
     retryUpload(id: string) {
@@ -358,10 +367,10 @@ export function createComposer({ store, outbox, clock, newId }: ComposerTools) {
       const { text } = state;
       let { target } = state;
       if (!target || state.sending || state.uploading || state.conflict || !hasContent({ body: text.body, attachments: text.images })) return undefined;
-      const { kind } = target;
+      const { kind } = target, ids = new Set<string>();
       update({ sending: true });
       try {
-        let done = await deliver(target, text);
+        let done = await deliver(target, text, ids);
         if (done.replaces) {
           const edit = edits(done), { thread } = done;
           // Another draft for that comment stays as it is, and this text stays where it was written until it is saved.
@@ -369,10 +378,11 @@ export function createComposer({ store, outbox, clock, newId }: ComposerTools) {
           else {
             goOnAs(edit, target, text);
             target = edit;
-            done = { ...await deliver(edit, text), thread };
+            done = { ...await deliver(edit, text, ids), thread };
           }
         }
         const { thread, message } = done;
+        ids.forEach(id => posts.set(id, wording(text)));
         if (!refused) shelf.release();
         const key = keyOf(target), draft = shelf.find(key);
         // Another page of this tab may have changed the text meanwhile.

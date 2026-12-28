@@ -20,6 +20,8 @@ export interface SheetProps {
   /** How it starts each time if it can be made larger and smaller. The page above the half is not dimmed, but takes no taps.
       Without this it is as high as what it holds. */
   resizable?: "half" | "full";
+  /** What a resizable sheet holds is a list of its own, which scrolls by itself. */
+  scrolls?: boolean;
   /** Stays at the bottom of a resizable sheet, above the keyboard. */
   footer?: ReactNode;
   /** Takes the place of the title and of what a resizable sheet holds, which waits below it where it was. It scrolls in a `SheetScroll`.
@@ -53,7 +55,7 @@ function Footer({ children }: { children: ReactNode }) {
 }
 
 /** The system's sheet over the bottom of the page. Keep it drawn while it is closed, so that it can slide away. */
-export function Sheet({ open, onClose, title, count, button, resizable, footer, over, message, scroll, testID, children }: SheetProps) {
+export function Sheet({ open, onClose, title, count, button, resizable, scrolls, footer, over, message, scroll, testID, children }: SheetProps) {
   const colors = useColors();
   const { height } = useWindowDimensions();
   const start = resizable === "full" ? "large" : half;
@@ -101,7 +103,7 @@ export function Sheet({ open, onClose, title, count, button, resizable, footer, 
               <View testID={testID} collapsable={false} className="flex-1">
                 {/* The list lies outside the flow. Otherwise its full height becomes the least height of the sheet. */}
                 <View className="flex-1">
-                  <View {...(over ? waiting : { className: "flex-1" })}><SheetScroll ref={scroll} footer={Boolean(footer)}>{children}</SheetScroll></View>
+                  <View {...(over ? waiting : { className: "flex-1" })}>{scrolls ? children : <SheetScroll ref={scroll} footer={Boolean(footer)}>{children}</SheetScroll>}</View>
                   {over && <View className="absolute inset-0">{over.content}</View>}
                   {message}
                 </View>

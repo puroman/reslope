@@ -10,14 +10,14 @@ import { ago } from "../src/ago.ts";
 import ArtifactScreen from "../src/app/artifact/[slug].tsx";
 import FolderScreen from "../src/app/folder/[id].tsx";
 import Start from "../src/app/index.tsx";
-import { loadCover, openArtifact, previewAddress, readArtifacts, readAudience, readFolders, readVersions, setPinned } from "../src/artifacts.ts";
+import { findFile, loadCover, openArtifact, previewAddress, readArtifacts, readDetails, readFolders, readVersions, setPinned } from "../src/artifacts.ts";
 import { connections, requests } from "../src/connections.ts";
 import { keepCover, keptCover, tidyCovers } from "../src/covers.ts";
 import { Picture } from "../src/parts/picture.tsx";
 import type { Copy } from "../src/copies.ts";
-import { DataProvider, type Data } from "../src/data.ts";
+import { DataProvider, type Data, type Library } from "../src/data.ts";
 import { pinsOf } from "../src/pins.ts";
-import { recentsOf, rememberOpened, rememberWord } from "../src/recents.ts";
+import { recentsOf, rememberOpened, rememberWord, renewOpened } from "../src/recents.ts";
 import { sampleComments } from "../src/samples/comments.ts";
 import { sampleData } from "../src/samples/data.ts";
 import { createFeed } from "../src/screens/feed.ts";
@@ -166,6 +166,19 @@ describe("the address of a preview", () => {
     assert.equal(await why("a"), "unreachable");
   });
 
+  it("says whether the version has a file, and looks nowhere else", async () => {
+    const alex = await add("alex"), address = { url: `${team}/api/preview/a~key/`, versionId: "v1", binding: "b1", expiresAt: 0 }, seen: string[] = [];
+    let status = 200;
+    phone.fetch = async (to, init = {}) => { seen.push(`${init.method} ${String(to)} ${new Headers(init.headers as HeadersInit).get("authorization")}`); return new Response(null, { status }); };
+    const find = (path: string) => findFile(alex, address, path, never);
+    assert.deepEqual([await find("more/b c?.html"), seen.splice(0)], [true, [`HEAD ${team}/api/preview/a~key/more/b%20c%3F.html null`]]);
+    for (const path of ["../b~key/index.html", "more/../../b", "/etc", "a//b", "https://evil.test/", "..\\b", "", "."]) assert.equal(await find(path), false);
+    assert.deepEqual(seen, []);
+    for (const [next, answer] of [[404, false], [410, false], [307, undefined], [500, undefined]] as const) { status = next; assert.equal(await find("a.html"), answer); }
+    phone.fetch = async () => { throw new Error("No route"); };
+    assert.equal(await find("a.html"), undefined);
+  });
+
   it("is nowhere but in memory", async () => {
     const alex = await add("alex"), [before, went] = [new Map(phone.files), phone.went.length];
     await previewAddress(alex, "a", never, {});
@@ -204,21 +217,28 @@ describe("what the server says beside the page of an artifact", () => {
       says(wrong);
       assert.deepEqual(await readVersions(alex, "a", never), { ok: false, reason: "problem" });
     }
+    says({ error: "site not found" }, 404);
+    assert.deepEqual(await readVersions(alex, "a", never), { ok: false, reason: "missing" });
     says({ versions: [version] }, 500);
     assert.deepEqual(await readVersions(alex, "a", never), { ok: false, reason: "problem" });
     phone.fetch = async () => { throw new Error("No route"); };
-    assert.deepEqual([await readVersions(alex, "a", never), await readAudience(alex, "a", never)], [{ ok: false, reason: "unreachable" }, undefined]);
+    assert.deepEqual([await readVersions(alex, "a", never), await readDetails(alex, "a", never)], [{ ok: false, reason: "unreachable" }, undefined]);
   });
 
-  it("is who can open it, and nothing if it says something else", async () => {
+  it("is who can open it and its card, and nothing if it says something else", async () => {
     const alex = await add("alex"), details = { audience: "tenant", visibility: "private", pinned: false, tags: [], tagGroups: [], participants: [] };
     const metadata = { slug: "a", title: "A", description: null, kind: "single", version: { id: "v2" }, details };
     says(metadata);
-    assert.equal(await readAudience(alex, "a", never), "tenant");
-    for (const wrong of [{ ...metadata, details: { ...details, audience: "everybody" } }, { ...metadata, details: undefined }, {}]) {
+    assert.deepEqual(await readDetails(alex, "a", never), { audience: "tenant", card: undefined });
+    for (const wrong of [{ ...metadata, details: { ...details, audience: "everybody" } }, { ...metadata, details: undefined }]) {
       says(wrong);
-      assert.equal(await readAudience(alex, "a", never), undefined);
+      assert.deepEqual(await readDetails(alex, "a", never), { audience: undefined, card: undefined });
     }
+    says({});
+    assert.equal(await readDetails(alex, "a", never), undefined);
+    says({ ...metadata, details: { ...details, pinned: true }, visit: { entry: "index.html", versionCount: 2, createdAt: 3, updatedAt: 5, authorName: "Mei Tanaka" } });
+    assert.deepEqual((await readDetails(alex, "a", never))?.card,
+      { slug: "a", title: "A", kind: "single", updatedAt: 5, own: false, pinned: true, author: "Mei Tanaka", official: false, page: "/s/a", cover: undefined });
   });
 });
 
@@ -393,7 +413,7 @@ describe("the page of a library", () => {
   }
   const draw = () => act(async () => { root.render(<App />); await settled(); });
   const wait = () => act(settled);
-  const text = () => document.body.textContent!;
+  const text = readable;
   const button = (name: string) => [...document.querySelectorAll<HTMLElement>("[role=button]")].find(each => (each.getAttribute("aria-label") ?? each.textContent!).includes(name))!;
   const press = (name: string) => act(async () => { button(name).click(); await settled(); });
   const images = () => [...document.querySelectorAll("img")].map(({ src }) => src);
@@ -457,7 +477,7 @@ describe("the page of a library", () => {
       await visit("slug=a&title=Title+of+a&version=v3");
       await comes();
       assert.match(frame()!, /\/api\/preview\/a~key/);
-      const buttons = [...document.querySelectorAll("button, [role=button]")].map(each => [each.getAttribute("aria-label"), each.textContent]);
+      const buttons = [...document.querySelectorAll("button, [role=button]")].filter(each => !each.closest("[aria-hidden=true]")).map(each => [each.getAttribute("aria-label"), each.textContent]);
       assert.deepEqual([text(), buttons, addresses()], ["Title of a", [["Show controls", ""]], ["alex a?v=v3"]]);
     });
 
@@ -1327,11 +1347,29 @@ describe("the page of a library", () => {
     assert.deepEqual([files(), recentsOf(alex)], [[], { opened: [], words: [] }]);
   });
 
-  it("leaves nothing behind if the person opens something while the account goes", async t => {
-    const alex = await add("alex"), remove = connections.remove.bind(connections);
-    t.mock.method(connections, "remove", async (id: string) => { rememberOpened(alex, { ...art("a"), page: "/s/a" }); return remove(id); });
-    await signOut(alex.id);
-    assert.deepEqual([[...phone.files.keys()].filter(name => name.includes("recent-")), recentsOf(alex).opened], [[], []]);
+  it("leaves nothing behind if the person opens something while the account goes or after that, also on a phone that deletes nothing more then", async t => {
+    const alex = await add("alex"), sam = await add("sam"), remove = connections.remove.bind(connections), open = (library: Library) => { rememberOpened(library, { ...art("a"), page: "/s/a" }); rememberWord(library, "revenue"); };
+    [alex, sam].forEach(open);
+    const files = () => [...phone.files.keys()].filter(name => name.includes("recent-")), { files: disk } = phone;
+    t.mock.method(connections, "remove", async (id: string) => {
+      assert.deepEqual(files(), [`documents/recent-${sam.id}.json`], "all of it goes before the account");
+      open(alex);
+      disk.delete = name => { if (name.includes("recent-")) throw new Error("Not now"); return Map.prototype.delete.call(disk, name); };
+      return remove(id);
+    }, { times: 1 });
+    try { assert.equal(await signOut(alex.id), true); } finally { Reflect.deleteProperty(disk, "delete"); }
+    open(alex);
+    renewOpened(alex, [{ ...art("a"), title: "Late" }]);
+    assert.deepEqual([files(), recentsOf(alex)], [[`documents/recent-${sam.id}.json`], { opened: [], words: [] }]);
+    assert.deepEqual(recentsOf(sam).words, ["revenue"]);
+  });
+
+  it("keeps the recent ones again if the account could not leave", async t => {
+    const alex = await add("alex");
+    t.mock.method(connections, "remove", async () => { throw new Error("Not now"); }, { times: 1 });
+    assert.equal(await signOut(alex.id), false);
+    rememberWord(alex, "revenue");
+    assert.deepEqual([recentsOf(alex).words, /revenue/.test(String(phone.files.get(`documents/recent-${alex.id}.json`)))], [["revenue"], true]);
   });
 
   it("offers the right change of a recent artifact's pin, also after a change in the browser", async () => {

@@ -1,14 +1,17 @@
 /** Every kind of artifact opens inside the app, from wherever a person opens it. With two real servers that the person is signed in to. */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
 import { join } from "node:path";
 import { after, afterEach, before, beforeEach, it } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
 import { build } from "../build.mjs";
 import { openApp, type App } from "../parts/open-app.mts";
+import { contrast } from "../src/app/tint.ts";
 import { pretend } from "./local-programs.mts";
 import { startReslope } from "./reslope.mts";
+import { answerApi, listen, pathOf, sendJson } from "./server.mts";
 
 type Server = Awaited<ReturnType<typeof startReslope>>;
 /** A server with its owner, who also works there without the app, and the place of its view. */
@@ -106,12 +109,16 @@ async function click(view: number, find: string, inside = false) {
     return app.ask("runInUpload", view, "!!document.documentElement.dataset.clicked").catch(() => true);
   }, "The artifact sees no click");
 }
-const button = (label: string) => `[...document.querySelectorAll("button")].find(button => button.innerText.trim() === ${JSON.stringify(label)})`;
+const button = (label: string) => `[...document.querySelectorAll("button")].find(button => !button.disabled && button.innerText.trim() === ${JSON.stringify(label)})`;
 const link = (href: string) => `[...document.querySelectorAll("a[href]")].find(link => link.href === ${JSON.stringify(href)})`;
-/** Brings the server to the front, and its page to this address. */
-async function go(at: Place, path: string) {
+/** Chooses the server in the menu bar. */
+async function inMenu(at: Place) {
   const { host } = new URL(at.server.address);
   await app.ask("menu", "Servers", (await app.ask<string[]>("labels", "Servers")).find(label => label.includes(host)));
+}
+/** Brings the server to the front, and its page to this address. */
+async function go(at: Place, path: string) {
+  await inMenu(at);
   await until(async () => await front() === at.view, "The server is not in front");
   await app.ask("load", at.view, at.server.address + path);
   await until(async () => (await app.ask<string>("address", at.view)) === at.server.address + path && await run(at.view, `!!document.querySelector("#feed-results, .fs-viewer")`).catch(() => false), "The page does not open: " + path);
@@ -165,11 +172,11 @@ it("opens a link to an artifact of another server in the list there, and any oth
   await showsIn(north, "/s/" + far.slug, "Far away");
   await go(acme, "/s/" + slug);
   await click(acme.view, `document.querySelector("#far")`, true);
-  await click(acme.view, button("Open in a new tab"));
+  await click(acme.view, button("Open link"));
   await showsIn(north, `/s/${far.slug}?version=${far.versionId}`, "Far away");
   await go(acme, "/s/" + slug);
   await click(acme.view, `document.querySelector("#out")`, true);
-  await click(acme.view, button("Open in a new tab"));
+  await click(acme.view, button("Open link"));
   await until(() => opened.length, "The browser does not open");
   assert.deepEqual(opened, [outside]);
   assert.equal(await front(), acme.view);
@@ -190,8 +197,35 @@ it("opens an artifact in the app from a notice about a comment, an older version
   await click(acme.view, `document.querySelector(".notification-bell")`);
   await click(acme.view, `[...document.querySelectorAll("a[href*='/notifications/']")].find(link => link.innerText.includes("Much discussed"))`);
   await until(() => run(acme.view, `!!document.querySelector(".fs-viewer") && document.body.innerText.includes("Is this right?")`), "The notice does not open");
+  await strips(...all);
+  await inStrip("more");
+  await sees(acme, pageMenu);
+  await inStrip("more");
+  await sees(acme, pageMenu, false);
   await pause(500);
   assert.deepEqual(opened, []);
+  await inStrip("back");
+  await atHome(acme);
+  await strips("sidebar");
+});
+
+it("has only the way back and the comments in the strip for a person who has the discussion by a link", async () => {
+  const colleague = await personAt(acme.server, "collaborator"), page = "<style>html { background: #ff5a36 }</style>By a link";
+  const { slug, versionId } = await colleague.ask("/artifacts", json({ mode: "paste", title: "By a link", html: page }));
+  const { discussion: { siteId } } = await colleague.ask(`/artifacts/${slug}?view=metadata&controls=reader`);
+  const { token, share } = await colleague.ask(`/artifacts/${slug}/shares`, json({ policy: "login", mode: "comment", versionId }));
+  const byLink = (body: object) => ({ ...json(body), headers: { "content-type": "application/json", "x-artifact-share": token } });
+  const { detail, thread = detail?.thread } = await acme.ask(`/artifacts/${slug}/comments`, byLink({ body: "Is this done?", bodyFormat: "lightweight", clientRequestId: crypto.randomUUID(),
+    scope: { siteId, versionId, entry: { kind: "share", shareId: share.id } }, anchor: { kind: "document", filePath: "index.html", schemaVersion: 1 } }));
+  await colleague.ask(`/artifacts/${slug}/comments/${thread.id}/messages`, byLink({ body: "It is.", bodyFormat: "lightweight", clientRequestId: crypto.randomUUID() }));
+  await go(acme, "/");
+  await click(acme.view, `document.querySelector(".notification-bell")`);
+  await click(acme.view, `[...document.querySelectorAll("a[href*='/notifications/']")].find(link => link.innerText.includes("By a link"))`);
+  await until(() => run(acme.view, `!!document.querySelector(".fs-viewer") && document.body.innerText.includes("Is this done?")`), "The notice does not open");
+  await strips("back", "comments");
+  await until(async () => await run(0, `getComputedStyle(document.querySelector(".strip")).backgroundColor`) === "rgb(255, 90, 54)", "The strip does not have the colour of the artifact");
+  await inStrip("back");
+  await atHome(acme);
 });
 
 const linkTo = (address: string, account = "") => "dev.reslope.desktop:/open?" + new URLSearchParams({ url: address, account });
@@ -202,6 +236,9 @@ async function restart(fresh: boolean, ...words: string[]) {
   await app.gone;
   assert.deepEqual(app.faults, []);
   if (fresh) for (const name of ["servers.json", "window.json"]) rmSync(join(profile, name), { force: true });
+  await startAgain(...words);
+}
+async function startAgain(...words: string[]) {
   app = openApp(profile, join(profile, "parts"), "--disable-backgrounding-occluded-windows", ...words);
   app.on("message", (message: { opened?: string }) => { if (message.opened) opened.push(message.opened); });
   await until(() => app.ask("ready").catch(() => false), "The app does not start");
@@ -248,8 +285,8 @@ it("shows its window again with the artifact when a link comes while the window 
   await showsIn(acme, "/s/" + slug, "Behind the window");
 });
 
-it("asks which account opens the link, and takes the one that the page names", async () => {
-  const { slug } = await publish(acme, "For two"), address = `${acme.server.address}/s/${slug}`;
+/** Adds a second account on the first server, whose page is then in front. */
+async function addColleague() {
   const second = await personAt(acme.server, "collaborator"), { user } = await second.ask("/auth/me");
   await app.ask("show", "servers");
   const add = `document.querySelector('[aria-label="Add account on ${new URL(acme.server.address).host}"]')`;
@@ -260,6 +297,12 @@ it("asks which account opens the link, and takes the one that the page names", a
   await press("Open Reslope");
   await until(async () => ![acme.view, north.view].includes(await front()) && await front(), "The second account is not there");
   const view = await front();
+  return { ...second, user, view };
+}
+
+it("asks which account opens the link, and takes the one that the page names", async () => {
+  const { slug } = await publish(acme, "For two"), address = `${acme.server.address}/s/${slug}`;
+  const { user, view } = await addColleague();
   await go(north, "/");
   await app.ask("link", linkTo(address));
   await says("Open with");
@@ -279,9 +322,25 @@ it("asks which account opens the link, and takes the one that the page names", a
   await pick();
   await until(async () => await app.ask<string>("address", await front()) === address, "It does not open with the chosen account");
 
+  const library = async () => {
+    await app.ask("load", view, acme.server.address + "/");
+    await until(() => run(view, `!!document.querySelector("#feed-results")`).catch(() => false), "The library does not open");
+  };
+  // Else the page has the address of the link before the link opens.
+  await library();
   await go(north, "/");
   await app.ask("link", linkTo(address, user.id));
   await until(async () => await front() === view && await app.ask<string>("address", view) === address, "It does not open with the account of the page");
+
+  // The person goes on to the other account while a link opens for the first one.
+  await library();
+  await go(north, "/");
+  await run(0, `reslope.state().then(({ servers }) => {
+    const [first, second] = servers.filter(({ address }) => address.includes(${JSON.stringify(new URL(acme.server.address).host)}));
+    return Promise.all([reslope.openLink(${JSON.stringify(address)}, first.id), reslope.open(second.id)]);
+  })`);
+  await pause(1500);
+  assert.deepEqual([await front(), await app.ask("address", view)], [view, acme.server.address + "/"]);
 });
 
 it("fills in the address of a server that is not in the app, and asks it nothing before the press", async () => {
@@ -302,7 +361,10 @@ it("fills in the address of a server that is not in the app, and asks it nothing
   await app.ask("link", linkTo(address));
   await app.ask("enter", 0);
   await press("Continue");
+  // The button shows that it does nothing yet.
+  assert.equal(await run(0, `document.querySelector(".btn.primary").ariaDisabled`), "true");
   await pause(1100);
+  assert.equal(await run(0, `document.querySelector(".btn.primary").ariaDisabled`), null);
   assert.deepEqual(acme.server.calls, []);
   assert.deepEqual(opened, []);
   await press("Continue");
@@ -350,25 +412,67 @@ it("drops a link that comes in the same moment as a question", async () => {
   assert.equal(await run(0, `document.querySelector("#address").value`), "");
 });
 
+it("says that a link was not opened while the person adds a server, and keeps what they typed", async () => {
+  const { slug } = await publish(acme, "Comes too early"), address = `${acme.server.address}/s/${slug}`;
+  await go(north, "/");
+  await app.ask("menu", "File", "Add server…");
+  await until(() => run(0, `document.activeElement?.id === "address"`), "There is no field for the address");
+  await run(0, `{ const field = document.querySelector("#address"); field.value = "studio.exam"; field.dispatchEvent(new Event("input")); field.setSelectionRange(3, 3); window.field = field; }`);
+  await app.ask("link", linkTo(address));
+  await says("The link was not opened. Finish here, then open it again.");
+  const kept = () => run(0, `(field => [field === window.field, field === document.activeElement, field.value, field.selectionStart])(document.querySelector("#address"))`);
+  assert.deepEqual(await kept(), [true, true, "studio.exam", 3]);
+  await until(async () => !await run(0, `!!document.querySelector(".toast")`), "The notice stays");
+  assert.deepEqual(await kept(), [true, true, "studio.exam", 3]);
+  // The app does not open it later by itself.
+  await press("Cancel");
+  await until(async () => await front() === north.view, "The page is not back");
+  await app.ask("link", linkTo(address));
+  await showsIn(acme, "/s/" + slug, "Comes too early");
+});
+
 it("does not take away a page that holds something unfinished", async () => {
   const { slug } = await publish(acme, "Waits"), address = `${acme.server.address}/s/${slug}`;
   await go(acme, "/s/" + (await publish(acme, "Being written")).slug);
   const before = await app.ask("address", acme.view);
-  await run(acme.view, `void addEventListener("beforeunload", event => { if (!window.finished) event.preventDefault(); })`);
+  await run(acme.view, `void addEventListener("beforeunload", event => event.preventDefault())`);
   // Chromium asks only pages that someone has used.
   await click(acme.view, `document.querySelector("main")`);
   await until(() => run(acme.view, "navigator.userActivation.hasBeenActive"), "Nobody has used the page");
   await go(north, "/");
   await app.ask("link", linkTo(address));
-  await says("The artifact was not opened");
-  await press("Close");
+  await says("Leave this page?");
+  await press("Cancel");
   await until(async () => await front() === acme.view, "The page is not back");
   await pause(500);
   assert.equal(await app.ask("address", acme.view), before);
   assert.equal(await run(acme.view, `document.body.innerText.includes("Being written")`), true);
-  await run(acme.view, "void (window.finished = true)");
+  // A page that is only busy is asked too.
+  await run(acme.view, `void setTimeout(() => { for (const end = Date.now() + 1200; Date.now() < end;); }, 50)`);
+  await pause(100);
   await app.ask("link", linkTo(address));
+  await says("Leave this page?");
+  await press("Leave");
   await showsIn(acme, "/s/" + slug, "Waits");
+});
+
+it("keeps a title that is being typed when a link on another server leads there", async () => {
+  const { slug } = await publish(acme, "Old title"), other = `${acme.server.address}/s/${(await publish(acme, "Linked")).slug}`;
+  const { slug: from } = await publish(north, "Has a link", `<p><a id="far" href="${other}">far</a></p>`);
+  await go(acme, "/s/" + slug);
+  await press("More");
+  await choose(acme, "Rename");
+  await until(() => run(acme.view, `document.activeElement?.matches(".reader-title-input")`), "There is no field for the title");
+  await run(acme.view, `document.activeElement.select(); void document.execCommand("insertText", false, "New title")`);
+  await until(() => run(acme.view, `document.activeElement.value === "New title"`), "The title is not typed");
+  await go(north, "/s/" + from);
+  await click(north.view, `document.querySelector("#far")`, true);
+  await click(north.view, button("Open link"));
+  await says("Leave this page?");
+  await press("Cancel");
+  await until(async () => await front() === acme.view, "The page is not back");
+  assert.equal(await run(acme.view, `document.querySelector(".reader-title-input").value`), "New title");
+  await run(acme.view, `[...document.querySelectorAll("[role=dialog] button")].find(({ innerText }) => innerText === "Cancel").click()`);
 });
 
 it("loads a page again that came by a link, although a picture in it never arrives", async () => {
@@ -385,12 +489,15 @@ it("loads a page again that came by a link, although a picture in it never arriv
     await until(() => run(acme.view, "navigator.userActivation.hasBeenActive"), "Nobody has used the page");
     // Another link finds the page unfinished, and nothing else takes it away either.
     await app.ask("link", linkTo(acme.server.address + "/s/other"));
-    await says("The artifact was not opened");
+    await says("Leave this page?");
     await pause(500);
     assert.equal(await run(acme.view, "window.old"), true);
-    await press("Close");
+    await press("Cancel");
     await until(async () => await front() === acme.view, "The page is not back");
+    // The page always says that it is not finished. That costs one more press, and it cannot stop it.
     await app.ask("menu", "View", "Reload page");
+    await says("Reload this page?");
+    await press("Reload");
     await until(() => run(acme.view, "!window.old").catch(() => false), "The page does not load again");
     assert.equal(await front(), acme.view);
   } finally { acme.server.answerInstead(null); }
@@ -408,4 +515,810 @@ it("opens a link that comes while the app says that the person is signed in", as
   await says("Signed in to");
   await app.ask("link", linkTo(second));
   await until(async () => await app.ask<string>("address", await front()) === second, "The second link does not open");
+});
+
+// Last, because the other tests count the views.
+it("opens the server of a second start in the app that runs", async () => {
+  await go(north, "/");
+  const more = createServer((request, response) => sendJson(response, answerApi("More", ["guide"], pathOf(request)))), address = await listen(more);
+  try {
+    const second = openApp(profile, join(profile, "parts"), "--server=" + address), late = setTimeout(() => second.kill("SIGKILL"), 20_000);
+    assert.deepEqual(await second.gone, [0, null]);
+    clearTimeout(late);
+    await until(async () => ![acme.view, north.view].includes(await front()) && (await app.ask<string>("address", await front())).startsWith(address), "The server of the second start is not there");
+    await app.ask("run", 0, `reslope.state().then(({ servers }) => reslope.remove(servers.find(server => server.current).id))`);
+  } finally { more.closeAllConnections(); more.close(); }
+});
+
+it("gives the strip the colour of the artifact on the screen", async () => {
+  const page = (color: string, more = "") => `<style>body { margin: 0; min-height: 100vh; background: ${color}; }</style>${more}`;
+  // This one does not follow the theme of the reader, so it says its colour only once.
+  const own = `<script>document.documentElement.dataset.theme = "own";</script>`;
+  const [orange, dark, white, unknown, second] = await Promise.all([publish(acme, "Orange", page("oklch(0.7 0.2 40)", own)), publish(acme, "Dark", page("#10182b")), publish(acme, "White", page("#fff")),
+    publish(acme, "See-through", page("rgba(255, 0, 0, .5)")), publish(acme, "For the team", page("#0a7d5a"))]);
+  await acme.ask(`/artifacts/${second.slug}/sharing`, json({ visibility: "team" }, "PUT"));
+  const strip = () => run<string>(0, `getComputedStyle(document.querySelector(".strip")).backgroundColor`), usual = await strip();
+  const has = (color: string, what: string) => until(async () => await strip() === color, `${what}: the strip is not ${color}`);
+  const theme = (mode: string) => run(acme.view, `{ localStorage.setItem("reslope:theme", "${mode}"); void dispatchEvent(new StorageEvent("storage", { key: "reslope:theme" })); }`);
+  const open = async ({ slug }: { slug: string }) => go(acme, "/s/" + slug);
+
+  await open(dark);
+  await has("rgb(16, 24, 43)", "Dark");
+  assert.equal(await run(0, `getComputedStyle(document.querySelector(".switch b")).color`), "rgb(255, 255, 255)");
+  await open(white);
+  await has("rgb(255, 255, 255)", "White");
+  await open(unknown);
+  await has(usual, "Not opaque");
+  await open(orange);
+  await until(async () => /^rgb\(2\d\d, \d+, \d+\)$/.test(await strip()), "Orange: the strip has another colour");
+  const color = await strip();
+
+  // The menu has its own colours, and the strip behind it stays.
+  await run(0, `void document.querySelector(".switch").click()`);
+  await until(() => run(0, `!!document.querySelector(".menu")`), "There is no menu");
+  const plain = await run(0, `getComputedStyle(document.body).color`);
+  assert.deepEqual([await strip(), await run(0, `getComputedStyle(document.querySelector(".menu .conn")).color`)], [color, plain]);
+  // A screen of the app is not about the artifact.
+  await app.ask("show", "servers");
+  await has(usual, "Settings");
+  await app.ask("show", null);
+  await has(color, "Back from Settings");
+
+  await theme("dark");
+  await until(() => run(0, `document.documentElement.dataset.theme === "dark"`), "The app does not take the theme");
+  await pause(500);
+  assert.equal(await strip(), color, "The theme has painted over the artifact");
+  await theme("light");
+
+  // By the page itself, without a load.
+  await run(acme.view, "void history.back()");
+  await has(usual, "Not opaque, after Back");
+  await open(orange);
+  await has(color, "Orange again");
+  await go(acme, "/");
+  await has("oklch(0.964 0.002 286)", "The library");
+
+  const colleague = await addColleague(), of = async () => (await run<{ servers: { id: string; current: boolean }[] }>(0, "reslope.state()")).servers.find(({ current }) => current)!.id;
+  const id = await of();
+  await app.ask("load", colleague.view, `${acme.server.address}/s/${second.slug}`);
+  await has("rgb(10, 125, 90)", "The second account");
+  await open(dark);
+  await has("rgb(16, 24, 43)", "The first account");
+  await run(0, `reslope.open(${JSON.stringify(id)})`);
+  await has("rgb(10, 125, 90)", "The second account again");
+  await app.ask("crash", colleague.view);
+  await says("This page stopped working.");
+  await has("oklch(0.964 0.002 286)", "A page that has ended");
+});
+
+/** The buttons of the strip that a person sees there, from left to right, and those that are off. */
+const buttons = () => run<string[]>(0, `[...document.querySelectorAll(".strip .tall")].filter(button => button.checkVisibility()).map(button => button.id + (button.disabled ? " off" : ""))`);
+const strips = async (...wanted: string[]) => {
+  let seen: string[] = [];
+  await until(async () => String(seen = await buttons()) === String(wanted), "The strip has " + wanted).catch(error => { throw new Error(`${error.message}. It has ${seen}`); });
+};
+const open = () => run<string[]>(0, `[...document.querySelectorAll(".group [aria-expanded=true]")].map(({ id }) => id)`);
+const inStrip = (id: string) => click(0, `document.querySelector("#${id}")`);
+const sees = (at: Place, selector: string, there = true) => until(async () => await run(at.view, `!!document.querySelector(${JSON.stringify(selector)})?.checkVisibility()`) === there, `${there ? "There is no" : "There is still a"} ${selector}`);
+const atHome = (at: Place) => until(async () => new URL(await app.ask<string>("address", at.view)).pathname === "/" && await run(at.view, `!!document.querySelector("#feed-results")`).catch(() => false), "The library is not there");
+const pageMenu = ".reader-panel-menu [role=menu]";
+/** Closes what has opened from More. */
+async function idle() {
+  if (String(await open()) || !await run(0, `!document.querySelector("#more").disabled`)) await app.ask("key", acme.view, "Escape", []);
+  await until(async () => !String(await open()), "Something stays open");
+  await strips(...all);
+  await pause(400);
+}
+/** Whether the menu's part is on the strip, and the colours and the look of its last button. */
+const seen = `(more => [document.querySelector(".tab").checkVisibility({ visibilityProperty: true }), getComputedStyle(more).color, getComputedStyle(more, "::before").backgroundColor, [...more.querySelectorAll("svg")].findIndex(icon => icon.checkVisibility()), getComputedStyle(more).opacity].join(" "))(document.querySelector("#more"))`;
+const hexOf = (color: string) => "#" + /^rgb\((\d+), (\d+), (\d+)\)$/.exec(color)!.slice(1).map(part => Number(part).toString(16).padStart(2, "0")).join("");
+const all = ["back", "comments", "share", "more"];
+/** Presses an entry of the open menu, once it has its size. */
+async function choose(at: Place, entry: string) {
+  await sees(at, pageMenu);
+  await pause(400);
+  await click(at.view, `[...document.querySelectorAll("[role=menuitem]")].find(item => item.innerText.trim() === ${JSON.stringify(entry)})`);
+}
+
+it("comes back to the same place in the library with Back in the strip", async () => {
+  for (let n = 0; n < 14; n++) await publish(acme, "One of many " + n);
+  await go(acme, "/");
+  await app.ask("size", 900, 520);
+  const list = `[...document.querySelectorAll("#main, #main *")].find(part => part.scrollHeight > part.clientHeight + 300 && /auto|scroll/.test(getComputedStyle(part).overflowY))`, top = () => run<number>(acme.view, `Math.round(${list}?.scrollTop ?? -1)`);
+  await until(async () => await top() === 0, "The library does not scroll");
+  await run(acme.view, `void (${list}.scrollTop = 260)`);
+  await until(async () => await top() === 260, "The library has not scrolled");
+  // Not with click(), which scrolls.
+  await run(acme.view, `void [...document.querySelectorAll("#feed-results a[href*='/s/']")].find(link => { const box = link.getBoundingClientRect(); return box.top > 60 && box.top < innerHeight - 60; }).click()`);
+  await strips(...all);
+  await inStrip("back");
+  await atHome(acme);
+  await until(async () => await top() === 260, "The library is at another place");
+  await until(async () => !(await buttons()).some(button => button.startsWith("more")), "The strip still has the reader's buttons");
+});
+
+it("brings news into the library without taking the keyboard or the menu, and asks nothing for a server behind", async () => {
+  // Both show their library since the sign-in. A load of the same address would only begin when this goes on.
+  await inMenu(acme);
+  await until(async () => await front() === acme.view, "The server is not in front");
+  await atHome(acme);
+  const hidden = (at: Place) => run<boolean>(at.view, "document.hidden");
+  assert.deepEqual([await hidden(acme), await hidden(north)], [false, true]);
+  await click(0, `document.querySelector(".switch")`);
+  await until(() => run(0, `!!document.querySelector(".menu")`), "The menu does not open");
+  await publish(acme, "Just arrived");
+  const focused = `document.activeElement.className + " " + document.activeElement.innerText`, before = await run(0, focused);
+  for (const { view } of [acme, north]) await run(view, `void dispatchEvent(new Event("reslope:library-changed"))`);
+  await until(() => run(acme.view, `document.querySelector("#feed-results").innerText.includes("Just arrived")`), "The library does not show what is new");
+  assert.deepEqual([await front(), await run(0, focused), await run(0, `!!document.querySelector(".menu")`)], [0, before, true]);
+  const count = north.server.calls.length;
+  await pause(1000);
+  assert.equal(north.server.calls.slice(count).length, 0);
+  await app.ask("key", 0, "Escape", []);
+  await until(async () => await front() === acme.view, "The page is not back");
+});
+
+it("leaves an artifact with Back, also when its page hangs or knows nothing of it", async () => {
+  const { slug } = await publish(acme, "Hangs");
+  await go(acme, "/s/" + slug);
+  await strips(...all);
+  void run(acme.view, "while (true);").catch(() => {});
+  await pause(300);
+  await inStrip("more");
+  await strips("back", "comments off", "share off", "more off");
+  await inStrip("back");
+  await atHome(acme);
+  await strips("sidebar");
+  // A page that says that there is no such artifact has no buttons for one.
+  await app.ask("load", acme.view, acme.server.address + "/s/nothing-here");
+  await strips("back");
+  await inStrip("back");
+  await atHome(acme);
+});
+
+it("leaves the keyboard in the page when the next press comes just while a menu closes", async () => {
+  await go(acme, "/s/" + (await publish(acme, "Quick")).slug);
+  await strips(...all);
+  await inStrip("more");
+  await sees(acme, pageMenu);
+  await app.ask("focusOnceClosed", acme.view);
+  await app.ask("key", acme.view, "Escape", []);
+  await sees(acme, pageMenu, false);
+  await pause(500);
+  assert.equal(await app.ask("hasKeyboard", acme.view), true, "The app took the keyboard after the press");
+});
+
+it("takes a press also when the page writes its own address anew meanwhile, but not for another artifact", async () => {
+  const [one, other] = [await publish(acme, "One"), await publish(acme, "Other")];
+  await go(acme, "/s/" + one.slug);
+  await strips(...all);
+  const drawn = () => run<number>(0, "reslope.state().then(({ reader }) => reader.at)");
+  const moves = (path: string) => run(acme.view, `history.replaceState(history.state, "", ${JSON.stringify(path)})`);
+  // The strip was drawn just before the page wrote its address.
+  let at = await drawn();
+  await moves(`/s/${one.slug}?a=1#b`);
+  await run(0, `reslope.readerAct("more", true, 120, ${at})`);
+  await sees(acme, pageMenu);
+  await inStrip("more");
+  await sees(acme, pageMenu, false);
+  at = await drawn();
+  await moves("/s/" + other.slug);
+  await run(0, `reslope.readerAct("more", true, 120, ${at})`);
+  await pause(500);
+  assert.equal(await run(acme.view, `!!document.querySelector("${pageMenu}")`), false, "The press was for another artifact");
+});
+
+it("goes back also when a page writes its own address anew right after the press, as each does while it starts", async () => {
+  await go(acme, "/");
+  await app.ask("load", acme.view, acme.server.address + "/s/nothing-here");
+  await strips("back");
+  await until(() => run(acme.view, `document.readyState === "complete"`), "The page does not load");
+  await run(acme.view, `void addEventListener("reslope:reader-act", () => history.replaceState(history.state, "", location.href))`);
+  await inStrip("back");
+  await atHome(acme);
+});
+
+it("stays itself when a page ends while Back waits for it, and takes two presses as one", async () => {
+  const { slug } = await publish(acme, "Ends");
+  const hangs = async () => {
+    await go(acme, "/s/" + slug);
+    await strips(...all);
+    void run(acme.view, "while (true);").catch(() => {});
+    await pause(300);
+  };
+  await hangs();
+  await inStrip("back");
+  await pause(300);
+  await app.ask("crash", acme.view);
+  await atHome(acme);
+  await strips("sidebar");
+  await hangs();
+  await run(0, `{ const back = document.querySelector("#back"); back.click(); back.click(); }`);
+  await atHome(acme);
+  await pause(1500);
+  await atHome(acme);
+  await strips("sidebar");
+});
+
+it("has the reader's buttons in the strip, with the mouse and the keyboard", async () => {
+  const { slug, versionId } = await publish(acme, "Harbor lights", "<style>html { background: #ff5a36 }</style>"), colleague = await personAt(acme.server, "collaborator");
+  await acme.ask(`/artifacts/${slug}/main-sharing`, json({ action: "custom", policy: { audience: "login", comments: true } }, "PUT"));
+  // What was there before the first visit is not new.
+  await go(acme, "/s/" + slug);
+  await strips(...all);
+  await comment(acme, slug, versionId, "Mine");
+  await comment(colleague, slug, versionId, "Theirs");
+  await go(acme, "/");
+  await strips("sidebar");
+  await click(acme.view, link(`${acme.server.address}/s/${slug}`));
+  await showsIn(acme, "/s/" + slug, "Harbor lights");
+  await strips(...all);
+  await until(() => run(0, `document.querySelector("#comments").ariaLabel === "Comments. 2 open, 1 unread" && document.querySelector(".badge")?.textContent === "1"`), "The strip does not count the comments").catch(async error => { throw new Error(`${error.message} ${await run(0, `document.querySelector("#comments").ariaLabel`)}`); });
+  assert.equal(await run(acme.view, `document.querySelector(".reader-group, .reader-indicator")`), null, "Nothing floats over the page");
+
+  await inStrip("comments");
+  await sees(acme, ".activity-panel");
+  await until(async () => String(await open()) === "comments", "The button does not say that it is open");
+  await inStrip("comments");
+  await sees(acme, ".activity-panel", false);
+
+  // A second press closes the menu, and does not open it again.
+  await inStrip("more");
+  await sees(acme, pageMenu);
+  await until(() => run(0, `document.querySelector(".tab").checkVisibility({ visibilityProperty: true })`), "The strip does not join the menu");
+  assert.match(await run(acme.view, `document.documentElement.style.getPropertyValue("--reader-tab")`), /#ff5a36/);
+  await inStrip("more");
+  await sees(acme, pageMenu, false);
+  await pause(500);
+  assert.equal(await run(acme.view, `!!document.querySelector("${pageMenu}")`), false);
+  assert.equal(await run(0, `document.querySelector(".tab").checkVisibility({ visibilityProperty: true })`), false);
+
+  // From the keyboard, into the page and back to the button.
+  for (const [id, shown] of [["share", ".unified-share"], ["more", pageMenu]]) {
+    await app.ask("focus", 0);
+    await run(0, `document.querySelector("#${id}").focus()`);
+    await app.ask("enter", 0);
+    await sees(acme, shown);
+    await until(() => run(acme.view, `!!document.activeElement?.closest("${shown}")`), "The keyboard is not in " + shown);
+    await pause(300);
+    await app.ask("key", acme.view, "Escape", []);
+    await sees(acme, shown, false);
+    await until(() => run(0, `document.hasFocus() && document.activeElement.id === "${id}"`), "The keyboard is not back at " + id);
+  }
+
+  // Versions has no part in the strip, and a press elsewhere in the strip closes it.
+  await inStrip("more");
+  await choose(acme, "Versions");
+  await sees(acme, ".version-list");
+  await until(() => run(0, `!document.documentElement.hasAttribute("data-tab")`), "The strip still belongs to a menu");
+  await click(0, `document.querySelector(".switch")`);
+  await sees(acme, ".version-list", false);
+  await app.ask("key", 0, "Escape", []);
+  await until(() => run(0, `!document.querySelector(".menu")`), "The list of servers stays");
+
+  // What is typed into a dialog is safe from the strip.
+  await inStrip("more");
+  await choose(acme, "Rename");
+  await strips("back", "comments off", "share off", "more off");
+  await until(() => run(acme.view, `!!document.activeElement?.matches(".reader-title-input")`), "There is no field for the title");
+  await app.ask("key", acme.view, "Escape", []);
+  await strips(...all);
+  // The button was off while the dialog was there.
+  await until(() => run(0, `document.hasFocus() && document.activeElement.id === "more"`), "The keyboard is not back at More");
+  await inStrip("back");
+  await atHome(acme);
+  await strips("sidebar");
+});
+
+/** The view that has the keyboard. */
+const keyboardIn = async () => (await Promise.all([0, acme.view].map(async view => await app.ask("hasKeyboard", view) ? view : -1))).find(view => view >= 0);
+
+it("gives the keyboard to the page with Back after a new title", async () => {
+  const { slug } = await publish(acme, "Expenses");
+  await go(acme, "/");
+  await click(acme.view, link(`${acme.server.address}/s/${slug}`));
+  await showsIn(acme, "/s/" + slug, "Expenses");
+  await strips(...all);
+  await inStrip("more");
+  await choose(acme, "Rename");
+  await until(() => run(acme.view, `!!document.activeElement?.matches(".reader-title-input")`), "There is no field for the title");
+  await run(acme.view, `document.activeElement.select(); void document.execCommand("insertText", false, "Expenses Q")`);
+  await app.ask("enter", acme.view);
+  await strips(...all);
+  await pause(1000);
+  await app.ask("focus", 0);
+  await inStrip("back");
+  await atHome(acme);
+  await strips("sidebar");
+  await until(async () => await keyboardIn() === acme.view, "The page does not have the keyboard").catch(async error => { throw new Error(`${error.message} It is in ${await keyboardIn()}, on ${await run(0, "document.activeElement.outerHTML.slice(0, 80)")}`); });
+});
+
+it("leaves the keyboard in the page when a discussion is resolved and the comments stay open", async () => {
+  const { slug, versionId } = await publish(acme, "Being discussed");
+  await comment(acme, slug, versionId, "Is this right?");
+  await go(acme, "/s/" + slug);
+  await strips(...all);
+  await inStrip("comments");
+  await click(acme.view, `document.querySelector(".activity-panel .comment-summary")`);
+  const resolve = "button[title^='Resolve and open']";
+  await sees(acme, resolve);
+  await app.ask("focus", acme.view);
+  await click(acme.view, `document.querySelector("${resolve}")`);
+  await sees(acme, resolve, false);
+  await sees(acme, ".activity-panel");
+  await pause(700);
+  assert.equal(await keyboardIn(), acme.view, "The strip took the keyboard");
+});
+
+for (const end of ["ends", "ends while Share is open"]) it(`takes the reader's buttons away when the access of the person ${end}, and gives the page the keyboard`, async () => {
+  const { slug } = await publish(acme, "Budget"), change = (policy: object) => acme.ask(`/artifacts/${slug}/main-sharing`, json({ action: "custom", policy }, "PUT"));
+  await change({ audience: "login", comments: true });
+  const { view } = await addColleague();
+  await app.ask("load", view, `${acme.server.address}/s/${slug}`);
+  await strips(...all);
+  // From the strip, as after a press on a button there.
+  if (end === "ends") {
+    await app.ask("focus", 0);
+    await run(0, `document.querySelector("#share").focus()`);
+  } else {
+    await inStrip("share");
+    await until(() => run(view, `!!document.querySelector(".unified-share")`), "Share does not open");
+  }
+  await change({ audience: "private", comments: true });
+  await until(() => run(view, `!document.querySelector("iframe") && document.body.innerText.includes("Access denied")`).catch(() => false), "The page does not close", 25_000);
+  await strips("back");
+  await until(async () => await app.ask("hasKeyboard", view) && !await app.ask("hasKeyboard", 0), "The page does not have the keyboard");
+});
+
+it("takes the strip's part of the menu away with the last of the menu, and its colours with it", async () => {
+  const { slug } = await publish(acme, "Orange", "<style>body { background: #ff5a00; min-height: 100vh; }</style>");
+  await go(acme, "/s/" + slug);
+  await strips(...all);
+  await until(async () => await run(0, `document.documentElement.style.getPropertyValue("--tint-back")`) === "#ff5a00", "The strip has another colour");
+  /** What each frame shows until `films` is taken away. */
+  const film = (view: number, what: string) => run(view, `{ const frames = window.films = []; const look = () => { if (window.films !== frames) return; frames.push([Date.now(), ${what}]); requestAnimationFrame(look); }; look(); }`);
+  const films = <T,>(view: number) => run<[number, T][]>(view, `(frames => { window.films = null; return frames; })(window.films)`);
+  /** The longest time around the moments `from` and `to` in which a process did nothing. */
+  const still = (times: number[], from: number, to: number) => Math.max(0, ...times.slice(1).flatMap((time, index) => time > from - 100 && times[index]! < to ? time - times[index]! : []));
+  const wrong: string[] = [];
+  /** Opens the menu, ends it, and compares when the two views show it. A busy computer can stop a process longer than the 50 ms, and then the way is taken again. */
+  const ends = async (name: string, next: () => unknown, tries = 3): Promise<unknown> => {
+    await inStrip("more");
+    await sees(acme, pageMenu);
+    // Off the button, which would show that too.
+    await app.ask("mouse", 0, "mouseMoved", 700, 300);
+    await pause(600);
+    const before = await run<string>(0, seen);
+    await film(0, seen);
+    await film(acme.view, `!!document.querySelector("${pageMenu}")`);
+    await app.ask("beat");
+    await next();
+    await until(() => run(acme.view, `!document.querySelector("${pageMenu}")`), "The menu stays");
+    await pause(500);
+    const beats = await app.ask<number[]>("beats"), [strip, page] = [await films<string>(0), await films<boolean>(acme.view)], last = await run<string>(0, seen);
+    const from = strip.find(([, look]) => look !== before)?.[0] ?? Infinity, gone = page.find(([, there]) => !there)![0], [start, end] = [Math.min(from, gone), Math.max(from, gone)];
+    const looks = [...new Set(strip.map(([, look]) => look))];
+    if (String(looks) !== String([before, last])) wrong.push(`${name}: ${looks.join(" then ")}`);
+    await idle();
+    if (end - start <= 50) return;
+    const stops = { strip: still(strip.map(([time]) => time), start, end), page: still(page.map(([time]) => time), start, end), main: still(beats, start, end) }, busy = Math.max(...Object.values(stops)) > 50;
+    if (busy && tries > 1) return ends(name, next, tries - 1);
+    wrong.push(`${name}: the strip changes ${from - gone} ms after the menu, ${strip.filter(([time]) => time > start && time < end).length} frames later. ${busy ? "Not measurable in three tries" : "No process stood still"}: ${JSON.stringify(stops)}`);
+  };
+  await ends("closed", () => app.ask("key", acme.view, "Escape", []));
+  await ends("Versions", () => choose(acme, "Versions"));
+  await ends("Share", () => inStrip("share"));
+  await ends("Rename", () => choose(acme, "Rename"));
+  assert.deepEqual(wrong, []);
+
+  // The keyboard's ring, on the strip and on the menu's part.
+  const ring = async (id: string) => {
+    let said = "";
+    // A press on the strip gives the keyboard to the page, and that can come after this has taken it.
+    await until(async () => {
+      await app.ask("focus", 0);
+      said = await run<string>(0, `(button => { button.focus({ focusVisible: true }); return [button.matches(":focus-visible"), getComputedStyle(button, "::before").outlineColor].join(" "); })(document.querySelector("#${id}"))`);
+      return said.startsWith("true ");
+    }, `${id} has no ring`);
+    return said;
+  };
+  for (const color of ["#ff5a00", "#0f766e", "#0b6b57", "#ffffff", "#0b0b0c"]) {
+    const other = await publish(acme, color, `<style>body { background: ${color}; min-height: 100vh; }</style>`);
+    await go(acme, "/s/" + other.slug);
+    await strips(...all);
+    await until(async () => await run(0, `document.documentElement.hasAttribute("data-tint") && document.documentElement.style.getPropertyValue("--tint-back")`) === color, "The strip is not " + color);
+    for (const id of all) {
+      const said = await ring(id);
+      assert.match(said, /^true rgb\(/, `${id} on ${color}`);
+      const seen = hexOf(said.slice(5));
+      assert.ok(contrast(seen, color) >= 3, `${id} on ${color}: ${seen}, ${contrast(seen, color).toFixed(2)} to 1`);
+    }
+  }
+  await inStrip("more");
+  await until(() => run(0, `document.documentElement.hasAttribute("data-tab")`), "The strip does not join the menu");
+  assert.equal(await ring("share"), "true " + await run(0, `{ const probe = document.body.appendChild(document.createElement("i")); probe.style.color = "var(--ring)"; const color = getComputedStyle(probe).color; probe.remove(); color; }`));
+});
+
+it("joins the strip and the menu to the pixel, also in the smallest window and with a large page", async () => {
+  const { slug } = await publish(acme, "Harbor lights");
+  const moreIcons = () => run<boolean[]>(0, `[...document.querySelectorAll("#more svg")].map(icon => icon.checkVisibility())`);
+  await go(acme, "/s/" + slug);
+  await strips(...all);
+  for (const [width, height, zoom] of [[1200, 800, 1], [1200, 800, 2], [1200, 800, 1.25], [480, 360, 1], [480, 360, 1.5]]) {
+    await app.ask("size", width, height);
+    await app.ask("zoomTo", acme.view, zoom);
+    await pause(300);
+    await inStrip("more");
+    await sees(acme, pageMenu);
+    await pause(500);
+    const [left, right, top] = await run<number[]>(acme.view, `(({ left, right, top }) => [left, right, top])(document.querySelector("${pageMenu}").getBoundingClientRect())`);
+    const [from, to, inner] = await run<number[]>(0, `(({ left, right }) => [left, right, innerWidth])(document.querySelector(".tab").getBoundingClientRect())`), group = await run<number>(0, `document.querySelector(".group").getBoundingClientRect().right`);
+    const as = JSON.stringify({ width, zoom, left, right, from, to, group });
+    assert.ok(Math.abs(left * zoom - from) < 1 && Math.abs(right * zoom - to) < 1 && top === 0, as);
+    assert.ok(from >= 0 && to <= inner + 1 && group <= to + 1, as);
+    assert.deepEqual(await moreIcons(), [false, true]);
+    await inStrip("more");
+    await sees(acme, pageMenu, false);
+    await until(async () => String(await moreIcons()) === "true,false", "More has the wrong icon");
+  }
+  await app.ask("zoomTo", acme.view, 1);
+});
+
+it("asks on every way out before it takes away a title that is being typed, and then does what was pressed", async () => {
+  const [before, here, next] = [await publish(acme, "Before"), await publish(acme, "Old title"), await publish(acme, "Next")].map(({ slug }) => "/s/" + slug);
+  const title = () => run(acme.view, `document.querySelector(".reader-title-input")?.value`), asked = () => run(0, `document.querySelector("#leaves")?.textContent ?? null`);
+  const at = (path: string) => async () => { await until(async () => await app.ask("address", acme.view) === acme.server.address + path, "It does not go to " + path); };
+  const history = (by: number, path: string) => async () => { await run(acme.view, `void history.go(${by})`); await at(path)(); };
+  const loadsAgain = () => until(() => run(acme.view, `!window.old && !!document.querySelector(".fs-viewer")`).catch(() => false), "It does not load again");
+  /** Each way with its question, its button, and what the button leads to. */
+  const ways: [name: string, press: () => unknown, question: string, button: string, leads: () => unknown][] = [
+    ["Back in the strip", () => inStrip("back"), "Leave this page?", "Leave", () => atHome(acme)],
+    ["View, Back", () => app.ask("menu", "View", "Back"), "Leave this page?", "Leave", at(before)],
+    ["View, Forward", () => app.ask("menu", "View", "Forward"), "Leave this page?", "Leave", at(next)],
+    ["the mouse, back", () => app.ask("side", acme.view, "back"), "Leave this page?", "Leave", at(before)],
+    ["the mouse, forward", () => app.ask("side", acme.view, "forward"), "Leave this page?", "Leave", at(next)],
+    ["Reload page", () => app.ask("menu", "View", "Reload page"), "Reload this page?", "Reload", loadsAgain],
+    ["Quit", () => { app.send([0, "quitItem"]); }, "Quit Reslope?", "Quit", () => until(() => app.exitCode !== null, "It does not quit")],
+  ];
+  const wrong: string[] = [];
+  for (const [name, press_, question, button, leads] of ways) {
+    for (const path of [before, here, next]) {
+      await go(acme, path);
+      // It can have been there already, and then it only starts to load again.
+      await pause(100);
+      await until(async () => !await app.ask("loading", acme.view), "The page loads for ever");
+    }
+    await history(-1, here)();
+    await showsIn(acme, here, "Old title");
+    await strips(...all);
+    await inStrip("more");
+    await choose(acme, "Rename");
+    await until(() => run(acme.view, `document.activeElement?.matches(".reader-title-input")`), "There is no field for the title");
+    await run(acme.view, `document.activeElement.select(); void document.execCommand("insertText", false, "New title")`);
+    await until(async () => await title() === "New title", "The title is not typed");
+    await run(acme.view, "void (window.old = true)");
+    await strips("back", "comments off", "share off", "more off");
+    await press_();
+    if (!await until(async () => await asked() === question, name).then(() => true, () => false)) { wrong.push(name); continue; }
+    if (!await run(0, `document.querySelector("#loses").textContent.includes("such as a title or an upload")`)) wrong.push(name + ", with other words");
+    await press("Cancel");
+    await until(async () => await front() === acme.view, "The page is not back");
+    await pause(name === "Back in the strip" ? 1500 : 300);
+    assert.deepEqual([await title(), await asked(), await app.ask("address", acme.view)], ["New title", null, acme.server.address + here], name);
+    // As a page does during an upload. The person has answered the app by then, so the page must not ask again.
+    await run(acme.view, `void (navigation.addEventListener("navigate", event => { if (event.cancelable && event.navigationType === "traverse") event.preventDefault(); }))`);
+    await press_();
+    await until(async () => await asked() === question, name + " does not ask again");
+    // The app can be gone before it answers.
+    await press(button).catch(error => { if (name !== "Quit") throw error; });
+    await leads();
+  }
+  assert.deepEqual(wrong, [], "These ways do not ask");
+});
+
+it("goes back also when the address changes just while the page is asked", async () => {
+  const [before, here] = [await publish(acme, "Before"), await publish(acme, "Here")].map(({ slug }) => "/s/" + slug);
+  for (const path of [before, here]) await go(acme, path);
+  await showsIn(acme, here, "Here");
+  await strips(...all);
+  await run(acme.view, `void addEventListener("beforeunload", () => history.replaceState(history.state, "", location.href))`);
+  await app.ask("menu", "View", "Back");
+  await until(async () => await app.ask("address", acme.view) === acme.server.address + before, "The press on Back is lost");
+});
+
+it("has the reader's buttons and the colour on a page inside an artifact, which a link in a comment opens", async () => {
+  const html = (color: string) => `<!doctype html><title>Guide</title><style>html { background: ${color} }</style><h1>Guide</h1>`;
+  const { slug, versionId } = await acme.ask("/artifacts", json({ mode: "folder", title: "Guide", files: [{ path: "index.html", content: html("#fff") }, { path: "part2.html", content: html("#0a7d5a") }] }));
+  const part = `/s/${slug}/part2.html`;
+  await comment(acme, slug, versionId, `See [part 2](${acme.server.address}${part})`);
+  await go(acme, "/s/" + slug);
+  await strips(...all);
+  await inStrip("comments");
+  await click(acme.view, `document.querySelector(".activity-panel [data-thread-id]")`);
+  await click(acme.view, link(acme.server.address + part));
+  await showsIn(acme, part, "Guide");
+  await until(async () => await app.ask("runInUpload", acme.view, `getComputedStyle(document.documentElement).backgroundColor`).catch(() => "") === "rgb(10, 125, 90)", "The reader does not show the second page");
+  await until(async () => String((await buttons()).map(button => button.replace(" off", ""))) === String(all), "The strip has no buttons");
+  await until(async () => await run(0, `getComputedStyle(document.querySelector(".strip")).backgroundColor`) === "rgb(10, 125, 90)", "The strip has another colour");
+  await inStrip("back");
+  await until(async () => await app.ask("address", acme.view) !== acme.server.address + part, "Back does nothing");
+});
+
+it("drops a press that was meant for the page before, and keeps the servers apart", async () => {
+  const [mine, theirs] = [await publish(acme, "Mine"), await publish(north, "Theirs")];
+  await go(north, "/s/" + theirs.slug);
+  await strips(...all);
+  await go(acme, "/s/" + mine.slug);
+  await strips(...all);
+  const { reader } = await run<{ reader: { at: number } }>(0, "reslope.state()");
+  await inStrip("more");
+  await sees(acme, pageMenu);
+  await go(north, "/s/" + theirs.slug);
+  await strips(...all);
+  assert.deepEqual([await open(), await run(0, `document.documentElement.hasAttribute("data-tab")`)], [[], false]);
+  await run(0, `reslope.readerAct("more", true, 100, ${reader.at})`);
+  await pause(500);
+  assert.equal(await run(north.view, `!!document.querySelector("${pageMenu}")`), false);
+});
+
+const field = `document.querySelector(".comment-panel .comment-composer textarea")`, thought = "A long thought that took me ten minutes";
+/** Opens the discussion of the page on the screen. Returns what its field says, once a draft had the time to come back. */
+async function openField(at: Place) {
+  await strips(...all);
+  await inStrip("comments");
+  await until(() => run(at.view, `!!${field}?.checkVisibility()`), "There is no field for a comment");
+  await pause(500);
+  return run<string>(at.view, field + ".value");
+}
+async function write(at: Place, text: string) {
+  await until(() => run(at.view, `{ const field = ${field}; field.focus(); field.select(); document.execCommand("insertText", false, ${JSON.stringify(text)}); field.value === ${JSON.stringify(text)}; }`), "The comment is not typed");
+}
+const stored = (at: Place) => run<string[]>(at.view, "Object.keys(localStorage).sort()");
+const drafts = async (at: Place) => (await stored(at)).filter(key => key.startsWith("artifact:comment-drafts:"));
+
+it("keeps a comment that is being written when the app quits or its window closes", async () => {
+  const { slug } = await publish(acme, "Being discussed"), last = [];
+  for (const way of ["quitItem", ...process.platform === "darwin" ? [] : ["shut"]]) {
+    await go(acme, "/s/" + slug);
+    last.push(await openField(acme));
+    await write(acme, thought + way);
+    app.send([0, way]);
+    await until(() => app.exitCode !== null, "The app asks, or does not end");
+    await startAgain();
+    await until(async () => (await app.ask<string>("address", await front())).startsWith(acme.server.address), "The server is not there");
+    acme.view = await front();
+    await go(acme, "/s/" + slug);
+    assert.equal(await openField(acme), thought + way);
+    assert.equal((await drafts(acme)).length, 1);
+    // The next round opens the page with it.
+    await go(acme, "/");
+  }
+  assert.equal(last[0], "");
+});
+
+it("opens the address of a discussion", async () => {
+  const { slug, versionId } = await publish(acme, "Being discussed");
+  const thread = await comment(acme, slug, versionId, "Is this right?");
+  await go(acme, "/");
+  await go(acme, `/s/${slug}#comment=${thread}`);
+  await until(() => run(acme.view, `!!document.querySelector(".comment-thread")?.innerText.includes("Is this right?")`), "The discussion does not open");
+});
+
+it("asks nothing before a comment, a reply or an edit, because the app keeps them", async () => {
+  const { slug, versionId } = await publish(acme, "Being discussed");
+  await comment(acme, slug, versionId, "Is this right?");
+  for (const kind of ["create", "reply", "edit"]) {
+    await go(acme, "/");
+    await go(acme, "/s/" + slug);
+    await openField(acme);
+    // The reply that was begun opens its discussion again.
+    if (kind === "reply") await click(acme.view, `document.querySelector(".activity-panel [data-thread-id], .comment-panel [data-thread-id]")`);
+    if (kind === "edit") {
+      await click(acme.view, `document.querySelector(".comment-message-menu")`);
+      await click(acme.view, `[...document.querySelectorAll("[role=menuitem]")].find(item => item.innerText.trim() === "Edit")`);
+    }
+    const at = `document.querySelector(".comment-composer[data-kind=${kind}] textarea")`, text = `A long ${kind}`;
+    await until(() => run(acme.view, `{ const field = ${at}; field.focus(); field.select(); document.execCommand("insertText", false, "${text}"); field.value === "${text}"; }`), `Nothing can be typed: ${kind}`);
+    await run(acme.view, "void (window.old = true)");
+    await app.ask("menu", "View", "Reload page");
+    await until(async () => !await run(acme.view, "window.old").catch(() => true), `The page does not load again: ${kind}`);
+    assert.equal(await run(0, `!!document.querySelector(".dialog")`), false, kind);
+    await until(async () => (await Promise.all((await drafts(acme).catch(() => [])).map(key => run<string>(acme.view, `localStorage.getItem(${JSON.stringify(key)})`)))).some(kept => kept.includes(text)), `It is not kept: ${kind}`);
+  }
+});
+
+for (const left of [false, true]) it("keeps a comment that was written some seconds before a crash" + (left ? ", also after a switch to another account" : ""), async () => {
+  const { slug } = await publish(acme, "Being discussed");
+  await go(acme, "/s/" + slug);
+  await openField(acme);
+  // Chromium writes the first change to the disk by itself after some seconds, and those after it more and more rarely.
+  for (const more of ["", " And", " more."]) {
+    await write(acme, thought + more);
+    if (left && more === " more.") await inMenu(north);
+    await pause(6000);
+  }
+  app.kill("SIGKILL");
+  await app.gone;
+  await startAgain();
+  await until(async () => (await app.ask<string>("address", await front())).startsWith((left ? north : acme).server.address), "The server is not there");
+  if (left) await inMenu(acme);
+  await until(async () => (await app.ask<string>("address", await front())).startsWith(acme.server.address), "The other server is not there");
+  acme.view = await front();
+  await go(acme, "/s/" + slug);
+  assert.equal(await openField(acme), thought + " more.");
+});
+
+/** From the screen that says that the session has ended, or that the person signed out. */
+async function signInAgain(at: Place) {
+  const count = opened.length;
+  await press("Sign in");
+  await until(() => opened.length > count, "The browser does not open");
+  assert.equal((await fetch(await at.person.approve(opened.at(-1)!))).status, 200);
+  await press("Open Reslope");
+  await until(async () => await front() === at.view, "The page is not back");
+  opened = [];
+}
+async function signOutInSettings() {
+  await app.ask("show", "servers");
+  const name = new URL(acme.server.address).host, find = `[...document.querySelectorAll("section")].find(section => section.innerText.includes(${JSON.stringify(name)}))?.querySelector("[aria-label^='Sign out of']")`;
+  await until(() => run(0, `!!(${find})`), "Settings does not offer to sign out");
+  await run(0, `void ${find}.click()`);
+  await press("Sign out");
+}
+
+for (const way of ["in Settings", "in the page", "without a page"]) it(`takes a comment that is being written from this computer after a sign-out ${way}`, async () => {
+  const { slug } = await publish(acme, "Being discussed");
+  await run(acme.view, `{ localStorage.setItem("reslope:theme", "dark"); localStorage.setItem("reslope:pins", "[]"); }`);
+  await go(acme, "/s/" + slug);
+  await openField(acme);
+  await write(acme, thought);
+  await until(async () => (await drafts(acme)).length, "The draft is not stored");
+  if (way === "in the page") await run(acme.view, `void fetch("/api/v1/auth/logout", { method: "POST" }).then(() => location.assign("/"))`);
+  else {
+    await go(north, "/");
+    if (way === "without a page") {
+      // Only the page on the screen opens at the start.
+      await restart(false);
+      await until(async () => (await app.ask<string>("address", await front())).startsWith(north.server.address), "The server is not there");
+      north.view = await front();
+      await sees(north, "#feed-results");
+    }
+    await signOutInSettings();
+    await until(() => run(0, `document.body.innerText.includes("Signed out")`), "It does not sign out");
+    await pause(1000);
+    await app.ask("show", null);
+    await inMenu(acme);
+  }
+  await says("Signed out of");
+  if (way === "without a page") acme.view = north.view + 1;
+  else await until(async () => !(await stored(acme)).some(key => !key.startsWith("reslope:") || key === "reslope:pins"), "Something of the person stays");
+  await signInAgain(acme);
+  await go(acme, "/s/" + slug);
+  assert.equal(await openField(acme), "");
+  assert.deepEqual([await drafts(acme), await run(acme.view, `localStorage.getItem("reslope:theme")`)], [[], way === "without a page" ? null : "dark"]);
+});
+
+/** The files of the pages' storage that have these words, as they are or with two bytes for a letter. Chromium replaces a file at any time. If one is gone before it is read, all are looked at anew, because its words can be in the next one. */
+function filesWith(words: string, tries = 5): string[] {
+  try {
+    return readdirSync(join(profile, "Partitions"), { recursive: true, withFileTypes: true }).filter(file => file.isFile())
+      .map(file => join(file.parentPath, file.name)).filter(path => (text => text.includes(words) || text.includes(Buffer.from(words, "utf16le")))(readFileSync(path)));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT" || tries < 2) throw error;
+    return filesWith(words, tries - 1);
+  }
+}
+
+it("leaves nothing of a signed-out person in a file after the next start, also when the storage could not be cleared", async () => {
+  const { slug } = await publish(acme, "Being discussed");
+  await go(acme, "/s/" + slug);
+  await openField(acme);
+  await write(acme, thought);
+  await until(async () => (await drafts(acme)).length, "The draft is not stored");
+  await go(north, "/");
+  await restart(false);
+  await until(async () => (await app.ask<string>("address", await front())).startsWith(north.server.address), "The server is not there");
+  await app.ask("keepWork");
+  await signOutInSettings();
+  await until(() => run(0, `document.body.innerText.includes("Signed out")`), "It does not sign out");
+  await pause(1000);
+  app.kill("SIGTERM");
+  await app.gone;
+  assert.ok(filesWith(thought).length, "The test does not find the words where they still are");
+  await startAgain();
+  assert.deepEqual(filesWith(thought), []);
+  await until(async () => (await app.ask<string>("address", await front())).startsWith(north.server.address), "The server is not there");
+  north.view = await front();
+  await sees(north, "#feed-results");
+  await inMenu(acme);
+  await says("Signed out of");
+  acme.view = north.view + 1;
+  await signInAgain(acme);
+  await go(acme, "/s/" + slug);
+  assert.equal(await openField(acme), "");
+});
+
+it("clears again before the next sign-in what the sign-out could not clear", async () => {
+  const { slug } = await publish(acme, "Being discussed");
+  await go(acme, "/s/" + slug);
+  await openField(acme);
+  await write(acme, thought);
+  await until(async () => (await drafts(acme)).length, "The draft is not stored");
+  await go(north, "/");
+  // Without a page of the account, the app clears the storage itself.
+  await restart(false);
+  await until(async () => (await app.ask<string>("address", await front())).startsWith(north.server.address), "The server is not there");
+  north.view = await front();
+  await app.ask("keepWork");
+  await signOutInSettings();
+  await until(() => run(0, `document.body.innerText.includes("Signed out")`), "It does not sign out");
+  await pause(1000);
+  await app.ask("keepWork", false);
+  await app.ask("show", null);
+  await inMenu(acme);
+  await says("Signed out of");
+  acme.view = north.view + 1;
+  await signInAgain(acme);
+  await go(acme, "/s/" + slug);
+  assert.equal(await openField(acme), "");
+});
+
+it("takes the comment away also when its page hangs at the sign-out and wakes up later", async () => {
+  const { slug } = await publish(acme, "Being discussed");
+  await go(acme, "/s/" + slug);
+  await openField(acme);
+  await write(acme, thought);
+  await until(async () => (await drafts(acme)).length, "The draft is not stored");
+  await go(north, "/");
+  // It goes to another page as soon as it wakes up, and a page that goes stores its drafts.
+  await run(acme.view, `void setTimeout(() => { for (const end = Date.now() + 3000; Date.now() < end;); location.assign("/?scope=public"); }, 50)`);
+  await pause(100);
+  await signOutInSettings();
+  await pause(4000);
+  await app.ask("show", null);
+  await inMenu(acme);
+  await says("Signed out of");
+  await signInAgain(acme);
+  await go(acme, "/");
+  assert.deepEqual(await drafts(acme), []);
+  await go(acme, "/s/" + slug);
+  assert.equal(await openField(acme), "");
+});
+
+it("gives a comment back to the same person after the session has ended, and never to another one", async () => {
+  const { slug } = await publish(acme, "Being discussed"), { person } = await personAt(acme.server, "collaborator");
+  await acme.ask(`/artifacts/${slug}/main-sharing`, json({ action: "custom", policy: { audience: "login", comments: true } }, "PUT"));
+  await go(acme, "/s/" + slug);
+  await openField(acme);
+  await write(acme, thought);
+  await until(async () => (await drafts(acme)).length, "The draft is not stored");
+  for (const { id } of await acme.person.connections()) await acme.person.disconnect(id);
+  await run(acme.view, `void location.reload()`);
+  await says("again");
+  await signInAgain(acme);
+  await go(acme, "/s/" + slug);
+  assert.equal(await openField(acme), thought);
+  const [key] = await drafts(acme), text = await run(acme.view, `localStorage.getItem(${JSON.stringify(key)})`);
+
+  // Another account has a place of its own, and even there the text would not be theirs.
+  const before = opened.length;
+  await app.ask("show", "servers");
+  const { host } = new URL(acme.server.address);
+  await run(0, `void [...document.querySelectorAll("button")].find(button => (button.ariaLabel ?? button.innerText).includes("Add account on ${host}")).click()`);
+  await until(() => opened.length > before, "The browser does not open");
+  assert.equal((await fetch(await person.approve(opened.at(-1)!))).status, 200);
+  await press("Open Reslope");
+  await until(async () => ![0, acme.view, north.view].includes(await front()), "The other account is not there");
+  const other = { ...acme, view: await front() };
+  const visit = async () => {
+    await app.ask("load", other.view, `${acme.server.address}/s/${slug}`);
+    await until(() => run(other.view, `!!document.querySelector(".fs-viewer")`).catch(() => false), "The page does not open");
+    return openField(other);
+  };
+  assert.equal(await visit(), "");
+  assert.deepEqual(await drafts(other), []);
+  await run(other.view, `localStorage.setItem(${JSON.stringify(key)}, ${JSON.stringify(text)})`);
+  await app.ask("load", other.view, acme.server.address + "/");
+  await until(() => run(other.view, `!!document.querySelector("#feed-results")`).catch(() => false), "The library does not open");
+  assert.equal(await visit(), "");
 });

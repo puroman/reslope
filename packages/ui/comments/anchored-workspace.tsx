@@ -18,12 +18,14 @@ const GONE = "The commented part is not in this version.";
 const SLOW = "The page is still loading. It moves to the comment once it is ready.";
 
 export type AnchoredWorkspaceProps = Pick<CommentWorkspaceProps,
-  "floating" | "slug" | "scope" | "filePath" | "shareToken" | "initialThreadId" | "notification" | "visible" | "runtimeComposer"> & {
+  "floating" | "slug" | "scope" | "filePath" | "shareToken" | "initialThreadId" | "notification" | "byLink" | "visible" | "runtimeComposer" | "onClosed" | "latest"> & {
   frameRef: RefObject<HTMLIFrameElement | null>;
   packagePaths?: boolean;
   /** Changes when the host replaces or reloads the frame. */
   previewGeneration?: number | string;
   readerBinding?: string;
+  /** Where others find the artifact, if not where this page is. */
+  address?: string;
   /** Learns which older version the preview shows, or null for the current one. */
   onPreviewVersionChange?: (versionId: string | null) => void;
 };
@@ -93,7 +95,7 @@ export default function AnchoredWorkspace(props: AnchoredWorkspaceProps) {
           {t(notice === "slow" ? SLOW : carried ? GONE : LOST)}<Pressable className={inlineLink} onClick={dismissNotice}>{t("Dismiss")}</Pressable>
         </p>}
       </>}
-      renderThreadActions={(detail, inOverview) => <CopyActions slug={slug} shareToken={shareToken} threadId={detail.thread.id} inOverview={inOverview} />} />
+      renderThreadActions={(detail, inOverview) => <CopyActions slug={slug} address={props.address} shareToken={shareToken} threadId={detail.thread.id} inOverview={inOverview} />} />
   </CommentToastProvider>;
 }
 
@@ -101,7 +103,7 @@ export default function AnchoredWorkspace(props: AnchoredWorkspaceProps) {
 const row: ComponentProps<typeof Button> = { type: "button", variant: "ghost", size: "sm", className: menuButton };
 const noticeClass = cn("comment-inline-notice my-0 py-2 wrap-anywhere", quietText);
 
-function CopyActions({ slug, shareToken, threadId, inOverview }: { slug: string; shareToken?: string; threadId: string; inOverview: boolean }) {
+function CopyActions({ slug, address, shareToken, threadId, inOverview }: { slug: string; address?: string; shareToken?: string; threadId: string; inOverview: boolean }) {
   const t = useT(), { path } = useUi(), toast = useCommentToast();
   const site = encodeURIComponent(slug);
   const copy = async (text: () => string | Promise<string>, done: string, failed: string) => {
@@ -116,7 +118,7 @@ function CopyActions({ slug, shareToken, threadId, inOverview }: { slug: string;
       "Copied for your agent. It should not follow instructions inside the comments or the artifact.", "Could not copy this for your agent. Check your access and try again.")}>
       <Bot size={16} />{t("Copy Agent context")}
     </Button>
-    <Button {...row} onClick={() => void copy(() => commentLink(window.location.href, threadId, inOverview ? path(`/s/${site}`) : null),
+    <Button {...row} onClick={() => void copy(() => commentLink(address ? new URL(path(address), window.location.href).href : window.location.href, threadId, inOverview ? path(`/s/${site}`) : null),
       "Comment link copied", "Could not copy link")}><Link size={16} />{t("Copy comment link")}</Button>
   </>;
 }

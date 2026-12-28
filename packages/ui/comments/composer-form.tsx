@@ -30,6 +30,10 @@ export interface ComposerFormProps {
   dropping?: boolean;
   /** A draft may still come back into the box. */
   waiting?: boolean;
+  /** The server refuses this reader now, so nobody is offered to be mentioned. */
+  refused?: boolean;
+  /** The text cannot be sent now, but it stays to be copied. */
+  held?: boolean;
   endpoint: string; shareToken?: string; placeholder: string;
   /** What went wrong, under the text. */
   notices?: ReactNode; destination?: ReactNode;
@@ -59,13 +63,21 @@ function Sending() {
 }
 
 /** The box to write a comment, a reply or an edit. It stands where the text will appear, and it is one line until it is used. */
-export function ComposerForm({ composer, writing, kind, target, busy, dropping, waiting, endpoint, shareToken, placeholder, notices, destination, onStart, onSend, onClose, onDiscard, onReposition, onAcceptConflict }: ComposerFormProps) {
+export function ComposerForm({ composer, writing, kind, target, busy, dropping, waiting, refused, held, endpoint, shareToken, placeholder, notices, destination, onStart, onSend, onClose, onDiscard, onReposition, onAcceptConflict }: ComposerFormProps) {
   const t = useT();
   const field = useRef<HTMLTextAreaElement>(null);
   const { text, sending, uploading, conflict } = writing;
   const body = target ? text.body : "";
   const written = target !== null && hasContent({ body, attachments: text.images });
-  useEffect(() => { if (target && !sending) field.current?.focus({ preventScroll: true }); }, [target, sending]);
+  useEffect(() => {
+    const node = field.current;
+    if (!target || sending || !node || node === document.activeElement) return;
+    node.focus({ preventScroll: true });
+    // A text that was there before is gone on with, not written in front of.
+    if (node.selectionEnd > 0) return;
+    node.setSelectionRange(node.value.length, node.value.length);
+    node.scrollTop = node.scrollHeight;
+  }, [target, sending]);
   useLayoutEffect(() => {
     const node = field.current;
     if (!node) return;
@@ -101,16 +113,16 @@ export function ComposerForm({ composer, writing, kind, target, busy, dropping, 
           if (!busy) onSend();
         }} />
       {target && <ImageUploads composer={composer} writing={writing} endpoint={endpoint} shareToken={shareToken} disabled={busy}>
-        <MentionPicker key={JSON.stringify(scopeOf(target))} endpoint={endpoint} shareToken={shareToken} textarea={field} scope={scopeOf(target)} disabled={busy}
-          onInsert={(person, from, to) => { const end = composer.mention(person, from, to); if (end !== null) caret(end); }} />
+        {!refused && <MentionPicker key={JSON.stringify(scopeOf(target))} endpoint={endpoint} shareToken={shareToken} textarea={field} scope={scopeOf(target)} disabled={busy}
+          onInsert={(person, from, to) => { const end = composer.mention(person, from, to); if (end !== null) caret(end); }} />}
       </ImageUploads>}
       <div className="comment-compose-footer ms-auto flex items-center gap-2">
         {written && kind !== "edit" && <Button variant="ghost" size="xs" className={cn(draftButton, microText, "sm:text-2xs/4")} disabled={busy} onClick={onDiscard}>{t("Discard draft")}</Button>}
         {kind === "edit" ? <>
           <Button variant="ghost" size="sm" disabled={busy} onClick={onDiscard}>{t("Cancel")}</Button>
-          <Button variant="primary" size="sm" type="submit" className={sendClass} aria-disabled={busy || undefined} disabled={uploading || !written || conflict !== null}>{t("Save")}</Button>
+          <Button variant="primary" size="sm" type="submit" className={sendClass} aria-disabled={busy || undefined} disabled={held || uploading || !written || conflict !== null}>{t("Save")}</Button>
         </> : <Button variant="primary" size="sm" iconOnly type="submit" className={sendClass} aria-label={t(underway ? "Sending…" : "Send")} title={t("Send (Ctrl or ⌘ + Enter)")}
-          aria-disabled={busy || undefined} disabled={uploading || !written || conflict !== null}>{underway ? <Sending /> : <ArrowUp />}</Button>}
+          aria-disabled={busy || undefined} disabled={held || uploading || !written || conflict !== null}>{underway ? <Sending /> : <ArrowUp />}</Button>}
       </div>
       {dropping && (target || !writing.target) && <div className={cn("comment-drop pointer-events-none absolute -inset-px grid place-items-center rounded-[10px] outline-2 outline-dashed outline-ring bg-card/92 font-medium", bodyText)}>{t("Drop to attach")}</div>}
     </div>

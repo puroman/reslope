@@ -1,4 +1,6 @@
 import { ArtifactApiError, createArtifactClient } from "@reslope/client";
+import { canonicalPreviewPath } from "@reslope/contracts/discussions/preview-path";
+import type { PreviewAddress } from "@reslope/contracts/browser";
 import type { DirectoryCardDetails, FeedSite } from "@reslope/contracts/directory";
 import { parseFolders } from "@reslope/contracts/folders";
 import { cleanName } from "@reslope/connections/names";
@@ -7,10 +9,12 @@ import { router } from "expo-router";
 import { fetchFor } from "@/accounts";
 import { readBytes } from "@/answer";
 import { keepCover, tidyCovers } from "@/covers";
-import { versionOf, type Artifact, type Audience, type Data, type Folder, type Library, type Page, type Pictured, type Unopened, type Version, type Where } from "@/data";
+import { versionOf, type Artifact, type Data, type Folder, type Library, type Page, type Pictured, type Unopened, type Version, type Where } from "@/data";
 import { folderGone } from "@/gone-folders";
 import { t } from "@/i18n";
 import { renewOpened, renewPin } from "@/recents";
+import { sender } from "@/request";
+import { fileIn } from "@/web-address";
 
 const pageSize = 24;
 /** Titles can be longer than names. */
@@ -37,7 +41,7 @@ export async function within<T>(time: number, signal: AbortSignal, work: (signal
 }
 
 /** What the app shows of an artifact. A slug and a picture's version become part of an address and of a file's name. */
-function artifact({ slug, title, kind, relationship, authorName, updatedAt, thumbnailVersion, status, pinned }: FeedSite, card?: DirectoryCardDetails): Artifact {
+function artifact({ slug, title, kind, relationship, authorName, updatedAt, thumbnailVersion, status, pinned }: Pick<FeedSite, "slug" | "title" | "kind" | "updatedAt" | "pinned"> & Partial<Pick<FeedSite, "relationship" | "authorName" | "thumbnailVersion" | "status">>, card?: DirectoryCardDetails): Artifact {
   const target = status?.recommended, version = target?.basis === "official" && target.slug === slug ? target.versionId : undefined;
   // As in the browser: the picture has to show the version that opens.
   const fits = thumbnailVersion && /^[\w.-]{1,150}$/.test(thumbnailVersion) && !card?.takenDownAt
@@ -128,6 +132,13 @@ export function previewAddress(library: Library, slug: string, signal: AbortSign
   });
 }
 
+export async function findFile({ baseUrl }: Library, { url }: PreviewAddress, path: string, signal: AbortSignal): ReturnType<Data["findFile"]> {
+  if (canonicalPreviewPath(path, true) !== path) return false;
+  const answer = await about(signal, async stop => ({ status: (await sender(baseUrl)(fileIn(url, path), { method: "HEAD", signal: stop })).status }));
+  if (answer.ok && answer.status === 200) return true;
+  if (answer.ok && [404, 410].includes(answer.status)) return false;
+}
+
 /** A version as the server describes it, or nothing if that cannot be one. Its id becomes part of an address. */
 function version(said: unknown): Version[] {
   const { id, number, current, official, createdAt, actor } = Object(said);
@@ -142,16 +153,19 @@ function version(said: unknown): Version[] {
 export function readVersions(library: Library, slug: string, signal: AbortSignal): ReturnType<Data["readVersions"]> {
   return about(signal, async stop => {
     const response = await fetchFor(library.id)(`${library.baseUrl}/api/v1/artifacts/${encodeURIComponent(slug)}/versions?activity`, { signal: stop, headers: { accept: "application/json" } });
+    if (response.status === 404) throw new ArtifactApiError(404, "The server shows no versions");
     const bytes = response.status === 200 ? await readBytes(response, versionsSize) : undefined, said = JSON.parse(new TextDecoder().decode(bytes))?.versions;
     if (!Array.isArray(said)) throw new Error("These are no versions");
     return { versions: said.flatMap(version) };
   });
 }
 
-export async function readAudience(library: Library, slug: string, signal: AbortSignal): Promise<Audience | undefined> {
+export async function readDetails(library: Library, slug: string, signal: AbortSignal): ReturnType<Data["readDetails"]> {
   const client = createArtifactClient({ baseUrl: library.baseUrl, fetch: fetchFor(library.id) as typeof fetch });
   const answer = await about(signal, stop => client.artifact(slug, { controls: "reader", signal: stop }));
-  return answer.ok ? answer.details?.audience : undefined;
+  if (!answer.ok) return;
+  const { details, visit } = answer;
+  return { audience: details?.audience, card: details && visit && artifact({ ...answer, ...visit, pinned: details.pinned }) };
 }
 
 /** Goes on after the page is closed: the person has asked for it. */

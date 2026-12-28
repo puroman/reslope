@@ -5,7 +5,7 @@ import { openBrowserAsync } from "expo-web-browser";
 import { useEffect } from "react";
 import { AppState, Linking, Platform, Share, useColorScheme } from "react-native";
 import { closeLeft, comeBack, fetchFor, loadAccounts, openLibrary, serverRelease, signInTo, signOut, useAccounts } from "@/accounts";
-import { loadCover, openArtifact, previewAddress, readArtifacts, readAudience, readFolders, readVersions, setPinned } from "@/artifacts";
+import { findFile, loadCover, openArtifact, previewAddress, readArtifacts, readDetails, readFolders, readVersions, setPinned } from "@/artifacts";
 import { commentServer } from "@/comments";
 import { checkServer } from "@/connections";
 import { keptCover } from "@/covers";
@@ -15,9 +15,14 @@ import { checkCopies, copiesFor, copyFor, isGone, keepOffline } from "@/copying"
 import { DataProvider, type Data } from "@/data";
 import { t } from "@/i18n";
 import { hasUnread, readNotice, readNotices, readNoticeTarget } from "@/notices";
+import { clearPictures } from "@/pictures";
+import { arrange, publish } from "@/publishing";
 import { recentsOf, rememberOpened, rememberWord } from "@/recents";
 import { beginSave, dropSaves } from "@/saves";
+import { reloadFeeds } from "@/screens/feed";
+import { Refused } from "@/screens/from-other-apps";
 import { setAllowsHttp, setAppearance, setControlsPlace, setOfflineLimit, setTwoColumns, useAllowsHttp, useAppearance, useControlsPlace, useOfflineLimit, useTwoColumns } from "@/settings";
+import { listenForShares, whileSending } from "@/shares";
 import { useColors } from "@/theme";
 import "../global.css";
 
@@ -27,6 +32,8 @@ export const unstable_settings = { anchor: "index" };
 tidyCopies();
 void loadAccounts().then(checkCopies);
 dropSaves();
+clearPictures();
+listenForShares();
 AppState.addEventListener("change", state => {
   if (state !== "active") return;
   comeBack();
@@ -34,7 +41,7 @@ AppState.addEventListener("change", state => {
 });
 
 const world: Omit<Data, "accounts" | "allowsHttp" | "twoColumns" | "appearance" | "controlsPlace" | "offlineLimit"> = {
-  checkServer, signIn: signInTo, signOut, closeLeft, openLibrary, serverRelease, setAllowsHttp, setTwoColumns, setAppearance, setControlsPlace, setOfflineLimit, readArtifacts, readFolders, readNotices, readNoticeTarget, readNotice, hasUnread, openArtifact, previewAddress, readVersions, readAudience, commentServer, beginSave, setPinned, keptCover, loadCover, rememberOpened, rememberWord,
+  checkServer, signIn: signInTo, signOut, closeLeft, openLibrary, serverRelease, setAllowsHttp, setTwoColumns, setAppearance, setControlsPlace, setOfflineLimit, readArtifacts, readFolders, readNotices, readNoticeTarget, readNotice, hasUnread, openArtifact, previewAddress, findFile, readVersions, readDetails, commentServer, beginSave, arrange, setPinned, keptCover, loadCover, rememberOpened, rememberWord,
   recents: recentsOf,
   isGone,
   copies: {
@@ -42,6 +49,11 @@ const world: Omit<Data, "accounts" | "allowsHttp" | "twoColumns" | "appearance" 
     making: makingOf, stop: stopMaking, remove: ({ account, slug }) => removeCopy(account, slug),
   },
   sendFor: ({ id }) => fetchFor(id),
+  publish: (...what) => whileSending(async () => {
+    const outcome = await publish(...what);
+    if (outcome.kind === "published") reloadFeeds();
+    return outcome;
+  }),
   readAccounts: () => void loadAccounts(),
   openInBrowser: (baseUrl, page = "") => void Linking.openURL(baseUrl + page).catch(() => {}),
   // While one is open, an iPhone refuses another.
@@ -93,6 +105,7 @@ export default function Layout() {
           {/* On an iPhone a page that covers the others keeps the title that it opens with. */}
           <Stack.Screen name="add-server" options={{ presentation: "fullScreenModal", headerShown: true, title: t("Add server") }} />
         </Stack>
+        <Refused />
       </DataProvider>
     </ThemeProvider>
   );

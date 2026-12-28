@@ -12,9 +12,9 @@ import { hold } from "../src/screens/comment-thread.tsx";
 import { CommentText } from "../src/screens/comment-text.tsx";
 import { useComments } from "../src/screens/comments.ts";
 import { isInSight, useSights } from "../src/screens/sights.ts";
+import { press } from "./press.ts";
 
 const settle = () => act(() => new Promise(done => setTimeout(done, 10)));
-const press = async (element?: Element | null) => { await act(async () => (element as HTMLElement).click()); await settle(); };
 const button = (name: string) => [...document.querySelectorAll("button, [role=button], [role=switch]")].find(each => [each.textContent, each.getAttribute("aria-label")].includes(name));
 const sheet = () => document.querySelector("[role=dialog]")?.textContent ?? "";
 /** What a screen reader says of each comment. */
@@ -64,8 +64,8 @@ describe("the comment that a notification leads to", () => {
     assert.match(sheet(), /Rounded to one decimal is enough/);
     assert.ok(!sheet().includes("Vienna"));
     assert.deepEqual(went, ["there"]);
-    assert.deepEqual([...document.querySelectorAll('[aria-selected="true"]')].map(row => row.getAttribute("aria-label")), ["Priya Nair, 40 minutes ago"]);
-    await press(button("Back"));
+    assert.deepEqual([...document.querySelectorAll('[aria-selected="true"]:not([role=button])')].map(row => row.getAttribute("aria-label")), ["Priya Nair, 40 minutes ago"]);
+    await press(() => button("Back"));
     assert.deepEqual(went, ["there", "left"]);
   });
 
@@ -113,7 +113,7 @@ describe("the comment that a notification leads to", () => {
     assert.equal(button("Filter"), undefined);
     assert.deepEqual(went, []);
     answers = true;
-    await press(button("Try again"));
+    await press(() => button("Try again"));
     assert.deepEqual([sheet().includes("The first one."), went], [true, ["there"]]);
   });
 
@@ -167,7 +167,8 @@ describe("the comment that a notification leads to", () => {
     come("long", "long-3");
     await open({ ...sample, replies: async (...asked) => { if (++calls === 1) return late.promise; await again.promise; return sample.replies(...asked); } });
     await turn("hidden");
-    if (when === "after") await turn("visible");
+    // The list is there again before that.
+    if (when === "after") { await turn("visible"); await settle(); }
     late.reject(new Error("Offline"));
     await settle();
     assert.equal(calls > 1, when === "after");
@@ -207,9 +208,9 @@ describe("the comment that a notification leads to", () => {
   it("is left with its thread: the next time the comments start with the list", async () => {
     come("split", "split-2");
     await open();
-    await press(button("Resolve"));
+    await press(() => button("Resolve"));
     assert.equal(rows().length, 3);
-    await press(button("Close"));
+    await press(() => button("Close"));
     await act(async () => show(true));
     await settle();
     assert.deepEqual([rows().length, went], [3, ["there"]]);
@@ -232,11 +233,11 @@ describe("the sheet with comments", () => {
   it("shows the resolved ones below on demand, until it is closed", async () => {
     await open();
     assert.equal(button("Show resolved (2)")!.getAttribute("aria-checked"), "false");
-    await press(button("Show resolved (2)"));
+    await press(() => button("Show resolved (2)"));
     assert.equal(button("Show resolved (2)")!.getAttribute("aria-checked"), "true");
     assert.ok(sheet().includes("Resolved"));
     assert.deepEqual(rows().slice(4).map(row => row.split(", ")[0]), ["Lena Fischer", "Priya Nair"]);
-    await press(button("Close"));
+    await press(() => button("Close"));
     assert.equal(sheet(), "");
     await act(async () => show(true));
     await settle();
@@ -251,7 +252,7 @@ describe("the sheet with comments", () => {
     const sample = sampleComments();
     await open(change(async request => request.query.status === "open" ? { items: [], nextCursor: null, counts: { open: 0, resolved: 2 } } : sample.list(request)));
     assert.match(sheet(), /No open comments/);
-    await press(button("Show resolved (2)"));
+    await press(() => button("Show resolved (2)"));
     assert.ok(!sheet().includes("No open comments"));
     assert.equal(rows().length, 2);
   });
@@ -271,10 +272,10 @@ describe("the sheet with comments", () => {
     await open(change(async request => { if (cause) throw cause; return sample.list(request); }));
     assert.match(sheet(), /Team can’t be reached/);
     cause = refusal(502);
-    await press(button("Try again"));
+    await press(() => button("Try again"));
     assert.match(sheet(), /The comments didn’t load/);
     cause = undefined;
-    await press(button("Try again"));
+    await press(() => button("Try again"));
     assert.equal(rows().length, 4);
     for (const no of [{ ...sample, access: async () => { throw refusal(403); } }, change(async () => { throw refusal(403); })]) {
       await open(no);
@@ -317,7 +318,7 @@ describe("the sheet with comments", () => {
     from = 0;
     await comeBack();
     assert.deepEqual(rows(), before);
-    await press(button("1 new comment"));
+    await press(() => button("1 new comment"));
     assert.equal(rows().length, 4);
   });
 
@@ -329,10 +330,10 @@ describe("the sheet with comments", () => {
       await open({ ...sample, [first]: async (...given: unknown[]) => { if (cause) throw cause; return answer(...given); } });
       assert.match(sheet(), /Team can’t be reached/);
       cause = refusal(502);
-      await press(button("Try again"));
+      await press(() => button("Try again"));
       assert.match(sheet(), /The comments didn’t load/);
       cause = undefined;
-      await press(button("Try again"));
+      await press(() => button("Try again"));
       assert.equal(rows().length, 4);
       cause = refusal(403);
       await open({ ...sample, [first]: async () => { throw cause; } });
@@ -357,7 +358,7 @@ describe("the sheet with comments", () => {
     let canRead = true, offline = false;
     await open({ ...sample, async access(scope) { if (offline) throw new Error("No route"); return { ...await sample.access(scope), canRead }; } });
     canRead = false;
-    await press(button("Show resolved (2)"));
+    await press(() => button("Show resolved (2)"));
     offline = true;
     for (const again of [true, false]) {
       assert.match(sheet(), /^CommentsYou can’t read these comments/);
@@ -372,14 +373,14 @@ describe("the sheet with comments", () => {
   it("shows a thread among the resolved ones when somebody resolves it meanwhile", async () => {
     const sample = sampleComments();
     await open({ ...sample, list: async request => structuredClone(await sample.list(request)), thread: async id => structuredClone(await sample.thread(id)) });
-    await press(button("Show resolved (2)"));
+    await press(() => button("Show resolved (2)"));
     (await sample.thread("vienna")).thread.resolution = { status: "resolved", resolvedAt: Date.now(), resolvedBy: "alex" };
     await comeBack();
     assert.deepEqual(rows().map(row => row.split(",")[0]), ["Priya Nair", "Jonas Weber", "Mei Tanaka", "Sam Okafor", "Lena Fischer", "Priya Nair"]);
     assert.ok(!sheet().includes("new comment"));
     for (const { thread } of (await sample.list({ everyDiscussion: false, query: {} })).items) thread.resolution = { status: "open" };
     await comeBack();
-    await press(button("3 new comments"));
+    await press(() => button("3 new comments"));
     assert.equal(rows().length, 6);
     assert.ok(!sheet().endsWith("Resolved"));
   });
@@ -402,7 +403,7 @@ describe("the sheet with comments", () => {
     for (const counts of [false, true]) {
       let now = sampleComments();
       await open({ ...now, list: async request => ({ ...await now.list(request), ...(!counts && { counts: undefined }) }), thread: async () => { throw refusal(404); } });
-      await press(button(counts ? "Show resolved (2)" : "Show resolved"));
+      await press(() => button(counts ? "Show resolved (2)" : "Show resolved"));
       assert.equal(rows().length, 6);
       now = sampleComments("none");
       await comeBack();
@@ -437,10 +438,10 @@ describe("the sheet with comments", () => {
       return cursor ? { ...page, items: items.slice(2) } : { ...page, items: items.slice(0, 2), nextCursor: "2" };
     }));
     assert.equal(rows().length, 2);
-    await press(button("Load more comments"));
+    await press(() => button("Load more comments"));
     assert.equal(rows().length, 2);
     fails = false;
-    await press(button("Some comments didn’t load.Try again"));
+    await press(() => button("Some comments didn’t load.Try again"));
     assert.equal(rows().length, 4);
     assert.equal(button("Load more comments"), undefined);
   });
@@ -488,11 +489,11 @@ describe("a thread in the sheet", () => {
 
   it("opens from its row with all that was said, and goes back to the list", async () => {
     await open();
-    await press(row("Priya Nair"));
+    await press(() => row("Priya Nair"));
     assert.match(sheet(), /Net revenue closed at \$4\.82M.*Can we split expansion.*Alex Morgan\(you\)1h.*Yes\. I will put both numbers in this line\..*@Alex thanks\./);
     assert.equal(button("Show resolved (2)"), undefined);
     assert.ok(document.querySelector("[aria-label='Priya Nair, 40 minutes ago']"));
-    await press(button("Back to comments"));
+    await press(() => button("Back to comments"));
     assert.ok(!sheet().includes("Yes. I will put"));
     assert.ok(button("Show resolved (2)"));
     assert.equal(rows().length, 4);
@@ -500,32 +501,32 @@ describe("a thread in the sheet", () => {
 
   it("says who resolved it", async () => {
     await open();
-    await press(button("Show resolved (2)"));
-    await press(row("Lena Fischer"));
+    await press(() => button("Show resolved (2)"));
+    await press(() => row("Lena Fischer"));
     assert.match(sheet(), /Done in version 3\..*Resolved by you · 2d/);
-    await press(button("Back to comments"));
-    await press(row("Priya Nair, 6 days"));
+    await press(() => button("Back to comments"));
+    await press(() => row("Priya Nair, 6 days"));
     assert.match(sheet(), /Resolved by Priya Nair · 5d/);
   });
 
   it("is resolved, which closes it, and opened again by who may do that", async () => {
     await open();
-    await press(button("Show resolved (2)"));
-    await press(row("Priya Nair"));
-    await press(button("Resolve"));
+    await press(() => button("Show resolved (2)"));
+    await press(() => row("Priya Nair"));
+    await press(() => button("Resolve"));
     assert.equal(button("Back to comments"), undefined);
     assert.match(sheet(), /Comments3.*ResolvedUndo$/);
     assert.deepEqual(rows().map(name => name.split(", ")[0]), ["Sam Okafor", "Jonas Weber", "Mei Tanaka", "Priya Nair", "Lena Fischer", "Priya Nair"]);
-    await press(button("Undo"));
+    await press(() => button("Undo"));
     assert.match(sheet(), /Comments4.*Open again$/);
     assert.equal(rows().length, 6);
-    await press(row("Lena Fischer"));
-    await press(button("Reopen"));
+    await press(() => row("Lena Fischer"));
+    await press(() => button("Reopen"));
     assert.ok(button("Back to comments"), "it stays, now as an open one");
     assert.doesNotMatch(sheet(), /Resolved by/);
-    await press(button("Resolve"));
+    await press(() => button("Resolve"));
     assert.match(sheet(), /Comments4.*ResolvedUndo$/);
-    await press(button("Close"));
+    await press(() => button("Close"));
     await act(async () => show(true));
     await settle();
     assert.doesNotMatch(sheet(), /Undo/);
@@ -534,16 +535,16 @@ describe("a thread in the sheet", () => {
   it("has no button for who may not resolve it or open it again", async () => {
     const sample = sampleComments(), may = (rights: object): CommentServer => ({ ...sample, async list(request) { const page = await sample.list(request); return { ...page, items: page.items.map(each => ({ ...each, permissions: { ...each.permissions, ...rights } })) }; } });
     await open(may({ canResolve: false, canReopen: false }));
-    await press(button("Show resolved (2)"));
+    await press(() => button("Show resolved (2)"));
     for (const name of ["Priya Nair", "Lena Fischer"]) {
-      await press(row(name));
+      await press(() => row(name));
       assert.deepEqual([button("Resolve"), button("Reopen")], [undefined, undefined]);
-      await press(button("Back to comments"));
+      await press(() => button("Back to comments"));
     }
     await act(async () => root.render(null));
     await open(may({ canReopen: false }));
-    await press(row("Priya Nair"));
-    await press(button("Resolve"));
+    await press(() => row("Priya Nair"));
+    await press(() => button("Resolve"));
     assert.match(sheet(), /Resolved$/);
   });
 
@@ -552,15 +553,15 @@ describe("a thread in the sheet", () => {
       const sample = sampleComments();
       let fails = true;
       await open({ ...sample, setStatus: async (...asked) => { if (fails) throw no; return sample.setStatus(...asked); } });
-      await press(row("Priya Nair"));
-      await press(button("Resolve"));
+      await press(() => row("Priya Nair"));
+      await press(() => button("Resolve"));
       assert.ok(sheet().endsWith(words), sheet());
       assert.doesNotMatch(sheet(), /didn’t load/);
       fails = false;
-      await press(button("Resolve"));
+      await press(() => button("Resolve"));
       assert.match(sheet(), /ResolvedUndo$/);
       fails = true;
-      await press(button("Undo"));
+      await press(() => button("Undo"));
       assert.ok(sheet().endsWith(no instanceof Error && !("status" in no) || words.startsWith("The server") ? `${words}Try again` : words), sheet());
       assert.equal(rows().length, 3);
       await act(async () => root.render(null));
@@ -576,8 +577,8 @@ describe("a thread in the sheet", () => {
         Object.assign(resolution, by === "sam" && { resolvedBy: "sam", resolvedByDisplayName: "Sam Okafor" });
         throw refusal(409);
       } });
-      await press(row("Priya Nair"));
-      await press(button("Resolve"));
+      await press(() => row("Priya Nair"));
+      await press(() => button("Resolve"));
       assert.ok(sheet().endsWith(words!), sheet());
       assert.equal(rows().length, 3);
       await act(async () => root.render(null));
@@ -588,16 +589,16 @@ describe("a thread in the sheet", () => {
     const sample = sampleComments(), { promise, resolve } = Promise.withResolvers<void>();
     let times = 0;
     await open({ ...sample, async setStatus(...asked) { times++; await promise; return sample.setStatus(...asked); } });
-    await press(row("Priya Nair"));
-    await press(button("Resolve"));
-    await press(button("Resolve"));
+    await press(() => row("Priya Nair"));
+    await press(() => button("Resolve"));
+    await press(() => button("Resolve"));
     assert.equal(times, 1);
-    await press(button("Back to comments"));
-    await press(row("Jonas Weber"));
+    await press(() => button("Back to comments"));
+    await press(() => row("Jonas Weber"));
     resolve();
     await settle();
     assert.match(sheet(), /Can this go to the board/);
-    await press(button("Back to comments"));
+    await press(() => button("Back to comments"));
     assert.equal(rows().length, 3);
   });
 
@@ -605,21 +606,21 @@ describe("a thread in the sheet", () => {
     for (const fails of [false, true]) for (const closes of [false, true]) for (const next of ["Jonas Weber", closes ? undefined : "Lena Fischer"]) {
       const sample = sampleComments(), { promise, resolve } = Promise.withResolvers<void>();
       await open({ ...sample, async setStatus(...asked) { await promise; if (fails) throw new Error("No route"); return sample.setStatus(...asked); } });
-      await press(button("Show resolved (2)"));
-      await press(row("Priya Nair"));
-      await press(button("Resolve"));
-      await press(button("Back to comments"));
+      await press(() => button("Show resolved (2)"));
+      await press(() => row("Priya Nair"));
+      await press(() => button("Resolve"));
+      await press(() => button("Back to comments"));
       if (closes) {
-        await press(button("Close"));
+        await press(() => button("Close"));
         await act(async () => show(true));
         await settle();
       }
-      if (next) await press(row(next));
+      if (next) await press(() => row(next));
       resolve();
       await settle();
       assert.deepEqual([button("Undo"), button("Try again")], [undefined, undefined]);
       assert.doesNotMatch(sheet(), /No answer|Resolved$/);
-      if (next) await press(button("Back to comments"));
+      if (next) await press(() => button("Back to comments"));
       await act(async () => root.render(null));
     }
   });
@@ -628,9 +629,9 @@ describe("a thread in the sheet", () => {
     const sample = sampleComments();
     let changed = false;
     await open({ ...sample, async setStatus(...asked) { changed = true; return sample.setStatus(...asked); }, async list(request) { if (changed && request.query.status === "open") throw refusal(502); return sample.list(request); } });
-    await press(button("Show resolved (2)"));
-    await press(row("Priya Nair"));
-    await press(button("Resolve"));
+    await press(() => button("Show resolved (2)"));
+    await press(() => row("Priya Nair"));
+    await press(() => button("Resolve"));
     assert.equal(rows().filter(name => name.includes("Can we split")).length, 1);
     assert.equal(rows().length, 6);
   });
@@ -639,9 +640,9 @@ describe("a thread in the sheet", () => {
     const sample = sampleComments(), gone = async () => { throw refusal(404); };
     let deleted = false;
     await open({ ...sample, setStatus: gone, thread: id => deleted ? gone() : sample.thread(id), async list(request) { const page = await sample.list(request); return { ...page, items: page.items.filter(({ thread }) => !deleted || thread.id !== "split") }; } });
-    await press(row("Priya Nair"));
+    await press(() => row("Priya Nair"));
     deleted = true;
-    await press(button("Resolve"));
+    await press(() => button("Resolve"));
     assert.equal(button("Back to comments"), undefined);
     assert.match(sheet(), /This thread is gone\.$/);
     assert.equal(rows().length, 3);
@@ -655,12 +656,12 @@ describe("a thread in the sheet", () => {
       const page = await sample.list(request);
       return { ...page, items: page.items.filter(({ thread }) => !gone || thread.id !== "split") };
     } });
-    await press(row("Priya Nair"));
+    await press(() => row("Priya Nair"));
     await act(async () => show(false));
     await act(async () => show(true));
     await settle();
     assert.equal(button("Back to comments"), undefined);
-    await press(row("Priya Nair"));
+    await press(() => row("Priya Nair"));
     assert.ok(button("Back to comments"));
     gone = true;
     await act(async () => refresh());
@@ -673,10 +674,10 @@ describe("a thread in the sheet", () => {
     const sample = sampleComments("long");
     let fails = true;
     await open({ ...sample, async replies(id, cursor) { if (fails) throw new Error("No route"); return sample.replies(id, cursor); } });
-    await press(row("Maximiliane"));
-    await press(button("Load more replies"));
+    await press(() => row("Maximiliane"));
+    await press(() => button("Load more replies"));
     fails = false;
-    await press(button("Some replies didn’t load.Try again"));
+    await press(() => button("Some replies didn’t load.Try again"));
     assert.match(sheet(), /The first one\./);
     assert.equal(button("Load more replies"), undefined);
   });
@@ -688,9 +689,9 @@ describe("a thread in the sheet", () => {
       await open({ ...sample, access: async scope => ({ ...await sample.access(scope), canRead: canRead || !fails }), replies: async () => { throw refusal(status); },
         async list(request) { const page = await sample.list(request); return { ...page, items: page.items.filter(({ thread }) => !fails || thread.id !== "long") }; } });
       const before = rows().length;
-      await press(row("Maximiliane"));
+      await press(() => row("Maximiliane"));
       fails = true;
-      await press(button("Load more replies"));
+      await press(() => button("Load more replies"));
       assert.equal(button("Back to comments"), undefined);
       assert.doesNotMatch(sheet(), /didn’t load/);
       if (status === 404 && canRead) assert.equal(rows().length, before - 1);
@@ -704,9 +705,9 @@ describe("a thread in the sheet", () => {
     let away = false;
     await open({ ...sample, replies: () => gone.promise, async list(request) { if (away) throw new Error("No route"); return sample.list(request); } });
     const before = rows().length;
-    await press(row("Maximiliane"));
-    await press(button("Load more replies"));
-    await press(button("Back to comments"));
+    await press(() => row("Maximiliane"));
+    await press(() => button("Load more replies"));
+    await press(() => button("Back to comments"));
     away = true;
     gone.reject(refusal(404));
     await settle();
@@ -730,17 +731,17 @@ describe("a thread in the sheet", () => {
       (await sample.thread("marks")).messages.nextCursor = "marks";
       let fails = true;
       await open({ ...sample, replies: (id, cursor) => fails ? no() : sample.replies(id, cursor) });
-      await press(row("Maximiliane"));
-      await press(button("Load more replies"));
-      await press(button("Back to comments"));
+      await press(() => row("Maximiliane"));
+      await press(() => button("Load more replies"));
+      await press(() => button("Back to comments"));
       assert.doesNotMatch(sheet(), /didn’t load/);
-      await press(row("Priya Nair"));
+      await press(() => row("Priya Nair"));
       assert.doesNotMatch(sheet(), /didn’t load/);
       assert.ok(button("Load more replies"));
-      await press(button("Back to comments"));
+      await press(() => button("Back to comments"));
       fails = false;
-      await press(row("Maximiliane"));
-      await press(button("Load more replies"));
+      await press(() => row("Maximiliane"));
+      await press(() => button("Load more replies"));
       assert.match(sheet(), /The first one\./);
       await act(async () => root.render(null));
     }
@@ -764,12 +765,12 @@ describe("a thread in the sheet", () => {
   it("opens links, and shows an address as the browser takes it if its letters could pass for others", async () => {
     await open(sampleComments("long"));
     assert.equal(document.querySelector("[role=link]"), null);
-    await press(row("Maximiliane"));
+    await press(() => row("Maximiliane"));
     const links = [...document.querySelectorAll("[role=link]")];
     assert.deepEqual(links.map(link => link.textContent), ["the handbook", "https://handbook.example.test/totals", new URL("https://h\u0430ndbook.example.test/totals").href]);
     assert.match(links[2]!.textContent!, /^https:\/\/xn--/);
     opened.length = 0;
-    for (const link of links) await press(link);
+    for (const link of links) await press(() => link);
     assert.deepEqual(opened, ["https://handbook.example.test/totals", "https://handbook.example.test/totals", links[2]!.textContent]);
   });
 
@@ -778,8 +779,8 @@ describe("a thread in the sheet", () => {
     (await sample.thread("split")).messages.items[0]!.content = { state: "visible", format: "lightweight", body: "https://example.test" };
     browser = closed.promise;
     await open({ ...sample, markRead: async (scope, userId, read) => { marked.push(read.messageIds); return sample.markRead(scope, userId, read); } });
-    await press(row("Priya Nair"));
-    await press(document.querySelector("[role=link]"));
+    await press(() => row("Priya Nair"));
+    await press(() => document.querySelector("[role=link]"));
     for (const seen of [[], [["split-2"]]]) {
       await look();
       await look();
@@ -796,8 +797,8 @@ describe("a thread in the sheet", () => {
     (await sample.thread("split")).messages.items[0]!.content = { state: "visible", format: "lightweight", body: "https://example.test" };
     browser = new Promise(() => {});
     await open({ ...sample, markRead: async (scope, userId, read) => { marked.push(read.messageIds); return sample.markRead(scope, userId, read); } });
-    await press(row("Priya Nair"));
-    await press(document.querySelector("[role=link]"));
+    await press(() => row("Priya Nair"));
+    await press(() => document.querySelector("[role=link]"));
     for (const seen of [[], [["split-2"]]]) {
       await look();
       await look();
@@ -810,6 +811,9 @@ describe("a thread in the sheet", () => {
   });
 
   it("shows a picture once its comment is on the screen, and asks again in the same place for one that does not come", async () => {
+    // The looks come twenty times as fast here.
+    const { setInterval } = globalThis, look = () => act(() => new Promise(done => setTimeout(done, 70)));
+    globalThis.setInterval = ((run: () => void, ms: number) => setInterval(run, ms / 20)) as typeof setInterval;
     const images = () => [...document.querySelectorAll("[role=dialog] img")].map(each => each.getAttribute("src")!.slice(0, 22)), words = () => sheet().split("Picture").length - 1;
     const asked: string[] = [], waiting: (() => void)[] = [], sample = sampleComments("long"), sizes = new Set<string>();
     const again = () => button("Picture, photo.png, Try again") as HTMLElement | undefined, place = () => again() ?? document.querySelector<HTMLElement>("[aria-label='Picture, photo.png']");
@@ -826,7 +830,7 @@ describe("a thread in the sheet", () => {
     await look();
     await look();
     assert.deepEqual(asked, []);
-    await press(row("Mei Tanaka"));
+    await press(() => row("Mei Tanaka"));
     assert.deepEqual(asked, []);
     await look();
     await look();
@@ -837,7 +841,7 @@ describe("a thread in the sheet", () => {
     assert.deepEqual([images(), words()], [["data:image/png;base64,"], 1]);
     measure();
     assert.equal(sizes.size, 1, [...sizes].join());
-    await press(again());
+    await press(() => again());
     assert.deepEqual([asked, words()], [["chart", "gone", "gone"], 0]);
     measure();
     await act(async () => waiting.forEach(done => done()));
@@ -851,13 +855,14 @@ describe("a thread in the sheet", () => {
     await act(async () => { document.querySelector("[role=dialog] img")!.dispatchEvent(new window.Event("error")); });
     assert.deepEqual([images(), words()], [[], 2]);
     gone = [];
-    await press(button("Back to comments"));
-    await press(row("Mei Tanaka"));
+    await press(() => button("Back to comments"));
+    await press(() => row("Mei Tanaka"));
     await look();
     await look();
     assert.deepEqual(gone.map(({ aborted }) => aborted), [false, false]);
-    await press(button("Back to comments"));
+    await press(() => button("Back to comments"));
     assert.deepEqual(gone.map(({ aborted }) => aborted), [true, true]);
+    globalThis.setInterval = setInterval;
   });
 
   it("opens a picture over everything until it is closed, and what comes under it is not read", async () => {
@@ -873,16 +878,16 @@ describe("a thread in the sheet", () => {
       unread: async scope => ({ ...await sample.unread(scope), messages: later ? [{ id: "later", threadId: "picture", createdAt: Date.now() }] : [] }),
       markRead: async (scope, userId, read) => { marked.push(read.messageIds); return sample.markRead(scope, userId, read); },
     });
-    await press(row("Mei Tanaka"));
+    await press(() => row("Mei Tanaka"));
     assert.equal(picture()!.getAttribute("aria-disabled"), "true");
     await looks();
     globalThis.setInterval = setInterval;
-    await press(picture());
+    await press(() => picture());
     assert.ok(full()!.querySelector("[aria-label='Picture, chart.png'] img[src^='data:image/png']"));
     // One that cannot be drawn at its full size says so, and a tap tries it again.
     await act(async () => { full()!.querySelector("img")!.dispatchEvent(new window.Event("error")); });
     assert.equal(full()!.querySelector("img"), null);
-    await press([...full()!.querySelectorAll("[role=button]")].find(each => each.textContent === "PictureTry again"));
+    await press(() => [...full()!.querySelectorAll("[role=button]")].find(each => each.textContent === "PictureTry again"));
     assert.ok(full()!.querySelector("img"));
     later = true;
     thread.messages.items = [...thread.messages.items, { ...thread.messages.items[0]!, id: "later", attachments: undefined, content: { state: "visible", body: "Look here" } }];
@@ -892,21 +897,41 @@ describe("a thread in the sheet", () => {
       await act(async () => askUnread());
       await settle();
       assert.deepEqual([marked, sheet().includes("Look here")], [seen, true]);
-      if (full()) await press(full()!.querySelector("[aria-label=Close]"));
+      if (full()) await press(() => full()!.querySelector("[aria-label=Close]"));
       assert.deepEqual([Boolean(full()), Boolean(picture())], [false, true]);
     }
     // Android's way back and VoiceOver's.
     for (const back of [() => document.dispatchEvent(new window.KeyboardEvent("keyup", { key: "Escape" })), () => voiceOverBack!()]) {
-      await press(picture());
+      await press(() => picture());
       assert.ok(full());
       await act(async () => { back(); });
       assert.equal(Boolean(full()), false);
     }
-    await press(picture());
+    await press(() => picture());
     thread.messages.items = thread.messages.items.map(message => ({ ...message, attachments: undefined }));
     await act(async () => refresh());
     await settle();
     assert.equal(Boolean(full()), false, "it goes with its comment");
+  });
+
+  it("stays to be seen while the sheet slides away, and does not count as read then", async t => {
+    phone.slides = true;
+    t.after(() => { phone.slides = false; });
+    const sample = sampleComments(), marked: unknown[] = [];
+    await open({ ...sample, markRead: async (scope, userId, read) => { marked.push(read.messageIds); return sample.markRead(scope, userId, read); } });
+    await press(() => row("Priya Nair"));
+    const before = sheet();
+    await act(async () => show(false));
+    assert.equal(sheet(), before);
+    await look();
+    await look();
+    await act(async () => askUnread());
+    await settle();
+    assert.deepEqual([sheet(), marked], [before, []]);
+    await act(async () => show(true));
+    await settle();
+    assert.equal(button("Back to comments"), undefined);
+    assert.equal(rows().length, 4);
   });
 
   it("counts as read what was on the screen at two looks, and nothing in the list", async () => {
@@ -918,7 +943,7 @@ describe("a thread in the sheet", () => {
     await act(async () => askUnread());
     await settle();
     assert.deepEqual(marked, []);
-    await press(row("Priya Nair"));
+    await press(() => row("Priya Nair"));
     await look();
     await act(async () => askUnread());
     await settle();
@@ -927,7 +952,7 @@ describe("a thread in the sheet", () => {
     await act(async () => askUnread());
     await settle();
     assert.deepEqual(marked, [["split-2"]]);
-    await press(button("Back to comments"));
+    await press(() => button("Back to comments"));
     assert.deepEqual(rows().map(each => each.includes("Unread")), [true, false, false, false]);
   });
 });

@@ -1,51 +1,157 @@
-/* The frame that the reader and the notification view share. The artifact always fills the window: controls, panels and
-   sheets lie over it and never move it or change its size. Only the notification view has a bar at the top.
+/* The frame of the reader. The artifact always fills the window: controls, panels and sheets lie over it and never move
+   it or change its size.
    data-dock tells the cards and pins what a docked panel covers. */
+@property --edge-left { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --edge-top { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --edge-right { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --edge-bottom { syntax: "<length>"; inherits: true; initial-value: 0px; }
+
 @layer components {
   .fs-viewer[data-floating] {
-    --header-height: 0px;
-    --dot-hit: max(44px, 2.75rem);
-    --spot-left: calc(var(--space-3) + env(safe-area-inset-left));
-    --spot-right: calc(var(--space-3) + env(safe-area-inset-right));
-    --spot-bottom: calc(var(--space-3) + env(safe-area-inset-bottom));
+    /* With very large text the buttons stop growing, so that the row still fits a phone. */
+    --dot-hit: clamp(44px, 2.75rem, 56px);
     /* Where the room for the comments begins. */
     --reader-top: env(safe-area-inset-top, 0px);
-    background: var(--fs-canvas, var(--color-preview-light));
+    background: var(--reader-canvas);
   }
-  .fs-viewer[data-floating]:has(> .reader-header) {
-    --header-height: calc(var(--space-12) + var(--space-2) + env(safe-area-inset-top));
-    --reader-top: var(--header-height);
-    --reader-left: max(var(--space-2), env(safe-area-inset-left));
-    --reader-right: max(var(--space-2), env(safe-area-inset-right));
-  }
-  /* Notices at the bottom of the window stand above the controls. */
-  :root:has(.reader-indicator, .reader-tools) { --reader-bottom: calc(var(--space-12) + var(--space-3)); }
-  :root:has(.reader-state) { --reader-bottom: calc(var(--space-12) * 2 + var(--space-2)); }
-
-  .reader-header {
+  /* The controls: one surface of glass that changes its size, and what stands on it. reader-group.tsx says how large and
+     where. Each edge of the surface moves for itself, so those that stay do not tremble. */
+  .reader-room {
     position: fixed;
-    inset: 0 0 auto;
-    z-index: var(--layer-header);
-    height: var(--header-height);
+    inset: max(var(--space-3), env(safe-area-inset-top)) calc(var(--space-3) + env(safe-area-inset-right))
+      calc(max(var(--space-3), env(safe-area-inset-bottom)) + var(--comment-keyboard-inset, 0px)) calc(var(--space-3) + env(safe-area-inset-left));
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .reader-group, .reader-back {
+    --dot-tint: color-mix(in oklch, var(--card) 72%, transparent);
+    --dot-full: color-mix(in oklch, var(--card) 90%, transparent);
+    --dot-rim: color-mix(in srgb, var(--card) 65%, var(--color-preview-light));
+    --dot-line: color-mix(in srgb, var(--foreground) 14%, transparent);
+    --dot-edge: inset 0 0 0 .5px var(--dot-rim), inset 1px 1.5px 2px -1px var(--dot-rim), 0 0 0 .5px var(--dot-line);
+    --dot-shadow: var(--dot-edge), var(--shadow-lg);
+    --dot-blur: blur(12px) saturate(1.9);
+    --grow: calc(320ms * var(--motion-scale));
+    --dot-icon: clamp(20px, 1.25rem, 26px);
+    --fade: 140ms;
+    --settle: var(--ease-out);
+    position: fixed;
+    z-index: var(--layer-popover);
+    color: var(--foreground);
+  }
+  .reader-group {
+    top: 0;
+    left: 0;
+    width: 0;
+    height: 0;
+    translate: var(--x) var(--y);
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .reader-group:not([data-placed]) { visibility: hidden; }
+  .reader-group[data-live] { transition: --edge-left var(--grow) var(--settle), --edge-top var(--grow) var(--settle), --edge-right var(--grow) var(--settle), --edge-bottom var(--grow) var(--settle), translate var(--move, var(--grow)) var(--settle); }
+
+  .reader-surface, .reader-back {
+    background: var(--dot-tint);
+    backdrop-filter: var(--dot-blur);
+    box-shadow: var(--dot-shadow);
+    outline: 1px solid transparent;
+  }
+  .reader-surface { position: absolute; inset: var(--edge-top) var(--edge-right) var(--edge-bottom) var(--edge-left); overflow: hidden; border-radius: calc(var(--dot-hit) / 2); }
+  .reader-group:not([data-stage="rest"]) .reader-surface { border-radius: calc(var(--dot-hit) / 2 + var(--space-1)); }
+  .reader-group[data-stage="menu"] .reader-surface { background: var(--dot-full); }
+  .reader-group[data-live] .reader-surface {
+    transition: border-radius var(--grow) var(--ease-out), background-color var(--grow) var(--ease-out);
+  }
+  .reader-group[data-dragging] { --move: 0ms; --dot-shadow: var(--dot-edge), var(--shadow-lg), var(--shadow-lg); }
+
+  .reader-group[data-dragging] :is(.reader-toggle, a, button) { cursor: grabbing; }
+  .reader-toggle > svg { position: absolute; inset: 0; margin: auto; width: var(--dot-icon); height: var(--dot-icon); transition: opacity var(--fade) var(--ease-out), rotate var(--grow) var(--settle); }
+  .reader-toggle::after { content: ""; position: absolute; inset: 3px; border-radius: inherit; }
+  .reader-indicator > svg:last-child, .reader-toggle:where(:not(.reader-indicator)) > svg:where(:not(:last-child)) { opacity: 0; }
+  .reader-indicator > svg:last-child { rotate: -90deg; }
+  .reader-toggle:where(:not(.reader-indicator)) > svg:where(:not(:last-child)) { rotate: 90deg; }
+  .reader-toggle:not(.reader-indicator)::after { background: color-mix(in oklch, var(--foreground) 8%, transparent); }
+
+  /* The word stands in the surface at rest, but belongs to the button. Word and row are cut off where the surface ends just
+     now, so nothing of them stands on the bare page while it grows, shrinks or turns to the other side. */
+  .reader-word, .reader-tools { --out: calc(var(--space-4) * -1); }
+  .reader-word {
+    position: absolute;
+    top: 0;
     display: flex;
     align-items: center;
-    gap: var(--space-2);
-    padding: env(safe-area-inset-top) var(--reader-right) 0 var(--reader-left);
-    color: var(--foreground);
-    font: var(--type-body);
-    background: var(--glass-strong);
-    backdrop-filter: var(--blur);
-    border-bottom: 1px solid var(--border);
+    height: 100%;
+    max-width: calc(var(--room) - var(--dot-hit) - 8px);
+    white-space: nowrap;
+    transition: opacity var(--fade) var(--ease-out), visibility 0s linear var(--hide, 0s);
   }
-  .reader-engagement { display: flex; align-items: center; gap: var(--space-1); }
+  [data-side="right"] > .reader-word { clip-path: inset(var(--out) var(--out) var(--out) calc(100% + var(--edge-left))); right: 100%; padding: 0 var(--space-1) 0 var(--space-4); }
+  [data-side="left"] > .reader-word { clip-path: inset(var(--out) calc(100% + var(--dot-hit) + var(--edge-right)) var(--out) var(--out)); left: 100%; padding: 0 var(--space-4) 0 var(--space-1); }
+  .reader-toggle:not(.reader-indicator) > .reader-word { opacity: 0; visibility: hidden; }
 
-  @media (max-width: 720px) {
-    .fs-viewer[data-floating]:has(> .reader-header) { --header-height: calc(var(--control-lg) + var(--space-1) + 1px + env(safe-area-inset-top)); }
-    .reader-header { gap: 0; }
-    .reader-engagement { gap: 0; min-width: 0; }
+  .reader-tools {
+    position: absolute;
+    top: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-0-5);
+    width: max-content;
+    max-width: calc(var(--room) - 8px);
+    transition: opacity var(--fade) var(--ease-out), translate var(--grow) var(--settle), visibility 0s linear var(--hide, 0s);
   }
+  [data-side="left"] > .reader-tools { left: 0; clip-path: inset(var(--out) calc(100% + var(--edge-right)) var(--out) var(--out)); }
+  [data-side="right"] > .reader-tools { right: calc(var(--dot-hit) * -1); clip-path: inset(var(--out) var(--out) var(--out) calc(100% - var(--dot-hit) + var(--edge-left))); flex-direction: row-reverse; }
+  .reader-tools .reader-engagement { display: contents; }
+  .reader-group[data-stage="rest"] > .reader-tools { opacity: 0; visibility: hidden; --hide: var(--fade); }
+  [data-stage="rest"][data-side="left"] > .reader-tools { translate: calc(var(--space-6) * -1); }
+  [data-stage="rest"][data-side="right"] > .reader-tools { translate: var(--space-6); }
+
+  /* The line and the menu are fixed to the edge at the row, so they stand still while the surface grows. */
+  .reader-state, .reader-menu { position: absolute; }
+  .reader-group[data-side="left"] :is(.reader-state, .reader-menu) { left: 0; }
+  .reader-group[data-side="right"] :is(.reader-state, .reader-menu) { right: 0; }
+  .reader-group[data-half="top"] .reader-state { top: calc(var(--row-height) - 4px); }
+  .reader-group[data-half="bottom"] .reader-state { bottom: calc(var(--row-height) - 4px); }
+  .reader-group[data-half="top"] .reader-menu { top: calc(var(--row-height) + var(--line-height)); }
+  .reader-group[data-half="bottom"] .reader-menu { bottom: calc(var(--row-height) + var(--line-height)); }
+  .reader-state {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0 var(--space-4);
+    width: max-content;
+    min-width: var(--line-width);
+    max-width: var(--room);
+    min-height: var(--dot-hit);
+    padding: 0 var(--space-4);
+    white-space: nowrap;
+    transition: opacity var(--fade) var(--ease-out), visibility 0s linear var(--hide, 0s);
+  }
+  .reader-group[data-stage="rest"] .reader-state { opacity: 0; visibility: hidden; --hide: var(--fade); }
+  .reader-menu { width: var(--menu-width); height: var(--menu-height, auto); max-width: var(--room); }
+  .reader-menu > * { height: 100%; }
+  .reader-menu::before { content: ""; position: absolute; inset: 0 16px auto; height: 1px; background: var(--border); }
+  [data-half="bottom"] > * > .reader-menu::before { inset: auto 16px 0; }
+  [data-stage="open"] .reader-menu::before, [data-stage="rest"] .reader-menu::before { opacity: 0; }
+  .reader-menu [role="menu"] { height: 100%; overflow: auto; overscroll-behavior: contain; touch-action: pan-y; outline: 0; transition: opacity var(--fade) var(--ease-out); }
+  .reader-menu [role="menu"]:is([data-starting-style], [data-ending-style]) { opacity: 0; }
+
+  /* A click takes a moment to count here, because Back can come up where the button was just pressed twice. */
+  .reader-back { top: max(var(--space-3), env(safe-area-inset-top)); left: calc(var(--space-3) + env(safe-area-inset-left)); width: var(--dot-hit); height: var(--dot-hit); border-radius: calc(var(--dot-hit) / 2); transition: opacity var(--fade) var(--ease-out), scale var(--grow) var(--settle), visibility 0s linear var(--hide, 0s); }
+  .reader-back:not([data-on]) { opacity: 0; visibility: hidden; scale: .8; --hide: var(--fade); }
+
+  /* With reduced motion nothing moves or grows, it only fades. */
+  @media (prefers-reduced-motion: reduce) { .reader-group, .reader-back { --grow: 0ms; } }
+  @media (prefers-reduced-transparency: reduce) { .reader-group, .reader-back { --dot-tint: var(--card); --dot-full: var(--card); --dot-blur: none; } }
   @media (forced-colors: active) {
-    .reader-header { backdrop-filter: none; }
+    .reader-group, .reader-back { --dot-tint: var(--card); --dot-full: var(--card); --dot-blur: none; }
+    .reader-surface { outline-offset: -1px; }
+  }
+  @supports (transition-timing-function: linear(0, 1)) {
+    .reader-group, .reader-back { --settle: linear(0, .05 6%, .165 12%, .308 18%, .476 25%, .646 33%, .794 42%, .886 50%, .947 58%, .99 68%, 1.011 80%, 1); }
   }
 
   /* The preview extends behind Safari's browser controls. Interactive chrome respects the safe area. */

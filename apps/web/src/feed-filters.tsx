@@ -4,6 +4,7 @@ import { Button, Count, NavButton, NavGroup, useConfirm } from "@reslope/ui/desi
 import { MAX_FOLDER_NAME } from "@reslope/contracts/folders";
 import { errorClass } from "@reslope/ui/feed/classes";
 import { useUi } from "@reslope/ui/runtime";
+import { onlyHere } from "@reslope/ui/sharing/only-here";
 import type { Presentation } from "./presentation";
 
 export type FilterChange = (patch: Record<string, string | string[] | null>) => void;
@@ -58,7 +59,7 @@ export function FeedFilters({ listing, close, change, recent, createLocalFolder,
   return <>
     {search}
     <NavGroup>
-      {SCOPES.filter(([scope]) => !visitor || scope === "public").map(([scope, label, Icon]) =>
+      {SCOPES.filter(([scope]) => onlyHere() ? scope !== "collab" && scope !== "public" : !visitor || scope === "public").map(([scope, label, Icon]) =>
         <NavButton key={scope} id={"feed-scope-" + scope} icon={<Icon />} onClick={() => go(scope === "feed" ? {} : { scope })}
           {...entry(scope === (recent ? "recent" : query?.scope) && folder === "all" && !picked.length)}>{t(label)}</NavButton>)}
     </NavGroup>

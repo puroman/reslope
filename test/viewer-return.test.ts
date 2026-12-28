@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  entryTrail, prepareViewerNavigation, returnTrail, safeReturn, takeViewerHandoff, viewerFamily,
+  entryTrail, lastListing, prepareViewerNavigation, returnTrail, safeReturn, takeViewerHandoff, viewerFamily,
 } from "@reslope/ui/reader/viewer-return";
 
 const first = "https://example.com/s/a";
@@ -26,6 +26,11 @@ describe("Destinations offered by Back", () => {
   it("identifies the artifact without its mount but keeps the prefix on the way home", () => {
     expect(viewerFamily(mounted, mount)).toBe("/s/demo");
     expect(safeReturn("/reslope/?q=x", mounted, mount)).toBe("/reslope/?q=x");
+  });
+
+  it("counts a notification as the artifact it opens, and its list as none", () => {
+    expect(viewerFamily("https://example.com/reslope/notifications/reply?message=m", mount)).toBe("/notifications/reply");
+    expect(viewerFamily("https://example.com/notifications")).toBeNull();
   });
 
   it.each(["/me", "/reslope/api/v1/artifacts"])("omits %s on a mounted reader", destination => {
@@ -84,6 +89,17 @@ describe("Carrying the list across reader navigations", () => {
     expect(takeViewerHandoff(first)).toBeUndefined();
     prepareViewerNavigation(first);
     expect(takeViewerHandoff(first + "?version=other")).toBeUndefined();
+  });
+
+  it("finds the list behind any number of artifacts, and the home of the mount without one", () => {
+    open("https://example.com/reslope/s/b", "/s/b", ["/reslope/s/a?version=2", "/reslope/notifications/reply", "/reslope/?folder=f&page=2"]);
+    expect(lastListing(mount)).toBe("/?folder=f&page=2");
+    open("https://example.com/reslope/s/b", "/s/b", ["/reslope?scope=owned"]);
+    expect(lastListing(mount)).toBe("/?scope=owned");
+    open("https://example.com/reslope/s/b", "/s/b", []);
+    expect(lastListing(mount)).toBe("/");
+    open(second, "/s/b", ["/s/a"]);
+    expect(lastListing()).toBe("/");
   });
 
   it("a different version cannot consume a waiting return", () => {

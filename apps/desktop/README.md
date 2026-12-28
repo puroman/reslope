@@ -19,7 +19,8 @@ The first start downloads Electron. Then choose **Add a server** and enter the a
 - **The menu bar** has Back and Forward (Cmd+[ and Cmd+], elsewhere Alt+Left and Alt+Right), which stay on the pages of the server, and **Open in browser** for the page on the screen. They and the zoom are off while a menu or a screen of the app is above the page.
 - **With the keyboard.** F6 goes from the page to the strip and back.
 - **The theme** that you choose in the interface also holds for the strip and the app's own screens.
-- **The sidebar.** The button in the strip opens and closes it, like Cmd+\ (Ctrl+\). It is off where there is no sidebar, for example in an open artifact.
+- **The sidebar.** The button in the strip opens and closes it, like Cmd+\ (Ctrl+\). It is off where there is no sidebar.
+- **An open artifact.** The strip then has Back, Comments, Share and More, and says if this is an older version, or if the copy on this computer differs from the one on a server. Back also works when the page hangs.
 - **When there is no page.** The app says that the page is loading, that the server can't be reached, that the page stopped working, or that the server or the app has become too old for the other, and offers to try again. Then it asks the server first. The page you had open comes back as you left it, and loads only if it never arrived or has stopped working. A server can't be reached when it gives no good answer at `/api/v1/instance`, which the app asks each time it opens a page.
 - **What is new elsewhere.** A dot beside the server's name says that another account has unread mentions or replies, and a triangle that one needs you to sign in. The menu says it for each account, and the tooltip of the name for the others.
 - **Signing out and removing.** Both are in **Settings**, for each account. After you sign out, the account stays in the menu, so you can sign in again. Removing it also ends your sign-in on the server and deletes what the app stored for it on this computer, and the server leaves the app with its last account. If the server can't be reached, the app forgets its tokens, and the server's own list of connected applications keeps the entry until it runs out.
@@ -60,7 +61,7 @@ The window holds several separate pages, which Electron calls views:
 | **Preload script** | One. It offers the few calls listed in [`src/app/calls.ts`](src/app/calls.ts) | None |
 | **Session** | Its own, in memory | One for each connection |
 
-Both kinds run in Chromium's sandbox without Node.js. The main process answers the calls only for the app's own view, and checks the sender and every argument. A server's view has no way to call the app or to draw over the strip. For the sidebar button the main process runs three fixed scripts in the interface's own frame ([`src/sidebar.ts`](src/sidebar.ts)): they read whether the sidebar is open and which theme you have chosen, wait for a change, and toggle the sidebar. Of the answers the app takes only the words it knows. An uploaded page has a frame of another origin, so it can neither change nor see any of it. The app shows names from servers as plain text, without control characters, and next to the address.
+Both kinds run in Chromium's sandbox without Node.js. The main process answers the calls only for the app's own view, and checks the sender and every argument. A server's view has no way to call the app or to draw over the strip. Before a reload or a quit the main process runs one fixed script in the interface's own frame, which asks whether something there is unfinished and takes only yes or no ([`src/unfinished.ts`](src/unfinished.ts)). For the sidebar button it runs three more there ([`src/sidebar.ts`](src/sidebar.ts)): they read whether the sidebar is open and which theme you have chosen, wait for a change, and toggle the sidebar. Of the answers the app takes only the words it knows. An uploaded page has a frame of another origin, so it can neither change nor see any of it. The app shows names from servers as plain text, without control characters, and next to the address.
 
 ## Where the interface comes from
 
@@ -79,7 +80,7 @@ The app takes the place of the server for one page load at a time. Two locks kee
 1. **One prepared load.** When a page load of the window starts, the app notes its exact address. That holds for every load: from the app, from the page itself, and Back and Forward. The app answers only that load of the window. Before it sends the answer, it forgets the address and gives the network back to the page. If the load ends in any other way, gets no answer within five seconds, or another one starts, the app forgets the address too. Until then no other request can go to it. Every page load that is not prepared is cancelled.
 2. **No page from the network.** If a page for the window still arrives from the server, the app drops it and says that the server can't be reached.
 
-Four addresses open in the system browser, when a person presses a link of the interface to them: `/for-agents`, `/for-agents/reference`, `/oauth/authorize` and `/activate`. **Open in browser** in the menu bar opens the page on the screen, but none of these four, because the address of an approval has a code in it. `src/interface.ts` holds the page, its content policy and the list of files. `src/server-view.ts` holds the prepared load.
+Four addresses open in the system browser, when a person presses a link of the interface to them: `/for-agents`, `/for-agents/reference`, `/oauth/authorize` and `/activate`. **Open in browser** in the menu bar opens the page on the screen, but none of these four, because the address of an approval has a code in it. The browser is not signed in to the library on this computer, so there these links open "Connect an agent" in Settings instead. `src/interface.ts` holds the page, its content policy and the list of files. `src/server-view.ts` holds the prepared load.
 
 ## What a server's view allows and refuses
 
@@ -91,12 +92,12 @@ The reader shows pages that other people uploaded, and [we assume that the uploa
 | **Requests** of an uploaded page | The server's own address, and `https:` and `wss:` to names on the internet | IP addresses, `localhost`, names of a local network, other ports on the server's host name, and plain `http:` |
 | **Leaving the page** | The pages of the interface, from the app's files. An uploaded page may embed a page from another site, such as a video | New windows, and any other address in the view or in the reader. An uploaded page that sends itself elsewhere ends as an empty frame |
 | **Links to another server** in your list | An artifact or a collection opens in the app, at that server, one for each click, Enter or Space. If you have several accounts there, one that is signed in opens it | Every other address there follows the next row |
-| **Links from the browser** (`dev.reslope.desktop:/open?url=…&account=…`) | An artifact (`/s/…`) with its version and discussion, at a server in your list. With several accounts there the page's own one opens it, or the app asks. For any other server the app only fills in the address under **Add server**. A link signs in, sends and changes nothing | Shared links and collections, whose address is a secret, this library, `localhost`, and addresses with a user name. While the app waits for your answer, only a later link to the same server counts, in place of the first. A page with an unfinished upload or comment stays, and the app says so. An uploaded page that someone has clicked in can ask for the same, until the person leaves it |
+| **Links from the browser** (`dev.reslope.desktop:/open?url=…&account=…`) | An artifact (`/s/…`) with its version and discussion, at a server in your list. With several accounts there the page's own one opens it, or the app asks. For any other server the app only fills in the address under **Add server**. A link signs in, sends and changes nothing | Shared links and collections, whose address is a secret, this library, `localhost`, and addresses with a user name. While the app waits for your answer, only a later link to the same server counts, in place of the first. If the page there has something unfinished, the app asks before it opens. An uploaded page that someone has clicked in can ask for the same, until the person leaves it |
 | **Links to other sites** | Open in the system browser, one for each click, Enter or Space | Links that a page opens by itself, links to local addresses or to the server's host name, and links with a user name or password in them |
 | **Permissions** | Copying to the clipboard and full screen, for the interface, because “Copy link” and the reader's full screen need them | Everything else, and everything for uploaded pages: notifications, location, camera, microphone, reading the clipboard, devices |
 | **Downloads** | From the page in front | From a page behind another one, or behind a menu or a screen of the app |
 | **Dialogs** | None | `alert` and `confirm` do nothing, in uploaded pages too, because a dialog would cover the whole window. Electron has no `prompt` |
-| **Asking before leaving** | None | A page cannot ask "Leave without saving?" or stop a reload, its removal or the end of the app. Text that was not saved is lost |
+| **Asking before leaving** | Before **Back** in the strip, **Back** and **Forward** in the menu bar, with their keys or the mouse's side buttons, **Reload page**, **Open on …** after Get or Send, a link from the browser or another server, and before you quit in the app, it asks the pages whether something is unfinished, such as a title or an upload. If so, the app itself asks you. Quitting is **Quit** in the menu bar, **Restart to update** and, on Linux, closing the window. A second press while the question is there quits | A page cannot ask "Leave without saving?" by itself, or stop a reload, its removal or the end of the app. One that does not answer within half a second counts as finished. A link and **Open on …** wait two seconds. A quit from the Dock, a logout or a shutdown never asks, so that the app cannot hold it up |
 
 The app has no tabs. A link of the interface that asks for one opens in the same view, and **Back** leads back.
 
@@ -104,7 +105,7 @@ The interface and the uploaded pages run in Chromium's sandbox and have no acces
 
 The app contacts only your servers, and GitHub, where it looks for [updates](#updates) at its start and once a day. To turn that off, use the switch in **Settings**. Then it asks GitHub only when you press "Look now". Chromium would also load spell-check dictionaries from a Google server on Linux and Windows, so the app gives its spell checker no language there, and there is no spell checking for now. macOS has its own.
 
-Each connection has a browser session of its own, named by the connection's id. Cookies and storage of two servers, or of two accounts on one server, never mix. They stay on disk until you remove the server. The session of a server that is open for one run lives in memory.
+Each connection has a browser session of its own, named by the connection's id. Cookies and storage of two servers, or of two accounts on one server, never mix. They stay on disk until you remove the server. A comment that you have not sent yet is there too, until a week after you last opened it, so that it is still there after a quit. A crash can cost the last seconds. Signing out removes unsent comments, recently viewed artifacts, pins and folders kept here, and nothing shows them any more. Chromium can keep the text in its files, so the next start deletes these files, unless you have signed in again before. The theme, the view and the size and place of the panel stay until then. If no page of that account is open or it does not answer, they go at once. When a session only expires, the comment waits until you sign in again. The session of a server that is open for one run lives in memory.
 
 The rules are in [`src/rules.ts`](src/rules.ts), and [`src/guard.ts`](src/guard.ts) applies them to a view.
 
@@ -136,6 +137,21 @@ bun run --cwd apps/desktop test:electron
 `open.test.mts` opens every kind of artifact, and links between two real servers. It needs PostgreSQL like the next one.
 
 `sign-in.test.mts` signs in to a real server from this checkout, with the API's test identity provider. It needs Docker for PostgreSQL 18, or the address of one in `RESLOPE_TRANSPORT_TEST_DATABASE_URL`. The tests never use your keychain: on Linux they use Chromium's password store for tests, and elsewhere a key of their own takes its place.
+
+### Picture tour
+
+With the same PostgreSQL setup as `sign-in.test.mts`, run these commands from the repository root. Choose an empty directory for the pictures. On Linux use a display large enough for the widest window.
+
+```sh
+bun run build:archive
+xvfb-run -a -s "-screen 0 1600x1000x24" bun apps/desktop/test/tour.mts /tmp/reslope-tour
+```
+
+On macOS leave out `xvfb-run` and its options. To take only part of the tour, add one or more name prefixes after the directory, such as `add- sign-` or `move-`. Use separate output directories and one Electron run at a time on the same machine.
+
+Open `index.html` for the sheets and original PNGs. Each name gives the state, theme, window size and zoom percentage. Sizes include the space for the Linux menu bar, which the pictures omit. The tour signs in twice and times switching accounts. It then sends each state to the app’s own view over the test hooks so that brief messages stay up for a picture. The page behind the strip is a test account’s library. The 200% pictures use Electron zoom. A Mac setting drawn on Linux shows the wording and layout only.
+
+`measurements.json` gives the startup and switching times in milliseconds, layout shifts and overflow. The largest window at 100% and the smallest at 200% also record Tab order, accessible names and roles, and whether each focused control has a visible outline in the light theme.
 
 ## The PostgreSQL for a library on this computer
 
@@ -173,6 +189,18 @@ The packed app carries the folder beside its archive. PostgreSQL, the keeper and
 The folder needs macOS 13, as Bun does, or a Linux with glibc 2.34 and the `libstdc++` of the system.
 
 `parts/files.mjs` lists what may be in the folder, with the number of files and the most they may weigh. Packing fails when a file is new, lost or much larger, or when a program is for another processor or takes a library from elsewhere. If the change is right, change the list. After a new version of Bun or libvips, packing fails until `bun apps/desktop/parts/licenses/gather.mjs` has written its notices: the terms and the exact sources of all that is linked into them. For ported code Bun names no commit, so those terms are the newest ones.
+
+### Another libvips
+
+libvips is under the LGPL, so a person can put another build of it into the app. It is one file in `Reslope.app/Contents/Resources/local/server/app/node_modules/@img/sharp-libvips-darwin-arm64/lib`. The new file needs the same name and an interface that fits. Then the file and the app are signed again on that Mac:
+
+```sh
+lib=$(ls Reslope.app/Contents/Resources/local/server/app/node_modules/@img/sharp-libvips-darwin-arm64/lib/*.dylib)
+codesign --force --sign - "$lib"
+codesign --force --sign - --preserve-metadata=entitlements,flags,runtime Reslope.app
+```
+
+`test/mac/run.sh` does this with a newer libvips in an app that was packed here. An app signed by a developer has not been tried, and one signed again like this gets no updates.
 
 ## Packing the app
 
@@ -223,10 +251,10 @@ To try it from the source, name a list of your own: `bun run --cwd apps/desktop 
 
 ### For a release
 
-The tag of a release starts `.github/workflows/desktop-release.yml`. For a tag that is there already, start it by hand:
+The tag of a release starts `.github/workflows/desktop-release.yml`. To run it again for an unpublished tag, use the tag's name in place of `vX.Y.Z`.
 
 ```sh
-gh workflow run desktop-release.yml -f tag=v0.4.0
+gh workflow run desktop-release.yml --ref main -f tag=vX.Y.Z
 ```
 
 It takes only a tag on `main`. It builds the app from that tag on GitHub's own Macs and Linux machines, tries it there, signs the one for macOS and has Apple check it. Then it leaves a draft of the release with the files, their SHA-256 and the list for [updates](#updates). The draft has no notes, and is not marked as the latest release. If a step fails, there is no draft. A second run replaces the files of the draft and keeps the notes that somebody has written meanwhile. It never touches a release that is published.
@@ -234,6 +262,18 @@ It takes only a tag on `main`. It builds the app from that tag on GitHub's own M
 Only a person can publish the draft, and [CONTRIBUTING.md](../../CONTRIBUTING.md#publish-a-release) says when.
 
 On macOS the workflow does not run `sign-in.test.mts` and `open.test.mts`, which need Docker. Run them on a Mac yourself, on the commit of the tag.
+
+#### Rehearse signing before a release
+
+In **Actions → Desktop app for a release → Run workflow**, choose `main`, leave the tag empty and select **Sign and test the Mac app from main without creating a release**. The same command from a terminal is
+
+```sh
+gh workflow run desktop-release.yml --ref main -f rehearse=true
+```
+
+This uses the commit on `main` when you start the run. It builds and tests only the Mac app on GitHub, uses the real certificate and sends the app and disk image to Apple. As in a release, the build passes the unsigned files to the signing job as a workflow artifact that people with read access can download.
+
+The rehearsal ends after **Try the signed app**. It uploads no signed files to GitHub and creates no tag or draft. Only a real release tests the Linux packages, collects the files and update list (`gather`) and creates the draft (`draft`). An empty tag alone fails the check.
 
 #### Signing for macOS
 
@@ -306,7 +346,7 @@ bun run --cwd apps/desktop test:local
 
 ### All that needs macOS
 
-`test/mac/run.sh` runs everything that only a Mac can show, for one that nobody works at: the window tests, the library, the packed app, 30 quits and another libvips. It needs the PostgreSQL of the section above, 12 GB of free space and `bun` on the `PATH`. It does not start, or stops before the next part, while Xcode, Swift or an Android emulator works there. The first three parts need an unlocked screen. The app has no Dock icon and never takes the focus, and the run stops if it does.
+`test/mac/run.sh` runs everything that only a Mac can show, for one that nobody works at: the window tests, the library, the packed app, 30 quits and another libvips. It needs the PostgreSQL of the section above, 12 GB of free space and `bun` on the `PATH`. It does not start, or stops before the next part, while Xcode, Swift or an Android emulator works there. The first three parts need an unlocked screen. With `gui` it needs a clone on the disk of the system, not a worktree with its git data on another one. The app has no Dock icon and never takes the focus, and the run stops if it does.
 
 ```sh
 apps/desktop/test/mac/run.sh          # All parts, or `from 5`

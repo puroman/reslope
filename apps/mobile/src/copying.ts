@@ -1,3 +1,4 @@
+import { ArtifactApiError } from "@reslope/client";
 import type { PreviewAddress } from "@reslope/contracts/browser";
 import { askAccess } from "@/access";
 import { accountsNow, fetchFor } from "@/accounts";
@@ -8,6 +9,7 @@ import { beginCopy, copiesOf, isFull, NoRoom, removeCopy, setOutdated } from "@/
 import { keptHeaders, type CopyIndex } from "@/copy";
 import type { Artifact, Library, Unopened } from "@/data";
 import { sender } from "@/request";
+import { fileIn } from "@/web-address";
 
 /** Requests side by side. */
 const workers = 4;
@@ -31,7 +33,7 @@ const personOf = async (id: string) => (await connections.get(id))?.account.subj
 /** The paths of a version's files. */
 const listOf = (library: Library, slug: string, version: string, signal: AbortSignal) => about(signal, async stop => {
   const response = await fetchFor(library.id)(`${library.baseUrl}/api/v1/artifacts/${encodeURIComponent(slug)}/export?manifest=1&version=${encodeURIComponent(version)}`, { signal: stop, headers: { accept: "application/json" } });
-  if (response.status === 404) throw new Refused("missing");
+  if (response.status === 404) throw new ArtifactApiError(404, "The server names no files");
   const said = response.status === 200 ? JSON.parse(new TextDecoder().decode(await readBytes(response, listSize))) : undefined, files: unknown = said?.files;
   if (said?.slug !== slug || said.versionId !== version || !Array.isArray(files) || files.length > 20_000 || !files.every(path => typeof path === "string" && path)) throw new Error("This is no list of its files");
   return { files: [...new Set(files as string[])] };
@@ -80,7 +82,7 @@ export async function keepOffline(library: Library, { slug, title, kind, cover, 
         signal.addEventListener("abort", give);
         try {
           if (signal.aborted) throw new Refused("problem");
-          const response = await next(send(new URL(root(from) + path.split("/").map(encodeURIComponent).join("/"), from.url), { signal: wait.signal }).catch(() => { throw new Refused("unreachable"); }));
+          const response = await next(send(fileIn(from.url, path), { signal: wait.signal }).catch(() => { throw new Refused("unreachable"); }));
           if (response.status !== 200) return { status: response.status, to: response.headers.get("location") };
           const headers = keptHeaders.parse(Object.fromEntries(Object.keys(keptHeaders.shape).map(name => [name, response.headers.get(name)])));
           const file: CopyIndex["files"][number] = { path, size: 0, headers }, add = making.file(files.push(file) - 1), reader = response.body?.getReader();
@@ -146,8 +148,8 @@ async function check(library: Library, slug: string, signal: AbortSignal) {
   return access;
 }
 
-/** For an open page. */
-export const isGone = async (...asked: Parameters<typeof check>) => (await check(...asked)).is === "gone";
+/** For an open page. A no to one version says nothing about the others, so it takes no copy away. */
+export const isGone = async (library: Library, slug: string, signal: AbortSignal, version?: string) => (await (version ? askAccess : check)(library, slug, signal, version)).is === "gone";
 
 /** When the server last said of a copy that the person may have it. */
 const allowed = new Map<string, number>();

@@ -250,7 +250,8 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
     <section><article><h2>Individual</h2>For a single workspace.</article><article><h2>Team</h2>For growing teams.</article><article><h2>Enterprise</h2>For larger organizations.</article></section>
     </main></body></html>`;
   let readerArrival = 0;
-  let shareWithdrawn = false;
+  const published: typeof memberSites = [];
+  let shareWithdrawn = false, notificationsGone = false;
   let readerChange: Record<string, unknown> = {};
   let previewAnswer: PreviewAnswer | undefined;
   let webOrigin: string | undefined;
@@ -423,9 +424,19 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
         userId: actor ? readerUser : null, oidcEnabled: false };
       // As `capabilities` in src/lib/access/permissions.ts answers for each role. "member" owns the artifact.
       const owns = actor === "member" || actor === "owner", edits = owns || actor === "editor", comments = edits || actor === "commenter";
-      const requested = url.searchParams.get("version");
-      const version = readerVersions.find(item => item.id === requested) ?? readerVersions[0];
       const route = url.pathname.slice(apiPath.length);
+      const requested = url.searchParams.get("version");
+      // "reply" is about the version before. "by-link" is for someone who has the discussion through a link, and not the artifact. "shared-reply" is from such a discussion too, for someone who has both.
+      const notice = /^\/api\/v1\/notifications\/(reply|by-link|shared-reply)$/.exec(route)?.[1];
+      if (notice) {
+        const byLink = notice === "by-link";
+        if (!actor || notificationsGone) return response.writeHead(404).end('{"error":"Notification not available"}');
+        return read({ slug: "q3", title: readerTitle, filePath: "index.html", packagePaths: false, threadId: { reply: "prior-example", "by-link": "linked-example" }[notice] ?? "shared-example", messageId: "pricing-message",
+          scope: { siteId: "fixture-reader", versionId: byLink ? "ver-linked" : readerVersions[1].id, entry: notice === "reply" ? { kind: "main" } : { kind: "share", shareId: "share-one" } } });
+      }
+      if (route === "/api/v1/artifacts/q3" && requested === "ver-linked") return response.writeHead(403).end('{"error":"Access denied","code":"reader_forbidden"}');
+      if (route === "/api/v1/notifications" && request.method === "POST") return read({ ok: true });
+      const version = readerVersions.find(item => item.id === requested) ?? readerVersions[0];
       if (route === "/api/v1/shares/reader-share") return read(shareWithdrawn ? { kind: "gone" } : { kind: "read", slug: "q3", title: readerTitle,
         description: readerDescription, artifactKind: "single", mode: "view", version, publicCard: false });
       if (route === "/api/v1/artifacts/q3") return read({ slug: "q3", title: readerTitle, description: readerDescription,
@@ -459,6 +470,9 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
         snapshotAt: Date.now(), hasMore: false, messages: [],
       });
       if (route === "/api/v1/artifacts/q3/comments/pricing-example") return read(readerThread);
+      const noticed = /^\/api\/v1\/artifacts\/q3\/comments\/(prior|linked|shared)-example$/.exec(route)?.[1];
+      if (noticed) return read({ ...readerThread, thread: { ...readerThread.thread, id: `${noticed}-example` },
+        space: { ...readerThread.space, versionId: noticed === "linked" ? "ver-linked" : readerVersions[1].id, ...(noticed !== "prior" && { entry: { kind: "share", shareId: "share-one" } }) } });
       if (route === "/api/v1/artifacts/q3/comments" || route === "/api/v1/artifacts/q3/comments/aggregate") {
         return read({ items: [readerThread], total: 1, nextCursor: null });
       }
@@ -470,7 +484,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
     if (focusSurfaces && request.method === "HEAD" && url.pathname === apiPath + "/api/preview/team-a") {
       return response.writeHead(200).end();
     }
-    if (focusSurfaces && url.pathname === apiPath + "/api/v1/notifications") {
+    if ((focusSurfaces || readerFixture) && url.pathname === apiPath + "/api/v1/notifications") {
       const items = [
         { id: "mention", createdAt: 1_700_000_000_000, readAt: null, mentioned: true, excerpt: "Could you review the final numbers?" },
         { id: "reply", createdAt: 1_699_999_000_000, readAt: 1_700_000_000_000, mentioned: false, excerpt: "I updated the planning notes." },
@@ -638,7 +652,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
       const asked = url.searchParams.get("scope") ?? url.searchParams.get("tab") ?? "feed";
       // Like the server, which has no list for Recent.
       const scope = asked === "recent" ? "owned" : asked;
-      const sites = guest ? [] : scope === "public" ? publicSites : memberSites.filter(site => (
+      const sites = guest ? [] : scope === "public" ? publicSites : [...published, ...memberSites].filter(site => (
         scope === "feed" || (scope === "owned" && site.relationship === "owned") ||
         (scope === "collab" && site.relationship === "shared") || (scope === "pinned" && site.pinned)
       ));
@@ -696,6 +710,10 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
     changeReader(change: Record<string, unknown>) { readerChange = change; },
     /** Changes what the address of the reader fixture's page answers. */
     changePreview(answer?: PreviewAnswer) { previewAnswer = answer; },
+    /** From now on nobody may read what the notifications are about. */
+    takeNotifications() { notificationsGone = true; },
+    /** An agent has published something for the member. */
+    publish(slug: string, title: string) { published.unshift({ ...memberSites[1], slug, title, updatedAt: Date.now() }); },
     fail() { status = 503; },
     recover() { status = 200; },
     setDisplayName(value: string) { displayName = value; },

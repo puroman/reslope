@@ -29,7 +29,8 @@ const shellClass = cn(
 const sideClass = cn(
   "flex min-h-0 flex-col gap-0.5 overflow-auto px-2 pt-2 pb-3 outline-none lg:rail-closed:invisible",
   "max-lg:fixed max-lg:inset-y-0 max-lg:start-0 max-lg:z-[calc(var(--layer-overlay)+2)] max-lg:w-66 max-lg:max-w-[calc(100vw-3rem)] max-lg:bg-muted max-lg:shadow-(--shadow-lg)",
-  "max-lg:transition-[translate,visibility] max-lg:duration-(--duration-slow) max-lg:ease-out max-lg:motion-reduce:transition-none",
+  // Closing keeps it visible to the end. Opening shows it at once, because nothing in a hidden element can take the keyboard.
+  "max-lg:transition-[translate] max-lg:group-not-data-drawer/shell:transition-[translate,visibility] max-lg:duration-(--duration-slow) max-lg:ease-out max-lg:motion-reduce:transition-none",
   "max-lg:group-not-data-drawer/shell:invisible max-lg:group-not-data-drawer/shell:-translate-x-full",
 );
 const panelClass = cn(

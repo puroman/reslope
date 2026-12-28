@@ -21,11 +21,9 @@ afterEach(async () => {
   document.body.replaceChildren();
 });
 
-it("opens every state under its own name", async () => {
-  for (const state of Object.keys(states)) {
-    await open(state);
-    assert.equal(id(), state);
-  }
+for (const state of Object.keys(states)) it(`opens ${state} under its own name`, async () => {
+  await open(state);
+  assert.equal(id(), state);
 });
 
 it("starts each state from scratch", async () => {

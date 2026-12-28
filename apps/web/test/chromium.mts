@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import puppeteer from "puppeteer-core";
 import type { TestContext } from "node:test";
-import type { Page } from "puppeteer-core";
+import type { ElementHandle, Page } from "puppeteer-core";
 
 export async function openChromium(t: TestContext) {
   const executablePath = process.env.E2E_CHROME;
@@ -30,10 +30,22 @@ export async function openChromium(t: TestContext) {
   return browser;
 }
 
+/** The page inside an iframe. Puppeteer hears of it a little later than the element is there. */
+export async function frameOf(iframe: ElementHandle | null) {
+  for (const end = Date.now() + 10_000; Date.now() < end; await new Promise(resolve => setTimeout(resolve, 20))) {
+    const frame = await iframe!.contentFrame();
+    if (frame) return frame;
+  }
+  throw new Error("The iframe had no page for 10 seconds");
+}
+
+/** The button of the reader's controls at rest, and their row while it is open. */
+export const restingReader = ".reader-indicator[data-placed]", openReader = '.reader-group:not([data-stage="rest"]) #reader-tools';
+
 export async function revealReader(page: Page) {
-  await page.waitForSelector(".reader-indicator[data-placed], #reader-tools", { visible: true });
-  if (await page.$(".reader-indicator")) await page.locator(".reader-indicator").click();
-  await page.waitForSelector("#reader-tools", { visible: true });
+  const found = await page.waitForSelector(`${restingReader}, ${openReader}`, { visible: true });
+  if (await found!.evaluate(node => node.matches(".reader-indicator"))) await page.locator(restingReader).click();
+  await page.waitForSelector(openReader, { visible: true });
 }
 
 /** The menu of the reader and one of its lines. */
@@ -51,7 +63,7 @@ export async function hideReader(page: Page) {
     await page.keyboard.press("Escape");
     await page.waitForSelector('[role="menu"]', { hidden: true });
   }
-  await page.locator("#reader-tools").wait();
+  await page.waitForSelector(openReader, { visible: true });
   await page.keyboard.press("Escape");
-  await page.waitForSelector(".reader-indicator", { visible: true });
+  await page.waitForSelector(restingReader, { visible: true });
 }

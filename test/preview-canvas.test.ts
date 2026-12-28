@@ -7,13 +7,22 @@ import { ARTIFACT_CANVAS_FIELD, canvasColorFromMessage, previewCanvasBootstrap }
 const DOC = "<!doctype html><html><head><title>x</title></head><body>hi</body></html>";
 const READER_ORIGIN = "https://hub.example.net";
 
-function openCanvas(html = DOC) {
+/** The system's setting. jsdom has none. */
+function systemTheme(dark: boolean) {
+  const setting = Object.assign(new EventTarget(), { matches: dark });
+  return { ask: (query: string) => { expect(query).toBe("(prefers-color-scheme: dark)"); return setting; }, turn(dark: boolean) { setting.matches = dark; setting.dispatchEvent(new Event("change")); } };
+}
+
+/** `alone`: with no page around it. */
+function openCanvas(html = DOC, { system, forApp = false, alone = false }: { system?: ReturnType<typeof systemTheme>; forApp?: boolean; alone?: boolean } = {}) {
   const iframe = document.createElement("iframe");
   document.body.append(iframe);
   const frame = iframe.contentWindow!;
   const post = vi.spyOn(frame.parent, "postMessage").mockImplementation(() => {});
+  if (alone) Object.defineProperty(frame, "parent", { value: frame });
+  Object.assign(frame, { matchMedia: system?.ask });
   frame.document.open();
-  frame.document.write(framePage(html, { root: "/api/preview/s1/", mount: "", path: "index.html", reader: READER_ORIGIN }));
+  frame.document.write(framePage(html, { root: "/api/preview/s1/", mount: "", path: "index.html", reader: READER_ORIGIN, forApp }));
   frame.document.close();
   return {
     root: frame.document.documentElement,
@@ -113,6 +122,51 @@ describe("preview canvas colour", () => {
       '<script>document.documentElement.dataset.theme = "sepia";</script></head>'));
     receive("dark");
     expect(root.dataset.theme).toBe("sepia");
+  });
+
+  // An app shows an ordinary artifact by itself, and one with shared data in a page of its own.
+  describe.each([true, false])("in an app, with no page around it: %s", alone => {
+    const inApp = (html: string, dark: boolean) => { const system = systemTheme(dark); return { system, ...openCanvas(html, { system, forApp: true, alone }) }; };
+
+    it("takes light or dark from the system, also each time that changes", () => {
+      for (const dark of [true, false]) {
+        const { root, system } = inApp(DOC, dark), marks = () => [root.dataset.theme, root.dataset.artifactTheme], [now, other] = dark ? ["dark", "light"] : ["light", "dark"];
+        expect(marks()).toEqual([now, ""]);
+        system.turn(!dark);
+        expect(marks()).toEqual([other, ""]);
+        system.turn(dark);
+        expect(marks()).toEqual([now, ""]);
+      }
+    });
+
+    it.each(["light", "sepia", ""])("leaves an own data-theme of %j as it is", theme => {
+      const { root, system } = inApp(DOC.replace("<html>", `<html data-theme="${theme}">`), true);
+      system.turn(false);
+      system.turn(true);
+      expect([root.dataset.theme, root.dataset.artifactTheme]).toEqual([theme, undefined]);
+    });
+
+    it("leaves the theme to a page that sets it later, by a script or a button", async () => {
+      const { root, system } = inApp(DOC.replace("</head>", '<script>document.documentElement.dataset.theme = "light";</script></head>'), true);
+      system.turn(true);
+      expect(root.dataset.theme).toBe("light");
+      const other = inApp(DOC, true);
+      other.root.dataset.theme = "dark";
+      await Promise.resolve();
+      other.system.turn(false);
+      expect(other.root.dataset.theme).toBe("dark");
+    });
+  });
+
+  it("asks the system for nothing in the web app, and sets nothing in a tab of its own", () => {
+    const system = systemTheme(true), ask = vi.spyOn(system, "ask");
+    const framed = openCanvas(DOC, { system });
+    expect(framed.root.dataset.theme).toBeUndefined();
+    framed.receive("light");
+    system.turn(true);
+    expect(framed.root.dataset.theme).toBe("light");
+    expect(openCanvas(DOC, { system, alone: true }).root.dataset.theme).toBeUndefined();
+    expect(ask).not.toHaveBeenCalled();
   });
 });
 

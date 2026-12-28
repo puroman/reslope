@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDraftShelf, draftKey, goesOnHere, mayResume, type Draft } from "@reslope/ui/comments/core/drafts";
 import { storedDrafts } from "@reslope/ui/comments/core/stored-drafts";
 
@@ -91,9 +91,10 @@ describe("draft rules", () => {
     expect(mayResume(comment({ scope: share }), scope, reader)).toBe(false);
     expect(mayResume(comment({ scope: share }), scope, manager)).toBe(true);
     expect(mayResume(comment(), share, manager)).toBe(false);
-    // A link that shows a newer version offers the new comment again, but not a reply to a discussion it no longer has.
+    // A link that shows a newer version offers the new comment again, and the text of a reply to a discussion it no longer has. An edit has nowhere to go.
     expect(mayResume(comment({ scope: { ...share, versionId: "v1" } }), share, reader)).toBe(true);
-    expect(mayResume(reply({ scope: { ...share, versionId: "v1" } }), share, reader)).toBe(false);
+    expect(mayResume(reply({ scope: { ...share, versionId: "v1" } }), share, reader)).toBe(true);
+    expect(mayResume(reply({ kind: "edit", messageId: "m1", scope: { ...share, versionId: "v1" } }), share, reader)).toBe(false);
     expect(mayResume(comment({ scope: { ...scope, siteId: "other" } }), scope, manager)).toBe(false);
   });
 
@@ -102,12 +103,13 @@ describe("draft rules", () => {
     expect([goesOnHere(old, scope, false), goesOnHere(old, scope, true), goesOnHere(comment(), scope, false)]).toEqual([true, false, false]);
     // Whoever visits through a link sees one version of it, whatever else they may open.
     expect([goesOnHere(linked, share, true), goesOnHere(linked, scope, false), goesOnHere(old, share, false)]).toEqual([true, false, false]);
-    expect(goesOnHere(reply({ scope: old.scope }), scope, false)).toBe(false);
+    // The main discussion goes on across versions, a link's does not.
+    expect([goesOnHere(reply({ scope: old.scope }), scope, false), goesOnHere(reply({ scope: linked.scope }), share, false)]).toEqual([false, true]);
   });
 
   it("put the last text on top even when the clock was set back", () => {
     let now = 1000;
-    const shelf = createDraftShelf({ read: () => [reply({ updatedAt: 5000 })], write: () => {} }, () => now);
+    const shelf = createDraftShelf({ read: () => [reply({ updatedAt: 5000 })], write: () => {} }, () => now, () => false);
     shelf.keep(comment());
     now = 10;
     shelf.keep(reply({ threadId: "t2" }));
@@ -116,7 +118,7 @@ describe("draft rules", () => {
 
   it("hold on to a text the browser refused, and read the store again after a good save", () => {
     let full = true, stored = [reply()];
-    const shelf = createDraftShelf({ read: () => stored, write: drafts => { if (full) throw new Error("Full"); stored = drafts; } }, () => 1);
+    const shelf = createDraftShelf({ read: () => stored, write: drafts => { if (full) throw new Error("Full"); stored = drafts; } }, () => 1, () => false);
     shelf.keep(comment());
     expect(shelf.save()).toBe(false);
     shelf.release();
@@ -126,5 +128,46 @@ describe("draft rules", () => {
     shelf.release();
     stored = [];
     expect(shelf.list()).toEqual([]);
+  });
+});
+
+describe("drafts in the desktop app", () => {
+  afterEach(() => { vi.unstubAllGlobals(); vi.resetModules(); });
+  /** The module as a page loads it, over what the disk has. */
+  async function desktop(items: Record<string, string> = {}) {
+    const page = { reslopeSignedOut: false }, disk: Record<string, string> = Object.create({
+      getItem: (key: string) => Object.hasOwn(disk, key) ? disk[key] : null, setItem: (key: string, text: string) => { disk[key] = text; }, removeItem: (key: string) => { delete disk[key]; },
+    });
+    Object.assign(disk, items);
+    vi.stubGlobal("localStorage", disk);
+    vi.stubGlobal("window", page);
+    const { draftStorage } = await import("../apps/web/src/desktop/draft-storage");
+    return { page, disk, drafts: (user = "ada") => storedDrafts(draftStorage, user, "site", Date.now) };
+  }
+  const place = (site: string) => `artifact:comment-drafts:v1:["ada","${site}"]`;
+
+  it("are on the disk for the same reader only, and leave no empty entry", async () => {
+    const { disk, drafts } = await desktop();
+    drafts().write([reply()]);
+    expect(drafts().read()).toEqual([reply({ updatedAt: expect.any(Number) as unknown as number })]);
+    expect(drafts("ben").read()).toEqual([]);
+    expect(Object.keys(disk)).toEqual([place("site")]);
+    drafts().write([]);
+    expect(Object.keys(disk)).toEqual([]);
+  });
+
+  it("go from the disk after a week, also those of artifacts that nobody opens again", async () => {
+    const at = (updatedAt: number) => JSON.stringify({ one: reply({ updatedAt }) }), old = Date.now() - 8 * 86_400_000;
+    const both = JSON.stringify({ old: reply({ updatedAt: old }), one: reply({ updatedAt: Date.now() }) });
+    const { disk } = await desktop({ [place("old")]: at(old), [place("new")]: both, [place("empty")]: "{}", [place("damaged")]: "not json", "reslope:theme": "dark" });
+    expect(Object.keys(disk)).toEqual([place("new"), "reslope:theme"]);
+    expect(Object.keys(JSON.parse(disk[place("new")]))).toEqual(["one"]);
+  });
+
+  it("are not stored again by a page that is still there after a sign-out", async () => {
+    const { page, disk, drafts } = await desktop();
+    page.reslopeSignedOut = true;
+    drafts().write([reply()]);
+    expect([Object.keys(disk), drafts().read()]).toEqual([[], []]);
   });
 });

@@ -79,13 +79,27 @@ it("opens an artifact with a reader binding and no cookie of its own", async () 
   expect(artifact.mock.calls[0][1]).not.toHaveProperty("credential");
 });
 
+it("gives a notification the reader's artifact, and its discussion alone to whoever may not open that", async () => {
+  const answers = { instance: { displayName: "Reslope" }, browserAccount: { oidcEnabled: true, user: { id: "member" } },
+    notificationTarget: { slug: "plan", title: "Plan", scope: { siteId: "site", versionId: "v1", entry: { kind: "main" } } } };
+  const artifact = vi.fn().mockReturnValue({ slug: "plan", permissions: {} });
+  const { data } = await openPage({ ...answers, artifact }).load("/notifications/one", "notification-target", "one");
+  expect(data.target).toMatchObject({ slug: "plan", userId: "member", artifact: { permissions: {} }, readerBinding: expect.any(String) });
+  expect(artifact.mock.calls[0]).toEqual(["plan", expect.objectContaining({ version: "v1", controls: "reader" })]);
+  for (const user of [null, { id: "member" }]) {
+    const nobody = await openPage({ ...answers, artifact, browserAccount: { oidcEnabled: true, user }, ...(user && { notificationTarget: () => { throw new Error("down"); } }) })
+      .load("/notifications/one", "notification-target", "one");
+    expect(nobody.data).toMatchObject(user ? { page: "unavailable" } : { page: "notification-target", target: null });
+  }
+});
+
 /** What the server answers for each kind of page. A new kind does not compile until it is here. */
 const pages: Record<PageName, { path: string; id?: string; answers?: Record<string, unknown> }> = {
   home: { path: "/", answers: { feed: { sites: [], total: 0, query: {}, viewer: { userId: "member" }, permissions: {}, folders: { folders: [], assign: {} } } } },
   artifact: { path: "/s/plan", id: "plan", answers: { artifact: { slug: "plan" } } },
   share: { path: "/v/token", id: "token", answers: { share: { kind: "read" } } },
   collection: { path: "/c/token", id: "token" },
-  "notification-target": { path: "/notifications/one", id: "one", answers: { notificationTarget: { slug: "plan" } } },
+  "notification-target": { path: "/notifications/one", id: "one", answers: { notificationTarget: { slug: "plan", scope: { versionId: "v1" } }, artifact: { slug: "plan" } } },
   account: { path: "/account" },
   administration: { path: "/administration" },
   activate: { path: "/activate?code=ABCD-EFGH" },

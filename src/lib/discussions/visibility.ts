@@ -53,8 +53,9 @@ export async function aggregateSources(q: Query, viewer: DiscussionViewer) {
 
 /** Share discussions an editor joined through their link. The receipt only nominates; access decides. */
 async function receivedSpaces(q: Query, viewer: DiscussionViewer, bind: Bind) {
-  const rows = await q(`SELECT s.* FROM comment_spaces s JOIN share_access_receipts r ON r.space_id=s.id
-    WHERE s.site_id=$1 AND s.kind='share' AND r.user_id=$2 AND r.revoked_at IS NULL AND r.expires_at>$3`,
+  const rows = await q(`SELECT s.* FROM comment_spaces s WHERE s.site_id=$1 AND s.kind='share' AND s.share_id IN (
+      SELECT sp.share_id FROM share_access_receipts r JOIN comment_spaces sp ON sp.id=r.space_id
+      WHERE r.user_id=$2 AND r.revoked_at IS NULL AND r.expires_at>$3)`,
   [viewer.site.id, viewer.userId, Date.now()]);
   const open: string[] = [];
   for (const space of rows.map(spaceDTO)) {

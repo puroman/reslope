@@ -3,7 +3,6 @@ import { useCallback, useState } from "react";
 import { PixelRatio } from "react-native";
 import type { Library } from "@/data";
 import { t } from "@/i18n";
-import { Message } from "@/parts/message";
 import { pinsOf } from "@/pins";
 
 /** Leaves the message two lines at most. */
@@ -24,5 +23,5 @@ export function useFailedPin({ id }: Library) {
     look();
     return pins.subscribe(look);
   }, [id]));
-  return message && <Message key={message.key} text={message.text} onDone={() => setMessage(undefined)} />;
+  return message && { ...message, onDone: () => setMessage(undefined) };
 }

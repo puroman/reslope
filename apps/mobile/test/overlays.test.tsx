@@ -4,17 +4,16 @@ import { act, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { AccessibilityInfo, Dimensions, PanResponder } from "react-native";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
-import * as iosFloating from "../src/parts/floating.tsx";
-import * as androidFloating from "../src/parts/floating.android.tsx";
 import * as iosMenu from "../src/parts/menu.tsx";
 import * as androidMenu from "../src/parts/menu.android.tsx";
 import * as iosMessage from "../src/parts/message.tsx";
 import * as androidMessage from "../src/parts/message.android.tsx";
+import { Behind } from "../src/parts/contrast.ts";
 import * as iosSheet from "../src/parts/sheet.tsx";
 import * as androidSheet from "../src/parts/sheet.android.tsx";
 
 /** What `setup.mjs` notes of Android's snackbar and sheet. */
-const asked = (globalThis as unknown as { androidAsked: { message?: string; actionLabel?: string; duration?: string; end?: (result: string) => void; hidden?: boolean; sliding?: Promise<void>; undrawn?: boolean } }).androidAsked;
+const asked = (globalThis as unknown as { androidAsked: { message?: string; actionLabel?: string; duration?: string; end?: (result: string) => void; hidden?: boolean; sliding?: Promise<void>; undrawn?: boolean; back?: () => void; dismiss?: () => void } }).androidAsked;
 let root: Root;
 const draw = (element: ReactElement) => act(async () => root.render(element));
 const press = (element: Element | undefined | null) => act(async () => (element as HTMLElement).click());
@@ -35,12 +34,12 @@ afterEach(async () => {
 });
 
 const systems = {
-  iPhone: { ...iosFloating, ...iosMenu, ...iosMessage, ...iosSheet },
-  Android: { ...androidFloating, ...androidMenu, ...androidMessage, ...androidSheet },
+  iPhone: { ...iosMenu, ...iosMessage, ...iosSheet },
+  Android: { ...androidMenu, ...androidMessage, ...androidSheet },
 };
 
 // The same properties have to say and do the same on both systems.
-for (const [system, { Floating, Menu, Message, Sheet }] of Object.entries(systems)) {
+for (const [system, { Menu, Message, Sheet }] of Object.entries(systems)) {
   describe(`parts over the page on ${system}`, () => {
     it("ticks the current choice of a menu, and closes with one callback", async () => {
       await draw(<Menu label="Team" groups={[
@@ -67,24 +66,6 @@ for (const [system, { Floating, Menu, Message, Sheet }] of Object.entries(system
       else assert.ok(person.querySelector("[data-icon='a.circle.fill']"));
       await press(person);
       assert.deepEqual(calls, ["person"]);
-    });
-
-    it("gives every floating button its name and its own action", async () => {
-      await draw(<Floating actions={[{ icon: "comments", label: "Comments, 4 unread", badge: "4", onPress: call("comments") }, { icon: "share", label: "Share", onPress: call("share") }]} />);
-      await press(named("Comments, 4 unread"));
-      await press(named("Share"));
-      assert.deepEqual(calls, ["comments", "share"]);
-    });
-
-    it("opens a menu at a floating button", async () => {
-      await draw(<Floating actions={[{ icon: "share", label: "Share", onPress: call("share") }, { icon: "more", label: "More", menu: [{ title: "Anyone can open this", items: [{ title: "Versions", onPress: call("versions") }] }] }]} />);
-      if (system === "Android") {
-        assert.equal(document.querySelector("nav"), null);
-        await press(named("More"));
-      }
-      assert.ok(document.querySelector("nav")!.textContent!.includes("Anyone can open this"));
-      await press(named("Versions"));
-      assert.deepEqual(calls, ["versions"]);
     });
 
     it("shows a sheet while it is open, with its title, button, content and footer", async () => {
@@ -217,15 +198,6 @@ for (const [system, { Floating, Menu, Message, Sheet }] of Object.entries(system
   });
 }
 
-it("says on Android that a menu at a floating button opens, and that it closes with and without a choice", async () => {
-  const told: boolean[] = [];
-  await draw(<androidFloating.Floating onMenu={open => { told.push(open); }} actions={[{ icon: "more", label: "More", menu: [{ items: [{ title: "Pin", onPress: call("pin") }] }] }]} />);
-  await press(named("More"));
-  assert.deepEqual(told, [true]);
-  await press(named("Pin"));
-  assert.deepEqual([told, calls], [[true, false], ["pin"]]);
-});
-
 describe("Android's message", () => {
   const { Message } = androidMessage;
 
@@ -285,6 +257,40 @@ describe("Android's sheet", () => {
     assert.notEqual(dialog(), first);
     await act(async () => gone());
     assert.ok(dialog(), "the end of the first one does not close the second");
+  });
+
+  for (const dark of [false, true]) it(`has a clock for the page, and for itself where it is behind the clock, and buttons always for itself, in ${dark ? "dark" : "light"} mode`, async () => {
+    theme.dark = dark;
+    const own = dark ? "light" : "dark";
+    const over = (page?: string, second = false) => (
+      <Behind value={page}><Sheet open onClose={call("close")} title="Comments" resizable="half"><Sheet open={second} onClose={call("close")} title="Reactions" resizable="full"><p /></Sheet></Sheet></Behind>
+    );
+    try {
+      for (const [page, icons] of [["#ffffff", "dark"], ["#0b1020", "light"], [undefined, own]] as const) {
+        await draw(over(page));
+        assert.deepEqual(bars.sheet, { clock: icons, buttons: own }, `half over ${page}`);
+        await press(named("Make larger"));
+        assert.deepEqual(bars.sheet, { clock: own, buttons: own }, `full over ${page}`);
+        await draw(over(page, true));
+        const smaller = [...document.querySelectorAll("[aria-label='Make smaller']")];
+        assert.equal(smaller.length, 2);
+        await press(smaller[1]);
+        assert.deepEqual(bars.sheet, { clock: own, buttons: own }, `over the first sheet, not over ${page}`);
+        await draw(<p />);
+      }
+    } finally {
+      theme.dark = false;
+    }
+  });
+
+  it("goes back from what lies over it with the system's Back, and closes without that", async () => {
+    const sheet = (over?: { back: string; onBack: () => void; content: ReactElement }) => <Sheet open onClose={call("close")} title="Comments" resizable="half" over={over}><p>The list</p></Sheet>;
+    const back = () => act(async () => (asked.back ?? asked.dismiss)!());
+    await draw(sheet({ back: "Back to comments", onBack: call("back"), content: <p>One thread</p> }));
+    await back();
+    await draw(sheet());
+    await back();
+    assert.deepEqual(calls, ["back", "close"]);
   });
 
   it("keeps a drag that is under way when it is drawn again", async () => {

@@ -2,12 +2,12 @@ import { participantTone } from "@reslope/contracts/directory";
 import { countText } from "@reslope/contracts/i18n";
 import type { CommentMessage, CommentThread } from "@reslope/contracts/discussions/contracts";
 import type { ReactNode } from "react";
-import { Text, View } from "react-native";
+import { Text, useWindowDimensions, View } from "react-native";
 import { t } from "@/i18n";
 
 const tones = ["bg-avatar-0", "bg-avatar-1", "bg-avatar-2", "bg-avatar-3", "bg-avatar-4", "bg-avatar-5", "bg-avatar-6", "bg-avatar-7"];
 /** Without the characters that change the direction of what follows. */
-const oneLine = (text: string) => text.replace(/[\s\p{Cc}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]+/gu, " ").trim();
+export const oneLine = (text: string) => text.replace(/[\s\p{Cc}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]+/gu, " ").trim();
 
 /** The place in the artifact that a comment is about. Nothing if it is about all of it. */
 export function spotOf({ anchor, context }: Pick<CommentThread, "anchor"> & Partial<CommentThread>) {
@@ -24,7 +24,7 @@ export function authorOf(message: CommentMessage | undefined, reader?: string | 
   return { id: message?.authorUserId, name, you, spoken: you ? `${name} ${you}` : name };
 }
 
-export function picturesOf(message?: CommentMessage) {
+export function picturesOf(message?: Pick<CommentMessage, "attachments">) {
   const count = message?.attachments?.length ?? 0;
   return count > 0 && countText(t, count, "Picture", "{n} pictures");
 }
@@ -53,12 +53,14 @@ export function Beside({ id, name, children }: { id?: string; name: string; chil
   );
 }
 
-export function Author({ name, you, when, unread }: { name: string; you: string; when: string; unread?: boolean }) {
+export function Author({ name, you, when, edited, unread }: { name: string; you: string; when: string; edited?: boolean; unread?: boolean }) {
+  // In large text the name would get only what the others leave, one letter of it.
+  const wraps = useWindowDimensions().fontScale > 1.3;
   return (
-    <View className="flex-row items-center gap-2">
+    <View className={`flex-row items-center gap-x-2 ${wraps ? "flex-wrap" : ""}`}>
       <Text numberOfLines={1} className="shrink text-[15px]/[20px] font-medium text-foreground">{name}</Text>
       {you !== "" && <Text className="text-[15px]/[20px] text-foreground">{you}</Text>}
-      <Text className="text-[13px]/[18px] text-text-secondary">{when}</Text>
+      <Text className="text-[13px]/[18px] text-text-secondary">{when}{edited && ` · ${t("edited")}`}</Text>
       {unread && <View className="ml-auto size-2.5 rounded-full bg-brand" />}
     </View>
   );

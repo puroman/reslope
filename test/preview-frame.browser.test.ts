@@ -3,10 +3,10 @@ import type { AddressInfo } from "node:net";
 import { launch, type Browser, type Frame, type Page } from "puppeteer-core";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { FRAME_MESSAGES } from "@reslope/contracts/preview-canvas";
-import { framePage } from "@/lib/viewing/page";
+import { authoredSource, framePage } from "@/lib/viewing/page";
 
 const HEIGHT = 700, CLOCK = 59, MOUNT = "/team", OLD = `${MOUNT}/api/preview/trip~v3.old/`, NEW = `${MOUNT}/api/preview/trip~v3.new-1_a/`;
-type Outer = Window & { clock: number; stays: unknown[]; heard: string[]; apply: () => void };
+type Outer = Window & { clock: number; stays: unknown[]; heard: string[]; color: string; apply: () => void };
 
 /** The app's own page, as docs/API.md describes it: it keeps the clock free in one of two ways, whichever the artifact's page needs. */
 const outer = (src: string, answers: boolean) => `<!doctype html><style>html,body{margin:0;height:100%}body{box-sizing:border-box}iframe{border:0;display:block;width:100%;height:100%}</style>
@@ -20,6 +20,7 @@ const outer = (src: string, answers: boolean) => `<!doctype html><style>html,bod
   addEventListener("message", ({ source, data }) => {
     if (source !== frame.contentWindow) return;
     heard.push(data.type || Object.keys(data)[0]);
+    if ("__artifactCanvas" in data) window.color = data.__artifactCanvas;
     if (${answers} && "__artifactCanvas" in data) apply();
     if (data.type === "${FRAME_MESSAGES.stays}") { stays.push(data.stays); below = data.stays === true; if (${answers}) apply(); }
   });
@@ -42,6 +43,26 @@ const pages: Record<string, string> = {
   table: `<body style="margin:0"><table>${'<tr><th style="position:sticky;left:0;height:40px">Name</th><td>1</td></tr>'.repeat(100)}</table></body>`,
   form: `<body style="margin:0"><input id="name"><a id="jump" href="#part">Part</a><a id="more" href="more.html">More</a>${text(50)}<h2 id="part">Part</h2>${text(50)}</body>`,
   more: "<h1>More</h1>",
+  own: '<body style="margin:0;background:#123456"><main style="background:#ff5a36;min-height:100vh">Its own colour</main></body>',
+  oklch: '<body style="margin:0;background:oklch(1 0 0)"><p>A colour of Tailwind</p></body>',
+  screenful: '<body style="margin:0"><div style="background:oklch(0 0 0);min-height:100vh">A colour of Tailwind on one element</div></body>',
+  layer: `<body style="margin:0"><div style="position:fixed;inset:0;z-index:-1;background:#ff5a36"></div><main style="max-width:300px;margin:auto;background:#fff">${text(50)}</main></body>`,
+  gradient: '<body style="margin:0;background:linear-gradient(135deg, #ff5a36, #123456)"><p>A gradient</p></body>',
+  clear: '<body style="margin:0;background:linear-gradient(135deg, transparent, rgba(1, 2, 3, .5), oklch(1 0 0 / .2), #ff5a36, #123456)"><p>It starts with nothing</p></body>',
+  dots: '<body style="margin:0"><div style="position:absolute;inset:0;background:radial-gradient(#e5e7eb 1px,transparent 1px) 0 0/16px 16px #fff"></div></body>',
+  lines: '<body style="margin:0"><div style="min-height:100vh;background:linear-gradient(to right,transparent calc(100% - 1px),#ccc 0) 0 0/20px 20px #fff"></div></body>',
+  round: '<body style="margin:0;background:radial-gradient(circle at calc(50% + 10px) 20%,#ffd23f,#ff5a36)"></body>',
+  over: '<body style="margin:0"><div style="min-height:100vh;background:linear-gradient(#7b2ff7,#0b3fd9) #000"></div></body>',
+  both: '<body style="margin:0"><div style="min-height:100vh;background:radial-gradient(#e5e7eb 1px,transparent 1px) 0 0/16px 16px,linear-gradient(#7b2ff7,#0b3fd9)"></div></body>',
+  address: `<body style="margin:0;background:url('data:image/svg+xml,linear-gradient(rgb(1, 2, 3))')"><p>The address of a picture</p></body>`,
+  shade: '<body style="margin:0"><div style="background:#ff5a36;min-height:100vh">Page</div><div style="position:fixed;inset:0;background:rgba(0,0,0,.5)"><dialog open>Question</dialog></div></body>',
+  header: `<body style="margin:0"><header style="height:200px;background:#ff5a36">A header alone</header>${text(50)}</body>`,
+  marked: '<style>[data-theme=light]{background:#fff}[data-theme=dark]{background:#0a141e}</style><body>Knows only the mark</body>',
+  // Whole pages without a head tag.
+  light: '<!doctype html><html lang="en" data-theme="light"><meta charset="utf-8"><style>[data-theme=dark]{background:#0a141e}</style><p>Chose light</p>',
+  noted: '<!-- A note --><!DOCTYPE html>\n<!-- Another --><html data-theme="light"><title>Chose light</title><p>Text</p>',
+  headless: '<!doctype html><html lang="en"><meta charset="utf-8"><style>[data-theme=dark]{background:#0a141e}</style><p>Chose nothing</p>',
+  rootless: '<!doctype html><meta charset="utf-8"><style>[data-theme=dark]{background:#0a141e}</style><p>Chose nothing</p>',
 };
 
 describe.skipIf(!process.env.E2E_CHROME)("An artifact in the frame of an app", () => {
@@ -57,7 +78,7 @@ describe.skipIf(!process.env.E2E_CHROME)("An artifact in the frame of an app", (
       if (!page) return void answer.writeHead(404).end();
       answer.setHeader("content-security-policy", "sandbox allow-downloads allow-forms allow-modals allow-popups allow-scripts");
       const [, root, folder = "", name] = at;
-      answer.end(framePage(`<!doctype html><html><head></head>${page}</html>`, { root, base: root + folder, mount: MOUNT, path: `${folder}${name}.html`, forApp: true,
+      answer.end(framePage(page.startsWith("<!") ? page : `<!doctype html><html><head></head>${page}</html>`, { root, base: root + folder, mount: MOUNT, path: `${folder}${name}.html`, forApp: true,
         reader: searchParams.has("anyone") ? "*" : origin }));
     });
     await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
@@ -93,6 +114,49 @@ describe.skipIf(!process.env.E2E_CHROME)("An artifact in the frame of an app", (
     for (const place of places) { await frame.evaluate(y => scrollTo(0, y), place); await pause(180); }
   };
   const base = (frame: Frame) => frame.evaluate(() => document.querySelector("base")!.href);
+
+  const ORANGE = "rgb(255, 90, 54)", WHITE = "rgb(255, 255, 255)";
+  // With the space for the clock in it, as every page here.
+  it.each([
+    ["own", "rgb(18, 52, 86)"], ["oklch", WHITE], ["screenful", "rgb(0, 0, 0)"], ["layer", ORANGE], ["gradient", ORANGE], ["clear", ORANGE],
+    ["dots", WHITE], ["lines", WHITE], ["round", "rgb(255, 210, 63)"], ["over", "rgb(123, 47, 247)"], ["both", "rgb(123, 47, 247)"],
+    ["address", WHITE], ["shade", ORANGE], ["header", WHITE], ["short", WHITE],
+  ])("reports what a person sees as the background: %s", async (name, color) => {
+    const { page } = await show(name);
+    await page.waitForFunction(color => (window as unknown as Outer).color === color, { timeout: 5000 }, color);
+  });
+
+  it.each(["alone", "in the app's page"])("follows the system's light and dark while it is open: %s", async where => {
+    const { page, frame } = await show("marked"), theme = (value: string) => page.emulateMediaFeatures([{ name: "prefers-color-scheme", value }]);
+    if (where === "alone") await page.goto(origin + OLD + "marked.html");
+    const shown = where === "alone" ? page.mainFrame() : frame;
+    for (const [value, color] of [["dark", "rgb(10, 20, 30)"], ["light", WHITE], ["dark", "rgb(10, 20, 30)"]]) {
+      await theme(value);
+      await shown.waitForFunction(color => getComputedStyle(document.documentElement).backgroundColor === color, { timeout: 5000 }, color);
+      if (shown === frame) await page.waitForFunction(color => (window as unknown as Outer).color === color, { timeout: 5000 }, color);
+    }
+  });
+
+  // Only a browser shows this: jsdom gives the root the page's own attributes afterwards.
+  it.each([["light", "light"], ["noted", "light"], ["headless", undefined], ["rootless", undefined]])("draws a page without a head tag as on its own, with the theme it chose: %s", async (name, chosen) => {
+    const { page, frame } = await show(name);
+    for (const system of ["dark", "light"]) {
+      await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: system }]);
+      await frame.goto(origin + OLD + name + ".html");
+      const [mode, theme, lang, own] = await frame.evaluate(() => [document.compatMode, document.documentElement.dataset.theme, document.documentElement.lang, document.documentElement.outerHTML]);
+      expect([mode, theme, lang]).toEqual(["CSS1Compat", chosen ?? system, /lang="(\w+)"/.exec(pages[name])?.[1] ?? ""]);
+      expect(/^<html[^>]*>/.exec(authoredSource(own!))![0]).toBe(/<html[^>]*>/.exec(pages[name])?.[0] ?? "<html>");
+    }
+  });
+
+  it("reports a change of the page's own colour once per frame", async () => {
+    const { page, frame } = await show("own");
+    await pause(1800);
+    const count = () => page.evaluate(() => (window as unknown as Outer).heard.filter(name => name === "__artifactCanvas").length), before = await count();
+    await frame.evaluate(async () => { for (const color of ["red", "lime", "blue"]) { document.body.style.background = color; await Promise.resolve(); } });
+    await page.waitForFunction(() => (window as unknown as Outer).color === "rgb(0, 0, 255)");
+    expect(await count()).toBe(before + 1);
+  });
 
   describe("room for the clock", () => {
     it("moves a long page down, also for a jump, and follows a new height", async () => {
@@ -261,7 +325,8 @@ describe.skipIf(!process.env.E2E_CHROME)("An artifact in the frame of an app", (
   it("does nothing until it is asked", async () => {
     const { page, frame } = await show("sticky", { answers: false });
     await scroll(frame, 300, 400);
-    expect(await frame.evaluate(() => [document.adoptedStyleSheets.length, document.documentElement.getAttributeNames().length])).toEqual([0, 0]);
+    // Light or dark comes from the system, so nobody has to ask for it.
+    expect(await frame.evaluate(() => [document.adoptedStyleSheets.length, document.documentElement.getAttributeNames()])).toEqual([0, ["data-theme", "data-artifact-theme"]]);
     expect(new Set(await page.evaluate(() => (window as unknown as Outer).heard))).toEqual(new Set(["artifact:platform-navigation-ready", "__artifactCanvas", "artifact:preview-scroll"]));
   });
 });

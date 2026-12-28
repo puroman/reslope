@@ -1,14 +1,14 @@
-import { Banner, Button, ButtonLink, ConfirmProvider, Dialog, LucideProvider, Menu, MenuItem, NativeDialog, Popover, PopoverClose, Separator } from "@reslope/ui/design";
+import { Banner, Button, ButtonLink, ConfirmProvider, Dialog, InlineMenu, LucideProvider, MenuItem, MenuLinkItem, NativeDialog, Popover, PopoverClose, Separator, useToast } from "@reslope/ui/design";
 import { cn } from "@reslope/ui/cn";
 import "@reslope/ui/reader/reader.css";
 import "./floating-reader.css";
 import { ReaderLivePanel } from "./reader-live-panel";
-import { ReaderIndicator, spotClass, spotHeight, useReaderSpot } from "./reader-indicator";
-import { stageWrapClass, viewerClass } from "./reader-frame";
-import { cloneElement, useCallback, useEffect, useLayoutEffect, useRef, useState, type AnchorHTMLAttributes, type CSSProperties, type MouseEvent } from "react";
+import { menuClass, popup, ReaderGroup } from "./reader-group";
+import { coverClass, stageWrapClass, viewerClass } from "./reader-frame";
+import { cloneElement, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type AnchorHTMLAttributes, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation, useNavigate, useRevalidator } from "react-router";
-import { ArrowLeft, Download, Ellipsis, History, Link2, Pencil, Pin, PinOff, Radio, Share, Trash2, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronDown, Download, Ellipsis, History, Link2, Pencil, Pin, PinOff, Radio, Share, Trash2, X } from "lucide-react";
 import SiteDeleteDialog from "@reslope/ui/reader/site-delete-action";
 import { useUpload } from "@reslope/ui/upload/use-upload";
 import { PREVIEW_INTERACTION_EVENT, PREVIEW_SCROLL_EVENT, type ArtifactMetadata, type ReaderVersion } from "@reslope/contracts/browser";
@@ -29,13 +29,14 @@ import { useFrameMessage } from "@reslope/ui/reader/frame-message";
 import PreviewNavigation from "@reslope/ui/reader/preview-navigation";
 import PackageNavigation from "@reslope/ui/reader/package-navigation";
 import RecentTracker from "@reslope/ui/feed/recent-tracker";
-import { OFFICIAL_CHANGED } from "@reslope/ui/reader/site-data";
+import { OFFICIAL_CHANGED, siteNow } from "@reslope/ui/reader/site-data";
 import VersionHistory, { useVersions } from "@reslope/ui/reader/version-history";
 import { DownloadDialog } from "@reslope/ui/reader/site-download";
 import { dataRuntimeProtocol } from "@reslope/contracts/artifact-data-runtime";
 import { usePhone } from "@reslope/ui/use-phone";
 import SharePanel from "@reslope/ui/sharing/share-panel";
 import { useViewerReturnHref } from "@reslope/ui/reader/viewer-navigation";
+import { lastListing } from "@reslope/ui/reader/viewer-return";
 
 import { bindPreviewLocation, previewLocationTarget } from "./reader-preview-location";
 import { loadGalleryImage } from "./raster-gallery";
@@ -43,22 +44,14 @@ import { bindArtifactHost } from "@reslope/artifact-host";
 import { useMoves } from "./moves";
 import { useReaderCanvas } from "./reader-canvas";
 import { useRuntimeDownload } from "./runtime-download";
-import { useLostPreview } from "./use-lost-preview";
+import { useArtifactOnItsWay } from "./page-progress";
+import { isPage, usePreviewArrival } from "./use-preview-arrival";
 import { useSameViewer } from "./use-same-viewer";
 import { OpenInApp } from "./open-in-app";
 
-/* The controls open where the button stands, and on a phone always in the middle. Back stands alone at the left. */
-const toolsClass = cn("reader-tools rounded-[22px] p-0.5 has-[.reader-state]:[--spot-size:88px] max-sm:w-max max-sm:max-w-[calc(100vw-var(--space-4))] max-sm:rounded-[26px] max-sm:p-1",
-  /* The status can name another artifact. Its title gives way before the bar reaches Back. */
-  "sm:max-w-[min(28rem,calc(100vw-var(--reader-data-width,0px)-2*(var(--spot-left)+var(--dot-hit)+var(--space-2))))]",
-  "data-[side=left]:left-[calc(var(--spot-left)+var(--dot-hit)+var(--space-2))] not-data-side:left-1/2 not-data-side:-translate-x-1/2 sm:in-data-reader-data:not-data-side:left-[calc((100vw-var(--reader-data-width))/2)]",
-  /* While a place for a comment is chosen on a phone, the artifact needs the room. */
-  "max-sm:[:root:has(.comment-selection:not(.comment-history-banner))_&]:hidden",
-  "[&_button]:h-10 [&_button]:min-w-10 [&_button]:gap-1.5 [&_button]:rounded-full [&_button]:px-2.5 [&_button]:hover:bg-foreground/7 max-sm:[&_button]:h-11 max-sm:[&_button]:min-w-11 max-sm:[&_button]:px-2 [&_button>svg]:size-4.5");
-/* What opens above the controls: the same distance everywhere, and nothing of the artifact shines through. */
-const popup = { side: "top", align: "end", sideOffset: 8 } as const;
+/* Nothing of the artifact shines through what opens at the button. */
 const opaque = "[--blur:none] [--glass-strong:var(--popover)]";
-const backClass = "size-10 sm:w-10 rounded-full hover:bg-foreground/7 max-sm:size-11 [&>svg]:size-5";
+const backClass = "size-(--dot-hit) sm:w-(--dot-hit) rounded-full text-foreground hover:bg-foreground/7 [&>svg]:size-(--dot-icon)!";
 const noteClass = "text-[13px]/[18px] text-(--color-text-secondary) sm:text-xs/4";
 const comparisonClass = "reader-comparison fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none flex-col border-0 bg-muted p-0 text-foreground open:flex";
 
@@ -67,6 +60,17 @@ const replaceUrl = (url: string | URL) => window.history.replaceState(window.his
 function VersionLink({ href, ...props }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) {
   const { state } = useLocation();
   return <Link to={href} state={state} {...props} />;
+}
+
+/** The library finds its place again on this way back. */
+const BackLink = ({ href, ...props }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => <Link to={href} state={{ back: true }} {...props} />;
+
+/** The menu under the desktop app's panel grows, and a press can come where an entry is about to be. That is no press beside the menu. */
+function comingAt(event: Event) {
+  const { clientX: x, clientY: y } = "changedTouches" in event ? (event as TouchEvent).changedTouches[0] : event as PointerEvent;
+  const holds = (element: Element) => { const { left, top, right, bottom } = element.getBoundingClientRect(); return x > left && x < right && y > top && y < bottom; };
+  const menu = document.querySelector<HTMLElement>(".reader-panel-menu [role=menu] > div");
+  return menu && holds(menu) ? [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(holds) ?? menu : undefined;
 }
 
 type Surface = "menu" | "versions" | "rename" | "download" | "delete";
@@ -78,9 +82,15 @@ export function ArtifactPage(props: ArtifactPageProps) {
 type ArtifactPageProps = {
   artifact: ArtifactMetadata; previewFile?: string; shareToken?: string; shareMode?: "view" | "comment" | "edit"; collection?: string;
   readerBinding?: string;
+  /** The page opened from a notification: its comment is open, and the version stays the one it was written on. */
+  opened?: {
+    threadId: string; notificationId: string; messageId: string;
+    /** This person came to the artifact by a link and has only the discussion and its version without it. */
+    byLink: boolean;
+  };
 };
 
-function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collection, readerBinding }: ArtifactPageProps) {
+function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collection, readerBinding, opened }: ArtifactPageProps) {
   const { slug, version, title, management, permissions } = artifact;
   const { t, path, request, emailDomains } = useUi();
   const basePath = path("/").replace(/\/$/, "");
@@ -96,21 +106,32 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     return () => window.removeEventListener(OFFICIAL_CHANGED, refresh);
   }, [revalidate]);
   const query = new URLSearchParams(location.search);
-  const rememberedVersion = query.get("version") || artifact.visit?.pinnedVersionId;
+  const rememberedVersion = opened ? version.id : query.get("version") || artifact.visit?.pinnedVersionId;
   const [frameGeneration, setFrameGeneration] = useState(0);
   const isLive = !shareToken && !rememberedVersion;
+  /** The server has closed this page while it was open. Whoever is still writing keeps their text, and the page behind it is covered. */
+  const [closed, setClosed] = useState(false);
   useArtifactRefresh(reload => {
-    if (!isLive) return;
+    if (closed) { void revalidate(); return; }
+    if (!isLive) {
+      if (reload) return;
+      // The address names a version that is over, and the reader asks for the current one. A link without a version has it at the same address.
+      if (!shareToken) void navigate(`/s/${encodeURIComponent(slug)}`);
+      else if (!query.get("version")) void revalidate();
+      return;
+    }
     if (reload) setFrameGeneration(n => n + 1);
     void revalidate();
   });
   const phone = usePhone();
-  const [controls, setControls] = useState(query.has("comments") || query.has("thread") || query.has("draft"));
+  /** The comments and their pins are on the page. */
+  const [controls, setControls] = useState(query.has("comments") || query.has("thread") || query.has("draft") || Boolean(opened));
   const liveSetup = artifact.liveSetup === true && !shareToken;
   const sharesData = artifact.uses?.includes("db") ?? true;
   const [liveOpen, setLiveOpen] = useState(() => liveSetup && query.get("panel") === "live");
   const closePanels = useCallback(() => setLiveOpen(false), []);
-  const spot = useReaderSpot();
+  /** The button has grown to its row of actions. */
+  const [open, setOpen] = useState(false);
   /** The one thing that the menu opened, or the menu itself. */
   const [surface, changeSurface] = useState<Surface>();
   /** While a version is being restored, its list stays and nothing leads away: the answer belongs there. */
@@ -122,20 +143,25 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   const [comparison, setComparison] = useState<readonly ReaderVersion[]>();
   const comparisonDialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { if (comparison) comparisonDialog.current?.showModal(); }, [comparison]);
-  const moreTrigger = useRef<HTMLButtonElement>(null);
-  const tools = useRef<HTMLDivElement>(null);
+  // What an address shows once it is closed is up to the server: a page to sign in, a passcode, or that the link has ended.
+  useEffect(() => { if (closed) requestArtifactRefresh(undefined, true); }, [closed]);
   const [sharing, setSharing] = useState<HTMLElement | null>(null);
+  const savingShare = useRef(false);
   const [actionSlot, setActionSlot] = useState<HTMLDivElement | null>(null);
   const [indicatorSlot, setIndicatorSlot] = useState<HTMLSpanElement | null>(null);
   const toggle = useRef<HTMLButtonElement>(null);
+  /** When Back came up. It can lie where the button was just pressed twice, so for a moment a click does not count. */
+  const openedAt = useRef(0);
 
-  /** The controls went back into their button while the artifact scrolls. The pins stay. */
-  const [tucked, setTucked] = useState(false);
-
+  /** Goes back to the button. The keyboard stays with the group. */
+  const fold = useCallback(() => {
+    if (document.activeElement?.closest("#reader-tools, .reader-state, .reader-menu, .reader-back")) toggle.current?.focus({ preventScroll: true });
+    setOpen(false);
+  }, []);
+  /** Shows the comments and their pins, for example the one that a link names. */
   const reveal = useCallback(() => {
     closePanels();
     setSurface(undefined);
-    setTucked(false);
     setControls(true);
   }, [closePanels, setSurface]);
   const viewerRef = useRef<HTMLDivElement>(null);
@@ -145,9 +171,10 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   const pins = usePins(shareToken ? null : discussion?.userId ?? null, details?.pinned ? [slug] : undefined);
   const pinned = pins.isPinned(slug);
   const audienceText = useAudienceText();
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(""), toast = useToast();
   const togglePin = async () => {
     if (await pins.toggle(slug) === pinned) setMessage(t(pinned ? "Could not unpin. Try again." : "Could not pin. Try again."));
+    else setMessage(t(pinned ? "Unpinned" : "Pinned"));
   };
   useEffect(() => {
     if (!message) return;
@@ -157,7 +184,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   const [history, setHistory] = useState<{ root: string; selected: string | null }>();
   const selectedVersion = history?.root === version.id && history.selected || version.id;
   const livePanel = liveSetup && liveOpen;
-  const focusControls = () => requestAnimationFrame(() => (moreTrigger.current ?? toggle.current)?.focus({ preventScroll: true }));
+  const focusControls = () => requestAnimationFrame(() => toggle.current?.focus({ preventScroll: true }));
   const closeLive = () => {
     setLiveOpen(false);
     const url = new URL(window.location.href);
@@ -179,16 +206,34 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     return () => window.removeEventListener("message", receive);
   }, [gallery, path, slug, frameRef]);
 
+  // A new title is no new version, so nothing announces it. Whoever comes back to the page gets it.
+  const lookForTitle = useEffectEvent(() => {
+    if (!shareToken) void siteNow(request, slug).then(now => { if (now && now.title !== title) void revalidate(); });
+  });
+  useEffect(() => {
+    let asked = 0;
+    const back = () => {
+      // The keyboard also comes back from the artifact itself, again and again.
+      if (Date.now() - asked < 10_000) return;
+      asked = Date.now();
+      lookForTitle();
+    };
+    window.addEventListener("focus", back);
+    return () => window.removeEventListener("focus", back);
+  }, []);
+
   const [binding] = useState(readerBinding);
   const commentComposer: CommentComposerRef = useRef(null);
   const servesComposer = Boolean(discussion) && selectedVersion === version.id;
   const frameKey = JSON.stringify([slug, selectedVersion, shareToken, shareMode, discussion?.userId, previewFile, frameGeneration, binding]);
-  const sendPreviewTheme = useReaderCanvas(frameRef, frameKey);
   const src = previewLocationTarget(
     path(previewTarget(slug, selectedVersion, previewFile ?? "", shareToken, binding)) +
-      (gallery ? "&__artifact_gallery=1" : ""), location.search, "",
+      (gallery ? "&__artifact_gallery=1" : ""), opened ? "" : location.search, "", // a notification's address is not the artifact's business
   );
-  const lost = useLostPreview(frameRef, frameKey, src, previewFile);
+  const arrival = usePreviewArrival(frameRef, frameKey, src, previewFile);
+  const lost = arrival === "missing" || arrival === "failed" ? arrival : undefined;
+  const sendPreviewTheme = useReaderCanvas(frameRef, frameKey, arrival === "silent" ? isPage(previewFile) ? "page" : "file" : undefined);
+  useArtifactOnItsWay(!arrival);
   const fragmentBridge = useRef<ReturnType<typeof bindPreviewLocation>>(null);
   useLayoutEffect(() => {
     const frame = frameRef.current;
@@ -219,7 +264,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   const freshness = controls && dataTime?.frame === frameKey &&
     <DataFreshness className={cn("reader-data-freshness inline-flex flex-wrap items-baseline gap-x-2", noteClass)} updatedAt={dataTime.time} />;
   const route = shareToken ? `/v/${encodeURIComponent(shareToken)}` : `/s/${encodeURIComponent(slug)}`;
-  const preview = <iframe key={frameKey} className="fs-frame" ref={frameRef} title={t("Preview of {artifact}", { artifact: title })} data-preview-src={src}
+  const preview = <iframe key={frameKey} className={cn("fs-frame", closed && "invisible")} ref={frameRef} aria-label={t("Preview of {artifact}", { artifact: title })} data-preview-src={src}
     onLoad={sendPreviewTheme} referrerPolicy="no-referrer" allow="fullscreen" sandbox={artifact.kind === "folder"
       ? "allow-forms allow-modals allow-scripts allow-popups" : "allow-forms allow-modals allow-scripts allow-popups allow-downloads"} />;
   const directoryAction = discussion?.packagePaths && <PackageNavigation
@@ -228,31 +273,38 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
       __artifact_version: selectedVersion, __artifact_listing: "1", ...(shareToken ? { __artifact_share: shareToken } : {}),
       ...(binding && { [dataRuntimeProtocol.readerBindingParam]: binding }),
     })}`} />;
+  const menus = !opened?.byLink || Boolean(directoryAction);
   const exit = rememberedVersion ? route + "?" + new URLSearchParams({ version: rememberedVersion }) : route;
-  const covered = !controls || Boolean(sharing) || livePanel || Boolean(surface && surface !== "versions");
+  /** What stands over the page and has its own way out. */
+  const covered = Boolean(sharing) || livePanel || Boolean(surface && surface !== "versions" && surface !== "menu");
+  /** Folds the group. Without open comments their pins go as well. */
+  const rest = () => {
+    fold();
+    if (!viewerRef.current?.querySelector('.comment-selection, [data-panel="open"], [data-thread], .comment-composer')) setControls(false);
+  };
   useFrameMessage(frameRef, data => {
-    const comments = viewerRef.current?.querySelector('.comment-selection, [data-panel="open"], [data-thread], .comment-composer');
     if (covered || restoring.current) return;
-    if (data.type === PREVIEW_SCROLL_EVENT && data.direction === "down" && !comments) {
-      if (document.activeElement?.closest("#reader-tools, .version-list")) requestAnimationFrame(() => toggle.current?.focus({ preventScroll: true }));
+    if (data.type === PREVIEW_SCROLL_EVENT && data.direction === "down") {
+      if (document.activeElement?.closest(".version-list")) focusControls();
       setSurface(undefined);
-      setTucked(true);
+      fold();
     }
     if (data.type !== PREVIEW_INTERACTION_EVENT || data.dismissReader !== true) return;
-    if (surface) setSurface(undefined);
-    else if (!comments) setControls(false);
+    if (surface === "versions") setSurface(undefined);
+    else { setSurface(undefined); rest(); }
   });
+  const leave = useEffectEvent(rest);
   useEffect(() => {
-    if (covered || surface) return;
+    if (!controls || covered || surface) return;
     function escape(event: KeyboardEvent) {
       if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("dialog[open], .ds-dialog, .ds-popover, :popover-open")) return;
       if (event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable]")) return;
-      setControls(false);
+      leave();
       requestAnimationFrame(() => toggle.current?.focus());
     }
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
-  }, [covered, surface]);
+  }, [controls, covered, surface]);
   function allowVersionChange() {
     return !restoring.current && window.dispatchEvent(new Event("reslope:before-comment-scope-change", { cancelable: true }));
   }
@@ -262,7 +314,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     if (!allowVersionChange()) event.preventDefault();
     else if (sheet) setSurface(undefined);
   }
-  /** A dialog that the menu opened gives the keyboard back to the button of the menu. */
+  /** A dialog that the menu opened gives the keyboard back to the button. */
   function closeSurface() {
     setSurface(undefined);
     focusControls();
@@ -273,7 +325,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   // The way back knows what was searched for there.
   const backHref = collectionHref && previousHref.split("?")[0] !== collectionHref ? collectionHref : previousHref;
   const { status } = artifact;
-  const list = useVersions(slug, version.id, surface === "versions" || (!isLive && status?.selected?.role !== "latest"), shareToken);
+  const list = useVersions(slug, version.id, surface === "versions" || (!isLive && !opened?.byLink && status?.selected?.role !== "latest"), shareToken);
   const latest = list.fresh?.versions.find(({ id }) => id === list.fresh?.currentVersionId);
   const older = list.fresh ? list.fresh.currentVersionId !== version.id : status?.selected?.role === "other";
   const word = older ? t("Older version") : status?.draft ? t("Draft") : status && status.lifecycle.state !== "active" ? t("Retired") : undefined;
@@ -293,32 +345,42 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   const level = independentShare?.label ?? tableAccessLabel({ access, audience: details?.audience }, t, audienceText.label);
   const refresh = () => { void revalidate(); };
   const returnLabel = t(collectionHref ? "Back to collection" : "Back to previous page");
-  const back = <ButtonLink variant="ghost" iconOnly className={backClass} href={backHref} data-viewer-return aria-label={returnLabel} title={returnLabel}><ArrowLeft /></ButtonLink>;
+  const back = <ButtonLink variant="ghost" iconOnly className={backClass} href={backHref.slice(basePath.length)} data-viewer-return component={BackLink} aria-label={returnLabel} title={returnLabel}
+    onClick={event => { if (event.detail && performance.now() - openedAt.current < 350) event.preventDefault(); }}><ArrowLeft /></ButtonLink>;
   const shareName = level ? t(independentShare ? "Share. {level}" : "Share. Who can open it: {level}", { level }) : t("Share");
-  const pick = (next: Surface) => () => setSurface(next);
+  /** Opens something in the place of the group, which waits for it as a button. */
+  const pick = (next: Surface) => () => { fold(); setSurface(next); };
   /** What closes late takes only itself away, not what the reader opened since. */
   const show = (name: Surface) => (open: boolean) => setSurface(now => open ? name : now === name ? undefined : now);
   const menu = <>
-    {(level || freshness || Boolean(details?.participants?.length)) && <div role="presentation" className="reader-access grid gap-1.5 px-2 py-1.5">
-      {level && <span className="flex items-center gap-2 [&>svg]:flex-none [&>svg]:text-muted-foreground"><AccessIcon size={16} aria-hidden="true" />{level}</span>}
+    {(level || freshness || Boolean(details?.participants?.length)) && <div role="presentation" className="reader-access grid gap-2 px-3 pt-2 pb-1.5">
+      {level && <span className="flex items-center gap-3 text-base/6 [&>svg]:size-5 [&>svg]:flex-none [&>svg]:text-muted-foreground"><AccessIcon aria-hidden="true" />{level}</span>}
       <ReaderPeople className="justify-self-start" participants={details?.participants} max={5} />
       {freshness}
     </div>}
     {(level || freshness) && <Separator />}
     {move?.line}
-    <MenuItem label={t("Versions")} icon={<History size={16} />} onClick={pick("versions")} />
+    {!opened?.byLink && <MenuItem label={t("Versions")} icon={<History size={16} />} onClick={pick("versions")} />}
     {directoryAction}
-    {!shareToken && <>
-      <MenuItem label={t(pinned ? "Unpin" : "Pin")} icon={pinned ? <PinOff size={16} /> : <Pin size={16} />} disabled={pins.pending.has(slug)} onClick={() => void togglePin()} />
+    {!shareToken && !opened?.byLink && <>
+      <MenuItem label={t(pinned ? "Unpin" : "Pin")} icon={pinned ? <PinOff size={16} /> : <Pin size={16} />} disabled={pins.pending.has(slug)} onClick={() => { fold(); setSurface(undefined); void togglePin(); }} />
       {discussion?.userId && <OpenInApp slug={slug} version={rememberedVersion} account={discussion.userId} />}
       <MenuItem label={t("Download")} icon={<Download size={16} />} onClick={pick("download")} />
       {permissions?.canRename && <MenuItem label={t("Rename")} icon={<Pencil size={16} />} onClick={pick("rename")} />}
       {permissions?.canDelete && <MenuItem label={t("Delete")} tone="danger" icon={<Trash2 size={16} />} onClick={pick("delete")} />}
     </>}
     {liveSetup && <Separator />}
-    {liveSetup && <MenuItem label={t("Connections")} icon={<Radio size={16} />} onClick={() => setLiveOpen(true)} />}
+    {liveSetup && <MenuItem label={t("Connections")} icon={<Radio size={16} />} onClick={() => { fold(); setSurface(undefined); setLiveOpen(true); }} />}
   </>;
-  const upload = useUpload({ request, published(_, version) {
+  const share = () => {
+    if (restoring.current) return;
+    closePanels();
+    setSurface(undefined);
+    fold();
+    setSharing(toggle.current);
+    if (shareToken) refresh(); // A withdrawn link is not offered to others.
+  };
+  const upload = useUpload({ request, finalFocus: toggle, published(_, version) {
     // An unsent comment keeps its version open, and so does an address that names one: there the reader offers the new version.
     if (!isLive) window.dispatchEvent(new Event(OFFICIAL_CHANGED));
     else if (!requestArtifactRefresh(slug, true)) return;
@@ -337,13 +399,15 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     onRestored={from => { closeSurface(); setMessage(t("Version {from} is restored", { from })); void navigate(route, { state: location.state }); }} />;
   return <div className={viewerClass} ref={viewerRef} data-floating data-artifact-version={version.id} data-reader-data={livePanel || undefined}>
     {tracker}
-    <PreviewNavigation frameRef={frameRef} />
+    <PreviewNavigation frameRef={frameRef} files={closed ? undefined : { slug, versionId: selectedVersion, shareToken }} />
     {downloadQuestion}
     {isLive && <SiteVersionWatcher key={slug} slug={slug} versionId={version.id} frameRef={frameRef} autoRefresh={permissions?.canEditContent} quiet={Boolean(message)} />}
     <div className={stageWrapClass}>
       <div className="fs-stage">
         {preview}
-        {lost && <div className="absolute inset-0 grid place-items-center bg-background p-4">
+        {closed ? <div className={cn(coverClass, "content-start justify-items-center pt-[20vh]")}>
+          <Banner announce="assertive">{t("This page is no longer open to you. Copy your text before you leave.")}</Banner>
+        </div> : lost && <div className={cn(coverClass, "place-items-center")}>
           {lost === "missing" && previewFile
             ? <Banner tone="danger" announce="assertive" actions={<ButtonLink component={VersionLink} href={isLive ? route : versionHref(selectedVersion)} size="sm">{t("Open the start page")}</ButtonLink>}>
                 <span className="wrap-anywhere">{t("This artifact has no page {file}.", { file: previewFile })}</span></Banner>
@@ -351,11 +415,15 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
         </div>}
       </div>
     </div>
-    {surface === "rename" && <RenameDialog slug={slug} title={title} onSaved={() => { refresh(); setMessage(t("Renamed")); }} onClose={closeSurface} finalFocus={moreTrigger} />}
-    {surface === "delete" && <SiteDeleteDialog slug={slug} title={title} onClose={closeSurface} onDeleted={() => { void navigate("/"); }} />}
-    {surface === "download" && createPortal(<DownloadDialog slug={slug} request={request} versionId={selectedVersion} onClose={closeSurface} />, document.body)}
-    {sheet ? <Dialog title={t("Versions")} open={surface === "versions"} onOpenChange={show("versions")} finalFocus={moreTrigger}>{versionList}</Dialog>
-      : <Popover label={t("Versions")} {...popup} anchor={tools} className={cn("w-85", opaque)} open={surface === "versions"} onOpenChange={show("versions")} finalFocus={moreTrigger}>
+    {surface === "rename" && <RenameDialog slug={slug} title={title} onSaved={() => { refresh(); setMessage(t("Renamed")); }} onClose={closeSurface} finalFocus={toggle} />}
+    {surface === "delete" && <SiteDeleteDialog slug={slug} title={title} onClose={closeSurface} onDeleted={() => {
+      const listing = lastListing(basePath);
+      toast.add({ title: t("Deleted"), data: { page: listing.split(/[?#]/)[0] } });
+      void navigate(listing, { state: { back: true } });
+    }} />}
+    {surface === "download" && createPortal(<DownloadDialog slug={slug} kind={artifact.kind} request={request} versionId={selectedVersion} onClose={closeSurface} />, document.body)}
+    {sheet ? <Dialog title={t("Versions")} open={surface === "versions"} onOpenChange={show("versions")} finalFocus={toggle}>{versionList}</Dialog>
+      : <Popover label={t("Versions")} {...popup} anchor={toggle} className={cn("w-85", opaque)} open={surface === "versions"} onOpenChange={show("versions")} finalFocus={toggle}>
         <div className="mb-2 flex items-center justify-between"><h2 className="m-0 ps-0.5 text-[15px]/[22px] font-semibold">{t("Versions")}</h2>
           <PopoverClose render={<Button variant="ghost" size="sm" iconOnly aria-label={t("Close")} />}><X /></PopoverClose></div>
         {versionList}
@@ -366,25 +434,51 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     <div className="sr-only"><h1>{title}</h1>
       {artifact.description && <p data-artifact-description>{artifact.description}</p>}
     </div>
-    {controls && !tucked ? <>
-      {!phone && <div className={cn(spotClass, "reader-back left-(--spot-left) grid size-(--dot-hit) place-items-center rounded-full")}>{back}</div>}
-      <div id="reader-tools" ref={tools} role="group" aria-label={t("Artifact actions")} className={cn(spotClass, toolsClass)} data-side={phone ? undefined : spot.spot?.side} style={{ "--spot": spotHeight(phone ? undefined : spot.spot) } as CSSProperties}>
-        {(word || move?.word) && <div className="reader-state mb-0.5 flex min-h-10 items-center justify-between gap-4 border-b border-border px-3.5 text-sm/5 font-medium whitespace-nowrap" title={status?.lifecycle.reason}>
-          <span className="flex-none text-(--color-text-secondary)">{word}{word && move?.word && " · "}{move?.word && <span className={cn(move.word.loud && "text-warning-foreground")}>{move.word.text}</span>}</span>
-          {wayOut && <VersionLink className="reader-way-out min-w-0 truncate underline underline-offset-3" href={wayOut.href} title={wayOut.label} onClick={follow}>{wayOut.label}</VersionLink>}
-          {!wayOut && move?.word && <Button variant="ghost" size="sm" className="-me-3 h-8! px-3! text-sm! underline underline-offset-3" onClick={move.open}>{move.word.next}</Button>}
-        </div>}
-        <div className="flex flex-wrap justify-center">
-          {phone && back}
-          <div className="reader-engagement" ref={setActionSlot} />
-          <Button variant="ghost" iconOnly className="reader-share" aria-label={shareName} title={shareName} aria-haspopup="dialog" aria-expanded={!!sharing}
-            onClick={event => { closePanels(); setSharing(event.currentTarget); if (shareToken) refresh(); /* a withdrawn link is not offered to others */ }}><AccessIcon aria-hidden="true" /></Button>
-          <Menu open={surface === "menu"} onOpenChange={show("menu")} {...popup} anchor={tools} className={opaque}
-            trigger={<Button variant="ghost" iconOnly ref={moreTrigger} aria-label={t("More")} title={t("More")}><Ellipsis /></Button>}>{menu}</Menu>
-        </div>
-      </div>
-    </> : <ReaderIndicator {...spot} toggle={toggle} slot={setIndicatorSlot} word={[word, move?.word?.text].filter(Boolean).join(" · ") || undefined} open={() => { reveal(); focusControls(); }} />}
-    {comparison && <NativeDialog ref={comparisonDialog} className={comparisonClass} aria-label={t("Compare versions")} onClose={() => setComparison(undefined)}>
+    <ReaderGroup stage={open ? surface === "menu" ? "menu" : "open" : "rest"} toggle={toggle} slot={setIndicatorSlot} back={back}
+      onToggle={() => {
+        if (open) { setSurface(undefined); rest(); return; }
+        openedAt.current = performance.now();
+        reveal();
+        setOpen(true);
+      }}
+      onPanel={() => { setSurface(undefined); fold(); }}
+      word={[word, move?.word?.text].filter(Boolean).join(" · ") || undefined} loud={move?.word?.loud} news={message}
+      line={(word || move?.word) && <>
+        <span className="flex-none text-(--color-text-secondary)" title={status?.lifecycle.reason}>{word}{word && move?.word && " · "}{move?.word && <span className={cn(move.word.loud && "text-warning-foreground")}>{move.word.text}</span>}</span>
+        {wayOut && <VersionLink className="reader-way-out flex min-h-11 max-w-full min-w-0 items-center underline underline-offset-3" href={wayOut.href} title={wayOut.label} onClick={follow}><span className="truncate">{wayOut.label}</span></VersionLink>}
+        {!wayOut && move?.word && <Button variant="ghost" size="sm" className="-me-3 min-h-11 px-3 text-[length:inherit] underline underline-offset-3" onClick={move.open}>{move.word.next}</Button>}
+      </>}
+      panel={{ word: older ? "older" : status?.draft ? "draft" : word ? "retired" : null, open: sharing ? "share" : covered || comparison ? "dialog" : surface ? "more" : null, menu: surface === "menu",
+        comments: Boolean(discussion), shares: !opened?.byLink, menus, saving: savingShare,
+        first: wayOut && <MenuLinkItem closeOnClick label={wayOut.label} icon={<ArrowRight size={16} />} render={<VersionLink href={wayOut.href} />} onClick={follow} />,
+        share: on => { if (on) share(); else setSharing(null); },
+        more: on => {
+          if (on) { setSharing(null); reveal(); setSurface("menu"); }
+          else setSurface(undefined);
+        } }}
+      tools={(menuBox, content, first) => <>
+        {(menus || first) && <InlineMenu open={surface === "menu"} container={menuBox} className={menuClass} finalFocus={() => toggle.current?.ariaExpanded === "true" /* else what the menu opened has it */}
+          onOpenChange={(next, { reason, event }) => {
+            // A press on the group may begin a drag, so there only a click counts. The keyboard clicks without a press.
+            if (reason === "trigger-press" && event instanceof window.MouseEvent && event.detail) return;
+            const outside = reason === "outside-press";
+            if (outside && event.target instanceof Element && event.target.closest(".reader-group, .reader-back, .reader-press")) return;
+            if (outside && comingAt(event)) {
+              window.addEventListener("click", click => { if (!(click.target as Element).closest("[role=menu]")) comingAt(click)?.click(); }, { once: true });
+              return;
+            }
+            show("menu")(next);
+            if (outside) rest();
+          }}
+          trigger={<Button variant="ghost" iconOnly aria-label={t("More")} title={t("More")} onClick={event => { if (event.detail) setSurface(surface === "menu" ? undefined : "menu"); }}>
+            {surface === "menu" ? <ChevronDown className="in-data-[half=top]:rotate-180" /> : <Ellipsis />}</Button>}>
+          <div ref={content} className="p-1.5">{first}{menu}</div>
+        </InlineMenu>}
+        {!opened?.byLink && <Button variant="ghost" iconOnly className="reader-share" aria-label={shareName} title={shareName} aria-haspopup="dialog" aria-expanded={!!sharing}
+          onClick={share}><AccessIcon aria-hidden="true" /></Button>}
+        <div className="reader-engagement" ref={setActionSlot} />
+      </>} />
+    {comparison && !closed && <NativeDialog ref={comparisonDialog} className={comparisonClass} aria-label={t("Compare versions")} onClose={() => setComparison(undefined)}>
       <header className="flex h-12 flex-none items-center justify-between border-b border-input bg-card ps-4 pe-2 font-medium"><strong className="font-medium">{t("Compare versions")}</strong><Button variant="ghost" size="sm" iconOnly aria-label={t("Close")} onClick={() => comparisonDialog.current?.close()}><X size={16} /></Button></header>
       <div className="grid min-h-0 flex-1 gap-0.5 bg-border max-sm:grid-rows-2 sm:grid-cols-2">{comparison.map(v => <section key={v.id} className="flex min-h-0 min-w-0 flex-col bg-card">
         <h2 className="m-0 px-4 py-1.5 text-[13px]/[18px] font-medium text-(--color-text-secondary) sm:text-xs/4">{t("Version {n}", { n:v.number ?? "?" })}</h2>
@@ -392,18 +486,18 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
           src:path(previewTarget(slug, v.id, "", shareToken)) })}</section>)}</div>
     </NativeDialog>}
     {sharing && <SharePanel slug={slug} artifactTitle={title} linkPath={exit}
-      anchor={sharing} independent={independentShare} refresh={refresh} onClose={() => setSharing(null)} />}
+      anchor={sharing} independent={independentShare} refresh={refresh} onSaving={now => { savingShare.current = now; }} onClose={() => setSharing(null)} />}
     {discussion && <CommentSession.Provider value={{ auth: { loading: false, oidcEnabled: discussion.oidcEnabled,
       user: discussion.userId ? { id: discussion.userId } : null }, replaceBrowserUrl: replaceUrl }}>
       <CommentWorkspace key={JSON.stringify([discussion.siteId, version.id, discussion.shareId, discussion.userId])}
         visible={!livePanel && controls && !sharing}
-        floating={{ reveal, actionSlot, indicatorSlot, compare: setComparison }}
+        floating={{ reveal, actionSlot, indicatorSlot, home: toggle, compare: setComparison }}
         slug={slug} scope={{ siteId: discussion.siteId, versionId: version.id,
           entry: discussion.shareId ? { kind: "share", shareId: discussion.shareId } : { kind: "main" } }}
         filePath={discussion.filePath} packagePaths={discussion.packagePaths} shareToken={shareToken}
+        latest={!opened && !query.get("version")} onClosed={setClosed} initialThreadId={opened?.threadId} notification={opened} byLink={opened?.byLink} address={opened && exit}
         previewGeneration={frameKey} readerBinding={binding}
         frameRef={frameRef} runtimeComposer={commentComposer} onPreviewVersionChange={viewHistoryVersion} />
     </CommentSession.Provider>}
-    <div className={cn("reader-note pointer-events-none fixed inset-x-0 bottom-[calc(var(--reader-bottom,0px)+max(1.2rem,env(safe-area-inset-bottom)))] z-(--layer-toast) mx-auto w-max max-w-[calc(100%-2rem)] rounded-xl bg-(--color-tooltip) px-4 py-2 text-base/6 font-medium text-(--color-on-tooltip) shadow-(--shadow-md) empty:hidden sm:text-sm/5")} role="status" aria-live="polite">{message}</div>
   </div>;
 }

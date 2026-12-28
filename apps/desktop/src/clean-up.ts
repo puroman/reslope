@@ -1,4 +1,6 @@
-import { readFile, rm } from "node:fs/promises";
+import { readdir, readFile, rm } from "node:fs/promises";
+import { join } from "node:path";
+import { partition } from "./rules";
 import { replaceFile } from "./store";
 
 /** What still has to end: a sign-in that did not work out, the sign-in of a person who signed out, or everything about a connection. A later one covers those before it. */
@@ -35,4 +37,22 @@ export async function createCleanUp(path: string) {
       await save();
     },
   };
+}
+
+/** Deletes what the interface has stored for people who signed out. Chromium keeps the text in its files long after a clearing, and a clearing can fail. Only before their sessions open. */
+export async function removeWork(data: string, ids: string[]) {
+  for (const id of ids) for (const part of ["Local Storage", "Session Storage"]) {
+    // Electron writes the names in small letters.
+    await rm(join(data, "Partitions", partition({ id }, false).toLowerCase(), part), { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+/** Deletes the folders of browser sessions whose server has left the list. Chromium writes in them until the app quits, and what stays there names the server. */
+export async function removeLeftFolders(data: string, kept: string[]) {
+  const all = join(data, "Partitions"), name = (id: string) => partition({ id }, false);
+  // Electron writes the names in small letters.
+  const stay = new Set(kept.map(id => name(id).toLowerCase()));
+  for (const folder of await readdir(all).catch(() => [])) {
+    if (folder.startsWith(name("")) && !stay.has(folder.toLowerCase())) await rm(join(all, folder), { recursive: true, force: true }).catch(() => {});
+  }
 }

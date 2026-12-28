@@ -25,6 +25,7 @@ import { packageHtml, packageReference } from "@/lib/viewing/package-links";
 import { updateSiteVisibility } from "./fixtures/stored";
 import { committed, folderFiles, testAudit, u8 } from "./helpers";
 import { putUserSiteRole } from "./site-role";
+import { buildCommentPdf } from "./fixtures/comment-pdf";
 
 const origin = "http://localhost";
 const root = "/api/preview/atlas~pass/";
@@ -48,7 +49,7 @@ async function publish(files: Record<string, string> = atlas, options: {
   const { store = getPublisher(), target, format, folder = { directories: ["inland", ".reserve"] } } = options;
   const retainedOnly = format && !Object.keys(files).length;
   const session = await createUploadSession(retainedOnly ? { ownerKey: "a:survey", ...target } : {
-    ownerKey: "a:survey", title: "Atlas", packageOptions: { source: "folder", ...folder },
+    ownerKey: "a:survey", title: "Atlas", packageOptions: { source: "folder", ...folder }, ...target,
   });
   const { siteId, versionId } = session;
   for (const { relpath, bytes } of folderFiles(files)) {
@@ -90,6 +91,12 @@ describe("A package version", () => {
     const { slug, versionId } = await publish({ "report.html": "Report" }, { folder: {} });
     expect(await getVersion(versionId)).toMatchObject({ fileCount: 1 });
     await expect(replaceSiteContent(slug, { mode: "paste", html: "Small" }, testAudit(), versionId)).rejects.toThrow(/shape cannot change/);
+  });
+
+  it("is called like its only file when nobody gives it a name", async () => {
+    const titleOf = async (files: Record<string, string>) => (await getSite((await publish(files, { folder: {} })).siteId))!.title;
+    expect(await titleOf({ "trip/Bay.png": "1" })).toBe("Bay.png");
+    expect(await titleOf({ "Bay.png": "1", "Cape.png": "2" })).toBe("Files");
   });
 
   it("rejects a folder with neither files nor directories", async () => {
@@ -327,7 +334,7 @@ describe("Media on a package page", () => {
     expect(part.headers["content-range"]).toBe("bytes 2-5/10");
   });
 
-  it("allows image comments after video and audio ranges but refuses direct navigation", async () => {
+  it("opens a picture, a video and a sound in a page of the package, and serves their ranges", async () => {
     const bytes = "0123456789";
     const { slug } = await publish({ "clip.mov": bytes, "voice.m4a": bytes, "chart.png": bytes }, { folder: {} });
     for (const file of ["clip.mov", "voice.m4a"]) {
@@ -335,16 +342,76 @@ describe("Media on a package page", () => {
       expect(part.status).toBe(206);
       expect(part.headers["content-range"]).toBe("bytes 2-5/10");
     }
-    const page = await servePreviewFile(slug, ["chart.png"], { navigation: true, image: true });
-    expect(page.status).toBe(200);
-    expect(page.headers["content-type"]).toContain("text/html");
-    expect(page.headers["content-security-policy"]).not.toContain("allow-downloads");
-    expect((await servePreviewFile(slug, ["chart.png"], { navigation: true })).status).toBe(415);
+    for (const [file, tag, ask] of [["chart.png", "img", {}], ["chart.png", "img", { image: true }], ["clip.mov", "video", {}], ["voice.m4a", "audio", {}]] as const) {
+      const page = await servePreviewFile(slug, [file], { navigation: true, ...ask });
+      expect(page.status).toBe(200);
+      expect(page.headers["content-type"]).toContain("text/html");
+      expect(page.headers["content-security-policy"]).toBe("sandbox allow-forms allow-modals allow-popups allow-scripts");
+      expect(String(page.body)).toContain(`<${tag} src="${file}"`);
+    }
   });
 
-  it("refuses page navigation straight to the image bytes", async () => {
-    const { slug } = await publish();
-    expect((await servePreviewFile(slug, ["coast", "bay.png"], { navigation: true })).status).toBe(415);
+  it("opens a package of one picture, video or sound on it, and keeps its list", async () => {
+    for (const [file, tag] of [["my chart.png", "img"], ["clip.mov", "video"], ["voice.m4a", "audio"]]) {
+      const { slug } = await publish({ [file]: "0123456789" }, { folder: {} }), link = encodeURIComponent(file);
+      for (const ask of [{}, { navigation: true }, { thumbnail: true }]) {
+        const page = await servePreviewFile(slug, [], ask);
+        expect(page.status).toBe(200);
+        expect(String(page.body)).toContain(`<${tag} src="${link}"`);
+        if ("thumbnail" in ask) expect(String(page.body)).not.toContain("<script");
+      }
+      expect(String((await servePreviewFile(slug, [], { listing: true })).body)).toContain(`href="${link}"`);
+      expect(String((await servePreviewFile(slug, [file])).body)).not.toContain("<html");
+    }
+    for (const files of [{ "a.png": "1", "b.png": "2" }, { "data.bin": "1" }] as Record<string, string>[]) {
+      expect(String((await servePreviewFile((await publish(files, { folder: {} })).slug, [])).body)).toContain('id="file-tree"');
+    }
+  });
+
+  it("writes the name of a file into its page as text", async () => {
+    const name = '"><script>x.png', { slug } = await publish({ [name]: "1" }, { folder: {} });
+    expect(String((await servePreviewFile(slug, [])).body)).not.toContain(name);
+  });
+
+  it("opens a PDF in the viewer and text as it is written, without offering the single file", async () => {
+    const written = "\n# Tides\n<script>alert(1)</script> & more";
+    const { slug } = await publish({ "index.html": "x", "docs/notes.pdf": "%PDF", "docs/Read me.md": written, "data.json": "{}" }, { folder: {} });
+    const pdf = await servePreviewFile(slug, ["docs", "notes.pdf"], { navigation: true });
+    expect(pdf.status).toBe(200);
+    expect(String(pdf.body)).toContain('id="stage"');
+    expect(String(pdf.body)).not.toMatch(/Download|\?dl=|download=/);
+    const bytes = await servePreviewFile(slug, ["docs", "notes.pdf"]);
+    expect([bytes.status, bytes.headers["content-type"]]).toEqual([200, "application/pdf"]);
+    expect((await servePreviewFile(slug, ["docs", "notes.pdf"], { download: true })).status).toBe(403);
+
+    const text = await servePreviewFile(slug, ["docs", "Read me.md"], { navigation: true });
+    expect([text.status, text.headers["content-type"], text.headers["content-security-policy"]])
+      .toEqual([200, "text/html; charset=utf-8", "sandbox allow-forms allow-modals allow-popups allow-scripts"]);
+    expect(String(text.body)).toContain("<pre>\n\n# Tides\n&lt;script&gt;alert(1)&lt;/script&gt; &amp; more</pre>");
+    expect((await servePreviewFile(slug, ["docs", "Read me.md"])).status).toBe(415);
+    expect(String((await servePreviewFile(slug, ["data.json"], { navigation: true })).body)).toContain("<pre>\n{}</pre>");
+    expect((await servePreviewFile(slug, ["data.json"])).headers["content-type"]).toContain("application/json");
+  });
+
+  it("takes comments on a PDF page and on a text file of a package", async () => {
+    const { siteId, versionId } = await publish({ "docs/notes.pdf": new TextDecoder().decode(buildCommentPdf(2)), "docs/plan.md": "# Tides" }, { folder: {} });
+    const comment = async (anchor: Parameters<typeof prepareCommentEvidence>[2]) => prepareCommentEvidence((await getSite(siteId))!, (await getVersion(versionId))!, anchor);
+    expect(await comment({ kind: "pdf", schemaVersion: 1, filePath: "docs/notes.pdf", page: 2, region: { kind: "rect", rect: { x: 0, y: 0, width: 1, height: 1 } } }))
+      .toMatchObject({ excerpt: "Page 2 of 2", rendition: { filePath: "docs/notes.pdf" } });
+    expect(await comment({ kind: "document", schemaVersion: 1, filePath: "docs/plan.md" })).toMatchObject({ excerpt: null });
+  });
+
+  it("refuses page navigation straight to a file that no page shows", async () => {
+    const { slug } = await publish({ "index.html": "x", "notes.docx": "%PDF", ".env": "1,2", ".aws/keys.json": "1,2", "server.key": "1,2", "a<i>.csv": "1,2\0" }, { folder: {} });
+    for (const [file, shown] of [["notes.docx", "notes.docx"], [".env", ".env"], [".aws/keys.json", "keys.json"], ["server.key", "server.key"], ["a<i>.csv", "a&lt;i&gt;.csv"]]) {
+      const page = await servePreviewFile(slug, file.split("/"), { navigation: true }), text = String(page.body);
+      expect([page.status, page.headers["content-type"], page.headers["content-security-policy"]])
+        .toEqual([415, "text/html; charset=utf-8", "sandbox allow-forms allow-modals allow-popups allow-scripts"]);
+      expect(text).toContain(`${shown} does not open here. It is in the download of the whole artifact.`);
+      expect(text).toContain(`<a href="/api/preview/${slug}/">Open the start page</a>`);
+      expect(text).not.toMatch(/%PDF|1,2/);
+    }
+    expect((await servePreviewFile(slug, ["notes.docx"])).headers["content-type"]).toContain("application/json");
   });
 });
 
@@ -401,6 +468,55 @@ async function member() {
   const { cookie } = await mintSession(new Request(origin), id);
   return { id, cookie: cookie.split(";")[0] };
 }
+
+describe("Downloading one file of a package", () => {
+  const files = { "index.html": "x", "data/Tide table é.csv": "1,2", "empty.txt": "", ".env": "SECRET", ".git/config": "x", "bad\u202efdp.exe": "x" };
+  const one = (slug: string, file: string, query = "", headers: HeadersInit = {}) => fetchSource(slug, `?file=${encodeURIComponent(file)}${query}`, headers);
+
+  it("sends a listed file under its own name, and refuses every other path", async () => {
+    const { slug, siteId, versionId } = await publish(files, { folder: {}, store: getPublisher("package") });
+    const response = await one(slug, "data/Tide table é.csv");
+    expect([response.status, response.headers.get("content-type"), response.headers.get("content-disposition"), response.headers.get("x-artifact-version")])
+      .toEqual([200, "application/octet-stream", "attachment; filename*=UTF-8''Tide%20table%20%C3%A9.csv", versionId]);
+    expect(await response.text()).toBe("1,2");
+    expect(await (await one(slug, "empty.txt", "&delivery=direct")).text()).toBe("");
+    await getPublisher("package").writeFileToVersion(siteId, versionId, "late.txt", u8("unpublished"));
+    for (const path of ["", "late.txt", ".env", ".git/config", "bad\u202efdp.exe", "data", "data/", "/index.html", "./index.html", "data/../index.html", "../index.html", PACKAGE_ENTRY, PACKAGE_ORIGINAL]) {
+      const refused = await one(slug, path);
+      expect([path, refused.status, await refused.json()]).toEqual([path, 404, { error: "file not found" }]);
+    }
+    const website = await createSite({ mode: "folder", files: folderFiles({ "index.html": "x" }) });
+    expect((await one(website.site.slug, "index.html")).status).toBe(404);
+  });
+
+  it("lets storage sign the address of the one file", async () => {
+    const { slug, siteId, versionId } = await publish(files, { folder: {}, store: getPublisher("package") }), store = getDownloads(), url = "https://files.example.test/x?signature=test";
+    store.downloadUrl = vi.fn().mockResolvedValue(url);
+    try {
+      expect(await (await one(slug, "data/Tide table é.csv", "&delivery=direct")).json()).toEqual({ url, expiresIn: 300 });
+      expect(store.downloadUrl).toHaveBeenCalledExactlyOnceWith(siteId, versionId, "data/Tide table é.csv", "Tide table é.csv", "application/octet-stream");
+      expect((await one(slug, ".env", "&delivery=direct")).status).toBe(404);
+      expect(store.downloadUrl).toHaveBeenCalledOnce();
+    } finally { delete store.downloadUrl; }
+  });
+
+  it("asks for the same access as the whole download", async () => {
+    const owner = await member(), stranger = await member();
+    const { site } = await createSite({ mode: "folder", files: folderFiles({ "index.html": "Survey" }) }, { ownerId: owner.id });
+    await updateSiteVisibility(site.id, "private");
+    const target = { siteId: site.id, targetSlug: site.slug, ownerKey: "u:" + owner.id };
+    const first = await publish({ "a.txt": "first" }, { folder: {}, target }), second = await publish({ "a.txt": "second" }, { folder: {}, target });
+    const headers = { cookie: owner.cookie };
+    expect(await (await one(site.slug, "a.txt", "&version=" + first.versionId, headers)).text()).toBe("first");
+    expect(await (await one(site.slug, "a.txt", "&version=" + second.versionId, headers)).text()).toBe("second");
+    for (const other of [undefined, { cookie: stranger.cookie }]) for (const query of ["", "&version=" + first.versionId, "&delivery=direct"]) {
+      expect((await one(site.slug, "a.txt", query, other)).status).toBe(404);
+      expect((await fetchSource(site.slug, query.replace("&", "?"), other)).status).toBe(404);
+    }
+    await putUserSiteRole(rbacQuery, site.id, stranger.id, "viewer", owner.id);
+    expect(await (await one(site.slug, "a.txt", "", { cookie: stranger.cookie })).text()).toBe("second");
+  });
+});
 
 describe("Replacing a website with an archive", () => {
   async function replace(visibility: "private" | "unlisted" | "public" | "default" = "private") {

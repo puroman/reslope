@@ -7,7 +7,7 @@ import puppeteer, { type Browser, type Page } from "puppeteer-core";
 import { build } from "vite";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { rbacQuery } from "@/lib/db";
-import { createSite, replaceSiteContent } from "@/lib/sites";
+import { createSite, renameSite, replaceSiteContent } from "@/lib/sites";
 import type { UploadInput } from "@/lib/types";
 import { folderFiles, testAudit } from "./helpers";
 import { tailwind } from "./fixtures/tailwind";
@@ -388,9 +388,9 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
 
   describe("when the access changes while the question is open", () => {
     const upload = '[role="dialog"][data-open] .ds-dialog-foot button:last-child', status = '[role="dialog"][data-open] [role=status]';
-    let own: string, known: boolean, agreed: (string | null)[];
+    let own: string, known: boolean, slow: Promise<void> | undefined, agreed: (string | null)[];
     beforeEach(async () => {
-      [own, known, agreed] = ["private", true, []];
+      [own, known, slow, agreed] = ["private", true, undefined, []];
       await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
       await page.setRequestInterception(true);
       page.on("request", request => {
@@ -400,12 +400,49 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
           if (agreed.at(-1) === `a:${own}`) answer(201, { slug: "who", versionId: "one" });
           else answer(409, { code: "access_changed", error: "Changed" });
         } else if (!url.pathname.startsWith("/api/v1/me/sharing/")) void request.continue();
-        else answer(known ? 200 : 500, url.pathname.endsWith("/scopes") ? {} : url.searchParams.has("tenantId") ? { policy: { audience: own } }
-          : { defaultTenant: { id: "a", name: "Studio", disabledAt: null }, tenants: [{}] });
+        else void Promise.resolve(slow).then(() => answer(known ? 200 : 500, url.pathname.endsWith("/scopes") ? {} : url.searchParams.has("tenantId") ? { policy: { audience: own } }
+          : { defaultTenant: { id: "a", name: "Studio", disabledAt: null }, tenants: [{}] }));
       });
       await page.goto(origin + "/?account=ann");
     });
     const says = (text: string) => page.waitForFunction((place, wanted) => document.querySelector(place)?.textContent === wanted, {}, status, text);
+
+    const at = () => page.evaluate(() => document.activeElement?.getAttribute("role") ?? document.activeElement?.textContent);
+    it("uploads with Enter once it says who can open it, and never closes with it", async () => {
+      let answered = () => {};
+      slow = new Promise(resolve => { answered = resolve; });
+      await pick(() => page.click(".home-upload-trigger"), await save("enter.html", "<h1>Enter</h1>"));
+      await expect.poll(at).toBe("dialog");
+      await page.keyboard.press("Enter");
+      answered();
+      await expect.poll(at).toBe("Upload");
+      own = "anyone";
+      await page.keyboard.press("Enter");
+      await says("Anyone with the link will be able to open it.");
+      // The second question has something new to read, so the keyboard waits.
+      await page.waitForSelector(upload + ":enabled");
+      expect(await at()).toBe("dialog");
+      await page.keyboard.press("Enter");
+      expect(agreed).toEqual(["a:private"]);
+      await page.focus(upload);
+      await page.keyboard.press("Enter");
+      await published();
+      expect(agreed).toEqual(["a:private", "a:anyone"]);
+    });
+
+    it("leaves the keyboard where the person has put it", async () => {
+      let answered = () => {};
+      slow = new Promise(resolve => { answered = resolve; });
+      await pick(() => page.click(".home-upload-trigger"), await save("moved.html", "<h1>Moved</h1>"));
+      await expect.poll(at).toBe("dialog");
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Tab");
+      expect(await at()).toBe("Cancel");
+      answered();
+      await page.waitForSelector(upload + ":enabled");
+      await new Promise(resolve => setTimeout(resolve, 100));
+      expect(await at()).toBe("Cancel");
+    });
 
     it("does not take the second press of a double tap for a yes", async () => {
       await pick(() => page.click(".home-upload-trigger"), await save("private.html", "<h1>Private</h1>"));
@@ -504,7 +541,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
   describe("a new version", () => {
     const FOLDER: UploadInput = { mode: "folder", files: folderFiles({ "index.html": "<h1>First</h1>" }) };
     const open = async (content: UploadInput = FOLDER) => {
-      const { site } = await createSite(content, { anonOwnerId: "anon_owner" });
+      const { site } = await createSite({ title: "Quarterly report", ...content }, { anonOwnerId: "anon_owner" });
       await page.browserContext().setCookie({ name: "reslope_anon", value: "anon_owner", domain: "127.0.0.1", path: "/", httpOnly: true, secure: false, expires: -1 } as never);
       await page.goto(`${origin}/version?slug=${site.slug}&kind=${site.kind}`);
       return site;
@@ -537,12 +574,12 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
       expect(await versions(site.id)).toBe(2);
     });
 
-    it("says which version stays the official one, and leaves it", async () => {
+    it("says that the official version stays, and leaves it", async () => {
       const site = await open();
       await rbacQuery("UPDATE sites SET official_version_id=$1 WHERE id=$2", [site.currentVersionId, site.id]);
       await page.reload();
       await choose(await zip("official.zip", "official"));
-      expect((await question())[2]).toContain("Version 1 stays the official one.");
+      expect((await question())[2]).toContain("The official version stays the same.");
       await confirm();
       await ready(2);
       expect((await rbacQuery("SELECT official_version_id AS id FROM sites WHERE id=$1", [site.id]))[0].id).toBe(site.currentVersionId);
@@ -580,6 +617,22 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
       await confirm();
       await ready(2);
       expect((await rbacQuery("SELECT entry,file_count AS files FROM versions WHERE site_id=$1 ORDER BY created_at DESC LIMIT 1", [site.id]))[0]).toMatchObject({ entry: "report.html", files: 1 });
+    });
+
+    it("replaces a single picture with a picture", async () => {
+      const site = await open(), last = async () => (await rbacQuery("SELECT package_meta AS meta FROM versions WHERE site_id=$1 ORDER BY created_at DESC LIMIT 1", [site.id]))[0].meta;
+      await choose(await save("Trail.zip", zipSync({ "Trail.png": Buffer.from("first") }, { level: 0 })));
+      await confirm();
+      await ready(2);
+      await page.reload();
+      await pick(next, await save("Trail.html", "<h1>No picture</h1>"));
+      await page.waitForFunction(() => document.querySelector(".inline-upload-feedback [role=alert]")?.textContent?.includes("This artifact is one file. Choose a file of the same kind, or an archive."));
+      expect(await page.$eval("input[type=file]", input => (input as HTMLInputElement).accept)).toBe(".png,.jpg,.jpeg,.gif,.webp,.avif,.svg,.zip,.rar,.7z,.tar,.tar.gz,.tgz");
+      await press("Close");
+      await choose(await save("Trail 2.png", "second"));
+      await confirm();
+      await ready(3);
+      expect(JSON.stringify(await last())).toContain("Trail 2.png");
     });
 
     describe.each(["page", "archive"])("when others can open the artifact by now: %s", kind => {
@@ -645,8 +698,9 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
       expect(await versions(site.id)).toBe(2);
       // Once more: the second question holds no longer either.
       await someoneElse(site.slug);
+      await renameSite(site.slug, "Annual report");
       await confirm();
-      await says("Version 3, published since");
+      await says("It becomes version 4 of “Annual report”. Version 3, published since");
       expect(await versions(site.id)).toBe(3);
       await confirm();
       await ready(4);

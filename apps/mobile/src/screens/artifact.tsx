@@ -1,11 +1,14 @@
-import type { CommentComposerTarget } from "@reslope/contracts/discussions/contracts";
+import type { CommentComposerTarget, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
+import type { Draft } from "@reslope/ui/comments/core/drafts";
+import { carries } from "@reslope/ui/comments/core/placement";
 import { fmtBytes } from "@reslope/ui/upload/core/files";
 import { NavigationBar } from "expo-navigation-bar";
 import { Stack } from "expo-router";
 import { useTheme } from "expo-router/react-navigation";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
-import { AppState, Platform, View } from "react-native";
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { AppState, Platform, useWindowDimensions, View } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useData, type Library, type Version } from "@/data";
 import { t } from "@/i18n";
@@ -13,17 +16,20 @@ import { Alert } from "@/parts/alert";
 import { ArtifactView, type Edges } from "@/parts/artifact-view";
 import { Button } from "@/parts/button";
 import { Centered } from "@/parts/centered";
-import { isDark } from "@/parts/contrast";
+import { Behind, isDark } from "@/parts/contrast";
 import { Header, useTopSpace } from "@/parts/header";
 import { useKeyboardHeight } from "@/parts/keyboard";
 import { Loading } from "@/parts/loading";
 import type { MenuItem } from "@/parts/menu";
-import { Message, type MessageProps } from "@/parts/message";
+import type { MessageProps } from "@/parts/message";
+import type { PageAnswer, PageQuestion } from "@/page-comments";
 import { Comments, type Goal } from "@/screens/comment-list";
-import { useComments } from "@/screens/comments";
+import { Left } from "@/screens/comment-drafts";
+import { goesOn, useComments } from "@/screens/comments";
 import type { Copy } from "@/copies";
 import { Controls, useControls } from "@/screens/controls";
-import { Making, NoRoom, useKept } from "@/screens/keeping";
+import { useLike } from "@/screens/likes";
+import { NoRoom, useKept, useMaking } from "@/screens/keeping";
 import { useReading, type Reading } from "@/screens/reading";
 import { offlineTag, tagOf, useVersions, Versions, whoOpens } from "@/screens/versions";
 
@@ -39,6 +45,8 @@ interface Props {
   goal?: Goal;
   /** The server did not answer a moment ago, so what the phone keeps opens first. */
   copyFirst?: boolean;
+  /** The person has just published it. */
+  published?: boolean;
   /** To everything that the phone keeps. */
   onCopies: () => void;
   /** To the library. */
@@ -47,18 +55,33 @@ interface Props {
   onLeave: () => void;
 }
 
+/** The way to the place of a comment. */
+interface Trip {
+  row: CommentThreadDetail;
+  /** The page looks for it. Without this a page is on its way, and is asked once it is there. */
+  ask?: PageQuestion;
+  /** The place is in this file, and the server is asked whether the open version has it. */
+  file?: string;
+  /** That file was opened for it. */
+  arrived?: boolean;
+}
+
 /** What an artifact shows of its server, by the server's names. Only the app's own page around it can answer that. */
 const live = ["db", "user", "connectors"];
 
 /** One artifact on the whole screen, with nothing of the app around it and one button over it. */
-export function ArtifactPage({ library, slug, title, kind, version, goal, copyFirst, onCopies, onBack, onLeave }: Props) {
-  const { previewAddress, isGone, sendFor, beginSave, openInBrowser, openLink, recents, copies } = useData(), [colors, setColors] = useState<Edges>();
-  const { address, kept, online, version: chosen, shown, stopped, problem, reading } = useReading((signal, which) => previewAddress(library, slug, signal, which), signal => isGone(library, slug, signal), async () => {
+export function ArtifactPage({ library, slug, title, kind, version, goal, copyFirst, published, onCopies, onBack, onLeave }: Props) {
+  const { previewAddress, findFile, isGone, commentServer, sendFor, beginSave, openInBrowser, openLink, share, recents, copies } = useData(), [colors, setColors] = useState<Edges>();
+  const { address, kept, online, version: chosen, moved, shown, stopped, problem, reading } = useReading((signal, which) => previewAddress(library, slug, signal, which), async (signal, shown) => {
+    const link = shown ? goal?.link : undefined;
+    // It may only show a newer version now.
+    return await isGone(library, slug, signal, link && shown) && !(link && await goesOn(commentServer(library, slug, signal), link, shown!));
+  }, async () => {
     const copy = await copies.find(library, slug).catch(() => undefined), view = copy && copies.open(copy);
     return view && { copy, view };
   }, version, copyFirst);
-  const there = shown && !stopped && !problem, { open, setOpen, touched } = useControls(there), [list, setList] = useState(false), [said, setSaid] = useState<{ text: string; key: number; waits?: boolean; action?: MessageProps["action"] }>();
-  const comments = useComments(library, slug, there ? address?.versionId : undefined), [talk, setTalk] = useState(false), [comes, setComes] = useState(goal !== undefined);
+  const there = shown && !stopped && !problem, { state, setState, back, touched } = useControls(there), open = state !== "rest", [list, setList] = useState(false), [said, setSaid] = useState<{ text: string; key: number; waits?: boolean; action?: MessageProps["action"] } | undefined>(() => published ? { text: t("Published"), key: 0, action: { label: t("Share"), onPress: () => share(title, `${library.baseUrl}/s/${encodeURIComponent(slug)}`) } } : undefined);
+  const /** The version in which the comments of the link are open, until the person chooses another one. */ [at, setAt] = useState(version), [barred, setBarred] = useState(false), /** The link that let the person in has ended. */ ended = problem === "missing" && at !== undefined && goal?.link !== undefined, /** It goes on in the newest version, if it opens that one. Its discussion does not come back after another version: what the person writes would go to other readers than they think. */ stays = !moved || chosen === undefined && !barred, link = ended || address && stays ? goal?.link : undefined, comments = useComments(library, slug, ended ? at : there ? address?.versionId : undefined, link), [talk, setTalk] = useState(false), /** They have chosen a place for a new comment. */ [writes, setWrites] = useState(false), [ask, setAsk] = useState<PageQuestion>(), [trip, setTrip] = useState<Trip>(), [missed, setMissed] = useState<{ thread: string; text: string; action?: MessageProps["action"] }>(), /** The file that a comment led to, in place of the first page. */ [file, setFile] = useState<{ path: string; version: string; turn: number }>(), { height } = useWindowDimensions(), insets = useSafeAreaInsets(), [comes, setComes] = useState(goal !== undefined);
   /** This phone's web view is too old for the app's own page. */
   const [unable, setUnable] = useState(false);
   /** The page saves this file, from the question on. It has no `answer` once the person has given theirs. */
@@ -69,16 +92,36 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
   /** The person has read that this version is there on the server. */
   const [told, setTold] = useState<string>();
   /** The server is asked for another version. The page waits below, in case that does not open. */
-  const [choosing, setChoosing] = useState(false), seen = shown && !choosing;
-  const { answer, audience, doubt, again, look } = useVersions(library, slug, there ? address : undefined), known = answer?.ok ? answer.versions.find(({ id }) => id === address?.versionId) : undefined;
+  const [choosing, setChoosing] = useState(false), seen = shown && !choosing, /** What the person goes on with once its version is there, until they close the comments. Without a draft it is whatever the newest version takes by itself. */ [next, setNext] = useState<Draft | "newest">();
+  const { answer, audience, doubt, again, recheck, look } = useVersions(library, slug, there ? address : undefined), known = answer?.ok ? answer.versions.find(({ id }) => id === address?.versionId) : undefined;
+  /** The person may not open this version by themselves, or the server has not said so yet. The link that lets them in can end at any time. */
+  const guest = link && !known ? goal?.page ?? "/" : undefined;
+  if (address && at !== (link && address.versionId)) setAt(link && address.versionId);
+  useEffect(() => { if (ended) comments.refuse(); }, [ended, comments]);
+  // Then the page may be gone too.
+  const refused = useSyncExternalStore(comments.subscribe, () => link !== undefined && comments.now().canRead === false);
+  useEffect(() => { if (refused) void reading.look(); }, [refused, reading]);
+  // Its copy may have to go too, which only the server's own word about the whole artifact decides.
+  const left = problem === "missing" && Boolean(copy);
+  useEffect(() => { if (left) void isGone(library, slug, new AbortController().signal); }, [left, isGone, library, slug]);
+  /** The server has just refused what it lets everybody do who may open the artifact by themselves. A link can still show the page. */
+  const checkAccess = () => { recheck(); void reading.look(); };
+  // The link never opened this version, so these are the artifact's own comments.
+  const strange = useSyncExternalStore(comments.subscribe, () => link !== undefined && comments.now().barred === true);
+  if (strange && moved && !barred) setBarred(true);
   // Without the page there is nothing to choose a version for. A new one has taken its place then, or comes.
   if (list && !there) setList(false);
   if (talk && !there) setTalk(false);
-  if (comes && there && !talk) setTalk(true);
+  // Over a copy they would wait for a server that is not there.
+  if (comes && there && address && !talk) setTalk(true);
+  const arrives = there && next !== undefined && (next === "newest" || next.scope.versionId === address?.versionId);
+  if (arrives && !talk) setTalk(true);
+  // Without a question it waits for the page of another version.
+  if (trip && !there && (trip.ask || trip.file !== undefined || stopped || !address)) setTrip(undefined);
+  if (file && file.version !== address?.versionId) setFile(undefined);
   if (choosing && !there) setChoosing(false);
-  // The controls lie over the message, and once is enough.
-  if (open && said && !said.waits) setSaid(undefined);
   const say = (text: string, waits?: boolean, action?: MessageProps["action"]) => setSaid(before => ({ text, key: (before?.key ?? 0) + 1, waits, action }));
+  const like = useLike(library, slug, { there: there && address !== undefined, offline: kept !== undefined, say });
   // The open copy is not the kept one any more: the person or the server has taken it away, or a newer one has come.
   const lost = kept && copy !== undefined && copy?.name !== kept.copy.name;
   useEffect(() => { if (lost) void reading.open(); }, [lost, reading]);
@@ -89,21 +132,86 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
   // Without the app's page around it an artifact gets nothing that it uses. It is then a page like any other.
   const framed = !unable && uses.length > 0 && !uses.includes("preview-frame");
   const shared = address && framed ? { baseUrl: library.baseUrl, slug, binding: address.binding, send: sendFor(library), onUnable: () => setUnable(true) } : undefined;
-  const choose = async ({ id, number: n }: Version) => {
-    setList(false);
-    if (id === address?.versionId) return;
+  /** Opens another version, or says why not. `draft`: the person goes on with it there. */
+  const turn = async (id?: string, draft?: typeof next) => {
     setChoosing(true);
     const refused = await reading.choose(id);
-    if (!refused) return;
-    setChoosing(false);
-    say(n === undefined ? t("Couldn’t open that version") : t("Couldn’t open version {n}", { n }));
+    if (refused) {
+      setChoosing(false);
+      setTrip(undefined);
+      if (refused.reason === "missing") checkAccess();
+    } else if (draft) {
+      closeTalk();
+      setNext(draft);
+    }
+    return refused ?? undefined;
+  };
+  /** A link shows no other version than this. */
+  const visit = async (draft: Draft) => link ? { reason: "missing" as const } : turn(draft.scope.versionId, draft);
+  const choose = async ({ id, number: n }: Pick<Version, "id" | "number">) => {
+    setList(false);
+    if (id !== address?.versionId && await turn(id)) say(n === undefined ? t("Couldn’t open that version") : t("Couldn’t open version {n}", { n }));
   };
   /** One thing at a time: nothing opens over what the person has opened meanwhile. */
   const busy = !there || choosing || open || list || talk || asking;
   const compose = (file: string, target?: CommentComposerTarget) => {
-    if (busy || !comments.place(file, target)) return false;
+    if (busy || !comments.place(target ? { ...target, filePath: file } : { kind: "document", schemaVersion: 1, filePath: file })) return false;
     setTalk(true);
     return true;
+  };
+  // Its place brings its text with it.
+  useEffect(() => { if (arrives && next !== "newest") comments.place(next.anchor!); }, [comments, arrives, next]);
+  const write = () => { setState("rest"); setWrites(true); setTalk(true); };
+  const closeTalk = () => { setTalk(false); setComes(false); setWrites(false); setMissed(undefined); setNext(undefined); };
+  /** Beside the place if the comments are open, and over the page if not. */
+  const tell = ({ thread: { id } }: CommentThreadDetail, text: string, action?: MessageProps["action"]) => talk ? setMissed({ thread: id, text, action }) : say(text);
+  const missing = (row: CommentThreadDetail) => {
+    const { space, originalVersion: from } = row;
+    if (!from || space.versionId === address?.versionId) return tell(row, t("This part isn’t on the page any more."));
+    const { number: n, preview } = from;
+    tell(row, t("This part isn’t on the page any more. The comment was written on version {n}.", { n }), preview ? { label: t("Open version {n}", { n }), onPress() {
+      closeTalk();
+      setTrip({ row });
+      void choose({ id: space.versionId, number: n });
+    } } : undefined);
+  };
+  const aim = (row: CommentThreadDetail, more?: Partial<Trip>) => setTrip({ row, ask: { find: row.thread.anchor, covered: { top: insets.top + 60, bottom: 0 } }, ...more });
+  const go = (row: CommentThreadDetail) => {
+    if (choosing) return;
+    setMissed(undefined);
+    // In another version a place without its words could be anything.
+    if (row.space.versionId !== address?.versionId && !carries(row.thread.anchor)) return missing(row);
+    aim(row);
+  };
+  const went = ({ row, arrived }: Trip, answer: PageAnswer) => {
+    if ("found" in answer && answer.found) return closeTalk();
+    setTrip(undefined);
+    if ("found" in answer) {
+      if (!answer.elsewhere || arrived) return missing(row);
+      if (talk) tell(row, t("Loading…"));
+      setTrip({ row, file: row.thread.anchor.filePath });
+    } else if ("ended" in answer && answer.ended !== "seen") tell(row, t("Couldn’t show this part."));
+  };
+  const search = trip?.file === undefined ? undefined : trip;
+  const searched = useEffectEvent(({ row, file: path }: Trip, has?: boolean) => {
+    setTrip(undefined);
+    if (!address || path === undefined) return;
+    if (!has) return has === false ? missing(row) : tell(row, t("Couldn’t show this part."));
+    setFile(before => ({ path, version: address.versionId, turn: (before?.turn ?? 0) + 1 }));
+    setTrip({ row, arrived: true });
+  });
+  const find = useEffectEvent((path: string, signal: AbortSignal) => address ? findFile(library, address, path, signal) : undefined);
+  useEffect(() => {
+    if (search?.file === undefined) return;
+    const stop = new AbortController();
+    void find(search.file, stop.signal)?.then(has => { if (!stop.signal.aborted) searched(search, has); });
+    return () => stop.abort();
+  }, [search]);
+  const picked = (answer: PageAnswer) => {
+    if (trip) return went(trip, answer);
+    if ("place" in answer && comments.place(answer.place, true)) return write();
+    setState("rest");
+    if (!("ended" in answer && answer.ended === "by the page")) say(t("Couldn’t choose a place here"));
   };
   const save = async (name: string, size: number, signal: AbortSignal) => {
     if (busy) return;
@@ -133,6 +241,7 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
   };
   const show = () => {
     reading.shown();
+    if (trip && !trip.ask) aim(trip.row, { arrived: trip.arrived });
     if (!framed && uses.some(name => live.includes(name))) say(kept ? t("Its live data needs a connection") : t("Its live data needs the browser"));
   };
   // A notification does not say it.
@@ -142,56 +251,62 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
     if (done.ok) say(older && number !== undefined ? t("Version {n} kept offline", { n: number }) : t("Kept offline"));
     else if (done.reason === "room") setFull(true);
     else if (done.reason !== "stopped") say(t("Couldn’t keep this offline"));
+    if (!done.ok && done.reason === "missing") checkAccess();
   };
   const remove = (copy: Copy) => {
     try { copies.remove(copy); } catch { return say(t("Couldn’t remove the copy")); }
     say(t("Copy removed"), false, { label: t("Undo"), onPress: () => void keep(copy.version, copy.number, copy.version === known?.id && !known.current) });
   };
   const keeping: MenuItem[] = kept ? [...(online ? [{ title: t("Open from {name}", { name: library.name }), icon: "browser" as const, onPress: () => void reading.open() }] : []), { title: t("Remove offline copy"), icon: "offline-off", onPress: () => online ? remove(kept.copy) : setRemoving(true) }]
-    : !address || copy === undefined || !form || unreadable ? []
+    : !address || guest || copy === undefined || !form || unreadable ? []
       : size !== undefined ? [{ title: t("Keeping offline…"), icon: "offline", disabled: true, onPress() {} }]
         : copy?.version === address.versionId ? [{ title: t("Remove offline copy"), icon: "offline-off", onPress: () => remove(copy) }]
           : [{ title: t("Keep offline"), subtitle: copy?.number === undefined ? undefined : t("Your copy is v{n}", { n: copy.number }), icon: "offline", onPress: () => void keep(address.versionId, known?.number, known && !known.current) }];
+  const making = useMaking(size, () => copies.stop(library.id, slug)), covered = list || talk;
+  const news = said ? said.waits && covered ? undefined : { ...said, action: said.action && { ...said.action, onPress() { setSaid(undefined); said.action!.onPress(); } }, onDone: () => setSaid(undefined) }
+    : covered || asking ? undefined
+      : making ?? (online && told !== online ? { key: online, text: online === kept?.copy.version || chosen ? t("{name} can be reached again", { name: library.name }) : t("There’s a newer version"), action: { label: t("Open"), onPress: () => void reading.open() }, onDone: () => setTold(online) } : undefined);
+  const latest = known && !known.current && answer?.ok ? answer.versions.find(({ current }) => current) : undefined;
   if (problem) {
     return (
       <View className="flex-1 bg-background">
         <Bars />
         <Header title={problem === "missing" ? "" : title} />
         <Unopened problem={problem} library={library} onBack={onBack} onOpen={() => void reading.open()} />
+        {ended && <Left comments={comments} />}
       </View>
     );
   }
   return (
-    <Screen edges={edges} onEscape={open ? () => setOpen(false) : onLeave}>
-      <Bars edges={edges} />
-      <Header title={title} hidden={!stopped} />
-      {kept && <View className="flex-1" onTouchStart={touched}><ArtifactView copy={kept.view} onShow={show} onEdges={setColors} onStop={reading.stopped} onFail={why => void reading.failed(why)} onLink={link => void openLink(link)} /></View>}
-      {address && (
-        // Hears of a touch as the page does, and takes nothing from it.
-        <View className="flex-1" onTouchStart={touched} accessibilityElementsHidden={choosing} importantForAccessibility={choosing ? "no-hide-descendants" : "auto"}>
-          {unreadable ? <Unreadable key={address.versionId} title={title} onShow={reading.shown} onBrowser={() => openInBrowser(library.baseUrl, page)} />
-            : <ArtifactView address={address.url} page={address.versionId} shared={shared} onShow={show} onEdges={setColors} onStop={reading.stopped}
-                onFail={why => void reading.failed(why)} onLink={link => { opened.current = true; openLink(link); }} onCompose={compose} onSave={save} onPublish={look} />}
-        </View>
-      )}
-      {there && !choosing && <Controls library={library} slug={slug} title={title} page={page} edges={edges} tag={kept ? offlineTag(kept.copy.number) : tagOf(known)} offline={!!kept} keeping={keeping} audience={whoOpens(audience, recents(library).opened.some(each => each.slug === slug && each.own))}
-        comments={comments} open={open} setOpen={now => { opened.current = true; setOpen(now); }} onComments={() => setTalk(true)} onVersions={() => { if (answer?.ok === false) again(); setList(true); }} onLeave={onLeave} />}
-      <Comments library={library} comments={comments} open={talk} goal={comes ? goal : undefined} onLeave={onLeave} onClose={() => { setTalk(false); setComes(false); }} />
-      <Versions library={library} answer={answer} shown={address?.versionId} open={list} onClose={() => setList(false)} onAgain={again} onChoose={version => void choose(version)} />
-      <Alert open={asking?.answer !== undefined} title={t("Save this file?")} message={asking ? t("This artifact wants to save {name} ({size}).", { name: asking.name, size: fmtBytes(asking.size) }) : ""} action={t("Save")} onAction={() => asking?.answer?.(true)} onCancel={() => asking?.answer?.(false)} />
-      <NoRoom open={full} onClose={() => setFull(false)} onCopies={onCopies} />
-      {/* Without the server nothing brings it back. */}
-      <Alert open={removing} title={t("Remove this offline copy?")} message={t("You need a connection to open this artifact again.")} action={t("Remove")} danger onCancel={() => setRemoving(false)} onAction={() => {
-        setRemoving(false);
-        if (!kept) return;
-        try { copies.remove(kept.copy); onBack(); } catch { say(t("Couldn’t remove the copy")); }
-      }} />
-      {there && (said ? !(said.waits && (open || list || talk)) && <Message key={said.key} text={said.text} action={said.action && { ...said.action, onPress() { setSaid(undefined); said.action!.onPress(); } }} onDone={() => setSaid(undefined)} />
-        : open || list || talk || asking ? undefined
-          : size !== undefined ? <Making size={size} onStop={() => copies.stop(library.id, slug)} />
-            : online && told !== online && <Message text={online === kept?.copy.version || chosen ? t("{name} can be reached again", { name: library.name }) : t("There’s a newer version")} action={{ label: t("Open"), onPress: () => void reading.open() }} onDone={() => setTold(online)} />)}
-      {(choosing || !shown && !stopped) && <View className="absolute inset-0 bg-background"><Loading label={title} /></View>}
-    </Screen>
+    // Around the page too: one that moves with the finger measures wrongly on Android, and one that lies over the page takes its touches.
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <Screen edges={edges} onEscape={open ? back : onLeave}>
+        <Bars edges={edges} />
+        <Header title={title} hidden={!stopped} />
+        {kept && <View className="flex-1" onTouchStart={touched}><ArtifactView copy={kept.view} onShow={show} onEdges={setColors} onStop={reading.stopped} onFail={why => void reading.failed(why)} onLink={link => void openLink(link)} /></View>}
+        {address && (
+          // Hears of a touch as the page does, and takes nothing from it.
+          <View className="flex-1" onTouchStart={touched} accessibilityElementsHidden={choosing} importantForAccessibility={choosing ? "no-hide-descendants" : "auto"}>
+            {unreadable ? <Unreadable key={address.versionId} title={title} onShow={reading.shown} onBrowser={() => openInBrowser(library.baseUrl, page)} />
+              : <ArtifactView key={file?.turn} file={file?.path} address={address.url} page={address.versionId} shared={shared} onShow={show} onEdges={setColors} onStop={reading.stopped}
+                  onFail={why => void reading.failed(why)} onLink={link => { opened.current = true; openLink(link); }} ask={trip?.ask ?? (state === "pick" ? ask : undefined)} onAnswer={picked} onCompose={compose} onSave={save} onPublish={look} />}
+          </View>
+        )}
+        {there && !choosing && <Controls library={library} slug={slug} title={title} page={page} edges={edges} tag={kept ? offlineTag(kept.copy.number) : tagOf(known)} offline={!!kept} like={like} keeping={keeping} audience={whoOpens(audience, recents(library).opened.some(each => each.slug === slug && each.own))}
+          comments={comments} news={news} onLatest={latest && (() => void choose(latest))} covered={covered} state={state} setState={next => { opened.current = true; if (!open) setSaid(undefined); setState(next); }} onComments={() => { setTrip(undefined); setTalk(true); }} onWhole={() => { comments.whole(); write(); }} onVersions={() => { if (answer?.ok === false) again(); setList(true); }} onLeave={onLeave} guest={guest} />}
+        <Comments library={library} comments={comments} open={talk} goal={comes ? goal : undefined} onLeave={onLeave} onClose={() => { /* The system also says so after the app has closed them. */ if (talk) setTrip(undefined); else if (next) return; closeTalk(); }} writes={writes} onGo={kept || unreadable ? undefined : go} missed={missed} onVisit={visit} onNewest={() => turn(undefined, "newest")} onPick={kept || unreadable ? undefined : () => { closeTalk(); setTrip(undefined); setAsk({ covered: { top: insets.top + 120, bottom: 0.6 * height } }); setState("pick"); }} />
+        <Versions library={library} answer={answer} shown={address?.versionId} open={list} onClose={() => setList(false)} onAgain={again} onChoose={version => void choose(version)} />
+        <Alert open={asking?.answer !== undefined} title={t("Save this file?")} message={asking ? t("This artifact wants to save {name} ({size}).", { name: asking.name, size: fmtBytes(asking.size) }) : ""} action={t("Save")} onAction={() => asking?.answer?.(true)} onCancel={() => asking?.answer?.(false)} />
+        <NoRoom open={full} onClose={() => setFull(false)} onCopies={onCopies} />
+        {/* Without the server nothing brings it back. */}
+        <Alert open={removing} title={t("Remove this offline copy?")} message={t("You need a connection to open this artifact again.")} action={t("Remove")} danger onCancel={() => setRemoving(false)} onAction={() => {
+          setRemoving(false);
+          if (!kept) return;
+          try { copies.remove(kept.copy); onBack(); } catch { say(t("Couldn’t remove the copy")); }
+        }} />
+        {(choosing || !shown && !stopped) && <View className="absolute inset-0 bg-background"><Loading label={title} /></View>}
+      </Screen>
+    </GestureHandlerRootView>
   );
 }
 
@@ -221,7 +336,7 @@ function Screen({ edges, onEscape, children }: { edges?: Edges; onEscape: () => 
   const height = bottom > 40 ? bottom : 0;
   return (
     <View className="flex-1 bg-background" style={{ paddingTop: top, paddingBottom: keyboard ? keyboard + bottom : height, ...(edges && { backgroundColor: edges.top }) }}>
-      {children}
+      <Behind value={edges?.top}>{children}</Behind>
       <View className="absolute inset-x-0 bottom-0" style={{ height, backgroundColor: edges?.bottom }} />
     </View>
   );

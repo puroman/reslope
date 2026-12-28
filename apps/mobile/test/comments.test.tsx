@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import type { CommentScope, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
+import type { CommentScope, CommentMessage, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
 import type { FeedClock } from "@reslope/ui/comments/core/feed";
 import { accountsNow, loadAccounts } from "../src/accounts.ts";
 import { commentServer } from "../src/comments.ts";
@@ -21,17 +21,17 @@ const rights = { canRead: true, canReply: true, canCreate: true, canAggregate: t
 
 describe("the comments on a server", () => {
   const real = phone.fetch, scope: CommentScope = { siteId: "site", versionId: "v2", entry: { kind: "main" } };
-  let asked: { address: string; method: string; person?: string; body?: unknown }[], says: unknown, status: number, server: CommentServer, stop: AbortController;
+  let asked: { address: string; method: string; person?: string; body?: unknown }[], says: unknown, status: number, server: CommentServer, stop: AbortController, more: Record<string, string>;
   beforeEach(async () => {
-    [asked, says, status, stop] = [[], {}, 200, new AbortController()];
+    [asked, says, status, stop, more] = [[], {}, 200, new AbortController(), {}];
     phone.fetch = async (address, init) => {
       const { origin, pathname } = new URL(address), headers = new Headers(init.headers), person = headers.get("authorization")?.slice(7) ?? headers.get("cookie")?.split("=")[1];
       const answer = (body: string | Uint8Array<ArrayBuffer>, code = 200, more = {}) => new Response(body, { status: code, headers: { "content-type": "application/json", "reslope-account": headers.get("reslope-account") ?? "", ...more } });
       if (pathname === "/api/v1/auth/app-session") return answer(JSON.stringify({ account: { id: person }, expiresAt: Date.now() + 1e6 }), 200, { "set-cookie": `__Host-reslope_session=${person}; Path=/` });
       if (pathname === "/api/v1/auth/me") return answer(JSON.stringify({ user: person ? { id: person } : null }));
       if (!pathname.startsWith("/api/v1/artifacts/")) return new Response(null, { status: 404 });
-      asked.push({ address: address.slice(`${origin}/api/v1/artifacts/`.length), method: init.method ?? "GET", person, ...(init.body ? { body: JSON.parse(String(init.body)) } : {}) });
-      return answer(typeof says === "string" || says instanceof Uint8Array ? says as string : JSON.stringify(says), status);
+      asked.push({ address: address.slice(`${origin}/api/v1/artifacts/`.length), method: init.method ?? "GET", person, ...(init.body ? { body: init.body instanceof Uint8Array ? [headers.get("content-type"), new TextDecoder().decode(init.body)] : JSON.parse(String(init.body)) } : {}) });
+      return answer(typeof says === "string" || says instanceof Uint8Array ? says as string : JSON.stringify(says), status, more);
     };
     const { id } = await connections.add({ baseUrl: "https://team.example.test", allowInsecureHttp: false, label: "Team", account: { subject: "alex", email: "alex@example.test" } }, { accessToken: "alex", refreshToken: "alex" });
     await loadAccounts();
@@ -80,9 +80,78 @@ describe("the comments on a server", () => {
     assert.deepEqual(was(), ["alex", "POST", "a%20b/comments/unread", { versionId: "v2", history: true, readerId: "alex", messageIds: ["m1"] }]);
   });
 
+  it("go on after a newer version has come, which is then the one that says what the person may do. Only new comments do not go to the open one any more", async () => {
+    const plain = phone.fetch, link = { ...scope, entry: { kind: "share", shareId: "x1" } } as const;
+    let newest: string | undefined = "v3", problem = 0, questions: string[] = [];
+    // As the server answers somebody who may see only the newest version.
+    phone.fetch = async (address, init) => {
+      const { pathname, searchParams } = new URL(address), path = pathname.split("/a%20b/")[1], version = searchParams.get("versionId");
+      if (!path) return plain(address, init);
+      questions.push(`${path} ${version ?? ""}`);
+      const isAddress = path === "preview-address", code = isAddress && problem || (newest && (isAddress || version === newest && !searchParams.has("shareId")) ? 200 : 404);
+      return new Response(JSON.stringify(code !== 200 ? { error: "Artifact not found" } : isAddress ? { versionId: newest } : rights), { status: code, headers: { "content-type": "application/json", "reslope-account": "alex" } });
+    };
+    const ask = async (what = scope) => { questions = []; return server.access(what); }, mayAsk = "comments/permissions ", newer = { ...rights, canAggregate: false, canCreate: false };
+    problem = 503;
+    await assert.rejects(ask(), (cause: { status?: number }) => cause.status === undefined, "no answer is no refusal");
+    problem = 0;
+    assert.deepEqual([await ask(), questions], [newer, [`${mayAsk}v2`, "preview-address ", `${mayAsk}v3`]]);
+    assert.deepEqual([await ask(), questions], [newer, [`${mayAsk}v3`]]);
+    newest = "v4";
+    assert.deepEqual([await ask(), questions], [newer, [`${mayAsk}v3`, "preview-address ", `${mayAsk}v4`]]);
+    await assert.rejects(ask(link as never), { status: 404 });
+    assert.deepEqual(questions, [`${mayAsk}v4`, "preview-address "], "a link that has ended does not lead to the artifact's own discussion");
+    newest = undefined;
+    await assert.rejects(ask(), { status: 404 });
+  });
+
+  it("of a link go on with the newest version that it shows, and end with the link", async () => {
+    const plain = phone.fetch, link = { ...scope, entry: { kind: "share", shareId: "x1" } } as const, request = { everyDiscussion: false, query: { versionId: "v2", shareId: "x1", status: "open" } };
+    const library = accountsNow()!.libraries[0]!;
+    let shows: string | undefined = "v3", opens: string | undefined = "v3", questions: string[] = [];
+    phone.fetch = async (address, init) => {
+      const { pathname, searchParams } = new URL(address), path = pathname.split("/a%20b/")[1];
+      if (!path) return plain(address, init);
+      const said = init?.body ? JSON.parse(String(init.body)) : Object.fromEntries(searchParams), isAddress = path === "preview-address";
+      questions.push(`${path} ${isAddress ? "" : `${said.versionId} ${said.shareId}`}`.trim());
+      const ok = isAddress ? opens : said.versionId === shows && said.shareId === "x1";
+      return new Response(JSON.stringify(!ok ? { error: "Artifact not found" } : isAddress ? { versionId: opens } : path.endsWith("permissions") ? rights : path.endsWith("unread") ? { since: 1, initialized: true, snapshotAt: 9, hasMore: false, messages: [] } : { items: [], nextCursor: null }),
+        { status: ok ? 200 : 404, headers: { "content-type": "application/json", "reslope-account": "alex" } });
+    };
+    // Whichever question comes first finds the newer version.
+    for (const [path, ask] of [["comments/permissions", (it: typeof server) => it.access(link)], ["comments", (it: typeof server) => it.list(request)], ["comments/unread", (it: typeof server) => it.unread(link)], ["comments/unread", (it: typeof server) => it.markRead(link, "alex", { through: 9 })]] as const) {
+      const fresh = commentServer(library, "a b", new AbortController().signal);
+      [shows, opens, questions] = ["v3", "v3", []];
+      await ask(fresh);
+      assert.deepEqual(questions, [`${path} v2 x1`, "preview-address", `${path} v3 x1`]);
+      questions = [];
+      assert.deepEqual([(await fresh.access(link)).canCreate, questions], [false, ["comments/permissions v3 x1"]]);
+      // The person may open the artifact without the link too.
+      shows = undefined;
+      await assert.rejects(ask(fresh), { status: 404 });
+      // As an older server says it.
+      opens = undefined;
+      await assert.rejects(ask(commentServer(library, "a b", new AbortController().signal)), { status: 404 });
+    }
+  });
+
+  it("are asked for with the link whose they are, and then without the artifact's other versions", async () => {
+    const link = { ...scope, entry: { kind: "share", shareId: "x1" } } as const;
+    says = rights;
+    await server.access(link);
+    assert.deepEqual(was(), ["alex", "GET", "a%20b/comments/permissions?versionId=v2&shareId=x1"]);
+    says = { since: 1, initialized: true, snapshotAt: 9, hasMore: false, messages: [] };
+    await server.unread(link);
+    assert.deepEqual(was(), ["alex", "GET", "a%20b/comments/unread?versionId=v2&shareId=x1"]);
+    await server.markRead(link, "alex", { through: 9 });
+    assert.deepEqual(was(), ["alex", "POST", "a%20b/comments/unread", { versionId: "v2", shareId: "x1", readerId: "alex", through: 9 }]);
+  });
+
   it("take a reply and a new wording of it, also after the artifact was left, and only an answer to that", async () => {
     const thread = row as unknown as CommentThreadDetail, text = { body: "Yes", format: "lightweight", mentions: [], images: [] } as const, id = crypto.randomUUID();
-    const send = (edit?: object) => server.send(edit ? { kind: "edit", thread, message: edit as never } : { kind: "reply", thread }, { ...text, mentions: [], images: [] }, id);
+    // The thread has the comment that is changed.
+    const having = (edit: object) => ({ ...thread, messages: { ...thread.messages, items: [{ ...message, ...edit }] } }) as unknown as CommentThreadDetail;
+    const send = (edit?: object) => server.send(edit ? { kind: "edit", thread: having(edit), message: edit as never } : { kind: "reply", thread }, { ...text, mentions: [], images: [] }, id);
     says = { ...message, id: "m/2", isRoot: false };
     stop.abort();
     assert.equal((await send()).id, "m/2");
@@ -93,6 +162,96 @@ describe("the comments on a server", () => {
     says = { ...message, threadId: "t2" };
     await assert.rejects(send(), { status: 502 });
     for (status of [401, 403, 404, 409]) await assert.rejects(send(), { status });
+  });
+
+  it("delete one as it was read, and takes only that for an answer", async () => {
+    const remove = () => server.remove(row as unknown as CommentThreadDetail, { ...message, id: "m/1", revision: 3 } as unknown as CommentMessage), gone = { state: "deleted", deletedAt: 7, deletedBy: "alex" };
+    stop.abort();
+    says = { ...message, id: "m/1", content: gone };
+    await remove();
+    assert.deepEqual(was(), ["alex", "DELETE", "a%20b/comments/t1/messages/m%2F1", { expectedRevision: 3 }]);
+    for (says of [{ ...message, id: "m/1" }, { ...message, content: gone }]) await assert.rejects(remove(), { status: 502 });
+    for (status of [401, 403, 404, 409]) await assert.rejects(remove(), { status });
+  });
+
+  const picture = { id: "cat_1", name: "a.jpg", mimeType: "image/jpeg", byteSize: 3, width: 4, height: 5 };
+
+  it("take a picture for a comment there, and say what became of it", async () => {
+    const give = (signal = new AbortController().signal) => server.upload({ ...scope, id: "s" } as CommentScope, new File(["abc"], "Käse.jpg", { type: "image/jpeg" }), signal);
+    [says, status] = [picture, 201];
+    assert.deepEqual(await give(), { image: picture, resized: false });
+    const [person, method, address, [type, body]] = was() as [string, string, string, [string, string]], [, boundary] = /^multipart\/form-data; boundary=(\S+)$/.exec(type)!;
+    assert.deepEqual([person, method, address], ["alex", "POST", "a%20b/comments/attachments"]);
+    assert.deepEqual(body.split(`--${boundary}`).map(part => part.trim()), ["", `Content-Disposition: form-data; name="scope"\r\n\r\n${JSON.stringify(scope)}`, 'Content-Disposition: form-data; name="file"; filename="Käse.jpg"\r\n\r\nabc', "--"]);
+    more = { "x-artifact-image-resized": "true" };
+    assert.equal((await give()).resized, true);
+    for (says of [{ ...picture, mimeType: "image/heic" }, "no JSON"]) await assert.rejects(give(), { status: 502 });
+    for (const [is, code] of [[413, "image_too_large"], [400, "image_invalid"]] as const) {
+      [says, status] = [{ error: "No", code }, is];
+      await assert.rejects(give(), { status, code });
+    }
+    // Of a 429 the app's requests keep only that the server is busy.
+    [says, status] = [{ error: "No", code: "image_limit" }, 429];
+    await assert.rejects(give(), { status: 429, code: undefined });
+    [says, status] = ["<html>", 500];
+    await assert.rejects(give(), { status: 500, code: undefined });
+    const count = asked.length;
+    await assert.rejects(give(AbortSignal.abort()));
+    assert.equal(asked.length, count);
+  });
+
+  it("delete one that no comment has, also after the artifact was left", async () => {
+    stop.abort();
+    await server.forget("cat/1");
+    assert.deepEqual(was(), ["alex", "DELETE", "a%20b/comments/attachments/cat%2F1"]);
+    status = 404;
+    await assert.rejects(server.forget("cat_1"), { status: 404 });
+  });
+
+  it("hear of the pictures of a comment, and of those of an edit only if they have changed", async () => {
+    const id = crypto.randomUUID(), text = { body: "", format: "lightweight" as const, mentions: [] }, other = { ...picture, id: "cat_2" }, ids = () => (asked.at(-1)!.body as { attachmentIds?: string[] }).attachmentIds;
+    const thread = { ...row, messages: { ...row.messages, items: [{ ...message, attachments: [picture] }] } } as unknown as CommentThreadDetail;
+    says = row;
+    await server.create({ kind: "create", scope, anchor: { kind: "document", schemaVersion: 1, filePath: "index.html" } }, { ...text, images: [picture, other] as never }, id);
+    assert.deepEqual(ids(), ["cat_1", "cat_2"]);
+    says = message;
+    await server.send({ kind: "reply", thread }, { ...text, images: [other] as never }, id);
+    assert.deepEqual(ids(), ["cat_2"]);
+    for (const [images, expected] of [[[picture], undefined], [[picture, other], ["cat_1", "cat_2"]], [[], []]] as const) {
+      await server.send({ kind: "edit", thread, message: thread.messages.items[0]! }, { ...text, images: images as never }, id);
+      assert.deepEqual(ids(), expected);
+    }
+    // One that the thread has not loaded: what the person sees is what they mean.
+    says = { ...message, id: "m9" };
+    await server.send({ kind: "edit", thread, message: { ...thread.messages.items[0]!, id: "m9" } }, { ...text, images: [] }, id);
+    assert.deepEqual(ids(), []);
+    [says, status] = [{ error: "No", code: "image_unavailable" }, 409];
+    await assert.rejects(server.send({ kind: "reply", thread }, { ...text, images: [other] as never }, id), { status: 409, reason: "image_unavailable" });
+    says = { error: "No", code: "other" };
+    await assert.rejects(server.send({ kind: "reply", thread }, { ...text, images: [] }, id), (cause: object) => !("reason" in cause));
+  });
+
+  it("ask for the likes of the artifact, and like it also after it was left", async () => {
+    says = { count: 2, liked: true, activity: [{ id: "x", name: "Mei" }] };
+    assert.deepEqual(await server.likes.read(), { count: 2, liked: true });
+    assert.deepEqual(was(), ["alex", "GET", "a%20b/likes"]);
+    stop.abort();
+    assert.deepEqual(await server.likes.save(true), { count: 2, liked: true });
+    assert.deepEqual(was(), ["alex", "PUT", "a%20b/likes", { liked: true }]);
+    await assert.rejects(server.likes.read());
+    for (says of [{ count: "2", liked: true }, { count: 2 }, { count: -1, liked: true }, "no JSON"]) await assert.rejects(server.likes.save(false), { status: 502 });
+    for (status of [401, 403, 404]) await assert.rejects(server.likes.save(false), { status });
+  });
+
+  it("add an emoji or take it back, and give what the comment has then", async () => {
+    const react = (reacted: boolean) => server.react("t1", "m/1", "👍", reacted), taken = [{ emoji: "👍", count: 2, reacted: true }];
+    stop.abort();
+    says = [...taken, { emoji: "", count: 1, reacted: false }, { emoji: "👀", count: 0, reacted: false }];
+    assert.deepEqual(await react(true), taken);
+    assert.deepEqual(was(), ["alex", "PUT", "a%20b/comments/t1/messages/m%2F1/reactions", { emoji: "👍", reacted: true }]);
+    says = {};
+    await assert.rejects(react(false), { status: 502 });
+    for (status of [401, 403, 404, 409]) await assert.rejects(react(false), { status });
   });
 
   it("take a new comment, whether it is new to the server or there already", async () => {
@@ -151,7 +310,9 @@ describe("the comments on a server", () => {
     assert.equal(await picture(), undefined);
     for (says of ["", "<svg onload=alert(1)>", "GIF89a", { url: "https://elsewhere.example.test/a.png" }]) assert.equal(await picture(), undefined);
     says = png();
-    for (status of [302, 401, 403, 404, 500]) assert.equal(await picture(), undefined);
+    for (status of [302, 401, 403, 500]) assert.equal(await picture(), undefined);
+    status = 404;
+    await assert.rejects(picture(), { status: 404 });
     assert.deepEqual([...phone.files], [...kept], "nothing of it is written to the phone");
     stop.abort();
     await assert.rejects(picture());
@@ -166,6 +327,12 @@ describe("the comments on a server", () => {
     const answer = { ...message, id: "m2", isRoot: false, authorUserId: "sam" }, broken = { content: { state: "from a newer server" } };
     says = { items: [{ ...row, messages: { items: [{ ...message, ...broken }, answer], nextCursor: null } }, { ...row, messages: { items: [message, { ...answer, ...broken }], nextCursor: null } }], nextCursor: null };
     assert.deepEqual((await server.list({ everyDiscussion: false, query: {} })).items.map(({ messages }) => messages.items.map(({ id }) => id)), [["m1"]]);
+  });
+
+  it("say which version they were written on and whether it can be opened, and are there without that", async () => {
+    const numbers = [{ number: 3, preview: { entry: "index.html", packagePaths: false } }, { number: 2, preview: null }, { number: 1, preview: "yes" }, { number: "3" }, undefined];
+    says = { items: numbers.map((originalVersion, at) => ({ ...row, thread: { ...row.thread, id: `t${at}` }, originalVersion })), nextCursor: null };
+    assert.deepEqual((await server.list({ everyDiscussion: false, query: { versionId: "v2" } })).items.map(({ originalVersion: from }) => from && [from.number, from.preview !== null]), [[3, true], [2, false], [1, false], undefined, undefined]);
   });
 
   it("have nothing more that is unread if the server lists nothing", async () => {
@@ -275,7 +442,7 @@ describe("the comments of the artifact on the screen", () => {
       open();
       comments.look(true);
       await pass(600);
-      assert.deepEqual([comments.now(), asked.at(-1), timers], [{ canRead: false }, Object.keys(no)[0], []]);
+      assert.deepEqual([comments.now(), asked.at(-1), timers], [{ canRead: false, barred: true }, Object.keys(no)[0], []]);
       leave();
       asked = [];
     }

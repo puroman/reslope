@@ -8,13 +8,13 @@ export const fromInterface = ({ frame, initiatorOrigin }: { frame?: { parent: un
 
 /** `isPrepared` says whether the app is about to answer a page load at this address itself, `account` whose interface it is, and `ready` is what a request of the interface waits for. It says whether the request may still leave. While the server is not `there`, another program can have its address, and nothing is sent to it. */
 export function guardSession(session: Session, server: Server, isPrepared: (address: string) => boolean, account: () => Promise<string | undefined>, ready: (method: string, address: string) => Promise<boolean>, there: () => boolean) {
-  const { host } = new URL(server.origin);
+  const { host } = new URL(server.origin), gone = (url: string) => !there() && URL.parse(url)?.host === host;
   session.webRequest.onBeforeRequest((details, done) => {
     const { method, url, resourceType } = details;
     // The page of the window never comes over the network. No other request can take the answer that the app has for it.
     const page = resourceType === "mainFrame" && !url.startsWith("devtools:"), prepared = isPrepared(url);
     if (page || prepared) return done({ cancel: !(page && prepared) });
-    if (!there() && URL.parse(url)?.host === host) return done({ cancel: true });
+    if (gone(url)) return done({ cancel: true });
     if (!fromInterface(details, server)) return done({ cancel: !mayRequest(url, server.origin) });
     if (isShipped(url) || !mayInterfaceRequest(url, server)) return done({ cancel: !isShipped(url) });
     ready(method, url).then(go => done({ cancel: !go }), () => done({}));
@@ -22,8 +22,10 @@ export function guardSession(session: Session, server: Server, isPrepared: (addr
   // Without a session the server then refuses the request. Otherwise it could take an upload as one from a visitor.
   session.webRequest.onBeforeSendHeaders((details, done) => {
     const { method, url, requestHeaders } = details;
+    // Again, because the server can have ended while the request waited.
+    if (gone(url)) return done({ cancel: true });
     if (!fromInterface(details, server) || !namesAccount(method, url, server)) return done({});
-    account().then(id => done(id ? { requestHeaders: { ...requestHeaders, "Reslope-Account": id } } : {}), () => done({ cancel: true }));
+    account().then(id => done(gone(url) ? { cancel: true } : id ? { requestHeaders: { ...requestHeaders, "Reslope-Account": id } } : {}), () => done({ cancel: true }));
   });
   // The second lock: a page for the window that came from the server after all. The app's own answer does not pass here.
   session.webRequest.onHeadersReceived(({ resourceType, url }, done) => done({ cancel: resourceType === "mainFrame" && !url.startsWith("devtools:") }));
@@ -33,7 +35,8 @@ export function guardSession(session: Session, server: Server, isPrepared: (addr
   session.setPermissionCheckHandler((contents, permission, _origin, { isMainFrame }) => allowed(contents, permission, isMainFrame));
 }
 
-export function guardContents(contents: WebContents, server: Server, signIn: () => void, switchAccount: () => void, move: (artifact: string) => void, openHere: (address: string) => Promise<boolean>) {
+/** With `agents`, the app has a place of its own for what the browser shows of a server. The browser is not signed in to the library on this computer, so it could open nothing there. */
+export function guardContents(contents: WebContents, server: Server, signIn: () => void, switchAccount: () => void, move: (artifact: string) => void, openHere: (address: string) => Promise<boolean>, agents?: () => void) {
   // Pages can open windows by themselves, so one click, Enter or Space opens at most one address.
   let pressed = -Infinity;
   // These events also cover uploaded pages. "input-event" does not, because their frames have a process of their own.
@@ -58,6 +61,7 @@ export function guardContents(contents: WebContents, server: Server, signIn: () 
     if (link !== address) return;
     // The app has no tabs.
     if (destination(address, server) === "page") contents.loadURL(address).catch(() => {});
+    else if (agents) agents();
     else await shell.openExternal(address);
   }
 
@@ -74,13 +78,14 @@ export function guardContents(contents: WebContents, server: Server, signIn: () 
   contents.on("will-frame-navigate", event => {
     const to = event.isMainFrame ? destination(event.url, server) : null;
     // server-view.ts answers the pages of the interface.
-    if (event.isMainFrame ? to === "page" || to === "browser" : mayNavigate(event.url, server, event.frame?.url ?? server.origin)) return;
+    if (event.isMainFrame ? to === "page" || to === "browser" && !agents : mayNavigate(event.url, server, event.frame?.url ?? server.origin)) return;
     event.preventDefault();
     if (to === "sign-in") signIn();
     // The interface has a button for each of these. An uploaded page must not open them, whatever its frame may do.
-    else if (to === "switch-account" || to === "move") {
+    else if (to === "switch-account" || to === "move" || to === "browser") {
       if (event.initiator !== contents.mainFrame) return;
       if (to === "move") move(movedArtifact(event.url)!);
+      else if (to === "browser") agents!();
       else switchAccount();
     }
     else void leave(event.url);

@@ -1,10 +1,11 @@
-import { Box, ModalBottomSheet, RNHostView, type ModalBottomSheetRef } from "@expo/ui/jetpack-compose";
+import { BackHandler, Box, ModalBottomSheet, RNHostView, type ModalBottomSheetRef } from "@expo/ui/jetpack-compose";
 import { animateContentSize, fillMaxHeight, fillMaxWidth } from "@expo/ui/jetpack-compose/modifiers";
-import { useEffect, useRef, useState, type ComponentRef, type Ref, type RefObject } from "react";
+import { use, useEffect, useRef, useState, type ComponentRef, type Ref, type RefObject } from "react";
 import { Keyboard, PanResponder, Pressable, ScrollView, Text, useWindowDimensions, View, type ScrollViewProps } from "react-native";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { t } from "@/i18n";
 import { useColors } from "@/theme";
+import { Behind, isDark } from "./contrast";
 import { Host } from "./host";
 import { Icon } from "./icon";
 import type { IconName } from "./icons";
@@ -49,10 +50,12 @@ function Round({ icon, label, onPress }: { icon: IconName; label: string; onPres
 
 /** Compose's own half state pushes the bottom of the sheet off the screen, and with it the footer. So a resizable sheet
     changes its height instead: by a drag on its top, a tap on the handle or the keyboard. */
-function Shown({ sheet, onClose, title, count, button, resizable, footer, over, message, scroll, testID, children }: SheetProps & { sheet: RefObject<ModalBottomSheetRef | null> }) {
+function Shown({ sheet, onClose, title, count, button, resizable, scrolls, footer, over, message, scroll, testID, children }: SheetProps & { sheet: RefObject<ModalBottomSheetRef | null> }) {
   const colors = useColors();
   const { width, height } = useWindowDimensions();
   const [full, setFull] = useState(resizable === "full");
+  // Behind the clock is the page, and the sheet itself once it is as high as the screen.
+  const page = use(Behind), behind = full ? undefined : page;
   useEffect(() => {
     if (!resizable) return;
     const keyboard = Keyboard.addListener("keyboardDidShow", () => setFull(true));
@@ -94,15 +97,19 @@ function Shown({ sheet, onClose, title, count, button, resizable, footer, over, 
   );
   return (
     <Host style={{ position: "absolute" }}>
-      <ModalBottomSheet ref={sheet} onDismissRequest={onClose} skipPartiallyExpanded containerColor={colors.sheet} contentColor={colors.foreground}
+      {/* Its window has a clock and buttons of its own. Material makes them light or dark by the first of these colors, which nothing else
+          here takes, and our patch the buttons by the second. */}
+      <ModalBottomSheet ref={sheet} onDismissRequest={onClose} skipPartiallyExpanded containerColor={colors.sheet} contentColor={behind ? isDark(behind) ? "#ffffff" : "#000000" : colors.foreground} navigationBarContentColor={colors.foreground}
         scrimColor={resizable && "transparent"} showDragHandle={!resizable} sheetGesturesEnabled={!resizable}>
+        {/* The sheet's window hears Back, and would close with all that it holds. */}
+        <BackHandler enabled={over !== undefined} onBack={() => over?.onBack()} />
         <Box modifiers={[animateContentSize(), fillMaxWidth(), ...(resizable ? [fillMaxHeight(full ? 1 : 0.6)] : [])]}>
-          <RNHostView matchContents={resizable ? undefined : { vertical: true }}>
+          <RNHostView matchContents={resizable ? undefined : { vertical: true }}><Behind value={behind}>
             {resizable ? (
               <View testID={testID} collapsable={false} className="flex-1">
                 {top}
                 <View className="flex-1">
-                  <View {...(over ? waiting : { className: "flex-1" })}><SheetScroll ref={scroll}>{children}</SheetScroll></View>
+                  <View {...(over ? waiting : { className: "flex-1" })}>{scrolls ? children : <SheetScroll ref={scroll}>{children}</SheetScroll>}</View>
                   {over && <View className="absolute inset-0">{over.content}</View>}
                   <SafeAreaInsetsContext.Provider value={none}>{message}</SafeAreaInsetsContext.Provider>
                 </View>
@@ -115,7 +122,7 @@ function Shown({ sheet, onClose, title, count, button, resizable, footer, over, 
                 <ScrollView className="grow-0" style={{ maxHeight: height * 0.75 }} nestedScrollEnabled>{children}</ScrollView>
               </View>
             )}
-          </RNHostView>
+          </Behind></RNHostView>
         </Box>
       </ModalBottomSheet>
     </Host>

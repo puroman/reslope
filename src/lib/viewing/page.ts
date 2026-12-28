@@ -4,6 +4,7 @@ import { commentPreviewBootstrap, commentPreviewInvocation } from "@/lib/comment
 import { previewCanvasBootstrap, previewFrameBootstrap } from "@/lib/preview-canvas";
 import { previewInteractionBootstrap } from "@/lib/preview-interaction";
 import { previewLocationBootstrap } from "@/lib/preview-location";
+import { mediaTag } from "@reslope/contracts/package-contract";
 import { navigationScript } from "./navigation";
 
 /** Never add allow-same-origin: the missing origin is what keeps an artifact away from the reader's session. */
@@ -38,10 +39,10 @@ function contentStart(html: string): { at: number; inHead: boolean } {
   return { at: inHead ? HEAD_TAG.lastIndex : at, inHead };
 }
 
-/** Adds markup ahead of everything the page brings. A page that never writes a head tag gets it before its doctype. */
+/** Adds markup ahead of everything the page brings, but after its doctype and `<html>`: before them, a browser would ignore the one and add to the other. */
 export function insertInHead(html: string, markup: string): string {
-  const { at, inHead } = contentStart(html), offset = inHead || /<head[\s>]/i.test(html) ? at : 0;
-  return html.slice(0, offset) + markup + html.slice(offset);
+  const { at } = contentStart(html);
+  return html.slice(0, at) + markup + html.slice(at);
 }
 
 const script = (code: string) => `<script data-artifact-bootstrap>${code}</script>`;
@@ -91,8 +92,8 @@ function runtimeScript(readerBinding?: string, reader = "*", database = true, co
   return readerBinding && reader !== "*" ? dataRuntimeBootstrap(reader, readerBinding, database, composer) : script(`(${offerNothing})();`);
 }
 
-const pageStart = (base: string, mount: string) =>
-  `<base href="${escapeHtml(base)}">${script(`(${provideStorage})();`)}${navigationScript(mount)}`;
+const pageStart = (base: string, mount: string, files: string | null) =>
+  `<base href="${escapeHtml(base)}">${script(`(${provideStorage})();`)}${navigationScript(mount, files)}`;
 
 export interface PageFrame {
   /** Where the artifact's files start, access key included. */
@@ -109,7 +110,7 @@ export interface PageFrame {
   readerBinding?: string;
   database?: boolean;
   comments?: boolean;
-  /** Opened at the address an app asked for. Only then a page around it can ask for room and renew its address. */
+  /** Opened at the address an app asked for. Only then a page around it can ask for room and renew its address, and light or dark come from the system. */
   forApp?: boolean;
 }
 
@@ -117,7 +118,7 @@ export function framePage(html: string, { root, mount, reader, path, base = root
   const comment = [path, reader, document, root, packaged] as const;
   const composer = comments && readerBinding && reader !== "*" ? commentPreviewInvocation(...comment) : undefined;
   return insertInHead(html,
-    pageStart(base, mount) + previewInteractionBootstrap() + (composer ? "" : commentPreviewBootstrap(...comment)) + previewCanvasBootstrap(reader) + (forApp ? previewFrameBootstrap(reader, root) : "") +
+    pageStart(base, mount, packaged ? root : null) + previewInteractionBootstrap() + (composer ? "" : commentPreviewBootstrap(...comment)) + previewCanvasBootstrap(reader, forApp) + (forApp ? previewFrameBootstrap(reader, root) : "") +
     previewLocationBootstrap() + runtimeScript(readerBinding, reader, database, composer));
 }
 
@@ -164,6 +165,18 @@ export function completeFragment(source: string): { html: string; defaults: stri
   };
 }
 
-export function imagePage(file: string): string {
-  return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f4f5f1}img{max-width:100%;max-height:100vh;object-fit:contain}</style></head><body><img src="${escapeHtml(file.split("/").map(encodeURIComponent).join("/"))}" alt=""></body></html>`;
+/** Style for the dark theme, which follows the reader and otherwise the system. */
+const inDark = (style: string) => `html[data-theme="dark"]{color-scheme:dark;${style}}@media(prefers-color-scheme:dark){html:not([data-theme]){color-scheme:dark;${style}}}`;
+/** A page that the server makes around one file. Its `artifact-document` makes a comment belong to the whole file, unless it is on a picture. */
+const filePage = (style: string, body: string) => `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="artifact-document"><style>${style}</style></head><body>${body}</body></html>`;
+
+/** Shows a file as it is written. */
+export const textPage = (text: string) => filePage(`${inDark("--behind:#16181c;--ink:#e8e6e1")}body{margin:0;padding:24px;background:var(--behind,#fff);color:var(--ink,#1b1b1f)}pre{margin:0;font:13px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4}`,
+  `<pre>\n${escapeHtml(text)}</pre>`); // a browser drops one line break after the tag
+
+/** A page around one picture, video or sound. */
+export function mediaPage(file: string): string {
+  const parts = file.split("/"), source = `src="${escapeHtml(parts.map(encodeURIComponent).join("/"))}"`, name = escapeHtml(parts.at(-1)!), tag = mediaTag(file);
+  const element = tag === "img" ? `<img ${source} alt="${name}">` : `<${tag} ${source} aria-label="${name}" controls playsinline preload="metadata"></${tag}>`;
+  return filePage(`${inDark("--behind:#000")}body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--behind,#f4f5f1)}img,video{max-width:100%;max-height:100vh;object-fit:contain}audio{width:min(480px,90%)}`, element);
 }

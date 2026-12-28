@@ -47,7 +47,7 @@ for (const basePath of ["", "/tools"]) {
       await frame.waitForFunction(() => document.querySelector("h1")?.textContent === "Net revenue grew");
     };
     await page.locator(card).click();
-    const iframe = await page.waitForSelector("main iframe[title]");
+    const iframe = await page.waitForSelector("main iframe[aria-label]");
     await showsArtifact();
     const sandbox = await iframe!.evaluate(element => (element as HTMLIFrameElement).getAttribute("sandbox"));
     assert.ok(sandbox !== null && !sandbox.includes("allow-same-origin"), String(sandbox));
@@ -121,7 +121,7 @@ test("A visitor goes through the pages of a server that says as little as it may
   await shows("Public", () => page.goto(gateway.publicUrl + "/?scope=public"));
   await page.waitForFunction(() => document.body.innerText.includes("guide of Studio"));
   await page.evaluate(() => document.querySelector<HTMLElement>('main a[href="/Studio/s/guide"]')!.click());
-  await page.waitForSelector('main iframe[title="Preview of guide of Studio"]');
+  await page.waitForSelector('main iframe[aria-label="Preview of guide of Studio"]');
   await shows(guide, () => page.goto(gateway.publicUrl + "/for-agents"));
   await shows("guide of Studio", () => page.goBack());
   await shows("Public", () => page.goBack());

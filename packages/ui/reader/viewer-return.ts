@@ -10,10 +10,10 @@ let unstored: Handoff | undefined; // when the browser refuses session storage
 
 const pathInMount = (pathname: string, mount: string) => pathname === mount || pathname.startsWith(`${mount}/`) ? pathname.slice(mount.length) || "/" : null;
 
-/** The artifact an address belongs to, whatever version or editor it shows. */
+/** The artifact an address belongs to, whatever version or editor it shows. A notification opens one under an address of its own. */
 export function viewerFamily(href: string, mount = ""): string | null {
   const { pathname } = new URL(href, "http://local");
-  return /^\/[sv]\/[^/]+/.exec(pathInMount(pathname, mount) ?? pathname)?.[0] ?? null;
+  return /^\/([sv]|notifications)\/[^/]+/.exec(pathInMount(pathname, mount) ?? pathname)?.[0] ?? null;
 }
 
 /** An address on this site that a reader may be sent back to, or null. */
@@ -52,6 +52,12 @@ export function savedTrail(mount = ""): string[] {
   const state = history.state?.artifactViewerReturn as ViewerReturnState | undefined;
   const { href } = window.location;
   return state?.family === viewerFamily(href, mount) ? returnTrail(state.trail, href, mount) : [];
+}
+
+/** The last page before the artifacts that were opened one after another, such as a part of the library, as an address inside the app. */
+export function lastListing(mount = ""): string {
+  const { pathname, search, hash } = new URL(savedTrail(mount).find(href => !viewerFamily(href, mount)) ?? `${mount}/`, "http://local");
+  return pathInMount(pathname, mount) + search + hash;
 }
 
 /** Hands the trail to the artifact about to open. Going back drops its first step. */

@@ -76,7 +76,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The discussion panel in the browser", 
       await pull(header, -300, -200, free);
       expect(await box()).toEqual({ ...start, x: start.x - 300, y: start.y - 200 });
       await pull(header, 200, -2000, free);
-      expect((await box()).y).toBe(62);
+      expect((await box()).y).toBe(60);
       await page.setViewport({ width: 800, height: 600 });
       await still();
       const { x, width } = await box();
@@ -167,6 +167,23 @@ describe.skipIf(!process.env.E2E_CHROME)("The discussion panel in the browser", 
       expect(await mode()).toBe("left");
       expect(await page.$(".activity-dock-guide")).toBeNull();
       expect(await reserved()).toEqual(["left", "380px"]);
+    });
+
+    it("leaves the line that asks for a place the room beside it", async () => {
+      for (const side of ["left", "right"] as const) {
+        await open({ width: 1024, query: "&select" });
+        await place(side);
+        await page.keyboard.press("c");
+        await page.waitForSelector(".comment-selection");
+        // The panel stays beside the page when the window is made narrower while a place is being chosen.
+        for (const width of [1024, 900]) {
+          await page.setViewport({ width, height: 800 });
+          await still();
+          const line = await box(".comment-selection"), dock = await box();
+          expect(line.x).toBeGreaterThanOrEqual(side === "left" ? dock.x + dock.width : 0);
+          expect(line.x + line.width).toBeLessThanOrEqual(side === "left" ? width : dock.x);
+        }
+      }
     });
 
     it("changes sides, floats again and frees the space", async () => {
@@ -280,7 +297,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The discussion panel in the browser", 
       expect(await mode()).toBe("mini");
       await pull(grabber, 0, -300);
       expect(await mode()).toBe("full");
-      await pull(grabber, 0, 420);
+      await pull(grabber, 0, 465);
       expect(await mode()).toBe("mini");
       await pull(grabber, 0, 90);
       expect(await page.$(panel)).toBeNull();
@@ -291,7 +308,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The discussion panel in the browser", 
       const start = await box(), foot = phone.height;
       await page.mouse.move(60, start.y + 44);
       await page.mouse.down();
-      for (const by of [40, 100, -60, -200]) {
+      for (const by of [40, 100, -60, -245]) {
         await page.mouse.move(60, start.y + 44 + by);
         const { y, height } = await box();
         expect([y, y + height]).toEqual([start.y + by, foot]);
@@ -299,7 +316,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The discussion panel in the browser", 
       await new Promise(resolve => setTimeout(resolve, 150));
       await page.mouse.up();
       await still();
-      expect([await mode(), await box()]).toEqual(["full", { x: 0, y: 45, width: 390, height: 799 }]);
+      expect([await mode(), await box()]).toEqual(["full", { x: 0, y: 0, width: 390, height: 844 }]);
     });
 
     it("slides to its height, and does not without motion", async () => {

@@ -1,11 +1,12 @@
 import { shortAddress, type Found, type Problem as AddressProblem } from "@reslope/connections/check";
 import type { Failure } from "@reslope/connections/sign-in";
 import type { PreviewAddress } from "@reslope/contracts/browser";
-import type { CommentMessage, CommentScope, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
+import type { CommentAttachment, CommentMessage, CommentScope, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
 import type { SharingPolicy } from "@reslope/contracts/sharing-policy";
 import type { Target, Text } from "@reslope/ui/comments/core/composer";
 import type { DraftStore } from "@reslope/ui/comments/core/drafts";
 import type { DiscussionSource } from "@reslope/ui/comments/core/feed";
+import type { LikesSource } from "@reslope/ui/comments/core/likes";
 import type { ReadMark, Unread } from "@reslope/ui/comments/core/unread";
 import { createContext, useContext } from "react";
 import type { Send } from "@/answer";
@@ -14,6 +15,8 @@ import type { Person } from "@/comment-answers";
 import type { Copy } from "@/copies";
 import type { OpenCopy } from "@/copy";
 import type { keepOffline } from "@/copying";
+import type { Picture } from "@/pictures";
+import type { arrange, publish } from "@/publishing";
 
 /** Why the app cannot use a server. `off`: nobody can sign in there. */
 export interface Problem { problem: AddressProblem | "off"; address: string }
@@ -147,7 +150,18 @@ export interface Notice {
 }
 
 /** Where a notice leads: a comment in a thread of an artifact, and the version that it was written about. */
-export interface NoticeTarget { slug: string; title: string; version: string; thread: string; message: string }
+export interface NoticeTarget { slug: string; title: string; version: string; thread: string; message: string; link?: ShareLink }
+
+/** The discussion of one link that somebody shared, about one version. The app has only the link's id and never its key: the server lets in who has
+    written or followed there, for as long as the link does. */
+export interface ShareLink {
+  id: string;
+  /** What the server calls the artifact, and the file with which the version begins. A guest of the link may not ask for that. */
+  site: string;
+  file?: string;
+  /** What its owner calls it. */
+  name?: string;
+}
 
 /** Where the next page of notices begins. */
 export interface NoticesAfter { time: number; id: string }
@@ -171,9 +185,9 @@ export interface Version {
 /** Whom an artifact's link lets in. People can be invited besides, which the server does not tell a reader. */
 export type Audience = SharingPolicy["audience"];
 
-/** The comments of one artifact on its server: its own discussion, not those of its share links. A refused question rejects with an error
+/** The comments of one artifact on its server: its own discussion or that of one share link, as the scope says. A refused question rejects with an error
     that has the HTTP `status`, one without an answer with an error that has none. Names are safe to show. Texts are as people wrote them. */
-export interface CommentServer extends Pick<DiscussionSource, "access" | "list" | "thread" | "replies" | "setStatus"> {
+export interface CommentServer extends Pick<DiscussionSource, "access" | "list" | "thread" | "replies" | "setStatus" | "remove" | "react"> {
   /** What the server calls the artifact and the person who reads, and the file with which this version begins. */
   who(versionId: string): Promise<{ siteId: string; userId: string; filePath?: string }>;
   unread(scope: CommentScope): Promise<Unread>;
@@ -183,12 +197,20 @@ export interface CommentServer extends Pick<DiscussionSource, "access" | "list" 
   create(target: Extract<Target, { kind: "create" }>, text: Text, requestId: string): Promise<CommentThreadDetail>;
   /** Sends a reply, or a new wording of one. It goes on when the artifact is left. The same id again gives the reply that is there already. */
   send(target: Exclude<Target, { kind: "create" }>, text: Text, requestId: string): Promise<CommentMessage>;
+  /** How many people like the artifact, and whether this one does. A like goes on when the artifact is left. */
+  likes: LikesSource;
   /** Who can be named there, by a part of the name. */
   people(scope: CommentScope, word: string): Promise<Person[]>;
   /** What this person has begun to write under the artifact. It is kept on this phone. */
   drafts(userId: string, siteId: string): DraftStore;
-  /** An address of an attached picture on this phone, never one of a server. Nothing if it is no picture that the app shows. */
+  /** An address of an attached picture on this phone, never one of a server. Nothing if it is no picture that the app shows. Rejects with 404 if the server does not have it. */
   picture(id: string, signal: AbortSignal): Promise<string | undefined>;
+  /** The person chooses up to `most` pictures on the phone. One that it cannot read is missing. Not there if the app has no way to choose. */
+  choose?(most: number): Promise<(Picture | undefined)[]>;
+  /** Gives the server a picture for a comment there that is not written yet. `resized`: the server has made it smaller. */
+  upload(scope: CommentScope, file: File, signal: AbortSignal): Promise<{ image: CommentAttachment; resized: boolean }>;
+  /** Deletes a picture that no comment has. The server refuses it for any other. It goes on when the artifact is left. */
+  forget(id: string): Promise<void>;
 }
 
 /** A folder in which this person has put artifacts. Everybody has their own. */
@@ -257,6 +279,9 @@ export interface Data {
       page that is open goes on. Whoever has the address can open the artifact until it ends, so it stays in memory: never in a
       route, a file, a log or in what a person shares. Never throws. */
   previewAddress(library: Library, slug: string, signal: AbortSignal, known: { version?: string; binding?: string }): Promise<{ ok: true; address: PreviewAddress } | { ok: false; reason: Unopened }>;
+  /** Whether the version at that address has this file. Also false if the person may not see the artifact any more, and `undefined` if the server
+      does not say. Never throws. */
+  findFile(library: Library, address: PreviewAddress, path: string, signal: AbortSignal): Promise<boolean | undefined>;
   /** What the phone keeps of artifacts, to open it without the server. */
   copies: {
     /** Hears of every change of what is kept, and of how far a copy is that is being made. */
@@ -283,14 +308,15 @@ export interface Data {
     /** All copies of its artifact. Throws if the phone cannot do it. */
     remove(copy: Copy): void;
   };
-  /** Whether the server itself says that this person can not open the artifact any more. Then their copy is gone too. Never throws. */
-  isGone(library: Library, slug: string, signal: AbortSignal): Promise<boolean>;
+  /** Whether the server itself says that this person can not open the artifact any more. Then their copy is gone too. With a
+      version it is only about that one, which a link can show them, and the copy stays. Never throws. */
+  isGone(library: Library, slug: string, signal: AbortSignal, version?: string): Promise<boolean>;
   /** The requests of this account, for what an open artifact asks its server. */
   sendFor(library: Library): Send;
   /** The versions that this person may read, the newest first. Never throws. */
   readVersions(library: Library, slug: string, signal: AbortSignal): Promise<{ ok: true; versions: Version[] } | { ok: false; reason: Unopened }>;
-  /** Who can open the artifact, or `undefined` if the server does not say it now. Never throws. */
-  readAudience(library: Library, slug: string, signal: AbortSignal): Promise<Audience | undefined>;
+  /** Who can open the artifact, and its card without the picture, or `undefined` if the server does not say it now. Never throws. */
+  readDetails(library: Library, slug: string, signal: AbortSignal): Promise<{ audience?: Audience; card?: Artifact } | undefined>;
   /** Asks nothing by itself. The signal ends what is on its way. */
   commentServer(library: Library, slug: string, signal: AbortSignal): CommentServer;
   /** Opens a page in the phone's own browser. */
@@ -300,6 +326,10 @@ export interface Data {
   openLink(address: string): Promise<void>;
   /** Makes room for a file of an artifact, once the person has agreed to it. Throws if the phone has none. */
   beginSave(name: string): Saving;
+  /** Publishes a file from another app, first for nobody else. After the signal it goes no further. Never throws. */
+  publish: typeof publish;
+  /** Puts a published artifact into its folder and lets others in, and says what did not work. Never throws. */
+  arrange: typeof arrange;
   /** Opens the system's sheet to pass on a link. It changes nothing about who can open it. */
   share(title: string, address: string): void;
   /** The setting "Library layout": two columns with small pictures, and not one with large ones. */

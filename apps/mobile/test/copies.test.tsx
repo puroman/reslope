@@ -129,6 +129,11 @@ describe("keeping a copy", () => {
     assert.equal(disk("/").filter(name => name.endsWith("about.json")).length, 1);
   });
 
+  it("says that the server refuses it if only a link shows the page, and keeps nothing", async () => {
+    instead = path => path.includes("/export?") ? json({ error: "site not found" }, 404) : undefined;
+    assert.deepEqual([await keep(), disk()], [{ ok: false, reason: "missing" }, []]);
+  });
+
   it("ends if another version comes with a new address, or the list is of another one", async () => {
     // The address has ended, and there is a newer version meanwhile.
     instead = path => {
@@ -530,6 +535,13 @@ describe("access that was lost", () => {
     assert.deepEqual([await isGone(library(), "report", never()), disk("/")], [true, []]);
     await last.release();
     assert.deepEqual([await coming, disk()], [{ ok: false, reason: "stopped" }, []]);
+  });
+
+  it("leaves it when the open page asks about a version that only a link shows, and a no to that ends no other question", async () => {
+    const gone = () => json({ error: "site not found" }, 404, { "reslope-account": "alex" });
+    instead = path => path.endsWith("/preview-address?v=v0") ? gone() : undefined;
+    assert.deepEqual(await Promise.all([isGone(library(), "report", never(), "v0"), isGone(library(), "report", never())]), [true, false]);
+    assert.equal((await kept()).length, 1);
   });
 
   it("asks again after a removal that failed", async () => {

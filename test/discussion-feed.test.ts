@@ -194,6 +194,46 @@ describe("polling", () => {
     await tick();
     expect(all.source.list).toHaveBeenCalledTimes(1);
   });
+  it("opens the discussion again with the access of its reader, unless they closed it meanwhile", async () => {
+    for (const closes of [false, true]) {
+      const { feed, source } = await started("ada", [row("a")]);
+      feed.select(row("a"));
+      source.access.mockRejectedValueOnce(Object.assign(new Error(), { status: 404 }));
+      await tick(10_000);
+      expect(feed.getState()).toMatchObject({ denied: true, selected: null, rows: [] });
+      if (closes) feed.select(null);
+      await tick(60_000);
+      expect(feed.getState().denied).toBe(false);
+      expect(feed.getState().selected?.thread.id).toBe(closes ? undefined : "a");
+      feed.select(null);
+    }
+  });
+  it("does not open a discussion again that its reader closes while the server is asked for it", async () => {
+    const { feed, source } = await started("ada", [row("a")]);
+    feed.select(row("a"));
+    source.access.mockRejectedValueOnce(refusal(404));
+    let answer = (_row: CommentThreadDetail) => {};
+    source.thread.mockImplementationOnce(() => new Promise(resolve => { answer = resolve; }));
+    await tick(10_000);
+    await vi.waitFor(async () => { await tick(1000); expect(source.thread).toHaveBeenCalledTimes(1); }, { timeout: 60_000 });
+    feed.select(null);
+    answer(row("a"));
+    await tick();
+    expect(feed.getState()).toMatchObject({ denied: false, selected: null });
+  });
+  it("shows a discussion again only as the server has it by then", async () => {
+    const { feed, source, lost } = await started("ada", [row("a")]);
+    feed.select(row("a"));
+    source.access.mockRejectedValueOnce(refusal(404));
+    source.thread.mockRejectedValueOnce(refusal(503)).mockRejectedValueOnce(refusal(404));
+    await tick(10_000);
+    expect(feed.getState()).toMatchObject({ denied: true, selected: null });
+    await vi.waitFor(async () => { await tick(1000); expect(source.thread).toHaveBeenCalledTimes(1); }, { timeout: 60_000 });
+    expect(feed.getState()).toMatchObject({ denied: true, selected: null });
+    await vi.waitFor(async () => { await tick(1000); expect(source.thread).toHaveBeenCalledTimes(2); }, { timeout: 60_000 });
+    expect(feed.getState()).toMatchObject({ denied: false, selected: null });
+    expect(lost).toHaveBeenCalledTimes(1);
+  });
   it("never overlaps reads, and stops for good", async () => {
     const { feed, start, source, hold } = await started("ada", [row("a")]);
     const answer = hold("list");

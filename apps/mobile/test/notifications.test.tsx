@@ -169,7 +169,7 @@ describe("the notifications", () => {
     assert.deepEqual(rows(), [
       "Unread, Priya Nair mentioned you, Just now, Text of a, Q3 revenue review",
       "Priya Nair, Agent, replied, 2 days ago, Image attachment, Q3 revenue review",
-      "Unread, Participant replied, 3 days ago, Text of c, Q3 revenue review · Northwind legal, Opens in the browser",
+      "Unread, Participant replied, 3 days ago, Text of c, Q3 revenue review · Northwind legal",
     ]);
     assert.deepEqual([...document.querySelectorAll("[role=heading]")].map(each => each.textContent), ["Notifications", "Today", "Earlier"]);
   });
@@ -324,13 +324,42 @@ describe("the notifications", () => {
     assert.ok(!/No answer|had a problem/.test(text()));
   });
 
-  it("opens one from a share link in the browser", async () => {
+  const link = (more = {}) => target({ scope: { siteId: "s", artifactId: "s", versionId: "v2", entry: { kind: "share", shareId: "x1", ...more } } });
+
+  it("leads to the discussion of a share link too, and says which one it is", async () => {
+    says.team = all(item("a", { shared: true, shareLabel: "Northwind legal" }));
+    leads.a = link();
+    const { id } = await add("team");
+    await draw();
+    await press("Text of a");
+    assert.deepEqual([went, phone.went], [[], [`navigate ${JSON.stringify({ pathname: "/artifact/[slug]", params: { slug: "q3", title: "Q3 revenue review", version: "v2", thread: "t1", message: "m1", library: id, notice: "a", link: "x1", site: "s", file: "index.html", name: "Northwind legal" } })}`]]);
+  });
+
+  it("asks there only for the comments of that link", async () => {
+    const { id } = await add("team"), scopes: unknown[] = [];
+    page = <ArtifactScreen />;
+    preview = { ok: true, address: { url: "https://team.example.test/api/preview/q3~local/", versionId: "v2", binding: "local", expiresAt: Date.now() + 5e5 } };
+    comments.access = async scope => { scopes.push(scope); throw Object.assign(new Error("Gone"), { status: 404 }); };
+    comments.who = async () => { throw new Error("A guest may not ask for that"); };
+    window.history.replaceState(null, "", `/?slug=q3&title=Q3&version=v2&library=${id}&notice=a&thread=t1&message=m1&link=x1&site=s&file=index.html&name=Northwind`);
+    await draw();
+    await act(async () => { webView.told.onLoad!({} as never); await settled(); });
+    window.history.replaceState(null, "", "/");
+    assert.deepEqual(scopes, [{ siteId: "s", versionId: "v2", entry: { kind: "share", shareId: "x1" } }]);
+    assert.match(text(), /You can’t open this discussion any more/);
+  });
+
+  it("opens one from a share link in the browser if the app does not know where it leads", async () => {
     says.team = all(item("a", { shared: true }));
+    leads.a = target({ scope: { siteId: "s", versionId: "v2", entry: { kind: "room", roomId: "x1" } } });
     await add("team");
     await draw();
-    asked = [];
     await press("Text of a");
-    assert.deepEqual([went, asked, phone.went], [["https://team.example.test/notifications/a"], [], []]);
+    assert.deepEqual([went, phone.went], [["https://team.example.test/notifications/a"], []]);
+    leads.a = 404;
+    await press("Text of a");
+    assert.deepEqual([went.length, phone.went, rows().length], [1, [], 0]);
+    assert.match(text(), /You can’t open this discussion any more/);
   });
 
   it("shows one as read once the server knows, and only that one of that account", async () => {

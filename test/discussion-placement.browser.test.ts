@@ -304,12 +304,13 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
   it("stays on the current version when the older one is no longer available", async () => {
     await link(comment("Long ago", { version: "v1", available: false }));
     await opened("Long ago");
+    await shows("index.html in v2");
     await desk.painted();
-    expect(await heading()).toBe("index.html in v2");
     expect(await desk.page().$(".comment-history-banner")).toBeNull();
+    expect(previews.asked).toEqual(["v2 index.html"]);
   });
 
-  it("does the same on the page of a notification, which keeps its frame", async () => {
+  it("does the same for a comment that a notification opens", async () => {
     const id = comment("Notes", { file: "docs/notes.html" }), old = comment("Older", { version: "v1" });
     await desk.page().goto(`${desk.origin()}/?comments=all&notification=${id}`);
     await shows("docs/notes.html in v2");
@@ -326,7 +327,7 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
   const pin = (id: string) => `[data-pin="${id}"]`;
   const pins = () => desk.page().$$eval("[data-pin]", nodes => nodes.length);
   const inPage = async () => (await frame()).evaluate(() => document.documentElement.outerHTML);
-  const bar = '.reader-header [aria-label="Comments"]', writing = ".place-card .comment-composer";
+  const bar = '.reader-engagement [aria-label="Comments"]', writing = ".place-card .comment-composer";
   const quote = () => desk.page().$eval(writing + " .comment-quote-text", node => node.textContent).catch(() => null);
   const arrive = async () => {
     await desk.arrive();
@@ -484,7 +485,7 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
       await expect.poll(pins, { timeout: 5000 }).toBe(1);
       // Escape in a comment inside the sheet goes back to the list, so there the list is what closes.
       const list = kind === "sheet" && way === "Escape";
-      await page.locator(list ? ".reader-header [aria-label=\"Comments\"]" : pin(id)).click();
+      await page.locator(list ? ".reader-engagement [aria-label=\"Comments\"]" : pin(id)).click();
       await page.waitForSelector(list ? ".comment-summary" : ".comment-conversation");
       await page.waitForFunction(surface => document.querySelector(surface)!.getAnimations().length === 0, {}, surface);
       await expect.poll(() => page.evaluate(() => (window.history.state as { commentStep?: { open: boolean } } | null)?.commentStep?.open)).toBe(true);
@@ -699,7 +700,20 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
     await (await frame()).focus("a");
     await desk.page().keyboard.press("Escape");
     await desk.page().waitForSelector(".comment-selection", { hidden: true });
-    expect(await quote()).toBeNull();
+    await expect.poll(quote).toBeNull();
+  });
+
+  it("lets nobody choose a place once the comments are turned off, and holds a refresh back until then", async () => {
+    await desk.visit();
+    await begin();
+    await desk.page().waitForSelector(".comment-selection");
+    const refresh = () => desk.page().evaluate(() => window.dispatchEvent(new CustomEvent("reslope:before-comment-scope-change", { cancelable: true, detail: { automatic: true } })));
+    expect(await refresh()).toBe(false);
+    api.allow({ canCreate: false });
+    await desk.comeBack();
+    await desk.page().waitForSelector(".comment-selection", { hidden: true });
+    await desk.page().waitForSelector(".comment-notice ::-p-text(New comments are off here.)");
+    expect(await refresh()).toBe(true);
   });
 
   it("keeps the choice of an element going when the page finishes loading meanwhile", async () => {

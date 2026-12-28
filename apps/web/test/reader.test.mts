@@ -1,14 +1,17 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
-import type { Page } from "puppeteer-core";
+import type { HTTPRequest, Page } from "puppeteer-core";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openChromium, openReaderMore, readerItem, readerMenu, revealReader } from "./chromium.mts";
+import { frameOf, openChromium, openReader, openReaderMore, readerItem, readerMenu, revealReader } from "./chromium.mts";
 import { startFixtureApi, startWeb } from "./fixtures.mts";
 
 const lines = (page: Page) => page.$$eval(`${readerMenu} [role=menuitem]`, items => items.map(item => item.textContent));
 const focused = (page: Page) => page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+/** The keyboard is at the button that the reader's controls are folded into. */
+const atButton = (page: Page, name: string) => page.waitForFunction(() => document.activeElement?.matches(".reader-indicator"))
+  .catch(async () => assert.fail(`${name}: the keyboard is at ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 200))}`));
 const shareName = (page: Page) => page.$eval(".reader-share", button => [button.getAttribute("aria-label"), (button as HTMLElement).title, (button as HTMLElement).innerText]);
 const versions = '[aria-label="Versions"] .version-list, [role=dialog] .version-list';
 
@@ -34,16 +37,16 @@ for (const width of [1280, 390]) {
     const { page, open } = await start(t);
     await page.setViewport({ width, height: 800 });
     await open("/s/q3", "owner");
-    const frame = await (await page.waitForSelector(".fs-frame"))!.contentFrame();
-    await frame!.waitForSelector("h1");
-    await frame!.evaluate(() => { window.previewState = "kept"; });
+    const frame = await frameOf(await page.waitForSelector(".fs-frame"));
+    await frame.waitForSelector("h1");
+    await frame.evaluate(() => { window.previewState = "kept"; });
     const still = async (step: string) => {
       const box = await page.$eval(".fs-frame", element => { const { x, y, width, height } = element.getBoundingClientRect(); return [x, y, width, height]; });
       assert.deepEqual(box, [0, 0, width, 800], step);
-      assert.equal(await frame!.evaluate(() => window.previewState), "kept", step);
+      assert.equal(await frame.evaluate(() => window.previewState), "kept", step);
     };
     await still("at rest");
-    assert.equal(await page.$("#reader-tools, .reader-header"), null);
+    assert.equal(await page.$(`${openReader}, .reader-header`), null);
     await revealReader(page);
     await still("controls");
     await openReaderMore(page);
@@ -53,10 +56,11 @@ for (const width of [1280, 390]) {
     await still("versions");
     await page.keyboard.press("Escape");
     await page.waitForSelector(".version-list", { hidden: true });
+    await revealReader(page);
     await page.locator('.reader-engagement [aria-label="Comments"]').click();
     await page.waitForSelector(".activity-panel");
     await still("comments");
-    assert.equal(await page.$eval("#reader-tools", tools => tools.checkVisibility({ visibilityProperty: true })), false, "the comments replace the controls");
+    await page.waitForSelector(openReader, { hidden: true });
   });
 }
 
@@ -65,7 +69,10 @@ test("Escape goes back one step at a time and returns the keyboard", async t => 
   await open("/s/q3", "owner");
   await page.focus(".reader-indicator");
   await page.keyboard.press("Enter");
-  await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "More");
+  await page.waitForSelector(openReader, { visible: true });
+  assert.equal(await focused(page), "Hide artifact actions", "the button that changed its shape keeps the keyboard");
+  await page.keyboard.press("Tab");
+  assert.equal(await focused(page), "More");
   await page.keyboard.press("Enter");
   await page.waitForSelector(readerMenu);
   await page.keyboard.press("Escape");
@@ -78,16 +85,20 @@ test("Escape goes back one step at a time and returns the keyboard", async t => 
     await page.waitForSelector(readerMenu, { hidden: true });
     await page.keyboard.press("Escape");
     await page.waitForSelector(surface, { hidden: true });
-    await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "More").catch(async () => assert.fail(`${name}: the keyboard is at ${await focused(page)}`));
+    await atButton(page, name);
   }
+  await revealReader(page);
   await page.locator('.reader-engagement [aria-label="Comments"]').click();
   await page.waitForSelector(".activity-panel");
   await page.keyboard.press("Escape");
   await page.waitForSelector(".activity-panel", { hidden: true });
-  await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Comments");
+  await atButton(page, "Comments");
+  await page.keyboard.press("Enter");
+  await page.waitForSelector(openReader, { visible: true });
+  await page.keyboard.press("Tab");
   await page.keyboard.press("Escape");
-  await page.waitForSelector("#reader-tools", { hidden: true });
-  await page.waitForFunction(() => document.activeElement?.classList.contains("reader-indicator"));
+  await page.waitForSelector(openReader, { hidden: true });
+  await atButton(page, "the row");
 });
 
 test("each reader sees only what they may do", async t => {
@@ -190,6 +201,44 @@ test("a version opens from the list and an older one can be restored", async t =
   await page.waitForFunction(() => !location.search);
 });
 
+test("the reader says that it has pinned, unpinned and deleted, and what a download is", async t => {
+  const { api, page, open } = await start(t);
+  const done: string[] = [];
+  await page.setRequestInterception(true);
+  page.on("request", request => {
+    const { pathname } = new URL(request.url());
+    if (!["PUT", "DELETE"].includes(request.method())) return void request.continue();
+    done.push(`${request.method()} ${pathname}`);
+    void request.respond({ contentType: "application/json", body: "{}" });
+  });
+  for (const [kind, words] of [["single", "You get the page as a ZIP file."], ["folder", "You get the archive that was uploaded, or else a ZIP file with everything in it."],
+    ["document", "You get a ZIP file. The document is in its “original” folder."]] as const) {
+    api.changeReader({ kind });
+    await open("/s/q3", "member");
+    await openReaderMore(page);
+    await page.locator(readerItem("Download")).click();
+    await page.waitForSelector("dialog[open]");
+    assert.deepEqual(await page.$$eval("dialog[open] p", lines => lines.map(line => line.textContent)), [words]);
+  }
+  await page.keyboard.press("Escape");
+  for (const [name, said] of [["Pin", "Pinned"], ["Unpin", "Unpinned"]]) {
+    await openReaderMore(page);
+    await page.locator(readerItem(name)).click();
+    await page.waitForFunction(text => document.querySelector(".reader-word")?.textContent === text, {}, said);
+  }
+  await openReaderMore(page);
+  await page.locator(readerItem("Delete")).click();
+  await page.locator("[role=alertdialog] .ds-dialog-foot button:last-child").click();
+  // The word is still there in the library.
+  await page.waitForSelector(".home-upload-trigger");
+  await page.waitForSelector(".ds-toast-title ::-p-text(Deleted)");
+  // It goes with the library, and does not stand over the next artifact.
+  await page.$eval('main a[href^="/s/"]', link => (link as HTMLElement).click());
+  await page.waitForSelector(".fs-frame");
+  await page.waitForSelector(".ds-toast-title", { hidden: true, timeout: 1500 });
+  assert.deepEqual(done, ["PUT /api/v1/me/pins/q3", "DELETE /api/v1/me/pins/q3", "DELETE /api/v1/artifacts/q3"]);
+});
+
 test("a new version is not called older because of a list from before it", async t => {
   const { api, page, open } = await start(t);
   await open("/s/q3", "owner");
@@ -237,7 +286,7 @@ for (const [from, meanwhile] of [["", ""], ["?version=ver-prior", ""], ["", "?ve
     assert.match(await page.$eval(question, dialog => dialog.textContent!), /It becomes version 4 of “.+”\. .*The owner and everyone it is shared with will be able to open it\./);
     await page.keyboard.press("Escape");
     await page.waitForSelector(question, { hidden: true });
-    await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "More");
+    await atButton(page, "the question");
     await chooseNext(t, page, "next.html");
     let address = "", published = false, answer = () => {};
     await page.setRequestInterception(true);
@@ -259,7 +308,10 @@ for (const [from, meanwhile] of [["", ""], ["?version=ver-prior", ""], ["", "?ve
     await page.locator(question + " button[data-variant=primary]").click();
     await page.waitForSelector(".inline-upload-feedback");
     while (!address) await new Promise(resolve => setTimeout(resolve, 20));
-    assert.ok(await page.evaluate(() => document.querySelector(".inline-upload-feedback")!.getBoundingClientRect().bottom <= document.querySelector("#reader-tools")!.getBoundingClientRect().top), "the progress leaves the controls free");
+    assert.ok(await page.evaluate(() => {
+      const [progress, controls] = [".inline-upload-feedback", ".reader-surface"].map(name => document.querySelector(name)!.getBoundingClientRect());
+      return progress.bottom <= controls.top || progress.top >= controls.bottom;
+    }), "the progress leaves the controls free");
     if (meanwhile) {
       await openReaderMore(page);
       await page.locator(readerItem("Versions")).click();
@@ -293,11 +345,10 @@ test("the versions stay open until a restore has its answer", async t => {
   await page.keyboard.press("Escape");
   await page.locator('.ds-popover [aria-label="Close"]').click();
   await page.locator(".ver-row:nth-child(3)").click();
-  await page.locator(".reader-way-out").click();
   await page.mouse.click(60, 300);
-  const frame = await (await page.$(".fs-frame"))!.contentFrame();
+  const frame = await frameOf(await page.$(".fs-frame"));
   for (const message of [{ type: "artifact:preview-interaction", dismissReader: true }, { type: "artifact:preview-scroll", direction: "down" }])
-    await frame!.evaluate(message => window.parent.postMessage(message, "*"), message);
+    await frame.evaluate(message => window.parent.postMessage(message, "*"), message);
   await new Promise(resolve => setTimeout(resolve, 300));
   assert.equal(new URL(page.url()).search, "?version=ver-prior");
   assert.equal(answers.length, 1);
@@ -357,12 +408,22 @@ test("a restore or a new name without an answer gives the dialog back", async t 
   await page.waitForSelector(".version-list", { hidden: true });
   await openReaderMore(page);
   await page.locator(readerItem("Rename")).click();
+  // Whether the page asks to stay when something wants to take it away.
+  const asksToStay = () => page.evaluate(() => !dispatchEvent(new Event("beforeunload", { cancelable: true })));
+  assert.equal(await asksToStay(), false);
   await page.locator(".reader-title-input").fill("Another name");
+  assert.equal(await asksToStay(), true);
   await page.keyboard.press("Enter");
   await page.waitForSelector("[role=dialog] [role=alert] ::-p-text(Rename failed)");
-  assert.equal(await page.$eval(".reader-title-input", field => (field as HTMLInputElement).value), "Another name");
+  // The keyboard comes back to what was typed, and the next letter does not replace it. Only the dialog opens with all of it chosen.
+  await page.keyboard.type("s");
+  await page.focus("[role=dialog] .ds-button");
+  await page.focus(".reader-title-input");
+  await page.keyboard.type("!");
+  assert.equal(await page.$eval(".reader-title-input", field => (field as HTMLInputElement).value), "Another names!");
   await page.keyboard.press("Escape");
   await page.waitForSelector(".reader-title-input", { hidden: true });
+  assert.equal(await asksToStay(), false);
 });
 
 test("a restore without a connection leaves the artifact on the screen", async t => {
@@ -416,6 +477,7 @@ test("a link to another version asks first, unless it opens a tab of its own", a
     return { asked, followed };
   }, metaKey);
   for (const link of [".ver-row:nth-child(1)", ".reader-way-out"]) {
+    if (link === ".reader-way-out") await revealReader(page);
     assert.deepEqual(await press(link, false), { asked: 1, followed: false }, link);
     assert.deepEqual(await press(link, true), { asked: 0, followed: true }, link);
     assert.equal(new URL(page.url()).search, "?version=ver-prior", link);
@@ -424,23 +486,25 @@ test("a link to another version asks first, unless it opens a tab of its own", a
   await page.waitForFunction(() => !location.search);
 });
 
-test("the menu and the versions stand 8px above the controls and hide the artifact behind them", async t => {
+test("the menu is a part of the controls, and the versions stand 8px above them and hide the artifact", async t => {
   const { page, open } = await start(t);
-  const popup = (inside: string) => page.waitForFunction(inside => {
-    const popup = document.querySelector(inside)?.closest(".ds-popover"), tools = document.querySelector("#reader-tools");
-    if (!popup || !tools || popup.getAnimations().length) return;
-    const { backdropFilter, backgroundColor } = getComputedStyle(popup);
-    return { gap: Math.round(tools.getBoundingClientRect().top - popup.getBoundingClientRect().bottom), backdropFilter, clear: /\/|rgba|transparent/.test(backgroundColor) };
-  }, {}, inside).then(handle => handle.jsonValue());
-  const expected = { gap: 8, backdropFilter: "none", clear: false };
   for (const width of [1280, 768, 390]) {
     await page.setViewport({ width, height: 800 });
     await open("/s/q3?version=ver-prior", "owner");
     await openReaderMore(page);
-    assert.deepEqual(await popup(".reader-access"), expected, `menu at ${width}px`);
+    const within = await page.waitForFunction(menu => {
+      const [inner, outer] = [menu, ".reader-surface"].map(name => document.querySelector(name)!.getBoundingClientRect());
+      return inner.height > 200 && inner.left >= outer.left && inner.right <= outer.right && inner.top >= outer.top && inner.bottom < outer.bottom;
+    }, {}, readerMenu);
+    assert.ok(within, `menu at ${width}px`);
     if (width === 390) continue;
     await page.locator(readerItem("Versions")).click();
-    assert.deepEqual(await popup(".version-list"), expected, `versions at ${width}px`);
+    assert.deepEqual(await page.waitForFunction(() => {
+      const popup = document.querySelector(".version-list")?.closest(".ds-popover"), button = document.querySelector(".reader-indicator");
+      if (!popup || !button || popup.getAnimations().length) return;
+      const { backdropFilter, backgroundColor } = getComputedStyle(popup);
+      return { gap: Math.round(button.getBoundingClientRect().top - popup.getBoundingClientRect().bottom), backdropFilter, clear: /\/|rgba|transparent/.test(backgroundColor) };
+    }).then(handle => handle.jsonValue()), { gap: 8, backdropFilter: "none", clear: false }, `versions at ${width}px`);
   }
 });
 
@@ -462,6 +526,9 @@ test("deleting says what happens, and on a phone the buttons of a dialog are 40p
     await page.keyboard.press("Escape");
     await page.waitForSelector(inside, { hidden: true });
   }
+  await openReaderMore(page);
+  await page.locator('#reader-tools [aria-label="More"]').click();
+  await page.waitForSelector(readerMenu, { hidden: true });
   assert.equal(await page.$eval('[aria-label="More"]', button => getComputedStyle(button).backgroundColor), "rgba(0, 0, 0, 0)", "a tap leaves no fill behind");
 });
 
@@ -535,11 +602,153 @@ test("Share does not offer a link that was withdrawn meanwhile", async t => {
   assert.equal(await page.$(".sharing-copy-button"), null);
 });
 
+test("a page that takes its time is announced, but not before a quick one would be there", async t => {
+  const { api, page } = await start(t);
+  await page.goto(api.apiUrl + "/?scope=public");
+  await page.waitForFunction(() => !document.getElementById("web-state"));
+  const line = "[role=status] > .ds-progress";
+  // The answer for the next page comes when the test says so, or at once.
+  await page.evaluate(line => {
+    const ask = window.fetch, w = window as unknown as { answer?: () => void; asked: number; after?: number };
+    window.fetch = async (...args) => {
+      if (new Headers(args[1]?.headers).get("accept")?.includes("reslope")) { w.asked = performance.now(); await new Promise<void>(resolve => { w.answer = resolve; }); }
+      return ask(...args);
+    };
+    new MutationObserver(() => { if (document.querySelector(line)) w.after ??= performance.now() - w.asked; }).observe(document.body, { childList: true, subtree: true });
+  }, line);
+  const layout = () => page.$eval("main", main => JSON.stringify(main.getBoundingClientRect()));
+  const before = await layout();
+  await page.locator('main a[href^="/s/"]').click();
+  await page.waitForSelector(line, { visible: true });
+  const { top, left, width } = await page.$eval(line, node => node.getBoundingClientRect().toJSON());
+  assert.deepEqual([top, left, width], [0, 0, 1280], "at the upper edge of the page");
+  assert.equal(await page.$eval(line, node => node.parentElement!.textContent), "Loading…");
+  assert.equal(await layout(), before, "nothing moves");
+  // The question goes out right after the wait has begun.
+  assert.ok(await page.evaluate(() => (window as unknown as { after: number }).after) > 250);
+  await page.evaluate(() => { (window as unknown as { answer: () => void }).answer(); });
+  await page.waitForSelector(".fs-frame");
+  await page.waitForFunction(line => !document.querySelector(line), {}, line);
+  // The mouse gets no label over the text of the artifact, and a screen reader still has the name.
+  assert.deepEqual(await page.$eval(".fs-frame", frame => [(frame as HTMLElement).title, frame.ariaLabel!.startsWith("Preview of ")]), ["", true]);
+});
+
+test("the line stays until the artifact is there, and the dark theme waits for it in the dark", async t => {
+  const { api, page, open } = await start(t);
+  const line = "[role=status] > .ds-progress";
+  await page.evaluateOnNewDocument(() => {
+    if (top !== window) return;
+    localStorage.setItem("reslope:theme", "dark");
+    const w = window as unknown as { colors: string[] };
+    w.colors = [];
+    new MutationObserver(() => {
+      const { canvasColor } = document.documentElement.dataset;
+      if (canvasColor && w.colors.at(-1) !== canvasColor) w.colors.push(canvasColor);
+    }).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-canvas-color"] });
+  });
+  const colors = () => page.evaluate(() => (window as unknown as { colors: string[] }).colors);
+  const says = (color: string) => `<script>parent.postMessage({ __artifactCanvas: "${color}" }, "*")</script>`;
+  // Every page says white before it has any style.
+  api.changePreview(() => ({ body: `${says("rgb(255, 255, 255)")}<style>body{background:#101820}</style>${says("rgb(16, 24, 32)")}`, wait: 1200 }));
+  await open("/s/q3", "owner");
+  await page.waitForSelector(line);
+  assert.deepEqual(await page.$eval(".fs-frame", frame => [getComputedStyle(frame).backgroundColor, getComputedStyle(frame.parentElement!).backgroundColor]), ["rgb(9, 9, 11)", "rgb(9, 9, 11)"]);
+  await page.waitForFunction(() => document.documentElement.dataset.canvasColor === "rgb(16, 24, 32)");
+  await page.waitForSelector(line, { hidden: true });
+  assert.deepEqual(await colors(), ["#09090b", "rgb(16, 24, 32)"]);
+  // One that stays white gets its white, and so does a page that says nothing: its letters are black.
+  for (const body of [says("rgb(255, 255, 255)"), "<h1>Silent</h1>"]) {
+    api.changePreview(() => ({ body }));
+    await open("/s/q3", "owner");
+    await page.waitForFunction(() => getComputedStyle(document.querySelector(".fs-frame")!).backgroundColor === "rgb(255, 255, 255)");
+  }
+});
+
+test("Back from a notification leads to where the bell was", async t => {
+  const { api, page, open } = await start(t);
+  await open("/s/q3", "member");
+  await page.goto(api.apiUrl + "/?scope=owned");
+  await page.locator(".notification-bell").click();
+  await Promise.all([page.waitForNavigation(), page.locator('.notification-row a[href*="/notifications/reply"]').click()]);
+  await page.waitForSelector(".reader-indicator[data-placed]");
+  await revealReader(page);
+  await page.waitForFunction(() => document.querySelector("[data-viewer-return]")?.getAttribute("href") === "/?scope=owned");
+});
+
+test("a notification opens the usual reader with its comment, on the version it was written on", { timeout: 60_000 }, async t => {
+  const { api, page, open } = await start(t);
+  const conversation = ".comment-conversation [data-message-id=pricing-message]";
+  const names = () => page.$$eval("#reader-tools button", buttons => buttons.map(button => button.ariaLabel ?? button.title).filter(name => /^(More|Share)/.test(name)));
+  const source = () => page.$eval(".fs-frame", frame => new URL((frame as HTMLElement).dataset.previewSrc!, location.href).search);
+  for (const width of [1280, 390]) {
+    await page.setViewport({ width, height: 800 });
+    await open("/notifications/reply?message=pricing-message&notification=reply", "owner");
+    await page.waitForSelector(conversation, { visible: true });
+    assert.equal(await page.$(".reader-header"), null, "the reader has no header of its own here");
+    // The artifact learns nothing about the notification.
+    const address = new URLSearchParams(await source());
+    assert.equal(address.get("__artifact_version"), "ver-prior");
+    assert.equal(address.has("message") || address.has("notification"), false);
+    assert.equal(await page.$eval(".reader-indicator", button => button.ariaLabel!.startsWith("Older version")), true);
+  }
+  assert.ok(api.requests.some(({ method, path }) => method === "POST" && path === "/api/v1/notifications"), "it counts as read");
+  await page.setViewport({ width: 1280, height: 800 });
+  await revealReader(page);
+  assert.deepEqual((await names()).map(name => name.split(".")[0]), ["More", "Share"]);
+
+  // Whoever has only the discussion, by a link, gets the discussion and nothing that would be refused.
+  const asked = api.requests.length;
+  await open("/notifications/by-link", "commenter");
+  await page.waitForSelector(conversation, { visible: true });
+  assert.equal(new URLSearchParams(await source()).get("__artifact_version"), "ver-linked");
+  await revealReader(page);
+  assert.deepEqual(await names(), []);
+  const engagement = () => api.requests.slice(asked).filter(({ path }) => /\/(likes|versions)$/.test(path)).map(({ path }) => path);
+  assert.equal(await page.$(".quick-love"), null);
+  // Also once the discussion is closed, when the page no longer is about the notification.
+  await page.keyboard.press("Escape");
+  await page.waitForSelector(conversation, { hidden: true });
+  await page.evaluate(() => new Promise(done => setTimeout(done, 300)));
+  assert.equal(await page.$(".quick-love"), null);
+  assert.deepEqual(engagement(), []);
+
+  // The owner has the likes, also when the comment was written behind a link.
+  await open("/notifications/shared-reply", "owner");
+  await page.waitForSelector(conversation, { visible: true });
+  await revealReader(page);
+  await page.waitForSelector(".quick-love", { visible: true });
+  assert.ok(engagement().includes("/api/v1/artifacts/q3/likes"));
+
+  const refused = async () => {
+    await page.waitForFunction(() => document.querySelector("h1")?.textContent === "You cannot open this discussion");
+    assert.equal(await page.$("iframe"), null);
+    assert.doesNotMatch(await page.title(), /pricing/i);
+  };
+  // The server made the page for one person, and by now another one is signed in to this browser.
+  await page.setRequestInterception(true);
+  const other = (request: HTTPRequest) => void (new URL(request.url()).pathname === "/api/v1/auth/me"
+    ? request.respond({ contentType: "application/json", body: JSON.stringify({ oidcEnabled: true, isAdmin: false, user: { id: "somebody-else", displayName: "Other", email: null } }) }) : request.continue());
+  page.on("request", other);
+  await page.goto(api.apiUrl + "/notifications/reply");
+  await refused();
+  page.off("request", other);
+  await page.setRequestInterception(false);
+
+  // Gone, or never this person's: the same words, and nothing about the artifact.
+  api.takeNotifications();
+  for (const account of ["owner", undefined]) {
+    await page.browser().deleteCookie(...await page.browser().cookies());
+    if (account) await page.browser().setCookie({ name: "reslope_session", value: account, domain: "127.0.0.1" });
+    await page.goto(api.apiUrl + "/notifications/reply");
+    await refused();
+  }
+});
+
 test("old addresses open the plain reader and keep the share link", async t => {
   const { page, open } = await start(t);
   for (const address of ["/s/q3?panel=data", "/s/q3?presentation=1", "/v/reader-share?presentation=1"]) {
     await open(address, "owner");
-    assert.equal(await page.$("#reader-tools, .reader-data-panel"), null, address);
+    assert.equal(await page.$(`${openReader}, .reader-data-panel`), null, address);
     const source = new URL(await page.$eval(".fs-frame", frame => (frame as HTMLElement).dataset.previewSrc!), page.url());
     assert.equal(source.searchParams.get("__artifact_share"), address.startsWith("/v/") ? "reader-share" : null);
   }
@@ -582,7 +791,8 @@ test("the reader says when the artifact's page did not arrive, and never of one 
     assert.equal(await page.$eval(".fs-stage .ds-banner", node => (node as HTMLElement).innerText.replace(/\s+/g, " ")), "Could not load the artifact. Try again");
     // The controls of the reader stay in reach.
     assert.ok(await page.$eval(".reader-indicator", node => { const { x, y, width, height } = node.getBoundingClientRect(); return node.contains(document.elementFromPoint(x + width / 2, y + height / 2)); }));
-    // A second failure says so again, and then the page arrives.
+    // A second failure says so again, and then the page arrives. An answer at once would leave the banner away for a frame only, which the browser's look can miss.
+    api.changePreview(() => ({ ...refused, wait: 300 }));
     await page.locator(".fs-stage .ds-banner button").click();
     await page.waitForSelector(banner, { hidden: true });
     await page.waitForSelector(banner);

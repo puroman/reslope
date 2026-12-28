@@ -1,5 +1,4 @@
-import { once } from "node:events";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import { parseArgs } from "node:util";
@@ -7,11 +6,13 @@ import type { Connection } from "@reslope/connections";
 import { createRequests, RequestError } from "@reslope/connections/requests";
 import { createSignIn, type Outcome, type Send } from "@reslope/connections/sign-in";
 import { translatorFor } from "@reslope/contracts/i18n";
-import { app, autoUpdater, BaseWindow, clipboard, dialog, Menu, nativeTheme, powerMonitor, safeStorage, screen, session, shell, type Input, type MenuItemConstructorOptions, type WebContentsView, type WebPreferences } from "electron";
-import type { Screen, Theme, Trouble } from "./app/calls";
+import { app, autoUpdater, BaseWindow, clipboard, dialog, Menu, nativeTheme, powerMonitor, screen, session, shell, type Input, type MenuItemConstructorOptions, type WebContentsView, type WebPreferences } from "electron";
+import type { Leaving, Screen, Theme, Trouble } from "./app/calls";
+import { tab } from "./app/tint";
 import { createAppView } from "./app/view";
 import { accountsFor, linkIn, readLink, wordsAgain } from "./browser-link";
-import { createCleanUp, type Ending } from "./clean-up";
+import { createCleanUp, removeLeftFolders, removeWork, type Ending } from "./clean-up";
+import { endPage } from "./end-page";
 import { registerInterface } from "./interface";
 import { createLinks, type Link } from "./links";
 import { createMoves } from "./links/moves";
@@ -26,7 +27,7 @@ import { secretFiles } from "./secrets";
 import { scripts } from "./sidebar";
 import { createServerView, type ServerView, type SessionState } from "./server-view";
 import { checkServer, shortAddress, type Found } from "./servers/check";
-import { createServers, type Entry } from "./servers/list";
+import { createServers, serverTitle, type Entry } from "./servers/list";
 import { createSignInFlow, type Target } from "./sign-in/flow";
 import { fileStore, replaceFile } from "./store";
 import { createUnread, type Answer } from "./unread";
@@ -37,7 +38,7 @@ const t = translatorFor("en");
 const isolated: WebPreferences = { sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true };
 const mac = process.platform === "darwin";
 /** The height of the app's strip. The strip in app.css has the same. */
-const strip = 36;
+const strip = 44;
 const day = 86_400_000;
 const releases = "https://github.com/puroman/reslope/releases";
 const documentation = "https://github.com/puroman/reslope/blob/main/apps/desktop/README.md";
@@ -66,9 +67,10 @@ app.on("open-url", (event, link) => {
 /** Without a window this app is about to end, and a new one starts then. */
 const startAgain = (link?: string) => app.relaunch({ args: wordsAgain(process.argv.slice(1), link) });
 
+/** From the source, the second word is the app itself. */
+const { values } = parseArgs({ args: process.argv.slice(app.isPackaged ? 1 : 2), options: { server: { type: "string" }, "local-parts": { type: "string" }, versions: { type: "string" } }, strict: false });
+
 async function start() {
-  // From the source, the second value is the app itself.
-  const { values } = parseArgs({ args: process.argv.slice(app.isPackaged ? 1 : 2), options: { server: { type: "string" }, "local-parts": { type: "string" }, versions: { type: "string" } }, strict: false });
   // The packed app has the parts of a library inside. From the source, only a switch says where some are.
   const parts = app.isPackaged ? join(process.resourcesPath, "local") : typeof values["local-parts"] === "string" && values["local-parts"];
   // The same for the list of versions. An app that is run from its disk image or from the downloads cannot be replaced.
@@ -77,13 +79,16 @@ async function start() {
   await app.whenReady();
   const data = app.getPath("userData"), secrets = secretFiles(join(data, "sign-ins"));
   const cleanUp = await createCleanUp(join(data, "clean-up.json"));
-  const removed = cleanUp.left().filter(([, ending]) => ending === "remove").map(([id]) => id);
+  const left = (what: Ending) => cleanUp.left().filter(([, ending]) => ending === what).map(([id]) => id), removed = left("remove");
+  await removeWork(data, left("sign-out"));
   const placeFile = join(data, "window.json"), before = readPlace(placeFile);
   /** The library on this computer, as one more server in the list. Its address comes with each start. */
   const hereName = mac ? t("This Mac") : t("This computer");
   const library: Connection = { id: here, label: hereName, baseUrl: "", origin: "", allowInsecureHttp: true, account: {}, createdAt: 0, updatedAt: 0 };
   const store = fileStore(join(data, "servers.json"));
   const servers = await createServers(nameOf, store, secrets, removed, parts ? { connection: library, about: t("Local library"), shown: before.here === true } : undefined);
+  // Not after a damaged list, which somebody can still repair.
+  if (existsSync(join(data, "servers.json"))) void servers.kept.list().then(list => removeLeftFolders(data, list.map(({ id }) => id)));
   const signIn = createSignIn({ connections: servers.kept, platform });
   /** What the app itself asks for an account goes through its browser session, as what its page asks does. */
   const requests = createRequests({ connections: servers.kept, network: { send: (id, url, init) => fetchIn(partition({ id }, true))(url, init) }, signIn: {
@@ -102,7 +107,7 @@ async function start() {
   const local = parts ? createLocal(parts, data, () => void hereChanged(), hereOpens) : null;
   const updatesFile = join(data, "updates.json");
   const updates = versions ? createUpdates({
-    version: app.getVersion(), on: readOn(updatesFile) ?? looksByItself, ask: () => askVersions(versions), load: replaceable ? () => loadUpdate(versions) : undefined,
+    version: app.getVersion(), on: readOn(updatesFile) ?? looksByItself, keep: on => replaceFile(updatesFile, JSON.stringify({ on })), ask: () => askVersions(versions), load: replaceable ? () => loadUpdate(versions) : undefined,
     changed: () => void state().then(ownView.sendState),
   }) : null;
   const hereRuns = () => local?.state().is === "running", hereAnswers = () => !!local?.answers();
@@ -115,7 +120,7 @@ async function start() {
     if (!place?.signedIn) throw new RequestError({ ok: false, reason: "signed-out" });
     return requests.fetchFor(place.id)(address, init);
   };
-  const places = async () => Promise.all((await servers.kept.list()).flatMap(({ id, baseUrl, label, account }) => account.subject && cleanUp.get(id) !== "remove" ? [{ id, baseUrl, server: label, accountId: account.subject, account: nameOf(account) ?? "" }] : [])
+  const places = async () => Promise.all((await servers.kept.list()).flatMap((item, _, list) => item.account.subject && cleanUp.get(item.id) !== "remove" ? [{ id: item.id, baseUrl: item.baseUrl, server: item.label, title: serverTitle(item, list), accountId: item.account.subject, account: nameOf(item.account) ?? "" }] : [])
     .map(async place => ({ ...place, signedIn: await isSignedIn(place.id) })));
   const moves = local ? createMoves({ open: () => createLinks(local.folder, local.fetch, asAccount), library: local.fetch, server: asAccount, places, changed: () => {
     void tellMoves();
@@ -160,7 +165,7 @@ async function start() {
   const window = new BaseWindow({
     ...place, show: !atLogin,
     minWidth: smallest.width, minHeight: smallest.height, title: "Reslope", backgroundColor: background(theme),
-    ...(mac && { titleBarStyle: "hidden", trafficLightPosition: { x: 14, y: 12 } }),
+    ...(mac && { titleBarStyle: "hidden", trafficLightPosition: { x: 14, y: 16 } }),
   });
   const ownView = createAppView(isolated, {
     state,
@@ -170,11 +175,17 @@ async function start() {
       // The menu and Settings say what is new.
       if (on) void unread.look(true);
     },
+    leave: async (what, goes) => {
+      if (asked?.what !== what) return;
+      const { go } = asked;
+      asked = null;
+      if (goes) go();
+    },
     openLink: async (address, id) => {
       if (!id) wanted = address;
       else if (await servers.open(id)) {
         await update();
-        await openLinked(address);
+        await openLinked(address, id);
       }
     },
     open: async id => {
@@ -186,6 +197,15 @@ async function start() {
       // As with the button in the page: the next key is for the page.
       page.view.webContents.focus();
       await page.sidebar.toggle();
+    },
+    readerAct: async (act, on, x, at) => {
+      const page = onScreen();
+      // The page can have changed since the button was drawn.
+      if (!page || page.reading()?.at !== at) return;
+      // Closing leaves the keyboard on the button.
+      if (on) page.view.webContents.focus();
+      if (act === "back") return leavePage(page, "leave", agreed => { if (page.reading()) void page.back(agreed); });
+      if (front() === page.view) await page.reader.press(act, on, x / page.view.webContents.getZoomFactor(), tab(page.color()));
     },
     moveWindow: async (x, y, start) => {
       if (window.isMaximized() || window.isFullScreen()) return;
@@ -245,17 +265,16 @@ async function start() {
       const now = local?.state(), before = now?.is === "stopped" ? now.before : undefined;
       if (before !== undefined) await shell.openExternal(releases + (/^\d+\.\d+\.\d+$/.test(before) ? "/tag/v" + before : ""));
     },
-    lookByItself: async on => {
-      updates?.turn(on);
-      await replaceFile(updatesFile, JSON.stringify({ on }));
-    },
+    lookByItself: async on => updates?.turn(on),
     lookForUpdate: async () => { void updates?.look(); },
     getUpdate: async () => {
       const now = updates?.state();
       if (now?.is === "found" || now?.is === "failed") return shell.openExternal(`${releases}/tag/v${now.next}`);
       if (now?.is !== "ready") return;
-      installing = true;
-      app.quit();
+      void askQuit(() => {
+        installing = true;
+        app.quit();
+      });
     },
     connectAgent: async agent => local?.access.connect(agent),
     disconnectAgent: async agent => local?.access.disconnect(agent),
@@ -283,6 +302,7 @@ async function start() {
     copyAddress: async () => {
       const address = flow.browser();
       if (address) clipboard.writeText(address);
+      return !!address;
     },
     stopSignIn: async () => stopSignIn(),
     move: async (act, value, state, seen, counted) => {
@@ -301,7 +321,7 @@ async function start() {
           await servers.open(here);
           await update();
           moves?.close();
-          return views.get(here)?.show(artifact);
+          return openIn(here, page => page.show(artifact));
         }
         case "stop": return moves?.stop();
         case "compare": return moves?.compare();
@@ -313,7 +333,7 @@ async function start() {
           const to = moves?.there();
           if (!to?.id || !await servers.open(to.id)) return;
           await update();
-          views.get(to.id)?.show(to.there);
+          await openIn(to.id, page => page.show(to.there));
         }
       }
     },
@@ -353,6 +373,8 @@ async function start() {
       return openSession(connection);
     },
     show: async connection => {
+      // The sign-out can have failed to clear it. Only now is nobody writing there who would lose something.
+      if (cleanUp.get(connection.id) === "sign-out") await forgetWork(connection.id).catch(() => {});
       // Not earlier, because a sign-in that does not work out leaves the person signed out.
       await cleanUp.done(connection.id, "sign-out", "undo");
       views.get(connection.id)?.reload();
@@ -405,7 +427,12 @@ async function start() {
     // Another program can have its address.
     if (baseUrl === library.baseUrl && !hereAnswers()) return "down";
     const result = await checkServer(baseUrl, true, read);
-    return "found" in result ? "ready" : result.problem === "old" ? "too-old" : result.problem === "new" ? "too-new" : down(id, result.status);
+    if ("found" in result) return "ready";
+    if (result.problem === "busy") {
+      waits.set(baseUrl, Date.now() + result.retryAfter! * 1000);
+      return "busy";
+    }
+    return result.problem === "old" ? "too-old" : result.problem === "new" ? "too-new" : down(id, result.status);
   }
 
   async function openSession({ id, baseUrl }: Pick<Connection, "id" | "baseUrl">, send: Send = fetchIn(partition({ id }, true))) {
@@ -468,6 +495,15 @@ async function start() {
     }
   }
 
+  /** A server that was away comes back by itself while somebody looks at its screen. One question at a time, because an answer can take longer than the pause. */
+  async function lookForServer() {
+    while (!window.isDestroyed()) {
+      await new Promise(done => setTimeout(done, 10_000));
+      const [id, page] = [...views].find(([, { view }]) => view === shown) ?? [];
+      if (id && page && troubles.get(id) === "down" && !hidden && !window.isMinimized() && !covered && (id !== here || hereRuns())) await page.retry().catch(() => {});
+    }
+  }
+
   async function keepSignedIn() {
     for (const { id, account } of await servers.kept.list()) if (account.subject && !cleanUp.get(id)) void signIn.keepAlive(id);
   }
@@ -488,7 +524,14 @@ async function start() {
     refreshMenu();
   }
 
-  async function state() {
+  /** One after the other, so that a state with a higher number is never one that was read earlier. */
+  let lastState: Promise<unknown> = Promise.resolve();
+  function state() {
+    const next = lastState.catch(() => {}).then(readState);
+    lastState = next;
+    return next;
+  }
+  async function readState() {
     const number = ++states;
     const entries = await servers.entries(), at = flow.server() ?? (await servers.current())?.baseUrl ?? "";
     const accounts = await Promise.all(entries.map(async entry => {
@@ -496,9 +539,9 @@ async function start() {
       const signedIn = person ? await isSignedIn(id) : undefined;
       return { ...entry, signedIn, expired: signedIn === false && cleanUp.get(id) !== "sign-out", unread: signedIn || id === here ? unread.of(id) : undefined };
     }));
-    const shownId = entries.find(entry => entry.current)?.id ?? "", trouble = troubleOf(shownId) ?? null;
-    return { number, servers: accounts, busyUntil: waits.get(at), trouble, status: errors.get(shownId), sidebar: trouble ? null : views.get(shownId)?.sidebar.state() ?? null, theme, signingIn: flow.state(), mac, damaged: store.damaged(), here: hereState(), updates: updates?.state(), move: moves?.view() ?? undefined,
-      ...(process.platform === "linux" && { keychain: safeStorage.getSelectedStorageBackend() }) };
+    const shownId = entries.find(entry => entry.current)?.id ?? "", trouble = troubleOf(shownId) ?? null, page = trouble ? undefined : views.get(shownId);
+    const { slug = "", ...reading } = page?.reading() ?? {}, copies = shownId === here ? moves?.words() : undefined;
+    return { number, servers: accounts, busyUntil: waits.get(at), trouble, status: errors.get(shownId), sidebar: page?.sidebar.state() ?? null, theme, color: page?.color(), reader: "at" in reading ? { ...reading, copies: copies && Object.hasOwn(copies, slug) ? copies[slug] : undefined } : undefined, signingIn: flow.state(), mac, damaged: store.damaged(), here: hereState(), updates: updates?.state(), move: moves?.view() ?? undefined };
   }
 
   /** Without the address, which no page of the app needs. */
@@ -543,9 +586,9 @@ async function start() {
     for (const { view } of views.values()) view.setBackgroundColor(background(theme));
   }
 
-  /** Only the page on the screen is asked about its sidebar, and only while there is something to see. */
-  function watchSidebar() {
-    for (const [id, { view, sidebar }] of views) sidebar.watch(view === shown && ["loading", undefined].includes(troubleOf(id)));
+  /** Only the page on the screen is asked about its sidebar and its reader, and only while there is something to see. */
+  function watchPage() {
+    for (const [id, { view, sidebar, reader }] of views) for (const part of [sidebar, reader]) part.watch(view === shown && ["loading", undefined].includes(troubleOf(id)));
   }
 
   /** The library on this computer has started, stopped or come a step further. */
@@ -566,7 +609,7 @@ async function start() {
       window.showInactive();
       return appears();
     } else if (onHere) {
-      watchSidebar();
+      watchPage();
       arrange();
     }
     ownView.sendState(await state());
@@ -615,13 +658,21 @@ async function start() {
         move: artifact => {
           void askMove(id, artifact, () => server.view === front());
         },
-        onRead: artifact => { if (id === here) void moves?.look(artifact); },
+        onRead: artifact => lookAt(id, artifact),
         openHere: address => openHere(address, () => server.view === front()),
-        onSidebar: () => {
+        agents: id === here ? () => { if (server.view === front()) ownView.show("agents"); } : undefined,
+        onHome: from => {
+          // At once, because after the wait the person can have pressed the next button.
+          if (server.view !== front() || !server.view.webContents.isFocused()) return;
+          ownView.view.webContents.focus();
+          ownView.show({ reader: from });
+        },
+        onPage: () => {
           if (views.get(id) !== server || server.view !== shown) return;
           takeTheme();
           void state().then(ownView.sendState);
         },
+        onStep: by => step(server, by),
         onAddress: () => { if (server.view === shown) refreshMenu(); },
         onDownload: () => { if (hidden) toFront(); },
         onTrouble: trouble => {
@@ -630,7 +681,7 @@ async function start() {
           else troubles.delete(id);
           if (trouble !== "down") errors.delete(id);
           if (server.view === shown) arrange();
-          watchSidebar();
+          watchPage();
           // The account can be signed in again, or no more.
           void tellMoves();
           void state().then(ownView.sendState);
@@ -661,7 +712,7 @@ async function start() {
       window.contentView.addChildView(view, 0);
     }
     shown = current ? views.get(current.id)?.view : undefined;
-    watchSidebar();
+    watchPage();
     takeTheme();
     // On Linux the menu bar takes space from the window, so it comes first.
     setMenu(await servers.entries());
@@ -691,6 +742,11 @@ async function start() {
     while (local.state().is === "starting") await pause(100);
     return hereRuns();
   }
+  /** The page shows this artifact, so what it says about the other side has to be true. */
+  function lookAt(id: string, artifact: string) {
+    if (id === here) void moves?.look(artifact);
+    else if (hereRuns()) void moves?.lookThere(id, artifact);
+  }
   const hereExists = async () => hereRuns() || !!await local?.exists();
   async function askMove(id: string, artifact: string, inFront: () => boolean) {
     // Only the person's visit to its page makes a library.
@@ -701,7 +757,7 @@ async function start() {
     const any = (await places()).length;
     if (!inFront()) return;
     if (any) await moves?.show(artifact);
-    else ownView.show("add");
+    else ownView.show("add-to-send");
   }
 
   /** Opens an artifact of a server in the list, for an account that is signed in if there is one. If the page with the link is not in front any more, nothing opens, also not in the browser. */
@@ -712,9 +768,7 @@ async function start() {
     if (!inFront()) return true;
     if (!found || !await servers.open(found.id)) return !inFront();
     await update();
-    const page = views.get(found.id);
-    // The person can have gone on to another server meanwhile.
-    if (page?.view === shown) page?.go(address);
+    void openIn(found.id, page => page.open(address));
     return true;
   }
 
@@ -727,9 +781,9 @@ async function start() {
     if (address) await openLinked(address);
   }
   /** Only in the server on the screen, because the person can have gone on to another one meanwhile. */
-  async function openLinked(address: string) {
+  async function openLinked(address: string, id?: string) {
     const now = await servers.current();
-    if (now && isArtifact(address, serverOf(now))) void views.get(now.id)?.openLink(address, () => ownView.offer({ address, server: now.baseUrl, accounts: [now.id], unfinished: true }));
+    if (now && (id ?? now.id) === now.id && isArtifact(address, serverOf(now))) void openIn(now.id, page => page.open(address));
   }
   /** "Open in the app" on a page in the browser. It only ever shows an artifact or a question. The app's own view decides, because it knows what is on the screen. */
   async function takeLink(text: string) {
@@ -764,7 +818,19 @@ async function start() {
       void tellMoves();
       return true;
     })();
-    return { noted, ended: leave(id, noted.then(async person => { if (person) await finish(id, ending); })) };
+    return { noted, ended: leave(id, noted.then(async person => {
+      if (!person) return;
+      // Not for a sign-in that did not work out: the person is still the same, and wants the text back.
+      if (ending === "sign-out") await forgetWork(id).catch(() => {});
+      await finish(id, ending);
+    })) };
+  }
+
+  /** Takes away what a person wrote and opened, such as comments that were not sent. How the interface looks stays if a page is there to tell the two apart. */
+  async function forgetWork(id: string) {
+    const stored = session.fromPartition(partition({ id }, true));
+    if (!await views.get(id)?.forget()) await stored.clearStorageData({ storages: ["localstorage"] });
+    stored.flushStorageData();
   }
 
   /** Does what the clean-up list says about a connection. Once the tokens are gone, a sign-out asks the server nothing more. */
@@ -791,19 +857,14 @@ async function start() {
     stored.webRequest.onBeforeRequest((_details, done) => done({ cancel: true }));
     // A page's last request can outlive the page and its connections, and its answer could set a cookie after the clearing.
     stored.webRequest.onHeadersReceived((_details, done) => done({ cancel: true }));
+    // One that has just begun would still ask where to save it.
+    stored.on("will-download", event => event.preventDefault());
     const view = views.get(id)?.view;
     views.delete(id);
     troubles.delete(id);
     if (view) {
       if (!window.isDestroyed()) window.contentView.removeChildView(view);
-      const { webContents } = view;
-      const pid = webContents.getOSProcessId();
-      if (pid) {
-        const ended = once(webContents, "render-process-gone");
-        // Not a forced crash, because on Linux the process can take many seconds to end after one.
-        try { process.kill(pid, "SIGKILL"); } catch { /* It has just ended by itself. */ }
-        await ended;
-      }
+      await endPage(view.webContents);
     }
     await stored.closeAllConnections();
     if (await servers.kept.get(id)) await requests.signOut(id);
@@ -849,6 +910,49 @@ async function start() {
     ownView.show("next-part");
   }
 
+  /** The question on the screen about something unfinished, and what its button does. */
+  let asked: { what: Leaving["what"]; at: number; go(): void } | null = null;
+  /** Every way that takes a page from the person comes through here. It goes at once if none of the pages holds something unfinished, and else when the person agrees. Not if they are `gone` when the pages have answered. */
+  async function askFirst(what: Leaving["what"], pages: Iterable<[string, ServerView]>, go: (agreed: boolean) => void, gone: () => boolean, patience?: number) {
+    const from = (await Promise.all([...pages].map(async ([id, page]) => await page.unfinished(patience) ? id : ""))).filter(Boolean);
+    if (gone()) return;
+    if (window.isDestroyed() || !from.length) return go(false);
+    asked = { what, at: Date.now(), go: () => go(true) };
+    if (hidden || window.isMinimized()) toFront();
+    ownView.show({ what, from });
+  }
+  /** The ways out of a page that has not answered yet, in the order of the presses. */
+  let waiting: { server: ServerView; acts: ((agreed: boolean) => void)[] } | null = null;
+  /** For the page on the screen. Nothing changes for a person who has gone on meanwhile. */
+  async function leavePage(server: ServerView, what: "reload" | "leave", act: (agreed: boolean) => void) {
+    if (waiting?.server === server) return void waiting.acts.push(act);
+    const acts = [act], mine = waiting = { server, acts };
+    await askFirst(what, [["page", server]], async agreed => {
+      if (agreed) await server.letGo();
+      if (server === onScreen()) for (const act of acts) act(agreed);
+    }, () => {
+      if (waiting === mine) waiting = null;
+      return window.isDestroyed() || server !== onScreen() || covered;
+    });
+  }
+  const canStep = (server: ServerView | undefined, by: number) => !!server && (waiting?.server === server || server.canStep(by));
+  function step(server: ServerView, by: number) {
+    if (canStep(server, by)) void leavePage(server, "leave", () => server.step(by));
+  }
+  /** Opens something there, from the window about Get and Send or for a link from the browser or another server. A page that is only busy gets some time to answer, because the person did not press anything in it. */
+  async function openIn(id: string, act: (server: ServerView) => void) {
+    const server = views.get(id);
+    if (server) await askFirst("leave", [[id, server]], () => act(server), () => server !== onScreen(), 2000);
+  }
+  /**
+   * For a quit inside the app. One from the system, as in the Dock or at a logout, never comes here, so the app cannot hold it up.
+   * A second press while the question is there quits, so that nothing can trap a person. Not in the first second, because keys repeat.
+   */
+  async function askQuit(go = () => app.quit()) {
+    if (asked?.what === "quit") return Date.now() - asked.at > 1000 ? go() : undefined;
+    await askFirst("quit", views, go, () => false);
+  }
+
   /** The items of the menu bar that are about the page, each with what says whether there is something to do. */
   let pageItems: { id: string; can: () => boolean }[] = [];
   function refreshMenu() {
@@ -877,21 +981,23 @@ async function start() {
       } };
     };
     const zoom = (step: number) => ({ view: { webContents } }: ServerView) => webContents.setZoomLevel(step && webContents.getZoomLevel() + step);
-    const history = () => inFront() ? shown?.webContents.navigationHistory : undefined;
+    const can = (by: number) => () => inFront() && canStep(onScreen(), by);
     const close: MenuItemConstructorOptions = { role: "close", label: t("Close window"), accelerator: "CmdOrCtrl+W" }, line: MenuItemConstructorOptions = { type: "separator" };
     const add: MenuItemConstructorOptions = { label: t("Add server…"), click: open("add") };
-    const appMenu: MenuItemConstructorOptions = { role: "appMenu", submenu: [{ role: "about" }, line, settings, line, { role: "hide" }, { role: "hideOthers" }, { role: "unhide" }, line, { role: "quit" }] };
+    // Without the role, with which macOS would quit past the question.
+    const quit: MenuItemConstructorOptions = { label: mac ? t("Quit Reslope") : t("Quit"), accelerator: "CmdOrCtrl+Q", click: () => void askQuit() };
+    const appMenu: MenuItemConstructorOptions = { role: "appMenu", submenu: [{ role: "about" }, line, settings, line, { role: "hide" }, { role: "hideOthers" }, { role: "unhide" }, line, quit] };
     const servers: MenuItemConstructorOptions = { label: t("Servers"), submenu: entries.map(({ title, current }, index) => ({
       label: title, type: "checkbox", checked: current, click: () => go(index + 1), ...(index < 9 && { accelerator: `CmdOrCtrl+${index + 1}`, registerAccelerator: false }),
     })) };
     Menu.setApplicationMenu(Menu.buildFromTemplate([
       ...mac ? [appMenu] : [],
-      { role: "fileMenu", submenu: mac ? [add, line, close] : [add, line, settings, line, close, { role: "quit" }] },
+      { role: "fileMenu", submenu: mac ? [add, line, close] : [add, line, settings, line, close, quit] },
       { role: "editMenu" },
       { label: t("View"), submenu: [
-        page(t("Reload page"), "CmdOrCtrl+R", server => server.reload(), () => !!shown && !covered),
-        page(t("Back"), mac ? "Cmd+[" : "Alt+Left", server => server.step(-1), () => !!history()?.canGoBack()),
-        page(t("Forward"), mac ? "Cmd+]" : "Alt+Right", server => server.step(1), () => !!history()?.canGoForward()),
+        page(t("Reload page"), "CmdOrCtrl+R", server => void leavePage(server, "reload", () => server.reload()), () => !!shown && !covered),
+        page(t("Back"), mac ? "Cmd+[" : "Alt+Left", server => step(server, -1), can(-1)),
+        page(t("Forward"), mac ? "Cmd+]" : "Alt+Right", server => step(server, 1), can(1)),
         line,
         page(t("Open in browser"), undefined, server => {
           const address = server.address();
@@ -918,6 +1024,7 @@ async function start() {
     if (window.isDestroyed()) return;
     local?.say(`The app's own view ended (${reason}, exit code ${exitCode}) and is loaded again`);
     covered = false;
+    asked = null;
     moves?.close();
     wanted = "";
     flow.stop();
@@ -944,10 +1051,15 @@ async function start() {
   window.on("move", changed);
   window.on("resize", changed);
   window.on("close", event => {
+    // Elsewhere than on macOS this ends the app.
+    if (!mac && !quitting) {
+      event.preventDefault();
+      return void askQuit();
+    }
     takePlace();
     const last: Place = { bounds: place, maximized: maximize || window.isMaximized(), theme, ...onHere && { here: true } };
     leave("window", replaceFile(placeFile, JSON.stringify(last))).catch(() => {});
-    if (!mac || quitting) return;
+    if (quitting) return;
     event.preventDefault();
     hidden = true;
     refreshMenu();
@@ -959,17 +1071,20 @@ async function start() {
   window.on("resize", arrange);
   window.on("focus", () => {
     void unread.look();
-    if (onHere) void moves?.look();
+    if (onHere) return void moves?.look();
+    const [id, page] = [...views].find(([, { view }]) => view === shown) ?? [], artifact = page?.artifact();
+    if (id && artifact) lookAt(id, artifact);
   });
   powerMonitor.on("suspend", () => unread.sleep(true));
   powerMonitor.on("resume", () => unread.sleep(false));
   // On Linux no view has the keyboard after the window was minimised.
   window.on("restore", () => front().webContents.focus());
-  app.on("second-instance", (_event, words) => {
-    const link = linkIn(words);
-    if (link) openLink(link);
-    else if (window.isDestroyed()) startAgain();
-    else toFront();
+  app.on("second-instance", (_event, words, _folder, more) => {
+    const link = linkIn(words), server = (more as { server?: unknown } | undefined)?.server;
+    if (link) return openLink(link);
+    if (window.isDestroyed()) return startAgain();
+    toFront();
+    if (typeof server === "string") void servers.addForThisRun(server).then(() => { ownView.show(null); return update(); }).catch(() => {});
   });
   // A click in the Dock, or the app opened again. macOS itself brings a window back that is not hidden.
   app.on("activate", () => {
@@ -994,6 +1109,9 @@ async function start() {
   });
   for (const [id, ending] of cleanUp.left()) void leave(id, finish(id, ending));
   setInterval(() => void keepSignedIn(), day);
+  // Chromium can keep what a page stores in memory for half a minute, and a crash would take a comment with it.
+  setInterval(() => { for (const { view } of views.values()) view.webContents.session.flushStorageData(); }, 5000);
+  void lookForServer();
   unread.start();
   updates?.start();
   if (atLogin) void local?.start();
@@ -1007,7 +1125,8 @@ if (app.isPackaged && ["remote-debugging-port", "remote-debugging-pipe", "log-ne
   console.error("Reslope does not start with remote debugging or a network log. An app from the source does.");
   app.exit(1);
 // Two running apps would renew the same tokens, and the server ends a sign-in when it sees that.
-} else if (!app.requestSingleInstanceLock()) app.quit();
+// The words of the second start arrive in another order, so its server goes along by itself.
+} else if (!app.requestSingleInstanceLock({ server: values.server })) app.quit();
 else {
   registerInterface();
   app.enableSandbox();

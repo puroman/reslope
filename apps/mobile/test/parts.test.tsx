@@ -2,13 +2,15 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { act, useState, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { Dimensions, Pressable } from "react-native";
+import { Dimensions, Platform, Pressable } from "react-native";
 import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area-context";
 import * as iosAlert from "../src/parts/alert.tsx";
 import * as androidAlert from "../src/parts/alert.android.tsx";
+import { FullPicture } from "../src/parts/full-picture.tsx";
 import * as iosGroups from "../src/parts/groups.tsx";
 import * as androidGroups from "../src/parts/groups.android.tsx";
 import { HeldMenu } from "../src/parts/held-menu.android.tsx";
+import { HeldMenu as iosHeldMenu } from "../src/parts/held-menu.tsx";
 import * as iosSearch from "../src/parts/search-field.tsx";
 import { SearchField } from "../src/parts/search-field.android.tsx";
 import * as iosSwitch from "../src/parts/switch.tsx";
@@ -107,6 +109,37 @@ it("draws Android's menu of a card only when somebody opens it, by the dots or b
   assert.deepEqual(calls, ["open", "pin"]);
 });
 
+it("opens the menu on Android also with a button that has a name", async () => {
+  const calls: string[] = [];
+  await draw(<HeldMenu address="https://team.example.test/s/a" button="Message actions" items={[{ id: "delete", title: "Delete", icon: "delete", danger: true }]} onItem={id => calls.push(id)}><Pressable accessibilityLabel="Comment" /></HeldMenu>);
+  await press(document.querySelector("[aria-label=Comment]")!);
+  assert.equal(document.querySelector("nav"), null);
+  await press(document.querySelector("[aria-label='Message actions']")!);
+  await press([...document.querySelectorAll("nav button")].at(-1));
+  assert.deepEqual([calls, document.querySelector("nav")], [["delete"], null]);
+});
+
+it("puts short signs and a button beside each other above the items, and says which are chosen", async () => {
+  const calls: string[] = [], signs = [...["👍", "❤️", "🎉", "👀"].map(id => ({ id, title: id, on: id === "🎉" })), { id: "all", title: "More emoji", icon: "emoji" } as const], items = [{ id: "edit", title: "Edit", icon: "edit" } as const];
+  const names = () => [...document.querySelectorAll("nav button")].map(each => `${each.getAttribute("aria-label") ?? each.textContent}${each.getAttribute("aria-checked") === "true" ? " chosen" : ""}`);
+  for (const Held of [HeldMenu, iosHeldMenu]) {
+    for (const [given, wanted] of [[items, ["👍", "❤️", "🎉 chosen", "👀", "More emoji", "Edit"]], [[], ["👍", "❤️", "🎉 chosen", "👀", "More emoji"]]] as const) {
+      await draw(<Held address="https://team.example.test/s/a" button="Message actions" signs={signs} items={[...given]} onItem={id => calls.push(id)}><Pressable accessibilityLabel="Comment" /></Held>);
+      if (Held === HeldMenu) await press(document.querySelector("[aria-label='Message actions']")!);
+      assert.deepEqual(names(), wanted);
+      // Only what can be chosen is a switch.
+      assert.deepEqual([3, 4].map(at => document.querySelectorAll("nav button")[at]!.hasAttribute("aria-checked")), [true, false]);
+      for (const [at, id] of [[3, "👀"], [4, "all"]] as const) {
+        if (!document.querySelector("nav button")) await press(document.querySelector("[aria-label='Message actions']")!);
+        await press([...document.querySelectorAll("nav button")][at]);
+        assert.equal(calls.pop(), id);
+      }
+    }
+  }
+  // Touch and hold on an iPhone has the same.
+  assert.deepEqual(Object.keys((globalThis as unknown as { cardMenus: Record<string, object> }).cardMenus.Comment!), ["👍", "❤️", "🎉", "👀", "More emoji"]);
+});
+
 for (const [system, { SwitchCard }] of Object.entries({ iPhone: iosSwitch, Android: androidSwitch })) {
   it(`makes one switch of a card with two lines on ${system}`, async () => {
     const changes: boolean[] = [];
@@ -191,4 +224,27 @@ it("leaves the page the space that the search field does not take", async () => 
   }
   // An iPhone's message comes to lie over the field, and Android's list begins below it.
   assert.deepEqual(seen, ["60 86", "60 356", "60 86", "60 30", "60 30", "60 30", "0 30", "0 330", "0 30"]);
+});
+
+describe("a full picture", () => {
+  it("begins between the clock and the system's buttons, in the middle", async () => {
+    for (const [top, bottom, sizes] of [[0, 0, ["200px", "800px"]], [24, 48, ["176px", "704px"]], [59, 34, ["170.5px", "682px"]]] as const) {
+      await draw(<SafeAreaInsetsContext.Provider value={{ top, right: 0, bottom, left: 0 }}><FullPicture address="data:," label="Tall" size={{ width: 1, height: 4 }} onClose={() => {}} /></SafeAreaInsetsContext.Provider>);
+      const { width, height } = (document.querySelector("[aria-label=Tall]")!.firstElementChild as HTMLElement).style;
+      assert.deepEqual([width, height], sizes);
+      await draw(<p />);
+    }
+  });
+
+  for (const [system, dark, icons] of [["ios", false, "default"], ["ios", true, "default"], ["android", false, "dark-content"], ["android", true, "light-content"]] as const) {
+    it(`has a clock for its own background until it closes, on ${system} in ${dark ? "dark" : "light"} mode`, async t => {
+      const was = Platform.OS;
+      t.after(() => { Platform.OS = was; theme.dark = false; });
+      [Platform.OS, theme.dark] = [system, dark];
+      await draw(<FullPicture address="data:," label="Picture" size={{ width: 4, height: 3 }} onClose={() => {}} />);
+      assert.equal(bars.picture, icons);
+      await draw(<p />);
+      assert.equal("picture" in bars, false);
+    });
+  }
 });

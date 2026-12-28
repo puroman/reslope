@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { COMMENT_LIMITS, type CommentAttachment, type CommentMessage, type CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
 import { createComposer, type Target } from "@reslope/ui/comments/core/composer";
 import type { Draft } from "@reslope/ui/comments/core/drafts";
+import { inOrder } from "@reslope/ui/comments/core/images";
 
 const scope = { siteId: "site", versionId: "v2", entry: { kind: "main" as const } };
 const share = { ...scope, entry: { kind: "share" as const, shareId: "client" } };
@@ -207,6 +208,57 @@ describe("adding images", () => {
     await settled();
     expect(composer.getState()).toMatchObject({ uploads: [], text: { images: [] } });
   });
+
+  it("keeps the order in which they were chosen, whichever is there first", async () => {
+    const composer = start(), ids = () => composer.getState().text.images.map(({ id }) => id);
+    const row = () => inOrder(composer.getState().text.images, composer.getState().uploads).map(each => "percent" in each ? each.name : each.id);
+    composer.open(comment());
+    composer.addImages(["one.png", "two.png", "three.png"].map(name => file(name)));
+    uploads[2].accept(image("three"));
+    await settled();
+    expect(row()).toEqual(["one.png", "two.png", "three"]);
+    uploads[0].refuse();
+    uploads[1].accept(image("two"));
+    await settled();
+    expect([row(), ids()]).toEqual([["one.png", "two", "three"], ["two", "three"]]);
+    composer.addImages([file("four.png")]);
+    uploads[3].accept(image("four"));
+    composer.retryUpload(composer.getState().uploads[0].id);
+    await settled();
+    expect(row()).toEqual(["one.png", "two", "three", "four"]);
+    uploads[4].accept(image("one"));
+    await settled();
+    expect(ids()).toEqual(["one", "two", "three", "four"]);
+    expect(stored[0].attachments).toMatchObject(["one", "two", "three", "four"].map(id => ({ id })));
+    await composer.send();
+    expect(outbox.send.mock.calls[0][1]).toMatchObject({ images: ["one", "two", "three", "four"].map(id => ({ id })) });
+  });
+
+  it("keeps their order when others are removed meanwhile", async () => {
+    const composer = start(), ids = () => composer.getState().text.images.map(({ id }) => id);
+    composer.open(comment());
+    composer.addImages(["one.png", "two.png", "three.png", "four.png"].map(name => file(name)));
+    uploads[2].accept(image("three"));
+    uploads[3].accept(image("four"));
+    await settled();
+    composer.removeImage(image("three"));
+    composer.cancelUpload(composer.getState().uploads[0].id);
+    uploads[1].accept(image("two"));
+    await settled();
+    expect(ids()).toEqual(["two", "four"]);
+  });
+
+  it("knows an edit that the server has with its images in another order", async () => {
+    const composer = start();
+    composer.open(edit);
+    composer.addImages([file()]);
+    uploads[0].accept(image("new"));
+    await settled();
+    outbox.send.mockRejectedValueOnce(refusal(409));
+    outbox.latest.mockResolvedValue({ ...message("Posted", 2), attachments: [image("new"), image("posted")] });
+    await composer.send();
+    expect(composer.getState()).toMatchObject({ target: null, conflict: null });
+  });
 });
 
 describe("choosing where a comment goes", () => {
@@ -316,6 +368,47 @@ describe("sending", () => {
     accept();
     await sending;
     expect(bodies()).toEqual(["Written elsewhere"]);
+  });
+
+  /** Sends a reply and leaves the page. The reader is back before the answer, so the new page has read the draft. */
+  async function comeBackTooSoon(body: string) {
+    const left = start();
+    let accept = () => {};
+    outbox.send.mockImplementationOnce(() => new Promise(resolve => { accept = () => resolve({ thread: thread(), message: message(body) }); }));
+    left.open(reply);
+    left.type(body);
+    const sending = left.send();
+    left.stop();
+    const composer = start();
+    await composer.restore(anywhere, source, "ada");
+    return { composer, async answer() { accept(); await sending; } };
+  }
+
+  it("does not store a sent draft again when the reader is back before the answer", async () => {
+    const { composer, answer } = await comeBackTooSoon("Sent before I was back");
+    expect(composer.getState().text.body).toBe("Sent before I was back");
+    await answer();
+    composer.open(comment());
+    composer.type("Written elsewhere");
+    composer.save();
+    expect([bodies(), composer.getState().drafts!.map(({ body }) => body)]).toEqual([["Written elsewhere"], ["Written elsewhere"]]);
+    composer.stop();
+    expect(bodies()).toEqual(["Written elsewhere"]);
+  });
+
+  it("does not store it again either when that page only closes", async () => {
+    const { composer, answer } = await comeBackTooSoon("Sent and closed");
+    await answer();
+    composer.stop();
+    expect(bodies()).toEqual([]);
+  });
+
+  it("keeps what the reader has changed since, as a change of the same request", async () => {
+    const { composer, answer } = await comeBackTooSoon("Sent, then changed");
+    composer.type("Sent, then changed again");
+    await answer();
+    composer.stop();
+    expect(stored).toMatchObject([{ body: "Sent, then changed again", requestId: "request-1", sent: { body: "Sent, then changed" } }]);
   });
 
   it("sends nothing without a text or during an upload", async () => {
@@ -428,6 +521,25 @@ describe("after a lost answer", () => {
     await composer.send().catch(() => composer.send());
     expect(visible()).toEqual(["One"]);
     expect(stored).toEqual([]);
+  });
+
+  it.each([["takes", "Two"], ["refuses", "Another"]])("posts a changed text once when the reader is back too soon and the server %s the first one", async (does, changed) => {
+    const left = start();
+    fate = ["before"];
+    left.open(reply);
+    left.type("One");
+    await failing(left);
+    left.type(changed);
+    if (does === "takes") posts.set("request-1", message("One"));
+    else fate = [422];
+    const sending = left.send();
+    left.stop();
+    const composer = start();
+    composer.open(reply);
+    expect(composer.getState().text.body).toBe(changed);
+    await sending;
+    composer.open(comment());
+    expect([visible(), stored]).toEqual([[changed], []]);
   });
 
   it("changes the images too", async () => {

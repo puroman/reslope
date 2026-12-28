@@ -6,7 +6,7 @@ import { reason, type Account, type createLinks, type Link, type Source, type Ta
 
 type Engine = Awaited<ReturnType<typeof createLinks>>;
 /** An account that the app knows. `id` is its connection. */
-export interface Place extends Account { id: string; server: string; account: string; signedIn: boolean }
+export interface Place extends Account { id: string; server: string; title?: string; account: string; signedIn: boolean }
 /** When a side got its newest version, and from whom. */
 export interface Change { at: number; by?: string }
 
@@ -46,7 +46,7 @@ export type Ending =
 
 export type Problem = Exclude<Ending, { is: "stopped" | "back" | "got" | "changed-here" | "taken" | "moved-on" | "newer-here" }>;
 
-/** What the window about one artifact shows. The app draws it above the page. It has no account's id, and the host of a server only when the app no longer has its name. */
+/** What the window about one artifact shows. The app draws it above the page. It has no account's id, and shows an address only to tell servers apart or in place of a missing name. */
 export interface MoveView {
   title: string;
   versions: number;
@@ -57,7 +57,7 @@ export interface MoveView {
   /** With "choose": the accounts that it can go to. */
   places?: Pick<Place, "id" | "server" | "account" | "signedIn">[];
   /** With "links": one for each server that it is on. */
-  links?: (Pick<Link, "state"> & { server: string })[];
+  links?: (Pick<Link, "state"> & { server: string; account?: string })[];
   /** The connection of the account in the window, if the app has it. */
   place?: string;
   server?: string;
@@ -83,7 +83,7 @@ export interface MoveView {
 export interface Press { move: "first-get" | "new" | "send" | "get" | "keep" | "take"; state?: Link["state"]; place?: string; seen?: string; here?: string }
 
 /** What the interface of this computer may know about an artifact: the state, the server's name, and what runs. */
-export interface Word { server: string; state?: Link["state"]; maySend?: boolean; move?: Press["move"]; n?: number; total?: number }
+export interface Word { server: string; state?: Link["state"]; maySend?: boolean; /** The last comparison got no answer, so "same" may not be true any more. */ unsure?: true; move?: Press["move"]; n?: number; total?: number }
 
 interface Host {
   /** Opens the links of the library. */
@@ -143,7 +143,7 @@ function endingOf(error: unknown, move: Press["move"], left?: Link): Ending {
   const first = move === "new";
   if (error instanceof UploadProblem && error.kind !== "unknown") {
     const { version, office } = error as { version?: number; office?: { name: string; size: number; limit: number } };
-    return office ? { is: "too-large", ...office } : { is: "refused", reason: error.message.slice(0, 300), version, first, nothing: nothingThere(left) };
+    return office ? { is: "too-large", ...office, version } : { is: "refused", reason: error.message.slice(0, 300), version, first, nothing: nothingThere(left) };
   }
   // The engine keeps what a server does not answer in the link. So an error like that is the library's.
   const { status } = Object(error);
@@ -160,7 +160,9 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
   /** Until the library stops or the app quits. Each start of the library reads the file again, because somebody can have put a backup in its place. */
   let life = new AbortController(), on = false, over = false, ended: Promise<unknown> = Promise.resolve();
   /** `gone` is the artifact on the server that was gone already when the move began. */
-  const runs = new Map<string, Run>(), endings = new Map<string, Ending & { target?: Target; move?: Press["move"]; gone?: string; seen?: string; here?: string }>(), looked = new Map<string, number>();
+  const runs = new Map<string, Run>(), endings = new Map<string, Ending & { target?: Target; move?: Press["move"]; gone?: string; seen?: string; here?: string }>(), looked = new Map<string, number>(),
+    /** When a comparison ended without an answer. The engine keeps only a refusal. */
+    silences = new Map<string, number>();
   let looking = Promise.resolve();
   /** What `look` still has to compare: artifacts, and "" for a round. A new version can come right after a comparison, so each request counts, but only once. */
   const waiting = new Set<string>();
@@ -184,6 +186,7 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
     runs.clear();
     endings.clear();
     looked.clear();
+    silences.clear();
     waiting.clear();
     looking = Promise.resolve();
     if (!over) changed();
@@ -193,7 +196,11 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
     if (!signal.aborted) known = found;
   }
   const placeOf = (account: Account) => known.find(place => same(place, account));
-  const nameOf = (account: Account) => (placeOf(account) ?? known.find(({ baseUrl }) => baseUrl === account.baseUrl))?.server ?? new URL(account.baseUrl).host;
+  /** Only the app's window gets the title with the address. Pages get the server name. */
+  const nameOf = (account: Account, field: "server" | "title" = "server") => {
+    const place = placeOf(account) ?? known.find(({ baseUrl }) => baseUrl === account.baseUrl);
+    return place?.[field] ?? place?.server ?? new URL(account.baseUrl).host;
+  };
   const linksOf = (slug: string) => (engine?.list(slug) ?? []).sort(byNeed);
   /** The first Get of the same artifact by another account. */
   const rivalOf = (from: Source) => [...runs.values()].find(({ target, there }) => there === from.there && target.baseUrl === from.baseUrl && !same(target, from));
@@ -283,7 +290,7 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
     let failed = false;
     const signal = patient(), before = linkOf(target);
     // Without an answer in time, what was known last stays on the screen.
-    const link = await engine.check(target, signal).catch(() => { failed = !signal.aborted; });
+    const link = await engine.check(target, signal).catch(() => { failed = !signal.aborted; silences.set(idOf(target), Date.now()); });
     await facts(mine, link);
     mine.comparing = false;
     if (mine === shown && !runs.has(mine.slug)) {
@@ -421,26 +428,29 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
     changed();
   }
 
-  /** Compares the links of one artifact at once, or takes a round through all that nobody has compared for a while. An account that cannot be asked now is left out for the rest of the round. */
-  function look(slug = "") {
-    const end = life.signal;
-    if (waiting.has(slug)) return looking;
-    waiting.add(slug);
+  const wordOf = (link: Link, server: string): Word => ({ server, state: link.state, maySend: link.maySend,
+    ...link.state === "same" && (link.notChecked || (silences.get(idOf(link)) ?? 0) > (link.checkedAt ?? 0)) && { unsure: true } });
+
+  /** Compares the links of one artifact at once, or only the one to this server, or takes a round through all that nobody has compared for a while. An account that cannot be asked now is left out for the rest of the round. */
+  function look(slug = "", baseUrl = "") {
+    const end = life.signal, key = slug + baseUrl, about = (link: Link) => !baseUrl || link.baseUrl === baseUrl;
+    if (waiting.has(key)) return looking;
+    waiting.add(key);
     async function round() {
-      if (slug) await pause(Math.max(0, ...linksOf(slug).map(link => (looked.get(idOf(link)) ?? 0) + rest / 60 - Date.now())));
+      if (slug) await pause(Math.max(0, ...linksOf(slug).filter(about).map(link => (looked.get(idOf(link)) ?? 0) + rest / 60 - Date.now())));
       if (end.aborted) return;
-      waiting.delete(slug);
+      waiting.delete(key);
       if (!await links()) return;
       await refresh();
       const silent = new Set<string>();
-      for (const link of engine?.list(slug || undefined) ?? []) {
+      for (const link of (engine?.list(slug || undefined) ?? []).filter(about)) {
         const id = idOf(link), account = JSON.stringify([link.baseUrl, link.accountId]);
         if (!engine || end.aborted) return;
         // A comparison can bring an artifact back that was gone. Only the window does that, because it says so.
         if (link.state === "gone-there") continue;
         if (!link.here || silent.has(account) || runs.has(link.here) || !slug && Date.now() - (looked.get(id) ?? 0) < rest) continue;
         looked.set(id, Date.now());
-        const now = await engine.check(targetOf(link), patient()).catch(() => null);
+        const now = await engine.check(targetOf(link), patient()).catch(() => { silences.set(id, Date.now()); return null; });
         if (now === null || now?.notChecked) silent.add(account);
         changed();
         await pause(50);
@@ -452,6 +462,16 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
     return done;
   }
 
+  /** The same for an artifact on the page of a server, if its account has it here. */
+  async function lookThere(placeId: string, there: string) {
+    if (!await links()) return;
+    await refresh().catch(() => {});
+    const place = known.find(({ id }) => id === placeId);
+    if (!place) return;
+    const link = linkFrom({ ...place, there });
+    if (link?.here && same(link, place)) await look(link.here, link.baseUrl);
+  }
+
   function view(): MoveView | null {
     if (!shown) return null;
     const { slug, at, title, versions, target, here, there, comparing, from, onServer } = shown, about = aboutOf(shown);
@@ -460,14 +480,14 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
     const again = (press: Press): Press => ({ ...press, here: counted ?? press.here });
     if (at === "loading") return { ...base, at };
     if (at === "file" || at === "library") return { ...base, at: "problem", ending: { is: at } };
-    const place = about && { place: placeOf(about)?.id, server: nameOf(about), account: placeOf(about)?.account };
-    if (run) return { ...base, ...place, server: nameOf(run.target), at: "run", move: run.move, n: run.n, total: run.total };
+    const place = about && { place: placeOf(about)?.id, server: nameOf(about, "title"), account: placeOf(about)?.account };
+    if (run) return { ...base, ...place, server: nameOf(run.target, "title"), at: "run", move: run.move, n: run.n, total: run.total };
     const rival = from && rivalOf(from);
     if (rival) return { ...base, ...place, at: "problem", move: "first-get", ending: { is: "other-gets", account: placeOf(rival.target)?.account } };
     if (from) return { ...base, ...place, at: ending && isProblem(ending) ? "problem" : "get", move: "first-get", ending, press: { move: "first-get", place: place?.place } };
     if (problemOf(slug)) return { ...base, ...place, at: "problem", move, ending, press: about && again(pressOf(linkOf(about), about, here?.id)) };
-    if (at === "links") return { ...base, at, links: linksOf(slug).map(link => ({ state: link.state, server: nameOf(link) })), more: free(slug).length > 0 };
-    if (at === "choose") return { ...base, at, places: free(slug).map(({ id, server, account, signedIn }) => ({ id, server, account, signedIn })), ending, press: pressOf(undefined, undefined, here?.id) };
+    if (at === "links") return { ...base, at, links: linksOf(slug).map(link => ({ state: link.state, server: nameOf(link, "title"), account: placeOf(link)?.account })), more: free(slug).length > 0 };
+    if (at === "choose") return { ...base, at, places: free(slug).map(({ id, server, title = server, account, signedIn }) => ({ id, server: title, account, signedIn })), ending, press: pressOf(undefined, undefined, here?.id) };
     const link = target && linkOf(target);
     if (!link) return { ...base, at: "loading" };
     const { state, notSent, maySend, checkedAt } = link;
@@ -493,7 +513,8 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
       on = false;
       halt();
     },
-    look,
+    look: (slug?: string) => look(slug),
+    lookThere,
     show: (slug: string) => show(slug),
     showThere,
     view,
@@ -577,7 +598,11 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
     /** The artifact here that Take theirs made of the version from here. */
     saved: () => shown?.target && linkOf(shown.target)?.savedHere,
     /** The artifact here that the window is about. */
-    here: () => shown?.from ? undefined : shown?.slug,
+    here() {
+      if (!shown?.from) return shown?.slug;
+      const ending = endings.get(shown.slug);
+      if (ending?.is === "other-account" && !ending.account) return linkFrom(shown.from)?.here;
+    },
     /** Where the artifact of the window is on its server. */
     there() {
       const link = shown?.target && linkOf(shown.target);
@@ -586,14 +611,14 @@ export function createMoves({ open, library, server, places, changed, rest = 5 *
     /** One word for each artifact here that is also on a server, or on its way there. */
     words(): Record<string, Word> {
       const words: Record<string, Word> = {};
-      for (const link of (engine?.list() ?? []).sort(byNeed)) if (link.here && link.state) words[link.here] ??= { server: nameOf(link), state: link.state, maySend: link.maySend };
+      for (const link of (engine?.list() ?? []).sort(byNeed)) if (link.here && link.state) words[link.here] ??= wordOf(link, nameOf(link));
       for (const [slug, { target, move, n, total }] of runs) if (target.here) words[slug] = { server: nameOf(target), move, n, total };
       return words;
     },
     /** The same for the page of a server, by its own artifacts, and only those that this account has here. */
     wordsThere(account: Account): Record<string, Word> {
       const words: Record<string, Word> = {}, server = nameOf(account);
-      for (const link of engine?.list() ?? []) if (link.there && link.here && link.state && same(link, account)) words[link.there] = { server, state: link.state, maySend: link.maySend };
+      for (const link of engine?.list() ?? []) if (link.there && link.here && link.state && same(link, account)) words[link.there] = wordOf(link, server);
       for (const { target, there = linkOf(target)?.there, move, n, total } of runs.values()) if (there && same(target, account)) words[there] = { server, move, n, total };
       return words;
     },

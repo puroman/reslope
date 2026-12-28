@@ -1,4 +1,4 @@
-import { Button, Host, HStack, Image, Menu as NativeMenu, Section, Text, Toggle } from "@expo/ui/swift-ui";
+import { Button, ControlGroup, Host, HStack, Image, Menu as NativeMenu, Section, Text, Toggle } from "@expo/ui/swift-ui";
 import { accessibilityLabel, contentShape, disabled, font, foregroundStyle, frame, lineLimit, menuOrder, padding, shapes } from "@expo/ui/swift-ui/modifiers";
 import type { ComponentProps } from "react";
 import { useColors } from "@/theme";
@@ -23,6 +23,8 @@ export interface MenuItem {
 export interface MenuGroup {
   /** A quiet line above the items. */
   title?: string;
+  /** Its titles are short signs, and they stand beside each other. */
+  row?: boolean;
   items: MenuItem[];
 }
 
@@ -30,6 +32,8 @@ export interface MenuProps {
   /** The text on the button, or what the icon says to a screen reader. */
   label: string;
   icon?: IconName;
+  /** The icon is lighter than what is beside it. */
+  quiet?: boolean;
   /** Read aloud in place of the label, for example with what the menu holds. */
   about?: string;
   /** A sign beside the label: something here needs the person. Say what in `about`. */
@@ -43,8 +47,8 @@ export interface MenuProps {
 type SymbolName = ComponentProps<typeof Image>["systemName"];
 
 /** A button that opens the system's menu. */
-export function Menu({ label, icon, about = label, warning, maxWidth, groups }: MenuProps) {
-  const colors = useColors(), ink = foregroundStyle(colors.foreground);
+export function Menu({ label, icon, quiet, about = label, warning, maxWidth, groups }: MenuProps) {
+  const colors = useColors(), ink = foregroundStyle(colors[quiet ? "text-secondary" : "foreground"]);
   return (
     <Host matchContents>
       <NativeMenu
@@ -65,8 +69,8 @@ export function Menu({ label, icon, about = label, warning, maxWidth, groups }: 
   );
 }
 
-export const MenuItems = ({ groups }: Pick<MenuProps, "groups">) => groups.map(({ title, items }, index) => (
-  <Section key={index} title={title}>{items.map(item => <Item key={item.id ?? item.title} {...item} />)}</Section>
+export const MenuItems = ({ groups }: Pick<MenuProps, "groups">) => groups.map(({ title, row, items }, index) => (
+  row ? <ControlGroup key={index}>{items.map(item => <Item key={item.id ?? item.title} {...item} />)}</ControlGroup> : <Section key={index} title={title}>{items.map(item => <Item key={item.id ?? item.title} {...item} />)}</Section>
 ));
 
 /** The system's menu takes only a symbol. There is one for each Latin letter. */

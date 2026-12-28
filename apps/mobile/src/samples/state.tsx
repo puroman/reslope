@@ -1,7 +1,7 @@
 import { ArtifactApiError } from "@reslope/client";
 import { Directory, File, Paths } from "expo-file-system";
 import { Link, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
-import { useCallback, useEffect, useState, type ReactElement, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ComponentProps, type ReactElement, type ReactNode } from "react";
 import { LogBox, Platform, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Uniwind } from "uniwind";
@@ -11,10 +11,10 @@ import { ArtifactView } from "@/parts/artifact-view";
 import { Button } from "@/parts/button";
 import { addresses, texts, wrongLinks } from "@/samples/comment-links";
 import { library, notices, sampleData, servers, studio, team } from "@/samples/data";
-import { sampleComments } from "@/samples/comments";
+import { begunComments, lostPicture, sampleComments, samplePicture } from "@/samples/comments";
 import { Hostile } from "@/samples/hostile";
 import { useMarker } from "@/samples/marker";
-import { Reader } from "@/samples/over";
+import { AllEmoji, Reader } from "@/samples/over";
 import { HeaderAndIcons } from "@/samples/parts";
 import { Account } from "@/screens/account";
 import { ArtifactPage } from "@/screens/artifact";
@@ -29,6 +29,7 @@ import { Settings } from "@/screens/settings";
 import { SignIn } from "@/screens/sign-in";
 import { SignInWaiting } from "@/screens/sign-in-waiting";
 import { Unreadable } from "@/screens/unreadable";
+import type { Share } from "@/shares";
 
 /** The first screen after an answer that the app cannot use the server. */
 const refused = (problem: Problem["problem"], address: string) => <OpenLibrary initialAddress={address} initialProblem={{ problem, address }} />;
@@ -97,10 +98,14 @@ const answer = (reason: "offline" | "refused", more: Partial<Data> = none) => ({
 const told = <Notifications onLibrary={() => {}} onOpen={() => {}} />;
 
 const comments = (change: Partial<CommentServer>): Partial<Data> => ({ commentServer: () => ({ ...sampleComments(), ...change }) });
+const begun: Partial<Data> = { commentServer: begunComments };
+const lost = "Draft, The numbers for May came in today. I have put them in the table, and the total is now the same as on the first page. Can you look at the two that are marked?";
 const written = "Good, I’ll round it. The chart is yours.";
 const filter: [string, string] = ["Filter", "Show resolved (2)"];
 
-const file = <NewArtifact file={{ name: "Vendor agreement.pdf", size: 1.6 * 1024 ** 2 }} onCancel={() => {}} onPublish={() => {}} />;
+const pictures = (state: string, change: Partial<CommentServer>, then: string) => { const tap: [string, string] = ["Add pictures", then]; return { screen: <Reader state={state} thread="split" text="See the chart." tap={tap} />, tap, data: comments(change) }; };
+const publishing = (initial?: ComponentProps<typeof NewArtifact>["initial"]) => <NewArtifact file={{ name: "Vendor agreement.pdf", size: 1.6 * 1024 ** 2 } as Share} initial={initial} onCancel={() => {}} onPublished={() => {}} />;
+const file = publishing();
 
 /** The states of the approved prototype that the app can show, by the prototype's names. */
 export const states: Record<string, { screen: ReactElement; data?: Partial<Data>; tap?: [button: string, item: string] }> = {
@@ -160,6 +165,9 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "library-tail": { screen: <Current />, data: { readArtifacts: async (_, page) => page ? { ok: false, reason: "offline" } : { ok: true, more: true, pinned: [], items: library("team").items.slice(-1) } } },
   "reader-controls": { screen: artifact, data: preview(served), tap: ["Show controls, 2 unread", "Back"] },
   "reader-controls-over-dark": { screen: artifact, data: preview(`${served}dark/`), tap: ["Show controls, 2 unread", "Back"] },
+  // "Like" is in the menu behind "More".
+  "reader-like": { screen: artifact, data: preview(served), tap: ["Show controls, 2 unread", "Back"] },
+  "reader-like-failed": { screen: artifact, data: { ...preview(served), ...comments({ likes: { read: async () => ({ count: 12, liked: false }), save: async () => { throw new Error("No route"); } } }) }, tap: ["Show controls, 2 unread", "Back"] },
   "reader-official": { screen: report("v3"), data: preview(served), tap: ["Q3 revenue review", "Official · v3. Versions"] },
   "reader-older": { screen: report("v2"), data: preview(served), tap: ["Q3 revenue review", "Older · v2. Versions"] },
   "reader-versions": { screen: report("v3"), data: preview(served), tap: ["Official · v3. Versions", "Version 4, You, 2 hours ago"] },
@@ -198,8 +206,15 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "share-server": { screen: file, data: two, tap: ["Team", "Studio"] },
   "share-folder": { screen: file, tap: [Platform.OS === "ios" ? "No folder" : "Folder", "Finance"] },
   "share-access": { screen: file, tap: [Platform.OS === "ios" ? "Private" : "Who can open it", "Anyone with the link"] },
+  "share-progress": { screen: publishing({ busy: true, part: .62 }) },
+  "share-failed": { screen: publishing({ problem: "The connection was lost. Nothing was published." }) },
   // These are not in the prototype.
+  "share-sending": { screen: publishing({ busy: true }) },
+  "share-unsure": { screen: publishing({ problem: "It is not clear whether the upload arrived. Try again to check.", unsure: true }) },
+  "share-closed": { screen: publishing({ problem: "Published, but the access wasn’t changed, and only you can open it. Tap “Try again” to repeat only this step.", slug: "agreement" }), data: two },
+  "share-nofolder": { screen: publishing({ problem: "Published, but it isn’t in the folder yet, and only you can open it. Tap “Try again” to do only the rest.", slug: "agreement" }) },
   "share-expired": { screen: file, data: expired },
+  "share-insecure": { screen: file, data: { accounts: only({ ...team, insecure: true }) } },
   "share-nofolders": { screen: file, data: { readFolders: async () => ({ ok: false, reason: "offline" }) } },
   "comments-list": { screen: <Reader state="comments-list" /> },
   "comments-full": { screen: <Reader state="comments-full" height="full" /> },
@@ -211,6 +226,9 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "comments-refused": { screen: <Reader state="comments-refused" />, data: comments({ access: async scope => ({ ...await sampleComments().access(scope), canRead: false }) }) },
   "comments-offline": { screen: <Reader state="comments-offline" />, data: comments({ list: async () => { throw new Error("No route"); } }) },
   "comments-thread": { screen: <Reader state="comments-thread" thread="split" /> },
+  "comments-react": { screen: <Reader state="comments-react" thread="split" tap={["Message actions", "🎉"]} />, tap: ["Message actions", "🎉"] },
+  "comments-emoji": { screen: <AllEmoji state="comments-emoji" /> },
+  "comments-react-failed": { screen: <Reader state="comments-react-failed" thread="split" tap={["👍: 2 reactions", "No answer from the server. Try again."]} />, tap: ["👍: 2 reactions", "No answer from the server. Try again."], data: comments({ react: async () => { throw new Error("No route"); } }) },
   "comments-undo": { screen: <Reader state="comments-undo" thread="split" tap={["Resolve", "Undo"]} />, tap: ["Resolve", "Undo"] },
   "comments-reply": { screen: <Reader state="comments-reply" thread="split" text={written} /> },
   "comments-reply-long": { screen: <Reader state="comments-reply-long" height="full" thread="split" text={`${written} `.repeat(9)} /> },
@@ -220,7 +238,21 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "comments-no-reply": { screen: <Reader state="comments-no-reply" thread="split" text={written} sends />, data: comments({ send: async () => { throw new ArtifactApiError(403, "Replies are not allowed"); } }) },
   "comments-new": { screen: <Reader state="comments-new" text="Ready to go from my side." /> },
   "comments-new-place": { screen: <Reader state="comments-new-place" text="Is this before or after refunds?" about="Net revenue closed at $4.82M, 9% above plan. Expansion in existing accounts carried the quarter" /> },
+  "comments-newer": { screen: <Reader state="comments-newer" text="Ready to go from my side." />, data: comments({ access: async scope => ({ ...await sampleComments().access(scope), canCreate: false }) }) },
+  "comments-newer-place": { screen: <Reader state="comments-newer-place" text="Is this before or after refunds?" about="Net revenue closed at $4.82M, 9% above plan. Expansion in existing accounts carried the quarter" />, data: comments({ access: async scope => ({ ...await sampleComments().access(scope), canCreate: false }) }) },
   "comments-new-unsent": { screen: <Reader state="comments-new-unsent" text="Ready to go from my side." sends />, data: comments({ create: async () => { throw new Error("No route"); } }) },
+  "comments-drafts": { screen: <Reader state="comments-drafts" />, data: begun },
+  "comments-drafts-thread": { screen: <Reader state="comments-drafts-thread" tap={["Draft, Good, I’ll round it. The chart is yours.", "Send"]} />, tap: ["Draft, Good, I’ll round it. The chart is yours.", "Send"], data: begun },
+  "comments-drafts-resolved": { screen: <Reader state="comments-drafts-resolved" height="full" tap={["Draft, The currency is missing again in version 4.", "Reopen"]} />, tap: ["Draft, The currency is missing again in version 4.", "Reopen"], data: begun },
+  "comments-drafts-gone": { screen: <Reader state="comments-drafts-gone" height="full" tap={[lost, "This discussion is no longer available with your current access. Your draft is preserved."]} />, tap: [lost, "This discussion is no longer available with your current access. Your draft is preserved."], data: begun },
+  "comments-drafts-discard": { screen: <Reader state="comments-drafts-discard" tap={["Discard draft, The currency is missing again in version 4.", "Discard"]} />, tap: ["Discard draft, The currency is missing again in version 4.", "Discard"], data: begun },
+  // The tap takes the place of the system's own list of photos.
+  "comments-pictures": pictures("comments-pictures", {}, "Remove picture"),
+  "comments-pictures-uploading": pictures("comments-pictures-uploading", { upload: () => never }, "Remove picture"),
+  "comments-pictures-failed": pictures("comments-pictures-failed", { upload: async () => { throw new Error("No route"); } }, "Picture, Try again"),
+  "comments-pictures-four": pictures("comments-pictures-four", { choose: async () => [samplePicture(), samplePicture(), samplePicture(), samplePicture()] }, "Add pictures. A comment can have 4 pictures."),
+  "comments-pictures-unreadable": pictures("comments-pictures-unreadable", { choose: async () => [undefined] }, "This picture can’t be read, so it was not added."),
+  "comments-pictures-gone": { screen: <Reader state="comments-pictures-gone" />, data: comments({ drafts: () => ({ read: () => [lostPicture], write() {} }) }) },
   "comments-closed": { screen: <Reader state="comments-closed" resolved thread="title" /> },
   "comments-thread-long": { screen: <Reader state="comments-thread-long" height="full" thread="long" />, data: { commentServer: () => sampleComments("long") } },
   "comments-picture": { screen: <Reader state="comments-picture" height="full" thread="picture" />, data: { commentServer: () => sampleComments("long") } },

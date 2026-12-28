@@ -93,12 +93,18 @@ app.on("session-created", session => session.on("will-download", (event, item) =
 }));
 /** The sessions whose page's process has ended, and for each clearing whether that came first. */
 const ended = new Set(), cleared = [];
+let keepsWork = false;
 /** One cookie arrives after the first clearing, like one that the page wrote just before its end. */
 app.on("session-created", session => {
   const clear = session.clearData.bind(session), closeAll = session.closeAllConnections.bind(session);
   session.closeAllConnections = () => {
     note("begins to clear");
     return closeAll();
+  };
+  const clearStorage = session.clearStorageData.bind(session);
+  session.clearStorageData = async options => {
+    if (keepsWork && options?.storages?.includes("localstorage")) throw new Error("The storage cannot be cleared");
+    return clearStorage(options);
   };
   let late = true;
   session.clearData = async () => {
@@ -196,6 +202,9 @@ app.on("web-contents-created", (_event, contents) => {
   contents.on("before-mouse-event", (_event, { type, x, y, button }) => process.send({ note: `view ${view} ${type} ${button} ${x},${y}` }));
 });
 
+/** When the main process had a moment for something else. */
+let beats = [], beat;
+
 const actions = {
   /** Runs several actions at the same moment. Between two messages from the test, the app could finish the first. */
   together: (...calls) => { for (const [action, ...values] of calls) actions[action](...values); },
@@ -208,6 +217,13 @@ const actions = {
     if (!input.isAttached()) input.attach();
     await input.sendCommand("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
   },
+  /** Presses a button at the side of the mouse, "back" or "forward". */
+  side(view, button) {
+    const input = views[view].debugger;
+    if (!input.isAttached()) input.attach();
+    // Chromium does not always answer when the page changes meanwhile.
+    for (const type of ["mousePressed", "mouseReleased"]) input.sendCommand("Input.dispatchMouseEvent", { type, x: 5, y: 5, button, clickCount: 1 }).catch(() => {});
+  },
   /** Presses Enter as a person does, which also presses the button that has the focus. */
   async enter(view) {
     const input = views[view].debugger;
@@ -216,8 +232,30 @@ const actions = {
       await input.sendCommand("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, ...(type === "keyDown" && { text: "\r" }) });
     }
   },
+  /** From now on the main process writes down the time, until `beats` takes it. */
+  beat() {
+    beats = [];
+    beat = setInterval(() => beats.push(Date.now()), 10);
+  },
+  beats() {
+    clearInterval(beat);
+    return beats;
+  },
+  /** Gives this view the keyboard just when the app tells its own view that nothing is open any more, as the next press on the strip can. */
+  focusOnceClosed(view) {
+    const [own] = views, { send } = own;
+    own.send = (...what) => {
+      send.apply(own, what);
+      if (what[0] !== "state" || what[1].reader?.said?.open !== null) return;
+      own.send = send;
+      views[view].focus();
+    };
+  },
+  hasKeyboard: view => views[view].isFocused(),
   /** Asks the app's own view for a screen, as the app does it. */
   show: screen => views[0].send("show", screen),
+  /** The question about a link from the browser, without the link. */
+  offer: link => views[0].send("link", link),
   /** macOS gives the app a link from the browser. */
   link: address => app.emit("open-url", { preventDefault() {} }, address),
   /** Chooses an item of the menu bar. */
@@ -229,6 +267,8 @@ const actions = {
   ready: () => !!views[0]?.getURL() && !views[0].isLoading() && actions.labels("File").includes("Add server…"),
   labels: menu => Menu.getApplicationMenu()?.items.find(item => item.label === menu)?.submenu.items.map(item => item.label) ?? [],
   quit: () => app.quit(),
+  /** Quit in the menu bar, or its keys. */
+  quitItem: () => Menu.getApplicationMenu().items.flatMap(({ submenu }) => submenu.items).find(({ label }) => label.startsWith("Quit")).click(),
   slowLooks: on => { slowLooks = on; },
   updater: (event, text) => {
     // As macOS's updater does, so that Electron no longer quits for this signal.
@@ -254,6 +294,8 @@ const actions = {
   },
   /** The person takes the app out of the login items there. */
   removeLogin: () => { login = "not-registered"; },
+  /** The person comes back from another program. A window on a test's screen may never get the keyboard. */
+  focusWindow: () => { BaseWindow.getAllWindows()[0].emit("focus"); },
   /** A click on the app in the Dock. */
   activate: () => { app.emit("activate", {}, false); },
   theme: source => { nativeTheme.themeSource = source; },
@@ -279,13 +321,7 @@ const actions = {
   unreadAsked: () => unreadAsked,
   /** Chooses Back and, some time later, Forward: in the menu, or with the buttons at the side of a mouse. */
   async pressBackAndForward(view, ms, mouse) {
-    const input = views[view].debugger;
-    if (mouse && !input.isAttached()) input.attach();
-    const press = (label, button) => {
-      if (!mouse) return actions.menu("View", label);
-      // Chromium does not always answer when the page changes meanwhile.
-      for (const type of ["mousePressed", "mouseReleased"]) input.sendCommand("Input.dispatchMouseEvent", { type, x: 5, y: 5, button, clickCount: 1 }).catch(() => {});
-    };
+    const press = (label, button) => mouse ? actions.side(view, button) : actions.menu("View", label);
     press("Back", "back");
     await new Promise(done => setTimeout(done, ms));
     press("Forward", "forward");
@@ -359,6 +395,7 @@ const actions = {
     }
     await send("mouseReleased", x, y);
   },
+  zoomTo: (view, factor) => views[view].setZoomFactor(factor),
   zoom: view => views[view].getZoomLevel(),
   /** Whether the window is there for the person. */
   visible: () => BaseWindow.getAllWindows()[0].isVisible(),
@@ -367,6 +404,8 @@ const actions = {
   minimized: () => BaseWindow.getAllWindows()[0].isMinimized(),
   cookies: async view => (await sessions[view].cookies.get({})).length,
   cleared: () => cleared,
+  /** From now on nobody can clear what the pages have stored, or can again. */
+  keepWork: (on = true) => { keepsWork = on; },
   steps: () => steps,
   spoken: () => spoken.join("\n"),
   /** The names of the cookies in a view's session, and whether they outlive the app. */

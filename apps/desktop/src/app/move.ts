@@ -41,8 +41,10 @@ export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, 
   if (at !== "choose") chosen = "";
   /** Starts what this drawing says, and nothing else. */
   const start = (place = view.press?.place, move = view.press?.move) => view.press && move && act(move, place, view.press.state, view.press.seen, view.press.here);
-  const primary = (label: string, click: () => void) => button(label, "btn primary", click);
-  const plain = (label: string, click: () => void) => button(label, "btn", click);
+  // A low window cuts off a long one.
+  const inFull = (label: string) => ({ title: label.length > 20 && label });
+  const primary = (label: string, click: () => void) => button(label, "btn primary", click, inFull(label));
+  const plain = (label: string, click: () => void) => button(label, "btn", click, inFull(label));
   const fact = (drawing: string, name: string, text: string, more?: string) => h("div", { class: "fact" }, icon(drawing), h("dt", {}, name, more && h("span", {}, " · " + more)), h("dd", {}, text));
   const option = (name: string, text: string, control: Child) => h("div", { class: "row option" }, h("div", { class: "main" }, h("b", {}, name), h("small", {}, text)), control);
   const banner = (tone: string, drawing: string, name: string | null, text: string, more?: Child) => h("div", { class: "banner", "data-tone": tone, role: tone === "bad" ? "alert" : "status" }, icon(drawing, 18), h("div", {}, name && h("b", {}, name), text, more));
@@ -58,13 +60,18 @@ export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, 
       body: [
         ending?.is === "newer-here" && banner("", "info", null, newer),
         h("div", { class: "rows clip", role: "radiogroup", "aria-label": t("Account") }, ...places.map(({ id, server, account, signedIn }) => h("label", { class: "row choice" },
-          h("input", { type: "radio", name: "place", value: id, checked: id === place.id, change: () => { chosen = id; draw(); } }),
+          h("input", { type: "radio", name: "place", value: id, checked: id === place.id, change: () => {
+            chosen = id;
+            draw();
+            document.querySelector<HTMLInputElement>(".move input[name=place]:checked")?.focus();
+          } }),
           h("div", { class: "main wrap" }, h("b", {}, server), h("small", {}, signedIn ? account : t("{account} · Signed out", { account })))))),
-        h("dl", {}, fact("lock", t("It is private there"), t("Only you can open it on {server} until you share it.", to)),
+        h("dl", {}, fact("lock", t("It is private there"), t("Only you and the administrators of {server} can open it until you share it.", to)),
           fact("server", versions === 1 ? t("Its version goes to {server}", to) : t("All {n} versions go to {server}", to), t("The title, description and tags go only this first time.")),
           fact("monitor", t("These stay on {here}", names), t("Comments, sharing, shared data, connections and the official mark."))),
       ],
-      foot: [plain(t("Cancel"), close), place.signedIn ? primary(t("Send to {server}", to), () => start(place.id)) : primary(t("Sign in to {server}", to), () => signIn(place.id))],
+      // The button names only the server.
+      foot: [places.some(({ id, server }) => id !== place.id && server === place.server) && h("small", {}, place.account), plain(t("Cancel"), close), place.signedIn ? primary(t("Send to {server}", to), () => start(place.id)) : primary(t("Sign in to {server}", to), () => signIn(place.id))],
     };
   }
 
@@ -73,7 +80,7 @@ export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, 
       body: [ending?.is === "stopped" && banner("", "info", null, t("Stopped. Nothing was changed.")),
         h("dl", {}, fact("monitor", t("Only the newest version comes"), t("With its title, description and tags. You can then open it without internet.")),
           fact("server", t("These stay on {server}", names), t("Older versions, comments, sharing, shared data, connections and the official mark.")))],
-      foot: [plain(t("Cancel"), close), primary(t("Get to {here}", names), () => start())],
+      foot: [plain(t("Cancel"), close), button(t("Get to {here}", names), "btn primary", () => start(), { ...inFull(t("Get to {here}", names)), "data-first": true })],
     };
   }
 
@@ -81,7 +88,8 @@ export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, 
     const { n = 1, total = 1 } = view, what = view.move === "take" ? n < 2 ? t("Saving your version") : t("Getting the version of {server}", names) : view.move === "get" || view.move === "first-get" ? t("Getting the newest version") : total > 1 ? t("Sending version {n} of {total}", { n, total }) : t("Sending the newest version");
     return {
       body: [h("div", { class: "going" }, h("p", { role: "status" }, what), h("progress", { "aria-label": what, max: String(total), value: total > 1 && view.move !== "take" && String(n - .5) })),
-        h("p", { class: "lead" }, total > 1 && view.move !== "take" ? t("You can close this window. If you stop, the versions already on {server} stay there.", names) : t("You can close this window."))],
+        h("p", { class: "lead" }, t("You can close this message. The transfer goes on while Reslope is open."),
+          total > 1 && view.move !== "take" && " " + t("If you stop, the versions already on {server} stay there.", names))],
       foot: [plain(t("Stop"), () => act("stop"))],
     };
   }
@@ -136,7 +144,7 @@ export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, 
       say = (notChecked === "offline" ? t("{server} did not answer.", names) : notChecked === "busy" ? t("{server} is busy. Wait a minute, then try again.", names) : t("You are signed out of {server}.", names)) + last;
       main = notChecked === "signed-out" ? primary(t("Sign in to {server}", names), () => signIn(place)) : link.there ? primary(t("Check again"), () => act("compare")) : primary(t("Try again"), () => start());
     } else if (state === undefined) {
-      say = t("The first Send did not get to its end. Send goes on from there.");
+      say = t("The first transfer stopped early. Select Send to resume.");
       main = primary(t("Send"), () => start());
     } else if (state === "not-sent" && !link.there) {
       say = t("Not sent to {server} yet.", names);
@@ -160,10 +168,10 @@ export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, 
       main = primary(t("Get newest version"), () => start());
     } else {
       const known = state === "both-changed", asks = !!view.press, when = (change?: Change) => change ? changed(change) + ". " : "";
-      say = (known ? t("It was changed on {here} and on {server}.", names) : t("The version that both had is no longer on {here}. So Reslope cannot tell what is new here.", names)) + (asks ? " " + t("Which one do you want as the newest on both?") : "");
+      say = (known ? t("It was changed on {here} and on {server}.", names) : t("The version that both had is no longer on {here}. So Reslope cannot tell what is new here.", names)) + (asks && maySend ? " " + t("Which one do you want as the newest on both?") : "");
       other = see;
       if (!asks && !comparing) main = primary(t("Check again"), () => act("compare"));
-      if (!maySend) refusal = t("You can open it on {server}, but not change it there. So you can get versions, but not send them.", names);
+      if (!maySend) refusal = t("You can open it on {server}, but not change it there.", names);
       if (asks) options = h("div", { class: "rows" },
         maySend && option(t("Your version from {here}", names), when(mine) + (!known ? t("Only your newest version goes to {server}.", names) : notSent === 1 ? t("Your new version goes to {server}.", names) : t("Your {n} new versions go to {server}.", n))
           + " " + t("The version there stays in its list of versions."), plain(t("Keep mine"), () => start(undefined, "keep"))),
@@ -190,7 +198,11 @@ export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, 
 
   const several = (): Parts => ({
     body: [h("p", {}, t("It is on more than one server. Which one do you mean?")),
-      h("div", { class: "rows clip" }, ...(view.links ?? []).map(({ server, state }, index) => h("button", { type: "button", class: "pick", click: () => act("pick", String(index)) }, h("span", {}, h("b", {}, server), h("small", {}, state ? words[state](server) : t("Not finished"))), icon("chevron-right")))),
+      h("div", { class: "rows clip" }, ...(view.links ?? []).map(({ server, state, account }, index, links) =>
+        h("button", { type: "button", class: "pick", click: () => act("pick", String(index)) },
+          h("span", {}, h("b", {}, server),
+            account && links.some((other, i) => i !== index && other.server === server) && h("small", {}, account),
+            h("small", {}, state ? words[state](server) : t("Not finished"))), icon("chevron-right")))),
       view.more && button(t("Send to another server"), "link", () => act("pick"))],
     foot: [plain(t("Close"), close)],
   });
@@ -198,9 +210,10 @@ export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, 
   const { body, foot } = at === "loading" ? { body: [h("p", { class: "lead", role: "status" }, t("One moment…"))], foot: [] } : at === "choose" ? choose() : at === "get" ? getting() : at === "run" ? running() : at === "links" ? several()
     : at === "problem" && ending ? problem(ending as Problem) : linked();
   const name = !title ? t("Get and Send") : at === "choose" ? t("Send “{title}” to a server", names) : view.move === "first-get" ? t("Get “{title}” to {here}", names) : server ? t("“{title}” on {server}", names) : t("“{title}”", names);
-  return h("div", { class: "scrim move", click: event => { if (event.target === event.currentTarget) close(); } },
-    h("div", { class: "dialog", role: "dialog", "aria-modal": "true", "aria-labelledby": "moves" },
-      h("header", {}, h("h2", { id: "moves" }, name), button(icon("x"), "btn ghost icon", close, { "aria-label": t("Close"), "data-first": true })),
+  // While it loads, the keyboard is on the title. A button would keep it.
+  return h("div", { class: "scrim move top", click: event => { if (event.target === event.currentTarget) close(); } },
+    h("div", { class: "dialog", role: "dialog", "aria-labelledby": "moves" },
+      h("header", {}, h("h2", { id: "moves", ...at === "loading" && { tabindex: "-1", "data-first": true } }, name), button(icon("x"), "btn ghost icon", close, { "aria-label": t("Close"), "data-first": at !== "get" })),
       h("div", { class: "body" }, ...body), foot.some(Boolean) && h("footer", {}, ...foot)));
 }
 interface Parts { body: Child[]; foot: Child[] }

@@ -15,6 +15,7 @@ import { ACCOUNT_HEADER } from "@reslope/contracts/features";
 import type { PreviewAddress } from "@reslope/contracts/browser";
 import { listenBun } from "../apps/api/src/http/bun";
 import { openBridge, pageAround } from "../apps/mobile/src/artifact-bridge";
+import { askPage, marking, type PageAnswer, type PageQuestion } from "../apps/mobile/src/page-comments";
 import { member, separateAccounts, type Member } from "./fixtures/agent-account";
 import { apps, base, callback, moveTo } from "./fixtures/oauth-app";
 import daily from "./fixtures/live/posthog-daily.json";
@@ -92,9 +93,11 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     const phone = await browser.createBrowserContext(), page = await phone.newPage(), given = await addressOf(user, slug, "", as), address = { ...given, url: given.url + part };
     const composes: unknown[][] = [], saves: string[] = [], files = new Map<string, Buffer[]>(), asked: string[] = [], links: string[] = [], said: string[] = [], heard: string[] = [], empty: ("left" | "here")[] = [];
     let cut = new AbortController();
+    const words: unknown[] = [];
+    let asking: ReturnType<typeof askPage> | undefined;
     let shown = 0, late = 0, published = 0, now = 0, peak = 0;
     const bridge = openBridge({
-      baseUrl: base(), slug, address, nonce: randomUUID(), onLink: link => { links.push(link); }, onCompose: (...place) => { composes.push(place); return composes.length < 3; }, onPublish: () => { published++; },
+      baseUrl: base(), slug, address, nonce: randomUUID(), onLink: link => { links.push(link); }, onCompose: (...place) => { composes.push(place); return composes.length < 3; }, onComments: said => { words.push(said); asking?.hear(said); }, onPublish: () => { published++; },
       async onSave(name, size, signal) {
         const parts: Buffer[] = [];
         saves.push(`${name} ${size}`);
@@ -121,7 +124,12 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     await vi.waitFor(() => { expect(shown + late).toBe(1); }, 10_000);
     const frame = () => page.frames().find(each => each !== page.mainFrame())!;
     const reads = (text: string) => vi.waitFor(async () => { expect(await frame().$eval("output", node => node.textContent)).toBe(text); }, 10_000);
-    return { page, bridge, address, composes, saves, files, asked, links, said, empty, frame, reads, peak: () => peak, shown: () => shown, published: () => published, late: () => late,
+    /** What the app does for a new comment on a place, or to go to one. Gives how it ends. */
+    const question = (what: PageQuestion) => {
+      const answers: PageAnswer[] = [], { close, hear } = asking = askPage(what, { newId: randomUUID, post: command => bridge.comments(command), tapped: () => true, mark: place => { void page.evaluate(marking(place, true)); }, answer: said => { answers.push(said); } });
+      return { answers, hear, close() { asking = undefined; close(); bridge.comments(null); } };
+    };
+    return { page, bridge, question, words, address, composes, saves, files, asked, links, said, empty, frame, reads, peak: () => peak, shown: () => shown, published: () => published, late: () => late,
       greeted: () => heard.filter(script => script.includes('"event":"hello"')).length,
       /** The connection breaks off, with all that is under way. */
       cut: () => { cut.abort(); cut = new AbortController(); } };
@@ -145,6 +153,39 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     const [me, them] = await Promise.all([mine, theirs].map(({ frame }) => frame().evaluate(async () => (await (window as unknown as Artifact).user.me()).id)));
     expect(me).toBeTruthy();
     expect(them).not.toBe(me);
+  });
+
+  it("lets the person choose a place while the app asks for one, and the artifact cannot say a word before and after", async () => {
+    const owner = await member(server.origin), slug = await publish(owner), { page, frame, reads, question, words, links } = await open(owner, slug);
+    await reads("");
+    const speak = () => frame().evaluate(() => { parent.postMessage({ protocol: "artifact-comments", event: { type: "ready" } }, "*"); });
+    await speak();
+    const link = (await (await frame().$("#out"))!.boundingBox())!, tap = () => page.mouse.click(link.x + 4, link.y + 4);
+    const { answers, close } = question({});
+    await vi.waitFor(async () => { expect(await frame().$eval("html", root => root.hasAttribute("data-artifact-comment-select"))).toBe(true); });
+    expect(words.length).toBeGreaterThan(0);
+    // Nothing longer than the script can say.
+    const sizes = () => words.flat().flatMap(word => (word as { size?: number } | null)?.size ?? []);
+    await frame().evaluate(() => { for (const size of [40_000, 20_000_000, 10]) parent.postMessage({ protocol: "artifact-comments", size, text: "x".repeat(size) }, "*"); });
+    await vi.waitFor(() => { expect(sizes()).toEqual([10]); });
+    await tap();
+    await vi.waitFor(async () => { expect(await page.$eval("#reslope-mark", mark => mark.getBoundingClientRect().left)).toBeCloseTo(link.x, -1); });
+    await vi.waitFor(() => { expect(answers).toMatchObject([{ place: { kind: "html", filePath: "index.html", quote: { exact: "News" } } }]); });
+    expect(links).toEqual([]);
+    close();
+    await pause();
+    words.length = 0;
+    await speak();
+    await pause();
+    expect(words).toEqual([]);
+    await tap();
+    await vi.waitFor(() => { expect(links).toEqual(["https://news.example.test/a"]); });
+    // Another page of the artifact ends the question.
+    const next = question({});
+    await vi.waitFor(async () => { expect(await frame().$eval("html", root => root.hasAttribute("data-artifact-comment-select"))).toBe(true); });
+    await frame().evaluate(() => { location.href = "more.html"; });
+    await vi.waitFor(() => { expect(next.answers).toEqual([{ ended: "by the page" }]); });
+    next.close();
   });
 
   it("runs a connector whose data then comes to the page, and says why another run does not start", async () => {
@@ -254,17 +295,19 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     expect([page.url(), published(), theirs.published(), asked.filter(each => each.includes("/publish")).length]).toEqual([at, 4, 1, 4]);
   });
 
-  it("publishes a page that sends its own HTML, and again from the version that this made", async () => {
+  it("publishes a page that sends its own HTML from a dark phone, without that phone's theme, and again from the version that this made", async () => {
     const owner = await member(server.origin), slug = await publish(owner, votes, { artifact: {} }), as = await app(owner), made = [(await addressOf(owner, slug)).versionId];
-    const added = async () => (await fetch((await addressOf(owner, slug)).url).then(reply => reply.text())).split("data-artifact-").length, before = await added();
+    const stored = async () => (await fetch((await addressOf(owner, slug)).url)).text(), added = async () => (await stored()).split("data-artifact-").length, before = await added();
     for (const count of [1, 2]) {
-      const { frame, reads } = await open(owner, slug, { as });
-      await frame().waitForFunction(() => "db" in window);
+      const { page, frame, reads } = await open(owner, slug, { as });
+      await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "dark" }]);
+      await frame().waitForFunction(() => "db" in window && document.documentElement.dataset.theme === "dark");
       await vote(frame(), `votes/${count}`, true);
       await reads(count === 1 ? "1=true" : "1=true,2=true");
       made.push(await next(frame, `<!doctype html>${await frame().evaluate(() => document.documentElement.outerHTML)}`));
       expect((await addressOf(owner, slug)).versionId).toBe(made.at(-1));
       expect(await added()).toBe(before);
+      expect(await stored()).not.toMatch(/<html[^>]*data-theme/);
     }
     expect(new Set(made).size).toBe(3);
   });
@@ -451,8 +494,8 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     expect(calls.filter(({ op, call }) => op === "stop" && call === feed.id)).toHaveLength(1);
   });
 
-  it("keeps the clock free in both ways", async () => {
-    const owner = await member(server.origin), { page, frame, reads } = await open(owner, await publish(owner));
+  it("keeps the clock free in both ways, and marks a place where it is", async () => {
+    const owner = await member(server.origin), { page, frame, reads, question } = await open(owner, await publish(owner));
     await reads("");
     const room = () => frame().evaluate(() => getComputedStyle(document.documentElement).paddingTop);
     // Chrome has no clock, so the element that is as high as one gets a height here.
@@ -460,6 +503,12 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     await vi.waitFor(async () => { expect(await room()).toBe("59px"); });
     await frame().evaluate(() => { document.body.insertAdjacentHTML("afterbegin", '<header style="position:fixed;top:0;width:100%;height:40px">Menu</header>'); });
     await vi.waitFor(async () => { expect([await room(), await page.evaluate(() => document.querySelector("iframe")!.getBoundingClientRect().top)]).toEqual(["0px", 59]); });
+    const { close } = question({});
+    await vi.waitFor(async () => { expect(await frame().$eval("html", root => root.hasAttribute("data-artifact-comment-select"))).toBe(true); });
+    const link = (await (await frame().$("#out"))!.boundingBox())!;
+    await page.mouse.click(link.x + 4, link.y + 4);
+    await vi.waitFor(async () => { expect(Math.abs(await page.$eval("#reslope-mark", mark => mark.getBoundingClientRect().top) - link.y)).toBeLessThan(4); });
+    close();
   });
 
   it("shows a file of the artifact below the clock and in the phone's own colors, and no refused move", async () => {
@@ -483,14 +532,14 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     expect(await look()).toEqual([0, "rgb(240, 253, 244)"]);
   });
 
-  it("takes the colors of a file away again for a page whose color it does not know", async () => {
+  it("takes the colors of a file away again when the person goes back, also for a page in oklch()", async () => {
     const owner = await member(server.origin), { page, frame } = await open(owner, await publish(owner, `${quiet}<style>html{background:oklch(0.3 0.1 250)}</style><a href="notes.txt">Notes</a>`));
-    const colors = () => page.evaluate(() => { const { backgroundColor, colorScheme } = getComputedStyle(document.documentElement); return [backgroundColor, colorScheme]; }), none = ["rgba(0, 0, 0, 0)", "normal"];
-    await vi.waitFor(async () => { expect(await colors()).toEqual(none); });
+    const colors = () => page.evaluate(() => { const { backgroundColor, colorScheme } = getComputedStyle(document.documentElement); return [backgroundColor, colorScheme]; }), own = ["rgb(0, 46, 93)", "normal"];
+    await vi.waitFor(async () => { expect(await colors()).toEqual(own); });
     await frame().click("a");
     await vi.waitFor(async () => { expect(await colors()).toEqual(["rgb(255, 255, 255)", "light dark"]); });
     await page.evaluate(() => { history.back(); });
-    await vi.waitFor(async () => { expect(await colors()).toEqual(none); });
+    await vi.waitFor(async () => { expect(await colors()).toEqual(own); });
   });
 
   it.each([["goes on", "the same person", "editor"], ["ends", "somebody else", "editor"], ["ends", "somebody who may only read", "viewer"]] as const)(
