@@ -295,17 +295,19 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     expect([page.url(), published(), theirs.published(), asked.filter(each => each.includes("/publish")).length]).toEqual([at, 4, 1, 4]);
   });
 
-  it("publishes a page that sends its own HTML, and again from the version that this made", async () => {
+  it("publishes a page that sends its own HTML from a dark phone, without that phone's theme, and again from the version that this made", async () => {
     const owner = await member(server.origin), slug = await publish(owner, votes, { artifact: {} }), as = await app(owner), made = [(await addressOf(owner, slug)).versionId];
-    const added = async () => (await fetch((await addressOf(owner, slug)).url).then(reply => reply.text())).split("data-artifact-").length, before = await added();
+    const stored = async () => (await fetch((await addressOf(owner, slug)).url)).text(), added = async () => (await stored()).split("data-artifact-").length, before = await added();
     for (const count of [1, 2]) {
-      const { frame, reads } = await open(owner, slug, { as });
-      await frame().waitForFunction(() => "db" in window);
+      const { page, frame, reads } = await open(owner, slug, { as });
+      await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "dark" }]);
+      await frame().waitForFunction(() => "db" in window && document.documentElement.dataset.theme === "dark");
       await vote(frame(), `votes/${count}`, true);
       await reads(count === 1 ? "1=true" : "1=true,2=true");
       made.push(await next(frame, `<!doctype html>${await frame().evaluate(() => document.documentElement.outerHTML)}`));
       expect((await addressOf(owner, slug)).versionId).toBe(made.at(-1));
       expect(await added()).toBe(before);
+      expect(await stored()).not.toMatch(/<html[^>]*data-theme/);
     }
     expect(new Set(made).size).toBe(3);
   });

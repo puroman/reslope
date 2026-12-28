@@ -32,6 +32,8 @@ export interface ComposerFormProps {
   waiting?: boolean;
   /** The server refuses this reader now, so nobody is offered to be mentioned. */
   refused?: boolean;
+  /** The text cannot be sent now, but it stays to be copied. */
+  held?: boolean;
   endpoint: string; shareToken?: string; placeholder: string;
   /** What went wrong, under the text. */
   notices?: ReactNode; destination?: ReactNode;
@@ -61,7 +63,7 @@ function Sending() {
 }
 
 /** The box to write a comment, a reply or an edit. It stands where the text will appear, and it is one line until it is used. */
-export function ComposerForm({ composer, writing, kind, target, busy, dropping, waiting, refused, endpoint, shareToken, placeholder, notices, destination, onStart, onSend, onClose, onDiscard, onReposition, onAcceptConflict }: ComposerFormProps) {
+export function ComposerForm({ composer, writing, kind, target, busy, dropping, waiting, refused, held, endpoint, shareToken, placeholder, notices, destination, onStart, onSend, onClose, onDiscard, onReposition, onAcceptConflict }: ComposerFormProps) {
   const t = useT();
   const field = useRef<HTMLTextAreaElement>(null);
   const { text, sending, uploading, conflict } = writing;
@@ -118,9 +120,9 @@ export function ComposerForm({ composer, writing, kind, target, busy, dropping, 
         {written && kind !== "edit" && <Button variant="ghost" size="xs" className={cn(draftButton, microText, "sm:text-2xs/4")} disabled={busy} onClick={onDiscard}>{t("Discard draft")}</Button>}
         {kind === "edit" ? <>
           <Button variant="ghost" size="sm" disabled={busy} onClick={onDiscard}>{t("Cancel")}</Button>
-          <Button variant="primary" size="sm" type="submit" className={sendClass} aria-disabled={busy || undefined} disabled={uploading || !written || conflict !== null}>{t("Save")}</Button>
+          <Button variant="primary" size="sm" type="submit" className={sendClass} aria-disabled={busy || undefined} disabled={held || uploading || !written || conflict !== null}>{t("Save")}</Button>
         </> : <Button variant="primary" size="sm" iconOnly type="submit" className={sendClass} aria-label={t(underway ? "Sending…" : "Send")} title={t("Send (Ctrl or ⌘ + Enter)")}
-          aria-disabled={busy || undefined} disabled={uploading || !written || conflict !== null}>{underway ? <Sending /> : <ArrowUp />}</Button>}
+          aria-disabled={busy || undefined} disabled={held || uploading || !written || conflict !== null}>{underway ? <Sending /> : <ArrowUp />}</Button>}
       </div>
       {dropping && (target || !writing.target) && <div className={cn("comment-drop pointer-events-none absolute -inset-px grid place-items-center rounded-[10px] outline-2 outline-dashed outline-ring bg-card/92 font-medium", bodyText)}>{t("Drop to attach")}</div>}
     </div>

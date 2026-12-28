@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { Translator } from "@reslope/contracts/i18n";
 
 export const OFFICIAL_CHANGED = "reslope:official-changed";
 
@@ -18,6 +19,13 @@ export async function call<T>(request: typeof fetch, url: string, failure: strin
   if (response?.ok && data) return data as T;
   throw Object.assign(new Error(typeof data?.error === "string" && data.error || failure), { status: response?.status, code: data?.code });
 }
+
+/** What an artifact is called now and its current version. Undefined when the server did not say. */
+export const siteNow = (request: typeof fetch, slug: string) =>
+  call<{ title: string; version: { id: string } }>(request, `/api/v1/artifacts/${encodeURIComponent(slug)}?view=metadata`, "", { signal: answerInTime() })
+    .then(({ title, version }) => ({ title, version: version.id as string | undefined }), () => undefined);
+/** A refused call in words that say what happened: the server calls an artifact that is gone "not found". */
+export const inWords = (error: Failure, t: Translator) => error.status === 404 ? t("This artifact is no longer available.") : error.message;
 
 /**
  * Reads one resource of a site, and again on `reload`. Only the newest question is answered. A failed repeat keeps

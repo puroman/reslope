@@ -57,6 +57,7 @@ const pages: Record<string, string> = {
   address: `<body style="margin:0;background:url('data:image/svg+xml,linear-gradient(rgb(1, 2, 3))')"><p>The address of a picture</p></body>`,
   shade: '<body style="margin:0"><div style="background:#ff5a36;min-height:100vh">Page</div><div style="position:fixed;inset:0;background:rgba(0,0,0,.5)"><dialog open>Question</dialog></div></body>',
   header: `<body style="margin:0"><header style="height:200px;background:#ff5a36">A header alone</header>${text(50)}</body>`,
+  marked: '<style>[data-theme=light]{background:#fff}[data-theme=dark]{background:#0a141e}</style><body>Knows only the mark</body>',
 };
 
 describe.skipIf(!process.env.E2E_CHROME)("An artifact in the frame of an app", () => {
@@ -118,6 +119,17 @@ describe.skipIf(!process.env.E2E_CHROME)("An artifact in the frame of an app", (
   ])("reports what a person sees as the background: %s", async (name, color) => {
     const { page } = await show(name);
     await page.waitForFunction(color => (window as unknown as Outer).color === color, { timeout: 5000 }, color);
+  });
+
+  it.each(["alone", "in the app's page"])("follows the system's light and dark while it is open: %s", async where => {
+    const { page, frame } = await show("marked"), theme = (value: string) => page.emulateMediaFeatures([{ name: "prefers-color-scheme", value }]);
+    if (where === "alone") await page.goto(origin + OLD + "marked.html");
+    const shown = where === "alone" ? page.mainFrame() : frame;
+    for (const [value, color] of [["dark", "rgb(10, 20, 30)"], ["light", WHITE], ["dark", "rgb(10, 20, 30)"]]) {
+      await theme(value);
+      await shown.waitForFunction(color => getComputedStyle(document.documentElement).backgroundColor === color, { timeout: 5000 }, color);
+      if (shown === frame) await page.waitForFunction(color => (window as unknown as Outer).color === color, { timeout: 5000 }, color);
+    }
   });
 
   it("reports a change of the page's own colour once per frame", async () => {
@@ -296,7 +308,8 @@ describe.skipIf(!process.env.E2E_CHROME)("An artifact in the frame of an app", (
   it("does nothing until it is asked", async () => {
     const { page, frame } = await show("sticky", { answers: false });
     await scroll(frame, 300, 400);
-    expect(await frame.evaluate(() => [document.adoptedStyleSheets.length, document.documentElement.getAttributeNames().length])).toEqual([0, 0]);
+    // Light or dark comes from the system, so nobody has to ask for it.
+    expect(await frame.evaluate(() => [document.adoptedStyleSheets.length, document.documentElement.getAttributeNames()])).toEqual([0, ["data-theme", "data-artifact-theme"]]);
     expect(new Set(await page.evaluate(() => (window as unknown as Outer).heard))).toEqual(new Set(["artifact:platform-navigation-ready", "__artifactCanvas", "artifact:preview-scroll"]));
   });
 });
