@@ -51,10 +51,10 @@ describe.skipIf(!process.env.E2E_CHROME)("Reader panels in the browser", () => {
     const confirm = '[role="alertdialog"] button[type="submit"]';
     // The moments, from the first sight of the button, at which it could be pressed.
     await page.evaluateOnNewDocument(selector => {
-      const watch = () => {
+      const watch = (now: number) => {
         const button = document.querySelector<HTMLButtonElement>(selector), seen = window as any;
-        if (button) seen.first ??= performance.now();
-        if (button && !button.disabled) seen.ready ??= performance.now() - seen.first;
+        if (button) seen.first ??= now;
+        if (button && !button.disabled) seen.ready ??= now - seen.first;
         requestAnimationFrame(watch);
       };
       requestAnimationFrame(watch);
