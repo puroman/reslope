@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { flushSync } from "react-dom";
 import { Banner, Button, Dialog } from "./design";
 import { useUi } from "./runtime";
 import { usePhone } from "./use-phone";
@@ -48,7 +49,11 @@ export default function ConfirmDialog(props: Props) {
     report("");
     set("submitting");
     try { await props.onConfirm(); close(props.onClose); }
-    catch (reason) { report(reason instanceof Error ? reason.message : t("Could not finish this.")); set("open"); }
+    catch (reason) {
+      flushSync(() => { report(reason instanceof Error ? reason.message : t("Could not finish this.")); set("open"); });
+      // The button that was pressed had to let go of the keyboard. What is asked now starts as the question did.
+      cancel.current?.focus();
+    }
     finally { running.current = false; }
   }
   const action = props.danger ? "danger" : props.cancelPrimary ? "secondary" : "primary";
