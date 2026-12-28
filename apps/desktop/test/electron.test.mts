@@ -2240,7 +2240,12 @@ it("shows a server again by itself soon after it is back", async () => {
     await ask("run", 0, `{ window.changes = 0; new MutationObserver(() => { window.changes++; }).observe(document.body, { childList: true, subtree: true, characterData: true }); }`);
     await pause(12_000);
     assert.equal(await ask("run", 0, "changes"), 0);
+    await click(".switch");
   } finally { await once(installations.listen(port, "127.0.0.1"), "listening"); }
+  // Not under an open menu, whose keyboard would go to the page.
+  await pause(12_000);
+  assert.deepEqual([(await ask("order")).at(-1), await ask("run", 0, `document.hasFocus() && !!document.activeElement.closest(".menu")`)], [0, true]);
+  await ask("key", 0, "Escape", []);
   await eventually(async () => (await ask("order")).at(-1), 1, 20_000);
   await eventually(() => ask("run", 1, `document.title.includes("Studio")`), true);
 });
