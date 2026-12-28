@@ -11,10 +11,9 @@ const STEP = 4 * 1024 * 1024;
 /** A file of the phone, or a part of one, as `packages/ui/upload/core` and Expo's `fetch` take it. It is read only when it is asked for:
     `slice` of Expo's own file reads all of it each time, and then fails. */
 class Part {
-  readonly type = "";
   /** The content tells files apart. Each share is a new copy with a time of its own. */
   readonly lastModified = 0;
-  constructor(private file: File, readonly name: string, private from: number, readonly size: number) {}
+  constructor(private file: File, readonly name: string, private from: number, readonly size: number, readonly type = "") {}
   slice(start = 0, end = this.size) {
     const first = Math.min(start, this.size);
     return new Part(this.file, this.name, this.from + first, Math.max(Math.min(end, this.size) - first, 0));
@@ -34,7 +33,7 @@ class Part {
   }
   async arrayBuffer() { return (await this.bytes()).buffer; }
 }
-export const fileToSend = (file: File, { name, size }: { name: string; size: number }) => new Part(file, name, 0, size) as unknown as globalThis.File;
+export const fileToSend = (file: File, { name, size, type }: { name: string; size: number; type?: string }) => new Part(file, name, 0, size, type) as unknown as globalThis.File;
 
 /** SHA-256 in hex. React Native's own blobs, which hold a text, can only be read with a reader. */
 export async function digest(data: Blob): Promise<string> {

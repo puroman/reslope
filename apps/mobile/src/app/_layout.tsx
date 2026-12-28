@@ -17,6 +17,7 @@ import { t } from "@/i18n";
 import { hasUnread, readNotice, readNotices, readNoticeTarget } from "@/notices";
 import { arrange, publish } from "@/publishing";
 import { recentsOf, rememberOpened, rememberWord } from "@/recents";
+import { clearPictures } from "@/pictures";
 import { beginSave, dropSaves } from "@/saves";
 import { reloadFeeds } from "@/screens/feed";
 import { Refused } from "@/screens/from-other-apps";
@@ -31,6 +32,7 @@ export const unstable_settings = { anchor: "index" };
 tidyCopies();
 void loadAccounts().then(checkCopies);
 dropSaves();
+clearPictures();
 listenForShares();
 AppState.addEventListener("change", state => {
   if (state !== "active") return;

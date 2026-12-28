@@ -1,13 +1,14 @@
 import { COMMENT_LIMITS, type CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
 import { scopeOf, type Composer } from "@reslope/ui/comments/core/composer";
 import { statusOf, type DiscussionFeed } from "@reslope/ui/comments/core/feed";
+import { hasContent } from "@reslope/ui/comments/core/drafts";
 import { typedMention } from "@reslope/ui/comments/core/mentions";
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type ComponentRef } from "react";
 import { AccessibilityInfo, ActivityIndicator, Platform, Pressable, Text, TextInput, View } from "react-native";
 import type { Person } from "@/comment-answers";
 import { t } from "@/i18n";
 import { Icon } from "@/parts/icon";
-import type { createComments } from "@/screens/comments";
+import { isPictureLost, type createComments } from "@/screens/comments";
 import { Spot, spotOf } from "@/screens/comment-parts";
 import { plainText } from "@/screens/comment-text";
 import { People, usePeople } from "@/screens/people";
@@ -32,16 +33,16 @@ interface Props {
 
 /** What the person answers in a thread, or a new comment. It is kept as it is typed. Where they may not answer any more it can still be copied. */
 export function ReplyField({ comments, composer, thread, may, feed, gone = false, onPick, focus, to }: Props) {
-  const { target, text, sending, saved, conflict } = useSyncExternalStore(composer.subscribe, composer.getState), { busy } = useSyncExternalStore(feed.subscribe, feed.getState);
+  const { target, text, sending, uploads, uploading, saved, conflict } = useSyncExternalStore(composer.subscribe, composer.getState), { busy } = useSyncExternalStore(feed.subscribe, feed.getState);
   const { unsent, unkept } = useSyncExternalStore(comments.subscribe, comments.now), field = useRef<ComponentRef<typeof TextInput>>(null), [focused, setFocused] = useState(false);
-  const place = comments.spot(composer), { body } = text, edited = thread && target?.kind === "edit" ? target.message.id : undefined, label = edited ? t("Edit comment") : thread ? t("Reply") : t("Add a comment"), failure = unsent?.get(composer), cause = failure?.body === body ? failure.cause : undefined, status = statusOf(cause);
+  const place = comments.spot(composer), { body } = text, edited = thread && target?.kind === "edit" ? target.message.id : undefined, label = edited ? t("Edit comment") : thread ? t("Reply") : t("Add a comment"), failure = unsent?.get(composer), cause = failure?.text.body === body && failure.text.images === text.images ? failure.cause : undefined, status = statusOf(cause);
   // The page can have chosen another place than the person meant, and this is all that a screen reader says before they write.
   const spoken = [label, to, place && spotOf(place), place?.file].filter(Boolean).join(", ");
   const now = edited ? thread!.messages.items.find(({ id }) => id === edited) : undefined, lost = now && (now.content.state === "deleted" ? t("This comment was deleted.") : thread!.permissions.messages[now.id]?.canEdit === false && t("You can’t change this comment any more."));
   const over = gone ? t("This thread is gone.") : lost ? lost : !may ? thread ? t("You can’t reply here any more.") : t("You can’t comment here any more.") : undefined;
   const unsaved = status === 400 && text.mentions.length ? t("Not saved. Somebody you named has another name now or can’t be named here. Delete the name and choose them again.") : [0, 502, 504].includes(status) ? t("No answer from the server. The change may have been saved.") : t("Could not save the change.");
-  const line = over ?? (conflict ? edited ? t("Latest saved comment:") : thread ? t("This reply was changed somewhere else.") : t("This comment was changed somewhere else.") : cause ? edited ? unsaved : status === 400 && text.mentions.length ? t("Not sent. Somebody you named has another name now or can’t be named here. Delete the name and choose them again.") : status >= 500 ? t("Not sent. The server had a problem.") : status ? t("Not sent. Try again.") : t("Not sent. No answer from the server.")
-    : unkept && !saved && body ? t("Your phone has no space left. This text is gone when the app closes.") : undefined);
+  const line = over ?? (isPictureLost(cause) ? t("A picture is not on the server any more. Remove it and add it again.") : conflict ? edited ? t("Latest saved comment:") : thread ? t("This reply was changed somewhere else.") : t("This comment was changed somewhere else.") : cause ? edited ? unsaved : status === 400 && text.mentions.length ? t("Not sent. Somebody you named has another name now or can’t be named here. Delete the name and choose them again.") : status >= 500 ? t("Not sent. The server had a problem.") : status ? t("Not sent. Try again.") : t("Not sent. No answer from the server.")
+    : unkept && !saved && hasContent({ body, attachments: text.images }) ? t("Your phone has no space left. This text is gone when the app closes.") : undefined);
   useEffect(() => { if (line) AccessibilityInfo.announceForAccessibility(line); }, [line]);
   // Android's sheet is a window of its own, and the system shows no keyboard for one that is not in front yet.
   useEffect(() => {
@@ -49,7 +50,7 @@ export function ReplyField({ comments, composer, thread, may, feed, gone = false
     const timer = setTimeout(() => field.current?.focus(), 300);
     return () => clearTimeout(timer);
   }, [focus]);
-  const mayType = target && !sending, maySend = mayType && !busy && !over && !conflict && body.trim() !== "";
+  const mayType = target && !sending, maySend = mayType && !busy && !over && !conflict && !uploading && hasContent({ body, attachments: text.images });
   const [caret, setCaret] = useState<number>(), moveTo = useRef<number>(null), at = mayType && text.mentions.length < 20 ? typedMention(body, caret ?? body.length) : null;
   const people = usePeople(comments.people, target && scopeOf(target), at?.query);
   function name(person: Person) {
@@ -113,7 +114,7 @@ export function ReplyField({ comments, composer, thread, may, feed, gone = false
               if (!mayType || composer.getState().sending || composer.getState().target !== target) return;
               composer.type(next);
               // What follows an erased text is one of its own, about the version on the screen.
-              if (!edited && body.trim() && !next.trim()) void comments.decide(composer, false);
+              if (!edited && body.trim() && !next.trim() && !text.images.length && !uploads.length) void comments.decide(composer, false);
             }} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onSelectionChange={({ nativeEvent: { selection } }) => setCaret(selection.end)}
             className="max-h-35 flex-1 p-0 text-[16px] text-foreground" />
           <Pressable accessibilityRole="button" accessibilityLabel={edited ? t("Save") : t("Send")} aria-busy={sending} disabled={!maySend} onPress={() => void comments.send(composer)} className={`mx-1 -my-2 size-11 items-center justify-center rounded-full active:opacity-80 ${maySend ? "bg-foreground" : "ios:bg-bg-active"}`}>
