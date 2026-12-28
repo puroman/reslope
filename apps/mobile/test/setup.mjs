@@ -85,10 +85,11 @@ const View = ({ onAccessibilityEscape, onLayout, ...props }) => {
   }, [onAccessibilityEscape, props.collapsable]);
   return createElement(web.View, { ...props, dataSet: { class: props.className } });
 };
-const ScrollView = ({ onContentSizeChange, ...props }) => {
+/** The wheel stands for a hand that drags. */
+const ScrollView = ({ onContentSizeChange, onScrollBeginDrag, ...props }) => {
   // eslint-disable-next-line react-hooks/exhaustive-deps -- As a phone does it: for a new size, not for a new function.
   useLayoutEffect(() => { onContentSizeChange?.(viewSize.width, viewSize.content ?? 0); }, [viewSize]);
-  return createElement(web.ScrollView, props);
+  return createElement(web.ScrollView, { ...props, onWheel: onScrollBeginDrag });
 };
 /** It takes Escape for Android's way back, once a fade is over, which jsdom does not draw. */
 const Modal = props => createElement(web.Modal, { ...props, animationType: "none", onShow: () => {
