@@ -850,6 +850,26 @@ it("leaves the keyboard in the page when a discussion is resolved and the commen
   assert.equal(await keyboardIn(), acme.view, "The strip took the keyboard");
 });
 
+for (const end of ["ends", "ends while Share is open"]) it(`takes the reader's buttons away when the access of the person ${end}, and gives the page the keyboard`, async () => {
+  const { slug } = await publish(acme, "Budget"), change = (policy: object) => acme.ask(`/artifacts/${slug}/main-sharing`, json({ action: "custom", policy }, "PUT"));
+  await change({ audience: "login", comments: true });
+  const { view } = await addColleague();
+  await app.ask("load", view, `${acme.server.address}/s/${slug}`);
+  await strips(...all);
+  // From the strip, as after a press on a button there.
+  if (end === "ends") {
+    await app.ask("focus", 0);
+    await run(0, `document.querySelector("#share").focus()`);
+  } else {
+    await inStrip("share");
+    await until(() => run(view, `!!document.querySelector(".unified-share")`), "Share does not open");
+  }
+  await change({ audience: "private", comments: true });
+  await until(() => run(view, `!document.querySelector("iframe") && document.body.innerText.includes("Access denied")`).catch(() => false), "The page does not close", 25_000);
+  await strips("back");
+  await until(async () => await app.ask("hasKeyboard", view) && !await app.ask("hasKeyboard", 0), "The page does not have the keyboard");
+});
+
 it("takes the strip's part of the menu away with the last of the menu, and its colours with it", async () => {
   const { slug } = await publish(acme, "Orange", "<style>body { background: #ff5a00; min-height: 100vh; }</style>");
   await go(acme, "/s/" + slug);
