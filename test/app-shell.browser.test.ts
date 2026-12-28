@@ -43,6 +43,27 @@ describe.skipIf(!process.env.E2E_CHROME)("The sidebar in the browser", () => {
     await expect.poll(label).toBe("Toggle sidebar");
   });
 
+  it("shows what was found after Enter, and leaves an empty search with Escape", async () => {
+    await open(700);
+    const search = async () => { await page.keyboard.press("/"); await expect.poll(label).toBe("Search artifacts"); };
+    const shut = () => expect.poll(async () => (await rail()).shut).toBe(true);
+    await search();
+    await page.keyboard.type("report");
+    await page.keyboard.press("Enter");
+    await shut();
+    await expect.poll(() => page.evaluate(() => document.activeElement?.className)).toBe("app-scroll");
+    await page.keyboard.press("Tab");
+    expect(await page.evaluate(() => document.activeElement?.textContent)).toBe("Report");
+
+    await search();
+    await page.keyboard.press("Escape");
+    await expect.poll(() => page.$eval(RAIL + " input", node => (node as HTMLInputElement).value)).toBe("");
+    expect((await rail()).shut).toBe(false);
+    await page.keyboard.press("Escape");
+    await shut();
+    await expect.poll(label).toBe("Toggle sidebar");
+  });
+
   it("leaves room beside the drawer to close it, with text twice as large", async () => {
     await open(375, 32);
     await page.click(TOGGLE);
