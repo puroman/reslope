@@ -58,10 +58,10 @@ export function fit(at: { x: number; y: number }, { x, y, width, height }: Box, 
   return { x: within(at.x, area.left - by - x, area.right + by - x - width), y: within(at.y, area.top - by - y, area.bottom + by - y - height) };
 }
 
-/** Beside the way back at the top left, or below it if there is no room or that is nearer. The width of the menu counts from the start, so that More does not move the group once more. */
-export function clear(at: { x: number; y: number }, { surface, menu }: Pick<ReturnType<typeof shape>, "surface" | "menu">, { left, top, right }: Area, size: number) {
+/** Beside the way back at the top left, or below it if there is no room or that is nearer and high enough. The width of the menu counts from the start, so that More does not move the group once more. */
+export function clear(at: { x: number; y: number }, { surface, menu }: Pick<ReturnType<typeof shape>, "surface" | "menu">, { left, top, right, bottom }: Area, size: number) {
   "worklet";
   const from = at.x + surface.x + menu.x, x = left + size + 8 - from, y = top + size + 8 - (at.y + surface.y);
   if (x <= 0 || y <= 0) return at;
-  return x <= y && from + x + menu.width <= right + pad ? { x: at.x + x, y: at.y } : { x: at.x, y: at.y + y };
+  return (x <= y || at.y + y + surface.y + surface.height > bottom + pad) && from + x + menu.width <= right + pad ? { x: at.x + x, y: at.y } : { x: at.x, y: at.y + y };
 }

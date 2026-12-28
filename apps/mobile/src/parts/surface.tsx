@@ -11,12 +11,14 @@ export type PageBehind = "light" | "dark";
 const glass = Number.parseInt(String(Platform.Version), 10) >= 26;
 /** Half of what is highest without a menu. The ends of all that is lower are round by that. */
 const cornerRadius = 26;
+/** It has its place already. Else iOS keeps it clear of the clock and the lower edge once more: after a turn the glass was cut, or nothing was drawn at all. */
+const free = { ignoreSafeArea: "all", pointerEvents: "none" } as const;
 
 /** What floats over a page lies on this. It fills its parent and keeps up with it while that changes its size. It takes no touches. */
 export function Surface({ page }: { page?: PageBehind }) {
   const colors = useColors();
   return (
-    <Host colorScheme={page} pointerEvents="none" style={StyleSheet.absoluteFill}>
+    <Host {...free} colorScheme={page} style={StyleSheet.absoluteFill}>
       <HStack modifiers={[frame({ maxWidth: Infinity, maxHeight: Infinity }), glass
         // Dark glass alone is too light for its white icons where a dark page has a light part.
         ? glassEffect({ glass: { variant: "regular", ...(page === "dark" && { tint: "#1c1c1eb3" }) }, shape: "roundedRectangle", cornerRadius })
@@ -29,7 +31,7 @@ export function Surface({ page }: { page?: PageBehind }) {
 export function SurfaceIcon({ icon, page, size = 44 }: { icon: IconName; page?: PageBehind; size?: number }) {
   const colors = useColors(), square = { width: size, height: size };
   return (
-    <Host colorScheme={page} pointerEvents="none" style={square}>
+    <Host {...free} colorScheme={page} style={square}>
       <HStack modifiers={glass ? [] : [foregroundStyle(colors.foreground)]}>
         <Image systemName={icons[icon] as ComponentProps<typeof Image>["systemName"]} modifiers={[font({ size: 20, weight: "medium" }), frame(square), contentShape(shapes.rectangle())]} />
       </HStack>
