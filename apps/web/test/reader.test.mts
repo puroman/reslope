@@ -377,7 +377,12 @@ test("a restore or a new name without an answer gives the dialog back", async t 
   assert.equal(await asksToStay(), true);
   await page.keyboard.press("Enter");
   await page.waitForSelector("[role=dialog] [role=alert] ::-p-text(Rename failed)");
-  assert.equal(await page.$eval(".reader-title-input", field => (field as HTMLInputElement).value), "Another name");
+  // The keyboard comes back to what was typed, and the next letter does not replace it. Only the dialog opens with all of it chosen.
+  await page.keyboard.type("s");
+  await page.focus("[role=dialog] .ds-button");
+  await page.focus(".reader-title-input");
+  await page.keyboard.type("!");
+  assert.equal(await page.$eval(".reader-title-input", field => (field as HTMLInputElement).value), "Another names!");
   await page.keyboard.press("Escape");
   await page.waitForSelector(".reader-title-input", { hidden: true });
   assert.equal(await asksToStay(), false);
@@ -588,6 +593,37 @@ test("a page that takes its time is announced, but not before a quick one would 
   await page.waitForFunction(line => !document.querySelector(line), {}, line);
   // The mouse gets no label over the text of the artifact, and a screen reader still has the name.
   assert.deepEqual(await page.$eval(".fs-frame", frame => [(frame as HTMLElement).title, frame.ariaLabel!.startsWith("Preview of ")]), ["", true]);
+});
+
+test("the line stays until the artifact is there, and the dark theme waits for it in the dark", async t => {
+  const { api, page, open } = await start(t);
+  const line = "[role=status] > .ds-progress";
+  await page.evaluateOnNewDocument(() => {
+    if (top !== window) return;
+    localStorage.setItem("reslope:theme", "dark");
+    const w = window as unknown as { colors: string[] };
+    w.colors = [];
+    new MutationObserver(() => {
+      const { canvasColor } = document.documentElement.dataset;
+      if (canvasColor && w.colors.at(-1) !== canvasColor) w.colors.push(canvasColor);
+    }).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-canvas-color"] });
+  });
+  const colors = () => page.evaluate(() => (window as unknown as { colors: string[] }).colors);
+  const says = (color: string) => `<script>parent.postMessage({ __artifactCanvas: "${color}" }, "*")</script>`;
+  // Every page says white before it has any style.
+  api.changePreview(() => ({ body: `${says("rgb(255, 255, 255)")}<style>body{background:#101820}</style>${says("rgb(16, 24, 32)")}`, wait: 1200 }));
+  await open("/s/q3", "owner");
+  await page.waitForSelector(line);
+  assert.deepEqual(await page.$eval(".fs-frame", frame => [getComputedStyle(frame).backgroundColor, getComputedStyle(frame.parentElement!).backgroundColor]), ["rgb(9, 9, 11)", "rgb(9, 9, 11)"]);
+  await page.waitForFunction(() => document.documentElement.dataset.canvasColor === "rgb(16, 24, 32)");
+  await page.waitForSelector(line, { hidden: true });
+  assert.deepEqual(await colors(), ["#09090b", "rgb(16, 24, 32)"]);
+  // One that stays white gets its white, and so does a page that says nothing: its letters are black.
+  for (const body of [says("rgb(255, 255, 255)"), "<h1>Silent</h1>"]) {
+    api.changePreview(() => ({ body }));
+    await open("/s/q3", "owner");
+    await page.waitForFunction(() => getComputedStyle(document.querySelector(".fs-frame")!).backgroundColor === "rgb(255, 255, 255)");
+  }
 });
 
 test("old addresses open the plain reader and keep the share link", async t => {

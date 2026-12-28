@@ -43,7 +43,8 @@ import { bindArtifactHost } from "@reslope/artifact-host";
 import { useMoves } from "./moves";
 import { useReaderCanvas } from "./reader-canvas";
 import { useRuntimeDownload } from "./runtime-download";
-import { useLostPreview } from "./use-lost-preview";
+import { useArtifactOnItsWay } from "./page-progress";
+import { isPage, usePreviewArrival } from "./use-preview-arrival";
 import { useSameViewer } from "./use-same-viewer";
 import { OpenInApp } from "./open-in-app";
 
@@ -187,12 +188,14 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   const commentComposer: CommentComposerRef = useRef(null);
   const servesComposer = Boolean(discussion) && selectedVersion === version.id;
   const frameKey = JSON.stringify([slug, selectedVersion, shareToken, shareMode, discussion?.userId, previewFile, frameGeneration, binding]);
-  const sendPreviewTheme = useReaderCanvas(frameRef, frameKey);
   const src = previewLocationTarget(
     path(previewTarget(slug, selectedVersion, previewFile ?? "", shareToken, binding)) +
       (gallery ? "&__artifact_gallery=1" : ""), location.search, "",
   );
-  const lost = useLostPreview(frameRef, frameKey, src, previewFile);
+  const arrival = usePreviewArrival(frameRef, frameKey, src, previewFile);
+  const lost = arrival === "missing" || arrival === "failed" ? arrival : undefined;
+  const sendPreviewTheme = useReaderCanvas(frameRef, frameKey, arrival === "silent" ? isPage(previewFile) ? "page" : "file" : undefined);
+  useArtifactOnItsWay(!arrival);
   const fragmentBridge = useRef<ReturnType<typeof bindPreviewLocation>>(null);
   useLayoutEffect(() => {
     const frame = frameRef.current;
