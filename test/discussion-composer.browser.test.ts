@@ -328,6 +328,104 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     expect(await stored()).toEqual([]);
   });
 
+  describe("while a new version takes the place of the one that a reader may see", () => {
+    const newer = ".comment-newer", GONE = "This discussion is no longer available with your current access.";
+    const replaced = async () => { api.supersede("v3"); await comeBack(); };
+    const caret = (selector: string) => page.$eval(selector, node => (node as HTMLTextAreaElement).selectionStart);
+    const refresh = (automatic: boolean) => page.evaluate(automatic => window.dispatchEvent(
+      new CustomEvent("reslope:refresh", { cancelable: true, detail: { versionId: "v3", automatic } })), automatic);
+    beforeEach(() => api.allow({ canReadVersions: false, canAggregate: false }));
+
+    it("lets them write on in the same place and takes the words along when they ask for it", async () => {
+      api.add("u-ben", "Only for version 2");
+      await open();
+      await write("Why is Basic 38");
+      const field = await page.$(editor);
+      for (let n = 0; n < 3; n++) await page.keyboard.press("ArrowLeft");
+      expect(await refresh(true)).toBe(false);
+      await replaced();
+      await page.waitForSelector(newer);
+      await page.keyboard.type("x");
+      await typed("Why is Basicx 38");
+      expect(await caret(editor)).toBe(13);
+      expect(await field!.evaluate(node => node.isConnected && node === document.activeElement)).toBe(true);
+      expect(await text(newer)).toContain("There is a new version of this page. Your text goes on there as a comment on the whole page.");
+      expect(await text("#artifact-comments")).not.toContain(GONE);
+      expect(await text("#artifact-comments")).not.toContain("Only for version 2");
+      // Sending does not post to a version that is over, nor to one that nobody has seen.
+      await sendByKeyboard();
+      await typed("Why is Basicx 38");
+      await page.waitForSelector(newer, { hidden: true });
+      await expect.poll(focused).toBe("Comment");
+      expect(api.posted()).toEqual([]);
+      await sendByKeyboard();
+      await expect.poll(() => api.posted()).toMatchObject([{ body: "Why is Basicx 38", scope: { versionId: "v3" } }]);
+      await expect.poll(stored).toEqual([]);
+    });
+
+    it("keeps the field of a reply without the discussion, and goes on with it as a comment", async () => {
+      const id = api.add("u-ben", "Only for version 2");
+      await open();
+      await openThread(id);
+      await page.type(reply, "I agree");
+      await replaced();
+      await page.waitForSelector(newer);
+      await page.keyboard.type(" with Ben");
+      await typed("I agree with Ben", reply);
+      expect(await text("#artifact-comments")).not.toContain("Only for version 2");
+      await page.locator(newer + " ::-p-text(Show new version)").click();
+      await typed("I agree with Ben");
+      await expect.poll(focused).toBe("Comment");
+      await send();
+      await expect.poll(() => api.posted()).toMatchObject([{ body: "I agree with Ben", scope: { versionId: "v3" }, anchor: { kind: "document" } }]);
+    });
+
+    it("says so after a refused send, before the page has noticed", async () => {
+      await open();
+      await write("Too late");
+      api.supersede("v3");
+      await send();
+      await page.waitForSelector(newer);
+      await typed("Too late");
+      expect(await page.$(".comment-error")).toBeNull();
+    });
+
+    it("shows the new version by itself as soon as the text is gone", async () => {
+      await open();
+      await write("Never mind");
+      expect(await refresh(true)).toBe(false);
+      await replaced();
+      await page.waitForSelector(newer);
+      await press("Discard draft");
+      await page.waitForSelector(newer, { hidden: true });
+      await page.waitForSelector(editor + ":enabled");
+      expect(await value()).toBe("");
+    });
+
+    it("tells a reader who writes nothing about the version too, and not about their access", async () => {
+      await open();
+      await replaced();
+      await page.waitForSelector(".comment-panel .ds-banner ::-p-text(There is a new version of this page.)");
+      expect(await text("#artifact-comments")).not.toContain(GONE);
+      await page.locator(".comment-panel .ds-banner ::-p-text(Show new version)").click();
+      await page.waitForSelector(editor + ":enabled");
+    });
+
+    it("says that access is gone when there is no new version", async () => {
+      api.add("u-ben", "For readers only");
+      await open();
+      await write("Still there?");
+      const refused = api.refuse(404, ({ path }) => /\/permissions$/.test(path), Infinity);
+      await comeBack();
+      await page.waitForSelector(".comment-error");
+      expect(await text(".comment-error")).toContain(GONE + " Your draft is preserved.");
+      expect(await text("#artifact-comments")).not.toContain("For readers only");
+      await page.keyboard.type(" Yes");
+      await typed("Still there? Yes");
+      void refused;
+    });
+  });
+
   it("restores drafts stored before this version and resends them under the same request", async () => {
     const id = api.add("u-ben", "Where are the figures?");
     const base = { requestId: REQUEST, scope: { siteId: "site", versionId: "v2", entry: { kind: "main" } } };
