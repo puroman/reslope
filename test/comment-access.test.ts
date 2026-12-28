@@ -176,9 +176,10 @@ describe("Returning by a link after a newer version", () => {
     expect(await receiptShare(shown, newer, reader.id)).toBeNull();
   });
 
-  it("can be mentioned in the newer version after writing there without the link", async () => {
+  it.each([null, "viewer", "editor"] as const)("can be mentioned in the newer version only after writing there (role %s)", async role => {
     const { reader, link, newer, start, answer, site } = await returned();
     const scope = { ...link.scope, versionId: newer }, other = await account();
+    if (role) await putUserSiteRole(sql, site.id, reader.id, role, null);
     const { thread } = await start(link.as(other), scope);
     const mentionable = async () => mayMention(sql, mentionAudience((await getSiteBySlug(site.slug))!, scope, { userId: other.id }), reader.id);
     expect(await mentionable()).toBe(false);
