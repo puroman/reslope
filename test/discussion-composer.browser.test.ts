@@ -280,6 +280,23 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     expect(await text(".comment-notice")).toBe("Sent without the image that could not be uploaded.");
   });
 
+  it("shows the images in the order in which they were chosen, whichever is there first", async () => {
+    /** The one that was there first is marked, because all of them look the same. */
+    const row = () => page.$$eval(".comment-upload-item, .comment-upload-pending", nodes => nodes.map(node => node.matches("[data-early]") ? "early" : node.matches(".comment-upload-item") ? "there" : "coming"));
+    await open();
+    await write("See these");
+    const held = api.hold(isUpload);
+    await attach("one.png", "two.png");
+    await held.arrived;
+    await page.waitForSelector(".comment-upload-item");
+    await page.$eval(".comment-upload-item", node => { node.setAttribute("data-early", ""); });
+    expect(await row()).toEqual(["coming", "early"]);
+    expect(await text(".comment-upload-pending")).toContain("one.png");
+    held.release();
+    await attached(2);
+    expect(await row()).toEqual(["there", "early"]);
+  });
+
   it("keeps the keyboard in the composer when an image is removed", async () => {
     await open();
     await write("See this");

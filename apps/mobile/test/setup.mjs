@@ -91,8 +91,13 @@ const ScrollView = ({ onContentSizeChange, ...props }) => {
   return createElement(web.ScrollView, props);
 };
 /** It takes Escape for Android's way back, once a fade is over, which jsdom does not draw. */
-const Modal = props => createElement(web.Modal, { ...props, animationType: "none" });
-mock.module("react-native", () => ({ ...web, Modal, BackHandler, Keyboard, View, ScrollView, Pressable, TextInput, FlatList, Image, PlatformColor: name => name,
+const Modal = props => createElement(web.Modal, { ...props, animationType: "none", onShow: () => {
+  // An iPhone's window ignores what the app had asked for before it was there.
+  if (web.Platform.OS === "ios") delete bars.picture;
+  props.onShow?.();
+} });
+const StatusBar = ({ barStyle }) => { useEffect(() => { bars.picture = barStyle; return () => { delete bars.picture; }; }, [barStyle]); return null; };
+mock.module("react-native", () => ({ ...web, Modal, StatusBar, BackHandler, Keyboard, View, ScrollView, Pressable, TextInput, FlatList, Image, PlatformColor: name => name,
   Share: { sharedAction: "sharedAction", share: (...asked) => phone.sheet(...asked) } }));
 
 /** The phone's files by name, and what the app sends: a test can take the place of `phone.fetch`. */
@@ -236,8 +241,9 @@ mock.module("expo-router", () => ({
   },
   useLocalSearchParams: () => Object.fromEntries(new URLSearchParams(window.location.search)),
 }));
-mock.module("expo-router/react-navigation", () => ({ useHeaderHeight: () => 0, useTheme: () => ({ dark: false }) }));
-/** How the clock and Android's buttons are drawn now. */
+mock.module("expo-router/react-navigation", () => ({ useHeaderHeight: () => 0, useTheme: () => ({ dark: theme.dark }) }));
+globalThis.replaceFile = (path, exports) => mock.module(new URL(path, import.meta.url).pathname, () => exports);
+/** How the clock and Android's buttons are drawn now, and both in the window of Android's sheet. */
 globalThis.bars = {};
 const bar = name => ({ style }) => { useEffect(() => { bars[name] = style; }, [style]); return null; };
 mock.module("expo-status-bar", () => ({ StatusBar: bar("clock") }));
@@ -269,7 +275,7 @@ const Swipeable = ({ ref, enabled, onSwipeableWillOpen, children }) => {
 };
 mock.module("react-native-gesture-handler/ReanimatedSwipeable", () => ({ default: Swipeable }));
 /** The theme the app asked for last, and the one that what lies behind the pages was made for. */
-globalThis.theme = { asked: undefined, behind: undefined };
+globalThis.theme = { asked: undefined, behind: undefined, dark: false };
 mock.module("expo-system-ui", () => ({ setBackgroundColorAsync: async () => { theme.behind = theme.asked; } }));
 mock.module("uniwind", () => ({ Uniwind: { setTheme: name => { theme.asked = name; } }, useCSSVariable: names => names.map(name => name.replace("--color-", "")) }));
 
@@ -331,7 +337,10 @@ mock.module("@expo/ui/jetpack-compose", () => ({
   Badge: box, BadgedBox: Object.assign(box, { Badge: box }), IconButton: button, FilledIconButton: button, HorizontalFloatingToolbar: box, Spacer: () => null, RNHostView: box, Snackbar: () => null,
   DropdownMenuPopup: ({ expanded, children }) => expanded && createElement("nav", null, children), DropdownMenuGroup: box, DropdownMenuItem: menuItem,
   SelectableDropdownMenuItem: Object.assign(({ selected, onClick, children }) => createElement("button", { role: "switch", "aria-checked": selected, onClick }, children), menuItem),
-  ModalBottomSheet: ({ ref, children }) => {
+  ModalBottomSheet: ({ ref, contentColor, children }) => {
+    // As in Material: a light color for what it holds makes the clock and the buttons of its window light.
+    const icons = { "#ffffff": "light", "#000000": "dark", foreground: theme.dark ? "light" : "dark" }[contentColor];
+    useEffect(() => { bars.sheet = icons; return () => { delete bars.sheet; }; }, [icons]);
     useImperativeHandle(ref, () => ({ hide: async () => { androidAsked.hidden = true; await androidAsked.sliding; } }));
     return createElement("div", { role: "dialog" }, children);
   },

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { COMMENT_LIMITS, type CommentAttachment, type CommentMessage, type CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
 import { createComposer, type Target } from "@reslope/ui/comments/core/composer";
 import type { Draft } from "@reslope/ui/comments/core/drafts";
+import { inOrder } from "@reslope/ui/comments/core/images";
 
 const scope = { siteId: "site", versionId: "v2", entry: { kind: "main" as const } };
 const share = { ...scope, entry: { kind: "share" as const, shareId: "client" } };
@@ -206,6 +207,57 @@ describe("adding images", () => {
     uploads[3].accept(image("late"));
     await settled();
     expect(composer.getState()).toMatchObject({ uploads: [], text: { images: [] } });
+  });
+
+  it("keeps the order in which they were chosen, whichever is there first", async () => {
+    const composer = start(), ids = () => composer.getState().text.images.map(({ id }) => id);
+    const row = () => inOrder(composer.getState().text.images, composer.getState().uploads).map(each => "percent" in each ? each.name : each.id);
+    composer.open(comment());
+    composer.addImages(["one.png", "two.png", "three.png"].map(name => file(name)));
+    uploads[2].accept(image("three"));
+    await settled();
+    expect(row()).toEqual(["one.png", "two.png", "three"]);
+    uploads[0].refuse();
+    uploads[1].accept(image("two"));
+    await settled();
+    expect([row(), ids()]).toEqual([["one.png", "two", "three"], ["two", "three"]]);
+    composer.addImages([file("four.png")]);
+    uploads[3].accept(image("four"));
+    composer.retryUpload(composer.getState().uploads[0].id);
+    await settled();
+    expect(row()).toEqual(["one.png", "two", "three", "four"]);
+    uploads[4].accept(image("one"));
+    await settled();
+    expect(ids()).toEqual(["one", "two", "three", "four"]);
+    expect(stored[0].attachments).toMatchObject(["one", "two", "three", "four"].map(id => ({ id })));
+    await composer.send();
+    expect(outbox.send.mock.calls[0][1]).toMatchObject({ images: ["one", "two", "three", "four"].map(id => ({ id })) });
+  });
+
+  it("keeps their order when others are removed meanwhile", async () => {
+    const composer = start(), ids = () => composer.getState().text.images.map(({ id }) => id);
+    composer.open(comment());
+    composer.addImages(["one.png", "two.png", "three.png", "four.png"].map(name => file(name)));
+    uploads[2].accept(image("three"));
+    uploads[3].accept(image("four"));
+    await settled();
+    composer.removeImage(image("three"));
+    composer.cancelUpload(composer.getState().uploads[0].id);
+    uploads[1].accept(image("two"));
+    await settled();
+    expect(ids()).toEqual(["two", "four"]);
+  });
+
+  it("knows an edit that the server has with its images in another order", async () => {
+    const composer = start();
+    composer.open(edit);
+    composer.addImages([file()]);
+    uploads[0].accept(image("new"));
+    await settled();
+    outbox.send.mockRejectedValueOnce(refusal(409));
+    outbox.latest.mockResolvedValue({ ...message("Posted", 2), attachments: [image("new"), image("posted")] });
+    await composer.send();
+    expect(composer.getState()).toMatchObject({ target: null, conflict: null });
   });
 });
 

@@ -59,13 +59,13 @@ describe("pictures in a comment that is not sent yet", () => {
     assert.deepEqual([did, fresh().getState().uploading], [["upload one.png v4 main", "upload two.png v4 main"], true]);
     await coming[1]!.answer();
     await coming[0]!.answer();
-    assert.deepEqual([did.slice(2), kept()], [[], [["See this", "two", "one"]]]);
+    assert.deepEqual([did.slice(2), kept()], [[], [["See this", "one", "two"]]]);
     leave();
     assert.deepEqual(did.slice(2), ["drop two", "drop one"]);
     await open();
-    assert.deepEqual(fresh().getState().text.images.map(({ id }) => id), ["two", "one"]);
+    assert.deepEqual(fresh().getState().text.images.map(({ id }) => id), ["one", "two"]);
     await comments.send(fresh());
-    assert.deepEqual([sent[0]!.images.map(({ id }) => id), kept(), did.some(each => each.startsWith("forget"))], [["two", "one"], [], false]);
+    assert.deepEqual([sent[0]!.images.map(({ id }) => id), kept(), did.some(each => each.startsWith("forget"))], [["one", "two"], [], false]);
   });
 
   it("stay on the phone for another try after a no, and not once the person takes them away", async () => {
@@ -228,7 +228,7 @@ describe("pictures in a comment that is not sent yet", () => {
       composer.retryUpload(composer.getState().uploads[0]!.id);
       await comments.send(composer);
       await coming[2]!.answer();
-      assert.deepEqual([went(), kept()], [[["See this", "two", "one"]], []]);
+      assert.deepEqual([went(), kept()], [[["See this", "one", "two"]], []]);
     });
 
     it("go without one that the person takes away meanwhile", async () => {
@@ -484,6 +484,23 @@ describe("pictures in a comment that is not sent yet", () => {
       await press(() => button("Add pictures"));
       assert.match(text(), /A comment can have 4 pictures\./);
       assert.doesNotMatch(text(), /can’t be read/);
+    });
+
+    it("keep the order in which they were chosen, whichever is there first, and are sent in it", async () => {
+      await open({ choose: async () => [picture("one"), picture("two"), picture("three")] });
+      await draw();
+      await press(() => button("Add pictures"));
+      const row = () => [...document.querySelectorAll("[aria-label^='Picture']")].map(each => each.getAttribute("aria-label")!.replace(/^Picture,? ?/, "") || "there");
+      await coming[2]!.answer();
+      await coming[0]!.answer(new Error("No route"));
+      assert.deepEqual(row(), ["Try again", "Loading…", "there"]);
+      await coming[1]!.answer();
+      assert.deepEqual(row(), ["Try again", "there", "there"]);
+      await press(() => button("Picture, Try again"));
+      await coming[3]!.answer();
+      assert.deepEqual(row(), ["there", "there", "there"]);
+      await press(() => button("Send"));
+      assert.deepEqual(sent.map(({ images }) => images.map(({ id }) => id)), [["one", "two", "three"]]);
     });
 
     it("say so if the list of photos does not open, and have no button in an app without one", async () => {
