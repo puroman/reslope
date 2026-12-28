@@ -110,5 +110,17 @@ test("What an open page shows once it is closed to its reader", { timeout: 120_0
     assert.deepEqual(got.filter(([status]) => ![401, 403, 404, 410].includes(status)), [], change);
     await close();
   });
-  await Promise.all([...closing, writing(), ...links]);
+  // Behind a link that shows the latest version a new one is no closed door.
+  const replaced = async () => {
+    const { slug } = await publish("Terms", "private"), { page, close } = await visitor("team");
+    const { token } = await send(`/artifacts/${slug}/shares`, "POST", { policy: "public", mode: "comment" });
+    await page.goto(`${publicUrl}/v/${token}?comments`);
+    await page.waitForSelector(create + ":enabled");
+    await page.type(create, "Is this right?");
+    await send(`/artifacts/${slug}/versions`, "POST", { mode: "paste", html: "<h1>Terms, revised</h1>" });
+    await says(page, "There is a new version of this page.");
+    assert.ok(!(await text(page)).includes(covered));
+    await close();
+  };
+  await Promise.all([...closing, writing(), ...links, replaced()]);
 });

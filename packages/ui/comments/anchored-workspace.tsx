@@ -18,7 +18,7 @@ const GONE = "The commented part is not in this version.";
 const SLOW = "The page is still loading. It moves to the comment once it is ready.";
 
 export type AnchoredWorkspaceProps = Pick<CommentWorkspaceProps,
-  "floating" | "slug" | "scope" | "filePath" | "shareToken" | "initialThreadId" | "notification" | "byLink" | "visible" | "runtimeComposer" | "onClosed"> & {
+  "floating" | "slug" | "scope" | "filePath" | "shareToken" | "initialThreadId" | "notification" | "byLink" | "visible" | "runtimeComposer" | "onClosed" | "latest"> & {
   frameRef: RefObject<HTMLIFrameElement | null>;
   packagePaths?: boolean;
   /** Changes when the host replaces or reloads the frame. */
