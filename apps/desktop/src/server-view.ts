@@ -390,7 +390,10 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     say();
   }, show: artifact => open(home + "s/" + encodeURIComponent(artifact)), open,
   forget: async () => {
-    const done = await Promise.race([pause(500, false), contents.mainFrame.executeJavaScript(forgetScript).then(done => done === true, () => false)]);
+    const ask = async () => contents.mainFrame.executeJavaScript(forgetScript);
+    let done = false;
+    // A page that is just leaving never answers, and after a sign-out in the page it often is. The next one can.
+    for (let n = 0; n < 2 && !done && !contents.isDestroyed(); n++) done = await Promise.race([pause(500, false), ask().then(done => done === true, () => false)]);
     if (done || contents.isDestroyed()) return done;
     settle("signed-out");
     await endPage(contents);

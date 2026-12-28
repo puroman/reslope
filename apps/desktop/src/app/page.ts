@@ -42,10 +42,13 @@ function drawToast() {
 }
 /** Counts the forms, so that an answer for one that was cancelled is dropped. */
 let turn = 0;
+/** How many windows about Get and Send the main process has not closed yet. A state from before that still has the window, and would bring it back. */
+let closing = 0;
 /** Takes a state unless a newer one is here already. */
 function take(next: State) {
   if (next.number < state.number) return false;
   state = next;
+  if (closing) state.move = undefined;
   return true;
 }
 const refresh = async () => take(await app.state());
@@ -141,7 +144,8 @@ function toggleMenu(on: boolean) {
 function closeMove() {
   if (!state.move) return;
   state.move = undefined;
-  void app.move("close", "", "", "", "");
+  closing++;
+  void app.move("close", "", "", "", "").catch(() => {}).then(() => app.state()).finally(() => { closing--; }).then(renew, () => {});
 }
 function takeLink(next: Offer) {
   if (mustAnswer()) {
@@ -920,12 +924,13 @@ function takeBack(id: ReaderAct, late = false) {
 }
 app.onShow(next => next === "switch-account" ? void switchAccount() : next === "agents" ? void showAgents() : next === "next-part" ? nextPart() : next && typeof next === "object" ? "reader" in next ? takeBack(next.reader, next.late) : askLeaving(next) : go(next));
 app.onLink(takeLink);
-app.onState(next => {
+function renew(next: State) {
   if (!take(next)) return;
   // A form keeps what was typed in it. Its screen does not depend on the list.
   if (screen === "add" && !state.move) return;
   const focused = document.activeElement !== document.body;
   draw();
   if (focused && document.activeElement === document.body) document.querySelector<HTMLElement>("[data-first]")?.focus();
-});
+}
+app.onState(renew);
 void refresh().then(draw);

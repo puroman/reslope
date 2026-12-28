@@ -43,7 +43,7 @@ export function openProgram(program: string, profile: string, values: string[] =
       const hear = (message: { id?: number; result?: unknown; error?: string }) => {
         if (message.id !== id) return;
         child.off("message", hear);
-        if (message.error) failed(new Error(message.error));
+        if (message.error) failed(new Error(`${message.error} It was asked: ${values.map(String).join(" ").slice(0, 300)}`));
         else done(message.result as T);
       };
       child.on("message", hear);
