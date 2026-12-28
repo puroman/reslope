@@ -1236,6 +1236,72 @@ describe("the comments of an artifact", () => {
         }
       });
 
+      describe("and so does a comment that was begun there", () => {
+        const text = "About the chart", draft = `Draft, ${text}`, field = () => document.querySelector("textarea") as unknown as HTMLTextAreaElement | null;
+        const place = { kind: "html", schemaVersion: 1, filePath: "index.html", selector: "#chart", quote: { exact: "The chart" }, viewport: { width: 390, height: 844 } } as const;
+        let sent: string[][], kept: () => string[][];
+        /** The person reads `here`, and has begun a comment about a place in `there`. */
+        const begun = async (here: string, there: string) => {
+          const server = sampleComments(), drafts = server.drafts("alex", "report");
+          sent = [];
+          kept = () => drafts.read().map(({ body, scope, anchor }) => [body, scope.versionId, anchor!.kind]);
+          drafts.write([{ kind: "create", scope: { siteId: "report", versionId: there, entry: { kind: "main" } }, anchor: place, body: text, requestId: null, updatedAt: 1 }]);
+          discussion = { ...server, create(...given) { sent.push([given[1].body, given[0].scope.versionId, given[0].anchor.kind]); return server.create(...given); } };
+          versions = [version(3, { current: true }), version(2)];
+          card = here;
+          await act(async () => root.render(null));
+          await visitAll();
+          await press("Show controls, 2 unread");
+          await press("Comments, 2 unread");
+          await waitFor(draft);
+          did = [];
+        };
+
+        it("in an older version and in a newer one, with its text and its place, and is sent for there", async () => {
+          for (const [here, there] of [["v3", "v2"], ["v2", "v3"]] as const) {
+            await begun(here, there);
+            assert.equal(field()!.value, "");
+            await press(draft);
+            assert.deepEqual([did[0], sheet()], [`ask ${there}`, undefined]);
+            await comes();
+            for (let each = 0; each < 20 && field()?.value !== text; each++) await act(settled);
+            assert.deepEqual([field()!.value, field()!.getAttribute("aria-label"), named(draft)], [text, "Add a comment, The chart", undefined]);
+            assert.deepEqual([kept(), sent], [[[text, there, "html"]], []]);
+            await press("Send");
+            await act(settled);
+            assert.deepEqual([kept(), sent], [[], [[text, there, "html"]]]);
+          }
+        });
+
+        it("or goes on here if that version is gone, and stays as it is if it does not open now", async () => {
+          refused = { v2: "unreachable" };
+          await begun("v3", "v2");
+          await press(draft);
+          assert.ok(sheet()!.includes("Couldn’t open that version"));
+          assert.deepEqual([field()!.value, kept()], ["", [[text, "v2", "html"]]]);
+          refused = { v2: "missing" };
+          await press(draft);
+          assert.ok(sheet()!.includes("That version is gone. Your comment is about the whole artifact now."));
+          assert.deepEqual([field()!.value, kept()], [text, [[text, "v3", "document"]]]);
+          await press("Send");
+          await act(settled);
+          assert.deepEqual(sent, [[text, "v3", "document"]]);
+        });
+
+        it("but not once the person has chosen another version", async () => {
+          refused = { v2: "unreachable" };
+          await begun("v3", "v2");
+          await press(draft);
+          refused = {};
+          await act(async () => { document.querySelector<HTMLElement>("[role=dialog] [aria-label=Close]")!.click(); await settled(); });
+          for (const name of ["Show controls, 2 unread", "More", "Versions"]) await press(name);
+          await act(async () => { [...document.querySelectorAll<HTMLElement>("[role=dialog] [role=button], [role=dialog] button")].find(each => /Version 2/.test(each.getAttribute("aria-label") ?? each.textContent!))!.click(); await settled(); });
+          await comes();
+          await act(settled);
+          assert.deepEqual([did.filter(each => each.startsWith("ask")), sheet()], [["ask v2", "ask v2"], undefined]);
+        });
+      });
+
       it("once for two taps, and nowhere once the person has opened the comments again", async () => {
         await again(readableBy);
         await misses();
