@@ -75,7 +75,7 @@ const behind = (color?: string) => color === undefined ? undefined : isDark(colo
 
 /** One quiet button over an artifact. It opens to what the person can do with the artifact, and brings the way back. */
 export function Controls({ library, slug, title, page, edges, tag, onLatest, news, offline = false, like, keeping, audience, comments, covered, state, setState, onComments, onWhole, onVersions, onLeave, guest }: Props) {
-  const { controlsPlace, setControlsPlace, openInBrowser, share } = useData(), { top, bottom } = useSafeAreaInsets(), keyboard = useKeyboardHeight();
+  const { controlsPlace, setControlsPlace, openInBrowser, share } = useData(), { top, left, right, bottom } = useSafeAreaInsets(), keyboard = useKeyboardHeight();
   const pin = usePin(library, slug), failed = useFailedPin(library), ios = Platform.OS === "ios", away = offline ? undefined : onLatest;
   const unread = useUnread(comments), badge = !offline && unread?.count ? unread.text : undefined, withUnread = (label: string) => badge ? `${label}, ${t("{n} unread", { n: badge })}` : label;
   /** The group closes first, so that nothing opens over it. */
@@ -96,7 +96,7 @@ export function Controls({ library, slug, title, page, edges, tag, onLatest, new
       tag={tag === undefined ? undefined : offline ? { text: tag } : { text: tag, label: t("{version}. Versions", { version: tag }), onPress: versions, action: state !== "rest" && away ? { label: t("Latest"), about: t("Open the latest version"), onPress: then(away) } : undefined }}
       pick={{ text: t("Tap the part you want to comment on."), label: t("Whole page"), onPress: then(onWhole) }}
       news={failed ?? news}
-      place={controlsPlace} onPlace={setControlsPlace} top={above} bottom={below}
+      place={controlsPlace} onPlace={setControlsPlace} top={above} left={left} right={right} bottom={below}
       taken={keyboard && keyboard + (ios ? 8 : bottom + 8)} covered={covered ? height => bar + 0.6 * (height - bar) : undefined}
       page={controlsPlace.height < 0.5 ? upper : lower} corner={upper} />
   );

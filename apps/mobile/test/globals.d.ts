@@ -55,6 +55,8 @@ declare const wayBack: (() => boolean)[];
 declare const keyboard: Record<string, ((event: { endCoordinates: { height: number; screenY: number } }) => void) | undefined>;
 /** How the clock and Android's buttons are drawn now. */
 declare const bars: { clock?: string; buttons?: string; /** Android's sheet has its own. */ sheet?: { clock?: string; buttons?: string }; /** What a full picture asked for in its window. */ picture?: string };
+/** Which way each screen of the app may turn, by its route, and `all` the others. */
+declare const orientations: Record<string, string | undefined>;
 /** Puts other exports in the place of a file's, named as from this folder. */
 declare const replaceFile: (path: string, exports: object) => void;
 /** What each button that marks a finger on it was given last, by its name. */
