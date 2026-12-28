@@ -46,7 +46,7 @@ export function ReaderGroup({ toggle, news, back, tools, panel }: ReaderGroupPro
     const ends = Math.max(0, ...closing?.getAnimations().map(({ effect, currentTime }) => Number(effect!.getComputedTiming().endTime) - Number(currentTime)) ?? []);
     const drawn = menu || Boolean(menuBox?.querySelector("[role=menu]"));
     tell({ comments: !panel!.comments || comments === null ? null : { open: comments?.open ?? null, unread: comments?.unread ?? 0, ready: Boolean(comments) },
-      share: panel!.shares, word, open: shown, tab: drawn && left !== undefined ? { left, width: width!, ...ends && { gone: Math.round(Date.now() + ends) } } : null, home });
+      share: panel!.shares, more: panel!.menus || Boolean(first ?? like), word, open: shown, tab: drawn && left !== undefined ? { left, width: width!, ...ends && { gone: Math.round(Date.now() + ends) } } : null, home });
   };
   useEffect(say);
   const resized = useEffectEvent(say);
@@ -102,7 +102,7 @@ export function ReaderGroup({ toggle, news, back, tools, panel }: ReaderGroupPro
 
   return <>
     {/* What the panel shows is not drawn here, but its way back and its menu are the reader's. */}
-    <div ref={parked} hidden>{back}{tools?.(menuBox, undefined, <>{first}{like && <Like {...like} />}</>)}</div>
+    <div ref={parked} hidden>{back}{tools?.(menuBox, undefined, (first ?? like) && <>{first}{like && <Like {...like} />}</>)}</div>
     {/* The keyboard comes back to this place, and the app takes it on to the panel. */}
     <Pressable ref={toggle} tabIndex={-1} aria-label={t("Artifact actions")} aria-expanded={false} onClick={() => more(true)}
       onFocus={({ currentTarget, relatedTarget }) => {
