@@ -309,7 +309,7 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
     expect(await desk.page().$(".comment-history-banner")).toBeNull();
   });
 
-  it("does the same on the page of a notification, which keeps its frame", async () => {
+  it("does the same for a comment that a notification opens", async () => {
     const id = comment("Notes", { file: "docs/notes.html" }), old = comment("Older", { version: "v1" });
     await desk.page().goto(`${desk.origin()}/?comments=all&notification=${id}`);
     await shows("docs/notes.html in v2");

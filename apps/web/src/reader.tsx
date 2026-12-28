@@ -43,7 +43,8 @@ import { bindArtifactHost } from "@reslope/artifact-host";
 import { useMoves } from "./moves";
 import { useReaderCanvas } from "./reader-canvas";
 import { useRuntimeDownload } from "./runtime-download";
-import { useLostPreview } from "./use-lost-preview";
+import { useArtifactOnItsWay } from "./page-progress";
+import { isPage, usePreviewArrival } from "./use-preview-arrival";
 import { useSameViewer } from "./use-same-viewer";
 import { OpenInApp } from "./open-in-app";
 
@@ -77,9 +78,15 @@ export function ArtifactPage(props: ArtifactPageProps) {
 type ArtifactPageProps = {
   artifact: ArtifactMetadata; previewFile?: string; shareToken?: string; shareMode?: "view" | "comment" | "edit"; collection?: string;
   readerBinding?: string;
+  /** The page opened from a notification: its comment is open, and the version stays the one it was written on. */
+  opened?: {
+    threadId: string; notificationId: string; messageId: string;
+    /** This person came to the artifact by a link and has only the discussion and its version without it. */
+    byLink: boolean;
+  };
 };
 
-function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collection, readerBinding }: ArtifactPageProps) {
+function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collection, readerBinding, opened }: ArtifactPageProps) {
   const { slug, version, title, management, permissions } = artifact;
   const { t, path, request, emailDomains } = useUi();
   const basePath = path("/").replace(/\/$/, "");
@@ -95,7 +102,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     return () => window.removeEventListener(OFFICIAL_CHANGED, refresh);
   }, [revalidate]);
   const query = new URLSearchParams(location.search);
-  const rememberedVersion = query.get("version") || artifact.visit?.pinnedVersionId;
+  const rememberedVersion = opened ? version.id : query.get("version") || artifact.visit?.pinnedVersionId;
   const [frameGeneration, setFrameGeneration] = useState(0);
   const isLive = !shareToken && !rememberedVersion;
   useArtifactRefresh(reload => {
@@ -105,7 +112,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   });
   const phone = usePhone();
   /** The comments and their pins are on the page. */
-  const [controls, setControls] = useState(query.has("comments") || query.has("thread") || query.has("draft"));
+  const [controls, setControls] = useState(query.has("comments") || query.has("thread") || query.has("draft") || Boolean(opened));
   const liveSetup = artifact.liveSetup === true && !shareToken;
   const sharesData = artifact.uses?.includes("db") ?? true;
   const [liveOpen, setLiveOpen] = useState(() => liveSetup && query.get("panel") === "live");
@@ -187,12 +194,14 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   const commentComposer: CommentComposerRef = useRef(null);
   const servesComposer = Boolean(discussion) && selectedVersion === version.id;
   const frameKey = JSON.stringify([slug, selectedVersion, shareToken, shareMode, discussion?.userId, previewFile, frameGeneration, binding]);
-  const sendPreviewTheme = useReaderCanvas(frameRef, frameKey);
   const src = previewLocationTarget(
     path(previewTarget(slug, selectedVersion, previewFile ?? "", shareToken, binding)) +
-      (gallery ? "&__artifact_gallery=1" : ""), location.search, "",
+      (gallery ? "&__artifact_gallery=1" : ""), opened ? "" : location.search, "", // a notification's address is not the artifact's business
   );
-  const lost = useLostPreview(frameRef, frameKey, src, previewFile);
+  const arrival = usePreviewArrival(frameRef, frameKey, src, previewFile);
+  const lost = arrival === "missing" || arrival === "failed" ? arrival : undefined;
+  const sendPreviewTheme = useReaderCanvas(frameRef, frameKey, arrival === "silent" ? isPage(previewFile) ? "page" : "file" : undefined);
+  useArtifactOnItsWay(!arrival);
   const fragmentBridge = useRef<ReturnType<typeof bindPreviewLocation>>(null);
   useLayoutEffect(() => {
     const frame = frameRef.current;
@@ -283,7 +292,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   // The way back knows what was searched for there.
   const backHref = collectionHref && previousHref.split("?")[0] !== collectionHref ? collectionHref : previousHref;
   const { status } = artifact;
-  const list = useVersions(slug, version.id, surface === "versions" || (!isLive && status?.selected?.role !== "latest"), shareToken);
+  const list = useVersions(slug, version.id, surface === "versions" || (!isLive && !opened?.byLink && status?.selected?.role !== "latest"), shareToken);
   const latest = list.fresh?.versions.find(({ id }) => id === list.fresh?.currentVersionId);
   const older = list.fresh ? list.fresh.currentVersionId !== version.id : status?.selected?.role === "other";
   const word = older ? t("Older version") : status?.draft ? t("Draft") : status && status.lifecycle.state !== "active" ? t("Retired") : undefined;
@@ -318,9 +327,9 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     </div>}
     {(level || freshness) && <Separator />}
     {move?.line}
-    <MenuItem label={t("Versions")} icon={<History size={16} />} onClick={pick("versions")} />
+    {!opened?.byLink && <MenuItem label={t("Versions")} icon={<History size={16} />} onClick={pick("versions")} />}
     {directoryAction}
-    {!shareToken && <>
+    {!shareToken && !opened?.byLink && <>
       <MenuItem label={t(pinned ? "Unpin" : "Pin")} icon={pinned ? <PinOff size={16} /> : <Pin size={16} />} disabled={pins.pending.has(slug)} onClick={() => { fold(); setSurface(undefined); void togglePin(); }} />
       {discussion?.userId && <OpenInApp slug={slug} version={rememberedVersion} account={discussion.userId} />}
       <MenuItem label={t("Download")} icon={<Download size={16} />} onClick={pick("download")} />
@@ -401,7 +410,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
         {!wayOut && move?.word && <Button variant="ghost" size="sm" className="-me-3 min-h-11 px-3 text-[length:inherit] underline underline-offset-3" onClick={move.open}>{move.word.next}</Button>}
       </>}
       panel={{ word: older ? "older" : status?.draft ? "draft" : word ? "retired" : null, open: sharing ? "share" : covered || comparison ? "dialog" : surface ? "more" : null, menu: surface === "menu",
-        comments: Boolean(discussion), saving: savingShare,
+        comments: Boolean(discussion), shares: !opened?.byLink, saving: savingShare,
         first: wayOut && <MenuLinkItem closeOnClick label={wayOut.label} icon={<ArrowRight size={16} />} render={<VersionLink href={wayOut.href} />} onClick={follow} />,
         share: on => { if (on) share(); else setSharing(null); },
         more: on => {
@@ -409,7 +418,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
           else setSurface(undefined);
         } }}
       tools={(menuBox, content, first) => <>
-        <InlineMenu open={surface === "menu"} container={menuBox} className={menuClass} finalFocus={() => toggle.current?.ariaExpanded === "true" /* else what the menu opened has it */}
+        {(!opened?.byLink || directoryAction || first) && <InlineMenu open={surface === "menu"} container={menuBox} className={menuClass} finalFocus={() => toggle.current?.ariaExpanded === "true" /* else what the menu opened has it */}
           onOpenChange={(next, { reason, event }) => {
             // A press on the group may begin a drag, so there only a click counts. The keyboard clicks without a press.
             if (reason === "trigger-press" && event instanceof window.MouseEvent && event.detail) return;
@@ -425,9 +434,9 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
           trigger={<Button variant="ghost" iconOnly aria-label={t("More")} title={t("More")} onClick={event => { if (event.detail) setSurface(surface === "menu" ? undefined : "menu"); }}>
             {surface === "menu" ? <ChevronDown className="in-data-[half=top]:rotate-180" /> : <Ellipsis />}</Button>}>
           <div ref={content} className="p-1.5">{first}{menu}</div>
-        </InlineMenu>
-        <Button variant="ghost" iconOnly className="reader-share" aria-label={shareName} title={shareName} aria-haspopup="dialog" aria-expanded={!!sharing}
-          onClick={share}><AccessIcon aria-hidden="true" /></Button>
+        </InlineMenu>}
+        {!opened?.byLink && <Button variant="ghost" iconOnly className="reader-share" aria-label={shareName} title={shareName} aria-haspopup="dialog" aria-expanded={!!sharing}
+          onClick={share}><AccessIcon aria-hidden="true" /></Button>}
         <div className="reader-engagement" ref={setActionSlot} />
       </>} />
     {comparison && <NativeDialog ref={comparisonDialog} className={comparisonClass} aria-label={t("Compare versions")} onClose={() => setComparison(undefined)}>
@@ -447,6 +456,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
         slug={slug} scope={{ siteId: discussion.siteId, versionId: version.id,
           entry: discussion.shareId ? { kind: "share", shareId: discussion.shareId } : { kind: "main" } }}
         filePath={discussion.filePath} packagePaths={discussion.packagePaths} shareToken={shareToken}
+        initialThreadId={opened?.threadId} notification={opened} address={opened && exit}
         previewGeneration={frameKey} readerBinding={binding}
         frameRef={frameRef} runtimeComposer={commentComposer} onPreviewVersionChange={viewHistoryVersion} />
     </CommentSession.Provider>}

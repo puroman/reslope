@@ -1,13 +1,10 @@
 /* What the reader shares with the notification view, which uses these names without classes of its own.
    The layer sits below the utilities, so a component that has its own classes wins over it. */
 @layer components {
-  .fs-viewer { position: fixed; inset: 0; overflow: hidden; background: var(--muted); }
+  /* What the artifact says of its colour, and until then the theme. */
+  .fs-viewer { --reader-canvas: var(--fs-canvas, var(--color-preview-light)); position: fixed; inset: 0; overflow: hidden; background: var(--muted); }
+  html[data-theme="dark"] .fs-viewer { --reader-canvas: var(--fs-canvas, var(--color-preview-dark)); }
   .fs-stage-wrap { position: absolute; inset: 0; display: flex; justify-content: center; }
-  .fs-stage { position: relative; width: 100%; height: 100%; background: var(--color-preview-light); }
-  .fs-frame { display: block; width: 100%; height: 100%; border: 0; background: var(--color-preview-light); }
-
-  .viewer-brand-logo { display: inline-flex; align-items: center; flex: none; overflow: hidden; }
-  @media (max-width: 720px) {
-    .brand > .viewer-brand-logo { width: 28px; justify-content: center; }
-  }
+  .fs-stage { position: relative; width: 100%; height: 100%; background: var(--reader-canvas); }
+  .fs-frame { display: block; width: 100%; height: 100%; border: 0; background: var(--reader-canvas); }
 }

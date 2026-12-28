@@ -13,7 +13,7 @@
     --dot-hit: clamp(44px, 2.75rem, 56px);
     /* Where the room for the comments begins. */
     --reader-top: env(safe-area-inset-top, 0px);
-    background: var(--fs-canvas, var(--color-preview-light));
+    background: var(--reader-canvas);
   }
   .fs-viewer[data-floating]:has(> .reader-header) {
     --header-height: calc(var(--space-12) + var(--space-2) + env(safe-area-inset-top));
