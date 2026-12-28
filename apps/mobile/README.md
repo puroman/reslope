@@ -260,6 +260,13 @@ A person can choose a part of the page for a new comment. The server puts its sc
 - **It ends** with a choice, "Whole page", the cross, both ways back, the app in the background, another page or version and a page that stops. What comes later is not heard. If the script never answers, the app says that no place can be chosen here.
 - **Going to the place of a comment** is the other question to the same script, and needs no tap in the page. The comments stay open until the page has answered, so a place that is gone is said where the person looks. The script scrolls, and takes the mark away after a moment, which ends the question. A place in another file of the artifact is named and not opened. In another version a place is looked for only by its words.
 
+## Pictures in a comment
+
+- **Choosing:** [`pictures.ts`](src/pictures.ts) asks the module for the system's own list of photos, so the app needs no permission. Without the module there is no button.
+- **The files** lie in one folder for each account in the cache folder. One goes when its comment is sent, when the person takes it away or when the artifact is left. Signing out deletes the folder, and each start deletes all of them. Until then the field shows the picture from there and asks no server for it.
+- **Sending waits** for the pictures. [`comments.ts`](src/screens/comments.ts) sends once, when the last one is there, and not at all while one has failed or is gone from the server.
+- **The sample states** whose names begin with `comments-pictures` show the row in the field. They need no module.
+
 ## A file from another app
 
 Other apps can hand Reslope one page, PDF, Office file or archive. [`plugins/share.cjs`](plugins/share.cjs) puts it into the share sheets of both systems.

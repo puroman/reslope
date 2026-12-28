@@ -255,7 +255,9 @@ describe("the comments on a server", () => {
     assert.equal(await picture(), undefined);
     for (says of ["", "<svg onload=alert(1)>", "GIF89a", { url: "https://elsewhere.example.test/a.png" }]) assert.equal(await picture(), undefined);
     says = png();
-    for (status of [302, 401, 403, 404, 500]) assert.equal(await picture(), undefined);
+    for (status of [302, 401, 403, 500]) assert.equal(await picture(), undefined);
+    status = 404;
+    await assert.rejects(picture(), { status: 404 });
     assert.deepEqual([...phone.files], [...kept], "nothing of it is written to the phone");
     stop.abort();
     await assert.rejects(picture());

@@ -3,6 +3,7 @@ import type { CommentMention } from "@reslope/contracts/discussions/mention-type
 import { createComposer, type Composer, type Target, type Text } from "@reslope/ui/comments/core/composer";
 import { draftKey, type Draft, type DraftStore } from "@reslope/ui/comments/core/drafts";
 import { createDiscussionFeed, isRefused, statusOf, threadWith, type DiscussionFeed, type FeedClock } from "@reslope/ui/comments/core/feed";
+import { MOST_IMAGES, pickImages } from "@reslope/ui/comments/core/images";
 import { createUnread, nothingUnread } from "@reslope/ui/comments/core/unread";
 import { openOnes, opensHere, type ReaderAccess } from "@reslope/ui/comments/core/view";
 import { randomUUID } from "expo-crypto";
@@ -102,6 +103,10 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
   const unsure = new Set<string>();
   /** What the person has sent while its pictures were on their way. Each goes once, when the last one is there. */
   const waits = new Set<Composer>();
+  /** The pictures of a text that is not sent whose files are still on the phone, by what the composer calls their upload, and then by the server's id. They are shown from there. */
+  const files = new Map<string, Picture>();
+  /** The pictures that the server does not have any more. */
+  const gone = new Set<string>();
   /** What the next new comment is about, if the artifact's page or the person has named it. */
   let place: CommentAnchor | undefined;
 
@@ -167,6 +172,8 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
   function close(next: Discussion) {
     for (const composer of composers.values()) halt(composer);
     composers.clear();
+    for (const file of files.values()) file.drop();
+    files.clear();
     set(next);
   }
 
@@ -253,6 +260,7 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
 
   const chosen = () => discussion.open?.getState().selected ?? discussion.resolved?.getState().selected;
 
+  const isKept = (composer: Composer) => [...composers.values()].includes(composer);
   const tried = (composer: Composer, unsent?: { text: Text; cause: unknown }) => new Map(discussion.unsent).set(composer, unsent);
 
   /** A new comment that was begun in another version is asked for there first: its answer may have been lost. If that version has none and
@@ -297,16 +305,17 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
         const message = target.kind === "create" ? thread.messages.items[0]! : await server.send(target, text, id).catch(no);
         // If the artifact was left meanwhile, the composer does not find it by itself.
         if (target.kind === "edit" && !threadId && !isHere()) drafts.write(drafts.read().filter(each => each.requestId !== begun.requestId || wordingOf(each, each.attachments) !== wordingOf(text, text.images)));
+        release(text.images);
         taken = message.id;
         unsure.delete(message.id);
         return { thread, message };
       },
       latest: async ({ thread: { thread }, message: { id } }) => (await threadWith(server, thread.id, id).catch(refused(isForbidden, isHere))).messages.items.find(each => each.id === id),
       upload(scope, file) {
-        const stop = new AbortController(), drop = () => (file as Partial<Picture>).drop?.();
-        // After a no its file stays, for another try.
-        const done = server.upload(scope, file, stop.signal).then(answer => { drop(); return answer; }, refused(isSignedOut, isHere));
-        return { done, cancel() { stop.abort(); drop(); } };
+        const stop = new AbortController(), picture = file as Picture;
+        // After a no it stays as it was, for another try.
+        const done = server.upload(scope, file, stop.signal).then(answer => { if (!stop.signal.aborted) call(picture, answer.image.id); return answer; }, refused(isSignedOut, isHere));
+        return { done, cancel() { stop.abort(); call(picture); picture.drop(); } };
       },
       forget: ({ id }) => forgetPictures([id]),
     } });
@@ -319,7 +328,55 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
   }
 
   /** Pictures that no comment gets any more. Without an answer the server deletes them a week after they came. It keeps those that a comment has. */
-  function forgetPictures(ids: Iterable<string>) { for (const id of ids) void server.forget(id).catch(() => {}); }
+  function forgetPictures(ids: Iterable<string>) {
+    for (const id of ids) {
+      release([{ id }]);
+      void server.forget(id).catch(() => {});
+    }
+  }
+
+  /** Gives this file another name, or none. */
+  function call(file: Picture, id?: string) {
+    for (const [name, each] of files) if (each === file) files.delete(name);
+    if (id) files.set(id, file);
+  }
+
+  /** The phone needs the files of these no more. */
+  function release(images: { id: string }[]) {
+    for (const { id } of images) {
+      files.get(id)?.drop();
+      files.delete(id);
+    }
+  }
+
+  /** The person chooses pictures for what they write, or one `instead` of a picture that is gone. Gives how many of them the phone cannot read. */
+  async function add(composer: Composer, instead?: CommentAttachment): Promise<number> {
+    const count = () => { const { text, uploads } = composer.getState(); return text.images.length + uploads.length; }, { target } = composer.getState();
+    const chosen = await server.choose!(instead ? 1 : MOST_IMAGES - count()), readable = chosen.filter(each => each !== undefined);
+    const now = composer.getState(), isOpen = isKept(composer) && now.target === target && !now.sending && !waits.has(composer);
+    if (isOpen && instead && readable.length) composer.removeImage(instead);
+    const { accepted } = pickImages(isOpen ? readable : [], count());
+    composer.addImages(accepted);
+    composer.getState().uploads.slice(now.uploads.length).forEach(({ id }, at) => files.set(id, accepted[at] as Picture));
+    for (const file of readable) if (!accepted.includes(file)) file.drop();
+    return isOpen ? chosen.length - accepted.length : 0;
+  }
+
+  /** The address of a picture that the person has put into a text. */
+  async function addressOf(id: string, signal: AbortSignal) {
+    const file = files.get(id);
+    if (file) return file.uri;
+    try { return await server.picture(id, signal); } catch (cause) {
+      if (statusOf(cause) === 404 && !gone.has(id)) {
+        gone.add(id);
+        set({ ...discussion });
+      }
+      throw cause;
+    }
+  }
+
+  /** Whether it has a picture that the server does not have any more. */
+  const lacks = (composer: Composer) => { const { text } = composer.getState(); return text.images.some(({ id }) => gone.has(id)) || hasLostPicture(text, discussion.unsent?.get(composer)); };
 
   /** It is about a place in another version, or has pictures, which the server takes only there. Here it would lose them, so it waits, unless the server may have it already. */
   const isAway = ({ threadId, requestId, scope, anchor, attachments }: Draft) => !threadId && !requestId && scope.versionId !== about.scope.versionId && anchor !== undefined && (Boolean(attachments?.length) || anchor.kind !== "document" || anchor.filePath !== about.anchor?.filePath);
@@ -474,12 +531,12 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     const list = listNow(), sight = looking;
     if (!list || list.getState().busy) return;
     const { target, text, uploads, uploading } = composer.getState();
-    if (uploads.some(({ problem }) => problem) || hasLostPicture(text, discussion.unsent?.get(composer))) return;
+    if (uploads.some(({ problem }) => problem) || lacks(composer)) return;
     if (uploading) {
       waits.add(composer);
       return set({ ...discussion, unsent: tried(composer), said: undefined });
     }
-    const id = threadBy(composer), isHere = () => discussion.canRead && looking === sight, isKept = () => [...composers.values()].includes(composer);
+    const id = threadBy(composer), isHere = () => discussion.canRead && looking === sight;
     const edits = id && target?.kind === "edit";
     // Nothing is new in it, and the server has nothing else as far as the app knows. Otherwise the server decides.
     if (edits && !unsure.has(target.message.id) && chosen()?.messages.items.find(each => each.id === target.message.id)?.revision === target.message.revision && target.message.content.state === "visible" && wordingOf(target.message.content, target.message.attachments) === wordingOf(text, text.images)) return decide(composer, false);
@@ -489,11 +546,16 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
       try {
         await composer.send();
         if (edits) unsure.delete(target.message.id);
-        if (isKept()) set({ ...discussion, sent: taken });
+        if (isKept(composer)) set({ ...discussion, sent: taken });
       } catch (cause) {
         failed = true;
         // Its field says so, also if the comments were closed meanwhile.
-        if (isKept()) set({ ...discussion, unsent: tried(composer, { text: composer.getState().text, cause }) });
+        if (isKept(composer)) set({ ...discussion, unsent: tried(composer, { text: composer.getState().text, cause }) });
+        // The field shows which one it is.
+        if (isPictureLost(cause)) {
+          release(text.images);
+          for (const { id } of text.images) void addressOf(id, new AbortController().signal).catch(() => {});
+        }
         if (!isHere()) return;
         tellUnsent(composer, id, edits);
         // The rights, or the thread itself, are others now.
@@ -715,6 +777,15 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     send,
     /** Whether it goes by itself when its pictures are there. */
     waits: (composer: Composer) => waits.has(composer),
+    /** Not if the app has no way to choose pictures. */
+    canAdd: () => Boolean(server.choose),
+    add,
+    lacks,
+    addressOf,
+    /** Whether the server does not have this picture any more. */
+    isGone: (id: string) => gone.has(id),
+    /** The address of one that is on its way or did not get to the server. */
+    sentFrom: (upload: string) => files.get(upload)?.uri,
     resume,
     discard,
     decide,

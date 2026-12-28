@@ -1,5 +1,6 @@
 import { countText } from "@reslope/contracts/i18n";
 import type { CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
+import { hasContent } from "@reslope/ui/comments/core/drafts";
 import { statusOf, type DiscussionFeed, type FeedState } from "@reslope/ui/comments/core/feed";
 import type { Composer } from "@reslope/ui/comments/core/composer";
 import { pinOf } from "@reslope/ui/comments/core/overview";
@@ -54,8 +55,8 @@ const never = () => () => {};
 const unseen = () => {};
 /** Where somebody has begun to write. */
 function begun(composer: Composer) {
-  const { target, text } = composer.getState();
-  return text.body.trim() ? target : undefined;
+  const { target, text, uploads } = composer.getState();
+  return hasContent({ body: text.body, attachments: text.images }) || uploads.length ? target : undefined;
 }
 /** It has nothing to show, and nothing more to say than that. */
 const isBare = (list?: FeedState) => list?.drawn && !list.rows.length && !list.loading && !list.problem && !list.arrived;
