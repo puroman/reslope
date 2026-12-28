@@ -145,7 +145,7 @@ export const sampleData: Omit<Data, "allowsHttp" | "setAllowsHttp" | "openLibrar
   copies: { subscribe: () => () => {}, turn: () => 0, find: async () => undefined, all: async ({ id }) => kept(id), count: account => kept(account).length, used: () => ["team", "studio"].flatMap(kept).reduce((sum, { size }) => sum + size, 0), outdated: ({ slug }) => slug === "pricing-page-option-b", open: () => undefined, keep: async () => ({ ok: true }), making: () => undefined, stop() {}, remove() {} },
   sendFor: () => async () => { throw new Error("There is no server"); },
   readVersions: async () => ({ ok: true, versions: versions() }),
-  readAudience: async () => "tenant",
+  readDetails: async () => ({ audience: "tenant" }),
   commentServer: () => sampleComments(),
   openInBrowser() {},
   openLink: async () => {},
