@@ -1950,6 +1950,15 @@ describe("the pins on the page", () => {
     assert.equal(pins().length, 3);
   });
 
+  it("stay below an iPhone's clock and battery, also over a page that wants all of the screen", async () => {
+    above = 62;
+    await comeWith();
+    await says(size, places(lies(markerOf("Net revenue"), 20), lies(markerOf("41 days"), 300)));
+    await waitFor(() => pins().length);
+    const down = (words: string) => [...function* () { for (let each: HTMLElement | null = pin(words)!; each; each = each.parentElement) yield Number.parseFloat(each.style.top); }()].find(top => top > 0);
+    assert.deepEqual([down("Priya Nair"), down("Mei Tanaka")], [62, 296]);
+  });
+
   it("go while the page moves, and are back when it has rested for a quarter of a second", async () => {
     await comeWith();
     for (const down of [10, 20, 30]) {

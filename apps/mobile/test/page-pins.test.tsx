@@ -19,3 +19,10 @@ it("behind the menu, and where no place is free, there is none, and two that mee
   for (const spot of clearOf([row, back], "open", Array.from({ length: 200 }, (_, index) => at(index * 7 % 370, index * 13 % 770, String(index))), room))
     for (const box of [row, back]) assert.ok(spot.x >= box.x + box.width || spot.x + 28 <= box.x || spot.y >= box.y + box.height || spot.y + 28 <= box.y);
 });
+
+it("none stands above the free top, where an iPhone has its clock and battery", () => {
+  const top = 62, high = { ...row, y: 62 };
+  assert.deepEqual(clearOf([], "rest", [at(356, 40, "a"), at(356, 62, "b"), at(356, 200, "c")], room, top), [at(356, 62, "a", "b"), at(356, 200, "c")]);
+  // Above the row there is room only behind the clock.
+  assert.deepEqual(clearOf([high, back], "open", [at(356, 63, "a"), at(20, 50, "b")], room, top), [at(356, 122, "a"), at(20, 112, "b")]);
+});
