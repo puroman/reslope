@@ -295,6 +295,10 @@ section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin
 }
 /* In a low window only the buttons stay, each on one line, and the title goes up with the rest. */
 @media (max-height: 479px) {
+  /* The buttons stay in view, and what does not fit goes under them. */
+  .center { padding-bottom: 0; scroll-padding-bottom: 64px; }
+  .center > .card { padding-bottom: 16px; }
+  .center .acts { position: sticky; bottom: 0; padding: 8px 0; background: var(--background); }
   .move .dialog { overflow-y: auto; scroll-padding-bottom: 96px; }
   .move .body { flex: none; overflow: visible; }
   .move footer { position: sticky; bottom: 0; display: grid; grid-template-columns: repeat(2, minmax(0, auto)); justify-content: end; background: var(--popover); }

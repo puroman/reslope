@@ -373,6 +373,8 @@ async function start() {
       return openSession(connection);
     },
     show: async connection => {
+      // The sign-out can have failed to clear it. Only now is nobody writing there who would lose something.
+      if (cleanUp.get(connection.id) === "sign-out") await forgetWork(connection.id).catch(() => {});
       // Not earlier, because a sign-in that does not work out leaves the person signed out.
       await cleanUp.done(connection.id, "sign-out", "undo");
       views.get(connection.id)?.reload();
@@ -490,6 +492,15 @@ async function start() {
         }
       } else if (await reached({ id, baseUrl }) === "down") throw error;
       return null;
+    }
+  }
+
+  /** A server that was away comes back by itself while somebody looks at its screen. One question at a time, because an answer can take longer than the pause. */
+  async function lookForServer() {
+    while (!window.isDestroyed()) {
+      await new Promise(done => setTimeout(done, 10_000));
+      const [id, page] = [...views].find(([, { view }]) => view === shown) ?? [];
+      if (id && page && troubles.get(id) === "down" && !hidden && !window.isMinimized() && !covered && (id !== here || hereRuns())) await page.retry().catch(() => {});
     }
   }
 
@@ -1102,6 +1113,7 @@ async function start() {
   });
   for (const [id, ending] of cleanUp.left()) void leave(id, finish(id, ending));
   setInterval(() => void keepSignedIn(), day);
+  void lookForServer();
   unread.start();
   updates?.start();
   if (atLogin) void local?.start();

@@ -1081,6 +1081,31 @@ it("leaves nothing of a signed-out person in a file after the next start, also w
   assert.equal(await openField(acme), "");
 });
 
+it("clears again before the next sign-in what the sign-out could not clear", async () => {
+  const { slug } = await publish(acme, "Being discussed");
+  await go(acme, "/s/" + slug);
+  await openField(acme);
+  await write(acme, thought);
+  await until(async () => (await drafts(acme)).length, "The draft is not stored");
+  await go(north, "/");
+  // Without a page of the account, the app clears the storage itself.
+  await restart(false);
+  await until(async () => (await app.ask<string>("address", await front())).startsWith(north.server.address), "The server is not there");
+  north.view = await front();
+  await app.ask("keepWork");
+  await signOutInSettings();
+  await until(() => run(0, `document.body.innerText.includes("Signed out")`), "It does not sign out");
+  await pause(1000);
+  await app.ask("keepWork", false);
+  await app.ask("show", null);
+  await inMenu(acme);
+  await says("Signed out of");
+  acme.view = north.view + 1;
+  await signInAgain(acme);
+  await go(acme, "/s/" + slug);
+  assert.equal(await openField(acme), "");
+});
+
 it("takes the comment away also when its page hangs at the sign-out and wakes up later", async () => {
   const { slug } = await publish(acme, "Being discussed");
   await go(acme, "/s/" + slug);
