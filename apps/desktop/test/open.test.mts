@@ -1041,7 +1041,7 @@ it("opens the address of a discussion", async () => {
   const thread = await comment(acme, slug, versionId, "Is this right?");
   await go(acme, "/");
   await go(acme, `/s/${slug}#comment=${thread}`);
-  await until(() => run(acme.view, `!!document.querySelector(".activity-panel, .comment-panel")?.innerText.includes("Is this right?")`), "The discussion does not open");
+  await until(() => run(acme.view, `!!document.querySelector(".comment-thread")?.innerText.includes("Is this right?")`), "The discussion does not open");
 });
 
 it("asks nothing before a comment, a reply or an edit, because the app keeps them", async () => {
@@ -1051,7 +1051,8 @@ it("asks nothing before a comment, a reply or an edit, because the app keeps the
     await go(acme, "/");
     await go(acme, "/s/" + slug);
     await openField(acme);
-    if (kind !== "create") await click(acme.view, `document.querySelector(".activity-panel [data-thread-id], .comment-panel [data-thread-id]")`);
+    // The reply that was begun opens its discussion again.
+    if (kind === "reply") await click(acme.view, `document.querySelector(".activity-panel [data-thread-id], .comment-panel [data-thread-id]")`);
     if (kind === "edit") {
       await click(acme.view, `document.querySelector(".comment-message-menu")`);
       await click(acme.view, `[...document.querySelectorAll("[role=menuitem]")].find(item => item.innerText.trim() === "Edit")`);
