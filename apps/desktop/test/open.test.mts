@@ -1020,6 +1020,24 @@ it("takes the strip's part of the menu away with the last of the menu, and its c
   assert.equal(await ring("share"), "true " + await run(0, `{ const probe = document.body.appendChild(document.createElement("i")); probe.style.color = "var(--ring)"; const color = getComputedStyle(probe).color; probe.remove(); color; }`));
 });
 
+it("does not bring the strip's part of the menu back when the page names a later time for the same end", async () => {
+  await go(acme, "/s/" + (await publish(acme, "Plain page")).slug);
+  await strips(...all);
+  const state = await run<{ reader: { said: object } }>(0, "reslope.state()"), joined = () => run<boolean>(0, `document.documentElement.hasAttribute("data-tab")`);
+  const tell = (gone?: number) => app.ask("sendState", { ...state, reader: { ...state.reader, said: { ...state.reader.said, tab: { left: 100, width: 270, ...gone && { gone } } } } });
+  await tell();
+  await until(joined, "The strip does not join the menu");
+  await tell(Date.now() + 200);
+  assert.equal(await joined(), true);
+  await until(async () => !await joined(), "The strip's part stays");
+  await tell(Date.now() + 5000);
+  await pause(100);
+  assert.equal(await joined(), false);
+  // The next menu has it again.
+  await tell();
+  await until(joined, "The strip does not join the next menu");
+});
+
 it("joins the strip and the menu to the pixel, also in the smallest window and with a large page", async () => {
   const { slug } = await publish(acme, "Harbor lights");
   const moreIcons = () => run<boolean[]>(0, `[...document.querySelectorAll("#more svg")].map(icon => icon.checkVisibility())`);
