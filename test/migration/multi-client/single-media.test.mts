@@ -36,6 +36,10 @@ for (const mount of ["", "/migration"]) {
         return shown instanceof HTMLImageElement ? shown.naturalWidth > 0 : shown instanceof HTMLMediaElement && shown.duration > 0 && shown.controls;
       }, {}, tag);
       await plays();
+      for (const [value, color] of [["dark", "rgb(0, 0, 0)"], ["light", "rgb(244, 245, 241)"]]) {
+        await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value }]);
+        await frame.waitForFunction(color => getComputedStyle(document.body).backgroundColor === color, {}, color);
+      }
       await openReaderMore(page);
       await page.locator(back).click();
       await frame.locator("#file-tree a").click();
