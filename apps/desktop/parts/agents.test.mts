@@ -46,6 +46,28 @@ const listens = (port: number) => {
   return once(server, "listening").then(() => ({ heard, server }));
 };
 
+it("leads from the empty library to the agents in Settings and back, each time", async () => {
+  const app = await open(), front = async () => (await app.ask<number[]>("order")).at(-1), chosen = () => app.ask("run", 0, "document.activeElement.innerText");
+  await until(async () => await front() === 1, "The library is not there");
+  const middle = `[...document.querySelectorAll("#main a")].find(link => link.textContent === "Connect an agent")`, side = `[...document.querySelectorAll("aside a")].find(link => link.textContent === "Connect an agent")`;
+  await until(() => app.ask("run", 1, `!!${middle} && !!${side}`).catch(() => false), "The library is not empty, or has no way to the agents");
+  const address = await app.ask("address", 1);
+  for (const link of [middle, side, middle]) {
+    await app.ask("run", 1, link + ".click()");
+    await until(async () => await front() === 0 && await chosen() === "Claude Code", "The keyboard is not at the agents");
+    if (link === side) await press(app, "Connect Claude Code").then(() => says(app, "Connected"));
+    await app.ask("run", 0, `document.querySelector(".back").click()`);
+    await until(async () => await front() === 1, "The library is not back");
+    assert.ok(await app.ask("run", 1, `!!${middle}`));
+    assert.equal(await app.ask("address", 1), address);
+  }
+  assert.deepEqual(app.opened, []);
+  // The next test begins without an agent.
+  await app.ask("show", "agents");
+  await press(app, "Disconnect Claude Code");
+  await until(() => !existsSync(kept("claude")), "Claude Code is still connected");
+});
+
 it("lets each connected agent into the library until the person disconnects it, also after a restart at another address", async () => {
   const app = await open(), agents: Awaited<ReturnType<typeof startAgent>>[] = [], proxy = await listens(0);
   try {
