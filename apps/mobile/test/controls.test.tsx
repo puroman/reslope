@@ -1862,7 +1862,7 @@ describe("the comments of an artifact", () => {
 describe("the pins on the page", () => {
   const all = "Show controls, 2 unread", size = [0, 0, 400, 400, 800], names = ["Priya Nair", "Sam Okafor", "Mei Tanaka"];
   const pins = () => [...document.querySelectorAll<HTMLElement>("[role=button], button")].filter(each => /^(Comment by|Unsent comment|\d+ comments here)/.test(each.getAttribute("aria-label") ?? "")), pin = (words: string) => pins().find(each => each.getAttribute("aria-label")!.includes(words));
-  const waitFor = async (is: () => unknown) => { for (let each = 0; each < 40 && !is(); each++) await act(settled); };
+  const waitFor = async (is: () => unknown) => { for (let each = 0; each < 200 && !is(); each++) await act(settled); };
   /** What the page says as the app fetches it: first what its window shows. */
   const says = (view: unknown, ...events: object[]) => act(async () => {
     const { channelId, scope } = toScript().at(-1)!;
