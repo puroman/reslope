@@ -1279,6 +1279,44 @@ for (const way of ["in Settings", "in the page", "without a page"]) it(`takes a 
   assert.deepEqual([await drafts(acme), await run(acme.view, `localStorage.getItem("reslope:theme")`)], [[], way === "without a page" ? null : "dark"]);
 });
 
+it("asks before a sign-out in the account menu of the page, because it deletes a comment that is being written", async () => {
+  const { slug } = await publish(acme, "Being discussed"), question = () => run<string | null>(0, `document.querySelector(".dialog")?.innerText ?? null`);
+  await go(acme, "/s/" + slug);
+  await openField(acme);
+  await write(acme, thought);
+  await until(async () => (await drafts(acme)).length, "The draft is not stored");
+  // The reader has no account menu.
+  await go(acme, "/");
+  const item = `[...document.querySelectorAll(".auth-menu [role=menuitem]")].find(item => item.innerText.trim() === "Sign out")`;
+  async function signOut() {
+    await until(() => run(acme.view, `!!document.querySelector(".account-trigger > button")`), "The page has no account menu");
+    await click(acme.view, `document.querySelector(".account-trigger > button")`);
+    await until(() => run(acme.view, `!!(${item})`), "The menu does not offer to sign out");
+    await run(acme.view, `void ${item}.click()`);
+    await until(question, "The app does not ask");
+  }
+  for (const no of ["Cancel", "Escape"]) {
+    await signOut();
+    assert.match(String(await question()), /^Sign out of .+\?[^]*Unsent comments, pins and folders kept here are deleted\./);
+    assert.equal(await run(0, "document.activeElement.innerText"), "Cancel");
+    if (no === "Cancel") await press("Cancel");
+    else await app.ask("key", 0, "Escape", []);
+    await until(async () => !await question(), "The question stays: " + no);
+    await pause(500);
+    assert.deepEqual([await front(), await app.ask("address", acme.view), (await drafts(acme)).length], [acme.view, acme.server.address + "/", 1], no);
+  }
+  await go(acme, "/s/" + slug);
+  assert.equal(await openField(acme), thought);
+  await go(acme, "/");
+  await signOut();
+  await press("Sign out");
+  await until(() => run(0, `document.body.innerText.includes("Signed out of")`), "It does not sign out");
+  await until(async () => !(await drafts(acme)).length, "The draft stays");
+  await signInAgain(acme);
+  await go(acme, "/s/" + slug);
+  assert.equal(await openField(acme), "");
+});
+
 /** The files of the pages' storage that have these words, as they are or with two bytes for a letter. Chromium replaces a file at any time. If one is gone before it is read, all are looked at anew, because its words can be in the next one. */
 function filesWith(words: string, tries = 5): string[] {
   try {
