@@ -1,7 +1,7 @@
 import { shortAddress, type Found, type Problem as AddressProblem } from "@reslope/connections/check";
 import type { Failure } from "@reslope/connections/sign-in";
 import type { PreviewAddress } from "@reslope/contracts/browser";
-import type { CommentAttachment, CommentMessage, CommentScope, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
+import type { CommentAttachment, CommentMessage, CommentOverview, CommentScope, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
 import type { SharingPolicy } from "@reslope/contracts/sharing-policy";
 import type { Target, Text } from "@reslope/ui/comments/core/composer";
 import type { DraftStore } from "@reslope/ui/comments/core/drafts";
@@ -191,6 +191,8 @@ export interface CommentServer extends Pick<DiscussionSource, "access" | "list" 
   /** What the server calls the artifact and the person who reads, and the file with which this version begins. */
   who(versionId: string): Promise<{ siteId: string; userId: string; filePath?: string }>;
   unread(scope: CommentScope): Promise<Unread>;
+  /** Where all open threads are and who began them. An older server refuses it. */
+  overview(scope: CommentScope): Promise<CommentOverview>;
   /** Records what this person has read, and gives the rest. */
   markRead(scope: CommentScope, userId: string, read: ReadMark): Promise<Unread>;
   /** Begins a thread. Like `send` it goes on when the artifact is left, and the same id gives what is there already. */

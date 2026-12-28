@@ -88,6 +88,7 @@ export function sampleComments(which: "report" | "none" | "long" = "report"): Co
       userId: me, isAuthenticated: true, needsLogin: false, canReadVersions: true,
     }),
     list: async ({ query }) => ({ items: all(query.status).map(granted), nextCursor: null, total: all(query.status).length, counts: { open: all("open").length, resolved: all("resolved").length } }),
+    overview: async () => ({ counts: { open: all("open").length, resolved: all("resolved").length }, items: all("open").map(({ thread: { id, anchor }, space: { versionId }, messages: { items } }) => ({ id, versionId, anchor, root: items[0]!, replies: items.length - 1, answered: false, canAssociateResult: false })) }),
     thread: async id => granted(threads.find(each => each.thread.id === id)!),
     async replies(id) {
       const { said, rest = [] } = those.find(each => each.id === id)!;

@@ -9,7 +9,7 @@ import type { Copy } from "../src/copies.ts";
 import { dropPins, pinsOf } from "../src/pins.ts";
 import type { CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
 import type { Likes, LikesSource } from "@reslope/ui/comments/core/likes";
-import { sampleComments } from "../src/samples/comments.ts";
+import { begunComments, sampleComments } from "../src/samples/comments.ts";
 import { sampleData, studio, team } from "../src/samples/data.ts";
 import * as sheets from "../src/parts/sheet.tsx";
 import * as androidSheets from "../src/parts/sheet.android.tsx";
@@ -26,6 +26,8 @@ const version = (number: number, more: Partial<Version> = {}): Version => ({ id:
 /** What the page did: where it led, what it shared, what the server was asked. */
 let did: string[], kind: string, root: Root, opened: Artifact[], place: Place, world: Partial<Data>, published: boolean, card: string | undefined, versions: Version[] | "unreachable" | "problem", audience: Audience | undefined, refused: Record<string, "missing" | "unreachable" | "problem">, slow: Promise<unknown> | undefined, uses: Record<string, string[]>, discussion: CommentServer, above: number, beside: number, below: number, goal: ComponentProps<typeof ArtifactPage>["goal"], reader = team;
 
+/** As a server before 0.3.1, which does not say where all comments are. So nothing but the question for one place is put into the page. */
+const unpinned = (): CommentServer => ({ ...sampleComments(), overview: async () => { throw refusal(404); } });
 /** The same one each time that the page is drawn, as in the app. */
 const commentServer = () => discussion;
 function Page() {
@@ -1319,9 +1321,9 @@ describe("the comments of an artifact", () => {
       await waitFor(part);
     };
     const go = async () => { await press(part); await fromScript({ type: "ready", filePath: "index.html" }); }, asked = () => toScript().flatMap(({ command }) => command.type === "locate" ? [command] : []).at(-1)!;
-    const from = (change: (row: CommentThreadDetail) => CommentThreadDetail): CommentServer => { const server = sampleComments(); return { ...server, list: async (...which) => { const page = await server.list(...which); return { ...page, items: page.items.map(change) }; }, thread: async (...which) => change(await server.thread(...which)) }; };
+    const from = (change: (row: CommentThreadDetail) => CommentThreadDetail): CommentServer => { const server = unpinned(); return { ...server, list: async (...which) => { const page = await server.list(...which); return { ...page, items: page.items.map(change) }; }, thread: async (...which) => change(await server.thread(...which)) }; };
     const older = (row: CommentThreadDetail): CommentThreadDetail => ({ ...row, space: { ...row.space, versionId: "v2" }, originalVersion: { number: 2, preview: null } });
-    beforeEach(async () => { webView.scripts.length = 0; discussion = sampleComments(); await visitAll(); });
+    beforeEach(async () => { webView.scripts.length = 0; discussion = unpinned(); await visitAll(); });
     afterEach(() => { goal = undefined; });
 
     it("with a tap on it: they go away, and the page marks it for a moment", async () => {
@@ -1673,7 +1675,7 @@ describe("the comments of an artifact", () => {
       await fromScript(marked(command.threadId));
       await act(() => new Promise(done => setTimeout(done, 480)));
     };
-    beforeEach(async () => { webView.scripts.length = 0; discussion = sampleComments(); await visitAll(); });
+    beforeEach(async () => { webView.scripts.length = 0; discussion = unpinned(); await visitAll(); });
 
     it("are begun with a tap in the page, which says what to do and has the way back", async () => {
       assert.equal(webView.scripts.length, 0);
@@ -1854,6 +1856,222 @@ describe("the comments of an artifact", () => {
     await act(async () => { webView.told.onContentProcessDidTerminate!({} as never); await settled(); });
     assert.equal(sheet(), undefined);
     assert.ok(!buttons().length);
+  });
+});
+
+describe("the pins on the page", () => {
+  const all = "Show controls, 2 unread", size = [0, 0, 400, 400, 800], names = ["Priya Nair", "Sam Okafor", "Mei Tanaka"];
+  const pins = () => [...document.querySelectorAll<HTMLElement>("[role=button], button")].filter(each => /^(Comment by|Unsent comment|\d+ comments here)/.test(each.getAttribute("aria-label") ?? "")), pin = (words: string) => pins().find(each => each.getAttribute("aria-label")!.includes(words));
+  const waitFor = async (is: () => unknown) => { for (let each = 0; each < 200 && !is(); each++) await act(settled); };
+  /** What the page says as the app fetches it: first what its window shows. */
+  const says = (view: unknown, ...events: object[]) => act(async () => {
+    const { channelId, scope } = toScript().at(-1)!;
+    webView.told.onMessage!({ nativeEvent: { data: JSON.stringify([view, ...events.map(event => ({ protocol: "artifact-comments", schemaVersion: 1, channelId, scope, event }))]) } } as never);
+    await settled();
+  });
+  const told = () => toScript().flatMap(({ command }) => command.type === "markers" && command.visible ? [command.markers] : []).at(-1) ?? [];
+  const markerOf = (words: string) => told().find(({ anchor }) => anchor.kind === "html" && anchor.quote!.exact.includes(words))!.threadId;
+  const lies = (threadId: string, y: number, more: object = {}) => ({ threadId, x: 20, y, width: 200, height: 20, edge: 300, seen: true, ...more }), places = (...those: object[]) => ({ type: "places", places: those });
+  const three = (down = 0) => places(lies(markerOf("Net revenue"), 100 + down), lies(markerOf("Central Europe"), 200 + down), lies(markerOf("41 days"), 300 + down));
+  const begins = () => says(size, { type: "ready", filePath: "index.html" });
+  /** The controls are open, and the page has said where the places are. */
+  const comeWith = async (first = all) => { await visit(); await act(settled); await press(first); await waitFor(() => toScript().length); await begins(); await says(size, three()); };
+  const follows = () => webView.scripts.filter(script => script.includes("window.postMessage=function")).length - webView.scripts.filter(script => script.includes("reslopeComments.end()")).length;
+  const clean = () => assert.deepEqual([pins().length, follows()], [0, 0]);
+  beforeEach(() => { webView.scripts.length = 0; discussion = sampleComments(); });
+  afterEach(() => { goal = undefined; });
+
+  it("are there with the group, its menu, the comments and the versions, and not with the button alone", async () => {
+    await visit();
+    await act(settled);
+    assert.deepEqual([webView.scripts.length, pins().length], [0, 0]);
+    await press(all);
+    await waitFor(() => toScript().length);
+    await begins();
+    await says(size, three());
+    assert.deepEqual(pins().map(each => names.find(name => each.getAttribute("aria-label")!.includes(name))), names);
+    assert.match(pins()[0]!.getAttribute("aria-label")!, /^Comment by Priya Nair: Can we split .*, Unread$/);
+    await press("More");
+    assert.equal(pins().length, 3);
+    await press("Versions");
+    assert.equal(pins().length, 3);
+    await press("Close");
+    clean();
+    await press(all);
+    await press("Comments, 2 unread");
+    await begins();
+    await says(size, three());
+    assert.equal(pins().length, 3);
+    await press("Close");
+    clean();
+  });
+
+  it("tell the page places and random ids, and nothing else", async () => {
+    await comeWith();
+    const said = webView.scripts.join("\n");
+    for (const secret of [...names, "Can we split", "vienna", "\"split\"", "cycle", "report", "Title of a", "alex"]) assert.ok(!said.includes(secret), secret);
+    assert.equal(told().length, 3);
+    for (const marker of told()) assert.deepEqual([Object.keys(marker), /^[\da-f-]{36}$/.test(marker.threadId)], [["threadId", "anchor"], true]);
+    // The place of one about the whole artifact, or in another file, is not told.
+    await press("Hide controls");
+    await press(all);
+    await waitFor(() => follows() === 1);
+    await says(size, { type: "ready", filePath: "other.html" });
+    assert.ok(!toScript().slice(-3).some(({ command }) => command.type === "markers" && command.markers.length));
+  });
+
+  it("open what the app's own id says, whatever else the page says", async () => {
+    await comeWith();
+    const own = markerOf("Net revenue");
+    await says(size, places(lies(own, 500), lies(own, 600), lies("split", 100), lies(crypto.randomUUID(), 200), lies(markerOf("41 days"), 5000), lies(markerOf("Central Europe"), 300, { seen: false })));
+    await waitFor(() => pins().length);
+    assert.equal(pins().length, 1);
+    await act(async () => { pin("Priya Nair")!.click(); await settled(); });
+    await waitFor(() => named("Resolve"));
+    assert.match(document.querySelector("[role=dialog]")!.textContent!, /Can we split/);
+    // Another one while that is open.
+    await begins();
+    await says(size, three());
+    await waitFor(() => pin("Mei Tanaka"));
+    await act(async () => { pin("Mei Tanaka")!.click(); await settled(); });
+    await waitFor(() => document.querySelector("[role=dialog]")!.textContent!.includes("as its own bar"));
+    assert.match(document.querySelector("[role=dialog]")!.textContent!, /as its own bar/);
+  });
+
+  it("are not drawn with numbers that are none, or of a window that has no size", async () => {
+    await comeWith();
+    for (const view of [undefined, [0, 0, 0, 400, 800], [0, 0, 400, 400], [0, 0, "400", 400, 800], [0, 0, -400, 400, 800], "x"]) {
+      await says(view);
+      await act(() => new Promise(done => setTimeout(done, 270)));
+      assert.equal(pins().length, 0, String(view));
+    }
+    await says(size);
+    await waitFor(() => pins().length);
+    assert.equal(pins().length, 3);
+  });
+
+  it("go while the page moves, and are back when it has rested for a quarter of a second", async () => {
+    await comeWith();
+    for (const down of [10, 20, 30]) {
+      await says(size, three(down));
+      assert.equal(pins().length, 0);
+      await act(() => new Promise(done => setTimeout(done, 120)));
+      assert.equal(pins().length, 0);
+    }
+    await act(() => new Promise(done => setTimeout(done, 200)));
+    assert.equal(pins().length, 3);
+    // It says the same again and again.
+    await says(size);
+    assert.equal(pins().length, 3);
+  });
+
+  describe("are gone at once, and the page is not heard any more,", () => {
+    const ways: Record<string, () => Promise<unknown>> = {
+      "when the group closes": () => press("Hide controls"),
+      "when the page is touched": () => touch(),
+      "when the page has gone on": () => act(async () => { webView.told.onMessage!({ nativeEvent: { data: "null" } } as never); }),
+      "when the page has stopped": () => act(async () => { webView.told.onContentProcessDidTerminate!({} as never); await settled(); }),
+      "when the artifact is left": () => act(async () => root.render(null)),
+      "when a place is chosen": async () => { await press("Comments, 2 unread"); await waitFor(() => named("Comment on a place")); await press("Comment on a place"); assert.equal(pins().length, 0); assert.ok(named("Whole page")); await press("Cancel"); },
+      "when the person may read no more": async () => { discussion.unread = discussion.access = async () => { throw refusal(403); }; await press("Comments, 2 unread"); await waitFor(() => !pins().length); },
+    };
+    for (const [name, leave] of Object.entries(ways)) it(name, async () => {
+      await comeWith();
+      assert.deepEqual([pins().length, follows()], [3, 1]);
+      await leave();
+      // With the web view all of it is gone.
+      if (document.querySelector("iframe")) clean(); else assert.equal(pins().length, 0);
+      const { length } = webView.scripts;
+      await act(() => new Promise(done => setTimeout(done, 250)));
+      assert.equal(webView.scripts.length, length);
+    });
+
+    it("when the app is not in front, and are there again with it", async () => {
+      const waits = new Set<() => void>(), { addEventListener } = AppState, state = Object.getOwnPropertyDescriptor(AppState, "currentState")!;
+      const goes = (now: string) => act(async () => { Object.defineProperty(AppState, "currentState", { value: now, configurable: true }); for (const each of [...waits]) each(); await settled(); });
+      AppState.addEventListener = ((_: string, each: () => void) => { waits.add(each); return { remove: () => { waits.delete(each); } }; }) as never;
+      try {
+        await comeWith();
+        await goes("background");
+        clean();
+        await goes("active");
+        await waitFor(() => follows() === 1);
+        await begins();
+        await says(size, three());
+        assert.equal(pins().length, 3);
+      } finally { AppState.addEventListener = addEventListener; Object.defineProperty(AppState, "currentState", state); }
+    });
+  });
+
+  it("begin anew in the next page of the artifact", async () => {
+    await comeWith();
+    await act(async () => { webView.told.onMessage!({ nativeEvent: { data: "null" } } as never); });
+    clean();
+    await act(async () => { webView.told.onLoad!({} as never); await settled(); });
+    assert.equal(follows(), 1);
+    await begins();
+    await says(size, three());
+    assert.equal(pins().length, 3);
+  });
+
+  describe("are not there", () => {
+    const opens = async (first = "Show controls") => { await visit(); await act(settled); await press(named(all) ? all : first); await act(() => new Promise(done => setTimeout(done, 60))); };
+    it("on a server that does not say where the comments are, which still has comments", async () => {
+      discussion = unpinned();
+      await opens();
+      clean();
+      assert.ok(named("Comments, 2 unread"));
+    });
+    it("for a guest who may not read the comments", async () => {
+      const asked: string[] = [];
+      discussion = { ...sampleComments(), access: async () => ({ ...await sampleComments().access(undefined as never), canRead: false }), overview: async () => { asked.push("overview"); throw refusal(403); } };
+      await opens();
+      clean();
+      assert.deepEqual(asked, []);
+    });
+    it("over an artifact with shared data, also in a web view that is too old for it", async () => {
+      await framed();
+      await press(all);
+      await act(() => new Promise(done => setTimeout(done, 60)));
+      clean();
+      assert.ok(named("Comments, 2 unread"));
+      await act(async () => root.render(null));
+      uses.v3 = ["db", "preview-frame"];
+      await opens();
+      clean();
+      assert.ok(named("Comments, 2 unread"));
+    });
+    it("over a copy that the phone keeps", async () => {
+      const copy = { name: "a", version: "v3", number: 3, uses: [] } as unknown as Copy;
+      world = { copies: { ...sampleData.copies, find: async () => copy, open: () => ({ path: "/index.html", folder: "f", server: "https://team.example.test/", kept: {} }) } as never };
+      refused = { v3: "unreachable" };
+      await opens("Show controls");
+      clean();
+    });
+  });
+
+  it("show the person's own draft with a pen, which goes on where they were", async () => {
+    [discussion, card] = [begunComments(), "v4"];
+    await comeWith();
+    const draft = told().filter(({ anchor }) => anchor.kind === "html" && anchor.quote!.exact.includes("Net revenue"))[0]!;
+    await says(size, places(lies(draft.threadId, 400)));
+    await waitFor(() => pins().length);
+    assert.equal(pins()[0]!.getAttribute("aria-label"), "Unsent comment: Is this before or after refunds?");
+    await act(async () => { pins()[0]!.click(); await settled(); });
+    await waitFor(() => document.querySelector("textarea")?.value);
+    assert.equal(document.querySelector("textarea")!.value, "Is this before or after refunds?");
+  });
+
+  it("that are too close share one with a number, which asks whose", async () => {
+    await comeWith();
+    await says(size, places(lies(markerOf("Net revenue"), 100), lies(markerOf("41 days"), 110)));
+    await waitFor(() => pins().length);
+    assert.deepEqual(pins().map(each => [each.getAttribute("aria-label"), each.textContent]), [["2 comments here, Unread", "P2"]]);
+    await act(async () => { pins()[0]!.click(); await settled(); });
+    const mei = [...document.querySelectorAll<HTMLElement>("[role=button], button")].find(each => each.getAttribute("aria-label")?.startsWith("Mei Tanaka,"))!;
+    await act(async () => { mei.click(); await settled(); });
+    await waitFor(() => named("Resolve"));
+    assert.match(document.querySelector("[role=dialog]")!.textContent!, /nine of these days/);
   });
 });
 

@@ -1,5 +1,5 @@
 import { cleanName } from "@reslope/connections/names";
-import { commentAnchorSchema, commentAttachmentSchema, commentIdSchema as id, type CommentMessage, type CommentPage, type CommentReaction, type CommentThread, type CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
+import { commentAnchorSchema, commentAttachmentSchema, commentIdSchema as id, type CommentMessage, type CommentOverview, type CommentOverviewItem, type CommentPage, type CommentReaction, type CommentThread, type CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
 import { mentionsSchema, type MentionCandidatePage } from "@reslope/contracts/discussions/mention-types";
 import { z } from "zod";
 
@@ -17,13 +17,13 @@ const pageOf = <T>(item: z.ZodType<T>) => z.object({
 /** The server lets only emoji through. */
 const reaction: z.ZodType<CommentReaction> = z.object({ emoji: z.string().min(1).max(128), count: z.number().int().positive(), reacted: yes });
 
+const content = z.discriminatedUnion("state", [
+  z.object({ state: z.literal("visible"), body: z.string(), format: z.enum(["plain", "lightweight"]).optional().catch("plain"), mentions: mentionsSchema.optional().catch(undefined) }),
+  z.object({ state: z.literal("deleted"), deletedAt: time, deletedBy: z.string() }),
+]);
 const message: z.ZodType<CommentMessage> = z.object({
   id, revision: z.number(), createdAt: time, threadId: id, isRoot: z.boolean(), editedAt: time.nullable(), authorUserId: z.string(), authorDisplayName: name,
-  content: z.discriminatedUnion("state", [
-    z.object({ state: z.literal("visible"), body: z.string(), format: z.enum(["plain", "lightweight"]).optional().catch("plain"), mentions: mentionsSchema.optional().catch(undefined) }),
-    z.object({ state: z.literal("deleted"), deletedAt: time, deletedBy: z.string() }),
-  ]),
-  attachments: listOf(commentAttachmentSchema).optional().catch(undefined), reactions: listOf(reaction).optional().catch(undefined),
+  content, attachments: listOf(commentAttachmentSchema).optional().catch(undefined), reactions: listOf(reaction).optional().catch(undefined),
 });
 
 const thread: z.ZodType<CommentThread> = z.object({
@@ -35,6 +35,12 @@ const thread: z.ZodType<CommentThread> = z.object({
     z.object({ status: z.literal("open") }),
     z.object({ status: z.literal("resolved"), resolvedBy: z.string(), resolvedByDisplayName: name, resolvedAt: time }),
   ]),
+});
+
+/** An open thread without its texts. One at a place that this app does not know has no pin. */
+const pinned: z.ZodType<CommentOverviewItem> = z.object({
+  id, versionId: id, versionNumber: z.number().int().positive().optional().catch(undefined), anchor: commentAnchorSchema, replies: z.number().int().nonnegative().catch(0),
+  root: z.object({ authorUserId: z.string(), authorDisplayName: name, createdAt: time, content }), answered: yes, canAssociateResult: yes,
 });
 
 const grants = z.record(z.string(), z.object({ canEdit: yes, canDelete: yes })).catch({});
@@ -73,6 +79,7 @@ const artifact = z.object({ discussion: z.object({ siteId: id, userId: id, fileP
 export const readDiscussion = (said: unknown) => artifact.parse(said).discussion;
 export const readAccess = (said: unknown) => access.parse(said);
 export const readUnread = (said: unknown) => unread.parse(said);
+export const readOverview = (said: unknown): CommentOverview => z.object({ items: listOf(pinned), counts: z.object({ open: z.number(), resolved: z.number() }) }).parse(said);
 export const readThread = (said: unknown) => row.parse(said);
 /** The same without what was said in it. */
 export const readStatus = (said: unknown) => thread.parse(said);

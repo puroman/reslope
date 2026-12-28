@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, Platform, Pressable, ScrollView, Text, useWindowDimensions, View, type HostInstance } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, { interpolate, ReduceMotion, useAnimatedStyle, useDerivedValue, useReducedMotion, useSharedValue, withSpring, withTiming, type SharedValue } from "react-native-reanimated";
@@ -7,7 +7,7 @@ import type { Place } from "@/data";
 import { t } from "@/i18n";
 import { useColors } from "@/theme";
 import { Appear } from "./appear";
-import { clear, fit, gap, pad, seenWords, shape, within, type Area } from "./group-shape";
+import { clear, fit, gap, pad, seenWords, shape, within, type Area, type Box } from "./group-shape";
 import type { IconName } from "./icons";
 import type { MenuItem } from "./menu";
 import type { MessageProps } from "./message";
@@ -53,6 +53,8 @@ interface Props {
   onBack: () => void;
   place: Place;
   onPlace: (place: Place) => void;
+  /** Where on the page's screen the group is, or goes now, and then the way back if it is there. */
+  onBoxes?: (boxes: Box[]) => void;
   /** What stays free above, at both sides and below, and now also for the keyboard, and how much of this height a sheet takes. */
   top: number;
   left: number;
@@ -95,7 +97,7 @@ export function ReaderGroup(props: Props) {
   );
 }
 
-function Group({ screen: { width, height }, state, onState, buttons, badge, label, menu, tag, pick, news: latest, onBack, place, onPlace, top: above, left, right: beyond, bottom, taken, covered, page, corner: behind }: Props & { screen: Size }) {
+function Group({ screen: { width, height }, state, onState, buttons, badge, label, menu, tag, pick, news: latest, onBack, place, onPlace, onBoxes, top: above, left, right: beyond, bottom, taken, covered, page, corner: behind }: Props & { screen: Size }) {
   const [words, setWords] = useState({ width: 0, height: 0 }), [pill, setPill] = useState(0), [list, setList] = useState(0), [drops, setDrops] = useState(0), { fontScale } = useWindowDimensions();
   const still = useReducedMotion(), colors = useColors(), picks = state === "pick", more = state === "more", open = more || state === "open", out = open || picks, right = place.side === "left";
   /** They are told once the person has tapped. */
@@ -108,6 +110,9 @@ function Group({ screen: { width, height }, state, onState, buttons, badge, labe
   const { length } = buttons, parts = { size, row: picks ? size + gap + pill : (length + 2) * (size + gap) - gap, tag: said && words.width ? words : undefined, menu: { width: picks ? 0 : menuWidth, height: Math.min(list, longest) } };
   const target = shape({ open: Number(out), more: Number(more), right: Number(right), down: Number(down) }, parts);
   const at = fit(resting, target.surface, free, out ? pad : 0), corner = out ? clear(at, target, area, size) : at;
+
+  const boxX = corner.x + target.surface.x, boxY = corner.y + target.surface.y, boxWidth = target.surface.width, boxHeight = target.surface.height, stands = useEffectEvent((boxes: Box[]) => onBoxes?.(boxes));
+  useEffect(() => stands([{ x: boxX, y: boxY, width: boxWidth, height: boxHeight }, ...out ? [{ x: area.left, y: top, width: size, height: size }] : []]), [boxX, boxY, boxWidth, boxHeight, out, area.left, top]);
 
   const x = useSharedValue(corner.x), y = useSharedValue(corner.y), held = useSharedValue(false), taking = useSharedValue({ x: 0, y: 0 }), wanted = useSharedValue({ x: 0, y: 0 }), fade = useSharedValue(1);
   /** `row`: its buttons come, which are not there while the person chooses. */
