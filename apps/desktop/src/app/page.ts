@@ -784,7 +784,8 @@ let untilGone: ReturnType<typeof setTimeout> | undefined;
 function markTab(covered: boolean) {
   clearTimeout(untilGone);
   const root = document.documentElement, at = !covered && state.reader?.said?.tab, left = at && at.gone ? at.gone - Date.now() : Infinity;
-  if (at && left > 0) {
+  // The page can name a slightly later time again when this has just gone. It never comes back with a menu that closes.
+  if (at && left > 0 && (!at.gone || root.hasAttribute("data-tab"))) {
     root.toggleAttribute("data-tab", true);
     for (const [part, value] of [["left", at.left + "px"], ["width", at.width + "px"], ["back", tab(state.color)]]) root.style.setProperty("--tab-" + part, value);
     // A timer cannot take every number that a page can say.
