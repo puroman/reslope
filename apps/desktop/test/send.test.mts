@@ -314,9 +314,13 @@ it("gets an artifact from the page of a server, also when nobody has opened the 
     return view && await app.ask("run", view, `!!document.querySelector("#feed-results") && !!window.reslopeMoves`).catch(() => false);
   }, "The server's page does not hear that there is a library");
   await pressIn(view, `[data-slug="${plan.slug}"] .ds-card-actions button`);
+  await app.ask("size", 480, 360);
+  await until(() => app.ask("run", 0, "innerWidth <= 480 && innerHeight <= 360"), "The window does not get small");
   await pressIn(view, "[role=menuitem]", "Get to " + name);
   await says("Get “Autumn plan” to " + name);
   await until(async () => await app.ask("run", 0, "document.activeElement.innerText") === "Get to " + name, "The keyboard is not on the button");
+  assert.equal(await app.ask("run", 0, `document.querySelector(".move .dialog").scrollTop`), 0, "The window about Get does not begin at its top");
+  await app.ask("size", 1200, 800);
   // An uploaded page cannot ask for it. Only the app's own view starts it.
   assert.equal(existsSync(join(profile, "library/links.json")), false);
   await press("Get to " + name);

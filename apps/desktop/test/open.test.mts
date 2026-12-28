@@ -810,6 +810,46 @@ it("has the reader's buttons in the strip, with the mouse and the keyboard", asy
   await strips("sidebar");
 });
 
+/** The view that has the keyboard. */
+const keyboardIn = async () => (await Promise.all([0, acme.view].map(async view => await app.ask("hasKeyboard", view) ? view : -1))).find(view => view >= 0);
+
+it("gives the keyboard to the page with Back after a new title", async () => {
+  const { slug } = await publish(acme, "Expenses");
+  await go(acme, "/");
+  await click(acme.view, link(`${acme.server.address}/s/${slug}`));
+  await showsIn(acme, "/s/" + slug, "Expenses");
+  await strips(...all);
+  await inStrip("more");
+  await choose(acme, "Rename");
+  await until(() => run(acme.view, `!!document.activeElement?.matches(".reader-title-input")`), "There is no field for the title");
+  await run(acme.view, `document.activeElement.select(); void document.execCommand("insertText", false, "Expenses Q")`);
+  await app.ask("enter", acme.view);
+  await strips(...all);
+  await pause(1000);
+  await app.ask("focus", 0);
+  await inStrip("back");
+  await atHome(acme);
+  await strips("sidebar");
+  await until(async () => await keyboardIn() === acme.view, "The page does not have the keyboard").catch(async error => { throw new Error(`${error.message} It is in ${await keyboardIn()}, on ${await run(0, "document.activeElement.outerHTML.slice(0, 80)")}`); });
+});
+
+it("leaves the keyboard in the page when a discussion is resolved and the comments stay open", async () => {
+  const { slug, versionId } = await publish(acme, "Being discussed");
+  await comment(acme, slug, versionId, "Is this right?");
+  await go(acme, "/s/" + slug);
+  await strips(...all);
+  await inStrip("comments");
+  await click(acme.view, `document.querySelector(".activity-panel .comment-summary")`);
+  const resolve = "button[title^='Resolve and open']";
+  await sees(acme, resolve);
+  await app.ask("focus", acme.view);
+  await click(acme.view, `document.querySelector("${resolve}")`);
+  await sees(acme, resolve, false);
+  await sees(acme, ".activity-panel");
+  await pause(700);
+  assert.equal(await keyboardIn(), acme.view, "The strip took the keyboard");
+});
+
 it("takes the strip's part of the menu away with the last of the menu, and its colours with it", async () => {
   const { slug } = await publish(acme, "Orange", "<style>body { background: #ff5a00; min-height: 100vh; }</style>");
   await go(acme, "/s/" + slug);
@@ -1067,19 +1107,22 @@ it("asks nothing before a comment, a reply or an edit, because the app keeps the
   }
 });
 
-it("keeps a comment that was written some seconds before a crash", async () => {
+for (const left of [false, true]) it("keeps a comment that was written some seconds before a crash" + (left ? ", also after a switch to another account" : ""), async () => {
   const { slug } = await publish(acme, "Being discussed");
   await go(acme, "/s/" + slug);
   await openField(acme);
   // Chromium writes the first change to the disk by itself after some seconds, and those after it more and more rarely.
   for (const more of ["", " And", " more."]) {
     await write(acme, thought + more);
+    if (left && more === " more.") await inMenu(north);
     await pause(6000);
   }
   app.kill("SIGKILL");
   await app.gone;
   await startAgain();
-  await until(async () => (await app.ask<string>("address", await front())).startsWith(acme.server.address), "The server is not there");
+  await until(async () => (await app.ask<string>("address", await front())).startsWith((left ? north : acme).server.address), "The server is not there");
+  if (left) await inMenu(acme);
+  await until(async () => (await app.ask<string>("address", await front())).startsWith(acme.server.address), "The other server is not there");
   acme.view = await front();
   await go(acme, "/s/" + slug);
   assert.equal(await openField(acme), thought + " more.");
