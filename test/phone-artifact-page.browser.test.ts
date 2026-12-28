@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID, webcrypto } from "node:crypto";
+import sharp from "sharp";
 import { launch, type Browser, type BrowserContext, type Frame } from "puppeteer-core";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { rbacQuery } from "@/lib/db";
@@ -530,6 +531,23 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     await frame().click("#settings");
     await vi.waitFor(() => { expect(empty).toEqual(["here", "left"]); });
     expect(await look()).toEqual([0, "rgb(240, 253, 244)"]);
+  });
+
+  it("fits a linked picture that is wider than the screen, and the way back leads to the artifact", async () => {
+    const owner = await member(server.origin), picture = await sharp({ create: { width: 1280, height: 800, channels: 3, background: "#336699" } }).png().toBuffer();
+    const form = new FormData();
+    for (const [name, value] of Object.entries({ title: "Trip", mode: "folder", capabilities: JSON.stringify({ db: {} }) })) form.set(name, value);
+    for (const [path, content] of [["index.html", `${quiet}<a href="map.png">Map</a><img src="map.png" width="40">`], ["map.png", new Uint8Array(picture)]] as const) { form.append("files", new File([content], path)); form.append("paths", path); }
+    const { "content-type": _, ...headers } = owner.headers as Record<string, string>, reply = await fetch(`${base()}/api/v1/artifacts`, { method: "POST", headers, body: form });
+    expect(reply.status, await reply.clone().text()).toBeLessThan(300);
+    const { page, frame, empty } = await open(owner, (await reply.json()).slug);
+    // In the page of the artifact it is what was published.
+    await vi.waitFor(async () => { expect(await frame().$eval("img", image => (image as HTMLImageElement).naturalWidth)).toBe(1280); });
+    await frame().click("a");
+    await vi.waitFor(async () => { expect(await frame().evaluate(() => [document.querySelector("a"), document.images[0]?.naturalWidth, document.images[0]?.getBoundingClientRect().width, document.documentElement.scrollWidth])).toEqual([null, 1280, 390, 390]); });
+    expect(empty).toEqual([]);
+    await page.evaluate(() => { history.back(); });
+    await vi.waitFor(async () => { expect(await frame().$eval("h1", title => title.textContent)).toBe("Quiet"); });
   });
 
   it("takes the colors of a file away again when the person goes back, also for a page in oklch()", async () => {

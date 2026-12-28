@@ -13,7 +13,8 @@ export const AUTO_NOTE_MS = 6_000;
 const noticeClass = cn("version-toast fixed bottom-[calc(var(--reader-bottom,0px)+max(1.2rem,env(safe-area-inset-bottom)))] left-1/2 z-(--layer-toast) flex w-max max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-3",
   "box-border rounded-xl border border-border bg-(--color-tooltip) py-2 ps-4 pe-3 text-base/6 font-medium text-(--color-on-tooltip) shadow-(--shadow-md) sm:text-sm/5",
   // The comments sheet, or a comment being written there, needs the whole of a phone, so the notice waits until it closes. An upload takes the bottom, so there the notice goes to the top.
-  "[:root:has(.activity-panel[data-mode=sheet],.comment-composer-sheet)_&]:hidden",
+  // Beside a comment being written, the comments tell about the version themselves.
+  "[:root:has(.activity-panel[data-mode=sheet],.comment-composer-sheet,.comment-newer)_&]:hidden",
   "max-sm:[:root:has(.inline-upload-feedback)_&]:top-[calc(var(--reader-top,0px)+var(--space-2))] max-sm:[:root:has(.inline-upload-feedback)_&]:bottom-auto");
 
 /** Tells the reader about a new version. Those who edit the artifact get it at once, others when they ask. */
