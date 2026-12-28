@@ -486,6 +486,23 @@ describe("pictures in a comment that is not sent yet", () => {
       assert.doesNotMatch(text(), /can’t be read/);
     });
 
+    it("keep the order in which they were chosen, whichever is there first, and are sent in it", async () => {
+      await open({ choose: async () => [picture("one"), picture("two"), picture("three")] });
+      await draw();
+      await press(() => button("Add pictures"));
+      const row = () => [...document.querySelectorAll("[aria-label^='Picture']")].map(each => each.getAttribute("aria-label")!.replace(/^Picture,? ?/, "") || "there");
+      await coming[2]!.answer();
+      await coming[0]!.answer(new Error("No route"));
+      assert.deepEqual(row(), ["Try again", "Loading…", "there"]);
+      await coming[1]!.answer();
+      assert.deepEqual(row(), ["Try again", "there", "there"]);
+      await press(() => button("Picture, Try again"));
+      await coming[3]!.answer();
+      assert.deepEqual(row(), ["there", "there", "there"]);
+      await press(() => button("Send"));
+      assert.deepEqual(sent.map(({ images }) => images.map(({ id }) => id)), [["one", "two", "three"]]);
+    });
+
     it("say so if the list of photos does not open, and have no button in an app without one", async () => {
       await open({ choose: async () => { throw new Error("No list"); } });
       await draw();
