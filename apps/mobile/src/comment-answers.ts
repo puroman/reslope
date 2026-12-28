@@ -52,7 +52,7 @@ const row: z.ZodType<CommentThreadDetail> = z.object({
 const access = z.object({
   canRead: z.boolean(), canCreate: yes, canReply: yes, canManageSettings: yes, canModerate: yes, canResolveAny: yes,
   userId: z.string().nullable(), isAuthenticated: yes, needsLogin: yes, canReadVersions: yes,
-  // It would add the discussions of every share link. The app shows the artifact's own one.
+  // It would add the discussions of every share link. The app shows one at a time.
 }).transform(said => ({ ...said, canAggregate: false }));
 
 const unread = z.object({

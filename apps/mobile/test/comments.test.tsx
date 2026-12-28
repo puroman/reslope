@@ -80,6 +80,18 @@ describe("the comments on a server", () => {
     assert.deepEqual(was(), ["alex", "POST", "a%20b/comments/unread", { versionId: "v2", history: true, readerId: "alex", messageIds: ["m1"] }]);
   });
 
+  it("are asked for with the link whose they are, and then without the artifact's other versions", async () => {
+    const link = { ...scope, entry: { kind: "share", shareId: "x1" } } as const;
+    says = rights;
+    await server.access(link);
+    assert.deepEqual(was(), ["alex", "GET", "a%20b/comments/permissions?versionId=v2&shareId=x1"]);
+    says = { since: 1, initialized: true, snapshotAt: 9, hasMore: false, messages: [] };
+    await server.unread(link);
+    assert.deepEqual(was(), ["alex", "GET", "a%20b/comments/unread?versionId=v2&shareId=x1"]);
+    await server.markRead(link, "alex", { through: 9 });
+    assert.deepEqual(was(), ["alex", "POST", "a%20b/comments/unread", { versionId: "v2", shareId: "x1", readerId: "alex", through: 9 }]);
+  });
+
   it("take a reply and a new wording of it, also after the artifact was left, and only an answer to that", async () => {
     const thread = row as unknown as CommentThreadDetail, text = { body: "Yes", format: "lightweight", mentions: [], images: [] } as const, id = crypto.randomUUID();
     const send = (edit?: object) => server.send(edit ? { kind: "edit", thread, message: edit as never } : { kind: "reply", thread }, { ...text, mentions: [], images: [] }, id);

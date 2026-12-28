@@ -1,14 +1,14 @@
 import type { CommentAnchor, CommentMessage, CommentScope, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
 import type { CommentMention } from "@reslope/contracts/discussions/mention-types";
 import { createComposer, type Composer, type Target } from "@reslope/ui/comments/core/composer";
-import { draftKey, type Draft } from "@reslope/ui/comments/core/drafts";
+import { draftKey, type Draft, type DraftStore } from "@reslope/ui/comments/core/drafts";
 import { createDiscussionFeed, isRefused, statusOf, threadWith, type DiscussionFeed, type FeedClock } from "@reslope/ui/comments/core/feed";
 import { createUnread, nothingUnread } from "@reslope/ui/comments/core/unread";
-import { openOnes, type ReaderAccess } from "@reslope/ui/comments/core/view";
+import { openOnes, opensHere, type ReaderAccess } from "@reslope/ui/comments/core/view";
 import { randomUUID } from "expo-crypto";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
-import { useData, type CommentServer, type Library, type Unopened } from "@/data";
+import { useData, type CommentServer, type Library, type ShareLink, type Unopened } from "@/data";
 import { t } from "@/i18n";
 
 /** Nothing runs while the app is not in front. */
@@ -78,8 +78,9 @@ function whyNot(cause: unknown) {
     of it. A no is written into the drafts: `store` puts there what was typed before that, and `hear` reads them after it. */
 const visits = new Set<{ store: (threadId?: string) => void; hear: (from: Composer, threadId?: string) => void }>();
 
-/** Follows the comments of an artifact while it is on the screen. What is unread is asked all that time, the lists only while somebody looks at them. */
-export function createComments(connect: (signal: AbortSignal) => CommentServer, versionId: string, clock = phoneClock) {
+/** Follows the comments of an artifact while it is on the screen. What is unread is asked all that time, the lists only while somebody looks at them.
+    With `link` they are those of that link and never the artifact's own. */
+export function createComments(connect: (signal: AbortSignal) => CommentServer, versionId: string, clock = phoneClock, link?: ShareLink) {
   const listeners = new Set<() => void>();
   /** The lists that ask the server now, each with what stops it. */
   const running = new Map<DiscussionFeed, () => void>();
@@ -130,6 +131,23 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
   function refuse() {
     ask(false);
     close({ canRead: false });
+    collect();
+  }
+
+  /** Whether this is written in the discussion on the screen. Another one under the same artifact has other readers. */
+  const isOurs = (scope: CommentScope) => opensHere(scope, about.scope, false);
+
+  /** What this person has begun to write in this discussion. What they began in another one stays as it is, and is not to be seen here. */
+  function shelf(): DraftStore {
+    const drafts = server.drafts(about.userId, about.scope.siteId);
+    return { read: () => drafts.read().filter(({ scope }) => isOurs(scope)), write: ours => drafts.write([...drafts.read().filter(({ scope }) => !isOurs(scope)), ...ours]) };
+  }
+
+  /** A thread that the lists may not have. One of another discussion counts as gone. */
+  async function threadOf(id: string) {
+    const row = await server.thread(id);
+    if (!isOurs(row.space)) throw Object.assign(new Error("Another discussion"), { status: 404 });
+    return row;
   }
 
   /** Nobody writes any more. What was written is kept. */
@@ -198,7 +216,7 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
       if (!chosen()) {
         set({ ...discussion, goal });
         if (!discussion.canRead && !await enter()) return refuse();
-        const row = await server.thread(thread);
+        const row = await threadOf(thread);
         if (!isHere()) return;
         show(row);
       }
@@ -235,7 +253,7 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
   }
 
   function write(threadId?: string) {
-    const drafts = server.drafts(about.userId, about.scope.siteId), isHere = () => composers.get(threadId) === composer;
+    const drafts = shelf(), isHere = () => composers.get(threadId) === composer;
     // The others can change what is theirs meanwhile, also one of an earlier visit that still waits for its answer.
     // And what this one has only read is not written back: it may have been sent since.
     const wording = (own: Draft[]) => JSON.stringify(own.map(each => [draftKey(each), each.body, each.mentions, each.requestId]));
@@ -301,11 +319,11 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
 
   const placeOf = (draft?: Draft): Target & { kind: "create" } => ({ kind: "create", scope: about.scope, anchor: about.anchor!, ...draft?.anchor && (draft.scope.versionId === about.scope.versionId || draft.requestId) && { scope: draft.scope, anchor: draft.anchor } });
 
-  /** Finds what waits to be sent. */
+  /** Finds what waits to be sent. Once a link has ended, the person can still copy it: nothing else shows it. */
   function collect() {
-    if (!discussion.canRead) return;
+    if (!discussion.canRead && !(link && about)) return;
     const { fresh, begun = [] } = discussion, target = fresh?.getState().target, here = target?.kind === "create" && draftKey(target);
-    const all = server.drafts(about.userId, about.scope.siteId).read().filter(each => !composers.get(each.threadId)?.getState().sending && (each.threadId || target?.kind !== "edit" && draftKey(each) !== here));
+    const all = shelf().read().filter(each => !composers.get(each.threadId)?.getState().sending && (each.threadId || target?.kind !== "edit" && draftKey(each) !== here));
     if (JSON.stringify(all) !== JSON.stringify(begun)) set({ ...discussion, begun: all });
   }
 
@@ -327,7 +345,7 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
       return true;
     }
     try {
-      const row = await need(server.thread(threadId));
+      const row = await need(threadOf(threadId));
       if (!isHere()) return true;
       show(row);
       aim();
@@ -343,7 +361,7 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
 
   /** Throws away something that waits. */
   function discard(draft: Draft) {
-    const { threadId } = draft, composer = composers.get(threadId), { target, sending } = composer?.getState() ?? {}, drafts = server.drafts(about.userId, about.scope.siteId);
+    const { threadId } = draft, composer = composers.get(threadId), { target, sending } = composer?.getState() ?? {}, drafts = shelf();
     if (sending) return;
     try {
       if (composer?.store() === false) throw new Error("No space");
@@ -365,7 +383,7 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     hear(from: Composer, threadId?: string) {
       const composer = composers.get(threadId), { sending, drafts } = composer?.getState() ?? {};
       if (!composer || composer === from || sending || !composer.store()) return;
-      const kept = server.drafts(about.userId, about.scope.siteId).read();
+      const kept = shelf().read();
       if (drafts?.every(({ requestId }) => !requestId || kept.some(each => each.requestId === requestId))) return;
       composer.stop();
       composers.delete(threadId);
@@ -560,9 +578,11 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
   /** False if this person may not read the comments, or the server has none. Throws without an answer. */
   async function enter() {
     try {
-      const { siteId, userId, filePath } = await need(server.who(versionId)), scope: CommentScope = { siteId, versionId, entry: { kind: "main" } };
-      const access = await need(server.access(scope));
-      if (!access.canRead || access.userId !== userId) return false;
+      // Whoever has only the link may not ask for the rest.
+      const { siteId, filePath, ...who } = link ? { siteId: link.site, filePath: link.file } : await need(server.who(versionId));
+      const scope: CommentScope = { siteId, versionId, entry: link ? { kind: "share", shareId: link.id } : { kind: "main" } };
+      const access = await need(server.access(scope)), { userId } = access;
+      if (!access.canRead || !userId || "userId" in who && who.userId !== userId) return false;
       about = { scope, userId, ...(filePath && { anchor: { kind: "document", schemaVersion: 1, filePath } }) };
     } catch (cause) {
       if (isRefused(cause)) return false;
@@ -593,6 +613,7 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
   }, clock, null);
 
   return {
+    link,
     now: () => discussion,
     subscribe(listener: () => void) {
       listeners.add(listener);
@@ -622,6 +643,8 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     },
     /** Asks again at once whether the person may read them. By itself that waits longer after every failure. */
     again: () => enter().then(may => { if (!may) refuse(); }, () => {}),
+    /** The server has said no elsewhere. */
+    refuse,
     choose,
     end,
     edit,
@@ -669,10 +692,10 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
   };
 }
 
-/** The comments of the artifact on the screen, for as long as it is there. `versionId` is the version that the person sees, if they see one. */
-export function useComments(library: Library, slug: string, versionId = "") {
+/** The comments of the artifact on the screen, or of that link to it, for as long as it is there. `versionId` is the version that the person sees, if they see one. */
+export function useComments(library: Library, slug: string, versionId = "", link?: ShareLink) {
   const { commentServer } = useData();
-  const comments = useMemo(() => createComments(signal => commentServer(library, slug, signal), versionId), [commentServer, library, slug, versionId]);
+  const comments = useMemo(() => createComments(signal => commentServer(library, slug, signal), versionId, undefined, link), [commentServer, library, slug, versionId, link]);
   useEffect(() => versionId ? comments.start() : undefined, [comments, versionId]);
   return comments;
 }

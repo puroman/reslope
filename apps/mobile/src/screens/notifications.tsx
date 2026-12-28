@@ -16,6 +16,9 @@ import { useInbox, type Row } from "@/screens/inbox";
 import { List } from "@/screens/list";
 import { markNotice } from "@/screens/marked";
 
+/** The browser's page that leads there. */
+export const noticePage = (id: string) => `/notifications/${encodeURIComponent(id)}`;
+
 const nothing = { title: t("Nothing new"), text: t("Mentions and replies appear here.") };
 
 /** What the servers tell the person about, from all accounts in the app. */
@@ -53,14 +56,14 @@ export function Notifications({ onLibrary, onOpen }: { onLibrary: (id: string) =
   const open = async ({ key, library, notice: { id, shared } }: Row) => {
     asked.current?.abort();
     setOpening(undefined);
-    // The app has only an artifact's own comments. The browser's page marks it as read itself.
-    if (shared) return openInBrowser(library.baseUrl, `/notifications/${encodeURIComponent(id)}`);
     const { signal } = asked.current = new AbortController();
     setOpening(key);
     const answer = await readNoticeTarget(library, id, signal);
     if (signal.aborted) return;
     setOpening(undefined);
-    if (answer.ok) return onOpen(library, id, answer.target);
+    if (answer.ok) return onOpen(library, id, { ...answer.target, ...answer.target.link && { link: { ...answer.target.link, name: shared?.name } } });
+    // A newer server can lead somewhere that this app does not know. The browser's page marks it as read itself.
+    if (shared && answer.reason === "problem") return openInBrowser(library.baseUrl, noticePage(id));
     if (answer.reason === "missing") markNotice(library.id, id, "gone");
     say(answer.reason === "missing" ? t("You can’t open this discussion any more") : answer.reason === "unreachable" ? t("No answer from {name}", { name: nameOf(library) }) : t("The server had a problem. Try again in a moment."));
   };
@@ -97,7 +100,7 @@ function Item({ row: { notice, begins }, server, busy, onPress, onRead }: { row:
     <>
       {begins && <Text accessibilityRole="header" className="px-6.5 pt-2 pb-1.5 text-[13px]/[18px] font-medium text-text-secondary">{begins === "today" ? t("Today") : t("Earlier")}</Text>}
       <Swipe icon="read" onSwipe={read ? undefined : onRead}>
-        <Pressable accessibilityRole="button" accessibilityState={{ busy }} onPress={onPress} accessibilityActions={read ? [] : [{ name: "read", label: t("Mark as read") }]} onAccessibilityAction={onRead} accessibilityLabel={[!read && t("Unread"), `${author}${agent ? `, ${t("Agent")},` : ""} ${did}`, words, text, from, link && t("Opens in the browser")].filter(Boolean).join(", ")} className="flex-row gap-3 py-3 pr-4 pl-6.5 active:bg-bg-active">
+        <Pressable accessibilityRole="button" accessibilityState={{ busy }} onPress={onPress} accessibilityActions={read ? [] : [{ name: "read", label: t("Mark as read") }]} onAccessibilityAction={onRead} accessibilityLabel={[!read && t("Unread"), `${author}${agent ? `, ${t("Agent")},` : ""} ${did}`, words, text, from].filter(Boolean).join(", ")} className="flex-row gap-3 py-3 pr-4 pl-6.5 active:bg-bg-active">
           {!read && <View className="absolute top-6 left-2 size-2.5 rounded-full bg-brand" />}
           <Initial name={author} />
           <View className="flex-1 gap-0.5">
@@ -106,10 +109,7 @@ function Item({ row: { notice, begins }, server, busy, onPress, onRead }: { row:
               {busy ? <ActivityIndicator colorClassName="accent-text-secondary" /> : <Text className="text-[13px]/[22px] text-text-secondary">{short}</Text>}
             </View>
             <Text numberOfLines={3} className={`text-base/[22px] ${color}`}>{text}</Text>
-            <View className="flex-row items-center gap-1.5">
-              <Text className="shrink text-[13px]/[18px] text-text-secondary">{from}</Text>
-              {link && <Icon name="external" size={14} color="text-secondary" />}
-            </View>
+            <Text className="text-[13px]/[18px] text-text-secondary">{from}</Text>
           </View>
         </Pressable>
       </Swipe>
