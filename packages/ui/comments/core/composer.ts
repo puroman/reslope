@@ -66,7 +66,7 @@ export const scopeOf = (target: Target): CommentScope => target.kind === "create
 const describe = (target: Target) => ({ kind: target.kind, scope: scopeOf(target),
   ...(target.kind === "create" ? { anchor: target.anchor } : { threadId: target.thread.thread.id }),
   ...(target.kind === "edit" && { messageId: target.message.id, revision: target.message.revision }) });
-const keyOf = (target: Target) => draftKey(describe(target));
+export const keyOf = (target: Target) => draftKey(describe(target));
 
 function posted(target: Target): Text {
   if (target.kind !== "edit" || target.message.content.state !== "visible") return blank;
@@ -278,7 +278,7 @@ export function createComposer({ store, outbox, clock, newId }: ComposerTools) {
       cancelUploads();
       setUploads([]);
       show(target);
-      if (moving && target.kind === "create" && !shelf.find(keyOf(target))) {
+      if (moving && hasContent({ body: moving.text.body, attachments: moving.text.images }) && target.kind === "create" && !shelf.find(keyOf(target))) {
         shelf.drop(moving.key);
         update({ text: moving.text });
         save();
