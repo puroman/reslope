@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { cn } from "../cn";
 import { useUi } from "../runtime";
-import { usePhone } from "../use-phone";
+import { useHandheld } from "../use-phone";
 import ArtifactCover from "./cover";
 import type { CardSite } from "./model";
 import { previewQueue } from "./preview-queue";
@@ -26,7 +26,7 @@ export default function ProgressivePreview({ site, src }: Preview) {
 
 function Card({ site, src }: Preview) {
   const { path } = useUi();
-  const phone = usePhone();
+  const phone = useHandheld();
   const [missing, setMissing] = useState(false);
   const image = !site.takenDownAt && !missing && site.thumbnailVersion;
   if (!image && src && !site.takenDownAt && !phone) {

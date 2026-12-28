@@ -89,13 +89,19 @@ export function FeedWorkspace({ children, signInEnabled, listing }: {
       return next;
     }, { replace, preventScrollReset: true });
   };
+  const searchFor = (value: string) => {
+    clearTimeout(timer.current);
+    lastSubmission.current = value.trim();
+    change({ q: value.trim() || null }, true);
+  };
   const changeSearch = (value: string) => {
     clearTimeout(timer.current);
     setDraft(value);
-    timer.current = setTimeout(() => {
-      lastSubmission.current = value.trim();
-      change({ q: value.trim() || null }, true);
-    }, 220);
+    timer.current = setTimeout(() => searchFor(value), 220);
+  };
+  const enterSearch = () => {
+    if (draft.trim() !== search) searchFor(draft);
+    rail.showResults();
   };
   // A search that could not be loaded stays in the field, and so does an empty one.
   const wanted = missed ? new URLSearchParams(missed.search).get("q") ?? "" : search;
@@ -115,7 +121,7 @@ export function FeedWorkspace({ children, signInEnabled, listing }: {
   const person = account.loading || account.error ? undefined : !account.user || account.user.guest ? null : account.user.id;
   const workspace = <FeedUpload {...actions} closed={isVisitor(listing)} guest={listing?.viewer?.guest} account={person} renderJob={versionId =>
     <JobHint versionId={versionId} userId={account.loading ? undefined : account.user?.id ?? null} />}><AppShell rail={rail} account={account} hasSessionHint={hasViewer} refreshAuth={refreshAuth}     side={<FeedFilters listing={navigationListing} visitor={isVisitor(navigationListing)} createLocalFolder={anonymous ? localFolders.create : undefined} recent={recent} close={closeRail}
-      search={(listing || recent) && <div className="mb-2"><RailSearch value={draft} inputRef={rail.searchInputRef} change={changeSearch} /></div>}
+      search={(listing || recent) && <div className="mb-2"><RailSearch value={draft} inputRef={rail.searchInputRef} change={changeSearch} enter={enterSearch} /></div>}
       change={patch => { clearTimeout(timer.current); setDraft(""); change(patch); }} />}>
     {content}
   </AppShell></FeedUpload>;
