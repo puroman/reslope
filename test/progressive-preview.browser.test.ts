@@ -29,7 +29,7 @@ async function cardScript() {
 
 describe.skipIf(!process.env.E2E_CHROME)("Feed card loading in Chrome", () => {
   let browser: Browser, page: Page, server: Server, origin: string;
-  let holdResponse: boolean;
+  let holdResponse: boolean, away: boolean;
   const requests: string[] = [];
   const ready = '[data-preview-state="ready"] iframe';
   const cover = '[data-preview-state="cover"]';
@@ -52,7 +52,8 @@ describe.skipIf(!process.env.E2E_CHROME)("Feed card loading in Chrome", () => {
           break;
         case "/content":
           requests.push(url.searchParams.get("__artifact_thumb") ?? "");
-          if (!holdResponse) response.writeHead(200, { "content-type": "text/html" }).end("<h1>Preview</h1>");
+          if (away) request.socket.destroy();
+          else if (!holdResponse) response.writeHead(200, { "content-type": "text/html" }).end("<h1>Preview</h1>");
           break;
         default:
           response.writeHead(200, { "content-type": "text/html" })
@@ -68,7 +69,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Feed card loading in Chrome", () => {
 
   beforeEach(async () => {
     requests.length = 0;
-    holdResponse = false;
+    holdResponse = away = false;
     page = await browser.newPage();
     await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "no-preference" }]);
   });
@@ -86,19 +87,22 @@ describe.skipIf(!process.env.E2E_CHROME)("Feed card loading in Chrome", () => {
     expect(await page.$("iframe")).toBeNull();
   }
 
-  it("a phone shows cached artwork or a cover, and only a wider card loads live content", async () => {
-    await page.setViewport({ width: 390, height: 844 });
+  it("a phone shows cached artwork or a cover, and only a computer loads live content", async () => {
+    await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
     await page.goto(origin + "/?thumbnail=cached");
     await page.waitForFunction(() => document.querySelector<HTMLImageElement>('[data-preview-state="image"] img')?.naturalWidth === 4);
     await page.goto(origin + "/?thumbnail=missing");
     await page.waitForSelector(cover);
     expect(requests).toEqual([]);
 
-    await page.setViewport({ width: 1280, height: 800 });
+    // In a window as narrow as a phone too.
+    await page.setViewport({ width: 480, height: 800 });
+    await page.goto(origin + "/?thumbnail=missing");
     await page.waitForSelector(ready);
     expect(requests).toEqual(["1"]);
-    await page.setViewport({ width: 720, height: 800 });
-    await page.waitForSelector("iframe", { hidden: true });
+    await page.setViewport({ width: 1280, height: 800 });
+    await pause(300);
+    expect([requests, await page.$(ready) !== null]).toEqual([["1"], true]);
   });
 
   it("leaving a page keeps an already loaded card visible", async () => {
@@ -123,6 +127,21 @@ describe.skipIf(!process.env.E2E_CHROME)("Feed card loading in Chrome", () => {
     await page.waitForSelector(cover, { timeout: 3000 });
     expect(await page.$("iframe")).toBeNull();
     expect(requests).toEqual(["1"]);
+  });
+
+  it("keeps the cover while the server is away, and loads when the card is looked at again", async () => {
+    away = true;
+    await page.goto(origin);
+    await expect.poll(() => requests.length).toBeGreaterThan(0);
+    await page.waitForFunction(selector => document.querySelector(selector) && !document.querySelector("iframe"), {}, cover);
+    // It does not ask again and again by itself.
+    await pause(300);
+    const asked = requests.length;
+    await pause(700);
+    expect([requests.length, await page.$(ready)]).toEqual([asked, null]);
+    away = false;
+    await page.evaluate(() => { document.dispatchEvent(new Event("visibilitychange")); });
+    await page.waitForSelector(ready);
   });
 
   it("a site already taken down never starts a request", async () => {

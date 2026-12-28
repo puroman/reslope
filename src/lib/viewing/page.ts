@@ -92,8 +92,8 @@ function runtimeScript(readerBinding?: string, reader = "*", database = true, co
   return readerBinding && reader !== "*" ? dataRuntimeBootstrap(reader, readerBinding, database, composer) : script(`(${offerNothing})();`);
 }
 
-const pageStart = (base: string, mount: string) =>
-  `<base href="${escapeHtml(base)}">${script(`(${provideStorage})();`)}${navigationScript(mount)}`;
+const pageStart = (base: string, mount: string, files: string | null) =>
+  `<base href="${escapeHtml(base)}">${script(`(${provideStorage})();`)}${navigationScript(mount, files)}`;
 
 export interface PageFrame {
   /** Where the artifact's files start, access key included. */
@@ -118,7 +118,7 @@ export function framePage(html: string, { root, mount, reader, path, base = root
   const comment = [path, reader, document, root, packaged] as const;
   const composer = comments && readerBinding && reader !== "*" ? commentPreviewInvocation(...comment) : undefined;
   return insertInHead(html,
-    pageStart(base, mount) + previewInteractionBootstrap() + (composer ? "" : commentPreviewBootstrap(...comment)) + previewCanvasBootstrap(reader, forApp) + (forApp ? previewFrameBootstrap(reader, root) : "") +
+    pageStart(base, mount, packaged ? root : null) + previewInteractionBootstrap() + (composer ? "" : commentPreviewBootstrap(...comment)) + previewCanvasBootstrap(reader, forApp) + (forApp ? previewFrameBootstrap(reader, root) : "") +
     previewLocationBootstrap() + runtimeScript(readerBinding, reader, database, composer));
 }
 

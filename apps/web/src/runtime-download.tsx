@@ -22,7 +22,7 @@ export function useRuntimeDownload() {
     signal.addEventListener("abort", decline, { once: true });
     setQuestion(asked);
   }), []);
-  const downloadQuestion = question && <ConfirmDialog title={t("Download file?")}
+  const downloadQuestion = question && <ConfirmDialog fromArtifact title={t("Download file?")}
     body={t("This artifact wants to save {filename} ({bytes} bytes).", { filename: question.filename, bytes: question.size })}
     confirmLabel={t("Download")} cancelPrimary onConfirm={question.accept} onClose={question.close} onDismiss={question.decline} />;
   return { confirmDownload, downloadQuestion };

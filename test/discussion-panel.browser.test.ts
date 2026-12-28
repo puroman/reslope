@@ -259,7 +259,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The discussion panel in the browser", 
       expect(await page.$(".comment-conversation")).toBeNull();
     });
 
-    it.each([[320, 568, 0], [375, 667, 0], [320, 568, 300]])("keeps Send in reach under a long comment and failed pictures at %i by %i with a keyboard of %i", async (width, height, keyboard) => {
+    it.each([[320, 568, 0], [375, 667, 0], [320, 568, 300], [480, 360, 0], [844, 390, 0]])("keeps Send in reach under a long comment and failed pictures at %i by %i with a keyboard of %i", async (width, height, keyboard) => {
       const show = await withKeyboard();
       for (const minutesAgo of [1, 2, 3, 4, 5, 6]) api.add("u-ben", `Comment ${minutesAgo}`, { minutesAgo });
       await open({ width, height });
