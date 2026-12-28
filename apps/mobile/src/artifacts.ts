@@ -9,7 +9,7 @@ import { router } from "expo-router";
 import { fetchFor } from "@/accounts";
 import { readBytes } from "@/answer";
 import { keepCover, tidyCovers } from "@/covers";
-import { versionOf, type Artifact, type Audience, type Data, type Folder, type Library, type Page, type Pictured, type Unopened, type Version, type Where } from "@/data";
+import { versionOf, type Artifact, type Data, type Folder, type Library, type Page, type Pictured, type Unopened, type Version, type Where } from "@/data";
 import { folderGone } from "@/gone-folders";
 import { t } from "@/i18n";
 import { renewOpened, renewPin } from "@/recents";
@@ -41,7 +41,7 @@ export async function within<T>(time: number, signal: AbortSignal, work: (signal
 }
 
 /** What the app shows of an artifact. A slug and a picture's version become part of an address and of a file's name. */
-function artifact({ slug, title, kind, relationship, authorName, updatedAt, thumbnailVersion, status, pinned }: FeedSite, card?: DirectoryCardDetails): Artifact {
+function artifact({ slug, title, kind, relationship, authorName, updatedAt, thumbnailVersion, status, pinned }: Pick<FeedSite, "slug" | "title" | "kind" | "updatedAt" | "pinned"> & Partial<Pick<FeedSite, "relationship" | "authorName" | "thumbnailVersion" | "status">>, card?: DirectoryCardDetails): Artifact {
   const target = status?.recommended, version = target?.basis === "official" && target.slug === slug ? target.versionId : undefined;
   // As in the browser: the picture has to show the version that opens.
   const fits = thumbnailVersion && /^[\w.-]{1,150}$/.test(thumbnailVersion) && !card?.takenDownAt
@@ -160,10 +160,12 @@ export function readVersions(library: Library, slug: string, signal: AbortSignal
   });
 }
 
-export async function readAudience(library: Library, slug: string, signal: AbortSignal): Promise<Audience | undefined> {
+export async function readDetails(library: Library, slug: string, signal: AbortSignal): ReturnType<Data["readDetails"]> {
   const client = createArtifactClient({ baseUrl: library.baseUrl, fetch: fetchFor(library.id) as typeof fetch });
   const answer = await about(signal, stop => client.artifact(slug, { controls: "reader", signal: stop }));
-  return answer.ok ? answer.details?.audience : undefined;
+  if (!answer.ok) return;
+  const { details, visit } = answer;
+  return { audience: details?.audience, card: details && visit && artifact({ ...answer, ...visit, pinned: details.pinned }) };
 }
 
 /** Goes on after the page is closed: the person has asked for it. */

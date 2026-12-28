@@ -1,4 +1,4 @@
-import { Box, ModalBottomSheet, RNHostView, type ModalBottomSheetRef } from "@expo/ui/jetpack-compose";
+import { BackHandler, Box, ModalBottomSheet, RNHostView, type ModalBottomSheetRef } from "@expo/ui/jetpack-compose";
 import { animateContentSize, fillMaxHeight, fillMaxWidth } from "@expo/ui/jetpack-compose/modifiers";
 import { use, useEffect, useRef, useState, type ComponentRef, type Ref, type RefObject } from "react";
 import { Keyboard, PanResponder, Pressable, ScrollView, Text, useWindowDimensions, View, type ScrollViewProps } from "react-native";
@@ -101,6 +101,8 @@ function Shown({ sheet, onClose, title, count, button, resizable, scrolls, foote
           The system draws a strip under three buttons, so they can be read over the sheet too. */}
       <ModalBottomSheet ref={sheet} onDismissRequest={onClose} skipPartiallyExpanded containerColor={colors.sheet} contentColor={behind ? isDark(behind) ? "#ffffff" : "#000000" : colors.foreground}
         scrimColor={resizable && "transparent"} showDragHandle={!resizable} sheetGesturesEnabled={!resizable}>
+        {/* The sheet's window hears Back, and would close with all that it holds. */}
+        <BackHandler enabled={over !== undefined} onBack={() => over?.onBack()} />
         <Box modifiers={[animateContentSize(), fillMaxWidth(), ...(resizable ? [fillMaxHeight(full ? 1 : 0.6)] : [])]}>
           <RNHostView matchContents={resizable ? undefined : { vertical: true }}><Behind value={behind}>
             {resizable ? (

@@ -337,7 +337,10 @@ mock.module("@expo/ui/jetpack-compose", () => ({
   Badge: box, BadgedBox: Object.assign(box, { Badge: box }), IconButton: button, FilledIconButton: button, HorizontalFloatingToolbar: box, Spacer: () => null, RNHostView: box, Snackbar: () => null,
   DropdownMenuPopup: ({ expanded, children }) => expanded && createElement("nav", null, children), DropdownMenuGroup: box, DropdownMenuItem: menuItem,
   SelectableDropdownMenuItem: Object.assign(({ selected, onClick, children }) => createElement("button", { role: "switch", "aria-checked": selected, onClick }, children), menuItem),
-  ModalBottomSheet: ({ ref, contentColor, children }) => {
+  // Android's Back goes to the last of them that hears it, or else it closes the sheet.
+  BackHandler: ({ enabled, onBack }) => { useEffect(() => { androidAsked.back = enabled ? onBack : undefined; }); return null; },
+  ModalBottomSheet: ({ ref, contentColor, onDismissRequest, children }) => {
+    useEffect(() => { androidAsked.dismiss = onDismissRequest; });
     // As in Material: a light color for what it holds makes the clock and the buttons of its window light.
     const icons = { "#ffffff": "light", "#000000": "dark", foreground: theme.dark ? "light" : "dark" }[contentColor];
     useEffect(() => { bars.sheet = icons; return () => { delete bars.sheet; }; }, [icons]);
