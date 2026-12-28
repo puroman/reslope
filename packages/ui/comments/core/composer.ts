@@ -73,7 +73,8 @@ function posted(target: Target): Text {
   const { body, format = "plain", mentions = [] } = target.message.content;
   return { body, format, mentions, images: target.message.attachments ?? [] };
 }
-const imageIds = ({ images }: Text) => images.map(image => image.id).join();
+/** Without their order: older servers keep another one. */
+const imageIds = ({ images }: Text) => images.map(image => image.id).sort().join();
 /** The text as the server stores it. */
 const saved = (text: Text): Text => ({ ...text, body: text.body.trim(), mentions: normalizedMentions(text.body, text.mentions) });
 const wording = (text: Text) => {
@@ -205,7 +206,10 @@ export function createComposer({ store, outbox, clock, newId }: ComposerTools) {
       const { image, resized } = await done;
       if (!uploading.has(id)) return;
       if (resized) update({ resized: [...state.resized, image.id] });
-      write({ images: [...state.text.images, image] });
+      const { uploads, text: { images } } = state, at = uploads.findIndex(each => each.id === id), { ahead } = uploads[at];
+      const next = images.findIndex(each => ahead.includes(each.id)), place = next < 0 ? images.length : next;
+      setUploads(uploads.map((each, index) => index < at ? { ...each, ahead: [...each.ahead, image.id] } : each));
+      write({ images: [...images.slice(0, place), image, ...images.slice(place)] });
       save();
       forgetUpload(id);
     } catch (cause) {
@@ -317,7 +321,7 @@ export function createComposer({ store, outbox, clock, newId }: ComposerTools) {
       const { accepted, refusal } = pickImages(files, state.text.images.length + state.uploads.length);
       update({ imageRefusal: refusal });
       const added = accepted.map(file => ({ id: newId(), file }));
-      setUploads([...state.uploads, ...added.map(({ id, file }) => ({ id, name: file.name, percent: 0, problem: null }))]);
+      setUploads([...state.uploads, ...added.map(({ id, file }) => ({ id, name: file.name, percent: 0, problem: null, ahead: [] }))]);
       added.forEach(({ id, file }) => void upload(id, file));
     },
     retryUpload(id: string) {
