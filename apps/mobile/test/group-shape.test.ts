@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { clear, fit, gap, pad, shape, type Area, type Parts } from "../src/parts/group-shape.ts";
+import { clear, fit, gap, pad, seenWords, shape, type Area, type Parts } from "../src/parts/group-shape.ts";
 
 const size = 44, parts: Parts = { size, row: 4 * size + 3 * gap, tag: { width: 80, height: 20 }, menu: { width: 274, height: 220 } }, bare = { ...parts, tag: undefined };
 const area: Area = { left: 16, top: 60, right: 386, bottom: 840 };
@@ -85,4 +85,11 @@ describe("the place of the reader's group", () => {
     const right = shape({ open: 1, more: 0, right: 0, down: 1 }, bare), low = shape({ open: 1, more: 1, right: 1, down: 0 }, bare);
     assert.deepEqual([clear({ x: 342, y: 60 }, right, area, size), clear({ x: 16, y: 700 }, low, area, size)], [{ x: 342, y: 60 }, { x: 16, y: 700 }]);
   });
+});
+
+it("words beside the dots are seen only once they no longer reach them", () => {
+  const { button, tag } = shape({ open: 0, more: 0, right: 0, down: 1 }, { ...parts, tag: { width: 66, height: 20 } });
+  // With room for 66 of 80 they end where the dots begin.
+  assert.equal(tag.x + 80, button.x + 14);
+  assert.deepEqual([0, 66, 69.5, 73, 80, 95].map(room => seenWords(80, room)), [0, 0, 0.5, 1, 1, 1]);
 });
