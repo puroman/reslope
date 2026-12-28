@@ -52,13 +52,14 @@ it("leads from the empty library to the agents in Settings and back, each time",
   const middle = `[...document.querySelectorAll("#main a")].find(link => link.textContent === "Connect an agent")`, side = `[...document.querySelectorAll("aside a")].find(link => link.textContent === "Connect an agent")`;
   await until(() => app.ask("run", 1, `!!${middle} && !!${side}`).catch(() => false), "The library is not empty, or has no way to the agents");
   const address = await app.ask("address", 1);
+  await app.ask("run", 1, "void (window.same = true)");
   for (const link of [middle, side, middle]) {
     await app.ask("run", 1, link + ".click()");
     await until(async () => await front() === 0 && await chosen() === "Claude Code", "The keyboard is not at the agents");
     if (link === side) await press(app, "Connect Claude Code").then(() => says(app, "Connected"));
     await app.ask("run", 0, `document.querySelector(".back").click()`);
     await until(async () => await front() === 1, "The library is not back");
-    assert.ok(await app.ask("run", 1, `!!${middle}`));
+    assert.ok(await app.ask("run", 1, `window.same && !!${middle}`), "The page has loaded again");
     assert.equal(await app.ask("address", 1), address);
   }
   assert.deepEqual(app.opened, []);
