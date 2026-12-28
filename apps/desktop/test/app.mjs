@@ -241,6 +241,17 @@ const actions = {
     clearInterval(beat);
     return beats;
   },
+  /** Gives this view the keyboard just when the app tells its own view that nothing is open any more, as the next press on the strip can. */
+  focusOnceClosed(view) {
+    const [own] = views, { send } = own;
+    own.send = (...what) => {
+      send.apply(own, what);
+      if (what[0] !== "state" || what[1].reader?.said?.open !== null) return;
+      own.send = send;
+      views[view].focus();
+    };
+  },
+  hasKeyboard: view => views[view].isFocused(),
   /** Asks the app's own view for a screen, as the app does it. */
   show: screen => views[0].send("show", screen),
   /** The question about a link from the browser, without the link. */

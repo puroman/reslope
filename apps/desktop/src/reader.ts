@@ -53,7 +53,8 @@ export function createReader(run: (script: string) => Promise<unknown>, changed:
     // Share can close over the comments. A question comes from the menu.
     if (before?.open && before.open !== next?.open) closed = before.open === "dialog" ? "more" : before.open;
     changed();
-    if (before && next && next.home > before.home) home(closed);
+    // What the next press has opened already keeps the keyboard.
+    if (before && next && next.home > before.home && one(next.open, "comments", null)) home(closed);
   }, options);
   return {
     ...following,

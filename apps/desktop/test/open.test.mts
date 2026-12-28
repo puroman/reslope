@@ -322,13 +322,18 @@ it("asks which account opens the link, and takes the one that the page names", a
   await pick();
   await until(async () => await app.ask<string>("address", await front()) === address, "It does not open with the chosen account");
 
+  const library = async () => {
+    await app.ask("load", view, acme.server.address + "/");
+    await until(() => run(view, `!!document.querySelector("#feed-results")`).catch(() => false), "The library does not open");
+  };
+  // Else the page has the address of the link before the link opens.
+  await library();
   await go(north, "/");
   await app.ask("link", linkTo(address, user.id));
   await until(async () => await front() === view && await app.ask<string>("address", view) === address, "It does not open with the account of the page");
 
   // The person goes on to the other account while a link opens for the first one.
-  await app.ask("load", view, acme.server.address + "/");
-  await until(() => run(view, `!!document.querySelector("#feed-results")`).catch(() => false), "The library does not open");
+  await library();
   await go(north, "/");
   await run(0, `reslope.state().then(({ servers }) => {
     const [first, second] = servers.filter(({ address }) => address.includes(${JSON.stringify(new URL(acme.server.address).host)}));
@@ -633,6 +638,48 @@ it("leaves an artifact with Back, also when its page hangs or knows nothing of i
   await atHome(acme);
 });
 
+it("leaves the keyboard in the page when the next press comes just while a menu closes", async () => {
+  await go(acme, "/s/" + (await publish(acme, "Quick")).slug);
+  await strips(...all);
+  await inStrip("more");
+  await sees(acme, pageMenu);
+  await app.ask("focusOnceClosed", acme.view);
+  await app.ask("key", acme.view, "Escape", []);
+  await sees(acme, pageMenu, false);
+  await pause(500);
+  assert.equal(await app.ask("hasKeyboard", acme.view), true, "The app took the keyboard after the press");
+});
+
+it("takes a press also when the page writes its own address anew meanwhile, but not for another artifact", async () => {
+  const [one, other] = [await publish(acme, "One"), await publish(acme, "Other")];
+  await go(acme, "/s/" + one.slug);
+  await strips(...all);
+  const drawn = () => run<number>(0, "reslope.state().then(({ reader }) => reader.at)");
+  const moves = (path: string) => run(acme.view, `history.replaceState(history.state, "", ${JSON.stringify(path)})`);
+  // The strip was drawn just before the page wrote its address.
+  let at = await drawn();
+  await moves(`/s/${one.slug}?a=1#b`);
+  await run(0, `reslope.readerAct("more", true, 120, ${at})`);
+  await sees(acme, pageMenu);
+  await inStrip("more");
+  await sees(acme, pageMenu, false);
+  at = await drawn();
+  await moves("/s/" + other.slug);
+  await run(0, `reslope.readerAct("more", true, 120, ${at})`);
+  await pause(500);
+  assert.equal(await run(acme.view, `!!document.querySelector("${pageMenu}")`), false, "The press was for another artifact");
+});
+
+it("goes back also when a page writes its own address anew right after the press, as each does while it starts", async () => {
+  await go(acme, "/");
+  await app.ask("load", acme.view, acme.server.address + "/s/nothing-here");
+  await strips("back");
+  await until(() => run(acme.view, `document.readyState === "complete"`), "The page does not load");
+  await run(acme.view, `void addEventListener("reslope:reader-act", () => history.replaceState(history.state, "", location.href))`);
+  await inStrip("back");
+  await atHome(acme);
+});
+
 it("stays itself when a page ends while Back waits for it, and takes two presses as one", async () => {
   const { slug } = await publish(acme, "Ends");
   const hangs = async () => {
@@ -718,6 +765,8 @@ it("has the reader's buttons in the strip, with the mouse and the keyboard", asy
   await until(() => run(acme.view, `!!document.activeElement?.matches(".reader-title-input")`), "There is no field for the title");
   await app.ask("key", acme.view, "Escape", []);
   await strips(...all);
+  // The button was off while the dialog was there.
+  await until(() => run(0, `document.hasFocus() && document.activeElement.id === "more"`), "The keyboard is not back at More");
   await inStrip("back");
   await atHome(acme);
   await strips("sidebar");
