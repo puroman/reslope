@@ -1,7 +1,7 @@
 /** Every kind of artifact opens inside the app, from wherever a person opens it. With two real servers that the person is signed in to. */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { after, afterEach, before, beforeEach, it } from "node:test";
@@ -812,6 +812,84 @@ it("has the reader's buttons in the strip, with the mouse and the keyboard", asy
 
 /** The view that has the keyboard. */
 const keyboardIn = async () => (await Promise.all([0, acme.view].map(async view => await app.ask("hasKeyboard", view) ? view : -1))).find(view => view >= 0);
+
+it("gives the keyboard to the question about a new version, and switches the strip off meanwhile", async () => {
+  const { slug } = await publish(acme, "Price list");
+  await go(acme, "/s/" + slug);
+  await strips(...all);
+  // No test can press in the window of the system that asks for a file.
+  await run(acme.view, `void (HTMLInputElement.prototype.click = function () {
+    const chosen = new DataTransfer();
+    chosen.items.add(new File(["<title>Price list</title><h1>New prices</h1>"], "prices.html", { type: "text/html" }));
+    this.files = chosen.files;
+    this.dispatchEvent(new Event("change", { bubbles: true }));
+  })`);
+  for (const key of ["Escape", "Enter"]) {
+    await app.ask("focus", 0);
+    await run(0, `document.querySelector("#more").focus()`);
+    await app.ask("enter", 0);
+    await choose(acme, "Versions");
+    await click(acme.view, button("Upload new version"));
+    await until(() => run(acme.view, `document.activeElement?.closest(".ds-dialog")?.innerText.includes("Upload a new version")`), "The question does not have the focus of the page");
+    await strips("back", "comments off", "share off", "more off");
+    await until(async () => await keyboardIn() === acme.view, "The question does not have the keyboard");
+    if (key === "Enter") await until(() => run(acme.view, `document.activeElement.innerText === "Upload"`), "Upload does not have the keyboard");
+    await (key === "Enter" ? app.ask("enter", acme.view) : app.ask("key", acme.view, key, []));
+    await sees(acme, ".ds-dialog", false);
+    await strips(...all);
+  }
+  await until(() => app.ask("runInUpload", acme.view, "document.body.innerText").then(text => String(text).includes("New prices")).catch(() => false), "The new version is not there");
+});
+
+it("keeps the button for the comments on while a new version waits for somebody who writes", async () => {
+  const { slug, versionId } = await publish(acme, "Being discussed");
+  await go(acme, "/s/" + slug);
+  await openField(acme);
+  await write(acme, thought);
+  await acme.ask(`/artifacts/${slug}/edit?expected_version=${versionId}`, json({ content: "<title>Being discussed</title><h1>Again</h1>" }));
+  await until(() => run(acme.view, `document.body.innerText.includes("There is a new version of this page.")`), "Nobody hears of the new version", 25_000);
+  await strips(...all);
+  assert.deepEqual(await open(), ["comments"]);
+  await inStrip("comments");
+  await sees(acme, ".activity-panel", false);
+});
+
+it("leaves only the way back and the open comments in the strip when the access ends while the person writes", async () => {
+  const { slug } = await publish(acme, "Budget"), change = (policy: object) => acme.ask(`/artifacts/${slug}/main-sharing`, json({ action: "custom", policy }, "PUT"));
+  await change({ audience: "login", comments: true });
+  const { view, ask } = await addColleague(), place = { ...acme, ask, view };
+  await app.ask("load", view, `${acme.server.address}/s/${slug}`);
+  await openField(place);
+  await write(place, thought);
+  await change({ audience: "private", comments: true });
+  await until(() => run(view, `document.body.innerText.includes("This page is no longer open to you.")`), "The page does not close", 25_000);
+  await strips("back", "comments");
+  assert.deepEqual(await open(), ["comments"]);
+  assert.equal(await run(view, field + ".value"), thought);
+});
+
+it("saves a file of a folder under its own name after the question of the page", async () => {
+  const { versionId } = await acme.ask("/uploads", json({ package: { source: "folder" } }));
+  for (const [name, content] of [["index.html", `<title>Harbor</title><h1>Harbor</h1><a href="data/Tide table.csv" download>Tides</a>`], ["data/Tide table.csv", "high;low"]]) {
+    await acme.ask(`/uploads/${versionId}/files/${name.split("/").map(encodeURIComponent).join("/")}`, { method: "PUT", body: new Blob([content]) });
+  }
+  const { slug } = await acme.ask(`/uploads/${versionId}/commit`, json({}));
+  mkdirSync(join(profile, "saved"));
+  await restart(false, "--saves");
+  await until(async () => (await app.ask<string>("address", await front())).startsWith("http"), "No server is there");
+  await inMenu(acme);
+  await until(async () => (await app.ask<string>("address", await front())).startsWith(acme.server.address), "The server is not there");
+  acme.view = await front();
+  await go(acme, "/s/" + slug);
+  await strips(...all);
+  await until(() => app.ask("runInUpload", acme.view, `!!document.querySelector("a")`).catch(() => false), "The folder does not open");
+  await click(acme.view, `document.querySelector("a")`, true);
+  await until(() => run(acme.view, `/Download file\\?[^]*Tide table\\.csv/.test(document.querySelector("[role=alertdialog]")?.innerText)`), "The page does not ask");
+  await strips("back", "comments off", "share off", "more off");
+  await click(acme.view, `[...document.querySelectorAll("[role=alertdialog] button")].find(button => button.innerText.trim() === "Download")`);
+  await until(() => readdirSync(join(profile, "saved")).join() === "Tide table.csv" && readFileSync(join(profile, "saved/Tide table.csv"), "utf8") === "high;low", "The file is not saved");
+  await strips(...all);
+});
 
 it("gives the keyboard to the page with Back after a new title", async () => {
   const { slug } = await publish(acme, "Expenses");

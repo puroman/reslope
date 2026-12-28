@@ -691,6 +691,7 @@ function dialog() {
         out ? point("users", t("The account stays in the menu."))
           : point("trash", person ? t("What this app stored for this account on this computer is removed too, such as your sign-in and cookies.")
             : t("What this app stored for this server on this computer is removed too, such as your sign-in and cookies.")),
+        out && point("trash", t("Comments you have not sent are deleted, and so are pins and folders kept only in this app.")),
         !out && person && point("users", shared ? t("Your other accounts stay.") : t("It is the only account on {name} here, so the server leaves the app too.", { name })))),
     h("div", { class: "acts" }, button(t("Cancel"), "btn", close), button(out ? t("Sign out") : t("Remove"), out ? "btn primary" : "btn danger", () => {
       close();
