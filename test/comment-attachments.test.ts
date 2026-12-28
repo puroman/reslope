@@ -195,8 +195,8 @@ describe("Draft ownership", () => {
     const arrived = [await put(), await put(), await put()], [one, two, three] = arrived.map(({ id }) => id);
     const input = { ...draft(main, "See"), attachmentIds: [three, one, two] };
     const { detail } = await createComment(visit(author), slug, input), thread = detail.thread.id, message = detail.messages.items[0].id;
-    const shown = async () => (await getCommentDetail(visit(author), slug, thread)).messages.items[0].attachments.map(({ id }) => id);
-    expect([detail.messages.items[0].attachments.map(({ id }) => id), await shown()]).toEqual([[three, one, two], [three, one, two]]);
+    const shown = async () => (await getCommentDetail(visit(author), slug, thread)).messages.items[0].attachments?.map(({ id }) => id);
+    expect([detail.messages.items[0].attachments?.map(({ id }) => id), await shown()]).toEqual([[three, one, two], [three, one, two]]);
     await createComment(visit(author), slug, input);
     expect(await shown()).toEqual([three, one, two]);
     const four = (await put()).id;
