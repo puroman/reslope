@@ -43,7 +43,7 @@ export function askPage(question: PageQuestion, { newId, post, tapped, mark, ans
     if (!asked) {
       asked = true;
       if (!find) return preview.select();
-      if (find.kind === "html" && find.filePath !== filePath) return end({ found: false, elsewhere: true });
+      if ((find.kind === "html" || find.kind === "image") && find.filePath !== filePath) return end({ found: false, elsewhere: true });
       stopWaiting = clock.after(search, () => end(there ? { ended: "seen" } : { found: false }));
       return preview.locate({ threadId: newId(), anchor: find });
     }

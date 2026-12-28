@@ -44,8 +44,8 @@ const row: z.ZodType<CommentThreadDetail> = z.object({
   space: z.object({ id: z.string(), createdAt: time, siteId: id, versionId: id,
     entry: z.discriminatedUnion("kind", [z.object({ kind: z.literal("main") }), z.object({ kind: z.literal("share"), shareId: id })]) }),
   thread, messages: pageOf(message),
-  // Only its number is read: the app does not open it from here.
-  originalVersion: z.object({ number: z.number().int().positive() }).transform(({ number }) => ({ number, preview: null })).optional().catch(undefined),
+  // Its `preview` says that this person may open it.
+  originalVersion: z.object({ number: z.number().int().positive(), preview: z.object({ entry: z.string(), packagePaths: yes }).nullable().catch(null) }).optional().catch(undefined),
   permissions: z.object({ canReply: yes, canResolve: yes, canReopen: yes, messages: grants }),
 }).refine(begins);
 

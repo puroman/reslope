@@ -10,7 +10,7 @@ import { ago } from "../src/ago.ts";
 import ArtifactScreen from "../src/app/artifact/[slug].tsx";
 import FolderScreen from "../src/app/folder/[id].tsx";
 import Start from "../src/app/index.tsx";
-import { loadCover, openArtifact, previewAddress, readArtifacts, readAudience, readFolders, readVersions, setPinned } from "../src/artifacts.ts";
+import { findFile, loadCover, openArtifact, previewAddress, readArtifacts, readAudience, readFolders, readVersions, setPinned } from "../src/artifacts.ts";
 import { connections, requests } from "../src/connections.ts";
 import { keepCover, keptCover, tidyCovers } from "../src/covers.ts";
 import { Picture } from "../src/parts/picture.tsx";
@@ -164,6 +164,19 @@ describe("the address of a preview", () => {
     assert.deepEqual(await Promise.all(["gone", "down", "busy", "wrong"].map(why)), ["missing", "missing", "problem", "problem"]);
     away = true;
     assert.equal(await why("a"), "unreachable");
+  });
+
+  it("says whether the version has a file, and looks nowhere else", async () => {
+    const alex = await add("alex"), address = { url: `${team}/api/preview/a~key/`, versionId: "v1", binding: "b1", expiresAt: 0 }, seen: string[] = [];
+    let status = 200;
+    phone.fetch = async (to, init = {}) => { seen.push(`${init.method} ${String(to)} ${new Headers(init.headers as HeadersInit).get("authorization")}`); return new Response(null, { status }); };
+    const find = (path: string) => findFile(alex, address, path, never);
+    assert.deepEqual([await find("more/b c?.html"), seen.splice(0)], [true, [`HEAD ${team}/api/preview/a~key/more/b%20c%3F.html null`]]);
+    for (const path of ["../b~key/index.html", "more/../../b", "/etc", "a//b", "https://evil.test/", "..\\b", "", "."]) assert.equal(await find(path), false);
+    assert.deepEqual(seen, []);
+    for (const [next, answer] of [[404, false], [410, false], [307, undefined], [500, undefined]] as const) { status = next; assert.equal(await find("a.html"), answer); }
+    phone.fetch = async () => { throw new Error("No route"); };
+    assert.equal(await find("a.html"), undefined);
   });
 
   it("is nowhere but in memory", async () => {

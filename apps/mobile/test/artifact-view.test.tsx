@@ -241,6 +241,25 @@ it("gives an open page its renewed address, and loads nothing again", async () =
   assert.equal(webView.made, 1);
 });
 
+it("begins with another file of the artifact if it is told to, and the whole artifact stays open to its links", async () => {
+  const next = "https://team.example.test/api/preview/report~key2/";
+  const drawFile = (file: string, to = address) => act(async () => root.render(<ArtifactView address={to} page="ver_1" file={file} onFail={why => fails.push(why)} onLink={() => {}} />));
+  for (const [file, path] of [["more/b c.html", "more/b%20c.html"], ["what?#.html", "what%3F%23.html"], ["%2e%2e/a.html", "%252e%252e/a.html"], ["more/plan.PNG", "more/plan.PNG?__artifact_image=1"]] as const) {
+    await act(async () => root.render(null));
+    webView.scripts.length = 0;
+    await drawFile(file);
+    assert.deepEqual(webView.told.source, { uri: new URL(address).href + path });
+    await answered();
+    // With the patch this loads nothing, and the page may go anywhere in this folder.
+    assert.deepEqual(webView.told.source, { uri: new URL(address).href });
+    assert.deepEqual(webView.scripts, []);
+  }
+  webView.made = 0;
+  await drawFile("more/plan.PNG", next);
+  assert.deepEqual([webView.made, webView.told.source], [0, { uri: next }]);
+  assert.ok(webView.scripts.at(-1)!.includes(JSON.stringify([new URL(address).href])));
+});
+
 it("says why a page did not come, and is empty until it gets another address", async () => {
   const answer = (statusCode: number) => webView.told.onHttpError!({ nativeEvent: { statusCode } } as never);
   for (const [count, [fail, why]] of ([[() => answer(404), "missing"], [() => answer(410), "missing"], [() => answer(503), "problem"], [() => answer(403), "problem"], [() => webView.told.onError!({} as never), "unreachable"]] as const).entries()) {
@@ -430,8 +449,8 @@ describe("a question to the page about its comments", () => {
 describe("an artifact with shared data", () => {
   const baseUrl = "https://team.example.test/reslope", first = `${baseUrl}/api/preview/votes~key/`, next = `${baseUrl}/api/preview/votes~key2/`;
   let composes: string[], saves: string[], opens: boolean, unable: number, asked: { address: string; signal: AbortSignal }[], ids: number;
-  const open = (to = first, { version = "ver_1", binding = "b1" } = {}) => act(async () => root.render(
-    <ArtifactView address={to} page={version} onFail={why => fails.push(why)} onLink={link => links.push(link)} onCompose={file => { composes.push(file); return opens; }} onSave={async name => { saves.push(name); return undefined; }} onShow={() => { shows++; }} onEdges={each => edges.push(each)} onStop={() => { stops++; }}
+  const open = (to = first, { version = "ver_1", binding = "b1", file }: { version?: string; binding?: string; file?: string } = {}) => act(async () => root.render(
+    <ArtifactView address={to} page={version} file={file} onFail={why => fails.push(why)} onLink={link => links.push(link)} onCompose={file => { composes.push(file); return opens; }} onSave={async name => { saves.push(name); return undefined; }} onShow={() => { shows++; }} onEdges={each => edges.push(each)} onStop={() => { stops++; }}
       shared={{ baseUrl, slug: "votes", binding, onUnable: () => { unable++; }, send: (address, init) => { asked.push({ address: String(address), signal: init!.signal! }); return new Promise(() => {}); } }} />));
   /** What the app told its page. */
   const heard = () => webView.scripts.map(script => { let message; new Function("artifactPage", script)((each: ToPage) => { message = each; }); return message as unknown as ToPage; });
@@ -466,6 +485,14 @@ describe("an artifact with shared data", () => {
     await loads();
     assert.notEqual(start().nonce, nonce);
     assert.equal(webView.made, 2);
+  });
+
+  it("starts with another file of the artifact, and is told of a renewed address only", async () => {
+    await open(first, { file: "more/b c.html" });
+    await loads();
+    assert.deepEqual([start().address, webView.scripts.length], [`${first}more/b%20c.html`, 1]);
+    await open(next, { file: "more/b c.html" });
+    assert.deepEqual([heard().at(-1), webView.made], [{ renew: next }, 1]);
   });
 
   it("is on the screen when the artifact says so, and has its colors from then on", async () => {
