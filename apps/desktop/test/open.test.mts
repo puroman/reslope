@@ -1,7 +1,7 @@
 /** Every kind of artifact opens inside the app, from wherever a person opens it. With two real servers that the person is signed in to. */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { after, afterEach, before, beforeEach, it } from "node:test";
@@ -298,6 +298,17 @@ it("asks which account opens the link, and takes the one that the page names", a
   await go(north, "/");
   await app.ask("link", linkTo(address, user.id));
   await until(async () => await front() === view && await app.ask<string>("address", view) === address, "It does not open with the account of the page");
+
+  // The person goes on to the other account while a link opens for the first one.
+  await app.ask("load", view, acme.server.address + "/");
+  await until(() => run(view, `!!document.querySelector("#feed-results")`).catch(() => false), "The library does not open");
+  await go(north, "/");
+  await run(0, `reslope.state().then(({ servers }) => {
+    const [first, second] = servers.filter(({ address }) => address.includes(${JSON.stringify(new URL(acme.server.address).host)}));
+    return Promise.all([reslope.openLink(${JSON.stringify(address)}, first.id), reslope.open(second.id)]);
+  })`);
+  await pause(1500);
+  assert.deepEqual([await front(), await app.ask("address", view)], [view, acme.server.address + "/"]);
 });
 
 it("fills in the address of a server that is not in the app, and asks it nothing before the press", async () => {
@@ -404,6 +415,9 @@ it("does not take away a page that holds something unfinished", async () => {
   await pause(500);
   assert.equal(await app.ask("address", acme.view), before);
   assert.equal(await run(acme.view, `document.body.innerText.includes("Being written")`), true);
+  // A page that is only busy is asked too.
+  await run(acme.view, `void setTimeout(() => { for (const end = Date.now() + 1200; Date.now() < end;); }, 50)`);
+  await pause(100);
   await app.ask("link", linkTo(address));
   await says("Leave this page?");
   await press("Leave");
@@ -956,6 +970,39 @@ for (const way of ["in Settings", "in the page", "without a page"]) it(`takes a 
   await go(acme, "/s/" + slug);
   assert.equal(await openField(acme), "");
   assert.deepEqual([await drafts(acme), await run(acme.view, `localStorage.getItem("reslope:theme")`)], [[], way === "without a page" ? null : "dark"]);
+});
+
+/** The files of the pages' storage that have these words, as they are or with two bytes for a letter. */
+const filesWith = (words: string) => readdirSync(join(profile, "Partitions"), { recursive: true, withFileTypes: true }).filter(file => file.isFile())
+  .map(file => join(file.parentPath, file.name)).filter(path => (text => text.includes(words) || text.includes(Buffer.from(words, "utf16le")))(readFileSync(path)));
+
+it("leaves nothing of a signed-out person in a file after the next start, also when the storage could not be cleared", async () => {
+  const { slug } = await publish(acme, "Being discussed");
+  await go(acme, "/s/" + slug);
+  await openField(acme);
+  await write(acme, thought);
+  await until(async () => (await drafts(acme)).length, "The draft is not stored");
+  await go(north, "/");
+  await restart(false);
+  await until(async () => (await app.ask<string>("address", await front())).startsWith(north.server.address), "The server is not there");
+  await app.ask("keepWork");
+  await signOutInSettings();
+  await until(() => run(0, `document.body.innerText.includes("Signed out")`), "It does not sign out");
+  await pause(1000);
+  app.kill("SIGTERM");
+  await app.gone;
+  assert.ok(filesWith(thought).length, "The test does not find the words where they still are");
+  await startAgain();
+  assert.deepEqual(filesWith(thought), []);
+  await until(async () => (await app.ask<string>("address", await front())).startsWith(north.server.address), "The server is not there");
+  north.view = await front();
+  await sees(north, "#feed-results");
+  await inMenu(acme);
+  await says("Signed out of");
+  acme.view = north.view + 1;
+  await signInAgain(acme);
+  await go(acme, "/s/" + slug);
+  assert.equal(await openField(acme), "");
 });
 
 it("takes the comment away also when its page hangs at the sign-out and wakes up later", async () => {

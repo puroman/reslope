@@ -11,7 +11,7 @@ import type { Leaving, Screen, Theme, Trouble } from "./app/calls";
 import { tab } from "./app/tint";
 import { createAppView } from "./app/view";
 import { accountsFor, linkIn, readLink, wordsAgain } from "./browser-link";
-import { createCleanUp, removeLeftFolders, type Ending } from "./clean-up";
+import { createCleanUp, removeLeftFolders, removeWork, type Ending } from "./clean-up";
 import { endPage } from "./end-page";
 import { registerInterface } from "./interface";
 import { createLinks, type Link } from "./links";
@@ -79,7 +79,8 @@ async function start() {
   await app.whenReady();
   const data = app.getPath("userData"), secrets = secretFiles(join(data, "sign-ins"));
   const cleanUp = await createCleanUp(join(data, "clean-up.json"));
-  const removed = cleanUp.left().filter(([, ending]) => ending === "remove").map(([id]) => id);
+  const left = (what: Ending) => cleanUp.left().filter(([, ending]) => ending === what).map(([id]) => id), removed = left("remove");
+  await removeWork(data, left("sign-out"));
   const placeFile = join(data, "window.json"), before = readPlace(placeFile);
   /** The library on this computer, as one more server in the list. Its address comes with each start. */
   const hereName = mac ? t("This Mac") : t("This computer");
@@ -184,7 +185,7 @@ async function start() {
       if (!id) wanted = address;
       else if (await servers.open(id)) {
         await update();
-        await openLinked(address);
+        await openLinked(address, id);
       }
     },
     open: async id => {
@@ -771,9 +772,9 @@ async function start() {
     if (address) await openLinked(address);
   }
   /** Only in the server on the screen, because the person can have gone on to another one meanwhile. */
-  async function openLinked(address: string) {
+  async function openLinked(address: string, id?: string) {
     const now = await servers.current();
-    if (now && isArtifact(address, serverOf(now))) void openIn(now.id, page => page.open(address));
+    if (now && (id ?? now.id) === now.id && isArtifact(address, serverOf(now))) void openIn(now.id, page => page.open(address));
   }
   /** "Open in the app" on a page in the browser. It only ever shows an artifact or a question. The app's own view decides, because it knows what is on the screen. */
   async function takeLink(text: string) {
@@ -903,8 +904,8 @@ async function start() {
   /** The question on the screen about something unfinished, and what its button does. */
   let asked: { what: Leaving["what"]; at: number; go(): void } | null = null;
   /** Every way that takes a page from the person comes through here. It goes at once if none of the pages holds something unfinished, and else when the person agrees. Not if they are `gone` when the pages have answered. */
-  async function askFirst(what: Leaving["what"], pages: Iterable<[string, ServerView]>, go: (agreed: boolean) => void, gone: () => boolean) {
-    const from = (await Promise.all([...pages].map(async ([id, page]) => await page.unfinished() ? id : ""))).filter(Boolean);
+  async function askFirst(what: Leaving["what"], pages: Iterable<[string, ServerView]>, go: (agreed: boolean) => void, gone: () => boolean, patience?: number) {
+    const from = (await Promise.all([...pages].map(async ([id, page]) => await page.unfinished(patience) ? id : ""))).filter(Boolean);
     if (gone()) return;
     if (window.isDestroyed() || !from.length) return go(false);
     asked = { what, at: Date.now(), go: () => go(true) };
@@ -929,10 +930,10 @@ async function start() {
   function step(server: ServerView, by: number) {
     if (canStep(server, by)) void leavePage(server, "leave", () => server.step(by));
   }
-  /** Opens something there, from the window about Get and Send or for a link from the browser or another server. */
+  /** Opens something there, from the window about Get and Send or for a link from the browser or another server. A page that is only busy gets some time to answer, because the person did not press anything in it. */
   async function openIn(id: string, act: (server: ServerView) => void) {
     const server = views.get(id);
-    if (server) await askFirst("leave", [[id, server]], () => act(server), () => server !== onScreen());
+    if (server) await askFirst("leave", [[id, server]], () => act(server), () => server !== onScreen(), 2000);
   }
   /**
    * For a quit inside the app. One from the system, as in the Dock or at a logout, never comes here, so the app cannot hold it up.
@@ -1097,11 +1098,7 @@ async function start() {
       autoUpdater.quitAndInstall();
     }));
   });
-  for (const [id, ending] of cleanUp.left()) void leave(id, (async () => {
-    // The tokens go after it, so if they are gone it is done.
-    if (ending === "sign-out" && await secrets.has(id)) await forgetWork(id).catch(() => {});
-    await finish(id, ending);
-  })());
+  for (const [id, ending] of cleanUp.left()) void leave(id, finish(id, ending));
   setInterval(() => void keepSignedIn(), day);
   unread.start();
   updates?.start();

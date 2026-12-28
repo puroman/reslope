@@ -156,8 +156,10 @@ describe("drafts in the desktop app", () => {
 
   it("go from the disk after a week, also those of artifacts that nobody opens again", async () => {
     const at = (updatedAt: number) => JSON.stringify({ one: reply({ updatedAt }) }), old = Date.now() - 8 * 86_400_000;
-    const { disk } = await desktop({ [place("old")]: at(old), [place("new")]: at(Date.now()), [place("empty")]: "{}", [place("damaged")]: "not json", "reslope:theme": "dark" });
+    const both = JSON.stringify({ old: reply({ updatedAt: old }), one: reply({ updatedAt: Date.now() }) });
+    const { disk } = await desktop({ [place("old")]: at(old), [place("new")]: both, [place("empty")]: "{}", [place("damaged")]: "not json", "reslope:theme": "dark" });
     expect(Object.keys(disk)).toEqual([place("new"), "reslope:theme"]);
+    expect(Object.keys(JSON.parse(disk[place("new")]))).toEqual(["one"]);
   });
 
   it("are not stored again by a page that is still there after a sign-out", async () => {

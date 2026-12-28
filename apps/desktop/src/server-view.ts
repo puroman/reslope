@@ -63,7 +63,7 @@ export interface ServerView {
   /** Opens the page again from the app's files, also after its process has ended. */
   reload(): void;
   /** Whether the page holds something that a reload or the end of the app would lose. */
-  unfinished(): Promise<boolean>;
+  unfinished(patience?: number): Promise<boolean>;
   /** Runs a script in the page now, and in each page after it. The same one again does nothing. */
   tell(script: string): void;
   /** Opens an artifact of this server. */
@@ -357,7 +357,7 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     else if (!agreed && await unfinishedNow()) return;
     if (!contents.isDestroyed()) open(home);
   }
-  const unfinishedNow = async () => drawn && !contents.isDestroyed() && isUnfinished(async script => contents.mainFrame.executeJavaScript(script));
+  const unfinishedNow = async (patience?: number) => drawn && !contents.isDestroyed() && isUnfinished(async script => contents.mainFrame.executeJavaScript(script), patience);
   async function retry() {
     const mine = ++turn, result = await ask();
     if (mine !== turn || contents.isDestroyed()) return true;
