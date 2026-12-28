@@ -65,7 +65,7 @@ function document(format: DocumentFormat, name: string, bytes: Uint8Array, title
     throw new BadRequestError(`The document exceeds the per-file limit (${Math.round(megabytes(limits.maxFileBytes))}MB): this file is about ${Math.ceil(megabytes(bytes.length))}MB`);
   }
   if (!sniffsAsDocument(format, bytes)) {
-    throw new BadRequestError(`The file content is not a valid .${format} document: the base64 may have been corrupted in transit, or the extension does not match the content`);
+    throw new BadRequestError(`This file is not a valid .${format} document. It is damaged, perhaps since it was sent, or its name has the wrong ending`);
   }
   const meta = { format, originalName: name, originalRelpath: safeRelativePath(`${ORIGINAL_DIR}/${name}`) };
   return { kind: "document", entry: DOCUMENT_ENTRY, title: title || documentTitleOf(name) || UNTITLED, files: buildDocumentFiles(mount, meta, bytes, null), document: meta };
