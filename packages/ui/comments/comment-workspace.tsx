@@ -233,7 +233,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     : (target?.kind === "create" ? !access.canCreate && sameCommentScope(target.scope, scope)
       : target?.kind === "reply" ? !access.canRead || selected?.permissions.canReply === false
       : !access.canRead || (edited && !selected?.permissions.messages[edited.id]?.canEdit)) ? "You can no longer write here." : null;
-  const error = state.problem && !(refused && isGone(refusal) && !page) ? explain(refusal, written, state.problem.from === "read") : "";
+  const error = state.problem && !(refused && isGone(refusal) && !page) ? closedNow && written ? `${t(GONE)} ${t("Copy your text before you leave.")}` : explain(refusal, written, state.problem.from === "read") : "";
   /** The text goes on in the newer version. One that may have been posted already stays a draft, so that nobody posts it twice. */
   const moves = target?.kind === "create" && Boolean(writing.text.body.trim()) && !writing.drafts?.some(draft => draft.requestId && draftKey(draft) === keyOf(target));
   /** What to say about the version that replaced this one, and what becomes of the text. A reply can still be sent to its thread. */

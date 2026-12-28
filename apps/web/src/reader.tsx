@@ -4,7 +4,7 @@ import "@reslope/ui/reader/reader.css";
 import "./floating-reader.css";
 import { ReaderLivePanel } from "./reader-live-panel";
 import { menuClass, popup, ReaderGroup } from "./reader-group";
-import { stageWrapClass, viewerClass } from "./reader-frame";
+import { coverClass, stageWrapClass, viewerClass } from "./reader-frame";
 import { cloneElement, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type AnchorHTMLAttributes, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation, useNavigate, useRevalidator } from "react-router";
@@ -405,9 +405,9 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     <div className={stageWrapClass}>
       <div className="fs-stage">
         {preview}
-        {closed ? <div className="absolute inset-0 grid content-start justify-items-center bg-background p-4 pt-[20vh]">
+        {closed ? <div className={cn(coverClass, "content-start justify-items-center pt-[20vh]")}>
           <Banner announce="assertive">{t("This page is no longer open to you. Copy your text before you leave.")}</Banner>
-        </div> : lost && <div className="absolute inset-0 grid place-items-center bg-background p-4">
+        </div> : lost && <div className={cn(coverClass, "place-items-center")}>
           {lost === "missing" && previewFile
             ? <Banner tone="danger" announce="assertive" actions={<ButtonLink component={VersionLink} href={isLive ? route : versionHref(selectedVersion)} size="sm">{t("Open the start page")}</ButtonLink>}>
                 <span className="wrap-anywhere">{t("This artifact has no page {file}.", { file: previewFile })}</span></Banner>
