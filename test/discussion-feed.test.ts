@@ -208,6 +208,19 @@ describe("polling", () => {
       feed.select(null);
     }
   });
+  it("does not open a discussion again that its reader closes while the server is asked for it", async () => {
+    const { feed, source } = await started("ada", [row("a")]);
+    feed.select(row("a"));
+    source.access.mockRejectedValueOnce(refusal(404));
+    let answer = (_row: CommentThreadDetail) => {};
+    source.thread.mockImplementationOnce(() => new Promise(resolve => { answer = resolve; }));
+    await tick(10_000);
+    await vi.waitFor(async () => { await tick(1000); expect(source.thread).toHaveBeenCalledTimes(1); }, { timeout: 60_000 });
+    feed.select(null);
+    answer(row("a"));
+    await tick();
+    expect(feed.getState()).toMatchObject({ denied: false, selected: null });
+  });
   it("shows a discussion again only as the server has it by then", async () => {
     const { feed, source, lost } = await started("ada", [row("a")]);
     feed.select(row("a"));

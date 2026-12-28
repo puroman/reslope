@@ -400,6 +400,19 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     await page.waitForSelector(".comment-held", { hidden: true });
   });
 
+  it("holds an edit when its writer may not even read the comments any more", async () => {
+    const id = api.add("u-ada", "Approve 38?");
+    await open();
+    await openThread(id);
+    await editMessage();
+    await page.type(edit, " Or 40?");
+    api.allow({ canRead: false, canCreate: false, canReply: false });
+    await comeBack();
+    await page.waitForSelector(".comment-held");
+    await typed("Approve 38? Or 40?", edit);
+    expect(await page.$eval('.comment-composer[data-active] button[type="submit"]', node => (node as HTMLButtonElement).disabled)).toBe(true);
+  });
+
   describe("while the artifact is closed to its reader", () => {
     const covered = () => page.evaluate(() => document.documentElement.dataset.closed);
     const isPage = ({ path }: Request) => path.endsWith("/artifacts/demo");
