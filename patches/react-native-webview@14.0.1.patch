@@ -953,7 +953,7 @@ index 1f637c1d761c867ac5b63c1e16de866798944fc8..d0cbdd98e0244f416ca7d7e0299f6847
  @property (nonatomic, assign) BOOL cacheEnabled;
  @property (nonatomic, assign) BOOL javaScriptEnabled;
 diff --git a/apple/RNCWebViewImpl.m b/apple/RNCWebViewImpl.m
-index 38904266dc37b006274104f4680778ffbfece369..dd7b0505dd8623f6db0bb383c2e9252fd90ec168 100644
+index 38904266dc37b006274104f4680778ffbfece369..1e7082a91bd68160f0bb331c6fce04b83fb9a70e 100644
 --- a/apple/RNCWebViewImpl.m
 +++ b/apple/RNCWebViewImpl.m
 @@ -6,6 +6,7 @@
@@ -1124,15 +1124,17 @@ index 38904266dc37b006274104f4680778ffbfece369..dd7b0505dd8623f6db0bb383c2e9252f
      return;
    }
    // Add cookie for subsequent resource requests sent by page itself, if cookie was set in headers on WebView
-@@ -1060,6 +1109,7 @@ RCTAutoInsetsProtocol>
+@@ -1060,6 +1109,9 @@ RCTAutoInsetsProtocol>
  // UIScrollViewDelegate method
  - (void)scrollViewDidScroll:(UIScrollView *)scrollView
  {
++  // The page has another height than at the last look, so what lies below it now had its color from elsewhere.
++  if (fabs(CGRectGetMinY(_below.frame) - scrollView.contentSize.height) > 1) _below.hidden = YES;
 +  if (_edge && NSProcessInfo.processInfo.systemUptime - _looked > 0.15) [self lookAtEdge];
    // Don't allow scrolling the scrollView.
    if (!_scrollEnabled) {
      scrollView.bounds = _webView.bounds;
-@@ -1210,14 +1260,26 @@ RCTAutoInsetsProtocol>
+@@ -1210,14 +1262,26 @@ RCTAutoInsetsProtocol>
  
  #pragma mark - WKNavigationDelegate methods
  
@@ -1161,7 +1163,7 @@ index 38904266dc37b006274104f4680778ffbfece369..dd7b0505dd8623f6db0bb383c2e9252f
      completionHandler();
    }]];
    [[self topViewController] presentViewController:alert animated:YES completion:NULL];
-@@ -1235,11 +1297,14 @@ RCTAutoInsetsProtocol>
+@@ -1235,11 +1299,14 @@ RCTAutoInsetsProtocol>
   */
  - (void)webView:(WKWebView *)webView runJavaScriptConfirmPanelWithMessage:(NSString *)message initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(BOOL))completionHandler{
  #if !TARGET_OS_OSX
@@ -1178,7 +1180,7 @@ index 38904266dc37b006274104f4680778ffbfece369..dd7b0505dd8623f6db0bb383c2e9252f
      completionHandler(NO);
    }]];
    [[self topViewController] presentViewController:alert animated:YES completion:NULL];
-@@ -1260,15 +1325,18 @@ RCTAutoInsetsProtocol>
+@@ -1260,15 +1327,18 @@ RCTAutoInsetsProtocol>
   */
  - (void)webView:(WKWebView *)webView runJavaScriptTextInputPanelWithPrompt:(NSString *)prompt defaultText:(NSString *)defaultText initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(NSString *))completionHandler{
  #if !TARGET_OS_OSX
@@ -1200,7 +1202,7 @@ index 38904266dc37b006274104f4680778ffbfece369..dd7b0505dd8623f6db0bb383c2e9252f
      completionHandler(nil);
    }];
    [alert addAction:cancelAction];
-@@ -1335,6 +1403,91 @@ RCTAutoInsetsProtocol>
+@@ -1335,6 +1405,96 @@ RCTAutoInsetsProtocol>
  
  #endif // !TARGET_OS_OSX
  
@@ -1208,6 +1210,7 @@ index 38904266dc37b006274104f4680778ffbfece369..dd7b0505dd8623f6db0bb383c2e9252f
 +- (void)webView:(WKWebView *)webView didCommitNavigation:(WKNavigation *)navigation
 +{
 +  _loaded = [webView.URL.absoluteString componentsSeparatedByString:@"#"][0];
++  _above.backgroundColor = _below.backgroundColor = nil;
 +  [self lookAtEdge];
 +}
 +
@@ -1248,20 +1251,24 @@ index 38904266dc37b006274104f4680778ffbfece369..dd7b0505dd8623f6db0bb383c2e9252f
 +  UIScrollView *scroll = page.scrollView;
 +  if (!_above) for (UIView *band in @[_above = [UIView new], _below = [UIView new]]) [scroll insertSubview:band atIndex:0];
 +  UIEdgeInsets room = scroll.adjustedContentInset;
-+  CGFloat wide = page.bounds.size.width, top = -scroll.contentOffset.y, bottom = top + scroll.contentSize.height, red = 0, green = 0, blue = 0;
++  CGFloat wide = page.bounds.size.width, end = scroll.contentSize.height, top = -scroll.contentOffset.y, bottom = top + end, red = 0, green = 0, blue = 0;
 +  _above.frame = CGRectMake(-wide, -2000, scroll.contentSize.width + 2 * wide, 2000);
-+  _below.frame = CGRectOffset(_above.frame, 0, 2000 + scroll.contentSize.height);
 +  [page.underPageBackgroundColor getRed:&red green:&green blue:&blue alpha:NULL];
-+  BOOL white = red + green + blue > 2.99, rests = white && !scroll.dragging && !scroll.decelerating;
++  BOOL white = red + green + blue > 2.99, rests = white && !scroll.dragging && !scroll.decelerating, loads = page.loading;
 +  _above.hidden = _below.hidden = !white;
-+  BOOL starts = rests && room.top > 0 && top > room.top - 1, ends = rests && room.bottom > 0 && bottom < page.bounds.size.height - room.bottom + 1;
++  BOOL starts = rests && room.top > 0 && top > room.top - 1, ends = rests && !loads && room.bottom > 0 && bottom < page.bounds.size.height - room.bottom + 1;
++  NSString *from = _loaded;
++  // The color of an earlier height is one from the middle of the page, or of another page.
++  if (fabs(CGRectGetMinY(_below.frame) - end) > 1) _below.backgroundColor = nil;
++  _below.frame = CGRectOffset(_above.frame, 0, 2000 + end);
 +  [self look:starts ? CGRectMake(0, top, 2, 2) : CGRectMake(0, 0, wide, MAX(page.safeAreaInsets.top, 20)) then:^(RNCWebViewImpl *me, UIColor *color, NSString *edge) {
 +    me->_looking = NO;
 +    [NSObject cancelPreviousPerformRequestsWithTarget:me selector:@selector(lookAtEdge) object:nil];
-+    [me performSelector:@selector(lookAtEdge) withObject:nil afterDelay:1];
++    // The look at the end of loading did not happen if this one was still under way.
++    [me performSelector:@selector(lookAtEdge) withObject:nil afterDelay:loads && !me->_webView.loading ? 0 : 1];
 +    if (!color) return;
-+    if (starts) me->_above.backgroundColor = color;
-+    if (ends) [me look:CGRectMake(0, bottom - 2, 2, 2) then:^(RNCWebViewImpl *still, UIColor *last, NSString *_) { if (last) still->_below.backgroundColor = last; }];
++    if (starts && [from isEqual:me->_loaded]) me->_above.backgroundColor = color;
++    if (ends) [me look:CGRectMake(0, bottom - 2, 2, 2) then:^(RNCWebViewImpl *still, UIColor *last, NSString *_) { if (last && !still->_webView.loading && fabs(CGRectGetMinY(still->_below.frame) - end) <= 1) still->_below.backgroundColor = last; }];
 +    if ([edge isEqual:me->_edge]) return;
 +    me->_edge = edge;
 +    if (me.onPageEdges) me.onPageEdges(@{@"top": edge, @"bottom": @""});
@@ -1292,7 +1299,7 @@ index 38904266dc37b006274104f4680778ffbfece369..dd7b0505dd8623f6db0bb383c2e9252f
  /**
   * Decides whether to allow or cancel a navigation.
   * @see https://fburl.com/42r9fxob
-@@ -1362,6 +1515,16 @@ RCTAutoInsetsProtocol>
+@@ -1362,6 +1522,16 @@ RCTAutoInsetsProtocol>
      BOOL isTopFrame = [request.URL isEqual:request.mainDocumentURL];
      BOOL hasTargetFrame = navigationAction.targetFrame != nil;
  
@@ -1309,7 +1316,7 @@ index 38904266dc37b006274104f4680778ffbfece369..dd7b0505dd8623f6db0bb383c2e9252f
      if (_onOpenWindow && !hasTargetFrame) {
        // When OnOpenWindow should be called, we want to prevent the navigation
        // If not prevented, the `decisionHandler` is called first and after that `createWebViewWithConfiguration` is called
-@@ -1459,7 +1622,7 @@ RCTAutoInsetsProtocol>
+@@ -1459,7 +1629,7 @@ RCTAutoInsetsProtocol>
    if ([navigationResponse.response isKindOfClass:[NSHTTPURLResponse class]]) {
      NSHTTPURLResponse *response = (NSHTTPURLResponse *)navigationResponse.response;
      NSInteger statusCode = response.statusCode;
@@ -1318,7 +1325,7 @@ index 38904266dc37b006274104f4680778ffbfece369..dd7b0505dd8623f6db0bb383c2e9252f
        if (statusCode >= 400) {
          NSMutableDictionary<NSString *, id> *httpErrorEvent = [self baseEvent];
          [httpErrorEvent addEntriesFromDictionary: @{
-@@ -1478,7 +1641,9 @@ RCTAutoInsetsProtocol>
+@@ -1478,7 +1648,9 @@ RCTAutoInsetsProtocol>
      if (isAttachment || !navigationResponse.canShowMIMEType) {
        if (_onFileDownload) {
          policy = WKNavigationResponsePolicyCancel;
@@ -1329,7 +1336,7 @@ index 38904266dc37b006274104f4680778ffbfece369..dd7b0505dd8623f6db0bb383c2e9252f
          NSMutableDictionary<NSString *, id> *downloadEvent = [self baseEvent];
          [downloadEvent addEntriesFromDictionary: @{
            @"downloadUrl": (response.URL).absoluteString,
-@@ -1582,6 +1747,7 @@ RCTAutoInsetsProtocol>
+@@ -1582,6 +1754,7 @@ RCTAutoInsetsProtocol>
  - (void)webView:(WKWebView *)webView
  didFinishNavigation:(WKNavigation *)navigation
  {
@@ -1337,7 +1344,7 @@ index 38904266dc37b006274104f4680778ffbfece369..dd7b0505dd8623f6db0bb383c2e9252f
    if (_ignoreSilentHardwareSwitch) {
      [self forceIgnoreSilentHardwareSwitch:true];
    }
-@@ -1605,9 +1771,15 @@ didFinishNavigation:(WKNavigation *)navigation
+@@ -1605,9 +1778,15 @@ didFinishNavigation:(WKNavigation *)navigation
    }
  }
  
@@ -1354,7 +1361,7 @@ index 38904266dc37b006274104f4680778ffbfece369..dd7b0505dd8623f6db0bb383c2e9252f
  }
  
  - (void)goForward
-@@ -1842,8 +2014,24 @@ didFinishNavigation:(WKNavigation *)navigation
+@@ -1842,8 +2021,24 @@ didFinishNavigation:(WKNavigation *)navigation
    [self writeCookiesToWebView:cookies completion:completion];
  }
  
