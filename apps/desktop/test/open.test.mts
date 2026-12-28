@@ -633,6 +633,35 @@ it("leaves an artifact with Back, also when its page hangs or knows nothing of i
   await atHome(acme);
 });
 
+it("takes a press also when the page writes its own address anew meanwhile, but not for another artifact", async () => {
+  const [one, other] = [await publish(acme, "One"), await publish(acme, "Other")];
+  await go(acme, "/s/" + one.slug);
+  await strips(...all);
+  const drawn = () => run<number>(0, "reslope.state().then(({ reader }) => reader.at)");
+  const moves = (path: string) => run(acme.view, `history.replaceState(history.state, "", ${JSON.stringify(path)})`);
+  // The strip was drawn just before the page wrote its address.
+  let at = await drawn();
+  await moves(`/s/${one.slug}?a=1#b`);
+  await run(0, `reslope.readerAct("more", true, 120, ${at})`);
+  await sees(acme, pageMenu);
+  await inStrip("more");
+  await sees(acme, pageMenu, false);
+  at = await drawn();
+  await moves("/s/" + other.slug);
+  await run(0, `reslope.readerAct("more", true, 120, ${at})`);
+  await pause(500);
+  assert.equal(await run(acme.view, `!!document.querySelector("${pageMenu}")`), false, "The press was for another artifact");
+});
+
+it("goes back also when a page writes its own address anew right after the press, as each does while it starts", async () => {
+  await app.ask("load", acme.view, acme.server.address + "/s/nothing-here");
+  await strips("back");
+  await until(() => run(acme.view, `document.readyState === "complete"`), "The page does not load");
+  await run(acme.view, `void addEventListener("reslope:reader-act", () => history.replaceState(history.state, "", location.href))`);
+  await inStrip("back");
+  await atHome(acme);
+});
+
 it("stays itself when a page ends while Back waits for it, and takes two presses as one", async () => {
   const { slug } = await publish(acme, "Ends");
   const hangs = async () => {
