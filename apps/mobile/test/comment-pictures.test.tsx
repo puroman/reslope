@@ -140,6 +140,37 @@ describe("pictures in a comment that is not sent yet", () => {
     assert.deepEqual([comments.moves(fresh()), fresh().getState().text.body, kept().find(([body]) => body === "In the field")], [true, "In the field", ["In the field", "one"]]);
   });
 
+  it("keep the place that they are about when the comments are closed, also on their way", async () => {
+    await open();
+    comments.place({ ...whole, kind: "html", selector: "h1", quote: { exact: "Title" }, viewport: { width: 1, height: 1 } });
+    fresh().addImages([picture("one")]);
+    comments.look(false);
+    assert.equal(coming[0]!.signal.aborted, false);
+    await coming[0]!.answer();
+    comments.look(true);
+    comments.look(false);
+    comments.look(true);
+    const { target, text } = fresh().getState();
+    assert.deepEqual([target?.kind === "create" && target.anchor.kind, text.images.map(({ id }) => id)], ["html", ["one"]]);
+  });
+
+  it("stay with the request that had them if its answer was lost, and the later ones with the new wording", async () => {
+    let has = false;
+    await open({ async create(_target, { body, images }) {
+      if (!has) { has = true; throw new Error("No route"); }
+      const thread = await sampleComments().thread("split"), [first] = thread.messages.items;
+      return { ...thread, messages: { ...thread.messages, items: [{ ...first!, content: { state: "visible", body, format: "lightweight" }, attachments: images }] } };
+    }, async send() { throw new Error("No route"); } });
+    fresh().type("See this");
+    fresh().addImages([picture("one")]);
+    await coming[0]!.answer();
+    await comments.send(fresh());
+    fresh().addImages([picture("two")]);
+    await coming[1]!.answer();
+    await comments.send(fresh());
+    assert.deepEqual(drafts.map(({ kind, attachments, sent }) => [kind, attachments?.map(({ id }) => id), sent?.attachments?.map(({ id }) => id)]), [["create", ["one", "two"], ["one"]]]);
+  });
+
   it("are a change of their own in a comment that is there already", async () => {
     await open();
     comments.choose(comments.now().open!, comments.now().open!.getState().rows.find(({ thread }) => thread.id === "split")!);
@@ -175,7 +206,9 @@ describe("pictures in a comment that is not sent yet", () => {
       await draw();
       assert.equal(off(), true);
       await act(async () => fresh().addImages([picture("one")]));
+      await act(async () => fresh().type("With words"));
       assert.equal(off(), true);
+      await act(async () => fresh().type(""));
       await coming[0]!.answer();
       assert.equal(off(), false);
       const field = document.querySelector("textarea")!, type = (text: string) => act(async () => {
