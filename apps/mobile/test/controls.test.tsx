@@ -718,12 +718,23 @@ describe("the page of a turned phone", () => {
   /** What lies around the page, and its color. */
   const around = () => { let box: HTMLElement = document.querySelector("iframe")!; while (!box.style.paddingLeft) { box = box.parentElement!; if (box === document.body) return; } return [box.style.paddingLeft, box.style.paddingRight, box.style.backgroundColor]; };
 
-  for (const system of ["ios", "android"] as const) it(`keeps clear of the notch, with the color of its upper edge beside it, on ${system}`, async () => {
+  /** The strips beside the page: how wide each is, and its color. */
+  const strips = () => ["left", "right"].map(side => { const strip = document.querySelector<HTMLElement>(`[data-testid=beside-${side}]`); return strip && [strip.style.width, strip.style.backgroundColor]; });
+  const edges = (colors: { top: string; bottom: string; left?: string; right?: string }) => act(async () => { (webView.told as { onPageEdges: (event: object) => void }).onPageEdges({ nativeEvent: colors }); });
+
+  for (const system of ["ios", "android"] as const) it(`keeps clear of the notch, with the color of its own side beside it, on ${system}`, async () => {
     Platform.OS = system;
     [viewSize, beside, below] = [{ width: 852, height: 393 }, 59, 21];
     await draw();
     await comes("#102030");
-    assert.deepEqual(around(), ["59px", "59px", "rgb(16, 32, 48)"]);
+    // Before the sides are known.
+    assert.deepEqual([around(), strips()], [["59px", "59px", "rgb(16, 32, 48)"], [["59px", "rgb(16, 32, 48)"], ["59px", "rgb(16, 32, 48)"]]]);
+    await edges({ top: "#102030", bottom: "", left: "#ffffff", right: "#c2185b" });
+    assert.deepEqual(strips(), [["59px", "rgb(255, 255, 255)"], ["59px", "rgb(194, 24, 91)"]]);
+    // Upright there are none.
+    [viewSize, beside, below] = [{ width: 393, height: 852 }, 0, 34];
+    await draw();
+    assert.deepEqual(strips(), [null, null]);
   });
 
   it("has Android's three buttons at its side in the color of that side", async () => {
@@ -731,8 +742,11 @@ describe("the page of a turned phone", () => {
     [viewSize, above, beside] = [{ width: 800, height: 360 }, 24, 48];
     await draw();
     await comes("#102030");
-    await act(async () => { (webView.told as { onPageEdges: (event: object) => void }).onPageEdges({ nativeEvent: { top: "#102030", bottom: "#ffffff" } }); });
+    await edges({ top: "#102030", bottom: "#ffffff", left: "#ffffff", right: "#102030" });
     assert.deepEqual([bars.clock, bars.buttons], ["light", "light"]);
+    await edges({ top: "#102030", bottom: "#102030", left: "#102030", right: "#ffffff" });
+    assert.deepEqual([bars.clock, bars.buttons], ["light", "dark"]);
+    await edges({ top: "#102030", bottom: "#ffffff" });
     // Upright they are below it.
     [viewSize, beside, below] = [{ width: 360, height: 800 }, 0, 48];
     await draw();
@@ -1170,6 +1184,18 @@ describe("beside the page of a turned phone", () => {
   const comments = async () => { await press("Show controls, 2 unread"); await press("Comments, 2 unread"); await waitFor(() => find("Net revenue closed")); };
   const discuss = async () => { await act(async () => { find("Net revenue closed")!.click(); await settled(); }); await waitFor(() => named("Resolve")); };
   beforeEach(async () => { discussion = sampleComments(); await turn(wide); await comes(); await act(settled); });
+
+  it("the page has its own color at the notch, and none is left at the comments", async () => {
+    const strips = () => ["left", "right"].map(side => document.querySelector<HTMLElement>(`[data-testid=beside-${side}]`)?.style.backgroundColor);
+    await act(async () => { (webView.told as { onPageEdges: (event: object) => void }).onPageEdges({ nativeEvent: { top: "#102030", bottom: "", left: "#c2185b", right: "#ffffff" } }); });
+    assert.deepEqual(strips(), ["rgb(194, 24, 91)", "rgb(255, 255, 255)"]);
+    await comments();
+    assert.deepEqual(strips(), ["rgb(194, 24, 91)", undefined]);
+    // Android's buttons are beyond the comments.
+    Platform.OS = "android";
+    await draw();
+    assert.deepEqual(strips(), ["rgb(194, 24, 91)", "rgb(255, 255, 255)"]);
+  });
 
   it("the page gets no narrower than the phone when that is turned back, and no wider than its room", async () => {
     const least = () => { let box: HTMLElement = document.querySelector("iframe")!; while (!box.style.minWidth) box = box.parentElement!; return [box.style.minWidth, box.style.width, box.style.alignSelf]; };

@@ -343,8 +343,8 @@ function Unreadable({ title, onShow, onBrowser }: { title: string; onShow: () =>
 
 /** Makes the clock and Android's buttons light or dark as the page behind them needs it, and as the app has them without one. */
 function Bars({ edges }: { edges?: Edges }) {
-  // Android's three buttons are at the side of a turned phone, where the page has the color of its upper edge.
-  const { dark } = useTheme(), { left, right, bottom } = useSafeAreaInsets(), [clock, buttons] = [edges?.top, (left || right) && !bottom ? edges?.top : edges?.bottom].map(color => (color ? isDark(color) : dark) ? "light" as const : "dark" as const);
+  // Android's three buttons are at the side of a turned phone, nearly always the right one.
+  const { dark } = useTheme(), { left, right, bottom } = useSafeAreaInsets(), [clock, buttons] = [edges?.top, (left || right) && !bottom ? (right ? edges?.right : edges?.left) || edges?.top : edges?.bottom].map(color => (color ? isDark(color) : dark) ? "light" as const : "dark" as const);
   // Each screen of an iPhone has its own clock.
   return Platform.OS === "ios" ? <Stack.Screen options={{ statusBarStyle: clock }} /> : <><StatusBar style={clock} /><NavigationBar style={buttons} /></>;
 }
@@ -352,18 +352,21 @@ function Bars({ edges }: { edges?: Edges }) {
 /** An iPhone's web view fills the screen: the system keeps the start of the page below the clock and puts its color around it.
     Android's does not know how, so there the page has the screen below the clock and above the three buttons, if there are any,
     and the app continues its colors. It ends above the keyboard too, which would hide the field that the person types in.
-    On a turned phone it ends at the notch on both systems, and beside it is the color of its upper edge. A `panel` at the right side takes
+    On a turned phone it ends at the notch on both systems, and beside it is the color of that side of it. A `panel` at the right side takes
     that much of it, and then it ends above the keyboard on an iPhone too, so that a slide stays whole. */
 function Screen({ edges, panel, onEscape, children }: { edges?: Edges; panel?: number; onEscape: () => void; children: ReactNode }) {
   const top = useTopSpace(), { left, right, bottom } = useSafeAreaInsets(), keyboard = useKeyboardHeight(panel !== undefined);
   const sides = { paddingLeft: left, paddingRight: panel ?? right, ...((left || right) && edges && { backgroundColor: edges.top }) };
+  /** On Android the buttons are beyond the panel. On an iPhone it goes to the edge. */
+  const strips = edges && ([["left", left], ["right", panel !== undefined && Platform.OS === "ios" ? 0 : right]] as const).map(([side, width]) => width > 0 && <View key={side} testID={`beside-${side}`} className="absolute bottom-0" style={{ top: Platform.OS === "ios" ? 0 : top, [side]: 0, width, backgroundColor: edges[side] || edges.top }} />);
   // VoiceOver's gesture for back has to work from inside the page too, where nothing else hears it. If this view may collapse, the
   // system gets the page beside it and not in it.
-  if (Platform.OS === "ios") return <View className="flex-1 bg-background" style={{ ...sides, ...(panel !== undefined && keyboard > 0 && { paddingBottom: keyboard }) }} collapsable={false} onAccessibilityEscape={onEscape}>{children}</View>;
+  if (Platform.OS === "ios") return <View className="flex-1 bg-background" style={{ ...sides, ...(panel !== undefined && keyboard > 0 && { paddingBottom: keyboard }) }} collapsable={false} onAccessibilityEscape={onEscape}>{strips}{children}</View>;
   // The line that stands for gestures needs less, and a page may run under that.
   const height = bottom > 40 ? bottom : 0;
   return (
     <View className="flex-1 bg-background" style={{ ...sides, paddingTop: top, paddingBottom: keyboard ? keyboard + bottom : height, ...(edges && { backgroundColor: edges.top }) }}>
+      {strips}
       <Behind value={edges?.top}>{children}</Behind>
       <View className="absolute inset-x-0 bottom-0" style={{ height, backgroundColor: edges?.bottom }} />
     </View>
