@@ -563,11 +563,10 @@ it("keeps the keyboard in Settings at the button of the same server when the num
 
 it("connects an agent in Settings and not in the browser, and goes back to the library", async () => {
   await openLibrary();
-  const page = await app.ask("address", 1), link = `[...document.querySelectorAll("a")].find(link => link.textContent === "Connect an agent")`;
-  await until(() => app.ask("run", 1, `!!${link}`), "The sidebar has no link");
-  // The sidebar's own link, one without the router as in an empty library, and one for a window of its own.
-  for (const press of [`${link}.click()`, `document.body.insertAdjacentHTML("beforeend", '<a id="plain" href="/for-agents">Plain</a>'); document.querySelector("#plain").click()`,
-    `document.querySelector("#plain").href = "/for-agents/reference"; document.querySelector("#plain").target = "_blank"; document.querySelector("#plain").click()`]) {
+  const page = await app.ask("address", 1), link = `document.querySelector("#to-agents")`;
+  // The page of this library has no sidebar. parts/agents.test.mts has the real one.
+  await app.ask("run", 1, `document.body.insertAdjacentHTML("beforeend", '<a id="to-agents" href="/for-agents">To the agents</a>')`);
+  for (const press of [`${link}.click()`, `${link}.href = "/for-agents/reference"; ${link}.target = "_blank"; ${link}.click()`]) {
     await app.ask("run", 1, press);
     await until(async () => await inFront() === 0 && await focused() === "Claude Code", "The keyboard is not at the agents");
     assert.ok(await app.ask("run", 0, `(() => { const part = document.querySelector(".seg").getBoundingClientRect(); return part.top > 0 && part.bottom <= innerHeight; })()`));
