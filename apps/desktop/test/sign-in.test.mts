@@ -262,7 +262,29 @@ it("keeps the page when the person comes back to the window just after the sessi
   assert.match(await reading(1), /Upload this file\?[^]*kept\.html/);
 });
 
+it("keeps the library when its own question for news finds the session ended", async () => {
+  // The question waits while the dialog is open, so it is closed for this.
+  await ask("run", 1, `void [...document.querySelectorAll("[role=dialog] button")].find(button => button.innerText === "Cancel").click()`);
+  await eventually(async () => (await reading(1)).includes("Upload this file?"), false);
+  let refused = 0;
+  server.answerInstead((path, response) => {
+    if (path !== "/api/v1/feed" || refused) return false;
+    refused++;
+    response.writeHead(401, { "content-type": "application/json" }).end(`{ "error": "Sign in.", "code": "unauthorized" }`);
+    return true;
+  });
+  try {
+    await ask("run", 1, `{ window.list = document.querySelector("#feed-results"); void dispatchEvent(new Event("reslope:library-changed")); }`);
+    await eventually(() => refused, 1);
+    await quiet();
+  } finally { server.answerInstead(null); }
+  assert.equal(await ask("run", 1, "window.list.isConnected"), true);
+  await chooseFile();
+});
+
 it("says that an upload failed when the session ended just before it, and takes the next one", async () => {
+  // The library asks for news as soon as the dialog closes. The app would then find the ended session first, and the upload would succeed.
+  await ask("run", 1, `{ window.menu = document.createElement("div"); window.menu.role = "menu"; document.body.append(window.menu); }`);
   await endSession();
   const before = server.calls.length;
   await ask("run", 1, `void [...document.querySelectorAll("[role=dialog] button")].find(button => button.innerText === "Upload").click()`);
@@ -272,6 +294,7 @@ it("says that an upload failed when the session ended just before it, and takes 
   const writes = () => server.calls.slice(before).filter(({ method, path }) => method !== "GET" && !path.startsWith("/api/v1/auth/") && !path.startsWith("/oauth/")).map(({ status }) => status);
   assert.deepEqual(writes(), [401]);
   assert.equal(await ask("run", 1, `fetch("/api/v1/uploads", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }).then(answer => answer.status)`), 201);
+  await ask("run", 1, "window.menu.remove()");
 });
 
 it("names the account in what the interface asks for, so that nothing is published for nobody", async () => {
