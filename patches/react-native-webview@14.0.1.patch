@@ -962,7 +962,7 @@ index 1f637c1d761c867ac5b63c1e16de866798944fc8..d0cbdd98e0244f416ca7d7e0299f6847
  @property (nonatomic, assign) BOOL cacheEnabled;
  @property (nonatomic, assign) BOOL javaScriptEnabled;
 diff --git a/apple/RNCWebViewImpl.m b/apple/RNCWebViewImpl.m
-index 38904266dc37b006274104f4680778ffbfece369..18180c018a238d2b8ae38716012626e4495808f7 100644
+index 38904266dc37b006274104f4680778ffbfece369..62b75b4b75c6f08b10689483a2613c4fde14270a 100644
 --- a/apple/RNCWebViewImpl.m
 +++ b/apple/RNCWebViewImpl.m
 @@ -6,6 +6,7 @@
@@ -1014,7 +1014,7 @@ index 38904266dc37b006274104f4680778ffbfece369..18180c018a238d2b8ae38716012626e4
 +  dispatch_block_t _leaveDialog;
 +  NSArray<NSString *> *_edges;
 +  BOOL _looking;
-+  NSTimeInterval _looked;
++  NSTimeInterval _looked, _resized;
 +  UIView *_above, *_below;
  
  #if defined(__IPHONE_OS_VERSION_MAX_ALLOWED) && __IPHONE_OS_VERSION_MAX_ALLOWED >= 110000 /* __IPHONE_11_0 */
@@ -1151,7 +1151,20 @@ index 38904266dc37b006274104f4680778ffbfece369..18180c018a238d2b8ae38716012626e4
    // Don't allow scrolling the scrollView.
    if (!_scrollEnabled) {
      scrollView.bounds = _webView.bounds;
-@@ -1210,17 +1267,68 @@ - (void)                    webView:(WKWebView *)webView
+@@ -1136,6 +1193,12 @@ - (void)layoutSubviews
+ {
+   [super layoutSubviews];
+ 
++  // After a turn the colors beside the page are soon right, also when nothing scrolls.
++  if (_edges && _webView.frame.size.width != self.bounds.size.width) {
++    _resized = NSProcessInfo.processInfo.systemUptime;
++    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(lookAtEdge) object:nil];
++    [self performSelector:@selector(lookAtEdge) withObject:nil afterDelay:0.25];
++  }
+   // Ensure webview takes the position and dimensions of RNCWebViewImpl
+   _webView.frame = self.bounds;
+ #if !TARGET_OS_OSX
+@@ -1210,17 +1273,68 @@ - (void)                    webView:(WKWebView *)webView
  
  #pragma mark - WKNavigationDelegate methods
  
@@ -1224,7 +1237,7 @@ index 38904266dc37b006274104f4680778ffbfece369..18180c018a238d2b8ae38716012626e4
  #else
    NSAlert *alert = [[NSAlert alloc] init];
    [alert setMessageText:message];
-@@ -1235,14 +1343,16 @@ - (void)webView:(WKWebView *)webView runJavaScriptAlertPanelWithMessage:(NSStrin
+@@ -1235,14 +1349,16 @@ - (void)webView:(WKWebView *)webView runJavaScriptAlertPanelWithMessage:(NSStrin
   */
  - (void)webView:(WKWebView *)webView runJavaScriptConfirmPanelWithMessage:(NSString *)message initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(BOOL))completionHandler{
  #if !TARGET_OS_OSX
@@ -1246,7 +1259,7 @@ index 38904266dc37b006274104f4680778ffbfece369..18180c018a238d2b8ae38716012626e4
  #else
    NSAlert *alert = [[NSAlert alloc] init];
    [alert setMessageText:message];
-@@ -1260,20 +1370,22 @@ - (void)webView:(WKWebView *)webView runJavaScriptConfirmPanelWithMessage:(NSStr
+@@ -1260,20 +1376,22 @@ - (void)webView:(WKWebView *)webView runJavaScriptConfirmPanelWithMessage:(NSStr
   */
  - (void)webView:(WKWebView *)webView runJavaScriptTextInputPanelWithPrompt:(NSString *)prompt defaultText:(NSString *)defaultText initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(NSString *))completionHandler{
  #if !TARGET_OS_OSX
@@ -1275,7 +1288,7 @@ index 38904266dc37b006274104f4680778ffbfece369..18180c018a238d2b8ae38716012626e4
  #else
    NSAlert *alert = [[NSAlert alloc] init];
    [alert setMessageText:prompt];
-@@ -1335,6 +1447,118 @@ -(UIViewController *)topViewController{
+@@ -1335,6 +1453,118 @@ -(UIViewController *)topViewController{
  
  #endif // !TARGET_OS_OSX
  
@@ -1360,7 +1373,7 @@ index 38904266dc37b006274104f4680778ffbfece369..18180c018a238d2b8ae38716012626e4
 +    me->_looking = NO;
 +    [NSObject cancelPreviousPerformRequestsWithTarget:me selector:@selector(lookAtEdge) object:nil];
 +    // The look at the end of loading did not happen if this one was still under way.
-+    [me performSelector:@selector(lookAtEdge) withObject:nil afterDelay:loads && !me->_webView.loading ? 0 : 1];
++    [me performSelector:@selector(lookAtEdge) withObject:nil afterDelay:loads && !me->_webView.loading ? 0 : NSProcessInfo.processInfo.systemUptime - me->_resized < 0.25 ? 0.25 : 1];
 +    if (!color) return;
 +    if (starts && [from isEqual:me->_loaded]) me->_above.backgroundColor = color;
 +    if (ends) [me look:CGRectMake(0, bottom - 2, 2, 2) sides:NO then:^(RNCWebViewImpl *still, UIColor *last, NSArray<NSString *> *_) { if (last && !still->_webView.loading && fabs(CGRectGetMinY(still->_below.frame) - end) <= 1) still->_below.backgroundColor = last; }];
@@ -1394,7 +1407,7 @@ index 38904266dc37b006274104f4680778ffbfece369..18180c018a238d2b8ae38716012626e4
  /**
   * Decides whether to allow or cancel a navigation.
   * @see https://fburl.com/42r9fxob
-@@ -1362,6 +1586,16 @@ - (void)                  webView:(WKWebView *)webView
+@@ -1362,6 +1592,16 @@ - (void)                  webView:(WKWebView *)webView
      BOOL isTopFrame = [request.URL isEqual:request.mainDocumentURL];
      BOOL hasTargetFrame = navigationAction.targetFrame != nil;
  
@@ -1411,7 +1424,7 @@ index 38904266dc37b006274104f4680778ffbfece369..18180c018a238d2b8ae38716012626e4
      if (_onOpenWindow && !hasTargetFrame) {
        // When OnOpenWindow should be called, we want to prevent the navigation
        // If not prevented, the `decisionHandler` is called first and after that `createWebViewWithConfiguration` is called
-@@ -1459,7 +1693,7 @@ - (void)                    webView:(WKWebView *)webView
+@@ -1459,7 +1699,7 @@ - (void)                    webView:(WKWebView *)webView
    if ([navigationResponse.response isKindOfClass:[NSHTTPURLResponse class]]) {
      NSHTTPURLResponse *response = (NSHTTPURLResponse *)navigationResponse.response;
      NSInteger statusCode = response.statusCode;
@@ -1420,7 +1433,7 @@ index 38904266dc37b006274104f4680778ffbfece369..18180c018a238d2b8ae38716012626e4
        if (statusCode >= 400) {
          NSMutableDictionary<NSString *, id> *httpErrorEvent = [self baseEvent];
          [httpErrorEvent addEntriesFromDictionary: @{
-@@ -1478,7 +1712,9 @@ - (void)                    webView:(WKWebView *)webView
+@@ -1478,7 +1718,9 @@ - (void)                    webView:(WKWebView *)webView
      if (isAttachment || !navigationResponse.canShowMIMEType) {
        if (_onFileDownload) {
          policy = WKNavigationResponsePolicyCancel;
@@ -1431,7 +1444,7 @@ index 38904266dc37b006274104f4680778ffbfece369..18180c018a238d2b8ae38716012626e4
          NSMutableDictionary<NSString *, id> *downloadEvent = [self baseEvent];
          [downloadEvent addEntriesFromDictionary: @{
            @"downloadUrl": (response.URL).absoluteString,
-@@ -1582,6 +1818,7 @@ -(void)appWillResignActive
+@@ -1582,6 +1824,7 @@ -(void)appWillResignActive
  - (void)webView:(WKWebView *)webView
  didFinishNavigation:(WKNavigation *)navigation
  {
@@ -1439,7 +1452,7 @@ index 38904266dc37b006274104f4680778ffbfece369..18180c018a238d2b8ae38716012626e4
    if (_ignoreSilentHardwareSwitch) {
      [self forceIgnoreSilentHardwareSwitch:true];
    }
-@@ -1605,9 +1842,15 @@ - (void)cookiesDidChangeInCookieStore:(WKHTTPCookieStore *)cookieStore
+@@ -1605,9 +1848,15 @@ - (void)cookiesDidChangeInCookieStore:(WKHTTPCookieStore *)cookieStore
    }
  }
  
@@ -1456,7 +1469,7 @@ index 38904266dc37b006274104f4680778ffbfece369..18180c018a238d2b8ae38716012626e4
  }
  
  - (void)goForward
-@@ -1765,7 +2008,8 @@ - (void)setInjectedJavaScriptBeforeContentLoaded:(NSString *)source {
+@@ -1765,7 +2014,8 @@ - (void)setInjectedJavaScriptBeforeContentLoaded:(NSString *)source {
  
    self.atStartScript = source == nil ? nil : [[WKUserScript alloc] initWithSource:source
                                                                      injectionTime:WKUserScriptInjectionTimeAtDocumentStart
@@ -1466,7 +1479,7 @@ index 38904266dc37b006274104f4680778ffbfece369..18180c018a238d2b8ae38716012626e4
  
    if(_webView != nil){
      [self resetupScripts:_webView.configuration];
-@@ -1842,8 +2086,25 @@ - (void)syncCookiesToWebView:(void (^)(void))completion {
+@@ -1842,8 +2092,25 @@ - (void)syncCookiesToWebView:(void (^)(void))completion {
    [self writeCookiesToWebView:cookies completion:completion];
  }
  
