@@ -1,8 +1,8 @@
 import { Icon } from "@expo/ui";
 import { Box, DropdownMenuGroup, DropdownMenuItem, DropdownMenuPopup, IconButton, Row, SelectableDropdownMenuItem, Shape, Spacer, Text, TextButton } from "@expo/ui/jetpack-compose";
-import { background, clip, height, IntrinsicSize, padding, semantics, Shapes, size, toggleable, weight, width } from "@expo/ui/jetpack-compose/modifiers";
+import { background, clickable, clip, height, IntrinsicSize, padding, semantics, Shapes, size, toggleable, weight, width } from "@expo/ui/jetpack-compose/modifiers";
 import { Fragment, useState } from "react";
-import { View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 import { useColors, type Colors } from "@/theme";
 import { Host } from "./host";
 import { icons } from "./icons";
@@ -43,7 +43,7 @@ export function Menu({ label, icon, about = label, warning, maxWidth, groups }: 
 
 /** The menu itself, for a button in the same `Box`. */
 export function MenuPopup({ groups, open, onClose }: Pick<MenuProps, "groups"> & { open: boolean; onClose: () => void }) {
-  const colors = useColors();
+  const colors = useColors(), { width: screen } = useWindowDimensions();
   return (
     <DropdownMenuPopup expanded={open} onDismissRequest={onClose}>
       {groups.map(({ title, row, items }, index) => (
@@ -52,7 +52,7 @@ export function MenuPopup({ groups, open, onClose }: Pick<MenuProps, "groups"> &
           <DropdownMenuGroup shapes={{ index, count: groups.length }} containerColor={colors.tone}>
             {/* Material's own label for a group is not in `@expo/ui`. */}
             {title && <Text color={colors["text-secondary"]} style={small} modifiers={[padding(16, 12, 16, 8)]}>{title}</Text>}
-            {row ? <Row modifiers={[padding(8, 4, 8, 4)]}>{items.map(item => sign(item, colors, onClose))}</Row> : items.map((item, place) => menuItem(item, { index: place, count: items.length }, colors, onClose))}
+            {row ? <Row modifiers={[padding(8, 4, 8, 4)]}>{items.map(item => sign(item, Math.min(44, (screen - 32) / items.length), colors, onClose))}</Row> : items.map((item, place) => menuItem(item, { index: place, count: items.length }, colors, onClose))}
           </DropdownMenuGroup>
         </Fragment>
       ))}
@@ -60,11 +60,15 @@ export function MenuPopup({ groups, open, onClose }: Pick<MenuProps, "groups"> &
   );
 }
 
-const sign = ({ id, title, on = false, onPress }: MenuItem, colors: Colors, close: () => void) => (
-  <Box key={id ?? title} contentAlignment="center" modifiers={[size(44, 48), toggleable(on, () => { close(); onPress(); }), semantics({ contentDescription: title })]}>
-    <Box contentAlignment="center" modifiers={[size(40, 40), clip(Shapes.Circle), ...(on ? [background(colors["bg-active"])] : [])]}><Text style={{ fontSize: 22 }}>{title}</Text></Box>
-  </Box>
-);
+/** All of a row have room, also on a narrow screen. */
+const sign = ({ id, title, icon, on, onPress }: MenuItem, wide: number, colors: Colors, close: () => void) => {
+  const press = () => { close(); onPress(); };
+  return (
+    <Box key={id ?? title} contentAlignment="center" modifiers={[size(wide, 48), on === undefined ? clickable(press) : toggleable(on, press), semantics({ contentDescription: title })]}>
+      <Box contentAlignment="center" modifiers={[size(Math.min(40, wide), 40), clip(Shapes.Circle), ...(on ? [background(colors["bg-active"])] : [])]}>{icon ? <Icon name={icons[icon]} size={24} color={colors["text-secondary"]} /> : <Text style={{ fontSize: 22 }}>{title}</Text>}</Box>
+    </Box>
+  );
+};
 
 function menuItem({ id, title, subtitle, icon, avatar, on, danger, disabled, onPress }: MenuItem, shape: { index: number; count: number }, colors: Colors, close: () => void) {
   const color = danger ? colors.destructive : disabled ? faint(colors.foreground) : colors.foreground;

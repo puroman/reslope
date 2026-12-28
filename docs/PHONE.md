@@ -40,7 +40,7 @@ To see what a comment is about, open it and tap the place above it. The comments
 
 To change or delete a comment of yours, open it and tap the three dots beside your name, or hold the comment. **Edit** brings its text into the field at the bottom: tap the check mark to save, or the cross to leave it as it was. A reply that you had begun waits and comes back after that. If the comment was changed somewhere else meanwhile, the app shows that text and you choose which one stays. A deleted comment cannot be brought back, but the replies to it stay. If you may moderate the comments, you find **Delete** at those of others too.
 
-To react to a comment, open it, tap the three dots or hold the comment, and choose one of the six emoji. The counts stand below the comment, and yours has a coloured border. A tap on a count adds yours or takes it back. Emoji that others chose in the browser are there too.
+To react to a comment, open it, tap the three dots or hold the comment, and choose one of the six emoji. The button after them opens all the others, in groups and with a search. The counts stand below the comment, and yours has a coloured border. A tap on a count adds yours or takes it back. Emoji that others chose in the browser are there too.
 
 If you may only read the comments, the app says so in the place of the field. If there is no **Comments** in the button, they are turned off for this artifact or you may not read them.
 

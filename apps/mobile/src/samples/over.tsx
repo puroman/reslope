@@ -1,8 +1,11 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { ScrollView, Text } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { t } from "@/i18n";
+import { Sheet } from "@/parts/sheet";
 import { Comments, type Goal } from "@/screens/comment-list";
 import { useComments } from "@/screens/comments";
+import { EmojiList } from "@/screens/emoji-list";
 import { team } from "./data";
 import { useMarker } from "./marker";
 
@@ -32,6 +35,9 @@ export function Reader({ state, height, resolved = false, thread, text, sends, a
     </>
   );
 }
+
+/** Every emoji over a plain page, for a comment that has one from this person. */
+export const AllEmoji = ({ state }: { state: string }) => <><Report /><Sheet open onClose={() => {}} title={t("Choose a reaction")} resizable="full" scrolls testID={useMarker(state)}><EmojiList chosen={["😍"]} onChoose={() => {}} /></Sheet></>;
 
 /** A plain page with a line of text at every height, so that something lies behind each part. */
 function Report() {

@@ -8,8 +8,8 @@ export interface HeldMenuProps {
   /** Where a tap leads, as an address. */
   address: string;
   onPress?: () => void;
-  /** Short signs beside each other above the items, each with whether it is chosen. */
-  signs?: { id: string; title: string; on: boolean }[];
+  /** Short signs beside each other above the items, each with whether it is chosen. One with an icon is a button. */
+  signs?: { id: string; title: string; on?: boolean; icon?: IconName }[];
   items: { id: string; title: string; icon: IconName; danger?: boolean }[];
   /** Gets the item's id. */
   onItem: (id: string) => void;
@@ -34,7 +34,7 @@ export function HeldMenu({ address, onPress, signs = [], items, onItem, button, 
     <Link href={address as `https:${string}`} asChild role={onPress ? "button" : "none"} onPress={event => { event.preventDefault(); onPress?.(); }}>
       <Link.Trigger>{children}</Link.Trigger>
       <Link.Menu>
-        {rows(signs).map(row => <Link.Menu key={row[0]!.id} inline elementSize="medium">{row.map(({ id, title, on }) => <Link.MenuAction key={id} isOn={on} onPress={() => onItem(id)}>{title}</Link.MenuAction>)}</Link.Menu>)}
+        {rows(signs).map(row => <Link.Menu key={row[0]!.id} inline elementSize="medium">{row.map(({ id, title, on, icon }) => <Link.MenuAction key={id} isOn={on} icon={icon && icons[icon] as SymbolName} onPress={() => onItem(id)}>{title}</Link.MenuAction>)}</Link.Menu>)}
         {items.map(({ id, title, icon, danger }) => <Link.MenuAction key={id} destructive={danger} icon={icons[icon] as SymbolName} onPress={() => onItem(id)}>{title}</Link.MenuAction>)}
       </Link.Menu>
     </Link>
