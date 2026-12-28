@@ -262,5 +262,6 @@ test("An open public artifact goes on as for a visitor after its reader's sessio
   const ended = await fetch(publicUrl + "/api/v1/auth/logout", { method: "POST", headers: { cookie, origin: new URL(publicUrl).origin } });
   assert.equal(ended.status, 200);
   await loaded;
-  await shown("live,other");
+  // The page loads twice (#900), and the first frame can go while the test waits in it.
+  await shown("live,other").catch(error => /detached/.test(String(error)) ? shown("live,other") : Promise.reject(error));
 });

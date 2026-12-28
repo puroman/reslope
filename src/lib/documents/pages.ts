@@ -88,7 +88,7 @@ const APP_STYLE = `
 }
 `;
 
-function viewerPage(mount: string, name: string, original: string, file: string, forApp = false): string {
+function viewerPage(mount: string, name: string, original: string, file: string, forApp = false, offersOriginal = true): string {
   const download = escapeHtml(encodePath(original) + DOWNLOAD);
   // `refreshDocumentWrapper` reads this record back, so its id and fields must stay as they are.
   const record = JSON.stringify({ file: encodePath(file), original: encodePath(original), name }).replaceAll("<", "\\u003c");
@@ -98,11 +98,11 @@ function viewerPage(mount: string, name: string, original: string, file: string,
 <button type="button" id="play" title="Play full screen page by page: →/←/Space to turn pages, Esc to exit">Play</button>
 <button type="button" id="zo" aria-label="Zoom out">−</button>
 <button type="button" id="zi" aria-label="Zoom in">＋</button>
-<a id="dl" href="${download}">Download original</a>
-</div>
+${offersOriginal ? `<a id="dl" href="${download}">Download original</a>
+` : ""}</div>
 <div id="stage"></div>
 <div id="wait" role="status">Opening the document…</div>
-<div id="err"><div id="errtitle"></div><div id="errmsg"></div>${forApp ? "" : `<a href="${download}">Download the original to view it</a>`}</div>
+<div id="err"><div id="errtitle"></div><div id="errmsg"></div>${forApp || !offersOriginal ? "" : `<a href="${download}">Download the original to view it</a>`}</div>
 <div id="show" hidden aria-label="Presentation mode" role="dialog"><canvas id="slide"></canvas><div id="shbar"><span id="shpg"></span><button type="button" id="shx">Exit</button></div></div>
 <script type="application/json" id="doc-config">${record}</script>
 ${viewerScript(mount)}`);
@@ -157,10 +157,10 @@ export function refreshDocumentWrapper(mount: string, html: string, thumbnail = 
   }
 }
 
-/** Shows a PDF that is one of an artifact's files. */
-export function bundledPdfViewer(mount: string, path: string, thumbnail = false, forApp = false): string {
+/** Shows a PDF that is one of an artifact's files. A package gives out no single files, so there the page does not offer one. */
+export function bundledPdfViewer(mount: string, path: string, { thumbnail = false, forApp = false, packaged = false } = {}): string {
   const name = path.split("/").pop()!;
-  return thumbnail ? posterPage(name) : viewerPage(mount, name, path, path, forApp);
+  return thumbnail ? posterPage(name) : viewerPage(mount, name, path, path, forApp, !packaged);
 }
 
 const insteadPage = (title: string, text: string, start: string) => page(title, `body { display: grid; place-content: center; gap: 12px; padding: 24px; text-align: center; }

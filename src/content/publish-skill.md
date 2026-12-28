@@ -481,7 +481,9 @@ without it. Even when supported, review every file before sending. Original arch
 OS metadata absent from the displayed tree and are removed with the version.
 
 A package has a generated directory. A root `index.html` or `index.htm` can open directly. So does a single picture, video or sound. HTML pages use the
-sandbox and other files can appear in listings without individual downloads. Replace the entire version to edit
+sandbox. From the list, people can also open pictures, video, sound, PDFs and text files of up to 2 MiB, such as Markdown, CSV,
+JSON and code. Hidden files and everything else, such as `.env` or `.docx`, are only listed. No file can be downloaded
+individually, but the download of the whole artifact contains all of them, including `.env`. Replace the entire version to edit
 it. A package can replace a folder artifact. Download a readable revision via
 `/api/v1/artifacts/<slug>/download?version=<id>` for its retained archive or a ZIP of a folder. Use `/export` for a
 source ZIP. A retained ZIP can be returned byte for byte. Generated exports omit internal package assets.

@@ -5,7 +5,7 @@ import { translatorFor } from "@reslope/contracts/i18n";
 import { validatePackageEntries } from "@/lib/package-directory";
 import { standaloneTokens } from "@/lib/standalone-page";
 import { normalizeUpload } from "@/lib/upload";
-import { directoryPage } from "@/lib/viewing/package-directory";
+import { directoryPage, refreshDirectory } from "@/lib/viewing/package-directory";
 
 const file = (path: string, size = 0) => ({ path, size });
 
@@ -49,12 +49,11 @@ it("displays markup literally and encodes a hash in a file link", () => {
 it("pairs each filename with its own icon and size, linking what a page can show", () => {
   const types = {
     "index.html": "code", "photo.png": "image", "clip.mov": "media", "backup.7z": "archive",
-    "data.xlsx": "sheet", "notes.pdf": "text", "unknown.bin": "file",
+    "data.xlsx": "sheet", "notes.pdf": "text", "read me.md": "text", ".env": "file", ".aws/keys.json": "code", "unknown.bin": "file",
   };
   const { html, all, document } = listing("<Report>", Object.keys(types).map(path => file(path, 2048)), ["empty"]);
   expect(html).toContain("&lt;Report&gt;");
-  expect(html).not.toContain('href="notes.pdf"');
-  expect(all("a").map(link => link.getAttribute("href"))).toEqual(["clip.mov", "index.html", "photo.png"]);
+  expect(all("a").map(link => link.getAttribute("href"))).toEqual(["clip.mov", "index.html", "notes.pdf", "photo.png", "read%20me.md"]);
   expect(document.querySelector('summary [data-file-type="folder"]')).toBeTruthy();
   for (const [path, type] of Object.entries(types)) {
     const row = document.querySelector('[data-path="' + path + '"]');
@@ -63,6 +62,14 @@ it("pairs each filename with its own icon and size, linking what a page can show
   }
   expect(all('button[aria-controls="file-tree"]').map(button => button.getAttribute("data-expand")))
     .toEqual(["true", "false"]);
+});
+
+it("links the files of a list that an earlier release stored", () => {
+  const files = [file("a/<b> $&.txt", 5), file("a/notes.pdf"), file(".env"), file("long.log", 3e6), file("x.docx")], { html } = listing("Files", files);
+  const stored = html.replace(/<a class="file-row" href="[^"]*">([^]*?)<\/a>/g, '<div class="file-row">$1</div>').replaceAll("<details>", "<details open>");
+  expect(stored).not.toContain("href=");
+  expect(refreshDirectory(stored, files)).toBe(html);
+  expect(html.match(/href="[^"]*"/g)).toEqual(['href="a/%3Cb%3E%20%24%26.txt"', 'href="a/notes.pdf"']);
 });
 
 it("leaves the parent, child and empty folder closed on first paint", () => {
