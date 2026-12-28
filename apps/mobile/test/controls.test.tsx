@@ -1171,6 +1171,21 @@ describe("beside the page of a turned phone", () => {
   const discuss = async () => { await act(async () => { find("Net revenue closed")!.click(); await settled(); }); await waitFor(() => named("Resolve")); };
   beforeEach(async () => { discussion = sampleComments(); await turn(wide); await comes(); await act(settled); });
 
+  it("the page gets no narrower than the phone when that is turned back, and no wider than its room", async () => {
+    const least = () => { let box: HTMLElement = document.querySelector("iframe")!; while (!box.style.minWidth) box = box.parentElement!; return [box.style.minWidth, box.style.width, box.style.alignSelf]; };
+    const room = () => { const [left, right] = [beside, parseFloat(page()[0]!)]; return viewSize.width - left - right; };
+    // The room at the notch and the panel goes only when the app has heard of the turn, and the system has the new size before that.
+    assert.deepEqual([least(), room()], [["393px", "100%", "center"], 734]);
+    await comments();
+    assert.deepEqual([least()[0], room()], ["393px", 409]);
+    // A short phone has less beside the comments.
+    await turn({ width: 667, height: 375 });
+    assert.ok(room() < 375);
+    assert.equal(least()[0], `${room()}px`);
+    await turn(upright);
+    assert.equal(least()[0], "393px");
+  });
+
   for (const system of ["ios", "android"] as const) it(`the comments are a panel, and the page and its button keep clear of it, on ${system}`, async () => {
     Platform.OS = system;
     await draw();

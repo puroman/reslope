@@ -2,11 +2,8 @@ import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
-import { describe, it } from "node:test";
-import { setTimeout as wait } from "node:timers/promises";
+import { it } from "node:test";
 import { fileURLToPath } from "node:url";
-// @ts-expect-error jsdom ships no types
-import { JSDOM } from "jsdom";
 
 // The web view is safe for an untrusted page only with its patch, and Expo's share extension takes a page only with its own. Bun installs another version without a word about it.
 const app = dirname(dirname(fileURLToPath(import.meta.url))), repository = join(app, "../..");
@@ -88,7 +85,7 @@ it("gives the way to the app to no page but the app's own", async () => {
   assert.match(locked, /fun onPageCommitVisible\(.*\{\n {4}expected\.set\(false\)\n/);
   const iphone = await readFile(join(library, "apple/RNCWebViewImpl.m"), "utf8"), setup = iphone.split("- (void)resetupScripts:")[1]!;
   // After the `return` comes what the library would add to every page.
-  assert.match(setup, /^.*\{\n.*removeAllUserScripts\];\n {2}if \(_ownPage\) \[self letOwnPageSpeak:.*\];\n {2}return;/);
+  assert.match(setup, /^.*\{\n.*removeAllUserScripts\];\n {2}if \(_ownPage\) \[self letOwnPageSpeak:.*\];\n {2}if \(self\.atStartScript\) .*\];\n {2}return;/);
   assert.equal(iphone.split("letOwnPageSpeak:").length, 3);
   assert.match(iphone, /didReceiveScriptMessage:.*\n\{\n {2}if \(!_ownPage \|\| message\.webView != _webView \|\| !message\.frameInfo\.isMainFrame \|\| .*\) return;/);
   // Without a place in the history, going back in an artifact would mean the page around it.
@@ -140,93 +137,30 @@ it("is used in one part only", async () => {
   assert.deepEqual(users.sort(), ["parts/artifact-view.tsx", "samples/hostile.tsx"]);
 });
 
-describe("the script that keeps an iPhone's page at its place while the phone turns", async () => {
-  const source = await readFile(join(library, "apple/RNCWebViewImpl.m"), "utf8"), start = source.indexOf("- (void)keepPlace\n");
-  const own = source.slice(start, source.indexOf("\n}\n", start)), script = [...own.matchAll(/^ {4}@"(.*)"$/gm)].map(([, line]) => line!.replaceAll('\\"', '"')).join("");
-  /** Where a paragraph is in the page, how high it and the page are, and the size of the screen. */
-  type Layout = { from: number; high: number; page: number; screen: [number, number] };
-  const upright: Layout = { from: 1090, high: 40, page: 5000, screen: [400, 800] };
-  const turned: Layout = { from: 590, high: 20, page: 3000, screen: [800, 400] };
-  /** Turned, an iPhone makes the text larger a moment later. */
-  const grown: Layout = { from: 890, high: 30, page: 4000, screen: [800, 400] };
-  /** An upright page that is scrolled to 900, so the line at a quarter of the screen is a quarter into the paragraph. */
-  const open = () => {
-    const { window: page } = new JSDOM("<p>Text</p>", { runScripts: "outside-only", pretendToBeVisual: true }), root = page.document.documentElement, text = page.document.querySelector("p")!;
-    let now = upright, at = 900, moves = 0;
-    const scroll = (to: number) => { at = Math.max(0, Math.min(to, now.page - now.screen[1])); };
-    Object.defineProperties(root, {
-      scrollTop: { get: () => at, set: scroll }, scrollHeight: { get: () => now.page }, clientHeight: { get: () => now.screen[1] },
-      scrollBy: { value: ({ top }: { top: number }) => { if (Math.abs(top) > 1) moves++; scroll(at + top); } },
-    });
-    Object.defineProperties(page, { innerWidth: { get: () => now.screen[0] }, innerHeight: { get: () => now.screen[1] } });
-    page.document.elementFromPoint = () => text;
-    text.getBoundingClientRect = () => ({ top: now.from - at, height: now.high }) as DOMRect;
-    return {
-      page, text, scroll, keep: () => page.eval(script), moves: () => moves,
-      lay: (next: Layout) => { const wide = now.screen[0]; now = next; scroll(at); if (wide !== next.screen[0]) page.dispatchEvent(new page.Event("resize")); },
-      /** How far the place in the paragraph is from the line. */
-      off: () => Math.round(now.from + now.high / 4 - at - now.screen[1] / 4),
-    };
-  };
+it("gives an iPhone's pages one script of the app, in a world that no page sees and that has no way to the app", async () => {
+  const source = await readFile(join(library, "apple/RNCWebViewImpl.m"), "utf8"), of = (start: string) => source.split(`\n- (void)${start}`)[1]!.split("\n}\n")[0]!;
+  // The only place that makes it, and always in that world.
+  assert.equal(source.split("self.atStartScript =").length, 2);
+  assert.match(of("setInjectedJavaScriptBeforeContentLoaded:"), /self\.atStartScript = source == nil \? nil : \[\[WKUserScript alloc\] initWithSource:source\n[^;]*\n +inContentWorld:\[WKContentWorld worldWithName:@"reslope-place"\]\];/);
+  // Before the `return` there is nothing else, and the world's name is nowhere near a message handler.
+  const [added] = of("resetupScripts:").split("\n  return;");
+  assert.equal(added!.split("addUserScript:").length, 2);
+  assert.match(added!, /\n {2}if \(self\.atStartScript\) \[wkWebViewConfig\.userContentController addUserScript:self\.atStartScript\];$/);
+  assert.equal(source.split('@"reslope-place"').length, 2);
+  // Handlers are for the page's own world, which the patch never gets to, or for the one of the app's own page.
+  for (const [, world] of source.matchAll(/addScriptMessageHandler:[^;]*contentWorld:(\S+)/g)) assert.equal(world, "apart");
+  assert.match(source, /WKContentWorld \*apart = \[WKContentWorld worldWithName:@"reslope"\];/);
+});
 
-  it("brings back what was there, also after the text has grown and after a second change of the width", async () => {
-    const one = open();
-    one.keep();
-    one.lay(turned);
-    assert.equal(one.off(), 0);
-    await wait(100);
-    one.lay(grown);
-    await wait(100);
-    assert.equal(one.off(), 0);
-    // The app makes room for the notch. The place is still the one from before the turn.
-    one.keep();
-    one.lay({ ...grown, from: 910, screen: [700, 400] });
-    await wait(400);
-    assert.equal(one.off(), 0);
-    // It has rested, so what comes later is the page's own.
-    one.lay({ ...grown, from: 1200, screen: [700, 400] });
-    await wait(100);
-    assert.equal(one.off(), 290);
-    one.page.close();
-  });
-
-  it("leaves the page alone after a touch, a move of the page's own or a fault", async () => {
-    const after = async (act: (one: ReturnType<typeof open>) => void) => {
-      const one = open();
-      one.keep();
-      one.lay(turned);
-      const moves = one.moves();
-      act(one);
-      one.lay(grown);
-      await wait(100);
-      const more = one.moves() - moves;
-      one.page.close();
-      return more;
-    };
-    assert.equal(await after(() => {}), 1);
-    for (const own of ["touchstart", "touchmove", "wheel", "keydown"]) assert.equal(await after(({ page }) => page.dispatchEvent(new page.Event(own))), 0, own);
-    assert.equal(await after(({ scroll }) => scroll(100)), 0);
-    assert.equal(await after(({ text }) => { text.getBoundingClientRect = () => { throw new Error("Gone"); }; }), 0);
-  });
-
-  it("ends after a second, however long the page goes on changing", async () => {
-    const one = open();
-    one.keep();
-    one.lay(turned);
-    for (let step = 1; step <= 13; step++) { one.lay({ ...turned, from: 590 + step }); await wait(100); }
-    const moves = one.moves();
-    assert.ok(moves > 0);
-    one.lay({ ...turned, from: 900 });
-    await wait(100);
-    assert.equal(one.moves(), moves);
-    one.page.close();
-  });
-
-  it("is in a world of its own without a way to the app, says nothing, and runs only for another width", () => {
-    assert.match(own, /inContentWorld:\[WKContentWorld worldWithName:@"reslope-place"\] completionHandler:nil\];$/);
-    assert.equal(source.split('@"reslope-place"').length, 2);
-    assert.doesNotMatch(script, /webkit|postMessage|text|html|value|location|cookie|fetch/i);
-    assert.equal(source.split("[self keepPlace]").length, 2);
-    assert.match(source, /_webView\.frame\.size\.width != self\.bounds\.size\.width\) \[self keepPlace\];\n\n.*\n {2}_webView\.frame = self\.bounds;/);
-  });
+it("puts only the app's own fixed text there, and only on an iPhone", async () => {
+  const source = join(app, "src"), found = [];
+  for (const file of await readdir(source, { recursive: true })) {
+    if (!/\.tsx?$/.test(file)) continue;
+    for (const [line] of (await readFile(join(source, file), "utf8")).matchAll(/.*\binjectedJavaScript.*/g)) found.push([file, line]);
+  }
+  assert.deepEqual(found, [["parts/artifact-view.tsx", 'const placed = (): WebViewProps => Platform.OS === "ios" ? { injectedJavaScriptBeforeContentLoaded: keepsPlace, injectedJavaScriptBeforeContentLoadedForMainFrameOnly: false } : {};']]);
+  // Nothing is put into the text.
+  const text = await readFile(join(source, "page-place.ts"), "utf8");
+  assert.match(text, /^\/\*\*[^`]*\*\/\nexport const keepsPlace = `[^`]*`;\n$/);
+  assert.equal(text.includes("${"), false);
 });
