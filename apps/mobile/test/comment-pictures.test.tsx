@@ -187,6 +187,158 @@ describe("pictures in a comment that is not sent yet", () => {
     assert.deepEqual(sent.map(({ images }) => images.map(({ id }) => id)), [["one"]]);
   });
 
+  describe("that is sent while they are on their way", () => {
+    const thread = async (id = "split") => {
+      comments.choose(comments.now().open!, comments.now().open!.getState().rows.find(each => each.thread.id === id)!);
+      await settle();
+      return comments.now().composer!;
+    };
+    /** The person writes this with two pictures, and sends it before they are there. */
+    async function hurry(composer = fresh()) {
+      composer.type("See this");
+      composer.addImages([picture("one"), picture("two")]);
+      await comments.send(composer);
+      return composer;
+    }
+    const away = (is: boolean) => { Object.defineProperty(document, "visibilityState", { configurable: true, value: is ? "hidden" : "visible" }); document.dispatchEvent(new window.Event("visibilitychange")); };
+    const went = () => sent.map(({ body, images }) => [body, ...images.map(({ id }) => id)]);
+
+    it("go with it by themselves once the last one is there, and only once", async () => {
+      await open();
+      const composer = await hurry();
+      await comments.send(composer);
+      assert.deepEqual([went(), comments.waits(composer)], [[], true]);
+      await coming[0]!.answer();
+      assert.deepEqual([went(), comments.waits(composer)], [[], true]);
+      await coming[1]!.answer();
+      await comments.send(composer);
+      assert.deepEqual([went(), kept(), comments.waits(composer), said()], [[["See this", "one", "two"]], [], false, undefined]);
+    });
+
+    it("keep it here if one of them fails, until the person tries again and sends it", async () => {
+      await open();
+      const composer = await hurry();
+      await coming[0]!.answer(new Error("No route"));
+      assert.equal(comments.waits(composer), false);
+      await coming[1]!.answer();
+      await comments.send(composer);
+      assert.deepEqual([went(), kept()], [[], [["See this", "two"]]]);
+      composer.retryUpload(composer.getState().uploads[0]!.id);
+      await comments.send(composer);
+      await coming[2]!.answer();
+      assert.deepEqual([went(), kept()], [[["See this", "two", "one"]], []]);
+    });
+
+    it("go without one that the person takes away meanwhile", async () => {
+      await open();
+      const composer = await hurry();
+      await coming[0]!.answer();
+      composer.cancelUpload(composer.getState().uploads[0]!.id);
+      await settle();
+      assert.deepEqual([went(), kept()], [[["See this", "one"]], []]);
+    });
+
+    it("go also if the comments are closed meanwhile, or another thread is open", async () => {
+      await open();
+      await hurry();
+      comments.look(false);
+      await coming[0]!.answer();
+      await coming[1]!.answer();
+      assert.deepEqual([went(), kept()], [[["See this", "one", "two"]], []]);
+      comments.look(true);
+      await settle();
+      const other = comments.now().open!.getState().rows.find(({ thread: { id } }) => id !== "split")!.thread.id, reply = await hurry(await thread());
+      await thread(other);
+      await coming[2]!.answer();
+      await coming[3]!.answer();
+      assert.deepEqual([went().length, kept(), comments.now().open!.getState().selected!.thread.id, said()], [2, [], other, undefined]);
+      assert.equal(reply.getState().target, null);
+    });
+
+    it("keep it for the person who is elsewhere when one fails, and say so", async () => {
+      await open();
+      await hurry(await thread());
+      comments.choose(comments.now().open!, null);
+      await coming[0]!.answer(new Error("No route"));
+      await coming[1]!.answer();
+      assert.deepEqual([went(), kept(), said()], [[], [["See this", "two"]], "Your reply was not sent. It is still in its thread."]);
+    });
+
+    it("say so too if the server does not take a reply or a change after the person went elsewhere", async () => {
+      await open({ async send() { throw refusal(500); } });
+      const other = comments.now().open!.getState().rows.find(({ thread: { id } }) => id !== "split")!.thread.id;
+      await hurry(await thread());
+      await thread(other);
+      await coming[0]!.answer();
+      await coming[1]!.answer();
+      assert.equal(said(), "Your reply was not sent. It is still in its thread.");
+      const composer = await thread();
+      comments.edit(comments.now().open!.getState().selected!.messages.items.find(({ authorUserId }) => authorUserId === "alex")!);
+      await hurry(composer);
+      comments.choose(comments.now().open!, null);
+      await coming[2]!.answer();
+      await coming[3]!.answer();
+      assert.equal(said(), "Your change was not saved. It is still in its thread.");
+    });
+
+    it("stay with the text, which does not go, when the artifact is left", async () => {
+      await open();
+      await hurry();
+      await coming[0]!.answer();
+      leave();
+      await coming[1]!.answer();
+      assert.deepEqual([went(), kept(), coming[1]!.signal.aborted], [[], [["See this", "one"]], true]);
+      await open();
+      await settle();
+      assert.deepEqual([went(), fresh().getState().text.body, comments.waits(fresh())], [[], "See this", false]);
+    });
+
+    it("go once when the app was away meanwhile, and what is there is kept if the system ends it", async () => {
+      await open();
+      await hurry();
+      await coming[0]!.answer();
+      away(true);
+      assert.deepEqual(kept(), [["See this", "one"]]);
+      await coming[1]!.answer();
+      away(false);
+      await settle();
+      assert.deepEqual([went(), kept()], [[["See this", "one", "two"]], []]);
+    });
+
+    it("let another change of the list end first", async () => {
+      let end = () => {};
+      await open({ setStatus: () => new Promise((_, fail) => { end = () => fail(refusal(500)); }) });
+      const composer = await hurry(), list = comments.now().open!, change = comments.end(list, list.getState().rows[0]!, true);
+      await coming[0]!.answer();
+      await coming[1]!.answer();
+      assert.deepEqual([went(), comments.waits(composer), comments.moves(composer), comments.place(whole)], [[], true, false, false]);
+      await comments.resume(draft("Other"));
+      assert.deepEqual([said(), composer.getState().text.body], ["Wait until the pictures are uploaded.", "See this"]);
+      end();
+      await change;
+      await settle();
+      assert.deepEqual([went(), kept()], [[["See this", "one", "two"]], []]);
+    });
+
+    it("go no more once the person takes the edit back, and not if nobody is signed in", async () => {
+      await open();
+      const composer = await thread(), own = comments.now().open!.getState().selected!.messages.items.find(({ authorUserId }) => authorUserId === "alex")!;
+      comments.edit(own);
+      await hurry(composer);
+      const back = comments.decide(composer, false);
+      assert.equal(comments.now().open!.getState().busy, false);
+      await back;
+      await coming[0]!.answer();
+      await coming[1]!.answer();
+      assert.deepEqual([went(), comments.waits(composer)], [[], false]);
+      comments.choose(comments.now().open!, null);
+      await hurry();
+      await coming[2]!.answer(refusal(401));
+      await coming[3]!.answer();
+      assert.deepEqual([went(), kept()], [[], [["See this"]]]);
+    });
+  });
+
   it("end the reading if nobody is signed in any more", async () => {
     await open();
     fresh().addImages([picture("one")]);
@@ -196,6 +348,12 @@ describe("pictures in a comment that is not sent yet", () => {
 
   describe("in the field", () => {
     const button = (name: string) => [...document.querySelectorAll<HTMLElement>("button, [role=button]")].find(each => each.getAttribute("aria-label") === name), off = () => (button("Send") as HTMLButtonElement).getAttribute("aria-disabled") === "true" || (button("Send") as HTMLButtonElement).disabled;
+    function put(text: string) {
+      const field = document.querySelector("textarea")!;
+      Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!.call(field, text);
+      field.dispatchEvent(new window.Event("input", { bubbles: true }));
+    }
+    const type = (text: string) => act(async () => put(text));
     async function draw() {
       root = createRoot(document.body.appendChild(document.createElement("main")));
       await act(async () => root!.render(<ReplyField comments={comments} composer={fresh()} may feed={comments.now().open!} />));
@@ -207,14 +365,9 @@ describe("pictures in a comment that is not sent yet", () => {
       assert.equal(off(), true);
       await act(async () => fresh().addImages([picture("one")]));
       await act(async () => fresh().type("With words"));
-      assert.equal(off(), true);
       await act(async () => fresh().type(""));
       await coming[0]!.answer();
       assert.equal(off(), false);
-      const field = document.querySelector("textarea")!, type = (text: string) => act(async () => {
-        Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!.call(field, text);
-        field.dispatchEvent(new window.Event("input", { bubbles: true }));
-      });
       await type("A");
       await type("");
       assert.deepEqual(fresh().getState().text.images.map(({ id }) => id), ["one"]);
@@ -222,23 +375,57 @@ describe("pictures in a comment that is not sent yet", () => {
       assert.deepEqual(sent.map(({ body, images }) => [body, images.length]), [["", 1]]);
     });
 
+    it("hold the text while it waits for them, and let nothing go while one has failed", async () => {
+      await open();
+      await draw();
+      await act(async () => { fresh().addImages([picture("one")]); fresh().type("See this"); });
+      await act(async () => {
+        void comments.send(fresh());
+        // An iPhone corrects the last word at the tap.
+        put("See thus");
+      });
+      const wait = button("Sending when the pictures are there")!;
+      assert.deepEqual([wait.getAttribute("aria-busy"), button("Send")], ["true", undefined]);
+      await type("Other words");
+      assert.equal(fresh().getState().text.body, "See this");
+      await coming[0]!.answer(new Error("No route"));
+      assert.equal(off(), true);
+      await type("See that");
+      assert.deepEqual([fresh().getState().text.body, off()], ["See that", true]);
+      await act(async () => fresh().retryUpload(fresh().getState().uploads[0]!.id));
+      assert.equal(off(), false);
+      await coming[1]!.answer(new Error("No route"));
+      await act(async () => fresh().cancelUpload(fresh().getState().uploads[0]!.id));
+      assert.equal(off(), false);
+      await press(() => button("Send"));
+      assert.deepEqual(sent.map(({ body, images }) => [body, images.length]), [["See that", 0]]);
+    });
+
     it("can be gone from the server, which it says until the person takes them away, also for a comment begun in another version", async () => {
       for (const at of [scope, { ...scope, versionId: "v3" }]) {
         const asked: string[] = [];
-        drafts = [draft("See this", { scope: at, attachments: [image("a")], ...(at !== scope && { requestId: crypto.randomUUID() }) })];
+        drafts = [draft("See this", { scope: at, attachments: [image("a"), image("c")], ...(at !== scope && { requestId: crypto.randomUUID() }) })];
         await open({ async create({ scope: { versionId } }, { images }) {
           asked.push(`${versionId} ${images.length}`);
           if (versionId !== "v4") throw refusal(404);
-          if (images.length) throw refusal(409, { reason: "image_unavailable" });
+          if (images.some(({ id }) => id === "a")) throw refusal(409, { reason: "image_unavailable" });
           return sampleComments().thread("split");
         } });
         await draw();
         await press(() => button("Send"));
-        assert.match(document.body.textContent!, /A picture is not on the server any more\. Remove it and add it again\./);
+        const line = /A picture is not on the server any more\. Remove it and add it again\./, tries = asked.length;
+        assert.match(document.body.textContent!, line);
+        await act(async () => { fresh().type("See this here"); fresh().addImages([picture("b")]); });
+        await coming.at(-1)!.answer();
+        assert.match(document.body.textContent!, line);
+        assert.equal(off(), true);
+        await comments.send(fresh());
+        assert.equal(asked.length, tries);
+        await act(async () => fresh().removeImage(image("b")));
         await act(async () => fresh().removeImage(image("a")));
         assert.doesNotMatch(document.body.textContent!, /A picture is not/);
         await press(() => button("Send"));
-        assert.deepEqual([asked.at(-1), kept()], ["v4 0", []]);
+        assert.deepEqual([asked.at(-1), kept()], ["v4 1", []]);
         await act(async () => root!.unmount());
         root = undefined;
         document.body.replaceChildren();
