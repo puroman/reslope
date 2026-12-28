@@ -25,8 +25,8 @@ const recorded: Record<string, { from: Layout; at: number; steps: Step[] }> = {
 /** A page with a clock of its own. `snap`: it rests only at multiples of so much of the screen's height.
     As on an iPhone the page is really where the system has it, and hears of that one frame late, in whole points. Until then it takes its own word for
     done. A fixed place replaces the real one. A distance is added to it, wherever it is by then. */
-function open([...first]: Layout, start: number, snap = false) {
-  const { window: page } = new JSDOM("<p>Text</p>", { runScripts: "outside-only" }), root = page.document.documentElement, part = page.document.querySelector("p")!;
+function open([...first]: Layout, start: number, snap = false, body = "<p>Text</p>") {
+  const { window: page } = new JSDOM(body, { runScripts: "outside-only" }), root = page.document.documentElement, part = page.document.querySelector<HTMLElement>("#part") ?? page.document.querySelector("p")!;
   let now = first as Layout, at = start, real = start, shown = start, clock = 0, last = 0, grows = () => {}, moves = 0;
   const waiting = new Map<number, [number, () => void]>();
   const after = (time: number, run: () => void) => { waiting.set(++last, [clock + time, run]); return last; };
@@ -210,6 +210,81 @@ describe("the script that keeps an iPhone's page at its place while the phone tu
     gone.lay(sideways, 3510);
     gone.pass(1000);
     assert.deepEqual([gone.at(), gone.moves()], [3510, 0]);
+  });
+
+  /** Slides of a document one below the other, 14 points between them, each with a layer of text that is made anew for a new width, as in our viewer. Slide 4 of 9 is read. */
+  function slides() {
+    const wide = [402, 402, 402, 402, 402, 402, 402, 402, 402], high = (each: number) => Math.floor((each - 24) * 9 / 16), top = (slide: number) => 54 + wide.slice(0, slide).reduce((sum, each) => sum + high(each) + 14, 0);
+    const layout = (across: number, tall: number): Layout => [across, tall, top(9) + 26, top(3) + 40, 30];
+    const one = open(layout(402, 700), 0, false, `<main>${Array.from({ length: 9 }, (_, slide) => `<section><div><p${slide === 3 ? " id=part" : ""}>Text</p></div></section>`).join("")}</main>`), { page, part } = one, root = page.document.documentElement, frame = part.closest("section")!;
+    const box = (from: number, height: number) => ({ top: from - root.scrollTop, height }) as DOMRect;
+    // Until its slide is drawn anew the text has the size that it had.
+    let text = 402;
+    part.getBoundingClientRect = () => part.isConnected ? box(top(3) + 0.2 * high(text), 0.1 * high(text)) : box(root.scrollTop, 0);
+    frame.getBoundingClientRect = () => box(top(3), high(wide[3]!));
+    frame.parentElement!.getBoundingClientRect = () => box(54, top(9) - 54);
+    one.scroll(top(3) + 0.25 * high(402) - 175);
+    one.pass(300);
+    return { ...one, down: () => (one.at() + page.innerHeight / 4 - top(3)) / high(wide[3]!),
+      /** One slide after the other gets its new size, and then its text. */
+      turn(across: number, tall: number, each: number, screen = across) {
+        one.lay(layout(screen, tall));
+        for (let slide = 0; slide < 9; slide++) {
+          wide[slide] = across;
+          one.lay(layout(screen, tall));
+          one.pass(each);
+          if (slide === 3) { frame.querySelector("div")?.remove(); text = across; }
+        }
+        one.pass(1000);
+      } };
+  }
+
+  it("keeps the slide of a document whose text is made anew while its slides grow one after the other", () => {
+    const one = slides(), before = one.down();
+    for (let turn = 0; turn < 3; turn++) for (const [across, tall] of [[750, 402], [402, 700]] as const) {
+      one.turn(across, tall, 40);
+      same(one, before, `${across} ${turn}`);
+    }
+  });
+
+  it("goes by what is around a part that the page takes out, as long as this turn lasts, and never by the whole page", () => {
+    // A row is dropped from a list: the list is held, and somebody who scrolls still ends it.
+    const one = open(upright, 3400, false, "<ul><p>Text</p></ul>"), list = one.page.document.querySelector("ul")!, root = one.page.document.documentElement;
+    let [from, high] = [3000, 1200];
+    list.getBoundingClientRect = () => ({ top: from - root.scrollTop, height: high }) as DOMRect;
+    one.scroll(3401);
+    one.pass(300);
+    const share = () => (one.at() + one.page.innerHeight / 4 - from) / high, before = share();
+    one.lay(sideways, 3510);
+    [from, high] = [3300, 1100];
+    one.part.getBoundingClientRect = () => ({ top: 0, height: 0 }) as DOMRect;
+    one.pass(100);
+    assert.ok(Math.abs(share() - before) < 0.01, `${before} → ${share()}`);
+    one.page.dispatchEvent(new one.page.Event("touchstart"));
+    one.scroll(1200);
+    one.pass(1000);
+    assert.equal(one.at(), 1200);
+    // A section that closes keeps the heights of what it hides.
+    const closed = open(upright, 3400, false, "<details><p>Text</p></details>"), section = closed.part.parentElement!;
+    let tall = 1200;
+    section.getBoundingClientRect = () => ({ top: 3000 - closed.at(), height: tall }) as DOMRect;
+    closed.scroll(3401);
+    closed.pass(300);
+    const at = (closed.at() + 203 - 3000) / tall;
+    closed.lay(sideways, 3510);
+    tall = 40;
+    closed.part.checkVisibility = () => false;
+    closed.pass(1000);
+    assert.ok(Math.abs((closed.at() + 100.5 - 3000) / tall - at) < 0.03);
+    // Nothing of it is left but the body: the page is another one.
+    const other = open(upright, 3400, false, "<ul><p>Text</p></ul>");
+    other.page.document.body.getBoundingClientRect = () => ({ top: -other.at(), height: 7163 }) as DOMRect;
+    other.scroll(3401);
+    other.pass(300);
+    other.part.getBoundingClientRect = () => ({ top: 0, height: 0 }) as DOMRect;
+    other.lay(sideways, 3510);
+    other.pass(1000);
+    assert.deepEqual([other.at(), other.moves()], [3510, 0]);
   });
 
   it("asks nothing of the page but sizes, and has no word for the app", () => {
