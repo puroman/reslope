@@ -511,6 +511,33 @@ describe("the button at rest", () => {
     } finally { stillness.on = false; }
   });
 
+  it("is at its place from the first frame, after a change of version too, and moves there after a drag and a turn", async () => {
+    versions = [version(4, { current: true, own: true }), version(3, { official: true })];
+    const whole = viewSize, drawn: string[] = [];
+    // Every place where it was before the one that it has now.
+    const watch = new window.MutationObserver(changes => { for (const { target, oldValue } of changes) if ((target as Element).contains(named("Show controls") ?? null)) drawn.push(...oldValue!.match(/translateX\([^)]*\)/g) ?? []); });
+    watch.observe(document.body, { subtree: true, attributes: true, attributeFilter: ["style"], attributeOldValue: true });
+    try {
+      await visit();
+      await press("Show controls");
+      await press("Open the latest version");
+      drawn.length = 0;
+      await comes();
+      assert.deepEqual([at(), drawn], [[328, 0], []]);
+      await act(async () => root.render(null));
+      card = undefined;
+      await visit();
+      assert.deepEqual([at(), drawn], [[328, 0], []]);
+      // A movement that stops short of its end shows that there is one.
+      stillness.short = 5;
+      await drag(-100, 368);
+      assert.deepEqual(at(), [323, 363]);
+      viewSize = { width: 800, height: 400 };
+      await draw();
+      assert.deepEqual(at(), [723, 163]);
+    } finally { watch.disconnect(); [viewSize, stillness.short] = [whole, 0]; }
+  });
+
   it("gives a quick finger what is about to be there, and the page behind nothing", async () => {
     const whole = viewSize, size = () => [early()!.left, early()!.top, early()!.width, early()!.height].map(Number.parseFloat);
     viewSize = { ...whole, content: 100, named: { Versions: { y: 4, height: 48 }, "Open in browser": { y: 52, height: 48 } } };

@@ -32,6 +32,8 @@ export interface GroupTag { text: string; label?: string; onPress?: () => void; 
 /** Short news. `more` can change while they are told. */
 export type GroupNews = MessageProps & { key: string | number; more?: string };
 
+interface Size { width: number; height: number }
+
 interface Props {
   state: GroupState;
   onState: (state: GroupState) => void;
@@ -81,12 +83,22 @@ function Part({ from, to, way, shown, children, style }: { from: number; to: num
 }
 
 /** The controls of an artifact, which the person can drag along both sides of the page. The page around it is a `GestureHandlerRootView`. */
-export function ReaderGroup({ state, onState, buttons, badge, label, menu, tag, pick, news: latest, onBack, place, onPlace, top, bottom, taken, covered, page, corner: behind }: Props) {
-  const [screen, setScreen] = useState<{ width: number; height: number }>(), [words, setWords] = useState({ width: 0, height: 0 }), [pill, setPill] = useState(0), [list, setList] = useState(0), [drops, setDrops] = useState(0), { fontScale } = useWindowDimensions();
+export function ReaderGroup(props: Props) {
+  const [screen, setScreen] = useState<Size>();
+  return (
+    <View pointerEvents="box-none" className="absolute inset-0" onLayout={({ nativeEvent: { layout } }) => setScreen({ width: layout.width, height: layout.height })}>
+      {/* Not before the page is measured: it would begin at the place for a page without a size, and move from there. */}
+      {screen && <Group {...props} screen={screen} />}
+    </View>
+  );
+}
+
+function Group({ screen: { width, height }, state, onState, buttons, badge, label, menu, tag, pick, news: latest, onBack, place, onPlace, top, bottom, taken, covered, page, corner: behind }: Props & { screen: Size }) {
+  const [words, setWords] = useState({ width: 0, height: 0 }), [pill, setPill] = useState(0), [list, setList] = useState(0), [drops, setDrops] = useState(0), { fontScale } = useWindowDimensions();
   const still = useReducedMotion(), colors = useColors(), picks = state === "pick", more = state === "more", open = more || state === "open", out = open || picks, right = place.side === "left";
   /** They are told once the person has tapped. */
   const news: GroupNews | undefined = picks ? { text: pick.text, key: "pick", stays: true, onDone() {} } : latest, said = news ?? tag;
-  const { width = 0, height = 0 } = screen ?? {}, area: Area = { left: side, top, right: width - side, bottom: height - bottom }, free = { ...area, bottom: height - Math.max(bottom, taken, covered ? covered(height) + 12 : 0) };
+  const area: Area = { left: side, top, right: width - side, bottom: height - bottom }, free = { ...area, bottom: height - Math.max(bottom, taken, covered ? covered(height) + 12 : 0) };
   const resting = { x: right ? side : area.right - size, y: within(top + place.height * Math.max(1, area.bottom - size - top), top, free.bottom - size) }, down = resting.y + size / 2 < (free.top + free.bottom) / 2;
   const menuWidth = Math.min(274 * Math.min(fontScale, 1.4), width - 2 * side), line = said ? Math.max(40, words.height + 12) : 0, /* Below the way back. */ longest = Math.max(size, free.bottom - free.top - 2 * size - 3 * pad - line);
   const { length } = buttons, parts = { size, row: picks ? size + gap + pill : (length + 2) * (size + gap) - gap, tag: said && words.width ? words : undefined, menu: { width: picks ? 0 : menuWidth, height: Math.min(list, longest) } };
@@ -100,9 +112,9 @@ export function ReaderGroup({ state, onState, buttons, badge, label, menu, tag, 
   // After a drag too, which has left it anywhere.
   useEffect(() => {
     if (held.get()) return;
-    x.set(still || !screen ? corner.x : withSpring(corner.x, spring));
-    y.set(still || !screen ? corner.y : withSpring(corner.y, spring));
-  }, [x, y, held, corner.x, corner.y, still, drops, screen]);
+    x.set(still ? corner.x : withSpring(corner.x, spring));
+    y.set(still ? corner.y : withSpring(corner.y, spring));
+  }, [x, y, held, corner.x, corner.y, still, drops]);
   const first = useRef(state);
   useEffect(() => {
     if (first.current === state) return;
@@ -174,78 +186,76 @@ export function ReaderGroup({ state, onState, buttons, badge, label, menu, tag, 
   const moving = useAnimatedStyle(() => ({ height: Math.abs(way.open.get() - 1) + Math.abs(way.more.get() - Number(more)) > 0.03 || Math.abs(x.get() - corner.x) + Math.abs(y.get() - corner.y) > 2 ? target.surface.height : 0 }));
   const ink = useInk(page), icon = (name: IconName) => <SurfaceIcon icon={name} page={page} size={size} />, press = `${ink}1f`;
   return (
-    <View pointerEvents="box-none" className="absolute inset-0" onLayout={({ nativeEvent: { layout } }) => setScreen({ width: layout.width, height: layout.height })}>
+    <>
       {/* It can appear where the person has just tapped twice. */}
-      {screen && out && <Appear style={{ position: "absolute", top, left: side }}><Round icon="back" label={t("Back")} onPress={() => { if (Date.now() - since > 350) onBack(); }} page={behind} /></Appear>}
+      {out && <Appear style={{ position: "absolute", top, left: side }}><Round icon="back" label={t("Back")} onPress={() => { if (Date.now() - since > 350) onBack(); }} page={behind} /></Appear>}
       {/* The finger is heard inside of what moves: Android gives a view no touches and no place where it lies outside of the one around it. */}
-      {screen && (
-        <Animated.View style={[{ position: "absolute", top: 0, left: 0 }, box]}>
-          <GestureDetector gesture={drag}>
-            <View collapsable={false} style={{ width: "100%", height: "100%" }}>
-              <Surface page={page} />
-              <View pointerEvents="box-none" className="absolute inset-0 overflow-hidden" style={{ borderRadius: size / 2 + pad }}>
-                <Animated.View pointerEvents="box-none" style={[{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }, faded]}>
-                  {/* "…" becomes "×" before the "…" of the row comes, and again after that has gone. So there is only one of them. */}
-                  <Spot at={0} drawn={drawn}>
-                    <Push ref={toggle} label={picks ? t("Cancel") : open ? t("Hide controls") : label} expanded={picks ? undefined : open} press={press} onPress={() => go(out ? "rest" : "open")}>
-                      <Animated.View style={[{ position: "absolute", width: size - 6, height: size - 6, left: 3, top: 3, borderRadius: size, backgroundColor: `${ink}14` }, marked]} />
-                      <Part from={0.33} to={0} way={way.open} shown={false}>{icon("more")}</Part>
-                      <Part from={0} to={0.33} way={way.open} shown={false} style={{ position: "absolute" }}>{icon("close")}</Part>
+      <Animated.View style={[{ position: "absolute", top: 0, left: 0 }, box]}>
+        <GestureDetector gesture={drag}>
+          <View collapsable={false} style={{ width: "100%", height: "100%" }}>
+            <Surface page={page} />
+            <View pointerEvents="box-none" className="absolute inset-0 overflow-hidden" style={{ borderRadius: size / 2 + pad }}>
+              <Animated.View pointerEvents="box-none" style={[{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }, faded]}>
+                {/* "…" becomes "×" before the "…" of the row comes, and again after that has gone. So there is only one of them. */}
+                <Spot at={0} drawn={drawn}>
+                  <Push ref={toggle} label={picks ? t("Cancel") : open ? t("Hide controls") : label} expanded={picks ? undefined : open} press={press} onPress={() => go(out ? "rest" : "open")}>
+                    <Animated.View style={[{ position: "absolute", width: size - 6, height: size - 6, left: 3, top: 3, borderRadius: size, backgroundColor: `${ink}14` }, marked]} />
+                    <Part from={0.33} to={0} way={way.open} shown={false}>{icon("more")}</Part>
+                    <Part from={0} to={0.33} way={way.open} shown={false} style={{ position: "absolute" }}>{icon("close")}</Part>
+                  </Push>
+                </Spot>
+                <Spot at={1} drawn={drawn}>
+                  <Part from={0.33} to={1} way={way.row} shown={open}>
+                    <Push label={more ? t("Close the menu") : t("More")} expanded={more} press={press} onPress={() => go(more ? "open" : "more")}>
+                      <Part from={0.5} to={0} way={way.more} shown={false}>{icon("more")}</Part>
+                      <Part from={0.5} to={1} way={way.more} shown={false} style={{ position: "absolute" }}><Animated.View style={turned}>{icon("open")}</Animated.View></Part>
                     </Push>
-                  </Spot>
-                  <Spot at={1} drawn={drawn}>
-                    <Part from={0.33} to={1} way={way.row} shown={open}>
-                      <Push label={more ? t("Close the menu") : t("More")} expanded={more} press={press} onPress={() => go(more ? "open" : "more")}>
-                        <Part from={0.5} to={0} way={way.more} shown={false}>{icon("more")}</Part>
-                        <Part from={0.5} to={1} way={way.more} shown={false} style={{ position: "absolute" }}><Animated.View style={turned}>{icon("open")}</Animated.View></Part>
-                      </Push>
-                    </Part>
-                  </Spot>
-                  {buttons.map((button, index) => <Spot key={button.icon} at={index + 2} drawn={drawn}><Part from={0.33} to={1} way={way.row} shown={open}><Push {...button} press={press}>{icon(button.icon)}</Push></Part></Spot>)}
-                  <Animated.View pointerEvents="box-none" style={[{ position: "absolute", top: 0, left: 0 }, pillPlace]}>
-                    <Part from={0.33} to={1} way={way.pick} shown={picks}>
-                      <Pressable accessibilityRole="button" onPress={pick.onPress} onLayout={({ nativeEvent: { layout } }) => setPill(Math.ceil(layout.width))} className="justify-center rounded-full px-4 active:opacity-60" style={{ height: size, backgroundColor: `${ink}14` }}>
-                        <Text numberOfLines={1} maxFontSizeMultiplier={most} className={`${text} font-semibold`} style={{ color: ink }}>{pick.label}</Text>
-                      </Pressable>
-                    </Part>
-                  </Animated.View>
-                  {said && (
-                    <Animated.View pointerEvents="box-none" style={[{ position: "absolute", top: 0, left: 0 }, tagPlace]}>
-                      {/* As wide as the words want to be, up to what the screen has beside the button, or for the line of their own that they have from the start. */}
-                      <View pointerEvents="box-none" style={{ width: width - 2 * side - (picks ? 28 : size + 28) }} className="flex-row">
-                        <View onLayout={({ nativeEvent: { layout } }) => setWords({ width: Math.ceil(layout.width), height: Math.ceil(layout.height) })} className="shrink flex-row items-center gap-3.5">
-                          {news ? <News {...news} key={news.key} ink={ink} /> : <Words {...tag!} ink={ink} way={way.open} />}
-                        </View>
+                  </Part>
+                </Spot>
+                {buttons.map((button, index) => <Spot key={button.icon} at={index + 2} drawn={drawn}><Part from={0.33} to={1} way={way.row} shown={open}><Push {...button} press={press}>{icon(button.icon)}</Push></Part></Spot>)}
+                <Animated.View pointerEvents="box-none" style={[{ position: "absolute", top: 0, left: 0 }, pillPlace]}>
+                  <Part from={0.33} to={1} way={way.pick} shown={picks}>
+                    <Pressable accessibilityRole="button" onPress={pick.onPress} onLayout={({ nativeEvent: { layout } }) => setPill(Math.ceil(layout.width))} className="justify-center rounded-full px-4 active:opacity-60" style={{ height: size, backgroundColor: `${ink}14` }}>
+                      <Text numberOfLines={1} maxFontSizeMultiplier={most} className={`${text} font-semibold`} style={{ color: ink }}>{pick.label}</Text>
+                    </Pressable>
+                  </Part>
+                </Animated.View>
+                {said && (
+                  <Animated.View pointerEvents="box-none" style={[{ position: "absolute", top: 0, left: 0 }, tagPlace]}>
+                    {/* As wide as the words want to be, up to what the screen has beside the button, or for the line of their own that they have from the start. */}
+                    <View pointerEvents="box-none" style={{ width: width - 2 * side - (picks ? 28 : size + 28) }} className="flex-row">
+                      <View onLayout={({ nativeEvent: { layout } }) => setWords({ width: Math.ceil(layout.width), height: Math.ceil(layout.height) })} className="shrink flex-row items-center gap-3.5">
+                        {news ? <News {...news} key={news.key} ink={ink} /> : <Words {...tag!} ink={ink} way={way.open} />}
                       </View>
-                    </Animated.View>
-                  )}
-                  <Animated.View style={[{ position: "absolute", top: 0, left: 0, height: parts.menu.height }, menuPlace]}>
-                    <Part from={0.2} to={1} way={way.more} shown={more} style={{ flex: 1 }}>
-                      <ScrollView scrollEnabled={list > longest} onContentSizeChange={(_, next) => setList(Math.ceil(next))} alwaysBounceVertical={false} contentContainerStyle={{ paddingHorizontal: 6, paddingTop: 4, paddingBottom: 4 }}>
-                        {menu.title && <View accessible className="flex-row items-center gap-2 px-3 pt-2 pb-1.5"><View style={{ opacity: 0.72 }}><SurfaceIcon icon="people" page={page} size={22} /></View><Text className="shrink text-[13px]/[18px]" style={{ color: ink, opacity: 0.72 }}>{menu.title}</Text></View>}
-                        {menu.items.map((item, index) => <Entry key={item.id ?? item.title} {...item} onPlace={place => { entries.current[index] = place; }} ink={ink} press={press} page={page} />)}
-                      </ScrollView>
-                      <View className="absolute inset-x-3.5 h-px" style={{ [down ? "top" : "bottom"]: 0, backgroundColor: press }} />
-                    </Part>
+                    </View>
                   </Animated.View>
+                )}
+                <Animated.View style={[{ position: "absolute", top: 0, left: 0, height: parts.menu.height }, menuPlace]}>
+                  <Part from={0.2} to={1} way={way.more} shown={more} style={{ flex: 1 }}>
+                    <ScrollView scrollEnabled={list > longest} onContentSizeChange={(_, next) => setList(Math.ceil(next))} alwaysBounceVertical={false} contentContainerStyle={{ paddingHorizontal: 6, paddingTop: 4, paddingBottom: 4 }}>
+                      {menu.title && <View accessible className="flex-row items-center gap-2 px-3 pt-2 pb-1.5"><View style={{ opacity: 0.72 }}><SurfaceIcon icon="people" page={page} size={22} /></View><Text className="shrink text-[13px]/[18px]" style={{ color: ink, opacity: 0.72 }}>{menu.title}</Text></View>}
+                      {menu.items.map((item, index) => <Entry key={item.id ?? item.title} {...item} onPlace={place => { entries.current[index] = place; }} ink={ink} press={press} page={page} />)}
+                    </ScrollView>
+                    <View className="absolute inset-x-3.5 h-px" style={{ [down ? "top" : "bottom"]: 0, backgroundColor: press }} />
+                  </Part>
                 </Animated.View>
-              </View>
-              {badge && !picks && (
-                <Animated.View {...hidden} style={[{ position: "absolute", top: 0, left: 0 }, badgePlace]}>
-                  <Text allowFontScaling={false} className="min-w-4.5 rounded-full px-1 text-center text-[11px]/[18px] font-semibold" style={{ backgroundColor: colors["avatar-2"], color: colors["on-avatar"] }}>{badge}</Text>
-                </Animated.View>
-              )}
+              </Animated.View>
             </View>
-          </GestureDetector>
-        </Animated.View>
-      )}
+            {badge && !picks && (
+              <Animated.View {...hidden} style={[{ position: "absolute", top: 0, left: 0 }, badgePlace]}>
+                <Text allowFontScaling={false} className="min-w-4.5 rounded-full px-1 text-center text-[11px]/[18px] font-semibold" style={{ backgroundColor: colors["avatar-2"], color: colors["on-avatar"] }}>{badge}</Text>
+              </Animated.View>
+            )}
+          </View>
+        </GestureDetector>
+      </Animated.View>
       {/* Over the group while it moves, as large as it is going to be: the page behind would get the touch and put it away. By the place on the screen: Android counts the other one from what lies there when the finger is lifted. */}
-      {screen && out && (
+      {out && (
         <Animated.View style={[{ position: "absolute", left: corner.x + target.surface.x, top: corner.y + target.surface.y, width: target.surface.width }, moving]}>
           <Pressable testID="early" accessible={false} aria-hidden style={{ flex: 1 }} onPress={({ nativeEvent: { pageX, pageY } }) => early(pageX - corner.x - target.surface.x, pageY - corner.y - target.surface.y)} />
         </Animated.View>
       )}
-    </View>
+    </>
   );
 }
 
