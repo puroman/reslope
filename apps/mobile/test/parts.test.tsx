@@ -13,6 +13,7 @@ import { HeldMenu } from "../src/parts/held-menu.android.tsx";
 import { HeldMenu as iosHeldMenu } from "../src/parts/held-menu.tsx";
 import * as iosSearch from "../src/parts/search-field.tsx";
 import { SearchField } from "../src/parts/search-field.android.tsx";
+import { Surface, SurfaceIcon } from "../src/parts/surface.tsx";
 import * as iosSwitch from "../src/parts/switch.tsx";
 import * as androidSwitch from "../src/parts/switch.android.tsx";
 
@@ -224,6 +225,11 @@ it("leaves the page the space that the search field does not take", async () => 
   }
   // An iPhone's message comes to lie over the field, and Android's list begins below it.
   assert.deepEqual(seen, ["60 86", "60 356", "60 86", "60 30", "60 30", "60 30", "0 30", "0 330", "0 30"]);
+});
+
+it("draws glass and its icon whole on an iPhone, also by the clock and the lower edge", async () => {
+  await draw(<><Surface /><SurfaceIcon icon="back" /></>);
+  assert.deepEqual([...document.querySelectorAll<HTMLElement>("[data-ignores]")].map(each => each.dataset.ignores), ["all", "all"]);
 });
 
 describe("a full picture", () => {
