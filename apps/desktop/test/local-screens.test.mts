@@ -365,6 +365,24 @@ it("sends nothing to the library's address while a quit still waits for the data
   } finally { other.end(); }
 });
 
+it("does not send a request that waited until the library had ended", async () => {
+  await openLibrary();
+  const { port } = new URL(await app.ask("address", 1));
+  set("hold-end");
+  set("hold-who");
+  // It waits for the answer to who is signed in, which comes when another program has the address.
+  await app.ask("run", 1, `void fetch("/api/v1/feed?controls=cards").catch(() => {})`);
+  await until(() => existsSync(join(parts, "asked-who")), "The app has not asked who is signed in");
+  app.kill();
+  const other = await another(Number(port));
+  try {
+    await pause(800);
+    unset("hold-end");
+    assert.deepEqual(await app.gone, [0, null]);
+    assert.deepEqual(other.asked, []);
+  } finally { other.end(); }
+});
+
 it("keeps the page when its session is lost or the library answers with errors, and signs in again with a start", async () => {
   await openLibrary();
   const asksWho = () => app.ask("run", 1, `void fetch("/api/v1/auth/me").catch(() => {})`);
