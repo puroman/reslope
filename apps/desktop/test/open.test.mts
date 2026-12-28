@@ -998,6 +998,28 @@ it("keeps a comment that is being written when the app quits or its window close
   assert.equal(last[0], "");
 });
 
+it("asks nothing before a comment, a reply or an edit, because the app keeps them", async () => {
+  const { slug, versionId } = await publish(acme, "Being discussed");
+  await comment(acme, slug, versionId, "Is this right?");
+  for (const kind of ["create", "reply", "edit"]) {
+    await go(acme, "/");
+    await go(acme, "/s/" + slug);
+    await openField(acme);
+    if (kind !== "create") await click(acme.view, `document.querySelector(".activity-panel [data-thread-id], .comment-panel [data-thread-id]")`);
+    if (kind === "edit") {
+      await click(acme.view, `document.querySelector(".comment-message-menu")`);
+      await click(acme.view, `[...document.querySelectorAll("[role=menuitem]")].find(item => item.innerText.trim() === "Edit")`);
+    }
+    const at = `document.querySelector(".comment-composer[data-kind=${kind}] textarea")`, text = `A long ${kind}`;
+    await until(() => run(acme.view, `{ const field = ${at}; field.focus(); field.select(); document.execCommand("insertText", false, "${text}"); field.value === "${text}"; }`), `Nothing can be typed: ${kind}`);
+    await run(acme.view, "void (window.old = true)");
+    await app.ask("menu", "View", "Reload page");
+    await until(async () => !await run(acme.view, "window.old").catch(() => true), `The page does not load again: ${kind}`);
+    assert.equal(await run(0, `!!document.querySelector(".dialog")`), false, kind);
+    await until(async () => (await Promise.all((await drafts(acme)).map(key => run<string>(acme.view, `localStorage.getItem(${JSON.stringify(key)})`)))).some(kept => kept.includes(text)), `It is not kept: ${kind}`);
+  }
+});
+
 it("keeps a comment that was written some seconds before a crash", async () => {
   const { slug } = await publish(acme, "Being discussed");
   await go(acme, "/s/" + slug);
