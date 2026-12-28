@@ -30,11 +30,11 @@ async function type(text: string) {
 }
 const refusal = (status: number) => Object.assign(new Error("Refused"), { status });
 
-let root: Root, picks: number, focused: boolean, show: (open: boolean) => void, refresh: () => void, comments: ReturnType<typeof useComments>;
+let root: Root, picks: number, focused: boolean, visits: string[], visited: "missing" | "unreachable" | undefined, show: (open: boolean) => void, refresh: () => void, comments: ReturnType<typeof useComments>;
 function Page({ version = "v4" }: { version?: string }) {
   const own = useComments(team, "q3-revenue-review", version), [open, setOpen] = useState(true);
   useEffect(() => { comments = own; show = setOpen; refresh = () => void own.now().open!.refresh(); }, [own]);
-  return <Comments library={team} comments={own} open={open} onClose={() => setOpen(false)} writes={focused} onPick={version === "none" ? undefined : () => { picks++; }} />;
+  return <Comments library={team} comments={own} open={open} onClose={() => setOpen(false)} writes={focused} onVisit={async ({ scope }) => { visits.push(scope.versionId); return visited && { reason: visited }; }} onPick={version === "none" ? undefined : () => { picks++; }} />;
 }
 async function open(server: CommentServer, version?: string) {
   await act(async () => root.render(<DataProvider value={{ ...sampleData, commentServer: () => server } as unknown as Data}><Page version={version} /></DataProvider>));
@@ -47,7 +47,7 @@ function answering(send: (sample: CommentServer, ...given: Parameters<CommentSer
   return { sample, sent, server: { ...sample, ...change, send(...given) { sent.push({ kind: given[0].kind, id: given[2], body: given[1].body }); return send(sample, ...given); } } as CommentServer };
 }
 
-beforeEach(() => { [picks, focused] = [0, false]; root = createRoot(document.body.appendChild(document.createElement("main"))); });
+beforeEach(() => { [picks, focused, visits, visited] = [0, false, [], undefined]; root = createRoot(document.body.appendChild(document.createElement("main"))); });
 afterEach(async () => {
   await act(async () => root.unmount());
   document.body.replaceChildren();
@@ -2043,17 +2043,69 @@ describe("what was begun and not sent", () => {
     assert.deepEqual([kept(server), sent], [["About all", "About this chart"], []]);
   });
 
-  it("goes on in this version if it was begun in another one, unless another text is there first", async () => {
-    const older = { scope: { ...scope, versionId: "v3" } };
-    const { server } = having([fresh("About all", whole), fresh("Of version 3", chart, 5, older)]);
+  const at = (versionId: string) => ({ scope: { ...scope, versionId } }), where = (server: CommentServer) => server.drafts("alex", "report").read().map(({ body, scope, anchor }) => [body, scope.versionId, anchor!.kind]);
+
+  it("waits in the list if it is about a place in another version, older or newer, and a tap goes there", async () => {
+    for (const other of ["v3", "v5"]) {
+      visits = [];
+      const { server, sent } = having([fresh("About the chart", chart, 0, at(other))]);
+      await open(server);
+      assert.deepEqual([field()!.value, label(), waiting()], ["", "Add a comment", ["About the chart"]]);
+      await press(() => draft("About the chart"));
+      assert.deepEqual([visits, field()!.value, waiting()], [[other], "", ["About the chart"]]);
+      // What is written here meanwhile is another one.
+      await type("Of this one");
+      await leave();
+      await open(server, other);
+      assert.deepEqual([field()!.value, label()], ["Of this one", "Add a comment"]);
+      await press(() => draft("About the chart"));
+      assert.deepEqual([visits, field()!.value, label()], [[other], "About the chart", "Add a comment, The chart"]);
+      assert.deepEqual([where(server).sort(), sent], [[["About the chart", other, "html"], ["Of this one", other, "document"]], []]);
+      await leave();
+    }
+  });
+
+  it("goes on in this version by itself if it was about the whole artifact in another one", async () => {
+    const { server } = having([fresh("About all", whole, 0, at("v3"))]);
+    await open(server);
+    assert.deepEqual([field()!.value, waiting(), visits, where(server)], ["About all", [], [], [["About all", "v4", "document"]]]);
+  });
+
+  it("goes on about the whole artifact if the version of its place is gone, and says so, unless another text is there first", async () => {
+    visited = "missing";
+    const { server } = having([fresh("About all", whole), fresh("Of version 3", chart, 5, at("v3"))]);
     await open(server);
     await press(() => draft("Of version 3"));
     assert.match(sheet(), /Send or discard this comment first\. Your other draft is kept\./);
     assert.deepEqual([field()!.value, waiting()], ["About all", ["Of version 3"]]);
     await type("");
     await press(() => draft("Of version 3"));
-    assert.deepEqual([field()!.value, label(), waiting()], ["Of version 3", "Add a comment", []]);
-    assert.deepEqual(server.drafts("alex", "report").read().map(({ body, scope }) => [body, scope.versionId]), [["Of version 3", "v4"]]);
+    assert.match(sheet(), /That version is gone\. Your comment is about the whole artifact now\./);
+    assert.deepEqual([field()!.value, label(), waiting(), where(server)], ["Of version 3", "Add a comment", [], [["Of version 3", "v4", "document"]]]);
+  });
+
+  it("stays as it is if its version does not open now, and says so", async () => {
+    visited = "unreachable";
+    const { server } = having([fresh("About the chart", chart, 0, at("v3"))]);
+    await open(server);
+    await press(() => draft("About the chart"));
+    assert.match(sheet(), /Couldn’t open that version/);
+    assert.deepEqual([field()!.value, waiting(), where(server)], ["", ["About the chart"], [["About the chart", "v3", "html"]]]);
+  });
+
+  it("is to be seen when the person comes back from its thread, also if they had scrolled", async () => {
+    await open(having([]).server);
+    const above: Element[] = [];
+    for (let each = row("Jonas Weber")?.parentElement; each; each = each.parentElement) above.push(each);
+    for (const each of above) each.scrollTop = 60;
+    await press(() => row("Priya Nair"));
+    await press(() => button("Back to comments"));
+    assert.ok(above.every(each => each.scrollTop === 60));
+    await press(() => row("Priya Nair"));
+    await type("Both");
+    assert.ok(above.every(each => each.scrollTop === 60));
+    await press(() => button("Back to comments"));
+    assert.deepEqual([waiting(), above.some(each => each.scrollTop === 0)], [["Both"], true]);
   });
 
   it("is thrown away only after the question, and does not come back", async () => {

@@ -7,8 +7,10 @@ import { Icon } from "@/parts/icon";
 import { oneLine } from "@/screens/comment-parts";
 import type { createComments } from "@/screens/comments";
 
+type Discussions = ReturnType<typeof createComments>;
+
 /** What the person has begun to write under this artifact and not sent, above the comments. A tap goes on with it. */
-export function Drafts({ comments, drafts }: { comments: Pick<ReturnType<typeof createComments>, "resume" | "discard">; drafts: Draft[] }) {
+export function Drafts({ comments, drafts, onVisit }: { comments: Pick<Discussions, "resume" | "discard">; drafts: Draft[]; onVisit?: Parameters<Discussions["resume"]>[1] }) {
   const [opening, setOpening] = useState<string>();
   /** Their thread is gone, and so nothing else shows the whole text, to be copied. */
   const [gone, setGone] = useState<readonly string[]>([]);
@@ -16,7 +18,7 @@ export function Drafts({ comments, drafts }: { comments: Pick<ReturnType<typeof 
   const [asked, setAsked] = useState<{ draft: Draft; open: boolean }>(), answer = () => setAsked(now => now && { ...now, open: false });
   async function open(draft: Draft, key: string) {
     setOpening(key);
-    if (!await comments.resume(draft)) setGone(all => [...all, key]);
+    if (!await comments.resume(draft, onVisit)) setGone(all => [...all, key]);
     setOpening(undefined);
   }
   return (
