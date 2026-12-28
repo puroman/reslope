@@ -141,7 +141,10 @@ it("reads the sides of a turned page from the one picture that is taken for its 
   const [iphone, bridge, android] = await Promise.all(["apple/RNCWebViewImpl.m", "apple/RNCWebView.mm", "android/src/main/java/com/reactnativecommunity/webview/PageEdges.kt"].map(path => readFile(join(library, path), "utf8")));
   // One place takes pictures, and nothing new asks for one or waits for the next.
   assert.deepEqual([iphone!, android!].map(source => source.match(/takeSnapshotWithConfiguration:|PixelCopy\.request\(/g)?.length), [1, 1]);
-  assert.deepEqual([iphone!.split("[self look:").length, iphone!.split("[me look:").length, iphone!.split("performSelector:@selector(lookAtEdge)").length, android!.split("postDelayed").length], [2, 2, 2, 2]);
+  assert.deepEqual([iphone!.split("[self look:").length, iphone!.split("[me look:").length, iphone!.split("performSelector:@selector(lookAtEdge)").length, android!.split("postDelayed").length], [2, 2, 3, 2]);
+  // A new width brings the waiting look forward, in place of it, and a look that is under way then does not put it off again.
+  assert.match(iphone!, /if \(_edges && _webView\.frame\.size\.width != self\.bounds\.size\.width\) \{\n +_resized = NSProcessInfo\.processInfo\.systemUptime;\n +\[NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector\(lookAtEdge\) object:nil\];\n +\[self performSelector:@selector\(lookAtEdge\) withObject:nil afterDelay:0\.25\];\n +\}\n[^}]*?_webView\.frame = self\.bounds;/);
+  assert.ok(iphone!.includes("afterDelay:loads && !me->_webView.loading ? 0 : NSProcessInfo.processInfo.systemUptime - me->_resized < 0.25 ? 0.25 : 1];"));
   // Only beside a page that does not fill the screen. Upright all is as before.
   assert.match(iphone!, /BOOL beside = wide < page\.window\.bounds\.size\.width - 1,/);
   assert.match(iphone!, /\[self look:beside \? page\.bounds : starts \? CGRectMake\(0, top, 2, 2\) : CGRectMake\(0, 0, wide, MAX\(page\.safeAreaInsets\.top, 20\)\) sides:beside then:/);
