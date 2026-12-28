@@ -117,9 +117,12 @@ test("What an open page shows once it is closed to its reader", { timeout: 120_0
     await page.goto(`${publicUrl}/v/${token}?comments`);
     await page.waitForSelector(create + ":enabled");
     await page.type(create, "Is this right?");
-    await send(`/artifacts/${slug}/versions`, "POST", { mode: "paste", html: "<h1>Terms, revised</h1>" });
+    const { versionId: second } = await send(`/artifacts/${slug}/versions`, "POST", { mode: "paste", html: "<h1>Terms, revised</h1>" });
     await says(page, "There is a new version of this page.");
     assert.ok(!(await text(page)).includes(covered));
+    await page.locator("::-p-text(Show new version)").click();
+    await page.waitForFunction(version => document.querySelector("[data-artifact-version]")?.getAttribute("data-artifact-version") === version, {}, second);
+    await page.waitForFunction(selector => (document.querySelector(selector) as HTMLTextAreaElement | null)?.value === "Is this right?", {}, create);
     await close();
   };
   await Promise.all([...closing, writing(), ...links, replaced()]);

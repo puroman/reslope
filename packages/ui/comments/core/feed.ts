@@ -197,9 +197,9 @@ export function createDiscussionFeed(source: DiscussionSource, clock: FeedClock,
       admitted = true;
       if (!access.canRead) shutOut ??= state.selected?.thread.id ?? null;
       // It may have changed meanwhile, so the server is asked for it before anything shows again.
-      const back = access.canRead && shutOut !== null
-        ? await need(source.thread(shutOut)).catch(cause => { if (cause === superseded || !isGone(cause)) throw cause; page?.selectionLost(cause); return null; }) : null;
-      update({ access, denied: false, ...(back && { selected: back }) });
+      const wanted = shutOut, back = access.canRead && wanted !== null
+        ? await need(source.thread(wanted)).catch(cause => { if (cause === superseded || !isGone(cause)) throw cause; page?.selectionLost(cause); return null; }) : null;
+      update({ access, denied: false, ...(back && shutOut === wanted && { selected: back }) });
       if (access.canRead) shutOut = null;
       else {
         update({ ...empty, problem: remaining(awaited) });

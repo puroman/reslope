@@ -25,7 +25,7 @@ import { timeline } from "./core/activity";
 import type { CommentMarker } from "./core/preview";
 import { keyOf, type Target } from "./core/composer";
 import { draftKey, goesOnHere, hasContent, mayResume, type Draft } from "./core/drafts";
-import { isGone, isRefused } from "./core/feed";
+import { isGone, isRefused, statusOf } from "./core/feed";
 import { allPins, drawnPins, leftOut, type Pin, type PlacedDraft } from "./core/overview";
 import { isRoomy } from "./core/panel";
 import { DRAFT_PLACE } from "./core/pins";
@@ -124,8 +124,14 @@ function explanation(cause: unknown, reading: boolean) {
 const mayPass = (cause: unknown) => !(cause instanceof CommentRequestError) || cause.status >= 500 || cause.status === 429;
 
 const NEWER = "There is a new version of this page.", MOVES = "Your text goes on there as a comment on the whole page.";
-/** The draft that was being written when the reader went to another version of the artifact. It is the one that goes on there. */
-let underway: { siteId: string; by: string | null; key: string } | null = null;
+/** Names the draft that was being written when the reader went to another version of the artifact. It is the one that goes on there. A link loads its page anew for that, so the name is kept where the drafts are. */
+const UNDERWAY = "reslope:draft-underway:";
+function setUnderway(siteId: string, key: string | null) {
+  try { if (key) sessionStorage.setItem(UNDERWAY + siteId, key); else sessionStorage.removeItem(UNDERWAY + siteId); } catch { /* Then the drafts are not kept either. */ }
+}
+function takeUnderway(siteId: string) {
+  try { return sessionStorage.getItem(UNDERWAY + siteId); } catch { return null; } finally { setUnderway(siteId, null); }
+}
 
 const CLOSED = "The comments on this page are not open to your account.";
 /** Browsers hold under this name that they have said so once. */
@@ -191,7 +197,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
   const { target } = writing;
   const written = target !== null && hasContent({ body: writing.text.body, attachments: writing.text.images });
   /** An edit that says the same as the comment is on no draft shelf, and nothing is lost without it. */
-  const started = written || writing.uploads.length > 0, drafted = target?.kind !== "edit" || Boolean(writing.drafts?.some(draft => draftKey(draft) === keyOf(target)));
+  const started = written || writing.uploads.length > 0, drafted = target?.kind !== "edit" || writing.uploads.length > 0 || Boolean(writing.drafts?.some(draft => draftKey(draft) === keyOf(target)));
   /** The reader is still writing for a discussion that the server no longer shows them. The field stays, and nothing else. */
   const outlasting = state.denied && target !== null && drafted;
   const orphan = (outlasting || access?.canRead === false) && target && target.kind !== "create" ? target : null;
@@ -206,9 +212,11 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
   useEffect(() => {
     if (!refused || !isGone(refusal)) return;
     let current = true;
-    const shown = (versionId?: string) => commentRequest<{ version: { id: string } }>(
-      appPath(`/api/v1/artifacts/${encodeURIComponent(slug)}?${new URLSearchParams({ view: "metadata", ...(versionId && { version_id: versionId }) })}`), shareToken).then(({ version }) => version.id);
-    const refusedToo = (cause: unknown) => { if (isRefused(cause)) return null; throw cause; };
+    // A link is asked for itself: its reader may have another way to the artifact. One that has ended answers without a version.
+    const shown = (versionId = "") => commentRequest<{ version?: { id: string } }>(appPath(shareToken
+      ? `/api/v1/shares/${encodeURIComponent(shareToken)}${versionId && `?${new URLSearchParams({ version: versionId })}`}`
+      : `/api/v1/artifacts/${encodeURIComponent(slug)}?${new URLSearchParams({ view: "metadata", ...(versionId && { version_id: versionId }) })}`), shareToken).then(({ version }) => version?.id ?? null);
+    const refusedToo = (cause: unknown) => { if (isRefused(cause) || statusOf(cause) === 410) return null; throw cause; };
     // A refusal may only mean that this version is not the current one any more.
     const look = async () => {
       if (await shown(scope.versionId).catch(refusedToo)) return "open";
@@ -224,7 +232,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     : edited?.content.state === "deleted" ? "This comment was deleted."
     : (target?.kind === "create" ? !access.canCreate && sameCommentScope(target.scope, scope)
       : target?.kind === "reply" ? !access.canRead || selected?.permissions.canReply === false
-      : edited && !selected?.permissions.messages[edited.id]?.canEdit) ? "You can no longer write here." : null;
+      : !access.canRead || (edited && !selected?.permissions.messages[edited.id]?.canEdit)) ? "You can no longer write here." : null;
   const error = state.problem && !(refused && isGone(refusal) && !page) ? explain(refusal, written, state.problem.from === "read") : "";
   /** The text goes on in the newer version. One that may have been posted already stays a draft, so that nobody posts it twice. */
   const moves = target?.kind === "create" && Boolean(writing.text.body.trim()) && !writing.drafts?.some(draft => draft.requestId && draftKey(draft) === keyOf(target));
@@ -486,8 +494,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     if (wholePage) setOpen(true); else if (crowded()) setOpen(false);
   }
   const resumeDraft = useEffectEvent(async () => {
-    const firstLook = writing.drafts === null, carried = underway?.siteId === scope.siteId && underway.by === viewerUserId ? underway.key : null;
-    underway = null;
+    const firstLook = writing.drafts === null, carried = takeUnderway(scope.siteId);
     const params = new URLSearchParams(window.location.search), named = params.get("draft");
     const thread = new URLSearchParams(window.location.hash.slice(1)).get("comment") || params.get("thread");
     const resuming = composer.restore(draft => mayOffer(draft) && (!(named ?? carried) || draftKey(draft) === (named ?? carried)) && (!thread || draft.threadId === thread)
@@ -587,9 +594,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     const automatic = event instanceof CustomEvent && event.detail?.automatic === true;
     if (writing.uploading || (automatic && !nothingToLose)) event.preventDefault();
     else if (!automatic && !composer.save()) { event.preventDefault(); setOpen(true); }
-    else {
-      underway = written ? { siteId: scope.siteId, by: viewerUserId, key: keyOf(target) } : null;
-    }
+    else setUnderway(scope.siteId, written ? keyOf(target) : null);
   });
   useEffect(() => {
     const before = (event: Event) => beforeScopeChange(event);

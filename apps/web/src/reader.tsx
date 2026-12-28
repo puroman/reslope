@@ -114,8 +114,10 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   useArtifactRefresh(reload => {
     if (closed) { void revalidate(); return; }
     if (!isLive) {
-      // The address names a version that is over, and the reader asks for the current one.
-      if (!reload && !shareToken) void navigate(`/s/${encodeURIComponent(slug)}`);
+      if (reload) return;
+      // The address names a version that is over, and the reader asks for the current one. A link without a version has it at the same address.
+      if (!shareToken) void navigate(`/s/${encodeURIComponent(slug)}`);
+      else if (!query.get("version")) void revalidate();
       return;
     }
     if (reload) setFrameGeneration(n => n + 1);
