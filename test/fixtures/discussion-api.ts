@@ -53,10 +53,10 @@ export function discussionApi(now: number) {
     return id;
   }
   const grants = (messages: CommentMessage[]) => Object.fromEntries(messages.map(m => [m.id,
-    { canEdit: m.authorUserId === viewer && m.content.state === "visible", canDelete: m.authorUserId === viewer && m.content.state === "visible" }]));
+    { canEdit: allowed.canReply !== false && m.authorUserId === viewer && m.content.state === "visible", canDelete: m.authorUserId === viewer && m.content.state === "visible" }]));
   const view = ({ detail, messages }: typeof threads[number]): CommentThreadDetail => ({ ...detail,
     messages: { items: messages.slice(0, PAGE), nextCursor: messages.length > PAGE ? String(PAGE) : null, total: messages.length },
-    permissions: { ...detail.permissions, messages: grants(messages.slice(0, PAGE)) } });
+    permissions: { ...detail.permissions, canReply: detail.permissions.canReply && allowed.canReply !== false, messages: grants(messages.slice(0, PAGE)) } });
 
   function answer({ method, path, query }: Exchange, body: Record<string, never>): [number, unknown] {
     const [, , , , , resource, id, part, messageId, reactions] = path.split("/");
@@ -216,6 +216,12 @@ export function discussionApi(now: number) {
     rewrite: (id: string, body: string, index = 0) => {
       const edited = threads.find(({ detail }) => detail.thread.id === id)!.messages[index];
       Object.assign(edited, { content: { state: "visible", body, format: "lightweight" }, revision: edited.revision + 1 });
+    },
+    /** Another tab deletes a message. */
+    erase: (id: string, index = 0) => {
+      const { detail: { thread }, messages } = threads.find(({ detail }) => detail.thread.id === id)!;
+      Object.assign(messages[index], { content: { state: "deleted", deletedAt: time(), deletedBy: viewer }, revision: messages[index].revision + 1 });
+      thread.updatedAt = time();
     },
     /** The bodies of the comments and replies that were posted. */
     posted: () => log.filter(({ method, path }) => method === "POST" && /\/(comments|messages)$/.test(path)).map(({ body }) => body! as Record<string, unknown>),
