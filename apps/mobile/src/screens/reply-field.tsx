@@ -43,14 +43,15 @@ export function ReplyField({ comments, composer, thread, may, feed, gone = false
   // The page can have chosen another place than the person meant, and this is all that a screen reader says before they write.
   const spoken = [label, to, place && spotOf(place), place?.file].filter(Boolean).join(", ");
   const now = edited ? thread!.messages.items.find(({ id }) => id === edited) : undefined, lost = now && (now.content.state === "deleted" ? t("This comment was deleted.") : thread!.permissions.messages[now.id]?.canEdit === false && t("You can’t change this comment any more."));
+  const some = text.images.length + uploads.length;
   const over = gone ? t("This thread is gone.") : lost ? lost : may ? undefined : thread ? t("You can’t reply here any more.")
     : !onward ? t("You can’t comment here any more.")
-      : [place ? t("There’s a newer version. Your comment goes there, about the whole artifact.") : t("There’s a newer version. New comments go there."), text.images.length > 0 && t("Add its pictures again.")].filter(Boolean).join(" ");
+      : [place ? t("There’s a newer version. Your comment goes there, about the whole artifact.") : t("There’s a newer version. New comments go there."), some > 0 && t("Add its pictures again.")].filter(Boolean).join(" ");
   const unsaved = status === 400 && text.mentions.length ? t("Not saved. Somebody you named has another name now or can’t be named here. Delete the name and choose them again.") : [0, 502, 504].includes(status) ? t("No answer from the server. The change may have been saved.") : t("Could not save the change.");
   const line = over ?? (isGone ? t("A picture is not on the server any more. Remove it and add it again.") : conflict ? edited ? t("Latest saved comment:") : thread ? t("This reply was changed somewhere else.") : t("This comment was changed somewhere else.") : cause ? edited ? unsaved : status === 400 && text.mentions.length ? t("Not sent. Somebody you named has another name now or can’t be named here. Delete the name and choose them again.") : status >= 500 ? t("Not sent. The server had a problem.") : status ? t("Not sent. Try again.") : t("Not sent. No answer from the server.")
     : unkept && !saved && hasContent({ body, attachments: text.images }) ? t("Your phone has no space left. This text is gone when the app closes.") : undefined);
   const [choosing, setChoosing] = useState(false), [unread, setUnread] = useState<{ target: typeof target; count: number }>(), isLarge = useWindowDimensions().fontScale > 1.3;
-  const some = text.images.length + uploads.length, full = some >= MOST_IMAGES, isMissing = unread && unread.target === target && unread.count > 0, failed = uploads.some(({ problem }) => problem);
+  const full = some >= MOST_IMAGES, isMissing = unread && unread.target === target && unread.count > 0, failed = uploads.some(({ problem }) => problem);
   const note = isMissing ? unread.count > 1 ? t("{n} pictures can’t be read, so they were not added.", { n: unread.count }) : t("This picture can’t be read, so it was not added.") : full ? t("A comment can have 4 pictures.") : undefined;
   const news = line ?? (failed ? t("A picture didn’t upload.") : note);
   useEffect(() => { if (news) AccessibilityInfo.announceForAccessibility(news); }, [news]);
