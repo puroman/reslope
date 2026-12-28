@@ -50,6 +50,13 @@ function leavesPage(event: MouseEvent) {
   return next.origin === location.origin && (next.pathname !== location.pathname || next.search !== location.search);
 }
 
+/** A frame also counts as loaded when the browser shows its own empty error page in it. Only the status tells, where the browser knows it. */
+function answered(frame: HTMLIFrameElement) {
+  const entry = performance.getEntriesByName(frame.src).at(-1) as PerformanceResourceTiming | undefined;
+  const status = entry?.responseStatus;
+  return status === undefined || (status > 0 && status < 400);
+}
+
 function LivePreview({ site, src }: Preview) {
   const { t, path } = useUi();
   const host = useRef<HTMLDivElement>(null);
@@ -92,12 +99,16 @@ function LivePreview({ site, src }: Preview) {
       cancel = previewQueue.enqueue(done => {
         if (!visible || document.hidden || signal.aborted) return done();
         release = done;
-        settle.current = finish;
+        settle.current = result => {
+          if (result === "ready") return finish(result);
+          stop();
+          show(result);
+        };
         timer = window.setTimeout(() => finish("cover"), 10_000);
         show("loading");
       });
     }
-    // Only an interrupted load may start again. A failure or timeout leaves the cover in place.
+    // An interrupted or refused load may start again, once the card or the window is looked at anew. A timeout leaves the cover in place.
     function refresh() {
       if (signal.aborted) return;
       stop();
@@ -122,6 +133,6 @@ function LivePreview({ site, src }: Preview) {
     <ArtifactCover site={site} />
     {state !== "cover" && <iframe src={path(src)} title={t("{title} preview", { title: site.title })}
       sandbox="" inert tabIndex={-1} aria-hidden="true" scrolling="no" className={frameClass}
-      onLoad={() => settle.current?.("ready")} onError={() => settle.current?.("cover")} />}
+      onLoad={event => settle.current?.(answered(event.currentTarget) ? "ready" : "cover")} onError={() => settle.current?.("cover")} />}
   </div>;
 }
