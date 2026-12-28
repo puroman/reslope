@@ -922,9 +922,13 @@ document.addEventListener("pointermove", event => {
 });
 for (const end of ["pointerup", "pointercancel"]) document.addEventListener(end, () => { dragged = null; keepOrGive(); });
 
-/** The strip has the keyboard only while one of its buttons has it. Else the page gets it. */
+let settling: ReturnType<typeof setTimeout> | undefined;
+/** The strip has the keyboard only while one of its buttons has it. Else the page gets it. A moment later, because the keyboard comes to this view just before its button gets it, and leaves just after the page was asked to take it. */
 function keepOrGive() {
-  if (!covered && !showing() && document.hasFocus() && !document.activeElement?.matches(".strip button:enabled:not([hidden])")) void app.cover(false);
+  settling ??= setTimeout(() => {
+    settling = undefined;
+    if (!covered && !showing() && document.hasFocus() && !document.activeElement?.matches(".strip button:enabled:not([hidden])")) void app.cover(false);
+  }, 50);
 }
 function takeBack(id: ReaderAct) {
   const button = document.querySelector<HTMLButtonElement>("#" + id);
