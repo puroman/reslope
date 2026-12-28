@@ -110,7 +110,11 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   const [frameGeneration, setFrameGeneration] = useState(0);
   const isLive = !shareToken && !rememberedVersion;
   useArtifactRefresh(reload => {
-    if (!isLive) return;
+    if (!isLive) {
+      // The address names a version that is over, and the reader asks for the current one.
+      if (!reload && !shareToken) void navigate(`/s/${encodeURIComponent(slug)}`);
+      return;
+    }
     if (reload) setFrameGeneration(n => n + 1);
     void revalidate();
   });
