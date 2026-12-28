@@ -5,12 +5,11 @@ const PLACE = "artifact:comment-drafts:", WEEK = 7 * 24 * 60 * 60 * 1000;
 /** `storedDrafts` passes over drafts of more than a week. On the disk they have to go, also those of artifacts that nobody opens again. */
 function dropOld() {
   for (const key of Object.keys(localStorage).filter(key => key.startsWith(PLACE))) {
-    let newest = 0;
-    try { newest = Math.max(0, ...Object.values<{ updatedAt: number }>(JSON.parse(localStorage.getItem(key)!)).map(({ updatedAt }) => updatedAt)); } catch { /* Nobody can read it. */ }
-    if (!(newest > Date.now() - WEEK)) localStorage.removeItem(key);
+    let fresh: [string, { updatedAt: number }][] = [];
+    try { fresh = Object.entries<{ updatedAt: number }>(JSON.parse(localStorage.getItem(key)!)).filter(([, { updatedAt }]) => updatedAt > Date.now() - WEEK); } catch { /* Nobody can read it. */ }
+    draftStorage().setItem(key, JSON.stringify(Object.fromEntries(fresh)));
   }
 }
-try { dropOld(); } catch { /* Without storage there is nothing old. */ }
 
 /**
  * Takes the place of `packages/ui/comments/draft-storage.ts`. The session storage ends with the app, so drafts are in the local storage, which each account has for itself.
@@ -20,3 +19,4 @@ export const draftStorage: DraftStorage = () => (window as { reslopeSignedOut?: 
   getItem: key => localStorage.getItem(key),
   setItem: (key, text) => { if (text === "{}") localStorage.removeItem(key); else localStorage.setItem(key, text); },
 };
+try { dropOld(); } catch { /* Without storage there is nothing old. */ }

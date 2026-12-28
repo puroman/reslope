@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, it } from "node:test";
-import { createCleanUp, removeLeftFolders } from "../src/clean-up.ts";
+import { createCleanUp, removeLeftFolders, removeWork } from "../src/clean-up.ts";
 
 let folder = "", path = "";
 beforeEach(async () => {
@@ -56,4 +56,12 @@ it("deletes the folders of servers that have left the list, and no others", asyn
   for (const name of ["connection-one", "connection-abc-2", "connection-gone", "this-computer", "versions"]) await mkdir(join(folder, "Partitions", name, "Local Storage"), { recursive: true });
   await removeLeftFolders(folder, ["one", "ABC-2"]);
   assert.deepEqual((await readdir(join(folder, "Partitions"))).sort(), ["connection-abc-2", "connection-one", "this-computer", "versions"]);
+});
+
+it("deletes what the pages of a signed-out person have stored, and nothing of the others", async () => {
+  await removeWork(folder, ["one"]);
+  for (const name of ["connection-abc-2", "connection-two"]) for (const part of ["Local Storage", "Session Storage", "Network"]) await mkdir(join(folder, "Partitions", name, part, "leveldb"), { recursive: true });
+  await removeWork(folder, ["ABC-2"]);
+  assert.deepEqual(await readdir(join(folder, "Partitions", "connection-abc-2")), ["Network"]);
+  assert.equal((await readdir(join(folder, "Partitions", "connection-two"))).length, 3);
 });
