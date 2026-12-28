@@ -654,7 +654,7 @@ async function start() {
         signIn: () => {
           if (server.view === front()) ownView.show("sign-in");
         },
-        switchAccount: () => { if (server.view === front() && id !== here) ownView.show("switch-account"); },
+        askPerson: what => { if (server.view === front() && id !== here) ownView.show(what); },
         move: artifact => {
           void askMove(id, artifact, () => server.view === front());
         },

@@ -372,6 +372,11 @@ function ask(what: "remove" | "sign-out", id: string) {
   draw();
   document.querySelector<HTMLElement>(".dialog button")?.focus();
 }
+/** From the account menu of the page on the screen. */
+function askSignOut() {
+  const server = current();
+  if (server && !mustAnswer()) ask("sign-out", server.id);
+}
 
 /** After the person signed out, or after the server ended the sign-in. */
 function signedOut(expired: boolean) {
@@ -938,7 +943,7 @@ function takeBack(id: ReaderAct) {
   button?.focus({ focusVisible: true } as FocusOptions);
   keepOrGive();
 }
-app.onShow(next => next === "switch-account" ? void switchAccount() : next === "agents" ? void showAgents() : next === "add-to-send" ? go("add", null, true) : next === "next-part" ? nextPart() : next && typeof next === "object" ? "reader" in next ? takeBack(next.reader) : askLeaving(next) : go(next));
+app.onShow(next => next === "switch-account" ? void switchAccount() : next === "sign-out" ? askSignOut() : next === "agents" ? void showAgents() : next === "add-to-send" ? go("add", null, true) : next === "next-part" ? nextPart() : next && typeof next === "object" ? "reader" in next ? takeBack(next.reader) : askLeaving(next) : go(next));
 app.onLink(takeLink);
 function renew(next: State) {
   if (!take(next)) return;
