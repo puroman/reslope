@@ -31,7 +31,7 @@ export function Reader({ state, height, resolved = false, thread, text, sends, a
   return (
     <>
       <Report />
-      <Comments library={team} comments={comments} open={open} onClose={() => setOpen(false)} height={height} goal={open ? came : undefined} testID={inSheet} />
+      <Comments library={team} comments={comments} open={open} onClose={() => setOpen(false)} height={height} goal={open ? came : undefined} onNewest={async () => undefined} testID={inSheet} />
     </>
   );
 }

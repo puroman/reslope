@@ -80,6 +80,31 @@ describe("the comments on a server", () => {
     assert.deepEqual(was(), ["alex", "POST", "a%20b/comments/unread", { versionId: "v2", history: true, readerId: "alex", messageIds: ["m1"] }]);
   });
 
+  it("go on after a newer version has come, which is then the one that says what the person may do. Only new comments do not go to the open one any more", async () => {
+    const plain = phone.fetch, link = { ...scope, entry: { kind: "share", shareId: "x1" } } as const;
+    let newest: string | undefined = "v3", problem = 0, questions: string[] = [];
+    // As the server answers somebody who may see only the newest version.
+    phone.fetch = async (address, init) => {
+      const { pathname, searchParams } = new URL(address), path = pathname.split("/a%20b/")[1], version = searchParams.get("versionId");
+      if (!path) return plain(address, init);
+      questions.push(`${path} ${version ?? ""}`);
+      const isAddress = path === "preview-address", code = isAddress && problem || (newest && (isAddress || version === newest && !searchParams.has("shareId")) ? 200 : 404);
+      return new Response(JSON.stringify(code !== 200 ? { error: "Artifact not found" } : isAddress ? { versionId: newest } : rights), { status: code, headers: { "content-type": "application/json", "reslope-account": "alex" } });
+    };
+    const ask = async (what = scope) => { questions = []; return server.access(what); }, mayAsk = "comments/permissions ", newer = { ...rights, canAggregate: false, canCreate: false };
+    problem = 503;
+    await assert.rejects(ask(), (cause: { status?: number }) => cause.status === undefined, "no answer is no refusal");
+    problem = 0;
+    assert.deepEqual([await ask(), questions], [newer, [`${mayAsk}v2`, "preview-address ", `${mayAsk}v3`]]);
+    assert.deepEqual([await ask(), questions], [newer, [`${mayAsk}v3`]]);
+    newest = "v4";
+    assert.deepEqual([await ask(), questions], [newer, [`${mayAsk}v3`, "preview-address ", `${mayAsk}v4`]]);
+    await assert.rejects(ask(link as never), { status: 404 });
+    assert.equal(questions.length, 1, "a link's discussion never leads to another one");
+    newest = undefined;
+    await assert.rejects(ask(), { status: 404 });
+  });
+
   it("are asked for with the link whose they are, and then without the artifact's other versions", async () => {
     const link = { ...scope, entry: { kind: "share", shareId: "x1" } } as const;
     says = rights;
