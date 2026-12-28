@@ -322,13 +322,18 @@ it("asks which account opens the link, and takes the one that the page names", a
   await pick();
   await until(async () => await app.ask<string>("address", await front()) === address, "It does not open with the chosen account");
 
+  const library = async () => {
+    await app.ask("load", view, acme.server.address + "/");
+    await until(() => run(view, `!!document.querySelector("#feed-results")`).catch(() => false), "The library does not open");
+  };
+  // Else the page has the address of the link before the link opens.
+  await library();
   await go(north, "/");
   await app.ask("link", linkTo(address, user.id));
   await until(async () => await front() === view && await app.ask<string>("address", view) === address, "It does not open with the account of the page");
 
   // The person goes on to the other account while a link opens for the first one.
-  await app.ask("load", view, acme.server.address + "/");
-  await until(() => run(view, `!!document.querySelector("#feed-results")`).catch(() => false), "The library does not open");
+  await library();
   await go(north, "/");
   await run(0, `reslope.state().then(({ servers }) => {
     const [first, second] = servers.filter(({ address }) => address.includes(${JSON.stringify(new URL(acme.server.address).host)}));
