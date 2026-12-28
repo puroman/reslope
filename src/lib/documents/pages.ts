@@ -63,12 +63,15 @@ button:hover { background: #3d434e; }
 .textLayer .link:hover { background: rgba(60,120,200,.18); }
 .textLayer .link:focus-visible { outline: 2px solid #3c78c8; }
 .textLayer ::selection { background: rgba(85,115,65,.3); }
+/* A sign of life before any script has arrived. A fast document never shows it. */
+#wait { position: fixed; top: 40%; left: 50%; z-index: 5; padding: 8px 14px; border-radius: 8px; background: rgba(30,32,36,.85); color: #e8e6e1; font-size: 13px; white-space: nowrap; pointer-events: none; transform: translateX(-50%); animation: wait .2s .3s both; }
+@keyframes wait { from { opacity: 0; } }
 #err { display: none; max-width: 560px; margin: 12vh auto; padding: 24px; text-align: center; }
 #errtitle { margin-bottom: 8px; font-size: 15px; font-weight: 600; }
 #errmsg { margin-bottom: 18px; color: #9aa0a8; font-size: 13px; }
 #err a { color: #9ec2e8; }
 #show { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; background: #000; cursor: pointer; }
-#show[hidden] { display: none; }
+#show[hidden], #wait[hidden] { display: none; }
 #slide { max-width: 100vw; max-height: 100vh; }
 #shbar { position: fixed; top: 10px; right: 12px; display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 8px; background: rgba(30,32,36,.75); cursor: default; }
 #shx { padding: 3px 10px; }
@@ -98,6 +101,7 @@ function viewerPage(mount: string, name: string, original: string, file: string,
 <a id="dl" href="${download}">Download original</a>
 </div>
 <div id="stage"></div>
+<div id="wait" role="status">Opening the document…</div>
 <div id="err"><div id="errtitle"></div><div id="errmsg"></div>${forApp ? "" : `<a href="${download}">Download the original to view it</a>`}</div>
 <div id="show" hidden aria-label="Presentation mode" role="dialog"><canvas id="slide"></canvas><div id="shbar"><span id="shpg"></span><button type="button" id="shx">Exit</button></div></div>
 <script type="application/json" id="doc-config">${record}</script>
