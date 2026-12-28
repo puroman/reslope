@@ -46,7 +46,7 @@ export function ReaderGroup({ toggle, news, back, tools, panel }: ReaderGroupPro
     const ends = Math.max(0, ...closing?.getAnimations().map(({ effect, currentTime }) => Number(effect!.getComputedTiming().endTime) - Number(currentTime)) ?? []);
     const drawn = menu || Boolean(menuBox?.querySelector("[role=menu]"));
     tell({ comments: !panel!.comments || comments === null ? null : { open: comments?.open ?? null, unread: comments?.unread ?? 0, ready: Boolean(comments) },
-      share: true, word, open: shown, tab: drawn && left !== undefined ? { left, width: width!, ...ends && { gone: Math.round(Date.now() + ends) } } : null, home });
+      share: panel!.shares, word, open: shown, tab: drawn && left !== undefined ? { left, width: width!, ...ends && { gone: Math.round(Date.now() + ends) } } : null, home });
   };
   useEffect(say);
   const resized = useEffectEvent(say);
