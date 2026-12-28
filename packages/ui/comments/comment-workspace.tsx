@@ -503,7 +503,8 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     const resumed = await resuming;
     if (!resumed) {
       const left = composer.getState().drafts?.find(draft => draftKey(draft) === carried);
-      if (left && !left.requestId && left.body.trim() && movesHere(left)) goOn(left);
+      // A reply becomes a comment for everybody here only when its writer asks for it.
+      if (left?.kind === "create" && !left.requestId && left.body.trim() && movesHere(left)) goOn(left);
       return;
     }
     showWriting(resumed);
@@ -847,6 +848,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
       const waits = offered?.some(other => draftKey(other) === draftKey({ kind: "create", anchor: wholePage, scope }));
       if (!begin({ kind: "create", anchor: wholePage, scope }, draft)) return;
       if (waits) setNotice(t("Send or discard this comment first. Your other draft is kept."));
+      else if (draft.kind === "reply") setNotice(t("Your reply is now a comment on the whole page."));
       else if (draft.attachments?.length) setNotice(t("Your images stayed with the earlier version. Add them again."));
     } else setNotice(t(GONE) + " " + t(KEPT));
   }

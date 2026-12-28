@@ -11,7 +11,7 @@ import { cn } from "../cn";
 import ConfirmDialog from "../confirm-dialog";
 import { Button, Dialog, Progress } from "../design";
 import { overlaySurface, smallText } from "../design/overlay";
-import { call } from "../reader/site-data";
+import { call, siteNow } from "../reader/site-data";
 import { useUi } from "../runtime";
 import { browserUploads } from "./browser-uploads";
 import { droppedFiles, isEmpty, packageFor, type Picked } from "./core/files";
@@ -95,10 +95,10 @@ export function useUpload({ request, guest, account, published, renderJob, final
   /** Someone else's version is never replaced unasked, and other readers are never let in unasked: the same file gets the question again, with its place of now. */
   async function askAgain({ content, version }: Question, changed: boolean) {
     if (!version) return setAsking({ content, changed });
-    const list = await call<VersionList>(request, `/api/v1/artifacts/${encodeURIComponent(version.slug)}/versions`, "").catch(() => null);
+    const [list, now] = await Promise.all([call<VersionList>(request, `/api/v1/artifacts/${encodeURIComponent(version.slug)}/versions`, "").catch(() => null), siteNow(request, version.slug)]);
     const place = list && nextPlace(list);
     if (!place && !changed) throw new UploadProblem("refused", t("Someone else published a new version. Try again to continue after it."));
-    setAsking({ content, version: { ...version, ...place }, changed, overtaken: place ? place.after !== version.after : false });
+    setAsking({ content, version: { ...version, ...place, title: now?.title ?? version.title }, changed, overtaken: place ? place.after !== version.after : false });
   }
 
   async function send(question: Question) {
