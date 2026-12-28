@@ -259,7 +259,7 @@ describe("Android's sheet", () => {
     assert.ok(dialog(), "the end of the first one does not close the second");
   });
 
-  for (const dark of [false, true]) it(`has a clock for the page, and for itself where it is behind the clock, in ${dark ? "dark" : "light"} mode`, async () => {
+  for (const dark of [false, true]) it(`has a clock for the page, and for itself where it is behind the clock, and buttons always for itself, in ${dark ? "dark" : "light"} mode`, async () => {
     theme.dark = dark;
     const own = dark ? "light" : "dark";
     const over = (page?: string, second = false) => (
@@ -268,14 +268,14 @@ describe("Android's sheet", () => {
     try {
       for (const [page, icons] of [["#ffffff", "dark"], ["#0b1020", "light"], [undefined, own]] as const) {
         await draw(over(page));
-        assert.equal(bars.sheet, icons, `half over ${page}`);
+        assert.deepEqual(bars.sheet, { clock: icons, buttons: own }, `half over ${page}`);
         await press(named("Make larger"));
-        assert.equal(bars.sheet, own, `full over ${page}`);
+        assert.deepEqual(bars.sheet, { clock: own, buttons: own }, `full over ${page}`);
         await draw(over(page, true));
         const smaller = [...document.querySelectorAll("[aria-label='Make smaller']")];
         assert.equal(smaller.length, 2);
         await press(smaller[1]);
-        assert.equal(bars.sheet, own, `over the first sheet, not over ${page}`);
+        assert.deepEqual(bars.sheet, { clock: own, buttons: own }, `over the first sheet, not over ${page}`);
         await draw(<p />);
       }
     } finally {

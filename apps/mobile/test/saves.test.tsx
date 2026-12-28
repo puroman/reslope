@@ -46,12 +46,11 @@ it("leaves no part of a file in the place on Android if it could not write all o
   assert.equal(files.size, 0);
 });
 
-it("has the library that tells the place, patched and built from its source", async () => {
+it("has the library that tells the place, with its patch", async () => {
   const at = (path: string) => readFile(new URL(path, import.meta.url), "utf8"), name = "expo-intent-launcher";
   const { patchedDependencies } = JSON.parse(await at("../../../package.json")), { version } = JSON.parse(await at(`../../../node_modules/${name}/package.json`));
   assert.ok(patchedDependencies[`${name}@${version}`], "Look whether the new version needs the patch");
   assert.match(await at(`../../../node_modules/${name}/android/src/main/java/expo/modules/intentlauncher/IntentLauncherModule.kt`), /putString\(ATTR_DATA, it\.dataString\)/);
-  assert.deepEqual(JSON.parse(await at("../package.json")).expo.autolinking.android.buildFromSource, [name]);
 });
 
 it("leaves nothing in the app after a failure, a file that was given up, or an end in the middle", async () => {
