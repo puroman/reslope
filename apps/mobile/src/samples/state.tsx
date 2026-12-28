@@ -11,7 +11,7 @@ import { ArtifactView } from "@/parts/artifact-view";
 import { Button } from "@/parts/button";
 import { addresses, texts, wrongLinks } from "@/samples/comment-links";
 import { library, notices, sampleData, servers, studio, team } from "@/samples/data";
-import { begunComments, sampleComments } from "@/samples/comments";
+import { begunComments, lostPicture, sampleComments, samplePicture } from "@/samples/comments";
 import { Hostile } from "@/samples/hostile";
 import { useMarker } from "@/samples/marker";
 import { AllEmoji, Reader } from "@/samples/over";
@@ -103,6 +103,7 @@ const lost = "Draft, The numbers for May came in today. I have put them in the t
 const written = "Good, I’ll round it. The chart is yours.";
 const filter: [string, string] = ["Filter", "Show resolved (2)"];
 
+const pictures = (state: string, change: Partial<CommentServer>, then: string) => { const tap: [string, string] = ["Add pictures", then]; return { screen: <Reader state={state} thread="split" text="See the chart." tap={tap} />, tap, data: comments(change) }; };
 const publishing = (initial?: ComponentProps<typeof NewArtifact>["initial"]) => <NewArtifact file={{ name: "Vendor agreement.pdf", size: 1.6 * 1024 ** 2 } as Share} initial={initial} onCancel={() => {}} onPublished={() => {}} />;
 const file = publishing();
 
@@ -245,6 +246,13 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "comments-drafts-resolved": { screen: <Reader state="comments-drafts-resolved" height="full" tap={["Draft, The currency is missing again in version 4.", "Reopen"]} />, tap: ["Draft, The currency is missing again in version 4.", "Reopen"], data: begun },
   "comments-drafts-gone": { screen: <Reader state="comments-drafts-gone" height="full" tap={[lost, "This discussion is no longer available with your current access. Your draft is preserved."]} />, tap: [lost, "This discussion is no longer available with your current access. Your draft is preserved."], data: begun },
   "comments-drafts-discard": { screen: <Reader state="comments-drafts-discard" tap={["Discard draft, The currency is missing again in version 4.", "Discard"]} />, tap: ["Discard draft, The currency is missing again in version 4.", "Discard"], data: begun },
+  // The tap takes the place of the system's own list of photos.
+  "comments-pictures": pictures("comments-pictures", {}, "Remove picture"),
+  "comments-pictures-uploading": pictures("comments-pictures-uploading", { upload: () => never }, "Remove picture"),
+  "comments-pictures-failed": pictures("comments-pictures-failed", { upload: async () => { throw new Error("No route"); } }, "Picture, Try again"),
+  "comments-pictures-four": pictures("comments-pictures-four", { choose: async () => [samplePicture(), samplePicture(), samplePicture(), samplePicture()] }, "Add pictures. A comment can have 4 pictures."),
+  "comments-pictures-unreadable": pictures("comments-pictures-unreadable", { choose: async () => [undefined] }, "This picture can’t be read, so it was not added."),
+  "comments-pictures-gone": { screen: <Reader state="comments-pictures-gone" />, data: comments({ drafts: () => ({ read: () => [lostPicture], write() {} }) }) },
   "comments-closed": { screen: <Reader state="comments-closed" resolved thread="title" /> },
   "comments-thread-long": { screen: <Reader state="comments-thread-long" height="full" thread="long" />, data: { commentServer: () => sampleComments("long") } },
   "comments-picture": { screen: <Reader state="comments-picture" height="full" thread="picture" />, data: { commentServer: () => sampleComments("long") } },

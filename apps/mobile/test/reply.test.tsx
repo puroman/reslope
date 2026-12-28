@@ -54,6 +54,14 @@ afterEach(async () => {
   document.body.replaceChildren();
 });
 
+it("shows a text that is only a picture: as a draft, and in its field where the person may not write any more", async () => {
+  const base: Pick<Draft, "scope" | "body" | "requestId" | "attachments"> = { scope: { siteId: "report", versionId: "v4", entry: { kind: "main" } }, body: "", requestId: null, attachments: [{ id: "a", name: "photo.png", mimeType: "image/png", byteSize: 3, width: 4, height: 5 }] };
+  const drafts: Draft[] = [{ ...base, kind: "reply", threadId: "split", updatedAt: Date.now() }, { ...base, kind: "create", anchor: { kind: "document", schemaVersion: 1, filePath: "index.html" }, updatedAt: Date.now() }], sample = sampleComments();
+  await open({ ...sample, drafts: () => ({ read: () => drafts, write() {} }), access: async scope => ({ ...await sample.access(scope), canCreate: false }) });
+  assert.match(sheet(), /Draft · Picture/);
+  assert.ok(field() && button("Remove picture"));
+});
+
 describe("a reply", () => {
   it("goes out with the button, appears at the end of the thread and leaves the field empty for the next one", async () => {
     const { server, sent } = answering((sample, ...given) => sample.send(...given));

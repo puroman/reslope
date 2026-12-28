@@ -1,6 +1,7 @@
 import type { CommentAnchor, CommentMessage, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
 import type { Draft } from "@reslope/ui/comments/core/drafts";
 import type { CommentServer } from "@/data";
+import type { Picture } from "@/pictures";
 
 const [minute, hour, day] = [60_000, 3_600_000, 86_400_000];
 const me = "alex", scope = { siteId: "report", versionId: "v4", entry: { kind: "main" } } as const;
@@ -68,6 +69,9 @@ function granted(row: CommentThreadDetail): CommentThreadDetail {
   return row;
 }
 
+/** One that the person has chosen. */
+export const samplePicture = () => ({ name: "photo.png", size: 400, type: "image/png", uri: chart, drop() {} }) as Picture;
+
 /** Answers from memory: with the comments of the prototype, with none or with long ones. */
 export function sampleComments(which: "report" | "none" | "long" = "report"): CommentServer {
   const those = { report: samples, none: [], long }[which], threads = those.map(thread), read = new Set<string>();
@@ -129,9 +133,16 @@ export function sampleComments(which: "report" | "none" | "long" = "report"): Co
       messageIds.forEach(id => read.add(id));
       return left();
     },
-    picture: async id => id === "chart" ? chart : undefined,
+    picture: async id => {
+      if (id === "gone") throw Object.assign(new Error("Image not found"), { status: 404 });
+      return chart;
+    },
+    choose: async () => [samplePicture()],
   };
 }
+
+/** A comment that waited until the server had deleted its picture. */
+export const lostPicture: Draft = { kind: "create", scope, anchor: { schemaVersion: 1, filePath: "index.html", kind: "document" }, requestId: null, updatedAt: Date.now(), body: "Here is the old table.", attachments: [{ ...image, id: "gone", name: "photo.png" }] };
 
 /** The report's comments, and what this person has begun to write there: a new comment, two texts in one thread, one in a resolved thread and one whose thread is gone. */
 export function begunComments(): CommentServer {
