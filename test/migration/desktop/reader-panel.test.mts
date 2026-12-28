@@ -90,6 +90,8 @@ test("The app's panel has the reader's controls", async t => {
     const tab = async () => (await state()).tab;
     await act("more", true, 300);
     await says({ ...idle, open: "more" });
+    // The page says so before the menu begins to grow, and one that closes without a height has no last part.
+    await page.waitForSelector(menu + ":not([data-starting-style])");
     await settled(page);
     const { left, width } = await box(menu);
     assert.deepEqual(await tab(), { left, width });
