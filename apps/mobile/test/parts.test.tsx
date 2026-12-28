@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { act, useState, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { Dimensions, Pressable } from "react-native";
+import { Dimensions, Platform, Pressable } from "react-native";
 import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area-context";
 import * as iosAlert from "../src/parts/alert.tsx";
 import * as androidAlert from "../src/parts/alert.android.tsx";
+import { FullPicture } from "../src/parts/full-picture.tsx";
 import * as iosGroups from "../src/parts/groups.tsx";
 import * as androidGroups from "../src/parts/groups.android.tsx";
 import { HeldMenu } from "../src/parts/held-menu.android.tsx";
@@ -223,4 +224,18 @@ it("leaves the page the space that the search field does not take", async () => 
   }
   // An iPhone's message comes to lie over the field, and Android's list begins below it.
   assert.deepEqual(seen, ["60 86", "60 356", "60 86", "60 30", "60 30", "60 30", "0 30", "0 330", "0 30"]);
+});
+
+describe("a full picture", () => {
+  for (const [system, dark, icons] of [["ios", false, "default"], ["ios", true, "default"], ["android", false, "dark-content"], ["android", true, "light-content"]] as const) {
+    it(`has a clock for its own background until it closes, on ${system} in ${dark ? "dark" : "light"} mode`, async t => {
+      const was = Platform.OS;
+      t.after(() => { Platform.OS = was; theme.dark = false; });
+      [Platform.OS, theme.dark] = [system, dark];
+      await draw(<FullPicture address="data:," label="Picture" size={{ width: 4, height: 3 }} onClose={() => {}} />);
+      assert.equal(bars.picture, icons);
+      await draw(<p />);
+      assert.equal("picture" in bars, false);
+    });
+  }
 });

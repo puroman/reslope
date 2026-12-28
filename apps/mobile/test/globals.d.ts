@@ -54,7 +54,7 @@ declare const screenReader: { on: boolean; told?: (on: boolean) => void; at?: st
 declare const wayBack: (() => boolean)[];
 declare const keyboard: Record<string, ((event: { endCoordinates: { height: number; screenY: number } }) => void) | undefined>;
 /** How the clock and Android's buttons are drawn now. */
-declare const bars: { clock?: string; buttons?: string; /** Android's sheet has its own. */ sheet?: string };
+declare const bars: { clock?: string; buttons?: string; /** Android's sheet has its own. */ sheet?: string; /** What a full picture asked for in its window. */ picture?: string };
 /** Puts other exports in the place of a file's, named as from this folder. */
 declare const replaceFile: (path: string, exports: object) => void;
 /** What each button that marks a finger on it was given last, by its name. */

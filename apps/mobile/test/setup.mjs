@@ -91,8 +91,13 @@ const ScrollView = ({ onContentSizeChange, ...props }) => {
   return createElement(web.ScrollView, props);
 };
 /** It takes Escape for Android's way back, once a fade is over, which jsdom does not draw. */
-const Modal = props => createElement(web.Modal, { ...props, animationType: "none" });
-mock.module("react-native", () => ({ ...web, Modal, BackHandler, Keyboard, View, ScrollView, Pressable, TextInput, FlatList, Image, PlatformColor: name => name,
+const Modal = props => createElement(web.Modal, { ...props, animationType: "none", onShow: () => {
+  // An iPhone's window ignores what the app had asked for before it was there.
+  if (web.Platform.OS === "ios") delete bars.picture;
+  props.onShow?.();
+} });
+const StatusBar = ({ barStyle }) => { useEffect(() => { bars.picture = barStyle; return () => { delete bars.picture; }; }, [barStyle]); return null; };
+mock.module("react-native", () => ({ ...web, Modal, StatusBar, BackHandler, Keyboard, View, ScrollView, Pressable, TextInput, FlatList, Image, PlatformColor: name => name,
   Share: { sharedAction: "sharedAction", share: (...asked) => phone.sheet(...asked) } }));
 
 /** The phone's files by name, and what the app sends: a test can take the place of `phone.fetch`. */
