@@ -150,6 +150,18 @@ describe("Entry markup and the original download", () => {
     expect(html).not.toContain('<meta charset="utf-8">');
   });
 
+  it.each([
+    ["root", '<!doctype html><html lang="en" data-theme="light">', '<meta charset="utf-8"><title>No head</title><p>Report</p>'],
+    ["comment", "\uFEFF<!-- lead -->\n<!DOCTYPE html>\n<!-- Another -->\n", "<title>No head</title><body><p>Report</p></body>"],
+    ["body", "<!doctype html>", '<body class="report"><p>Report</p></body>'],
+  ])("keeps standards mode and the root of a page without a head tag: %s", async (_, prefix, suffix) => {
+    const { read } = await publish(prefix + suffix);
+    const html = expectResponse(await read(), 200), { head } = sections(html.replace(/^\uFEFF/, "")); // a browser drops the mark
+    expect(html.startsWith(prefix + "<base href=")).toBe(true);
+    expect(html.endsWith(suffix)).toBe(true);
+    expect(elements(head)[0]).toMatchObject({ tagName: "base" });
+  });
+
   it("wraps the fallback entry and leaves secondary HTML unwrapped", async () => {
     const { read } = await publish("Text entry", { "other.html": "<p>Other page</p>" });
     expect(expectResponse(await read(["client", "route"]), 200)).toMatch(/^<!doctype html><html><head>/);
