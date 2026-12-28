@@ -2,8 +2,10 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from "rea
 import { createPortal } from "react-dom";
 import { Loader2 } from "lucide-react";
 import type { ReaderVersion } from "@reslope/contracts/browser";
+import { archiveFormat, mediaTag } from "@reslope/contracts/package-contract";
 import type { PackageJobStatus } from "@reslope/contracts/package-job";
 import type { SharingPolicy } from "@reslope/contracts/sharing-policy";
+import { uploadFileKind } from "@reslope/contracts/upload-contract";
 import { stageLabel } from "../account/job-stages";
 import { cn } from "../cn";
 import ConfirmDialog from "../confirm-dialog";
@@ -20,13 +22,18 @@ import { UploadConfirmation } from "./upload-confirmation";
 import { useUploadLeaveGuard } from "./upload-leave-guard";
 
 /** The place of the next version, as the person saw it. The server refuses the upload once `after` is no longer the newest. */
-export interface VersionPlace { after: string; number: number; official?: number; /** The newest version is one file. */ lone?: boolean }
+export interface VersionPlace { after: string; number: number; official?: number; /** The only file of the newest version, if another file can take its place without an archive around it. */ lone?: string }
 export interface NextVersion extends VersionPlace { slug: string; title: string; kind: string }
-interface VersionList { versions: Pick<ReaderVersion, "id" | "number" | "official" | "fileCount">[]; currentVersionId: string | null }
+type ListedVersion = Pick<ReaderVersion, "id" | "number" | "official" | "fileCount"> & { entry?: string; packageMeta?: { files: { path: string }[] } };
+interface VersionList { versions: ListedVersion[]; currentVersionId: string | null }
 
-export const nextPlace = ({ versions, currentVersionId }: VersionList): VersionPlace | undefined => currentVersionId
-  ? { after: currentVersionId, number: (versions[0]?.number ?? 0) + 1, official: versions.find(({ official }) => official)?.number,
-    lone: versions.find(({ id }) => id === currentVersionId)?.fileCount === 1 } : undefined;
+export function nextPlace({ versions, currentVersionId }: VersionList): VersionPlace | undefined {
+  if (!currentVersionId) return;
+  const newest = versions.find(({ id }) => id === currentVersionId), packed = newest?.packageMeta?.files[0]?.path;
+  return { after: currentVersionId, number: (versions[0]?.number ?? 0) + 1, official: versions.find(({ official }) => official)?.number,
+    // A page or a document without its archive would arrive as an artifact of another shape.
+    lone: newest?.fileCount !== 1 || packed && (uploadFileKind(packed) || archiveFormat(packed)) ? undefined : packed ?? newest.entry };
+}
 
 const ONE_PAGE = "This artifact is one HTML file. Choose an HTML file.";
 /** What the server lets replace an artifact of each kind. A large page is sent in parts, which makes it a folder with one file. */
@@ -36,7 +43,13 @@ const REPLACEMENTS: Record<string, { accept: string; refusal: string }> = {
   document: { accept: DOCUMENTS, refusal: "This artifact is a document. Choose a PDF, PowerPoint or Word file." },
   folder: { accept: ARCHIVES, refusal: "This artifact is a folder. Choose a ZIP, RAR, 7z or TAR archive of it." },
 };
-const replacing = ({ kind, lone }: NextVersion) => REPLACEMENTS[kind === "folder" && lone ? "page" : kind];
+export const MEDIA = { img: ".png,.jpg,.jpeg,.gif,.webp,.avif,.svg", video: ".mp4,.mov,.webm", audio: ".mp3,.m4a,.ogg,.wav" };
+export function replacing({ kind, lone }: NextVersion): { accept: string; refusal: string } {
+  if (kind !== "folder" || !lone) return REPLACEMENTS[kind];
+  if (/\.html?$/i.test(lone)) return REPLACEMENTS.page;
+  const media = mediaTag(lone), ending = lone.match(/\.[^./]+$/)?.[0].toLowerCase();
+  return { accept: [media ? MEDIA[media] : ending, ARCHIVES].filter(Boolean).join(), refusal: "This artifact is one file. Choose a file of the same kind, or an archive." };
+}
 
 const feedbackClass = cn("inline-upload-feedback fixed end-4 bottom-[calc(var(--reader-bottom-end,0px)+1rem+env(safe-area-inset-bottom,0px))] z-(--layer-overlay) grid w-max max-w-[min(27.5rem,calc(100%-2rem))] gap-2 p-3 text-base/6 sm:text-sm/5",
   // A problem alone is its own card.

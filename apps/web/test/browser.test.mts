@@ -946,8 +946,8 @@ test("a phone shows the whole name of the place, and a server name cannot turn t
   await page.waitForFunction(() => (document.activeElement as HTMLInputElement | null)?.type === "search", { timeout: 5000 });
 });
 
-async function openLibrary(t: TestContext, search: string, signedIn = true) {
-  const api = await startFixtureApi(t);
+async function openLibrary(t: TestContext, search: string, signedIn = true, fixture?: Parameters<typeof startFixtureApi>[1]) {
+  const api = await startFixtureApi(t, fixture);
   api.routeWeb(await startWeb(t, api.apiUrl, { publicUrl: api.apiUrl }));
   const page = await (await openChromium(t)).newPage();
   page.setDefaultTimeout(5000);
@@ -1117,6 +1117,103 @@ test("Back brings the library to where it was, and everything new begins at its 
   await throughReader();
   await at("Yours", "?scope=owned");
   assert.equal(await top(), 60);
+});
+
+test("the page says that a change was lost with the session, once, and not which", { timeout: 30_000 }, async t => {
+  const { page } = await openLibrary(t, "");
+  await page.waitForSelector("#feed-results[data-ready]");
+  await page.locator('::-p-aria([name="New folder"][role="button"])').click();
+  await page.locator("[role=dialog] input").fill("Secret plan");
+  const context = page.browser().defaultBrowserContext();
+  await context.deleteCookie(...await context.cookies());
+  await page.setRequestInterception(true);
+  page.on("request", request => void (request.method() === "GET" ? request.continue() : request.respond({ status: 401, contentType: "application/json", body: '{"error":"Sign in"}' })));
+  await page.keyboard.press("Enter");
+  await page.waitForSelector(".ds-toast-title ::-p-text(You were signed out, so your last change was not saved.)");
+  await page.waitForSelector("::-p-text(Sign in to see the artifacts shared with you.)");
+  assert.doesNotMatch(await page.evaluate(() => document.body.innerText + JSON.stringify(sessionStorage)), /Secret plan/);
+  await page.reload();
+  await page.waitForSelector("::-p-text(Sign in to see the artifacts shared with you.)");
+  await new Promise(resolve => setTimeout(resolve, 500));
+  assert.equal(await page.$(".ds-toast"), null);
+});
+
+test("Delete in the reader leads back to the part of the library that it was opened from", { timeout: 30_000 }, async t => {
+  const { api, page, at } = await openLibrary(t, "", true, { readerFixture: true });
+  api.publish("q3", "Third quarter");
+  await page.setViewport({ width: 700, height: 260 });
+  await page.evaluate(() => document.getElementById("feed-scope-owned")!.click());
+  await at("Yours", "?scope=owned");
+  await page.$eval(".app-scroll", list => { list.scrollTop = 60; });
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await page.$eval('main a[href^="/s/q3"]', link => (link as HTMLElement).click());
+  await page.waitForSelector(".fs-frame");
+  await page.setRequestInterception(true);
+  page.on("request", request => void (request.method() === "DELETE" ? request.respond({ status: 200, contentType: "application/json", body: "{}" }) : request.continue()));
+  await openReaderMore(page);
+  await page.locator(readerItem("Delete")).click();
+  await page.locator("[role=alertdialog] .ds-dialog-foot button:last-child").click();
+  await at("Yours", "?scope=owned");
+  await page.waitForSelector(".ds-toast-title ::-p-text(Deleted)");
+  assert.equal(await page.$eval(".app-scroll", list => Math.round(list.scrollTop)), 60);
+});
+
+test("Back leads to the last list of the tab when an artifact came by a link from outside", { timeout: 30_000 }, async t => {
+  const { page, at, origin } = await openLibrary(t, "?q=notes", true, { readerFixture: true });
+  await page.waitForSelector("#feed-results[data-ready]");
+  const back = async (wanted: string) => {
+    await page.goto(origin + "/s/q3");
+    await page.waitForFunction(href => document.querySelector("[data-viewer-return]")?.getAttribute("href") === href, {}, wanted);
+  };
+  await back("/?q=notes");
+  // Another one after it knows the first, as a second artifact of a chain does.
+  await page.goto(origin + "/?scope=owned");
+  await at("Yours", "?scope=owned");
+  await back("/?scope=owned");
+  // A tab that has shown no list leads home.
+  await page.evaluate(() => sessionStorage.clear());
+  await page.evaluate(() => history.replaceState(null, ""));
+  await back("/");
+});
+
+test("Ctrl+K puts the cursor in Search, also in a closed sidebar and beside a message", { timeout: 30_000 }, async t => {
+  const { api, page, at } = await openLibrary(t, "", true, { readerFixture: true });
+  const typed = async (text: string) => {
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await page.keyboard.down("Control");
+    await page.keyboard.press("k");
+    await page.keyboard.up("Control");
+    await page.keyboard.type(text);
+    return page.$eval("input[type=search]", input => (input as HTMLInputElement).value);
+  };
+  for (const width of [900, 1024, 1100]) {
+    await page.setViewport({ width, height: 650 });
+    await page.goto(api.apiUrl + "/");
+    await at("All", "");
+    assert.equal(await typed("Lig"), "Lig", `at ${width}px`);
+  }
+  // The keyboard goes into the drawer also when its button opened it.
+  await page.setViewport({ width: 900, height: 650 });
+  await page.goto(api.apiUrl + "/");
+  await at("All", "");
+  await page.locator("main [aria-controls=feed-filters]").click();
+  await page.waitForFunction(() => document.activeElement?.id === "feed-filters", { timeout: 2000 });
+
+  await page.setViewport({ width: 1280, height: 800 });
+  api.publish("q3", "Third quarter");
+  await page.goto(api.apiUrl + "/");
+  await at("All", "");
+  await page.setRequestInterception(true);
+  page.on("request", request => void (request.method() === "DELETE" ? request.respond({ status: 200, contentType: "application/json", body: "{}" }) : request.continue()));
+  await page.$eval('main a[href^="/s/q3"]', link => (link as HTMLElement).click());
+  await page.waitForSelector(".fs-frame");
+  await openReaderMore(page);
+  await page.locator(readerItem("Delete")).click();
+  await page.locator("[role=alertdialog] .ds-dialog-foot button:last-child").click();
+  await page.waitForSelector(".ds-toast-title ::-p-text(Deleted)");
+  await page.waitForSelector("[role=alertdialog]", { hidden: true });
+  assert.equal(await typed("Sal"), "Sal");
+  assert.ok(await page.$(".ds-toast"), "the message was still there");
 });
 
 test("what an agent publishes comes into the open library, and moves nothing under a person", { timeout: 60_000 }, async t => {
