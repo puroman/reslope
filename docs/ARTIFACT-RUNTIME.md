@@ -13,8 +13,8 @@ cannot choose another artifact, version or account.
   something.
 - A page without a doctype and `<html>` gets both, plus a character set and a viewport. The stored file
   does not change.
-- The root element gets `data-theme="light"` or `"dark"` and follows the reader, unless the page sets the
-  attribute itself.
+- The root element gets `data-theme="light"` or `"dark"` and follows the reader, or the system's setting in
+  a phone app, unless the page sets the attribute itself.
 
 ## Ask for a capability
 
