@@ -16,13 +16,18 @@ const recorded: Record<string, { from: Layout; at: number; steps: Step[] }> = {
   "sideways": { from: upright, at: 3400, steps: [[-17, [402, 812, 7883, 3950, 114], 3860], [0, sideways, 3510], [30, sideways, 3859]] },
   "back upright": { from: sideways, at: 3859, steps: [[-38, [750, 402, 10223, 5120, 153], 4988], [0, narrow], [32, narrow, 6059], [116, upright, 4182]] },
   "back upright, with a late scroll": { from: sideways, at: 3859, steps: [[-17, [750, 402, 10223, 5120, 153], 5004], [0, narrow, 4951], [34, narrow, 6081], [133, upright, 4197], [167, upright, 2412]] },
+  // Then the comments come in beside the page, and it gets two more widths.
+  "sideways, with the comments open": { from: upright, at: 3462, steps: [[-41, [402, 812, 8693, 4355, 128], 4202], [-25, [402, 812, 10223, 5120, 153], 4941], [-17, [402, 812, 7883, 3950, 114], 3810], [0, sideways, 3462],
+    [135, [462, 402, 5633, 2825, 77]], [191, [462, 402, 7163, 3590, 102]], [201, [416, 402, 7163, 3590, 102]]] },
   "sideways, with text that does not grow": { from: fixed, at: 3291, steps: [[-26, [402, 812, 4103, 1992, 51], 3291], [0, [750, 402, 4103, 1992, 51]]] },
 };
 
-/** A page with a clock of its own. `snap`: it rests only at multiples of so much of the screen's height. */
+/** A page with a clock of its own. `snap`: it rests only at multiples of so much of the screen's height.
+    As on an iPhone the page is really where the system has it, and hears of that one frame late, in whole points. Until then it takes its own word for
+    done. A fixed place replaces the real one. A distance is added to it, wherever it is by then. */
 function open([...first]: Layout, start: number, snap = false) {
   const { window: page } = new JSDOM("<p>Text</p>", { runScripts: "outside-only" }), root = page.document.documentElement, part = page.document.querySelector("p")!;
-  let now = first as Layout, at = start, clock = 0, last = 0, grows = () => {}, moves = 0;
+  let now = first as Layout, at = start, real = start, shown = start, clock = 0, last = 0, grows = () => {}, moves = 0;
   const waiting = new Map<number, [number, () => void]>();
   const after = (time: number, run: () => void) => { waiting.set(++last, [clock + time, run]); return last; };
   const pass = (time: number) => {
@@ -34,17 +39,31 @@ function open([...first]: Layout, start: number, snap = false) {
       next[1][1]();
     }
   };
+  const fit = (to: number) => Math.max(0, Math.min(snap ? Math.round(to / now[1]) * now[1] : to, now[2] - now[1]));
   const set = (to: number) => {
     const before = at;
-    at = Math.max(0, Math.min(snap ? Math.round(to / now[1]) * now[1] : to, now[2] - now[1]));
+    at = real = shown = fit(to);
     return at !== before;
+  };
+  const asks = (to: number, then: number) => {
+    if (Math.round(fit(to)) !== at) moves++;
+    at = Math.round(fit(to));
+    real = fit(then);
   };
   const scrolls = () => root.ownerDocument.dispatchEvent(new page.Event("scroll"));
   Object.defineProperties(page.document, { scrollingElement: { value: root }, elementFromPoint: { value: () => part } });
   Object.defineProperties(root, {
     scrollTop: { get: () => at }, scrollHeight: { get: () => now[2] },
-    scrollBy: { value: ({ top }: { top: number }) => { if (set(at + top)) { moves++; after(16, scrolls); } } },
+    scrollBy: { value: ({ top }: { top: number }) => asks(at + top, real + top) }, scrollTo: { value: ({ top }: { top: number }) => asks(top, Math.round(top)) },
   });
+  const frame = () => {
+    const heard = Math.round(shown);
+    shown = real;
+    after(16, frame);
+    if (heard === at) return;
+    at = heard;
+    scrolls();
+  };
   Object.defineProperties(page, {
     innerWidth: { get: () => now[0] }, innerHeight: { get: () => now[1] }, performance: { value: { now: () => clock } },
     setTimeout: { value: (run: () => void, time: number) => after(time, run) }, clearTimeout: { value: (id: number) => waiting.delete(id) },
@@ -53,13 +72,16 @@ function open([...first]: Layout, start: number, snap = false) {
   });
   part.getBoundingClientRect = () => ({ top: now[3] - at, height: now[4] }) as DOMRect;
   page.eval(keepsPlace);
+  frame();
   const one = {
     page, part, pass, moves: () => moves, at: () => at,
     scroll(to: number) { set(to); scrolls(); },
-    lay([...next]: Layout, to = at) {
-      const [wide, tall, high] = now;
+    lay([...next]: Layout, to?: number) {
+      const [wide, tall, high] = now, before = at;
       now = next as Layout;
-      const moved = set(to);
+      if (to !== undefined) set(to);
+      else [at, real, shown] = [fit(at), fit(real), fit(shown)];
+      const moved = at !== before;
       if (wide !== now[0] || tall !== now[1]) page.dispatchEvent(new page.Event("resize"));
       if (moved) scrolls();
       if (high !== now[2]) grows();
