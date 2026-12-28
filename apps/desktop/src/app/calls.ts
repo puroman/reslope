@@ -13,8 +13,8 @@ export type Screen = "add" | "servers" | "sign-in";
 export type Show = Screen | "switch-account" | "next-part" | { reader: ReaderAct } | Leaving | null;
 /** What would end something unfinished, and with a quit the ids of the servers whose pages hold it. */
 export type Leaving = { what: "reload" | "leave" | "quit"; from: string[] };
-/** A link from the browser: the artifact, its server, and the accounts that can open it. `unfinished` says that it did not open, because the page there holds something that is not saved. */
-export interface Offer { address: string; server: string; accounts: string[]; unfinished?: boolean }
+/** A link from the browser: the artifact, its server, and the accounts that can open it. */
+export interface Offer { address: string; server: string; accounts: string[] }
 
 /**
  * Why the interface for a server cannot be shown: it is still opening, the server gave no answer, the page's process ended, the person signed out,

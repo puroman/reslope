@@ -17,6 +17,7 @@ const replacements = new Map([
   [at("src/moves.ts"), desktop + "moves.tsx"],
   [at("src/sidebar-controls.tsx"), desktop + "sidebar-controls.tsx"],
   [at("src/reader-group.tsx"), desktop + "reader-group.tsx"],
+  [at("../../packages/ui/comments/draft-storage.ts"), desktop + "draft-storage.ts"],
   [at("../../packages/ui/comments/reader-actions.tsx"), desktop + "reader-actions.tsx"],
   [at("../../packages/contracts/src/instance.ts"), desktop + "instance.ts"],
   [at("../../packages/ui/reader/new-tabs.ts"), desktop + "new-tabs.ts"],

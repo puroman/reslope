@@ -5,6 +5,7 @@ import { commentRequest } from "./comment-client";
 import { createComposer, type Outbox } from "./core/composer";
 import { threadWith, type DiscussionSource } from "./core/feed";
 import { storedDrafts } from "./core/stored-drafts";
+import { draftStorage } from "./draft-storage";
 import { uploadImage } from "./upload-image";
 import { browserClock } from "./use-discussion-feed";
 
@@ -39,7 +40,7 @@ export function useComposer({ comments, source, shareToken, viewerId, scope, ref
 }) {
   const { siteId } = scope;
   const composer = useMemo(() => createComposer({
-    store: viewerId ? storedDrafts(() => sessionStorage, viewerId, siteId, browserClock.now) : null,
+    store: viewerId ? storedDrafts(draftStorage, viewerId, siteId, browserClock.now) : null,
     outbox: outbox(comments, source, shareToken), clock: browserClock, newId: browserRandomId,
   }), [comments, source, shareToken, viewerId, siteId]);
   const onRefused = useEffectEvent(refused);
