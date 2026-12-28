@@ -13,6 +13,7 @@ import { READER_NAVIGATION_HEADER, type PageName } from "../presentation";
 import { routes } from "../routes";
 import { DocumentContext } from "./document";
 import { Loading } from "./loading";
+import { onlyHere } from "./only-here";
 import "../base.css";
 import "../fonts.css";
 
@@ -45,6 +46,14 @@ const router = createBrowserRouter(routes(keepLibrary(async (request, page, ...r
   if (!request.signal.aborted) opened ??= page;
   return data;
 }, () => router)).map(route => ({ ...route, HydrateFallback: Loading } as RouteObject)), { basename: basePath || "/" });
+
+// The app itself connects agents to the library on this computer. It hears of a page load, and not of a step of the router.
+if (onlyHere()) document.addEventListener("click", event => {
+  const link = event.target instanceof Element && event.target.closest("a");
+  if (!link || ![basePath + "/for-agents", basePath + "/for-agents/reference"].includes(link.pathname)) return;
+  event.preventDefault();
+  window.location.assign(link.href);
+}, true);
 
 listenForBackSteps();
 createRoot(document.getElementById("app")!).render(

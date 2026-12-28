@@ -33,7 +33,8 @@ export function guardSession(session: Session, server: Server, isPrepared: (addr
   session.setPermissionCheckHandler((contents, permission, _origin, { isMainFrame }) => allowed(contents, permission, isMainFrame));
 }
 
-export function guardContents(contents: WebContents, server: Server, signIn: () => void, switchAccount: () => void, move: (artifact: string) => void, openHere: (address: string) => Promise<boolean>) {
+/** With `agents`, the app has a place of its own for what the browser shows of a server. The browser is not signed in to the library on this computer, so it could open nothing there. */
+export function guardContents(contents: WebContents, server: Server, signIn: () => void, switchAccount: () => void, move: (artifact: string) => void, openHere: (address: string) => Promise<boolean>, agents?: () => void) {
   // Pages can open windows by themselves, so one click, Enter or Space opens at most one address.
   let pressed = -Infinity;
   // These events also cover uploaded pages. "input-event" does not, because their frames have a process of their own.
@@ -58,6 +59,7 @@ export function guardContents(contents: WebContents, server: Server, signIn: () 
     if (link !== address) return;
     // The app has no tabs.
     if (destination(address, server) === "page") contents.loadURL(address).catch(() => {});
+    else if (agents) agents();
     else await shell.openExternal(address);
   }
 
@@ -74,13 +76,14 @@ export function guardContents(contents: WebContents, server: Server, signIn: () 
   contents.on("will-frame-navigate", event => {
     const to = event.isMainFrame ? destination(event.url, server) : null;
     // server-view.ts answers the pages of the interface.
-    if (event.isMainFrame ? to === "page" || to === "browser" : mayNavigate(event.url, server, event.frame?.url ?? server.origin)) return;
+    if (event.isMainFrame ? to === "page" || to === "browser" && !agents : mayNavigate(event.url, server, event.frame?.url ?? server.origin)) return;
     event.preventDefault();
     if (to === "sign-in") signIn();
     // The interface has a button for each of these. An uploaded page must not open them, whatever its frame may do.
-    else if (to === "switch-account" || to === "move") {
+    else if (to === "switch-account" || to === "move" || to === "browser") {
       if (event.initiator !== contents.mainFrame) return;
       if (to === "move") move(movedArtifact(event.url)!);
+      else if (to === "browser") agents!();
       else switchAccount();
     }
     else void leave(event.url);
