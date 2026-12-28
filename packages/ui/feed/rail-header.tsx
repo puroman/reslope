@@ -66,7 +66,7 @@ export function useFeedRail() {
       const target = event.target as HTMLElement | null;
       const editing = target?.matches("input, textarea, select") || target?.isContentEditable;
       const modifier = event.metaKey || event.ctrlKey;
-      if (event.defaultPrevented || event.isComposing || document.querySelector("dialog[open], [role=dialog]")) return;
+      if (event.defaultPrevented || event.isComposing || document.querySelector("dialog[open], [role=dialog]:not(.ds-toast)")) return;
       if ((modifier && event.key.toLowerCase() === "k") || (!editing && event.key === "/")) {
         event.preventDefault();
         openSearch(modifier);

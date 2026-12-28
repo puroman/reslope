@@ -54,6 +54,12 @@ export function savedTrail(mount = ""): string[] {
   return state?.family === viewerFamily(href, mount) ? returnTrail(state.trail, href, mount) : [];
 }
 
+/** The last page before the artifacts that were opened one after another, such as a part of the library, as an address inside the app. */
+export function lastListing(mount = ""): string {
+  const { pathname, search, hash } = new URL(savedTrail(mount).find(href => !viewerFamily(href, mount)) ?? `${mount}/`, "http://local");
+  return pathInMount(pathname, mount) + search + hash;
+}
+
 /** Hands the trail to the artifact about to open. Going back drops its first step. */
 export function prepareViewerNavigation(href: string, returning = false, mount = ""): void {
   const current = window.location.href;
