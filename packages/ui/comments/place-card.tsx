@@ -37,10 +37,6 @@ const awayClass = "data-away:invisible data-away:opacity-0 data-arriving:pointer
 const returnClass = cn("place-return fixed left-(--return-left) z-[calc(var(--layer-overlay)+1)] rounded-full", cardSurface,
   "data-[to=up]:top-[calc(var(--reader-top,0px)+var(--space-2))] data-[to=down]:bottom-[calc(var(--reader-bottom,0px)+var(--space-2))] animate-[place-card-enter_var(--duration-fast)_var(--ease-out)]");
 
-const bars = (within: Element) => [...within.closest("[data-floating]")?.querySelectorAll<HTMLElement>(".reader-header") ?? []];
-/** Where the bar of the notification view ends. */
-export const barEnd = (within: Element) => Math.max(0, ...bars(within).map(bar => bar.getBoundingClientRect().bottom));
-
 /** A card over the page that stands next to one place, follows it, and leaves and returns with it. */
 export function PlaceCard({ places, id, position, label, stays, onReturn, children }: {
   places?: CommentPlaces; id: string;
@@ -68,7 +64,7 @@ export function PlaceCard({ places, id, position, label, stays, onReturn, childr
       if (!node || leaving) return;
       if (kept.current.id !== id) kept.current = fresh();
       const { held, side, form, late } = kept.current;
-      const top = barEnd(node), dock = dockOf(node), stage = cardStage({ width: innerWidth, height: innerHeight }, dock, top);
+      const dock = dockOf(node), stage = cardStage({ width: innerWidth, height: innerHeight }, dock);
       node.style.maxHeight = `${stage.height}px`;
       if (place && frame && !place.seen && held) {
         const to = place.y + place.height / 2 < frame.height / 2 ? "up" : "down";

@@ -245,10 +245,10 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     await attach("one.png");
     await held.arrived;
     expect(await page.$eval('.comment-composer button[type="submit"]', node => (node as HTMLButtonElement).disabled)).toBe(true);
-    await page.click('.reader-header [aria-label="Comments"]');
+    await page.click('.reader-engagement [aria-label="Comments"]');
     await page.waitForSelector(".comment-panel", { hidden: true });
     held.release();
-    await page.click('.reader-header [aria-label="Comments"]');
+    await page.click('.reader-engagement [aria-label="Comments"]');
     await page.locator(editor).click();
     await typed("See this");
     expect(await page.$(".comment-upload-pending, .comment-upload-item")).toBeNull();
