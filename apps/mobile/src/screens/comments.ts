@@ -1,6 +1,6 @@
 import type { CommentAnchor, CommentMessage, CommentScope, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
 import type { CommentMention } from "@reslope/contracts/discussions/mention-types";
-import { createComposer, type Composer } from "@reslope/ui/comments/core/composer";
+import { createComposer, type Composer, type Target } from "@reslope/ui/comments/core/composer";
 import { draftKey, type Draft } from "@reslope/ui/comments/core/drafts";
 import { createDiscussionFeed, isRefused, statusOf, threadWith, type DiscussionFeed, type FeedClock } from "@reslope/ui/comments/core/feed";
 import { createUnread, nothingUnread } from "@reslope/ui/comments/core/unread";
@@ -43,6 +43,8 @@ export interface Discussion {
   last?: { list: DiscussionFeed; row: CommentThreadDetail; composer?: Composer };
   /** What they write as a new comment, once the server has said whether they may. */
   fresh?: Composer;
+  /** What waits to be sent, the newest first. Not what is in the field for a new comment. */
+  begun?: Draft[];
   /** What did not go out at the last try, and why, by where it was written. */
   unsent?: ReadonlyMap<Composer, { body: string; cause: unknown } | undefined>;
   /** The phone has no space for what the person writes. */
@@ -54,6 +56,10 @@ export interface Discussion {
   /** What came of the last thread that the person resolved or opened again. */
   said?: { key: number; text: string; action?: { label: string; onPress: () => void } };
 }
+
+/** Where a text goes on that was begun in this thread. The comment that it changes may not have been loaded yet. */
+const targetOf = (thread: CommentThreadDetail, draft?: Draft): Target => draft?.kind !== "edit" ? { kind: "reply", thread }
+  : { kind: "edit", thread, message: { ...thread.messages.items[0]!, id: draft.messageId!, content: { state: "visible", body: "" } } };
 
 /** Ends a question whose answer no longer counts. */
 const ended = new Error("Ended");
@@ -177,6 +183,13 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     if (!row) set({ ...discussion, composer: undefined, goal: undefined });
   }
 
+  /** Opens a thread that the lists may not have. */
+  function show(row: CommentThreadDetail) {
+    const { status } = row.thread.resolution;
+    if (status === "resolved") set({ ...discussion, withResolved: true });
+    choose(discussion[status]!, row);
+  }
+
   /** Opens the thread that the person came for, wherever the lists have it, and loads its replies up to the comment. When the app comes back before that, it goes on from what is there. */
   async function seek() {
     if (!discussion.goal || !stopAsking || !looking) return;
@@ -185,10 +198,9 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
       if (!chosen()) {
         set({ ...discussion, goal });
         if (!discussion.canRead && !await enter()) return refuse();
-        const row = await server.thread(thread), { status } = row.thread.resolution;
+        const row = await server.thread(thread);
         if (!isHere()) return;
-        if (status === "resolved") set({ ...discussion, withResolved: true });
-        choose(discussion[status]!, row);
+        show(row);
       }
       const list = discussion.resolved?.getState().selected ? discussion.resolved : discussion.open!, rest = () => {
         const now = chosen()?.messages;
@@ -271,8 +283,8 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
   /** The person writes a new comment, about the whole artifact if no place is named. What they began before goes on: at its own
       place in this version, and from another version here, unless the server may have it there: `create` asks for that. */
   function begin() {
-    const access = discussion.open?.getState().access, { scope } = about, anchor = place ?? about.anchor;
-    if (!access || !anchor) return;
+    const access = discussion.open?.getState().access, { scope } = about;
+    if (!access || !(place ?? about.anchor)) return;
     const composer = discussion.fresh ?? write(), { target, sending, drafts } = composer.getState(), draft = drafts?.reduce((last, each) => each.updatedAt > last.updatedAt ? each : last, drafts[0]!);
     if (composer !== discussion.fresh) set({ ...discussion, fresh: composer });
     if (sending || target && !place) return;
@@ -280,8 +292,61 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     place = undefined;
     // A new wording of one that the server has goes first.
     if (target?.kind === "edit") return;
-    if (named) composer.open({ kind: "create", scope, anchor });
-    else composer.open({ kind: "create", scope, anchor, ...draft?.anchor && (draft.scope.versionId === scope.versionId || draft.requestId) && { scope: draft.scope, anchor: draft.anchor } }, draft);
+    if (named) composer.open({ kind: "create", scope, anchor: named });
+    else composer.open(placeOf(draft), draft);
+  }
+
+  const placeOf = (draft?: Draft): Target & { kind: "create" } => ({ kind: "create", scope: about.scope, anchor: about.anchor!, ...draft?.anchor && (draft.scope.versionId === about.scope.versionId || draft.requestId) && { scope: draft.scope, anchor: draft.anchor } });
+
+  /** Finds what waits to be sent. */
+  function collect() {
+    if (!discussion.canRead) return;
+    const { fresh, begun = [] } = discussion, target = fresh?.getState().target, here = target?.kind === "create" && draftKey(target);
+    const all = server.drafts(about.userId, about.scope.siteId).read().filter(each => !composers.get(each.threadId)?.getState().sending && (each.threadId || target?.kind !== "edit" && draftKey(each) !== here));
+    if (JSON.stringify(all) !== JSON.stringify(begun)) set({ ...discussion, begun: all });
+  }
+
+  /** The person goes on with something that waits: in its thread, or in the field for a new comment. False if its thread is gone. */
+  async function resume(draft: Draft): Promise<boolean> {
+    const { fresh } = discussion, { threadId } = draft, sight = looking, isHere = () => looking === sight && !chosen();
+    hush();
+    if (!threadId) {
+      const target = placeOf(draft), key = draftKey(target), waits = key !== draftKey(draft) && fresh?.getState().drafts?.some(each => draftKey(each) === key);
+      if (fresh?.open(target, draft) && waits) say(t("Send or discard this comment first. Your other draft is kept."));
+      collect();
+      return true;
+    }
+    try {
+      const row = await need(server.thread(threadId));
+      if (!isHere()) return true;
+      show(row);
+      aim();
+      discussion.composer?.open(targetOf(row, draft));
+    } catch (cause) {
+      if (cause === ended || !isHere()) return true;
+      if (isForbidden(cause)) refuse();
+      else say(statusOf(cause) === 404 ? `${t("This discussion is no longer available with your current access.")} ${t("Your draft is preserved.")}` : whyNot(cause));
+      return statusOf(cause) !== 404;
+    }
+    return true;
+  }
+
+  /** Throws away something that waits. */
+  function discard(draft: Draft) {
+    const { threadId } = draft, composer = composers.get(threadId), { target, sending } = composer?.getState() ?? {}, drafts = server.drafts(about.userId, about.scope.siteId);
+    if (sending) return;
+    try {
+      if (composer?.store() === false) throw new Error("No space");
+      drafts.write(drafts.read().filter(each => draftKey(each) !== draftKey(draft)));
+    } catch { return say(t("Could not save the change.")); }
+    // It has read the drafts before, and would write this one back.
+    composer?.stop();
+    composers.delete(threadId);
+    if (composer && composer === discussion.fresh) {
+      if (target?.kind === "create" && target.scope.versionId === about.scope.versionId) place = target.anchor;
+      set({ ...discussion, fresh: undefined });
+    }
+    aim();
   }
 
   const visit = {
@@ -302,14 +367,17 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
   /** The person writes in the thread that is open, or else a new comment. That one is left alone while they only look at the comment that they came for. */
   function aim() {
     const thread = chosen();
-    if (!thread) return looking && !discussion.goal ? begin() : undefined;
+    if (!thread) {
+      if (!looking || discussion.goal) return;
+      begin();
+      return collect();
+    }
     const { id } = thread.thread, composer = composers.get(id) ?? write(id), { target, sending, drafts } = composer.getState();
     if (composer !== discussion.composer) set({ ...discussion, composer });
     // What was written before can be copied also where the person may not answer any more.
     if (sending || target || !thread.permissions.canReply && !drafts?.length) return;
     // The server had the reply already, and what was changed after that is a new wording of it. The reply itself may not have been loaded yet.
-    const old = drafts?.find(({ kind }) => kind === "edit");
-    composer.open(old ? { kind: "edit", thread, message: { ...thread.messages.items[0]!, id: old.messageId!, content: { state: "visible", body: "" } } } : { kind: "reply", thread });
+    composer.open(targetOf(thread, drafts?.find(({ kind }) => kind === "edit")));
   }
 
   /** The person changes a comment of theirs in the open thread. What they had begun there waits, and comes back after it. */
@@ -341,7 +409,10 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
         if (chosen()?.thread.id !== id) say(edits ? t("Your change was not saved. It is still in its thread.") : id ? t("Your reply was not sent. It is still in its thread.") : t("Your comment was not sent. It is still below the list."));
         // The rights, or the thread itself, are others now.
         if (!isRefused(cause)) return;
-      } finally { visits.forEach(({ hear }) => hear(composer, id)); }
+      } finally {
+        visits.forEach(({ hear }) => hear(composer, id));
+        if (isHere()) collect();
+      }
       await list.refresh();
       if (isHere() && !failed && list.getState().problem) say(edits ? t("Your change was saved. It appears when the comments load again.") : id ? t("Your reply was sent. It appears when the comments load again.") : t("Your comment was sent. It appears when the comments load again."));
     });
@@ -547,6 +618,8 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     remove,
     react,
     send,
+    resume,
+    discard,
     decide,
     spot,
     hush,

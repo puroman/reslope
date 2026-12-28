@@ -129,3 +129,16 @@ export function sampleComments(which: "report" | "none" | "long" = "report"): Co
     picture: async id => id === "chart" ? chart : undefined,
   };
 }
+
+/** The report's comments, and what this person has begun to write there: a new comment, two texts in one thread, one in a resolved thread and one whose thread is gone. */
+export function begunComments(): CommentServer {
+  const sample = sampleComments(), base = { scope, requestId: null, updatedAt: Date.now() };
+  sample.drafts(me, scope.siteId).write([
+    { ...base, kind: "create", anchor: { schemaVersion: 1, filePath: "index.html", kind: "html", selector: "p", quote: { exact: "Net revenue closed at $4.82M" }, viewport: { width: 390, height: 844 } }, body: "Is this before or after refunds?" },
+    { ...base, kind: "reply", threadId: "split", body: "Good, I’ll round it. The chart is yours." },
+    { ...base, kind: "edit", threadId: "split", messageId: "split-1", revision: 1, body: "Yes. Both numbers are in this line now, and the difference to the plan is below it." },
+    { ...base, kind: "reply", threadId: "title", body: "The currency is missing again in version 4." },
+    { ...base, kind: "reply", threadId: "gone", body: "The numbers for May came in today. I have put them in the table, and the total is now the same as on the first page.\n\nCan you look at the two that are marked?" },
+  ].map((draft, at) => ({ ...draft, updatedAt: base.updatedAt - at }) as Draft));
+  return { ...sample, thread: async id => { if (id === "gone") throw Object.assign(new Error("Comment not found"), { status: 404 }); return sample.thread(id); } };
+}

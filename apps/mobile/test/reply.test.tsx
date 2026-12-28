@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { COMMENT_LIMITS, type CommentMessage, type CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
+import { COMMENT_LIMITS, type CommentAnchor, type CommentMessage, type CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
+import type { Draft } from "@reslope/ui/comments/core/drafts";
 import { act, useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Platform } from "react-native";
@@ -8,6 +9,7 @@ import { DataProvider, type CommentServer, type Data } from "../src/data.ts";
 import { sampleComments } from "../src/samples/comments.ts";
 import { sampleData, team } from "../src/samples/data.ts";
 import { Comments } from "../src/screens/comment-list.tsx";
+import { oneLine } from "../src/screens/comment-parts.tsx";
 import { useComments } from "../src/screens/comments.ts";
 import { press } from "./press.ts";
 
@@ -118,7 +120,7 @@ describe("a reply", () => {
     await press(() => button("Resolve"));
     await press(() => button("Show resolved (3)"));
     await press(() => row("Priya Nair, 2 hours"));
-    assert.equal(field(), null);
+    assert.equal(field()!.value, "Half");
     await press(() => button("Reopen"));
     assert.equal(field()!.value, "Half");
     await leave();
@@ -1846,5 +1848,177 @@ describe("a reaction", () => {
     await leave();
     await split(reactingOn(() => Promise.reject(refusal(500)), row => ({ ...row, messages: { ...row.messages, items: row.messages.items.map(each => ({ ...each, content: { state: "deleted", deletedAt: 1, deletedBy: "alex" } as const })) } })).server);
     assert.deepEqual([shown(), button("👍")], [[], undefined]);
+  });
+});
+
+describe("what was begun and not sent", () => {
+  const waiting = () => [...document.querySelectorAll("[role=dialog] [role=button][aria-label^='Draft, ']")].map(each => each.getAttribute("aria-label")!.slice(7));
+  const draft = (text: string) => button(`Draft, ${text}`), cross = (text: string) => button(`Discard draft, ${text}`), label = () => field()?.getAttribute("aria-label");
+  const question = () => document.querySelector("[role=alertdialog]"), answer = (name: string) => press(() => [...question()!.querySelectorAll("button")].find(each => each.textContent === name)!);
+  const scope = { siteId: "report", versionId: "v4", entry: { kind: "main" } } as const, base = { schemaVersion: 1, filePath: "index.html" } as const;
+  const chart: CommentAnchor = { ...base, kind: "html", selector: "#chart", quote: { exact: "The chart" }, viewport: { width: 390, height: 844 } }, whole: CommentAnchor = { ...base, kind: "document" };
+  const text = (body: string, age: number, about: Partial<Draft>) => ({ kind: "reply", scope, body, requestId: null, updatedAt: Date.now() - age, ...about }) as Draft;
+  const reply = (body: string, threadId = "split", age = 10) => text(body, age, { threadId }), change = (body: string, messageId = "split-1") => text(body, 20, { kind: "edit", threadId: "split", messageId, revision: 1 });
+  const fresh = (body: string, anchor: CommentAnchor, age = 0, about: Partial<Draft> = {}) => text(body, age, { kind: "create", anchor, ...about });
+  const kept = (server: CommentServer) => server.drafts("alex", "report").read().map(({ body }) => body).sort();
+  /** A server beside a phone that has these, and what it was sent. */
+  function having(drafts: Draft[], change: (sample: CommentServer) => Partial<CommentServer> = () => ({})) {
+    const sent: string[] = [], sample = sampleComments();
+    sample.drafts("alex", "report").write(drafts);
+    const server: CommentServer = { ...sample, create(...given) { sent.push(given[1].body); return sample.create(...given); }, send(...given) { sent.push(given[1].body); return sample.send(...given); }, ...change(sample) };
+    return { server, sent };
+  }
+
+  it("stands above the comments, but not what is in the field already, and only of this person here", async () => {
+    const asked: string[] = [], { server, sent } = having([], () => ({ drafts: (person, site) => {
+      asked.push(`${person} ${site}`);
+      return own;
+    } })), own = sampleComments().drafts("alex", "report");
+    await open(server);
+    assert.deepEqual([waiting(), document.querySelector("[aria-label=Drafts]")], [[], null]);
+    own.write([fresh("In the field", whole), fresh("Is this\n before refunds?", chart, 5), reply("Both"), change("Yes, both.")]);
+    await leave();
+    await open(server);
+    assert.deepEqual([field()!.value, waiting()], ["In the field", ["Is this before refunds?", "Both", "Yes, both."]]);
+    assert.ok(document.querySelector("[aria-label=Drafts]")!.compareDocumentPosition(row("Sam Okafor")!) & Node.DOCUMENT_POSITION_FOLLOWING);
+    assert.deepEqual([[...new Set(asked)], sent], [["alex report"], []]);
+  });
+
+  it("goes on in its thread after a tap, each of two there with its own text", async () => {
+    const { server, sent } = having([reply("Both"), change("Yes, both.")]);
+    await open(server);
+    for (const [body, name] of [["Both", "Reply"], ["Yes, both.", "Edit comment"], ["Both", "Reply"]] as const) {
+      await press(() => draft(body));
+      assert.deepEqual([label(), field()!.value], [name, body]);
+      assert.match(sheet(), /Can we split expansion/);
+      await press(() => button("Back to comments"));
+      assert.deepEqual(waiting().sort(), ["Both", "Yes, both."]);
+    }
+    await press(() => draft("Both"));
+    await type("Both of them");
+    await press(() => button("Send"));
+    // The other one comes back after it.
+    assert.deepEqual([sent, label(), field()!.value], [["Both of them"], "Edit comment", "Yes, both."]);
+    await press(() => button("Back to comments"));
+    assert.deepEqual(waiting(), ["Yes, both."]);
+  });
+
+  it("goes on in a resolved thread too, and can be sent there", async () => {
+    const { server, sent } = having([reply("One more thing", "title")]);
+    await open(server);
+    await press(() => draft("One more thing"));
+    assert.deepEqual([label(), field()!.value, Boolean(button("Reopen"))], ["Reply", "One more thing", true]);
+    await press(() => button("Send"));
+    assert.deepEqual([sent, field(), kept(server)], [["One more thing"], null, []]);
+  });
+
+  it("stays with its whole text if its thread is gone, and says so", async () => {
+    const long = `${"A long answer. ".repeat(12)}\nThe end`, { server } = having([reply(long, "lost"), reply("Both")], sample => ({ thread: async id => { if (id === "lost") throw refusal(404); return sample.thread(id); } }));
+    await open(server);
+    const shown = () => draft(oneLine(long))!.textContent!;
+    assert.ok(!shown().includes("\n"));
+    await press(() => draft(oneLine(long)));
+    assert.match(sheet(), /This discussion is no longer available with your current access\. Your draft is preserved\./);
+    assert.ok(shown().endsWith(long));
+    assert.deepEqual([kept(server).length, waiting().length, label()], [2, 2, "Add a comment"]);
+    await press(() => cross(oneLine(long)));
+    await answer("Discard");
+    assert.deepEqual([kept(server), waiting()], [["Both"], ["Both"]]);
+  });
+
+  it("stays on the phone if the person may not read the comments any more", async () => {
+    const { server } = having([reply("Both")], () => ({ thread: async () => { throw refusal(403); } }));
+    await open(server);
+    await press(() => draft("Both"));
+    assert.match(sheet(), /You can’t read these comments/);
+    assert.deepEqual([waiting(), kept(server)], [[], ["Both"]]);
+  });
+
+  it("can be tried again without an answer, and opens nothing once the comments were closed", async () => {
+    let reads = () => Promise.reject<CommentThreadDetail>(new Error("No route"));
+    const { server } = having([reply("Both")], () => ({ thread: () => reads() })), sample = sampleComments();
+    await open(server);
+    await press(() => draft("Both"));
+    assert.match(sheet(), /No answer from the server\. Try again\./);
+    const { promise, resolve } = Promise.withResolvers<CommentThreadDetail>();
+    reads = () => promise;
+    await press(() => draft("Both"));
+    await act(async () => show(false));
+    await act(async () => show(true));
+    await act(async () => resolve(await sample.thread("split")));
+    await settle();
+    assert.deepEqual([label(), waiting()], ["Add a comment", ["Both"]]);
+    await press(() => draft("Both"));
+    assert.equal(field()!.value, "Both");
+  });
+
+  it("takes its turn in the field for a new comment, at its own place", async () => {
+    const { server, sent } = having([fresh("About all", whole), fresh("About the chart", chart, 5)]);
+    await open(server);
+    assert.deepEqual([field()!.value, waiting()], ["About all", ["About the chart"]]);
+    await press(() => draft("About the chart"));
+    assert.deepEqual([field()!.value, label(), waiting()], ["About the chart", "Add a comment, The chart", ["About all"]]);
+    await type("About this chart");
+    await press(() => draft("About all"));
+    assert.deepEqual([field()!.value, waiting()], ["About all", ["About this chart"]]);
+    assert.deepEqual([kept(server), sent], [["About all", "About this chart"], []]);
+  });
+
+  it("goes on in this version if it was begun in another one, unless another text is there first", async () => {
+    const older = { scope: { ...scope, versionId: "v3" } };
+    const { server } = having([fresh("About all", whole), fresh("Of version 3", chart, 5, older)]);
+    await open(server);
+    await press(() => draft("Of version 3"));
+    assert.match(sheet(), /Send or discard this comment first\. Your other draft is kept\./);
+    assert.deepEqual([field()!.value, waiting()], ["About all", ["Of version 3"]]);
+    await type("");
+    await press(() => draft("Of version 3"));
+    assert.deepEqual([field()!.value, label(), waiting()], ["Of version 3", "Add a comment", []]);
+    assert.deepEqual(server.drafts("alex", "report").read().map(({ body, scope }) => [body, scope.versionId]), [["Of version 3", "v4"]]);
+  });
+
+  it("is thrown away only after the question, and does not come back", async () => {
+    const { server, sent } = having([fresh("About all", whole), fresh("About the chart", chart, 5), reply("Both"), change("Yes, both.")]);
+    await open(server);
+    // The thread was open before, so its field knows both.
+    await press(() => draft("Both"));
+    await press(() => button("Back to comments"));
+    await press(() => cross("Both"));
+    assert.match(question()!.textContent!, /^Discard this draft\?You can’t undo this\./);
+    await answer("Cancel");
+    assert.deepEqual([question(), waiting().length], [null, 3]);
+    await press(() => cross("Both"));
+    await answer("Discard");
+    await press(() => cross("About the chart"));
+    await answer("Discard");
+    assert.deepEqual([waiting(), field()!.value, kept(server)], [["Yes, both."], "About all", ["About all", "Yes, both."]]);
+    await press(() => draft("Yes, both."));
+    assert.equal(field()!.value, "Yes, both.");
+    await leave();
+    await open(server);
+    assert.deepEqual([waiting(), field()!.value, kept(server), sent], [["Yes, both."], "About all", ["About all", "Yes, both."], []]);
+  });
+
+  it("does not wait while it is on its way, and does again if it was not sent", async () => {
+    const { promise, reject } = Promise.withResolvers<never>(), { server } = having([], () => ({ send: () => promise }));
+    await open(server);
+    await press(() => row("Priya Nair"));
+    await type("Both");
+    await press(() => button("Send"));
+    await press(() => button("Back to comments"));
+    assert.deepEqual(waiting(), []);
+    await act(async () => reject(new Error("No route")));
+    await settle();
+    assert.deepEqual(waiting(), ["Both"]);
+  });
+
+  it("is not thrown away if the phone cannot write, and says so", async () => {
+    const { server } = having([reply("Both")]), store = server.drafts("alex", "report");
+    server.drafts = () => ({ read: store.read, write() { throw new Error("Full"); } });
+    await open(server);
+    await press(() => cross("Both"));
+    await answer("Discard");
+    assert.match(sheet(), /Could not save the change\./);
+    assert.deepEqual(waiting(), ["Both"]);
   });
 });
