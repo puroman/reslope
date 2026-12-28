@@ -19,6 +19,7 @@ import { resolveSession } from "@/lib/session";
 import { capturePasscodeAdmission, hashToken, shareTokenFromRequest } from "@/lib/share";
 import type { Session } from "@/lib/types";
 import { sweepExpiredSessions, UPLOAD_SESSION_TTL_MS, type UploadSession } from "@/lib/upload-session";
+import { packageTitle } from "@reslope/contracts/package-contract";
 import type { PackageJobStatus } from "@reslope/contracts/package-job";
 
 const RENEW_MS = 10_000;
@@ -104,7 +105,7 @@ export async function enqueuePackageJob(request: Request, upload: UploadSession,
   await rbacTransaction(async q => {
     await jobs.queueJob(q, {
       versionId, owner, expiresAt, payload: JSON.stringify(saved),
-      title: upload.title ?? upload.packageOptions?.name ?? null, targetSlug: saved.slug,
+      title: upload.title ?? upload.packageOptions?.name ?? (upload.packageOptions?.source === "folder" ? packageTitle(upload.files.map(file => file.relpath)) : null), targetSlug: saved.slug,
     }, Date.now());
     // Another commit of this upload can have been faster.
     if (new URL(saved.url).searchParams.has("start")) await assertStartsPrivate(versionId, owner, q);

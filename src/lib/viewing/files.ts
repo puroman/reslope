@@ -8,10 +8,10 @@ import { StorageError } from "@/lib/storage/rules/objects";
 import { safeRelativePath } from "@/lib/storage/rules/paths";
 import type { SiteKind, Version } from "@/lib/types";
 import { declaresComments } from "@reslope/contracts/capabilities";
-import { PACKAGE_ENTRY, packageLandingPage } from "@reslope/contracts/package-contract";
+import { mediaTag, PACKAGE_ENTRY, packageLandingPage } from "@reslope/contracts/package-contract";
 import { rasterMediaType, rasterTypes } from "@reslope/contracts/raster-image";
 import { packageBase, packageCss, packageHtml } from "./package-links";
-import { completeFragment, framePage, imagePage, insertInHead, packageLocationScript, viewingPolicy, type PageFrame } from "./page";
+import { completeFragment, framePage, insertInHead, mediaPage, packageLocationScript, viewingPolicy, type PageFrame } from "./page";
 import { stillPage } from "./still";
 
 /** One version's stored files. */
@@ -69,7 +69,7 @@ const TYPES: Record<string, string> = {
   ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
 };
-const PAGE = /\.html?$/i, PICTURE = /\.(png|jpe?g|gif|webp|avif|svg)$/i, VIDEO = /\.(mp4|mov|webm)$/i, RANGED = /\.(mp[34]|mov|webm|m4a|ogg|wav|pdf)$/i;
+const PAGE = /\.html?$/i, VIDEO = /\.(mp4|mov|webm)$/i, RANGED = /\.(mp[34]|mov|webm|m4a|ogg|wav|pdf)$/i;
 /** What a package may show. Everything else in it stays listed and unopened. */
 const PACKAGE_FILE = /\.(html?|css|m?js|json|map|png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|otf|mp[34]|mov|m4a|webm|ogg|wav|wasm)$/i;
 const SHARED = "public, max-age=60", REVALIDATE = "private, no-cache, must-revalidate", NEVER = "no-store";
@@ -135,7 +135,9 @@ export async function openFile(version: OpenVersion, ask: FileRequest): Promise<
     const landing = atEntry && !ask.listing ? index : null;
     if (landing && !ask.thumbnail) return send(307, "", { location: root + encodeURIComponent(landing), "cache-control": "private, no-store" });
 
-    const asked = safeRelativePath(atEntry ? cover ?? landing ?? entry : ask.path!.join("/"), packaged ? "package" : "website");
+    // A package of one picture, video or sound opens on it.
+    const only = atEntry && !ask.listing && packageMeta?.files.length === 1 && mediaTag(packageMeta.files[0].path) ? packageMeta.files[0].path : null;
+    const asked = safeRelativePath(atEntry ? cover ?? landing ?? only ?? entry : ask.path!.join("/"), packaged ? "package" : "website");
     if (!packaged && /(^|\/)\./.test(asked)) throw new BadRequestError("dotfiles are not served");
     let target = asked, found = await files.stat(target);
     if (found === "directory") found = await files.stat(target = `${asked}/index.html`);
@@ -144,17 +146,18 @@ export async function openFile(version: OpenVersion, ask: FileRequest): Promise<
     const missing = () => ask.navigation ? send(404, missingPage(asked, root), { "content-type": TYPES[".html"], "cache-control": NEVER }) : refuse(404, "file not found");
     if (found !== "file") return missing();
 
+    const shown = mediaTag(target) && (packaged && (ask.navigation || target === only) || ask.image && mediaTag(target) === "img");
     const directory = packaged && target === PACKAGE_ENTRY, extension = path.extname(target).toLowerCase();
     if (packaged && !directory) {
       if (!listed(target)) return missing();
-      if (ask.navigation && !PAGE.test(target) && !(ask.image && PICTURE.test(target))) return refuse(415, "This file cannot be previewed");
+      if (ask.navigation && !PAGE.test(target) && !shown) return refuse(415, "This file cannot be previewed");
       if (!PACKAGE_FILE.test(target)) return refuse(415, "This package file is not a preview resource");
     }
     if (packaged && ask.download) return refuse(403, "Individual package downloads are not supported");
     const original = version.kind === "document" && target.startsWith("original/");
     if (ask.navigation && extension === ".pdf" && !ask.download && !original) return sendPage(bundledPdfViewer(mount, target, ask.thumbnail, ask.forApp), { path: target, document: true });
     const location = packaged ? packageLocationScript(directory, reader) : "";
-    if (ask.image && PICTURE.test(target)) return sendPage(insertInHead(imagePage(target), location), { path: target });
+    if (shown) return sendPage(insertInHead(mediaPage(target), location), { path: target });
 
     const headers: Record<string, string> = { "content-type": TYPES[extension] ?? "application/octet-stream", "cache-control": SHARED };
     if (ask.download || original) Object.assign(headers, attachment(path.posix.basename(target)));

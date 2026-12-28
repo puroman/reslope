@@ -16,6 +16,7 @@ function showDocument(vendor: string, load: () => Promise<PdfJs>, loadWorker: ()
   function explain(title: string, text: string) {
     part("errtitle").textContent = title;
     part("errmsg").textContent = text;
+    part("wait").hidden = true;
     notice.style.display = "block";
   }
 
@@ -198,7 +199,7 @@ function showDocument(vendor: string, load: () => Promise<PdfJs>, loadWorker: ()
       catch { container.replaceChildren(); } // the drawing is still good, and comments can mark an area of it
       await addLinks(page, container).catch(error => console.error(`[document-viewer] links of page ${sheet.number}:`, error));
       sheet.drawn = wanted;
-      painted = true;
+      painted = part("wait").hidden = true;
       notice.style.display = "none";
       tell("page-rendered", sheet.number);
     }
