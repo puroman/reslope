@@ -18,8 +18,9 @@ import { FeedResults } from "./feed-results";
 import { FolderControls, PlaceMenu } from "./folder-controls";
 import type { translator } from "./i18n";
 import { isVisitor, type HomePage, type Presentation } from "./presentation";
+import { useFreshLibrary } from "./use-fresh-library";
 
-/** How far each entry of the history was scrolled, for the way back to it. */
+/** How far each entry of the history was scrolled, and each address when it was last open, for the ways back to them. */
 const scrolled = new Map<string, number>();
 
 export function Directory({ listing, t, recent }: { listing: Presentation; recent?: RecentShelf; t: ReturnType<typeof translator> }) {
@@ -34,9 +35,11 @@ export function Directory({ listing, t, recent }: { listing: Presentation; recen
   const { confirm } = useConfirm();
   const { revalidate } = useRevalidator();
   const navigate = useNavigate();
-  const { key } = useLocation();
+  const { key, pathname, search, state } = useLocation();
   const missed = useRouteLoaderData<HomePage>("home")?.missed;
   const scroller = useRef<HTMLDivElement>(null);
+  useFreshLibrary(scroller, !missed && !recent && !isVisitor(listing));
+  const address = pathname + search, back = Boolean(state?.back);
   const itemActions = useFeedItemActions(listing);
   const { items, total, query, folders, viewer } = listing;
   const place = recent ? "recent" : query.scope;
@@ -51,8 +54,12 @@ export function Directory({ listing, t, recent }: { listing: Presentation; recen
   const pages = Math.max(1, Math.ceil(total / pageSize));
   useLayoutEffect(() => {
     // Then the list on the screen stays, under another entry.
-    if (!missed) scroller.current?.scrollTo({ top: scrolled.get(key) ?? 0 });
-  }, [key, missed, recent?.ready]);
+    if (missed) return;
+    // Back in the reader is a link, so it makes an entry of its own.
+    const top = scrolled.get(key) ?? (back ? scrolled.get(address) : 0) ?? 0;
+    scroller.current?.scrollTo({ top });
+    scrolled.set(address, top);
+  }, [key, address, back, missed, recent?.ready]);
 
   function change(patch: Record<string, string>) {
     const next = new URLSearchParams(params);
@@ -66,7 +73,12 @@ export function Directory({ listing, t, recent }: { listing: Presentation; recen
 
   const where = folder?.name ?? (place === "feed" ? query.tags.join(", ") : t(SCOPES.find(([scope]) => scope === place)![1]));
   const narrowed = Boolean(where) || folderId !== "all" || query.kind !== "all" || ("sharing" in query && query.sharing !== "all");
-  const everywhere = narrowed && !isVisitor(listing) && <Button onClick={() => change({ scope: "", folder: "", tag: "", kind: "", sharing: "" })}>{t("Search everywhere")}</Button>;
+  const everywhere = narrowed && !isVisitor(listing) && <Button onClick={() => {
+    change({ scope: "", folder: "", tag: "", kind: "", sharing: "" });
+    // This button goes. The closed sidebar takes no keyboard, and then the page has it.
+    document.getElementById("main")?.focus({ preventScroll: true });
+    document.getElementById("feed-filters")?.querySelector("input")?.focus();
+  }}>{t("Search everywhere")}</Button>;
 
   const name = q ? <><span className="max-sm:hidden">{t("Results for “{q}”", { q })}</span><span className="sm:hidden">“{q}”</span></>
     : folder?.name ?? (folderId === "unfiled" ? t("No folder") : query.tags.join(", ") || t(SCOPES.find(([scope]) => scope === place)![1]));
@@ -100,7 +112,7 @@ export function Directory({ listing, t, recent }: { listing: Presentation; recen
       </>} />
     {missed && <div className="px-6 pb-3 max-sm:px-4"><Banner again={() => void navigate({ pathname: "/", search: missed.search }, { replace: missed.stepped })}>
       {t("Could not load that part of the library.")}</Banner></div>}
-    <div className={scrollClass} ref={scroller} onScroll={event => scrolled.set(key, event.currentTarget.scrollTop)}>
+    <div className={scrollClass} ref={scroller} onScroll={({ currentTarget: { scrollTop } }) => { scrolled.set(key, scrollTop); scrolled.set(address, scrollTop); }}>
       {recent && !recent.ready ? <ResultsSkeleton />
         : items.length > 0 ? <FeedResults view={view} items={items} actions={itemActions} removeRecent={recent?.remove} />
         : <EmptyState icon={icon} title={title} actions={action}>{text}</EmptyState>}

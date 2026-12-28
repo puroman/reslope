@@ -72,6 +72,10 @@ for (const mount of mounts) {
     await page.locator(uploadButton("Upload")).click();
 
     const viewPackage = '.package-upload-hint a[href*="/s/"]';
+    // The library shows it by itself, as soon as it is ready.
+    await page.waitForSelector(viewPackage);
+    const packageSlug = await page.$eval(viewPackage, link => new URL((link as HTMLAnchorElement).href).pathname.split("/").at(-1)!);
+    await page.waitForSelector(`#feed-results [data-slug="${packageSlug}"]`, { timeout: 5000 });
     await page.locator(viewPackage).click();
     await openReaderMore(page);
     const packageRevision = await page.$eval("[data-artifact-version]", el => (el as HTMLElement).dataset.artifactVersion);
