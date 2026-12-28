@@ -255,7 +255,8 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     if (type === "mouseUp") onStep(by);
   });
 
-  const isPage = (address: string) => ["page", "browser"].includes(destination(address, server) ?? "");
+  /** What shows in this window. With `agents`, the guard stops what the browser would show, so no load begins. */
+  const isPage = (address: string) => ["page", ...agents ? [] : ["browser"]].includes(destination(address, server) ?? "");
   // Every page load comes here first: of the app, of the page itself, and Back and Forward.
   contents.on("did-start-navigation", ({ url, isMainFrame, isSameDocument }) => {
     if (isMainFrame && !(isSameDocument && isSamePage(url))) left++;
