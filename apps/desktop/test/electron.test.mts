@@ -2227,6 +2227,24 @@ it("keeps the list for the next start, and explains a server that is gone", asyn
   await eventually(() => ask("order"), [0, 2]);
 });
 
+it("shows a server again by itself soon after it is back", async () => {
+  await startWithServers();
+  await stop();
+  const { port } = installations.address() as AddressInfo;
+  installations.closeAllConnections();
+  await new Promise(done => installations.close(done));
+  try {
+    await startAgain();
+    await eventually(() => shows("h1").catch(() => null), "This server can’t be reached.");
+    // Trying says nothing while it does not help.
+    await ask("run", 0, `{ window.changes = 0; new MutationObserver(() => { window.changes++; }).observe(document.body, { childList: true, subtree: true, characterData: true }); }`);
+    await pause(12_000);
+    assert.equal(await ask("run", 0, "changes"), 0);
+  } finally { await once(installations.listen(port, "127.0.0.1"), "listening"); }
+  await eventually(async () => (await ask("order")).at(-1), 1, 20_000);
+  await eventually(() => ask("run", 1, `document.title.includes("Studio")`), true);
+});
+
 it("starts with an empty list when the file is damaged, and keeps the file", async () => {
   await startWithServers();
   const file = join(profile, "servers.json"), damaged = readFileSync(file, "utf8").slice(0, -20);
