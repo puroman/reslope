@@ -650,12 +650,13 @@ async function start() {
         onRead: artifact => lookAt(id, artifact),
         openHere: address => openHere(address, () => server.view === front()),
         onHome: from => {
+          // At once, because after the wait the person can have pressed the next button.
+          if (server.view !== front() || !server.view.webContents.isFocused()) return;
+          ownView.view.webContents.focus();
           // The state first, because a button that was off cannot take the keyboard.
           void state().then(next => {
             ownView.sendState(next);
-            if (window.isDestroyed() || server.view !== front() || !server.view.webContents.isFocused()) return;
-            ownView.view.webContents.focus();
-            ownView.show({ reader: from });
+            if (!window.isDestroyed()) ownView.show({ reader: from });
           });
         },
         onPage: () => {
