@@ -153,8 +153,12 @@ describe("comments that were not sent yet", () => {
     }
     write(sam, "On its way", "alex", "report2");
     assert.deepEqual(words(alex, "alex", "report").sort(), ["On its way", `Written later by ${alex}`]);
+    const back = start(alex);
+    back.open({ kind: "reply", thread });
+    assert.equal(back.getState().text.body, "On its way");
     answer();
     await sending;
+    back.stop();
     assert.deepEqual([words(alex, "alex", "report"), words(sam, "alex", "report"), words(sam, "alex", "report2")], [[`Written later by ${alex}`], [`Written later by ${sam}`], ["On its way"]]);
   });
 });
