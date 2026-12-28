@@ -599,6 +599,8 @@ A web view in an app has no session cookie. `GET /api/v1/artifacts/<slug>/previe
 
 `uses` names the [capabilities](ARTIFACT-RUNTIME.md#ask-for-a-capability) that the version declares: `db`, `user`, `comments`, `downloads`, `artifact` (also for `self`) and `connectors`, or `[]` for none. They need the reader around the page, so they do not work at this address. If there is a name your app cannot handle, or does not know, open the artifact in the browser. You get names only, never rules, scopes or connectors. A server before 0.3.9 leaves the field out.
 
+An HTML page gets [`data-theme`](ARTIFACT-RUNTIME.md#where-a-page-runs) from `prefers-color-scheme` in your web view, also when that changes. Your app sends nothing for it.
+
 A document, such as a PDF or slides, comes as a page that fills the web view: no toolbar, no download links, and light or dark as the phone is. If the server could not turn the file into pages, its page only downloads the file. `uses` then has `downloads`, so the browser opens it.
 
 Check that `url` is on the server you asked, as `previewAddress` in `packages/client` does, and load it in the web view. The page stays in the same [sandbox](../SECURITY.md#uploaded-pages) as in the web app.
