@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ShareMemberResult, SharePanelData } from "@reslope/contracts/share-panel";
 import { useToast } from "../design";
-import { answerInTime } from "../reader/site-data";
+import { answerInTime, siteNow } from "../reader/site-data";
 import { useUi } from "../runtime";
 import type { LinkState, Sharing } from "./share-model";
 import { refusedWith, sharingRequest, unanswered } from "./sharing-request";
 
-type State = { shown: Sharing | null; status: "loading" | "ready" | "saving" | "failed"; confirmed: boolean };
+type State = { shown: Sharing | null; status: "loading" | "ready" | "saving" | "failed"; confirmed: boolean; /** The artifact was deleted, or this person may not open it any more. */ gone?: boolean };
 
 /** Reads and changes who can open one artifact. What the server last confirmed stays during a refresh,
     but not after a failed read or a conflict: then nothing is shown until the server has answered again. */
@@ -28,13 +28,13 @@ export function useSharing(slug: string, enabled: boolean, onChanged: () => void
         const next = await page(`&cursor=${encodeURIComponent(panel.nextCursor)}`), known = new Set(panel.bindings.map(({ id }) => id));
         panel = { ...next, bindings: [...panel.bindings, ...next.bindings.filter(({ id }) => !known.has(id))] };
       }
-      const link = panel.canManageSharing ? await sharingRequest<LinkState>(request, `${site}/main-sharing`, { signal }) : null;
+      const [link, now] = await Promise.all([panel.canManageSharing ? sharingRequest<LinkState>(request, `${site}/main-sharing`, { signal }) : null, siteNow(request, slug)]);
       if (signal.aborted) return;
-      setState({ shown: { panel, link }, status: "ready", confirmed: true });
-    } catch {
-      if (!signal.aborted) setState(now => ({ ...now, status: "failed", confirmed: false }));
+      setState({ shown: { panel, link, title: now?.title }, status: "ready", confirmed: true });
+    } catch (error) {
+      if (!signal.aborted) setState(now => ({ ...now, status: "failed", confirmed: false, gone: refusedWith(error, 404) }));
     }
-  }, [panelPath, request, site]);
+  }, [panelPath, request, site, slug]);
   useEffect(() => {
     if (!enabled) return;
     const refresh = () => void load();
@@ -75,12 +75,12 @@ export function useSharing(slug: string, enabled: boolean, onChanged: () => void
       throw error;
     }
   }
-  const { shown, status, confirmed } = state, sharing = confirmed ? shown : null;
+  const { shown, status, confirmed, gone } = state, sharing = confirmed ? shown : null;
   const search = useCallback(async (term: string, signal: AbortSignal) =>
     // A refreshed list of people also asks for the search results again.
     sharing ? (await sharingRequest<{ members: ShareMemberResult[] }>(request, `${panelPath}&q=${encodeURIComponent(term)}`, { signal })).members : [],
   [panelPath, request, sharing]);
-  return { sharing, status, load, write, search, isWriting: () => writing.current,
+  return { sharing, status, gone, title: shown?.title, load, write, search, isWriting: () => writing.current,
     /** Also known while nothing is shown, so that the address is never copied without its passcode. */
     asksPasscode: shown?.link?.policy.audience === "passcode" };
 }

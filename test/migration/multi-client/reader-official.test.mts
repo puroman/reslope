@@ -54,7 +54,7 @@ for (const mount of ["", "/migration"]) {
     await chooseNext();
     // The question replaces the list.
     await owner.waitForSelector(".version-list", { hidden: true });
-    assert.match(await owner.$eval(question, dialog => dialog.textContent!), /It becomes version 3 of .*Version 1 stays the official one\./);
+    assert.match(await owner.$eval(question, dialog => dialog.textContent!), /It becomes version 3 of .*The official version stays the same\./);
     await owner.locator('[role=dialog] ::-p-aria([name="Cancel"][role="button"])').click();
     await owner.waitForSelector(question, { hidden: true });
     await openPage(owner, reader + "?version=" + fixture.first);

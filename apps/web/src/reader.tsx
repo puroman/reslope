@@ -29,7 +29,7 @@ import { useFrameMessage } from "@reslope/ui/reader/frame-message";
 import PreviewNavigation from "@reslope/ui/reader/preview-navigation";
 import PackageNavigation from "@reslope/ui/reader/package-navigation";
 import RecentTracker from "@reslope/ui/feed/recent-tracker";
-import { OFFICIAL_CHANGED } from "@reslope/ui/reader/site-data";
+import { OFFICIAL_CHANGED, siteNow } from "@reslope/ui/reader/site-data";
 import VersionHistory, { useVersions } from "@reslope/ui/reader/version-history";
 import { DownloadDialog } from "@reslope/ui/reader/site-download";
 import { dataRuntimeProtocol } from "@reslope/contracts/artifact-data-runtime";
@@ -198,6 +198,22 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     window.addEventListener("message", receive);
     return () => window.removeEventListener("message", receive);
   }, [gallery, path, slug, frameRef]);
+
+  // A new title is no new version, so nothing announces it. Whoever comes back to the page gets it.
+  const lookForTitle = useEffectEvent(() => {
+    if (!shareToken) void siteNow(request, slug).then(now => { if (now && now.title !== title) void revalidate(); });
+  });
+  useEffect(() => {
+    let asked = 0;
+    const back = () => {
+      // The keyboard also comes back from the artifact itself, again and again.
+      if (Date.now() - asked < 10_000) return;
+      asked = Date.now();
+      lookForTitle();
+    };
+    window.addEventListener("focus", back);
+    return () => window.removeEventListener("focus", back);
+  }, []);
 
   const [binding] = useState(readerBinding);
   const commentComposer: CommentComposerRef = useRef(null);
