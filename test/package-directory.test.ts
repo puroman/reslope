@@ -46,7 +46,7 @@ it("displays markup literally and encodes a hash in a file link", () => {
   expect(document.querySelector("a")?.getAttribute("href")).toBe(encodeURIComponent(name));
 });
 
-it("pairs each filename with its own icon and size, linking only the page", () => {
+it("pairs each filename with its own icon and size, linking what a page can show", () => {
   const types = {
     "index.html": "code", "photo.png": "image", "clip.mov": "media", "backup.7z": "archive",
     "data.xlsx": "sheet", "notes.pdf": "text", "unknown.bin": "file",
@@ -54,7 +54,7 @@ it("pairs each filename with its own icon and size, linking only the page", () =
   const { html, all, document } = listing("<Report>", Object.keys(types).map(path => file(path, 2048)), ["empty"]);
   expect(html).toContain("&lt;Report&gt;");
   expect(html).not.toContain('href="notes.pdf"');
-  expect(all("a").map(link => link.getAttribute("href"))).toEqual(["index.html"]);
+  expect(all("a").map(link => link.getAttribute("href"))).toEqual(["clip.mov", "index.html", "photo.png"]);
   expect(document.querySelector('summary [data-file-type="folder"]')).toBeTruthy();
   for (const [path, type] of Object.entries(types)) {
     const row = document.querySelector('[data-path="' + path + '"]');

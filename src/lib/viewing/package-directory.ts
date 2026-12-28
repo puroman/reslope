@@ -2,7 +2,7 @@ import { checkTree } from "@/lib/archives/tree";
 import { BadRequestError } from "@/lib/errors";
 import { packageDirectoryStyle } from "@/lib/package-directory-style";
 import { safeRelativePath } from "@/lib/storage/rules/paths";
-import { PACKAGE_DIR, type PackageFile } from "@reslope/contracts/package-contract";
+import { mediaTag, PACKAGE_DIR, type PackageFile } from "@reslope/contracts/package-contract";
 import type { Translator } from "@reslope/contracts/i18n";
 import { escapeHtml } from "./page";
 
@@ -42,7 +42,7 @@ function fileRow({ path, size }: PackageFile): string {
   const [type, , mark] = TYPES.find(([, names]) => names.test(path))!;
   const row = `${icon(type, SHEET + mark)}<span class="name">${escapeHtml(path.split("/").pop()!)}</span><small>${fileSize(size)}</small>`;
   const link = escapeHtml(path.split("/").map(encodeURIComponent).join("/"));
-  return `<li data-path="${escapeHtml(path)}">${/\.html?$/i.test(path) ? `<a class="file-row" href="${link}">${row}</a>` : `<div class="file-row">${row}</div>`}</li>`;
+  return `<li data-path="${escapeHtml(path)}">${/\.html?$/i.test(path) || mediaTag(path) ? `<a class="file-row" href="${link}">${row}</a>` : `<div class="file-row">${row}</div>`}</li>`;
 }
 
 type Folder = Map<string, Folder | PackageFile>;
