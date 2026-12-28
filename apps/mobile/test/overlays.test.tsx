@@ -8,6 +8,7 @@ import * as iosMenu from "../src/parts/menu.tsx";
 import * as androidMenu from "../src/parts/menu.android.tsx";
 import * as iosMessage from "../src/parts/message.tsx";
 import * as androidMessage from "../src/parts/message.android.tsx";
+import { Behind } from "../src/parts/contrast.ts";
 import * as iosSheet from "../src/parts/sheet.tsx";
 import * as androidSheet from "../src/parts/sheet.android.tsx";
 
@@ -256,6 +257,30 @@ describe("Android's sheet", () => {
     assert.notEqual(dialog(), first);
     await act(async () => gone());
     assert.ok(dialog(), "the end of the first one does not close the second");
+  });
+
+  for (const dark of [false, true]) it(`has a clock for the page, and for itself where it is behind the clock, in ${dark ? "dark" : "light"} mode`, async () => {
+    theme.dark = dark;
+    const own = dark ? "light" : "dark";
+    const over = (page?: string, second = false) => (
+      <Behind value={page}><Sheet open onClose={call("close")} title="Comments" resizable="half"><Sheet open={second} onClose={call("close")} title="Reactions" resizable="full"><p /></Sheet></Sheet></Behind>
+    );
+    try {
+      for (const [page, icons] of [["#ffffff", "dark"], ["#0b1020", "light"], [undefined, own]] as const) {
+        await draw(over(page));
+        assert.equal(bars.sheet, icons, `half over ${page}`);
+        await press(named("Make larger"));
+        assert.equal(bars.sheet, own, `full over ${page}`);
+        await draw(over(page, true));
+        const smaller = [...document.querySelectorAll("[aria-label='Make smaller']")];
+        assert.equal(smaller.length, 2);
+        await press(smaller[1]);
+        assert.equal(bars.sheet, own, `over the first sheet, not over ${page}`);
+        await draw(<p />);
+      }
+    } finally {
+      theme.dark = false;
+    }
   });
 
   it("keeps a drag that is under way when it is drawn again", async () => {

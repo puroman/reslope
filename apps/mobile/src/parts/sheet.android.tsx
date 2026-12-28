@@ -1,10 +1,11 @@
 import { Box, ModalBottomSheet, RNHostView, type ModalBottomSheetRef } from "@expo/ui/jetpack-compose";
 import { animateContentSize, fillMaxHeight, fillMaxWidth } from "@expo/ui/jetpack-compose/modifiers";
-import { useEffect, useRef, useState, type ComponentRef, type Ref, type RefObject } from "react";
+import { use, useEffect, useRef, useState, type ComponentRef, type Ref, type RefObject } from "react";
 import { Keyboard, PanResponder, Pressable, ScrollView, Text, useWindowDimensions, View, type ScrollViewProps } from "react-native";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { t } from "@/i18n";
 import { useColors } from "@/theme";
+import { Behind, isDark } from "./contrast";
 import { Host } from "./host";
 import { Icon } from "./icon";
 import type { IconName } from "./icons";
@@ -53,6 +54,8 @@ function Shown({ sheet, onClose, title, count, button, resizable, scrolls, foote
   const colors = useColors();
   const { width, height } = useWindowDimensions();
   const [full, setFull] = useState(resizable === "full");
+  // Behind the clock is the page, and the sheet itself once it is as high as the screen.
+  const page = use(Behind), behind = full ? undefined : page;
   useEffect(() => {
     if (!resizable) return;
     const keyboard = Keyboard.addListener("keyboardDidShow", () => setFull(true));
@@ -94,10 +97,12 @@ function Shown({ sheet, onClose, title, count, button, resizable, scrolls, foote
   );
   return (
     <Host style={{ position: "absolute" }}>
-      <ModalBottomSheet ref={sheet} onDismissRequest={onClose} skipPartiallyExpanded containerColor={colors.sheet} contentColor={colors.foreground}
+      {/* Its window has a clock and buttons of its own. Material makes them light or dark by this color, which nothing else here takes.
+          The system draws a strip under three buttons, so they can be read over the sheet too. */}
+      <ModalBottomSheet ref={sheet} onDismissRequest={onClose} skipPartiallyExpanded containerColor={colors.sheet} contentColor={behind ? isDark(behind) ? "#ffffff" : "#000000" : colors.foreground}
         scrimColor={resizable && "transparent"} showDragHandle={!resizable} sheetGesturesEnabled={!resizable}>
         <Box modifiers={[animateContentSize(), fillMaxWidth(), ...(resizable ? [fillMaxHeight(full ? 1 : 0.6)] : [])]}>
-          <RNHostView matchContents={resizable ? undefined : { vertical: true }}>
+          <RNHostView matchContents={resizable ? undefined : { vertical: true }}><Behind value={behind}>
             {resizable ? (
               <View testID={testID} collapsable={false} className="flex-1">
                 {top}
@@ -115,7 +120,7 @@ function Shown({ sheet, onClose, title, count, button, resizable, scrolls, foote
                 <ScrollView className="grow-0" style={{ maxHeight: height * 0.75 }} nestedScrollEnabled>{children}</ScrollView>
               </View>
             )}
-          </RNHostView>
+          </Behind></RNHostView>
         </Box>
       </ModalBottomSheet>
     </Host>

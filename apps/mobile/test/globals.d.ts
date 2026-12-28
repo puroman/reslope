@@ -33,7 +33,7 @@ declare const phone: {
   went: string[];
 };
 /** The theme the app asked for last, if it did, and the one that what lies behind the pages was made for. */
-declare const theme: { asked?: string; behind?: string };
+declare const theme: { asked?: string; behind?: string; dark?: boolean };
 /** The web view of the library: what it was told last, and how many there were. */
 declare const webView: { told: import("react-native-webview").WebViewProps; made: number; scripts: string[] };
 /** What the two lists of a library were given last. */
@@ -54,7 +54,9 @@ declare const screenReader: { on: boolean; told?: (on: boolean) => void; at?: st
 declare const wayBack: (() => boolean)[];
 declare const keyboard: Record<string, ((event: { endCoordinates: { height: number; screenY: number } }) => void) | undefined>;
 /** How the clock and Android's buttons are drawn now. */
-declare const bars: { clock?: string; buttons?: string };
+declare const bars: { clock?: string; buttons?: string; /** Android's sheet has its own. */ sheet?: string };
+/** Puts other exports in the place of a file's, named as from this folder. */
+declare const replaceFile: (path: string, exports: object) => void;
 /** What each button that marks a finger on it was given last, by its name. */
 declare const pressables: Record<string, { onPressIn: () => void; onPress: () => void }>;
 /** What can be read on the screen, without what is there but hidden from everybody. */
