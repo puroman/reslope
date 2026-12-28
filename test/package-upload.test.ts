@@ -49,7 +49,7 @@ async function publish(files: Record<string, string> = atlas, options: {
   const { store = getPublisher(), target, format, folder = { directories: ["inland", ".reserve"] } } = options;
   const retainedOnly = format && !Object.keys(files).length;
   const session = await createUploadSession(retainedOnly ? { ownerKey: "a:survey", ...target } : {
-    ownerKey: "a:survey", title: "Atlas", packageOptions: { source: "folder", ...folder },
+    ownerKey: "a:survey", title: "Atlas", packageOptions: { source: "folder", ...folder }, ...target,
   });
   const { siteId, versionId } = session;
   for (const { relpath, bytes } of folderFiles(files)) {
@@ -468,6 +468,55 @@ async function member() {
   const { cookie } = await mintSession(new Request(origin), id);
   return { id, cookie: cookie.split(";")[0] };
 }
+
+describe("Downloading one file of a package", () => {
+  const files = { "index.html": "x", "data/Tide table é.csv": "1,2", "empty.txt": "", ".env": "SECRET", ".git/config": "x", "bad\u202efdp.exe": "x" };
+  const one = (slug: string, file: string, query = "", headers: HeadersInit = {}) => fetchSource(slug, `?file=${encodeURIComponent(file)}${query}`, headers);
+
+  it("sends a listed file under its own name, and refuses every other path", async () => {
+    const { slug, siteId, versionId } = await publish(files, { folder: {}, store: getPublisher("package") });
+    const response = await one(slug, "data/Tide table é.csv");
+    expect([response.status, response.headers.get("content-type"), response.headers.get("content-disposition"), response.headers.get("x-artifact-version")])
+      .toEqual([200, "application/octet-stream", "attachment; filename*=UTF-8''Tide%20table%20%C3%A9.csv", versionId]);
+    expect(await response.text()).toBe("1,2");
+    expect(await (await one(slug, "empty.txt", "&delivery=direct")).text()).toBe("");
+    await getPublisher("package").writeFileToVersion(siteId, versionId, "late.txt", u8("unpublished"));
+    for (const path of ["", "late.txt", ".env", ".git/config", "bad\u202efdp.exe", "data", "data/", "/index.html", "./index.html", "data/../index.html", "../index.html", PACKAGE_ENTRY, PACKAGE_ORIGINAL]) {
+      const refused = await one(slug, path);
+      expect([path, refused.status, await refused.json()]).toEqual([path, 404, { error: "file not found" }]);
+    }
+    const website = await createSite({ mode: "folder", files: folderFiles({ "index.html": "x" }) });
+    expect((await one(website.site.slug, "index.html")).status).toBe(404);
+  });
+
+  it("lets storage sign the address of the one file", async () => {
+    const { slug, siteId, versionId } = await publish(files, { folder: {}, store: getPublisher("package") }), store = getDownloads(), url = "https://files.example.test/x?signature=test";
+    store.downloadUrl = vi.fn().mockResolvedValue(url);
+    try {
+      expect(await (await one(slug, "data/Tide table é.csv", "&delivery=direct")).json()).toEqual({ url, expiresIn: 300 });
+      expect(store.downloadUrl).toHaveBeenCalledExactlyOnceWith(siteId, versionId, "data/Tide table é.csv", "Tide table é.csv", "application/octet-stream");
+      expect((await one(slug, ".env", "&delivery=direct")).status).toBe(404);
+      expect(store.downloadUrl).toHaveBeenCalledOnce();
+    } finally { delete store.downloadUrl; }
+  });
+
+  it("asks for the same access as the whole download", async () => {
+    const owner = await member(), stranger = await member();
+    const { site } = await createSite({ mode: "folder", files: folderFiles({ "index.html": "Survey" }) }, { ownerId: owner.id });
+    await updateSiteVisibility(site.id, "private");
+    const target = { siteId: site.id, targetSlug: site.slug, ownerKey: "u:" + owner.id };
+    const first = await publish({ "a.txt": "first" }, { folder: {}, target }), second = await publish({ "a.txt": "second" }, { folder: {}, target });
+    const headers = { cookie: owner.cookie };
+    expect(await (await one(site.slug, "a.txt", "&version=" + first.versionId, headers)).text()).toBe("first");
+    expect(await (await one(site.slug, "a.txt", "&version=" + second.versionId, headers)).text()).toBe("second");
+    for (const other of [undefined, { cookie: stranger.cookie }]) for (const query of ["", "&version=" + first.versionId, "&delivery=direct"]) {
+      expect((await one(site.slug, "a.txt", query, other)).status).toBe(404);
+      expect((await fetchSource(site.slug, query.replace("&", "?"), other)).status).toBe(404);
+    }
+    await putUserSiteRole(rbacQuery, site.id, stranger.id, "viewer", owner.id);
+    expect(await (await one(site.slug, "a.txt", "", { cookie: stranger.cookie })).text()).toBe("second");
+  });
+});
 
 describe("Replacing a website with an archive", () => {
   async function replace(visibility: "private" | "unlisted" | "public" | "default" = "private") {

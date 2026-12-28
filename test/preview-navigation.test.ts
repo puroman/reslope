@@ -65,7 +65,7 @@ const middle = { type: "auxclick", button: 1 };
 
 // Let the DOM dispatch through the page and back to the window. The test owns the
 // timers so it can inspect the href both during a click and after cleanup.
-function documentWithLink(href: string, mount?: string, target?: string) {
+function documentWithLink(href: string, mount?: string, target?: string, files?: string) {
   const { window: frame } = new JSDOM('<base href="/api/preview/site~credential/"><a>Go</a>', {
     url: current + "#previous", runScripts: "outside-only",
   }) as { window: Window & typeof globalThis };
@@ -78,15 +78,15 @@ function documentWithLink(href: string, mount?: string, target?: string) {
   Object.defineProperty(frame, "setTimeout", { value: (task: () => void) => timers.push(task) });
   const postMessage = vi.fn();
   if (mount !== undefined) Object.defineProperty(frame, "parent", { value: { postMessage } });
-  const bootstrap = navigationScript(mount ?? "");
+  const bootstrap = navigationScript(mount ?? "", files);
   frame.eval(bootstrap.slice(bootstrap.indexOf(">") + 1, bootstrap.lastIndexOf("<")));
   if (mount !== undefined) {
     expect(postMessage).toHaveBeenCalledExactlyOnceWith({ type: "artifact:platform-navigation-ready" }, host);
     postMessage.mockClear();
   }
-  function enable() {
+  function enable(files?: boolean) {
     frame.dispatchEvent(new frame.MessageEvent("message", {
-      source: frame.parent, origin: host, data: { type: "artifact:platform-navigation-enabled" },
+      source: frame.parent, origin: host, data: { type: "artifact:platform-navigation-enabled", files },
     }));
   }
   function click(attrs: Attributes = {}, gesture: Gesture = {}) {
@@ -171,6 +171,25 @@ function reader(path: string, newTab = false) {
   return { prevented: true, sent: [[{ type: "artifact:platform-navigation", path, newTab }, host]] };
 }
 const unchanged = { prevented: false, sent: [] };
+
+describe("Saving a file of a package", () => {
+  const root = "/api/preview/site~credential/";
+  function press(href: string, { attributes = { download: "" }, gesture, files = root, able = true }: { attributes?: Attributes; gesture?: Gesture; files?: string | null; able?: boolean } = {}) {
+    const page = documentWithLink(href, "", undefined, files ?? undefined);
+    page.enable(able || undefined);
+    const prevented = page.click(attributes, gesture);
+    return { prevented, sent: page.postMessage.mock.calls };
+  }
+  it.each([["data/a%20b%C3%A9.csv?x#y", "data/a bé.csv"], [root + "x.zip", "x.zip"], ["https://hub.example" + root + "x.zip", "x.zip"], [".env", ".env"]])("tells the reader the path of %s", (href, path) => {
+    expect(press(href)).toEqual({ prevented: true, sent: [[{ type: "artifact:file-download", path }, host]] });
+  });
+  it("leaves the press to the page and the browser in every other case", () => {
+    for (const [href, options] of [
+      ["x.zip", { attributes: {} }], ["x.zip", { able: false }], ["x.zip", { files: null }], ["x.zip", { gesture: { cancelled: true } }], ["x.zip", { gesture: { altKey: true } }],
+      ["/other/x.zip", {}], ["../x.zip", {}], ["https://claude.ai" + root + "x.zip", {}], ["%zz", {}], ["blob:null/1", {}],
+    ] as const) expect([href, press(href, options)]).toEqual([href, unchanged]);
+  });
+});
 
 describe("Routing a link out of a mounted preview", () => {
   it.each([
