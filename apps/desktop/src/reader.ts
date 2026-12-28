@@ -50,11 +50,11 @@ export function createReader(run: (script: string) => Promise<unknown>, changed:
     const next = late ? state : readReader(answer);
     if (late === silent && JSON.stringify(next) === JSON.stringify(state)) return;
     [state, silent] = [next, late];
-    // Share can close over the comments. A question comes from the menu.
+    // A question comes from the menu.
     if (before?.open && before.open !== next?.open) closed = before.open === "dialog" ? "more" : before.open;
     changed();
-    // What the next press has opened already keeps the keyboard.
-    if (before && next && next.home > before.home && one(next.open, "comments", null)) home(closed);
+    // Whatever is open keeps the keyboard, also the comments.
+    if (before && next && next.home > before.home && next.open === null) home(closed);
   }, options);
   return {
     ...following,
