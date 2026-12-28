@@ -532,6 +532,13 @@ describe("access that was lost", () => {
     assert.deepEqual([await coming, disk()], [{ ok: false, reason: "stopped" }, []]);
   });
 
+  it("leaves it when the open page asks about a version that only a link shows, and a no to that ends no other question", async () => {
+    const gone = () => json({ error: "site not found" }, 404, { "reslope-account": "alex" });
+    instead = path => path.endsWith("/preview-address?v=v0") ? gone() : undefined;
+    assert.deepEqual(await Promise.all([isGone(library(), "report", never(), "v0"), isGone(library(), "report", never())]), [true, false]);
+    assert.equal((await kept()).length, 1);
+  });
+
   it("asks again after a removal that failed", async () => {
     server.open = false;
     phone.ends = phone.stuck = true;

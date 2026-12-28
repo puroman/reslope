@@ -67,12 +67,14 @@ interface Props extends Pick<ReturnType<typeof useControls>, "state" | "setState
   onWhole: () => void;
   onVersions: () => void;
   onLeave: () => void;
+  /** Only a link lets the person in here, to this version. So there is nothing to pass on, and the browser needs its own way: this page. */
+  guest?: string;
 }
 
 const behind = (color?: string) => color === undefined ? undefined : isDark(color) ? "dark" as const : "light" as const;
 
 /** One quiet button over an artifact. It opens to what the person can do with the artifact, and brings the way back. */
-export function Controls({ library, slug, title, page, edges, tag, onLatest, news, offline = false, like, keeping, audience, comments, covered, state, setState, onComments, onWhole, onVersions, onLeave }: Props) {
+export function Controls({ library, slug, title, page, edges, tag, onLatest, news, offline = false, like, keeping, audience, comments, covered, state, setState, onComments, onWhole, onVersions, onLeave, guest }: Props) {
   const { controlsPlace, setControlsPlace, openInBrowser, share } = useData(), { top, bottom } = useSafeAreaInsets(), keyboard = useKeyboardHeight();
   const pin = usePin(library, slug), failed = useFailedPin(library), ios = Platform.OS === "ios", away = offline ? undefined : onLatest;
   const unread = useUnread(comments), badge = !offline && unread?.count ? unread.text : undefined, withUnread = (label: string) => badge ? `${label}, ${t("{n} unread", { n: badge })}` : label;
@@ -83,11 +85,11 @@ export function Controls({ library, slug, title, page, edges, tag, onLatest, new
   /** Android's sheet lies on the bar of the system and takes its part of the rest. */
   const bar = ios ? 0 : bottom;
   const above = top + (ios ? 0 : 8), below = ios ? Math.max(bottom, 16) : bottom + 16;
-  const items: MenuItem[] = [...(pin ? [pin] : []), ...(like ? [like] : []), ...keeping, { title: t("Versions"), icon: "history", disabled: offline, onPress: onVersions }, { title: t("Open in browser"), icon: "external", disabled: offline, onPress: () => openInBrowser(library.baseUrl, page) }];
+  const items: MenuItem[] = [...(pin ? [pin] : []), ...(like ? [like] : []), ...keeping, ...(guest ? [] : [{ title: t("Versions"), icon: "history" as const, disabled: offline, onPress: onVersions }]), { title: t("Open in browser"), icon: "external", disabled: offline, onPress: () => openInBrowser(library.baseUrl, guest ?? page) }];
   return (
     <ReaderGroup state={state} onState={setState} label={withUnread(t("Show controls"))} badge={badge} onBack={onLeave}
       buttons={[
-        { icon: "share", label: offline ? t("Share, not available offline") : t("Share"), disabled: offline, onPress: then(() => share(title, library.baseUrl + page)) },
+        ...(guest ? [] : [{ icon: "share" as const, label: offline ? t("Share, not available offline") : t("Share"), disabled: offline, onPress: then(() => share(title, library.baseUrl + page)) }]),
         ...(unread || offline ? [{ icon: "comments" as const, label: offline ? t("Comments, not available offline") : withUnread(t("Comments")), disabled: offline, onPress: then(onComments) }] : []),
       ]}
       menu={{ title: audience, items: items.map(item => ({ ...item, onPress: then(item.onPress) })) }}
