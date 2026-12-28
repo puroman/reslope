@@ -6,10 +6,11 @@ import type { Draft } from "@reslope/ui/comments/core/drafts";
 import { File as PhoneFile } from "expo-file-system";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { Dimensions } from "react-native";
 import { accountsNow, loadAccounts, signOut } from "../src/accounts.ts";
 import { connections } from "../src/connections.ts";
 import type { CommentServer } from "../src/data.ts";
-import { clearPictures, picturesOf, pictureToSend, type Picture } from "../src/pictures.ts";
+import { chooserOf, clearPictures, picturesOf, pictureToSend, type Picture } from "../src/pictures.ts";
 import { sampleComments } from "../src/samples/comments.ts";
 import { createComments, phoneClock } from "../src/screens/comments.ts";
 import { ReplyField } from "../src/screens/reply-field.tsx";
@@ -25,7 +26,7 @@ describe("pictures in a comment that is not sent yet", () => {
   let comments: ReturnType<typeof createComments>, leave: () => void, did: string[], sent: Text[], server: CommentServer, drafts: Draft[], full: boolean, root: Root | undefined;
   /** The uploads that wait for the server's answer. */
   let coming: { name: string; signal: AbortSignal; answer(is?: CommentAttachment | Error): Promise<void> }[];
-  const picture = (name: string, type = "image/png") => Object.assign(new File(["abc"], `${name}.png`, { type }), { drop() { did.push(`drop ${name}`); } }) as Picture;
+  const picture = (name: string, type = "image/png") => Object.assign(new File(["abc"], `${name}.png`, { type }), { uri: `file:///${name}`, drop() { did.push(`drop ${name}`); } }) as Picture;
   async function open(change: Partial<CommentServer> = {}) {
     const sample = sampleComments();
     server = { ...sample, drafts: () => ({ read: () => drafts, write(next) { if (full) throw new Error("No space"); drafts = next; } }),
@@ -51,15 +52,16 @@ describe("pictures in a comment that is not sent yet", () => {
     leave();
   });
 
-  it("go to the server at once, and only what it calls them stays in the draft", async () => {
+  it("go to the server at once, and only what it calls them stays in the draft. Their files go when the artifact is left", async () => {
     await open();
     fresh().type("See this");
     fresh().addImages([picture("one"), picture("two")]);
     assert.deepEqual([did, fresh().getState().uploading], [["upload one.png v4 main", "upload two.png v4 main"], true]);
     await coming[1]!.answer();
     await coming[0]!.answer();
-    assert.deepEqual([did.slice(2), kept()], [["drop two", "drop one"], [["See this", "two", "one"]]]);
+    assert.deepEqual([did.slice(2), kept()], [[], [["See this", "two", "one"]]]);
     leave();
+    assert.deepEqual(did.slice(2), ["drop two", "drop one"]);
     await open();
     assert.deepEqual(fresh().getState().text.images.map(({ id }) => id), ["two", "one"]);
     await comments.send(fresh());
@@ -77,7 +79,7 @@ describe("pictures in a comment that is not sent yet", () => {
     fresh().retryUpload(one!.id);
     await coming[2]!.answer();
     fresh().cancelUpload(two!.id);
-    assert.deepEqual([did.slice(2), fresh().getState().uploads, kept()], [["upload one.png v4 main", "drop one", "drop two"], [], [["", "one"]]]);
+    assert.deepEqual([did.slice(2), fresh().getState().uploads, kept()], [["upload one.png v4 main", "drop two"], [], [["", "one"]]]);
     fresh().removeImage(image("one"));
     assert.deepEqual([did.at(-1), kept()], ["forget one", []]);
   });
@@ -339,6 +341,59 @@ describe("pictures in a comment that is not sent yet", () => {
     });
   });
 
+  it("are shown from the phone until the comment is sent or the person takes them away, and then they are not there any more", async () => {
+    const chosen = [picture("one"), picture("two"), picture("three")], asked: string[] = [];
+    await open({ choose: async most => { asked.push(`choose ${most}`); return chosen; }, picture: async id => { asked.push(id); return "data:"; } });
+    const address = (id: string) => comments.addressOf(id, new AbortController().signal), ids = () => fresh().getState().uploads.map(({ id }) => id);
+    assert.equal(await comments.add(fresh()), 0);
+    assert.deepEqual(ids().map(comments.sentFrom), ["file:///one", "file:///two", "file:///three"]);
+    const [first] = ids();
+    await coming[0]!.answer();
+    assert.deepEqual([comments.sentFrom(first!), await address("one")], [undefined, "file:///one"]);
+    fresh().removeImage(image("one"));
+    assert.deepEqual([did.slice(3), await address("one")], [["drop one", "forget one"], "data:"]);
+    await coming[1]!.answer();
+    const [last] = ids();
+    fresh().cancelUpload(last!);
+    await coming[2]!.answer();
+    assert.deepEqual([comments.sentFrom(last!), await address("three")], [undefined, "data:"]);
+    await comments.send(fresh());
+    assert.deepEqual([did.slice(5), await address("two"), asked], [["drop three", "drop two"], "data:", ["choose 4", "one", "three", "two"]]);
+  });
+
+  it("are not added once the artifact is left or the comment has gone, and one that is too many or no picture never", async () => {
+    let give: (chosen: (Picture | undefined)[]) => void = () => {};
+    const asked: number[] = [];
+    await open({ choose: most => { asked.push(most); return new Promise(done => { give = done; }); } });
+    let count = comments.add(fresh());
+    give([picture("one"), undefined, picture("two", "image/gif")]);
+    assert.deepEqual([await count, did], [2, ["upload one.png v4 main", "drop two"]]);
+    await coming[0]!.answer();
+    count = comments.add(fresh());
+    give(["a", "b", "c", "d"].map(name => picture(name)));
+    assert.equal(await count, 1);
+    assert.deepEqual([asked, did.at(-1), fresh().getState().uploads.length], [[4, 3], "drop d", 3]);
+    const composer = fresh();
+    fresh().getState().uploads.forEach(({ id }) => composer.cancelUpload(id));
+    count = comments.add(composer);
+    await comments.send(composer);
+    give([picture("late")]);
+    assert.deepEqual([await count, did.at(-1)], [0, "drop late"]);
+    let end = () => {};
+    server.create = () => new Promise((_, fail) => { end = () => fail(new Error("No route")); });
+    fresh().type("On its way");
+    count = comments.add(fresh());
+    const going = comments.send(fresh());
+    give([picture("while sending")]);
+    assert.deepEqual([await count, did.at(-1)], [0, "drop while sending"]);
+    end();
+    await going;
+    count = comments.add(fresh());
+    leave();
+    give([picture("later")]);
+    assert.deepEqual([await count, did.at(-1), coming.length], [0, "drop later", 4]);
+  });
+
   it("end the reading if nobody is signed in any more", async () => {
     await open();
     fresh().addImages([picture("one")]);
@@ -401,6 +456,82 @@ describe("pictures in a comment that is not sent yet", () => {
       assert.deepEqual(sent.map(({ body, images }) => [body, images.length]), [["See that", 0]]);
     });
 
+    const named = (name: string) => [...document.querySelectorAll<HTMLElement>("button, [role=button], [role=img]")].filter(each => each.getAttribute("aria-label") === name), text = () => document.body.textContent!;
+
+    it("are chosen with a button, stand in a row and can be tried again or taken away", async () => {
+      let chosen: (Picture | undefined)[] = [picture("one"), picture("two")];
+      const asked: number[] = [];
+      await open({ choose: async most => { asked.push(most); return chosen; } });
+      await draw();
+      await press(() => button("Add pictures"));
+      assert.deepEqual([named("Picture, Loading…").length, named("Remove picture").length, off()], [2, 2, false]);
+      await coming[0]!.answer();
+      await coming[1]!.answer(new Error("No route"));
+      assert.deepEqual([named("Picture").length, named("Picture, Try again").length, off()], [1, 1, true]);
+      await press(() => button("Picture, Try again"));
+      await coming[2]!.answer();
+      assert.deepEqual([named("Picture").length, off()], [2, false]);
+      chosen = [picture("three"), undefined, picture("four")];
+      await press(() => button("Add pictures"));
+      assert.match(text(), /This picture can’t be read, so it was not added\./);
+      const most = button("Add pictures. A comment can have 4 pictures.")!;
+      assert.deepEqual([asked, most.getAttribute("aria-disabled")], [[4, 2], "true"]);
+      await press(() => named("Remove picture")[3]);
+      chosen = [undefined, undefined];
+      await press(() => button("Add pictures"));
+      assert.match(text(), /2 pictures can’t be read, so they were not added\./);
+      chosen = [picture("five")];
+      await press(() => button("Add pictures"));
+      assert.match(text(), /A comment can have 4 pictures\./);
+      assert.doesNotMatch(text(), /can’t be read/);
+    });
+
+    it("say so if the list of photos does not open, and have no button in an app without one", async () => {
+      await open({ choose: async () => { throw new Error("No list"); } });
+      await draw();
+      await press(() => button("Add pictures"));
+      assert.match(text(), /This picture can’t be read/);
+      assert.equal(button("Add pictures")!.getAttribute("aria-disabled"), null);
+      await act(async () => root!.unmount());
+      root = undefined;
+      leave();
+      await open({ choose: undefined });
+      await draw();
+      assert.equal(button("Add pictures"), undefined);
+    });
+
+    it("can be gone before the comment is sent: then the person puts another in that place", async () => {
+      drafts = [draft("See this", { attachments: [image("a"), image("old"), image("dark"), image("b")] })];
+      const failing = new Set(["dark"]);
+      await open({ choose: async most => most === 1 ? [picture("new")] : [], picture: async id => { if (id === "old") throw refusal(404); if (failing.has(id)) throw new Error("No route"); return "data:image/png;base64,"; } });
+      await draw();
+      await settle();
+      assert.deepEqual([named("Picture").length, named("Picture, Add the picture again").length, named("Picture, Try again").length, off()], [2, 1, 1, true]);
+      failing.clear();
+      await press(() => button("Picture, Try again"));
+      assert.deepEqual([named("Picture").length, off()], [3, true]);
+      await press(() => button("Picture, Add the picture again"));
+      await coming[0]!.answer();
+      assert.deepEqual([fresh().getState().text.images.map(({ id }) => id), off(), did.at(-1)], [["a", "dark", "b", "new"], false, "upload new.png v4 main"]);
+      assert.ok(did.includes("forget old"));
+      await act(async () => document.querySelector("img")!.dispatchEvent(new window.Event("error")));
+      assert.deepEqual([named("Picture, Try again").length, off()], [1, false]);
+      await press(() => button("Send"));
+      assert.deepEqual(sent.map(({ images }) => images.length), [4]);
+    });
+
+    it("give the text the whole width when it is large", async t => {
+      const screen = Dimensions.get("window"), { fontScale } = screen, wide = () => document.querySelector("textarea")!.parentElement!.getAttribute("data-class")!.includes("flex-wrap");
+      t.after(() => { screen.fontScale = fontScale; });
+      await open({ choose: async () => [] });
+      await draw();
+      assert.equal(wide(), false);
+      await act(async () => root!.unmount());
+      screen.fontScale = 2;
+      await draw();
+      assert.equal(wide(), true);
+    });
+
     it("can be gone from the server, which it says until the person takes them away, also for a comment begun in another version", async () => {
       for (const at of [scope, { ...scope, versionId: "v3" }]) {
         const asked: string[] = [];
@@ -410,11 +541,12 @@ describe("pictures in a comment that is not sent yet", () => {
           if (versionId !== "v4") throw refusal(404);
           if (images.some(({ id }) => id === "a")) throw refusal(409, { reason: "image_unavailable" });
           return sampleComments().thread("split");
-        } });
+        }, picture: async id => { if (id === "a" && asked.length) throw refusal(404); return "data:image/png;base64,"; } });
         await draw();
         await press(() => button("Send"));
         const line = /A picture is not on the server any more\. Remove it and add it again\./, tries = asked.length;
         assert.match(document.body.textContent!, line);
+        assert.equal(named("Picture, Add the picture again").length, 1);
         await act(async () => { fresh().type("See this here"); fresh().addImages([picture("b")]); });
         await coming.at(-1)!.answer();
         assert.match(document.body.textContent!, line);
@@ -438,6 +570,16 @@ describe("pictures in a comment that is not sent yet", () => {
 describe("the files of pictures", () => {
   const real = phone.fetch;
   afterEach(() => { phone.fetch = real; phone.files.clear(); phone.stuck = false; });
+
+  it("come from the phone's own list of photos, anew and without the name they had there", async t => {
+    const asked: [number, string][] = [];
+    t.after(() => { delete phone.native.PhotoPicker; });
+    assert.equal(chooserOf("one"), undefined);
+    phone.native.PhotoPicker = { choose: async (...given: [number, string]) => { asked.push(given); return [{ file: "1", size: 3, type: "image/png" }, null, { file: "2", size: 4, type: "image/jpeg" }]; } };
+    const [png, none, jpeg] = await chooserOf("one")!(3);
+    assert.deepEqual([asked, none], [[[3, picturesOf("one").uri]], undefined]);
+    assert.deepEqual([png, jpeg].map(each => [each!.name, each!.size, each!.type, each!.uri]), [["photo.png", 3, "image/png", `${picturesOf("one").uri}1`], ["photo.jpg", 4, "image/jpeg", `${picturesOf("one").uri}2`]]);
+  });
 
   it("are read when they are sent, and go with `drop`, when their account leaves, and at the start", async () => {
     phone.fetch = async () => new Response("{}", { status: 200, headers: { "content-type": "application/json" } });
