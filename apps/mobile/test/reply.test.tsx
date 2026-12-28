@@ -845,7 +845,7 @@ describe("a new comment", () => {
   });
 
   it("goes on in the version that is on the screen, unless the server may have it in the other one", async () => {
-    for (const [canReadVersions, fails, version] of [[true, false, "v5"], [false, true, "v5"], [true, true, "v4"]] as const) {
+    for (const [canReadVersions, fails, version] of [[true, false, "v5"], [false, true, "v4"], [true, true, "v4"]] as const) {
       let lost = fails;
       const { server, sent } = creating((sample, ...given) => { if (lost) { lost = false; return Promise.reject(new Error("No answer")); } return sample.create(...given); }, { access: () => rights({ canReadVersions }) });
       await open(server);
@@ -859,6 +859,84 @@ describe("a new comment", () => {
       await leave();
       assert.deepEqual(drafts(server), []);
     }
+  });
+
+  it("begins in the version on the screen with the same request if the other one takes no comments and has none", async () => {
+    // An older server refuses before it looks. Asked with the same request here, it still tells that it has the comment.
+    for (const has of [false, true]) {
+      let step = 0;
+      const { server, sent } = creating((sample, ...given) => {
+        if (!step++) return Promise.reject(new Error("No answer"));
+        return given[0].scope.versionId === "v4" ? Promise.reject(refusal(403)) : has ? Promise.reject(refusal(409)) : sample.create(...given);
+      }, { access: () => rights({ canReadVersions: false }) });
+      await open(server);
+      await type("Ship it");
+      await press(() => button("Send"));
+      await leave();
+      await open(server, "v5");
+      await press(() => button("Send"));
+      assert.deepEqual(sent.map(({ version }) => version), ["v4", "v4", "v5"]);
+      assert.equal(new Set(sent.map(({ id }) => id)).size, 1);
+      assert.equal(field()!.value, has ? "Ship it" : "");
+      assert.equal(/Not sent/.test(sheet()), has);
+      await leave();
+      assert.deepEqual(server.drafts("alex", "report").read().map(each => each.requestId), has ? [sent[0]!.id] : []);
+    }
+  });
+
+  it("finds the comment that it began in the version on the screen when that answer was lost too", async () => {
+    let step = 0;
+    const { server, sent } = creating((sample, ...given) => {
+      const answer = [() => Promise.reject(new Error("No answer")), () => Promise.reject(refusal(403)), () => Promise.reject(new Error("No answer")), () => Promise.reject(refusal(409))][step++];
+      return answer ? answer() : sample.create(...given);
+    }, { access: () => rights({ canReadVersions: false }) });
+    await open(server);
+    await type("Ship it");
+    await press(() => button("Send"));
+    await leave();
+    await open(server, "v5");
+    await press(() => button("Send"));
+    assert.equal(field()!.value, "Ship it");
+    await press(() => button("Send"));
+    assert.deepEqual(sent.map(({ version }) => version), ["v4", "v4", "v5", "v4", "v5"]);
+    assert.equal(new Set(sent.map(({ id }) => id)).size, 1);
+    assert.equal(field()!.value, "");
+    await leave();
+    assert.deepEqual(drafts(server), []);
+  });
+
+  it("never goes out under a new id while the server may have it in a version between", async () => {
+    const saved = new Map<string, string>();
+    // As the server does it: it knows an id only with what it came with, and takes a new one only in its latest version.
+    let latest = "v4", lost = 0;
+    const { server, sent } = creating(async (sample, ...given) => {
+      const [{ scope: { versionId } }, , id] = given;
+      if (!lost++) throw new Error("No answer");
+      if (saved.has(id) && saved.get(id) !== versionId) throw refusal(409);
+      if (!saved.has(id) && versionId !== latest) throw refusal(403);
+      saved.set(id, versionId);
+      if (lost === 3) throw new Error("No answer");
+      return sample.create(...given);
+    }, { access: () => rights({ canReadVersions: false }) });
+    await open(server);
+    await type("Ship it");
+    await press(() => button("Send"));
+    for (latest of ["v5", "v6"]) {
+      await leave();
+      await open(server, latest);
+      await press(() => button("Send"));
+      assert.equal(field()!.value, "Ship it");
+    }
+    await press(() => button("Send"));
+    assert.deepEqual([...saved.values()], ["v5"]);
+    assert.equal(new Set(sent.map(({ id }) => id)).size, 1);
+    assert.match(sheet(), /Not sent/);
+    // The person sees it in the list and erases the text. What they write then is another comment.
+    await type(" ");
+    await type("About v6");
+    await press(() => button("Send"));
+    assert.deepEqual([...saved.values()], ["v5", "v6"]);
+    assert.equal(field()!.value, "");
   });
 
   it("is about the version on the screen once what the server may have in the other one was erased", async () => {
