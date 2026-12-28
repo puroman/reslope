@@ -6,7 +6,7 @@ import { NavigationBar } from "expo-navigation-bar";
 import { Stack } from "expo-router";
 import { useTheme } from "expo-router/react-navigation";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { AppState, Platform, useWindowDimensions, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -81,7 +81,7 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
     return view && { copy, view };
   }, version, copyFirst);
   const there = shown && !stopped && !problem, { state, setState, back, touched } = useControls(there), open = state !== "rest", [list, setList] = useState(false), [said, setSaid] = useState<{ text: string; key: number; waits?: boolean; action?: MessageProps["action"] } | undefined>(() => published ? { text: t("Published"), key: 0, action: { label: t("Share"), onPress: () => share(title, `${library.baseUrl}/s/${encodeURIComponent(slug)}`) } } : undefined);
-  const /** The version in which the comments of the link are open, until the person chooses another one. */ [at, setAt] = useState(version), [barred, setBarred] = useState(false), /** The link that let the person in has ended. */ ended = problem === "missing" && at !== undefined && goal?.link !== undefined, /** It goes on in the newest version, if it opens that one. Its discussion does not come back after another version: what the person writes would go to other readers than they think. */ stays = !moved || chosen === undefined && !barred, link = ended || address && stays ? goal?.link : undefined, comments = useComments(library, slug, ended ? at : there ? address?.versionId : undefined, link), [talk, setTalk] = useState(false), /** They have chosen a place for a new comment. */ [writes, setWrites] = useState(false), [ask, setAsk] = useState<PageQuestion>(), [trip, setTrip] = useState<Trip>(), [missed, setMissed] = useState<{ thread: string; text: string; action?: MessageProps["action"] }>(), /** The file that a comment led to, in place of the first page. */ [file, setFile] = useState<{ path: string; version: string; turn: number }>(), { height } = useWindowDimensions(), insets = useSafeAreaInsets(), [comes, setComes] = useState(goal !== undefined);
+  const /** The version in which the comments of the link are open, until the person chooses another one. */ [at, setAt] = useState(version), [barred, setBarred] = useState(false), /** The link that let the person in has ended. */ ended = problem === "missing" && at !== undefined && goal?.link !== undefined, /** It goes on in the newest version, if it opens that one. Its discussion does not come back after another version: what the person writes would go to other readers than they think. */ stays = !moved || chosen === undefined && !barred, link = ended || address && stays ? goal?.link : undefined, comments = useComments(library, slug, ended ? at : there ? address?.versionId : undefined, link), [talk, setTalk] = useState(false), /** They have chosen a place for a new comment. */ [writes, setWrites] = useState(false), [trip, setTrip] = useState<Trip>(), [missed, setMissed] = useState<{ thread: string; text: string; action?: MessageProps["action"] }>(), /** The file that a comment led to, in place of the first page. */ [file, setFile] = useState<{ path: string; version: string; turn: number }>(), { height } = useWindowDimensions(), insets = useSafeAreaInsets(), /** Once the phone has turned, other parts of the page are covered. */ ask = useMemo((): PageQuestion => ({ covered: { top: insets.top + 120, bottom: 0.6 * height } }), [insets.top, height]), [comes, setComes] = useState(goal !== undefined);
   /** This phone's web view is too old for the app's own page. */
   const [unable, setUnable] = useState(false);
   /** The page saves this file, from the question on. It has no `answer` once the person has given theirs. */
@@ -269,7 +269,7 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
   const latest = known && !known.current && answer?.ok ? answer.versions.find(({ current }) => current) : undefined;
   if (problem) {
     return (
-      <View className="flex-1 bg-background">
+      <View className="flex-1 bg-background" style={{ paddingLeft: insets.left, paddingRight: insets.right }}>
         <Bars />
         <Header title={problem === "missing" ? "" : title} />
         <Unopened problem={problem} library={library} onBack={onBack} onOpen={() => void reading.open()} />
@@ -294,7 +294,7 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
         )}
         {there && !choosing && <Controls library={library} slug={slug} title={title} page={page} edges={edges} tag={kept ? offlineTag(kept.copy.number) : tagOf(known)} offline={!!kept} like={like} keeping={keeping} audience={whoOpens(audience, recents(library).opened.some(each => each.slug === slug && each.own))}
           comments={comments} news={news} onLatest={latest && (() => void choose(latest))} covered={covered} state={state} setState={next => { opened.current = true; if (!open) setSaid(undefined); setState(next); }} onComments={() => { setTrip(undefined); setTalk(true); }} onWhole={() => { comments.whole(); write(); }} onVersions={() => { if (answer?.ok === false) again(); setList(true); }} onLeave={onLeave} guest={guest} />}
-        <Comments library={library} comments={comments} open={talk} goal={comes ? goal : undefined} onLeave={onLeave} onClose={() => { /* The system also says so after the app has closed them. */ if (talk) setTrip(undefined); else if (next) return; closeTalk(); }} writes={writes} onGo={kept || unreadable ? undefined : go} missed={missed} onVisit={visit} onNewest={() => turn(undefined, "newest")} onPick={kept || unreadable ? undefined : () => { closeTalk(); setTrip(undefined); setAsk({ covered: { top: insets.top + 120, bottom: 0.6 * height } }); setState("pick"); }} />
+        <Comments library={library} comments={comments} open={talk} goal={comes ? goal : undefined} onLeave={onLeave} onClose={() => { /* The system also says so after the app has closed them. */ if (talk) setTrip(undefined); else if (next) return; closeTalk(); }} writes={writes} onGo={kept || unreadable ? undefined : go} missed={missed} onVisit={visit} onNewest={() => turn(undefined, "newest")} onPick={kept || unreadable ? undefined : () => { closeTalk(); setTrip(undefined); setState("pick"); }} />
         <Versions library={library} answer={answer} shown={address?.versionId} open={list} onClose={() => setList(false)} onAgain={again} onChoose={version => void choose(version)} />
         <Alert open={asking?.answer !== undefined} title={t("Save this file?")} message={asking ? t("This artifact wants to save {name} ({size}).", { name: asking.name, size: fmtBytes(asking.size) }) : ""} action={t("Save")} onAction={() => asking?.answer?.(true)} onCancel={() => asking?.answer?.(false)} />
         <NoRoom open={full} onClose={() => setFull(false)} onCopies={onCopies} />
@@ -319,23 +319,26 @@ function Unreadable({ title, onShow, onBrowser }: { title: string; onShow: () =>
 
 /** Makes the clock and Android's buttons light or dark as the page behind them needs it, and as the app has them without one. */
 function Bars({ edges }: { edges?: Edges }) {
-  const { dark } = useTheme(), [clock, buttons] = [edges?.top, edges?.bottom].map(color => (color ? isDark(color) : dark) ? "light" as const : "dark" as const);
+  // Android's three buttons are at the side of a turned phone, where the page has the color of its upper edge.
+  const { dark } = useTheme(), { left, right, bottom } = useSafeAreaInsets(), [clock, buttons] = [edges?.top, (left || right) && !bottom ? edges?.top : edges?.bottom].map(color => (color ? isDark(color) : dark) ? "light" as const : "dark" as const);
   // Each screen of an iPhone has its own clock.
   return Platform.OS === "ios" ? <Stack.Screen options={{ statusBarStyle: clock }} /> : <><StatusBar style={clock} /><NavigationBar style={buttons} /></>;
 }
 
 /** An iPhone's web view fills the screen: the system keeps the start of the page below the clock and puts its color around it.
     Android's does not know how, so there the page has the screen below the clock and above the three buttons, if there are any,
-    and the app continues its colors. It ends above the keyboard too, which would hide the field that the person types in. */
+    and the app continues its colors. It ends above the keyboard too, which would hide the field that the person types in.
+    On a turned phone it ends at the notch on both systems, and beside it is the color of its upper edge. */
 function Screen({ edges, onEscape, children }: { edges?: Edges; onEscape: () => void; children: ReactNode }) {
-  const top = useTopSpace(), { bottom } = useSafeAreaInsets(), keyboard = useKeyboardHeight();
+  const top = useTopSpace(), { left, right, bottom } = useSafeAreaInsets(), keyboard = useKeyboardHeight();
+  const sides = { paddingLeft: left, paddingRight: right, ...((left || right) && edges && { backgroundColor: edges.top }) };
   // VoiceOver's gesture for back has to work from inside the page too, where nothing else hears it. If this view may collapse, the
   // system gets the page beside it and not in it.
-  if (Platform.OS === "ios") return <View className="flex-1 bg-background" collapsable={false} onAccessibilityEscape={onEscape}>{children}</View>;
+  if (Platform.OS === "ios") return <View className="flex-1 bg-background" style={sides} collapsable={false} onAccessibilityEscape={onEscape}>{children}</View>;
   // The line that stands for gestures needs less, and a page may run under that.
   const height = bottom > 40 ? bottom : 0;
   return (
-    <View className="flex-1 bg-background" style={{ paddingTop: top, paddingBottom: keyboard ? keyboard + bottom : height, ...(edges && { backgroundColor: edges.top }) }}>
+    <View className="flex-1 bg-background" style={{ ...sides, paddingTop: top, paddingBottom: keyboard ? keyboard + bottom : height, ...(edges && { backgroundColor: edges.top }) }}>
       <Behind value={edges?.top}>{children}</Behind>
       <View className="absolute inset-x-0 bottom-0" style={{ height, backgroundColor: edges?.bottom }} />
     </View>

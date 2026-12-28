@@ -21,26 +21,26 @@ export interface FullPictureProps {
 
 /** One picture over the whole screen, also over a sheet. Two fingers make it larger, one moves it, and two taps do both. */
 export function FullPicture({ onClose, ...picture }: FullPictureProps) {
-  const { top, bottom } = useSafeAreaInsets(), [room, setRoom] = useState<Size>(), [failed, setFailed] = useState(false), [there, setThere] = useState(false), { dark } = useTheme();
+  const { top, left, right, bottom } = useSafeAreaInsets(), [room, setRoom] = useState<Size>(), [failed, setFailed] = useState(false), [there, setThere] = useState(false), { dark } = useTheme();
   return (
-    <Modal onShow={() => setThere(true)} animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
+    <Modal onShow={() => setThere(true)} animationType="fade" supportedOrientations={["portrait", "landscape"]} statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
       {/* Its window begins with the clock of the page below, which can be of another color than the background here. An iPhone's keeps that
           one until the app asks for another than before. The app asks for light or dark, so "default" is one, and it follows the mode. */}
       {there && <StatusBar barStyle={Platform.OS === "ios" ? "default" : dark ? "light-content" : "dark-content"} />}
       <GestureHandlerRootView style={{ flex: 1 }}>
         <View collapsable={false} onAccessibilityEscape={onClose} onLayout={({ nativeEvent: { layout: { width, height } } }) => setRoom({ width, height })} className="flex-1 bg-background">
           {failed ? <View className="flex-1 justify-center"><Again text={t("Picture")} onPress={() => setFailed(false)} /></View>
-            : room && <Zoomed key={`${room.width} ${room.height}`} {...picture} room={room} bars={Math.max(top, bottom)} onError={() => setFailed(true)} />}
-          <View className="absolute right-4" style={{ top: top + 8 }}><Round icon="close" label={t("Close")} onPress={onClose} /></View>
+            : room && <Zoomed key={`${room.width} ${room.height}`} {...picture} room={room} bars={room.width > room.height ? 0 : Math.max(top, bottom)} sides={Math.max(left, right)} onError={() => setFailed(true)} />}
+          <View className="absolute" style={{ top: top + 8, right: Math.max(16, right) }}><Round icon="close" label={t("Close")} onPress={onClose} /></View>
         </View>
       </GestureHandlerRootView>
     </Modal>
   );
 }
 
-/** `bars`: how much of the room lies under the clock, or under the system's buttons if that is more. A picture is in the middle and keeps free of both until it is made larger. */
-function Zoomed({ address, label, size, room, bars, onError }: Omit<FullPictureProps, "onClose"> & { room: Size; bars: number; onError: () => void }) {
-  const fitted = fit(size, { ...room, height: room.height - 2 * bars }), density = PixelRatio.get();
+/** `bars`: how much of the room lies under the clock, or under the system's buttons if that is more. A picture is in the middle and keeps free of both until it is made larger. On a turned phone it has the whole height, and `sides` stay free for the notch. */
+function Zoomed({ address, label, size, room, bars, sides, onError }: Omit<FullPictureProps, "onClose"> & { room: Size; bars: number; sides: number; onError: () => void }) {
+  const fitted = fit(size, { width: room.width - 2 * sides, height: room.height - 2 * bars }), density = PixelRatio.get();
   // An iPhone keeps only as many pixels as the place of a picture has. So it is laid out with all of its own and drawn smaller.
   const drawn = Math.max(fitted.width, size.width / density), layout = { width: drawn, height: drawn * size.height / size.width }, most = Math.max(4, drawn / fitted.width);
   const place = useSharedValue<Place>({ scale: 1, x: 0, y: 0 }), start = useSharedValue<Place & { at: Point }>({ scale: 1, x: 0, y: 0, at: { x: 0, y: 0 } });
