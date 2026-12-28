@@ -2,7 +2,7 @@ import { COMMENT_EMOJI, type CommentMessage, type CommentReaction, type CommentT
 import { countText } from "@reslope/contracts/i18n";
 import type { DiscussionFeed } from "@reslope/ui/comments/core/feed";
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type ComponentRef } from "react";
-import { AccessibilityInfo, ActivityIndicator, AppState, Pressable, Text, View, type LayoutChangeEvent } from "react-native";
+import { AccessibilityInfo, ActivityIndicator, AppState, Keyboard, Pressable, Text, View, type LayoutChangeEvent } from "react-native";
 import { ago } from "@/ago";
 import { useData } from "@/data";
 import { t } from "@/i18n";
@@ -82,7 +82,8 @@ export function Thread({ row: { thread, messages: { items, nextCursor }, permiss
           : <View className="px-5 pt-1 pb-2"><Spot>{spot}</Spot></View>)}
         {missed && <Text className="px-5 pb-2 text-[13px]/[18px] text-text-secondary">{missed.text}</Text>}
         {missed?.action && <Pressable accessibilityRole="button" onPress={missed.action.onPress} className="min-h-12 justify-center px-5 active:opacity-60"><Text className="text-base font-medium text-foreground">{missed.action.label}</Text></Pressable>}
-        {items.map(message => <Message key={message.id} message={message} reader={access?.userId} load={load} held={held} onOpen={({ id, width, height }, address, label) => setFull({ id, address, label, size: { width, height } })} onLink={address => { setAway(true); void behind(openLink(address)).finally(() => setAway(false)); }} isGoal={message.id === goal?.message} isEdited={message.id === editing} may={permissions.messages[message.id]} reacting={reacting?.message === message.id ? reacting : undefined} onReact={permissions.canReply ? onReact : undefined} onAll={() => setChoice(now => ({ id: message.id, open: true, time: (now?.time ?? 0) + 1 }))} onEdit={onEdit} onDelete={() => setAsked({ message, open: true })} onLayout={event => { onThing(message.id)(event); places.current.set(message.id, event.nativeEvent.layout.y); if (message.id === goal?.message) goGoal(event.nativeEvent.layout.y); }} />)}
+        {/* All emoji and the question close the keyboard first: an iPhone leaves it over that list, and after the question over the page, until a tap there. */}
+        {items.map(message => <Message key={message.id} message={message} reader={access?.userId} load={load} held={held} onOpen={({ id, width, height }, address, label) => setFull({ id, address, label, size: { width, height } })} onLink={address => { setAway(true); void behind(openLink(address)).finally(() => setAway(false)); }} isGoal={message.id === goal?.message} isEdited={message.id === editing} may={permissions.messages[message.id]} reacting={reacting?.message === message.id ? reacting : undefined} onReact={permissions.canReply ? onReact : undefined} onAll={() => { Keyboard.dismiss(); setChoice(now => ({ id: message.id, open: true, time: (now?.time ?? 0) + 1 })); }} onEdit={onEdit} onDelete={() => { Keyboard.dismiss(); setAsked({ message, open: true }); }} onLayout={event => { onThing(message.id)(event); places.current.set(message.id, event.nativeEvent.layout.y); if (message.id === goal?.message) goGoal(event.nativeEvent.layout.y); }} />)}
         {nextCursor && (problem ? <View className="px-5"><Again text={t("Some replies didn’t load.")} onPress={more} /></View> : (
           <View className="min-h-12 justify-center px-5">
             {busy ? <ActivityIndicator accessibilityLabel={t("Loading…")} colorClassName="accent-text-secondary" />
