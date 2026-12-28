@@ -149,7 +149,18 @@ export interface Notice {
 }
 
 /** Where a notice leads: a comment in a thread of an artifact, and the version that it was written about. */
-export interface NoticeTarget { slug: string; title: string; version: string; thread: string; message: string }
+export interface NoticeTarget { slug: string; title: string; version: string; thread: string; message: string; link?: ShareLink }
+
+/** The discussion of one link that somebody shared, about one version. The app has only the link's id and never its key: the server lets in who has
+    written or followed there, for as long as the link does. */
+export interface ShareLink {
+  id: string;
+  /** What the server calls the artifact, and the file with which the version begins. A guest of the link may not ask for that. */
+  site: string;
+  file?: string;
+  /** What its owner calls it. */
+  name?: string;
+}
 
 /** Where the next page of notices begins. */
 export interface NoticesAfter { time: number; id: string }
@@ -173,7 +184,7 @@ export interface Version {
 /** Whom an artifact's link lets in. People can be invited besides, which the server does not tell a reader. */
 export type Audience = SharingPolicy["audience"];
 
-/** The comments of one artifact on its server: its own discussion, not those of its share links. A refused question rejects with an error
+/** The comments of one artifact on its server: its own discussion or that of one share link, as the scope says. A refused question rejects with an error
     that has the HTTP `status`, one without an answer with an error that has none. Names are safe to show. Texts are as people wrote them. */
 export interface CommentServer extends Pick<DiscussionSource, "access" | "list" | "thread" | "replies" | "setStatus" | "remove" | "react"> {
   /** What the server calls the artifact and the person who reads, and the file with which this version begins. */
@@ -290,8 +301,9 @@ export interface Data {
     /** All copies of its artifact. Throws if the phone cannot do it. */
     remove(copy: Copy): void;
   };
-  /** Whether the server itself says that this person can not open the artifact any more. Then their copy is gone too. Never throws. */
-  isGone(library: Library, slug: string, signal: AbortSignal): Promise<boolean>;
+  /** Whether the server itself says that this person can not open the artifact any more. Then their copy is gone too. With a
+      version it is only about that one, which a link can show them, and the copy stays. Never throws. */
+  isGone(library: Library, slug: string, signal: AbortSignal, version?: string): Promise<boolean>;
   /** The requests of this account, for what an open artifact asks its server. */
   sendFor(library: Library): Send;
   /** The versions that this person may read, the newest first. Never throws. */

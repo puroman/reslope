@@ -6,7 +6,7 @@ import { NavigationBar } from "expo-navigation-bar";
 import { Stack } from "expo-router";
 import { useTheme } from "expo-router/react-navigation";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { AppState, Platform, useWindowDimensions, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -24,6 +24,7 @@ import type { MenuItem } from "@/parts/menu";
 import type { MessageProps } from "@/parts/message";
 import type { PageAnswer, PageQuestion } from "@/page-comments";
 import { Comments, type Goal } from "@/screens/comment-list";
+import { Left } from "@/screens/comment-drafts";
 import { useComments } from "@/screens/comments";
 import type { Copy } from "@/copies";
 import { Controls, useControls } from "@/screens/controls";
@@ -71,12 +72,12 @@ const live = ["db", "user", "connectors"];
 /** One artifact on the whole screen, with nothing of the app around it and one button over it. */
 export function ArtifactPage({ library, slug, title, kind, version, goal, copyFirst, published, onCopies, onBack, onLeave }: Props) {
   const { previewAddress, findFile, isGone, sendFor, beginSave, openInBrowser, openLink, share, recents, copies } = useData(), [colors, setColors] = useState<Edges>();
-  const { address, kept, online, version: chosen, shown, stopped, problem, reading } = useReading((signal, which) => previewAddress(library, slug, signal, which), signal => isGone(library, slug, signal), async () => {
+  const { address, kept, online, version: chosen, moved, shown, stopped, problem, reading } = useReading((signal, which) => previewAddress(library, slug, signal, which), (signal, shown) => isGone(library, slug, signal, goal?.link && shown), async () => {
     const copy = await copies.find(library, slug).catch(() => undefined), view = copy && copies.open(copy);
     return view && { copy, view };
   }, version, copyFirst);
   const there = shown && !stopped && !problem, { state, setState, back, touched } = useControls(there), open = state !== "rest", [list, setList] = useState(false), [said, setSaid] = useState<{ text: string; key: number; waits?: boolean; action?: MessageProps["action"] } | undefined>(() => published ? { text: t("Published"), key: 0, action: { label: t("Share"), onPress: () => share(title, `${library.baseUrl}/s/${encodeURIComponent(slug)}`) } } : undefined);
-  const comments = useComments(library, slug, there ? address?.versionId : undefined), [talk, setTalk] = useState(false), /** They have chosen a place for a new comment. */ [writes, setWrites] = useState(false), [ask, setAsk] = useState<PageQuestion>(), [trip, setTrip] = useState<Trip>(), [missed, setMissed] = useState<{ thread: string; text: string; action?: MessageProps["action"] }>(), /** The file that a comment led to, in place of the first page. */ [file, setFile] = useState<{ path: string; version: string; turn: number }>(), { height } = useWindowDimensions(), insets = useSafeAreaInsets(), [comes, setComes] = useState(goal !== undefined);
+  const /** The link that let the person in has ended. */ ended = problem === "missing" && !moved && goal?.link !== undefined, /** Its discussion does not come back after another version: what the person writes would go to other readers than they think. */ link = (ended || address) && !moved ? goal?.link : undefined, comments = useComments(library, slug, ended ? version : there ? address?.versionId : undefined, link), [talk, setTalk] = useState(false), /** They have chosen a place for a new comment. */ [writes, setWrites] = useState(false), [ask, setAsk] = useState<PageQuestion>(), [trip, setTrip] = useState<Trip>(), [missed, setMissed] = useState<{ thread: string; text: string; action?: MessageProps["action"] }>(), /** The file that a comment led to, in place of the first page. */ [file, setFile] = useState<{ path: string; version: string; turn: number }>(), { height } = useWindowDimensions(), insets = useSafeAreaInsets(), [comes, setComes] = useState(goal !== undefined);
   /** This phone's web view is too old for the app's own page. */
   const [unable, setUnable] = useState(false);
   /** The page saves this file, from the question on. It has no `answer` once the person has given theirs. */
@@ -89,10 +90,17 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
   /** The server is asked for another version. The page waits below, in case that does not open. */
   const [choosing, setChoosing] = useState(false), seen = shown && !choosing, /** What the person goes on with once its version is there, until they close the comments. */ [next, setNext] = useState<Draft>();
   const { answer, audience, doubt, again, look } = useVersions(library, slug, there ? address : undefined), known = answer?.ok ? answer.versions.find(({ id }) => id === address?.versionId) : undefined;
+  /** The person may not open this version by themselves, or the server has not said so yet. The link that lets them in can end at any time. */
+  const guest = link && !known ? goal?.page ?? "/" : undefined;
+  useEffect(() => { if (ended) comments.refuse(); }, [ended, comments]);
+  // Then the page may be gone too.
+  const refused = useSyncExternalStore(comments.subscribe, () => link !== undefined && comments.now().canRead === false);
+  useEffect(() => { if (refused) void reading.look(); }, [refused, reading]);
   // Without the page there is nothing to choose a version for. A new one has taken its place then, or comes.
   if (list && !there) setList(false);
   if (talk && !there) setTalk(false);
-  if (comes && there && !talk) setTalk(true);
+  // Over a copy they would wait for a server that is not there.
+  if (comes && there && address && !talk) setTalk(true);
   const arrives = there && next !== undefined && next.scope.versionId === address?.versionId;
   if (arrives && !talk) setTalk(true);
   // Without a question it waits for the page of another version.
@@ -233,7 +241,7 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
     say(t("Copy removed"), false, { label: t("Undo"), onPress: () => void keep(copy.version, copy.number, copy.version === known?.id && !known.current) });
   };
   const keeping: MenuItem[] = kept ? [...(online ? [{ title: t("Open from {name}", { name: library.name }), icon: "browser" as const, onPress: () => void reading.open() }] : []), { title: t("Remove offline copy"), icon: "offline-off", onPress: () => online ? remove(kept.copy) : setRemoving(true) }]
-    : !address || copy === undefined || !form || unreadable ? []
+    : !address || guest || copy === undefined || !form || unreadable ? []
       : size !== undefined ? [{ title: t("Keeping offline…"), icon: "offline", disabled: true, onPress() {} }]
         : copy?.version === address.versionId ? [{ title: t("Remove offline copy"), icon: "offline-off", onPress: () => remove(copy) }]
           : [{ title: t("Keep offline"), subtitle: copy?.number === undefined ? undefined : t("Your copy is v{n}", { n: copy.number }), icon: "offline", onPress: () => void keep(address.versionId, known?.number, known && !known.current) }];
@@ -248,6 +256,7 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
         <Bars />
         <Header title={problem === "missing" ? "" : title} />
         <Unopened problem={problem} library={library} onBack={onBack} onOpen={() => void reading.open()} />
+        {ended && <Left comments={comments} />}
       </View>
     );
   }
@@ -267,7 +276,7 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
           </View>
         )}
         {there && !choosing && <Controls library={library} slug={slug} title={title} page={page} edges={edges} tag={kept ? offlineTag(kept.copy.number) : tagOf(known)} offline={!!kept} like={like} keeping={keeping} audience={whoOpens(audience, recents(library).opened.some(each => each.slug === slug && each.own))}
-          comments={comments} news={news} onLatest={latest && (() => void choose(latest))} covered={covered} state={state} setState={next => { opened.current = true; if (!open) setSaid(undefined); setState(next); }} onComments={() => { setTrip(undefined); setTalk(true); }} onWhole={() => { comments.whole(); write(); }} onVersions={() => { if (answer?.ok === false) again(); setList(true); }} onLeave={onLeave} />}
+          comments={comments} news={news} onLatest={latest && (() => void choose(latest))} covered={covered} state={state} setState={next => { opened.current = true; if (!open) setSaid(undefined); setState(next); }} onComments={() => { setTrip(undefined); setTalk(true); }} onWhole={() => { comments.whole(); write(); }} onVersions={() => { if (answer?.ok === false) again(); setList(true); }} onLeave={onLeave} guest={guest} />}
         <Comments library={library} comments={comments} open={talk} goal={comes ? goal : undefined} onLeave={onLeave} onClose={() => { /* The system also says so after the app has closed them. */ if (talk) setTrip(undefined); else if (next) return; closeTalk(); }} writes={writes} onGo={kept || unreadable ? undefined : go} missed={missed} onVisit={draft => turn(draft.scope.versionId, draft)} onPick={kept || unreadable ? undefined : () => { closeTalk(); setTrip(undefined); setAsk({ covered: { top: insets.top + 120, bottom: 0.6 * height } }); setState("pick"); }} />
         <Versions library={library} answer={answer} shown={address?.versionId} open={list} onClose={() => setList(false)} onAgain={again} onChoose={version => void choose(version)} />
         <Alert open={asking?.answer !== undefined} title={t("Save this file?")} message={asking ? t("This artifact wants to save {name} ({size}).", { name: asking.name, size: fmtBytes(asking.size) }) : ""} action={t("Save")} onAction={() => asking?.answer?.(true)} onCancel={() => asking?.answer?.(false)} />

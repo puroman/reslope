@@ -1,7 +1,7 @@
 import { ArtifactApiError } from "@reslope/client";
 import { RequestError } from "@reslope/connections/requests";
 import type { CommentScope } from "@reslope/contracts/discussions/contracts";
-import { scopeQuery } from "@reslope/ui/comments/core/view";
+import { isMain, scopeQuery } from "@reslope/ui/comments/core/view";
 import { fetchFor } from "@/accounts";
 import { readBytes } from "@/answer";
 import { inMemory, readPicture, within } from "@/artifacts";
@@ -38,7 +38,8 @@ export function commentServer(library: Library, slug: string, signal: AbortSigna
     try { return read(JSON.parse(new TextDecoder().decode(bytes))); } catch { throw new ArtifactApiError(502, "The server's answer about comments cannot be read"); }
   }, until);
   const thread = (id: string) => `/comments/${encodeURIComponent(id)}`;
-  const history = ({ versionId }: CommentScope) => ({ versionId, history: "true" });
+  /** An artifact's own discussion goes on through its versions, and that of a link stays with one. */
+  const whole = <T>(scope: CommentScope, yes: T) => ({ ...scopeQuery(scope), ...(isMain(scope) && { history: yes }) });
 
   return {
     async who(version) {
@@ -55,8 +56,8 @@ export function commentServer(library: Library, slug: string, signal: AbortSigna
       if (now.id !== id || now.resolution.status !== status) throw new Error("This is no answer to that");
       return now;
     }, {}, { expectedRevision: revision, status }, "PATCH"),
-    unread: scope => ask("/comments/unread", readUnread, history(scope)),
-    markRead: (scope, readerId, read) => ask("/comments/unread", readUnread, {}, { versionId: scope.versionId, history: true, readerId, ...read }),
+    unread: scope => ask("/comments/unread", readUnread, whole(scope, "true")),
+    markRead: (scope, readerId, read) => ask("/comments/unread", readUnread, {}, { ...whole(scope, true), readerId, ...read }),
     create: ({ scope, anchor }, { body, format: bodyFormat, mentions }, clientRequestId) =>
       ask("/comments", readThread, {}, { scope, anchor, body, bodyFormat, mentions, clientRequestId }, "POST", new AbortController().signal),
     send(target, { body, format: bodyFormat, mentions }, clientRequestId) {
