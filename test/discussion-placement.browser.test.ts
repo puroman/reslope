@@ -304,9 +304,10 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
   it("stays on the current version when the older one is no longer available", async () => {
     await link(comment("Long ago", { version: "v1", available: false }));
     await opened("Long ago");
+    await shows("index.html in v2");
     await desk.painted();
-    expect(await heading()).toBe("index.html in v2");
     expect(await desk.page().$(".comment-history-banner")).toBeNull();
+    expect(previews.asked).toEqual(["v2 index.html"]);
   });
 
   it("does the same for a comment that a notification opens", async () => {

@@ -77,8 +77,9 @@ class PhotoPickerModule : Module() {
     how.inSampleSize = shrink(how.outWidth, how.outHeight)
     how.inJustDecodeBounds = false
     val picture = open().use { BitmapFactory.decodeStream(it, null, how)!! }
-    val turn = when (open().use { ExifInterface(it) }.getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)) { 3 -> 180f; 6 -> 90f; 8 -> 270f; else -> return picture }
-    return Bitmap.createBitmap(picture, 0, 0, picture.width, picture.height, Matrix().apply { setRotate(turn) }, true)
+    val turn = upright(open().use { ExifInterface(it) }.getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)) ?: return picture
+    // Moves the result back to 0,0 by itself.
+    return Bitmap.createBitmap(picture, 0, 0, picture.width, picture.height, Matrix().apply { setValues(turn) }, true)
   }
 }
 

@@ -171,7 +171,7 @@ export function discussionApi(now: number) {
     }
     if (body.expectedRevision !== target.revision) return [409, {}];
     if (method === "DELETE") target.content = { state: "deleted", deletedAt: time(), deletedBy: viewer };
-    else { target.content = { state: "visible", body: body.body, format: "lightweight" }; target.attachments = attached(); }
+    else { target.content = { state: "visible", body: body.body, format: "lightweight" }; target.attachments = attached(); target.editedAt = time(); }
     target.revision++; touch();
     return [200, target];
   }
@@ -223,7 +223,7 @@ export function discussionApi(now: number) {
     /** Another tab edits a message. */
     rewrite: (id: string, body: string, index = 0) => {
       const edited = threads.find(({ detail }) => detail.thread.id === id)!.messages[index];
-      Object.assign(edited, { content: { state: "visible", body, format: "lightweight" }, revision: edited.revision + 1 });
+      Object.assign(edited, { content: { state: "visible", body, format: "lightweight" }, editedAt: time(), revision: edited.revision + 1 });
     },
     /** Another tab deletes a message. */
     erase: (id: string, index = 0) => {

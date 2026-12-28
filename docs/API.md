@@ -149,7 +149,7 @@ A request that a limit refuses gets `429`. `Retry-After` is the number of second
 | `GET /api/v1/artifacts/<slug>/admin-activity` | [Read administrator activity](#read-administrator-activity) |
 | `POST /api/v1/artifacts/<slug>/rollback` | Bring back an earlier version |
 | `GET, POST, PATCH /api/v1/artifacts/<slug>/fork` | Whether it may be copied; copy it; allow copying |
-| `GET /api/v1/artifacts/<slug>/download` | The original file |
+| `GET /api/v1/artifacts/<slug>/download` | The original file. For an uploaded folder or archive, `file=<path>` sends one file of it, except hidden ones |
 | `GET /api/v1/artifacts/<slug>/export` | One version as a ZIP |
 | `GET /api/v1/artifacts/<slug>/text` | The text of a version |
 | `GET /api/v1/artifacts/<slug>/grep` | Find literal text in its files |
@@ -633,7 +633,7 @@ If the artifact opens another of its pages, that page starts from the beginning:
 **Keep a copy that opens without a network.** Everyone who can open an artifact may keep a copy. It needs nothing beyond the address:
 
 1. Ask for the address, then for `GET /api/v1/artifacts/<slug>/export?manifest=1&version=<versionId>` with the same `versionId`. `files` in the answer has the path of every file. If it answers 404, do not offer a copy. This happens to a person who once commented through a share link and comes back without it: they get an address for that discussion, but cannot open the artifact.
-2. Load `url` itself, which is the first page, and `url` plus each path, with every part of the path percent-encoded. A file that answers 415 is not one a page can show: leave it out. Renew the address if it ends on the way.
+2. Load `url` itself, which is the first page, and `url` plus each path, with every part of the path percent-encoded. A file that answers 415 is not one a page can load: leave it out. In an uploaded folder these include text files, which only the server can show. Renew the address if it ends on the way.
 3. Store the files under names of your own, because two paths can differ only in upper and lower case. HTML and CSS contain the path of the address, `/api/preview/…/`, without the server: put your own in its place.
 4. Show the copy in the same `sandbox`, and send each file with the headers it came with: `Content-Type`, `Content-Security-Policy`, `Access-Control-Allow-Origin`, `X-Content-Type-Options` and `Referrer-Policy`. Without the third one, scripts and fonts of the page do not load in the sandbox.
 

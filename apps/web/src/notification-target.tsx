@@ -17,7 +17,7 @@ export function NotificationTargetPage({ target }: { target: Target | null }) {
 function Unavailable() {
   const { t } = useUi();
   return <FocusCard glyph={<LockKeyhole size={20} />} title={t("You cannot open this discussion")}
-    description={t("It may be gone, or you may need to sign in. If somebody sent you a link to the artifact, open that link first, then come back.")}>
+    description={t("It may be gone, or you may need to sign in. If somebody sent you a link to the artifact, read the discussion through that link.")}>
     <ButtonLink component={RouterLink} href="/">{t("Back to home")}</ButtonLink>
   </FocusCard>;
 }

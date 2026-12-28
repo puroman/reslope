@@ -357,6 +357,20 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     expect(await stored()).toEqual([]);
   });
 
+  it("offers the text of a reply once more when its link has moved on to another version", async () => {
+    const earlier = { siteId: "site", versionId: "v1", entry: { kind: "share", shareId: "s1" } };
+    await seed({ '["v1",{"kind":"share","shareId":"s1"},"reply","t-old",""]': { scope: earlier, kind: "reply", threadId: "t-old", requestId: null, body: "I would wait", updatedAt: now - 9000 } });
+    await open("&share");
+    await page.waitForSelector(saved);
+    expect(api.posted()).toEqual([]);
+    await page.locator(saved + " a").click();
+    await typed("I would wait");
+    await page.waitForSelector("::-p-text(Your reply is now a comment on the whole page.)");
+    await send();
+    await expect.poll(() => api.posted()).toMatchObject([{ body: "I would wait", scope: { versionId: "v2", entry: { kind: "share" } } }]);
+    await expect.poll(stored).toEqual([]);
+  });
+
   describe("while the comments are turned off", () => {
     const held = ".comment-held", OFF = "You can no longer write here. Your draft is preserved.";
     const off = async () => { api.allow({ canCreate: false, canReply: false }); await comeBack(); await page.waitForSelector(held); };
@@ -413,6 +427,26 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     expect(await page.$eval('.comment-composer[data-active] button[type="submit"]', node => (node as HTMLButtonElement).disabled)).toBe(true);
   });
 
+  it("says when a text was changed after somebody else had answered it", async () => {
+    const alone = api.add("u-ada", "Approve 38?", { minutesAgo: 9, replies: [["u-ada", "Or not?"]] }), asked = api.add("u-ada", "Approve 40?", { minutesAgo: 5, replies: [["u-ben", "Yes"], ["u-ada", "Thanks"]] });
+    await open();
+    const change = async (index: number) => {
+      await editMessage(index);
+      await page.type(edit, " Today?");
+      await sendByKeyboard();
+      await page.waitForSelector(edit, { hidden: true });
+      await expect.poll(() => text(".comment-conversation")).toContain("edited");
+      return page.$$eval("[data-message-id]", messages => messages.map(message => message.querySelector(".comment-edited-later")?.textContent ?? ""));
+    };
+    await openThread(alone);
+    expect(await change(0)).toEqual(["", ""]);
+    await page.locator('[aria-label="All comments"]').click();
+    await openThread(asked);
+    // What was written after the answer does not count.
+    expect(await change(1)).toEqual(["", "", ""]);
+    expect(await change(0)).toEqual(["Edited after a reply", "", ""]);
+  });
+
   describe("while the artifact is closed to its reader", () => {
     const covered = () => page.evaluate(() => document.documentElement.dataset.closed);
     const isPage = ({ path }: Request) => path.endsWith("/artifacts/demo");
@@ -428,6 +462,9 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
       await shut();
       await typed("Approve 38? Or 40?", edit);
       expect(await sendable()).toBe(false);
+      expect(await text(".comment-error")).toBe("This discussion is no longer available with your current access. Copy your text before you leave.");
+      const [field, panel] = await page.evaluate(selector => [selector, ".activity-panel"].map(name => { const { left, right } = document.querySelector(name)!.getBoundingClientRect(); return { left, right }; }), edit);
+      expect([field.left - panel.left, panel.right - field.right].every(room => room >= 8)).toBe(true);
       expect(await page.$(".comment-message-menu")).toBeNull();
       api.shut(false);
       await comeBack();

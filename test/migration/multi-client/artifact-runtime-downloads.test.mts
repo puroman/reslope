@@ -89,7 +89,7 @@ for (const mount of ["", "/migration"]) {
     assert.match(await viewer.$eval(dialog, node => node.textContent), /saved\.PNG \(3 bytes\)/);
     assert.deepEqual(await readdir(downloads), []);
     assert.equal(await pin!.evaluate(() => window.save({ filename: "second.txt", data: "second" })), "rate_limited");
-    await viewer.click(dialog + " button[type=submit]");
+    await viewer.locator(dialog + " button[type=submit]").click();
     assert.deepEqual(await pin!.evaluate(() => window.outcome), { status: "saved" });
     async function savedFile(name: string) {
       let saved;
@@ -110,7 +110,7 @@ for (const mount of ["", "/migration"]) {
     });
     assert.match(own, /<base href="[^"]*\/api\/preview\/[^"]*"><script data-artifact-bootstrap/);
     await viewer.waitForSelector(dialog, { visible: true });
-    await viewer.click(dialog + " button[type=submit]");
+    await viewer.locator(dialog + " button[type=submit]").click();
     assert.deepEqual(await pin!.evaluate(() => window.outcome), { status: "saved" });
     const page = String(await savedFile("own.html"));
     assert.ok(page.startsWith("<!doctype html>\n<html"));
@@ -129,13 +129,13 @@ for (const mount of ["", "/migration"]) {
     const revokedFrame = await render(viewer, "/v/" + revoked.token + "?presentation=1");
     await start(revokedFrame!, "revoked.txt", "revoked");
     await request(api + "/shares/" + revoked.share.id, "DELETE");
-    await viewer.click(dialog + " button[type=submit]");
+    await viewer.locator(dialog + " button[type=submit]").click();
     assert.equal(await revokedFrame!.evaluate(() => window.outcome), "unavailable");
 
     const pinned = await render(viewer, "/v/" + share.token + "?presentation=1");
     await start(pinned!, "withdrawn.txt", "withdrawn");
     await publish({ slug: site.slug, expected_version: site.versionId, capabilities: {} });
-    await viewer.click(dialog + " button[type=submit]");
+    await viewer.locator(dialog + " button[type=submit]").click();
     assert.equal(await pinned!.evaluate(() => window.outcome), "unavailable");
     assert.deepEqual(await pinned!.evaluate(() => window.reslope.use("downloads")), null);
     assert.deepEqual((await readdir(downloads)).sort(), ["own.html", "saved.PNG"]);
