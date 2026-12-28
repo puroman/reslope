@@ -109,10 +109,15 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   const rememberedVersion = opened ? version.id : query.get("version") || artifact.visit?.pinnedVersionId;
   const [frameGeneration, setFrameGeneration] = useState(0);
   const isLive = !shareToken && !rememberedVersion;
+  /** The server has closed this page while it was open. Whoever is still writing keeps their text, and the page behind it is covered. */
+  const [closed, setClosed] = useState(false);
   useArtifactRefresh(reload => {
+    if (closed) { void revalidate(); return; }
     if (!isLive) {
-      // The address names a version that is over, and the reader asks for the current one.
-      if (!reload && !shareToken) void navigate(`/s/${encodeURIComponent(slug)}`);
+      if (reload) return;
+      // The address names a version that is over, and the reader asks for the current one. A link without a version has it at the same address.
+      if (!shareToken) void navigate(`/s/${encodeURIComponent(slug)}`);
+      else if (!query.get("version")) void revalidate();
       return;
     }
     if (reload) setFrameGeneration(n => n + 1);
@@ -138,6 +143,8 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   const [comparison, setComparison] = useState<readonly ReaderVersion[]>();
   const comparisonDialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { if (comparison) comparisonDialog.current?.showModal(); }, [comparison]);
+  // What an address shows once it is closed is up to the server: a page to sign in, a passcode, or that the link has ended.
+  useEffect(() => { if (closed) requestArtifactRefresh(undefined, true); }, [closed]);
   const [sharing, setSharing] = useState<HTMLElement | null>(null);
   const savingShare = useRef(false);
   const [actionSlot, setActionSlot] = useState<HTMLDivElement | null>(null);
@@ -257,7 +264,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   const freshness = controls && dataTime?.frame === frameKey &&
     <DataFreshness className={cn("reader-data-freshness inline-flex flex-wrap items-baseline gap-x-2", noteClass)} updatedAt={dataTime.time} />;
   const route = shareToken ? `/v/${encodeURIComponent(shareToken)}` : `/s/${encodeURIComponent(slug)}`;
-  const preview = <iframe key={frameKey} className="fs-frame" ref={frameRef} aria-label={t("Preview of {artifact}", { artifact: title })} data-preview-src={src}
+  const preview = <iframe key={frameKey} className={cn("fs-frame", closed && "invisible")} ref={frameRef} aria-label={t("Preview of {artifact}", { artifact: title })} data-preview-src={src}
     onLoad={sendPreviewTheme} referrerPolicy="no-referrer" allow="fullscreen" sandbox={artifact.kind === "folder"
       ? "allow-forms allow-modals allow-scripts allow-popups" : "allow-forms allow-modals allow-scripts allow-popups allow-downloads"} />;
   const directoryAction = discussion?.packagePaths && <PackageNavigation
@@ -398,7 +405,9 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     <div className={stageWrapClass}>
       <div className="fs-stage">
         {preview}
-        {lost && <div className="absolute inset-0 grid place-items-center bg-background p-4">
+        {closed ? <div className="absolute inset-0 grid content-start justify-items-center bg-background p-4 pt-[20vh]">
+          <Banner announce="assertive">{t("This page is no longer open to you. Copy your text before you leave.")}</Banner>
+        </div> : lost && <div className="absolute inset-0 grid place-items-center bg-background p-4">
           {lost === "missing" && previewFile
             ? <Banner tone="danger" announce="assertive" actions={<ButtonLink component={VersionLink} href={isLive ? route : versionHref(selectedVersion)} size="sm">{t("Open the start page")}</ButtonLink>}>
                 <span className="wrap-anywhere">{t("This artifact has no page {file}.", { file: previewFile })}</span></Banner>
@@ -469,7 +478,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
           onClick={share}><AccessIcon aria-hidden="true" /></Button>}
         <div className="reader-engagement" ref={setActionSlot} />
       </>} />
-    {comparison && <NativeDialog ref={comparisonDialog} className={comparisonClass} aria-label={t("Compare versions")} onClose={() => setComparison(undefined)}>
+    {comparison && !closed && <NativeDialog ref={comparisonDialog} className={comparisonClass} aria-label={t("Compare versions")} onClose={() => setComparison(undefined)}>
       <header className="flex h-12 flex-none items-center justify-between border-b border-input bg-card ps-4 pe-2 font-medium"><strong className="font-medium">{t("Compare versions")}</strong><Button variant="ghost" size="sm" iconOnly aria-label={t("Close")} onClick={() => comparisonDialog.current?.close()}><X size={16} /></Button></header>
       <div className="grid min-h-0 flex-1 gap-0.5 bg-border max-sm:grid-rows-2 sm:grid-cols-2">{comparison.map(v => <section key={v.id} className="flex min-h-0 min-w-0 flex-col bg-card">
         <h2 className="m-0 px-4 py-1.5 text-[13px]/[18px] font-medium text-(--color-text-secondary) sm:text-xs/4">{t("Version {n}", { n:v.number ?? "?" })}</h2>
@@ -486,7 +495,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
         slug={slug} scope={{ siteId: discussion.siteId, versionId: version.id,
           entry: discussion.shareId ? { kind: "share", shareId: discussion.shareId } : { kind: "main" } }}
         filePath={discussion.filePath} packagePaths={discussion.packagePaths} shareToken={shareToken}
-        initialThreadId={opened?.threadId} notification={opened} byLink={opened?.byLink} address={opened && exit}
+        latest={!opened && !query.get("version")} onClosed={setClosed} initialThreadId={opened?.threadId} notification={opened} byLink={opened?.byLink} address={opened && exit}
         previewGeneration={frameKey} readerBinding={binding}
         frameRef={frameRef} runtimeComposer={commentComposer} onPreviewVersionChange={viewHistoryVersion} />
     </CommentSession.Provider>}
