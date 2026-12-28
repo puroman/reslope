@@ -97,14 +97,14 @@ describe("comments that were not sent yet", () => {
     assert.deepEqual(words(alex), ["Still here"]);
   });
 
-  it("cannot be saved again once the account is gone, also if the phone fails to delete what came after them", async () => {
+  it("cannot be saved again once the account is gone, also if the phone deletes nothing more then", async () => {
     const { remove } = connections, { files: kept } = phone, library = { id: alex } as Library;
     connections.remove = async id => {
       await remove(id);
       rememberWord(library, "revenue");
       kept.delete = name => { if (name.includes("recent-")) throw new Error("Not now"); return Map.prototype.delete.call(kept, name); };
     };
-    try { assert.equal(await signOut(alex), false); } finally { connections.remove = remove; Reflect.deleteProperty(kept, "delete"); }
+    try { assert.equal(await signOut(alex), true); } finally { connections.remove = remove; Reflect.deleteProperty(kept, "delete"); }
     assert.ok(!accountsNow()!.libraries.some(({ id }) => id === alex));
     write(alex, "After");
     assert.deepEqual([words(alex), files(), keepCover(library, { slug: "report", cover: "1.png" } as Artifact, new Uint8Array(8))], [[], "", undefined]);
