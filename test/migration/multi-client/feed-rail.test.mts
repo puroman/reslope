@@ -76,6 +76,7 @@ for (const mount of mounts) {
     await page.tap(toggle);
     await page.waitForSelector(toggle + "[aria-expanded=true]");
     await page.waitForSelector("aside#feed-filters:not([inert])", { visible: true });
+    await page.waitForFunction(() => document.querySelector("aside#feed-filters")?.getBoundingClientRect().left === 0); // it slides in
     await page.tap("#feed-scope-feed");
     await page.waitForSelector(toggle + "[aria-expanded=false]");
     await page.waitForSelector("aside#feed-filters", { hidden: true });

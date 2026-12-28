@@ -39,10 +39,10 @@ function contentStart(html: string): { at: number; inHead: boolean } {
   return { at: inHead ? HEAD_TAG.lastIndex : at, inHead };
 }
 
-/** Adds markup ahead of everything the page brings. A page that never writes a head tag gets it before its doctype. */
+/** Adds markup ahead of everything the page brings, but after its doctype and `<html>`: before them, a browser would ignore the one and add to the other. */
 export function insertInHead(html: string, markup: string): string {
-  const { at, inHead } = contentStart(html), offset = inHead || /<head[\s>]/i.test(html) ? at : 0;
-  return html.slice(0, offset) + markup + html.slice(offset);
+  const { at } = contentStart(html);
+  return html.slice(0, at) + markup + html.slice(at);
 }
 
 const script = (code: string) => `<script data-artifact-bootstrap>${code}</script>`;
