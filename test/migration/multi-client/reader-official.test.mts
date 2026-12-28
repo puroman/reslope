@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
-import { openReaderMore, readerItem, openPage, signedOutContext, startClientHarness } from "./fixture.mts";
+import { openReaderMore, readerItem, revealReader, openPage, signedOutContext, startClientHarness } from "./fixture.mts";
 
 for (const mount of ["", "/migration"]) {
   test("The official mark, restoring and a new version at " + (mount || "/"), { timeout: 90_000 }, async t => {
@@ -110,6 +110,7 @@ for (const mount of ["", "/migration"]) {
     assert.equal(new URL(response.url()).searchParams.get("expected_version"), version);
     assert.equal(response.status(), 200);
     // The reader keeps the old version, as its address says, and offers the new one.
+    await revealReader(owner);
     await owner.locator(".reader-way-out ::-p-text(Open version 4)").click();
     await opened((await response.json()).versionId);
     await owner.close();
