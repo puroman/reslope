@@ -3,6 +3,7 @@ import { it } from "node:test";
 import { fileURLToPath } from "node:url";
 // @ts-expect-error jsdom ships no types
 import { JSDOM } from "jsdom";
+import { validArguments, type Calls } from "../src/app/calls";
 import type { Reason } from "../src/local/reasons";
 
 const here = { id: "h", name: "This Mac", address: "Local library", title: "This Mac", shared: false, current: true, saved: true, here: true };
@@ -19,7 +20,11 @@ async function draw(state: object, more: Record<string, unknown> = {}) {
   window.Element.prototype.checkVisibility = () => true;
   const heard: Record<string, (value: object) => void> = {};
   const calls: Record<string, unknown> = { state: async () => state, library: async () => ({ folder: "/library" }), ...more };
-  window.reslope = new Proxy({}, { get: (_, name: string) => name.startsWith("on") ? (listener: () => void) => { heard[name] = listener; } : calls[name] ?? (async () => {}) });
+  window.reslope = new Proxy({}, { get: (_, name: string) => name.startsWith("on") ? (listener: () => void) => { heard[name] = listener; } : async (...values: unknown[]) => {
+    // As the preload script and the main process do.
+    if (!validArguments(name as keyof Calls, values)) throw new Error("Refused: " + name);
+    return (calls[name] as ((...values: unknown[]) => unknown) | undefined)?.(...values);
+  } });
   window.noDrawings = new Proxy({}, { get: () => [] });
   window.eval(script);
   await new Promise(done => setTimeout(done, 50));

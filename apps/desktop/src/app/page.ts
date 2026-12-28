@@ -145,7 +145,7 @@ function closeMove() {
   if (!state.move) return;
   state.move = undefined;
   closing++;
-  void app.move("close", "", "", "", "").then(app.state, app.state).then(next => {
+  void app.move("close", "", "", "", "").catch(() => {}).then(() => app.state()).then(next => {
     closing--;
     renew(next);
   });
