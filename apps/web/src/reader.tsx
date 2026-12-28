@@ -36,6 +36,7 @@ import { dataRuntimeProtocol } from "@reslope/contracts/artifact-data-runtime";
 import { usePhone } from "@reslope/ui/use-phone";
 import SharePanel from "@reslope/ui/sharing/share-panel";
 import { useViewerReturnHref } from "@reslope/ui/reader/viewer-navigation";
+import { lastListing } from "@reslope/ui/reader/viewer-return";
 
 import { bindPreviewLocation, previewLocationTarget } from "./reader-preview-location";
 import { loadGalleryImage } from "./raster-gallery";
@@ -386,7 +387,11 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
       </div>
     </div>
     {surface === "rename" && <RenameDialog slug={slug} title={title} onSaved={() => { refresh(); setMessage(t("Renamed")); }} onClose={closeSurface} finalFocus={toggle} />}
-    {surface === "delete" && <SiteDeleteDialog slug={slug} title={title} onClose={closeSurface} onDeleted={() => { toast.add({ title: t("Deleted"), data: { page: "/" } }); void navigate("/"); }} />}
+    {surface === "delete" && <SiteDeleteDialog slug={slug} title={title} onClose={closeSurface} onDeleted={() => {
+      const listing = lastListing(basePath);
+      toast.add({ title: t("Deleted"), data: { page: listing.split(/[?#]/)[0] } });
+      void navigate(listing, { state: { back: true } });
+    }} />}
     {surface === "download" && createPortal(<DownloadDialog slug={slug} kind={artifact.kind} request={request} versionId={selectedVersion} onClose={closeSurface} />, document.body)}
     {sheet ? <Dialog title={t("Versions")} open={surface === "versions"} onOpenChange={show("versions")} finalFocus={toggle}>{versionList}</Dialog>
       : <Popover label={t("Versions")} {...popup} anchor={toggle} className={cn("w-85", opaque)} open={surface === "versions"} onOpenChange={show("versions")} finalFocus={toggle}>
