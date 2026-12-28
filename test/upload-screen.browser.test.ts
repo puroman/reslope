@@ -574,12 +574,12 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
       expect(await versions(site.id)).toBe(2);
     });
 
-    it("says which version stays the official one, and leaves it", async () => {
+    it("says that the official version stays, and leaves it", async () => {
       const site = await open();
       await rbacQuery("UPDATE sites SET official_version_id=$1 WHERE id=$2", [site.currentVersionId, site.id]);
       await page.reload();
       await choose(await zip("official.zip", "official"));
-      expect((await question())[2]).toContain("Version 1 stays the official one.");
+      expect((await question())[2]).toContain("The official version stays the same.");
       await confirm();
       await ready(2);
       expect((await rbacQuery("SELECT official_version_id AS id FROM sites WHERE id=$1", [site.id]))[0].id).toBe(site.currentVersionId);

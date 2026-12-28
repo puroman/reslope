@@ -1,4 +1,4 @@
-import { useEffect, useState, type AnchorHTMLAttributes, type ComponentType, type MouseEventHandler } from "react";
+import { useEffect, useEffectEvent, useState, type AnchorHTMLAttributes, type ComponentType, type MouseEventHandler } from "react";
 import { Check, Upload } from "lucide-react";
 import type { ReaderVersion } from "@reslope/contracts/browser";
 import { cn } from "../cn";
@@ -7,7 +7,7 @@ import { relTime } from "../rel-time";
 import { useUi } from "../runtime";
 import { nextPlace, type VersionPlace } from "../upload/use-upload";
 import { usePhone } from "../use-phone";
-import { answerInTime, call, OFFICIAL_CHANGED, useSiteData } from "./site-data";
+import { answerInTime, call, inWords, OFFICIAL_CHANGED, useSiteData } from "./site-data";
 
 const SOURCE_LABEL: Record<ReaderVersion["source"], string> = { upload: "Uploaded", edit: "Edited", fork: "Forked", rollback: "Restored", build: "Built" };
 const smallText = "text-[13px]/[18px] font-normal text-muted-foreground sm:text-xs/4";
@@ -51,18 +51,29 @@ export default function VersionHistory({ slug, list: { fresh: data, error, reloa
   const versions = data?.versions ?? [], shown = versions.find(({ id }) => id === selected);
   const place = data && nextPlace(data);
   const older = shown && data?.currentVersionId && shown.id !== data.currentVersionId;
+  const path = `/api/v1/artifacts/${encodeURIComponent(slug)}/versions?activity`;
+  // The page of an older version keeps its list, which may be from long before this one opened.
+  const opened = useEffectEvent(() => { if (data) void reload(); });
+  useEffect(() => opened(), []);
   async function restore(version: Version) {
     if (!mayRestore?.()) return;
     setBusy(true);
     onRestoring?.(true);
     setProblem("");
+    const list = await call<Versions>(request, path, "", { signal: answerInTime() }).catch(() => null);
+    if (list?.currentVersionId && list.currentVersionId !== data?.currentVersionId) {
+      await reload();
+      setBusy(false);
+      onRestoring?.(false);
+      return setProblem(t("Version {n} was published meanwhile. Restore version {old} all the same?", { n: list.versions[0].number, old: version.number }));
+    }
     const failure = await call(request, `/api/v1/artifacts/${encodeURIComponent(slug)}/rollback`, t("Could not restore this version."), { method: "POST", body: { versionId: version.id }, signal: answerInTime() })
       .then(() => undefined, async (error: Error & { status?: number }) => {
         // Without a clear refusal the server may have restored it, and only its answer was lost. A second try would add one more version.
-        const now = (error.status ?? 500) < 500 ? null : await call<Versions>(request, `/api/v1/artifacts/${encodeURIComponent(slug)}/versions?activity`, "", { signal: answerInTime() }).catch(() => null);
+        const now = (error.status ?? 500) < 500 ? null : await call<Versions>(request, path, "", { signal: answerInTime() }).catch(() => null);
         const newest = now?.versions[0];
         const done = newest && newest.id === now.currentVersionId && newest.number === place?.number && newest.source === "rollback" && newest.actor?.own;
-        return done ? undefined : error.message;
+        return done ? undefined : inWords(error, t);
       });
     setBusy(false);
     onRestoring?.(false);
@@ -86,8 +97,8 @@ export default function VersionHistory({ slug, list: { fresh: data, error, reloa
         {version === shown && <Check size={16} aria-hidden="true" />}
       </ButtonLink>)}
     </div>}
-    {problem ? <Banner tone="danger" announce="assertive">{problem}</Banner> : error && <Banner tone="danger" announce="assertive" again={again}>{error.message}</Banner>}
-    {(onUpload || (older && mayRestore)) && <div className="-mx-3 grid gap-2 border-t border-border px-3 pt-3 max-sm:-mx-5 max-sm:px-5">
+    {problem ? <Banner tone="danger" announce="assertive">{problem}</Banner> : error && <Banner tone="danger" announce="assertive" again={again}>{inWords(error, t)}</Banner>}
+    {!(error && !data) && (onUpload || (older && mayRestore)) && <div className="-mx-3 grid gap-2 border-t border-border px-3 pt-3 max-sm:-mx-5 max-sm:px-5">
       {older && mayRestore && <>
         <p className={cn("m-0", smallText)}>{t("This adds version {n}. The other versions stay.", { n: place?.number ?? "?" })}</p>
         <Button size={size} variant="primary" disabled={busy} busy={busy} onClick={() => void restore(shown)}>{t("Restore version {n}", { n: shown.number })}</Button>

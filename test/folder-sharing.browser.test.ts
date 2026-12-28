@@ -128,9 +128,10 @@ describe.skipIf(!process.env.E2E_CHROME)("Deleting a folder, moving and default 
 
   it("shows the new preview when the move no longer matches the one that was confirmed", async () => {
     await open("move");
-    api.changeElsewhere();
+    api.changeElsewhere({ name: "Reports" });
     await button("Move and update").click();
     await shows("Settings changed. Review the new preview.");
+    await shows("Move to Reports");
     await shows("2 artifacts will have this access");
     await button("Move and update").click();
     await shows("closed, saved 1");

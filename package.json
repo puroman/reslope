@@ -111,6 +111,7 @@
     "expo-intent-launcher@58.0.3": "patches/expo-intent-launcher@58.0.3.patch",
     "puppeteer-core@25.19.0": "patches/puppeteer-core@25.19.0.patch",
     "react-native-webview@14.0.1": "patches/react-native-webview@14.0.1.patch",
-    "expo-sharing@58.0.25": "patches/expo-sharing@58.0.25.patch"
+    "expo-sharing@58.0.25": "patches/expo-sharing@58.0.25.patch",
+    "@expo/ui@58.2.1": "patches/@expo%2Fui@58.2.1.patch"
   }
 }

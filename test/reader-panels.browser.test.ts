@@ -44,6 +44,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Reader panels in the browser", () => {
   const text = (selector: string) => page.$$eval(selector, found => found.map(item => item.textContent!.trim()));
   const settle = () => new Promise(resolve => setTimeout(resolve, 250));
   const hold = () => { let release = () => {}; const wait = new Promise<void>(resolve => { release = resolve; }); return { wait, release: () => release() }; };
+  const note = (wanted: string) => expect.poll(() => page.evaluate(() => document.body.dataset.note)).toBe(wanted);
   async function openHistory(search = "") { await open("history" + search); await page.waitForSelector(".ver-row"); }
 
   it("names downloadable versions as the server numbers them", async () => {
@@ -99,6 +100,19 @@ describe.skipIf(!process.env.E2E_CHROME)("Reader panels in the browser", () => {
     expect(bodies).toEqual([{ versionId: "id3" }, { versionId: "id3" }]);
   });
 
+  it("asks once more before it restores over a version that someone published meanwhile", async () => {
+    answers["POST /rollback"] = {};
+    await openHistory("?version=id3");
+    const { versions } = (answers["GET /versions"] as Answer).body as { versions: unknown[] };
+    answers["GET /versions"] = { body: { currentVersionId: "id8", versions: [version(8, { current: true }), ...versions] } };
+    await press("Restore version 3");
+    await page.waitForSelector(alert);
+    expect([await text(alert), (await text("main p")).at(-1), bodies]).toEqual([["Version 8 was published meanwhile. Restore version 3 all the same?"], "This adds version 9. The other versions stay.", []]);
+    await press("Restore version 3");
+    await note("3 is restored");
+    expect(bodies).toEqual([{ versionId: "id3" }]);
+  });
+
   it("takes a restore whose answer was lost for done when the new version is there", async () => {
     const { versions } = (answers["GET /versions"] as Answer).body as { versions: unknown[] };
     const added = (own: boolean) => ({ body: { currentVersionId: "id8", versions: [version(8, { current: true, source: "rollback", actor: { name: "Ada", own } }), ...versions] } });
@@ -141,7 +155,62 @@ describe.skipIf(!process.env.E2E_CHROME)("Reader panels in the browser", () => {
     await page.waitForSelector(".reader-title-input:focus");
     await page.keyboard.press("Enter");
     await expect.poll(() => page.evaluate(() => document.body.dataset.note)).toBe(" closed");
-    expect(asked).toEqual(["PATCH ", "PATCH "]);
+    expect(asked.filter(call => call !== "GET ")).toEqual(["PATCH ", "PATCH "]);
+  });
+
+  const called = (title: string, id = "id7") => ({ body: { title, version: { id } } });
+
+  it("shows a title that someone else saved meanwhile before it replaces that", async () => {
+    answers["PATCH "] = {};
+    answers["GET "] = called("Annual plan");
+    await open("title");
+    await page.waitForSelector(".reader-title-input:focus");
+    await page.keyboard.type("Annual report");
+    await page.keyboard.press("Enter");
+    await page.waitForSelector(alert);
+    expect([await text(alert), await page.$eval(".reader-title-input", field => (field as HTMLInputElement).value), bodies])
+      .toEqual([["It was renamed to “Annual plan” meanwhile. Save again to replace that."], "Annual report", []]);
+    await page.waitForSelector(".reader-title-input:focus");
+    await page.keyboard.press("Enter");
+    await note("renamed closed");
+    expect(bodies).toEqual([{ title: "Annual report" }]);
+  });
+
+  it("says that an artifact is gone, and keeps the title that was typed", async () => {
+    answers["PATCH "] = { status: 404, body: { error: "site not found" } };
+    await open("title");
+    await page.waitForSelector(".reader-title-input:focus");
+    await page.keyboard.type("Annual report");
+    await page.keyboard.press("Enter");
+    await page.waitForSelector(alert);
+    expect([await text(alert), await page.$eval(".reader-title-input", field => (field as HTMLInputElement).value)]).toEqual([["This artifact is no longer available."], "Annual report"]);
+  });
+
+  it.each([
+    ["a new version", called("Quarterly report", "id8"), "A new version was published meanwhile. Delete it all the same?", "Quarterly report"],
+    ["another title", called("Annual plan"), "It was renamed meanwhile. Delete it all the same?", "Annual plan"],
+  ])("asks once more before it deletes an artifact with %s", async (_what, changed, words, title) => {
+    answers["DELETE "] = {};
+    answers["GET "] = called("Quarterly report");
+    await open("delete");
+    await page.waitForSelector('[role="alertdialog"]');
+    await expect.poll(() => asked).toEqual(["GET "]);
+    await settle();
+    answers["GET "] = changed;
+    await press("Delete");
+    await page.waitForSelector(alert);
+    expect([await text(alert), await text(".ds-dialog-title"), asked.includes("DELETE ")]).toEqual([[words], [`Delete "${title}"?`], false]);
+    await press("Delete");
+    await note("deleted closed");
+  });
+
+  it.each([["unchanged", called("Quarterly report"), {}], ["gone", { status: 404 }, { status: 404 }], ["unknown", { status: 500 }, {}]])("deletes an artifact that is %s at once", async (_what, now, answer) => {
+    answers["GET "] = now;
+    answers["DELETE "] = answer;
+    await open("delete");
+    await page.waitForSelector('[role="alertdialog"]');
+    await press("Delete");
+    await note("deleted closed");
   });
 
   it("keeps the dialog and the title as they are while a new title is being saved", async () => {
@@ -212,6 +281,6 @@ describe.skipIf(!process.env.E2E_CHROME)("Reader panels in the browser", () => {
     await page.evaluate(() => { window.dispatchEvent(new Event("reslope:official-changed")); });
     await page.waitForSelector(alert);
     expect([await text(alert), await text(".ver-row")]).toEqual([["No access"], []]);
-    expect(await text("main button")).toEqual(["Upload new version"]);
+    expect(await text("main button")).toEqual([]);
   });
 });

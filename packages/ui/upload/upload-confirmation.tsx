@@ -91,7 +91,7 @@ export function UploadConfirmation({ content, version, overtaken, changed, guest
     repeated && readers.text,
     version && t("It becomes version {n} of “{title}”.", { n: version.number, title: version.title }),
     version && overtaken && t("Version {n}, published since you chose this file, stays in the list.", { n: version.number - 1 }),
-    version?.official && t("Version {n} stays the official one.", { n: version.official }),
+    version?.official && t("The official version stays the same."),
     !repeated && readers.text,
   ].filter(Boolean).join(" ")}</p>;
   return <Dialog open={open} initialFocus={() => upload.current?.disabled || repeated ? surface() : upload.current} finalFocus={finalFocus} disablePointerDismissal onOpenChange={setOpen} onOpenChangeComplete={shown => { if (!shown) onClose(agreed.current !== null, agreed.current?.access); }}
