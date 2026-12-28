@@ -46,6 +46,8 @@ interface Props {
 }
 
 const never = () => () => {};
+/** What slides away counts as read no more. */
+const unseen = () => {};
 /** Where somebody has begun to write. */
 function begun(composer: Composer) {
   const { target, text } = composer.getState();
@@ -57,7 +59,8 @@ const useFeedState = (feed?: DiscussionFeed) => useSyncExternalStore(feed?.subsc
 
 /** The comments of an artifact in a sheet over it: the open ones, and below them the resolved ones if the person wants to see them. */
 export function Comments({ library: { name }, comments, open, onClose, goal, onPick, onGo, missed, writes: focus, onLeave, height = "half", testID }: Props) {
-  const { canRead, problem, open: feed, resolved, withResolved = false, said, composer, fresh, sent, goal: aim } = useSyncExternalStore(comments.subscribe, comments.now);
+  const { canRead, problem, open: feed, resolved, withResolved = false, said, fresh, sent, goal: aim, ...now } = useSyncExternalStore(comments.subscribe, comments.now);
+  const last = open ? undefined : now.last, composer = last ? last.composer : now.composer;
   const list = useFeedState(feed), old = useFeedState(resolved), unread = useSyncExternalStore(comments.unread.subscribe, comments.unread.getState).messages;
   useEffect(() => {
     comments.look(open, goal);
@@ -69,10 +72,11 @@ export function Comments({ library: { name }, comments, open, onClose, goal, onP
   const counts = list?.counts, shown = canRead && list?.drawn && !aim, some = shown && (withResolved || counts?.resolved !== 0), count = shown ? counts?.open ?? list.total : 0;
   // One that is gone stays until the person leaves it, if there is something they wrote.
   const answers = useSyncExternalStore(composer?.subscribe ?? never, () => composer && begun(composer)), writes = answers && "thread" in answers ? answers.thread : undefined;
+  const changed = useSyncExternalStore(composer?.subscribe ?? never, () => { const now = composer?.getState().target; return now?.kind === "edit" ? now.message.id : undefined; });
   const begins = useSyncExternalStore(fresh?.subscribe ?? never, () => Boolean(fresh && begun(fresh)));
   /** The new comment is about no place yet, and can be. */
   const free = useSyncExternalStore(fresh?.subscribe ?? never, () => Boolean(fresh && comments.moves(fresh) && !comments.spot(fresh)));
-  const from = old?.selected ? resolved : feed, there = old?.selected ?? list?.selected, thread = canRead && (there ?? writes);
+  const from = last?.list ?? (old?.selected ? resolved : feed), there = last?.row ?? old?.selected ?? list?.selected, thread = canRead && (there ?? writes);
   const isOpen = thread && thread.thread.resolution.status === "open", may = there && thread && thread.permissions[isOpen ? "canResolve" : "canReopen"];
   const mayBegin = list?.access?.canCreate === true;
   const scroll = useRef<ComponentRef<typeof SheetScroll>>(null), seen = useRef<string>(undefined);
@@ -81,13 +85,13 @@ export function Comments({ library: { name }, comments, open, onClose, goal, onP
     if (seen.current !== sent) scroll.current?.scrollTo({ y });
     seen.current = sent;
   };
-  const footer = thread ? from && composer && isOpen && (thread.permissions.canReply || writes) && <ReplyField key={thread.thread.id} comments={comments} composer={composer} thread={thread} may={thread.permissions.canReply} feed={from} gone={!there} />
+  const footer = thread ? from && composer && (isOpen || changed) && (thread.permissions.canReply || writes) && <ReplyField key={thread.thread.id} comments={comments} composer={composer} thread={thread} may={thread.permissions.canReply} feed={from} gone={!there} />
     : shown && feed && (fresh && (mayBegin || begins) ? <ReplyField key="new" comments={comments} composer={fresh} may={mayBegin} feed={feed} onPick={onPick} focus={focus} />
       : list.access?.canCreate === false && <Text className="px-5 py-4 text-center text-[15px]/[20px] text-text-secondary">{t("You can read these comments, but not write one.")}</Text>);
   return (
     <Sheet open={open} onClose={onClose} title={t("Comments")} count={count || undefined} resizable={height} scroll={scroll} testID={testID} over={thread && from ? {
       ...(aim && onLeave ? { back: t("Back"), onBack: onLeave } : { back: t("Back to comments"), onBack: () => comments.choose(from, null) }),
-      content: <Thread key={thread.thread.id} row={thread} feed={from} goal={aim && goal} onSee={comments.unread.see} load={comments.picture} footer={Boolean(footer)} sent={sent} onGo={onGo && (() => onGo(thread))} missed={missed?.thread === thread.thread.id ? missed.text : undefined} />,
+      content: <Thread key={thread.thread.id} row={thread} feed={from} goal={aim && goal} onSee={open ? comments.unread.see : unseen} load={comments.picture} footer={Boolean(footer)} sent={sent} onGo={onGo && (() => onGo(thread))} missed={missed?.thread === thread.thread.id ? missed.text : undefined} editing={changed} onEdit={comments.edit} onDelete={message => comments.remove(from, thread, message)} />,
       button: may ? { label: isOpen ? t("Resolve") : t("Reopen"), busy: from.getState().busy, onPress: () => void comments.end(from, thread, isOpen === true) } : undefined,
     } : undefined} footer={footer} message={said && <Message key={said.key} text={said.text} action={said.action} onDone={comments.hush} />} button={some ? {
       icon: "filter", label: t("Filter"),

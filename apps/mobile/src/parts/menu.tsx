@@ -30,6 +30,8 @@ export interface MenuProps {
   /** The text on the button, or what the icon says to a screen reader. */
   label: string;
   icon?: IconName;
+  /** The icon is lighter than what is beside it. */
+  quiet?: boolean;
   /** Read aloud in place of the label, for example with what the menu holds. */
   about?: string;
   /** A sign beside the label: something here needs the person. Say what in `about`. */
@@ -43,8 +45,8 @@ export interface MenuProps {
 type SymbolName = ComponentProps<typeof Image>["systemName"];
 
 /** A button that opens the system's menu. */
-export function Menu({ label, icon, about = label, warning, maxWidth, groups }: MenuProps) {
-  const colors = useColors(), ink = foregroundStyle(colors.foreground);
+export function Menu({ label, icon, quiet, about = label, warning, maxWidth, groups }: MenuProps) {
+  const colors = useColors(), ink = foregroundStyle(colors[quiet ? "text-secondary" : "foreground"]);
   return (
     <Host matchContents>
       <NativeMenu

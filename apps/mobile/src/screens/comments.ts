@@ -1,4 +1,5 @@
-import type { CommentAnchor, CommentScope, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
+import type { CommentAnchor, CommentMessage, CommentScope, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
+import type { CommentMention } from "@reslope/contracts/discussions/mention-types";
 import { createComposer, type Composer } from "@reslope/ui/comments/core/composer";
 import { draftKey, type Draft } from "@reslope/ui/comments/core/drafts";
 import { createDiscussionFeed, isRefused, statusOf, threadWith, type DiscussionFeed, type FeedClock } from "@reslope/ui/comments/core/feed";
@@ -17,6 +18,9 @@ export const phoneClock: FeedClock = {
   visible: () => AppState.currentState === "active",
 };
 
+/** What somebody would see change in a comment. */
+const wordingOf = ({ body, mentions = [] }: { body: string; mentions?: CommentMention[] }) => JSON.stringify([body.trim(), mentions.map(({ userId, start }) => [userId, start])]);
+
 /** What the server has said about the comments of an artifact. */
 export interface Discussion {
   /** Whether this person may read them. Nothing until the server has said it. */
@@ -32,6 +36,8 @@ export interface Discussion {
   goal?: { thread: string; message: string; problem?: unknown };
   /** What the person writes in the thread that is open, or was until it was gone. */
   composer?: Composer;
+  /** What was open when the person closed the comments. It is still to be seen while they slide away. */
+  last?: { list: DiscussionFeed; row: CommentThreadDetail; composer?: Composer };
   /** What they write as a new comment, once the server has said whether they may. */
   fresh?: Composer;
   /** What did not go out at the last try, and why, by where it was written. */
@@ -58,6 +64,10 @@ function whyNot(cause: unknown) {
   return isRefused(cause) ? t("You can’t do that any more.") : t("The server had a problem. Try again in a moment.");
 }
 
+/** The artifacts on the screen. What an earlier visit has sent in a thread, or as a new comment, can still be on its way, and they hear what became
+    of it. A no is written into the drafts: `store` puts there what was typed before that, and `hear` reads them after it. */
+const visits = new Set<{ store: (threadId?: string) => void; hear: (from: Composer, threadId?: string) => void }>();
+
 /** Follows the comments of an artifact while it is on the screen. What is unread is asked all that time, the lists only while somebody looks at them. */
 export function createComments(connect: (signal: AbortSignal) => CommentServer, versionId: string, clock = phoneClock) {
   const listeners = new Set<() => void>();
@@ -70,6 +80,10 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
   let stopAsking: (() => void) | undefined;
   /** Somebody looks at the lists. Each time they are opened it is another one. */
   let looking: object | undefined;
+  /** The last message that the server took. It counts once all that the person wrote has gone out. */
+  let taken: string | undefined;
+  /** The comments with a change that the server was sent and did not confirm. It may have it, or get it later. */
+  const unsure = new Set<string>();
   /** What the next new comment is about, if the artifact's page or the person has named it. */
   let place: CommentAnchor | undefined;
 
@@ -123,7 +137,12 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
 
   function feed(status: "open" | "resolved") {
     const isHere = () => [discussion.open, discussion.resolved].includes(made), made: DiscussionFeed = createDiscussionFeed({
-      ...server, remove: notYet, react: notYet,
+      ...server, react: notYet,
+      // Its answer may have been lost, or somebody was faster: then it is done.
+      remove: (row, message) => server.remove(row, message).catch(async cause => {
+        const now = [403, 404, 409].includes(statusOf(cause)) && await threadWith(server, row.thread.id, message.id).catch(() => undefined);
+        if (!now || now.messages.items.find(({ id }) => id === message.id)?.content.state !== "deleted") refused(isSignedOut, isHere)(cause);
+      }),
       // An answer that comes while the app is away still counts. A 403 can be about this change only, so the question that follows tells.
       setStatus: (...asked) => server.setStatus(...asked).catch(refused(isSignedOut, isHere)),
       list: (...asked) => heard(server.list(...asked)),
@@ -173,6 +192,7 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
       // What failed because the app was away is asked once more.
       for (let run: object | undefined, came = false; rest() && (came || run !== stopAsking);) {
         run = stopAsking;
+        list.clearProblem();
         came = await list.loadReplies();
       }
     } catch (cause) {
@@ -185,6 +205,17 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
   const chosen = () => discussion.open?.getState().selected ?? discussion.resolved?.getState().selected;
 
   const tried = (composer: Composer, unsent?: { body: string; cause: unknown }) => new Map(discussion.unsent).set(composer, unsent);
+
+  /** A new comment that was begun in another version is asked for there first: its answer may have been lost. If that version has none and
+      takes none, it goes to the version on the screen, as the same request. So no server can have it twice, also not one that refuses before it looks. */
+  async function create(...[target, text, id]: Parameters<CommentServer["create"]>) {
+    try { return await server.create(target, text, id); } catch (cause) {
+      const { scope, anchor } = about;
+      if (target.scope.versionId === scope.versionId || !anchor || ![403, 404, 409].includes(statusOf(cause))) throw cause;
+      // It knows this request, but not from here. So it may have the comment in yet another version, and that is no refusal: the id stays.
+      return server.create({ kind: "create", scope, anchor }, text, id).catch(other => { throw statusOf(other) === 409 ? new Error("The server has this request") : other; });
+    }
+  }
 
   function write(threadId?: string) {
     const drafts = server.drafts(about.userId, about.scope.siteId), isHere = () => composers.get(threadId) === composer;
@@ -211,11 +242,14 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     const composer: Composer = createComposer({ clock, newId: randomUUID, store, outbox: {
       async send(target, text, id) {
         if (target.kind === "create") begun = { ...target, requestId: id, sent: { body: text.body, bodyFormat: text.format, mentions: text.mentions } };
-        const no = refused(isSignedOut, isHere), thread = target.kind === "create" ? await server.create(target, text, id).catch(no) : target.thread;
+        if (target.kind === "edit") unsure.add(target.message.id);
+        const no = (cause: unknown) => { visits.forEach(({ store }) => store(threadId)); return refused(isSignedOut, isHere)(cause); };
+        const thread = target.kind === "create" ? await create(target, text, id).catch(no) : target.thread;
         const message = target.kind === "create" ? thread.messages.items[0]! : await server.send(target, text, id).catch(no);
         // If the artifact was left meanwhile, the composer does not find it by itself.
         if (target.kind === "edit" && !threadId && !isHere()) drafts.write(drafts.read().filter(each => each.requestId !== begun.requestId || each.body.trim() !== text.body));
-        if (isHere()) set({ ...discussion, sent: message.id });
+        taken = message.id;
+        unsure.delete(message.id);
         return { thread, message };
       },
       latest: async ({ thread: { thread }, message: { id } }) => (await threadWith(server, thread.id, id).catch(refused(isForbidden, isHere))).messages.items.find(each => each.id === id),
@@ -230,7 +264,7 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
   }
 
   /** The person writes a new comment, about the whole artifact if no place is named. What they began before goes on: at its own
-      place in this version, and from another version here, unless the server may have it there. */
+      place in this version, and from another version here, unless the server may have it there: `create` asks for that. */
   function begin() {
     const access = discussion.open?.getState().access, { scope } = about, anchor = place ?? about.anchor;
     if (!access || !anchor) return;
@@ -242,8 +276,23 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     // A new wording of one that the server has goes first.
     if (target?.kind === "edit") return;
     if (named) composer.open({ kind: "create", scope, anchor });
-    else composer.open({ kind: "create", scope, anchor, ...draft?.anchor && (draft.scope.versionId === scope.versionId || draft.requestId && access.canReadVersions) && { scope: draft.scope, anchor: draft.anchor } }, draft);
+    else composer.open({ kind: "create", scope, anchor, ...draft?.anchor && (draft.scope.versionId === scope.versionId || draft.requestId) && { scope: draft.scope, anchor: draft.anchor } }, draft);
   }
+
+  const visit = {
+    store(threadId?: string) { composers.get(threadId)?.store(); },
+    /** If a request is not among the drafts any more, the field begins anew with what is there: nothing, or a text that did not go out. */
+    hear(from: Composer, threadId?: string) {
+      const composer = composers.get(threadId), { sending, drafts } = composer?.getState() ?? {};
+      if (!composer || composer === from || sending || !composer.store()) return;
+      const kept = server.drafts(about.userId, about.scope.siteId).read();
+      if (drafts?.every(({ requestId }) => !requestId || kept.some(each => each.requestId === requestId))) return;
+      composer.stop();
+      composers.delete(threadId);
+      if (!threadId) set({ ...discussion, fresh: undefined });
+      aim();
+    },
+  };
 
   /** The person writes in the thread that is open, or else a new comment. That one is left alone while they only look at the comment that they came for. */
   function aim() {
@@ -258,31 +307,45 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     composer.open(old ? { kind: "edit", thread, message: { ...thread.messages.items[0]!, id: old.messageId!, content: { state: "visible", body: "" } } } : { kind: "reply", thread });
   }
 
+  /** The person changes a comment of theirs in the open thread. What they had begun there waits, and comes back after it. */
+  function edit(message: CommentMessage) {
+    const thread = chosen();
+    if (thread) discussion.composer?.open({ kind: "edit", thread, message });
+  }
+
   /** Sends what the person wrote in the open thread, and then shows that thread to its end. A new comment appears in the list. */
-  async function send(composer: Composer) {
+  async function send(composer: Composer): Promise<void> {
     const { open, resolved } = discussion, list = resolved?.getState().selected ? resolved : open, sight = looking;
     if (!list || list.getState().busy) return;
-    const id = chosen()?.thread.id, isHere = () => discussion.canRead && looking === sight;
+    const id = chosen()?.thread.id, isHere = () => discussion.canRead && looking === sight, isKept = () => [...composers.values()].includes(composer);
+    const { target, text } = composer.getState(), edits = id && target?.kind === "edit";
+    // Nothing is new in it, and the server has nothing else as far as the app knows. Otherwise the server decides.
+    if (edits && !unsure.has(target.message.id) && chosen()!.messages.items.find(each => each.id === target.message.id)?.revision === target.message.revision && target.message.content.state === "visible" && wordingOf(target.message.content) === wordingOf(text)) return decide(composer, false);
     let failed = false;
     set({ ...discussion, unsent: tried(composer), said: undefined });
     await list.occupy(async () => {
-      try { await composer.send(); } catch (cause) {
+      try {
+        await composer.send();
+        if (edits) unsure.delete(target.message.id);
+        if (isKept()) set({ ...discussion, sent: taken });
+      } catch (cause) {
         failed = true;
+        // Its field says so, also if the comments were closed meanwhile.
+        if (isKept()) set({ ...discussion, unsent: tried(composer, { body: composer.getState().text.body, cause }) });
         if (!isHere()) return;
-        set({ ...discussion, unsent: tried(composer, { body: composer.getState().text.body, cause }) });
-        if (chosen()?.thread.id !== id) say(id ? t("Your reply was not sent. It is still in its thread.") : t("Your comment was not sent. It is still below the list."));
+        if (chosen()?.thread.id !== id) say(edits ? t("Your change was not saved. It is still in its thread.") : id ? t("Your reply was not sent. It is still in its thread.") : t("Your comment was not sent. It is still below the list."));
         // The rights, or the thread itself, are others now.
         if (!isRefused(cause)) return;
-      }
+      } finally { visits.forEach(({ hear }) => hear(composer, id)); }
       await list.refresh();
-      if (isHere() && !failed && list.getState().problem) say(id ? t("Your reply was sent. It appears when the comments load again.") : t("Your comment was sent. It appears when the comments load again."));
+      if (isHere() && !failed && list.getState().problem) say(edits ? t("Your change was saved. It appears when the comments load again.") : id ? t("Your reply was sent. It appears when the comments load again.") : t("Your comment was sent. It appears when the comments load again."));
     });
     const rest = () => { const now = list.getState().selected; return isHere() && !failed && now && now.thread.id === id && now.messages.nextCursor && !now.messages.items.some(each => each.id === discussion.sent); };
     while (rest() && await list.loadReplies());
   }
 
   /** It was changed somewhere else after this wording of it was begun: which of the two stays? */
-  async function decide(composer: Composer, mine: boolean) {
+  async function decide(composer: Composer, mine: boolean): Promise<void> {
     if (mine) {
       composer.acceptConflict();
       return send(composer);
@@ -291,6 +354,7 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     // What the person writes in place of an erased text is about the same place.
     if (target?.kind === "create" && target.scope.versionId === versionId) place = target.anchor;
     composer.discard();
+    set({ ...discussion, unsent: tried(composer) });
     aim();
   }
 
@@ -326,17 +390,37 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
   /** What was said is over. */
   function hush() { if (discussion.said) set({ ...discussion, said: undefined }); }
 
+  /** Says how it ended, but not over another thread, nor after the comments were closed. */
+  function teller(row: CommentThreadDetail): typeof say {
+    const sight = looking;
+    return (...what) => {
+      const on = chosen();
+      if (discussion.canRead && looking === sight && (!on || on.thread.id === row.thread.id)) say(...what);
+    };
+  }
+
+  /** Deletes a comment. Its place in the thread stays. */
+  async function remove(list: DiscussionFeed, row: CommentThreadDetail, message: CommentMessage): Promise<boolean> {
+    hush();
+    if (list.getState().busy) return false;
+    const tell = teller(row), done = await list.remove(row, message), { problem } = list.getState();
+    if (!done) {
+      list.clearProblem();
+      const isChanged = statusOf(problem?.cause) === 409, again = isChanged || isRefused(problem?.cause) ? undefined : { label: t("Try again"), onPress: () => void remove(list, row, message) };
+      if (problem) tell(isChanged ? t("Somebody changed this comment. Try again.") : whyNot(problem.cause), again);
+      return false;
+    }
+    const { composer } = discussion, { target, text } = composer?.getState() ?? {};
+    // What was typed meanwhile stays, to be copied.
+    if (target?.kind === "edit" && target.message.id === message.id && target.message.content.state === "visible" && wordingOf(target.message.content) === wordingOf(text!)) void decide(composer!, false);
+    return true;
+  }
+
   /** Resolves a thread of a list, which closes it, or opens it again. */
   async function end(list: DiscussionFeed, row: CommentThreadDetail, resolved: boolean): Promise<void> {
     hush();
     if (list.getState().busy) return;
-    const sight = looking;
-    /** Not over another thread, nor after the comments were closed. */
-    const tell: typeof say = (...what) => {
-      const on = chosen();
-      if (discussion.canRead && looking === sight && (!on || on.thread.id === row.thread.id)) say(...what);
-    };
-    const done = await list.setEnded(row, resolved), { problem, selected } = list.getState();
+    const tell = teller(row), done = await list.setEnded(row, resolved), { problem, selected } = list.getState();
     if (!done) {
       list.clearProblem();
       // The thread that is open has its button. After a 409 its copy here is too old to try again.
@@ -421,6 +505,7 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
       const stop = new AbortController();
       server = connect(stop.signal);
       ask(true);
+      visits.add(visit);
       // While the app is away the artifact counts as left. The lists keep their rows.
       const { remove } = AppState.addEventListener("change", () => {
         // The system can end the app any time from now on.
@@ -429,6 +514,7 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
       });
       return () => {
         remove();
+        visits.delete(visit);
         ask(false);
         stop.abort();
         close({});
@@ -438,6 +524,8 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     again: () => enter().then(may => { if (!may) refuse(); }, () => {}),
     choose,
     end,
+    edit,
+    remove,
     send,
     decide,
     spot,
@@ -465,8 +553,9 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
       if (!on && looking) forget();
       looking = on ? {} : undefined;
       unread.poll.watched(on);
-      if (!on) for (const list of [discussion.open, discussion.resolved]) if (list) choose(list, null);
-      set(on ? { ...discussion, goal } : { ...discussion, goal: undefined, withResolved: false, said: undefined });
+      const { open, resolved, composer } = discussion, row = chosen(), list = resolved?.getState().selected ? resolved : open;
+      if (!on) for (const each of [open, resolved]) if (each) choose(each, null);
+      set(on ? { ...discussion, goal, last: undefined } : { ...discussion, goal: undefined, withResolved: false, said: undefined, ...row && list && { last: { list, row, composer } } });
       void seek();
       if (on) drawAnew(discussion.open);
     },
