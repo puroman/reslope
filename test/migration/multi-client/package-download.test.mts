@@ -6,7 +6,8 @@ import test from "node:test";
 import { openPage, signedOutContext, signInAs, startClientHarness } from "./fixture.mts";
 import type { Page } from "puppeteer-core";
 
-const page = `<!doctype html><h1>Report</h1><a id="data" href="data/Tide table.csv" download>Data</a> <a id="hidden" href=".env" download>Hidden</a> <a id="missing" href="none.csv" download>Missing</a>`;
+const page = `<!doctype html><h1>Report</h1><a id="data" href="data/Tide table.csv" download>Data</a> <a id="hidden" href=".env" download>Hidden</a> <a id="missing" href="none.csv" download>Missing</a>
+<a id="long" download>Long</a><script>document.querySelector("#long").href = "report.pdf" + encodeURIComponent("\\u00a0".repeat(500)) + "_".repeat(200) + ".exe"</script>`;
 const dialog = '[role="alertdialog"]';
 let folders = 0;
 
@@ -72,6 +73,21 @@ for (const mount of ["", "/migration"]) {
     assert.deepEqual(await readdir(now.saved), []);
     await now.answer("Cancel");
     await now.gone();
+    await owner.setViewport({ width: 390, height: 844 });
+    await now.frame.click("#long");
+    await owner.waitForSelector(dialog, { visible: true });
+    assert.deepEqual(await owner.$eval(dialog, box => {
+      const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode() && !walker.currentNode.textContent!.includes("report.pdf"));
+      const node = walker.currentNode as Text, end = document.createRange(), at = node.data.indexOf(".exe");
+      end.setStart(node, at);
+      end.setEnd(node, at + 4);
+      const { left, top, right, bottom } = end.getBoundingClientRect(), hit = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+      return [hit === node.parentElement, node.data.includes("report.pdf ___")];
+    }), [true, true], "the end of a long name shows");
+    await now.answer("Cancel");
+    await now.gone();
+    await owner.setViewport({ width: 1280, height: 900 });
     await saves(now, "second");
 
     await saves(await open(await browser.newPage(), `/s/${slug}?version=${first}`), "first");
