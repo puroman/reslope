@@ -3,6 +3,7 @@ import { AppState, BackHandler, Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useData, type Library } from "@/data";
 import { t } from "@/i18n";
+import { gone } from "@/parts/appear";
 import type { Edges } from "@/parts/artifact-view";
 import { isDark } from "@/parts/contrast";
 import { useKeyboardHeight } from "@/parts/keyboard";
@@ -85,6 +86,8 @@ export function Controls({ library, slug, title, page, edges, tag, onLatest, new
   const unread = useUnread(comments), badge = !offline && unread?.count ? unread.text : undefined, withUnread = (label: string) => badge ? `${label}, ${t("{n} unread", { n: badge })}` : label;
   /** The group closes first, so that nothing opens over it. */
   const then = (act: () => void) => () => { setState("rest"); act(); }, versions = then(onVersions);
+  /** Android's own page stops everything that moves, and the way back and the pins would stay behind it, half gone. */
+  const pass = () => share(title, library.baseUrl + page);
   // An iPhone does not say what is at the bottom. Its glass can be read over the other kind of page too.
   const upper = behind(edges?.top), lower = behind(edges?.bottom || edges?.top);
   /** Android's sheet lies on the bar of the system and takes its part of the rest. */
@@ -94,7 +97,7 @@ export function Controls({ library, slug, title, page, edges, tag, onLatest, new
   return (
     <ReaderGroup state={state} onState={setState} label={withUnread(t("Show controls"))} badge={badge} onBack={onLeave}
       buttons={[
-        ...(guest ? [] : [{ icon: "share" as const, label: offline ? t("Share, not available offline") : t("Share"), disabled: offline, onPress: then(() => share(title, library.baseUrl + page)) }]),
+        ...(guest ? [] : [{ icon: "share" as const, label: offline ? t("Share, not available offline") : t("Share"), disabled: offline, onPress: then(ios ? pass : () => { setTimeout(pass, gone); }) }]),
         ...(unread || offline ? [{ icon: "comments" as const, label: offline ? t("Comments, not available offline") : withUnread(t("Comments")), disabled: offline, onPress: then(onComments) }] : []),
       ]}
       menu={{ title: audience, items: items.map(item => ({ ...item, onPress: then(item.onPress) })) }}
