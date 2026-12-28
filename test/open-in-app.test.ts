@@ -16,9 +16,11 @@ it.each([
 });
 
 it("gives the app the artifact, the open version and comment, and the account, and nothing else of the address", () => {
-  const link = new URL(appLink("https://acme.test/tools/s/plan-1", "?thread=t1&comments=open&t=secret&share=s1&tab=2&version=old", "v2", "person 1"));
+  const link = new URL(appLink("https://acme.test/tools/s/plan-1", { search: "?thread=t1&comments=open&t=secret&share=s1&tab=2&version=old", hash: "" }, "v2", "person 1"));
   expect([link.protocol, link.host, link.pathname, [...link.searchParams.keys()]]).toEqual(["dev.reslope.desktop:", "", "/open", ["url", "account"]]);
   expect(link.searchParams.get("account")).toBe("person 1");
   expect(link.searchParams.get("url")).toBe("https://acme.test/tools/s/plan-1?version=v2&comments=open&thread=t1");
-  expect(new URL(appLink("https://acme.test/s/plan-1", "", undefined, "p")).searchParams.get("url")).toBe("https://acme.test/s/plan-1");
+  expect(new URL(appLink("https://acme.test/s/plan-1", { search: "", hash: "" }, undefined, "p")).searchParams.get("url")).toBe("https://acme.test/s/plan-1");
+  // The page names an open discussion after the "#".
+  expect(new URL(appLink("https://acme.test/s/plan-1", { search: "", hash: "#comment=t2" }, undefined, "p")).searchParams.get("url")).toBe("https://acme.test/s/plan-1?thread=t2");
 });

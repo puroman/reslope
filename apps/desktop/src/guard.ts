@@ -8,13 +8,13 @@ export const fromInterface = ({ frame, initiatorOrigin }: { frame?: { parent: un
 
 /** `isPrepared` says whether the app is about to answer a page load at this address itself, `account` whose interface it is, and `ready` is what a request of the interface waits for. It says whether the request may still leave. While the server is not `there`, another program can have its address, and nothing is sent to it. */
 export function guardSession(session: Session, server: Server, isPrepared: (address: string) => boolean, account: () => Promise<string | undefined>, ready: (method: string, address: string) => Promise<boolean>, there: () => boolean) {
-  const { host } = new URL(server.origin);
+  const { host } = new URL(server.origin), gone = (url: string) => !there() && URL.parse(url)?.host === host;
   session.webRequest.onBeforeRequest((details, done) => {
     const { method, url, resourceType } = details;
     // The page of the window never comes over the network. No other request can take the answer that the app has for it.
     const page = resourceType === "mainFrame" && !url.startsWith("devtools:"), prepared = isPrepared(url);
     if (page || prepared) return done({ cancel: !(page && prepared) });
-    if (!there() && URL.parse(url)?.host === host) return done({ cancel: true });
+    if (gone(url)) return done({ cancel: true });
     if (!fromInterface(details, server)) return done({ cancel: !mayRequest(url, server.origin) });
     if (isShipped(url) || !mayInterfaceRequest(url, server)) return done({ cancel: !isShipped(url) });
     ready(method, url).then(go => done({ cancel: !go }), () => done({}));
@@ -22,8 +22,10 @@ export function guardSession(session: Session, server: Server, isPrepared: (addr
   // Without a session the server then refuses the request. Otherwise it could take an upload as one from a visitor.
   session.webRequest.onBeforeSendHeaders((details, done) => {
     const { method, url, requestHeaders } = details;
+    // Again, because the server can have ended while the request waited.
+    if (gone(url)) return done({ cancel: true });
     if (!fromInterface(details, server) || !namesAccount(method, url, server)) return done({});
-    account().then(id => done(id ? { requestHeaders: { ...requestHeaders, "Reslope-Account": id } } : {}), () => done({ cancel: true }));
+    account().then(id => done(gone(url) ? { cancel: true } : id ? { requestHeaders: { ...requestHeaders, "Reslope-Account": id } } : {}), () => done({ cancel: true }));
   });
   // The second lock: a page for the window that came from the server after all. The app's own answer does not pass here.
   session.webRequest.onHeadersReceived(({ resourceType, url }, done) => done({ cancel: resourceType === "mainFrame" && !url.startsWith("devtools:") }));

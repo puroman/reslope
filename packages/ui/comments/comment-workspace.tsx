@@ -7,6 +7,7 @@ import { sameCommentScope } from "@reslope/contracts/discussions/permissions";
 import { cn } from "../cn";
 import { Banner, Button, Dot, Waiting } from "../design";
 import { overlaySurface } from "../design/overlay";
+import { requestArtifactRefresh } from "../reader/artifact-refresh";
 import { useUi } from "../runtime";
 import { useLow, useSheet } from "../use-phone";
 import { ActivityDot, NewsBadge } from "./activity-dot";
@@ -22,8 +23,9 @@ import { CommentToast, useCommentToast } from "./comment-toast";
 import { ComposerForm, type ComposerFormProps } from "./composer-form";
 import { timeline } from "./core/activity";
 import type { CommentMarker } from "./core/preview";
-import type { Target } from "./core/composer";
+import { keyOf, type Target } from "./core/composer";
 import { draftKey, goesOnHere, hasContent, mayResume, type Draft } from "./core/drafts";
+import { isGone } from "./core/feed";
 import { allPins, drawnPins, leftOut, type Pin, type PlacedDraft } from "./core/overview";
 import { isRoomy } from "./core/panel";
 import { DRAFT_PLACE } from "./core/pins";
@@ -117,6 +119,10 @@ function explanation(cause: unknown, reading: boolean) {
 /** Whether the same request may work a moment later. */
 const mayPass = (cause: unknown) => !(cause instanceof CommentRequestError) || cause.status >= 500 || cause.status === 429;
 
+const NEWER = "There is a new version of this page.", MOVES = "Your text goes on there as a comment on the whole page.";
+/** The draft that was being written when the reader went to another version of the artifact. It is the one that goes on there. */
+let underway: { siteId: string; by: string | null; key: string } | null = null;
+
 const CLOSED = "The comments on this page are not open to your account.";
 /** Browsers hold under this name that they have said so once. */
 const TOLD_KEY = "reslope:comments-closed-told";
@@ -180,7 +186,26 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     refused: () => setNotice(t("Your draft is not saved on this device. Leave this page open.")) });
   const { target } = writing;
   const written = target !== null && hasContent({ body: writing.text.body, attachments: writing.text.images });
-  const error = state.problem ? explain(state.problem.cause, written, state.problem.from === "read") : "";
+  /** The reader is still writing for a discussion that the server no longer shows them. The field stays, and nothing else. An edit cannot go on without its comment. */
+  const outlasting = state.denied && target !== null && target.kind !== "edit";
+  const orphan = outlasting && target.kind === "reply" ? target.thread : null;
+  /** A refusal may only mean that this version is not the current one any more. */
+  const refused = isGone(state.problem?.cause) && !access?.canReadVersions && scope.entry.kind === "main" && !shareToken;
+  /** The version that replaced this one, null if there is none, and undefined before the server was asked. */
+  const [found, setFound] = useState<string | null>(), newer = refused ? found : undefined, refusal = state.problem?.cause;
+  useEffect(() => {
+    if (!refused) return;
+    let current = true;
+    commentRequest<{ currentVersionId?: string }>(appPath(`/api/v1/artifacts/${encodeURIComponent(slug)}/versions`)).catch(() => null)
+      .then(answer => { if (current) setFound(answer?.currentVersionId && answer.currentVersionId !== scope.versionId ? answer.currentVersionId : null); });
+    return () => { current = false; };
+  }, [refused, refusal, appPath, slug, scope.versionId]);
+  const error = state.problem && !(refused && newer === undefined) ? explain(state.problem.cause, written, state.problem.from === "read") : "";
+  /** The text goes on in the newer version. One that may have been posted already stays a draft, so that nobody posts it twice. */
+  const moves = target?.kind === "create" && Boolean(writing.text.body.trim()) && !writing.drafts?.some(draft => draft.requestId && draftKey(draft) === keyOf(target));
+  /** What to say about the version that replaced this one, and what becomes of the text. A reply can still be sent to its thread. */
+  const replaced = newer ? t(NEWER) + (written ? " " + t(moves ? MOVES : KEPT) : "") : "";
+  const showNewer = () => { if (newer) requestArtifactRefresh(newer); };
   /** Why the text was not sent, for as long as that is the last thing that went wrong. */
   const [unsentCause, setUnsentCause] = useState<unknown>(null);
   const [dropping, setDropping] = useState(false);
@@ -205,8 +230,9 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
   const locateRef = useRef(onLocateThread);
   useEffect(() => { locateRef.current = onLocateThread; });
   const overviewAllowed = seesEveryDiscussion(scope, access);
+  const thread = selected ?? orphan;
   /** The thread stands in the panel instead of the list. */
-  const inside = selected !== null && (sheet || open), panel = open || inside;
+  const inside = thread !== null && (sheet || open), panel = open || inside;
   const showing = visible && (open || selected !== null);
   const engaged = Boolean(viewerUserId && !shareToken && !props.byLink);
   const { versions, press: pressLike, ...liking } = useEngagement(slug, engaged, showing);
@@ -346,6 +372,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     nameInAddress(detail);
   }
   function closeThread() {
+    if (orphan) cancel();
     if (!selected || changing()) return;
     const { id } = selected.thread;
     if (composer.getState().target?.kind !== "create") composer.leave();
@@ -434,14 +461,19 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     if (wholePage) setOpen(true); else if (crowded()) setOpen(false);
   }
   const resumeDraft = useEffectEvent(async () => {
-    const firstLook = writing.drafts === null;
+    const firstLook = writing.drafts === null, carried = underway?.siteId === scope.siteId && underway.by === viewerUserId ? underway.key : null;
+    underway = null;
     const params = new URLSearchParams(window.location.search), named = params.get("draft");
     const thread = new URLSearchParams(window.location.hash.slice(1)).get("comment") || params.get("thread");
-    const resuming = composer.restore(draft => mayOffer(draft) && (!named || draftKey(draft) === named) && (!thread || draft.threadId === thread)
+    const resuming = composer.restore(draft => mayOffer(draft) && (!(named ?? carried) || draftKey(draft) === (named ?? carried)) && (!thread || draft.threadId === thread)
       && opensHere(draft.scope, scope, overviewAllowed) && (draft.kind !== "create" || draft.scope.versionId === scope.versionId), source, viewerUserId);
     if (firstLook && composer.getState().drafts?.some(mayOffer)) setOpen(true);
     const resumed = await resuming;
-    if (!resumed) return;
+    if (!resumed) {
+      const left = composer.getState().drafts?.find(draft => draftKey(draft) === carried);
+      if (left && !left.requestId && left.body.trim() && movesHere(left)) goOn(left);
+      return;
+    }
     showWriting(resumed);
     if (resumed.kind !== "create") locateRef.current?.(resumed.thread);
     if (composer.getState().saved) forgetNamedDraft(replaceBrowserUrl);
@@ -525,15 +557,19 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
   /** Another version or discussion is about to replace this page. */
   const beforeScopeChange = useEffectEvent((event: Event) => {
     const automatic = event instanceof CustomEvent && event.detail?.automatic === true;
-    if (writing.uploading || (automatic && (!offered || offered.length > 0 || props.historical))) event.preventDefault();
+    if (writing.uploading || (automatic && !nothingToLose)) event.preventDefault();
     else if (!automatic && !composer.save()) { event.preventDefault(); setOpen(true); }
+    else {
+      underway = written ? { siteId: scope.siteId, by: viewerUserId, key: keyOf(target) } : null;
+    }
   });
   useEffect(() => {
     const before = (event: Event) => beforeScopeChange(event);
     window.addEventListener("reslope:before-comment-scope-change", before);
     return () => window.removeEventListener("reslope:before-comment-scope-change", before);
   }, []);
-  const nothingToLose = offered?.length === 0 && !props.historical;
+  // A refused reader is offered no drafts, but may still be writing.
+  const nothingToLose = offered?.length === 0 && !props.historical && writing.uploads.length === 0 && !(outlasting && written);
   useEffect(() => { if (nothingToLose) window.dispatchEvent(new Event("reslope:comment-draft-cleared")); }, [nothingToLose]);
 
   /** Stops writing or choosing a place. The text stays as a draft. */
@@ -585,6 +621,8 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
   }, [runtimeComposerRef]);
 
   async function submit() {
+    // The text is for a version that is over. The reader looks at the new one before it is sent there.
+    if (newer && moves) { showNewer(); return; }
     await feed.occupy(async () => {
       feed.clearProblem();
       setUnsentCause(null);
@@ -636,7 +674,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     setOpen(true);
   }
   /** Something stands over the page. In a sheet that includes the list, a new comment and the choice of its place. */
-  useBackStep(selected !== null || (sheet && (open || selecting || pinned !== null)), () => {
+  useBackStep(thread !== null || (sheet && (open || selecting || pinned !== null)), () => {
     if (changing()) return false;
     if (sheet && (selecting || pinned)) cancel(); else if (sheet) closePanel(); else closeThread();
     // Nobody saw it, so the reader means to leave.
@@ -646,7 +684,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
   /** Goes back one step: out of the choice of a place or the text, then the thread, then the panel. Answers whether there was one. */
   function goBack() {
     if (selecting || (target && target.kind !== "reply")) cancel();
-    else if (selected) closeThread();
+    else if (thread) closeThread();
     else if (open) closePanel();
     else return false;
     return true;
@@ -690,12 +728,14 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     ...(goesTo === "main" || eligibleShares.some(({ id }) => id === goesTo) ? [] : [{ id: goesTo, label: t("Unavailable discussion"), disabled: true }])];
   /** What the boxes have in common. */
   const box: Omit<ComposerFormProps, "kind" | "target" | "placeholder"> = {
-    composer, writing, busy, dropping, waiting: restoringDraft, endpoint, shareToken,
+    composer, writing, busy, dropping, refused: state.denied, waiting: restoringDraft, endpoint, shareToken,
     onSend: () => void submit(), onClose: cancel, onDiscard: discard,
     onAcceptConflict() { composer.acceptConflict(); feed.clearProblem(); },
     onReposition: props.onStartSelection && target?.kind === "create" ? () => choosePlace(target.scope, true) : undefined,
     notices: <>
-      {error && <p className={cn("comment-error", errorText)} role="alert">{error}{state.problem?.cause === unsentCause && mayPass(unsentCause) &&
+      {replaced ? <p className={cn("comment-newer m-0 flex flex-wrap items-center justify-between gap-2", bodyText)} role="status">
+        <span className="min-w-0 flex-[1_1_12rem]">{replaced}</span><Button variant="secondary" size="sm" onClick={showNewer}>{t("Show new version")}</Button>
+      </p> : error && <p className={cn("comment-error", errorText)} role="alert">{error}{state.problem?.cause === unsentCause && mayPass(unsentCause) &&
         <> <Button variant="secondary" size="xs" className="comment-send-again ms-1" aria-disabled={busy || undefined} onClick={() => { if (!busy) void submit(); }}>{t("Try again")}</Button></>}</p>}
       {needsReauthentication && auth.oidcEnabled && <CommentSignIn onRefresh={() => void feed.refresh()} busy={loading} draft={written || Boolean(offered?.length)} />}
     </>,
@@ -707,7 +747,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
       }} />,
   };
 
-  const inThread = target && target.kind !== "create" && target.thread.thread.id === selected?.thread.id ? target : null;
+  const inThread = target && target.kind !== "create" && target.thread.thread.id === thread?.thread.id ? target : null;
   /** A comment on the whole page, written under the list. */
   const onPage = target?.kind === "create" && !pinned && !low;
   /** A reply or a new comment is written in a sheet above the keyboard. */
@@ -720,7 +760,8 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
   const editing = inThread?.kind === "edit" ? inThread.message.id : null;
   const [before, after] = selected ? [selected.space.versionId, selected.thread.resultVersionId].map(id => versions.find(version => version.id === id)) : [];
   const askedAuthor = selected?.messages.items[0]?.authorDisplayName;
-  const conversation = selected && <>
+  const conversation = thread && <>
+    {selected ? <>
     <ThreadHeader detail={selected} source={threadSource(selected, options, t)} at={at} count={way.length} busy={busy} onStep={step}
       onBack={inside ? () => { closeThread(); setOpen(true); } : undefined} onOpenPanel={() => { setOpen(true); focusThread(); }} onClose={closeThread}
       onToggleResolved={() => void toggleResolved(selected)} menu={<>
@@ -752,9 +793,11 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
         threadRef.current?.focus({ preventScroll: true });
       }} />}
     </div>
-    {!editing && (selected.permissions.canReply
-      ? <ComposerForm {...box} key={selected.thread.id} kind="reply" target={inThread} placeholder={askedAuthor ? t("Reply to {name}…", { name: askedAuthor }) : t("Reply…")}
-        onStart={() => begin({ kind: "reply", thread: selected })} />
+    </> : <div className={cn("flex items-center justify-between ps-4 pe-2 pt-2 font-medium", bodyText)}>{t("Reply")}
+      <Button variant="ghost" size="sm" iconOnly aria-label={t("Close")} onClick={cancel}><X /></Button></div>}
+    {!editing && (thread.permissions.canReply
+      ? <ComposerForm {...box} key={thread.thread.id} kind="reply" target={inThread} placeholder={askedAuthor ? t("Reply to {name}…", { name: askedAuthor }) : t("Reply…")}
+        onStart={() => begin({ kind: "reply", thread })} />
       : signIn)}
   </>;
 
@@ -780,7 +823,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     here={draft => movesHere(draft) || (draft.kind === "create" && draft.scope.versionId === scope.versionId)} onLeave={composer.save} onOpen={goOn} />;
   const footer = <div className={cn("comment-panel-footer grid flex-none grid-cols-[minmax(0,1fr)] gap-2 border-t border-border p-3 empty:hidden max-sm:pb-[max(var(--space-3),env(safe-area-inset-bottom))]", low && "-mx-4 mt-auto -mb-2")}>
     {!sheet && handedOver.length > 0 && <AgentHandoff pins={handedOver} slug={slug} address={window.location.origin + appPath(`/s/${encodeURIComponent(slug)}`)} />}
-    {canCreate ? <ComposerForm {...box} kind="create" target={target?.kind === "create" && !pinned ? target : null} placeholder={t("Comment on the whole page…")}
+    {canCreate || (outlasting && !orphan && !pinned) ? <ComposerForm {...box} kind="create" target={target?.kind === "create" && !pinned ? target : null} placeholder={t("Comment on the whole page…")}
       onStart={() => begin({ kind: "create", anchor: wholePage, scope })} />
       : signIn || (closed && access?.canRead && rows.length > 0 && <p className={cn("comment-closed m-0", quietText)}>{closed}</p>)}
   </div>;
@@ -798,8 +841,8 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
       onScroll={event => { listTop.current = event.currentTarget.scrollTop; }}>
       {low && <>{bar}{saved}</>}
       {scope.entry.kind === "share" && <p className={cn("mt-2 mb-0", quietText)}>{t("This link has its own comments. Readers of other links do not see them.")}</p>}
-      {error && (!target || (state.denied && !pinned)) && !selected && <div className="comment-error my-3">
-        <Banner tone="danger" announce="assertive" again={state.problem?.from === "read" && mayPass(state.problem.cause) && !loading ? () => void feed.refresh() : undefined}>{error}</Banner>
+      {error && (!target || (state.denied && !outlasting)) && !selected && <div className="comment-error my-3">
+        {replaced ? <Banner actions={<Button variant="secondary" size="sm" onClick={showNewer}>{t("Show new version")}</Button>}>{replaced}</Banner> : <Banner tone="danger" announce="assertive" again={state.problem?.from === "read" && mayPass(state.problem.cause) && !loading ? () => void feed.refresh() : undefined}>{error}</Banner>}
       </div>}
       {state.arrived > 0 && <Button variant="ghost" size="sm" className="comment-updates mt-2 w-full bg-(--color-accent-subtle)" onClick={() => void feed.refresh()}>
         {t(state.arrived === 1 ? "1 new comment" : "{count} new comments", { count: state.arrived })}
@@ -826,7 +869,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
   const newComment = <ComposerForm {...box} kind="create" target={target} placeholder={t("Add a comment…")} />;
   return (
     <div ref={workspaceRef} tabIndex={-1} className="comment-workspace"
-      data-thread={visible && Boolean(selected || pinned) || undefined} data-panel={visible && panel ? "open" : "closed"}
+      data-thread={visible && Boolean(thread || pinned) || undefined} data-panel={visible && panel ? "open" : "closed"}
       onDragOver={event => {
         if (!event.dataTransfer.types.includes("Files") || !mayAttach) return;
         event.preventDefault();
@@ -859,11 +902,11 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
         {t("This is the version of the comment")}
         <Button variant="secondary" size="sm" className="max-w-full whitespace-normal" onClick={props.onRestoreCurrent}>{t("Return to current version")}</Button>
       </div>}</Exit>
-      <Exit hidden={!visible}>{panel && <ActivityPanel typing={typing} thread={inside ? selected.thread.id : null} close={closePanel}>
+      <Exit hidden={!visible}>{panel && <ActivityPanel typing={typing} thread={inside ? thread.thread.id : null} close={closePanel}>
         <aside id="artifact-comments" className="comment-panel flex min-h-0 flex-1 in-data-[mode=sheet]:basis-auto flex-col overflow-hidden overscroll-contain" aria-label={t("Comments")}>{inside ? conversation : list}</aside>
       </ActivityPanel>}</Exit>
-      <Exit hidden={!visible}>{selected && !inside && !pinned && <PlaceCard places={places} id={selected.thread.id} label={t("Comment thread")} stays={inThread !== null}
-        onReturn={onLocateThread && (() => onLocateThread(selected))}>{conversation}</PlaceCard>}</Exit>
+      <Exit hidden={!visible}>{thread && !inside && !pinned && <PlaceCard places={places} id={thread.thread.id} label={t("Comment thread")} stays={inThread !== null}
+        onReturn={onLocateThread && (() => onLocateThread(thread))}>{conversation}</PlaceCard>}</Exit>
       <Exit hidden={!visible}>{pinned && (sheet ? <div className={cn("comment-composer-sheet transition-[translate] duration-(--duration-base) ease-(--ease-out) starting:[translate:0_100%] in-data-leaving:[translate:0_100%] in-data-leaving:duration-(--duration-fast) z-[calc(var(--layer-overlay)+1)] pt-3 ps-[max(var(--space-3),env(safe-area-inset-left))] pe-[max(var(--space-3),env(safe-area-inset-right))] pb-[calc(var(--space-3)+env(safe-area-inset-bottom))]", cardSurface, sheetPlace)}>{newComment}</div>
         : <PlaceCard places={places} id={DRAFT_PLACE} position={props.selectionPosition} label={t("New comment")} stays>{newComment}</PlaceCard>)}</Exit>
       <CommentToast />
