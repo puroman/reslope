@@ -9,6 +9,7 @@ import { dropCopies } from "@/copies";
 import { allowCovers, dropCovers } from "@/covers";
 import { nameAmong, type Accounts, type Library, type SigningIn } from "@/data";
 import { allowDrafts, dropDrafts } from "@/drafts";
+import { dropPictures } from "@/pictures";
 import { dropPins } from "@/pins";
 import { dropRecents } from "@/recents";
 import { uploads } from "@/sending";
@@ -115,6 +116,7 @@ async function forget(id: string) {
   try {
     dropCovers(id);
     dropDrafts(id);
+    dropPictures(id);
     dropPins(id);
     dropRecents(id);
     uploads.drop(id);
