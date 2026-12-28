@@ -1134,23 +1134,22 @@ describe("the comments of an artifact", () => {
         assert.deepEqual([webView.made, webView.scripts.length, sheet()], [1, length, undefined]);
       });
 
-      it("lead back to the first page if the file does not open, whatever the reason", async () => {
-        const first = "https://team.example.test/api/preview/v3~key/", status = (statusCode: number) => () => webView.told.onHttpError!({ nativeEvent: { statusCode } } as never);
-        const reasons: [() => void, string][] = [[() => webView.told.onError!({} as never), "Try again"], [() => webView.told.onFileDownload!({} as never), "Try again"], [status(500), "Try again"], [status(404), "Go to the first page"]];
-        for (const system of ["ios", "android"] as const) for (const [fails, way] of reasons) {
-          Platform.OS = system;
-          await act(async () => root.render(null));
-          await visitAll();
-          await opens();
-          await elsewhere();
-          await finds.pop()!.say(true);
-          assert.equal(loads(), `${first}index.html`);
-          await act(async () => { fails(); await settled(); });
-          await press(way);
-          assert.equal(loads(), first);
-          await comes();
-          assert.deepEqual([loads(), sheet()], [first, undefined]);
-        }
+      const status = (statusCode: number) => () => webView.told.onHttpError!({ nativeEvent: { statusCode } } as never);
+      const reasons: [string, () => void, string][] = [["it cannot be reached", () => webView.told.onError!({} as never), "Try again"], ["it is a download", () => webView.told.onFileDownload!({} as never), "Try again"], ["the server fails", status(500), "Try again"], ["it is not there", status(404), "Go to the first page"]];
+      for (const system of ["ios", "android"] as const) for (const [reason, fails, way] of reasons) it(`lead back to the first page if the file does not open: ${reason}, on ${system}`, async () => {
+        const first = "https://team.example.test/api/preview/v3~key/";
+        Platform.OS = system;
+        await act(async () => root.render(null));
+        await visitAll();
+        await opens();
+        await elsewhere();
+        await finds.pop()!.say(true);
+        assert.equal(loads(), `${first}index.html`);
+        await act(async () => { fails(); await settled(); });
+        await press(way);
+        assert.equal(loads(), first);
+        await comes();
+        assert.deepEqual([loads(), sheet()], [first, undefined]);
       });
 
       it("take the last tap for the one that counts", async () => {
