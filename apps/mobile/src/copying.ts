@@ -8,6 +8,7 @@ import { beginCopy, copiesOf, isFull, NoRoom, removeCopy, setOutdated } from "@/
 import { keptHeaders, type CopyIndex } from "@/copy";
 import type { Artifact, Library, Unopened } from "@/data";
 import { sender } from "@/request";
+import { fileIn } from "@/web-address";
 
 /** Requests side by side. */
 const workers = 4;
@@ -80,7 +81,7 @@ export async function keepOffline(library: Library, { slug, title, kind, cover, 
         signal.addEventListener("abort", give);
         try {
           if (signal.aborted) throw new Refused("problem");
-          const response = await next(send(new URL(root(from) + path.split("/").map(encodeURIComponent).join("/"), from.url), { signal: wait.signal }).catch(() => { throw new Refused("unreachable"); }));
+          const response = await next(send(fileIn(from.url, path), { signal: wait.signal }).catch(() => { throw new Refused("unreachable"); }));
           if (response.status !== 200) return { status: response.status, to: response.headers.get("location") };
           const headers = keptHeaders.parse(Object.fromEntries(Object.keys(keptHeaders.shape).map(name => [name, response.headers.get(name)])));
           const file: CopyIndex["files"][number] = { path, size: 0, headers }, add = making.file(files.push(file) - 1), reader = response.body?.getReader();

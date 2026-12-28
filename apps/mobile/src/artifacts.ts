@@ -1,4 +1,6 @@
 import { ArtifactApiError, createArtifactClient } from "@reslope/client";
+import { canonicalPreviewPath } from "@reslope/contracts/discussions/preview-path";
+import type { PreviewAddress } from "@reslope/contracts/browser";
 import type { DirectoryCardDetails, FeedSite } from "@reslope/contracts/directory";
 import { parseFolders } from "@reslope/contracts/folders";
 import { cleanName } from "@reslope/connections/names";
@@ -11,6 +13,8 @@ import { versionOf, type Artifact, type Audience, type Data, type Folder, type L
 import { folderGone } from "@/gone-folders";
 import { t } from "@/i18n";
 import { renewOpened, renewPin } from "@/recents";
+import { sender } from "@/request";
+import { fileIn } from "@/web-address";
 
 const pageSize = 24;
 /** Titles can be longer than names. */
@@ -126,6 +130,13 @@ export function previewAddress(library: Library, slug: string, signal: AbortSign
     if (!uses.length || known.binding || await framesArtifacts(library, client, stop)) return { address };
     return { address: { ...address, uses: [...uses, "preview-frame"] } };
   });
+}
+
+export async function findFile({ baseUrl }: Library, { url }: PreviewAddress, path: string, signal: AbortSignal): ReturnType<Data["findFile"]> {
+  if (canonicalPreviewPath(path, true) !== path) return false;
+  const answer = await about(signal, async stop => ({ status: (await sender(baseUrl)(fileIn(url, path), { method: "HEAD", signal: stop })).status }));
+  if (answer.ok && answer.status === 200) return true;
+  if (answer.ok && [404, 410].includes(answer.status)) return false;
 }
 
 /** A version as the server describes it, or nothing if that cannot be one. Its id becomes part of an address. */

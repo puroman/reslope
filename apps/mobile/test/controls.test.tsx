@@ -942,11 +942,180 @@ describe("the comments of an artifact", () => {
       }
     });
 
-    it("or name the page that it is on", async () => {
-      await opens();
-      await press(part);
-      await fromScript({ type: "ready", filePath: "more/b.html" });
-      assert.ok(sheet()!.includes("This part is on another page: index.html"));
+    describe("in another file", () => {
+      /** The questions whether a version has a file. The test answers them. */
+      let finds: { url: string; path: string; signal: AbortSignal; say: (has?: boolean) => Promise<void> }[];
+      const elsewhere = async () => { await press(part); await fromScript({ type: "ready", filePath: "more/b.html" }); };
+      const loads = () => (webView.told.source as { uri: string }).uri;
+      beforeEach(async () => {
+        finds = [];
+        world = { findFile: (_library, { url }, path, signal) => new Promise(done => { finds.push({ url, path, signal, say: has => act(async () => { done(has); await settled(); }) }); }) };
+        await act(async () => root.render(null));
+        await visitAll();
+        webView.made = 0;
+        did = [];
+      });
+
+      it("open that file of the open version, and go to the part there", async () => {
+        await opens();
+        await elsewhere();
+        assert.deepEqual(finds.map(({ url, path }) => [url, path]), [["https://team.example.test/api/preview/v3~key/", "index.html"]]);
+        assert.ok(sheet()!.includes("Loading…"));
+        assert.equal(webView.made, 0);
+        await finds[0]!.say(true);
+        assert.deepEqual([webView.made, loads()], [1, "https://team.example.test/api/preview/v3~key/index.html"]);
+        const before = toScript().length;
+        await comes();
+        assert.ok(toScript().length > before);
+        await fromScript({ type: "ready", filePath: "index.html" });
+        const { threadId } = asked();
+        await fromScript({ type: "located", threadId, outcome: "exact" }, marked(threadId));
+        assert.equal(sheet(), undefined);
+        assert.deepEqual([did.filter(each => each.startsWith("ask")), webView.made], [[], 1]);
+        // The same file opens again when the page has gone on since then.
+        await fromScript({ type: "places", places: [] });
+        await opens();
+        await elsewhere();
+        await finds[1]!.say(true);
+        assert.equal(webView.made, 2);
+      });
+
+      it("say so if the version does not have it or shows another one in its place, and leave the page if there is no answer", async () => {
+        await opens();
+        for (const [has, text] of [[false, gone], [undefined, "Couldn’t show this part."]] as const) {
+          await elsewhere();
+          await finds.pop()!.say(has);
+          assert.ok(sheet()!.includes(text));
+          assert.ok(!sheet()!.includes("Loading…"));
+        }
+        assert.equal(webView.made, 0);
+        await elsewhere();
+        await finds.pop()!.say(true);
+        await comes();
+        await fromScript({ type: "ready", filePath: "main.html" });
+        assert.ok(sheet()!.includes(gone));
+        assert.deepEqual([finds.length, webView.made], [0, 1]);
+      });
+
+      it("but go nowhere once the person has closed them, before the answer or before the page", async () => {
+        await opens();
+        await elsewhere();
+        await press("Back to comments");
+        await press("Close");
+        assert.ok(finds[0]!.signal.aborted);
+        await finds[0]!.say(true);
+        assert.equal(webView.made, 0);
+        await opens();
+        await elsewhere();
+        await finds[1]!.say(true);
+        await press("Back to comments");
+        await press("Close");
+        const { length } = webView.scripts;
+        await comes();
+        assert.deepEqual([webView.made, webView.scripts.length, sheet()], [1, length, undefined]);
+      });
+
+      it("take the last tap for the one that counts", async () => {
+        await opens();
+        await elsewhere();
+        await elsewhere();
+        assert.deepEqual(finds.map(({ signal }) => signal.aborted), [true, false]);
+        await finds[0]!.say(false);
+        assert.ok(!sheet()!.includes(gone));
+        await finds[1]!.say(true);
+        assert.equal(webView.made, 1);
+      });
+    });
+
+    describe("in the version that they were written on", () => {
+      const open = "Open version 2", tag = "Older · v2";
+      const readableBy = (row: CommentThreadDetail): CommentThreadDetail => ({ ...older(row), originalVersion: { number: 2, preview: { entry: "index.html", packagePaths: false } } });
+      const misses = async () => { await go(); await fromScript({ type: "located", threadId: asked().threadId, outcome: "missing" }); };
+      const again = async (change: typeof older) => {
+        discussion = from(change);
+        versions = [version(3, { current: true }), version(2)];
+        await act(async () => root.render(null));
+        await visitAll();
+        await opens();
+      };
+
+      it("open that version after a tap, go to the part, and say that it is an older one with the way back", async () => {
+        await again(readableBy);
+        assert.equal(named(open), undefined);
+        await misses();
+        did = [];
+        await press(open);
+        assert.deepEqual([did[0], sheet()], ["ask v2", undefined]);
+        const before = toScript().length;
+        assert.ok(!readable().includes(tag));
+        await comes();
+        assert.ok(toScript().length > before);
+        await fromScript({ type: "ready", filePath: "index.html" });
+        const { threadId } = asked();
+        await fromScript({ type: "located", threadId, outcome: "exact" }, marked(threadId));
+        assert.equal(sheet(), undefined);
+        assert.ok(readable().includes(tag));
+        await press("Show controls, 2 unread");
+        await press("Open the latest version");
+        assert.equal(did.filter(each => each.startsWith("ask")).at(-1), "ask v3");
+        await comes();
+        assert.ok(!readable().includes(tag));
+      });
+
+      it("and in another file of it", async () => {
+        const paths: string[] = [];
+        world = { findFile: async (_library, { url }, path) => { paths.push(url + path); return true; } };
+        await again(readableBy);
+        await misses();
+        await press(open);
+        await comes();
+        await fromScript({ type: "ready", filePath: "main.html" });
+        await act(settled);
+        await comes();
+        await fromScript({ type: "ready", filePath: "index.html" });
+        const { threadId } = asked();
+        await fromScript({ type: "located", threadId, outcome: "exact" }, marked(threadId));
+        assert.deepEqual(paths, ["https://team.example.test/api/preview/v2~key/index.html"]);
+        assert.ok(readable().includes(tag));
+      });
+
+      it("but offer none that the person may not open", async () => {
+        await again(older);
+        await misses();
+        assert.ok(sheet()!.includes("version 2"));
+        assert.equal(named(open), undefined);
+      });
+
+      it("and stay with the page that is there if it does not open", async () => {
+        for (const reason of ["missing", "unreachable"] as const) {
+          refused = { v2: reason };
+          await again(readableBy);
+          await misses();
+          const { length } = toScript();
+          await press(open);
+          assert.ok(readable().includes("Couldn’t open version 2"));
+          assert.deepEqual([toScript().length, sheet(), named("Show controls") !== undefined || named("Show controls, 2 unread") !== undefined], [length, undefined, true]);
+        }
+      });
+
+      it("once for two taps, and nowhere once the person has opened the comments again", async () => {
+        await again(readableBy);
+        await misses();
+        let answer = () => {};
+        slow = new Promise<void>(done => { answer = done; });
+        const button = named(open)!;
+        webView.made = 0;
+        await act(async () => { button.click(); button.click(); await settled(); });
+        await act(async () => { answer(); await settled(); });
+        assert.equal(webView.made, 1);
+        await comes();
+        await press("Show controls, 2 unread");
+        await press("Comments, 2 unread");
+        const { length } = webView.scripts;
+        assert.ok(webView.scripts.at(-1)!.includes("reslopeComments.end()"));
+        await act(settled);
+        assert.deepEqual([webView.scripts.length, sheet() !== undefined], [length, true]);
+      });
     });
 
     it("but not in another version without its words, which could be anything there", async () => {
