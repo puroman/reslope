@@ -843,15 +843,18 @@ it("gives the keyboard to the question about a new version, and switches the str
 
 it("keeps the button for the comments on while a new version waits for somebody who writes", async () => {
   const { slug, versionId } = await publish(acme, "Being discussed");
-  await go(acme, "/s/" + slug);
-  await openField(acme);
-  await write(acme, thought);
+  await acme.ask(`/artifacts/${slug}/main-sharing`, json({ action: "custom", policy: { audience: "login", comments: true } }, "PUT"));
+  // The owner can still comment on the version before.
+  const { view, ask } = await addColleague(), place = { ...acme, ask, view };
+  await app.ask("load", view, `${acme.server.address}/s/${slug}`);
+  await openField(place);
+  await write(place, thought);
   await acme.ask(`/artifacts/${slug}/edit?expected_version=${versionId}`, json({ content: "<title>Being discussed</title><h1>Again</h1>" }));
-  await until(() => run(acme.view, `document.body.innerText.includes("There is a new version of this page.")`), "Nobody hears of the new version", 25_000);
+  await until(() => run(view, `document.body.innerText.includes("There is a new version of this page.")`), "Nobody hears of the new version", 25_000);
   await strips(...all);
   assert.deepEqual(await open(), ["comments"]);
   await inStrip("comments");
-  await sees(acme, ".activity-panel", false);
+  await sees(place, ".activity-panel", false);
 });
 
 it("leaves only the way back and the open comments in the strip when the access ends while the person writes", async () => {
