@@ -1,9 +1,10 @@
 import type { CommentAnchor, CommentAttachment, CommentMessage, CommentScope, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
 import type { CommentMention } from "@reslope/contracts/discussions/mention-types";
 import { createComposer, type Composer, type Target, type Text } from "@reslope/ui/comments/core/composer";
-import { draftKey, type Draft, type DraftStore } from "@reslope/ui/comments/core/drafts";
+import { draftKey, hasContent, type Draft, type DraftStore } from "@reslope/ui/comments/core/drafts";
 import { createDiscussionFeed, isRefused, statusOf, threadWith, type DiscussionFeed, type FeedClock } from "@reslope/ui/comments/core/feed";
 import { MOST_IMAGES, pickImages } from "@reslope/ui/comments/core/images";
+import { createOverview, type Pin, type PlacedDraft } from "@reslope/ui/comments/core/overview";
 import { createUnread, nothingUnread } from "@reslope/ui/comments/core/unread";
 import { openOnes, opensHere, type ReaderAccess } from "@reslope/ui/comments/core/view";
 import { randomUUID } from "expo-crypto";
@@ -109,6 +110,8 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
   const files = new Map<string, Picture>();
   /** The pictures that the server does not have any more. */
   const gone = new Set<string>();
+  /** The person has tapped a pin, and this opens what it stands for once the comments are open. */
+  let goTo: Pin | undefined, /** Of two taps the last one counts. */ tapped: Pin | undefined;
   /** What the next new comment is about, if the artifact's page or the person has named it. */
   let place: CommentAnchor | undefined;
 
@@ -443,6 +446,30 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     return true;
   }
 
+  /** Opens what a pin on the page stands for: its thread, which the lists may not have, or the field with the draft. */
+  async function openPin(pin: Pin) {
+    const { id, draft } = tapped = pin, sight = looking, isHere = () => looking === sight && tapped === pin;
+    hush();
+    if (draft) {
+      const target = discussion.fresh?.getState().target;
+      if (chosen()) choose(listNow()!, null);
+      // It may be in the field already, with what was typed since.
+      if (target?.kind !== "create" || draftKey(target) !== draftKey(draft)) await resume(draft);
+      return;
+    }
+    try {
+      const row = await need(threadOf(id));
+      if (!isHere()) return;
+      if (discussion.goal) set({ ...discussion, goal: undefined });
+      show(row);
+      aim();
+    } catch (cause) {
+      if (cause === ended || !isHere()) return;
+      if (isForbidden(cause)) refuse();
+      else say(whyNot(cause));
+    }
+  }
+
   /** The person goes on in the newest version, which takes what is about the whole artifact into its field by itself. `open` says why it does not open. */
   async function moveOn(open: () => Promise<object | undefined>) {
     hush();
@@ -745,6 +772,9 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     }
   }
 
+  /** A no says nothing about the rest of the comments: an older server refuses only this. */
+  const pins = createOverview(() => need(server.overview(about.scope)), clock);
+
   // Its poll waits longer after every failure, also of `enter`.
   const unread = createUnread({
     read: () => progress(() => server.unread(about.scope)),
@@ -803,6 +833,12 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     /** The address of one that is on its way or did not get to the server. */
     sentFrom: (upload: string) => files.get(upload)?.uri,
     resume,
+    /** Where the open threads are. It is asked only while somebody watches, once the person may read. */
+    pins: { ...pins, watch() { pins.poll.watched(true); const stop = pins.poll.start(); return () => { stop(); pins.poll.watched(false); }; } },
+    /** The new comments that the person has begun at a place in this version, and has not sent. */
+    placed: () => shelf().read().filter((each): each is PlacedDraft => each.kind === "create" && each.scope.versionId === about.scope.versionId && each.anchor !== undefined && each.anchor.kind !== "document" && hasContent(each) && !discussion.fresh?.getState().sending),
+    /** The person has tapped a pin. The comments are open, or open next. */
+    openPin(pin: Pin) { if (looking) void openPin(pin); else goTo = pin; },
     discard,
     decide,
     spot,
@@ -834,7 +870,10 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
       if (!on) for (const each of [open, resolved]) if (each) choose(each, null);
       set(on ? { ...discussion, goal, last: undefined } : { ...discussion, goal: undefined, withResolved: false, said: undefined, ...row && list && { last: { list, row, composer } } });
       void seek();
-      if (on) drawAnew(discussion.open);
+      if (!on) return;
+      drawAnew(discussion.open);
+      if (goTo) void openPin(goTo);
+      goTo = undefined;
     },
     showResolved(on: boolean) {
       set({ ...discussion, withResolved: on });

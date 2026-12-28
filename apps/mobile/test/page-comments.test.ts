@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import type { PreviewCommentCommand, PreviewCommentEvent, PreviewPlace } from "@reslope/contracts/discussions/contracts";
-import { askPage, marking, readPage, wayToPage, type PageAnswer, type PageQuestion } from "../src/page-comments.ts";
+import { askPage, followPlaces, inRoom, marking, readPage, wayToPage, type Places, type PageAnswer, type PageQuestion } from "../src/page-comments.ts";
 import { at, heading } from "./page-script.ts";
 
 let posted: PreviewCommentCommand[], answers: PageAnswer[], marks: (PreviewPlace | undefined)[], tapped: boolean, asked: ReturnType<typeof askPage>;
@@ -217,4 +217,54 @@ it("marks a place with a part that nobody can tap and that a page which publishe
   const { left, top, width, height } = run(marking({ ...place, x: 100, y: 90, width: 0, height: 0 }))!.style;
   assert.deepEqual([left, top, width, height], ["86px", "76px", "28px", "28px"]);
   assert.equal(run(marking()), null);
+});
+
+describe("the places of the pins", () => {
+  const room = { width: 400, height: 800 }, place = { threadId: "a", x: 20, y: 100, width: 200, height: 20, edge: 300, seen: true };
+  const drawn = (view: number[], inset = 0, more = {}) => inRoom({ view, places: [{ ...place, ...more }] }, room, inset).map(({ x, y, width, edge }) => [x, y, width, edge])[0];
+
+  it("are where the web view shows them: in a page that is wider than the phone, zoomed in, and below the clock if the system keeps that free", () => {
+    assert.deepEqual(drawn([0, 0, 400, 400, 800]), [20, 100, 200, 300]);
+    assert.deepEqual(drawn([0, 0, 800, 800, 1600]), [10, 50, 100, 150]);
+    assert.deepEqual(drawn([10, 50, 200, 400, 800]), [20, 100, 400, 580]);
+    assert.deepEqual(drawn([0, 0, 400, 400, 707], 59), [20, 159, 200, 300]);
+    // The page wants all of the screen.
+    assert.deepEqual(drawn([0, 0, 400, 400, 800], 59), [20, 100, 200, 300]);
+  });
+
+  it("are none outside of it, or with what is no number", () => {
+    for (const more of [{ y: 801 }, { y: -30 }, { x: 401 }, { x: -300 }, { edge: Infinity }, { height: Number.NaN }]) assert.equal(drawn([0, 0, 400, 400, 800], 0, more), undefined);
+    for (const view of [[0, 0, 0, 400, 800], [0, 0, -1, 400, 800], [], [0, 0, 1e-320, 400, 800]]) assert.equal(drawn(view, 59), undefined, String(view));
+  });
+
+  it("are at most 300, and the page hears no more once it is over", () => {
+    const shown: (Places | undefined)[] = [], anchor = heading;
+    let over = 0;
+    const follows = followPlaces({ newId: () => crypto.randomUUID(), post: command => { posted.push(command); }, show: now => { shown.push(now); }, end: () => { over++; } });
+    const hears = (event: object) => { const { channelId, scope } = posted.at(-1)!; follows.hear([[0, 0, 400, 400, 800], { protocol: "artifact-comments", schemaVersion: 1, channelId, scope, event }]); };
+    follows.tell(Array.from({ length: 400 }, (_, index) => ({ threadId: `ours-${index}`, anchor })));
+    hears(ready);
+    const { command } = posted.findLast(each => each.command.type === "markers")!;
+    assert.ok(command.type === "markers" && command.markers.length === 300);
+    const markers = command.type === "markers" ? command.markers : [];
+    hears({ type: "places", places: markers.map(({ threadId }) => ({ ...place, threadId })) });
+    wait(300);
+    assert.deepEqual([shown.at(-1)!.places.length, shown.at(-1)!.places[299]!.threadId, JSON.stringify(posted).includes("ours-")], [300, "ours-299", false]);
+    follows.hear(null);
+    assert.equal(over, 1);
+    follows.close();
+    assert.deepEqual(did().slice(-2), ["markers", "cancel"]);
+    const { length } = shown;
+    hears({ type: "places", places: [] });
+    wait(300);
+    assert.equal(shown.slice(length).filter(Boolean).flatMap(now => now!.places).length, 0);
+  });
+
+  it("end if the page never says a word", () => {
+    let over = 0;
+    const follows = followPlaces({ newId: () => crypto.randomUUID(), post() {}, show() {}, end: () => { over++; } });
+    wait(5000);
+    follows.close();
+    assert.equal(over, 1);
+  });
 });
