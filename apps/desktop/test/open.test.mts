@@ -765,6 +765,8 @@ it("has the reader's buttons in the strip, with the mouse and the keyboard", asy
   await until(() => run(acme.view, `!!document.activeElement?.matches(".reader-title-input")`), "There is no field for the title");
   await app.ask("key", acme.view, "Escape", []);
   await strips(...all);
+  // The button was off while the dialog was there.
+  await until(() => run(0, `document.hasFocus() && document.activeElement.id === "more"`), "The keyboard is not back at More");
   await inStrip("back");
   await atHome(acme);
   await strips("sidebar");
