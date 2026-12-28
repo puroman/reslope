@@ -61,7 +61,7 @@ interface Told {
   onFail: (why: "missing" | "unreachable" | "problem") => void;
   /** The page can be seen. Said for every new web view, so also when a stopped page is opened again. */
   onShow?: () => void;
-  /** What the page has at its upper and lower edge now, as #rrggbb, for what lies around it. */
+  /** What the page has at its edges now, as #rrggbb, for what lies around it. */
   onEdges?: (edges: Edges) => void;
   /** The system ended the page. The view says so itself and offers to open it again. */
   onStop?: () => void;
@@ -69,7 +69,8 @@ interface Told {
 
 type Props = Told & (Online | Kept);
 
-export interface Edges { top: string; bottom: string }
+/** `left` and `right` are empty while the page fills the width of the screen. */
+export interface Edges { top: string; bottom: string; left?: string; right?: string }
 
 /** What the app fixes for all that the artifact asks its server, and with what it asks. */
 interface Shared {
@@ -277,9 +278,9 @@ function Page({ uri, start, copy, ask, onAnswer, pins, onPins, onLink, onFail, o
     dialogTitle: t("Message from this artifact"),
     ...copy && { keptCopy: copy.kept },
     // Comes from a look at the screen as soon as something of the page is on it, first without colors on Android.
-    onPageEdges: ({ nativeEvent: { top, bottom } }: { nativeEvent: Edges }) => {
+    onPageEdges: ({ nativeEvent: { top, bottom, left, right } }: { nativeEvent: Edges }) => {
       show();
-      if (top) onEdges?.({ top, bottom });
+      if (top) onEdges?.({ top, bottom, left, right });
     },
   };
   return (
@@ -377,9 +378,9 @@ function Framed({ uri, start, version, shared, ask, onAnswer, onLink, onCompose,
 
   const added = {
     dialogTitle: t("Message from this artifact"),
-    onPageEdges: ({ nativeEvent: { top, bottom } }: { nativeEvent: Edges }) => {
+    onPageEdges: ({ nativeEvent: { top, bottom, left, right } }: { nativeEvent: Edges }) => {
       if (!top) return;
-      edges.current = { top, bottom };
+      edges.current = { top, bottom, left, right };
       // Before that it is the color of the app's empty page.
       if (shown.current) onEdges?.(edges.current);
     },

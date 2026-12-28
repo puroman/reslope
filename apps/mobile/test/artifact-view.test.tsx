@@ -25,7 +25,7 @@ const page = () => document.querySelector("iframe");
 const finger = (type: string, pageX = 100, pageY = 100) => act(async () => { page()!.dispatchEvent(Object.assign(new window.Event(type, { bubbles: true }), { pageX, pageY })); });
 const tap = async () => { await finger("touchstart"); await finger("touchend"); };
 /** The patched library has looked at what is on the screen. */
-const look = (top: string, bottom = top) => act(async () => (webView.told as { onPageEdges: (event: object) => void }).onPageEdges({ nativeEvent: { top, bottom } }));
+const look = (top: string, bottom = top) => act(async () => (webView.told as { onPageEdges: (event: object) => void }).onPageEdges({ nativeEvent: { top, bottom, left: "", right: "#c2185b" } }));
 /** The patched library reports a link that it refused to load. */
 const report = (targetUrl: string) => act(async () => webView.told.onOpenWindow!({ nativeEvent: { targetUrl } } as Parameters<NonNullable<WebViewProps["onOpenWindow"]>>[0]));
 
@@ -222,7 +222,7 @@ it("passes on the colors at the edges of the page, but not that they are not kno
   await draw();
   await look("");
   await look("#0b1020", "#ffffff");
-  assert.deepEqual(edges, [{ top: "#0b1020", bottom: "#ffffff" }]);
+  assert.deepEqual(edges, [{ top: "#0b1020", bottom: "#ffffff", left: "", right: "#c2185b" }]);
 });
 
 it("gives an open page its renewed address, and loads nothing again", async () => {
@@ -508,7 +508,7 @@ describe("an artifact with shared data", () => {
     await says({ op: "shown" });
     await look("#0b1020", "#ffffff");
     await look("");
-    assert.deepEqual([shows, edges], [1, [{ top: "#ffffff", bottom: "#ffffff" }, { top: "#0b1020", bottom: "#ffffff" }]]);
+    assert.deepEqual([shows, edges], [1, [["#ffffff", "#ffffff"], ["#0b1020", "#ffffff"]].map(([top, bottom]) => ({ top, bottom, left: "", right: "#c2185b" }))]);
   });
 
   it("answers for what was opened, and hears nobody without the one-time value", async () => {

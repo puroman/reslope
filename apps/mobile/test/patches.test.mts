@@ -137,6 +137,28 @@ it("is used in one part only", async () => {
   assert.deepEqual(users.sort(), ["parts/artifact-view.tsx", "samples/hostile.tsx"]);
 });
 
+it("reads the sides of a turned page from the one picture that is taken for its other edges", async () => {
+  const [iphone, bridge, android] = await Promise.all(["apple/RNCWebViewImpl.m", "apple/RNCWebView.mm", "android/src/main/java/com/reactnativecommunity/webview/PageEdges.kt"].map(path => readFile(join(library, path), "utf8")));
+  // One place takes pictures, and nothing new asks for one or waits for the next.
+  assert.deepEqual([iphone!, android!].map(source => source.match(/takeSnapshotWithConfiguration:|PixelCopy\.request\(/g)?.length), [1, 1]);
+  assert.deepEqual([iphone!.split("[self look:").length, iphone!.split("[me look:").length, iphone!.split("performSelector:@selector(lookAtEdge)").length, android!.split("postDelayed").length], [2, 2, 3, 2]);
+  // A new width brings the waiting look forward, in place of it, and a look that is under way then does not put it off again.
+  assert.match(iphone!, /if \(_edges && _webView\.frame\.size\.width != self\.bounds\.size\.width\) \{\n +_resized = NSProcessInfo\.processInfo\.systemUptime;\n +\[NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector\(lookAtEdge\) object:nil\];\n +\[self performSelector:@selector\(lookAtEdge\) withObject:nil afterDelay:0\.25\];\n +\}\n[^}]*?_webView\.frame = self\.bounds;/);
+  assert.ok(iphone!.includes("afterDelay:loads && !me->_webView.loading ? 0 : NSProcessInfo.processInfo.systemUptime - me->_resized < 0.25 ? 0.25 : 1];"));
+  // Only beside a page that does not fill the screen. Upright all is as before.
+  assert.match(iphone!, /BOOL beside = wide < page\.window\.bounds\.size\.width - 1,/);
+  assert.match(iphone!, /\[self look:beside \? page\.bounds : starts \? CGRectMake\(0, top, 2, 2\) : CGRectMake\(0, 0, wide, MAX\(page\.safeAreaInsets\.top, 20\)\) sides:beside then:/);
+  assert.match(iphone!, /strip\.snapshotWidth = sides \? @64 : @16;/);
+  assert.match(android!, /if \(web\.width < web\.rootView\.width\) picture\(0, web\.height, 64\) \{ all ->\n/);
+  assert.match(android!, /\} else picture\(0, 1, 1\) \{ top -> picture\(web\.height - 1, 1, 1\) \{ bottom ->\n/);
+  // All four go to the app.
+  for (const side of ["left", "right"]) {
+    assert.ok(iphone!.includes(`@"${side}": edges[`));
+    assert.ok(bridge!.includes(`.${side} = nullSafeString([dictionary valueForKey:@"${side}"])`));
+    assert.ok(android!.includes(`"${side}"`));
+  }
+});
+
 it("gives an iPhone's pages one script of the app, in a world that no page sees and that has no way to the app", async () => {
   const source = await readFile(join(library, "apple/RNCWebViewImpl.m"), "utf8"), of = (start: string) => source.split(`\n- (void)${start}`)[1]!.split("\n}\n")[0]!;
   // The only place that makes it, and always in that world.
