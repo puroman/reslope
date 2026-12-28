@@ -81,8 +81,10 @@ export function UploadConfirmation({ content, version, overtaken, changed, guest
   }, [read, readers.ready]);
   // Another question is not what a double tap lands on: a repeated one waits by itself.
   useEffect(() => allowPresses(), []);
-  // The banner with the focus is gone once another try has worked.
-  useEffect(() => { if (readers.ready && read && again) upload.current?.focus(); }, [readers.ready, read, again]);
+  const surface = () => upload.current?.closest<HTMLElement>("[role=dialog]") ?? null;
+  // The keyboard waits on the dialog until there is something to agree to, and goes to the button unless the person has moved it.
+  // A repeated question stays there: it has something new to read. The banner with the focus is gone once another try has worked.
+  useEffect(() => { if (readers.ready && read && (again || !repeated && document.activeElement === surface())) upload.current?.focus(); }, [readers.ready, read, again, repeated]);
   const { files, folder } = content;
   const name = folder?.name ?? (files.length === 1 ? files[0].path : countText(t, files.length, "{n} file", "{n} files"));
   const text = <p className="m-0 min-h-5 text-pretty text-(--color-text-secondary)" role="status">{[
@@ -92,7 +94,7 @@ export function UploadConfirmation({ content, version, overtaken, changed, guest
     version?.official && t("Version {n} stays the official one.", { n: version.official }),
     !repeated && readers.text,
   ].filter(Boolean).join(" ")}</p>;
-  return <Dialog open={open} finalFocus={finalFocus} disablePointerDismissal onOpenChange={setOpen} onOpenChangeComplete={shown => { if (!shown) onClose(agreed.current !== null, agreed.current?.access); }}
+  return <Dialog open={open} initialFocus={() => upload.current?.disabled || repeated ? surface() : upload.current} finalFocus={finalFocus} disablePointerDismissal onOpenChange={setOpen} onOpenChangeComplete={shown => { if (!shown) onClose(agreed.current !== null, agreed.current?.access); }}
     title={t(changed ? "Who can open it has changed" : overtaken ? "Someone published a newer version" : version ? "Upload a new version" : folder ? "Upload this folder?" : files.length === 1 ? "Upload this file?" : "Upload these files?")}
     footer={<>
       <Button onClick={() => setOpen(false)}>{t("Cancel")}</Button>

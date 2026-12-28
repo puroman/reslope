@@ -1,4 +1,4 @@
-import { Banner, Button, ButtonLink, ConfirmProvider, Dialog, InlineMenu, LucideProvider, MenuItem, MenuLinkItem, NativeDialog, Popover, PopoverClose, Separator } from "@reslope/ui/design";
+import { Banner, Button, ButtonLink, ConfirmProvider, Dialog, InlineMenu, LucideProvider, MenuItem, MenuLinkItem, NativeDialog, Popover, PopoverClose, Separator, useToast } from "@reslope/ui/design";
 import { cn } from "@reslope/ui/cn";
 import "@reslope/ui/reader/reader.css";
 import "./floating-reader.css";
@@ -156,9 +156,10 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   const pins = usePins(shareToken ? null : discussion?.userId ?? null, details?.pinned ? [slug] : undefined);
   const pinned = pins.isPinned(slug);
   const audienceText = useAudienceText();
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(""), toast = useToast();
   const togglePin = async () => {
     if (await pins.toggle(slug) === pinned) setMessage(t(pinned ? "Could not unpin. Try again." : "Could not pin. Try again."));
+    else setMessage(t(pinned ? "Unpinned" : "Pinned"));
   };
   useEffect(() => {
     if (!message) return;
@@ -381,8 +382,8 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
       </div>
     </div>
     {surface === "rename" && <RenameDialog slug={slug} title={title} onSaved={() => { refresh(); setMessage(t("Renamed")); }} onClose={closeSurface} finalFocus={toggle} />}
-    {surface === "delete" && <SiteDeleteDialog slug={slug} title={title} onClose={closeSurface} onDeleted={() => { void navigate("/"); }} />}
-    {surface === "download" && createPortal(<DownloadDialog slug={slug} request={request} versionId={selectedVersion} onClose={closeSurface} />, document.body)}
+    {surface === "delete" && <SiteDeleteDialog slug={slug} title={title} onClose={closeSurface} onDeleted={() => { toast.add({ title: t("Deleted") }); void navigate("/"); }} />}
+    {surface === "download" && createPortal(<DownloadDialog slug={slug} kind={artifact.kind} request={request} versionId={selectedVersion} onClose={closeSurface} />, document.body)}
     {sheet ? <Dialog title={t("Versions")} open={surface === "versions"} onOpenChange={show("versions")} finalFocus={toggle}>{versionList}</Dialog>
       : <Popover label={t("Versions")} {...popup} anchor={toggle} className={cn("w-85", opaque)} open={surface === "versions"} onOpenChange={show("versions")} finalFocus={toggle}>
         <div className="mb-2 flex items-center justify-between"><h2 className="m-0 ps-0.5 text-[15px]/[22px] font-semibold">{t("Versions")}</h2>

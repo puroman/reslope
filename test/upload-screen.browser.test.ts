@@ -388,9 +388,9 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
 
   describe("when the access changes while the question is open", () => {
     const upload = '[role="dialog"][data-open] .ds-dialog-foot button:last-child', status = '[role="dialog"][data-open] [role=status]';
-    let own: string, known: boolean, agreed: (string | null)[];
+    let own: string, known: boolean, slow: Promise<void> | undefined, agreed: (string | null)[];
     beforeEach(async () => {
-      [own, known, agreed] = ["private", true, []];
+      [own, known, slow, agreed] = ["private", true, undefined, []];
       await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
       await page.setRequestInterception(true);
       page.on("request", request => {
@@ -400,12 +400,49 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
           if (agreed.at(-1) === `a:${own}`) answer(201, { slug: "who", versionId: "one" });
           else answer(409, { code: "access_changed", error: "Changed" });
         } else if (!url.pathname.startsWith("/api/v1/me/sharing/")) void request.continue();
-        else answer(known ? 200 : 500, url.pathname.endsWith("/scopes") ? {} : url.searchParams.has("tenantId") ? { policy: { audience: own } }
-          : { defaultTenant: { id: "a", name: "Studio", disabledAt: null }, tenants: [{}] });
+        else void Promise.resolve(slow).then(() => answer(known ? 200 : 500, url.pathname.endsWith("/scopes") ? {} : url.searchParams.has("tenantId") ? { policy: { audience: own } }
+          : { defaultTenant: { id: "a", name: "Studio", disabledAt: null }, tenants: [{}] }));
       });
       await page.goto(origin + "/?account=ann");
     });
     const says = (text: string) => page.waitForFunction((place, wanted) => document.querySelector(place)?.textContent === wanted, {}, status, text);
+
+    const at = () => page.evaluate(() => document.activeElement?.getAttribute("role") ?? document.activeElement?.textContent);
+    it("uploads with Enter once it says who can open it, and never closes with it", async () => {
+      let answered = () => {};
+      slow = new Promise(resolve => { answered = resolve; });
+      await pick(() => page.click(".home-upload-trigger"), await save("enter.html", "<h1>Enter</h1>"));
+      await expect.poll(at).toBe("dialog");
+      await page.keyboard.press("Enter");
+      answered();
+      await expect.poll(at).toBe("Upload");
+      own = "anyone";
+      await page.keyboard.press("Enter");
+      await says("Anyone with the link will be able to open it.");
+      // The second question has something new to read, so the keyboard waits.
+      await page.waitForSelector(upload + ":enabled");
+      expect(await at()).toBe("dialog");
+      await page.keyboard.press("Enter");
+      expect(agreed).toEqual(["a:private"]);
+      await page.focus(upload);
+      await page.keyboard.press("Enter");
+      await published();
+      expect(agreed).toEqual(["a:private", "a:anyone"]);
+    });
+
+    it("leaves the keyboard where the person has put it", async () => {
+      let answered = () => {};
+      slow = new Promise(resolve => { answered = resolve; });
+      await pick(() => page.click(".home-upload-trigger"), await save("moved.html", "<h1>Moved</h1>"));
+      await expect.poll(at).toBe("dialog");
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Tab");
+      expect(await at()).toBe("Cancel");
+      answered();
+      await page.waitForSelector(upload + ":enabled");
+      await new Promise(resolve => setTimeout(resolve, 100));
+      expect(await at()).toBe("Cancel");
+    });
 
     it("does not take the second press of a double tap for a yes", async () => {
       await pick(() => page.click(".home-upload-trigger"), await save("private.html", "<h1>Private</h1>"));

@@ -16,7 +16,14 @@ const dialogClass = cn("m-auto w-[min(27.5rem,calc(100vw-2rem))] rounded-2xl bor
 const labelClass = "grid gap-1.5 text-[13px]/[18px] font-medium text-(--color-text-secondary) sm:text-xs/4";
 const noteClass = "m-0 text-(--color-text-secondary)";
 
-type Props = { request: typeof fetch; slug: string; versionId?: string };
+type Kind = "single" | "folder" | "document";
+const GETS: Record<Kind, string> = {
+  single: "You get the page as a ZIP file.",
+  folder: "You get the archive that was uploaded, or else a ZIP file with everything in it.",
+  document: "You get a ZIP file. The document is in its “original” folder.",
+};
+
+type Props = { request: typeof fetch; slug: string; kind: Kind; versionId?: string };
 
 /** A download button. It asks for the version when the page has not chosen one. */
 export default function SiteDownload(props: Props) {
@@ -31,7 +38,7 @@ export default function SiteDownload(props: Props) {
 }
 
 /** The dialog behind the button. The page that opens it itself renders it into the body. */
-export function DownloadDialog({ request, slug, versionId, onClose }: Props & { onClose: () => void }) {
+export function DownloadDialog({ request, slug, kind, versionId, onClose }: Props & { onClose: () => void }) {
   const { t, locale } = useUi();
   const titleId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -64,8 +71,8 @@ export function DownloadDialog({ request, slug, versionId, onClose }: Props & { 
   return <NativeDialog ref={dialog} className={dialogClass} aria-labelledby={titleId} onClose={close}>
     <form className="grid gap-4 px-5 pt-4 pb-4" onSubmit={event => void download(event)}>
       <h2 id={titleId} className="m-0 text-[17px]/6 font-semibold sm:text-[15px]/[22px]">{t("Download")}</h2>
-      <p className={noteClass}>{t("Uploaded archives keep their original format. Folders and other artifacts download as ZIP; documents include the original file in original/.")}</p>
-      {versionId ? <p className={noteClass}>{t("You get the version selected here.")}</p> : <>
+      <p className={noteClass}>{t(GETS[kind])}</p>
+      {!versionId && <>
         <label className={labelClass}><span>{t("Version")}</span>
           <Select value={selected} disabled={busy} onChange={event => { setSelected(event.target.value); setState({ error }); }}>
             <option value="">{t("Current version")}</option>
