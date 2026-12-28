@@ -1,3 +1,4 @@
+import { ArtifactApiError } from "@reslope/client";
 import type { PreviewAddress } from "@reslope/contracts/browser";
 import { askAccess } from "@/access";
 import { accountsNow, fetchFor } from "@/accounts";
@@ -32,7 +33,7 @@ const personOf = async (id: string) => (await connections.get(id))?.account.subj
 /** The paths of a version's files. */
 const listOf = (library: Library, slug: string, version: string, signal: AbortSignal) => about(signal, async stop => {
   const response = await fetchFor(library.id)(`${library.baseUrl}/api/v1/artifacts/${encodeURIComponent(slug)}/export?manifest=1&version=${encodeURIComponent(version)}`, { signal: stop, headers: { accept: "application/json" } });
-  if (response.status === 404) throw new Refused("missing");
+  if (response.status === 404) throw new ArtifactApiError(404, "The server names no files");
   const said = response.status === 200 ? JSON.parse(new TextDecoder().decode(await readBytes(response, listSize))) : undefined, files: unknown = said?.files;
   if (said?.slug !== slug || said.versionId !== version || !Array.isArray(files) || files.length > 20_000 || !files.every(path => typeof path === "string" && path)) throw new Error("This is no list of its files");
   return { files: [...new Set(files as string[])] };

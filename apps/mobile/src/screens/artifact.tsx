@@ -93,7 +93,7 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
   const [told, setTold] = useState<string>();
   /** The server is asked for another version. The page waits below, in case that does not open. */
   const [choosing, setChoosing] = useState(false), seen = shown && !choosing, /** What the person goes on with once its version is there, until they close the comments. Without a draft it is whatever the newest version takes by itself. */ [next, setNext] = useState<Draft | "newest">();
-  const { answer, audience, doubt, again, look } = useVersions(library, slug, there ? address : undefined), known = answer?.ok ? answer.versions.find(({ id }) => id === address?.versionId) : undefined;
+  const { answer, audience, doubt, again, recheck, look } = useVersions(library, slug, there ? address : undefined), known = answer?.ok ? answer.versions.find(({ id }) => id === address?.versionId) : undefined;
   /** The person may not open this version by themselves, or the server has not said so yet. The link that lets them in can end at any time. */
   const guest = link && !known ? goal?.page ?? "/" : undefined;
   if (address && at !== (link && address.versionId)) setAt(link && address.versionId);
@@ -101,6 +101,11 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
   // Then the page may be gone too.
   const refused = useSyncExternalStore(comments.subscribe, () => link !== undefined && comments.now().canRead === false);
   useEffect(() => { if (refused) void reading.look(); }, [refused, reading]);
+  // Its copy may have to go too, which only the server's own word about the whole artifact decides.
+  const left = problem === "missing" && Boolean(copy);
+  useEffect(() => { if (left) void isGone(library, slug, new AbortController().signal); }, [left, isGone, library, slug]);
+  /** The server has just refused what it lets everybody do who may open the artifact by themselves. A link can still show the page. */
+  const checkAccess = () => { recheck(); void reading.look(); };
   // The link never opened this version, so these are the artifact's own comments.
   const strange = useSyncExternalStore(comments.subscribe, () => link !== undefined && comments.now().barred === true);
   if (strange && moved && !barred) setBarred(true);
@@ -134,6 +139,7 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
     if (refused) {
       setChoosing(false);
       setTrip(undefined);
+      if (refused.reason === "missing") checkAccess();
     } else if (draft) {
       closeTalk();
       setNext(draft);
@@ -245,6 +251,7 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
     if (done.ok) say(older && number !== undefined ? t("Version {n} kept offline", { n: number }) : t("Kept offline"));
     else if (done.reason === "room") setFull(true);
     else if (done.reason !== "stopped") say(t("Couldn’t keep this offline"));
+    if (!done.ok && done.reason === "missing") checkAccess();
   };
   const remove = (copy: Copy) => {
     try { copies.remove(copy); } catch { return say(t("Couldn’t remove the copy")); }
