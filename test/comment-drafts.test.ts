@@ -109,7 +109,7 @@ describe("draft rules", () => {
 
   it("put the last text on top even when the clock was set back", () => {
     let now = 1000;
-    const shelf = createDraftShelf({ read: () => [reply({ updatedAt: 5000 })], write: () => {} }, () => now);
+    const shelf = createDraftShelf({ read: () => [reply({ updatedAt: 5000 })], write: () => {} }, () => now, () => false);
     shelf.keep(comment());
     now = 10;
     shelf.keep(reply({ threadId: "t2" }));
@@ -118,7 +118,7 @@ describe("draft rules", () => {
 
   it("hold on to a text the browser refused, and read the store again after a good save", () => {
     let full = true, stored = [reply()];
-    const shelf = createDraftShelf({ read: () => stored, write: drafts => { if (full) throw new Error("Full"); stored = drafts; } }, () => 1);
+    const shelf = createDraftShelf({ read: () => stored, write: drafts => { if (full) throw new Error("Full"); stored = drafts; } }, () => 1, () => false);
     shelf.keep(comment());
     expect(shelf.save()).toBe(false);
     shelf.release();
