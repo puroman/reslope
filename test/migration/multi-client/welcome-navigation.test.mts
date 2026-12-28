@@ -59,6 +59,9 @@ for (const mount of ["", "/migration"]) {
       "--visibility", "private", "--operation-key", randomUUID());
     assert.ok(versionId, "The installed publisher returns the actual snapshot ID");
     const listing = publicUrl + "/?q=Navigation&scope=owned&view=list#results";
+    // The router writes the library under a mount without the last slash.
+    const library = (address: string) => mount ? address.replace(publicUrl + "/", publicUrl) : address;
+    const returned = library(listing);
     const reader = publicUrl + "/s/" + slug;
     const back = "[data-viewer-return]";
     const expectBack = async (url: any) => {
@@ -89,12 +92,12 @@ for (const mount of ["", "/migration"]) {
     await openPage(owner, listing);
     await owner.waitForNetworkIdle({ idleTime: 400 });
     await native(reader);
-    await expectBack(listing);
+    await expectBack(returned);
     const pinned = reader + "?version=" + versionId + "#preview";
     await native(pinned);
-    await expectBack(listing);
+    await expectBack(returned);
     await owner.reload();
-    await expectBack(listing);
+    await expectBack(returned);
 
     const fork = publicUrl + "/s/" + await owner.evaluate(async endpoint => (await (await fetch(endpoint, { method: "POST",
       headers: { "content-type": "application/json" }, body: "{}" })).json()).slug, publicUrl + "/api/v1/artifacts/" + slug + "/fork");
@@ -103,7 +106,7 @@ for (const mount of ["", "/migration"]) {
     await expectBack(pinned);
     await owner.goBack({ waitUntil: "domcontentloaded" });
     await expectAddress(pinned);
-    await expectBack(listing);
+    await expectBack(returned);
     await owner.goForward({ waitUntil: "domcontentloaded" });
     await expectAddress(fork);
     await expectBack(pinned);
@@ -112,13 +115,13 @@ for (const mount of ["", "/migration"]) {
       await expectAddress(target);
     };
     await followBack(pinned);
-    await expectBack(listing);
-    await followBack(listing);
+    await expectBack(returned);
+    await followBack(returned);
 
     const direct = await browser.newPage();
     await openPage(direct, reader);
     await revealReader(direct);
     await direct.waitForSelector(back);
-    assert.equal(await direct.$eval(back, element => (element as HTMLAnchorElement).href), publicUrl + "/");
+    assert.equal(await direct.$eval(back, element => (element as HTMLAnchorElement).href), library(publicUrl + "/"));
   });
 }

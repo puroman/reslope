@@ -17,6 +17,7 @@ import { FeedFilters, type FilterChange } from "./feed-filters";
 import { AppShell } from "./app-shell";
 import { useLocalFolders } from "./page-workspace";
 import { SessionGuard } from "./session-guard";
+import { LIBRARY_CHANGED } from "./use-fresh-library";
 
 function usePublishActions(): PublishActions {
   const { request } = useUi();
@@ -30,7 +31,9 @@ function usePublishActions(): PublishActions {
 }
 
 function JobHint({ versionId, userId }: { versionId: string; userId: string | null | undefined }) {
-  return <PackageUploadHint versionId={versionId} model={usePackageJobs(userId)} />;
+  const model = usePackageJobs(userId), done = model.jobs.some(job => job.versionId === versionId && job.status === "completed");
+  useEffect(() => { if (done) window.dispatchEvent(new Event(LIBRARY_CHANGED)); }, [done]);
+  return <PackageUploadHint versionId={versionId} model={model} />;
 }
 
 export function FeedWorkspace({ children, signInEnabled, listing }: {
