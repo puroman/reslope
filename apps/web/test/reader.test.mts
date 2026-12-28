@@ -791,7 +791,8 @@ test("the reader says when the artifact's page did not arrive, and never of one 
     assert.equal(await page.$eval(".fs-stage .ds-banner", node => (node as HTMLElement).innerText.replace(/\s+/g, " ")), "Could not load the artifact. Try again");
     // The controls of the reader stay in reach.
     assert.ok(await page.$eval(".reader-indicator", node => { const { x, y, width, height } = node.getBoundingClientRect(); return node.contains(document.elementFromPoint(x + width / 2, y + height / 2)); }));
-    // A second failure says so again, and then the page arrives.
+    // A second failure says so again, and then the page arrives. An answer at once would leave the banner away for a frame only, which the browser's look can miss.
+    api.changePreview(() => ({ ...refused, wait: 300 }));
     await page.locator(".fs-stage .ds-banner button").click();
     await page.waitForSelector(banner, { hidden: true });
     await page.waitForSelector(banner);

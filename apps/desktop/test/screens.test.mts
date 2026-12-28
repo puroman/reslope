@@ -3,6 +3,7 @@ import { it } from "node:test";
 import { fileURLToPath } from "node:url";
 // @ts-expect-error jsdom ships no types
 import { JSDOM } from "jsdom";
+import { validArguments, type Calls } from "../src/app/calls";
 import type { Reason } from "../src/local/reasons";
 
 const here = { id: "h", name: "This Mac", address: "Local library", title: "This Mac", shared: false, current: true, saved: true, here: true };
@@ -19,7 +20,11 @@ async function draw(state: object, more: Record<string, unknown> = {}) {
   window.Element.prototype.checkVisibility = () => true;
   const heard: Record<string, (value: object) => void> = {};
   const calls: Record<string, unknown> = { state: async () => state, library: async () => ({ folder: "/library" }), ...more };
-  window.reslope = new Proxy({}, { get: (_, name: string) => name.startsWith("on") ? (listener: () => void) => { heard[name] = listener; } : calls[name] ?? (async () => {}) });
+  window.reslope = new Proxy({}, { get: (_, name: string) => name.startsWith("on") ? (listener: () => void) => { heard[name] = listener; } : async (...values: unknown[]) => {
+    // As the preload script and the main process do.
+    if (!validArguments(name as keyof Calls, values)) throw new Error("Refused: " + name);
+    return (calls[name] as ((...values: unknown[]) => unknown) | undefined)?.(...values);
+  } });
   window.noDrawings = new Proxy({}, { get: () => [] });
   window.eval(script);
   await new Promise(done => setTimeout(done, 50));
@@ -76,6 +81,28 @@ it("goes to the agents in Settings with the keyboard, also when it does not know
   answer({ folder: "/library", agents: [] });
   await settle();
   assert.equal(later.window.document.activeElement.tagName, "INPUT");
+});
+
+it("does not bring a closed window about Get and Send back with a state from before", async () => {
+  const move = { title: "Plan", versions: 1, server: "Acme", at: "link", link: { state: "same", there: true } }, covers: boolean[] = [];
+  let state: object = { ...base, servers: [here], move }, closed = () => {};
+  const page = await draw(state, { state: async () => state, move: () => new Promise<void>(done => { closed = done; }), cover: async (on: boolean) => { covers.push(on); } });
+  page.all(".dialog button").find(button => button.ariaLabel === "Close")!.click();
+  page.heard.onState({ ...base, number: 1, servers: [here], move });
+  assert.deepEqual([page.all(".dialog").length, covers], [0, [true, false]]);
+  // The next one opens, also when it was asked for in between.
+  page.heard.onState({ ...base, number: 2, servers: [here], move: { ...move, title: "Other" } });
+  state = { ...base, number: 3, servers: [here], move: { ...move, title: "Other" } };
+  closed();
+  await new Promise(done => setTimeout(done, 20));
+  assert.match(page.text(".dialog h2")!, /Other/);
+  // Also when the app gives no answer after the close.
+  state = Promise.reject(new Error("No answer"));
+  page.all(".dialog button").find(button => button.ariaLabel === "Close")!.click();
+  closed();
+  await new Promise(done => setTimeout(done, 20));
+  page.heard.onState({ ...base, number: 4, servers: [here], move });
+  assert.match(page.text(".dialog h2")!, /Plan|Acme/);
 });
 
 it("says how a first Send that stopped goes on", async () => {

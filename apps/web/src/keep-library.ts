@@ -29,7 +29,9 @@ export function keepLibrary(load: Load, router: () => ReturnType<typeof createBr
     if (shown?.page !== "home" || !shown.presentation) return page;
     const { search } = new URL(request.url), { missed } = shown;
     const here = new URL(location.pathname + location.search, window.location.origin).href;
-    if (calm && here === request.url) return failed || page.page === "home" && !calm() ? shown : page;
+    // In the desktop app a refusal says nothing about the person: the app opens a new session, or puts its own screen above this page.
+    const refused = import.meta.env.VITE_DESKTOP && page.page === "home" && !page.presentation;
+    if (calm && here === request.url) return failed || refused || page.page === "home" && !calm() ? shown : page;
     if (!failed) return page;
     // Back and forward have changed the address already, so trying again must not add another step.
     const stepped = (missed?.stepped && missed.search === search) || (here !== request.url && window.location.href.replace(/#.*/, "") === request.url);
