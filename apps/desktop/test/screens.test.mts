@@ -89,8 +89,7 @@ it("does not bring a closed window about Get and Send back with a state from bef
   const page = await draw(state, { state: async () => state, move: () => new Promise<void>(done => { closed = done; }), cover: async (on: boolean) => { covers.push(on); } });
   page.all(".dialog button").find(button => button.ariaLabel === "Close")!.click();
   page.heard.onState({ ...base, number: 1, servers: [here], move });
-  // Twice, because the strip has the keyboard until the page gets it.
-  assert.deepEqual([page.all(".dialog").length, [...new Set(covers)], covers.at(-1)], [0, [true, false], false]);
+  assert.deepEqual([page.all(".dialog").length, covers], [0, [true, false]]);
   // The next one opens, also when it was asked for in between.
   page.heard.onState({ ...base, number: 2, servers: [here], move: { ...move, title: "Other" } });
   state = { ...base, number: 3, servers: [here], move: { ...move, title: "Other" } };
@@ -186,17 +185,32 @@ it("gives the keyboard back to the button that was open last", async () => {
 
 it("gives the keyboard to a button that was off under a question, and to the page when no button has it any more", async () => {
   const covers: boolean[] = [], { shows, heard, window } = await drawReader({ cover: async (on: boolean) => { covers.push(on); } }), now = () => window.document.activeElement.id;
+  const later = () => new Promise(done => setTimeout(done, 80));
   window.document.hasFocus = () => true;
-  covers.length = 0;
   shows(1, "dialog");
   heard.onShow({ reader: "more" });
   shows(1, null);
-  assert.equal(now(), "more");
-  covers.length = 0;
+  await later();
+  assert.deepEqual([now(), covers], ["more", []]);
   shows(1, "comments");
+  await later();
   assert.deepEqual(covers, []);
+  // Once, although more news comes before the page has taken it.
   shows(1, "dialog");
+  shows(1, "dialog");
+  shows(2, "dialog");
+  await later();
   assert.deepEqual(covers, [false]);
+});
+
+it("leaves the keyboard in the strip when news comes just while a person goes there", async () => {
+  const covers: boolean[] = [], { shows, heard, window } = await drawReader({ cover: async (on: boolean) => { covers.push(on); } });
+  window.document.hasFocus = () => true;
+  // The view has the keyboard already, and hears only after the news which button gets it.
+  shows(1, "comments");
+  heard.onShow("next-part" as unknown as object);
+  await new Promise(done => setTimeout(done, 80));
+  assert.deepEqual([window.document.activeElement.className, covers], ["switch", []]);
 });
 
 it("lets Tab go on from the strip when the app says what is wrong with the page", async () => {
