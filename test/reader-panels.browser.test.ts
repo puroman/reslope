@@ -47,6 +47,40 @@ describe.skipIf(!process.env.E2E_CHROME)("Reader panels in the browser", () => {
   const note = (wanted: string) => expect.poll(() => page.evaluate(() => document.body.dataset.note)).toBe(wanted);
   async function openHistory(search = "") { await open("history" + search); await page.waitForSelector(".ver-row"); }
 
+  it("lets an artifact's question rest before it can be confirmed", async () => {
+    const confirm = '[role="alertdialog"] button[type="submit"]';
+    // The moments, from the first sight of the button, at which it could be pressed.
+    await page.evaluateOnNewDocument(selector => {
+      const watch = () => {
+        const button = document.querySelector<HTMLButtonElement>(selector), seen = window as any;
+        if (button) seen.first ??= performance.now();
+        if (button && !button.disabled) seen.ready ??= performance.now() - seen.first;
+        requestAnimationFrame(watch);
+      };
+      requestAnimationFrame(watch);
+    }, confirm);
+    const ready = async () => { await page.waitForFunction(() => (window as any).ready !== undefined); return page.evaluate(() => (window as any).ready as number); };
+    await open("question?own"); expect(await ready()).toBe(0);
+    await open("question"); expect(await ready()).toBeGreaterThan(400);
+    await page.click(confirm); await note("opened");
+
+    // Presses in quick succession, and one that is held, are not an answer.
+    await open("question");
+    const button = (await (await page.waitForSelector(confirm))!.boundingBox())!, at = [button.x + button.width / 2, button.y + button.height / 2] as const;
+    for (let press = 0; press < 5; press++) { await page.mouse.click(...at); await settle(); }
+    await page.mouse.down(); await settle(); await settle(); await settle(); await page.mouse.up();
+    expect(await page.$eval(confirm, item => (item as HTMLButtonElement).disabled)).toBe(true);
+    expect(await page.evaluate(() => document.body.dataset.note)).toBeUndefined();
+    await page.locator(confirm).click(); await note("opened");
+
+    // No is an answer at once, and has the focus.
+    for (const no of [() => press("Cancel"), () => page.keyboard.press("Enter"), () => page.keyboard.press("Escape")]) {
+      await open("question"); await page.waitForFunction(() => document.activeElement?.textContent === "Cancel");
+      expect(await page.$eval(confirm, item => (item as HTMLButtonElement).disabled)).toBe(true);
+      await no(); await note("cancelled");
+    }
+  });
+
   it("names downloadable versions as the server numbers them", async () => {
     await open("download"); await page.locator("[data-ui-action=download]").click(); await press("Choose a historical version");
     await page.waitForFunction(() => document.querySelectorAll("dialog option").length > 1);
