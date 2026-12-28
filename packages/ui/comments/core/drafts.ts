@@ -62,8 +62,8 @@ export function mayResume(draft: Draft, here: CommentScope, everyDiscussion: boo
   return isMain(here) && draft.scope.siteId === here.siteId && everyDiscussion;
 }
 
-/** The drafts of one reader in memory, written to the store on request. */
-export function createDraftShelf(store: DraftStore | null, now: () => number) {
+/** The drafts of one reader in memory, written to the store on request, but not those that were posted meanwhile. */
+export function createDraftShelf(store: DraftStore | null, now: () => number, isPosted: (draft: Draft) => boolean) {
   let drafts: Map<string, Draft> | null = null;
   let refused = false;
   const all = () => drafts ??= new Map((store?.read() ?? []).map(draft => [draftKey(draft), draft]));
@@ -81,6 +81,7 @@ export function createDraftShelf(store: DraftStore | null, now: () => number) {
     /** Answers whether every draft with content is safe in the store. */
     save(): boolean {
       if (!store || !drafts) return true;
+      for (const [key, draft] of drafts) if (isPosted(draft)) drafts.delete(key);
       try { store.write([...drafts.values()]); refused = false; }
       catch { refused = [...drafts.values()].some(hasContent); }
       return !refused;

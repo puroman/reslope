@@ -30,11 +30,21 @@ function filenameOf(response: Response) {
 }
 
 /** Downloads a version, or the current one. Fails with the server's words when it refuses, or with none when it broke. */
-export async function downloadSite(request: typeof fetch, slug: string, version: string | undefined, onTransferError?: () => void, signal?: AbortSignal) {
-  const query = new URLSearchParams({ ...(version && { version }), delivery: "direct" });
-  const response = await request(`/api/v1/artifacts/${encodeURIComponent(slug)}/download?${query}`, { cache: "no-store", signal }).catch(() => null);
+export const downloadSite = (request: typeof fetch, slug: string, version: string | undefined, onTransferError?: () => void, signal?: AbortSignal) =>
+  save(request, slug, { ...(version && { version }) }, `${slug}.zip`, { signal }, onTransferError);
+
+/** One version of a package, as this reader has it open. */
+export type PackageFiles = { slug: string; versionId: string; shareToken?: string };
+
+/** Downloads one file of a package. Fails like `downloadSite`. */
+export const downloadFile = (request: typeof fetch, { slug, versionId, shareToken }: PackageFiles, file: string) =>
+  save(request, slug, { version: versionId, file }, file.split("/").pop()!, shareToken ? { headers: { "x-artifact-share": shareToken } } : {});
+
+async function save(request: typeof fetch, slug: string, wanted: Record<string, string>, name: string, init: RequestInit, onTransferError?: () => void) {
+  const query = new URLSearchParams({ ...wanted, delivery: "direct" });
+  const response = await request(`/api/v1/artifacts/${encodeURIComponent(slug)}/download?${query}`, { cache: "no-store", ...init }).catch(() => null);
   if (!response) throw new Error();
   if (!response.ok) throw new Error(response.status < 500 && (await response.json().catch(() => null))?.error || "");
   if (response.headers.get("content-type")?.includes("application/json")) downloadAddress((await response.json().catch(() => null))?.url, onTransferError);
-  else downloadBlobFile(await response.blob(), filenameOf(response) || `${slug}.zip`);
+  else downloadBlobFile(await response.blob(), filenameOf(response) || name);
 }

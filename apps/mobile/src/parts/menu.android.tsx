@@ -64,7 +64,7 @@ export function MenuPopup({ groups, open, onClose }: Pick<MenuProps, "groups"> &
 const sign = ({ id, title, icon, on, onPress }: MenuItem, wide: number, colors: Colors, close: () => void) => {
   const press = () => { close(); onPress(); };
   return (
-    <Box key={id ?? title} contentAlignment="center" modifiers={[size(wide, 48), on === undefined ? clickable(press) : toggleable(on, press), semantics({ contentDescription: title })]}>
+    <Box key={id ?? title} contentAlignment="center" modifiers={[size(wide, 48), on === undefined ? clickable(press) : toggleable(on, press), semantics({ contentDescription: title, ...(on === undefined && { role: "button" }) })]}>
       <Box contentAlignment="center" modifiers={[size(Math.min(40, wide), 40), clip(Shapes.Circle), ...(on ? [background(colors["bg-active"])] : [])]}>{icon ? <Icon name={icons[icon]} size={24} color={colors["text-secondary"]} /> : <Text style={{ fontSize: 22 }}>{title}</Text>}</Box>
     </Box>
   );
