@@ -1,6 +1,6 @@
 import type { CommentAttachment } from "@reslope/contracts/discussions/contracts";
 import type { Composer } from "@reslope/ui/comments/core/composer";
-import type { Upload } from "@reslope/ui/comments/core/images";
+import { inOrder, type Upload } from "@reslope/ui/comments/core/images";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { t } from "@/i18n";
@@ -31,8 +31,9 @@ export function Pictures({ comments, composer, images, uploads, disabled, onAdd 
   }
   return (
     <ScrollView ref={row} horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" onContentSizeChange={onSize} className="-mt-1 mr-2.5 mb-2 -ml-2.5 grow-0 rounded-2xl" contentContainerClassName="gap-2">
-      {images.map(image => <Kept key={image.id} image={image} comments={comments} onAgain={onAdd && (() => void onAdd(image))} onRemove={disabled ? undefined : () => composer.removeImage(image)} />)}
-      {uploads.map(({ id, problem }) => <Tile key={id} address={comments.sentFrom(id)} busy={!problem} again={problem ? t("Try again") : undefined} onAgain={disabled ? undefined : () => composer.retryUpload(id)} onRemove={disabled ? undefined : () => composer.cancelUpload(id)} />)}
+      {inOrder(images, uploads).map(each => "percent" in each
+        ? <Tile key={each.id} address={comments.sentFrom(each.id)} busy={!each.problem} again={each.problem ? t("Try again") : undefined} onAgain={disabled ? undefined : () => composer.retryUpload(each.id)} onRemove={disabled ? undefined : () => composer.cancelUpload(each.id)} />
+        : <Kept key={each.id} image={each} comments={comments} onAgain={onAdd && (() => void onAdd(each))} onRemove={disabled ? undefined : () => composer.removeImage(each)} />)}
     </ScrollView>
   );
 }
