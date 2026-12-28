@@ -12,7 +12,7 @@ type Answer = Awaited<ReturnType<Data["previewAddress"]>>;
 type PreviewAddress = Extract<Answer, { ok: true }>["address"];
 /** Asks for the address of the newest version or of that one, and with the `binding` of an earlier answer to renew it. */
 type Ask = (signal: AbortSignal, which: { version?: string; binding?: string }) => Promise<Answer>;
-/** Asks whether the artifact is gone for this person, who has that version open, or a copy. */
+/** Asks whether the artifact is gone for this person, who still has the version open that they came for, or another one, or a copy. */
 type Gone = (signal: AbortSignal, version?: string) => Promise<boolean>;
 /** What the phone keeps of the artifact, if that opens. */
 type Kept = () => Promise<{ copy: Copy; view: OpenCopy } | undefined>;
@@ -26,6 +26,8 @@ export interface Reading {
   online?: string;
   /** The version that the person has chosen, themselves or with a card. Without it this is the newest. */
   version?: string;
+  /** Another version than the one that the person came for has been open since then. */
+  moved?: boolean;
   /** The page has begun to come. */
   shown: boolean;
   /** The system ended the page, which says so itself. */
@@ -39,6 +41,8 @@ export function createReading(ask: Ask, gone: Gone, findCopy: Kept, version?: st
   const nothing: Reading = { shown: false, stopped: false };
   let reading = nothing;
   let running: AbortController | undefined;
+  const first = version;
+  let moved = false;
   /** For the question whether the artifact is gone, which takes no other's place. */
   const end = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -50,7 +54,7 @@ export function createReading(ask: Ask, gone: Gone, findCopy: Kept, version?: st
   let away = false;
   const listeners = new Set<() => void>();
   const set = (next: Reading) => {
-    reading = next;
+    reading = moved ? { ...next, moved } : next;
     for (const listener of listeners) listener();
   };
 
@@ -120,13 +124,14 @@ export function createReading(ask: Ask, gone: Gone, findCopy: Kept, version?: st
     if (!answer.ok) return answer.reason === "missing" ? fail("missing") : void fallBack(answer.reason);
     keep(answer.address);
     replaced = false;
+    moved ||= first !== undefined && answer.address.versionId !== first;
     set({ ...nothing, address: answer.address, ...(version && { version }) });
   }
 
   /** Takes the page away if the artifact is gone. Anything on the way can say "not found", so only the server's own word counts. */
   async function look() {
     const { address, kept } = reading;
-    if ((address || kept) && await gone(end.signal, address?.versionId) && reading.address === address && reading.kept === kept) fail("missing");
+    if ((address || kept) && await gone(end.signal, moved ? undefined : address?.versionId) && reading.address === address && reading.kept === kept) fail("missing");
   }
 
   /** With a copy open: whether the server is there again. The person goes on with the copy until they want the server's page. */
@@ -204,6 +209,7 @@ export function createReading(ask: Ask, gone: Gone, findCopy: Kept, version?: st
       wait(Math.max(0, renewAt - Date.now()));
       return answer;
     },
+    look,
     leave() { away = true; },
     /** The person came back to the app. The system may have cut what was loading, and the address may have ended. */
     comeBack() {

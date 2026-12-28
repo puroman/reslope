@@ -29,7 +29,7 @@ const whole = { kind: "document", schemaVersion: 1, filePath: "index.html" } as 
 const gone = "You can’t open this discussion any more";
 
 describe("the comments of a link that somebody shared", () => {
-  let root: Root, server: CommentServer, drafts: Draft[], did: string[], versions: Version[] | undefined, ended: boolean, copy: Copy | undefined, cut: boolean, goal: Parameters<typeof ArtifactPage>[0]["goal"];
+  let root: Root, server: CommentServer, drafts: Draft[], did: string[], versions: Version[] | undefined, ended: boolean, copy: Copy | undefined, cut: boolean, /** Only the comments have ended. */ stays: boolean, goal: Parameters<typeof ArtifactPage>[0]["goal"];
   /** Those of the artifact itself, of "Board review" and of another link. Each has threads of its own: "split", "board-link/split", "other/split". */
   let talks: Map<string, CommentServer>;
   const nameOf = ({ entry }: CommentScope) => entry.kind === "share" ? entry.shareId : "main", idIn = (talk: string, id: string) => talk === "main" ? id : `${talk}/${id}`;
@@ -45,7 +45,7 @@ describe("the comments of a link that somebody shared", () => {
       previewAddress: async (_library, _slug, _signal, { version: id = "v5" }) => cut ? { ok: false, reason: "unreachable" } : ended ? { ok: false, reason: "missing" } : { ok: true, address: { url: `https://team.example.test/api/preview/${id}~key/`, versionId: id, binding: "b", expiresAt: Date.now() + 1_800_000, uses: [] } },
       readVersions: async () => versions ? { ok: true, versions } : { ok: false, reason: "missing" },
       copies: { ...sampleData.copies, find: async () => copy, open: () => ({ folder: "one", server: team.baseUrl, path: "/index.html", kept: "{}" }) },
-      isGone: async (_library, _slug, _signal, id) => { did.push(`gone ${id}`); return ended; },
+      isGone: async (_library, _slug, _signal, id) => { did.push(`gone ${id}`); return ended && !stays; },
       commentServer: () => server, share: (...link) => { did.push(`share ${link.join(" ")}`); }, openInBrowser: (base, page) => { did.push(`browser ${base}${page}`); } } as Data}>
       <ArtifactPage library={team} slug="a" title="Title of a" kind="folder" version="v4" goal={goal} onCopies={() => {}} onBack={() => {}} onLeave={() => { did.push("leave"); }} />
     </DataProvider>;
@@ -70,7 +70,7 @@ describe("the comments of a link that somebody shared", () => {
   const turn = (value: string) => act(async () => { Object.defineProperty(document, "visibilityState", { value, configurable: true }); document.dispatchEvent(new window.Event("visibilitychange")); await new Promise(done => setTimeout(done, 20)); });
 
   beforeEach(() => {
-    [drafts, did, versions, ended, copy, cut] = [[], [], undefined, false, undefined, false];
+    [drafts, did, versions, ended, copy, cut, stays] = [[], [], undefined, false, undefined, false, false];
     goal = { thread: "board-link/split", message: "split-2", link: board, page: "/notifications/n1", onThere: () => { did.push("there"); }, onGone: () => { did.push("lost"); } };
     talks = new Map(["main", board.id, "other"].map(name => [name, sampleComments()]));
     const at = (scope: CommentScope) => { if (ended) throw refusal(404); return talks.get(nameOf(scope))!; }, of = (id: string) => { const [talk, rest] = split(id); if (ended) throw refusal(404); return [talk, rest, talks.get(talk)!] as const; };
@@ -176,7 +176,7 @@ describe("the comments of a link that somebody shared", () => {
   it("go at once when the server says no, and only the person's own text stays, to be copied or thrown away", async () => {
     await open();
     await type("Not sent yet");
-    ended = true;
+    ended = stays = true;
     await press(() => named("Send"));
     await settle(30);
     assert.ok(sheet().includes(gone));
@@ -221,6 +221,58 @@ describe("the comments of a link that somebody shared", () => {
     await list();
     assert.doesNotMatch(sheet(), /Shared discussion|This link has/);
     assert.deepEqual([talksOf(), field()!.getAttribute("aria-label")], [["main"], "Add a comment"]);
+  });
+
+  it("do not come back after another version, and what the person began in the artifact's own ones goes on there", async () => {
+    versions = [version("v5", true), version("v4")];
+    drafts = [{ ...fresh("About the chart", "main"), anchor: { kind: "html", schemaVersion: 1, filePath: "index.html", selector: "#chart", quote: { exact: "Net revenue" }, viewport: { width: 390, height: 700 } } }];
+    await open();
+    await controls();
+    did.length = 0;
+    await press(() => named("Open the latest version"));
+    await comes();
+    await list();
+    await press(() => document.querySelector("[aria-label^='Draft, About the chart']"));
+    await comes();
+    assert.match(webView.told.source && "uri" in webView.told.source ? webView.told.source.uri! : "", /preview\/v4~key/);
+    assert.deepEqual([field()!.value, field()!.getAttribute("aria-label"), sheet().includes("Shared discussion")], ["About the chart", "Add a comment, Net revenue", false]);
+    await press(() => named("Send"));
+    assert.ok(did.includes("create main: About the chart"), did.join(", "));
+    assert.deepEqual([talksOf(), kept()], [["main"], []]);
+  });
+
+  it("do not come back when the person chooses their version again, and then the page is asked about like any other", async () => {
+    versions = [version("v5", true), version("v4")];
+    await open();
+    await controls();
+    did.length = 0;
+    await press(() => named("Open the latest version"));
+    await comes();
+    await press(() => document.querySelector("[aria-label^='Show controls']"));
+    await press(() => named("More"));
+    await press(() => named("Versions"));
+    await press(() => [...document.querySelectorAll<HTMLElement>("[role=dialog] button, [role=dialog] [role=button]")].find(each => /(?:^|\D)4(?:\D|$)/.test(each.getAttribute("aria-label") ?? each.textContent!)));
+    await comes();
+    assert.match(webView.told.source && "uri" in webView.told.source ? webView.told.source.uri! : "", /preview\/v4~key/);
+    await list();
+    assert.deepEqual([talksOf(), field()!.getAttribute("aria-label"), sheet().includes("Shared discussion")], [["main"], "Add a comment", false]);
+    ended = true;
+    await turn("hidden");
+    await turn("visible");
+    await settle(30);
+    assert.ok(did.includes("gone undefined"), did.join(", "));
+    assert.match(readable(), /This artifact isn’t here/);
+  });
+
+  it("take their page along at once when the server says no to them, if that has gone too", async () => {
+    await open();
+    await type("Not sent yet");
+    did.length = 0;
+    ended = true;
+    await press(() => named("Send"));
+    await settle(30);
+    assert.deepEqual(did.filter(each => each.startsWith("gone")), ["gone v4"]);
+    assert.match(readable(), /This artifact isn’t here.*DraftNot sent yet/s);
   });
 
   for (const [whose, link] of [["the artifact's own", undefined], ["a link's", board]] as const) it(`wait while the phone shows its own copy without a connection, and open with the server's page: ${whose}`, async () => {
