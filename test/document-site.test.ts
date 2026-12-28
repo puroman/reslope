@@ -87,7 +87,7 @@ describe("Choosing the document upload path", () => {
   });
 
   it.each(["pdf", "pptx", "docx", "ppt", "doc"])("rejects unrelated bytes named .%s", suffix => {
-    expect(() => normalizeUpload(file("station." + suffix, u8("plain notes")))).toThrow(/is not a valid/);
+    expect(() => normalizeUpload(file("station." + suffix, u8("plain notes")))).toThrow(`This file is not a valid .${suffix} document. It is damaged, perhaps since it was sent, or its name has the wrong ending`);
   });
 
   it.each([
