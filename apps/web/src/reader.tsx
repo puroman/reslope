@@ -61,6 +61,9 @@ function VersionLink({ href, ...props }: AnchorHTMLAttributes<HTMLAnchorElement>
   return <Link to={href} state={state} {...props} />;
 }
 
+/** The library finds its place again on this way back. */
+const BackLink = ({ href, ...props }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => <Link to={href} state={{ back: true }} {...props} />;
+
 /** The menu under the desktop app's panel grows, and a press can come where an entry is about to be. That is no press beside the menu. */
 function comingAt(event: Event) {
   const { clientX: x, clientY: y } = "changedTouches" in event ? (event as TouchEvent).changedTouches[0] : event as PointerEvent;
@@ -314,7 +317,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   const level = independentShare?.label ?? tableAccessLabel({ access, audience: details?.audience }, t, audienceText.label);
   const refresh = () => { void revalidate(); };
   const returnLabel = t(collectionHref ? "Back to collection" : "Back to previous page");
-  const back = <ButtonLink variant="ghost" iconOnly className={backClass} href={backHref} data-viewer-return aria-label={returnLabel} title={returnLabel}
+  const back = <ButtonLink variant="ghost" iconOnly className={backClass} href={backHref.slice(basePath.length)} data-viewer-return component={BackLink} aria-label={returnLabel} title={returnLabel}
     onClick={event => { if (event.detail && performance.now() - openedAt.current < 350) event.preventDefault(); }}><ArrowLeft /></ButtonLink>;
   const shareName = level ? t(independentShare ? "Share. {level}" : "Share. Who can open it: {level}", { level }) : t("Share");
   /** Opens something in the place of the group, which waits for it as a button. */
@@ -383,7 +386,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
       </div>
     </div>
     {surface === "rename" && <RenameDialog slug={slug} title={title} onSaved={() => { refresh(); setMessage(t("Renamed")); }} onClose={closeSurface} finalFocus={toggle} />}
-    {surface === "delete" && <SiteDeleteDialog slug={slug} title={title} onClose={closeSurface} onDeleted={() => { toast.add({ title: t("Deleted") }); void navigate("/"); }} />}
+    {surface === "delete" && <SiteDeleteDialog slug={slug} title={title} onClose={closeSurface} onDeleted={() => { toast.add({ title: t("Deleted"), data: { page: "/" } }); void navigate("/"); }} />}
     {surface === "download" && createPortal(<DownloadDialog slug={slug} kind={artifact.kind} request={request} versionId={selectedVersion} onClose={closeSurface} />, document.body)}
     {sheet ? <Dialog title={t("Versions")} open={surface === "versions"} onOpenChange={show("versions")} finalFocus={toggle}>{versionList}</Dialog>
       : <Popover label={t("Versions")} {...popup} anchor={toggle} className={cn("w-85", opaque)} open={surface === "versions"} onOpenChange={show("versions")} finalFocus={toggle}>

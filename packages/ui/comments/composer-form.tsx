@@ -65,7 +65,15 @@ export function ComposerForm({ composer, writing, kind, target, busy, dropping, 
   const { text, sending, uploading, conflict } = writing;
   const body = target ? text.body : "";
   const written = target !== null && hasContent({ body, attachments: text.images });
-  useEffect(() => { if (target && !sending) field.current?.focus({ preventScroll: true }); }, [target, sending]);
+  useEffect(() => {
+    const node = field.current;
+    if (!target || sending || !node || node === document.activeElement) return;
+    node.focus({ preventScroll: true });
+    // A text that was there before is gone on with, not written in front of.
+    if (node.selectionEnd > 0) return;
+    node.setSelectionRange(node.value.length, node.value.length);
+    node.scrollTop = node.scrollHeight;
+  }, [target, sending]);
   useLayoutEffect(() => {
     const node = field.current;
     if (!node) return;
