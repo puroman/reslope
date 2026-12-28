@@ -870,13 +870,14 @@ function draw() {
   if (cover !== covered) void app.cover(covered = cover);
   // A screen that comes by itself is ready for Enter.
   const step = name === "sign-in" ? signingIn()?.step : name === "here" ? state.here?.is : undefined;
-  if (asks && !asks.contains(document.activeElement) && document.activeElement === document.body) asks.querySelector<HTMLElement>("[data-first]")?.focus();
+  if (asks && !asks.contains(document.activeElement) && document.activeElement === document.body) asks.querySelector<HTMLElement>("[data-first]")?.focus({ preventScroll: true });
   if (!menu && (name !== drawn || step !== drawnStep && document.activeElement === document.body)) focusFirst();
   const learns = state.here && (name === "servers" || name === "here") && (name !== drawn || state.here.is !== drawnHere);
   drawn = name;
   drawnStep = step;
   drawnHere = state.here?.is;
   if (learns) void learn();
+  keepOrGive();
 }
 
 // The person can come back from the settings of macOS.
@@ -919,13 +920,20 @@ document.addEventListener("pointermove", event => {
   if (!(event.buttons & 1)) dragged = null;
   if (dragged) void app.moveWindow(Math.round(event.screenX - dragged.x), Math.round(event.screenY - dragged.y), false);
 });
-for (const end of ["pointerup", "pointercancel"]) document.addEventListener(end, () => { dragged = null; });
+for (const end of ["pointerup", "pointercancel"]) document.addEventListener(end, () => { dragged = null; keepOrGive(); });
 
-function takeBack(id: ReaderAct, late = false) {
-  // By then the person can have gone on to another button.
-  if (!late || !document.activeElement?.closest(".group")) document.getElementById(id)?.focus({ focusVisible: true } as FocusOptions);
+/** The strip has the keyboard only while one of its buttons has it. Else the page gets it. */
+function keepOrGive() {
+  if (!covered && !showing() && document.hasFocus() && !document.activeElement?.matches(".strip button:enabled:not([hidden])")) void app.cover(false);
 }
-app.onShow(next => next === "switch-account" ? void switchAccount() : next === "agents" ? void showAgents() : next === "add-to-send" ? go("add", null, true) : next === "next-part" ? nextPart() : next && typeof next === "object" ? "reader" in next ? takeBack(next.reader, next.late) : askLeaving(next) : go(next));
+function takeBack(id: ReaderAct) {
+  const button = document.querySelector<HTMLButtonElement>("#" + id);
+  // It was off under a question of the page, and the state that turns it on comes a moment later.
+  if (button) button.disabled = false;
+  button?.focus({ focusVisible: true } as FocusOptions);
+  keepOrGive();
+}
+app.onShow(next => next === "switch-account" ? void switchAccount() : next === "agents" ? void showAgents() : next === "add-to-send" ? go("add", null, true) : next === "next-part" ? nextPart() : next && typeof next === "object" ? "reader" in next ? takeBack(next.reader) : askLeaving(next) : go(next));
 app.onLink(takeLink);
 function renew(next: State) {
   if (!take(next)) return;

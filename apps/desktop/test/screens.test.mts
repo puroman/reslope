@@ -89,7 +89,8 @@ it("does not bring a closed window about Get and Send back with a state from bef
   const page = await draw(state, { state: async () => state, move: () => new Promise<void>(done => { closed = done; }), cover: async (on: boolean) => { covers.push(on); } });
   page.all(".dialog button").find(button => button.ariaLabel === "Close")!.click();
   page.heard.onState({ ...base, number: 1, servers: [here], move });
-  assert.deepEqual([page.all(".dialog").length, covers], [0, [true, false]]);
+  // Twice, because the strip has the keyboard until the page gets it.
+  assert.deepEqual([page.all(".dialog").length, [...new Set(covers)], covers.at(-1)], [0, [true, false], false]);
   // The next one opens, also when it was asked for in between.
   page.heard.onState({ ...base, number: 2, servers: [here], move: { ...move, title: "Other" } });
   state = { ...base, number: 3, servers: [here], move: { ...move, title: "Other" } };
@@ -183,17 +184,19 @@ it("gives the keyboard back to the button that was open last", async () => {
   }
 });
 
-it("gives the keyboard to a button that was off as soon as it is on, but not when the person has gone on to the next one", async () => {
-  const { shows, find, heard, window } = await drawReader(), now = () => window.document.activeElement.id;
+it("gives the keyboard to a button that was off under a question, and to the page when no button has it any more", async () => {
+  const covers: boolean[] = [], { shows, heard, window } = await drawReader({ cover: async (on: boolean) => { covers.push(on); } }), now = () => window.document.activeElement.id;
+  window.document.hasFocus = () => true;
+  covers.length = 0;
   shows(1, "dialog");
   heard.onShow({ reader: "more" });
-  assert.notEqual(now(), "more");
   shows(1, null);
-  heard.onShow({ reader: "more", late: true });
   assert.equal(now(), "more");
-  find("#share").focus();
-  heard.onShow({ reader: "more", late: true });
-  assert.equal(now(), "share");
+  covers.length = 0;
+  shows(1, "comments");
+  assert.deepEqual(covers, []);
+  shows(1, "dialog");
+  assert.deepEqual(covers, [false]);
 });
 
 it("lets Tab go on from the strip when the app says what is wrong with the page", async () => {
