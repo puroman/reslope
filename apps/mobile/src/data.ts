@@ -1,7 +1,7 @@
 import { shortAddress, type Found, type Problem as AddressProblem } from "@reslope/connections/check";
 import type { Failure } from "@reslope/connections/sign-in";
 import type { PreviewAddress } from "@reslope/contracts/browser";
-import type { CommentMessage, CommentScope, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
+import type { CommentAttachment, CommentMessage, CommentScope, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
 import type { SharingPolicy } from "@reslope/contracts/sharing-policy";
 import type { Target, Text } from "@reslope/ui/comments/core/composer";
 import type { DraftStore } from "@reslope/ui/comments/core/drafts";
@@ -204,6 +204,10 @@ export interface CommentServer extends Pick<DiscussionSource, "access" | "list" 
   drafts(userId: string, siteId: string): DraftStore;
   /** An address of an attached picture on this phone, never one of a server. Nothing if it is no picture that the app shows. */
   picture(id: string, signal: AbortSignal): Promise<string | undefined>;
+  /** Gives the server a picture for a comment there that is not written yet. `resized`: the server has made it smaller. */
+  upload(scope: CommentScope, file: File, signal: AbortSignal): Promise<{ image: CommentAttachment; resized: boolean }>;
+  /** Deletes a picture that no comment has. The server refuses it for any other. It goes on when the artifact is left. */
+  forget(id: string): Promise<void>;
 }
 
 /** A folder in which this person has put artifacts. Everybody has their own. */
