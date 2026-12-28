@@ -25,6 +25,7 @@ import { packageHtml, packageReference } from "@/lib/viewing/package-links";
 import { updateSiteVisibility } from "./fixtures/stored";
 import { committed, folderFiles, testAudit, u8 } from "./helpers";
 import { putUserSiteRole } from "./site-role";
+import { buildCommentPdf } from "./fixtures/comment-pdf";
 
 const origin = "http://localhost";
 const root = "/api/preview/atlas~pass/";
@@ -48,7 +49,7 @@ async function publish(files: Record<string, string> = atlas, options: {
   const { store = getPublisher(), target, format, folder = { directories: ["inland", ".reserve"] } } = options;
   const retainedOnly = format && !Object.keys(files).length;
   const session = await createUploadSession(retainedOnly ? { ownerKey: "a:survey", ...target } : {
-    ownerKey: "a:survey", title: "Atlas", packageOptions: { source: "folder", ...folder },
+    ownerKey: "a:survey", title: "Atlas", packageOptions: { source: "folder", ...folder }, ...target,
   });
   const { siteId, versionId } = session;
   for (const { relpath, bytes } of folderFiles(files)) {
@@ -372,17 +373,45 @@ describe("Media on a package page", () => {
     expect(String((await servePreviewFile(slug, [])).body)).not.toContain(name);
   });
 
+  it("opens a PDF in the viewer and text as it is written, without offering the single file", async () => {
+    const written = "\n# Tides\n<script>alert(1)</script> & more";
+    const { slug } = await publish({ "index.html": "x", "docs/notes.pdf": "%PDF", "docs/Read me.md": written, "data.json": "{}" }, { folder: {} });
+    const pdf = await servePreviewFile(slug, ["docs", "notes.pdf"], { navigation: true });
+    expect(pdf.status).toBe(200);
+    expect(String(pdf.body)).toContain('id="stage"');
+    expect(String(pdf.body)).not.toMatch(/Download|\?dl=|download=/);
+    const bytes = await servePreviewFile(slug, ["docs", "notes.pdf"]);
+    expect([bytes.status, bytes.headers["content-type"]]).toEqual([200, "application/pdf"]);
+    expect((await servePreviewFile(slug, ["docs", "notes.pdf"], { download: true })).status).toBe(403);
+
+    const text = await servePreviewFile(slug, ["docs", "Read me.md"], { navigation: true });
+    expect([text.status, text.headers["content-type"], text.headers["content-security-policy"]])
+      .toEqual([200, "text/html; charset=utf-8", "sandbox allow-forms allow-modals allow-popups allow-scripts"]);
+    expect(String(text.body)).toContain("<pre>\n\n# Tides\n&lt;script&gt;alert(1)&lt;/script&gt; &amp; more</pre>");
+    expect((await servePreviewFile(slug, ["docs", "Read me.md"])).status).toBe(415);
+    expect(String((await servePreviewFile(slug, ["data.json"], { navigation: true })).body)).toContain("<pre>\n{}</pre>");
+    expect((await servePreviewFile(slug, ["data.json"])).headers["content-type"]).toContain("application/json");
+  });
+
+  it("takes comments on a PDF page and on a text file of a package", async () => {
+    const { siteId, versionId } = await publish({ "docs/notes.pdf": new TextDecoder().decode(buildCommentPdf(2)), "docs/plan.md": "# Tides" }, { folder: {} });
+    const comment = async (anchor: Parameters<typeof prepareCommentEvidence>[2]) => prepareCommentEvidence((await getSite(siteId))!, (await getVersion(versionId))!, anchor);
+    expect(await comment({ kind: "pdf", schemaVersion: 1, filePath: "docs/notes.pdf", page: 2, region: { kind: "rect", rect: { x: 0, y: 0, width: 1, height: 1 } } }))
+      .toMatchObject({ excerpt: "Page 2 of 2", rendition: { filePath: "docs/notes.pdf" } });
+    expect(await comment({ kind: "document", schemaVersion: 1, filePath: "docs/plan.md" })).toMatchObject({ excerpt: null });
+  });
+
   it("refuses page navigation straight to a file that no page shows", async () => {
-    const { slug } = await publish({ "index.html": "x", "notes.pdf": "%PDF", "data.json": "{}", "a<i>.csv": "1,2" }, { folder: {} });
-    for (const [file, shown] of [["notes.pdf", "notes.pdf"], ["data.json", "data.json"], ["a<i>.csv", "a&lt;i&gt;.csv"]]) {
-      const page = await servePreviewFile(slug, [file], { navigation: true }), text = String(page.body);
+    const { slug } = await publish({ "index.html": "x", "notes.docx": "%PDF", ".env": "1,2", ".aws/keys.json": "1,2", "server.key": "1,2", "a<i>.csv": "1,2\0" }, { folder: {} });
+    for (const [file, shown] of [["notes.docx", "notes.docx"], [".env", ".env"], [".aws/keys.json", "keys.json"], ["server.key", "server.key"], ["a<i>.csv", "a&lt;i&gt;.csv"]]) {
+      const page = await servePreviewFile(slug, file.split("/"), { navigation: true }), text = String(page.body);
       expect([page.status, page.headers["content-type"], page.headers["content-security-policy"]])
         .toEqual([415, "text/html; charset=utf-8", "sandbox allow-forms allow-modals allow-popups allow-scripts"]);
       expect(text).toContain(`${shown} does not open here. It is in the download of the whole artifact.`);
       expect(text).toContain(`<a href="/api/preview/${slug}/">Open the start page</a>`);
       expect(text).not.toMatch(/%PDF|1,2/);
     }
-    expect((await servePreviewFile(slug, ["notes.pdf"])).headers["content-type"]).toContain("application/json");
+    expect((await servePreviewFile(slug, ["notes.docx"])).headers["content-type"]).toContain("application/json");
   });
 });
 
@@ -439,6 +468,55 @@ async function member() {
   const { cookie } = await mintSession(new Request(origin), id);
   return { id, cookie: cookie.split(";")[0] };
 }
+
+describe("Downloading one file of a package", () => {
+  const files = { "index.html": "x", "data/Tide table é.csv": "1,2", "empty.txt": "", ".env": "SECRET", ".git/config": "x", "bad\u202efdp.exe": "x" };
+  const one = (slug: string, file: string, query = "", headers: HeadersInit = {}) => fetchSource(slug, `?file=${encodeURIComponent(file)}${query}`, headers);
+
+  it("sends a listed file under its own name, and refuses every other path", async () => {
+    const { slug, siteId, versionId } = await publish(files, { folder: {}, store: getPublisher("package") });
+    const response = await one(slug, "data/Tide table é.csv");
+    expect([response.status, response.headers.get("content-type"), response.headers.get("content-disposition"), response.headers.get("x-artifact-version")])
+      .toEqual([200, "application/octet-stream", "attachment; filename*=UTF-8''Tide%20table%20%C3%A9.csv", versionId]);
+    expect(await response.text()).toBe("1,2");
+    expect(await (await one(slug, "empty.txt", "&delivery=direct")).text()).toBe("");
+    await getPublisher("package").writeFileToVersion(siteId, versionId, "late.txt", u8("unpublished"));
+    for (const path of ["", "late.txt", ".env", ".git/config", "bad\u202efdp.exe", "data", "data/", "/index.html", "./index.html", "data/../index.html", "../index.html", PACKAGE_ENTRY, PACKAGE_ORIGINAL]) {
+      const refused = await one(slug, path);
+      expect([path, refused.status, await refused.json()]).toEqual([path, 404, { error: "file not found" }]);
+    }
+    const website = await createSite({ mode: "folder", files: folderFiles({ "index.html": "x" }) });
+    expect((await one(website.site.slug, "index.html")).status).toBe(404);
+  });
+
+  it("lets storage sign the address of the one file", async () => {
+    const { slug, siteId, versionId } = await publish(files, { folder: {}, store: getPublisher("package") }), store = getDownloads(), url = "https://files.example.test/x?signature=test";
+    store.downloadUrl = vi.fn().mockResolvedValue(url);
+    try {
+      expect(await (await one(slug, "data/Tide table é.csv", "&delivery=direct")).json()).toEqual({ url, expiresIn: 300 });
+      expect(store.downloadUrl).toHaveBeenCalledExactlyOnceWith(siteId, versionId, "data/Tide table é.csv", "Tide table é.csv", "application/octet-stream");
+      expect((await one(slug, ".env", "&delivery=direct")).status).toBe(404);
+      expect(store.downloadUrl).toHaveBeenCalledOnce();
+    } finally { delete store.downloadUrl; }
+  });
+
+  it("asks for the same access as the whole download", async () => {
+    const owner = await member(), stranger = await member();
+    const { site } = await createSite({ mode: "folder", files: folderFiles({ "index.html": "Survey" }) }, { ownerId: owner.id });
+    await updateSiteVisibility(site.id, "private");
+    const target = { siteId: site.id, targetSlug: site.slug, ownerKey: "u:" + owner.id };
+    const first = await publish({ "a.txt": "first" }, { folder: {}, target }), second = await publish({ "a.txt": "second" }, { folder: {}, target });
+    const headers = { cookie: owner.cookie };
+    expect(await (await one(site.slug, "a.txt", "&version=" + first.versionId, headers)).text()).toBe("first");
+    expect(await (await one(site.slug, "a.txt", "&version=" + second.versionId, headers)).text()).toBe("second");
+    for (const other of [undefined, { cookie: stranger.cookie }]) for (const query of ["", "&version=" + first.versionId, "&delivery=direct"]) {
+      expect((await one(site.slug, "a.txt", query, other)).status).toBe(404);
+      expect((await fetchSource(site.slug, query.replace("&", "?"), other)).status).toBe(404);
+    }
+    await putUserSiteRole(rbacQuery, site.id, stranger.id, "viewer", owner.id);
+    expect(await (await one(site.slug, "a.txt", "", { cookie: stranger.cookie })).text()).toBe("second");
+  });
+});
 
 describe("Replacing a website with an archive", () => {
   async function replace(visibility: "private" | "unlisted" | "public" | "default" = "private") {
