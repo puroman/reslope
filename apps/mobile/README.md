@@ -262,10 +262,17 @@ A person can choose a part of the page for a new comment. The server puts its sc
 
 ## Pictures in a comment
 
-- **Choosing:** [`pictures.ts`](src/pictures.ts) asks the module for the system's own list of photos, so the app needs no permission. Without the module there is no button.
+- **Choosing:** [`pictures.ts`](src/pictures.ts) asks [`modules/photo-picker`](modules/photo-picker) for the system's own list of photos. That runs outside the app, so the app needs no permission. An app built without the module has no button.
+- **Drawn anew:** the module writes only the pixels of a photo into a new file, upright, before anything leaves the phone. A PNG of at most 5 MB stays one, and everything else becomes a JPEG. A photo over 16 megapixels or 8192 pixels on a side is halved until it fits, because a server takes no larger one.
 - **The files** lie in one folder for each account in the cache folder. One goes when its comment is sent, when the person takes it away or when the artifact is left. Signing out deletes the folder, and each start deletes all of them. Until then the field shows the picture from there and asks no server for it.
 - **Sending waits** for the pictures. [`comments.ts`](src/screens/comments.ts) sends once, when the last one is there, and not at all while one has failed or is gone from the server.
 - **The sample states** whose names begin with `comments-pictures` show the row in the field. They need no module.
+
+This test draws photos with a place, a camera and a turn in them and reads what the iPhone's code makes of them. It also asks both systems' code for the size. It needs Xcode, and libraries that an Android build has fetched:
+
+```sh
+cd apps/mobile && PHOTO_PICKER_TEST=1 JAVA_HOME=<JDK 17> bun test --timeout 60000 --preload ./test/setup.mjs test/photo-picker.test.mts
+```
 
 ## A file from another app
 

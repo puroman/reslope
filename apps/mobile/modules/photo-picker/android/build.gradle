@@ -1,0 +1,15 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'dev.reslope'
+version = '1.0.0'
+
+android {
+  namespace "dev.reslope.photopicker"
+}
+
+dependencies {
+  implementation "androidx.activity:activity-ktx:1.10.1"
+}
