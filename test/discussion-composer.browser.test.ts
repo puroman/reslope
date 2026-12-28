@@ -443,6 +443,8 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
       await typed("Approve 38? Or 40?", edit);
       expect(await sendable()).toBe(false);
       expect(await text(".comment-error")).toBe("This discussion is no longer available with your current access. Copy your text before you leave.");
+      const [field, panel] = await page.evaluate(selector => [selector, ".activity-panel"].map(name => { const { left, right } = document.querySelector(name)!.getBoundingClientRect(); return { left, right }; }), edit);
+      expect([field.left - panel.left, panel.right - field.right].every(room => room >= 8)).toBe(true);
       expect(await page.$(".comment-message-menu")).toBeNull();
       api.shut(false);
       await comeBack();
