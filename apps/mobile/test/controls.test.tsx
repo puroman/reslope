@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { act, type ComponentProps } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { AppState, Platform } from "react-native";
+import { AppState, Dimensions, Platform } from "react-native";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { DataProvider, type Artifact, type Audience, type CommentServer, type Data, type Place, type Version } from "../src/data.ts";
 import type { Copy } from "../src/copies.ts";
@@ -45,7 +45,8 @@ function Page() {
     </DataProvider></SafeAreaInsetsContext>
   );
 }
-const draw = () => act(async () => { root.render(<Page />); await settled(); });
+/** The window has the size of the page's screen, as on a phone. */
+const draw = () => act(async () => { Object.assign(Dimensions.get("window"), { width: viewSize.width, height: viewSize.height }); root.render(<Page />); await settled(); });
 /** Neither seen nor heard: what a closed group holds. */
 const away = (each: Element) => each.closest("[aria-hidden=true]") !== null;
 const named = (name: string) => [...document.querySelectorAll<HTMLElement>("button, [role=button]")].find(each => (each.getAttribute("aria-label") ?? each.textContent) === name && !away(each));
@@ -639,6 +640,17 @@ describe("the button at rest", () => {
       }
     });
 
+    it("goes to the nearer side of the page that a panel leaves", async () => {
+      await turn();
+      await comes();
+      await pick("Versions");
+      const [before] = at();
+      await drag(-100, 0);
+      assert.deepEqual([place.side, at()[0]], ["right", before]);
+      await drag(-250, 0);
+      assert.deepEqual([place.side, at()[0]], ["left", 63]);
+    });
+
     it("keeps the page, the menu and what is said while it turns", async () => {
       await upright();
       await comes();
@@ -1129,6 +1141,139 @@ describe("a new version that an artifact publishes", () => {
   });
 });
 
+/** What stands beside the page of a turned phone in place of a sheet. */
+const panel = () => document.querySelector<HTMLElement>("[data-testid=panel]");
+
+describe("beside the page of a turned phone", () => {
+  const sheet = () => document.querySelector("[role=dialog]"), upright = { width: 393, height: 852 }, wide = { width: 852, height: 393 };
+  /** The two styles that say how much of the page's screen is free for it. */
+  const page = () => { let box: HTMLElement = document.querySelector("iframe")!; while (!box.style.paddingRight) box = box.parentElement!; return [box.style.paddingRight, box.style.paddingBottom]; };
+  const button = () => { let box: HTMLElement = named("Show controls, 2 unread")!; while (!/translate/.test(box.style.transform) || !box.style.width) box = box.parentElement!; return Math.round(Number(/-?[\d.]+/.exec(box.style.transform)![0])); };
+  const turn = async (size: { width: number; height: number }) => { [viewSize, beside, below] = size.width > size.height ? [size, 59, 21] : [size, 0, 34]; await draw(); };
+  const waitFor = async (is: () => unknown) => { for (let each = 0; each < 20 && !is(); each++) await act(settled); };
+  const find = (words: string) => [...document.querySelectorAll<HTMLElement>("[role=button], button")].find(each => !away(each) && (each.getAttribute("aria-label") ?? each.textContent)!.includes(words));
+  const comments = async () => { await press("Show controls, 2 unread"); await press("Comments, 2 unread"); await waitFor(() => find("Net revenue closed")); };
+  const discuss = async () => { await act(async () => { find("Net revenue closed")!.click(); await settled(); }); await waitFor(() => named("Resolve")); };
+  beforeEach(async () => { discussion = sampleComments(); await turn(wide); await comes(); await act(settled); });
+
+  for (const system of ["ios", "android"] as const) it(`the comments are a panel, and the page and its button keep clear of it, on ${system}`, async () => {
+    Platform.OS = system;
+    await draw();
+    const before = page();
+    await comments();
+    // 40 % and, on an iPhone, what the notch takes of its own space.
+    const taken = system === "ios" ? 341 + 43 : 341 + 59;
+    assert.deepEqual([sheet(), page()[0]], [null, `${taken}px`]);
+    assert.match(panel()!.textContent!, /Comments 4.*Sam Okafor/);
+    assert.equal(button(), 852 - taken - 12 - 48);
+    assert.equal(screenReader.at, "Comments");
+    await press("Close");
+    assert.deepEqual([panel(), sheet(), page()], [null, null, before]);
+  });
+
+  it("so are the versions, and one that is chosen closes them", async () => {
+    versions = [version(4, { current: true }), version(3, { official: true })];
+    await act(async () => root.render(null));
+    await visit();
+    await press("Show controls, 2 unread");
+    await press("More");
+    await press("Versions");
+    assert.equal(sheet(), null);
+    assert.match(panel()!.textContent!, /Versions.*Version 4.*Version 3/);
+    await act(async () => { find("Version 4")!.click(); await settled(); });
+    assert.equal(panel(), null);
+  });
+
+  it("one discussion has the way back to all, and Android's back takes the same steps", async () => {
+    Platform.OS = "android";
+    await draw();
+    await comments();
+    await discuss();
+    assert.ok(named("Back to comments") && !named("Close"));
+    const back = () => act(async () => { assert.equal(wayBack.at(-1)!(), true); await settled(); });
+    await back();
+    assert.ok(panel() && !named("Back to comments") && find("Net revenue closed"));
+    await back();
+    assert.deepEqual([panel(), wayBack.length], [null, 0]);
+  });
+
+  it("VoiceOver's gesture closes the panel, and not the artifact", async () => {
+    await comments();
+    await act(async () => { voiceOverBack!(); await settled(); });
+    assert.deepEqual([panel(), done()], [null, []]);
+  });
+
+  it("what is open goes from the sheet to the panel and back while the phone turns", async () => {
+    await turn(upright);
+    await comments();
+    await discuss();
+    for (const [size, aside] of [[wide, true], [upright, false], [wide, true]] as const) {
+      await turn(size);
+      assert.deepEqual([panel() !== null, sheet() === null, named("Resolve") !== undefined, document.querySelectorAll("textarea").length], [aside, aside, true, 1]);
+    }
+  });
+
+  it("the list and a discussion are at the same part after a turn", async () => {
+    const scrolled = () => [...document.querySelectorAll("*")].map(({ scrollTop }) => scrollTop).filter(Boolean);
+    const scrolls = async (word: string, y: number) => {
+      let box = find(word)!.parentElement!;
+      while (!/overflow-y|scroll|r-WebkitOverflowScrolling/.test(box.className) || box.scrollTop === undefined || !/r-overflowY/.test(box.className)) box = box.parentElement!;
+      Object.defineProperties(box, { scrollHeight: { value: 1000, configurable: true }, offsetHeight: { value: 300, configurable: true } });
+      await act(async () => { box.scrollTop = y; box.dispatchEvent(new window.Event("scroll")); await new Promise(done => setTimeout(done, 150)); });
+    };
+    await comments();
+    await scrolls("Net revenue closed", 250);
+    [viewSize, beside, below] = [{ ...upright, content: 600 }, 0, 34];
+    await draw();
+    await act(settled);
+    assert.deepEqual(scrolled(), [150]);
+    await discuss();
+    await scrolls("Show this part", 500);
+    [viewSize, beside, below] = [{ ...wide, content: 800 }, 59, 21];
+    await draw();
+    await act(settled);
+    // The list waits below it, a quarter down as before.
+    assert.deepEqual(scrolled(), [200, 400]);
+  });
+
+  it("both end above the keyboard, on an iPhone as it comes", async () => {
+    const low = () => panel()!.style.paddingBottom;
+    await comments();
+    assert.equal(low(), "21px");
+    await act(async () => keyboard.keyboardWillShow!({ endCoordinates: { height: 206, screenY: 187 } }));
+    assert.deepEqual([low(), page()[1]], ["206px", "206px"]);
+    await act(async () => keyboard.keyboardWillHide!({ endCoordinates: { height: 206, screenY: 393 } }));
+    assert.deepEqual([low(), page()[1]], ["21px", ""]);
+    Platform.OS = "android";
+    await act(async () => root.render(null));
+    await visit();
+    await comments();
+    await act(async () => keyboard.keyboardDidShow!({ endCoordinates: { height: 196, screenY: 176 } }));
+    assert.deepEqual([low(), page()[1]], ["217px", "217px"]);
+  });
+
+  it("the sheet stays under a question until that has its answer", async () => {
+    await turn(upright);
+    await comments();
+    await act(async () => { find("Net revenue closed")!.click(); await settled(); });
+    await waitFor(() => named("Resolve"));
+    await press("Delete");
+    assert.ok(readable().includes("Delete this comment?"));
+    await turn(wide);
+    assert.deepEqual([panel(), readable().includes("Delete this comment?")], [null, true]);
+    await press("Cancel");
+    assert.equal(panel(), null);
+    await act(() => new Promise(done => setTimeout(done, 520)));
+    assert.ok(panel() && !readable().includes("Delete this comment?"));
+  });
+
+  it("a small window, as with two apps on the screen, keeps the sheet", async () => {
+    await turn({ width: 500, height: 393 });
+    await comments();
+    assert.deepEqual([panel(), sheet() !== null], [null, true]);
+  });
+});
+
 describe("the comments of an artifact", () => {
   const sheet = () => document.querySelector("[role=dialog]")?.textContent;
   /** The page, and what the server says about its comments. */
@@ -1191,6 +1336,25 @@ describe("the comments of an artifact", () => {
       assert.ok(!webView.scripts.some(script => script.includes("reslopeComments.end()")));
       await fromScript({ type: "places", places: [] });
       assert.ok(webView.scripts.at(-1)!.includes("reslopeComments.end()"));
+    });
+
+    it("and stay where they are beside a turned phone's page", async () => {
+      [viewSize, beside, below] = [{ width: 852, height: 393 }, 59, 21];
+      await draw();
+      await press("Show controls, 2 unread");
+      await press("Comments, 2 unread");
+      const row = () => [...document.querySelectorAll<HTMLElement>("[role=button]")].find(each => each.getAttribute("aria-label")?.includes("Net revenue closed"));
+      for (let each = 0; each < 20 && !row(); each++) await act(settled);
+      await act(async () => { row()!.click(); await settled(); });
+      await waitFor(part);
+      await go();
+      const { threadId } = asked();
+      await fromScript({ type: "located", threadId, outcome: "exact" }, marked(threadId));
+      assert.ok(panel() && named(part));
+      await act(() => new Promise(done => setTimeout(done, 200)));
+      await fromScript({ type: "places", places: [] });
+      assert.ok(webView.scripts.at(-1)!.includes("reslopeComments.end()"));
+      assert.ok(panel() && named(part) && !readable().includes(gone));
     });
 
     it("or stay and say that it is not there any more, and of which version it is", async () => {
@@ -1529,18 +1693,22 @@ describe("the comments of an artifact", () => {
       assert.notEqual(document.activeElement?.tagName, "TEXTAREA");
     });
 
-    it("keep a text that the person is writing while the phone turns", async () => {
+    it("keep a text that the person is writing, and the keyboard, while the phone turns", async () => {
       await starts();
       await press("Whole page");
       await commentsOpen();
-      const field = document.querySelector("textarea")!, { made } = webView;
-      await act(async () => { Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!.call(field, "Half a sent"); field.dispatchEvent(new window.Event("input", { bubbles: true })); });
+      const field = () => document.querySelector("textarea")!, { made } = webView;
+      await act(async () => { Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!.call(field(), "Half a sent"); field().dispatchEvent(new window.Event("input", { bubbles: true })); });
+      for (const [size, sides, low, aside] of [[{ width: 852, height: 393 }, 59, 21, true], [{ width: 400, height: 800 }, 0, 0, false]] as const) {
+        [viewSize, beside, below] = [size, sides, low];
+        await draw();
+        assert.deepEqual([panel() !== null, sheet() === undefined, document.querySelectorAll("textarea").length, field().value, document.activeElement === field(), webView.made], [aside, aside, 1, "Half a sent", true, made]);
+      }
+      // Whoever has put the keyboard away does not get it back.
+      await act(async () => field().blur());
       [viewSize, beside, below] = [{ width: 852, height: 393 }, 59, 21];
       await draw();
-      assert.deepEqual([document.querySelector("textarea") === field, field.value, webView.made], [true, "Half a sent", made]);
-      [viewSize, beside, below] = [{ width: 400, height: 800 }, 0, 0];
-      await draw();
-      assert.deepEqual([document.querySelector("textarea") === field, field.value, webView.made], [true, "Half a sent", made]);
+      assert.deepEqual([panel() !== null, field().value, document.activeElement === field()], [true, "Half a sent", false]);
     });
 
     it("are about the whole artifact with \"Whole page\", also after another place", async () => {
