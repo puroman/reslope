@@ -8,20 +8,21 @@ import { DataProvider, type Artifact, type Audience, type CommentServer, type Da
 import type { Copy } from "../src/copies.ts";
 import { dropPins, pinsOf } from "../src/pins.ts";
 import type { CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
+import type { Likes, LikesSource } from "@reslope/ui/comments/core/likes";
 import { sampleComments } from "../src/samples/comments.ts";
-import { sampleData, team } from "../src/samples/data.ts";
+import { sampleData, studio, team } from "../src/samples/data.ts";
 import { ArtifactPage } from "../src/screens/artifact.tsx";
 import { at as marked, fromScript, heading, toScript } from "./page-script.ts";
 
 const system = Platform.OS;
 const refusal = (status: number) => Object.assign(new Error("Refused"), { status });
-/** An older server has no comments. */
-const silent = { ...sampleComments(), who: async () => { throw refusal(404); } };
+/** An older server has no comments and no likes. */
+const silent: CommentServer = { ...sampleComments(), who: async () => { throw refusal(404); }, likes: { read: async () => { throw refusal(404); }, save: async () => { throw refusal(404); } } };
 const settled = () => new Promise(done => setTimeout(done, 5));
 const artifact: Artifact = { slug: "a", title: "Title of a", kind: "single", own: true, updatedAt: 0, official: true, pinned: false, page: "/s/a?version=v3" };
 const version = (number: number, more: Partial<Version> = {}): Version => ({ id: `v${number}`, number, current: false, official: false, createdAt: Date.now() - 2 * 3_600_000, own: false, author: "Mei Tanaka", ...more });
 /** What the page did: where it led, what it shared, what the server was asked. */
-let did: string[], kind: string, root: Root, opened: Artifact[], place: Place, world: Partial<Data>, published: boolean, card: string | undefined, versions: Version[] | "unreachable" | "problem", audience: Audience | undefined, refused: Record<string, "missing" | "unreachable" | "problem">, slow: Promise<unknown> | undefined, uses: Record<string, string[]>, discussion: CommentServer, below: number, goal: ComponentProps<typeof ArtifactPage>["goal"];
+let did: string[], kind: string, root: Root, opened: Artifact[], place: Place, world: Partial<Data>, published: boolean, card: string | undefined, versions: Version[] | "unreachable" | "problem", audience: Audience | undefined, refused: Record<string, "missing" | "unreachable" | "problem">, slow: Promise<unknown> | undefined, uses: Record<string, string[]>, discussion: CommentServer, below: number, goal: ComponentProps<typeof ArtifactPage>["goal"], reader = team;
 
 function Page() {
   return (
@@ -36,7 +37,7 @@ function Page() {
       commentServer: () => discussion,
       recents: () => ({ opened, words: [] }), controlsPlace: place, setControlsPlace: next => { place = next; root.render(<Page />); },
       share: (...link) => { did.push(`share ${link.join(" ")}`); }, openInBrowser: (base, page) => { did.push(`browser ${base}${page}`); }, ...world }}>
-      <ArtifactPage library={team} slug="a" title="Title of a" kind={kind} version={card} goal={goal} published={published} onCopies={() => { did.push("copies"); }} onBack={() => {}} onLeave={() => { did.push("leave"); }} />
+      <ArtifactPage library={reader} slug="a" title="Title of a" kind={kind} version={card} goal={goal} published={published} onCopies={() => { did.push("copies"); }} onBack={() => {}} onLeave={() => { did.push("leave"); }} />
     </DataProvider></SafeAreaInsetsContext>
   );
 }
@@ -73,7 +74,7 @@ beforeEach(() => {
   Platform.OS = "ios";
   [did, kind, opened, place, world, published] = [[], "single", [artifact], { side: "right", height: 0 }, {}, false];
   [card, versions, audience, refused, uses, slow] = ["v3", [version(3, { current: true, official: true })], undefined, {}, {}, undefined];
-  discussion = silent;
+  [discussion, reader] = [silent, team];
   Object.assign(screenReader, { on: false, at: undefined });
   [viewSize, below] = [{ width: 400, height: 800 }, 0];
   dropPins(team.id);
@@ -247,6 +248,124 @@ describe("the controls of an artifact", () => {
     assert.equal(wayBack.length, 1);
     await act(async () => screenReader.told!(false));
     assert.equal(wayBack.length, 0);
+  });
+});
+
+describe("a like for an artifact", () => {
+  const entry = () => [...document.querySelectorAll<HTMLElement>("[role=button]")].find(each => /^Liked?(\d|$)/.test(each.textContent!) && !away(each)), says = () => entry()?.textContent, off = () => entry()?.getAttribute("aria-disabled") === "true";
+  const tap = async () => { await menu(); await act(async () => { entry()!.click(); await settled(); }); };
+  const answer = (act_: () => void) => act(async () => { act_(); await settled(); });
+  /** A server that has this many likes, and answers as the test says. */
+  function liking(count: number, liked: boolean, more: Partial<LikesSource> = {}) {
+    let now = { count, liked };
+    const has = (next: typeof now) => now = next, likes: LikesSource = { read: async () => { did.push("likes"); return now; }, save: async on => { did.push(on ? "like" : "take back"); return has({ count: now.count + (on ? 1 : -1), liked: on }); }, ...more };
+    discussion = { ...silent, likes };
+    return { has };
+  }
+
+  it("is in the menu with how many there are, and is given and taken back with a tap", async () => {
+    liking(0, false);
+    await visit();
+    await menu();
+    assert.equal(says(), "Like");
+    await press("Close the menu");
+    await tap();
+    assert.deepEqual(shown(), bare);
+    await menu();
+    assert.equal(says(), "Liked1 like");
+    await press("Close the menu");
+    await tap();
+    await menu();
+    assert.deepEqual([says(), done()], ["Like", ["likes", "like", "take back"]]);
+  });
+
+  it("stands after the pin and leaves the others in their order", async () => {
+    liking(3, true);
+    await visit();
+    await menu();
+    const names = [...document.querySelectorAll<HTMLElement>("[role=button]")].filter(each => !away(each)).map(each => each.textContent!).filter(Boolean);
+    assert.deepEqual(names.filter(name => /^(Pin|Like|Keep|Versions|Open)/.test(name)), ["Pin", "Liked3 likes", "Keep offline", "Versions", "Open in browser"]);
+  });
+
+  it("is there at once, and a second tap has to wait for the server", async () => {
+    const { promise, resolve } = Promise.withResolvers<Likes>();
+    liking(2, false, { save: on => { did.push(on ? "like" : "take back"); return promise; } });
+    await visit();
+    await tap();
+    await menu();
+    assert.deepEqual([says(), off()], ["Liked3 likes", true]);
+    await act(async () => { entry()!.click(); await settled(); });
+    assert.deepEqual(done(), ["likes", "like"]);
+    // Somebody else has liked it too.
+    await answer(() => resolve({ count: 4, liked: true }));
+    if (!entry()) await menu();
+    assert.deepEqual([says(), off()], ["Liked4 likes", false]);
+  });
+
+  it("goes back with a word if there is no answer, and is there again if the server has it", async () => {
+    const { has } = liking(2, false, { save: async () => { did.push("like"); throw new Error("No route"); } });
+    await visit();
+    await tap();
+    assert.match(readable(), /Could not confirm your like\. Try again\./);
+    await menu();
+    assert.deepEqual([says(), off()], ["Like2 likes", false]);
+    await press("Close the menu");
+    discussion.likes.save = async () => { has({ count: 3, liked: true }); throw refusal(502); };
+    await tap();
+    await menu();
+    assert.equal(says(), "Liked3 likes");
+  });
+
+  it("is not there any more once the server has refused it, which the page says", async () => {
+    for (const status of [401, 403, 404]) {
+      liking(2, false, { save: async () => { throw refusal(status); } });
+      await visit();
+      await tap();
+      assert.match(readable(), /You can’t do that any more\./);
+      await menu();
+      assert.deepEqual([entry(), named("Versions") !== undefined], [undefined, true]);
+      await act(async () => root.render(null));
+    }
+  });
+
+  it("is not there for who may not see the likes, nor before the server has said how it is", async () => {
+    const { promise, resolve } = Promise.withResolvers<Likes>();
+    for (const read of [() => Promise.reject(refusal(401)), () => Promise.reject(refusal(404)), () => Promise.reject(new Error("No route")), () => promise]) {
+      liking(2, false, { read });
+      await act(async () => root.render(null));
+      await visit();
+      await menu();
+      assert.deepEqual([entry(), named("Versions") !== undefined], [undefined, true]);
+    }
+    await answer(() => resolve({ count: 1, liked: false }));
+    assert.equal(says(), "Like1 like");
+  });
+
+  it("is off for a copy of the phone, and asks nothing", async () => {
+    liking(2, false);
+    const copy: Copy = { account: team.id, name: "one", slug: "a", title: "Title of a", kind: "single", version: "v3", number: 3, uses: [], person: "alex", size: 1, keptAt: 0 };
+    refused = { v3: "unreachable" };
+    world = { copies: { ...sampleData.copies, find: async () => copy, open: () => ({ folder: "one", server: team.baseUrl, path: "/index.html", kept: "{}" }) } };
+    await visit();
+    await menu();
+    assert.deepEqual([says(), off(), done()], ["Like", true, []]);
+  });
+
+  it("is one of the account that is on the screen, also if the answer to another one's comes later", async () => {
+    const { promise, resolve } = Promise.withResolvers<Likes>(), sent: string[] = [];
+    const source = (id: string): LikesSource => ({ read: async () => ({ count: 1, liked: false }), save: on => { sent.push(`${id} ${on}`); return id === "team" ? promise : Promise.resolve({ count: 2, liked: on }); } });
+    world = { commentServer: ({ id }) => ({ ...silent, likes: source(id) }) };
+    await visit();
+    await tap();
+    reader = studio;
+    await visit();
+    await menu();
+    assert.equal(says(), "Like1 like");
+    await answer(() => resolve({ count: 9, liked: true }));
+    assert.deepEqual([says(), sent], ["Like1 like", ["team true"]]);
+    await press("Close the menu");
+    await tap();
+    assert.deepEqual(sent, ["team true", "studio true"]);
   });
 });
 

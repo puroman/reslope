@@ -164,6 +164,9 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "library-tail": { screen: <Current />, data: { readArtifacts: async (_, page) => page ? { ok: false, reason: "offline" } : { ok: true, more: true, pinned: [], items: library("team").items.slice(-1) } } },
   "reader-controls": { screen: artifact, data: preview(served), tap: ["Show controls, 2 unread", "Back"] },
   "reader-controls-over-dark": { screen: artifact, data: preview(`${served}dark/`), tap: ["Show controls, 2 unread", "Back"] },
+  // "Like" is in the menu behind "More".
+  "reader-like": { screen: artifact, data: preview(served), tap: ["Show controls, 2 unread", "Back"] },
+  "reader-like-failed": { screen: artifact, data: { ...preview(served), ...comments({ likes: { read: async () => ({ count: 12, liked: false }), save: async () => { throw new Error("No route"); } } }) }, tap: ["Show controls, 2 unread", "Back"] },
   "reader-official": { screen: report("v3"), data: preview(served), tap: ["Q3 revenue review", "Official · v3. Versions"] },
   "reader-older": { screen: report("v2"), data: preview(served), tap: ["Q3 revenue review", "Older · v2. Versions"] },
   "reader-versions": { screen: report("v3"), data: preview(served), tap: ["Official · v3. Versions", "Version 4, You, 2 hours ago"] },
