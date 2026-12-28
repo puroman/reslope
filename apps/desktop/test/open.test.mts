@@ -620,6 +620,44 @@ async function choose(at: Place, entry: string) {
   await click(at.view, `[...document.querySelectorAll("[role=menuitem]")].find(item => item.innerText.trim() === ${JSON.stringify(entry)})`);
 }
 
+it("comes back to the same place in the library with Back in the strip", async () => {
+  for (let n = 0; n < 14; n++) await publish(acme, "One of many " + n);
+  await go(acme, "/");
+  await app.ask("size", 900, 520);
+  const list = `[...document.querySelectorAll("#main, #main *")].find(part => part.scrollHeight > part.clientHeight + 300 && /auto|scroll/.test(getComputedStyle(part).overflowY))`, top = () => run<number>(acme.view, `Math.round(${list}?.scrollTop ?? -1)`);
+  await until(async () => await top() === 0, "The library does not scroll");
+  await run(acme.view, `void (${list}.scrollTop = 260)`);
+  await until(async () => await top() === 260, "The library has not scrolled");
+  // Not with click(), which scrolls.
+  await run(acme.view, `void [...document.querySelectorAll("#feed-results a[href*='/s/']")].find(link => { const box = link.getBoundingClientRect(); return box.top > 60 && box.top < innerHeight - 60; }).click()`);
+  await strips(...all);
+  await inStrip("back");
+  await atHome(acme);
+  await until(async () => await top() === 260, "The library is at another place");
+  await until(async () => !(await buttons()).some(button => button.startsWith("more")), "The strip still has the reader's buttons");
+});
+
+it("brings news into the library without taking the keyboard or the menu, and asks nothing for a server behind", async () => {
+  // Both show their library since the sign-in. A load of the same address would only begin when this goes on.
+  await inMenu(acme);
+  await until(async () => await front() === acme.view, "The server is not in front");
+  await atHome(acme);
+  const hidden = (at: Place) => run<boolean>(at.view, "document.hidden");
+  assert.deepEqual([await hidden(acme), await hidden(north)], [false, true]);
+  await click(0, `document.querySelector(".switch")`);
+  await until(() => run(0, `!!document.querySelector(".menu")`), "The menu does not open");
+  await publish(acme, "Just arrived");
+  const focused = `document.activeElement.className + " " + document.activeElement.innerText`, before = await run(0, focused);
+  for (const { view } of [acme, north]) await run(view, `void dispatchEvent(new Event("reslope:library-changed"))`);
+  await until(() => run(acme.view, `document.querySelector("#feed-results").innerText.includes("Just arrived")`), "The library does not show what is new");
+  assert.deepEqual([await front(), await run(0, focused), await run(0, `!!document.querySelector(".menu")`)], [0, before, true]);
+  const count = north.server.calls.length;
+  await pause(1000);
+  assert.equal(north.server.calls.slice(count).length, 0);
+  await app.ask("key", 0, "Escape", []);
+  await until(async () => await front() === acme.view, "The page is not back");
+});
+
 it("leaves an artifact with Back, also when its page hangs or knows nothing of it", async () => {
   const { slug } = await publish(acme, "Hangs");
   await go(acme, "/s/" + slug);
@@ -902,7 +940,7 @@ it("asks on every way out before it takes away a title that is being typed, and 
     await strips("back", "comments off", "share off", "more off");
     await press_();
     if (!await until(async () => await asked() === question, name).then(() => true, () => false)) { wrong.push(name); continue; }
-    if (!await run(0, `document.querySelector("#loses").textContent.includes("such as a title, a comment or an upload")`)) wrong.push(name + ", with other words");
+    if (!await run(0, `document.querySelector("#loses").textContent.includes("such as a title or an upload")`)) wrong.push(name + ", with other words");
     await press("Cancel");
     await until(async () => await front() === acme.view, "The page is not back");
     await pause(name === "Back in the strip" ? 1500 : 300);
@@ -998,6 +1036,55 @@ it("keeps a comment that is being written when the app quits or its window close
   assert.equal(last[0], "");
 });
 
+it("opens the address of a discussion", async () => {
+  const { slug, versionId } = await publish(acme, "Being discussed");
+  const thread = await comment(acme, slug, versionId, "Is this right?");
+  await go(acme, "/");
+  await go(acme, `/s/${slug}#comment=${thread}`);
+  await until(() => run(acme.view, `!!document.querySelector(".comment-thread")?.innerText.includes("Is this right?")`), "The discussion does not open");
+});
+
+it("asks nothing before a comment, a reply or an edit, because the app keeps them", async () => {
+  const { slug, versionId } = await publish(acme, "Being discussed");
+  await comment(acme, slug, versionId, "Is this right?");
+  for (const kind of ["create", "reply", "edit"]) {
+    await go(acme, "/");
+    await go(acme, "/s/" + slug);
+    await openField(acme);
+    // The reply that was begun opens its discussion again.
+    if (kind === "reply") await click(acme.view, `document.querySelector(".activity-panel [data-thread-id], .comment-panel [data-thread-id]")`);
+    if (kind === "edit") {
+      await click(acme.view, `document.querySelector(".comment-message-menu")`);
+      await click(acme.view, `[...document.querySelectorAll("[role=menuitem]")].find(item => item.innerText.trim() === "Edit")`);
+    }
+    const at = `document.querySelector(".comment-composer[data-kind=${kind}] textarea")`, text = `A long ${kind}`;
+    await until(() => run(acme.view, `{ const field = ${at}; field.focus(); field.select(); document.execCommand("insertText", false, "${text}"); field.value === "${text}"; }`), `Nothing can be typed: ${kind}`);
+    await run(acme.view, "void (window.old = true)");
+    await app.ask("menu", "View", "Reload page");
+    await until(async () => !await run(acme.view, "window.old").catch(() => true), `The page does not load again: ${kind}`);
+    assert.equal(await run(0, `!!document.querySelector(".dialog")`), false, kind);
+    await until(async () => (await Promise.all((await drafts(acme).catch(() => [])).map(key => run<string>(acme.view, `localStorage.getItem(${JSON.stringify(key)})`)))).some(kept => kept.includes(text)), `It is not kept: ${kind}`);
+  }
+});
+
+it("keeps a comment that was written some seconds before a crash", async () => {
+  const { slug } = await publish(acme, "Being discussed");
+  await go(acme, "/s/" + slug);
+  await openField(acme);
+  // Chromium writes the first change to the disk by itself after some seconds, and those after it more and more rarely.
+  for (const more of ["", " And", " more."]) {
+    await write(acme, thought + more);
+    await pause(6000);
+  }
+  app.kill("SIGKILL");
+  await app.gone;
+  await startAgain();
+  await until(async () => (await app.ask<string>("address", await front())).startsWith(acme.server.address), "The server is not there");
+  acme.view = await front();
+  await go(acme, "/s/" + slug);
+  assert.equal(await openField(acme), thought + " more.");
+});
+
 /** From the screen that says that the session has ended, or that the person signed out. */
 async function signInAgain(at: Place) {
   const count = opened.length;
@@ -1073,6 +1160,31 @@ it("leaves nothing of a signed-out person in a file after the next start, also w
   await until(async () => (await app.ask<string>("address", await front())).startsWith(north.server.address), "The server is not there");
   north.view = await front();
   await sees(north, "#feed-results");
+  await inMenu(acme);
+  await says("Signed out of");
+  acme.view = north.view + 1;
+  await signInAgain(acme);
+  await go(acme, "/s/" + slug);
+  assert.equal(await openField(acme), "");
+});
+
+it("clears again before the next sign-in what the sign-out could not clear", async () => {
+  const { slug } = await publish(acme, "Being discussed");
+  await go(acme, "/s/" + slug);
+  await openField(acme);
+  await write(acme, thought);
+  await until(async () => (await drafts(acme)).length, "The draft is not stored");
+  await go(north, "/");
+  // Without a page of the account, the app clears the storage itself.
+  await restart(false);
+  await until(async () => (await app.ask<string>("address", await front())).startsWith(north.server.address), "The server is not there");
+  north.view = await front();
+  await app.ask("keepWork");
+  await signOutInSettings();
+  await until(() => run(0, `document.body.innerText.includes("Signed out")`), "It does not sign out");
+  await pause(1000);
+  await app.ask("keepWork", false);
+  await app.ask("show", null);
   await inMenu(acme);
   await says("Signed out of");
   acme.view = north.view + 1;

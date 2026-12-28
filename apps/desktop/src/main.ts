@@ -373,6 +373,8 @@ async function start() {
       return openSession(connection);
     },
     show: async connection => {
+      // The sign-out can have failed to clear it. Only now is nobody writing there who would lose something.
+      if (cleanUp.get(connection.id) === "sign-out") await forgetWork(connection.id).catch(() => {});
       // Not earlier, because a sign-in that does not work out leaves the person signed out.
       await cleanUp.done(connection.id, "sign-out", "undo");
       views.get(connection.id)?.reload();
@@ -490,6 +492,15 @@ async function start() {
         }
       } else if (await reached({ id, baseUrl }) === "down") throw error;
       return null;
+    }
+  }
+
+  /** A server that was away comes back by itself while somebody looks at its screen. One question at a time, because an answer can take longer than the pause. */
+  async function lookForServer() {
+    while (!window.isDestroyed()) {
+      await new Promise(done => setTimeout(done, 10_000));
+      const [id, page] = [...views].find(([, { view }]) => view === shown) ?? [];
+      if (id && page && troubles.get(id) === "down" && !hidden && !window.isMinimized() && !covered && (id !== here || hereRuns())) await page.retry().catch(() => {});
     }
   }
 
@@ -751,7 +762,7 @@ async function start() {
     const any = (await places()).length;
     if (!inFront()) return;
     if (any) await moves?.show(artifact);
-    else ownView.show("add");
+    else ownView.show("add-to-send");
   }
 
   /** Opens an artifact of a server in the list, for an account that is signed in if there is one. If the page with the link is not in front any more, nothing opens, also not in the browser. */
@@ -1103,6 +1114,9 @@ async function start() {
   });
   for (const [id, ending] of cleanUp.left()) void leave(id, finish(id, ending));
   setInterval(() => void keepSignedIn(), day);
+  // Chromium can keep what a page stores in memory for half a minute, and a crash would take a comment with it.
+  setInterval(() => onScreen()?.view.webContents.session.flushStorageData(), 5000);
+  void lookForServer();
   unread.start();
   updates?.start();
   if (atLogin) void local?.start();
