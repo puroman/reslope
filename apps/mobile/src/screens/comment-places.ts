@@ -22,7 +22,12 @@ export function usePlaces(side: boolean, open: boolean) {
       if (now.side !== side) parts.current.set(name, { ...now, side, until: Date.now() + 1000 });
       else if (!(Date.now() < now.until!)) return;
       // A frame later, as Android needs it.
-      requestAnimationFrame(() => scroll?.scrollTo({ y: now.part * height, animated: false }));
+      requestAnimationFrame(() => { if (parts.current.get(name)?.until) scroll?.scrollTo({ y: now.part * height, animated: false }); });
+    },
+    /** The person drags it: from now on their place counts, also before a frame that still waits. */
+    release(name: string) {
+      const now = parts.current.get(name);
+      if (now?.side === side) delete now.until;
     },
     /** The discussion goes to the comment that the person came for, but only once. */
     goes(message: string) {
