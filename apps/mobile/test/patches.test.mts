@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
-import { it } from "node:test";
+import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { JSDOM } from "jsdom";
 
 // The web view is safe for an untrusted page only with its patch, and Expo's share extension takes a page only with its own. Bun installs another version without a word about it.
 const app = dirname(dirname(fileURLToPath(import.meta.url))), repository = join(app, "../..");
@@ -135,4 +136,47 @@ it("is used in one part only", async () => {
   }
   // The second one is not in a release, and shows that the patch holds without the part.
   assert.deepEqual(users.sort(), ["parts/artifact-view.tsx", "samples/hostile.tsx"]);
+});
+
+describe("the script that keeps an iPhone's page at its place while the phone turns", async () => {
+  const source = await readFile(join(library, "apple/RNCWebViewImpl.m"), "utf8"), start = source.indexOf("- (void)keepPlace\n");
+  const own = source.slice(start, source.indexOf("\n}\n", start)), script = [...own.matchAll(/^ {4}@"(.*)"$/gm)].map(([, line]) => line!.replaceAll('\\"', '"')).join("");
+  /** Turns a page that is scrolled to 900 and has a paragraph 40 high at 190, which is 20 high and 500 further up after that. Says how far it is scrolled then. */
+  const turn = (meanwhile: (page: Window & typeof globalThis, root: HTMLElement) => void = () => {}) => {
+    const { window: page } = new JSDOM("<p>Text</p>", { runScripts: "outside-only", pretendToBeVisual: true }), root = page.document.documentElement, text = page.document.querySelector("p")!;
+    let moved = 0;
+    root.scrollTop = 900;
+    page.innerHeight = 800;
+    Object.defineProperties(root, { scrollHeight: { value: 5000 }, clientHeight: { value: 800, configurable: true } });
+    Object.assign(root, { scrollBy: ({ top }: { top: number }) => { moved = top; } });
+    page.document.elementFromPoint = () => text;
+    text.getBoundingClientRect = () => ({ top: 190, height: 40 }) as DOMRect;
+    page.eval(script);
+    meanwhile(page as never, root);
+    text.getBoundingClientRect = () => ({ top: -310, height: 20 }) as DOMRect;
+    page.innerHeight = 400;
+    page.dispatchEvent(new page.Event("resize"));
+    // It hears this only once.
+    page.dispatchEvent(new page.Event("resize"));
+    return moved;
+  };
+
+  it("brings back what was there, and leaves the page alone after a touch, a move of its own or a fault", () => {
+    // A quarter of the paragraph was above the line at 200. The line is at 100 now.
+    assert.equal(turn(), -310 + 5 - 100);
+    assert.equal(turn(page => page.dispatchEvent(new page.Event("touchstart"))), 0);
+    assert.equal(turn(page => page.dispatchEvent(new page.Event("touchmove"))), 0);
+    assert.equal(turn((_, root) => { root.scrollTop = 300; }), 0);
+    assert.equal(turn(page => { page.document.querySelector("p")!.getBoundingClientRect = () => { throw new Error("Gone"); }; page.dispatchEvent(new page.Event("resize")); }), 0);
+    // At its end a shorter page is not scrolled as far any more.
+    assert.notEqual(turn((_, root) => { root.scrollTop = 200; Object.defineProperty(root, "clientHeight", { value: 4800 }); }), 0);
+  });
+
+  it("is in a world of its own without a way to the app, says nothing, and runs only for another width", () => {
+    assert.match(own, /inContentWorld:\[WKContentWorld worldWithName:@"reslope-place"\] completionHandler:nil\];$/);
+    assert.equal(source.split('@"reslope-place"').length, 2);
+    assert.doesNotMatch(script, /webkit|postMessage|text|html|value|location|cookie|fetch/i);
+    assert.equal(source.split("[self keepPlace]").length, 2);
+    assert.match(source, /_webView\.frame\.size\.width != self\.bounds\.size\.width\) \[self keepPlace\];\n\n.*\n {2}_webView\.frame = self\.bounds;/);
+  });
 });

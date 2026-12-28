@@ -953,7 +953,7 @@ index 1f637c1d761c867ac5b63c1e16de866798944fc8..d0cbdd98e0244f416ca7d7e0299f6847
  @property (nonatomic, assign) BOOL cacheEnabled;
  @property (nonatomic, assign) BOOL javaScriptEnabled;
 diff --git a/apple/RNCWebViewImpl.m b/apple/RNCWebViewImpl.m
-index 38904266dc37b006274104f4680778ffbfece369..3bd0df1e57bb4a469367c0533a26b75184ce1d69 100644
+index 38904266dc37b006274104f4680778ffbfece369..fdff75c631270a5486d52c5e19ef5b2560f31cb7 100644
 --- a/apple/RNCWebViewImpl.m
 +++ b/apple/RNCWebViewImpl.m
 @@ -6,6 +6,7 @@
@@ -993,12 +993,14 @@ index 38904266dc37b006274104f4680778ffbfece369..3bd0df1e57bb4a469367c0533a26b751
  @interface RNCWebViewImpl () <WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler, WKHTTPCookieStoreObserver,
  #if !TARGET_OS_OSX
  UIScrollViewDelegate,
-@@ -145,6 +168,16 @@ @implementation RNCWebViewImpl
+@@ -145,6 +168,18 @@ @implementation RNCWebViewImpl
    UIStatusBarStyle _savedStatusBarStyle;
  #endif // !TARGET_OS_OSX
    BOOL _savedStatusBarHidden;
 +  NSString *_loaded;
 +  BOOL _ownPage;
++  /** Where the app's own page has the artifact. */
++  WKFrameInfo *_inside;
 +  RNCKeptCopy *_copy;
 +  NSInteger _quickDialogs;
 +  NSTimeInterval _dialogClosed;
@@ -1010,7 +1012,7 @@ index 38904266dc37b006274104f4680778ffbfece369..3bd0df1e57bb4a469367c0533a26b751
  
  #if defined(__IPHONE_OS_VERSION_MAX_ALLOWED) && __IPHONE_OS_VERSION_MAX_ALLOWED >= 110000 /* __IPHONE_11_0 */
    UIScrollViewContentInsetAdjustmentBehavior _savedContentInsetAdjustmentBehavior;
-@@ -389,6 +422,7 @@ - (BOOL)canPerformAction:(SEL)action withSender:(id)sender
+@@ -389,6 +424,7 @@ - (BOOL)canPerformAction:(SEL)action withSender:(id)sender
   */
  - (WKWebView *)webView:(WKWebView *)webView createWebViewWithConfiguration:(WKWebViewConfiguration *)configuration forNavigationAction:(WKNavigationAction *)navigationAction windowFeatures:(WKWindowFeatures *)windowFeatures
  {
@@ -1018,7 +1020,7 @@ index 38904266dc37b006274104f4680778ffbfece369..3bd0df1e57bb4a469367c0533a26b751
    if (!navigationAction.targetFrame.isMainFrame) {
      NSURL *url = navigationAction.request.URL;
  
-@@ -418,6 +452,11 @@ - (void)webView:(WKWebView *)webView runOpenPanelWithParameters:(WKOpenPanelPara
+@@ -418,6 +454,11 @@ - (void)webView:(WKWebView *)webView runOpenPanelWithParameters:(WKOpenPanelPara
        completionHandler(nil);
    }];
  }
@@ -1030,7 +1032,7 @@ index 38904266dc37b006274104f4680778ffbfece369..3bd0df1e57bb4a469367c0533a26b751
  #endif //Target_OS_OSX
  
  - (WKWebViewConfiguration *)setUpWkWebViewConfig
-@@ -487,9 +526,13 @@ - (WKWebViewConfiguration *)setUpWkWebViewConfig
+@@ -487,9 +528,13 @@ - (WKWebViewConfiguration *)setUpWkWebViewConfig
    }
  #endif
  
@@ -1047,7 +1049,7 @@ index 38904266dc37b006274104f4680778ffbfece369..3bd0df1e57bb4a469367c0533a26b751
    [self resetupScripts:wkWebViewConfig];
  
    if(@available(macos 10.11, ios 9.0, *)) {
-@@ -514,10 +557,11 @@ - (WKWebViewConfiguration *)setUpWkWebViewConfig
+@@ -514,10 +559,11 @@ - (WKWebViewConfiguration *)setUpWkWebViewConfig
  
  - (void)didMoveToWindow
  {
@@ -1060,7 +1062,7 @@ index 38904266dc37b006274104f4680778ffbfece369..3bd0df1e57bb4a469367c0533a26b751
  #if !TARGET_OS_OSX
      // Apply once at creation time. The prop is documented as non-reactive —
      // toggling it after mount cannot restore the observers WKWebView registers internally
-@@ -566,11 +610,8 @@ - (void)didMoveToWindow
+@@ -566,11 +612,8 @@ - (void)didMoveToWindow
  
      _webView.customUserAgent = _userAgent;
  
@@ -1074,7 +1076,7 @@ index 38904266dc37b006274104f4680778ffbfece369..3bd0df1e57bb4a469367c0533a26b751
  
  #if defined(__IPHONE_OS_VERSION_MAX_ALLOWED) && __IPHONE_OS_VERSION_MAX_ALLOWED >= 130000 /* __IPHONE_13_0 */
      if (@available(iOS 13.0, *)) {
-@@ -627,11 +668,25 @@ - (void)destroyWebView
+@@ -627,11 +670,26 @@ - (void)destroyWebView
  - (void)removeFromSuperview
  #endif
  {
@@ -1082,6 +1084,7 @@ index 38904266dc37b006274104f4680778ffbfece369..3bd0df1e57bb4a469367c0533a26b751
 +  // React Native gives this view to the next page.
 +  _quickDialogs = 0;
 +  _loaded = _edge = nil;
++  _inside = nil;
 +  _above = _below = nil;
 +  _looking = _ownPage = NO;
 +  [_copy close];
@@ -1100,7 +1103,7 @@ index 38904266dc37b006274104f4680778ffbfece369..3bd0df1e57bb4a469367c0533a26b751
      if (@available(iOS 15.0, macOS 12.0, *)) {
          [_webView pauseAllMediaPlaybackWithCompletionHandler:nil];
      } else if (@available(iOS 14.5, macOS 11.3, *)) {
-@@ -789,6 +844,7 @@ - (void)setAutomaticallyAdjustsScrollIndicatorInsets:(BOOL)automaticallyAdjustsS
+@@ -789,6 +847,7 @@ - (void)setAutomaticallyAdjustsScrollIndicatorInsets:(BOOL)automaticallyAdjustsS
  - (void)userContentController:(WKUserContentController *)userContentController
        didReceiveScriptMessage:(WKScriptMessage *)message
  {
@@ -1108,7 +1111,7 @@ index 38904266dc37b006274104f4680778ffbfece369..3bd0df1e57bb4a469367c0533a26b751
    if ([message.name isEqualToString:HistoryShimName]) {
      if (_onLoadingFinish) {
        NSMutableDictionary<NSString *, id> *event = [self baseEvent];
-@@ -808,11 +864,7 @@ - (void)userContentController:(WKUserContentController *)userContentController
+@@ -808,11 +867,7 @@ - (void)userContentController:(WKUserContentController *)userContentController
  - (void)setSource:(NSDictionary *)source
  {
    if (![_source isEqualToDictionary:source]) {
@@ -1121,7 +1124,7 @@ index 38904266dc37b006274104f4680778ffbfece369..3bd0df1e57bb4a469367c0533a26b751
    }
  }
  
-@@ -856,7 +908,8 @@ - (void)visitSource
+@@ -856,7 +911,8 @@ - (void)visitSource
      if (!baseURL) {
        baseURL = [NSURL URLWithString:@"about:blank"];
      }
@@ -1131,7 +1134,7 @@ index 38904266dc37b006274104f4680778ffbfece369..3bd0df1e57bb4a469367c0533a26b751
      return;
    }
    // Add cookie for subsequent resource requests sent by page itself, if cookie was set in headers on WebView
-@@ -1060,6 +1113,9 @@ - (void)setScrollEnabled:(BOOL)scrollEnabled
+@@ -1060,6 +1116,9 @@ - (void)setScrollEnabled:(BOOL)scrollEnabled
  // UIScrollViewDelegate method
  - (void)scrollViewDidScroll:(UIScrollView *)scrollView
  {
@@ -1141,7 +1144,34 @@ index 38904266dc37b006274104f4680778ffbfece369..3bd0df1e57bb4a469367c0533a26b751
    // Don't allow scrolling the scrollView.
    if (!_scrollEnabled) {
      scrollView.bounds = _webView.bounds;
-@@ -1210,17 +1266,68 @@ - (void)                    webView:(WKWebView *)webView
+@@ -1132,9 +1191,26 @@ - (void)postMessage:(NSString *)message
+   [self injectJavaScript: source];
+ }
+ 
++/** With another width a page is longer or shorter, and WebKit leaves it scrolled as far as before, which is then another place. So right before
++    that, this notes what is a quarter down the screen, and brings it back there. It is in a world of its own, which no page sees and which has
++    no way to the app, and it gives no answer. It does nothing after a touch, if the page has scrolled meanwhile, or if anything goes wrong. */
++- (void)keepPlace
++{
++  UIScrollView *scroll = _webView.scrollView;
++  if (scroll.tracking || scroll.decelerating || (_ownPage && !_inside)) return;
++  [_webView evaluateJavaScript:
++    @"(()=>{try{const line=()=>innerHeight/4;let e,r;for(const by of[0,20,40]){const n=document.elementFromPoint(innerWidth/2,line()+by),b=n&&n.getBoundingClientRect();if(b&&b.height&&(!r||b.height<r.height))[e,r]=[n,b]}"
++    @"let s=e;while(s&&!s.scrollTop)s=s.parentElement;if(!s)return;"
++    @"const part=(line()-r.top)/r.height,was=s.scrollTop,ended=new AbortController,end=()=>ended.abort(),how={capture:true,signal:ended.signal};"
++    @"for(const touch of[\"touchstart\",\"touchmove\"])addEventListener(touch,end,how);setTimeout(end,1000);"
++    @"addEventListener(\"resize\",()=>{try{end();if(Math.abs(s.scrollTop-was)>1&&s.scrollTop<s.scrollHeight-s.clientHeight-1)return;const n=e.getBoundingClientRect();if(n.height)s.scrollBy({top:n.top+part*n.height-line(),behavior:\"instant\"})}catch{}},how)}catch{}})()"
++    inFrame:_ownPage ? _inside : nil inContentWorld:[WKContentWorld worldWithName:@"reslope-place"] completionHandler:nil];
++}
++
+ - (void)layoutSubviews
+ {
+   [super layoutSubviews];
++  if (_webView.frame.size.width > 0 && self.bounds.size.width > 0 && _webView.frame.size.width != self.bounds.size.width) [self keepPlace];
+ 
+   // Ensure webview takes the position and dimensions of RNCWebViewImpl
+   _webView.frame = self.bounds;
+@@ -1210,17 +1286,68 @@ - (void)                    webView:(WKWebView *)webView
  
  #pragma mark - WKNavigationDelegate methods
  
@@ -1214,7 +1244,7 @@ index 38904266dc37b006274104f4680778ffbfece369..3bd0df1e57bb4a469367c0533a26b751
  #else
    NSAlert *alert = [[NSAlert alloc] init];
    [alert setMessageText:message];
-@@ -1235,14 +1342,16 @@ - (void)webView:(WKWebView *)webView runJavaScriptAlertPanelWithMessage:(NSStrin
+@@ -1235,14 +1362,16 @@ - (void)webView:(WKWebView *)webView runJavaScriptAlertPanelWithMessage:(NSStrin
   */
  - (void)webView:(WKWebView *)webView runJavaScriptConfirmPanelWithMessage:(NSString *)message initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(BOOL))completionHandler{
  #if !TARGET_OS_OSX
@@ -1236,7 +1266,7 @@ index 38904266dc37b006274104f4680778ffbfece369..3bd0df1e57bb4a469367c0533a26b751
  #else
    NSAlert *alert = [[NSAlert alloc] init];
    [alert setMessageText:message];
-@@ -1260,20 +1369,22 @@ - (void)webView:(WKWebView *)webView runJavaScriptConfirmPanelWithMessage:(NSStr
+@@ -1260,20 +1389,22 @@ - (void)webView:(WKWebView *)webView runJavaScriptConfirmPanelWithMessage:(NSStr
   */
  - (void)webView:(WKWebView *)webView runJavaScriptTextInputPanelWithPrompt:(NSString *)prompt defaultText:(NSString *)defaultText initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(NSString *))completionHandler{
  #if !TARGET_OS_OSX
@@ -1265,7 +1295,7 @@ index 38904266dc37b006274104f4680778ffbfece369..3bd0df1e57bb4a469367c0533a26b751
  #else
    NSAlert *alert = [[NSAlert alloc] init];
    [alert setMessageText:prompt];
-@@ -1335,6 +1446,96 @@ -(UIViewController *)topViewController{
+@@ -1335,6 +1466,97 @@ -(UIViewController *)topViewController{
  
  #endif // !TARGET_OS_OSX
  
@@ -1341,6 +1371,7 @@ index 38904266dc37b006274104f4680778ffbfece369..3bd0df1e57bb4a469367c0533a26b751
 +/** The main frame loads only the address from the app and what lies beside or under it, and only by GET. */
 +- (BOOL)refuses:(WKNavigationAction *)action
 +{
++  if (_ownPage && !_inside && action.targetFrame && !action.targetFrame.isMainFrame) _inside = action.targetFrame;
 +  // Opening another app would leave this one.
 +  if (action.targetFrame && !action.targetFrame.isMainFrame) return _ownPage && ![@[@"http", @"https", @"about", @"blob", @"data"] containsObject:action.request.URL.scheme.lowercaseString];
 +  // The app's own page comes once and stays. Its policy keeps the artifact's frame to previews of the server.
@@ -1362,7 +1393,7 @@ index 38904266dc37b006274104f4680778ffbfece369..3bd0df1e57bb4a469367c0533a26b751
  /**
   * Decides whether to allow or cancel a navigation.
   * @see https://fburl.com/42r9fxob
-@@ -1362,6 +1563,16 @@ - (void)                  webView:(WKWebView *)webView
+@@ -1362,6 +1584,16 @@ - (void)                  webView:(WKWebView *)webView
      BOOL isTopFrame = [request.URL isEqual:request.mainDocumentURL];
      BOOL hasTargetFrame = navigationAction.targetFrame != nil;
  
@@ -1379,7 +1410,7 @@ index 38904266dc37b006274104f4680778ffbfece369..3bd0df1e57bb4a469367c0533a26b751
      if (_onOpenWindow && !hasTargetFrame) {
        // When OnOpenWindow should be called, we want to prevent the navigation
        // If not prevented, the `decisionHandler` is called first and after that `createWebViewWithConfiguration` is called
-@@ -1459,7 +1670,7 @@ - (void)                    webView:(WKWebView *)webView
+@@ -1459,7 +1691,7 @@ - (void)                    webView:(WKWebView *)webView
    if ([navigationResponse.response isKindOfClass:[NSHTTPURLResponse class]]) {
      NSHTTPURLResponse *response = (NSHTTPURLResponse *)navigationResponse.response;
      NSInteger statusCode = response.statusCode;
@@ -1388,7 +1419,7 @@ index 38904266dc37b006274104f4680778ffbfece369..3bd0df1e57bb4a469367c0533a26b751
        if (statusCode >= 400) {
          NSMutableDictionary<NSString *, id> *httpErrorEvent = [self baseEvent];
          [httpErrorEvent addEntriesFromDictionary: @{
-@@ -1478,7 +1689,9 @@ - (void)                    webView:(WKWebView *)webView
+@@ -1478,7 +1710,9 @@ - (void)                    webView:(WKWebView *)webView
      if (isAttachment || !navigationResponse.canShowMIMEType) {
        if (_onFileDownload) {
          policy = WKNavigationResponsePolicyCancel;
@@ -1399,7 +1430,7 @@ index 38904266dc37b006274104f4680778ffbfece369..3bd0df1e57bb4a469367c0533a26b751
          NSMutableDictionary<NSString *, id> *downloadEvent = [self baseEvent];
          [downloadEvent addEntriesFromDictionary: @{
            @"downloadUrl": (response.URL).absoluteString,
-@@ -1582,6 +1795,7 @@ -(void)appWillResignActive
+@@ -1582,6 +1816,7 @@ -(void)appWillResignActive
  - (void)webView:(WKWebView *)webView
  didFinishNavigation:(WKNavigation *)navigation
  {
@@ -1407,7 +1438,7 @@ index 38904266dc37b006274104f4680778ffbfece369..3bd0df1e57bb4a469367c0533a26b751
    if (_ignoreSilentHardwareSwitch) {
      [self forceIgnoreSilentHardwareSwitch:true];
    }
-@@ -1605,9 +1819,15 @@ - (void)cookiesDidChangeInCookieStore:(WKHTTPCookieStore *)cookieStore
+@@ -1605,9 +1840,15 @@ - (void)cookiesDidChangeInCookieStore:(WKHTTPCookieStore *)cookieStore
    }
  }
  
@@ -1424,7 +1455,7 @@ index 38904266dc37b006274104f4680778ffbfece369..3bd0df1e57bb4a469367c0533a26b751
  }
  
  - (void)goForward
-@@ -1842,8 +2062,24 @@ - (void)syncCookiesToWebView:(void (^)(void))completion {
+@@ -1842,8 +2083,24 @@ - (void)syncCookiesToWebView:(void (^)(void))completion {
    [self writeCookiesToWebView:cookies completion:completion];
  }
  
