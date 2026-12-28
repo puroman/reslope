@@ -40,6 +40,8 @@ interface Props {
   missed?: { thread: string; text: string; action?: MessageProps["action"] };
   /** The person goes on with a comment about a place in another version. Says why that does not open. */
   onVisit?: Parameters<Props["comments"]["resume"]>[1];
+  /** Opens the newest version, and the comments there. Says why not. */
+  onNewest?: () => Promise<object | undefined>;
   /** They have chosen one, and write now. */
   writes?: boolean;
   /** To where the person came from. The thread of the goal leads there, not to the list. */
@@ -62,7 +64,7 @@ const isBare = (list?: FeedState) => list?.drawn && !list.rows.length && !list.l
 const useFeedState = (feed?: DiscussionFeed) => useSyncExternalStore(feed?.subscribe ?? never, () => feed?.getState());
 
 /** The comments of an artifact in a sheet over it: the open ones, and below them the resolved ones if the person wants to see them. */
-export function Comments({ library: { name }, comments, open, onClose, goal, onPick, onGo, onVisit, missed, writes: focus, onLeave, height = "half", testID }: Props) {
+export function Comments({ library: { name }, comments, open, onClose, goal, onPick, onGo, onVisit, onNewest, missed, writes: focus, onLeave, height = "half", testID }: Props) {
   const { canRead, problem, open: feed, resolved, withResolved = false, said, fresh, begun: waiting = [], sent, goal: aim, reacting, ...now } = useSyncExternalStore(comments.subscribe, comments.now);
   const last = open ? undefined : now.last, composer = last ? last.composer : now.composer;
   const list = useFeedState(feed), old = useFeedState(resolved), unread = useSyncExternalStore(comments.unread.subscribe, comments.unread.getState).messages;
@@ -83,7 +85,7 @@ export function Comments({ library: { name }, comments, open, onClose, goal, onP
   const free = useSyncExternalStore(fresh?.subscribe ?? never, () => Boolean(fresh && comments.moves(fresh) && !comments.spot(fresh)));
   const from = last?.list ?? (old?.selected ? resolved : feed), there = last?.row ?? old?.selected ?? list?.selected, thread = canRead && (there ?? writes);
   const isOpen = thread && thread.thread.resolution.status === "open", may = there && thread && thread.permissions[isOpen ? "canResolve" : "canReopen"];
-  const mayBegin = list?.access?.canCreate === true;
+  const mayBegin = list?.access?.canCreate === true, /** There is a newer version, and new comments go there. */ onward = !mayBegin && list?.access?.canReply && onNewest ? () => comments.moveOn(onNewest) : undefined;
   const scroll = useRef<ComponentRef<typeof SheetScroll>>(null), seen = useRef<string>(undefined);
   /** Once for each comment: later it is where the list has it. */
   const onSent = (y: number) => {
@@ -97,7 +99,7 @@ export function Comments({ library: { name }, comments, open, onClose, goal, onP
     had.current = waiting.length;
   }, [waiting.length]);
   const field = thread ? from && composer && (isOpen || changed || writes) && (thread.permissions.canReply || writes) && <ReplyField key={thread.thread.id} comments={comments} composer={composer} thread={thread} may={thread.permissions.canReply} feed={from} gone={!there} to={to} />
-    : shown && feed && (fresh && (mayBegin || begins) ? <ReplyField key="new" comments={comments} composer={fresh} may={mayBegin} feed={feed} onPick={onPick} focus={focus} to={to} />
+    : shown && feed && (fresh && (mayBegin || begins || onward) ? <ReplyField key="new" comments={comments} composer={fresh} may={mayBegin} feed={feed} onPick={onPick} onward={onward} focus={focus} to={to} />
       : list.access?.canCreate === false && <Text className="px-5 py-4 text-center text-[15px]/[20px] text-text-secondary">{t("You can read these comments, but not write one.")}</Text>);
   // Whoever writes sees all the time who will read it.
   const footer = to && (thread || shown) ? <><Text numberOfLines={2} className="px-5 pt-2 text-[13px]/[18px] font-medium text-text-secondary">{to}</Text>{field}</> : field;
