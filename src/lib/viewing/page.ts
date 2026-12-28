@@ -4,6 +4,7 @@ import { commentPreviewBootstrap, commentPreviewInvocation } from "@/lib/comment
 import { previewCanvasBootstrap, previewFrameBootstrap } from "@/lib/preview-canvas";
 import { previewInteractionBootstrap } from "@/lib/preview-interaction";
 import { previewLocationBootstrap } from "@/lib/preview-location";
+import { mediaTag } from "@reslope/contracts/package-contract";
 import { navigationScript } from "./navigation";
 
 /** Never add allow-same-origin: the missing origin is what keeps an artifact away from the reader's session. */
@@ -164,6 +165,9 @@ export function completeFragment(source: string): { html: string; defaults: stri
   };
 }
 
-export function imagePage(file: string): string {
-  return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f4f5f1}img{max-width:100%;max-height:100vh;object-fit:contain}</style></head><body><img src="${escapeHtml(file.split("/").map(encodeURIComponent).join("/"))}" alt=""></body></html>`;
+/** A page around one picture, video or sound. Its `artifact-document` makes a comment that is not on a picture belong to the whole file. */
+export function mediaPage(file: string): string {
+  const parts = file.split("/"), source = `src="${escapeHtml(parts.map(encodeURIComponent).join("/"))}"`, name = escapeHtml(parts.at(-1)!), tag = mediaTag(file);
+  const element = tag === "img" ? `<img ${source} alt="${name}">` : `<${tag} ${source} aria-label="${name}" controls playsinline preload="metadata"></${tag}>`;
+  return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="artifact-document"><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f4f5f1}img,video{max-width:100%;max-height:100vh;object-fit:contain}audio{width:min(480px,90%)}</style></head><body>${element}</body></html>`;
 }

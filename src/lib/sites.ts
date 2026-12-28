@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { zipSync } from "fflate";
 import type { RuntimePublishFile } from "@reslope/contracts/artifact-data-runtime";
-import { isPackageInternal, PACKAGE_ORIGINAL, type PackageMeta } from "@reslope/contracts/package-contract";
+import { isPackageInternal, PACKAGE_ORIGINAL, packageTitle, type PackageMeta } from "@reslope/contracts/package-contract";
 import { RETRIEVAL_LIMITS, type PatchAnswer } from "@reslope/contracts/retrieval";
 import { anonIdFromRequest, ensureAnonId } from "@/lib/anon";
 import { appBasePath, appPath } from "@/lib/app-path";
@@ -218,7 +218,7 @@ async function addDocumentPages(storage: Publisher, siteId: string, versionId: s
 }
 
 function uploadTitle({ session, title, packageMeta, document, entry }: UploadCommit, name?: string): string {
-  const fallback = packageMeta ? packageMeta.archive?.name || "Files"
+  const fallback = packageMeta ? packageMeta.archive?.name || packageTitle(packageMeta.files.map(file => file.path))
     : document ? documentTitleOf(document.name) : entry.replace(/\.html?$/i, "");
   // Clients send the name of the folder or archive when nobody typed a title.
   const typed = title?.trim() !== session.packageOptions?.name && title?.trim();
