@@ -1216,7 +1216,8 @@ for (const left of [false, true]) it("keeps a comment that was written some seco
   for (const more of ["", " And", " more."]) {
     await write(acme, thought + more);
     if (left && more === " more.") await inMenu(north);
-    await pause(6000);
+    // The page stores a text after 0.25 s, or up to a second later once it is off the screen, and the app writes to the disk every 5 s.
+    await pause(8000);
   }
   app.kill("SIGKILL");
   await app.gone;
