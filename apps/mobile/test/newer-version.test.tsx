@@ -4,6 +4,7 @@ import type { Draft } from "@reslope/ui/comments/core/drafts";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { DataProvider, type CommentServer, type Data } from "../src/data.ts";
+import type { Picture } from "../src/pictures.ts";
 import { sampleComments } from "../src/samples/comments.ts";
 import { sampleData, team } from "../src/samples/data.ts";
 import { ArtifactPage } from "../src/screens/artifact.tsx";
@@ -106,5 +107,52 @@ describe("a newer version that comes while somebody writes a comment", () => {
     await press(() => named(way));
     await comes();
     assert.deepEqual([field()!.value, canSend()], ["Why is Basic 38", true]);
+  });
+
+  describe("with pictures", () => {
+    let coming: { scope: string; answer(problem?: Error): Promise<void> }[];
+    const again = "Add its pictures again.", opened = () => asked.length;
+    const all = (name: string) => [...document.querySelectorAll<HTMLElement>("[role=dialog] [aria-label]")].filter(each => each.getAttribute("aria-label") === name);
+    beforeEach(async () => {
+      coming = [];
+      Object.assign(server, {
+        choose: async () => ["one", "two"].map(name => Object.assign(new File(["abc"], `${name}.png`, { type: "image/png" }), { uri: `file:///${name}`, drop() {} }) as Picture),
+        upload: ({ versionId }, { name }) => new Promise((done, fail) => coming.push({ scope: versionId, answer: async problem => {
+          if (problem) fail(problem); else done({ image: { id: name, name, mimeType: "image/png", byteSize: 3, width: 4, height: 5 }, resized: false });
+          await settle();
+        } })),
+      } satisfies Partial<CommentServer>);
+      await type("See this");
+      await press(() => named("Add pictures"));
+      newest = "v5";
+      await asksAgain();
+    });
+
+    it("waits for those on their way, and says that they do not come along, also of one that did not upload", async () => {
+      const before = opened();
+      assert.ok(sheet().includes(`${line} ${again}`), sheet());
+      await press(() => named(way));
+      assert.deepEqual([opened(), all("Picture, Loading…").length, sheet().includes("Wait until the pictures are uploaded.")], [before, 2, true]);
+      await coming[0]!.answer();
+      await coming[1]!.answer(new Error("No route"));
+      await press(() => all("Remove picture")[0]);
+      assert.deepEqual([all("Picture, Try again").length, sheet().includes(`${line} ${again}`)], [1, true], sheet());
+      await press(() => named(way));
+      await comes();
+      assert.deepEqual([field()!.value, canSend(), all("Remove picture").length], ["See this", true, 0]);
+    });
+
+    it("keeps the text as a draft there, and says again that they are to be added", async () => {
+      for (const each of coming) await each.answer();
+      await press(() => named(way));
+      await comes();
+      assert.deepEqual([field()!.value, drafts.map(({ body, attachments }) => [body, attachments?.length])], ["", [["See this", 2]]]);
+      await press(() => [...document.querySelectorAll<HTMLElement>("[role=dialog] [role=button], [role=dialog] button")].find(each => each.getAttribute("aria-label")?.startsWith("Draft")));
+      await settle();
+      assert.ok(sheet().includes(again), sheet());
+      assert.equal(field()!.value, "See this");
+      await press(() => named("Send"));
+      assert.deepEqual([sent, drafts], [["v5: See this"], []]);
+    });
   });
 });

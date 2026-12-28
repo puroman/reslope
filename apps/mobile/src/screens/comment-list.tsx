@@ -1,5 +1,6 @@
 import { countText } from "@reslope/contracts/i18n";
 import type { CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
+import { hasContent } from "@reslope/ui/comments/core/drafts";
 import { statusOf, type DiscussionFeed, type FeedState } from "@reslope/ui/comments/core/feed";
 import type { Composer } from "@reslope/ui/comments/core/composer";
 import { pinOf } from "@reslope/ui/comments/core/overview";
@@ -56,8 +57,8 @@ const never = () => () => {};
 const unseen = () => {};
 /** Where somebody has begun to write. */
 function begun(composer: Composer) {
-  const { target, text } = composer.getState();
-  return text.body.trim() ? target : undefined;
+  const { target, text, uploads } = composer.getState();
+  return hasContent({ body: text.body, attachments: text.images }) || uploads.length ? target : undefined;
 }
 /** It has nothing to show, and nothing more to say than that. */
 const isBare = (list?: FeedState) => list?.drawn && !list.rows.length && !list.loading && !list.problem && !list.arrived;
@@ -98,7 +99,7 @@ export function Comments({ library: { name }, comments, open, onClose, goal, onP
     if (waiting.length > had.current) scroll.current?.scrollTo({ y: 0, animated: false });
     had.current = waiting.length;
   }, [waiting.length]);
-  const field = thread ? from && composer && (isOpen || changed || writes) && (thread.permissions.canReply || writes) && <ReplyField key={thread.thread.id} comments={comments} composer={composer} thread={thread} may={thread.permissions.canReply} feed={from} gone={!there} to={to} />
+  const field = thread ? from && composer && (isOpen || changed || writes) && (thread.permissions.canReply || writes) && <ReplyField key={thread.thread.id} comments={comments} composer={composer} thread={thread} may={thread.permissions.canReply} feed={from} gone={!there} older={Boolean(link && onward) && thread.space.versionId === comments.version} to={to} />
     : shown && feed && (fresh && (mayBegin || begins || onward) ? <ReplyField key="new" comments={comments} composer={fresh} may={mayBegin} feed={feed} onPick={onPick} onward={onward} focus={focus} to={to} />
       : list.access?.canCreate === false && <Text className="px-5 py-4 text-center text-[15px]/[20px] text-text-secondary">{t("You can read these comments, but not write one.")}</Text>);
   // Whoever writes sees all the time who will read it.

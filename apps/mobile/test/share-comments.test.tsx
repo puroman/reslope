@@ -28,7 +28,13 @@ const board = { id: "board-link", site: "report", file: "index.html", name: "Boa
 const whole = { kind: "document", schemaVersion: 1, filePath: "index.html" } as const, ours = "This link has its own comments. Readers of other links do not see them.";
 const gone = "You can’t open this discussion any more";
 
+const line = "There’s a newer version. New comments go there.", way = "Open the newer version";
+
 describe("the comments of a link that somebody shared", () => {
+  /** A version that nobody gets any more. */
+  let missing: string | undefined;
+  /** The version that the link shows, if a newer one has come since then. */
+  let newest: string | undefined;
   let root: Root, server: CommentServer, drafts: Draft[], did: string[], versions: Version[] | undefined, ended: boolean, copy: Copy | undefined, cut: boolean, /** Only the comments have ended. */ stays: boolean, goal: Parameters<typeof ArtifactPage>[0]["goal"];
   /** Those of the artifact itself, of "Board review" and of another link. Each has threads of its own: "split", "board-link/split", "other/split". */
   let talks: Map<string, CommentServer>;
@@ -42,10 +48,10 @@ describe("the comments of a link that somebody shared", () => {
 
   function Page() {
     return <DataProvider value={{ ...sampleData, allowsHttp: false, setAllowsHttp() {}, openLibrary() {},
-      previewAddress: async (_library, _slug, _signal, { version: id = "v5" }) => cut ? { ok: false, reason: "unreachable" } : ended ? { ok: false, reason: "missing" } : { ok: true, address: { url: `https://team.example.test/api/preview/${id}~key/`, versionId: id, binding: "b", expiresAt: Date.now() + 1_800_000, uses: [] } },
+      previewAddress: async (_library, _slug, _signal, { version: id = "v5" }) => cut ? { ok: false, reason: "unreachable" } : ended || id === missing ? { ok: false, reason: "missing" } : { ok: true, address: { url: `https://team.example.test/api/preview/${id}~key/`, versionId: id, binding: "b", expiresAt: Date.now() + 1_800_000, uses: [] } },
       readVersions: async () => versions ? { ok: true, versions } : { ok: false, reason: "missing" },
       copies: { ...sampleData.copies, find: async () => copy, open: () => ({ folder: "one", server: team.baseUrl, path: "/index.html", kept: "{}" }) },
-      isGone: async (_library, _slug, _signal, id) => { did.push(`gone ${id}`); return ended && !stays; },
+      isGone: async (_library, _slug, _signal, id) => { did.push(`gone ${id}`); return ended && !stays || newest !== undefined && id === "v4"; },
       commentServer: () => server, share: (...link) => { did.push(`share ${link.join(" ")}`); }, openInBrowser: (base, page) => { did.push(`browser ${base}${page}`); } } as Data}>
       <ArtifactPage library={team} slug="a" title="Title of a" kind="folder" version="v4" goal={goal} onCopies={() => {}} onBack={() => {}} onLeave={() => { did.push("leave"); }} />
     </DataProvider>;
@@ -70,17 +76,18 @@ describe("the comments of a link that somebody shared", () => {
   const turn = (value: string) => act(async () => { Object.defineProperty(document, "visibilityState", { value, configurable: true }); document.dispatchEvent(new window.Event("visibilitychange")); await new Promise(done => setTimeout(done, 20)); });
 
   beforeEach(() => {
-    [drafts, did, versions, ended, copy, cut, stays] = [[], [], undefined, false, undefined, false, false];
+    [drafts, did, versions, ended, copy, cut, stays, newest] = [[], [], undefined, false, undefined, false, false, undefined];
+    missing = undefined;
     goal = { thread: "board-link/split", message: "split-2", link: board, page: "/notifications/n1", onThere: () => { did.push("there"); }, onGone: () => { did.push("lost"); } };
     talks = new Map(["main", board.id, "other"].map(name => [name, sampleComments()]));
     const at = (scope: CommentScope) => { if (ended) throw refusal(404); return talks.get(nameOf(scope))!; }, of = (id: string) => { const [talk, rest] = split(id); if (ended) throw refusal(404); return [talk, rest, talks.get(talk)!] as const; };
     const sample = sampleComments();
     server = { ...sample, drafts: () => ({ read: () => drafts, write(next) { drafts = next; } }),
       async who() { did.push("who"); if (!versions) throw refusal(403); return sample.who("v4"); },
-      async access(scope) { did.push(`access ${nameOf(scope)}`); if (nameOf(scope) === "main" && !versions) throw refusal(404); return at(scope).access(scope); },
-      async list(request, cursor) { const talk = request.query.shareId ?? "main"; did.push(`list ${talk}`); const page = await at(talk === "main" ? own : scopeOf(talk)).list(request, cursor); return { ...page, items: page.items.map(each => row(talk, each)) }; },
-      async thread(id) { const [talk, rest, from] = of(id); return row(talk, await from.thread(rest)); },
-      async create(target, ...rest) { did.push(`create ${nameOf(target.scope)}: ${rest[0].body}`); return row(nameOf(target.scope), await at(target.scope).create(target, ...rest)); },
+      async access(scope) { did.push(`access ${nameOf(scope)}`); if (nameOf(scope) === "main" && !versions) throw refusal(404); const access = await at(scope).access(scope); return newest ? { ...access, canCreate: scope.versionId === newest } : access; },
+      async list(request, cursor) { const talk = request.query.shareId ?? "main"; did.push(`list ${talk}`); if (newest) return { items: [], nextCursor: null, total: 0, counts: { open: 0, resolved: 0 } }; const page = await at(talk === "main" ? own : scopeOf(talk)).list(request, cursor); return { ...page, items: page.items.map(each => row(talk, each)) }; },
+      async thread(id) { const [talk, rest, from] = of(id); if (newest) throw refusal(404); return row(talk, await from.thread(rest)); },
+      async create(target, ...rest) { did.push(`create ${nameOf(target.scope)}: ${rest[0].body}${newest ? ` in ${target.scope.versionId}` : ""}`); return row(nameOf(target.scope), await at(target.scope).create(target, ...rest)); },
       async send(target, ...rest) { const { thread } = target.thread, [talk, id, from] = of(thread.id); did.push(`send ${talk}: ${rest[0].body}`); return { ...await from.send({ ...target, thread: { ...target.thread, thread: { ...thread, id } } }, ...rest), threadId: thread.id }; },
       async react(id, ...rest) { const [talk, thread, from] = of(id); did.push(`react ${talk}`); return from.react(thread, ...rest); },
       async people(scope, word) { did.push(`people ${nameOf(scope)}`); return at(scope).people(scope, word); },
@@ -273,6 +280,78 @@ describe("the comments of a link that somebody shared", () => {
     await settle(30);
     assert.deepEqual(did.filter(each => each.startsWith("gone")), ["gone v4"]);
     assert.match(readable(), /This artifact isn’t here.*DraftNot sent yet/s);
+  });
+
+  const again = async () => { await turn("hidden"); await turn("visible"); await settle(30); }, canSend = () => named("Send")?.getAttribute("aria-disabled") !== "true" && !(named("Send") as HTMLButtonElement | undefined)?.disabled;
+
+  it("stay open when a newer version comes, and one tap goes on with the text there, for the same readers", async () => {
+    await open();
+    await list();
+    await type("Why is Bas");
+    newest = "v5";
+    await again();
+    assert.ok(did.includes("gone v4") && sheet().includes(line), readable());
+    assert.deepEqual([field()!.value, canSend()], ["Why is Bas", false]);
+    await type("Why is Basic 38");
+    await press(() => named(way));
+    await comes();
+    assert.deepEqual([field()!.value, canSend(), sheet().includes(line), field()!.getAttribute("aria-label")], ["Why is Basic 38", true, false, "Add a comment, Shared discussion · Board review"]);
+    await press(() => named("Send"));
+    assert.ok(did.includes("create board-link: Why is Basic 38 in v5"), did.join(", "));
+    assert.deepEqual([talksOf(), kept()], [["board-link"], []]);
+  });
+
+  it("keep a text for an old thread, and say that it cannot go there any more", async () => {
+    await open();
+    await type("Yes, one is en");
+    newest = "v5";
+    await again();
+    assert.ok(sheet().includes("There’s a newer version. Replies can’t go to this thread any more."), sheet());
+    assert.deepEqual([field()!.value, canSend(), kept()], ["Yes, one is en", false, ["Yes, one is en (board-link)"]]);
+  });
+
+  it("take a text with pictures along without them", async () => {
+    drafts = [{ ...fresh("See this", board.id), attachments: [{ id: "p1", name: "a.png", mimeType: "image/png", byteSize: 1, width: 1, height: 1 }] }];
+    await open();
+    await list();
+    newest = "v5";
+    await again();
+    await press(() => named(way));
+    await comes();
+    await press(() => document.querySelector("[aria-label^='Draft, See this']"));
+    assert.ok(sheet().includes("Add its pictures again."), sheet());
+    await press(() => named("Send"));
+    assert.ok(did.includes("create board-link: See this in v5"), did.join(", "));
+  });
+
+  it("end in the newer version too when the link ends, and never turn into the artifact's own ones under a text", async () => {
+    await open();
+    await list();
+    newest = "v5";
+    await again();
+    await press(() => named(way));
+    await comes();
+    await type("Not sent yet");
+    ended = true;
+    await press(() => named("Send"));
+    await settle(30);
+    assert.match(readable(), /This artifact isn’t here.*DraftNot sent yet/s);
+    assert.deepEqual([talksOf(), kept()], [["board-link"], ["Not sent yet (board-link)"]]);
+  });
+
+  for (const [what, isOpen] of [["go on with it", true], ["give way to the artifact's own ones if the link does not open it", false]] as const) it(`when a page that is gone brings the newest version by itself: ${what}`, async () => {
+    versions = [version("v5", true)];
+    await open();
+    await controls();
+    const { access } = server;
+    server = { ...server, access: async scope => { if (!isOpen && nameOf(scope) !== "main") throw refusal(404); return access(scope); } };
+    missing = "v4";
+    newest = "v5";
+    await act(async () => { webView.told.onHttpError!({ nativeEvent: { statusCode: 404 } } as never); });
+    await settle(30);
+    await comes();
+    await list();
+    assert.equal(field()!.getAttribute("aria-label"), isOpen ? "Add a comment, Shared discussion · Board review" : "Add a comment", readable());
   });
 
   for (const [whose, link] of [["the artifact's own", undefined], ["a link's", board]] as const) it(`wait while the phone shows its own copy without a connection, and open with the server's page: ${whose}`, async () => {
