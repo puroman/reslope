@@ -35,7 +35,7 @@ for (const mount of ["", "/migration"]) {
     await page.type(search, "missing title");
     await page.waitForSelector(clearSearch, { visible: true });
     assert.equal(new URL(page.url()).searchParams.get("q"), "missing title");
-    assert.match(await page.$eval(".ds-empty", el => el.textContent), /Nothing found.*No artifact matches “missing title”/);
+    assert.match(await page.$eval(".ds-empty", el => el.textContent), /Nothing found.*Nothing in Public matches “missing title”/);
     await page.locator(clearSearch).click();
     await page.waitForSelector(publicRelease, { visible: true });
     await page.locator(".lib-display").click();
