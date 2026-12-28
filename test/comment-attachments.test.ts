@@ -190,6 +190,23 @@ describe("Draft ownership", () => {
     expect(outcomes.find(o => o.status === "rejected")?.reason).toMatchObject({ statusCode: 409 });
   });
 
+  it("shows images in the order the comment names them, not in the order they arrived", async () => {
+    const { put, author, slug, main } = await gallery();
+    const arrived = [await put(), await put(), await put()], [one, two, three] = arrived.map(({ id }) => id);
+    const input = { ...draft(main, "See"), attachmentIds: [three, one, two] };
+    const { detail } = await createComment(visit(author), slug, input), thread = detail.thread.id, message = detail.messages.items[0].id;
+    const shown = async () => (await getCommentDetail(visit(author), slug, thread)).messages.items[0].attachments?.map(({ id }) => id);
+    expect([detail.messages.items[0].attachments?.map(({ id }) => id), await shown()]).toEqual([[three, one, two], [three, one, two]]);
+    await createComment(visit(author), slug, input);
+    expect(await shown()).toEqual([three, one, two]);
+    const four = (await put()).id;
+    const edit = (change: object, expectedRevision: number) => mutateMessage(visit(author), slug, thread, message, { body: "See", expectedRevision, ...change }, "edit");
+    await edit({ attachmentIds: [four, three, two] }, 1);
+    expect(await shown()).toEqual([four, three, two]);
+    await edit({ body: "Only other words" }, 2);
+    expect(await shown()).toEqual([four, three, two]);
+  });
+
   it("keeps the attachment on a stale removal", async () => {
     const { put, publishImage, slug, author } = await gallery();
     const image = await put(), { detail } = await publishImage(image.id);
