@@ -1,12 +1,15 @@
 import { externalDestination, platformDestination } from "@reslope/contracts/preview-navigation";
 
-/** Runs inside the page, so it may use nothing from this file. The reader checks every message again. */
-function watchLinks(mount: string, destination: typeof platformDestination, external: typeof externalDestination) {
+/** Runs inside the page, so it may use nothing from this file. The reader checks every message again. `files` is where the files of a package start. */
+function watchLinks(mount: string, files: string | null, destination: typeof platformDestination, external: typeof externalDestination) {
   const platform = new URL(document.baseURI).origin, embedded = parent !== window;
-  let enabled = false;
+  let enabled = false, saves = false;
   if (embedded) {
     window.addEventListener("message", event => {
-      if (event.source === parent && event.origin === platform && event.data?.type === "artifact:platform-navigation-enabled") enabled = true;
+      if (event.source === parent && event.origin === platform && event.data?.type === "artifact:platform-navigation-enabled") {
+        enabled = true;
+        saves = event.data.files === true;
+      }
     });
     parent.postMessage({ type: "artifact:platform-navigation-ready" }, platform);
   }
@@ -65,12 +68,28 @@ function watchLinks(mount: string, destination: typeof platformDestination, exte
     parent.postMessage(message, platform);
   }
 
+  /** The frame of a package may not start downloads. The reader asks and saves the file. */
+  function save(event: MouseEvent, link: HTMLAnchorElement) {
+    let path;
+    try {
+      const url = new URL(link.href, document.baseURI);
+      if (url.origin !== platform || !url.pathname.startsWith(files!)) return;
+      path = decodeURIComponent(url.pathname.slice(files!.length));
+    } catch { return; }
+    event.preventDefault();
+    parent.postMessage({ type: "artifact:file-download", path }, platform);
+  }
+
   function follow(event: MouseEvent) {
     const middle = event.type === "auxclick";
     if (event.defaultPrevented || event.altKey || event.button !== (middle ? 1 : 0)) return;
     const link = event.composedPath().find((node): node is Element =>
       node instanceof Element && /^(a|area)$/i.test(node.tagName) && node.hasAttribute("href"));
-    if (!link || link.hasAttribute("download")) return;
+    if (!link) return;
+    if (link.hasAttribute("download")) {
+      if (saves && files && link instanceof HTMLAnchorElement) afterPage(event, () => { if (!event.defaultPrevented) save(event, link); });
+      return;
+    }
     const written = link.getAttribute("href")!, modified = middle || event.metaKey || event.ctrlKey || event.shiftKey;
     afterPage(event, () => {
       if (event.defaultPrevented || link.hasAttribute("download")) return;
@@ -82,7 +101,7 @@ function watchLinks(mount: string, destination: typeof platformDestination, exte
   window.addEventListener("auxclick", follow, true);
 }
 
-export function navigationScript(mount: string): string {
-  const args = [JSON.stringify(mount).replaceAll("<", "\\u003c"), platformDestination, externalDestination];
+export function navigationScript(mount: string, files: string | null = null): string {
+  const args = [...[mount, files].map(value => JSON.stringify(value).replaceAll("<", "\\u003c")), platformDestination, externalDestination];
   return `<script data-artifact-bootstrap>(${watchLinks})(${args.join(",")});</script>`;
 }
