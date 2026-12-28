@@ -442,6 +442,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
       await shut();
       await typed("Approve 38? Or 40?", edit);
       expect(await sendable()).toBe(false);
+      expect(await text(".comment-error")).toBe("This discussion is no longer available with your current access. Copy your text before you leave.");
       expect(await page.$(".comment-message-menu")).toBeNull();
       api.shut(false);
       await comeBack();
