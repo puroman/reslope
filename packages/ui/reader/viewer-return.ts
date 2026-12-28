@@ -10,10 +10,10 @@ let unstored: Handoff | undefined; // when the browser refuses session storage
 
 const pathInMount = (pathname: string, mount: string) => pathname === mount || pathname.startsWith(`${mount}/`) ? pathname.slice(mount.length) || "/" : null;
 
-/** The artifact an address belongs to, whatever version or editor it shows. */
+/** The artifact an address belongs to, whatever version or editor it shows. A notification opens one under an address of its own. */
 export function viewerFamily(href: string, mount = ""): string | null {
   const { pathname } = new URL(href, "http://local");
-  return /^\/[sv]\/[^/]+/.exec(pathInMount(pathname, mount) ?? pathname)?.[0] ?? null;
+  return /^\/([sv]|notifications)\/[^/]+/.exec(pathInMount(pathname, mount) ?? pathname)?.[0] ?? null;
 }
 
 /** An address on this site that a reader may be sent back to, or null. */
