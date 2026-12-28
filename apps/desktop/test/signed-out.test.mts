@@ -6,7 +6,7 @@ import { runInNewContext } from "node:vm";
 import { forgetScript, looks } from "../src/signed-out.ts";
 
 /** Storage as a page sees it, whose keys are properties. */
-const storage = (items: Record<string, string>) => Object.create({ removeItem(key: string) { delete this[key]; }, clear() { for (const key of Object.keys(this)) delete this[key]; } }, Object.getOwnPropertyDescriptors(items));
+const storage = (items: Record<string, string>) => Object.create({ removeItem(this: Record<string, unknown>, key: string) { delete this[key]; }, clear(this: Record<string, unknown>) { for (const key of Object.keys(this)) delete this[key]; } }, Object.getOwnPropertyDescriptors(items));
 
 it("takes away what belongs to the person after a sign-out, and leaves how the interface looks", () => {
   const theirs = { 'artifact:comment-drafts:v1:["ada","site"]': "{}", "sites:recent:v1": "{}", "reslope:pins": "{}", "a later release": "1" };
