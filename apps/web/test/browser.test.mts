@@ -1119,6 +1119,25 @@ test("Back brings the library to where it was, and everything new begins at its 
   assert.equal(await top(), 60);
 });
 
+test("the page says that a change was lost with the session, once, and not which", { timeout: 30_000 }, async t => {
+  const { page } = await openLibrary(t, "");
+  await page.waitForSelector("#feed-results[data-ready]");
+  await page.locator('::-p-aria([name="New folder"][role="button"])').click();
+  await page.locator("[role=dialog] input").fill("Secret plan");
+  const context = page.browser().defaultBrowserContext();
+  await context.deleteCookie(...await context.cookies());
+  await page.setRequestInterception(true);
+  page.on("request", request => void (request.method() === "GET" ? request.continue() : request.respond({ status: 401, contentType: "application/json", body: '{"error":"Sign in"}' })));
+  await page.keyboard.press("Enter");
+  await page.waitForSelector(".ds-toast-title ::-p-text(You were signed out, so your last change was not saved.)");
+  await page.waitForSelector("::-p-text(Sign in to see the artifacts shared with you.)");
+  assert.doesNotMatch(await page.evaluate(() => document.body.innerText + JSON.stringify(sessionStorage)), /Secret plan/);
+  await page.reload();
+  await page.waitForSelector("::-p-text(Sign in to see the artifacts shared with you.)");
+  await new Promise(resolve => setTimeout(resolve, 500));
+  assert.equal(await page.$(".ds-toast"), null);
+});
+
 test("Delete in the reader leads back to the part of the library that it was opened from", { timeout: 30_000 }, async t => {
   const { api, page, at } = await openLibrary(t, "", true, { readerFixture: true });
   api.publish("q3", "Third quarter");
@@ -1137,6 +1156,24 @@ test("Delete in the reader leads back to the part of the library that it was ope
   await at("Yours", "?scope=owned");
   await page.waitForSelector(".ds-toast-title ::-p-text(Deleted)");
   assert.equal(await page.$eval(".app-scroll", list => Math.round(list.scrollTop)), 60);
+});
+
+test("Back leads to the last list of the tab when an artifact came by a link from outside", { timeout: 30_000 }, async t => {
+  const { page, at, origin } = await openLibrary(t, "?q=notes", true, { readerFixture: true });
+  await page.waitForSelector("#feed-results[data-ready]");
+  const back = async (wanted: string) => {
+    await page.goto(origin + "/s/q3");
+    await page.waitForFunction(href => document.querySelector("[data-viewer-return]")?.getAttribute("href") === href, {}, wanted);
+  };
+  await back("/?q=notes");
+  // Another one after it knows the first, as a second artifact of a chain does.
+  await page.goto(origin + "/?scope=owned");
+  await at("Yours", "?scope=owned");
+  await back("/?scope=owned");
+  // A tab that has shown no list leads home.
+  await page.evaluate(() => sessionStorage.clear());
+  await page.evaluate(() => history.replaceState(null, ""));
+  await back("/");
 });
 
 test("Ctrl+K puts the cursor in Search, also in a closed sidebar and beside a message", { timeout: 30_000 }, async t => {
