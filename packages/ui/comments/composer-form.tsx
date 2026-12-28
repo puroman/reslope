@@ -30,6 +30,8 @@ export interface ComposerFormProps {
   dropping?: boolean;
   /** A draft may still come back into the box. */
   waiting?: boolean;
+  /** The server refuses this reader now, so nobody is offered to be mentioned. */
+  refused?: boolean;
   endpoint: string; shareToken?: string; placeholder: string;
   /** What went wrong, under the text. */
   notices?: ReactNode; destination?: ReactNode;
@@ -59,7 +61,7 @@ function Sending() {
 }
 
 /** The box to write a comment, a reply or an edit. It stands where the text will appear, and it is one line until it is used. */
-export function ComposerForm({ composer, writing, kind, target, busy, dropping, waiting, endpoint, shareToken, placeholder, notices, destination, onStart, onSend, onClose, onDiscard, onReposition, onAcceptConflict }: ComposerFormProps) {
+export function ComposerForm({ composer, writing, kind, target, busy, dropping, waiting, refused, endpoint, shareToken, placeholder, notices, destination, onStart, onSend, onClose, onDiscard, onReposition, onAcceptConflict }: ComposerFormProps) {
   const t = useT();
   const field = useRef<HTMLTextAreaElement>(null);
   const { text, sending, uploading, conflict } = writing;
@@ -109,8 +111,8 @@ export function ComposerForm({ composer, writing, kind, target, busy, dropping, 
           if (!busy) onSend();
         }} />
       {target && <ImageUploads composer={composer} writing={writing} endpoint={endpoint} shareToken={shareToken} disabled={busy}>
-        <MentionPicker key={JSON.stringify(scopeOf(target))} endpoint={endpoint} shareToken={shareToken} textarea={field} scope={scopeOf(target)} disabled={busy}
-          onInsert={(person, from, to) => { const end = composer.mention(person, from, to); if (end !== null) caret(end); }} />
+        {!refused && <MentionPicker key={JSON.stringify(scopeOf(target))} endpoint={endpoint} shareToken={shareToken} textarea={field} scope={scopeOf(target)} disabled={busy}
+          onInsert={(person, from, to) => { const end = composer.mention(person, from, to); if (end !== null) caret(end); }} />}
       </ImageUploads>}
       <div className="comment-compose-footer ms-auto flex items-center gap-2">
         {written && kind !== "edit" && <Button variant="ghost" size="xs" className={cn(draftButton, microText, "sm:text-2xs/4")} disabled={busy} onClick={onDiscard}>{t("Discard draft")}</Button>}
