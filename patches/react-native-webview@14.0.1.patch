@@ -909,7 +909,7 @@ diff --git a/apple/RNCWebView.mm b/apple/RNCWebView.mm
 index 2be787788bbfdfefe8e327f3aac3c86bf300874d..990c6509962eb1fad2d21c1adf052f3283175385 100644
 --- a/apple/RNCWebView.mm
 +++ b/apple/RNCWebView.mm
-@@ -111,6 +111,11 @@ static inline std::string nullSafeStringWithLength(id value) {
+@@ -111,6 +111,11 @@ - (instancetype)initWithFrame:(CGRect)frame
                  webViewEventEmitter->onShouldStartLoadWithRequest(data);
              };
          };
@@ -921,7 +921,7 @@ index 2be787788bbfdfefe8e327f3aac3c86bf300874d..990c6509962eb1fad2d21c1adf052f32
          _view.onLoadingStart = [self](NSDictionary* dictionary) {
              if (_eventEmitter) {
                  auto webViewEventEmitter = std::static_pointer_cast<RNCWebViewEventEmitter const>(_eventEmitter);
-@@ -324,6 +329,8 @@ static inline std::string nullSafeStringWithLength(id value) {
+@@ -324,6 +329,8 @@ - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &
      REMAP_WEBVIEW_PROP(bounces)
      REMAP_WEBVIEW_PROP(useSharedProcessPool)
      REMAP_WEBVIEW_STRING_PROP(userAgent)
@@ -953,7 +953,7 @@ index 1f637c1d761c867ac5b63c1e16de866798944fc8..d0cbdd98e0244f416ca7d7e0299f6847
  @property (nonatomic, assign) BOOL cacheEnabled;
  @property (nonatomic, assign) BOOL javaScriptEnabled;
 diff --git a/apple/RNCWebViewImpl.m b/apple/RNCWebViewImpl.m
-index 38904266dc37b006274104f4680778ffbfece369..1e7082a91bd68160f0bb331c6fce04b83fb9a70e 100644
+index 38904266dc37b006274104f4680778ffbfece369..3bd0df1e57bb4a469367c0533a26b75184ce1d69 100644
 --- a/apple/RNCWebViewImpl.m
 +++ b/apple/RNCWebViewImpl.m
 @@ -6,6 +6,7 @@
@@ -964,7 +964,7 @@ index 38904266dc37b006274104f4680778ffbfece369..1e7082a91bd68160f0bb331c6fce04b8
  #import <React/RCTConvert.h>
  #import <React/RCTAutoInsetsProtocol.h>
  #import "RNCWKProcessPoolManager.h"
-@@ -114,6 +115,28 @@ NSString *const CUSTOM_SELECTOR = @"_CUSTOM_SELECTOR_";
+@@ -114,6 +115,28 @@ - (void)scrollWheel:(NSEvent *)theEvent {
  #endif // TARGET_OS_OSX
  @end
  
@@ -993,7 +993,7 @@ index 38904266dc37b006274104f4680778ffbfece369..1e7082a91bd68160f0bb331c6fce04b8
  @interface RNCWebViewImpl () <WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler, WKHTTPCookieStoreObserver,
  #if !TARGET_OS_OSX
  UIScrollViewDelegate,
-@@ -145,6 +168,15 @@ RCTAutoInsetsProtocol>
+@@ -145,6 +168,16 @@ @implementation RNCWebViewImpl
    UIStatusBarStyle _savedStatusBarStyle;
  #endif // !TARGET_OS_OSX
    BOOL _savedStatusBarHidden;
@@ -1002,6 +1002,7 @@ index 38904266dc37b006274104f4680778ffbfece369..1e7082a91bd68160f0bb331c6fce04b8
 +  RNCKeptCopy *_copy;
 +  NSInteger _quickDialogs;
 +  NSTimeInterval _dialogClosed;
++  dispatch_block_t _leaveDialog;
 +  NSString *_edge;
 +  BOOL _looking;
 +  NSTimeInterval _looked;
@@ -1009,7 +1010,7 @@ index 38904266dc37b006274104f4680778ffbfece369..1e7082a91bd68160f0bb331c6fce04b8
  
  #if defined(__IPHONE_OS_VERSION_MAX_ALLOWED) && __IPHONE_OS_VERSION_MAX_ALLOWED >= 110000 /* __IPHONE_11_0 */
    UIScrollViewContentInsetAdjustmentBehavior _savedContentInsetAdjustmentBehavior;
-@@ -389,6 +421,7 @@ RCTAutoInsetsProtocol>
+@@ -389,6 +422,7 @@ - (BOOL)canPerformAction:(SEL)action withSender:(id)sender
   */
  - (WKWebView *)webView:(WKWebView *)webView createWebViewWithConfiguration:(WKWebViewConfiguration *)configuration forNavigationAction:(WKNavigationAction *)navigationAction windowFeatures:(WKWindowFeatures *)windowFeatures
  {
@@ -1017,7 +1018,7 @@ index 38904266dc37b006274104f4680778ffbfece369..1e7082a91bd68160f0bb331c6fce04b8
    if (!navigationAction.targetFrame.isMainFrame) {
      NSURL *url = navigationAction.request.URL;
  
-@@ -418,6 +451,11 @@ RCTAutoInsetsProtocol>
+@@ -418,6 +452,11 @@ - (void)webView:(WKWebView *)webView runOpenPanelWithParameters:(WKOpenPanelPara
        completionHandler(nil);
    }];
  }
@@ -1029,7 +1030,7 @@ index 38904266dc37b006274104f4680778ffbfece369..1e7082a91bd68160f0bb331c6fce04b8
  #endif //Target_OS_OSX
  
  - (WKWebViewConfiguration *)setUpWkWebViewConfig
-@@ -487,9 +525,13 @@ RCTAutoInsetsProtocol>
+@@ -487,9 +526,13 @@ - (WKWebViewConfiguration *)setUpWkWebViewConfig
    }
  #endif
  
@@ -1046,7 +1047,12 @@ index 38904266dc37b006274104f4680778ffbfece369..1e7082a91bd68160f0bb331c6fce04b8
    [self resetupScripts:wkWebViewConfig];
  
    if(@available(macos 10.11, ios 9.0, *)) {
-@@ -517,7 +559,6 @@ RCTAutoInsetsProtocol>
+@@ -514,10 +557,11 @@ - (WKWebViewConfiguration *)setUpWkWebViewConfig
+ 
+ - (void)didMoveToWindow
+ {
++  // Another screen has come in front of the page.
++  if (self.window == nil) [self leaveDialog];
    if (self.window != nil && _webView == nil) {
      WKWebViewConfiguration *wkWebViewConfig = [self setUpWkWebViewConfig];
      _webView = [[RNCWKWebView alloc] initWithFrame:self.bounds configuration: wkWebViewConfig];
@@ -1054,7 +1060,7 @@ index 38904266dc37b006274104f4680778ffbfece369..1e7082a91bd68160f0bb331c6fce04b8
  #if !TARGET_OS_OSX
      // Apply once at creation time. The prop is documented as non-reactive —
      // toggling it after mount cannot restore the observers WKWebView registers internally
-@@ -566,11 +607,8 @@ RCTAutoInsetsProtocol>
+@@ -566,11 +610,8 @@ - (void)didMoveToWindow
  
      _webView.customUserAgent = _userAgent;
  
@@ -1068,10 +1074,11 @@ index 38904266dc37b006274104f4680778ffbfece369..1e7082a91bd68160f0bb331c6fce04b8
  
  #if defined(__IPHONE_OS_VERSION_MAX_ALLOWED) && __IPHONE_OS_VERSION_MAX_ALLOWED >= 130000 /* __IPHONE_13_0 */
      if (@available(iOS 13.0, *)) {
-@@ -627,11 +665,24 @@ RCTAutoInsetsProtocol>
+@@ -627,11 +668,25 @@ - (void)destroyWebView
  - (void)removeFromSuperview
  #endif
  {
++  [self leaveDialog];
 +  // React Native gives this view to the next page.
 +  _quickDialogs = 0;
 +  _loaded = _edge = nil;
@@ -1093,7 +1100,7 @@ index 38904266dc37b006274104f4680778ffbfece369..1e7082a91bd68160f0bb331c6fce04b8
      if (@available(iOS 15.0, macOS 12.0, *)) {
          [_webView pauseAllMediaPlaybackWithCompletionHandler:nil];
      } else if (@available(iOS 14.5, macOS 11.3, *)) {
-@@ -789,6 +840,7 @@ RCTAutoInsetsProtocol>
+@@ -789,6 +844,7 @@ - (void)setAutomaticallyAdjustsScrollIndicatorInsets:(BOOL)automaticallyAdjustsS
  - (void)userContentController:(WKUserContentController *)userContentController
        didReceiveScriptMessage:(WKScriptMessage *)message
  {
@@ -1101,7 +1108,7 @@ index 38904266dc37b006274104f4680778ffbfece369..1e7082a91bd68160f0bb331c6fce04b8
    if ([message.name isEqualToString:HistoryShimName]) {
      if (_onLoadingFinish) {
        NSMutableDictionary<NSString *, id> *event = [self baseEvent];
-@@ -808,11 +860,7 @@ RCTAutoInsetsProtocol>
+@@ -808,11 +864,7 @@ - (void)userContentController:(WKUserContentController *)userContentController
  - (void)setSource:(NSDictionary *)source
  {
    if (![_source isEqualToDictionary:source]) {
@@ -1114,7 +1121,7 @@ index 38904266dc37b006274104f4680778ffbfece369..1e7082a91bd68160f0bb331c6fce04b8
    }
  }
  
-@@ -856,7 +904,8 @@ RCTAutoInsetsProtocol>
+@@ -856,7 +908,8 @@ - (void)visitSource
      if (!baseURL) {
        baseURL = [NSURL URLWithString:@"about:blank"];
      }
@@ -1124,7 +1131,7 @@ index 38904266dc37b006274104f4680778ffbfece369..1e7082a91bd68160f0bb331c6fce04b8
      return;
    }
    // Add cookie for subsequent resource requests sent by page itself, if cookie was set in headers on WebView
-@@ -1060,6 +1109,9 @@ RCTAutoInsetsProtocol>
+@@ -1060,6 +1113,9 @@ - (void)setScrollEnabled:(BOOL)scrollEnabled
  // UIScrollViewDelegate method
  - (void)scrollViewDidScroll:(UIScrollView *)scrollView
  {
@@ -1134,7 +1141,7 @@ index 38904266dc37b006274104f4680778ffbfece369..1e7082a91bd68160f0bb331c6fce04b8
    // Don't allow scrolling the scrollView.
    if (!_scrollEnabled) {
      scrollView.bounds = _webView.bounds;
-@@ -1210,14 +1262,26 @@ RCTAutoInsetsProtocol>
+@@ -1210,17 +1266,68 @@ - (void)                    webView:(WKWebView *)webView
  
  #pragma mark - WKNavigationDelegate methods
  
@@ -1148,6 +1155,45 @@ index 38904266dc37b006274104f4680778ffbfece369..1e7082a91bd68160f0bb331c6fce04b8
 +  return _quickDialogs == 5 || top.presentedViewController || ![self isDescendantOfView:top.view];
 +}
 +
++/** The page goes, so its dialog does too. */
++- (void)leaveDialog
++{
++  dispatch_block_t leave = _leaveDialog;
++  if (leave) leave();
++}
++
++#if !TARGET_OS_OSX
++/** Takes the answer of the person, or else `no` when the page is left. The page has to get exactly one: without it, or with a second one,
++    the system ends the app. */
++- (void (^)(dispatch_block_t))answerOf:(UIAlertController *)dialog orLeft:(dispatch_block_t)no
++{
++  [self leaveDialog];
++  __weak UIAlertController *shown = dialog;
++  __block BOOL answered = NO;
++  void (^once)(dispatch_block_t) = ^(dispatch_block_t answer) {
++    if (answered) return;
++    answered = YES;
++    self->_leaveDialog = nil;
++    self->_dialogClosed = NSProcessInfo.processInfo.systemUptime;
++    answer();
++  };
++  _leaveDialog = ^{
++    once(no);
++    // Something of the app can lie over it, and would go with it.
++    if (!shown.presentedViewController) [shown dismissViewControllerAnimated:NO completion:nil];
++  };
++  return once;
++}
++
++- (void)showDialog:(UIAlertController *)dialog
++{
++  [[self topViewController] presentViewController:dialog animated:YES completion:^{
++    // The page was left while it came up, when the system does not take it away.
++    if (!self->_leaveDialog && !dialog.presentedViewController) [dialog dismissViewControllerAnimated:NO completion:nil];
++  }];
++}
++#endif // !TARGET_OS_OSX
++
  /**
   * alert
   */
@@ -1156,53 +1202,70 @@ index 38904266dc37b006274104f4680778ffbfece369..1e7082a91bd68160f0bb331c6fce04b8
  #if !TARGET_OS_OSX
 -  UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"" message:message preferredStyle:UIAlertControllerStyleAlert];
 -  [alert addAction:[UIAlertAction actionWithTitle:@"Ok" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+-    completionHandler();
 +  if ([self refusesDialog]) return dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{ completionHandler(); });
 +  UIAlertController *alert = [UIAlertController alertControllerWithTitle:_dialogTitle message:[message substringToIndex:MIN(message.length, 2000ul)] preferredStyle:UIAlertControllerStyleAlert];
++  void (^once)(dispatch_block_t) = [self answerOf:alert orLeft:completionHandler];
 +  [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
-+    self->_dialogClosed = NSProcessInfo.processInfo.systemUptime;
-     completionHandler();
++    once(completionHandler);
    }]];
-   [[self topViewController] presentViewController:alert animated:YES completion:NULL];
-@@ -1235,11 +1299,14 @@ RCTAutoInsetsProtocol>
+-  [[self topViewController] presentViewController:alert animated:YES completion:NULL];
++  [self showDialog:alert];
+ #else
+   NSAlert *alert = [[NSAlert alloc] init];
+   [alert setMessageText:message];
+@@ -1235,14 +1342,16 @@ - (void)webView:(WKWebView *)webView runJavaScriptAlertPanelWithMessage:(NSStrin
   */
  - (void)webView:(WKWebView *)webView runJavaScriptConfirmPanelWithMessage:(NSString *)message initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(BOOL))completionHandler{
  #if !TARGET_OS_OSX
 -  UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"" message:message preferredStyle:UIAlertControllerStyleAlert];
 -  [alert addAction:[UIAlertAction actionWithTitle:@"Ok" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+-    completionHandler(YES);
 +  if ([self refusesDialog]) return dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{ completionHandler(NO); });
 +  UIAlertController *alert = [UIAlertController alertControllerWithTitle:_dialogTitle message:[message substringToIndex:MIN(message.length, 2000ul)] preferredStyle:UIAlertControllerStyleAlert];
++  void (^once)(dispatch_block_t) = [self answerOf:alert orLeft:^{ completionHandler(NO); }];
 +  [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
-+    self->_dialogClosed = NSProcessInfo.processInfo.systemUptime;
-     completionHandler(YES);
++    once(^{ completionHandler(YES); });
    }]];
    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:^(__unused UIAlertAction *action) {
-+    self->_dialogClosed = NSProcessInfo.processInfo.systemUptime;
-     completionHandler(NO);
+-    completionHandler(NO);
++    once(^{ completionHandler(NO); });
    }]];
-   [[self topViewController] presentViewController:alert animated:YES completion:NULL];
-@@ -1260,15 +1327,18 @@ RCTAutoInsetsProtocol>
+-  [[self topViewController] presentViewController:alert animated:YES completion:NULL];
++  [self showDialog:alert];
+ #else
+   NSAlert *alert = [[NSAlert alloc] init];
+   [alert setMessageText:message];
+@@ -1260,20 +1369,22 @@ - (void)webView:(WKWebView *)webView runJavaScriptConfirmPanelWithMessage:(NSStr
   */
  - (void)webView:(WKWebView *)webView runJavaScriptTextInputPanelWithPrompt:(NSString *)prompt defaultText:(NSString *)defaultText initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(NSString *))completionHandler{
  #if !TARGET_OS_OSX
 -  UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"" message:prompt preferredStyle:UIAlertControllerStyleAlert];
 +  if ([self refusesDialog]) return dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{ completionHandler(nil); });
 +  UIAlertController *alert = [UIAlertController alertControllerWithTitle:_dialogTitle message:[prompt substringToIndex:MIN(prompt.length, 2000ul)] preferredStyle:UIAlertControllerStyleAlert];
++  void (^once)(dispatch_block_t) = [self answerOf:alert orLeft:^{ completionHandler(nil); }];
    [alert addTextFieldWithConfigurationHandler:^(UITextField *textField) {
 -    textField.text = defaultText;
 +    textField.text = [defaultText substringToIndex:MIN(defaultText.length, 2000ul)];
    }];
 -  UIAlertAction *okAction = [UIAlertAction actionWithTitle:@"Ok" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+-    completionHandler([[alert.textFields lastObject] text]);
 +  UIAlertAction *okAction = [UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
-+    self->_dialogClosed = NSProcessInfo.processInfo.systemUptime;
-     completionHandler([[alert.textFields lastObject] text]);
++    once(^{ completionHandler([[alert.textFields lastObject] text]); });
    }];
    [alert addAction:okAction];
    UIAlertAction *cancelAction = [UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:^(__unused UIAlertAction *action) {
-+    self->_dialogClosed = NSProcessInfo.processInfo.systemUptime;
-     completionHandler(nil);
+-    completionHandler(nil);
++    once(^{ completionHandler(nil); });
    }];
    [alert addAction:cancelAction];
-@@ -1335,6 +1405,96 @@ RCTAutoInsetsProtocol>
+   alert.preferredAction = okAction;
+-  [[self topViewController] presentViewController:alert animated:YES completion:NULL];
++  [self showDialog:alert];
+ #else
+   NSAlert *alert = [[NSAlert alloc] init];
+   [alert setMessageText:prompt];
+@@ -1335,6 +1446,96 @@ -(UIViewController *)topViewController{
  
  #endif // !TARGET_OS_OSX
  
@@ -1299,7 +1362,7 @@ index 38904266dc37b006274104f4680778ffbfece369..1e7082a91bd68160f0bb331c6fce04b8
  /**
   * Decides whether to allow or cancel a navigation.
   * @see https://fburl.com/42r9fxob
-@@ -1362,6 +1522,16 @@ RCTAutoInsetsProtocol>
+@@ -1362,6 +1563,16 @@ - (void)                  webView:(WKWebView *)webView
      BOOL isTopFrame = [request.URL isEqual:request.mainDocumentURL];
      BOOL hasTargetFrame = navigationAction.targetFrame != nil;
  
@@ -1316,7 +1379,7 @@ index 38904266dc37b006274104f4680778ffbfece369..1e7082a91bd68160f0bb331c6fce04b8
      if (_onOpenWindow && !hasTargetFrame) {
        // When OnOpenWindow should be called, we want to prevent the navigation
        // If not prevented, the `decisionHandler` is called first and after that `createWebViewWithConfiguration` is called
-@@ -1459,7 +1629,7 @@ RCTAutoInsetsProtocol>
+@@ -1459,7 +1670,7 @@ - (void)                    webView:(WKWebView *)webView
    if ([navigationResponse.response isKindOfClass:[NSHTTPURLResponse class]]) {
      NSHTTPURLResponse *response = (NSHTTPURLResponse *)navigationResponse.response;
      NSInteger statusCode = response.statusCode;
@@ -1325,7 +1388,7 @@ index 38904266dc37b006274104f4680778ffbfece369..1e7082a91bd68160f0bb331c6fce04b8
        if (statusCode >= 400) {
          NSMutableDictionary<NSString *, id> *httpErrorEvent = [self baseEvent];
          [httpErrorEvent addEntriesFromDictionary: @{
-@@ -1478,7 +1648,9 @@ RCTAutoInsetsProtocol>
+@@ -1478,7 +1689,9 @@ - (void)                    webView:(WKWebView *)webView
      if (isAttachment || !navigationResponse.canShowMIMEType) {
        if (_onFileDownload) {
          policy = WKNavigationResponsePolicyCancel;
@@ -1336,7 +1399,7 @@ index 38904266dc37b006274104f4680778ffbfece369..1e7082a91bd68160f0bb331c6fce04b8
          NSMutableDictionary<NSString *, id> *downloadEvent = [self baseEvent];
          [downloadEvent addEntriesFromDictionary: @{
            @"downloadUrl": (response.URL).absoluteString,
-@@ -1582,6 +1754,7 @@ RCTAutoInsetsProtocol>
+@@ -1582,6 +1795,7 @@ -(void)appWillResignActive
  - (void)webView:(WKWebView *)webView
  didFinishNavigation:(WKNavigation *)navigation
  {
@@ -1344,7 +1407,7 @@ index 38904266dc37b006274104f4680778ffbfece369..1e7082a91bd68160f0bb331c6fce04b8
    if (_ignoreSilentHardwareSwitch) {
      [self forceIgnoreSilentHardwareSwitch:true];
    }
-@@ -1605,9 +1778,15 @@ didFinishNavigation:(WKNavigation *)navigation
+@@ -1605,9 +1819,15 @@ - (void)cookiesDidChangeInCookieStore:(WKHTTPCookieStore *)cookieStore
    }
  }
  
@@ -1361,7 +1424,7 @@ index 38904266dc37b006274104f4680778ffbfece369..1e7082a91bd68160f0bb331c6fce04b8
  }
  
  - (void)goForward
-@@ -1842,8 +2021,24 @@ didFinishNavigation:(WKNavigation *)navigation
+@@ -1842,8 +2062,24 @@ - (void)syncCookiesToWebView:(void (^)(void))completion {
    [self writeCookiesToWebView:cookies completion:completion];
  }
  
