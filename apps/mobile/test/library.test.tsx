@@ -10,7 +10,7 @@ import { ago } from "../src/ago.ts";
 import ArtifactScreen from "../src/app/artifact/[slug].tsx";
 import FolderScreen from "../src/app/folder/[id].tsx";
 import Start from "../src/app/index.tsx";
-import { findFile, loadCover, openArtifact, previewAddress, readArtifacts, readAudience, readFolders, readVersions, setPinned } from "../src/artifacts.ts";
+import { findFile, loadCover, openArtifact, previewAddress, readArtifacts, readDetails, readFolders, readVersions, setPinned } from "../src/artifacts.ts";
 import { connections, requests } from "../src/connections.ts";
 import { keepCover, keptCover, tidyCovers } from "../src/covers.ts";
 import { Picture } from "../src/parts/picture.tsx";
@@ -222,18 +222,23 @@ describe("what the server says beside the page of an artifact", () => {
     says({ versions: [version] }, 500);
     assert.deepEqual(await readVersions(alex, "a", never), { ok: false, reason: "problem" });
     phone.fetch = async () => { throw new Error("No route"); };
-    assert.deepEqual([await readVersions(alex, "a", never), await readAudience(alex, "a", never)], [{ ok: false, reason: "unreachable" }, undefined]);
+    assert.deepEqual([await readVersions(alex, "a", never), await readDetails(alex, "a", never)], [{ ok: false, reason: "unreachable" }, undefined]);
   });
 
-  it("is who can open it, and nothing if it says something else", async () => {
+  it("is who can open it and its card, and nothing if it says something else", async () => {
     const alex = await add("alex"), details = { audience: "tenant", visibility: "private", pinned: false, tags: [], tagGroups: [], participants: [] };
     const metadata = { slug: "a", title: "A", description: null, kind: "single", version: { id: "v2" }, details };
     says(metadata);
-    assert.equal(await readAudience(alex, "a", never), "tenant");
-    for (const wrong of [{ ...metadata, details: { ...details, audience: "everybody" } }, { ...metadata, details: undefined }, {}]) {
+    assert.deepEqual(await readDetails(alex, "a", never), { audience: "tenant", card: undefined });
+    for (const wrong of [{ ...metadata, details: { ...details, audience: "everybody" } }, { ...metadata, details: undefined }]) {
       says(wrong);
-      assert.equal(await readAudience(alex, "a", never), undefined);
+      assert.deepEqual(await readDetails(alex, "a", never), { audience: undefined, card: undefined });
     }
+    says({});
+    assert.equal(await readDetails(alex, "a", never), undefined);
+    says({ ...metadata, details: { ...details, pinned: true }, visit: { entry: "index.html", versionCount: 2, createdAt: 3, updatedAt: 5, authorName: "Mei Tanaka" } });
+    assert.deepEqual((await readDetails(alex, "a", never))?.card,
+      { slug: "a", title: "A", kind: "single", updatedAt: 5, own: false, pinned: true, author: "Mei Tanaka", official: false, page: "/s/a", cover: undefined });
   });
 });
 
