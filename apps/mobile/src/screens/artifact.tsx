@@ -88,7 +88,7 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
   /** The person has read that this version is there on the server. */
   const [told, setTold] = useState<string>();
   /** The server is asked for another version. The page waits below, in case that does not open. */
-  const [choosing, setChoosing] = useState(false), seen = shown && !choosing, /** What the person goes on with once its version is there, until they close the comments. */ [next, setNext] = useState<Draft>();
+  const [choosing, setChoosing] = useState(false), seen = shown && !choosing, /** What the person goes on with once its version is there, until they close the comments. Without a draft it is whatever the newest version takes by itself. */ [next, setNext] = useState<Draft | "newest">();
   const { answer, audience, doubt, again, look } = useVersions(library, slug, there ? address : undefined), known = answer?.ok ? answer.versions.find(({ id }) => id === address?.versionId) : undefined;
   /** The person may not open this version by themselves, or the server has not said so yet. The link that lets them in can end at any time. */
   const guest = link && !known ? goal?.page ?? "/" : undefined;
@@ -101,7 +101,7 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
   if (talk && !there) setTalk(false);
   // Over a copy they would wait for a server that is not there.
   if (comes && there && address && !talk) setTalk(true);
-  const arrives = there && next !== undefined && next.scope.versionId === address?.versionId;
+  const arrives = there && next !== undefined && (next === "newest" || next.scope.versionId === address?.versionId);
   if (arrives && !talk) setTalk(true);
   // Without a question it waits for the page of another version.
   if (trip && !there && (trip.ask || trip.file !== undefined || stopped || !address)) setTrip(undefined);
@@ -120,7 +120,7 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
   const framed = !unable && uses.length > 0 && !uses.includes("preview-frame");
   const shared = address && framed ? { baseUrl: library.baseUrl, slug, binding: address.binding, send: sendFor(library), onUnable: () => setUnable(true) } : undefined;
   /** Opens another version, or says why not. `draft`: the person goes on with it there. */
-  const turn = async (id: string, draft?: Draft) => {
+  const turn = async (id?: string, draft?: typeof next) => {
     setChoosing(true);
     const refused = await reading.choose(id);
     if (refused) {
@@ -144,7 +144,7 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
     return true;
   };
   // Its place brings its text with it.
-  useEffect(() => { if (arrives) comments.place(next.anchor!); }, [comments, arrives, next]);
+  useEffect(() => { if (arrives && next !== "newest") comments.place(next.anchor!); }, [comments, arrives, next]);
   const write = () => { setState("rest"); setWrites(true); setTalk(true); };
   const closeTalk = () => { setTalk(false); setComes(false); setWrites(false); setMissed(undefined); setNext(undefined); };
   /** Beside the place if the comments are open, and over the page if not. */
@@ -277,7 +277,7 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
         )}
         {there && !choosing && <Controls library={library} slug={slug} title={title} page={page} edges={edges} tag={kept ? offlineTag(kept.copy.number) : tagOf(known)} offline={!!kept} like={like} keeping={keeping} audience={whoOpens(audience, recents(library).opened.some(each => each.slug === slug && each.own))}
           comments={comments} news={news} onLatest={latest && (() => void choose(latest))} covered={covered} state={state} setState={next => { opened.current = true; if (!open) setSaid(undefined); setState(next); }} onComments={() => { setTrip(undefined); setTalk(true); }} onWhole={() => { comments.whole(); write(); }} onVersions={() => { if (answer?.ok === false) again(); setList(true); }} onLeave={onLeave} guest={guest} />}
-        <Comments library={library} comments={comments} open={talk} goal={comes ? goal : undefined} onLeave={onLeave} onClose={() => { /* The system also says so after the app has closed them. */ if (talk) setTrip(undefined); else if (next) return; closeTalk(); }} writes={writes} onGo={kept || unreadable ? undefined : go} missed={missed} onVisit={draft => turn(draft.scope.versionId, draft)} onPick={kept || unreadable ? undefined : () => { closeTalk(); setTrip(undefined); setAsk({ covered: { top: insets.top + 120, bottom: 0.6 * height } }); setState("pick"); }} />
+        <Comments library={library} comments={comments} open={talk} goal={comes ? goal : undefined} onLeave={onLeave} onClose={() => { /* The system also says so after the app has closed them. */ if (talk) setTrip(undefined); else if (next) return; closeTalk(); }} writes={writes} onGo={kept || unreadable ? undefined : go} missed={missed} onVisit={draft => turn(draft.scope.versionId, draft)} onNewest={() => turn(undefined, "newest")} onPick={kept || unreadable ? undefined : () => { closeTalk(); setTrip(undefined); setAsk({ covered: { top: insets.top + 120, bottom: 0.6 * height } }); setState("pick"); }} />
         <Versions library={library} answer={answer} shown={address?.versionId} open={list} onClose={() => setList(false)} onAgain={again} onChoose={version => void choose(version)} />
         <Alert open={asking?.answer !== undefined} title={t("Save this file?")} message={asking ? t("This artifact wants to save {name} ({size}).", { name: asking.name, size: fmtBytes(asking.size) }) : ""} action={t("Save")} onAction={() => asking?.answer?.(true)} onCancel={() => asking?.answer?.(false)} />
         <NoRoom open={full} onClose={() => setFull(false)} onCopies={onCopies} />
