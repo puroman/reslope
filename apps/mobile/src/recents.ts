@@ -3,6 +3,8 @@ import { jsonFile } from "@/files";
 
 const most = 3;
 const kept = new Map<string, Recents>();
+/** Accounts that are leaving or gone. The person can still open something, or an answer can come late. */
+const gone = new Set<string>();
 const file = (id: string) => jsonFile(`recent-${id}.json`);
 
 /** What the file has, as far as it is what this app wrote. */
@@ -29,6 +31,7 @@ export function recentsOf({ id }: Pick<Library, "id">) {
 }
 
 function change({ id }: Library, next: Partial<Recents>) {
+  if (gone.has(id)) return;
   const recents = { ...recentsOf({ id }), ...next };
   kept.set(id, recents);
   // A phone without space knows it until the app is closed.
@@ -51,7 +54,14 @@ export function renewOpened(library: Library, latest: Artifact[]) {
 export const renewPin = (library: Library, slug: string, pinned: boolean) =>
   renewOpened(library, recentsOf(library).opened.filter(each => each.slug === slug).map(each => ({ ...each, pinned })));
 
+/** Nothing of an account stays when it leaves the phone. */
 export function dropRecents(id: string) {
+  gone.add(id);
   file(id).remove();
   kept.delete(id);
+}
+
+/** The account could not leave after all. */
+export function allowRecents(id: string) {
+  gone.delete(id);
 }
