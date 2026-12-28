@@ -76,6 +76,13 @@ it("does not bring a closed window about Get and Send back with a state from bef
   closed();
   await new Promise(done => setTimeout(done, 20));
   assert.match(page.text(".dialog h2")!, /Other/);
+  // Also when the app gives no answer after the close.
+  state = Promise.reject(new Error("No answer"));
+  page.all(".dialog button").find(button => button.ariaLabel === "Close")!.click();
+  closed();
+  await new Promise(done => setTimeout(done, 20));
+  page.heard.onState({ ...base, number: 4, servers: [here], move });
+  assert.match(page.text(".dialog h2")!, /Plan|Acme/);
 });
 
 it("says how a first Send that stopped goes on", async () => {

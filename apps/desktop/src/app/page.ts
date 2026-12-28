@@ -145,10 +145,7 @@ function closeMove() {
   if (!state.move) return;
   state.move = undefined;
   closing++;
-  void app.move("close", "", "", "", "").catch(() => {}).then(() => app.state()).then(next => {
-    closing--;
-    renew(next);
-  });
+  void app.move("close", "", "", "", "").catch(() => {}).then(() => app.state()).finally(() => { closing--; }).then(renew, () => {});
 }
 function takeLink(next: Offer) {
   if (mustAnswer()) {
