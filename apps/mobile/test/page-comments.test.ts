@@ -142,9 +142,12 @@ describe("the question where a comment is", () => {
     assert.deepEqual(answers.splice(0), [{ found: false }]);
     asked.close();
     const { length } = posted;
-    ask({ find: { ...heading, filePath: "more/b.html" } });
-    say(ready);
-    assert.deepEqual([answers, posted.slice(length).some(({ command }) => command.type === "locate")], [[{ found: false, elsewhere: true }], false]);
+    for (const find of [{ ...heading, filePath: "more/b.html" }, { kind: "image", schemaVersion: 1, filePath: "plan.png", region: { kind: "point", point: { x: 0.5, y: 0.5 } } } as const]) {
+      ask({ find });
+      say(ready);
+      assert.deepEqual([answers.splice(0), posted.slice(length).some(({ command }) => command.type === "locate")], [[{ found: false, elsewhere: true }], false]);
+      asked.close();
+    }
   });
 
   it("does not last for ever if the page never takes the mark away", () => {
