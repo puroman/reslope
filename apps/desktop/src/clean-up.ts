@@ -39,6 +39,14 @@ export async function createCleanUp(path: string) {
   };
 }
 
+/** Deletes what the interface has stored for people who signed out. Chromium keeps the text in its files long after a clearing, and a clearing can fail. Only before their sessions open. */
+export async function removeWork(data: string, ids: string[]) {
+  for (const id of ids) for (const part of ["Local Storage", "Session Storage"]) {
+    // Electron writes the names in small letters.
+    await rm(join(data, "Partitions", partition({ id }, false).toLowerCase(), part), { recursive: true, force: true }).catch(() => {});
+  }
+}
+
 /** Deletes the folders of browser sessions whose server has left the list. Chromium writes in them until the app quits, and what stays there names the server. */
 export async function removeLeftFolders(data: string, kept: string[]) {
   const all = join(data, "Partitions"), name = (id: string) => partition({ id }, false);

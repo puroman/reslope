@@ -6,6 +6,8 @@ interface ReaderState {
   /** Null for a person who has no comments here. `open` is null until they are counted, and only when `ready` does a press on the button do something. */
   comments: { open: number | null; unread: number; ready: boolean } | null;
   share: boolean;
+  /** The menu has something in it. */
+  more: boolean;
   word: InPanel["word"];
   /** With a dialog open, the page takes only the way back. */
   open: "comments" | InPanel["open"];

@@ -144,14 +144,14 @@ function closeMove() {
   void app.move("close", "", "", "", "");
 }
 function takeLink(next: Offer) {
-  if (mustAnswer() && !link?.unfinished) {
+  if (mustAnswer()) {
     // The later link to the same server takes the place of the one on the screen. Any other one is dropped.
-    if (link?.server !== next.server || next.unfinished) return tell(t("The link was not opened. Finish here, then open it again."));
+    if (link?.server !== next.server) return tell(t("The link was not opened. Finish here, then open it again."));
     link = { ...next, accounts: link.accounts };
   } else {
     // Closes a menu or Settings.
-    go(next.accounts.length ? null : "add", next.accounts.length === 1 && !next.unfinished ? null : next);
-    if (next.accounts.length === 1 && !next.unfinished) return void app.openLink(next.address, next.accounts[0]);
+    go(next.accounts.length ? null : "add", next.accounts.length === 1 ? null : next);
+    if (next.accounts.length === 1) return void app.openLink(next.address, next.accounts[0]);
   }
   tooEarly = Date.now() + 1000;
   markEarly(document);
@@ -270,7 +270,7 @@ function reason(step: Exclude<Step, "starting" | "waiting" | "finishing" | "done
   switch (step) {
     case "declined": case "expired": return say("circle-x", "danger", t("Sign-in wasn’t approved"),
       t("{address} said the request was declined or timed out.", { address }) + added);
-    case "timed-out": return say("circle-x", "danger", t("Sign-in wasn’t approved"), t("Your browser didn’t come back within ten minutes.") + added);
+    case "timed-out": return say("circle-x", "danger", t("Sign-in took too long"), t("Your browser didn’t come back within ten minutes.") + added);
     case "wrong-account": return say("user-round-check", "warn", t("You signed in as {account}", { account }),
       t("This sign-in is for {expected} on {name}. In the browser, choose Switch account and sign in as that one.", { name, expected: expected ?? "" }));
     case "already-signed-in": return there?.ended
@@ -719,16 +719,14 @@ function openWith(id: string) {
   draw();
   void app.openLink(address, id);
 }
-/** More than one account can open the link from the browser, or the page there cannot be left now. */
-function linkDialog({ server, accounts, unfinished }: Offer) {
+/** More than one account can open the link from the browser. */
+function linkDialog({ server, accounts }: Offer) {
   const close = () => { link = null; draw(); }, host = server.replace(/^https:\/\//, ""), places = accounts.flatMap(id => state.servers.find(server => server.id === id) ?? []);
   return h("div", { class: "scrim move", click: event => { if (event.target === event.currentTarget) close(); } }, h("div", { class: "dialog", role: "dialog", "aria-labelledby": "opens" },
-    h("header", {}, h("h2", { id: "opens", ...onTitle }, unfinished ? t("The artifact was not opened") : t("Open with")), button(icon("x"), "btn ghost icon", close, { "aria-label": t("Close") })),
-    unfinished ? h("div", { class: "body" }, h("p", {}, t("The page from {address} that is open in the app has something unfinished. Finish it on that page, then open the link again.", { address: host }))) :
+    h("header", {}, h("h2", { id: "opens", ...onTitle }, t("Open with")), button(icon("x"), "btn ghost icon", close, { "aria-label": t("Close") })),
     h("div", { class: "body" }, h("p", {}, t("A link in your browser leads to an artifact on {address}. Which account do you want to use?", { address: host })),
       h("div", { class: "rows clip" }, ...places.map(({ id, name, account = host, signedIn }) => h("button", { type: "button", class: "pick", "data-id": id, "data-early": true, click: () => openWith(id) },
-        h("span", {}, h("b", {}, name), h("small", {}, signedIn === false ? t("{account} · Signed out", { account }) : account)), icon("chevron-right"))))),
-    unfinished && h("footer", {}, button(t("Close"), "btn", close))));
+        h("span", {}, h("b", {}, name), h("small", {}, signedIn === false ? t("{account} · Signed out", { account }) : account)), icon("chevron-right")))))));
 }
 
 const focusFirst = (how?: FocusOptions) => document.querySelector<HTMLElement>("[data-first]")?.focus(how);
@@ -742,6 +740,7 @@ function markReader(within: ParentNode) {
   const off = silent || said.open === "dialog" || mustAnswer(), { open, unread = 0, ready } = said.comments ?? {};
   comments.hidden = !said.comments;
   share.hidden = !said.share;
+  more.hidden = said.more === false;
   comments.disabled = off || !ready;
   share.disabled = more.disabled = off;
   comments.ariaExpanded = String(said.open === "comments");
@@ -905,7 +904,11 @@ document.addEventListener("pointermove", event => {
 });
 for (const end of ["pointerup", "pointercancel"]) document.addEventListener(end, () => { dragged = null; });
 
-app.onShow(next => next === "switch-account" ? void switchAccount() : next === "next-part" ? nextPart() : next && typeof next === "object" ? "reader" in next ? document.getElementById(next.reader)?.focus({ focusVisible: true } as FocusOptions) : askLeaving(next) : go(next));
+function takeBack(id: ReaderAct, late = false) {
+  // By then the person can have gone on to another button.
+  if (!late || !document.activeElement?.closest(".group")) document.getElementById(id)?.focus({ focusVisible: true } as FocusOptions);
+}
+app.onShow(next => next === "switch-account" ? void switchAccount() : next === "next-part" ? nextPart() : next && typeof next === "object" ? "reader" in next ? takeBack(next.reader, next.late) : askLeaving(next) : go(next));
 app.onLink(takeLink);
 app.onState(next => {
   if (!take(next)) return;

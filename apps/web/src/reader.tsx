@@ -1,4 +1,4 @@
-import { Banner, Button, ButtonLink, ConfirmProvider, Dialog, InlineMenu, LucideProvider, MenuItem, MenuLinkItem, NativeDialog, Popover, PopoverClose, Separator } from "@reslope/ui/design";
+import { Banner, Button, ButtonLink, ConfirmProvider, Dialog, InlineMenu, LucideProvider, MenuItem, MenuLinkItem, NativeDialog, Popover, PopoverClose, Separator, useToast } from "@reslope/ui/design";
 import { cn } from "@reslope/ui/cn";
 import "@reslope/ui/reader/reader.css";
 import "./floating-reader.css";
@@ -156,9 +156,10 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   const pins = usePins(shareToken ? null : discussion?.userId ?? null, details?.pinned ? [slug] : undefined);
   const pinned = pins.isPinned(slug);
   const audienceText = useAudienceText();
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(""), toast = useToast();
   const togglePin = async () => {
     if (await pins.toggle(slug) === pinned) setMessage(t(pinned ? "Could not unpin. Try again." : "Could not pin. Try again."));
+    else setMessage(t(pinned ? "Unpinned" : "Pinned"));
   };
   useEffect(() => {
     if (!message) return;
@@ -241,6 +242,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
       __artifact_version: selectedVersion, __artifact_listing: "1", ...(shareToken ? { __artifact_share: shareToken } : {}),
       ...(binding && { [dataRuntimeProtocol.readerBindingParam]: binding }),
     })}`} />;
+  const menus = !opened?.byLink || Boolean(directoryAction);
   const exit = rememberedVersion ? route + "?" + new URLSearchParams({ version: rememberedVersion }) : route;
   /** What stands over the page and has its own way out. */
   const covered = Boolean(sharing) || livePanel || Boolean(surface && surface !== "versions" && surface !== "menu");
@@ -381,8 +383,8 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
       </div>
     </div>
     {surface === "rename" && <RenameDialog slug={slug} title={title} onSaved={() => { refresh(); setMessage(t("Renamed")); }} onClose={closeSurface} finalFocus={toggle} />}
-    {surface === "delete" && <SiteDeleteDialog slug={slug} title={title} onClose={closeSurface} onDeleted={() => { void navigate("/"); }} />}
-    {surface === "download" && createPortal(<DownloadDialog slug={slug} request={request} versionId={selectedVersion} onClose={closeSurface} />, document.body)}
+    {surface === "delete" && <SiteDeleteDialog slug={slug} title={title} onClose={closeSurface} onDeleted={() => { toast.add({ title: t("Deleted") }); void navigate("/"); }} />}
+    {surface === "download" && createPortal(<DownloadDialog slug={slug} kind={artifact.kind} request={request} versionId={selectedVersion} onClose={closeSurface} />, document.body)}
     {sheet ? <Dialog title={t("Versions")} open={surface === "versions"} onOpenChange={show("versions")} finalFocus={toggle}>{versionList}</Dialog>
       : <Popover label={t("Versions")} {...popup} anchor={toggle} className={cn("w-85", opaque)} open={surface === "versions"} onOpenChange={show("versions")} finalFocus={toggle}>
         <div className="mb-2 flex items-center justify-between"><h2 className="m-0 ps-0.5 text-[15px]/[22px] font-semibold">{t("Versions")}</h2>
@@ -410,7 +412,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
         {!wayOut && move?.word && <Button variant="ghost" size="sm" className="-me-3 min-h-11 px-3 text-[length:inherit] underline underline-offset-3" onClick={move.open}>{move.word.next}</Button>}
       </>}
       panel={{ word: older ? "older" : status?.draft ? "draft" : word ? "retired" : null, open: sharing ? "share" : covered || comparison ? "dialog" : surface ? "more" : null, menu: surface === "menu",
-        comments: Boolean(discussion), shares: !opened?.byLink, saving: savingShare,
+        comments: Boolean(discussion), shares: !opened?.byLink, menus, saving: savingShare,
         first: wayOut && <MenuLinkItem closeOnClick label={wayOut.label} icon={<ArrowRight size={16} />} render={<VersionLink href={wayOut.href} />} onClick={follow} />,
         share: on => { if (on) share(); else setSharing(null); },
         more: on => {
@@ -418,7 +420,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
           else setSurface(undefined);
         } }}
       tools={(menuBox, content, first) => <>
-        {(!opened?.byLink || directoryAction || first) && <InlineMenu open={surface === "menu"} container={menuBox} className={menuClass} finalFocus={() => toggle.current?.ariaExpanded === "true" /* else what the menu opened has it */}
+        {(menus || first) && <InlineMenu open={surface === "menu"} container={menuBox} className={menuClass} finalFocus={() => toggle.current?.ariaExpanded === "true" /* else what the menu opened has it */}
           onOpenChange={(next, { reason, event }) => {
             // A press on the group may begin a drag, so there only a click counts. The keyboard clicks without a press.
             if (reason === "trigger-press" && event instanceof window.MouseEvent && event.detail) return;
@@ -456,7 +458,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
         slug={slug} scope={{ siteId: discussion.siteId, versionId: version.id,
           entry: discussion.shareId ? { kind: "share", shareId: discussion.shareId } : { kind: "main" } }}
         filePath={discussion.filePath} packagePaths={discussion.packagePaths} shareToken={shareToken}
-        initialThreadId={opened?.threadId} notification={opened} address={opened && exit}
+        initialThreadId={opened?.threadId} notification={opened} byLink={opened?.byLink} address={opened && exit}
         previewGeneration={frameKey} readerBinding={binding}
         frameRef={frameRef} runtimeComposer={commentComposer} onPreviewVersionChange={viewHistoryVersion} />
     </CommentSession.Provider>}

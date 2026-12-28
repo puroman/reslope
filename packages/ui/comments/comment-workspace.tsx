@@ -82,6 +82,8 @@ export interface CommentWorkspaceProps {
   onMarkersChange?: (markers: { threadId: string; anchor: CommentAnchor; versionId?: string }[], visible: boolean) => void;
   initialThreadId?: string;
   notification?: { notificationId: string; messageId: string };
+  /** This person has only the discussion, so nothing asks for the likes and versions of the artifact. */
+  byLink?: boolean;
   renderThreadActions?: (detail: CommentThreadDetail, canAggregate: boolean) => ReactNode;
   locationNotice?: ReactNode;
   onRestoreCurrent?: () => void;
@@ -206,7 +208,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
   /** The thread stands in the panel instead of the list. */
   const inside = selected !== null && (sheet || open), panel = open || inside;
   const showing = visible && (open || selected !== null);
-  const engaged = Boolean(viewerUserId && !shareToken);
+  const engaged = Boolean(viewerUserId && !shareToken && !props.byLink);
   const { versions, press: pressLike, ...liking } = useEngagement(slug, engaged, showing);
   const likes = liking.likes.activity;
   const byOthers = useMemo(() => [...(likes ?? []).filter(like => !like.own), ...versions.filter(({ actor }) => !actor?.own)], [likes, versions]);

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { strFromU8, unzipSync } from "fflate";
 import test from "node:test";
-import { mountPath, openPage, openReaderMore, readerItem, settleWelcome, signedOutContext, startClientHarness } from "./fixture.mts";
+import { mountPath, openPage, openReaderMore, revealReader, readerItem, settleWelcome, signedOutContext, startClientHarness } from "./fixture.mts";
 import type { Page } from "puppeteer-core";
 
 const dialog = ':is(dialog[open], [role=dialog]:not([data-closed]))';
@@ -99,6 +99,9 @@ for (const mount of mounts) {
     assert.match(await downloaded(page, join(directory, "from the reader")), /First revision/);
     await named(page, "dialog[open]", "Close", "button").click();
     await page.waitForSelector("dialog[open]", { hidden: true });
+    await revealReader(page);
+    // Back counts no click right after it came up.
+    await new Promise(resolve => setTimeout(resolve, 400));
     await page.locator('a[data-viewer-return]').click();
     await page.waitForSelector(trigger);
     assert.equal(new URL(page.url()).pathname.replace(/\/$/, ""), mount);

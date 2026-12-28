@@ -81,16 +81,6 @@ it("names the account that is chosen when two of them are on one server", async 
   }
 });
 
-it("closes the window about a link that did not open with a button that says so", async () => {
-  const page = await draw(base);
-  page.heard.onLink({ address: "https://acme.example.org/s/plan", server: "https://acme.example.org", accounts: ["a"], unfinished: true });
-  assert.equal(page.text(".dialog h2"), "The artifact was not opened");
-  const [close] = page.all(".dialog footer button");
-  assert.equal(close?.textContent, "Close");
-  close.click();
-  assert.equal(page.text(".dialog"), undefined);
-});
-
 /** The strip over an open artifact. `presses` has each call for the reader: what, on or off, and for which page. */
 async function drawReader(calls: Record<string, unknown> = {}) {
   const presses: unknown[] = [], page = await draw(base, { readerAct: async (act: string, on: boolean, _x: number, at: number) => { presses.push([act, on, at]); }, ...calls });
@@ -126,6 +116,19 @@ it("gives the keyboard back to the button that was open last", async () => {
     heard.onShow({ reader: id });
     assert.equal(window.document.activeElement.id, id);
   }
+});
+
+it("gives the keyboard to a button that was off as soon as it is on, but not when the person has gone on to the next one", async () => {
+  const { shows, find, heard, window } = await drawReader(), now = () => window.document.activeElement.id;
+  shows(1, "dialog");
+  heard.onShow({ reader: "more" });
+  assert.notEqual(now(), "more");
+  shows(1, null);
+  heard.onShow({ reader: "more", late: true });
+  assert.equal(now(), "more");
+  find("#share").focus();
+  heard.onShow({ reader: "more", late: true });
+  assert.equal(now(), "share");
 });
 
 it("lets Tab go on from the strip when the app says what is wrong with the page", async () => {
