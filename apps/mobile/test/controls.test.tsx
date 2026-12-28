@@ -163,6 +163,19 @@ describe("the controls of an artifact", () => {
     assert.deepEqual([done(), shown()], [["share Title of a https://team.example.test/s/a?version=v3"], bare]);
   });
 
+  it("are gone before Android's page for sharing stops everything that moves", async () => {
+    const system = Platform.OS;
+    try {
+      Platform.OS = "android";
+      await visit();
+      await press("Show controls");
+      await press("Share");
+      assert.deepEqual([done(), shown()], [[], bare]);
+      await act(() => new Promise(run => setTimeout(run, 260)));
+      assert.deepEqual(done(), ["share Title of a https://team.example.test/s/a?version=v3"]);
+    } finally { Platform.OS = system; }
+  });
+
   it("open its page in the browser", async () => {
     await visit();
     await pick("Open in browser");
@@ -1225,10 +1238,13 @@ describe("beside the page of a turned phone", () => {
     };
     await comments();
     await scrolls("Net revenue closed", 250);
-    [viewSize, beside, below] = [{ ...upright, content: 600 }, 0, 34];
-    await draw();
-    await act(settled);
-    assert.deepEqual(scrolled(), [150]);
+    // Android measures what its sheet holds more than once, and at first narrower than it will be.
+    for (const content of [1200, 600]) {
+      [viewSize, beside, below] = [{ ...upright, content }, 0, 34];
+      await draw();
+      await act(settled);
+      assert.deepEqual(scrolled(), [content / 4]);
+    }
     await discuss();
     await scrolls("Show this part", 500);
     [viewSize, beside, below] = [{ ...wide, content: 800 }, 59, 21];
