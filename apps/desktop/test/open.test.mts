@@ -1279,20 +1279,39 @@ for (const way of ["in Settings", "in the page", "without a page"]) it(`takes a 
   assert.deepEqual([await drafts(acme), await run(acme.view, `localStorage.getItem("reslope:theme")`)], [[], way === "without a page" ? null : "dark"]);
 });
 
+const question = () => run<string | null>(0, `document.querySelector(".dialog")?.innerText ?? null`);
+async function signOutInPage() {
+  const item = `[...document.querySelectorAll(".auth-menu [role=menuitem]")].find(item => item.innerText.trim() === "Sign out")`;
+  await until(() => run(acme.view, `!!document.querySelector(".account-trigger > button")`), "The page has no account menu");
+  await click(acme.view, `document.querySelector(".account-trigger > button")`);
+  await until(() => run(acme.view, `!!(${item})`), "The menu does not offer to sign out");
+  await run(acme.view, `void ${item}.click()`);
+}
+
+it("asks about the account whose page wants to sign out, also right after a switch", async () => {
+  await go(acme, "/");
+  const state = await run<{ servers: { address: string; current: boolean }[] }>(0, "reslope.state()"), theirs = new URL(north.server.address).host;
+  const strip = () => run<string>(0, `document.querySelector(".switch").innerText`), before = await strip();
+  // The page comes to the screen a moment before the app's own view hears of it.
+  await app.ask("sendOldState", { ...state, servers: state.servers.map(server => ({ ...server, current: server.address.includes(theirs) })) });
+  await until(async () => await strip() !== before, "The app still names the other account");
+  await signOutInPage();
+  await until(question, "The app does not ask");
+  const asked = String(await question());
+  await press("Cancel");
+  assert(asked.includes(new URL(acme.server.address).host) && !asked.includes(theirs), asked);
+});
+
 it("asks before a sign-out in the account menu of the page, because it deletes a comment that is being written", async () => {
-  const { slug } = await publish(acme, "Being discussed"), question = () => run<string | null>(0, `document.querySelector(".dialog")?.innerText ?? null`);
+  const { slug } = await publish(acme, "Being discussed");
   await go(acme, "/s/" + slug);
   await openField(acme);
   await write(acme, thought);
   await until(async () => (await drafts(acme)).length, "The draft is not stored");
   // The reader has no account menu.
   await go(acme, "/");
-  const item = `[...document.querySelectorAll(".auth-menu [role=menuitem]")].find(item => item.innerText.trim() === "Sign out")`;
   async function signOut() {
-    await until(() => run(acme.view, `!!document.querySelector(".account-trigger > button")`), "The page has no account menu");
-    await click(acme.view, `document.querySelector(".account-trigger > button")`);
-    await until(() => run(acme.view, `!!(${item})`), "The menu does not offer to sign out");
-    await run(acme.view, `void ${item}.click()`);
+    await signOutInPage();
     await until(question, "The app does not ask");
   }
   for (const no of ["Cancel", "Escape"]) {

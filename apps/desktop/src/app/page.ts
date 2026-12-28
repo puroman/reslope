@@ -372,10 +372,9 @@ function ask(what: "remove" | "sign-out", id: string) {
   draw();
   document.querySelector<HTMLElement>(".dialog button")?.focus();
 }
-/** From the account menu of the page on the screen. */
-function askSignOut() {
-  const server = current();
-  if (server && !mustAnswer()) ask("sign-out", server.id);
+/** From the account menu of a page. Right after a switch the state can still name the account before, so the question is about the one whose page asked. */
+function askSignOut(id: string) {
+  if (!mustAnswer()) ask("sign-out", id);
 }
 
 /** After the person signed out, or after the server ended the sign-in. */
@@ -943,7 +942,7 @@ function takeBack(id: ReaderAct) {
   button?.focus({ focusVisible: true } as FocusOptions);
   keepOrGive();
 }
-app.onShow(next => next === "switch-account" ? void switchAccount() : next === "sign-out" ? askSignOut() : next === "agents" ? void showAgents() : next === "add-to-send" ? go("add", null, true) : next === "next-part" ? nextPart() : next && typeof next === "object" ? "reader" in next ? takeBack(next.reader) : askLeaving(next) : go(next));
+app.onShow(next => next === "switch-account" ? void switchAccount() : next === "agents" ? void showAgents() : next === "add-to-send" ? go("add", null, true) : next === "next-part" ? nextPart() : next && typeof next === "object" ? "reader" in next ? takeBack(next.reader) : "signOut" in next ? askSignOut(next.signOut) : askLeaving(next) : go(next));
 app.onLink(takeLink);
 function renew(next: State) {
   if (!take(next)) return;
