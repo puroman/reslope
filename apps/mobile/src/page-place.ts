@@ -6,6 +6,9 @@
  * rested, and the note stays until somebody scrolls: turned back, the page is where it was. A finger, a wheel or a key ends it. So does a scroll while
  * all sizes have been the same for a while, which is the page's own. The system's come sooner, about 30 ms after a new size.
  *
+ * It gives a place, never a distance. A page hears one frame late where the system has it, and the system adds a distance to a place that has already
+ * moved. Each frame then puts the last one's error right once more, and with two new widths in a row the page swings by whole screens.
+ *
  * It is one fixed text. With the patch it runs in every frame of every page, in a world of scripts that no page sees and that has no way to the app.
  */
 export const keepsPlace = `(() => {
@@ -48,7 +51,7 @@ export const keepsPlace = `(() => {
         stirred = time;
       }
       if (time > until || time - stirred > quiet) return end();
-      scroller.scrollBy({ top: box.top + down * box.height - line(), behavior: "instant" });
+      scroller.scrollTo({ top: scroller.scrollTop + box.top + down * box.height - line(), behavior: "instant" });
       at = scroller.scrollTop;
     };
     for (const kind of ["touchstart", "touchmove", "wheel", "keydown"]) addEventListener(kind, () => end(true), how);
