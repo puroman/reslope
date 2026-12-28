@@ -449,8 +449,8 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
         {!wayOut && move?.word && <Button variant="ghost" size="sm" className="-me-3 min-h-11 px-3 text-[length:inherit] underline underline-offset-3" onClick={move.open}>{move.word.next}</Button>}
       </>}
       panel={{ word: older ? "older" : status?.draft ? "draft" : word ? "retired" : null, open: sharing ? "share" : covered || comparison ? "dialog" : surface ? "more" : null, menu: surface === "menu",
-        comments: Boolean(discussion), shares: !opened?.byLink, menus, saving: savingShare,
-        first: wayOut && <MenuLinkItem closeOnClick label={wayOut.label} icon={<ArrowRight size={16} />} render={<VersionLink href={wayOut.href} />} onClick={follow} />,
+        comments: Boolean(discussion), shares: !closed && !opened?.byLink, menus: !closed && menus, saving: savingShare,
+        first: !closed && wayOut && <MenuLinkItem closeOnClick label={wayOut.label} icon={<ArrowRight size={16} />} render={<VersionLink href={wayOut.href} />} onClick={follow} />,
         share: on => { if (on) share(); else setSharing(null); },
         more: on => {
           if (on) { setSharing(null); reveal(); setSurface("menu"); }

@@ -929,7 +929,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
       }}>
       {floating.indicatorSlot && createPortal(<ActivityDot items={happened} count={unreadCount} total={unread.hasMore ? null : unread.threads.size + news.length} quiet={showing} />, floating.indicatorSlot)}
       <ReaderActions slot={floating.actionSlot} folded={Boolean(floating.home)} trigger={trigger} like={engaged ? { ...liking, onPress: like } : undefined}
-        comments={mayComment ? { shown: visible && panel, open: counts?.open ?? null, total, unread: unreadCount, news: unread.threads.size > 0,
+        comments={mayComment || (visible && panel) ? { shown: visible && panel, open: counts?.open ?? null, total, unread: unreadCount, news: unread.threads.size > 0,
           press: () => { floating.reveal(); if (visible && panel) closePanel(); else openPanel(); } } : accessKnown ? null : undefined} />
       {places && visible && <CommentPins places={places} pins={allShown} faint={faint} selectedId={selected?.thread.id} shownVersion={previewVersion} unread={unread.threads}
         shown={pins} passive={selecting} onChoose={pressPin} />}
