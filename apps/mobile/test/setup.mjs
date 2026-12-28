@@ -295,10 +295,10 @@ const section = ({ title, header, footer, children }) => createElement("section"
 const listItem = ({ modifiers = [], leading, supportingText, trailing, children }) =>
   createElement(modifiers.length ? "button" : "div", Object.assign({}, ...modifiers), leading, children, supportingText, trailing);
 const heading = ({ children }) => createElement("h2", null, children);
-const text = ({ children }) => createElement("span", null, children);
+const text = ({ modifiers = [], children }) => createElement("span", Object.assign({}, ...modifiers), children);
 const nothing = () => ({});
 mock.module("@expo/ui", () => ({
-  Host: box, RNHostView: box, Text: text, ListItem: listItem, FieldGroup: { Section: section, SectionHeader: heading, SectionFooter: box },
+  Host: box, RNHostView: box, Text: text, ListItem: listItem, FieldGroup: { Section: section, SectionHeader: box, SectionFooter: box },
   Icon: Object.assign(symbol, { select: ({ ios }) => ios }),
 }));
 mock.module("@expo/ui/community/segmented-control", () => ({ SegmentedControl: ({ values, selectedIndex, onChange }) =>
@@ -363,6 +363,6 @@ mock.module("@expo/ui/jetpack-compose", () => ({
 mock.module("@expo/ui/jetpack-compose/modifiers", () => ({
   animateContentSize: nothing, fillMaxHeight: nothing, height: nothing, padding: nothing, size: nothing,
   clickable: onClick => ({ onClick }), fillMaxSize: nothing, fillMaxWidth: nothing, testID: id => ({ "data-testid": id }), verticalScroll: nothing,
-  background: nothing, clip: nothing, IntrinsicSize: {}, Shapes: {}, weight: nothing, width: nothing, semantics: ({ contentDescription }) => ({ "aria-label": contentDescription }),
+  background: nothing, clip: nothing, IntrinsicSize: {}, Shapes: {}, weight: nothing, width: nothing, semantics: ({ contentDescription, role, heading }) => ({ "aria-label": contentDescription, role: heading ? "heading" : role }),
   toggleable: (on, onClick, { role } = {}) => ({ "aria-checked": on, onClick, role }),
 }));

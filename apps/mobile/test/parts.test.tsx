@@ -93,6 +93,18 @@ for (const [system, { Group, GroupedPage }] of Object.entries({ iPhone: iosGroup
   });
 }
 
+it("tells TalkBack which rows are buttons, and that a group's title is a heading", async () => {
+  await draw(<androidGroups.GroupedPage><androidGroups.Group title="Servers" footer="Below" rows={[
+    { title: "Team", hint: "Opens the server", onPress: () => {} },
+    { title: "Layout", options: ["Large", "Two"], chosen: 0, onChoose: () => {} },
+    { title: "Sign out", kind: "danger", onPress: () => {} },
+    { title: "Allow", on: true, onChange: () => {} },
+    { title: "Address", value: "team.example.test" },
+  ]} /></androidGroups.GroupedPage>);
+  const named = (role: string) => [...document.querySelectorAll(`[role=${role}]`)].map(each => each.getAttribute("aria-label") ?? each.textContent);
+  assert.deepEqual([named("heading"), named("button"), named("switch")], [["Servers"], ["Team, Opens the server", "LayoutLarge", "Sign out"], ["Allow"]]);
+});
+
 it("draws Android's menu of a card only when somebody opens it, by the dots or by holding the card", async () => {
   const calls: string[] = [];
   await draw(<HeldMenu address="https://team.example.test/s/a" dots onPress={() => calls.push("open")} items={[{ id: "pin", title: "Pin", icon: "pin" }]} onItem={id => calls.push(id)}><Pressable accessibilityLabel="Card" /></HeldMenu>);
@@ -129,6 +141,7 @@ it("puts short signs and a button beside each other above the items, and says wh
       assert.deepEqual(names(), wanted);
       // Only what can be chosen is a switch.
       assert.deepEqual([3, 4].map(at => document.querySelectorAll("nav button")[at]!.hasAttribute("aria-checked")), [true, false]);
+      if (Held === HeldMenu) assert.equal(document.querySelectorAll("nav button")[4]!.getAttribute("role"), "button");
       for (const [at, id] of [[3, "👀"], [4, "all"]] as const) {
         if (!document.querySelector("nav button")) await press(document.querySelector("[aria-label='Message actions']")!);
         await press([...document.querySelectorAll("nav button")][at]);

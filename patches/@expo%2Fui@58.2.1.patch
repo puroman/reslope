@@ -66,6 +66,50 @@ index d43f4db808c2c61427a3b425241db4e7d5bb33c9..bb9ea856c42e4913ade1cc32a44a7202
    LaunchedEffect(Unit) {
      if (props.initialFullyExpanded && !props.skipPartiallyExpanded) {
        try {
+diff --git a/android/src/main/java/expo/modules/ui/ModifierRegistry.kt b/android/src/main/java/expo/modules/ui/ModifierRegistry.kt
+index 06f0d5937b15daadad98359679b1844b903dffb6..93fb28773c30b8e18260a4a8aef6c00ebc6b5354 100644
+--- a/android/src/main/java/expo/modules/ui/ModifierRegistry.kt
++++ b/android/src/main/java/expo/modules/ui/ModifierRegistry.kt
+@@ -70,6 +70,8 @@ import androidx.compose.ui.platform.LocalDensity
+ import androidx.compose.ui.semantics.Role
+ import androidx.compose.ui.semantics.contentDescription
+ import androidx.compose.ui.semantics.contentType
++import androidx.compose.ui.semantics.heading
++import androidx.compose.ui.semantics.role
+ import androidx.compose.ui.semantics.semantics
+ import androidx.compose.ui.unit.DpOffset
+ import androidx.compose.ui.unit.dp
+@@ -740,12 +742,14 @@ object ModifierRegistry {
+       val params = recordFromMap<SemanticsParams>(map, appContext)
+       val type = params.contentType.toContentType()
+       val description = params.contentDescription
+-      if (type == null && description == null) {
++      if (type == null && description == null && params.role == null && !params.heading) {
+         Modifier
+       } else {
+         Modifier.semantics {
+           type?.let { contentType = it }
+           description?.let { contentDescription = it }
++          if (params.role == "button") role = Role.Button
++          if (params.heading) heading()
+         }
+       }
+     }
+diff --git a/android/src/main/java/expo/modules/ui/SemanticsModifier.kt b/android/src/main/java/expo/modules/ui/SemanticsModifier.kt
+index 6c36d1fcad46d12b693fe962b8594534b8fb2cbe..9cdab8a49f3fbd729e66f5dff82f309be8f5ad0c 100644
+--- a/android/src/main/java/expo/modules/ui/SemanticsModifier.kt
++++ b/android/src/main/java/expo/modules/ui/SemanticsModifier.kt
+@@ -8,7 +8,9 @@ import expo.modules.kotlin.types.OptimizedRecord
+ @OptimizedRecord
+ internal data class SemanticsParams(
+   @Field val contentType: String? = null,
+-  @Field val contentDescription: String? = null
++  @Field val contentDescription: String? = null,
++  @Field val role: String? = null,
++  @Field val heading: Boolean = false
+ ) : Record
+ 
+ internal fun String?.toContentType(): ContentType? = when (this) {
 diff --git a/build/jetpack-compose/ModalBottomSheet/index.d.ts b/build/jetpack-compose/ModalBottomSheet/index.d.ts
 index c2297b5e4b5b0d5ae066658219b338c15610f8c9..be828120486de89f960ee3980255755cc2c3924c 100644
 --- a/build/jetpack-compose/ModalBottomSheet/index.d.ts
@@ -82,6 +126,25 @@ index c2297b5e4b5b0d5ae066658219b338c15610f8c9..be828120486de89f960ee3980255755c
      /**
       * The color of the scrim overlay behind the bottom sheet.
       */
+diff --git a/build/jetpack-compose/modifiers/index.d.ts b/build/jetpack-compose/modifiers/index.d.ts
+index 2381c8ecf1962a6c7a3fea0b1a7f7b45290c49ff..630661244673ccd070a2cd3d4de377d7d75bfcf7 100644
+--- a/build/jetpack-compose/modifiers/index.d.ts
++++ b/build/jetpack-compose/modifiers/index.d.ts
+@@ -351,6 +351,14 @@ export type SemanticsConfig = {
+      * content does not read well aloud, as with an abbreviation or a glyph.
+      */
+     contentDescription?: string;
++    /**
++     * What a part that can be tapped is, as `clickable` says nothing about it.
++     */
++    role?: 'button';
++    /**
++     * Whether a person can jump to it from heading to heading.
++     */
++    heading?: boolean;
+ };
+ /**
+  * Applies semantic properties. Wraps `Modifier.semantics { ... }`.
 diff --git a/src/jetpack-compose/ModalBottomSheet/index.tsx b/src/jetpack-compose/ModalBottomSheet/index.tsx
 index 1755ee1de5ad442cf7ca17f0230043c939c0c3b5..7eab3da47f4685538bdd474a98d78608a670afd7 100644
 --- a/src/jetpack-compose/ModalBottomSheet/index.tsx
@@ -98,3 +161,22 @@ index 1755ee1de5ad442cf7ca17f0230043c939c0c3b5..7eab3da47f4685538bdd474a98d78608
    /**
     * The color of the scrim overlay behind the bottom sheet.
     */
+diff --git a/src/jetpack-compose/modifiers/index.ts b/src/jetpack-compose/modifiers/index.ts
+index dfae852a51bf01e07643aff45098aee2b3024d45..ad7094a9ba35bc06c661bff25120cfd2122e070f 100644
+--- a/src/jetpack-compose/modifiers/index.ts
++++ b/src/jetpack-compose/modifiers/index.ts
+@@ -498,6 +498,14 @@ export type SemanticsConfig = {
+    * content does not read well aloud, as with an abbreviation or a glyph.
+    */
+   contentDescription?: string;
++  /**
++   * What a part that can be tapped is, as `clickable` says nothing about it.
++   */
++  role?: 'button';
++  /**
++   * Whether a person can jump to it from heading to heading.
++   */
++  heading?: boolean;
+ };
+ 
+ /**
