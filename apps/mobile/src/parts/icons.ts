@@ -41,6 +41,7 @@ export const icons = {
   "offline-off": Icon.select({ ios: ios26 ? "arrow.down.circle.badge.xmark" : "iphone.slash", android: import("@expo/material-symbols/file_download_off.xml") }),
   open: Icon.select({ ios: "chevron.down", android: import("@expo/material-symbols/arrow_drop_down.xml") }),
   outdated: Icon.select({ ios: "arrow.up.circle", android: import("@expo/material-symbols/arrow_circle_up.xml") }),
+  picture: Icon.select({ ios: "photo", android: import("@expo/material-symbols/image.xml") }),
   people: Icon.select({ ios: "person.2", android: import("@expo/material-symbols/group.xml") }),
   pin: Icon.select({ ios: "pin", android: import("@expo/material-symbols/keep.xml") }),
   "pin-off": Icon.select({ ios: "pin.slash", android: import("@expo/material-symbols/keep_off.xml") }),

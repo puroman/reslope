@@ -10,6 +10,7 @@ import { inMemory, readPicture, within } from "@/artifacts";
 import { readAccess, readDiscussion, readLikes, readMessage, readPeople, readReactions, readReplies, readStatus, readThread, readThreads, readUnread } from "@/comment-answers";
 import type { CommentServer, Library } from "@/data";
 import { draftsOf } from "@/drafts";
+import { chooserOf } from "@/pictures";
 import { formBody } from "@/sending";
 
 /** So many threads at a time, each with its first 30 comments of at most 10,000 characters. In Chinese that is 9 MB, and with everything
@@ -108,9 +109,12 @@ export function commentServer(library: Library, slug: string, signal: AbortSigna
     people: (scope, word) => ask("/comments/mentions", readPeople, { ...scopeQuery(scope), q: word }),
     drafts: (userId, siteId) => draftsOf(library, userId, siteId),
     picture: (id, gone) => within(60_000, gone, async stop => {
-      const picture = await readPicture(await fetchFor(library.id)(`${artifact}/comments/attachments/${encodeURIComponent(id)}`, { signal: stop }), pictureSize);
+      const response = await fetchFor(library.id)(`${artifact}/comments/attachments/${encodeURIComponent(id)}`, { signal: stop });
+      if (response.status === 404) throw new ArtifactApiError(404, "The server does not have this picture");
+      const picture = await readPicture(response, pictureSize);
       return picture && inMemory(picture);
     }),
+    choose: chooserOf(library.id),
     upload: ({ siteId, versionId, entry }, file, gone) => asked(async stop => {
       const response = await fetchFor(library.id)(`${artifact}/comments/attachments`, { method: "POST", signal: stop, ...await formBody({ scope: JSON.stringify({ siteId, versionId, entry }), file }) });
       if (response.status !== 201) throw await refusal(response, "The server refused a picture");

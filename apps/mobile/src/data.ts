@@ -15,6 +15,7 @@ import type { Person } from "@/comment-answers";
 import type { Copy } from "@/copies";
 import type { OpenCopy } from "@/copy";
 import type { keepOffline } from "@/copying";
+import type { Picture } from "@/pictures";
 import type { arrange, publish } from "@/publishing";
 
 /** Why the app cannot use a server. `off`: nobody can sign in there. */
@@ -202,8 +203,10 @@ export interface CommentServer extends Pick<DiscussionSource, "access" | "list" 
   people(scope: CommentScope, word: string): Promise<Person[]>;
   /** What this person has begun to write under the artifact. It is kept on this phone. */
   drafts(userId: string, siteId: string): DraftStore;
-  /** An address of an attached picture on this phone, never one of a server. Nothing if it is no picture that the app shows. */
+  /** An address of an attached picture on this phone, never one of a server. Nothing if it is no picture that the app shows. Rejects with 404 if the server does not have it. */
   picture(id: string, signal: AbortSignal): Promise<string | undefined>;
+  /** The person chooses up to `most` pictures on the phone. One that it cannot read is missing. Not there if the app has no way to choose. */
+  choose?(most: number): Promise<(Picture | undefined)[]>;
   /** Gives the server a picture for a comment there that is not written yet. `resized`: the server has made it smaller. */
   upload(scope: CommentScope, file: File, signal: AbortSignal): Promise<{ image: CommentAttachment; resized: boolean }>;
   /** Deletes a picture that no comment has. The server refuses it for any other. It goes on when the artifact is left. */

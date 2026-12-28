@@ -24,7 +24,7 @@ export function authorOf(message: CommentMessage | undefined, reader?: string | 
   return { id: message?.authorUserId, name, you, spoken: you ? `${name} ${you}` : name };
 }
 
-export function picturesOf(message?: CommentMessage) {
+export function picturesOf(message?: Pick<CommentMessage, "attachments">) {
   const count = message?.attachments?.length ?? 0;
   return count > 0 && countText(t, count, "Picture", "{n} pictures");
 }
