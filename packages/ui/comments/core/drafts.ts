@@ -51,14 +51,14 @@ export function draftKey({ kind, scope, anchor, threadId = "", messageId = "" }:
 /** A short name for a draft that says nothing about it. */
 export const draftId = (draft: Draft) => fingerprint(draftKey(draft));
 
-/** Whether a new comment was begun on a version that this reader can no longer open. Its text goes on here instead. */
+/** Whether a text was begun on a version that this reader can no longer open. It goes on here instead: also a reply, because a link that moved on has other discussions. */
 export const goesOnHere = ({ kind, scope }: Draft, here: CommentScope, versions: boolean) =>
-  kind === "create" && scope.versionId !== here.versionId && sameCommentScope({ ...scope, versionId: here.versionId }, here) && !(isMain(here) && versions);
+  (kind === "create" || (kind === "reply" && !isMain(here))) && scope.versionId !== here.versionId && sameCommentScope({ ...scope, versionId: here.versionId }, here) && !(isMain(here) && versions);
 
 /** Whether a draft may be shown on this page. The main page also offers drafts for older versions and for shares it manages. */
 export function mayResume(draft: Draft, here: CommentScope, everyDiscussion: boolean) {
   if (!hasContent(draft)) return false;
-  if (sameCommentScope({ ...draft.scope, versionId: here.versionId }, here)) return isMain(here) || draft.kind === "create" || draft.scope.versionId === here.versionId;
+  if (sameCommentScope({ ...draft.scope, versionId: here.versionId }, here)) return isMain(here) || draft.kind !== "edit" || draft.scope.versionId === here.versionId;
   return isMain(here) && draft.scope.siteId === here.siteId && everyDiscussion;
 }
 
