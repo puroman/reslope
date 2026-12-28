@@ -63,6 +63,26 @@ it("tells a session that has expired from a sign-out in Settings too", async () 
   assert.deepEqual(page.all("[data-id] small").map(({ textContent }) => textContent), ["Session expired", "Signed out"]);
 });
 
+it("goes to the agents in Settings with the keyboard, also when it does not know them yet", async () => {
+  let answer = (_facts: object) => {};
+  const page = await draw({ ...base, servers: [here], here: { is: "running", since: 0 } }, { library: () => new Promise<object>(done => { answer = done; }) });
+  const shown: (string | undefined | null)[] = [];
+  page.window.Element.prototype.scrollIntoView = function (this: HTMLElement) { shown.push(this.querySelector("h2")?.textContent); };
+  const settle = () => new Promise(done => setTimeout(done, 20));
+  page.heard.onShow("agents" as unknown as object);
+  assert.equal(page.text("h1"), "Settings");
+  answer({ folder: "/library", agents: [] });
+  await settle();
+  assert.deepEqual([page.window.document.activeElement.textContent, shown], ["Claude Code", ["Connect an agent"]]);
+  // The person can have gone on before the answer.
+  const later = await draw({ ...base, servers: [here], here: { is: "running", since: 0 } }, { library: () => new Promise<object>(done => { answer = done; }) });
+  later.heard.onShow("agents" as unknown as object);
+  later.heard.onShow("add" as unknown as object);
+  answer({ folder: "/library", agents: [] });
+  await settle();
+  assert.equal(later.window.document.activeElement.tagName, "INPUT");
+});
+
 it("does not bring a closed window about Get and Send back with a state from before", async () => {
   const move = { title: "Plan", versions: 1, server: "Acme", at: "link", link: { state: "same", there: true } }, covers: boolean[] = [];
   let state: object = { ...base, servers: [here], move }, closed = () => {};
