@@ -559,6 +559,16 @@ it("keeps the keyboard in Settings at the button of the same server when the num
     await until(async () => (await rows())[1] !== before, "The numbers are the same");
     assert.equal(await app.ask("run", 0, "document.activeElement.ariaLabel ?? document.activeElement.innerText"), button);
   }
+  // The scrollbar has a place of its own, so nothing moves when it goes.
+  assert.ok(await app.ask("run", 0, `(() => {
+    const list = document.querySelector(".scroll"), left = () => list.firstElementChild.getBoundingClientRect().left, before = left();
+    list.style.overflowY = "hidden";
+    const same = left() === before;
+    list.style.overflowY = "scroll";
+    const still = left() === before;
+    list.style.overflowY = "";
+    return same && still;
+  })()`), "The page moves with the scrollbar");
   // It does not go to that button when the person has moved on in the list.
   await app.ask("size", 480, 420);
   await until(() => app.ask("run", 0, `document.querySelector(".scroll").scrollHeight > document.querySelector(".scroll").clientHeight + 100`), "All fits");
@@ -567,6 +577,12 @@ it("keeps the keyboard in Settings at the button of the same server when the num
   await comesBack();
   await until(async () => (await rows())[1] !== before, "The numbers are the same");
   assert.equal(await app.ask("run", 0, `document.querySelector(".scroll").scrollTop`), 0);
+});
+
+it("says why a Send leads to a new server when there is none", async () => {
+  await openLibrary();
+  await app.ask("run", 1, `void location.assign("/api/desktop/move?artifact=first")`);
+  await says("To send an artifact, add a server first.");
 });
 
 it("tells in Settings how the library is, where its data is and how much space it has", async () => {

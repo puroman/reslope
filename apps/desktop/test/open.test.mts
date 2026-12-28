@@ -902,7 +902,7 @@ it("asks on every way out before it takes away a title that is being typed, and 
     await strips("back", "comments off", "share off", "more off");
     await press_();
     if (!await until(async () => await asked() === question, name).then(() => true, () => false)) { wrong.push(name); continue; }
-    if (!await run(0, `document.querySelector("#loses").textContent.includes("such as a title, a comment or an upload")`)) wrong.push(name + ", with other words");
+    if (!await run(0, `document.querySelector("#loses").textContent.includes("such as a title or an upload")`)) wrong.push(name + ", with other words");
     await press("Cancel");
     await until(async () => await front() === acme.view, "The page is not back");
     await pause(name === "Back in the strip" ? 1500 : 300);
@@ -996,6 +996,22 @@ it("keeps a comment that is being written when the app quits or its window close
     await go(acme, "/");
   }
   assert.equal(last[0], "");
+});
+
+it("keeps a comment that was written some seconds before a crash", async () => {
+  const { slug } = await publish(acme, "Being discussed");
+  await go(acme, "/s/" + slug);
+  await openField(acme);
+  await write(acme, thought);
+  await until(async () => (await drafts(acme)).length, "The draft is not stored");
+  await pause(6000);
+  app.kill("SIGKILL");
+  await app.gone;
+  await startAgain();
+  await until(async () => (await app.ask<string>("address", await front())).startsWith(acme.server.address), "The server is not there");
+  acme.view = await front();
+  await go(acme, "/s/" + slug);
+  assert.equal(await openField(acme), thought);
 });
 
 /** From the screen that says that the session has ended, or that the person signed out. */
