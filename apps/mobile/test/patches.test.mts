@@ -12,7 +12,7 @@ const folderOf = (name: string) => dirname(createRequire(join(app, "package.json
 const library = folderOf("react-native-webview");
 const patches = (await json(join(repository, "package.json"))).patchedDependencies as Record<string, string>;
 
-for (const [name, files] of [["react-native-webview", 6], ["expo-sharing", 2]] as const) {
+for (const [name, files] of [["react-native-webview", 6], ["expo-sharing", 2], ["@expo/ui", 3]] as const) {
   const library = folderOf(name), { version } = await json(join(library, "package.json"));
 
   it(`patches exactly the installed version of ${name}, which is Expo's`, async () => {
@@ -36,6 +36,17 @@ for (const [name, files] of [["react-native-webview", 6], ["expo-sharing", 2]] a
     }
   });
 }
+
+it("builds what is patched for Android from its source", async () => {
+  const { buildFromSource } = (await json(join(app, "package.json"))).expo.autolinking.android, missing = [];
+  for (const [key, path] of Object.entries(patches)) {
+    if (!/^diff --git a\/android\//m.test(await readFile(join(repository, path), "utf8"))) continue;
+    const name = key.replace(/@[^@]+$/, ""), { android } = await json(join(folderOf(name), "expo-module.config.json")).catch(() => ({}));
+    // Expo brings such a package ready built, and Gradle would take that without a word.
+    if (android?.publication && !buildFromSource.includes(name.replace(/^@/, "").replace("/", "-"))) missing.push(name);
+  }
+  assert.deepEqual(missing, []);
+});
 
 it("keeps the main frame to the host and the folder of its address", async () => {
   const rules: (string | undefined)[] = [];
