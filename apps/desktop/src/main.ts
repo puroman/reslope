@@ -649,6 +649,7 @@ async function start() {
         },
         onRead: artifact => lookAt(id, artifact),
         openHere: address => openHere(address, () => server.view === front()),
+        agents: id === here ? () => { if (server.view === front()) ownView.show("agents"); } : undefined,
         onHome: from => {
           // At once, because after the wait the person can have pressed the next button.
           if (server.view !== front() || !server.view.webContents.isFocused()) return;

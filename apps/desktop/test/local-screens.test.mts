@@ -561,6 +561,23 @@ it("keeps the keyboard in Settings at the button of the same server when the num
   assert.equal(await app.ask("run", 0, `document.querySelector(".scroll").scrollTop`), 0);
 });
 
+it("connects an agent in Settings and not in the browser, and goes back to the library", async () => {
+  await openLibrary();
+  const page = await app.ask("address", 1), link = `[...document.querySelectorAll("a")].find(link => link.textContent === "Connect an agent")`;
+  await until(() => app.ask("run", 1, `!!${link}`), "The sidebar has no link");
+  // The sidebar's own link, one without the router as in an empty library, and one for a window of its own.
+  for (const press of [`${link}.click()`, `document.body.insertAdjacentHTML("beforeend", '<a id="plain" href="/for-agents">Plain</a>'); document.querySelector("#plain").click()`,
+    `document.querySelector("#plain").href = "/for-agents/reference"; document.querySelector("#plain").target = "_blank"; document.querySelector("#plain").click()`]) {
+    await app.ask("run", 1, press);
+    await until(async () => await inFront() === 0 && await focused() === "Claude Code", "The keyboard is not at the agents");
+    assert.ok(await app.ask("run", 0, `(() => { const part = document.querySelector(".seg").getBoundingClientRect(); return part.top > 0 && part.bottom <= innerHeight; })()`));
+    await app.ask("run", 0, `document.querySelector(".back").click()`);
+    await isBack();
+    assert.equal(await app.ask("address", 1), page);
+  }
+  assert.deepEqual(app.opened, []);
+});
+
 it("tells in Settings how the library is, where its data is and how much space it has", async () => {
   app = openApp(profile, parts);
   await says("Welcome to Reslope");
