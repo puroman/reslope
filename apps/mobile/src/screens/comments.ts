@@ -8,7 +8,7 @@ import { openOnes, type ReaderAccess } from "@reslope/ui/comments/core/view";
 import { randomUUID } from "expo-crypto";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
-import { useData, type CommentServer, type Library } from "@/data";
+import { useData, type CommentServer, type Library, type Unopened } from "@/data";
 import { t } from "@/i18n";
 
 /** Nothing runs while the app is not in front. */
@@ -280,12 +280,15 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     return composer;
   }
 
+  /** It is about a place in another version. Here it would lose that place, so it waits, unless the server may have it already. */
+  const isAway = ({ threadId, requestId, scope, anchor }: Draft) => !threadId && !requestId && scope.versionId !== about.scope.versionId && anchor !== undefined && (anchor.kind !== "document" || anchor.filePath !== about.anchor?.filePath);
+
   /** The person writes a new comment, about the whole artifact if no place is named. What they began before goes on: at its own
-      place in this version, and from another version here, unless the server may have it there: `create` asks for that. */
+      place in this version, and from another version here if it has no place, or if the server may have it there: `create` asks for that. */
   function begin() {
     const access = discussion.open?.getState().access, { scope } = about;
     if (!access || !(place ?? about.anchor)) return;
-    const composer = discussion.fresh ?? write(), { target, sending, drafts } = composer.getState(), draft = drafts?.reduce((last, each) => each.updatedAt > last.updatedAt ? each : last, drafts[0]!);
+    const composer = discussion.fresh ?? write(), { target, sending, drafts } = composer.getState(), draft = drafts?.reduce<Draft | undefined>((last, each) => isAway(each) || last && last.updatedAt >= each.updatedAt ? last : each, undefined);
     if (composer !== discussion.fresh) set({ ...discussion, fresh: composer });
     if (sending || target && !place) return;
     const named = place;
@@ -306,13 +309,20 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     if (JSON.stringify(all) !== JSON.stringify(begun)) set({ ...discussion, begun: all });
   }
 
-  /** The person goes on with something that waits: in its thread, or in the field for a new comment. False if its thread is gone. */
-  async function resume(draft: Draft): Promise<boolean> {
+  /** The person goes on with something that waits: in its thread, or in the field for a new comment. False if its thread is gone.
+      `visit` opens the version of its place, and says why not. */
+  async function resume(draft: Draft, visit?: (draft: Draft) => Promise<{ reason: Unopened } | undefined>): Promise<boolean> {
     const { fresh } = discussion, { threadId } = draft, sight = looking, isHere = () => looking === sight && !chosen();
     hush();
     if (!threadId) {
+      const away = isAway(draft), refused = away ? await visit?.(draft) : undefined;
+      if (away && !refused || !isHere()) return true;
+      if (refused && refused.reason !== "missing") {
+        say(t("Couldn’t open that version"));
+        return true;
+      }
       const target = placeOf(draft), key = draftKey(target), waits = key !== draftKey(draft) && fresh?.getState().drafts?.some(each => draftKey(each) === key);
-      if (fresh?.open(target, draft) && waits) say(t("Send or discard this comment first. Your other draft is kept."));
+      if (fresh?.open(target, draft) && (waits || refused)) say(waits ? t("Send or discard this comment first. Your other draft is kept.") : t("That version is gone. Your comment is about the whole artifact now."));
       collect();
       return true;
     }
