@@ -962,7 +962,7 @@ index 1f637c1d761c867ac5b63c1e16de866798944fc8..d0cbdd98e0244f416ca7d7e0299f6847
  @property (nonatomic, assign) BOOL cacheEnabled;
  @property (nonatomic, assign) BOOL javaScriptEnabled;
 diff --git a/apple/RNCWebViewImpl.m b/apple/RNCWebViewImpl.m
-index 38904266dc37b006274104f4680778ffbfece369..76d4b4d6faefe6605ca96ed1a0744f8b4fa3a72d 100644
+index 38904266dc37b006274104f4680778ffbfece369..18180c018a238d2b8ae38716012626e4495808f7 100644
 --- a/apple/RNCWebViewImpl.m
 +++ b/apple/RNCWebViewImpl.m
 @@ -6,6 +6,7 @@
@@ -1326,7 +1326,7 @@ index 38904266dc37b006274104f4680778ffbfece369..76d4b4d6faefe6605ca96ed1a0744f8b
 +    if (!picture) return then(me, nil, nil);
 +    CGImageRef all = picture.CGImage;
 +    CGFloat wide = CGImageGetWidth(all), high = CGImageGetHeight(all);
-+    NSString *top = RNCColorOf(all, CGRectMake(0, 0, wide, sides ? ceil(high * 20 / part.size.height) : high), NO);
++    NSString *top = RNCColorOf(all, CGRectMake(0, 0, wide, sides ? MAX(floor(high * 20 / part.size.height), 1) : high), NO);
 +    unsigned long mean = strtoul(top.UTF8String + 1, NULL, 16);
 +    then(me, [UIColor colorWithRed:(mean >> 16) / 255. green:(mean >> 8 & 255) / 255. blue:(mean & 255) / 255. alpha:1],
 +      @[top, sides ? RNCColorOf(all, CGRectMake(0, 0, 1, high), YES) : @"", sides ? RNCColorOf(all, CGRectMake(wide - 1, 0, 1, high), YES) : @""]);
