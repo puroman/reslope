@@ -35,7 +35,7 @@ function Page() {
         return refused[id] ? { ok: false, reason: refused[id] } : { ok: true, address: { url: `https://team.example.test/api/preview/${id}~key/`, versionId: id, binding: "b", expiresAt: Date.now() + 1_800_000, uses: uses[id] } };
       },
       readVersions: async () => { did.push("versions"); return typeof versions === "string" ? { ok: false, reason: versions } : { ok: true, versions }; },
-      readAudience: async () => audience,
+      readDetails: async () => ({ audience }),
       commentServer: () => discussion,
       recents: () => ({ opened, words: [] }), controlsPlace: place, setControlsPlace: next => { place = next; root.render(<Page />); },
       share: (...link) => { did.push(`share ${link.join(" ")}`); }, openInBrowser: (base, page) => { did.push(`browser ${base}${page}`); }, ...world }}>
@@ -217,6 +217,21 @@ describe("the controls of an artifact", () => {
     await visit();
     await menu();
     assert.deepEqual(["Pin", "Unpin", "Open in browser"].map(name => Boolean(named(name))), [false, false, true]);
+  });
+
+  it("learn from the server what they need of an artifact that a notification has opened", async () => {
+    const remembers = { ...world, readDetails: async () => ({ audience: "tenant" as const, card: artifact }), rememberOpened: (_: unknown, card: Artifact) => { did.push(`remember ${card.slug}`); opened = [card, ...opened]; } };
+    [world, opened, kind] = [remembers, [], undefined!];
+    await visit();
+    await menu();
+    assert.deepEqual([["Pin", "Keep offline"].map(name => Boolean(named(name))), done()], [[true, true], ["remember a"]]);
+    // Who may not open it by themselves gets neither.
+    await act(async () => root.unmount());
+    root = createRoot(document.querySelector("main")!);
+    [opened, did, versions] = [[], [], "problem"];
+    await visit();
+    await menu();
+    assert.deepEqual([["Pin", "Keep offline"].map(name => Boolean(named(name))), done()], [[false, false], []]);
   });
 
   it("keep a screen reader at the button that opened them, and send it there when they go", async () => {

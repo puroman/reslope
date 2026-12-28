@@ -7,7 +7,7 @@ import type { Place } from "@/data";
 import { t } from "@/i18n";
 import { useColors } from "@/theme";
 import { Appear } from "./appear";
-import { clear, fit, gap, pad, shape, within, type Area } from "./group-shape";
+import { clear, fit, gap, pad, seenWords, shape, within, type Area } from "./group-shape";
 import type { IconName } from "./icons";
 import type { MenuItem } from "./menu";
 import type { MessageProps } from "./message";
@@ -128,7 +128,8 @@ function Group({ screen: { width, height }, state, onState, buttons, badge, labe
     { size, row: rowWidth.get(), tag: shows || tagWidth.get() > 1 ? { width: tagWidth.get(), height: tagHeight.get() } : undefined, menu: { width: parts.menu.width, height: menuHeight.get() } }));
   const box = useAnimatedStyle(() => { const { surface } = drawn.get(); return { width: surface.width, height: surface.height, transform: [{ translateX: x.get() + surface.x }, { translateY: y.get() + surface.y }] }; });
   const faded = useAnimatedStyle(() => ({ opacity: fade.get() }));
-  const tagPlace = useAnimatedStyle(() => ({ opacity: drawn.get().seen, transform: [{ translateX: drawn.get().tag.x }, { translateY: drawn.get().tag.y }] }));
+  const wordsWidth = parts.tag?.width ?? 0;
+  const tagPlace = useAnimatedStyle(() => ({ opacity: shows ? drawn.get().seen * seenWords(wordsWidth, tagWidth.get()) : 0, transform: [{ translateX: drawn.get().tag.x }, { translateY: drawn.get().tag.y }] }));
   const menuPlace = useAnimatedStyle(() => ({ opacity: drawn.get().seen, width: drawn.get().menu.width, transform: [{ translateX: drawn.get().menu.x }, { translateY: drawn.get().menu.y }] }));
   const pillPlace = useAnimatedStyle(() => { const { surface, button, seen } = drawn.get(); return { opacity: seen, transform: [{ translateX: pad + way.right.get() * (surface.width - 2 * pad - pill) }, { translateY: button.y }] }; });
   const badgePlace = useAnimatedStyle(() => { const { button, step } = drawn.get(), p = way.row.get(); return { transform: [{ translateX: button.x + step * (length + 1) * p + size - 14 - 5 * p }, { translateY: button.y - 5 * (1 - p) }] }; });
