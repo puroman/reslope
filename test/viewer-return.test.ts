@@ -28,6 +28,11 @@ describe("Destinations offered by Back", () => {
     expect(safeReturn("/reslope/?q=x", mounted, mount)).toBe("/reslope/?q=x");
   });
 
+  it("counts a notification as the artifact it opens, and its list as none", () => {
+    expect(viewerFamily("https://example.com/reslope/notifications/reply?message=m", mount)).toBe("/notifications/reply");
+    expect(viewerFamily("https://example.com/notifications")).toBeNull();
+  });
+
   it.each(["/me", "/reslope/api/v1/artifacts"])("omits %s on a mounted reader", destination => {
     expect(safeReturn(destination, mounted, mount)).toBeNull();
   });
