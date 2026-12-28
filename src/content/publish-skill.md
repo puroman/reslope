@@ -480,7 +480,7 @@ Only `packagePaths: 1` signals support for hidden files, `.git` and `node_module
 without it. Even when supported, review every file before sending. Original archives consume quota, can contain
 OS metadata absent from the displayed tree and are removed with the version.
 
-A package has a generated directory. A root `index.html` or `index.htm` can open directly. HTML pages use the
+A package has a generated directory. A root `index.html` or `index.htm` can open directly. So does a single picture, video or sound. HTML pages use the
 sandbox and other files can appear in listings without individual downloads. Replace the entire version to edit
 it. A package can replace a folder artifact. Download a readable revision via
 `/api/v1/artifacts/<slug>/download?version=<id>` for its retained archive or a ZIP of a folder. Use `/export` for a
