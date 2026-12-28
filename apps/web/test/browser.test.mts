@@ -1012,6 +1012,10 @@ test("a tag keeps a visitor in Public", { timeout: 30_000 }, async t => {
   await page.click("#feed-tags button[title=guide]");
   await new Promise(resolve => setTimeout(resolve, 300));
   await at("guide", "?tag=guide&scope=public");
+  // Nor is there more than Public to search.
+  await page.type("input[type=search]", "orange");
+  await page.waitForFunction(() => document.querySelector(".ds-empty")?.textContent.includes("Nothing in Public matches “orange”."));
+  assert.equal(await page.$(".ds-empty button"), null);
 });
 
 test("a visitor who searches from the agent guide stays in Public", { timeout: 30_000 }, async t => {
@@ -1060,6 +1064,58 @@ test("Back returns to the place before, not to each typed letter", { timeout: 30
   await new Promise(resolve => setTimeout(resolve, 400));
   await at("All", "");
   assert.equal(await page.$eval("input[type=search]", input => (input as HTMLInputElement).value), "");
+});
+
+test("Back brings the library to where it was, and everything new begins at its top", { timeout: 30_000 }, async t => {
+  const { page, at } = await openLibrary(t, "");
+  await page.setViewport({ width: 700, height: 260 });
+  await at("All", "");
+  const top = () => page.$eval(".app-scroll", list => Math.round(list.scrollTop));
+  const scroll = async (by: number) => {
+    await page.$eval(".app-scroll", (list, by) => { list.scrollTop = by; }, by);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.equal(await top(), by);
+  };
+  await scroll(120);
+  await page.$eval('main a[href^="/s/"]', link => (link as HTMLElement).click());
+  await page.waitForSelector(".fs-frame");
+  await page.goBack();
+  await at("All", "");
+  assert.equal(await top(), 120);
+  await page.evaluate(() => document.getElementById("feed-scope-owned")!.click());
+  await at("Yours", "?scope=owned");
+  assert.equal(await top(), 0);
+  await scroll(40);
+  await page.goBack();
+  await at("All", "");
+  assert.equal(await top(), 120);
+  await page.goForward();
+  await at("Yours", "?scope=owned");
+  assert.equal(await top(), 40);
+  // The same place chosen again is a new visit.
+  await page.evaluate(() => document.getElementById("feed-scope-feed")!.click());
+  await at("All", "");
+  assert.equal(await top(), 0);
+});
+
+test("a search without a result names where it looked, and leads to everywhere", { timeout: 30_000 }, async t => {
+  const { page, at, origin } = await openLibrary(t, "");
+  const empty = () => page.$eval(".ds-empty", node => node.textContent);
+  const heading = "Results for “orange”“orange”";
+  for (const [search, words] of [
+    ["?folder=work", "Nothing in Work matches “orange”."],
+    ["?scope=collab", "Nothing in Shared with you matches “orange”."],
+    ["?scope=recent", "Nothing in Recent matches “orange”."],
+    ["?tag=guide", "Nothing in guide matches “orange”."],
+  ] as const) {
+    await page.goto(`${origin}/${search}&q=orange`);
+    await at(heading, search + "&q=orange");
+    await page.waitForSelector(".ds-empty button");
+    assert.equal(await empty(), `Nothing found${words}Search everywhere`);
+    await page.click(".ds-empty button");
+    await at(heading, "?q=orange");
+    assert.equal(await empty(), "Nothing foundNo artifact matches “orange”.");
+  }
 });
 
 test("Searching keeps the place of an old address", { timeout: 30_000 }, async t => {

@@ -368,7 +368,7 @@ function renderNative(modes) {
 export function generate(settings = inputs) {
   const modes = theme(settings);
   const css = header + renderColors(modes) +
-    `\n:root {${type}${scales}  --duration-progress: 1s;\n  --color-preview-light: ${browserColors.previewLight};\n  --blur: saturate(1.6) blur(18px);\n}\n` + phone + motionAndTransparency;
+    `\n:root {${type}${scales}  --duration-progress: 1s;\n  --color-preview-light: ${browserColors.previewLight};\n  --color-preview-dark: ${browserColors.previewDark};\n  --blur: saturate(1.6) blur(18px);\n}\n` + phone + motionAndTransparency;
   const compact = css.slice(header.length);
   const min = header + compact.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ")
     .replace(/\s*([{};:,])\s*/g, "$1").trim() + "\n";
