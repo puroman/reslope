@@ -29,8 +29,8 @@ export const keepsPlace = `(() => {
     const parts = [];
     let scroller = part;
     while (scroller && !scroller.scrollTop) {
-      // What is fixed over the page does not move with it, so the place under it holds.
-      if (getComputedStyle(scroller).position === "fixed") return;
+      // What is fixed over the page does not move with it, so the place under it holds, unless somebody has scrolled since.
+      if (getComputedStyle(scroller).position === "fixed") return void (note?.scroller.scrollTop === note?.at || (note = undefined));
       box = scroller.getBoundingClientRect();
       if (box.height && (scroller === part || scroller !== document.body)) parts.push({ part: scroller, down: (line() - box.top) / box.height });
       scroller = scroller.parentElement;
