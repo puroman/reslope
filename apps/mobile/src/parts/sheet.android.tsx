@@ -56,6 +56,8 @@ function Shown({ sheet, onClose, title, count, button, resizable, scrolls, foote
   const [full, setFull] = useState(resizable === "full");
   // Behind the clock is the page, and the sheet itself once it is as high as the screen.
   const page = use(Behind), behind = full ? undefined : page;
+  // On a turned phone the keyboard leaves so little that a row for the title alone would push a field at the top behind it. A screen reader finds the title beside the handle.
+  const low = resizable && height < 480 && !over && !button;
   useEffect(() => {
     if (!resizable) return;
     const keyboard = Keyboard.addListener("keyboardDidShow", () => setFull(true));
@@ -81,7 +83,7 @@ function Shown({ sheet, onClose, title, count, button, resizable, scrolls, foote
           <View className="h-1 w-8 rounded-full bg-muted-foreground" />
         </Pressable>
       )}
-      <View className={`min-h-12 flex-row items-center gap-2 pr-3 ${over ? "pl-2" : "pl-6"}`}>
+      {low ? <View accessible accessibilityRole="header" accessibilityLabel={[title, count].filter(Boolean).join(" ")} className="absolute inset-y-0 left-6 right-1/2 mr-8" /> : <View className={`min-h-12 flex-row items-center gap-2 pr-3 ${over ? "pl-2" : "pl-6"}`}>
         {over && <Round icon="back" label={over.back} onPress={over.onBack} />}
         {over?.button && (
           <Pressable accessibilityRole="button" disabled={over.button.busy} onPress={over.button.onPress} android_ripple={{ color: colors["bg-active"] }} className="ml-auto min-h-12 justify-center overflow-hidden rounded-full bg-tone px-5 disabled:opacity-64">
@@ -92,7 +94,7 @@ function Shown({ sheet, onClose, title, count, button, resizable, scrolls, foote
           {title}{count !== undefined && <Text className="text-text-secondary">{` ${count}`}</Text>}
         </Text>}
         {!over && (button?.menu ? <Menu icon={button.icon} label={button.label} groups={button.menu} /> : button && <Round {...button} />)}
-      </View>
+      </View>}
     </View>
   );
   return (
