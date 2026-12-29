@@ -112,6 +112,7 @@ for (const phone of [false, true]) test(`template library, private copy and owne
   const picker = 'select[aria-label="Choose workspace"]';
   await page.select(picker, "second");
   await see("No templates found");
+  assert.equal(await page.$('::-p-aria([name="Show all templates"][role="button"])'), null);
   await shot("workspace-list");
   await page.select(picker, "team");
   await see("Sales pipeline");
@@ -149,6 +150,8 @@ for (const phone of [false, true]) test(`template library, private copy and owne
   await page.locator('::-p-aria([name="Workspace"][role="radio"])').click();
   assert.equal(await page.$eval('[role="dialog"] input[type=checkbox]', el => (el as HTMLInputElement).checked), false);
   await page.locator('[role="dialog"] input[type=checkbox]').click();
+  assert.ok(await page.$eval('[role="dialog"] input[type=checkbox]', el =>
+    el.closest("label")!.getBoundingClientRect().bottom <= el.closest('[role="dialog"]')!.querySelector("footer")!.getBoundingClientRect().top));
   await shot("workspace");
   await button("Save template").click();
   await page.waitForSelector('::-p-aria([name="Save as template"][role="dialog"])', { hidden: true });
