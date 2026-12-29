@@ -40,6 +40,8 @@ it("ranks custom titles and aliases with the same rules, including names made of
 });
 
 it.each([
+  ["Prioritize our team’s product features", "product-roadmap"],
+  ["Capture the decisions and follow ups from a planning call", "meeting-notes"],
   ["Which tasks are overdue?", "project-tracker"],
   ["Move the outstanding work from to-do to done", "project-tracker"],
   ["Write up outcomes of the meeting", "meeting-notes"],

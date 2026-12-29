@@ -40,7 +40,7 @@ export function canManage(actor: Audience, scope: TemplateScope, creator: string
 const filler = new Set((
   "a an the by with as and or of on at in to from into out over through between about for that which " +
   "what where when why who how much does do did can could should would is are be was has have let please " +
-  "i we you me us my our your it this these each new build make create design prepare need want help find use template templates turn plan show tell give get"
+  "i we you me us my our your it this these each new build make create design prepare need want help find use template templates turn plan planning show tell give get"
 ).split(" "));
 const tokens = (value: string) => value.normalize("NFKC").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 function terms(value: string) {
