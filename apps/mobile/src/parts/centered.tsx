@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ComponentRef, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, type ComponentRef, type ReactNode } from "react";
 import { Platform, ScrollView, Text, useWindowDimensions, View, type ScrollViewProps } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { usePageStart, useTopSpace } from "./header";
@@ -28,10 +28,12 @@ export function Centered({ icon, kind, title, text, refreshControl, reveal, chil
   // An iPhone puts the spinner below its header only if the system itself keeps that space free.
   const free = refreshControl && Platform.OS === "ios";
   const page = useRef<ComponentRef<typeof ScrollView>>(null), place = useRef(0);
-  useEffect(() => {
+  const show = () => {
     if (reveal === "end") page.current?.scrollToEnd();
     if (reveal === "children") page.current?.scrollTo({ y: place.current - top - 4 });
-  }, [reveal, top]);
+  };
+  const shown = useEffectEvent(show);
+  useEffect(() => shown(), [reveal, top]);
   return (
     // With large text it does not fit on the screen.
     <ScrollView ref={page} refreshControl={refreshControl} keyboardShouldPersistTaps="handled" className="flex-1 bg-background" style={{ marginTop: start }} contentInsetAdjustmentBehavior={free ? "automatic" : "never"} contentContainerClassName={`items-center justify-center px-7 ${free ? "" : "grow"}`}
@@ -39,7 +41,7 @@ export function Centered({ icon, kind, title, text, refreshControl, reveal, chil
       <View className={`size-13 items-center justify-center rounded-[14px] ${look.box}`}><Icon name={icon} color={look.icon} /></View>
       <Text accessibilityRole="header" className="mt-4 text-center text-[20px]/[27px] font-semibold text-foreground">{title}</Text>
       <Text className="mt-2.5 text-center text-base text-text-secondary">{text}</Text>
-      <View className="mt-6 gap-2 self-stretch" onLayout={({ nativeEvent }) => { place.current = nativeEvent.layout.y; }}>{children}</View>
+      <View className="mt-6 gap-2 self-stretch" onLayout={({ nativeEvent }) => { place.current = nativeEvent.layout.y; /* On a turned phone it is higher up. */ show(); }}>{children}</View>
     </ScrollView>
   );
 }

@@ -1,12 +1,8 @@
-import { RequestError } from "@reslope/connections/requests";
 import { fetchFor } from "@/accounts";
-import { readBytes } from "@/answer";
 import { within } from "@/artifacts";
 import { removeCopy } from "@/copies";
 import type { Library } from "@/data";
-
-/** `open`: the artifact can be asked for again. `slow`: too many tries, of all people together. */
-export type Entered = "open" | "wrong" | "slow" | "unreachable" | "problem";
+import { readEntered, whyNotEntered, type Entered } from "@/passcode-answer";
 
 /** What a passcode has opened here since the app started. The requests keep the server's proof no longer than that. */
 const unlocked = new Set<string>();
@@ -27,14 +23,8 @@ export async function enterPasscode(library: Library, slug: string, passcode: st
           unlocked.add(key(library, slug));
           try { removeCopy(library.id, slug); } catch { /* It is there, but never updated. */ }
         }
-        // Without a passcode by now, or gone. Asking for the artifact again tells which.
-        if (response.status === 200 || response.status === 404) return "open";
-        // A firewall also answers 403.
-        return response.status === 403 && JSON.parse(new TextDecoder().decode(await readBytes(response, 64 * 1024)))?.code === "wrong" ? "wrong" : "problem";
+        return await readEntered(response);
       } finally { late = stop.aborted; }
     });
-  } catch (error) {
-    const reason = error instanceof RequestError && error.failure.reason;
-    return reason === "busy" ? "slow" : late || reason === "offline" ? "unreachable" : "problem";
-  }
+  } catch (error) { return whyNotEntered(error, late); }
 }

@@ -8,7 +8,7 @@ import { Button } from "@/parts/button";
 import { Centered } from "@/parts/centered";
 import { Icon } from "@/parts/icon";
 import { useKeyboardHeight } from "@/parts/keyboard";
-import type { Entered } from "@/passcodes";
+import type { Entered } from "@/passcode-answer";
 
 /** Asks for the passcode of an artifact. The server's refusal names neither the artifact nor who shared it, so this doesn't either. What is typed is only here. */
 export function Passcode({ library, slug, onOpen }: { library: Library; slug: string; onOpen: () => void }) {
@@ -66,6 +66,7 @@ export function Passcode({ library, slug, onOpen }: { library: Library; slug: st
           textContentType="none"
           importantForAutofill="no"
           enterKeyHint="go"
+          disableFullscreenUI
           maxLength={64}
           editable={!asking}
           value={typed}
