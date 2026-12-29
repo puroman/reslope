@@ -65,3 +65,13 @@ it("names the power that the command then asks for", async ({ server }) => {
   expect(asked).toEqual(Object.fromEntries(powered.filter(row => row.command in asked).map(row => [row.command, row.power])));
   vi.stubEnv("RESLOPE_URL", undefined);
 });
+
+it("describes the extra approval only for managing workspace templates", async () => {
+  const { commands } = await help("templates");
+  const row = (action: string) => commands.find(item => item.command === "templates " + action);
+  expect(row("search")).toMatchObject({ changes: false, power: null });
+  expect(row("search")).not.toHaveProperty("powerWhen");
+  expect(row("save")).toMatchObject({ changes: true, power: null, powerWhen: { option: "--scope", value: "workspace", power: "workspaces" } });
+  expect(row("save")?.options).toContainEqual(expect.objectContaining({ name: "--confirm-files", required: true }));
+  expect(row("delete")).toMatchObject({ changes: true, asks: true });
+});

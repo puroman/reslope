@@ -21,12 +21,12 @@ function post(body: BodyInit) {
 
 it("preserves complete stateless discovery responses in wire order", async () => {
   const discovery = [];
-  for (const method of ["tools/list", "resources/list", "prompts/list"]) {
+  for (const method of ["tools/list", "resources/list", "prompts/list", "resources/templates/list"]) {
     const response = await post(JSON.stringify({ jsonrpc: "2.0", method, id: 1 }));
     expect(response.status).toBe(200);
     expect(response.headers.has("mcp-session-id")).toBe(false);
     const message = await response.json();
-    expect(message.result).toHaveProperty(method.split("/")[0]);
+    expect(message.result).toHaveProperty(method === "resources/templates/list" ? "resourceTemplates" : method.split("/")[0]);
     discovery.push(message);
   }
   await expect(JSON.stringify(discovery, null, 2) + "\n").toMatchFileSnapshot("./fixtures/mcp-discovery.json");

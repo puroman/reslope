@@ -12,8 +12,8 @@ async function discover() {
   const [local, remote] = InMemoryTransport.createLinkedPair();
   try {
     await Promise.all([peer.connect(local), endpoint.connect(remote)]);
-    const [tools, resources, prompts] = await Promise.all([peer.listTools(), peer.listResources(), peer.listPrompts()]);
-    return [tools, resources, prompts] as const;
+    const [tools, resources, prompts, templates] = await Promise.all([peer.listTools(), peer.listResources(), peer.listPrompts(), peer.listResourceTemplates()]);
+    return [tools, resources, prompts, templates] as const;
   } finally {
     await Promise.all([peer.close(), endpoint.close()]);
   }
@@ -36,7 +36,7 @@ it("advertises the complete wire catalog in order, including descriptions and sc
 
 // Offline discovery has no deployment. Only the connection copy, publish heading
 // and sign-in instructions are local. Preserve the CLI's serialized field order.
-function offline([{ tools }, { resources }, { prompts }]: Catalog) {
+function offline([{ tools }, { resources }, { prompts }, { resourceTemplates }]: Catalog) {
   return {
     instructions: "Use these tools with the configured artifact server. If signed out, run reslope login --base <url>. If the server is unreachable, check the connection and retry. Never request tokens in chat. Ask before publishing or changing access.",
     tools: tools.map(tool => ({
@@ -46,7 +46,7 @@ function offline([{ tools }, { resources }, { prompts }]: Catalog) {
         : tool.description,
       inputSchema: tool.inputSchema, outputSchema: tool.outputSchema, annotations: tool.annotations,
     })),
-    resources,
+    resources, resourceTemplates,
     prompts: prompts.map(prompt => prompt.name === "publish" ? { ...prompt, title: "Publish an artifact" } : prompt),
   };
 }
@@ -73,6 +73,13 @@ it("makes every safety decision explicit for every command", () => {
 it.each([
   ["publish", false, false, true],
   ["read", true, false, false],
+  ["template_search", true, false, false],
+  ["template_get", true, false, false],
+  ["template_source", true, false, false],
+  ["template_use", false, false, true],
+  ["template_save", false, false, true],
+  ["template_update", false, true, true],
+  ["template_delete", false, true, true],
   ["set_visibility", false, true, true],
   ["upload_retry", false, true, true],
   ["upload_cancel", false, true, false],
