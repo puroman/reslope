@@ -7,7 +7,7 @@ import { largestFile, loadFile } from "../src/one-file.ts";
 
 const server = "https://team.example.test/reslope", what = { slug: "trip", version: "v 3", path: "data/all days.csv" }, never = new AbortController().signal, real = phone.fetch;
 let library: Library, asked: { address: string; init: RequestInit }[], answer: (init: RequestInit) => Response | Promise<Response>, sizes: number[];
-const headers = (more: Record<string, string> = {}) => ({ "content-type": "application/octet-stream", "content-disposition": "attachment; filename*=UTF-8''all%20days.csv", ...more });
+const headers = (more: Record<string, string> = {}) => ({ "content-type": "application/octet-stream", "content-disposition": "attachment; filename*=UTF-8''all%20days.csv", "x-artifact-version": what.version, ...more });
 const saved = () => [...phone.files].filter(([name]) => name.startsWith("cache/saves/")).map(([name, text]) => [name.split("/").at(-1), text]);
 const load = (signal = never, more = {}) => loadFile(library, { ...what, ...more }, signal, size => { sizes.push(size); });
 /** The body in these parts, which ends or goes on for ever. */
@@ -62,6 +62,19 @@ it("does not take the whole archive of an older server for the file, also under 
     answer = () => new Response("PK", { headers: headers(more) });
     assert.deepEqual([await load(never, path && { path }), saved()], [{ ok: false, reason: "problem" }, []]);
   }
+});
+
+it("does not take the file of another version for the one on the screen", async () => {
+  for (const other of ["v4", ""]) {
+    answer = () => new Response("Oslo,4", { headers: headers({ "x-artifact-version": other }) });
+    assert.deepEqual([await load(), saved()], [{ ok: false, reason: "problem" }, []]);
+  }
+});
+
+it("ends also when the person leaves between two parts", async () => {
+  const stop = new AbortController();
+  answer = () => new Response(parts(["abc"], false), { headers: headers() });
+  assert.deepEqual([await loadFile(library, what, stop.signal, () => stop.abort()), saved()], [{ ok: false, reason: "stopped" }, []]);
 });
 
 it("asks for nothing that is no file of a folder", async () => {

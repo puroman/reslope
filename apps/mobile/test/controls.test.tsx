@@ -1219,6 +1219,15 @@ describe("a file of an uploaded folder that its page offers", () => {
     assert.equal(loads.at(-1)!.signal.aborted, true);
   });
 
+  it("is not named over another screen, and again once that is closed", async () => {
+    const offers = await plain();
+    for (const [event, asks] of [["leave", false], ["back", true]] as const) {
+      await act(async () => { window.dispatchEvent(new window.Event(event)); await settled(); });
+      await offers("a.csv");
+      assert.equal(question() !== undefined, asks, event);
+    }
+  });
+
   it("does not open the system's sheet over what the person has opened since", async () => {
     const offers = await plain();
     await offers("a.csv");
