@@ -12,9 +12,12 @@ export interface Goal {
   opened: boolean;
 }
 
-/** The goal that shows a comment. A page of a paged document has no file of its own, and a comment on a whole file has no place in it. */
-export function goalOf({ thread: { id, anchor } }: CommentThreadDetail, entry: string): Goal {
-  return { path: anchor.kind === "pdf" ? entry : anchor.filePath, marker: anchor.kind === "document" ? null : { threadId: id, anchor }, opened: false };
+/** The PDF that the first page of a document artifact shows. A website that uses such a name for a linked PDF still opens its first page. */
+const inEntry = /^(preview\.pdf|original\/.+)$/;
+/** The goal that shows a comment. A document artifact shows its PDF in its first page, and a comment on a whole file has no place in it. */
+export function goalOf({ thread: { id, anchor } }: CommentThreadDetail, { entry, packagePaths }: Pick<OlderVersion, "entry" | "packagePaths">): Goal {
+  const path = anchor.kind === "pdf" && !packagePaths && inEntry.test(anchor.filePath) ? entry : anchor.filePath;
+  return { path, marker: anchor.kind === "document" ? null : { threadId: id, anchor }, opened: false };
 }
 
 /** What brings the preview closer to a goal. `lost`: nothing does. */
