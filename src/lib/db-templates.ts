@@ -1,4 +1,4 @@
-import { rbacQuery as query } from "@/lib/db";
+import { rbacQuery as query, type RbacQuery } from "@/lib/db";
 import { createId, toSite, type Row } from "@/lib/metadata-model";
 import { moveRevision } from "@/lib/sharing/main";
 import { findableSitesSql } from "@/lib/tags";
@@ -11,6 +11,19 @@ export async function membership(userId: string, requested: string | null) {
     JOIN tenants t ON t.id=m.tenant_id AND t.disabled_at IS NULL
     WHERE u.id=$1 AND u.disabled_at IS NULL AND u.guest_since IS NULL AND t.id<>'anonymous'`, [userId, requested]);
   return row && { workspaceId: String(row.id), workspaceName: String(row.name), admin: row.role === "admin" };
+}
+
+export async function workspaces(userId: string) {
+  const rows = await query(`SELECT t.id,t.name FROM authorization_tenant_members m
+    JOIN tenants t ON t.id=m.tenant_id AND t.disabled_at IS NULL
+    WHERE m.user_id=$1 AND t.id<>'anonymous' ORDER BY t.name,t.id`, [userId]);
+  return rows.map(row => ({ workspaceId: String(row.id), workspaceName: String(row.name) }));
+}
+
+/** Run in the same transaction as the change. Members must never see unreviewed versions. */
+export async function assertNotWorkspaceSnapshot(q: RbacQuery, id: string) {
+  const [active] = await q("SELECT id FROM artifact_templates WHERE site_id=$1 AND scope='workspace' LIMIT 1", [id]);
+  if (active) throw Object.assign(new Error("This artifact is a shared template snapshot. Make a private copy or remove the workspace template first."), { statusCode: 409 });
 }
 
 function entry(row: Row, actor: Audience) {
@@ -27,10 +40,20 @@ function entry(row: Row, actor: Audience) {
 }
 
 /** A grant on the snapshot never implies access to the original, or vice versa. */
+const selection = `SELECT s.*,a.id AS template_id,a.title AS template_title,a.version_id,a.scope,a.creator_id,
+    a.description,a.aliases,a.instructions,a.binding_id FROM artifact_templates a
+    JOIN sites s ON s.id=a.site_id AND s.tenant_id=a.tenant_id`;
+
+/** Only deletion may look past lost read access. Do not return the source or metadata to the caller. */
+export async function removable(actor: Audience, id: string) {
+  const [row] = await query(`${selection} WHERE a.id=$1 AND a.tenant_id=$2`, [id, actor.workspaceId]);
+  if (!row) return;
+  const result = entry(row, actor);
+  return result.metadata.canManage ? result : undefined;
+}
+
 export async function candidates(actor: Audience, id?: string) {
-  const rows = await query(`SELECT s.*,a.id AS template_id,a.title AS template_title,a.version_id,a.scope,a.creator_id,
-      a.description,a.aliases,a.instructions,a.binding_id FROM artifact_templates a
-    JOIN sites s ON s.id=a.site_id AND s.tenant_id=a.tenant_id AND s.owner_id=a.creator_id
+  const rows = await query(`${selection} AND (a.scope='workspace' OR s.owner_id=a.creator_id)
     WHERE a.tenant_id=$2 AND (a.creator_id=$1 OR a.scope='workspace')
       AND s.taken_down_at IS NULL AND NOT s.draft AND s.lifecycle_state='active'
       AND ${findableSitesSql("$1")} ${id ? "AND a.id=$3" : ""}`,
@@ -65,6 +88,9 @@ export async function change(record: ReturnType<typeof entry>, patch?: Update) {
     const revoked = await query(`DELETE FROM role_bindings WHERE id=$1 AND resource_site_id=$2
       AND role_id='viewer' AND revision=1 RETURNING id`, [binding, site.id]);
     if (revoked.length) await moveRevision(query, site, Date.now());
+    else if ((await query("SELECT id FROM role_bindings WHERE id=$1 AND resource_site_id=$2", [binding, site.id])).length) {
+      return { grantRetained: true };
+    }
   }
 }
 

@@ -1,3 +1,4 @@
+import { assertNotWorkspaceSnapshot } from "@/lib/db-templates";
 import { isDeepStrictEqual } from "node:util";
 import { publicationPlan } from "@/lib/application/publication-plan";
 import { EditForbiddenError } from "@/lib/auth";
@@ -117,6 +118,7 @@ export async function writePublicationCreation(
 export async function writePublicationVersion(q: RbacQuery, site: Site, version: InsertVersionInput, context: PublicationContext): Promise<void> {
   const authorized = context.kind === "authorized";
   if (!authorized) assertPublicationFixture();
+  await assertNotWorkspaceSnapshot(q, site.id);
   await assertQuotaRoom(quotaOwnerFor(site), { bytes: version.byteSize }, q);
   if (authorized) {
     startsPrivate(context.request, site.ownerId, false);

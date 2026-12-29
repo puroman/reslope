@@ -86,7 +86,7 @@ it("pins reviewed files, defaults to personal and checks reads, changes and stal
   expect((await ok(h, "?q=pomology&kind=folder")).total).toBe(1);
   expect((await ok(other.headers, "?scope=personal")).total).toBe(0);
   expect((await send(other.headers, path)).status).toBe(404);
-  expect((await send(other.headers, path + "/use", "POST", use)).status).toBe(404);
+  expect((await send(other.headers, path + "/use", "POST", { ...use, requestId: "brand-new" })).status).toBe(404);
   expect((await send(other.headers, path, "DELETE")).status).toBe(404);
   const read = await personalToken(owner.id, "read");
   expect((await ok(read, path)).id).toBe(saved.id);
@@ -127,7 +127,7 @@ it("shares a separate snapshot with members, scopes direct IDs and revokes only 
   expect(await rbacQuery("SELECT id FROM role_bindings WHERE resource_site_id=$1 OR resource_site_id=$2", [site.id, copy.id])).toEqual([]);
   expect((await getSiteSharing(site)).policy.audience).toBe("private");
   await ok(owner.headers, path, "DELETE");
-  expect((await send(other.headers, path + "/use", "POST", use)).status).toBe(404);
+  expect((await send(other.headers, path + "/use", "POST", { ...use, requestId: "brand-new" })).status).toBe(404);
   const snapshot = (await getSiteBySlug(saved.sourceSlug))!;
   expect(await rbacQuery("SELECT id FROM role_bindings WHERE resource_site_id=$1", [snapshot.id])).toEqual([]);
   expect((await getSiteBySlug(copy.slug))?.deletedAt).toBeNull();
@@ -219,4 +219,66 @@ it("rolls back a staged snapshot if its publisher loses the workspace role", asy
   const retry = await ok(await personalToken(owner.id, "workspaces"), "", "POST", data);
   expect(retry).toMatchObject({ scope: "workspace", canManage: true });
   await ok(owner.headers, "/" + retry.id, "DELETE");
+});
+
+it("locks a workspace snapshot but leaves the source editable and existing copy receipts valid", async () => {
+  const { owner, other, site, save } = await source();
+  await putTenantAdmin(rbacQuery, "init", owner.id, true, null);
+  const record = await ok(owner.headers, "", "POST", { ...save, scope: "workspace" });
+  const path = "/api/v1/artifacts/" + record.sourceSlug;
+  const change = (url: string, method: string, body?: unknown) => app.request(request(url, owner.headers, method, body));
+  const edit = { path: "index.html", content: "<h1>Unreviewed version</h1>" };
+  expect((await change(path + "/edit?expected_version=" + record.versionId, "POST", edit)).status).toBe(409);
+  expect((await change(path + "/ownership", "POST", { email: other.email })).status).toBe(409);
+  expect((await change(path + "/lifecycle", "PUT", { state: "retired", expectedRevision: 0 })).status).toBe(409);
+  expect((await change(path, "DELETE")).status).toBe(409);
+  expect((await change("/api/v1/artifacts/" + site.slug + "/edit?expected_version=" + save.versionId, "POST", edit)).status).toBe(200);
+  expect((await ok(other.headers, "/" + record.id)).versionId).toBe(record.versionId);
+  const start = "/" + record.id + "/use";
+  const result = await ok(other.headers, start, "POST", use);
+  const copy = (await getSiteBySlug(result.slug))!;
+  expect(Buffer.from(await getStorage().read(copy.id, copy.currentVersionId, "index.html")).toString()).toBe("<h1>Fixture</h1>");
+  await ok(owner.headers, "/" + record.id, "DELETE");
+  expect(await ok(other.headers, start, "POST", use)).toEqual(result);
+  expect((await send(other.headers, start, "POST", { ...use, requestId: "new-start" })).status).toBe(404);
+  expect((await change(path + "/edit?expected_version=" + record.versionId, "POST", edit)).status).toBe(200);
+});
+
+it("lets only managers remove stale entries and reports independently modified grants", async () => {
+  const { owner, other, site, save } = await source();
+  const personal = await ok(owner.headers, "", "POST", save);
+  await putTenantAdmin(rbacQuery, "init", owner.id, true, null);
+  for (const modified of [false, true]) {
+    const entry = await ok(owner.headers, "", "POST", { ...save, requestId: "stale-" + modified, scope: "workspace" });
+    const snapshot = (await getSiteBySlug(entry.sourceSlug))!;
+    await rbacQuery("UPDATE sites SET lifecycle_state='retired',owner_id=$2 WHERE id=$1", [snapshot.id, other.id]);
+    if (modified) await rbacQuery("UPDATE role_bindings SET revision=2 WHERE resource_site_id=$1", [snapshot.id]);
+    const path = "/" + entry.id;
+    expect((await send(owner.headers, path)).status).toBe(404);
+    expect((await send(other.headers, path, "DELETE")).status).toBe(404);
+    expect((await send(owner.headers, path + "?scope=personal", "DELETE")).status).toBe(404);
+    expect(await ok(owner.headers, path + "?scope=workspace", "DELETE")).toEqual(modified ? { ok: true, grantRetained: true } : { ok: true });
+    expect(await rbacQuery("SELECT id FROM role_bindings WHERE resource_site_id=$1", [snapshot.id])).toHaveLength(Number(modified));
+  }
+  await rbacQuery("UPDATE sites SET lifecycle_state='retired' WHERE id=$1", [site.id]);
+  expect((await send(other.headers, "/" + personal.id, "DELETE")).status).toBe(404);
+  expect(await ok(owner.headers, "/" + personal.id, "DELETE")).toEqual({ ok: true });
+});
+
+it("reviews a non-default workspace only for an active owner and pins that workspace on save", async () => {
+  const { owner, other, site, save } = await source();
+  await rbacQuery("INSERT INTO tenants(id,name,slug) VALUES('studio','Studio','studio')");
+  await rbacQuery("INSERT INTO tenant_members(user_id,tenant_id) VALUES($1,'studio')", [owner.id]);
+  await rbacQuery("UPDATE sites SET tenant_id='studio' WHERE id=$1", [site.id]);
+  const headers = { ...owner.headers, "x-artifact-tenant": "studio" };
+  const path = "/source/" + site.slug;
+  expect((await ok(owner.headers, path)).workspaceId).toBe("studio");
+  expect((await send(other.headers, path)).status).toBe(404);
+  expect((await send({ ...owner.headers, "x-artifact-tenant": "init" }, path)).status).toBe(404);
+  expect((await send(owner.headers, "", "POST", save)).status).toBe(404);
+  const entry = await ok(headers, "", "POST", save);
+  expect((await ok(owner.headers)).workspaces).toContainEqual({ workspaceId: "studio", workspaceName: "Studio" });
+  expect((await ok(other.headers)).workspaces).not.toContainEqual({ workspaceId: "studio", workspaceName: "Studio" });
+  expect((await send(owner.headers, "/" + entry.id)).status).toBe(404);
+  expect((await ok(headers, "/" + entry.id)).title).toBe(save.title);
 });

@@ -100,8 +100,6 @@ export async function save(actor: Access, input: Save) {
 export async function use(actor: Access, id: string, input: TemplateUse): Promise<TemplateCopy> {
   await assertCanCreate(actor.request);
   const key = keyFor("use:" + id, input);
-  const original = builtin(id) ?? await saved(actor, id);
-  const { summary } = original, title = input.title ?? summary.title;
   const answer = (site: Site, versionId: string) => ({
     slug: site.slug, title: site.title, versionId, url: siteUrl(site.slug), templateId: id,
   });
@@ -112,6 +110,8 @@ export async function use(actor: Access, id: string, input: TemplateUse): Promis
     return answer(copy, prior.versionId);
   };
   if (await previous(actor, key)) return replay();
+  const original = builtin(id) ?? await saved(actor, id);
+  const { summary } = original, title = input.title ?? summary.title;
   const context = creation(actor, key, async (checked, site) => {
     if ("site" in original) await saved(checked, id);
     await store.record(checked, key, id, site.currentVersionId, site.id);
@@ -135,13 +135,16 @@ export async function use(actor: Access, id: string, input: TemplateUse): Promis
   }
 }
 
-export async function manage(actor: Access, id: string, patch?: Update) {
-  await rbacTransaction(async () => {
+export async function manage(actor: Access, id: string, patch?: Update, expectedScope?: string | null) {
+  const result = await rbacTransaction(async () => {
     const checked = await current(actor);
-    const { entry, summary } = await saved(checked, id);
-    if (!summary.canManage) throw new EditForbiddenError("You cannot manage this template.");
-    await store.change(entry, patch);
-    await audit(checked, patch ? "template.update" : "template.delete", id, summary.scope);
+    const stale = patch ? undefined : await store.removable(checked, id);
+    const entry = stale ?? (await saved(checked, id)).entry;
+    if (!entry.metadata.canManage) throw new EditForbiddenError("You cannot manage this template.");
+    if (expectedScope != null && expectedScope !== entry.metadata.scope) missing();
+    const outcome = await store.change(entry, patch);
+    await audit(checked, patch ? "template.update" : "template.delete", id, entry.metadata.scope);
+    return outcome;
   });
-  return patch ? inspect(actor, id) : { ok: true };
+  return patch ? inspect(actor, id) : { ok: true, ...result };
 }

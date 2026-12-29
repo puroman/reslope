@@ -3,8 +3,8 @@ import { AuthError, EditForbiddenError } from "@/lib/auth";
 import { assertSessionCurrent } from "@/lib/authorized-commit";
 import { sha256hex } from "@/lib/crypto";
 import { rbacQuery } from "@/lib/db";
-import { getVersion } from "@/lib/db-sites";
-import { candidates, membership } from "@/lib/db-templates";
+import { getSiteBySlug, getVersion } from "@/lib/db-sites";
+import { candidates, membership, workspaces } from "@/lib/db-templates";
 import { SourceChangedError } from "@/lib/errors";
 import { isTokenSession } from "@/lib/publish-token";
 import { readAccess, readableForkVersion } from "@/lib/share";
@@ -17,10 +17,16 @@ import type { Session, Site, Version } from "@/lib/types";
 
 export type Access = Audience & { session: Session; request: Request };
 
-export async function access(request: Request, session: Session | null): Promise<Access> {
+export async function access(request: Request, session: Session | null, sourceSlug?: string): Promise<Access> {
   if (!session) throw new AuthError("Sign in to use templates.");
   await assertSessionCurrent(rbacQuery, session);
-  const workspace = await membership(session.userId, request.headers.get("x-artifact-tenant"));
+  let requested = request.headers.get("x-artifact-tenant");
+  if (requested === null && sourceSlug) {
+    const site = await getSiteBySlug(sourceSlug);
+    if (!site || site.ownerId !== session.userId) missing();
+    requested = site.tenantId;
+  }
+  const workspace = await membership(session.userId, requested);
   if (!workspace || session.guest) throw new EditForbiddenError("Active workspace membership required.");
   const { workspaceId, workspaceName, admin } = workspace;
   const canPublishWorkspace = admin && (!isTokenSession(session) || await tokenHas(session, "workspaces"));
@@ -99,7 +105,7 @@ export async function list(actor: Access, filter: Search): Promise<TemplateList>
       if (record) summaries.push(record.summary);
     }
   }
-  return { ...info(actor), ...searchTemplates(summaries, filter) };
+  return { ...info(actor), workspaces: await workspaces(actor.userId), ...searchTemplates(summaries, filter) };
 }
 
 export async function manifest(site: Site, version: Version) {
@@ -121,7 +127,8 @@ export async function inspect(actor: Access, id: string): Promise<TemplateDetail
 export async function source(actor: Access, slug: string) {
   const { site, version } = await owned(actor, slug);
   const files = await manifest(site, version);
-  const checked = await current(actor);
+  const checked = await access(actor.request, actor.session, slug);
+  if (checked.workspaceId !== actor.workspaceId) missing();
   await owned(checked, slug, version.id);
   return {
     ...info(checked), ...files, id: "", title: site.title, description: "", aliases: [], instructions: "", matches: [],
