@@ -1,5 +1,5 @@
 /**
- * What keeps an iPhone's page at its place while the phone turns. With another width a page is longer or shorter, and the system leaves it at another
+ * What keeps an artifact's page at its place while the phone turns. With another width a page is longer or shorter, and the system leaves it at another
  * part. It also scrolls by itself, shortly before the new width and after it, and in one turn there can be more than one.
  *
  * So this notes what is a quarter down the screen each time a scroll has rested. With a new width it puts that back in every frame until the page has
@@ -12,7 +12,8 @@
  * It gives a place, never a distance. A page hears one frame late where the system has it, and the system adds a distance to a place that has already
  * moved. Each frame then puts the last one's error right once more, and with two new widths in a row the page swings by whole screens.
  *
- * It is one fixed text. With the patch it runs in every frame of every page, in a world of scripts that no page sees and that has no way to the app.
+ * It is one fixed text. On an iPhone the app runs it in every frame of every page, in a world of scripts that no page sees and that has no way to the app.
+ * An Android app has no such world. There the server puts it into the pages for the app, beside its other scripts.
  */
 export const keepsPlace = `(() => {
   const rested = 200, own = 150, quiet = 300, most = 1500;
