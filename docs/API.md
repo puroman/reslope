@@ -769,10 +769,12 @@ member's full-access personal token. Run `bun scripts/template-smoke.mts`. It cr
 private artifact and a personal template, edits them, checks retries, then removes the template and
 moves the artifact to trash. It never publishes a workspace snapshot or authorizes a connector.
 
-For rollback, restore the previous application images together. Leave the additive tables and
+For hosted rollback, restore the previous application images together. Leave the additive tables and
 migration history in place. Older clients can still use the tagged artifacts. Copies and snapshot
 grants are ordinary artifacts and access rules, so rolling back does not remove them. Withdraw
 unwanted workspace templates before rollback or remove the viewer grant on the snapshot afterward.
+Back up a local desktop library before upgrading. An older desktop app refuses a library with newer
+migrations. To downgrade locally, keep the newer library and open a separate pre-upgrade backup.
 
 ## Find artifacts and people
 

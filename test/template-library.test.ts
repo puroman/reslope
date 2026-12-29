@@ -4,7 +4,7 @@ import { getSiteBySlug, getVersion } from "@/lib/db-sites";
 import { getSiteSharing } from "@/lib/main-link";
 import { putTenantAdmin } from "@/lib/role-bindings";
 import { createSite } from "@/lib/sites";
-import { getStorage } from "@/lib/storage";
+import { getPublisher, getStorage } from "@/lib/storage";
 import { routes } from "../apps/api/src/http/listener";
 import { personalToken, request, signIn, workspace, type Credentials } from "./fixtures/administration";
 
@@ -195,4 +195,28 @@ it("refuses recognizable credential files even after review", async () => {
     title: "Unsafe source", confirmFiles: true, requestId: "reject-key" });
   expect(response.status).toBe(400);
   expect((await response.json()).error).toContain("credential");
+});
+
+it("rolls back a staged snapshot if its publisher loses the workspace role", async () => {
+  const { owner, site, save } = await source();
+  await putTenantAdmin(rbacQuery, "init", owner.id, true, null);
+  const storage = getPublisher("website");
+  const copy = storage.copyVersionTree.bind(storage);
+  const staged = vi.spyOn(storage, "copyVersionTree").mockImplementationOnce(async (...args) => {
+    const result = await copy(...args);
+    await putTenantAdmin(rbacQuery, "init", owner.id, false, null);
+    return result;
+  });
+  const data = { ...save, scope: "workspace" };
+  const result = await send(owner.headers, "", "POST", data);
+  expect(staged).toHaveBeenCalledOnce();
+  expect(result.status).toBe(403);
+  expect(await rbacQuery("SELECT id FROM sites WHERE owner_id=$1", [owner.id])).toEqual([{ id: site.id }]);
+  expect(await rbacQuery("SELECT request_id FROM template_requests WHERE user_id=$1", [owner.id])).toEqual([]);
+  expect(await rbacQuery("SELECT id FROM artifact_templates WHERE creator_id=$1", [owner.id])).toEqual([]);
+  expect((await getSiteSharing(site)).policy.audience).toBe("private");
+  await putTenantAdmin(rbacQuery, "init", owner.id, true, null);
+  const retry = await ok(await personalToken(owner.id, "workspaces"), "", "POST", data);
+  expect(retry).toMatchObject({ scope: "workspace", canManage: true });
+  await ok(owner.headers, "/" + retry.id, "DELETE");
 });

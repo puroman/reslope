@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { TemplateScope } from "@reslope/contracts/templates";
 
 export const scopes = { builtin: "Built-in", personal: "Personal", workspace: "Workspace" } satisfies Record<TemplateScope, string>;
-export const sharingWarning = "All workspace members can view and copy a new artifact with every file and embedded value. Access to the original stays the same. Remove sensitive data first.";
+export const sharingWarning = "All workspace members can view and copy a separate snapshot, including every file and embedded value. The original keeps its access. Remove sensitive data first.";
 export const privateNotice = "Only you can find this template. It uses this version even if you change the original later.";
 export const copyNotice = "Copies include the files and embedded data. They start without connected accounts, saved app data or sharing settings.";
 export const removalNotice = "The original and existing copies stay. Removing a workspace template also ends the workspace access granted to its snapshot.";

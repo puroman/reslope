@@ -183,7 +183,7 @@ function Editor({ source, item, library, workspaceId, close, done }: Pick<Props,
       {source.data.canPublishWorkspace && <Options values={["personal", "workspace"]} chosen={scope} choose={value => {
         if (!busy) { setConfirmed(false); setScope(value === "workspace" ? value : "personal"); }
       }} />}
-      {scope === "workspace" && <Text className="text-base font-medium text-foreground">{t("Share with {name}", { name: source.data.workspaceName })}</Text>}
+      {scope === "workspace" && <Text className="text-base font-medium text-foreground">{t("New artifact for {name}", { name: source.data.workspaceName })}</Text>}
       <Text className={secondary}>{t(scope === "workspace" ? sharingWarning : privateNotice)}</Text>
       <SwitchCard title={scope === "workspace" ? t("I’ve reviewed the files and agree to share them with {name}.", { name: source.data.workspaceName })
         : t("I’ve reviewed the files and embedded data.")} on={confirmed} onChange={value => { if (!busy) setConfirmed(value); }} />
