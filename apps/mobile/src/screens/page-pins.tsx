@@ -2,8 +2,8 @@ import type { CommentMarker } from "@reslope/ui/comments/core/preview";
 import { allPins, draftPin, type Pin, type PlacedDraft } from "@reslope/ui/comments/core/overview";
 import { PIN, pinSpots, type PinSpot } from "@reslope/ui/comments/core/pins";
 import { carries } from "@reslope/ui/comments/core/placement";
-import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
-import { AppState, BackHandler, Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
+import { AppState, BackHandler, Platform, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { t } from "@/i18n";
 import { inRoom, type Places } from "@/page-comments";
@@ -108,9 +108,15 @@ export function PagePins({ pins, places, frame, boxes, how, selected, unread, on
   );
 }
 
+/** Where the list at a shared pin begins, and how high it may be: beside the pin at `y` where it fits, else as far up as it needs. `list`: the height of all its entries. */
+export function listAt(y: number, list: number, screen: { height: number; top: number; bottom: number }) {
+  const end = screen.height - screen.bottom, maxHeight = Math.min(224, end - screen.top);
+  return { top: Math.max(screen.top, Math.min(y, end - Math.min(list, maxHeight))), maxHeight };
+}
+
 /** Whose comments share a pin, beside it. A tap on anything else closes it. */
 export function Shared({ pins, y, right, onChoose, onClose }: { pins: Pin[]; y: number; right: number; onChoose: (pin: Pin) => void; onClose: () => void }) {
-  const close = useEffectEvent(onClose);
+  const close = useEffectEvent(onClose), { height } = useWindowDimensions(), { top, bottom } = useSafeAreaInsets(), /** With its border. Not known before it is drawn, and until then nobody sees it. */ [list, setList] = useState<number>();
   useEffect(() => {
     const { remove } = BackHandler.addEventListener("hardwareBackPress", () => { close(); return true; });
     return remove;
@@ -118,7 +124,7 @@ export function Shared({ pins, y, right, onChoose, onClose }: { pins: Pin[]; y: 
   return (
     <View className="absolute inset-0" accessibilityViewIsModal onAccessibilityEscape={onClose}>
       <Pressable accessibilityRole="button" accessibilityLabel={t("Close")} onPress={onClose} className="absolute inset-0" />
-      <ScrollView style={{ position: "absolute", top: y, right: right + 12, width: 264, maxHeight: 224 }} className="rounded-[14px] border border-border bg-card">
+      <ScrollView onContentSizeChange={(_, entries) => setList(Math.ceil(entries) + 2)} style={{ position: "absolute", ...listAt(y, list ?? 0, { height, top, bottom }), right: right + 12, width: 264, opacity: list === undefined ? 0 : 1 }} className="rounded-[14px] border border-border bg-card">
         {pins.map(pin => {
           const name = nameOf(pin), words = wordsOf(pin);
           return (
