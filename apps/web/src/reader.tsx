@@ -138,7 +138,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   const canSaveTemplate = useLoaderData<ShellPage>().instance?.features?.includes("template-library") && permissions?.canSaveTemplate
     && !shareToken && !opened?.byLink && !closed;
   const justUploaded = useNavigationType() === "PUSH" && location.state?.asTemplate;
-  const [surface, changeSurface] = useState<Surface>(canSaveTemplate && justUploaded ? "template" : undefined);
+  const [surface, changeSurface] = useState<Surface | undefined>(canSaveTemplate && justUploaded ? "template" : undefined);
   /** While a version is being restored, its list stays and nothing leads away: the answer belongs there. */
   const restoring = useRef(false);
   const setSurface = useCallback<typeof changeSurface>(next => { if (!restoring.current) changeSurface(next); }, []);

@@ -176,7 +176,8 @@ it("takes an agent with no artifacts from a task to an editable private copy and
   const resource = async (client: Client, key: string) => {
     const card = (await client.readResource({ uri: "reslope://template-library/" + key })).contents[0];
     expect(card.mimeType).toBe("application/json");
-    return JSON.parse(String(card.text));
+    if (!("text" in card)) throw new Error("Expected a JSON template resource");
+    return JSON.parse(card.text);
   };
   expect(await resource(agent, id)).toEqual(detail);
   const use = { id, title: "Field accounts", request_id: "example-copy-01" };
