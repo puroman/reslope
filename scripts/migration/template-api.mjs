@@ -21,7 +21,7 @@ export const templateSchemas = {
   TemplateSummary: object(summary),
   TemplateDetail: object({ ...detail, sourceSlug: string, previewHtml: string }, Object.keys(detail)),
   TemplateSource: object({ ...detail, ...workspace, sourceSlug: string }),
-  TemplateList: object({ ...workspace, total: count, templates: { type: "array", items: reference("TemplateSummary") } }),
+  TemplateList: object({ ...workspace, total: count, workspaces: { type: "array", items: object({ workspaceId: string, workspaceName: string }) }, templates: { type: "array", items: reference("TemplateSummary") } }),
   TemplateCopy: object({ slug: string, title: string, versionId: string, url: string, templateId: string }),
 };
 
@@ -56,7 +56,8 @@ export const templatePaths = {
   "/api/v1/templates/{id}": {
     get: operation("inspectTemplate", "Inspect a template and its files", id, reference("TemplateDetail")),
     patch: operation("updateTemplate", "Change template metadata", id, reference("TemplateDetail"), updateInput),
-    delete: operation("deleteTemplate", "Remove a template", id, object({ ok: { const: true } })),
+    delete: operation("deleteTemplate", "Remove a template", [...id, { name: "scope", in: "query", schema: { enum: ["personal", "workspace"] } }],
+      object({ ok: { const: true }, grantRetained: bool }, ["ok"])),
   },
   "/api/v1/templates/{id}/use": {
     post: operation("useTemplate", "Create a private copy", id, reference("TemplateCopy"), useInput),
