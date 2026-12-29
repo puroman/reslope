@@ -26,7 +26,8 @@ export const erm = page({
   id: "erm",
   title: "Enterprise risk register",
   description: "Filter a 5×5 risk matrix, review mitigation plans by owner and rescore exposure as conditions change.",
-  aliases: ["ERM", "enterprise risk management", "heat map", "risk assessment", "risk matrix", "mitigation tracker", "governance"],
+  aliases: ["ERM", "enterprise risk management", "heat map", "risk assessment", "risk matrix", "mitigation tracker", "governance",
+    "hazard analysis", "probability and severity", "likelihood and impact", "risk scoring", "prioritize risks", "risk mitigation", "exposure assessment"],
   instructions: "Replace risks in the index.html script. Use integer likelihood and impact ratings from 1 to 5. The matrix counts risks by rating pair and sorts the register by their product. Edit the color bands in the styles. Changes reset on reload.",
   css: `
 :root{--paper:#f7f6f2;--ink:#2b2928;--accent:#793427;--wash:#f8e6de;--line:#e0ddd5}
