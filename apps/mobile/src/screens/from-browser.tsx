@@ -35,7 +35,7 @@ export function FromBrowser() {
     if (!library || isBusy() || hasFile()) return;
     if (!isUsable(library, allowsHttp)) return start(id);
     // The page itself says why, if the server refuses or does not answer.
-    openLinked(library, card ?? { slug, title: t("Artifact") }, version);
+    openLinked(library, card ?? { slug, title: "" }, version);
   });
   useEffect(() => { if (answer) show(answer); }, [answer]);
   const choose = useEffectEvent((link: Link, ids: string[]) => {
