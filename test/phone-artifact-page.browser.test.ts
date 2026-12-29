@@ -16,7 +16,7 @@ import { ACCOUNT_HEADER } from "@reslope/contracts/features";
 import type { PreviewAddress } from "@reslope/contracts/browser";
 import { listenBun } from "../apps/api/src/http/bun";
 import { openBridge, pageAround } from "../apps/mobile/src/artifact-bridge";
-import { askPage, marking, type PageAnswer, type PageQuestion } from "../apps/mobile/src/page-comments";
+import { askPage, followPlaces, inRoom, marking, type PageAnswer, type PageQuestion, type Places } from "../apps/mobile/src/page-comments";
 import { member, separateAccounts, type Member } from "./fixtures/agent-account";
 import { apps, base, callback, moveTo } from "./fixtures/oauth-app";
 import daily from "./fixtures/live/posthog-daily.json";
@@ -93,9 +93,9 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     // With a window for each. Of two tabs in one window Chrome hides the first, and a hidden page rests.
     const phone = await browser.createBrowserContext(), page = await phone.newPage(), given = await addressOf(user, slug, "", as), address = { ...given, url: given.url + part };
     const composes: unknown[][] = [], saves: string[] = [], files = new Map<string, Buffer[]>(), asked: string[] = [], links: string[] = [], said: string[] = [], heard: string[] = [], empty: ("left" | "here")[] = [];
-    let cut = new AbortController();
+    let cut = new AbortController(), held: string[] | undefined;
     const words: unknown[] = [];
-    let asking: ReturnType<typeof askPage> | undefined;
+    let asking: Pick<ReturnType<typeof askPage>, "hear"> | undefined;
     let shown = 0, late = 0, published = 0, now = 0, peak = 0;
     const bridge = openBridge({
       baseUrl: base(), slug, address, nonce: randomUUID(), onLink: link => { links.push(link); }, onCompose: (...place) => { composes.push(place); return composes.length < 3; }, onComments: said => { words.push(said); asking?.hear(said); }, onPublish: () => { published++; },
@@ -118,7 +118,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     await page.setViewport({ width: 390, height: 700 });
     // Without this Chrome takes the one of the computer.
     await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "light" }]);
-    await page.exposeFunction("toApp", (text: string) => { said.push(text); bridge.hear(text); });
+    await page.exposeFunction("toApp", (text: string) => { said.push(text); if (held) held.push(text); else bridge.hear(text); });
     await page.evaluateOnNewDocument(() => { const around = window as unknown as Around; if (window === top) around.ReactNativeWebView = { postMessage: text => { around.toApp(text); } }; });
     await page.goto(`${base()}/page`);
     bridge.start();
@@ -130,8 +130,18 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
       const answers: PageAnswer[] = [], { close, hear } = asking = askPage(what, { newId: randomUUID, post: command => bridge.comments(command), tapped: () => true, mark: place => { void page.evaluate(marking(place, true)); }, answer: said => { answers.push(said); } });
       return { answers, hear, close() { asking = undefined; close(); bridge.comments(null); } };
     };
-    return { page, bridge, question, words, address, composes, saves, files, asked, links, said, empty, frame, reads, peak: () => peak, shown: () => shown, published: () => published, late: () => late,
+    /** As `usePins` in the app does it, without its pause. */
+    const follow = (places: Parameters<ReturnType<typeof followPlaces>["tell"]>[0]) => {
+      const all: (Places | undefined)[] = [];
+      let ended = 0;
+      const { close, hear, tell } = asking = followPlaces({ newId: randomUUID, patient: true, post: command => bridge.comments(command, true), show: now => { all.push(now); }, end: () => { ended++; } });
+      tell(places);
+      return { all, ended: () => ended, close() { asking = undefined; close(); bridge.comments(null); }, /** The names of those in the window and how far down it they are. */ now: () => all.at(-1) && Object.fromEntries(inRoom(all.at(-1)!, { width: 390, height: 700 }, 0).filter(({ seen }) => seen).map(({ threadId, y }) => [threadId, Math.round(y)])), hear };
+    };
+    return { page, bridge, question, follow, words, address, composes, saves, files, asked, links, said, empty, frame, reads, peak: () => peak, shown: () => shown, published: () => published, late: () => late,
       greeted: () => heard.filter(script => script.includes('"event":"hello"')).length,
+      /** What the page says is under way until `arrive`. */
+      hold: () => held = [], arrive: () => { const late = held!; held = undefined; late.forEach(bridge.hear); },
       /** The connection breaks off, with all that is under way. */
       cut: () => { cut.abort(); cut = new AbortController(); } };
   }
@@ -510,6 +520,170 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     await page.mouse.click(link.x + 4, link.y + 4);
     await vi.waitFor(async () => { expect(Math.abs(await page.$eval("#reslope-mark", mark => mark.getBoundingClientRect().top) - link.y)).toBeLessThan(4); });
     close();
+  });
+
+  describe("about the places of pins", () => {
+    const place = (selector: string, exact: string, filePath = "index.html") => ({ threadId: `ours ${exact}`, anchor: { kind: "html", schemaVersion: 1, filePath, selector, quote: { exact }, viewport: { width: 390, height: 700 } } as const });
+    const those = [place("h1", "Votes"), place("#end", "The last line"), place("h1", "More", "more.html")], slow = { timeout: 5000 };
+    const long = votes.replace("</div>", '</div><p id="end">The last line</p>');
+    /** Where it is on the screen: Chrome counts what is in the frame from the corner of the page around it, before any zoom. */
+    async function top({ page, frame }: Awaited<ReturnType<typeof open>>, selector: string) {
+      const inside = await frame().$eval(selector, node => node.getBoundingClientRect().top);
+      return page.evaluate(inside => { const { offsetTop, scale } = window.visualViewport!; return Math.round((document.querySelector("iframe")!.getBoundingClientRect().top + inside - offsetTop) * scale); }, inside);
+    }
+    const near = async (phone: Awaited<ReturnType<typeof open>>, now: () => Record<string, number> | undefined, name: string, selector: string, apart = 1) => vi.waitFor(async () => {
+      expect(Object.keys(now() ?? {})).toEqual([`ours ${name}`]);
+      expect(Math.abs(now()![`ours ${name}`]! - await top(phone, selector))).toBeLessThanOrEqual(apart);
+    }, slow);
+
+    it("says where they are below the clock and zoomed in, hides them while the artifact scrolls, and is silent once they are gone", async () => {
+      const owner = await member(server.origin), phone = await open(owner, await publish(owner, long)), { page, frame, reads, follow, words, said } = phone;
+      await reads("");
+      await page.evaluate(() => { document.querySelector("i")!.style.height = "59px"; });
+      await frame().evaluate(() => { document.body.insertAdjacentHTML("afterbegin", '<header style="position:fixed;top:0;width:100%;height:40px">Menu</header>'); });
+      const { all, now, close, ended } = follow(those);
+      await near(phone, now, "Votes", "h1");
+      expect(now()!["ours Votes"]).toBeGreaterThan(59);
+      all.length = words.length = 0;
+      const scrolled = Date.now();
+      await frame().evaluate(async () => { for (let step = 0; step < 60; step++) { scrollBy(0, step < 35 ? 1 : -1); await new Promise(requestAnimationFrame); } });
+      expect(all.length).toBeGreaterThan(0);
+      expect(all.filter(Boolean)).toEqual([]);
+      // Sixty steps, and ten words a second at most.
+      expect(words.length).toBeLessThanOrEqual((Date.now() - scrolled) / 100 + 2);
+      await near(phone, now, "Votes", "h1");
+      await frame().evaluate(() => { scrollTo(0, 99_999); });
+      await near(phone, now, "The last line", "#end");
+      const session = await page.createCDPSession();
+      await frame().evaluate(() => { scrollTo(0, 0); });
+      await session.send("Emulation.setPageScaleFactor", { pageScaleFactor: 2 });
+      // The script says whole numbers, which are two points each here.
+      await near(phone, now, "Votes", "h1", 3);
+      await session.send("Emulation.setPageScaleFactor", { pageScaleFactor: 1 });
+      await near(phone, now, "Votes", "h1");
+      expect(ended()).toBe(0);
+      close();
+      await pause();
+      const { length } = said;
+      await frame().evaluate(async () => {
+        for (let step = 0; step < 20; step++) { scrollBy(0, 9); await new Promise(requestAnimationFrame); }
+        parent.postMessage({ protocol: "artifact-comments", event: { type: "places", places: [] } }, "*");
+      });
+      await pause();
+      expect(said.length).toBe(length);
+    });
+
+    it("tells of the next page and of a plain file, over which none may stay, and of the way back", async () => {
+      const owner = await member(server.origin), phone = await open(owner, await publish(owner)), { page, frame, reads, follow } = phone;
+      await reads("");
+      let pins = follow(those);
+      const next = async (go: () => Promise<unknown>) => { await go(); await vi.waitFor(() => { expect(pins.ended()).toBe(1); }, slow); pins.close(); pins = follow(those); };
+      await near(phone, pins.now, "Votes", "h1");
+      await next(() => frame().click("#more"));
+      await near(phone, pins.now, "More", "h1");
+      await next(() => page.evaluate(() => { history.back(); }));
+      await near(phone, pins.now, "Votes", "h1");
+      await next(() => frame().click("#notes"));
+      await pause(1000);
+      expect([pins.all, pins.ended()]).toEqual([[], 0]);
+      await next(() => page.evaluate(() => { history.back(); }));
+      await near(phone, pins.now, "Votes", "h1");
+      pins.close();
+    }, 30_000);
+
+    it("leaves the artifact its own way to the comments, with the file that is shown", async () => {
+      const owner = await member(server.origin), slug = await publish(owner, votes, { comments: "composer_only" }), phone = await open(owner, slug, { as: await app(owner) }), { bridge, frame, reads, follow, composes } = phone;
+      await reads("");
+      const asks = () => frame().evaluate(async () => (await (window as unknown as Artifact).reslope.use("comments"))!.openComposer!().then(() => "open", (error: { code: string }) => error.code));
+      let pins = follow(those);
+      await near(phone, pins.now, "Votes", "h1");
+      expect(await asks()).toBe("open");
+      await frame().evaluate(() => { scrollBy(0, 5); });
+      await near(phone, pins.now, "Votes", "h1");
+      await frame().click("#more");
+      await vi.waitFor(() => { expect(pins.ended()).toBe(1); }, slow);
+      pins.close();
+      pins = follow(those);
+      await near(phone, pins.now, "More", "h1");
+      expect(await asks()).toBe("open");
+      expect(composes).toEqual([["index.html", undefined], ["more.html", undefined]]);
+      await pause();
+      expect(pins.ended()).toBe(0);
+      await near(phone, pins.now, "More", "h1");
+      // A page that has not said which one it is: not the file of the one before, and no error.
+      pins.close();
+      bridge.comments({ protocol: "nobody answers this" } as never, true);
+      await pause();
+      expect([await asks(), composes.length]).toEqual(["unavailable", 2]);
+    }, 30_000);
+
+    it("does not end a question that begins while the last word about them is under way", async () => {
+      const owner = await member(server.origin), phone = await open(owner, await publish(owner)), { page, frame, reads, follow, question, hold, arrive, said } = phone;
+      await reads("");
+      const pins = follow(those);
+      await near(phone, pins.now, "Votes", "h1");
+      hold();
+      await frame().click("#more");
+      await vi.waitFor(() => { expect(said.some(text => text.includes('"said":null'))).toBe(true); }, slow);
+      pins.close();
+      const { answers, close } = question({});
+      arrive();
+      await vi.waitFor(async () => { expect(await frame().$eval("html", root => root.hasAttribute("data-artifact-comment-select"))).toBe(true); });
+      expect(answers).toEqual([]);
+      const title = (await (await frame().$("h1"))!.boundingBox())!;
+      await page.mouse.click(title.x + 4, title.y + 4);
+      await vi.waitFor(() => { expect(answers).toMatchObject([{ place: { filePath: "more.html" } }]); });
+      close();
+    });
+
+    it("takes only its own ids, each once and as numbers, and nothing too long or too often, from an artifact that says what it likes", async () => {
+      const owner = await member(server.origin), { frame, follow, words, page } = await open(owner, await publish(owner, quiet));
+      // It hears what the script hears, and answers as well.
+      await frame().evaluate(() => {
+        const heard: { command: { type: string; markers: { threadId: string }[] } }[] = [];
+        Object.assign(window, { heard });
+        addEventListener("message", event => { if (event.data.protocol !== "artifact-comments") return; heard.push(event.data); event.stopImmediatePropagation(); }, true);
+      });
+      const pins = follow([place("h1", "Quiet"), place("p", "Second")]);
+      const says = (kind: string) => frame().evaluate(kind => {
+        const { heard } = window as unknown as { heard: { channelId: string; command: { type: string; markers: { threadId: string }[] } }[] }, last = heard.at(-1)!, ids = heard.filter(({ command }) => command.type === "markers" && command.markers.length).at(-1)?.command.markers.map(({ threadId }) => threadId) ?? [];
+        const at = (threadId: string, y: unknown = 50, more: object = {}) => ({ threadId, x: 10, y, width: 100, height: 20, edge: 200, seen: true, ...more }), other = "00000000-0000-4000-8000-000000000000";
+        const word = (event: object, more: object = {}) => parent.postMessage({ ...last, command: undefined, event, ...more }, "*"), places = (...places: object[]) => word({ type: "places", places });
+        if (kind === "ready") word({ type: "ready", filePath: "index.html" });
+        if (kind === "both") places(at(ids[0]!), at(ids[1]!, 90));
+        if (kind === "twice") places(at(ids[0]!), at(ids[0]!, 60), at(ids[1]!, 90));
+        if (kind === "forged") places(at(other), at(ids[1]!, 95), at("ours Quiet"));
+        if (kind === "no number") places(at(ids[0]!, "50"), at(ids[1]!));
+        if (kind === "endless") places(at(ids[0]!, Infinity), at(ids[1]!));
+        if (kind === "too many") places(...Array.from({ length: 321 }, () => at(ids[0]!)));
+        if (kind === "too long") places(at("x".repeat(70_000)), at(ids[1]!));
+        if (kind === "channel") word({ type: "places", places: [at(ids[0]!, 70)] }, { channelId: other });
+        if (kind === "flood") for (let each = 0; each < 40; each++) for (const type of ["ready", "places", "located", "selected", "key", "cancelled"]) word({ type, filePath: "index.html", places: [], more: "x".repeat(2000) });
+        if (kind === "storm") for (let each = 0; each < 5000; each++) places(at(ids[0]!, each % 600));
+      }, kind);
+      const hears = async (kind: string) => { await says(kind); await pause(500); return pins.now(); }, both = { "ours Quiet": 50, "ours Second": 90 };
+      await vi.waitFor(async () => { expect(await frame().evaluate(() => (window as unknown as { heard: unknown[] }).heard.length)).toBeGreaterThan(0); });
+      await says("ready");
+      await pause();
+      expect(await hears("both")).toEqual(both);
+      expect(await hears("twice")).toEqual({ "ours Quiet": 60, "ours Second": 90 });
+      expect(await hears("forged")).toEqual({ "ours Second": 95 });
+      await hears("both");
+      for (const kind of ["no number", "endless", "too many", "too long", "channel"]) expect(await hears(kind), kind).toEqual(both);
+      words.length = 0;
+      const began = Date.now();
+      await hears("storm");
+      expect(words.length).toBeLessThanOrEqual((Date.now() - began) / 100 + 2);
+      expect(await page.evaluate(() => document.querySelectorAll("#reslope-mark").length)).toBe(0);
+      words.length = 0;
+      await hears("flood");
+      // What the window shows, one `ready` and one `places`.
+      expect(words.map(said => (said as unknown[]).length).filter(length => length > 3)).toEqual([]);
+      expect(words.length).toBeGreaterThan(0);
+      pins.close();
+      // The last that it hears is an empty list.
+      expect(await vi.waitFor(async () => frame().evaluate(() => { const last = (window as unknown as { heard: { command: object }[] }).heard.slice(-2).map(({ command }) => command); if ((last[1] as { type: string }).type !== "cancel") throw new Error("not yet"); return last; }))).toEqual([{ type: "markers", markers: [], visible: false }, { type: "cancel" }]);
+    }, 30_000);
   });
 
   it("shows a file of the artifact below the clock and in the phone's own colors, and no refused move", async () => {

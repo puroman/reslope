@@ -49,7 +49,7 @@ const message = z.discriminatedUnion("op", [
   z.strictObject({ ...common, op: z.literal("stop"), call: z.number() }),
   z.strictObject({ ...common, op: z.literal("link"), address: z.string().max(2048) }),
   z.strictObject({ ...common, op: z.literal("compose"), file: z.string().max(1024), target: commentComposerTargetSchema.optional() }),
-  z.strictObject({ ...common, op: z.literal("comments"), said: z.array(z.unknown()).nullable() }),
+  z.strictObject({ ...common, op: z.literal("comments"), turn: z.number(), said: z.array(z.unknown()).nullable() }),
   z.strictObject({ ...common, op: z.literal("save"), name: z.string().refine(isFileName), size: z.int().min(0).max(downloadLimits.maxBytes) }),
   z.strictObject({ ...common, op: z.literal("part"), save: z.number(), at: z.number(), data: z.string().regex(/^[A-Za-z\d+/]*={0,2}$/) }),
 ]);
@@ -62,7 +62,7 @@ export type FromPage = { op: string; [argument: string]: unknown };
 export type ToPage =
   | { start: { nonce: string; address: string; binding: string; part: number } }
   | { renew: string }
-  | { comments: PreviewCommentCommand | null }
+  | { comments: PreviewCommentCommand | null; /** Which one this is of all that have asked. The page says it with each answer. */ turn: number; /** The app follows the places of its pins. */ follow?: true }
   | { id: number; status?: number; headers?: Record<string, string>; body?: string; events?: true }
   | { id: number; event: string }
   | { id: number; end: true };
@@ -118,7 +118,7 @@ interface Opening {
  */
 export function openBridge({ baseUrl, slug, address, nonce, send, run, onLink, onCompose, onComments, onSave, onPublish, onShow, onLate, onEmpty }: Opening) {
   const running = new Map<number, AbortController>();
-  let last = 0, closed = false, known = false, publishing = false, late: ReturnType<typeof setTimeout> | undefined;
+  let last = 0, turn = 0, closed = false, known = false, publishing = false, late: ReturnType<typeof setTimeout> | undefined;
 
   /** Whether the artifact came is said once. */
   function came(tell: () => void) {
@@ -256,7 +256,8 @@ export function openBridge({ baseUrl, slug, address, nonce, send, run, onLink, o
           const file = canonicalPreviewPath(asked.file, true);
           return tell({ id, ...file !== null && onCompose(file, asked.target) && { status: 200 } });
         }
-        case "comments": return onComments(asked.said);
+        // A word to the one before can still be under way when the next one asks.
+        case "comments": return asked.turn === turn ? onComments(asked.said) : undefined;
         case "save": return void save(asked);
         case "part": return void take(asked);
         default:
@@ -272,8 +273,12 @@ export function openBridge({ baseUrl, slug, address, nonce, send, run, onLink, o
       return true;
     },
 
-    /** Says something to the server's script for comments in the artifact, and hears it from then on. With nothing to say it is heard no more. */
-    comments(command: PreviewCommentCommand | null) { tell({ comments: command }); },
+    /** Says something to the server's script for comments in the artifact, and hears it from then on. With nothing to say it is heard no more. `follow`: for
+        `followPlaces`, which hears at most ten times a second and gets what the window shows of the artifact with it. */
+    comments(command: PreviewCommentCommand | null, follow = false) {
+      tell({ comments: command, turn, ...follow && { follow } });
+      if (!command) turn++;
+    },
 
     /** The page is gone, the person has signed out, or another version takes its place. Nothing comes back after this. */
     close() {
