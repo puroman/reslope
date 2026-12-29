@@ -466,6 +466,7 @@ export async function forkSite(
   checkedCurrentVersionId?: string,
   prepareData?: (source: Site, siteId: string) => Promise<StagedForkData>,
   sourceVersionId = checkedCurrentVersionId,
+  title?: string,
 ): Promise<Published | null> {
   const source = await liveSite(slug);
   if (!source) return null;
@@ -491,7 +492,7 @@ export async function forkSite(
       await assertRoom(owner, copied.byteSize + (forkData?.snapshot?.byteSize ?? 0), 1);
       const visibility = await forkVisibilityCeiling(source, original.id, policy.defaultVisibility);
       return {
-        site: await newSiteRow(siteId, owner, { title: `${source.title} (copy)`, kind: source.kind, visibility }),
+        site: await newSiteRow(siteId, owner, { title: title ?? `${source.title} (copy)`, kind: source.kind, visibility }),
         version: {
           id: versionId, siteId, entry, packageMeta, capabilities, source: "fork",
           byteSize: copied.byteSize, fileCount: packageMeta ? original.fileCount : copied.fileCount,

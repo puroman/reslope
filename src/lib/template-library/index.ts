@@ -69,3 +69,12 @@ export function searchTemplates(records: TemplateSummary[], input: Search) {
     .sort((a, b) => b.rank - a.rank || a.item.title.localeCompare(b.item.title) || a.item.id.localeCompare(b.item.id));
   return { total: results.length, templates: results.slice(offset, offset + limit).map(result => result.item) };
 }
+
+/** Files are copied intact. Refuse identifiable credentials instead of producing a broken partial artifact. */
+export function credentialRisk(files: string[], declaration: CapabilityDeclaration): boolean {
+  const privateFile = /(?:^|\/)(?:\.env(?:\..+)?|\.netrc|\.npmrc|id_(?:rsa|ed25519|ecdsa)|[^/]+\.(?:key|p12|pfx))$/i;
+  if (files.some(file => privateFile.test(file))) return true;
+  // Connector request variables are user-authored JSON. Secrets belong in the owner's separate binding.
+  return /"(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|private[_-]?key|password|authorization)"\s*:\s*"[^"]+"/i
+    .test(JSON.stringify(declaration));
+}
