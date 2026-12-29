@@ -287,12 +287,12 @@ describe("Android's sheet", () => {
     const { EmojiList } = await import("../src/screens/emoji-list.tsx"), screen = Dimensions.get("window"), { width, height } = screen;
     t.after(() => { Object.assign(screen, { width, height }); });
     // As the walk of 29 December measured them on a turned phone: the clock ends at 48 and the keyboard begins at 284, with two pixels to a point.
-    const clock = 24, keyboard = 142;
+    const clock = 24, edge = 142;
     /** Where the field ends. Nothing is laid out here, so this adds up the rows of 48 down to it. */
     const fieldEnds = () => {
       const rows = [...dialog()!.querySelectorAll("[data-class]")].filter(each => /(^| )(min-)?h-12( |$)/.test(each.getAttribute("data-class")!) && !each.parentElement!.closest("[data-class*='h-12']"));
       const field = rows.findIndex(each => each.matches("input"));
-      assert.ok(field > 0);
+      assert.ok(field >= 0);
       return clock + 8 + 48 * (field + 1); // `my-2` is above the field
     };
     const sheet = (more?: object) => <Sheet open onClose={call("close")} title="Choose a reaction" resizable="full" scrolls {...more}><EmojiList chosen={[]} onChoose={() => {}} /></Sheet>;
@@ -300,8 +300,21 @@ describe("Android's sheet", () => {
 
     Object.assign(screen, { width: 960, height: 412 });
     await draw(sheet());
-    assert.ok(fieldEnds() <= keyboard, `the field ends at ${fieldEnds()}`);
+    assert.ok(fieldEnds() <= edge, `the field ends at ${fieldEnds()}`);
     assert.deepEqual(title(), ["Choose a reaction", ""]);
+    // Someone types: a whole row of what is found is above the keyboard as well.
+    const type = (height: number) => act(async () => keyboard[height ? "keyboardDidShow" : "keyboardDidHide"]!({ endCoordinates: { height } } as never));
+    const names = () => dialog()!.querySelectorAll("[role=heading]").length - 1, handle = () => named("Make smaller") !== undefined;
+    /** Where the first row of emoji ends. The name of a group takes 36: 20 for its line and 16 around it. */
+    const rowEnds = () => fieldEnds() + 8 + (names() && 36) + 48;
+    assert.ok(names() > 0 && handle());
+    assert.ok(rowEnds() > edge);
+    await type(270);
+    assert.ok(named("😀"));
+    assert.deepEqual([names(), handle()], [0, false]);
+    assert.ok(rowEnds() <= edge, `the first row ends at ${rowEnds()}`);
+    await type(0);
+    assert.ok(names() > 0 && handle());
     // Its button needs the row, and then the title is in it.
     await draw(sheet({ button: { icon: "filter", label: "Filter", onPress: call("filter") } }));
     assert.deepEqual(title(), [null, "Choose a reaction"]);
@@ -309,6 +322,9 @@ describe("Android's sheet", () => {
     Object.assign(screen, { width: 412, height: 960 });
     await draw(sheet());
     assert.equal(fieldEnds(), 176);
+    await type(270);
+    assert.equal(fieldEnds(), 176);
+    assert.ok(names() > 0 && handle());
     assert.deepEqual(title(), [null, "Choose a reaction"]);
   });
 
