@@ -2433,8 +2433,9 @@ describe("the pins on the page", () => {
   const comeWith = async (first = all) => { await visit(); await act(settled); await press(first); await waitFor(() => toScript().length); await begins(); await says(size, three()); };
   const follows = () => webView.scripts.filter(script => script.includes("window.postMessage=function")).length - webView.scripts.filter(script => script.includes("reslopeComments.end()")).length;
   const clean = () => assert.deepEqual([pins().length, follows()], [0, 0]);
-  beforeEach(() => { webView.scripts.length = 0; discussion = sampleComments(); });
-  afterEach(() => { goal = undefined; });
+  let whole: typeof viewSize;
+  beforeEach(() => { webView.scripts.length = 0; discussion = sampleComments(); whole = viewSize; });
+  afterEach(() => { goal = undefined; viewSize = whole; });
 
   it("are there with the group, its menu, the comments and the versions, and not with the button alone", async () => {
     await visit();
@@ -2717,8 +2718,10 @@ describe("the pins on the page", () => {
   });
 
   it("that are too close share one with a number, which asks whose", async () => {
+    // The page begins a little below and beside the corner of the screen.
+    viewSize = { x: 10, y: 5, width: 380, height: 790 };
     await comeWith();
-    await says(size, places(lies(markerOf("Net revenue"), 100), lies(markerOf("41 days"), 110)));
+    await says(size, places(lies(markerOf("Net revenue"), 100, { edge: 40 }), lies(markerOf("41 days"), 110, { edge: 40 })));
     await waitFor(() => pins().length);
     assert.deepEqual(pins().map(each => [each.getAttribute("aria-label"), each.textContent]), [["2 comments here, Unread", "P2"]]);
     await act(async () => { pins()[0]!.click(); await settled(); });
@@ -2726,9 +2729,26 @@ describe("the pins on the page", () => {
     // The page is beside the guard, and VoiceOver leaves out only what is beside a modal view.
     assert.equal(guard()!.getAttribute("aria-modal"), "true");
     const mei = [...document.querySelectorAll<HTMLElement>("[role=button], button")].find(each => each.getAttribute("aria-label")?.startsWith("Mei Tanaka,"))!;
+    const place = (each: HTMLElement): number[] => each.style.left ? [each.style.left, each.style.top].map(parseFloat) : place(each.parentElement!), [x, y] = place(pins()[0]!);
+    assert.deepEqual(place(mei), [x! + 10, y! + 5], "the list is at the pin");
     await act(async () => { mei.click(); await settled(); });
     await waitFor(() => named("Resolve"));
     assert.match(document.querySelector("[role=dialog]")!.textContent!, /nine of these days/);
+  });
+
+  it("that several share put the keyboard away, and what is being written stays", async () => {
+    await comeWith();
+    await press("Comments, 2 unread");
+    await begins();
+    await says(size, places(lies(markerOf("Net revenue"), 100), lies(markerOf("41 days"), 110)));
+    await waitFor(() => pins().length === 1);
+    const field = document.querySelector("textarea")!;
+    await act(async () => { field.focus(); Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!.call(field, "Half a thought"); field.dispatchEvent(new window.Event("input", { bubbles: true })); await settled(); });
+    assert.equal(document.activeElement, field);
+    await act(async () => { pins()[0]!.click(); await settled(); });
+    assert.notEqual(document.activeElement, field, "the keyboard is away");
+    await press("Close");
+    assert.equal(document.querySelector("textarea")!.value, "Half a thought");
   });
 });
 

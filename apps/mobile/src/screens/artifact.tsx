@@ -9,7 +9,7 @@ import { Stack, useFocusEffect } from "expo-router";
 import { useTheme } from "expo-router/react-navigation";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { AppState, Platform, StyleSheet, useWindowDimensions, View } from "react-native";
+import { AppState, Keyboard, Platform, StyleSheet, useWindowDimensions, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ScrollToTopGuard } from "react-native-screens/experimental";
@@ -158,7 +158,7 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
   const shared = address && framed ? { baseUrl: library.baseUrl, slug, binding: address.binding, send: sendFor(library), onUnable: () => setUnable(true) } : undefined;
   // Without them the person sees the page alone. While they choose a place, a tap has to reach it.
   const { pins, selected } = usePins(comments, there && !choosing && !asking && !kept && !unreadable && (framed || !uses.some(name => live.includes(name))) && state !== "pick" && (open || list || talk), talk), marks = useMemo(() => marksOf(pins), [pins]);
-  const [places, setPlaces] = useState<Places>(), /** Where the page and the controls are on the screen. */ [frame, setFrame] = useState<Box>(), [boxes, setBoxes] = useState<Box[]>([]), /** Several comments share the pin that the person has tapped. */ [whose, setWhose] = useState<{ pins: Pin[]; y: number }>(), nobody = () => setWhose(undefined);
+  const [places, setPlaces] = useState<Places>(), /** Where the page and the controls are on the screen. */ [frame, setFrame] = useState<Box>(), [boxes, setBoxes] = useState<Box[]>([]), /** Several comments share the pin that the person has tapped. */ [whose, setWhose] = useState<{ pins: Pin[]; at: { x: number; y: number } }>(), nobody = () => setWhose(undefined);
   if (whose && !pins) setWhose(undefined);
   /** Opens another version, or says why not. `draft`: the person goes on with it there. */
   const turn = async (id?: string, draft?: typeof next) => {
@@ -395,7 +395,12 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
             VoiceOver leaves out what is beside a modal view, and beside the page is only this one. */}
         <ScrollToTopGuard pointerEvents="box-none" style={StyleSheet.absoluteFill} accessibilityViewIsModal={whose !== undefined}>
           {/* Not in the view above: a touch on a pin is none on the page. */}
-          {address && frame && <PagePins pins={pins ?? []} places={places} frame={frame} boxes={boxes} how={state === "pick" ? "rest" : state} selected={selected} unread={comments.unread} onChoose={(those, y) => { if (those.length > 1) setWhose({ pins: those, y }); else openPin(those[0]!); }} />}
+          {address && frame && <PagePins pins={pins ?? []} places={places} frame={frame} boxes={boxes} how={state === "pick" ? "rest" : state} selected={selected} unread={comments.unread} onChoose={(those, at) => {
+            if (those.length === 1) return openPin(those[0]!);
+            // It would cover the list. What is written stays.
+            Keyboard.dismiss();
+            setWhose({ pins: those, at });
+          }} />}
           {there && !choosing && <Controls library={library} slug={slug} title={title} page={page} edges={edges} tag={kept ? offlineTag(kept.copy.number) : tagOf(known)} offline={!!kept} like={like} keeping={keeping} audience={whoOpens(audience, recents(library).opened.some(each => each.slug === slug && each.own))}
             comments={comments} news={news} onLatest={latest && (() => void choose(latest))} panel={panel} covered={covered && !side} onBoxes={setBoxes} state={state} setState={next => { opened.current = true; if (!open) setSaid(undefined); setState(next); }} onComments={() => { setTrip(undefined); setTalk(true); }} onWhole={() => { comments.whole(); write(); }} onVersions={() => { if (answer?.ok === false) again(); setList(true); }} onLeave={onLeave} guest={guest} />}
           {whose && <Shared {...whose} right={panel ?? insets.right} onChoose={openPin} onClose={nobody} />}
