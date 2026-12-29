@@ -234,11 +234,11 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   const lost = arrival === "missing" || arrival === "failed" ? arrival : undefined;
   const sendPreviewTheme = useReaderCanvas(frameRef, frameKey, arrival === "silent" ? isPage(previewFile) ? "page" : "file" : undefined);
   useArtifactOnItsWay(!arrival);
-  /** The frame in which the document viewer shows one page at a time, as high as the frame. Only a document's page is the server's own, so no other artifact is believed. */
+  /** The frame in which the document viewer shows one page at a time, as high as the frame. Any page can say so, which is harmless: it only gets a lower frame itself, until the next page loads. */
   const [slideshow, setSlideshow] = useState<string>();
   useFrameMessage(frameRef, data => {
     const { event, detail } = (data.artifactDocViewer ?? {}) as { event?: unknown; detail?: unknown };
-    if (artifact.kind === "document" && event === "slideshow") setSlideshow(detail === "enter" ? frameKey : undefined);
+    if (event === "slideshow") setSlideshow(detail === "enter" ? frameKey : undefined);
   });
   const fragmentBridge = useRef<ReturnType<typeof bindPreviewLocation>>(null);
   useLayoutEffect(() => {
