@@ -84,7 +84,30 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: unsigned-macOS-ARM64
-          path: unsigned
+          path: incoming
+      # Use the same step in the job that writes the draft, without checking out any code there.
+      - &decrypt
+        name: Decrypt this run's files
+        shell: bash
+        env:
+          TRANSFER_KEY: ${{ secrets.DESKTOP_TRANSFER_KEY }}
+        run: |
+          set -euo pipefail
+          key=${TRANSFER_KEY:?Set DESKTOP_TRANSFER_KEY in desktop-release}
+          unset TRANSFER_KEY
+          umask 077
+          GNUPGHOME=$(mktemp -d /tmp/reslope-gpg.XXXXXXXX)
+          export GNUPGHOME
+          trap 'gpgconf --kill gpg-agent || true; rm -rf "$GNUPGHOME"' EXIT
+          printf '%s' "$key" | base64 --decode | gpg --batch --quiet --import
+          unset key
+          mkdir files
+          for file in incoming/*; do
+            [[ -s "$file" && "$file" == *.gpg ]] || exit 1
+            name=${file##*/}
+            gpg --batch --quiet --output "files/${name%.gpg}" --decrypt -- "$file"
+            test -s "files/${name%.gpg}" || exit 1
+          done
       - name: Sign the app and have it checked by Apple
         env:
           DESKTOP_CERT_P12: ${{ secrets.DESKTOP_CERT_P12 }}
@@ -92,7 +115,7 @@ jobs:
           NOTARY_KEY_P8: ${{ secrets.NOTARY_KEY_P8 }}
           NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
           NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
-        run: bun apps/desktop/package/release-mac.mjs unsigned/*.zip signed
+        run: bun apps/desktop/package/release-mac.mjs files/*.zip signed
       # A signed app may load only libraries of the same developer, and the one that was tried before may load any.
       - name: Try the signed app
         run: |
@@ -103,15 +126,22 @@ jobs:
           bun test --timeout 60000 ./package/installed.test.mts
           RESLOPE_PARTS=/Applications/Reslope.app/Contents/Resources/local bun test --timeout 60000 ./parts/parts.test.mts -t "^(reads every kind of archive|runs the server with nothing but the folder)$"
       - if: needs.check.outputs.release == 'true'
+        name: Encrypt the signed installers
+        env:
+          RECIPIENT: ${{ vars.DESKTOP_TRANSFER_PUBLIC_KEY }}
+        run: bash apps/desktop/package/encrypt.sh signed/*.dmg signed/*.zip
+      - if: needs.check.outputs.release == 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: installers-macOS-ARM64
-          path: signed/
+          path: encrypted/*.gpg
+          retention-days: 1
           if-no-files-found: error
           compression-level: 0
   gather:
     if: needs.check.outputs.release == 'true'
     needs: [check, build, sign]
+    environment: desktop-release
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -126,33 +156,49 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: installers-*
-          path: files
+          path: incoming
           merge-multiple: true
+      - *decrypt
       - run: bun apps/desktop/package/release.mjs gather "$TAG" files
+      - name: Encrypt the complete release
+        env:
+          RECIPIENT: ${{ vars.DESKTOP_TRANSFER_PUBLIC_KEY }}
+        run: bash apps/desktop/package/encrypt.sh files/*
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release
-          path: files/
+          path: encrypted/*.gpg
+          retention-days: 1
           if-no-files-found: error
           compression-level: 0
   # The only job that can change something here. It runs nothing from the repository.
   draft:
     if: needs.check.outputs.release == 'true'
     needs: [check, gather]
+    environment: desktop-release
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-      COMMIT: ${{ needs.check.outputs.commit }}
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: release
-          path: files
-      - run: |
+          path: incoming
+      - *decrypt
+      - name: Check the installers against the release manifest
+        run: |
+          cd files
+          test "$(wc -l < SHA256SUMS)" -eq 4
+          test -s releases.json
+          test "$(find . -maxdepth 1 -type f | wc -l)" -eq 6
+          sha256sum --check --strict SHA256SUMS
+      - name: Check the tag and the draft before and after upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          COMMIT: ${{ needs.check.outputs.commit }}
+        run: |
           [ "$(gh api "repos/$GH_REPO/commits/tags/$TAG" --jq .sha)" = "$COMMIT" ] || { echo "::error::$TAG has moved since the build"; exit 1; }
           # One line for each release of this tag. Without an answer the job ends here, because that is not the same as no release.
           drafts=$(gh api --paginate "repos/$GH_REPO/releases" --jq '.[] | select(.tag_name == env.TAG) | .draft')
