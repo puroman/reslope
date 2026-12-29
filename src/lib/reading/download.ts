@@ -18,7 +18,8 @@ export function downloadHeaders({ name, type, versionId, size, cache = "private,
   return {
     "content-type": type,
     "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(name)}`,
-    ...(size !== undefined && { "content-length": String(size) }),
+    // Bun drops `content-length` from an answer that it streams.
+    ...(size !== undefined && { "content-length": String(size), "x-artifact-size": String(size) }),
     "x-artifact-version": versionId,
     "cache-control": cache,
   };

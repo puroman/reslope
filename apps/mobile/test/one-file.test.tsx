@@ -99,6 +99,26 @@ it("says why it did not come, and keeps no part of it", async () => {
   assert.deepEqual([await load(), saved()], [{ ok: false, reason: "problem" }, []]);
 });
 
+it("goes by the size that the server names, before it loads a byte", async () => {
+  let taken = 0;
+  const endless = () => new ReadableStream<Uint8Array>({ pull(to) { taken++; to.enqueue(new Uint8Array(3)); } }, { highWaterMark: 0 });
+  // Bun sends no `content-length` with a stream. A proxy that packs the answer changes that one, and not ours.
+  for (const more of [{}, { "content-length": "3", "content-encoding": "gzip" }] as Record<string, string>[]) {
+    answer = () => new Response(endless(), { headers: headers({ "x-artifact-size": `${largestFile + 1}`, ...more }) });
+    assert.deepEqual([await load(), sizes, taken, saved()], [{ ok: false, reason: "large" }, [], 0, []]);
+    answer = () => new Response(parts(["abc"]), { headers: headers({ "x-artifact-size": "9", ...more }) });
+    assert.deepEqual([await load(), saved()], [{ ok: false, reason: "unreachable" }, []]);
+    sizes.length = 0;
+    answer = () => new Response(parts(["abc"]), { headers: headers({ ...more, "x-artifact-size": "3" }) });
+    const got = await load();
+    assert.ok(got.ok);
+    got.file.drop();
+    sizes.length = 0;
+  }
+  answer = () => new Response(parts(["abc"]), { headers: headers({ "x-artifact-size": `${largestFile}` }) });
+  assert.deepEqual(await load(), { ok: false, reason: "unreachable" }, "a file of just the limit is loaded");
+});
+
 it("ends at once when the person leaves, before and in the middle of it", async () => {
   const gone = AbortSignal.abort();
   assert.deepEqual([await load(gone), asked], [{ ok: false, reason: "stopped" }, []]);
