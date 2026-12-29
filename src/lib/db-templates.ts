@@ -1,4 +1,5 @@
-import { rbacQuery as query, type RbacQuery } from "@/lib/db";
+import type { RbacQuery } from "@/lib/rbac-store";
+import { rbacQuery as query } from "@/lib/db";
 import { createId, toSite, type Row } from "@/lib/metadata-model";
 import { moveRevision } from "@/lib/sharing/main";
 import { findableSitesSql } from "@/lib/tags";
