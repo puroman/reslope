@@ -4,7 +4,8 @@ export const erp = page({
   id: "erp",
   title: "ERP production planner",
   description: "Turn a build quantity into material requirements, check stock coverage and draft purchase orders for missing parts.",
-  aliases: ["enterprise resource planning", "inventory", "procurement", "bill of materials", "MRP", "supply chain", "manufacturing", "stock control"],
+  aliases: ["enterprise resource planning", "inventory", "procurement", "bill of materials", "MRP", "supply chain", "manufacturing", "stock control",
+    "factory batch", "production run", "manufacture goods", "assembly components", "inventory shortages", "buy parts", "reorder materials", "warehouse stock", "purchasing"],
   instructions: "Change the parts array in index.html. Set units per assembly, stock on hand and unit cost in dollars. Edit the build quantity to plan a run. Orders stay in the session as incoming supply and never go to a supplier.",
   css: `
 :root{--paper:#eef1f3;--ink:#142f44;--accent:#004b86;--wash:#dfecff}

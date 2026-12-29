@@ -37,14 +37,21 @@ export function canManage(actor: Audience, scope: TemplateScope, creator: string
   return scope === "workspace" ? actor.canPublishWorkspace : scope === "personal" && actor.userId === creator;
 }
 
-const filler = new Set("i we me my our for from by and or to a an the in of on at with that is as this new build make create design prepare need want please help find use template templates".split(" "));
+const filler = new Set((
+  "a an the by with as and or of on at in to from into out over through between about for that which " +
+  "what where when why who how does do did can could should would is are be was has have let please " +
+  "i we you me us my our your it this these each new build make create design prepare need want help find use template templates"
+).split(" "));
+const tokens = (value: string) => value.normalize("NFKC").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 function terms(value: string) {
-  return [...new Set((value.normalize("NFKC").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [])
-    .filter(word => !filler.has(word)).map(word => word.length > 4 ? word.replace(/ies$/, "y").replace(/([^s])s$/, "$1") : word))];
+  return [...new Set(tokens(value).filter(word => !filler.has(word)).map(word => {
+    if (word.endsWith("ies") && word.length > 4) return word.slice(0, -3) + "y";
+    return word.length > 3 && !/([siu]s|ics)$/.test(word) ? word.replace(/s$/, "") : word;
+  }))];
 }
 
-/** Weight the job, then the name, then supporting words. A filter never counts as a text match. */
-function score(item: TemplateSummary, words: string[]) {
+/** Compare complete names first, including names composed entirely of common words. */
+function score(item: TemplateSummary, words: string[], query: string) {
   const title = terms(item.title), aliases = item.aliases.map(terms);
   const description = terms(item.description), capabilities = terms(item.capabilities.join(" "));
   const matches: string[] = [];
@@ -54,17 +61,23 @@ function score(item: TemplateSummary, words: string[]) {
       : capabilities.includes(word) ? 4 : description.includes(word) ? 2 : 0;
     if (weight) { rank += weight; matches.push(word); }
   }
-  if (words.length && [title, ...aliases].some(phrase => phrase.length && phrase.join(" ") === words.join(" "))) rank += 20;
+  const names = [item.title, ...item.aliases].map(name => tokens(name).join(" "));
+  if (query && names.includes(query)) {
+    rank += 30;
+    if (!matches.length) matches.push(query);
+  } else if (rank && names.some(name => name.includes(" ") && (" " + query + " ").includes(" " + name + " "))) {
+    rank += 8;
+  }
   return { item: { ...item, matches }, rank };
 }
 
 export function searchTemplates(records: TemplateSummary[], input: Search) {
   const { q, kind, scope, capability, limit, offset } = input;
-  const words = terms(q);
+  const words = terms(q), query = tokens(q).join(" ");
   const results = records.filter(item =>
     (!kind || item.kind === kind) && (!scope || item.scope === scope) &&
     (!capability || item.capabilities.includes(capability.toLowerCase())))
-    .map(item => score(item, words))
+    .map(item => score(item, words, query))
     .filter(result => !q || result.rank > 0)
     .sort((a, b) => b.rank - a.rank || a.item.title.localeCompare(b.item.title) || a.item.id.localeCompare(b.item.id));
   return { total: results.length, templates: results.slice(offset, offset + limit).map(result => result.item) };

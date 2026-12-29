@@ -10,7 +10,8 @@ export const dashboard = page({
   id: "kpi-dashboard",
   title: "KPI dashboard",
   description: "Explore monthly product metrics and inspect changes from the previous month with a reusable chart component.",
-  aliases: ["analytics", "key performance indicators", "KPI explorer", "interactive chart", "web component", "data visualization", "metrics dashboard"],
+  aliases: ["analytics", "key performance indicators", "KPI explorer", "interactive chart", "web component", "data visualization", "metrics dashboard",
+    "visualize trends", "plot metrics", "customer growth", "product usage", "user adoption", "active users", "retention rate", "sessions", "monthly performance"],
   instructions: "Edit metrics and months in index.html, keeping one nonnegative number per month. To reuse the component, copy the month-bars styles and MonthBars class with its registration, then call .plot(labels, values, unit). Listen for the month event to read the selected index.",
   css: `
 :root{--paper:#141927;--ink:#f6f7ff;--muted:#b1bad3;--line:#353c51;--accent:#bdb2ff;--wash:#282e43}
