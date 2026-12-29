@@ -2,7 +2,7 @@ import { COMMENT_EMOJI, type CommentMessage, type CommentReaction, type CommentT
 import { countText } from "@reslope/contracts/i18n";
 import type { DiscussionFeed } from "@reslope/ui/comments/core/feed";
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type ComponentRef } from "react";
-import { AccessibilityInfo, ActivityIndicator, AppState, Keyboard, Pressable, Text, View, type LayoutChangeEvent } from "react-native";
+import { AccessibilityInfo, ActivityIndicator, AppState, Keyboard, Pressable, Text, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { ago } from "@/ago";
 import { useData } from "@/data";
 import { t } from "@/i18n";
@@ -61,15 +61,27 @@ export function Thread({ row: { thread, messages: { items, nextCursor }, permiss
     kept.leave(thread.id);
     requestAnimationFrame(() => scroll.current?.scrollTo({ y: Math.max(0, y - 60), animated: false }));
   };
-  const places = useRef(new Map<string, number>()), goEdited = useEffectEvent((id: string) => {
+  /** Where the app has gone for the edited comment, until the person moves the list. A phone that has turned can place the comment much later. */
+  const aim = useRef<number>(undefined), was = useRef<{ y: number; height: number; box: number }>(undefined);
+  const places = useRef(new Map<string, number>()), goEdited = (y = 0) => {
+    const to = Math.max(0, y - 12);
+    if (to === aim.current) return;
+    aim.current = to;
     kept.leave(thread.id);
-    scroll.current?.scrollTo({ y: Math.max(0, (places.current.get(id) ?? 0) - 12) });
-  });
+    // A frame later, as above.
+    requestAnimationFrame(() => { if (aim.current === to) scroll.current?.scrollTo({ y: to }); });
+  }, goFirst = useEffectEvent((id: string) => goEdited(places.current.get(id)));
+  const onMove = ({ nativeEvent: { contentSize: { height }, layoutMeasurement: { height: box }, contentOffset: { y } } }: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const before = was.current, there = Math.min(aim.current ?? 0, Math.max(0, height - box));
+    was.current = { y, height, box };
+    // As in `usePlaces`: what was at its place and leaves it without a new size was moved by somebody.
+    if (before?.height === height && before.box === box && Math.abs(before.y - there) <= 2 && Math.abs(y - there) > 2) aim.current = undefined;
+  };
   useEffect(() => {
     if (!editing) return;
     // Once the keyboard is there, or it would lie behind it.
-    const timer = setTimeout(() => goEdited(editing), 500);
-    return () => clearTimeout(timer);
+    const timer = setTimeout(() => goFirst(editing), 500);
+    return () => { clearTimeout(timer); aim.current = undefined; };
   }, [editing]);
   /** It stays while its question closes: an iPhone still shows the words. */
   const [asked, setAsked] = useState<{ message: CommentMessage; open: boolean }>(), answer = () => setAsked(now => now && { ...now, open: false });
@@ -82,13 +94,13 @@ export function Thread({ row: { thread, messages: { items, nextCursor }, permiss
   const more = () => { feed.clearProblem(); void feed.loadReplies(); };
   return (
     <View onLayout={onBox} onTouchStart={() => { onTouch(); setAway(false); }} className="flex-1">
-      <SheetScroll ref={scroll} footer={footer} onContentSizeChange={(_, high) => kept.onHeight(thread.id, high, scroll.current)} onScrollBeginDrag={() => kept.release(thread.id)} onScroll={event => { onScroll(event); kept.onScroll(thread.id, event); }} scrollEventThrottle={100}>
+      <SheetScroll ref={scroll} footer={footer} onContentSizeChange={(_, high) => kept.onHeight(thread.id, high, scroll.current)} onScrollBeginDrag={() => { aim.current = undefined; kept.release(thread.id); }} onScroll={event => { onScroll(event); onMove(event); kept.onScroll(thread.id, event); }} scrollEventThrottle={100}>
         {spot && (onGo ? <Pressable accessibilityRole="button" accessibilityLabel={t("Show this part: {part}", { part: spot })} onPress={onGo} className="min-h-12 justify-center px-5 active:opacity-60"><Spot>{spot}</Spot></Pressable>
           : <View className="px-5 pt-1 pb-2"><Spot>{spot}</Spot></View>)}
         {missed && <Text className="px-5 pb-2 text-[13px]/[18px] text-text-secondary">{missed.text}</Text>}
         {missed?.action && <Pressable accessibilityRole="button" onPress={missed.action.onPress} className="min-h-12 justify-center px-5 active:opacity-60"><Text className="text-base font-medium text-foreground">{missed.action.label}</Text></Pressable>}
         {/* All emoji and the question close the keyboard first: an iPhone leaves it over that list, and after the question over the page, until a tap there. */}
-        {items.map(message => <Message key={message.id} message={message} reader={access?.userId} load={load} held={held} onOpen={({ id, width, height }, address, label) => setFull({ id, address, label, size: { width, height } })} onLink={address => { setAway(true); void behind(openLink(address)).finally(() => setAway(false)); }} isGoal={message.id === goal?.message} isEdited={message.id === editing} may={permissions.messages[message.id]} reacting={reacting?.message === message.id ? reacting : undefined} onReact={permissions.canReply ? onReact : undefined} onAll={() => { Keyboard.dismiss(); setChoice(now => ({ id: message.id, open: true, time: (now?.time ?? 0) + 1 })); }} onEdit={onEdit} onDelete={() => { Keyboard.dismiss(); setAsked({ message, open: true }); }} onLayout={event => { onThing(message.id)(event); places.current.set(message.id, event.nativeEvent.layout.y); if (message.id === goal?.message) goGoal(event.nativeEvent.layout.y); }} />)}
+        {items.map(message => <Message key={message.id} message={message} reader={access?.userId} load={load} held={held} onOpen={({ id, width, height }, address, label) => setFull({ id, address, label, size: { width, height } })} onLink={address => { setAway(true); void behind(openLink(address)).finally(() => setAway(false)); }} isGoal={message.id === goal?.message} isEdited={message.id === editing} may={permissions.messages[message.id]} reacting={reacting?.message === message.id ? reacting : undefined} onReact={permissions.canReply ? onReact : undefined} onAll={() => { Keyboard.dismiss(); setChoice(now => ({ id: message.id, open: true, time: (now?.time ?? 0) + 1 })); }} onEdit={onEdit} onDelete={() => { Keyboard.dismiss(); setAsked({ message, open: true }); }} onLayout={event => { onThing(message.id)(event); places.current.set(message.id, event.nativeEvent.layout.y); if (message.id === goal?.message) goGoal(event.nativeEvent.layout.y); if (message.id === editing && aim.current !== undefined) goEdited(event.nativeEvent.layout.y); }} />)}
         {nextCursor && (problem ? <View className="px-5"><Again text={t("Some replies didn’t load.")} onPress={more} /></View> : (
           <View className="min-h-12 justify-center px-5">
             {busy ? <ActivityIndicator accessibilityLabel={t("Loading…")} colorClassName="accent-text-secondary" />
