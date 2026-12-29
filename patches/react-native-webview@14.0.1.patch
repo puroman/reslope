@@ -962,7 +962,7 @@ index 1f637c1d761c867ac5b63c1e16de866798944fc8..d0cbdd98e0244f416ca7d7e0299f6847
  @property (nonatomic, assign) BOOL cacheEnabled;
  @property (nonatomic, assign) BOOL javaScriptEnabled;
 diff --git a/apple/RNCWebViewImpl.m b/apple/RNCWebViewImpl.m
-index 38904266dc37b006274104f4680778ffbfece369..62b75b4b75c6f08b10689483a2613c4fde14270a 100644
+index 38904266dc37b006274104f4680778ffbfece369..e67201d38010f3f8a79630c53af59987397af146 100644
 --- a/apple/RNCWebViewImpl.m
 +++ b/apple/RNCWebViewImpl.m
 @@ -6,6 +6,7 @@
@@ -1288,7 +1288,7 @@ index 38904266dc37b006274104f4680778ffbfece369..62b75b4b75c6f08b10689483a2613c4f
  #else
    NSAlert *alert = [[NSAlert alloc] init];
    [alert setMessageText:prompt];
-@@ -1335,6 +1453,118 @@ -(UIViewController *)topViewController{
+@@ -1335,6 +1453,123 @@ -(UIViewController *)topViewController{
  
  #endif // !TARGET_OS_OSX
  
@@ -1300,7 +1300,7 @@ index 38904266dc37b006274104f4680778ffbfece369..62b75b4b75c6f08b10689483a2613c4f
 +  [self lookAtEdge];
 +}
 +
-+/** The color of a part of a picture: its mean or, if `most`, the one that covers most of its height. */
++/** The color of a part of a picture: its mean or, if `most`, the one that covers most of its height, and no name if that is empty. */
 +static NSString *RNCColorOf(CGImageRef picture, CGRect part, BOOL most)
 +{
 +  CGImageRef cut = CGImageCreateWithImageInRect(picture, part);
@@ -1316,7 +1316,7 @@ index 38904266dc37b006274104f4680778ffbfece369..62b75b4b75c6f08b10689483a2613c4f
 +  NSCountedSet<NSString *> *all = [NSCountedSet new];
 +  NSString *first = nil;
 +  for (const UInt8 *at = points.bytes, *end = at + rows * 4; at < end; at += 4) {
-+    NSString *name = [NSString stringWithFormat:@"#%02x%02x%02x", at[0], at[1], at[2]];
++    NSString *name = most && at[3] < 255 ? @"" : [NSString stringWithFormat:@"#%02x%02x%02x", at[0], at[1], at[2]];
 +    [all addObject:name];
 +    if ([all countForObject:name] > [all countForObject:first ?: @""]) first = name;
 +  }
@@ -1339,10 +1339,13 @@ index 38904266dc37b006274104f4680778ffbfece369..62b75b4b75c6f08b10689483a2613c4f
 +    if (!picture) return then(me, nil, nil);
 +    CGImageRef all = picture.CGImage;
 +    CGFloat wide = CGImageGetWidth(all), high = CGImageGetHeight(all);
++    NSString *left = sides ? RNCColorOf(all, CGRectMake(0, 0, 1, high), YES) : @"", *right = sides ? RNCColorOf(all, CGRectMake(wide - 1, 0, 1, high), YES) : @"";
++    // While the phone turns, the page grows to its new width on the screen, and the picture has nothing where it is not yet.
++    if (sides && !(left.length && right.length)) return then(me, nil, nil);
 +    NSString *top = RNCColorOf(all, CGRectMake(0, 0, wide, sides ? MAX(floor(high * 20 / part.size.height), 1) : high), NO);
 +    unsigned long mean = strtoul(top.UTF8String + 1, NULL, 16);
 +    then(me, [UIColor colorWithRed:(mean >> 16) / 255. green:(mean >> 8 & 255) / 255. blue:(mean & 255) / 255. alpha:1],
-+      @[top, sides ? RNCColorOf(all, CGRectMake(0, 0, 1, high), YES) : @"", sides ? RNCColorOf(all, CGRectMake(wide - 1, 0, 1, high), YES) : @""]);
++      @[top, left, right]);
 +  }];
 +}
 +
@@ -1373,7 +1376,9 @@ index 38904266dc37b006274104f4680778ffbfece369..62b75b4b75c6f08b10689483a2613c4f
 +    me->_looking = NO;
 +    [NSObject cancelPreviousPerformRequestsWithTarget:me selector:@selector(lookAtEdge) object:nil];
 +    // The look at the end of loading did not happen if this one was still under way.
-+    [me performSelector:@selector(lookAtEdge) withObject:nil afterDelay:loads && !me->_webView.loading ? 0 : NSProcessInfo.processInfo.systemUptime - me->_resized < 0.25 ? 0.25 : 1];
++    // Soon after a new width too, and without a picture sooner, as the turn is still under way.
++    NSTimeInterval since = NSProcessInfo.processInfo.systemUptime - me->_resized;
++    [me performSelector:@selector(lookAtEdge) withObject:nil afterDelay:loads && !me->_webView.loading ? 0 : since < (color ? 0.25 : 1) ? (color ? 0.25 : 0.1) : 1];
 +    if (!color) return;
 +    if (starts && [from isEqual:me->_loaded]) me->_above.backgroundColor = color;
 +    if (ends) [me look:CGRectMake(0, bottom - 2, 2, 2) sides:NO then:^(RNCWebViewImpl *still, UIColor *last, NSArray<NSString *> *_) { if (last && !still->_webView.loading && fabs(CGRectGetMinY(still->_below.frame) - end) <= 1) still->_below.backgroundColor = last; }];
@@ -1407,7 +1412,7 @@ index 38904266dc37b006274104f4680778ffbfece369..62b75b4b75c6f08b10689483a2613c4f
  /**
   * Decides whether to allow or cancel a navigation.
   * @see https://fburl.com/42r9fxob
-@@ -1362,6 +1592,16 @@ - (void)                  webView:(WKWebView *)webView
+@@ -1362,6 +1597,16 @@ - (void)                  webView:(WKWebView *)webView
      BOOL isTopFrame = [request.URL isEqual:request.mainDocumentURL];
      BOOL hasTargetFrame = navigationAction.targetFrame != nil;
  
@@ -1424,7 +1429,7 @@ index 38904266dc37b006274104f4680778ffbfece369..62b75b4b75c6f08b10689483a2613c4f
      if (_onOpenWindow && !hasTargetFrame) {
        // When OnOpenWindow should be called, we want to prevent the navigation
        // If not prevented, the `decisionHandler` is called first and after that `createWebViewWithConfiguration` is called
-@@ -1459,7 +1699,7 @@ - (void)                    webView:(WKWebView *)webView
+@@ -1459,7 +1704,7 @@ - (void)                    webView:(WKWebView *)webView
    if ([navigationResponse.response isKindOfClass:[NSHTTPURLResponse class]]) {
      NSHTTPURLResponse *response = (NSHTTPURLResponse *)navigationResponse.response;
      NSInteger statusCode = response.statusCode;
@@ -1433,7 +1438,7 @@ index 38904266dc37b006274104f4680778ffbfece369..62b75b4b75c6f08b10689483a2613c4f
        if (statusCode >= 400) {
          NSMutableDictionary<NSString *, id> *httpErrorEvent = [self baseEvent];
          [httpErrorEvent addEntriesFromDictionary: @{
-@@ -1478,7 +1718,9 @@ - (void)                    webView:(WKWebView *)webView
+@@ -1478,7 +1723,9 @@ - (void)                    webView:(WKWebView *)webView
      if (isAttachment || !navigationResponse.canShowMIMEType) {
        if (_onFileDownload) {
          policy = WKNavigationResponsePolicyCancel;
@@ -1444,7 +1449,7 @@ index 38904266dc37b006274104f4680778ffbfece369..62b75b4b75c6f08b10689483a2613c4f
          NSMutableDictionary<NSString *, id> *downloadEvent = [self baseEvent];
          [downloadEvent addEntriesFromDictionary: @{
            @"downloadUrl": (response.URL).absoluteString,
-@@ -1582,6 +1824,7 @@ -(void)appWillResignActive
+@@ -1582,6 +1829,7 @@ -(void)appWillResignActive
  - (void)webView:(WKWebView *)webView
  didFinishNavigation:(WKNavigation *)navigation
  {
@@ -1452,7 +1457,7 @@ index 38904266dc37b006274104f4680778ffbfece369..62b75b4b75c6f08b10689483a2613c4f
    if (_ignoreSilentHardwareSwitch) {
      [self forceIgnoreSilentHardwareSwitch:true];
    }
-@@ -1605,9 +1848,15 @@ - (void)cookiesDidChangeInCookieStore:(WKHTTPCookieStore *)cookieStore
+@@ -1605,9 +1853,15 @@ - (void)cookiesDidChangeInCookieStore:(WKHTTPCookieStore *)cookieStore
    }
  }
  
@@ -1469,7 +1474,7 @@ index 38904266dc37b006274104f4680778ffbfece369..62b75b4b75c6f08b10689483a2613c4f
  }
  
  - (void)goForward
-@@ -1765,7 +2014,8 @@ - (void)setInjectedJavaScriptBeforeContentLoaded:(NSString *)source {
+@@ -1765,7 +2019,8 @@ - (void)setInjectedJavaScriptBeforeContentLoaded:(NSString *)source {
  
    self.atStartScript = source == nil ? nil : [[WKUserScript alloc] initWithSource:source
                                                                      injectionTime:WKUserScriptInjectionTimeAtDocumentStart
@@ -1479,7 +1484,7 @@ index 38904266dc37b006274104f4680778ffbfece369..62b75b4b75c6f08b10689483a2613c4f
  
    if(_webView != nil){
      [self resetupScripts:_webView.configuration];
-@@ -1842,8 +2092,25 @@ - (void)syncCookiesToWebView:(void (^)(void))completion {
+@@ -1842,8 +2097,25 @@ - (void)syncCookiesToWebView:(void (^)(void))completion {
    [self writeCookiesToWebView:cookies completion:completion];
  }
  
