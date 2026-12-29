@@ -85,18 +85,28 @@ export function searchTemplates(records: TemplateSummary[], input: Search) {
   return { total: results.length, templates: results.slice(offset, offset + limit).map(result => result.item) };
 }
 
-/** Identifiable keys and literal assignments. Arbitrary embedded data still needs human review. */
-export function embeddedCredential(text: string) {
-  if (/-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----|\bBearer[ \t]+[a-z0-9._~+/-]{12,}/i.test(text)) return true;
-  const assignments = /\b(?:x[-_]?api[-_]?key|api[-_]?key|(?:access[-_]?|refresh[-_]?)?token|(?:client[-_]?)?secret|private[-_]?key|password|authorization)\b["']?[ \t]*[:=][ \t]*["']?([^"'\s,;}\]]{1,512})/gi;
-  for (const [, value] of text.matchAll(assignments)) {
-    if (!/^(?:null|undefined|false|true|<[^<>]+>|\$[{A-Za-z_]|process\.env\.|import\.meta\.env\.)/i.test(value)) return true;
+/** Review is still required. Only flag recognizable keys, tokens or literal values. */
+const secretName = String.raw`\b(?:x[-_]?api[-_]?key|api[-_]?key|(?:access[-_]?|refresh[-_]?)?token|(?:client[-_]?)?secret|private[-_]?key|password|authorization)\b`;
+const literal = new RegExp(secretName + /["']?[ \t]*[:=][ \t]*["'`]([^"'`\r\n]{1,512})/.source, "gi");
+const setting = new RegExp(/^[ \t]*(?:export[ \t]+)?/.source + secretName + /[ \t]*[:=][ \t]*([^="'`\s,;#}\]]{1,512})/.source, "gim");
+const placeholder = /^(?:null|undefined|false|true|<[^<>]+>|\$(?:\{[^{}]+\}|\w+)|(?:process|import\.meta)\.env\.\w+)$/i;
+
+export function embeddedCredential(text: string, file = "") {
+  if (/-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----|\b(?:ah[po]_|gh[pousr]_|github_pat_|sk-)[\w-]{20,}/.test(text)) return true;
+  for (const [, value] of text.matchAll(/\bBearer[ \t]+([a-z0-9._~+/-]{12,})/gi)) {
+    if (value.length >= 24 || /[^a-z]/i.test(value)) return true;
+  }
+  // Code often assigns a variable or compares a value. Configuration files can also hold bare values.
+  const bare = (!file && /^[ \t]*(?:export[ \t]+)?[\w-]+[ \t]*=[^=]/m.test(text)) || /(?:^|\/)\.env(?:\.|$)|\.(?:ya?ml|toml|ini|conf|config|properties|sh)$/i.test(file);
+  for (const pattern of bare ? [literal, setting] : [literal]) {
+    for (const [, value] of text.matchAll(pattern)) {
+      if (value.trim() && !placeholder.test(value.trim())) return true;
+    }
   }
   return false;
 }
 
-export function credentialRisk(files: string[], declaration: CapabilityDeclaration): boolean {
+export function privateCredentialFile(file: string) {
   const privateFile = /(?:^|\/)(?:\.env(?:\..+)?|\.netrc|\.npmrc|credentials\.json|id_(?:rsa|ed25519|ecdsa)|[^/]+\.(?:key|p12|pfx))$/i;
-  return files.some(file => privateFile.test(file) && !/\.env\.(?:sample|example|template)$/i.test(file))
-    || embeddedCredential(JSON.stringify(declaration));
+  return privateFile.test(file) && !/\.env\.(?:sample|example|template)$/i.test(file);
 }
