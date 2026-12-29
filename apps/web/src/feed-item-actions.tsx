@@ -95,7 +95,7 @@ export function useFeedItemActions({ folders = [], viewer, anonymous }: Pick<Pre
       onFile={files ? id => void fileIn(item, id) : undefined} onDelete={permissions?.canDelete ? () => setDeleting({ slug, title }) : undefined} />;
   }
   const dialogs = <>
-    {template && <SaveTemplate slug={template} close={() => setTemplate(undefined)} />}
+    {template && <SaveTemplate slug={template} onSaved={title => showToast({ title, data: { page: pathname } })} close={() => setTemplate(undefined)} />}
     {sharing && <SharePanel key={sharing.item.id} slug={sharing.item.id} artifactTitle={sharing.item.title ?? sharing.item.id} anchor={sharing.anchor}
       refresh={refresh} onClose={() => setSharing(null)} />}
     {move && <MoveSharingDialog key={move.slugs.join()} slugs={move.slugs} folder={move.folder} initialPreview={move.preview} onSaved={refresh} onClose={() => setMoves(waiting => waiting.slice(1))} />}

@@ -4,7 +4,7 @@ import { createArtifactClient, type TemplateSource } from "@reslope/client";
 import { cleanName } from "@reslope/contracts/names";
 import type { TemplateDetail } from "@reslope/contracts/templates";
 import { browserRandomId } from "@reslope/ui/browser-random-id";
-import { Banner, Button, Checkbox, Dialog, Field, Input, Segmented, Textarea, useConfirm, useToast } from "@reslope/ui/design";
+import { Banner, Button, Checkbox, Dialog, Field, Input, Segmented, Textarea, useConfirm } from "@reslope/ui/design";
 import { pageFetch } from "@reslope/ui/page-account";
 import { useUi } from "@reslope/ui/runtime";
 import { copyNotice, privateNotice, reviewFile, sharingWarning, useTemplateRead, useTemplateWrite } from "@reslope/ui/templates/model";
@@ -42,12 +42,13 @@ export function Inventory({ item }: { item: TemplateDetail }) {
 type EditorProps = {
   close: () => void;
   finalFocus?: RefObject<HTMLElement | null>;
+  onSaved?: (message: string) => void;
 } & ({ source: TemplateSource; slug: string; edit?: never } | {
   edit: TemplateDetail; source?: never; workspaceId: string; changed: (item: TemplateDetail) => void;
 });
 
 export function TemplateEditor(props: EditorProps) {
-  const { t } = useUi(), api = useTemplates(), { add } = useToast(), { confirm } = useConfirm();
+  const { t } = useUi(), api = useTemplates(), { confirm } = useConfirm();
   const { source, edit, close, finalFocus } = props, item = source ?? edit;
   const [scope, setScope] = useState<"personal" | "workspace">("personal");
   const [confirmed, setConfirmed] = useState(false);
@@ -69,7 +70,7 @@ export function TemplateEditor(props: EditorProps) {
     } else {
       const body = { ...changes, slug: props.slug, versionId: props.source.versionId, scope, confirmFiles: true as const };
       void run(body, (requestId, signal) => api.save({ ...body, requestId }, { workspaceId: props.source.workspaceId, signal }), () => {
-        add({ title: t(scope === "workspace" ? "Workspace template saved" : "Personal template saved") });
+        props.onSaved?.(t(scope === "workspace" ? "Workspace template saved" : "Personal template saved"));
         close();
       });
     }
@@ -108,10 +109,10 @@ export function TemplateEditor(props: EditorProps) {
   </Dialog>;
 }
 
-export function SaveTemplate({ slug, close, finalFocus }: Pick<EditorProps, "close" | "finalFocus"> & { slug: string }) {
+export function SaveTemplate({ slug, close, finalFocus, onSaved }: Pick<EditorProps, "close" | "finalFocus" | "onSaved"> & { slug: string }) {
   const { t } = useUi(), api = useTemplates();
   const { value, problem, refresh } = useTemplateRead(useCallback((signal: AbortSignal) => api.source(slug, { signal }), [api, slug]));
-  return value ? <TemplateEditor source={value} slug={slug} close={close} finalFocus={finalFocus} /> :
+  return value ? <TemplateEditor onSaved={onSaved} source={value} slug={slug} close={close} finalFocus={finalFocus} /> :
     <Dialog open title={t("Save as template")} finalFocus={finalFocus} onOpenChange={open => { if (!open) close(); }}>
       {problem ? <Banner again={refresh}>{t(problem)}</Banner> : <span role="status">{t("Checking files…")}</span>}
     </Dialog>;

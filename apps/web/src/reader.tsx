@@ -137,8 +137,8 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   /** The one thing that the menu opened, or the menu itself. */
   const canSaveTemplate = useLoaderData<ShellPage>().instance?.features?.includes("template-library") && permissions?.canSaveTemplate
     && !shareToken && !opened?.byLink && !closed;
-  const justUploaded = useNavigationType() === "PUSH" && location.state?.asTemplate;
-  const [surface, changeSurface] = useState<Surface | undefined>(canSaveTemplate && justUploaded ? "template" : undefined);
+  const arriving = useNavigationType() === "PUSH";
+  const [surface, changeSurface] = useState<Surface | undefined>(canSaveTemplate && arriving && location.state?.asTemplate ? "template" : undefined);
   /** While a version is being restored, its list stays and nothing leads away: the answer belongs there. */
   const restoring = useRef(false);
   const setSurface = useCallback<typeof changeSurface>(next => { if (!restoring.current) changeSurface(next); }, []);
@@ -176,7 +176,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   const pins = usePins(shareToken ? null : discussion?.userId ?? null, details?.pinned ? [slug] : undefined);
   const pinned = pins.isPinned(slug);
   const audienceText = useAudienceText();
-  const [message, setMessage] = useState(""), toast = useToast();
+  const [message, setMessage] = useState(arriving && location.state?.templateCopy ? t("Private copy created") : ""), toast = useToast();
   const togglePin = async () => {
     if (await pins.toggle(slug) === pinned) setMessage(t(pinned ? "Could not unpin. Try again." : "Could not pin. Try again."));
     else setMessage(t(pinned ? "Unpinned" : "Pinned"));
@@ -428,7 +428,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
         </div>}
       </div>
     </div>
-    {surface === "template" && canSaveTemplate && <SaveTemplate slug={slug} close={closeSurface} finalFocus={toggle} />}
+    {surface === "template" && canSaveTemplate && <SaveTemplate slug={slug} onSaved={setMessage} close={closeSurface} finalFocus={toggle} />}
     {surface === "rename" && <RenameDialog slug={slug} title={title} onSaved={() => { refresh(); setMessage(t("Renamed")); }} onClose={closeSurface} finalFocus={toggle} />}
     {surface === "delete" && <SiteDeleteDialog slug={slug} title={title} onClose={closeSurface} onDeleted={() => {
       const listing = lastListing(basePath);
