@@ -65,7 +65,7 @@ bun run --cwd apps/mobile shots --out <folder> --prototype <folder> --ios <comma
 
 ## Show a page that nobody vouches for
 
-An artifact is somebody's page with their scripts. [`ArtifactView`](src/parts/artifact-view.tsx) is the only part that may show one. The page can load what its server gives it and move within its own folder, `/api/preview/<artifact>/`. It reaches no message to the app, no account, no stored data, no file and nothing of the phone, and it cannot leave. One with shared data is in a frame of [the app's own page](#an-artifact-with-shared-data). A web link that the person taps goes to the caller, one for each tap. The page chose it, so the caller opens it where the person sees the host. A link to a preview of the same server goes nowhere, because its address holds a key. The caller also hears why a page did not come.
+An artifact is somebody's page with their scripts. [`ArtifactView`](src/parts/artifact-view.tsx) is the only part that may show one. The page can load what its server gives it and move within its own folder, `/api/preview/<artifact>/`. It reaches no message to the app, no account, no stored data, no file and nothing of the phone, and it cannot leave. One with shared data is in a frame of [the app's own page](#an-artifact-with-shared-data). A web link that the person taps goes to the caller, one for each tap. The page chose it, so the caller opens it where the person sees the host. A link to a preview of the same server goes nowhere, because its address holds a key. The caller also hears why a page did not come, and which file of its folder a page offers [to save](#one-file-of-a-folder).
 
 The address [ends after a while](../../docs/API.md#show-a-version-in-an-app). Give the view the renewed one with the same `page`: nothing loads again, and the page is kept to the new folder instead of the old one. Only the app can name that folder.
 
@@ -75,7 +75,7 @@ A copy that the phone keeps opens in the same view with `copy` in place of an ad
 
 | | Without the patch | With it |
 | --- | --- | --- |
-| Messages | An iPhone offers the page and its frames a way to send the app messages, even if the app wants none | None from an artifact, whatever the properties say. What a script of the app comes to reaches the app if it is a text, and [only what the app asks about comments](#a-comment-on-a-place) has such a script. Only the main frame of the app's own page can send them, and that page comes from the app as text. While pins are shown it also passes on where they are in an artifact with shared data. For that the artifact is told the places of the open discussions in its file, and it can keep what it learns about them |
+| Messages | An iPhone offers the page and its frames a way to send the app messages, even if the app wants none | None from an artifact, whatever the properties say. What a script of the app comes to reaches the app if it is a text, and only what the app asks [about comments](#a-comment-on-a-place) and [about a file that the page offers](#one-file-of-a-folder) has such a script. Only the main frame of the app's own page can send them, and that page comes from the app as text. While pins are shown it also passes on where they are in an artifact with shared data. For that the artifact is told the places of the open discussions in its file, and it can keep what it learns about them |
 | A script of the app | It runs beside the page's own, which can change it and hear it | An iPhone has one in every page and frame, [`page-place.ts`](../../packages/contracts/src/page-place.ts), which brings the page back to its place when the phone turns. It is always the same text, no page sees it, and it has no way to the app. Android gets none from the app: the server puts that text into its pages |
 | Leaving | Android lets a page go if the app does not answer within 250 ms, and never asks about a form sent by POST | The main frame loads only its folder and only by GET, without asking the app, and nothing any more once the app has left the page. The app's own page loads once, and nothing takes its place |
 | A renewed address | The page loads again from the start | Only the folder changes |
@@ -83,7 +83,7 @@ A copy that the phone keeps opens in the same view with `copy` in place of an ad
 | Stored data | Android keeps what a page stored, for all pages of that server | Emptied before each new view loads, and service workers get no network |
 | The color around it | An iPhone's own way to color the space behind the clock is switched off, and an Android page without a color is see-through | The system colors that space on an iPhone. Android lays no veil of its own behind the three buttons while a page is open. On both the app hears which color is at the edge of the page, from a look at the screen. On a turned phone the same look also gives the page's left and right side. The page is asked nothing |
 | A kept copy | There is no way to show one with the headers that its server sent | Native code answers from the copy's folder with those headers. It looks a path up in the copy's list and opens nothing else. What is not there is a 404, and nothing under such a name reaches a network |
-| Files, downloads, camera | A page can bring up a file picker, and Android downloads by itself | Refused |
+| Files, downloads, camera | A page can bring up a file picker, and Android downloads by itself | Refused. [One file of a folder](#one-file-of-a-folder) is loaded by the app, not by the web view |
 
 A test fails if the installed version is not the patched one. For a new version, go through the patch line by line, then open the hostile page on both systems. It tries all of this and more, and taps where that takes a finger. An attempt counts as refused only if that was seen. The command fails if one got through or was not decided, or if something that an ordinary page needs does not work:
 
@@ -212,6 +212,17 @@ A tap on any card opens [`ArtifactPage`](src/screens/artifact.tsx): the artifact
 - **Without its live data** an artifact is a plain page, and a short message says that its data needs the browser. That happens if the server does not know the feature `preview-frame`, if its address is an IPv6 number, or if an Android phone's web view is older than version 133: it cannot tell the app's own page from a frame in it, or not say when its storage is empty (`WEB_MESSAGE_LISTENER` and `DELETE_BROWSING_DATA`). Web views that are kept up to date have both from Android 8 on. Android 7 gets no newer one than 119.
 - **A document without pages**, because the server could not make them, can only be downloaded, and the web view takes no downloads. The app names it and offers the browser. It knows one by its kind together with `downloads`.
 - **Quick to open:** on an emulator the page asks for its first file 0.1 seconds after the tap, or 0.3 the first time, when Android starts its web view. The emptying of what is stored takes less than 0.1 of that, because the server lets a page keep nothing.
+
+### One file of a folder
+
+On a page of an uploaded folder a link with `download` offers one of the folder's files. In the browser the server's own script tells the reader. In the app there are two ways, because only an artifact with something in its `uses` is in the app's own page:
+
+- **In the app's own page** the same script tells that page, which passes on the path as the message `file`.
+- **A page that is opened by itself** has nobody around it to tell. After each load the app puts a script of its own into it, [`page-files.ts`](src/page-files.ts). It does something only in a page of a folder from a server that can send one file. It keeps the address of the link that was tapped, and the app fetches that for a second after a tap, or twice a second while VoiceOver or TalkBack is on, which press without a touch. If the page stops the click on its way, the link does what it did before.
+
+What comes of both is only a path. The app checks it with the same `savedFile` as the server's script, takes one for each tap, and asks the person with the file's name. The size is not known before. [`one-file.ts`](src/one-file.ts) then loads it with the account's own session from its own server, for the artifact and the version that the app has open. It follows no redirect. A server that does not know `file` sends the whole version instead, so the answer counts only if it says that it is this one file. The end is that of [every other file](#an-artifact-with-shared-data): `saves.ts` and the system's own sheet.
+
+More than 50 MB ends it, and so do 30 seconds without a byte, "Cancel", another version, another screen and signing out. A copy on the phone offers no file.
 
 ## A copy on the phone
 

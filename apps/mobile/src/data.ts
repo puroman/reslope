@@ -15,6 +15,7 @@ import type { Person } from "@/comment-answers";
 import type { Copy } from "@/copies";
 import type { OpenCopy } from "@/copy";
 import type { keepOffline } from "@/copying";
+import type { loadFile } from "@/one-file";
 import type { Picture } from "@/pictures";
 import type { arrange, publish } from "@/publishing";
 
@@ -328,6 +329,8 @@ export interface Data {
   openLink(address: string): Promise<void>;
   /** Makes room for a file of an artifact, once the person has agreed to it. Throws if the phone has none. */
   beginSave(name: string): Saving;
+  /** Loads one file of an uploaded folder with the account, once the person has agreed to it. Never throws. */
+  loadFile: typeof loadFile;
   /** Publishes a file from another app, first for nobody else. After the signal it goes no further. Never throws. */
   publish: typeof publish;
   /** Puts a published artifact into its folder and lets others in, and says what did not work. Never throws. */

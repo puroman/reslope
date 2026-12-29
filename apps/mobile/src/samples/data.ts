@@ -150,4 +150,5 @@ export const sampleData: Omit<Data, "allowsHttp" | "setAllowsHttp" | "openLibrar
   openInBrowser() {},
   openLink: async () => {},
   beginSave: () => ({ add() {}, keep: async () => false, drop() {} }),
+  loadFile: async () => ({ ok: false, reason: "unreachable" }),
 };
