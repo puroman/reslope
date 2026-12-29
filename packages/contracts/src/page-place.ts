@@ -20,20 +20,24 @@ export const keepsPlace = `(() => {
   const line = () => innerHeight / 4, now = () => performance.now();
   let wide = innerWidth, note, moved, timer, put, until;
   const take = () => {
+    const last = note?.parts[0]?.part;
+    let least;
     note = moved = undefined;
-    let part, box;
     for (const by of [0, 20, 40]) {
-      const found = document.elementFromPoint(innerWidth / 2, line() + by), its = found?.getBoundingClientRect();
-      if (its?.height && !(its.height >= box?.height)) [part, box] = [found, its];
+      // What is fixed over the page does not move with it, so what is under it counts. Under a modal dialog nothing can be found: there it is the last part.
+      for (const part of [...document.elementsFromPoint(innerWidth / 2, line() + by), last]) {
+        const parts = [], high = part?.getBoundingClientRect().height;
+        let scroller = high && part;
+        while (scroller && !scroller.scrollTop && getComputedStyle(scroller).position !== "fixed") {
+          const { top, height } = scroller.getBoundingClientRect();
+          if (height && (scroller === part || scroller !== document.body)) parts.push({ part: scroller, down: (line() - top) / height });
+          scroller = scroller.parentElement;
+        }
+        if (!parts[0] || !scroller?.scrollTop) continue;
+        if (!(high >= least)) [note, least] = [{ parts, scroller, at: scroller.scrollTop }, high];
+        break;
+      }
     }
-    const parts = [];
-    let scroller = part;
-    while (scroller && !scroller.scrollTop) {
-      box = scroller.getBoundingClientRect();
-      if (box.height && (scroller === part || scroller !== document.body)) parts.push({ part: scroller, down: (line() - box.top) / box.height });
-      scroller = scroller.parentElement;
-    }
-    if (scroller) note = { parts, scroller, at: scroller.scrollTop };
   };
   const later = () => {
     moved ??= now();
