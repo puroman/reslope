@@ -52,3 +52,13 @@ it.each([
 it.each(["Plan a walk through the countryside", "Explain an SQL query plan", "Turn carrots into soup"])(
   "does not rank a generic verb alone for %s", q => expect(search(q)).toEqual([]),
 );
+
+it("distinguishes goods from general praise", () => {
+  expect(search("Find a good recipe for vegetable soup")).toEqual([]);
+  expect(search("goods")[0]?.id).toBe("erp");
+});
+
+it("distinguishes a sales follow-up from minutes of a call", () => {
+  expect(search("Which deals should I follow up this week?")[0]?.id).toBe("crm");
+  expect(search("Review the meeting follow-ups")[0]?.id).toBe("meeting-notes");
+});

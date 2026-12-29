@@ -4,7 +4,7 @@ export const crm = page({
   id: "crm",
   title: "Sales CRM",
   description: "Find a customer, update a deal stage and record the next follow-up. The open pipeline total adjusts as deals close.",
-  aliases: ["sales opportunities", "manage leads", "track deals", "customer relationship management", "sales pipeline", "deal tracker", "contacts", "accounts", "leads", "prospects"],
+  aliases: ["sales opportunities", "sales follow-up", "manage leads", "track deals", "customer relationship management", "sales pipeline", "deal tracker", "contacts", "accounts", "leads", "prospects"],
   instructions: "Edit the deals array and stages in index.html. Values are in USD. The list, editor and open balance use those records. Changes last until reload. To persist them, store records separately with restricted Reslope data rules.",
   css: `
 :root{--paper:#f2f5f2;--accent:#14654e;--wash:#e2f3e7;--ink:#203d36}
