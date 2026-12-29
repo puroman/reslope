@@ -1,6 +1,10 @@
+import { keepsPlace } from "@reslope/contracts/page-place";
 import { ARTIFACT_CANVAS_FIELD, FRAME_MESSAGES, renewedAddress, topSpace } from "@reslope/contracts/preview-canvas";
 
 export { ARTIFACT_CANVAS_FIELD, canvasColorFromMessage } from "@reslope/contracts/preview-canvas";
+
+/** For the app on Android. On an iPhone the app brings the same text itself. The page asks the system and not the request, because the app keeps copies of its pages. */
+export const ANDROID_KEEPS_PLACE = `/Android/.test(navigator.userAgent)&&${keepsPlace}`;
 
 const FOLLOW_READER = `window.addEventListener("message", function (event) {
         if (event.source !== parent || (target !== "*" && event.origin !== target)) return;

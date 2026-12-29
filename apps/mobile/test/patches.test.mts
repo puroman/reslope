@@ -202,7 +202,7 @@ it("puts only the app's own fixed text there, and only on an iPhone", async () =
   }
   assert.deepEqual(found, [["parts/artifact-view.tsx", 'const placed = (): WebViewProps => Platform.OS === "ios" ? { injectedJavaScriptBeforeContentLoaded: keepsPlace, injectedJavaScriptBeforeContentLoadedForMainFrameOnly: false } : {};']]);
   // Nothing is put into the text.
-  const text = await readFile(join(source, "page-place.ts"), "utf8");
+  const text = await readFile(join(app, "../../packages/contracts/src/page-place.ts"), "utf8");
   assert.match(text, /^\/\*\*[^`]*\*\/\nexport const keepsPlace = `[^`]*`;\n$/);
   assert.equal(text.includes("${"), false);
 });
