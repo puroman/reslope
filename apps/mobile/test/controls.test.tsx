@@ -1172,6 +1172,12 @@ describe("a new version that an artifact publishes", () => {
 
 /** What stands beside the page of a turned phone in place of a sheet. */
 const panel = () => document.querySelector<HTMLElement>("[data-testid=panel]");
+const guard = () => document.querySelector<HTMLElement>("[data-testid=guard]");
+/** A tap on none of these sends an iPhone's page to its start, and a tap on the clock still does: the page is not in the guard. */
+const keepsPage = (...over: (Element | null | undefined)[]) => {
+  assert.deepEqual(over.map(each => Boolean(each && guard()!.contains(each))), over.map(() => true));
+  assert.equal(guard()!.contains(document.querySelector("iframe")), false);
+};
 
 describe("beside the page of a turned phone", () => {
   const sheet = () => document.querySelector("[role=dialog]"), upright = { width: 393, height: 852 }, wide = { width: 852, height: 393 };
@@ -1254,6 +1260,21 @@ describe("beside the page of a turned phone", () => {
     assert.match(panel()!.textContent!, /Versions.*Version 4.*Version 3/);
     await act(async () => { find("Version 4")!.click(); await settled(); });
     assert.equal(panel(), null);
+  });
+
+  it("a tap on the comments, the versions or a control leaves an iPhone's page where it is", async () => {
+    keepsPage(named("Show controls, 2 unread"));
+    await comments();
+    keepsPage(panel(), named("Close"));
+    await press("Close");
+    await press("Show controls, 2 unread");
+    keepsPage(named("Back"), named("Hide controls"), named("More"));
+    await press("More");
+    await press("Versions");
+    keepsPage(panel(), named("Close"));
+    // Fills the screen, as what is in it has its place from there, and takes no touch itself.
+    const { position, left, top, right, bottom, pointerEvents } = getComputedStyle(guard()!);
+    assert.deepEqual([position, left, top, right, bottom, pointerEvents], ["absolute", "0px", "0px", "0px", "0px", "none"]);
   });
 
   it("one discussion has the way back to all, and Android's back takes the same steps", async () => {
@@ -1983,6 +2004,8 @@ describe("the pins on the page", () => {
     await says(size, three());
     assert.deepEqual(pins().map(each => names.find(name => each.getAttribute("aria-label")!.includes(name))), names);
     assert.match(pins()[0]!.getAttribute("aria-label")!, /^Comment by Priya Nair: Can we split .*, Unread$/);
+    keepsPage(...pins());
+    assert.equal(guard()!.getAttribute("aria-modal"), "false");
     await press("More");
     assert.equal(pins().length, 3);
     await press("Versions");
@@ -2169,6 +2192,9 @@ describe("the pins on the page", () => {
     await waitFor(() => pins().length);
     assert.deepEqual(pins().map(each => [each.getAttribute("aria-label"), each.textContent]), [["2 comments here, Unread", "P2"]]);
     await act(async () => { pins()[0]!.click(); await settled(); });
+    keepsPage(named("Close"));
+    // The page is beside the guard, and VoiceOver leaves out only what is beside a modal view.
+    assert.equal(guard()!.getAttribute("aria-modal"), "true");
     const mei = [...document.querySelectorAll<HTMLElement>("[role=button], button")].find(each => each.getAttribute("aria-label")?.startsWith("Mei Tanaka,"))!;
     await act(async () => { mei.click(); await settled(); });
     await waitFor(() => named("Resolve"));
