@@ -13,7 +13,8 @@ export const roadmap = page({
   id: "product-roadmap",
   title: "Product roadmap",
   description: "Plan a six-month release timeline, filter by team and explore the outcome and lead for each initiative.",
-  aliases: ["Gantt chart", "release plan", "milestones", "product strategy", "project timeline", "schedule"],
+  aliases: ["Gantt chart", "release plan", "milestones", "product strategy", "project timeline", "schedule",
+    "feature planning", "quarterly releases", "team priorities", "feature delivery", "product initiatives"],
   instructions: "Replace initiatives in index.html. Number start and end months from 1 through 6 inclusive. Edit months and the half-year title for your calendar. Adjust the team colors in the stylesheet.",
   css: `
 :root{--paper:#fffaf2;--ink:#322746;--accent:#674097;--line:#e4dfd6}

@@ -4,7 +4,8 @@ export const meeting = page({
   id: "meeting-notes",
   title: "Meeting notes and decisions",
   description: "Capture decisions during a team meeting and check off the follow-ups assigned to each participant.",
-  aliases: ["meeting minutes", "decision log", "agenda", "team sync", "action items", "weekly standup", "record decisions"],
+  aliases: ["meeting minutes", "decision log", "agenda", "team sync", "action items", "weekly standup", "record decisions",
+    "meeting outcomes", "discussion summary", "follow up tasks", "call recap", "follow ups", "planning meeting"],
   instructions: "Edit the meeting summary, decisions list and action labels in index.html. Add another checkbox label for each follow-up. The progress counter reads the checklist. Copy new notes into the source before reloading.",
   css: `
 :root{--paper:#f2eee7;--ink:#392e23;--accent:#7e4729;--line:#e4dacf}
