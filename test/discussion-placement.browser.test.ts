@@ -23,14 +23,14 @@ function servePreview(request: IncomingMessage, response: ServerResponse) {
   if (url.pathname.endsWith("/slow.png")) { previews.finish = () => response.writeHead(404).end(); return true; }
   const file = url.pathname.slice("/api/preview/demo/".length), version = url.searchParams.get("__artifact_version")!;
   // The reader first asks whether another version has the page of a comment at all.
-  if (request.method === "HEAD") { response.writeHead(file.startsWith("docs/") || file === "index.html" ? 200 : 404).end(); return true; }
+  if (request.method === "HEAD") { response.writeHead(file.startsWith("docs/") || ["index.html", "report.pdf"].includes(file) ? 200 : 404).end(); return true; }
   previews.asked.push(`${version} ${file}`);
   const bridge = file === "silent.html" ? "" : commentPreviewBootstrap(file, url.origin, false, `${url.origin}/api/preview/demo/`, true);
   void Promise.resolve(previews.held).then(() => {
     response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
     response.end(`<!doctype html><head>${bridge}</head><body style="margin:0;font:16px sans-serif"><main style="padding:80px 40px">
       <h1>${file} in ${version}</h1><a href="next.html?__artifact_version=${version}">Next</a><p style="margin:0 0 900px">Quarterly figures for the field team.</p>
-      <canvas data-comment-page="2" data-comment-file="report.pdf" width="300" height="200" style="background:#dde"></canvas>
+      <canvas data-comment-page="2" data-comment-file="${file}" width="300" height="200" style="background:#dde"></canvas>
       ${previews.slowPicture ? '<img src="slow.png">' : ""}${previews.goesOn ? '<p style="height:900px">More</p>' : ""}</main>`);
   });
   return true;
@@ -140,11 +140,19 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
     expect(await notices()).toEqual([]);
   });
 
-  it("finds a region of a paged document in the file that shows it", async () => {
+  it("opens a PDF beside the first page for a comment in it, also on another version", async () => {
     await link(comment("This chart", { at: "page" }));
     await opened("This chart");
     await pointed();
-    expect(previews.asked).toEqual(["v2 index.html"]);
+    expect(previews.asked).toEqual(["v2 index.html", "v2 report.pdf"]);
+    await follow(comment("The chart before", { at: "page", version: "v1" }));
+    await opened("The chart before");
+    await pointed();
+    expect(previews.asked).toHaveLength(2);
+    await original("The chart before");
+    await shows("report.pdf in v1");
+    await pointed();
+    expect(await notices()).toEqual([]);
   });
 
   it("says when the place is gone", async () => {

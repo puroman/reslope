@@ -3,16 +3,19 @@ import type { CommentAnchor, CommentThreadDetail } from "@reslope/contracts/disc
 import { previewTarget } from "@reslope/ui/comments/anchored-workspace";
 import { carries, commentLink, goalOf, linkedComment, nextStep } from "@reslope/ui/comments/core/placement";
 
-const on = (anchor: object) => goalOf({ thread: { id: "t1", anchor: { schemaVersion: 1, filePath: "docs/a.html", ...anchor } as CommentAnchor } } as CommentThreadDetail, "index.html");
+const on = (anchor: object, packagePaths = false) => goalOf({ thread: { id: "t1", anchor: { schemaVersion: 1, filePath: "docs/a.html", ...anchor } as CommentAnchor } } as CommentThreadDetail, { entry: "index.html", packagePaths });
 const heading = on({ kind: "html" }), wholeFile = on({ kind: "document" });
 const loading = (filePath: string) => ({ ready: false, unavailable: false, filePath }), silent = (filePath: string) => ({ ...loading(filePath), unavailable: true });
 const showing = (filePath: string) => ({ ready: true, unavailable: false, filePath });
 
 describe("the way to a comment", () => {
-  it("leads to its file, or to the first file for a page of a paged document", () => {
+  it("leads to its file, or to the first page of a document artifact", () => {
     expect(heading).toMatchObject({ path: "docs/a.html", marker: { threadId: "t1" } });
     expect(wholeFile).toMatchObject({ path: "docs/a.html", marker: null });
-    expect(on({ kind: "pdf", filePath: "report.pdf" }).path).toBe("index.html");
+    const pdf = (filePath: string, packagePaths = false) => on({ kind: "pdf", filePath }, packagePaths).path;
+    expect([pdf("preview.pdf"), pdf("original/report.pdf")]).toEqual(["index.html", "index.html"]);
+    expect([pdf("report.pdf"), pdf("docs/original/a.pdf"), pdf("preview.pdf", true), pdf("original/report.pdf", true)])
+      .toEqual(["report.pdf", "docs/original/a.pdf", "preview.pdf", "original/report.pdf"]);
   });
 
   it.each([
