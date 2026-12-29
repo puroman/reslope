@@ -3,6 +3,7 @@ import { dataPageWriteHeader } from "@reslope/contracts/artifact-data-http";
 import type { CommentComposerTarget } from "@reslope/contracts/discussions/contracts";
 import { ARTIFACT_CANVAS_FIELD, canvasColorFromMessage, FRAME_MESSAGES } from "@reslope/contracts/preview-canvas";
 import { downloadLimits } from "@reslope/contracts/artifact-data-runtime";
+import { savedFile } from "@reslope/contracts/package-contract";
 import { platformDestination } from "@reslope/contracts/preview-navigation";
 import type { FromPage, ToPage } from "../src/artifact-bridge";
 import { longestPlaces, longestWord } from "../src/comment-words";
@@ -196,7 +197,7 @@ window.addEventListener("message", ({ source, data }) => {
     begun = true;
     gone();
     if (silent) frame.dispatchEvent(new Event("load"));
-    post({ type: "artifact:platform-navigation-enabled" });
+    post({ type: "artifact:platform-navigation-enabled", files: true });
   } else if (data.protocol === "artifact-comments") {
     // The artifact can post anything.
     const kind = data.event?.type;
@@ -212,6 +213,9 @@ window.addEventListener("message", ({ source, data }) => {
     // A page of the server, seen from where that is mounted.
     const path = platformDestination(data.path);
     if (path) tell({ op: "link", address: address.replace(/\/api\/preview\/.*$/, "") + path });
+  } else if (data.type === "artifact:file-download") {
+    const path = savedFile(data.path);
+    if (path) tell({ op: "file", path });
   }
 });
 

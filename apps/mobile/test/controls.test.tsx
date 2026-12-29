@@ -1130,6 +1130,105 @@ describe("a file that an artifact saves", () => {
   });
 });
 
+describe("a file of an uploaded folder that its page offers", () => {
+  const question = () => document.querySelector("[role=alertdialog]")?.textContent, says = (text: string) => document.querySelector("main")!.textContent!.includes(text);
+  type Loaded = Awaited<ReturnType<Data["loadFile"]>>;
+  let loads: { slug: string; version: string; path: string; library: string; signal: AbortSignal; size: (size: number) => void; done: (loaded: Loaded) => void }[], kept: number, dropped: number;
+  const file = { add() {}, keep: async () => { kept++; return true; }, drop() { dropped++; } };
+  beforeEach(() => {
+    [loads, kept, dropped] = [[], 0, 0];
+    world = { loadFile: ({ id }, what, signal, size) => new Promise(done => { loads.push({ ...what, library: id, signal, size, done }); signal.addEventListener("abort", () => done({ ok: false, reason: "stopped" })); }) };
+  });
+  const tap = async () => { await touch(); await act(async () => { document.querySelector("iframe")!.dispatchEvent(new window.Event("touchend", { bubbles: true })); }); };
+  /** A folder without shared data, which the web view opens by itself. */
+  const plain = async () => {
+    await visit();
+    return async (path: string) => { await tap(); await act(async () => { webView.told.onMessage!({ nativeEvent: { data: JSON.stringify({ file: `https://team.example.test/api/preview/v3~key/${path}` }) } } as never); await settled(); }); };
+  };
+  const ends = (loaded: Loaded) => act(async () => { loads.at(-1)!.done(loaded); await settled(); });
+
+  it("is named in a question, and nothing is loaded before a yes", async () => {
+    const offers = await plain();
+    await offers("data/My%20%20votes.csv");
+    assert.equal(question(), "Download file?This artifact wants to save My votes.csv.CancelDownload");
+    // The question on the screen stays the one that is answered.
+    await offers("b.csv");
+    assert.match(question()!, /My votes\.csv/);
+    await press("Cancel");
+    assert.deepEqual([question(), loads], [undefined, []]);
+    await offers("data/My%20%20votes.csv");
+    await press("Download");
+    assert.deepEqual([question(), loads.map(({ slug, version, path, library }) => [slug, version, path, library])], [undefined, [["a", "v3", "data/My  votes.csv", team.id]]]);
+    await offers("b.csv");
+    assert.equal(question(), undefined);
+    await ends({ ok: true, file });
+    assert.deepEqual([kept, dropped], [1, 0]);
+    await offers("b.csv");
+    assert.ok(question());
+  });
+
+  it("comes the same way from the app's own page around a folder with shared data", async () => {
+    const wants = await framed();
+    await wants({ op: "file", path: "data/a.csv" });
+    await press("Download");
+    assert.deepEqual(loads.map(({ version, path }) => [version, path]), [["v3", "data/a.csv"]]);
+  });
+
+  it("says how much has come of a large one, and the person can end it", async () => {
+    const offers = await plain();
+    await offers("a.zip");
+    await press("Download");
+    assert.ok(!says("Downloading…"));
+    await act(async () => { loads[0]!.size(2_600_000); await new Promise(done => setTimeout(done, 550)); });
+    assert.ok(says("Downloading…") && says("2.4 MB"));
+    await press("Cancel");
+    assert.deepEqual([loads[0]!.signal.aborted, says("Downloading…"), says("saved")], [true, false, false]);
+  });
+
+  it("says why there is none", async () => {
+    const offers = await plain();
+    for (const [reason, text] of [["missing", "This file isn’t on the server, or isn’t shared with you"], ["large", "Files over 50 MB can’t be saved in the app"], ["unreachable", "The file wasn’t saved. Team can’t be reached."], ["problem", "Couldn’t save this file"]] as const) {
+      await offers("a.csv");
+      await press("Download");
+      await ends({ ok: false, reason });
+      assert.ok(says(text), reason);
+    }
+    await offers("a.csv");
+    await press("Download");
+    await ends({ ok: true, file: { ...file, keep: async () => { throw new Error("No space left"); } } });
+    assert.ok(says("Couldn’t save this file"));
+  });
+
+  it("ends with its page: another screen, another version, a page that stopped, or none any more", async () => {
+    versions = [version(4, { current: true }), version(3, { official: true })];
+    const stops = () => webView.told.onContentProcessDidTerminate!({} as never);
+    for (const [answered, leave] of [[false, () => window.dispatchEvent(new window.Event("leave"))], [true, () => window.dispatchEvent(new window.Event("leave"))], [false, stops], [true, stops], [true, () => root.render(null)]] as const) {
+      loads.length = 0;
+      const offers = await plain();
+      await offers("a.csv");
+      if (answered) await press("Download");
+      await act(async () => { leave(); await settled(); });
+      assert.deepEqual([question(), loads.map(({ signal }) => signal.aborted), kept], [undefined, answered ? [true] : [], 0]);
+      await act(async () => root.render(null));
+    }
+    const offers = await plain();
+    await offers("a.csv");
+    await press("Download");
+    await press("Official · v3. Versions");
+    await act(async () => { [...document.querySelectorAll<HTMLElement>("[role=button], button")].find(each => /^Version 4/.test(each.getAttribute("aria-label") ?? each.textContent!))!.click(); await settled(); });
+    assert.equal(loads.at(-1)!.signal.aborted, true);
+  });
+
+  it("does not open the system's sheet over what the person has opened since", async () => {
+    const offers = await plain();
+    await offers("a.csv");
+    await press("Download");
+    await press("Show controls");
+    await ends({ ok: true, file });
+    assert.deepEqual([kept, dropped, says("The file wasn’t saved")], [0, 1, true]);
+  });
+});
+
 describe("a new version that an artifact publishes", () => {
   const tag = () => document.querySelector("[aria-label$='. Versions']")?.textContent;
 

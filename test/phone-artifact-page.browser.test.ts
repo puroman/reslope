@@ -92,13 +92,13 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
   async function open(user: Member, slug: string, { part = "", as = browserOf(user) } = {}) {
     // With a window for each. Of two tabs in one window Chrome hides the first, and a hidden page rests.
     const phone = await browser.createBrowserContext(), page = await phone.newPage(), given = await addressOf(user, slug, "", as), address = { ...given, url: given.url + part };
-    const composes: unknown[][] = [], saves: string[] = [], files = new Map<string, Buffer[]>(), asked: string[] = [], links: string[] = [], said: string[] = [], heard: string[] = [], empty: ("left" | "here")[] = [];
+    const composes: unknown[][] = [], saves: string[] = [], files = new Map<string, Buffer[]>(), asked: string[] = [], links: string[] = [], said: string[] = [], heard: string[] = [], empty: ("left" | "here")[] = [], offers: string[] = [];
     let cut = new AbortController(), held: string[] | undefined;
     const words: unknown[] = [];
     let asking: Pick<ReturnType<typeof askPage>, "hear"> | undefined;
     let shown = 0, late = 0, published = 0, now = 0, peak = 0;
     const bridge = openBridge({
-      baseUrl: base(), slug, address, nonce: randomUUID(), onLink: link => { links.push(link); }, onCompose: (...place) => { composes.push(place); return composes.length < 3; }, onComments: said => { words.push(said); asking?.hear(said); }, onPublish: () => { published++; },
+      baseUrl: base(), slug, address, nonce: randomUUID(), onLink: link => { links.push(link); }, onCompose: (...place) => { composes.push(place); return composes.length < 3; }, onComments: said => { words.push(said); asking?.hear(said); }, onPublish: () => { published++; }, onFile: path => { offers.push(path); },
       async onSave(name, size, signal) {
         const parts: Buffer[] = [];
         saves.push(`${name} ${size}`);
@@ -138,7 +138,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
       tell(places);
       return { all, ended: () => ended, close() { asking = undefined; close(); bridge.comments(null); }, /** The names of those in the window and how far down it they are. */ now: () => all.at(-1) && Object.fromEntries(inRoom(all.at(-1)!, { width: 390, height: 700 }, 0).filter(({ seen }) => seen).map(({ threadId, y }) => [threadId, Math.round(y)])), hear };
     };
-    return { page, bridge, question, follow, words, address, composes, saves, files, asked, links, said, empty, frame, reads, peak: () => peak, shown: () => shown, published: () => published, late: () => late,
+    return { page, bridge, question, follow, words, address, composes, offers, saves, files, asked, links, said, empty, frame, reads, peak: () => peak, shown: () => shown, published: () => published, late: () => late,
       greeted: () => heard.filter(script => script.includes('"event":"hello"')).length,
       /** What the page says is under way until `arrive`. */
       hold: () => held = [], arrive: () => { const late = held!; held = undefined; late.forEach(bridge.hear); },
@@ -277,6 +277,27 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     expect(await saved("more.txt", 5)).toBe("rate_limited");
     await frame().click("#more");
     await vi.waitFor(() => { expect(saves.at(-1)).toBe("stopped slow.txt"); });
+  });
+
+  it("tells the app which file of an uploaded folder a link offers, and the server sends just that one", async () => {
+    const owner = await member(server.origin), send = await app(owner), csv = "city,days\nOslo,3\n";
+    const ask = async (method: string, path: string, body: string) => {
+      const reply = await fetch(`${base()}/api/v1/uploads${path}`, { method, headers: { ...owner.headers, "content-type": "application/json" }, body });
+      expect(reply.status, await reply.clone().text()).toBeLessThan(300);
+      return reply.json();
+    };
+    const { versionId } = await ask("POST", "", JSON.stringify({ title: "Trip", package: { source: "folder" } }));
+    for (const [name, text] of [["index.html", `<!doctype html><html><head></head><body><h1>Trip</h1><a id="offer" href="data/all%20days.csv" download>Days</a></body></html>`], ["data/all%20days.csv", csv]]) await ask("PUT", `/${versionId}/files/${name}`, text);
+    const { slug } = await ask("POST", `/${versionId}/commit`, JSON.stringify({ capabilities: { db: {} } }));
+    const { frame, page, offers, address, asked } = await open(owner, slug, { as: send }), here = frame().url(), before = asked.length;
+    await frame().click("#offer");
+    await vi.waitFor(() => { expect(offers).toEqual(["data/all days.csv"]); });
+    await frame().evaluate(() => { for (const path of [".env", "../a", 1, null]) parent.postMessage({ type: "artifact:file-download", path }, "*"); });
+    await pause();
+    expect([offers.length, asked.length - before, frame().url(), page.url()]).toEqual([1, 0, here, `${base()}/page`]);
+    const sent = await send(`${base()}/api/v1/artifacts/${slug}/download?version=${address.versionId}&file=${encodeURIComponent(offers[0])}`);
+    expect([sent.status, sent.headers.get("content-type"), sent.headers.get("content-disposition"), await sent.text()])
+      .toEqual([200, "application/octet-stream", "attachment; filename*=UTF-8''all%20days.csv", csv]);
   });
 
   it("publishes the next version for who may edit, stays with its own, and hears why another one is refused", async () => {
