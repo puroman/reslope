@@ -240,6 +240,7 @@ function showDocument(vendor: string, load: () => Promise<PdfJs>, loadWorker: ()
 
     function zoomBy(step: number) {
       zoom = Math.min(3, Math.max(0.5, zoom + step));
+      place = undefined;
       layOut();
       void update();
     }
@@ -270,11 +271,28 @@ function showDocument(vendor: string, load: () => Promise<PdfJs>, loadWorker: ()
       }
     }
 
+    /** What was a quarter down the screen when Play began, as `keepsPlace` measures it, and the slide it began with. Nobody scrolls the pages below a
+        slide, but the window can turn and change its height there. So this place counts until somebody scrolls or zooms, also for the next Play. */
+    let place: { sheet: Sheet; down: number; first: number; at: number; top: boolean } | undefined;
+    const sheetAt = (line: number) => sheets.find(({ canvas }) => canvas.getBoundingClientRect().bottom > line) ?? sheets[0];
+    // A higher window cannot scroll as far down.
+    const unmoved = () => place && Math.abs(window.scrollY - Math.min(place.at, document.documentElement.scrollHeight - window.innerHeight)) <= 1;
+    function putBack() {
+      if (!place) return;
+      const { top, height } = place.sheet.canvas.getBoundingClientRect();
+      window.scrollBy({ top: place.top ? -window.scrollY : top + place.down * height - window.innerHeight / 4, behavior: "instant" });
+      place.at = window.scrollY;
+    }
+
     function start() {
+      if (!unmoved()) {
+        const line = window.innerHeight / 4, sheet = sheetAt(line), { top, height } = sheet.canvas.getBoundingClientRect();
+        place = { sheet, down: (line - top) / height, first: sheetAt(window.innerHeight * 0.3).number, at: window.scrollY, top: !window.scrollY };
+      }
       playing = true;
       show.hidden = false;
       document.body.style.overflow = "hidden";
-      void turnTo(sheets.find(({ canvas }) => canvas.getBoundingClientRect().bottom > window.innerHeight * 0.3)?.number ?? 1);
+      void turnTo(place!.first);
       document.documentElement.requestFullscreen?.().catch(() => {});
       tell("slideshow", "enter");
     }
@@ -286,6 +304,7 @@ function showDocument(vendor: string, load: () => Promise<PdfJs>, loadWorker: ()
       drawing?.cancel();
       show.hidden = true;
       document.body.style.overflow = "";
+      putBack();
       if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
       tell("slideshow", "exit");
       void update();
@@ -313,7 +332,11 @@ function showDocument(vendor: string, load: () => Promise<PdfJs>, loadWorker: ()
       void turnTo(to);
     });
     document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) stop(); }); // the browser handles Escape itself in full screen
-    window.addEventListener("resize", () => { if (playing) void turnTo(current); });
+    window.addEventListener("resize", () => {
+      if (playing) void turnTo(current);
+      else if (!unmoved()) place = undefined;
+      else putBack(); // the reader gives the frame its height back only after Exit
+    });
 
     layOut();
     await update();
