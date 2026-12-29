@@ -24,6 +24,7 @@ interface StackOptions {
   silentAccount?: FeedAccount;
   twoReplicas?: boolean;
   rateLimitBurst?: number;
+  gotenbergUrl?: string;
 }
 
 function localUrl(value: string) {
@@ -142,7 +143,7 @@ type ClientHarness = Awaited<ReturnType<typeof startManagedStack>> & {
   browser: Browser; directory: string; managed: boolean; owner: FeedActor;
 };
 
-async function startManagedStack(t: TestContext, directory: string, basePath: string, { seedFeed, allowAnonymousPublish, operatorFixture, guestSignIn, analytics, silentAccount, twoReplicas, rateLimitBurst }: StackOptions) {
+async function startManagedStack(t: TestContext, directory: string, basePath: string, { seedFeed, allowAnonymousPublish, operatorFixture, guestSignIn, analytics, silentAccount, twoReplicas, rateLimitBurst, gotenbergUrl }: StackOptions) {
   let database!: Database;
   let oidc!: Oidc;
   let api!: Api;
@@ -178,6 +179,7 @@ async function startManagedStack(t: TestContext, directory: string, basePath: st
     ...(rateLimitBurst !== undefined && {
       RESLOPE_RATE_LIMIT_BURST: String(rateLimitBurst), RESLOPE_RATE_LIMIT_PER_MIN: "1",
     }),
+    ...(gotenbergUrl && { RESLOPE_GOTENBERG_URL: gotenbergUrl }),
     ...(guestSignIn && { RESLOPE_GUEST_SIGN_IN: "1" }),
     RESLOPE_ALLOWED_EMAIL_DOMAINS: "team.example.test",
     ...(operatorFixture && { RESLOPE_ADMIN_EMAILS: feedAccounts.owner.email, RESLOPE_PUBLISH_API_TOKEN: operatorToken }),
