@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { strToU8, zipSync } from "fflate";
@@ -13,6 +13,7 @@ import {
 } from "@/lib/retrieval/extract";
 import { tokenize } from "@/lib/retrieval/tokens";
 import { createSite } from "@/lib/sites";
+import { __resetStorageForTests } from "@/lib/storage";
 import { folderFiles, minimalPdf, u8 } from "./helpers";
 
 const live = Boolean(process.env.RESLOPE_DATABASE_URL);
@@ -30,6 +31,8 @@ afterEach(async () => {
   for (const id of siteIds) await rbacQuery("DELETE FROM sites WHERE id=$1", [id]);
   if (siteIds.length) await pruneContentTexts(500);
   await closeDbForTests();
+  // It keeps the directory of whoever used it first. The next test would write into this one and so bring it back.
+  __resetStorageForTests();
   rmSync(dir, { recursive: true, force: true });
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
@@ -39,6 +42,7 @@ async function createFolder(files: ReturnType<typeof folderFiles>, extra: { relp
   const created = await createSite({ mode: "folder", files: [...files, ...extra] });
   siteIds.push(created.site.id);
   await flushAfterResponseForTests();
+  expect(existsSync(join(dir, "sites", created.site.id)), "it lies in this test's own directory").toBe(true);
   return created;
 }
 
