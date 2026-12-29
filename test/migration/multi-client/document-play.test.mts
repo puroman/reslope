@@ -7,7 +7,7 @@ import { openPage, signInAs, startClientHarness } from "./fixture.mts";
 /** As wide as a slide. */
 const deck = Buffer.from(new TextDecoder().decode(buildCommentPdf(3)).replace("[0 0 612 792]", "[0 0 960 540]"));
 /** Says what the document viewer says, and is none. */
-const pretends = `<!doctype html><h1>Page</h1><script>onload = () => setTimeout(() => {
+const pretends = `<!doctype html><a href="talks/Deck.pdf">Deck</a><script>onload = () => setTimeout(() => {
   parent.postMessage({ artifactDocViewer: { event: "slideshow", detail: "enter" } }, "*"); document.body.dataset.said = "";
 }, 100)</script>`;
 
@@ -18,15 +18,20 @@ test("a slide shows whole between a phone's browser bars, and only then does the
   // An iPhone gives a page no full screen, so its bars stay.
   await page.evaluateOnNewDocument(() => { Reflect.deleteProperty(Element.prototype, "requestFullscreen"); });
   await signInAs(page, publicUrl, "owner");
-  const publish = (name: string, type: string, content: Buffer) => page.evaluate(async (name, type, content) => {
-    const form = new FormData();
+  const [deckSlug, folderSlug] = await page.evaluate(async (deck, pretends) => {
+    const send = async (method: string, path: string, body: BodyInit) => {
+      const response = await fetch("/api/v1" + path, { method, body, headers: typeof body === "string" ? { "content-type": "application/json" } : {} });
+      if (!response.ok) throw Error(`${path}: ${response.status} ${await response.text()}`);
+      return response.json();
+    };
+    const pdf = new File([Uint8Array.from(atob(deck), char => char.charCodeAt(0))], "Deck.pdf", { type: "application/pdf" }), form = new FormData();
     form.set("mode", "file");
-    form.set("file", new File([Uint8Array.from(atob(content), char => char.charCodeAt(0))], name, { type }));
-    const response = await fetch("/api/v1/artifacts", { method: "POST", body: form });
-    if (!response.ok) throw Error(`${response.status} ${await response.text()}`);
-    return (await response.json()).slug as string;
-  }, name, type, content.toString("base64"));
-  const deckSlug = await publish("Deck.pdf", "application/pdf", deck), pageSlug = await publish("page.html", "text/html", Buffer.from(pretends));
+    form.set("file", pdf);
+    const { versionId } = await send("POST", "/uploads", JSON.stringify({ package: { source: "folder" } }));
+    await send("PUT", `/uploads/${versionId}/files/index.html`, new Blob([pretends]));
+    await send("PUT", `/uploads/${versionId}/files/talks/Deck.pdf`, new Blob([pdf]));
+    return [(await send("POST", "/artifacts", form)).slug as string, (await send("POST", `/uploads/${versionId}/commit`, "{}")).slug as string];
+  }, deck.toString("base64"), pretends);
 
   /** A browser without a window has no bars. So the window is what they leave, and the height without them is written into the stylesheet. */
   const phone = async (width: number, whole: number, visible: number) => {
@@ -49,6 +54,12 @@ test("a slide shows whole between a phone's browser bars, and only then does the
     await frame.waitForSelector(".textLayer");
     await frame.$eval(id, button => (button as HTMLElement).click());
   };
+  /** The slide is drawn anew for the new height. */
+  const slideIsWhole = async (name: string, visible: number) => {
+    const frame = await inside(), at = () => frame.$eval("#slide", slide => JSON.stringify(slide.getBoundingClientRect()));
+    await frame.waitForFunction(visible => { const { top, bottom, height } = document.getElementById("slide")!.getBoundingClientRect(); return height > 100 && top >= 0 && bottom <= visible; }, {}, visible)
+      .catch(async () => assert.fail(`${name}: the slide is at ${await at()} of ${visible}`));
+  };
 
   await page.setViewport({ width: 874, height: 292, isMobile: true, hasTouch: true });
   await openPage(page, `${publicUrl}/s/${deckSlug}`);
@@ -57,10 +68,7 @@ test("a slide shows whole between a phone's browser bars, and only then does the
     await becomes(whole, name);
     await press("#play");
     await becomes(visible, `${name}, Play`);
-    // The slide is drawn anew for the new height.
-    const frame = await inside(), at = () => frame.$eval("#slide", slide => JSON.stringify(slide.getBoundingClientRect()));
-    await frame.waitForFunction(visible => { const { top, bottom, height } = document.getElementById("slide")!.getBoundingClientRect(); return height > 100 && top >= 0 && bottom <= visible; }, {}, visible)
-      .catch(async () => assert.fail(`${name}: the slide is at ${await at()} of ${visible}`));
+    await slideIsWhole(name, visible);
     await press("#shx");
     await becomes(whole, `${name}, Exit`);
   }
@@ -76,9 +84,15 @@ test("a slide shows whole between a phone's browser bars, and only then does the
   await press("#play");
   await becomes(734, "Play again");
 
-  await openPage(page, `${publicUrl}/s/${pageSlug}`);
+  await openPage(page, `${publicUrl}/s/${folderSlug}`);
   await phone(874, 402, 292);
   await (await inside()).waitForSelector("[data-said]");
-  await new Promise(resolve => setTimeout(resolve, 200));
-  assert.equal(await height(), 402, "an artifact that is no document");
+  await becomes(292, "a page that pretends");
+  await (await inside()).$eval("a", link => link.click());
+  await becomes(402, "the PDF beside that page");
+  await press("#play");
+  await becomes(292, "the PDF beside that page, Play");
+  await slideIsWhole("the PDF beside that page, Play", 292);
+  await press("#shx");
+  await becomes(402, "the PDF beside that page, Exit");
 });
