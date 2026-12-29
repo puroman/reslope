@@ -8,9 +8,10 @@ import { Stack } from "expo-router";
 import { useTheme } from "expo-router/react-navigation";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { AppState, Platform, useWindowDimensions, View } from "react-native";
+import { AppState, Platform, StyleSheet, useWindowDimensions, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ScrollToTopGuard } from "react-native-screens/experimental";
 import { useData, type Library, type Version } from "@/data";
 import { t } from "@/i18n";
 import { Alert } from "@/parts/alert";
@@ -314,13 +315,17 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
                   onFail={why => void reading.failed(why)} onLink={link => { opened.current = true; openLink(link); }} ask={trip?.ask ?? (state === "pick" ? ask : undefined)} onAnswer={picked} onCompose={compose} onSave={save} onPublish={look} pins={marks} onPins={setPlaces} />}
           </View>
         )}
-        {/* Not in the view above: a touch on a pin is none on the page. */}
-        {address && frame && <PagePins pins={pins ?? []} places={places} frame={frame} boxes={boxes} how={state === "pick" ? "rest" : state} selected={selected} unread={comments.unread} onChoose={(those, y) => { if (those.length > 1) setWhose({ pins: those, y }); else openPin(those[0]!); }} />}
-        {there && !choosing && <Controls library={library} slug={slug} title={title} page={page} edges={edges} tag={kept ? offlineTag(kept.copy.number) : tagOf(known)} offline={!!kept} like={like} keeping={keeping} audience={whoOpens(audience, recents(library).opened.some(each => each.slug === slug && each.own))}
-          comments={comments} news={news} onLatest={latest && (() => void choose(latest))} panel={panel} covered={covered && !side} onBoxes={setBoxes} state={state} setState={next => { opened.current = true; if (!open) setSaid(undefined); setState(next); }} onComments={() => { setTrip(undefined); setTalk(true); }} onWhole={() => { comments.whole(); write(); }} onVersions={() => { if (answer?.ok === false) again(); setList(true); }} onLeave={onLeave} guest={guest} />}
-        {whose && <Shared {...whose} right={panel ?? insets.right} onChoose={openPin} onClose={nobody} />}
-        <Holds value={hold}><Comments library={library} comments={comments} open={talk} side={side} goal={comes ? goal : undefined} onLeave={onLeave} onClose={() => { /* The system also says so after the app has closed them. */ if (talk) setTrip(undefined); else if (next) return; closeTalk(); }} writes={writes} onGo={kept || unreadable ? undefined : go} missed={missed} onVisit={visit} onNewest={() => turn(undefined, "newest")} onPick={kept || unreadable ? undefined : () => { closeTalk(); setTrip(undefined); setState("pick"); }} /></Holds>
-        <Versions library={library} answer={answer} shown={address?.versionId} open={list} side={side} onClose={() => setList(false)} onAgain={again} onChoose={version => void choose(version)} />
+        {/* Since iOS 27 a tap where a header would be sends the page to its start, also one on a button. Not around the page itself: a tap on the clock still does that.
+            VoiceOver leaves out what is beside a modal view, and beside the page is only this one. */}
+        <ScrollToTopGuard pointerEvents="box-none" style={StyleSheet.absoluteFill} accessibilityViewIsModal={whose !== undefined}>
+          {/* Not in the view above: a touch on a pin is none on the page. */}
+          {address && frame && <PagePins pins={pins ?? []} places={places} frame={frame} boxes={boxes} how={state === "pick" ? "rest" : state} selected={selected} unread={comments.unread} onChoose={(those, y) => { if (those.length > 1) setWhose({ pins: those, y }); else openPin(those[0]!); }} />}
+          {there && !choosing && <Controls library={library} slug={slug} title={title} page={page} edges={edges} tag={kept ? offlineTag(kept.copy.number) : tagOf(known)} offline={!!kept} like={like} keeping={keeping} audience={whoOpens(audience, recents(library).opened.some(each => each.slug === slug && each.own))}
+            comments={comments} news={news} onLatest={latest && (() => void choose(latest))} panel={panel} covered={covered && !side} onBoxes={setBoxes} state={state} setState={next => { opened.current = true; if (!open) setSaid(undefined); setState(next); }} onComments={() => { setTrip(undefined); setTalk(true); }} onWhole={() => { comments.whole(); write(); }} onVersions={() => { if (answer?.ok === false) again(); setList(true); }} onLeave={onLeave} guest={guest} />}
+          {whose && <Shared {...whose} right={panel ?? insets.right} onChoose={openPin} onClose={nobody} />}
+          <Holds value={hold}><Comments library={library} comments={comments} open={talk} side={side} goal={comes ? goal : undefined} onLeave={onLeave} onClose={() => { /* The system also says so after the app has closed them. */ if (talk) setTrip(undefined); else if (next) return; closeTalk(); }} writes={writes} onGo={kept || unreadable ? undefined : go} missed={missed} onVisit={visit} onNewest={() => turn(undefined, "newest")} onPick={kept || unreadable ? undefined : () => { closeTalk(); setTrip(undefined); setState("pick"); }} /></Holds>
+          <Versions library={library} answer={answer} shown={address?.versionId} open={list} side={side} onClose={() => setList(false)} onAgain={again} onChoose={version => void choose(version)} />
+        </ScrollToTopGuard>
         <Alert open={asking?.answer !== undefined} title={t("Save this file?")} message={asking ? t("This artifact wants to save {name} ({size}).", { name: asking.name, size: fmtBytes(asking.size) }) : ""} action={t("Save")} onAction={() => asking?.answer?.(true)} onCancel={() => asking?.answer?.(false)} />
         <NoRoom open={full} onClose={() => setFull(false)} onCopies={onCopies} />
         {/* Without the server nothing brings it back. */}

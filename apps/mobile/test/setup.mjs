@@ -197,6 +197,8 @@ mock.module("expo-file-system", () => {
   return { FileMode: { ReadOnly: "r" }, Paths: { document: "documents", cache: "cache", get availableDiskSpace() { return phone.space ?? 1e12; } }, Directory, File };
 });
 const insets = createContext({ top: 0, right: 0, bottom: 0, left: 0 });
+// Nothing at all on Android.
+mock.module("react-native-screens/experimental", () => ({ ScrollToTopGuard: ({ children, ...view }) => web.Platform.OS === "ios" ? createElement(web.View, { ...view, testID: "guard", "aria-modal": view.accessibilityViewIsModal }, children) : children }));
 mock.module("react-native-safe-area-context", () => ({ SafeAreaInsetsContext: insets, useSafeAreaInsets: () => useContext(insets) }));
 const button = ({ onPress, onClick, icon, accessibilityLabel, label, modifiers = [], children }) =>
   createElement("button", { onClick: onPress ?? onClick, "data-icon": icon, "aria-label": accessibilityLabel, ...Object.assign({}, ...modifiers) }, children ?? label);
