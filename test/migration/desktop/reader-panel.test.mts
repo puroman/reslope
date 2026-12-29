@@ -21,6 +21,9 @@ test("The app's panel has the reader's controls", async t => {
   const { browser, gateway, publish, signIn } = await startDesktop(t, "");
   const slug = await publish(html, "Quarter in review"), address = gateway.publicUrl + "/s/" + slug;
   const page = await browser.newPage();
+  // The opening and closing timings below require motion, even on a host that reduces it.
+  const motion = (value: "reduce" | "no-preference") => page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value }]);
+  await motion("no-preference");
   page.setDefaultTimeout(15_000);
   const failures: string[] = [];
   page.on("pageerror", error => { failures.push(String(error)); });
@@ -120,6 +123,29 @@ test("The app's panel has the reader's controls", async t => {
     const [said, gone] = await closing;
     assert.ok(Math.abs(gone - said) < 60, `It says ${said}, and the menu goes at ${gone}`);
     await page.waitForFunction(() => (window as any).reslopeReader.tab === null);
+  });
+
+  await t.test("With reduced motion the menu closes without announcing a transition", async () => {
+    await motion("reduce");
+    try {
+      await act("more");
+      await says({ ...idle, open: "more" });
+      await page.waitForSelector(menu + ":not([data-starting-style])");
+      const { left, width, top, bottom } = await box(menu);
+      assert.ok(bottom - top > 150);
+      assert.deepEqual((await state()).tab, { left, width });
+      assert.equal(await page.$eval(menu, el => getComputedStyle(el).transitionProperty), "none");
+      const first: number = await page.evaluate(() => (window as any).said.length);
+      await act("more", false);
+      await says(idle);
+      await page.waitForSelector(menu, { hidden: true });
+      await page.waitForFunction(() => (window as any).reslopeReader.tab === null);
+      const closing: string[] = await page.evaluate(from => (window as any).said.slice(from), first);
+      assert.ok(closing.length > 0);
+      assert.ok(closing.every(event => JSON.parse(event).tab?.gone === undefined), "no closing time without a transition");
+    } finally {
+      await motion("no-preference");
+    }
   });
 
   await t.test("The keyboard goes back to the panel after Escape, but not after a press beside the menu", async () => {
