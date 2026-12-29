@@ -13,6 +13,7 @@ import { rbacQuery, rbacTransaction } from "@/lib/db";
 import { getSiteBySlug } from "@/lib/db-sites";
 import { toSite } from "@/lib/metadata-model";
 import { BadRequestError } from "@/lib/errors";
+import { assertNotWorkspaceSnapshot } from "@/lib/template-library/snapshot";
 import { googleAuthorizationUrl, googleDocsOAuthConfig, googleDocsToken } from "@/lib/google-docs-oauth";
 import { linearAuthorizationUrl, linearOAuthConfig, linearToken } from "@/lib/linear-oauth";
 import { isGuestUser } from "@/lib/guest";
@@ -113,6 +114,8 @@ async function mutate(request: Request, slug: string, name: string, action: "put
       const site = toSite(row);
       if (!await couldReadSite(request, site, session)) return siteNotFound();
       await assertConnectorOwner(site, session);
+      // Always allow disconnection, including credentials left by an older release.
+      if (action !== "delete") await assertNotWorkspaceSnapshot(q, site.id);
       const current = await readSiteConnectors(q, site.id);
       if (!current) return siteNotFound();
       const connector = current.connectors.find(item => item.name === name);
@@ -182,6 +185,7 @@ async function currentOAuthConnector(q: RbacQuery, session: Session, provider: O
   if (!row) return null;
   const site = toSite(row);
   if (site.ownerId !== session.userId) return null;
+  await assertNotWorkspaceSnapshot(q, site.id);
   await assertConnectorOwner(site, session);
   if (await isGuestUser(session.userId, q)) return null;
   const current = await readSiteConnectors(q, site.id);

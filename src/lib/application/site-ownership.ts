@@ -1,4 +1,4 @@
-import { assertNotWorkspaceSnapshot } from "@/lib/db-templates";
+import { assertNotWorkspaceSnapshot } from "@/lib/template-library/snapshot";
 import { errorResponse, json } from "@/lib/api-http";
 import { apiAuditContext, recordSiteAudit } from "@/lib/audit";
 import { AuthError, EditForbiddenError } from "@/lib/auth";

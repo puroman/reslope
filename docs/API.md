@@ -755,7 +755,8 @@ access. Members only see templates whose saved version they can still open and c
 template revokes the viewer grant it created, leaving the publisher's snapshot and any independently
 granted access in place. A response with `grantRetained: true` means someone changed the original grant
 and it remains on the snapshot. Review its sharing settings. While a workspace entry is active, the server
-blocks new versions, lifecycle changes, ownership transfers and owner deletion of the snapshot with 409.
+returns 409 for new versions, data writes or restores, connector setup or approval, lifecycle changes,
+ownership transfers and owner deletion of the snapshot. An owner can always disconnect a service.
 Make a separate copy to customize it. Administrator access for exceptional downloads cannot substitute for membership.
 
 The server refuses recognizable credential files and literal secrets in configuration and common text
