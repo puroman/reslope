@@ -83,11 +83,18 @@ export function searchTemplates(records: TemplateSummary[], input: Search) {
   return { total: results.length, templates: results.slice(offset, offset + limit).map(result => result.item) };
 }
 
-/** Files are copied intact. Refuse identifiable credentials instead of producing a broken partial artifact. */
+/** Identifiable keys and literal assignments. Arbitrary embedded data still needs human review. */
+export function embeddedCredential(text: string) {
+  if (/-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----|\bBearer[ \t]+[a-z0-9._~+/-]{12,}/i.test(text)) return true;
+  const assignments = /\b(?:x[-_]?api[-_]?key|api[-_]?key|(?:access[-_]?|refresh[-_]?)?token|(?:client[-_]?)?secret|private[-_]?key|password|authorization)\b["']?[ \t]*[:=][ \t]*["']?([^"'\s,;}\]]{1,512})/gi;
+  for (const [, value] of text.matchAll(assignments)) {
+    if (!/^(?:null|undefined|false|true|<[^<>]+>|\$[{A-Za-z_]|process\.env\.|import\.meta\.env\.)/i.test(value)) return true;
+  }
+  return false;
+}
+
 export function credentialRisk(files: string[], declaration: CapabilityDeclaration): boolean {
-  const privateFile = /(?:^|\/)(?:\.env(?:\..+)?|\.netrc|\.npmrc|id_(?:rsa|ed25519|ecdsa)|[^/]+\.(?:key|p12|pfx))$/i;
-  if (files.some(file => privateFile.test(file))) return true;
-  // Connector request variables are user-authored JSON. Secrets belong in the owner's separate binding.
-  return /"(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|private[_-]?key|password|authorization)"\s*:\s*"[^"]+"/i
-    .test(JSON.stringify(declaration));
+  const privateFile = /(?:^|\/)(?:\.env(?:\..+)?|\.netrc|\.npmrc|credentials\.json|id_(?:rsa|ed25519|ecdsa)|[^/]+\.(?:key|p12|pfx))$/i;
+  return files.some(file => privateFile.test(file) && !/\.env\.(?:sample|example|template)$/i.test(file))
+    || embeddedCredential(JSON.stringify(declaration));
 }

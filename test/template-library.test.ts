@@ -282,3 +282,16 @@ it("reviews a non-default workspace only for an active owner and pins that works
   expect((await send(owner.headers, "/" + entry.id)).status).toBe(404);
   expect((await ok(headers, "/" + entry.id)).title).toBe(save.title);
 });
+
+it("rejects credential values in ordinary source files, including a split read", async () => {
+  const owner = await signIn();
+  const { site, version } = await createSite({ mode: "folder", files: [
+    { relpath: "index.html", bytes: Buffer.from("<h1>Example</h1>") },
+    { relpath: "config.js", bytes: Buffer.from(" ".repeat(256 * 1024 - 10) + 'const headers = {"x-api-key":"synthetic-private-value"}') },
+  ] }, { ownerId: owner.id });
+  const reply = await send(owner.headers, "", "POST", { slug: site.slug, versionId: version.id,
+    title: "Do not save", confirmFiles: true, requestId: "reject-secret" });
+  expect(reply.status).toBe(400);
+  expect(await reply.text()).not.toContain("synthetic-private-value");
+  expect((await ok(owner.headers, "?scope=personal")).total).toBe(0);
+});

@@ -11,11 +11,11 @@ import { assertNoGuestGrant } from "@/lib/guest";
 import { createId } from "@/lib/metadata-model";
 import { recordRbacAudit } from "@/lib/rbac-access";
 import { createSite, forkSite, siteUrl } from "@/lib/sites";
-import { safeRelativePath } from "@/lib/storage";
+import { getStorage, safeRelativePath } from "@/lib/storage";
 import { builtin, current, inspect, manifest, missing, owned, requirePublisher, saved, type Access } from "@/lib/template-catalog";
-import { credentialRisk, type Save, type Update } from "@/lib/template-library";
+import { credentialRisk, embeddedCredential, type Save, type Update } from "@/lib/template-library";
 import { auditor } from "@/lib/token-powers";
-import type { Site } from "@/lib/types";
+import type { Site, Version } from "@/lib/types";
 
 const owner = (actor: Access) => ({ ownerId: actor.userId, tenantId: actor.workspaceId });
 const audit = (actor: Access, action: string, id: string, detail: string) =>
@@ -55,6 +55,26 @@ function creation(actor: Access, key: store.Key, commit: (checked: Access, site:
   };
 }
 
+/** Inspect text in bounded windows. Adjacent windows overlap so a split key is still detected. */
+async function hasCredentials(files: string[], version: Version) {
+  if (credentialRisk(files, version.capabilities)) return true;
+  const storage = getStorage(version.packageMeta ? "package" : "website");
+  for (const path of files) {
+    if (!/(?:\.env(?:\.\w+)?|\.(?:[cm]?[jt]sx?|html?|jsonl?|xml|ya?ml|txt|toml|ini|conf|config|properties|pem|sh|py|md|css|csv|tsv|sql|svg))$/i.test(path)) continue;
+    const size = await storage.sizeOf(version.siteId, version.id, path);
+    if (size == null) missing();
+    const chunk = 256 * 1024;
+    let carry = "";
+    for (let offset = 0; offset < size; offset += chunk) {
+      const { bytes } = await storage.readRange(version.siteId, version.id, path, offset, Math.min(size, offset + chunk) - 1);
+      const text = carry + Buffer.from(bytes).toString();
+      if (embeddedCredential(text)) return true;
+      carry = text.slice(-1024);
+    }
+  }
+  return false;
+}
+
 export async function save(actor: Access, input: Save) {
   const key = keyFor("save", input);
   const workspace = input.scope === "workspace";
@@ -67,7 +87,7 @@ export async function save(actor: Access, input: Save) {
   if (await previous(actor, key)) return replay();
   const { site, version } = await owned(actor, input.slug, input.versionId);
   const { files } = await manifest(site, version);
-  if (credentialRisk(files, version.capabilities)) {
+  if (await hasCredentials(files, version)) {
     throw new BadRequestError("Remove credential files and embedded secrets from the configuration before saving a template.");
   }
   const id = createId("template");
