@@ -101,12 +101,22 @@ jobs:
       - if: failure() && runner.os == 'macOS'
         name: Say which programs crashed
         run: bun apps/desktop/test/crashes.mjs package.json
-      # After all tests, so that nobody downloads an app that failed one.
-      - if: github.event_name != 'pull_request'
+      # Only the release workflow passes a commit. Tests alone keep no installers.
+      - if: inputs.commit != ''
+        name: Encrypt the tested files for the next job
+        env:
+          RECIPIENT: ${{ vars.DESKTOP_TRANSFER_PUBLIC_KEY }}
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then
+            bash apps/desktop/package/encrypt.sh apps/desktop/package/dist/installers/*.zip
+          else
+            bash apps/desktop/package/encrypt.sh apps/desktop/package/dist/installers/*.deb
+          fi
+      - if: inputs.commit != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          # Nobody should get the one for macOS before desktop-release.yml has signed it.
           name: ${{ runner.os == 'macOS' && 'unsigned' || 'installers' }}-${{ runner.os }}-${{ runner.arch }}
-          path: apps/desktop/package/dist/installers/
+          path: encrypted/*.gpg
+          retention-days: 1
           if-no-files-found: error
           compression-level: 0
