@@ -1,9 +1,9 @@
 import { createArtifactClient, type TemplateSource } from "@reslope/client";
 import { cleanName } from "@reslope/connections/names";
 import type { TemplateCopy, TemplateDetail, TemplateScope } from "@reslope/contracts/templates";
-import { copyNotice, privateNotice, removalNotice, scopes, sharingWarning, useTemplateRead, useTemplateWrite } from "@reslope/ui/templates/model";
+import { copyNotice, privateNotice, removalNotice, retainedNotice, reviewFile, scopes, sharingWarning, useTemplateRead, useTemplateWrite } from "@reslope/ui/templates/model";
 import { randomUUID } from "expo-crypto";
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, usePreventRemove } from "expo-router";
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { useData, type Library } from "@/data";
@@ -13,6 +13,7 @@ import { Button } from "@/parts/button";
 import { Header, useScrollSpace } from "@/parts/header";
 import { Icon } from "@/parts/icon";
 import { useKeyboardHeight } from "@/parts/keyboard";
+import { Menu } from "@/parts/menu";
 import { Tabs } from "@/parts/tabs";
 import { SwitchCard } from "@/parts/switch";
 import { bytesText } from "@/size";
@@ -75,16 +76,22 @@ function List({ library, select }: Props) {
   const { templates } = useClient(library);
   const [query, setQuery] = useState(""), [scope, setScope] = useState<TemplateScope | "">(""), [offset, setOffset] = useState(0);
 
+  const [workspaceId, setWorkspaceId] = useState<string>();
   const q = query.trim();
   const { value, problem, refresh } = useTemplateRead(useCallback((signal: AbortSignal) =>
-    templates.list({ q: q || undefined, scope: scope || undefined, offset, limit }, { signal }), [templates, q, scope, offset]), q ? 240 : 0);
+    templates.list({ q: q || undefined, scope: scope || undefined, offset, limit }, { signal, workspaceId }), [templates, q, scope, offset, workspaceId]), q ? 240 : 0);
   // A saved change or removal on the screen above can change any answer.
   useFocusEffect(useCallback(() => { refresh(); }, [refresh]));
   return <Page title={t("Templates")}>
     <TextInput accessibilityLabel={t("Find by task")} placeholder={t("What do you want to do?")} placeholderTextColorClassName="accent-muted-foreground"
       className={input} maxLength={200} value={query} onChangeText={text => { setOffset(0); setQuery(text); }} />
     <Options values={["", "builtin", "personal", "workspace"]} chosen={scope} choose={value => { setOffset(0); setScope(value); }} />
-    {!value ? <Loading problem={problem} retry={refresh} /> : <>
+    {value?.workspaces && value.workspaces.length > 1 && <Menu label={cleanName(value.workspaceName) || value.workspaceId} maxWidth={260}
+      about={t("Choose workspace")} groups={[{ items: value.workspaces.map(each => ({
+        id: each.workspaceId, title: cleanName(each.workspaceName) || each.workspaceId, on: each.workspaceId === value.workspaceId,
+        onPress: () => { setWorkspaceId(each.workspaceId); setOffset(0); },
+      })) }]} />}
+    {!value ? <Loading problem={problem} retry={() => { setWorkspaceId(undefined); refresh(); }} /> : <>
       {!value.templates.length && <Text className="text-lg font-medium text-foreground">{t("No templates found")}</Text>}
       {value.templates.map(item => <Pressable key={item.id} accessibilityRole="button" onPress={() => select(item.id, value.workspaceId)}
         className="gap-2 rounded-2xl bg-grouped p-4 active:opacity-70">
@@ -108,7 +115,13 @@ function Files({ item }: { item: TemplateDetail }) {
   return <>
     <View className="gap-1 rounded-xl bg-grouped p-3">
       <Text className="text-base font-semibold text-foreground">{item.fileCount === 1 ? t("1 file") : t("{count} files", { count: item.fileCount })} · {bytesText(item.byteSize)}</Text>
-      {item.files.slice(0, show).map(file => <Text key={file} className={secondary}>{file}</Text>)}
+      {item.files.slice(0, show).map(file => {
+        const { name, escaped } = reviewFile(file, cleanName);
+        return <View key={file}>
+          <Text className={secondary}>{name || t("Hidden filename")}</Text>
+          {escaped !== undefined && <Text className="text-base text-destructive">{t("Check this filename for hidden or unusual characters.")} {escaped}</Text>}
+        </View>;
+      })}
       {item.files.length > show && <Button quiet label={t("Show more files")} onPress={() => setShow(show + 50)} />}
     </View>
     <Text className={secondary}>{t(copyNotice)}</Text>
@@ -120,6 +133,11 @@ function Details({ id, workspace: workspaceId, library, created, close }: Props 
   const { value, problem, refresh } = useTemplateRead(useCallback((signal: AbortSignal) => templates.get(id, { workspaceId, signal }), [id, templates, workspaceId]));
   const [edit, setEdit] = useState(false), [remove, setRemove] = useState(false), [name, setName] = useState<string>();
   const write = useTemplateWrite(randomUUID);
+  const [retained, setRetained] = useState(false);
+  if (retained) return <Page title={t("Template removed")}>
+    <Text accessibilityRole="alert" className="text-base text-foreground">{t(retainedNotice)}</Text>
+    <Button label={t("Done")} onPress={close} />
+  </Page>;
   if (!value) return <Page title={t("Template")}><Loading problem={problem} retry={refresh} /></Page>;
   if (edit) return <Editor item={value} library={library} workspaceId={workspaceId} close={() => setEdit(false)} done={() => { setEdit(false); refresh(); }} />;
   const title = name ?? cleanName(value.title, 120);
@@ -140,7 +158,7 @@ function Details({ id, workspace: workspaceId, library, created, close }: Props 
       <Button quiet label={t("Edit template")} disabled={write.busy} onPress={() => setEdit(true)} />
       <Button quiet label={t("Remove template")} disabled={write.busy} onPress={() => setRemove(true)} />
       <Alert open={remove} danger title={t("Remove “{title}”?", { title: cleanName(value.title, 120) })} message={t(removalNotice)} action={t("Remove")} onCancel={() => setRemove(false)}
-        onAction={() => { setRemove(false); void write.run("remove", (_, signal) => templates.remove(id, { workspaceId, signal }), close); }} />
+        onAction={() => { setRemove(false); void write.run("remove", (_, signal) => templates.remove(id, { workspaceId, signal }), result => result.grantRetained ? setRetained(true) : close()); }} />
     </>}
   </Page>;
 }
@@ -166,12 +184,25 @@ function Editor({ source, item, library, workspaceId, close, done }: Pick<Props,
   const [instructions, setInstructions] = useState(item.instructions.slice(0, 2000)), [scope, setScope] = useState<"personal" | "workspace">("personal");
   const [confirmed, setConfirmed] = useState(false);
   const { busy, run, problem } = useTemplateWrite(randomUUID);
+  const [discard, setDiscard] = useState(false), [leaving, setLeaving] = useState(false);
+  const dirty = title !== cleanName(item.title, 120) || description !== item.description.slice(0, 500) || instructions !== item.instructions.slice(0, 2000);
+  const allowLeaving = usePreventRemove(!leaving, cancel);
+  function leave(action: () => void) {
+    setLeaving(true);
+    allowLeaving();
+    action();
+  }
+  function cancel() {
+    if (busy) return;
+    if (dirty) setDiscard(true);
+    else leave(close);
+  }
   function save() {
     const changes = { title: title.trim(), description: description.trim(), instructions: instructions.trim() };
-    if (!source) return void run(changes, (_, signal) => templates.update(item.id, changes, { workspaceId, signal }), done);
+    if (!source) return void run(changes, (_, signal) => templates.update(item.id, changes, { workspaceId, signal }), () => leave(done));
     if (!confirmed) return;
     const body = { ...changes, slug: source.slug, versionId: item.versionId, scope, confirmFiles: true as const };
-    void run(body, (requestId, signal) => templates.save({ ...body, requestId }, { workspaceId, signal }), done);
+    void run(body, (requestId, signal) => templates.save({ ...body, requestId }, { workspaceId, signal }), () => leave(done));
   }
   return <Page title={t(source ? "Save as template" : "Edit template")}>
     <Field label={t("Template name")} value={title} set={setTitle} busy={busy} />
@@ -190,6 +221,8 @@ function Editor({ source, item, library, workspaceId, close, done }: Pick<Props,
     </>}
     {problem && <Problem text={problem} />}
     <Button label={t(source ? "Save template" : "Save changes")} busy={busy} disabled={!title.trim() || Boolean(source && !confirmed)} onPress={save} />
-    <Button label={t("Cancel")} quiet disabled={busy} onPress={close} />
+    <Button label={t("Cancel")} quiet disabled={busy} onPress={cancel} />
+    <Alert open={discard} title={t("Discard changes?")} message={t("Your edits to this template will be lost.")} action={t("Discard")} cancel={t("Keep editing")} danger
+      onCancel={() => setDiscard(false)} onAction={() => { setDiscard(false); leave(close); }} />
   </Page>;
 }

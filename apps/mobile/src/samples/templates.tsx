@@ -32,9 +32,13 @@ function sampleServer(): Data["sendFor"] {
       items.unshift(saved);
       return reply(saved);
     }
+    const workspaces = [workspace, { workspaceId: "studio", workspaceName: "Studio" }];
+    if (new Headers(init?.headers).get("x-artifact-tenant") === "studio") {
+      return reply({ ...workspace, ...workspaces[1], workspaces, templates: [], total: 0 });
+    }
     const q = url.searchParams.get("q")?.toLowerCase(), scope = url.searchParams.get("scope");
     const templates = items.filter(item => (!q || (item.title + " " + item.description).toLowerCase().includes(q)) && (!scope || scope === item.scope));
-    return reply({ ...workspace, templates, total: templates.length });
+    return reply({ ...workspace, workspaces, templates, total: templates.length });
   };
 }
 

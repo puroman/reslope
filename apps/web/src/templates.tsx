@@ -1,13 +1,14 @@
 import { useCallback, useId, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { ArrowLeft, FileUp, LayoutTemplate, LockKeyhole, Pencil, Search, Trash2 } from "lucide-react";
+import { cleanName } from "@reslope/contracts/names";
 import type { TemplateDetail, TemplateScope } from "@reslope/contracts/templates";
 import { browserRandomId } from "@reslope/ui/browser-random-id";
-import { Banner, Button, Chip, Dialog, EmptyState, Field, Input, Pressable, SearchField, Segmented, Tooltip, useConfirm, useToast } from "@reslope/ui/design";
+import { Banner, Button, Chip, Dialog, EmptyState, Field, Input, Pressable, SearchField, Segmented, Select, Tooltip, useConfirm, useToast } from "@reslope/ui/design";
 import { Pager } from "@reslope/ui/feed/pager";
 import { useUi } from "@reslope/ui/runtime";
 import { TemplateCover } from "@reslope/ui/templates/cover";
-import { copyNotice, removalNotice, scopes, useTemplateRead, useTemplateWrite } from "@reslope/ui/templates/model";
+import { copyNotice, removalNotice, retainedNotice, scopes, useTemplateRead, useTemplateWrite } from "@reslope/ui/templates/model";
 import { useFeedUpload } from "@reslope/ui/upload/feed-upload";
 import { Inventory, TemplateEditor, useTemplates } from "./template-editor";
 
@@ -30,12 +31,13 @@ export function TemplatesButton({ privateUpload }: { privateUpload: boolean }) {
 function Library({ close, privateUpload }: { close: () => void; privateUpload: boolean }) {
   const { t } = useUi(), upload = useFeedUpload(), api = useTemplates();
   const [query, setQuery] = useState(""), [scope, setScope] = useState<TemplateScope>(), [page, setPage] = useState(0);
+  const [workspaceId, setWorkspaceId] = useState<string>();
   const [selected, select] = useState<{ id: string; workspaceId: string }>();
   const [adding, setAdding] = useState(false);
   const search = useRef<HTMLInputElement>(null);
   const q = query.trim();
   const { value, problem, refresh } = useTemplateRead(useCallback((signal: AbortSignal) =>
-    api.list({ q: q || undefined, scope, limit: pageSize, offset: page * pageSize }, { signal }), [api, q, scope, page]), q ? 220 : 0);
+    api.list({ q: q || undefined, scope, limit: pageSize, offset: page * pageSize }, { signal, workspaceId }), [api, q, scope, page, workspaceId]), q ? 220 : 0);
   function clear() { setPage(0); setQuery(""); setScope(undefined); search.current?.focus(); }
   return <Dialog open size="expanded" title={t("Start with a template")} initialFocus={interaction => interaction === "touch" ? false : search.current}
     onOpenChange={next => { if (!next) close(); }} className="h-[min(47rem,100%)] [&>div]:min-h-0 [&>div]:flex-1 [&>div]:grid-rows-[auto_minmax(0,1fr)]">
@@ -49,13 +51,17 @@ function Library({ close, privateUpload }: { close: () => void; privateUpload: b
         <Segmented aria-label={t("Template scope")} value={scope ?? ""} options={[{ label: t("All"), value: "" },
           ...Object.entries(scopes).map(([value, label]) => ({ label: t(label), value }))]}
           onValueChange={next => { setPage(0); setScope(next as TemplateScope || undefined); }} />
+        {value?.workspaces && value.workspaces.length > 1 && <Select variant="ghost" aria-label={t("Choose workspace")}
+          className="max-w-48" value={value.workspaceId} onChange={event => { setWorkspaceId(event.target.value); setPage(0); }}>
+          {value.workspaces.map(each => <option key={each.workspaceId} value={each.workspaceId}>{cleanName(each.workspaceName) || each.workspaceId}</option>)}
+        </Select>}
         <span role="status" className="ms-auto truncate text-sm text-(--color-text-secondary) max-sm:sr-only">
           {value && (value.total === 1 ? t("1 template") : t("{count} templates", { count: value.total }))}
         </span>
       </div>
     </div>
     <div key={JSON.stringify([scope, q, page])} className="-mx-1 overflow-auto overscroll-contain px-1 py-1">
-      {problem ? <Banner again={refresh}>{t(problem)}</Banner> : !value ? <span role="status">{t("Finding templates…")}</span>
+      {problem ? <Banner again={() => { setWorkspaceId(undefined); refresh(); }}>{t(problem)}</Banner> : !value ? <span role="status">{t("Finding templates…")}</span>
         : !value.templates.length ? <EmptyState icon={<Search />} title={t("No templates found")} actions={<Button onClick={clear}>{t("Show all templates")}</Button>}>
           {q ? t("Try a shorter task or a different scope.") : t("Use “Save as template” on an artifact you own to add one here.")}
         </EmptyState> : <>
@@ -89,7 +95,11 @@ function TemplateDetails({ id, workspaceId, close, refresh }: { id: string; work
   const item = updated ?? value, name = (title ?? item?.title ?? "").trim();
   async function remove() {
     if (!item?.canManage || !await confirm({ title: t("Remove “{title}”?", { title: item.title }), description: t(removalNotice), confirmLabel: t("Remove"), danger: true })) return;
-    await write.run("remove", (_, signal) => api.remove(id, { signal, workspaceId }), () => { refresh(); close(); add({ title: t("Template removed") }); });
+    await write.run("remove", (_, signal) => api.remove(id, { signal, workspaceId }), result => {
+      refresh();
+      close();
+      add({ title: t("Template removed"), ...(result.grantRetained && { description: t(retainedNotice), timeout: 0 }) });
+    });
   }
   function create() {
     if (!name || write.busy) return;

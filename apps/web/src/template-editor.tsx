@@ -1,12 +1,13 @@
 import { useCallback, useId, useMemo, useState, type RefObject } from "react";
 import { Files } from "lucide-react";
 import { createArtifactClient, type TemplateSource } from "@reslope/client";
+import { cleanName } from "@reslope/contracts/names";
 import type { TemplateDetail } from "@reslope/contracts/templates";
 import { browserRandomId } from "@reslope/ui/browser-random-id";
-import { Banner, Button, Checkbox, Dialog, Field, Input, Segmented, Textarea, useToast } from "@reslope/ui/design";
+import { Banner, Button, Checkbox, Dialog, Field, Input, Segmented, Textarea, useConfirm, useToast } from "@reslope/ui/design";
 import { pageFetch } from "@reslope/ui/page-account";
 import { useUi } from "@reslope/ui/runtime";
-import { copyNotice, privateNotice, sharingWarning, useTemplateRead, useTemplateWrite } from "@reslope/ui/templates/model";
+import { copyNotice, privateNotice, reviewFile, sharingWarning, useTemplateRead, useTemplateWrite } from "@reslope/ui/templates/model";
 import { fmtBytes } from "@reslope/ui/upload/core/files";
 
 /** Created only when a dialog opens. As with the feed, the current page account signs every write. */
@@ -25,7 +26,15 @@ export function Inventory({ item }: { item: TemplateDetail }) {
       <Files aria-hidden="true" />{item.fileCount === 1 ? t("1 file") : t("{count} files", { count: item.fileCount })} · {fmtBytes(item.byteSize)}
     </div>
     <ul tabIndex={0} className="m-0 grid max-h-32 list-none gap-1 overflow-auto p-0 font-mono text-[13px]/5" aria-label={t("Included files")}>
-      {item.files.map(file => <li key={file}><bdi>{file}</bdi></li>)}
+      {item.files.map(file => {
+        const { name, escaped } = reviewFile(file, cleanName);
+        return <li key={file}>
+          <bdi>{name || t("Hidden filename")}</bdi>
+          {escaped !== undefined && <div className="text-destructive">
+            <span className="font-sans">{t("Check this filename for hidden or unusual characters.")}</span> <bdi dir="ltr">{escaped}</bdi>
+          </div>}
+        </li>;
+      })}
     </ul>
   </div>;
 }
@@ -38,7 +47,7 @@ type EditorProps = {
 });
 
 export function TemplateEditor(props: EditorProps) {
-  const { t } = useUi(), api = useTemplates(), { add } = useToast();
+  const { t } = useUi(), api = useTemplates(), { add } = useToast(), { confirm } = useConfirm();
   const { source, edit, close, finalFocus } = props, item = source ?? edit;
   const [scope, setScope] = useState<"personal" | "workspace">("personal");
   const [confirmed, setConfirmed] = useState(false);
@@ -46,6 +55,12 @@ export function TemplateEditor(props: EditorProps) {
   const [instructions, setInstructions] = useState(item.instructions.slice(0, 2000));
   const { busy, run, problem } = useTemplateWrite(browserRandomId);
   const form = useId(), ready = !busy && Boolean(title.trim()) && (!source || confirmed);
+  async function cancel() {
+    if (busy) return;
+    const dirty = title !== item.title.slice(0, 120) || description !== item.description.slice(0, 500) || instructions !== item.instructions.slice(0, 2000);
+    if (!dirty || await confirm({ title: t("Discard changes?"), description: t("Your edits to this template will be lost."),
+      confirmLabel: t("Discard"), cancelLabel: t("Keep editing"), danger: true })) close();
+  }
   function submit() {
     if (!ready) return;
     const changes = { title: title.trim(), description: description.trim(), instructions: instructions.trim() };
@@ -60,10 +75,10 @@ export function TemplateEditor(props: EditorProps) {
     }
   }
   return <Dialog open size="wide" title={t(source ? "Save as template" : "Edit template")} disablePointerDismissal finalFocus={finalFocus}
-    closeDisabled={busy} onOpenChange={open => { if (!open && !busy) close(); }}
+    closeDisabled={busy} onOpenChange={open => { if (!open) void cancel(); }}
     footer={<>
       {problem && <div className="w-full"><Banner tone="danger" announce="assertive">{t(problem)}</Banner></div>}
-      <Button onClick={close} disabled={busy}>{t("Cancel")}</Button>
+      <Button onClick={() => void cancel()} disabled={busy}>{t("Cancel")}</Button>
       <Button type="submit" variant="primary" form={form} disabled={!ready} busy={busy}>{t(source ? "Save template" : "Save changes")}</Button>
     </>}>
     <form className="grid min-w-0 gap-4 wrap-anywhere" id={form} onSubmit={event => { event.preventDefault(); submit(); }}>
