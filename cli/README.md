@@ -1,16 +1,23 @@
 # Reslope CLI
 
+Publish a page or document to your own [Reslope server](https://github.com/puroman/reslope).
 Use `publish` for a new address. To revise work at the same address, get its current version with
 `info` or `export` and pass that ID to `update`.
 
 ## From checkout to first report
 
-Install [Bun](https://bun.com/docs/installation) 1.5 or later. At the repository root run
+Build the CLI from the [source checkout](https://github.com/puroman/reslope) with [Bun](https://bun.com/docs/installation) 1.5.
+The package is private. The commands below use the local build.
+
+**Try it without a server.** From the repository root, run `bun cli/examples/bikes.mjs`.
+Open the two reports it creates, then follow [the example](examples/README.md) to review and revise one at the same link.
+
+**Install the command.** From the repository root run
 
 ```sh
-bun install --cwd cli
-bun run --cwd cli build
-bun link --cwd cli
+bun install --cwd cli &&
+bun run --cwd cli build &&
+bun link --cwd cli &&
 reslope --version
 ```
 
@@ -18,13 +25,19 @@ If `reslope` is not found, put the directory printed by `bun pm bin -g` on `PATH
 
 `rslp` is a short second name for the same command. Only run it once this package is installed: `npx rslp` or `bunx rslp` without it fetches an unrelated npm package of that name.
 
-From the folder with your report, connect to a server with OIDC enabled.
+After generating the reports, connect to a server with OIDC enabled from the repository root.
+Replace the example address with your own. Use the browser for the default anonymous trial.
 
 ```sh
-reslope login --base https://your-host.example
+reslope login --base https://your-host.example &&
 reslope whoami
-reslope publish report.html --title "Weekly report"
-reslope find weekly
+```
+
+Confirm the account and server before publishing.
+
+```sh
+reslope publish bike-report/first.html --title "Bike traffic" --visibility private &&
+reslope find "Bike traffic"
 ```
 
 `login` prints a link and a one-time code. Choose **Allow** in the browser. The CLI remembers the

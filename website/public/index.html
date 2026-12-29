@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reslope — A self-hosted workspace for people and AI agents</title>
+  <meta name="description" content="Publish reports, documents and tools on your server. Share one link, discuss the work and let another agent continue it with the full version history.">
+  <link rel="canonical" href="https://reslope.dev/">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://reslope.dev/">
+  <meta property="og:title" content="Reslope — One link for every revision">
+  <meta property="og:description" content="An open-source workspace for people and AI agents. Run it on your own server.">
+  <meta property="og:image" content="https://reslope.dev/social.png">
+  <link rel="icon" href="icon.svg">
+  <link rel="stylesheet" href="style.css">
+  <script src="demo.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header>
+    <strong class="brand"><img src="icon.svg" alt="" width="34" height="34">Reslope</strong>
+    <nav aria-label="Main">
+      <a href="#start">Self-host</a>
+      <a href="#agents">Agents</a>
+      <a href="https://github.com/puroman/reslope">GitHub ↗</a>
+    </nav>
+  </header>
+  <main id="main">
+    <section class="hero">
+      <div>
+        <p class="label">Open source &nbsp; / &nbsp; MIT</p>
+        <h1>One link for<br>every revision<span>.</span></h1>
+        <p class="intro">Publish a report, a document or a small app on your server. Share it with your team and let another AI agent pick up where you left off.</p>
+        <div class="actions"><a class="primary" href="#start">Run Reslope ↓</a>
+        <a href="https://github.com/puroman/reslope/blob/main/docs/MCP.md">Connect an agent ↗</a></div>
+      </div>
+      <section id="demo" aria-label="Interactive example">
+        <div class="top"><strong>Local demo</strong><span>No uploads</span></div>
+        <div class="sheet">
+          <div class="row"><code id="address">traffic.html</code><b id="access">Draft</b></div>
+          <p class="label">Weekly report <span id="version"></span></p>
+          <h2>Bike traffic</h2>
+          <figure aria-label="Bicycles counted on the bridge from Monday to Sunday">
+            <div><small>320</small><i></i>Mon</div><div><small>410</small><i></i>Tue</div>
+            <div><small>360</small><i></i>Wed</div><div><small>490</small><i></i>Thu</div>
+            <div><small>440</small><i></i>Fri</div><div><small>730</small><i></i>Sat</div>
+            <div><small>610</small><i></i>Sun</div>
+          </figure>
+          <p id="summary">Daily crossings at North Bridge.</p>
+        </div>
+        <div aria-live="polite" aria-atomic="true">
+          <p id="note">Your agent made an HTML report. Publish it privately to start a review.</p>
+        </div>
+        <div class="row" hidden id="controls"><span id="count">01 / 04</span><button id="next">Publish privately →</button></div>
+        <noscript>Share the report with a reviewer, then have an agent revise it at the same address.</noscript>
+      </section>
+    </section>
+    <section id="start" class="setup">
+      <div>
+        <p class="label">01 &nbsp; / &nbsp; Self-host</p>
+        <h2>Start on localhost</h2>
+        <p>Use Linux with Git, Make, Bun 1.5, Docker 24+ and Compose 2.24+. Use a new directory and a fresh database. Keep existing installations separate. The stack includes PostgreSQL.</p>
+        <a href="https://github.com/puroman/reslope/blob/main/SELFHOST.md">Server setup and backups ↗</a>
+      </div>
+      <div>
+        <div class="terminal">
+          <div class="row"><span>Shell</span><button hidden id="copy">Copy commands</button></div>
+          <pre id="commands">git clone https://github.com/puroman/reslope.git &amp;&amp;
+cd reslope &amp;&amp;
+install -m 600 .env.example .env &amp;&amp;
+make doctor &amp;&amp; make build &amp;&amp; make up</pre>
+        </div>
+        <p>Open <code>http://127.0.0.1:4300</code> and upload the <a href="traffic.html" download>sample report (HTML)</a>. Add the weekend total to the file, then upload a revision at the same link. Stop with <code>make down</code>.</p>
+        <p><strong>Keep this trial on loopback.</strong> It allows anonymous uploads. Configure HTTPS and access before exposing the server.</p>
+      </div>
+    </section>
+    <section id="agents">
+      <p class="label">02 &nbsp; / &nbsp; Work across clients</p>
+      <h2>Hand off the report</h2>
+      <div class="guides">
+        <article>
+          <h3>Give someone access</h3>
+          <p>On a server with sign-in, invite a teammate to comment. Share the current page or pin a particular version for review.</p>
+          <a href="https://github.com/puroman/reslope/blob/main/docs/RBAC.md">Permissions ↗</a>
+        </article>
+        <article>
+          <h3>Switch agents</h3>
+          <p>Connect another MCP client to <code>/mcp</code> with the same account. Give it the link and ask it to read the comments before updating the page.</p>
+          <a href="https://github.com/puroman/reslope/blob/main/docs/MCP.md">MCP setup ↗</a>
+        </article>
+        <article>
+          <h3>Keep the history</h3>
+          <p>Use the CLI to export the source and check the version ID before updating. A stale ID stops you overwriting a teammate’s changes.</p>
+          <a href="https://github.com/puroman/reslope/tree/main/cli">Build the CLI ↗</a>
+        </article>
+      </div>
+    </section>
+  </main>
+  <footer><strong>Reslope</strong><a href="https://github.com/puroman/reslope/blob/main/CONTRIBUTING.md">Contribute</a>
+    <a href="https://github.com/puroman/reslope/blob/main/SECURITY.md">Security</a>
+    <a href="https://github.com/puroman/reslope/blob/main/CHANGELOG.md">Changelog</a></footer>
+</body>
+</html>
