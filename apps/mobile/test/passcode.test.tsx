@@ -7,7 +7,8 @@ import { accountsNow, loadAccounts, openLibrary } from "../src/accounts.ts";
 import { connections, requests } from "../src/connections.ts";
 import type { Copy } from "../src/copies.ts";
 import { DataProvider, type Artifact, type Data } from "../src/data.ts";
-import { enterPasscode, isUnlocked, type Entered } from "../src/passcodes.ts";
+import type { Entered } from "../src/passcode-answer.ts";
+import { enterPasscode, isUnlocked } from "../src/passcodes.ts";
 import { recentsOf } from "../src/recents.ts";
 import { sampleData, team } from "../src/samples/data.ts";
 import { ArtifactPage } from "../src/screens/artifact.tsx";
@@ -202,6 +203,20 @@ it("is asked for again while the person reads, with other words if they have ent
   }
 });
 
+it("goes to the field again when a turned phone has put it somewhere else", async () => {
+  const tops: number[] = [], view = window.HTMLElement.prototype as unknown as { scroll: unknown }, before = view.scroll, size = viewSize;
+  view.scroll = function ({ top }: { top: number }) { tops.push(top); };
+  try {
+    viewSize = { ...size, y: 331 };
+    await draw();
+    await act(async () => { keyboard.keyboardDidShow!({ endCoordinates: { height: 300, screenY: 500 } }); });
+    const upright = tops.at(-1)!;
+    viewSize = { ...size, y: 280 };
+    await draw({ title: "Boat plan" });
+    assert.equal(tops.at(-1), upright - 51);
+  } finally { [view.scroll, viewSize] = [before, size]; }
+});
+
 it("keeps the field and then the answer in sight", async () => {
   const went: string[] = [], view = window.HTMLElement.prototype as unknown as { scroll: unknown };
   const before = view.scroll;
@@ -251,10 +266,11 @@ describe("the server", () => {
     return accountsNow()!.libraries.find(library => library.id === id)!;
   };
 
-  it("gets it once as JSON, and each of its answers is one of the page's", async () => {
+  // What the real server says to a passcode is in test/app-requests.test.ts. These are the answers of others, and what the phone keeps of a 404.
+  it("gets it once as JSON, and no answer but a yes counts as an unlock", async () => {
     const alex = await add();
     for (const [answers, text, is] of [
-      [403, '{"code":"wrong"}', "wrong"], [403, "<h1>Blocked</h1>", "problem"], [403, '{"code":"origin"}', "problem"], [429, "{}", "slow"], [500, "{}", "problem"], [404, "{}", "open"],
+      [403, "<h1>Blocked</h1>", "problem"], [403, "{}", "problem"], [403, "null", "problem"], [403, '{"error":"Blocked","code":"origin"}', "problem"], [500, "{}", "problem"], [404, "{}", "open"],
     ] as const) {
       [status, body, sent] = [answers, text, []];
       assert.deepEqual([await enterPasscode(alex, "a", secret, never), sent.length, isUnlocked(alex, "a")], [is, 1, false], `${answers} ${text}`);
@@ -275,7 +291,7 @@ describe("the server", () => {
     phone.went.length = 0;
     world = { enterPasscode, isUnlocked };
     await draw({ library: alex });
-    for (const [answers, text] of [[403, '{"code":"wrong"}'], [429, "{}"], [500, "{}"], [200, "{}"]] as const) {
+    for (const [answers, text] of [[403, '{"error":"Incorrect passcode"}'], [429, "{}"], [500, "{}"], [200, "{}"]] as const) {
       [status, body] = [answers, text];
       if (answers === 200) is = "open";
       await type(secret);

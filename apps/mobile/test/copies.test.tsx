@@ -134,7 +134,7 @@ describe("keeping a copy", () => {
     const unlock = () => enterPasscode(library(), "report", "HARBOUR", never()), gate = held();
     await keep();
     let status = 403;
-    instead = path => path.endsWith("/unlock") ? json({ code: "wrong" }, status) : undefined;
+    instead = path => path.endsWith("/unlock") ? json({ error: "Incorrect passcode" }, status) : undefined;
     assert.deepEqual([await unlock(), await kept()], ["wrong", ["report v1 alex"]]);
     instead = async path => path.endsWith("/unlock") ? json({}, status) : path.includes("%C3%BC") ? gate.until.then(() => undefined as never) : undefined as never;
     const making = keep();
