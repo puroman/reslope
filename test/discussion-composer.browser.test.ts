@@ -285,7 +285,8 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     const row = () => page.$$eval(".comment-upload-item, .comment-upload-pending", nodes => nodes.map(node => node.matches("[data-early]") ? "early" : node.matches(".comment-upload-item") ? "there" : "coming"));
     await open();
     await write("See these");
-    const held = api.hold(isUpload);
+    // Both are sent at once, and either can arrive first.
+    const held = api.hold(request => isUpload(request) && request.file === "one.png");
     await attach("one.png", "two.png");
     await held.arrived;
     await page.waitForSelector(".comment-upload-item");
