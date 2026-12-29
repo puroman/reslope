@@ -92,15 +92,16 @@ export function Comments({ library: { name }, comments, open, onClose, goal, onP
   const isOpen = thread && thread.thread.resolution.status === "open", may = there && thread && thread.permissions[isOpen ? "canResolve" : "canReopen"];
   const mayBegin = list?.access?.canCreate === true, /** There is a newer version, and new comments go there. */ onward = !mayBegin && list?.access?.canReply && onNewest ? () => comments.moveOn(onNewest) : undefined;
   const scroll = useRef<ComponentRef<typeof SheetScroll>>(null), places = usePlaces(side, open), seen = useRef<string>(undefined);
+  const go = (to: { y: number; animated?: boolean }) => { places.leave("list"); scroll.current?.scrollTo(to); };
   /** Once for each comment: later it is where the list has it. */
   const onSent = (y: number) => {
-    if (seen.current !== sent) scroll.current?.scrollTo({ y });
+    if (seen.current !== sent) go({ y });
     seen.current = sent;
   };
   // One that has come meanwhile is above what the person sees.
-  const had = useRef(0);
+  const had = useRef(0), toStart = useEffectEvent(() => go({ y: 0, animated: false }));
   useEffect(() => {
-    if (waiting.length > had.current) scroll.current?.scrollTo({ y: 0, animated: false });
+    if (waiting.length > had.current) toStart();
     had.current = waiting.length;
   }, [waiting.length]);
   /** The field with the keyboard. It has it again where the phone makes it anew. */
