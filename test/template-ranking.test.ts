@@ -38,3 +38,15 @@ it("ranks custom titles and aliases with the same rules, including names made of
     expect(search(q, [entry])[0], q).toMatchObject({ id: "mine" });
   }
 });
+
+it.each([
+  ["Which tasks are overdue?", "project-tracker"],
+  ["Move the outstanding work from to-do to done", "project-tracker"],
+  ["Write up outcomes of the meeting", "meeting-notes"],
+  ["Analyze downtime and prevent a repeat", "incident-review"],
+  ["How much money remains after paying suppliers?", "budget-planner"],
+])("recognizes the outcome in %s", (q, id) => expect(search(q)[0]?.id).toBe(id));
+
+it.each(["Plan a walk through the countryside", "Explain an SQL query plan", "Turn carrots into soup"])(
+  "does not rank a generic verb alone for %s", q => expect(search(q)).toEqual([]),
+);

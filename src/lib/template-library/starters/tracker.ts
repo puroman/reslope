@@ -13,7 +13,8 @@ export const tracker = page({
   id: "project-tracker",
   title: "Project tracker",
   description: "Run a three-column Kanban board, assign new tasks and move work to completion with a live progress meter.",
-  aliases: ["kanban", "project management", "sprint board", "task list", "track projects", "todo", "project status"],
+  aliases: ["kanban", "project management", "sprint board", "task list", "track projects", "todo", "project status",
+    "to-do list", "mark done", "assign work", "overdue tasks", "deadlines", "blocked work", "project progress", "task board"],
   instructions: "In index.html replace tasks with titles, owners and one of the three status names. Update the sprint heading and lane colors. Use the status menus to move cards by keyboard or touch. The board resets on reload.",
   css: `
 :root{--paper:#f8f8fb;--ink:#252541;--accent:#5848b4;--wash:#eeeaff}

@@ -11,7 +11,8 @@ export const budget = page({
   id: "budget-planner",
   title: "Budget planner",
   description: "Model event costs, see the breakdown by category and test how spending changes the available budget.",
-  aliases: ["expense calculator", "cost breakdown", "budgeting", "plan spending", "financial plan", "what if", "event budget"],
+  aliases: ["expense calculator", "cost breakdown", "budgeting", "plan spending", "financial plan", "what if", "event budget",
+    "money left", "remaining funds", "balance after expenses", "vendor payment", "paying suppliers", "spending limits", "cash allocation"],
   instructions: "Update the budget input and costs array in index.html. Enter whole USD amounts. The ring shows each category as a share of total spending. Reset returns to your starting amounts and reload clears the scenario.",
   css: `
 :root{--paper:#f1f5ec;--ink:#15382e;--accent:#22564c;--line:#cdd7cd}
