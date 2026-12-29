@@ -194,6 +194,75 @@ describe.skipIf(!process.env.E2E_CHROME)("PDF viewer in the browser", () => {
     await page.waitForFunction(() => document.getElementById("show")!.hidden);
   });
 
+  // WebKit may not hold on to what is on the screen by itself when the pages above it change.
+  describe.each(["auto", "none"])("the place below the presentation, with overflow-anchor: %s", anchor => {
+    const rest = () => new Promise(resolve => setTimeout(resolve, 300));
+    const size = async (width: number, height: number) => { await page.setViewport({ width, height }); await rest(); };
+    const press = async (id: string) => { await page.$eval(id, button => (button as HTMLElement).click()); await rest(); };
+    /** Fourteen pages as wide as slides, on a phone, which has no full screen. */
+    const start = async (width: number, height: number) => {
+      linked = new TextEncoder().encode(new TextDecoder().decode(buildCommentPdf(14)).replace("[0 0 612 792]", "[0 0 960 540]"));
+      await page.evaluateOnNewDocument(() => { Reflect.deleteProperty(Element.prototype, "requestFullscreen"); });
+      await size(width, height);
+      await open();
+      await page.evaluate(anchor => { document.documentElement.style.setProperty("overflow-anchor", anchor); }, anchor);
+    };
+    const scrolled = () => page.evaluate(() => window.scrollY);
+    /** So that this part of the page is a quarter down the screen. */
+    const go = async (number: number, part: number) => {
+      await page.evaluate((number, part) => {
+        const { top, height } = document.querySelector(`canvas.pg[data-page="${number}"]`)!.getBoundingClientRect();
+        scrollBy({ top: top + part * height - innerHeight / 4, behavior: "instant" });
+      }, number, part);
+      await rest();
+    };
+
+    it("stays at the very top", async () => {
+      await start(402, 734);
+      await press("#play");
+      await size(874, 292);
+      await press("#shx");
+      expect(await scrolled()).toBe(0);
+      await size(1000, 900);
+      await press("#play");
+      await press("#shx");
+      await size(1400, 500);
+      expect(await scrolled()).toBe(0);
+    });
+
+    it("is forgotten once somebody has scrolled", async () => {
+      await start(874, 292);
+      await go(7, 0.4);
+      await press("#play");
+      await slide("7 / 14");
+      await press("#shx");
+      await go(3, 0.4);
+      await size(402, 734);
+      await page.evaluate(() => { scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }); });
+      await rest();
+      const end = await scrolled(), shown = await page.$$eval("canvas.pg", sheets => Number((sheets as HTMLElement[]).find(sheet => sheet.getBoundingClientRect().bottom > innerHeight * 0.3)!.dataset.page));
+      expect(shown).toBeGreaterThan(9);
+      await press("#play");
+      await slide(`${shown} / 14`);
+      await press("#shx");
+      expect(await scrolled()).toBe(end);
+    });
+  });
+
+  it("ends a presentation also after a zoom in it, which a screen reader can reach", async () => {
+    await page.goto(origin + "/embed");
+    await page.evaluate(() => {
+      const said: unknown[] = [];
+      Object.assign(window, { said });
+      addEventListener("message", ({ data }) => { if (data.artifactDocViewer?.event === "slideshow") said.push(data.artifactDocViewer.detail); });
+    });
+    await page.$eval("iframe", element => { element.style.width = "900px"; });
+    const frame = (await (await page.waitForSelector("iframe"))!.contentFrame())!;
+    await frame.waitForSelector(".textLayer");
+    for (const id of ["#play", "#zi", "#shx"]) await frame.$eval(id, button => (button as HTMLElement).click());
+    await expect.poll(() => page.evaluate(() => (window as unknown as { said: unknown[] }).said)).toEqual(["enter", "exit"]);
+  });
+
   it("waits in a sandboxed frame without a width, and draws once it has one", async () => {
     await page.goto(origin + "/embed");
     const frame = (await (await page.waitForSelector("iframe"))!.contentFrame())!;
