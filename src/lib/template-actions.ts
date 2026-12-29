@@ -13,7 +13,7 @@ import { recordRbacAudit } from "@/lib/rbac-access";
 import { createSite, forkSite, siteUrl } from "@/lib/sites";
 import { getStorage, safeRelativePath } from "@/lib/storage";
 import { builtin, current, inspect, manifest, missing, owned, requirePublisher, saved, type Access } from "@/lib/template-catalog";
-import { credentialRisk, embeddedCredential, type Save, type Update } from "@/lib/template-library";
+import { embeddedCredential, privateCredentialFile, type Save, type Update } from "@/lib/template-library";
 import { auditor } from "@/lib/token-powers";
 import type { Site, Version } from "@/lib/types";
 
@@ -56,11 +56,13 @@ function creation(actor: Access, key: store.Key, commit: (checked: Access, site:
 }
 
 /** Inspect text in bounded windows. Adjacent windows overlap so a split key is still detected. */
-async function hasCredentials(files: string[], version: Version) {
-  if (credentialRisk(files, version.capabilities)) return true;
+async function credentialLocation(files: string[], version: Version) {
+  if (embeddedCredential(JSON.stringify(version.capabilities), "capabilities.json")) return "the capability declarations";
+  const privateFile = files.find(privateCredentialFile);
+  if (privateFile) return JSON.stringify(privateFile);
   const storage = getStorage(version.packageMeta ? "package" : "website");
   for (const path of files) {
-    if (!/(?:\.env(?:\.\w+)?|\.(?:[cm]?[jt]sx?|html?|jsonl?|xml|ya?ml|txt|toml|ini|conf|config|properties|pem|sh|py|md|css|csv|tsv|sql|svg))$/i.test(path)) continue;
+    if (path.split("/").at(-1)?.includes(".") && !/(?:\.env(?:\.\w+)?|\.(?:[cm]?[jt]sx?|html?|jsonl?|xml|vue|svelte|map|ya?ml|txt|toml|ini|conf|config|properties|pem|sh|py|md|css|csv|tsv|sql|svg))$/i.test(path)) continue;
     const size = await storage.sizeOf(version.siteId, version.id, path);
     if (size == null) missing();
     const chunk = 256 * 1024;
@@ -68,11 +70,11 @@ async function hasCredentials(files: string[], version: Version) {
     for (let offset = 0; offset < size; offset += chunk) {
       const { bytes } = await storage.readRange(version.siteId, version.id, path, offset, Math.min(size, offset + chunk) - 1);
       const text = carry + Buffer.from(bytes).toString();
-      if (embeddedCredential(text)) return true;
+      if (embeddedCredential(text, path)) return JSON.stringify(path);
       carry = text.slice(-1024);
     }
   }
-  return false;
+  return null;
 }
 
 export async function save(actor: Access, input: Save) {
@@ -87,9 +89,8 @@ export async function save(actor: Access, input: Save) {
   if (await previous(actor, key)) return replay();
   const { site, version } = await owned(actor, input.slug, input.versionId);
   const { files } = await manifest(site, version);
-  if (await hasCredentials(files, version)) {
-    throw new BadRequestError("Remove credential files and embedded secrets from the configuration before saving a template.");
-  }
+  const location = await credentialLocation(files, version);
+  if (location) throw new BadRequestError("Review " + location + " and remove credentials before saving a template.");
   const id = createId("template");
   async function write(checked: Access, target: Site) {
     await owned(checked, input.slug, input.versionId);

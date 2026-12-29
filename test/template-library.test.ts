@@ -292,7 +292,9 @@ it("rejects credential values in ordinary source files, including a split read",
   const reply = await send(owner.headers, "", "POST", { slug: site.slug, versionId: version.id,
     title: "Do not save", confirmFiles: true, requestId: "reject-secret" });
   expect(reply.status).toBe(400);
-  expect(await reply.text()).not.toContain("synthetic-private-value");
+  const message = await reply.text();
+  expect(message).toContain("config.js");
+  expect(message).not.toContain("synthetic-private-value");
   expect((await ok(owner.headers, "?scope=personal")).total).toBe(0);
 });
 
@@ -353,4 +355,17 @@ it("blocks connector setup and approval on a workspace snapshot", async () => {
     expect((await response.json()).error).toContain("template snapshot");
   }
   expect(await rbacQuery("SELECT 1 FROM site_connectors c JOIN sites s ON s.id=c.site_id WHERE s.slug=$1", [record.sourceSlug])).toEqual([]);
+});
+
+it("accepts a login form that reads the current user's input without embedding a password", async () => {
+  const owner = await signIn();
+  const { site, version } = await createSite({ mode: "folder", files: [
+    { relpath: "index.html", bytes: Buffer.from('<input name="password" type="password"><p>Password: at least 8 characters</p>') },
+    { relpath: "form.js", bytes: Buffer.from("const password = form.password.value; if (token === null) reset();") },
+    { relpath: "form.css", bytes: Buffer.from(":root { --token: #fff }") },
+    { relpath: "README", bytes: Buffer.from("Use Bearer authentication") },
+  ] }, { ownerId: owner.id });
+  const result = await ok(owner.headers, "", "POST", { slug: site.slug, versionId: version.id,
+    title: "Account form", confirmFiles: true, requestId: "login-form" });
+  expect(result.scope).toBe("personal");
 });
