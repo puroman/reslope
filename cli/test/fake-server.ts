@@ -161,7 +161,7 @@ export class Library {
   jobs = new Map<string, Job>();
   /** Why the server gives up on the next archive, and whether it would try again. */
   nextFailure?: { error: string; retryable: boolean };
-  features = ["admin-download", "admin-versions", "workspace-artifacts", "admin-sharing", "sharing-confirmation", "upload-cancel", "upload-list", "comments-unique-quote", "token-scopes", "token-sign-out", "token-notifications"];
+  features = ["template-library", "admin-download", "admin-versions", "workspace-artifacts", "admin-sharing", "sharing-confirmation", "upload-cancel", "upload-list", "comments-unique-quote", "token-scopes", "token-sign-out", "token-notifications"];
   apps: AppRow[] = [];
   /** Newest first. */
   notifications: Notification[] = [];
@@ -1475,7 +1475,7 @@ export class Library {
     const owner = identity?.id ?? null, author = owner ?? anon ?? null;
     // Most reads answer an unknown token as if none had been sent. These say so.
     const unknown = !identity && /^Bearer ah[po]_/.test(request.headers.get("authorization") ?? "");
-    if (unknown && /^\/api\/v1\/(auth\/me|me\/.*|search|publications|uploads(\/.*)?|operations\/.*|notifications)$/.test(pathname))
+    if (unknown && /^\/api\/v1\/(auth\/me|me\/.*|search|templates(\/.*)?|publications|uploads(\/.*)?|operations\/.*|notifications)$/.test(pathname))
       fail(401, "This server does not know this publish token", { code: this.tokens.get(request.headers.get("authorization")!.slice(7))?.ended ?? "token_unknown" });
     switch (request.method + " " + pathname) {
       case "GET /for-agents.md": return new Response("# Publishing artifacts\n\n**Base URL**: " + origin + "\n", { headers: { "content-type": "text/markdown; charset=utf-8" } });
@@ -1546,6 +1546,10 @@ export class Library {
     if (area === "uploads") return this.transfer(request, url, author, id, action, tail);
     if (area === "admin") return this.administer(request, url, identity, id, action, tail[0], tail[1]);
     if (area === "tenants") return this.tenants(request, url, identity, id, action);
+    if (area === "templates") {
+      if (request.method === "GET" && !id) return json({ templates: [], total: 0, workspaceId: "default", workspaceName: "Default", canPublishWorkspace: false });
+      fail(404, "Template or source not found.");
+    }
     if (area === "artifacts") return this.site(request, url, author, id, action, tail[0]);
     return fail(404, "not found");
   }
