@@ -6,6 +6,7 @@ import { rbacQuery } from "@/lib/db";
 import { getSiteBySlug, getVersion } from "@/lib/db-sites";
 import { candidates, membership, workspaces } from "@/lib/db-templates";
 import { SourceChangedError } from "@/lib/errors";
+import { publicationPolicy } from "@/lib/publication-policy";
 import { isTokenSession } from "@/lib/publish-token";
 import { readAccess, readableForkVersion } from "@/lib/share";
 import { getSiteView } from "@/lib/sites";
@@ -81,14 +82,29 @@ export async function owned(actor: Access, slug: string, reviewed?: string) {
 }
 
 type RecordEntry = Awaited<ReturnType<typeof candidates>>[number];
+function summaryOf({ metadata, site, capabilities }: RecordEntry): TemplateSummary {
+  const { instructions: _, ...fields } = metadata;
+  return { ...fields, kind: site.kind, capabilities: capabilityNames(capabilities), matches: [] };
+}
+
+/** The joined account owns the history or has a tenant grant to the current snapshot.
+ * Ask the regular version policy for every projection. Other rights require full resolution. */
+async function listed(actor: Access, entry: RecordEntry) {
+  const { site, metadata } = entry;
+  if (!actor.request.headers.has("x-management-reason") &&
+    (site.ownerId === actor.userId || entry.memberGrant && metadata.versionId === site.currentVersionId)) {
+    const shown = await publicationPolicy.readerSite(actor.request, site);
+    if (shown === site) return publicationPolicy.allowsRequestVersion(actor.request, site, metadata.versionId);
+  }
+  return readable(actor, site, metadata.versionId);
+}
+
 async function resolve(actor: Access, entry: RecordEntry) {
   const { metadata, site } = entry;
   if (!await readable(actor, site, metadata.versionId)) return;
   const version = await getVersion(metadata.versionId);
   if (!version || version.siteId !== site.id) return;
-  const { instructions, ...fields } = metadata;
-  const summary: TemplateSummary = { ...fields, kind: site.kind, capabilities: capabilityNames(version.capabilities), matches: [] };
-  return { entry, summary, version, site, instructions };
+  return { entry, summary: summaryOf(entry), version, site, instructions: metadata.instructions };
 }
 
 export async function saved(actor: Access, id: string) {
@@ -101,8 +117,7 @@ export async function list(actor: Access, filter: Search): Promise<TemplateList>
   if (filter.scope !== "builtin") {
     for (const entry of await candidates(actor)) {
       if (filter.scope && filter.scope !== entry.metadata.scope) continue;
-      const record = await resolve(actor, entry);
-      if (record) summaries.push(record.summary);
+      if (await listed(actor, entry)) summaries.push(summaryOf(entry));
     }
   }
   return { ...info(actor), workspaces: await workspaces(actor.userId), ...searchTemplates(summaries, filter) };

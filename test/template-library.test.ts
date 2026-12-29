@@ -295,3 +295,18 @@ it("rejects credential values in ordinary source files, including a split read",
   expect(await reply.text()).not.toContain("synthetic-private-value");
   expect((await ok(owner.headers, "?scope=personal")).total).toBe(0);
 });
+
+it("keeps count, pagination, direct reads and copies behind the installation version policy", async () => {
+  const { publicationPolicy } = await import("@/lib/publication-policy");
+  const { owner, other, save } = await source();
+  await putTenantAdmin(rbacQuery, "init", owner.id, true, null);
+  const entry = await ok(owner.headers, "", "POST", { ...save, scope: "workspace" });
+  const check = vi.spyOn(publicationPolicy, "allowsRequestVersion").mockResolvedValue(false);
+  for (const viewer of [owner, other]) {
+    expect(await ok(viewer.headers, "?scope=workspace&limit=1")).toMatchObject({ total: 0, templates: [] });
+    expect((await send(viewer.headers, "/" + entry.id)).status).toBe(404);
+    expect((await send(viewer.headers, "/" + entry.id + "/use", "POST", use)).status).toBe(404);
+  }
+  check.mockRestore();
+  await ok(owner.headers, "/" + entry.id, "DELETE");
+});

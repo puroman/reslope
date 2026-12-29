@@ -4,7 +4,7 @@ import { createId, toSite, type Row } from "@/lib/metadata-model";
 import { moveRevision } from "@/lib/sharing/main";
 import { findableSitesSql } from "@/lib/tags";
 import { canManage, type Audience, type Save, type Update } from "@/lib/template-library";
-import type { Site } from "@/lib/types";
+import type { Site, Version } from "@/lib/types";
 
 export async function membership(userId: string, requested: string | null) {
   const [row] = await query(`SELECT t.id,t.name,m.role FROM users u
@@ -41,25 +41,32 @@ function entry(row: Row, actor: Audience) {
 }
 
 /** A grant on the snapshot never implies access to the original, or vice versa. */
-const selection = `SELECT s.*,a.id AS template_id,a.title AS template_title,a.version_id,a.scope,a.creator_id,
+const selection = (extra = "") => `SELECT s.*${extra},a.id AS template_id,a.title AS template_title,a.version_id,a.scope,a.creator_id,
     a.description,a.aliases,a.instructions,a.binding_id FROM artifact_templates a
     JOIN sites s ON s.id=a.site_id AND s.tenant_id=a.tenant_id`;
 
 /** Only deletion may look past lost read access. Do not return the source or metadata to the caller. */
 export async function removable(actor: Audience, id: string) {
-  const [row] = await query(`${selection} WHERE a.id=$1 AND a.tenant_id=$2`, [id, actor.workspaceId]);
+  const [row] = await query(`${selection()} WHERE a.id=$1 AND a.tenant_id=$2`, [id, actor.workspaceId]);
   if (!row) return;
   const result = entry(row, actor);
   return result.metadata.canManage ? result : undefined;
 }
 
 export async function candidates(actor: Audience, id?: string) {
-  const rows = await query(`${selection} AND (a.scope='workspace' OR s.owner_id=a.creator_id)
-    WHERE a.tenant_id=$2 AND (a.creator_id=$1 OR a.scope='workspace')
+  const columns = `,v.capabilities AS declaration,
+    EXISTS (SELECT 1 FROM authorization_site_members sm WHERE sm.site_id=s.id AND sm.user_id=$1 AND sm.subject_type='tenant') AS member_grant`;
+  const rows = await query(`${selection(columns)}
+    JOIN versions v ON v.site_id=s.id AND v.id=a.version_id
+    JOIN authorization_tenant_members m ON m.user_id=$1 AND m.tenant_id=s.tenant_id
+    WHERE a.tenant_id=$2 AND ((a.creator_id=$1 AND s.owner_id=a.creator_id) OR a.scope='workspace')
       AND s.taken_down_at IS NULL AND NOT s.draft AND s.lifecycle_state='active'
       AND ${findableSitesSql("$1")} ${id ? "AND a.id=$3" : ""}`,
   [actor.userId, actor.workspaceId, ...(id ? [id] : [])]);
-  return rows.map(row => entry(row, actor));
+  return rows.map(row => ({
+    ...entry(row, actor), memberGrant: Boolean(row.member_grant),
+    capabilities: JSON.parse(String(row.declaration)) as Version["capabilities"],
+  }));
 }
 
 export async function insert(actor: Audience, id: string, site: Site, versionId: string, data: Save) {

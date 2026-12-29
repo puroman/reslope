@@ -717,7 +717,7 @@ A personal token with read access can search and inspect. Creating copies also r
 server's normal publishing permission.
 
 1. Ask `GET /api/v1/templates?q=track%20sales%20opportunities`. The answer includes `workspaceId`,
-   `workspaceName`, `canPublishWorkspace`, `total` and ranked `templates`. Each has a stable `id`,
+   `workspaceName`, `workspaces` (active memberships), `canPublishWorkspace`, `total` and ranked `templates`. Each has a stable `id`,
    `title`, `description`, `aliases`, `matches` (matched words), `scope`, `kind`, `versionId`,
    `capabilities` and `canManage`. No matches gives an empty array. Omit `q` to browse.
    Filter by `scope` (builtin, personal or workspace), `kind` (single, folder or document)
@@ -732,6 +732,8 @@ server's normal publishing permission.
    Each save and use needs a fresh requestId of 8 to 100 letters, digits, underscores or hyphens.
    Retry with the same ID and inputs. Reusing an ID for another request returns 409.
 4. To save an active artifact you own, review `GET /api/v1/templates/source/<slug>`.
+   With no workspace header the server uses the owned artifact's workspace. Send the returned
+   `workspaceId` as `x-artifact-tenant` for save and any retries. An explicit workspace always wins.
    Inspect all the files in the exact version returned, including component sources, embedded data,
    archives and any connector configuration. Remove secrets and confidential values first.
    Send the reviewed version to `POST /api/v1/templates`, for example
@@ -740,7 +742,10 @@ server's normal publishing permission.
    (500 characters), customization instructions (2,000) and up to 20 aliases (80 each). Titles have a limit of 120.
 5. `PATCH /api/v1/templates/<id>` accepts those metadata fields and leaves the audience and version fixed.
    `DELETE /api/v1/templates/<id>` removes the entry. Both operations require management access.
-   Existing copies are independent. Missing or inaccessible entries return 404.
+   Owners can remove stale personal entries by ID and workspace administrators can remove stale workspace
+   entries. Supply `?scope=personal` or `?scope=workspace` on DELETE to require that audience. Existing copies
+   are independent. Retrying use with the same inputs still returns your copy after the entry is removed.
+   Missing or inaccessible entries return 404.
 
 Personal entries point to the reviewed version in your own library. To publish a workspace template,
 a workspace administrator explicitly sends `"scope":"workspace"` after reviewing the files for that
@@ -748,7 +753,14 @@ audience. A personal token also needs `workspaces`. The server creates a separat
 publisher's quota and grants the workspace viewer access to that snapshot. The original keeps its
 access. Members only see templates whose saved version they can still open and copy. Removing the
 template revokes the viewer grant it created, leaving the publisher's snapshot and any independently
-granted access in place. Administrator access for exceptional downloads cannot substitute for membership.
+granted access in place. A response with `grantRetained: true` means someone changed the original grant
+and it remains on the snapshot. Review its sharing settings. While a workspace entry is active, the server
+blocks new versions, lifecycle changes, ownership transfers and owner deletion of the snapshot with 409.
+Make a separate copy to customize it. Administrator access for exceptional downloads cannot substitute for membership.
+
+The server refuses recognizable credential files and literal secrets in configuration and common text
+formats. Blank examples such as `.env.example` are allowed. File review is still essential for sensitive
+values in data, archives, binary formats and custom encodings.
 
 Files and capability declarations travel with a copy. Stored data, connector credentials, approvals,
 shares and history stay behind. In `builtin-linear-triage`, change the project under
