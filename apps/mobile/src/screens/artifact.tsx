@@ -138,8 +138,8 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
   // Without the app's page around it an artifact gets nothing that it uses. It is then a page like any other.
   const framed = !unable && uses.length > 0 && !uses.includes("preview-frame");
   const shared = address && framed ? { baseUrl: library.baseUrl, slug, binding: address.binding, send: sendFor(library), onUnable: () => setUnable(true) } : undefined;
-  // Without them the person sees the page alone. While they choose a place, a tap has to reach it. An artifact with shared data has the app's own page around it.
-  const { pins, selected } = usePins(comments, there && !choosing && !asking && !kept && !unreadable && !uses.some(name => live.includes(name)) && !framed && state !== "pick" && (open || list || talk), talk), marks = useMemo(() => marksOf(pins), [pins]);
+  // Without them the person sees the page alone. While they choose a place, a tap has to reach it.
+  const { pins, selected } = usePins(comments, there && !choosing && !asking && !kept && !unreadable && (framed || !uses.some(name => live.includes(name))) && state !== "pick" && (open || list || talk), talk), marks = useMemo(() => marksOf(pins), [pins]);
   const [places, setPlaces] = useState<Places>(), /** Where the page and the controls are on the screen. */ [frame, setFrame] = useState<Box>(), [boxes, setBoxes] = useState<Box[]>([]), /** Several comments share the pin that the person has tapped. */ [whose, setWhose] = useState<{ pins: Pin[]; y: number }>(), nobody = () => setWhose(undefined);
   if (whose && !pins) setWhose(undefined);
   /** Opens another version, or says why not. `draft`: the person goes on with it there. */
