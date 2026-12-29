@@ -15,7 +15,8 @@ function endpoint(run: (actor: Access, id: string) => Promise<unknown>) {
       const session = await resolveSession(request);
       await assertPresentedBearerAlive(request, session);
       if (request.method !== "GET") await assertMutationOrigin(request);
-      return privateJson(await run(await access(request, session), context ? (await context.params).slug : ""));
+      const id = context ? (await context.params).slug : "";
+      return privateJson(await run(await access(request, session, run === source ? id : undefined), id));
     } catch (error) {
       const response = errorResponse(error);
       response.headers.set("cache-control", "private, no-store");
@@ -31,4 +32,4 @@ export const get = endpoint(inspect);
 export const create = endpoint(async actor => save(actor, saveInput.parse(await body(actor))));
 export const copy = endpoint(async (actor, id) => use(actor, id, useInput.parse(await body(actor))));
 export const update = endpoint(async (actor, id) => manage(actor, id, updateInput.parse(await body(actor))));
-export const remove = endpoint((actor, id) => manage(actor, id));
+export const remove = endpoint((actor, id) => manage(actor, id, undefined, new URL(actor.request.url).searchParams.get("scope")));

@@ -1,3 +1,4 @@
+import { assertNotWorkspaceSnapshot } from "@/lib/db-templates";
 import { createHash } from "node:crypto";
 import { zipSync } from "fflate";
 import type { RuntimePublishFile } from "@reslope/contracts/artifact-data-runtime";
@@ -561,6 +562,7 @@ export async function deleteSite(slug: string, ctx?: AuditContext): Promise<bool
   const site = await liveSite(slug);
   if (!site) return false;
   await changeSite(site, "site.delete", "delete", ctx, async q => {
+    await assertNotWorkspaceSnapshot(q, site.id);
     await q("UPDATE sites SET deleted_at=$1,updated_at=$1 WHERE id=$2 AND deleted_at IS NULL", [Date.now(), site.id]);
   });
   return true;
