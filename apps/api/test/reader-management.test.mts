@@ -16,6 +16,7 @@ test("reader sharing exposes the owner's policy, independent grants and view his
   assert.deepEqual(ownerControls.permissions, {
     canRename: true, canDelete: true, needsLogin: false, canEditContent: true,
     canRollback: true, canReadSource: true, canReadAudit: true, canManageLifecycle: true,
+    canSaveTemplate: true,
   });
   assert.equal(ownerControls.details.visibility, "private");
   assert.equal(ownerControls.details.pinned, false);
@@ -53,6 +54,7 @@ test("reader sharing exposes the owner's policy, independent grants and view his
   assert.deepEqual(publicControls.permissions, {
     canRename: false, canDelete: false, needsLogin: false, canEditContent: false,
     canRollback: false, canReadSource: false, canReadAudit: false, canManageLifecycle: false,
+    canSaveTemplate: false,
   });
   assert.equal(Object.hasOwn(publicControls, "management"), false);
   const { share } = await readJson(await http(site + "/shares", {
