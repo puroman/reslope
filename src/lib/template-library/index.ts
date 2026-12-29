@@ -45,6 +45,8 @@ const filler = new Set((
 const tokens = (value: string) => value.normalize("NFKC").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 function terms(value: string) {
   return [...new Set(tokens(value).filter(word => !filler.has(word)).map(word => {
+    // Inventory "goods" is a noun in its own right. Do not match the adjective "good".
+    if (word === "goods") return word;
     if (word.endsWith("ies") && word.length > 4) return word.slice(0, -3) + "y";
     return word.length > 3 && !/([siu]s|ics)$/.test(word) ? word.replace(/s$/, "") : word;
   }))];
