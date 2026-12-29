@@ -2,6 +2,43 @@
 
 This file lists the changes people notice in each release: what is new, what is faster, what is fixed and what to do when upgrading. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). While Reslope is below 1.0, a minor version may contain breaking changes, and they always come first. Changes for the next release are in [changelog](changelog).
 
+## 0.5.0 (2026-12-29)
+
+Reslope brings your servers and a library on your own computer into one desktop window. The phone changes below need a separate app build.
+
+### Added
+
+#### Desktop app
+
+- **Choose an installer.** The desktop app supports Apple silicon Macs running macOS 13 or later, Debian 12 or later and Ubuntu 22.04 or later. Linux packages target amd64 and arm64. To connect to a server, use Reslope 0.3.1 or later. [Install the app](apps/desktop/README.md#install-the-app)
+- **Switch servers and accounts without losing your place.** Sign in through your browser, then switch between accounts from the top of the window. Each one keeps its own open page. [Using the desktop app](apps/desktop/README.md)
+- **Keep a library on this computer.** Choose **This Mac** on Apple silicon or **This computer** on Linux to start a local library. Its files and database stay on your computer. [How the local library works](apps/desktop/README.md#running-a-library-on-this-computer)
+- **Move work between your computer and a server.** Use **Send** to copy an artifact and its versions to a server. The first time you use **Get**, it saves a private copy of the latest version on your computer. Each later **Get** adds a version to that copy. If both copies changed, you choose which becomes the latest and keep both versions. To read a Word, Excel or PowerPoint file in your local library, open it in another program.
+- **Connect an agent.** In Settings, connect Claude Code, Codex or Cursor to the local library. Each connected agent has full access, including the ability to change and delete files, while the library runs. You can disconnect it in Settings.
+- **Check for updates.** The app checks at startup and once a day unless you turn this off in Settings. On a Mac, Reslope can install updates if it’s in Applications. On Linux, open the release page to download the new package. [Update settings](apps/desktop/README.md#updates)
+
+During Play, the app hides open comments and disables the Comments, Share and More buttons. Use the arrow keys to move through the slides and Escape to exit. Play stays inside the app window for now. The top bar, including your account name, remains visible. For a document on a server, you can use Play in a browser to hide the bar.
+
+We tested on a recent Mac and on Linux with a virtual display. We haven’t yet tested macOS 13, daily use on a physical Linux desktop or an update between two published versions.
+
+#### Phone app (separate build)
+
+- **Follow links between artifacts in the app.** A link in a page or comment to another artifact on the same server opens with your current account. Go back to return to where you were. Share links and links to other sites still open in the browser.
+
+### Fixed
+
+#### Document reader
+
+- **Return to the right page of a PDF in a folder.** Sending or reopening a comment used to take you back to the file list or the first page. The reader now opens the PDF at the comment, including for existing comments and older versions.
+
+#### Server and phone app
+
+- **Save a file after following a share link.** If you’ve commented through a link, you can save a file from the shared folder when you return in the phone app, as long as the link still allows it. The app checks the 50 MB limit before downloading. This fix needs both the updated server and a new phone build. [Download API](docs/API.md)
+
+#### Phone app (separate build)
+
+- **Read every comment at a shared pin.** The list stays beside the pin and fits on screen. In landscape, tapping the pin hides the keyboard without losing your draft. [Write a comment](docs/PHONE.md#write-a-comment)
+
 ## 0.4.2 (2026-12-29)
 
 Reslope keeps your place when you turn a phone to read a document and marks comments edited after a reply. This release includes the server, web app and command line. The phone and desktop changes below require separate app builds.

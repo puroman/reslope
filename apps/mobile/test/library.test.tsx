@@ -10,12 +10,12 @@ import { ago } from "../src/ago.ts";
 import ArtifactScreen from "../src/app/artifact/[slug].tsx";
 import FolderScreen from "../src/app/folder/[id].tsx";
 import Start from "../src/app/index.tsx";
-import { findFile, loadCover, openArtifact, previewAddress, readArtifacts, readDetails, readFolders, readVersions, setPinned } from "../src/artifacts.ts";
+import { findFile, loadCover, openArtifact, openLinked, previewAddress, readArtifacts, readDetails, readFolders, readVersions, setPinned } from "../src/artifacts.ts";
 import { connections, requests } from "../src/connections.ts";
 import { keepCover, keptCover, tidyCovers } from "../src/covers.ts";
 import { Picture } from "../src/parts/picture.tsx";
 import type { Copy } from "../src/copies.ts";
-import { DataProvider, type Data, type Library } from "../src/data.ts";
+import { DataProvider, type Artifact, type Data, type Library } from "../src/data.ts";
 import { pinsOf } from "../src/pins.ts";
 import { recentsOf, rememberOpened, rememberWord, renewOpened } from "../src/recents.ts";
 import { sampleComments } from "../src/samples/comments.ts";
@@ -239,6 +239,24 @@ describe("what the server says beside the page of an artifact", () => {
     says({ ...metadata, details: { ...details, pinned: true }, visit: { entry: "index.html", versionCount: 2, createdAt: 3, updatedAt: 5, authorName: "Mei Tanaka" } });
     assert.deepEqual((await readDetails(alex, "a", never))?.card,
       { slug: "a", title: "A", kind: "single", updatedAt: 5, own: false, pinned: true, author: "Mei Tanaka", official: false, page: "/s/a", cover: undefined });
+  });
+
+  it("of one version comes only if the person can read that one, and the question counts as no visit", async () => {
+    const alex = await add("alex"), details = { audience: "tenant", visibility: "private", pinned: false, tags: [], tagGroups: [], participants: [] };
+    const metadata = { slug: "a", title: "A", description: null, kind: "single", version: { id: "v2" }, details, visit: { entry: "index.html", versionCount: 2, createdAt: 3, updatedAt: 5, authorName: "Mei Tanaka" } };
+    const ask = async (version: string) => (await readDetails(alex, "a", never, version))?.card?.title;
+    says(metadata);
+    // An older server may not know the question and answer with the newest.
+    assert.deepEqual([await ask("v2"), await ask("v1")], ["A", undefined]);
+    // Only the browser's own `view=reader` is counted.
+    assert.deepEqual(asked.filter(({ path }) => path === "/api/v1/artifacts/a").map(({ url }) => url.search), ["v2", "v1"].map(version => `?view=metadata&controls=reader&version=${version}`));
+    for (const [status, code] of [[403, "main_passcode_required"], [403, "reader_forbidden"], [404, "reader_version_missing"], [410, "taken_down"]] as const) {
+      says({ error: "No", code }, status);
+      assert.equal(await ask("v2"), undefined, code);
+    }
+    phone.fetch = async () => { throw new Error("No route"); };
+    assert.equal(await ask("v2"), undefined);
+    assert.deepEqual(recentsOf(alex).opened, []);
   });
 });
 
@@ -479,6 +497,16 @@ describe("the page of a library", () => {
       assert.match(frame()!, /\/api\/preview\/a~key/);
       const buttons = [...document.querySelectorAll("button, [role=button]")].filter(each => !each.closest("[aria-hidden=true]")).map(each => [each.getAttribute("aria-label"), each.textContent]);
       assert.deepEqual([text(), buttons, addresses()], ["Title of a", [["Show controls", ""]], ["alex a?v=v3"]]);
+    });
+
+    it("opens over the page with a link to it, with that page's account", async () => {
+      const alex = await add("alex");
+      await add("sam");
+      phone.went.length = 0;
+      openLinked(alex, { ...art("b"), title: "Lunch" }, "v2");
+      assert.deepEqual(phone.went, [`push ${JSON.stringify({ pathname: "/artifact/[slug]", params: { slug: "b", title: "Lunch", kind: "single", library: alex.id, version: "v2" } })}`]);
+      await visit(`slug=b&title=Lunch&kind=single&library=${alex.id}&version=v2`);
+      assert.deepEqual(addresses(), ["alex b?v=v2"]);
     });
 
     it("opens the newest version if the one on the card is not there any more", async () => {

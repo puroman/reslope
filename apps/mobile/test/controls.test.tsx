@@ -1107,6 +1107,138 @@ describe("a file that an artifact saves", () => {
     }
   });
 
+  describe("a link", () => {
+    const server = team.baseUrl, card = { ...artifact, slug: "b", title: "Lunch", kind: "document" as const };
+    /** Answers the question about the artifact that a link names. */
+    let answer: ((card?: Artifact) => Promise<void>) | undefined;
+    beforeEach(() => {
+      versions = [version(4, { current: true }), version(3)];
+      answer = undefined;
+      world = {
+        openLink: async link => { did.push(`browser ${link}`); }, openLinked: ({ id }, { slug, title, kind }, which) => { did.push(`open ${id} ${slug} ${title} ${kind} ${which}`); },
+        readDetails: async ({ id }, slug, signal, which) => slug === "a" && !which ? { audience } : new Promise(done => {
+          did.push(`details ${id} ${slug} ${which}`);
+          signal.addEventListener("abort", () => done(undefined));
+          answer = card => act(async () => { done(card && { card }); await settled(); });
+        }),
+      };
+    });
+    const went = () => done().filter(each => /^(open|browser) /.test(each)), questions = () => did.filter(each => each.startsWith("details "));
+    const said = () => document.body.textContent!.includes("Loading…");
+
+    it("to another artifact of the server opens it in the app with the same account, and any other the browser", async () => {
+      reader = { ...team, id: "second" };
+      const wants = await framed(), link = (address: string) => wants({ op: "link", address });
+      for (const query of ["", "?version=v1"]) {
+        await link(`${server}/s/b${query}`);
+        await answer!(card);
+      }
+      assert.deepEqual([went(), questions()], [["open second b Lunch document undefined", "open second b Lunch document v1"], ["details second b undefined", "details second b v1"]]);
+      did = [];
+      const others = [`${server}/s/b#part`, `${server}/v/token`, "https://news.example.test/s/b"];
+      for (const address of others) await link(address);
+      assert.deepEqual([went(), questions()], [others.map(address => `browser ${address}`), []]);
+    });
+
+    it("opens the browser if the server does not let this person read that version here, or says nothing", async () => {
+      const wants = await framed();
+      await wants({ op: "link", address: `${server}/s/b?version=gone` });
+      assert.deepEqual(went(), []);
+      await answer!();
+      assert.deepEqual(went(), [`browser ${server}/s/b?version=gone`]);
+    });
+
+    it("to the version on the screen opens nothing, and to another version that one", async () => {
+      const wants = await framed(), link = (query = "") => wants({ op: "link", address: `${server}/s/a${query}` });
+      await link("?version=v3");
+      assert.deepEqual([went(), questions()], [[], []]);
+      await link("?version=v4");
+      await answer!(artifact);
+      assert.deepEqual(went(), ["open team a Title of a single v4"]);
+      did = [];
+      versions = [version(3, { current: true })];
+      await act(async () => root.unmount());
+      root = createRoot(document.querySelector("main")!);
+      await (await framed())({ op: "link", address: `${server}/s/a` });
+      assert.deepEqual([went(), questions()], [[], []]);
+    });
+
+    it("is asked about once, says after a moment that it loads, and can be given up", async () => {
+      const wants = await framed();
+      await wants({ op: "link", address: `${server}/s/b` });
+      for (const address of [`${server}/s/c`, "https://news.example.test/"]) await wants({ op: "link", address });
+      assert.deepEqual([questions(), went(), said()], [["details team b undefined"], [], false]);
+      await act(() => new Promise(done => setTimeout(done, 550)));
+      assert.ok(said());
+      await press("Cancel");
+      await answer!(card);
+      assert.deepEqual([went(), said()], [[], false]);
+      // The next one is followed again.
+      await wants({ op: "link", address: `${server}/s/b` });
+      await answer!(card);
+      assert.equal(went().length, 1);
+    });
+
+    for (const [how, leave] of [
+      ["opened another page", () => act(async () => { window.dispatchEvent(new window.Event("leave")); })], ["sent the app away", () => app("hidden")],
+      ["gone back", () => act(async () => { root.unmount(); root = createRoot(document.querySelector("main")!); })], ["opened the controls", () => press("Show controls")],
+    ] as const) it(`opens nothing any more once the person has ${how}`, async () => {
+      const wants = await framed();
+      for (const found of [card, undefined]) {
+        if (how === "gone back" && !found) break;
+        await wants({ op: "link", address: `${server}/s/b` });
+        const late = answer!;
+        await leave();
+        if (how === "sent the app away") await app("visible");
+        await late(found);
+        assert.deepEqual(went(), []);
+        await act(async () => { window.dispatchEvent(new window.Event("back")); });
+      }
+    });
+
+    it("in a comment does the same, and closes the comments over the page", async () => {
+      const sample = sampleComments(), sheet = () => document.querySelector("[role=dialog]");
+      (await sample.thread("split")).messages.items[0]!.content = { state: "visible", format: "lightweight", body: `${server}/s/b and https://news.example.test/` };
+      discussion = sample;
+      await visit();
+      const tap = async (kind: string, words: string) => {
+        const find = () => [...document.querySelectorAll<HTMLElement>(kind)].find(each => !away(each) && (each.getAttribute("aria-label") ?? each.textContent)!.includes(words));
+        for (let each = 0; each < 20 && !find(); each++) await act(settled);
+        await act(async () => { find()!.click(); await settled(); });
+      };
+      await tap("[role=button], button", "Show controls");
+      await tap("[role=button], button", "Comments, ");
+      await tap("[role=button]", "Priya Nair");
+      await tap("[role=link]", "https://news");
+      await tap("[role=link]", "/s/b");
+      await act(() => new Promise(done => setTimeout(done, 550)));
+      assert.ok(sheet()!.textContent!.includes("Loading…"));
+      await answer!();
+      assert.deepEqual([went(), sheet() !== null, said()], [["browser https://news.example.test/", `browser ${server}/s/b`], true, false]);
+      await tap("[role=link]", "/s/b");
+      await answer!(card);
+      assert.deepEqual([went().at(-1), sheet()], ["open team b Lunch document undefined", null]);
+    });
+
+    it("in a copy that the phone keeps does the same", async () => {
+      const copy = { name: "a", version: "v3", number: 3, uses: [] } as unknown as Copy;
+      world.copies = { ...sampleData.copies, find: async () => copy, open: () => ({ path: "/index.html", folder: "f", server, kept: {} }) } as never;
+      refused = { v3: "unreachable" };
+      await visit();
+      const link = async (targetUrl: string) => {
+        await touch();
+        await act(async () => { document.querySelector("iframe")!.dispatchEvent(new window.Event("touchend", { bubbles: true })); });
+        await act(async () => { webView.told.onOpenWindow!({ nativeEvent: { targetUrl } } as never); await settled(); });
+      };
+      await link(`${server}/s/a?version=v3`);
+      for (const found of [card, undefined]) {
+        await link(`${server}/s/b`);
+        await answer!(found);
+      }
+      assert.deepEqual(went(), ["open team b Lunch document undefined", `browser ${server}/s/b`]);
+    });
+  });
+
   it("tells of a file that came behind another app only when the app is in front again", async () => {
     const wants = await framed(), said = () => document.querySelector("main")!.textContent!.includes("The file wasn’t saved");
     await wants({ ...file, size: 3 });
@@ -2301,8 +2433,9 @@ describe("the pins on the page", () => {
   const comeWith = async (first = all) => { await visit(); await act(settled); await press(first); await waitFor(() => toScript().length); await begins(); await says(size, three()); };
   const follows = () => webView.scripts.filter(script => script.includes("window.postMessage=function")).length - webView.scripts.filter(script => script.includes("reslopeComments.end()")).length;
   const clean = () => assert.deepEqual([pins().length, follows()], [0, 0]);
-  beforeEach(() => { webView.scripts.length = 0; discussion = sampleComments(); });
-  afterEach(() => { goal = undefined; });
+  let whole: typeof viewSize;
+  beforeEach(() => { webView.scripts.length = 0; discussion = sampleComments(); whole = viewSize; });
+  afterEach(() => { goal = undefined; viewSize = whole; });
 
   it("are there with the group, its menu, the comments and the versions, and not with the button alone", async () => {
     await visit();
@@ -2585,8 +2718,10 @@ describe("the pins on the page", () => {
   });
 
   it("that are too close share one with a number, which asks whose", async () => {
+    // The page begins a little below and beside the corner of the screen.
+    viewSize = { x: 10, y: 5, width: 380, height: 790 };
     await comeWith();
-    await says(size, places(lies(markerOf("Net revenue"), 100), lies(markerOf("41 days"), 110)));
+    await says(size, places(lies(markerOf("Net revenue"), 100, { edge: 40 }), lies(markerOf("41 days"), 110, { edge: 40 })));
     await waitFor(() => pins().length);
     assert.deepEqual(pins().map(each => [each.getAttribute("aria-label"), each.textContent]), [["2 comments here, Unread", "P2"]]);
     await act(async () => { pins()[0]!.click(); await settled(); });
@@ -2594,9 +2729,26 @@ describe("the pins on the page", () => {
     // The page is beside the guard, and VoiceOver leaves out only what is beside a modal view.
     assert.equal(guard()!.getAttribute("aria-modal"), "true");
     const mei = [...document.querySelectorAll<HTMLElement>("[role=button], button")].find(each => each.getAttribute("aria-label")?.startsWith("Mei Tanaka,"))!;
+    const place = (each: HTMLElement): number[] => each.style.left ? [each.style.left, each.style.top].map(parseFloat) : place(each.parentElement!), [x, y] = place(pins()[0]!);
+    assert.deepEqual(place(mei), [x! + 10, y! + 5], "the list is at the pin");
     await act(async () => { mei.click(); await settled(); });
     await waitFor(() => named("Resolve"));
     assert.match(document.querySelector("[role=dialog]")!.textContent!, /nine of these days/);
+  });
+
+  it("that several share put the keyboard away, and what is being written stays", async () => {
+    await comeWith();
+    await press("Comments, 2 unread");
+    await begins();
+    await says(size, places(lies(markerOf("Net revenue"), 100), lies(markerOf("41 days"), 110)));
+    await waitFor(() => pins().length === 1);
+    const field = document.querySelector("textarea")!;
+    await act(async () => { field.focus(); Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!.call(field, "Half a thought"); field.dispatchEvent(new window.Event("input", { bubbles: true })); await settled(); });
+    assert.equal(document.activeElement, field);
+    await act(async () => { pins()[0]!.click(); await settled(); });
+    assert.notEqual(document.activeElement, field, "the keyboard is away");
+    await press("Close");
+    assert.equal(document.querySelector("textarea")!.value, "Half a thought");
   });
 });
 

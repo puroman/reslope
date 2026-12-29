@@ -139,6 +139,7 @@ export const sampleData: Omit<Data, "allowsHttp" | "setAllowsHttp" | "openLibrar
   publish: () => new Promise(() => {}),
   arrange: async () => undefined,
   openArtifact() {},
+  openLinked() {},
   previewAddress: async () => ({ ok: false, reason: "unreachable" }),
   findFile: async () => true,
   isGone: async () => false,

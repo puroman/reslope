@@ -44,7 +44,7 @@ interface RecordedRequest {
   method?: string; path: string; search: string; cookie?: string; protocol?: string | string[]; authorization?: string;
   realIp?: string | string[]; forwardedFor?: string | string[]; forwardedHost?: string | string[]; origin?: string;
 }
-type PreviewAnswer = (head: boolean) => { status?: number; body?: string; wait?: number };
+type PreviewAnswer = (head: boolean) => { status?: number; body?: string; wait?: number | Promise<void> };
 interface WebOptions { basePath?: string; publicUrl?: string; indexing?: string; hsts?: string; redirectHosts?: string }
 
 const fixtureTags = ["project:alpha", "format:report"];
@@ -450,7 +450,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
       });
       if (route === "/api/preview/q3/") {
         const { status = 200, body = readerPreview, wait = 0 } = previewAnswer?.(request.method === "HEAD") ?? {};
-        await delay(wait);
+        await (typeof wait === "number" ? delay(wait) : wait);
         return response.writeHead(status, { "content-type": "text/html", "content-security-policy": "sandbox allow-scripts" }).end(body);
       }
       if (actor && route === "/api/v1/artifacts/q3/sharing") {

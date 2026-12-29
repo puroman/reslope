@@ -44,7 +44,7 @@ export async function loadFile({ id, baseUrl }: Library, { slug, version, path }
     const response = await next(fetchFor(id)(`${baseUrl}/api/v1/artifacts/${encodeURIComponent(slug)}/download?${query}`, { signal: stop.signal }));
     if (response.status === 404 || response.status === 410) return no("missing");
     if (response.status !== 200 || !isOneFile(response, name, version)) return no("problem");
-    const said = response.headers.get("content-length"), reader = response.body?.getReader();
+    const sent = response.headers.get("x-artifact-size"), said = sent ?? response.headers.get("content-length"), reader = response.body?.getReader();
     if (Number(said) > largestFile) return no("large");
     /** The network can also go in the middle of a file. */
     const read = () => next(reader!.read()).catch(() => { silent = true; throw new Error("The file broke off"); });
@@ -58,7 +58,7 @@ export async function loadFile({ id, baseUrl }: Library, { slug, version, path }
       file.add(base64(part.value));
       onSize(size);
     }
-    if (said !== null && !response.headers.get("content-encoding") && size !== Number(said)) return no("unreachable");
+    if (said !== null && (sent !== null || !response.headers.get("content-encoding")) && size !== Number(said)) return no("unreachable");
     whole = true;
     return { ok: true, file };
   } catch (error) {
