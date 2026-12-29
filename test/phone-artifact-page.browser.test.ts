@@ -125,6 +125,12 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     await vi.waitFor(() => { expect(shown + late).toBe(1); }, 10_000);
     const frame = () => page.frames().find(each => each !== page.mainFrame())!;
     const reads = (text: string) => vi.waitFor(async () => { expect(await frame().$eval("output", node => node.textContent)).toBe(text); }, 10_000);
+    /** Does what leads the frame to another page, and waits until that has loaded. Only then is there anything to look at. The page keeps some loads to itself, so this hears them first. */
+    const loads = async (go: () => Promise<unknown>) => {
+      const next = await page.evaluateHandle(() => { const loaded = new Promise(done => { document.addEventListener("load", done, { once: true, capture: true }); }); return { loaded }; });
+      await go();
+      await next.evaluate(async ({ loaded }) => { await loaded; });
+    };
     /** What the app does for a new comment on a place, or to go to one. Gives how it ends. */
     const question = (what: PageQuestion) => {
       const answers: PageAnswer[] = [], { close, hear } = asking = askPage(what, { newId: randomUUID, post: command => bridge.comments(command), tapped: () => true, mark: place => { void page.evaluate(marking(place, true)); }, answer: said => { answers.push(said); } });
@@ -138,7 +144,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
       tell(places);
       return { all, ended: () => ended, close() { asking = undefined; close(); bridge.comments(null); }, /** The names of those in the window and how far down it they are. */ now: () => all.at(-1) && Object.fromEntries(inRoom(all.at(-1)!, { width: 390, height: 700 }, 0).filter(({ seen }) => seen).map(({ threadId, y }) => [threadId, Math.round(y)])), hear };
     };
-    return { page, bridge, question, follow, words, address, composes, offers, saves, files, asked, links, said, empty, frame, reads, peak: () => peak, shown: () => shown, published: () => published, late: () => late,
+    return { page, bridge, question, follow, words, address, composes, offers, saves, files, asked, links, said, empty, frame, reads, loads, peak: () => peak, shown: () => shown, published: () => published, late: () => late,
       greeted: () => heard.filter(script => script.includes('"event":"hello"')).length,
       /** What the page says is under way until `arrive`. */
       hold: () => held = [], arrive: () => { const late = held!; held = undefined; late.forEach(bridge.hear); },
@@ -235,14 +241,14 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
   });
 
   it("asks the app for a comment about a place in the page that is shown, and says whether that opened", async () => {
-    const owner = await member(server.origin), slug = await publish(owner, votes, { comments: "composer_only" }), { frame, reads, composes, asked } = await open(owner, slug, { as: await app(owner) });
+    const owner = await member(server.origin), slug = await publish(owner, votes, { comments: "composer_only" }), { frame, reads, loads, composes, asked } = await open(owner, slug, { as: await app(owner) });
     await reads("");
     const asks = (on?: string) => frame().evaluate(async on => {
       const comments = (await (window as unknown as Artifact).reslope.use("comments"))!, target = on && await comments.anchorFor!(on);
       return comments.openComposer!(...on ? [target] : []).then(() => "open", (error: { code: string }) => error.code);
     }, on);
     expect(await asks("h1")).toBe("open");
-    await frame().click("#more");
+    await loads(() => frame().click("#more"));
     await vi.waitFor(async () => { expect(await frame().$eval("h1", node => node.textContent)).toBe("More"); });
     expect(await asks()).toBe("open");
     expect(await asks()).toBe("unavailable");
@@ -345,7 +351,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
   });
 
   it("asks for no comment once the page that wanted it is gone", async () => {
-    const owner = await member(server.origin), slug = await publish(owner, votes, { comments: "composer_only" }), { page, frame, reads, composes } = await open(owner, slug, { as: await app(owner) });
+    const owner = await member(server.origin), slug = await publish(owner, votes, { comments: "composer_only" }), { page, frame, reads, loads, composes } = await open(owner, slug, { as: await app(owner) });
     await reads("");
     // The word about the file comes when the test says so.
     await page.evaluate(() => {
@@ -365,7 +371,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
       await pause(100);
     };
     await asks(async () => {
-      await frame().click("#more");
+      await loads(() => frame().click("#more"));
       await vi.waitFor(async () => { expect(await frame().$eval("h1", node => node.textContent)).toBe("More"); });
       await pause();
     });
@@ -426,7 +432,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
   });
 
   it("goes on under a new address with what was typed and the data, and takes the color of the page", async () => {
-    const owner = await member(server.origin), slug = await publish(owner), { page, bridge, address, frame, reads, shown } = await open(owner, slug);
+    const owner = await member(server.origin), slug = await publish(owner), { page, bridge, address, loads, frame, reads, shown } = await open(owner, slug);
     await reads("");
     expect(await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)).toBe("rgb(240, 253, 244)");
     await frame().type("#name", "Half a na");
@@ -442,7 +448,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     await reads("one=true");
     expect(shown()).toBe(1);
     // Back on a page that was opened under the old address.
-    await frame().evaluate(() => { document.body.replaceChildren(); location.reload(); });
+    await loads(() => frame().evaluate(() => { document.body.replaceChildren(); location.reload(); }));
     await vi.waitFor(async () => { expect(await frame().evaluate(() => [location.href, document.querySelector("h1")?.textContent, document.querySelector("base")!.href])).toEqual([address.url, "Votes", next.url]); });
   });
 
@@ -514,12 +520,12 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
   });
 
   it("gives a tapped link to the app, and stays where it is", async () => {
-    const owner = await member(server.origin), { frame, links, said, reads } = await open(owner, await publish(owner));
+    const owner = await member(server.origin), { frame, links, said, reads, loads } = await open(owner, await publish(owner));
     await reads("");
     await frame().click("#out");
     await frame().click("#other");
     await vi.waitFor(() => { expect(links).toEqual(["https://news.example.test/a", `${base()}/s/other`]); });
-    await frame().click("#more");
+    await loads(() => frame().click("#more"));
     await vi.waitFor(async () => { expect(await frame().$eval("h1", node => node.textContent)).toBe("More"); });
     // Nobody follows the data of the page before any more.
     const calls = said.map(text => JSON.parse(text)), feed = calls.find(({ op }) => op === "events");
@@ -708,19 +714,18 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
   });
 
   it("shows a file of the artifact below the clock and in the phone's own colors, and no refused move", async () => {
-    const owner = await member(server.origin), { page, frame, reads, empty } = await open(owner, await publish(owner));
+    const owner = await member(server.origin), { page, frame, reads, loads, empty } = await open(owner, await publish(owner));
     await reads("");
     await page.evaluate(() => { document.querySelector("i")!.style.height = "59px"; });
     const look = () => page.evaluate(() => [document.querySelector("iframe")!.getBoundingClientRect().top, getComputedStyle(document.documentElement).backgroundColor]);
     const seen = (top: number, color: string) => vi.waitFor(async () => { expect(await look()).toEqual([top, color]); });
-    const back = () => page.evaluate(() => { history.back(); });
     await seen(0, "rgb(240, 253, 244)");
-    await frame().click("#notes");
+    await loads(() => frame().click("#notes"));
     await seen(59, "rgb(255, 255, 255)");
     await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "dark" }]);
     // The same as the file in the frame has behind its text.
     await seen(59, "rgb(18, 18, 18)");
-    await back();
+    await loads(() => page.evaluate(() => { history.back(); }));
     await seen(0, "rgb(240, 253, 244)");
     await reads("");
     await frame().click("#settings");
@@ -735,23 +740,23 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     for (const [path, content] of [["index.html", `${quiet}<a href="map.png">Map</a><img src="map.png" width="40">`], ["map.png", new Uint8Array(picture)]] as const) { form.append("files", new File([content], path)); form.append("paths", path); }
     const { "content-type": _, ...headers } = owner.headers as Record<string, string>, reply = await fetch(`${base()}/api/v1/artifacts`, { method: "POST", headers, body: form });
     expect(reply.status, await reply.clone().text()).toBeLessThan(300);
-    const { page, frame, empty } = await open(owner, (await reply.json()).slug);
+    const { page, frame, loads, empty } = await open(owner, (await reply.json()).slug);
     // In the page of the artifact it is what was published.
     await vi.waitFor(async () => { expect(await frame().$eval("img", image => (image as HTMLImageElement).naturalWidth)).toBe(1280); });
-    await frame().click("a");
+    await loads(() => frame().click("a"));
     await vi.waitFor(async () => { expect(await frame().evaluate(() => [document.querySelector("a"), document.images[0]?.naturalWidth, document.images[0]?.getBoundingClientRect().width, document.documentElement.scrollWidth])).toEqual([null, 1280, 390, 390]); });
     expect(empty).toEqual([]);
-    await page.evaluate(() => { history.back(); });
+    await loads(() => page.evaluate(() => { history.back(); }));
     await vi.waitFor(async () => { expect(await frame().$eval("h1", title => title.textContent)).toBe("Quiet"); });
   });
 
   it("takes the colors of a file away again when the person goes back, also for a page in oklch()", async () => {
-    const owner = await member(server.origin), { page, frame } = await open(owner, await publish(owner, `${quiet}<style>html{background:oklch(0.3 0.1 250)}</style><a href="notes.txt">Notes</a>`));
+    const owner = await member(server.origin), { page, frame, loads } = await open(owner, await publish(owner, `${quiet}<style>html{background:oklch(0.3 0.1 250)}</style><a href="notes.txt">Notes</a>`));
     const colors = () => page.evaluate(() => { const { backgroundColor, colorScheme } = getComputedStyle(document.documentElement); return [backgroundColor, colorScheme]; }), own = ["rgb(0, 46, 93)", "normal"];
     await vi.waitFor(async () => { expect(await colors()).toEqual(own); });
-    await frame().click("a");
+    await loads(() => frame().click("a"));
     await vi.waitFor(async () => { expect(await colors()).toEqual(["rgb(255, 255, 255)", "light dark"]); });
-    await page.evaluate(() => { history.back(); });
+    await loads(() => page.evaluate(() => { history.back(); }));
     await vi.waitFor(async () => { expect(await colors()).toEqual(own); });
   });
 
