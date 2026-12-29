@@ -1,0 +1,195 @@
+import { createArtifactClient, type TemplateSource } from "@reslope/client";
+import { cleanName } from "@reslope/connections/names";
+import type { TemplateCopy, TemplateDetail, TemplateScope } from "@reslope/contracts/templates";
+import { copyNotice, privateNotice, removalNotice, scopes, sharingWarning, useTemplateRead, useTemplateWrite } from "@reslope/ui/templates/model";
+import { randomUUID } from "expo-crypto";
+import { useFocusEffect } from "expo-router";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { useData, type Library } from "@/data";
+import { t } from "@/i18n";
+import { Alert } from "@/parts/alert";
+import { Button } from "@/parts/button";
+import { Header, useScrollSpace } from "@/parts/header";
+import { Icon } from "@/parts/icon";
+import { useKeyboardHeight } from "@/parts/keyboard";
+import { Tabs } from "@/parts/tabs";
+import { SwitchCard } from "@/parts/switch";
+import { bytesText } from "@/size";
+
+interface Props {
+  library: Library;
+  slug?: string;
+  id?: string;
+  workspace?: string;
+  select: (id: string, workspace: string) => void;
+  close: () => void;
+  created: (copy: TemplateCopy, kind: TemplateDetail["kind"]) => void;
+}
+
+function useClient(library: Library) {
+  const { sendFor } = useData();
+  return useMemo(() => createArtifactClient({ baseUrl: library.baseUrl, fetch: sendFor(library) as typeof fetch }), [library, sendFor]);
+}
+
+/** An older server or an unavailable connection leaves the existing library unchanged. */
+export function useTemplateAccess(library: Library, usable: boolean) {
+  const client = useClient(library);
+  const { value } = useTemplateRead(useCallback(async (signal: AbortSignal) =>
+    usable && client.hasFeature(await client.instance(signal), "template-library", signal), [client, usable]));
+  return value;
+}
+
+const secondary = "text-[15px]/[21px] text-text-secondary";
+const input = "min-h-12 rounded-xl border border-border-field bg-card px-3 py-2 text-base text-foreground focus:border-ring";
+
+function Page({ title, children }: { title: string; children: ReactNode }) {
+  const { top, bottom } = useScrollSpace(), keyboard = useKeyboardHeight();
+  return <View className="flex-1 bg-background">
+    <Header title={title} />
+    <ScrollView contentInsetAdjustmentBehavior="automatic" automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled"
+      contentContainerClassName="gap-4 px-4" contentContainerStyle={{ paddingTop: top + 12, paddingBottom: bottom + 24 + (Platform.OS === "android" ? keyboard : 0) }}>
+      {children}
+    </ScrollView>
+  </View>;
+}
+
+function Options({ values, chosen, choose }: { values: readonly (TemplateScope | "")[]; chosen: string; choose: (value: TemplateScope | "") => void }) {
+  return <Tabs names={values.map(value => value ? t(scopes[value]) : t("All"))} current={values.findIndex(value => value === chosen)}
+    onChange={index => choose(values[index]!)} />;
+}
+
+const Problem = ({ text }: { text: string }) => <Text accessibilityRole="alert" className="text-base text-destructive">{t(text)}</Text>;
+const Loading = ({ problem, retry }: { problem?: string; retry: () => void }) => problem ? <>
+  <Problem text={problem} /><Button label={t("Try again")} onPress={retry} />
+</> : <Text className={secondary}>{t("Loading…")}</Text>;
+
+export function TemplatePage(props: Props) {
+  if (props.slug) return <Save {...props} slug={props.slug} />;
+  if (props.id && props.workspace) return <Details {...props} id={props.id} workspace={props.workspace} />;
+  return <List {...props} />;
+}
+
+const limit = 18;
+function List({ library, select }: Props) {
+  const { templates } = useClient(library);
+  const [query, setQuery] = useState(""), [scope, setScope] = useState<TemplateScope | "">(""), [offset, setOffset] = useState(0);
+
+  const q = query.trim();
+  const { value, problem, refresh } = useTemplateRead(useCallback((signal: AbortSignal) =>
+    templates.list({ q: q || undefined, scope: scope || undefined, offset, limit }, { signal }), [templates, q, scope, offset]), q ? 240 : 0);
+  // A saved change or removal on the screen above can change any answer.
+  useFocusEffect(useCallback(() => { refresh(); }, [refresh]));
+  return <Page title={t("Templates")}>
+    <TextInput accessibilityLabel={t("Find by task")} placeholder={t("What do you want to do?")} placeholderTextColorClassName="accent-muted-foreground"
+      className={input} maxLength={200} value={query} onChangeText={text => { setOffset(0); setQuery(text); }} />
+    <Options values={["", "builtin", "personal", "workspace"]} chosen={scope} choose={value => { setOffset(0); setScope(value); }} />
+    {!value ? <Loading problem={problem} retry={refresh} /> : <>
+      {!value.templates.length && <Text className="text-lg font-medium text-foreground">{t("No templates found")}</Text>}
+      {value.templates.map(item => <Pressable key={item.id} accessibilityRole="button" onPress={() => select(item.id, value.workspaceId)}
+        className="gap-2 rounded-2xl bg-grouped p-4 active:opacity-70">
+        <View className="flex-row items-center gap-2">
+          <Icon name={item.kind === "folder" ? "folder" : "document"} size={22} color="accent-text" />
+          <Text className="flex-1 text-[17px] font-semibold text-foreground">{cleanName(item.title, 120)}</Text>
+          <Text className="text-sm text-muted-foreground">{t(scopes[item.scope])}</Text>
+        </View>
+        {item.description ? <Text className={secondary}>{item.description}</Text> : null}
+        {q && item.matches.length > 0 ? <Text className="text-sm text-accent-text">{t("Matches {terms}", { terms: item.matches.join(", ") })}</Text> : null}
+      </Pressable>)}
+      {offset > 0 && <Button quiet label={t("Previous")} onPress={() => setOffset(offset - limit)} />}
+      {offset + limit < value.total && <Button quiet label={t("Next")} onPress={() => setOffset(offset + limit)} />}
+      <Text className={secondary}>{t("To add one, touch and hold an artifact you own and choose “Save as template”. To upload a file, share it with Reslope first.")}</Text>
+    </>}
+  </Page>;
+}
+
+function Files({ item }: { item: TemplateDetail }) {
+  const [show, setShow] = useState(50);
+  return <>
+    <View className="gap-1 rounded-xl bg-grouped p-3">
+      <Text className="text-base font-semibold text-foreground">{item.fileCount === 1 ? t("1 file") : t("{count} files", { count: item.fileCount })} · {bytesText(item.byteSize)}</Text>
+      {item.files.slice(0, show).map(file => <Text key={file} className={secondary}>{file}</Text>)}
+      {item.files.length > show && <Button quiet label={t("Show more files")} onPress={() => setShow(show + 50)} />}
+    </View>
+    <Text className={secondary}>{t(copyNotice)}</Text>
+  </>;
+}
+
+function Details({ id, workspace: workspaceId, library, created, close }: Props & { id: string; workspace: string }) {
+  const { templates } = useClient(library);
+  const { value, problem, refresh } = useTemplateRead(useCallback((signal: AbortSignal) => templates.get(id, { workspaceId, signal }), [id, templates, workspaceId]));
+  const [edit, setEdit] = useState(false), [remove, setRemove] = useState(false), [name, setName] = useState<string>();
+  const write = useTemplateWrite(randomUUID);
+  if (!value) return <Page title={t("Template")}><Loading problem={problem} retry={refresh} /></Page>;
+  if (edit) return <Editor item={value} library={library} workspaceId={workspaceId} close={() => setEdit(false)} done={() => { setEdit(false); refresh(); }} />;
+  const title = name ?? cleanName(value.title, 120);
+  return <Page title={t("Template")}>
+    <Text accessibilityRole="header" className="text-2xl font-semibold text-foreground">{cleanName(value.title, 120)}</Text>
+    <Text className={secondary}>{[t(scopes[value.scope]), ...value.capabilities].join(" · ")}</Text>
+    {value.description ? <Text className="text-base text-foreground">{value.description}</Text> : null}
+    {value.instructions ? <View className="gap-1">
+      <Text className="text-base font-medium text-foreground">{t("How to customize")}</Text>
+      <Text className={secondary}>{value.instructions}</Text>
+    </View> : null}
+    <Files item={value} />
+    <Field label={t("New artifact name")} value={title} set={setName} busy={write.busy} />
+    {write.problem && <Problem text={write.problem} />}
+    <Button label={t("Create private copy")} busy={write.busy} disabled={!title.trim()} onPress={() =>
+      void write.run({ title }, (requestId, signal) => templates.use(id, { title: title.trim(), requestId }, { workspaceId, signal }), copy => created(copy, value.kind))} />
+    {value.canManage && <>
+      <Button quiet label={t("Edit template")} disabled={write.busy} onPress={() => setEdit(true)} />
+      <Button quiet label={t("Remove template")} disabled={write.busy} onPress={() => setRemove(true)} />
+      <Alert open={remove} danger title={t("Remove “{title}”?", { title: cleanName(value.title, 120) })} message={t(removalNotice)} action={t("Remove")} onCancel={() => setRemove(false)}
+        onAction={() => { setRemove(false); void write.run("remove", (_, signal) => templates.remove(id, { workspaceId, signal }), close); }} />
+    </>}
+  </Page>;
+}
+
+function Save({ slug, library, close }: Props & { slug: string }) {
+  const { templates } = useClient(library);
+  const { value, problem, refresh } = useTemplateRead(useCallback((signal: AbortSignal) => templates.source(slug, { signal }), [templates, slug]));
+  return value ? <Editor source={{ slug, data: value }} item={value} library={library} workspaceId={value.workspaceId} close={close} done={close} />
+    : <Page title={t("Save as template")}><Loading problem={problem} retry={refresh} /></Page>;
+}
+
+function Field({ label, value, set, max = 120, busy }: { label: string; value: string; set: (text: string) => void; max?: number; busy: boolean }) {
+  return <View className="gap-1.5"><Text className={secondary}>{label}</Text>
+    <TextInput accessibilityLabel={label} className={input} multiline={max > 120} maxLength={max} value={value} onChangeText={set} editable={!busy} />
+  </View>;
+}
+
+function Editor({ source, item, library, workspaceId, close, done }: Pick<Props, "library" | "close"> & {
+  source?: { slug: string; data: TemplateSource }; item: TemplateDetail; workspaceId: string; done: () => void;
+}) {
+  const { templates } = useClient(library);
+  const [title, setTitle] = useState(cleanName(item.title, 120)), [description, setDescription] = useState(item.description.slice(0, 500));
+  const [instructions, setInstructions] = useState(item.instructions.slice(0, 2000)), [scope, setScope] = useState<"personal" | "workspace">("personal");
+  const [confirmed, setConfirmed] = useState(false);
+  const { busy, run, problem } = useTemplateWrite(randomUUID);
+  function save() {
+    const changes = { title: title.trim(), description: description.trim(), instructions: instructions.trim() };
+    if (!source) return void run(changes, (_, signal) => templates.update(item.id, changes, { workspaceId, signal }), done);
+    if (!confirmed) return;
+    const body = { ...changes, slug: source.slug, versionId: item.versionId, scope, confirmFiles: true as const };
+    void run(body, (requestId, signal) => templates.save({ ...body, requestId }, { workspaceId, signal }), done);
+  }
+  return <Page title={t(source ? "Save as template" : "Edit template")}>
+    <Field label={t("Template name")} value={title} set={setTitle} busy={busy} />
+    <Field label={t("Description")} value={description} set={setDescription} max={500} busy={busy} />
+    <Field label={t("Customization instructions")} value={instructions} set={setInstructions} max={2000} busy={busy} />
+    {source && <>
+      <Text className="text-base font-medium text-foreground">{t("Latest version of {title}", { title: cleanName(item.title, 120) })}</Text>
+      <Files item={item} />
+      {source.data.canPublishWorkspace && <Options values={["personal", "workspace"]} chosen={scope} choose={value => {
+        if (!busy) { setConfirmed(false); setScope(value === "workspace" ? value : "personal"); }
+      }} />}
+      {scope === "workspace" && <Text className="text-base font-medium text-foreground">{t("Share with {name}", { name: source.data.workspaceName })}</Text>}
+      <Text className={secondary}>{t(scope === "workspace" ? sharingWarning : privateNotice)}</Text>
+      <SwitchCard title={scope === "workspace" ? t("I’ve reviewed the files and agree to share them with {name}.", { name: source.data.workspaceName })
+        : t("I’ve reviewed the files and embedded data.")} on={confirmed} onChange={value => { if (!busy) setConfirmed(value); }} />
+    </>}
+    {problem && <Problem text={problem} />}
+    <Button label={t(source ? "Save template" : "Save changes")} busy={busy} disabled={!title.trim() || Boolean(source && !confirmed)} onPress={save} />
+    <Button label={t("Cancel")} quiet disabled={busy} onPress={close} />
+  </Page>;
+}

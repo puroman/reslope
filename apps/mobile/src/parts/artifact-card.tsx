@@ -18,7 +18,7 @@ interface Props extends Omit<CoverProps, "small" | "artifact"> {
 }
 
 /** What the phone keeps of the library around the cards, and what a card's menu does with it. Without it, or until the phone has looked, the menu has nothing of that. */
-export const Kept = createContext<{ copies?: Copy[]; onKeep: (artifact: Artifact) => void; onRemove: (copy: Copy) => void } | undefined>(undefined);
+export const Kept = createContext<{ copies?: Copy[]; onTemplate?: (slug: string) => void; onKeep: (artifact: Artifact) => void; onRemove: (copy: Copy) => void } | undefined>(undefined);
 const useCopy = ({ slug }: Artifact) => useContext(Kept)?.copies?.find(copy => copy.slug === slug);
 
 const kinds = { single: "Web page", folder: "Site folder", document: "Document" };
@@ -47,9 +47,11 @@ function Card({ library, artifact, onPress, onPin, onShare, words, dots, classNa
   const items: HeldMenuProps["items"] = [
     pinned ? { id: "pin", title: t("Unpin"), icon: "pin-off" } : { id: "pin", title: t("Pin"), icon: "pin" },
     ...(copy ? [{ id: "remove", title: t("Remove offline copy"), icon: "offline-off" } as const] : kept?.copies ? [{ id: "keep", title: t("Keep offline"), icon: "offline" } as const] : []),
+    ...(artifact.own && !artifact.inactive && kept?.onTemplate ? [{ id: "template", title: t("Save as template"), icon: "document" } as const] : []),
     { id: "share", title: t("Share"), icon: "share" },
   ];
   const onItem = (id: string) => {
+    if (id === "template") return kept?.onTemplate?.(artifact.slug);
     if (id === "remove") { if (copy) kept!.onRemove(copy); } else (id === "pin" ? onPin : id === "keep" ? kept!.onKeep : onShare)(artifact);
   };
   return (

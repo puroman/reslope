@@ -88,7 +88,7 @@ for (const mount of mounts) {
     const menu = await openActions();
     assert.equal(page.url(), feed, "Actions stays on the feed");
     const labels = (el: any) => Array.from(el.querySelectorAll('[role=menuitem]')).filter((item: any) => item.checkVisibility()).map((item: any) => item.textContent.trim());
-    assert.deepEqual(await page.$eval(menu, labels), ["Share", "Pin", "Delete"], "Move to folder waits for the first folder");
+    assert.deepEqual(await page.$eval(menu, labels), ["Share", "Pin", "Save as template", "Delete"], "Move to folder waits for the first folder");
     await page.keyboard.press("Escape");
     await page.waitForSelector(trigger + "[aria-expanded=false]:focus");
     await page.locator(link).click();
