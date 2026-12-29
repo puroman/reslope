@@ -27,21 +27,30 @@ it("none stands above the free top, where an iPhone has its clock and battery", 
   assert.deepEqual(clearOf([high, back], "open", [at(356, 63, "a"), at(20, 50, "b")], room, top), [at(356, 122, "a"), at(20, 112, "b")]);
 });
 
-const upright = { height: 852, top: 59, bottom: 34 }, turned = { height: 393, top: 0, bottom: 21 }, entries = (count: number, each = 56) => count * each + 2;
+const upright = { width: 393, height: 852, top: 59, right: 0, bottom: 34 }, turned = { width: 852, height: 393, top: 0, right: 59, bottom: 21 }, entries = (count: number, each = 56) => count * each + 2;
 
 it("the list at a shared pin stays beside it where it fits, and else moves up as far as it needs", () => {
   // Two, three and six comments. Six need more than the list may have, and scroll.
-  const tops = (y: number, screen: typeof upright) => [2, 3, 6].map(count => listAt(y, entries(count), screen).top);
-  assert.deepEqual([59, 400, 780].map(y => tops(y, upright)), [[59, 59, 59], [400, 400, 400], [704, 648, 594]]);
-  assert.deepEqual([0, 180, 340].map(y => tops(y, turned)), [[0, 0, 0], [180, 180, 148], [258, 202, 148]]);
+  const tops = (y: number, screen: typeof upright) => [2, 3, 6].map(count => listAt({ x: 100, y }, entries(count), screen).top);
+  assert.deepEqual([59, 400, 780].map(y => tops(y, upright)), [[59, 59, 59], [400, 400, 400], [696, 640, 586]]);
+  assert.deepEqual([0, 180, 340].map(y => tops(y, turned)), [[0, 0, 0], [180, 180, 140], [250, 194, 140]]);
   // The last place where it fits is still its own.
-  assert.deepEqual([704, 705].map(y => listAt(y, entries(2), upright).top), [704, 704]);
+  assert.deepEqual([696, 697].map(y => listAt({ x: 100, y }, entries(2), upright).top), [696, 696]);
+});
+
+it("the list begins at its pin from left to right too, and moves left only as far as it needs", () => {
+  // Pins at the left, in the middle and at the right of the page. Beside the panel the page ends earlier.
+  const lefts = (screen: typeof upright, ...pins: number[]) => pins.map(x => listAt({ x, y: 100 }, entries(3), screen).left);
+  assert.deepEqual(lefts(upright, 20, 180, 349), [20, 117, 117]);
+  assert.deepEqual(lefts(turned, 79, 400, 749), [79, 400, 517]);
+  assert.deepEqual(lefts({ ...turned, right: 390 }, 79, 260, 418), [79, 186, 186]);
+  assert.deepEqual(lefts(turned, 517, 518), [517, 517]);
 });
 
 it("the whole list is on the screen, also with large text, after a turn and where there is little room", () => {
-  for (const screen of [upright, turned, { height: 200, top: 24, bottom: 48 }]) for (const count of [2, 3, 6]) for (const each of [56, 110]) for (let y = screen.top; y < 900; y += 7) {
-    const { top, maxHeight } = listAt(y, entries(count, each), screen), height = Math.min(maxHeight, entries(count, each));
-    assert.ok(maxHeight <= 224 && top >= screen.top && top + height <= screen.height - screen.bottom, JSON.stringify({ screen, count, each, y, top, maxHeight }));
-    assert.ok(top === y || top + height === screen.height - screen.bottom, "no farther up than it needs");
+  for (const screen of [upright, turned, { width: 320, height: 200, top: 24, right: 48, bottom: 48 }]) for (const count of [2, 3, 6]) for (const each of [56, 110]) for (let y = screen.top; y < 900; y += 7) {
+    const { left, top, width, maxHeight } = listAt({ x: y, y }, entries(count, each), screen), height = Math.min(maxHeight, entries(count, each)), end = screen.height - screen.bottom - 8;
+    assert.ok(maxHeight <= 224 && top >= screen.top && top + height <= end && left + width <= screen.width - screen.right - 12, JSON.stringify({ screen, count, each, y, left, top, maxHeight }));
+    assert.ok(top === y || top + height === end, "no farther up than it needs");
   }
 });
