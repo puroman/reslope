@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quarterly business report</title>
+<style>
+:root{--ink:#1a2632;--muted:#576574;--paper:#f4f6f9;--line:#dae0e6;--accent:#274eae;--wash:#ecf1ff}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.48 system-ui,sans-serif;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+main{max-width:1160px;margin:auto;padding:clamp(16px,4vw,54px)}
+h1,h2,h3,p,figure{margin:0}
+h1,h2,h3{line-height:1.13;letter-spacing:-.035em}
+h1{font-size:clamp(32px,5vw,56px)}
+h2{font-size:23px}h3{font-size:18px}
+small,.muted{font-size:14px;color:var(--muted)}
+.kicker{font:600 12px/1.5 ui-monospace,monospace;letter-spacing:.12em;text-transform:uppercase}
+.row,header{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:16px;margin-bottom:28px}
+header strong{color:var(--accent)}
+.stack{display:grid;gap:16px;align-content:start}
+.panel{background:white;border:1px solid var(--line);border-radius:16px;padding:clamp(16px,2.4vw,28px)}
+label{display:grid;gap:6px;font-size:14px;font-weight:600}
+button,select,input,textarea{max-width:100%;font:inherit;color:inherit;background:white;border:1px solid var(--line);border-radius:9px;padding:10px 14px;min-height:44px}
+input,select,textarea{font-size:16px;font-weight:400}
+button,select,summary,input[type=checkbox]{cursor:pointer}
+button{font-weight:600}
+button.primary,button[aria-pressed=true]{background:var(--accent);color:white;border-color:transparent}
+button:hover:enabled,select:hover{border-color:var(--accent);filter:brightness(.96)}
+button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:3px solid #1973e3;outline-offset:3px}
+input[type=checkbox]{accent-color:var(--accent);width:21px;height:21px;flex:none;margin:0}
+[hidden]{display:none!important}
+.pill{display:inline-block;border-radius:20px;padding:4px 10px;font-size:13px;background:var(--wash);color:var(--accent);font-weight:600}
+@media(max-width:600px){header{gap:6px;margin-bottom:20px}.row{gap:8px}}
+
+:root{--paper:#faf7ef;--ink:#292721;--muted:#68645b;--line:#d8d2c2;--accent:#904025}
+header{border-bottom:3px double var(--ink)}
+header strong{font:italic 26px Georgia,serif}
+h1{font:clamp(42px,6vw,78px)/1.03 Georgia,serif;letter-spacing:-.05em;max-width:15em}
+nav{margin:24px 0}
+button{background:transparent;border-radius:30px;min-width:80px}
+section{display:grid;grid-template-columns:1fr 1.4fr;border-block:1px solid var(--line);padding:24px 0;gap:30px}
+#revenue{display:block;font:clamp(46px,6vw,76px)/1.25 Georgia,serif;letter-spacing:-.04em}
+#change{color:var(--accent);font-weight:bold}
+#months{display:flex;align-items:flex-end;gap:16px;text-align:center}
+#months div{flex:1;font-size:14px}
+#months i{background:repeating-linear-gradient(120deg,#c87754 0 4px,#e49976 4px 6px);display:block;margin:6px 0}
+#months div:last-child i{background:var(--accent)}
+footer{display:grid;grid-template-columns:1fr 1fr;gap:30px;margin-top:24px}
+footer p,details{max-width:52ch}
+summary{font-weight:600;min-height:44px;padding:10px 0;margin-bottom:8px}
+@media(max-width:690px){section,footer{grid-template-columns:1fr;gap:18px}#months{gap:8px}button{min-width:auto}}
+
+</style>
+</head>
+<body>
+<main>
+<header><strong>The Orchard Review</strong><small>Q2 &nbsp; / &nbsp; Sample figures in USD</small></header>
+<h1>Repeat orders lifted the spring quarter.</h1>
+<nav id="regions" class="row" aria-label="Sales region"><button aria-pressed="true">All regions</button><button>East</button><button>West</button></nav>
+<section>
+  <div aria-live="polite"><span class="kicker" id="scope">All regions · Revenue</span><strong id="revenue">$195,000</strong><p id="change">+25% vs. Q1</p></div>
+  <figure id="months" aria-label="Monthly revenue">
+    <div>$54,000<i style="height:95px"></i>Apr</div><div>$61,000<i style="height:107px"></i>May</div><div>$80,000<i style="height:140px"></i>Jun</div>
+  </figure>
+</section>
+<footer>
+  <div class="stack"><h2>What changed</h2><p>The June reorder campaign brought both regions to their strongest month. Keep the reminder in place and compare margin on the next cohort.</p></div>
+  <details><summary>Calculation notes</summary>Revenue includes shipped orders net of returns. Growth compares the quarter total to the previous three months, rounded to one decimal place.</details>
+</footer>
+</main>
+<script>
+"use strict";
+const $ = selector => document.querySelector(selector);
+function node(tag, text, className = "") {
+  const element = document.createElement(tag);
+  element.textContent = text;
+  element.className = className;
+  return element;
+}
+
+const regions = {
+  East: { months: [30000, 35000, 46000], prior: 86000 },
+  West: { months: [24000, 26000, 34000], prior: 70000 },
+};
+const money = value => "$" + value.toLocaleString("en-US");
+const sum = values => values.reduce((a, b) => a + b, 0);
+function show(name) {
+  const rows = name === "All regions" ? Object.values(regions) : [regions[name]];
+  const labels = ["Apr", "May", "Jun"];
+  const months = labels.map((_, i) => sum(rows.map(row => row.months[i])));
+  const total = sum(months);
+  const prior = sum(rows.map(row => row.prior));
+  $("#scope").textContent = name + " · Revenue";
+  $("#revenue").textContent = money(total);
+  $("#change").textContent = prior ? (total > prior ? "+" : "") + Number(((total / prior - 1) * 100).toFixed(1)) + "% vs. Q1" : "No prior revenue";
+  $("#months").replaceChildren(...months.map((value, i) => {
+    const column = node("div", money(value));
+    const bar = node("i", "");
+    bar.style.height = 140 * value / Math.max(1, ...months) + "px";
+    column.append(bar, labels[i]);
+    return column;
+  }));
+  for (const button of $("#regions").children) button.setAttribute("aria-pressed", button.dataset.region === name);
+}
+$("#regions").replaceChildren(...["All regions", ...Object.keys(regions)].map(name => {
+  const button = node("button", name);
+  button.dataset.region = name;
+  button.onclick = () => show(name);
+  return button;
+}));
+show("All regions");
+</script>
+</body>
+</html>

@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Project tracker</title>
+<style>
+:root{--ink:#1a2632;--muted:#576574;--paper:#f4f6f9;--line:#dae0e6;--accent:#274eae;--wash:#ecf1ff}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.48 system-ui,sans-serif;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+main{max-width:1160px;margin:auto;padding:clamp(16px,4vw,54px)}
+h1,h2,h3,p,figure{margin:0}
+h1,h2,h3{line-height:1.13;letter-spacing:-.035em}
+h1{font-size:clamp(32px,5vw,56px)}
+h2{font-size:23px}h3{font-size:18px}
+small,.muted{font-size:14px;color:var(--muted)}
+.kicker{font:600 12px/1.5 ui-monospace,monospace;letter-spacing:.12em;text-transform:uppercase}
+.row,header{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:16px;margin-bottom:28px}
+header strong{color:var(--accent)}
+.stack{display:grid;gap:16px;align-content:start}
+.panel{background:white;border:1px solid var(--line);border-radius:16px;padding:clamp(16px,2.4vw,28px)}
+label{display:grid;gap:6px;font-size:14px;font-weight:600}
+button,select,input,textarea{max-width:100%;font:inherit;color:inherit;background:white;border:1px solid var(--line);border-radius:9px;padding:10px 14px;min-height:44px}
+input,select,textarea{font-size:16px;font-weight:400}
+button,select,summary,input[type=checkbox]{cursor:pointer}
+button{font-weight:600}
+button.primary,button[aria-pressed=true]{background:var(--accent);color:white;border-color:transparent}
+button:hover:enabled,select:hover{border-color:var(--accent);filter:brightness(.96)}
+button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:3px solid #1973e3;outline-offset:3px}
+input[type=checkbox]{accent-color:var(--accent);width:21px;height:21px;flex:none;margin:0}
+[hidden]{display:none!important}
+.pill{display:inline-block;border-radius:20px;padding:4px 10px;font-size:13px;background:var(--wash);color:var(--accent);font-weight:600}
+@media(max-width:600px){header{gap:6px;margin-bottom:20px}.row{gap:8px}}
+
+:root{--paper:#f8f8fb;--ink:#252541;--accent:#5848b4;--wash:#eeeaff}
+.top{display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between}
+progress{display:block;margin-top:5px;accent-color:var(--accent);height:12px}
+form{margin:24px 0}
+#task{flex:2 1 200px}#owner{flex:1 1 100px}
+#board{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+section{background:#eaebf2;border-radius:14px;padding:14px}
+section:nth-child(2){background:#eee9fb}section:nth-child(3){background:#e0f0ed}
+section h2{font-size:16px;padding:4px}
+article{padding:18px;background:white;border-radius:12px;box-shadow:0 2px 3px #2030480d}
+article select{border-radius:8px;font-size:14px;padding:8px;margin-left:auto}
+article span{flex:1 1 60px}
+@media(max-width:800px){#board{grid-template-columns:1fr}form button{flex:auto}}
+
+</style>
+</head>
+<body>
+<main>
+<header><strong>◒ &nbsp; Kite &nbsp; / &nbsp; Sprint 04</strong><small>Sample board · Session only</small></header>
+<div class="top"><h1>Pilot launch</h1>
+  <div><b id="progress" aria-live="polite">2 of 6 done</b><progress aria-label="Tasks done" max="6" value="2"></progress></div>
+</div>
+<form class="row">
+  <input id="task" placeholder="New task" aria-label="Task title" maxlength="120" required>
+  <input id="owner" placeholder="Owner" aria-label="Owner" maxlength="40">
+  <button id="add" class="primary">+ Add task</button>
+</form>
+<div id="board">
+  <section class="stack"><h2>To do</h2>
+    <article class="stack"><b>Test the signup flow</b><div class="row"><span>Ara</span><select aria-label="Status"><option>To do</option></select></div></article>
+    <article class="stack"><b>Prepare welcome email</b><div class="row"><span>Milo</span><select aria-label="Status"><option>To do</option></select></div></article>
+  </section>
+  <section class="stack"><h2>In progress</h2>
+    <article class="stack"><b>Record a walkthrough</b><div class="row"><span>Eden</span><select aria-label="Status"><option>In progress</option></select></div></article>
+    <article class="stack"><b>Polish empty states</b><div class="row"><span>Ara</span><select aria-label="Status"><option>In progress</option></select></div></article>
+  </section>
+  <section class="stack"><h2>Done</h2>
+    <article class="stack"><b>Choose five pilot teams</b><div class="row"><span>Milo</span><select aria-label="Status"><option>Done</option></select></div></article>
+    <article class="stack"><b>Confirm launch date</b><div class="row"><span>Eden</span><select aria-label="Status"><option>Done</option></select></div></article>
+  </section>
+</div>
+</main>
+<script>
+"use strict";
+const $ = selector => document.querySelector(selector);
+function node(tag, text, className = "") {
+  const element = document.createElement(tag);
+  element.textContent = text;
+  element.className = className;
+  return element;
+}
+
+const tasks = [
+  {
+    "title": "Test the signup flow",
+    "owner": "Ara",
+    "status": "To do"
+  },
+  {
+    "title": "Prepare welcome email",
+    "owner": "Milo",
+    "status": "To do"
+  },
+  {
+    "title": "Record a walkthrough",
+    "owner": "Eden",
+    "status": "In progress"
+  },
+  {
+    "title": "Polish empty states",
+    "owner": "Ara",
+    "status": "In progress"
+  },
+  {
+    "title": "Choose five pilot teams",
+    "owner": "Milo",
+    "status": "Done"
+  },
+  {
+    "title": "Confirm launch date",
+    "owner": "Eden",
+    "status": "Done"
+  }
+];
+const stages = ["To do", "In progress", "Done"];
+function render(moved) {
+  let focus;
+  const done = tasks.filter(task => task.status === "Done").length;
+  $("progress").max = tasks.length || 1;
+  $("progress").value = done;
+  $("#progress").textContent = done + " of " + tasks.length + " done";
+  $("#board").replaceChildren(...stages.map(stage => {
+    const column = node("section", "", "stack");
+    const items = tasks.filter(task => task.status === stage);
+    column.append(node("h2", stage + "  ·  " + items.length));
+    if (!items.length) column.append(node("small", "No tasks here."));
+    for (const task of items) {
+      const card = node("article", "", "stack");
+      const row = node("div", "", "row");
+      const select = node("select", "");
+      select.setAttribute("aria-label", "Move " + task.title);
+      for (const status of stages) select.add(new Option(status, status));
+      select.value = stage;
+      select.onchange = () => { task.status = select.value; render(task); };
+      if (moved === task) focus = select;
+      row.append(node("span", task.owner), select);
+      card.append(node("b", task.title), row);
+      column.append(card);
+    }
+    return column;
+  }));
+  focus?.focus();
+}
+$("form").onsubmit = event => {
+  event.preventDefault();
+  const title = $("#task").value.trim();
+  if (!title) return $("#task").focus();
+  tasks.unshift({ title, owner: $("#owner").value.trim() || "Unassigned", status: stages[0] });
+  $("form").reset();
+  render();
+  $("#task").focus();
+};
+render();
+</script>
+</body>
+</html>

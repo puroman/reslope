@@ -1,0 +1,412 @@
+[
+  {
+    "id": "builtin-slide-deck",
+    "title": "Launch slide deck",
+    "description": "Present a proposal in five slides, from the customer problem through the pilot results and the decision.",
+    "aliases": [
+      "quarterly business review deck",
+      "leadership presentation",
+      "QBR for leadership",
+      "presentation",
+      "pitch deck",
+      "slides",
+      "product launch",
+      "strategy talk",
+      "keynote",
+      "slide show"
+    ],
+    "scope": "builtin",
+    "kind": "single",
+    "versionId": "c0048d062e9f5645520ba8c10aff1bf405520cfdc5a462443ad980b77197b1f0",
+    "capabilities": [],
+    "instructions": "Edit the five article elements in index.html, including the pilot figures and decision criteria. Clone an article to add a slide. Navigation, position and keyboard shortcuts follow the article order. Adjust the cover drawing in the SVG.",
+    "declaration": {},
+    "demo": "https://reslope.dev/templates/#builtin-slide-deck",
+    "download": "https://reslope.dev/templates/builtin-slide-deck.html.txt",
+    "sha256": "b00aea61d2cdadd4acdfa31c9981b25b6f3027267b6f0272268fdcbb195e33e4"
+  },
+  {
+    "id": "builtin-report",
+    "title": "Quarterly business report",
+    "description": "Compare revenue by region, review monthly growth and open the calculation notes behind the quarter.",
+    "aliases": [
+      "quarterly results",
+      "executive summary",
+      "business review",
+      "sales report",
+      "financial reporting",
+      "quarterly summary"
+    ],
+    "scope": "builtin",
+    "kind": "single",
+    "versionId": "6bddf81e666e1b59851b9269205c999c8d84d4970830ba262366ae30b4711c0e",
+    "capabilities": [],
+    "instructions": "In index.html replace the regions object with three monthly revenue amounts per region and prior-quarter totals in USD. Update the dates, findings and methodology in the markup. Bar heights and growth rates calculate automatically.",
+    "declaration": {},
+    "demo": "https://reslope.dev/templates/#builtin-report",
+    "download": "https://reslope.dev/templates/builtin-report.html.txt",
+    "sha256": "2a162209eb2079767553af4169cea8b49950e150ede39d1c1d951049fc1b18c1"
+  },
+  {
+    "id": "builtin-crm",
+    "title": "Sales CRM",
+    "description": "Find a customer, update a deal stage and record the next follow-up. The open pipeline total adjusts as deals close.",
+    "aliases": [
+      "sales opportunities",
+      "sales follow-up",
+      "manage leads",
+      "track deals",
+      "customer relationship management",
+      "sales pipeline",
+      "deal tracker",
+      "contacts",
+      "accounts",
+      "leads",
+      "prospects"
+    ],
+    "scope": "builtin",
+    "kind": "single",
+    "versionId": "b8f556e9b4f62a238926d2deade21c4d78caecb430d1372a2e8ecb9acc3ce314",
+    "capabilities": [],
+    "instructions": "Edit the deals array and stages in index.html. Values are in USD. The list, editor and open balance use those records. Changes last until reload. To persist them, store records separately with restricted Reslope data rules.",
+    "declaration": {},
+    "demo": "https://reslope.dev/templates/#builtin-crm",
+    "download": "https://reslope.dev/templates/builtin-crm.html.txt",
+    "sha256": "08d58bcd25df21142e6572cdc42fde0bec778e6516aed77a2e66268846024145"
+  },
+  {
+    "id": "builtin-erm",
+    "title": "Enterprise risk register",
+    "description": "Filter a 5×5 risk matrix, review mitigation plans by owner and rescore exposure as conditions change.",
+    "aliases": [
+      "ERM",
+      "enterprise risk management",
+      "heat map",
+      "risk assessment",
+      "risk matrix",
+      "mitigation tracker",
+      "governance",
+      "hazard analysis",
+      "probability and severity",
+      "likelihood and impact",
+      "risk scoring",
+      "prioritize risks",
+      "risk mitigation",
+      "exposure assessment"
+    ],
+    "scope": "builtin",
+    "kind": "single",
+    "versionId": "3e5d29bf3e507f1d277553bfbb8a49fa42cd9781d6f5de8a35f522e59b68316c",
+    "capabilities": [],
+    "instructions": "Replace risks in the index.html script. Use integer likelihood and impact ratings from 1 to 5. The matrix counts risks by rating pair and sorts the register by their product. Edit the color bands in the styles. Changes reset on reload.",
+    "declaration": {},
+    "demo": "https://reslope.dev/templates/#builtin-erm",
+    "download": "https://reslope.dev/templates/builtin-erm.html.txt",
+    "sha256": "f6c5c538c5b6e49a4f59cf3d64928ee489bb08cbe4df888db85b4c1d20abf552"
+  },
+  {
+    "id": "builtin-erp",
+    "title": "ERP production planner",
+    "description": "Turn a build quantity into material requirements, check stock coverage and draft purchase orders for missing parts.",
+    "aliases": [
+      "enterprise resource planning",
+      "inventory",
+      "procurement",
+      "bill of materials",
+      "MRP",
+      "supply chain",
+      "manufacturing",
+      "stock control",
+      "factory batch",
+      "production run",
+      "manufacture goods",
+      "assembly components",
+      "inventory shortages",
+      "buy parts",
+      "reorder materials",
+      "warehouse stock",
+      "purchasing"
+    ],
+    "scope": "builtin",
+    "kind": "single",
+    "versionId": "130bbd94f5298542baf5356fb67d19bd53fbc4489746138b15a4fdd9eb0ca9e1",
+    "capabilities": [],
+    "instructions": "Change the parts array in index.html. Set units per assembly, stock on hand and unit cost in dollars. Edit the build quantity to plan a run. Orders stay in the session as incoming supply and never go to a supplier.",
+    "declaration": {},
+    "demo": "https://reslope.dev/templates/#builtin-erp",
+    "download": "https://reslope.dev/templates/builtin-erp.html.txt",
+    "sha256": "8593d4909522c47226a8a5fd2dbf2f3f3373a2f3cd2d7a31b412a32d1d9ad91d"
+  },
+  {
+    "id": "builtin-project-tracker",
+    "title": "Project tracker",
+    "description": "Run a three-column Kanban board, assign new tasks and move work to completion with a live progress meter.",
+    "aliases": [
+      "kanban",
+      "project management",
+      "sprint board",
+      "task list",
+      "track projects",
+      "todo",
+      "project status",
+      "to-do list",
+      "mark done",
+      "assign work",
+      "overdue tasks",
+      "deadlines",
+      "blocked work",
+      "project progress",
+      "task board"
+    ],
+    "scope": "builtin",
+    "kind": "single",
+    "versionId": "9404b9aa4782b05b3fedf56259c95aacf28c2fa3d3678fda920ca4e9e336ca9a",
+    "capabilities": [],
+    "instructions": "In index.html replace tasks with titles, owners and one of the three status names. Update the sprint heading and lane colors. Use the status menus to move cards by keyboard or touch. The board resets on reload.",
+    "declaration": {},
+    "demo": "https://reslope.dev/templates/#builtin-project-tracker",
+    "download": "https://reslope.dev/templates/builtin-project-tracker.html.txt",
+    "sha256": "11a0fb218336dc716a42c8fe78e6cb511e9ee689637044c339e2e1798e89058b"
+  },
+  {
+    "id": "builtin-kpi-dashboard",
+    "title": "KPI dashboard",
+    "description": "Explore monthly product metrics and inspect changes from the previous month with a reusable chart component.",
+    "aliases": [
+      "analytics",
+      "key performance indicators",
+      "KPI explorer",
+      "interactive chart",
+      "web component",
+      "data visualization",
+      "metrics dashboard",
+      "visualize trends",
+      "plot metrics",
+      "customer growth",
+      "product usage",
+      "user adoption",
+      "active users",
+      "retention rate",
+      "sessions",
+      "monthly performance"
+    ],
+    "scope": "builtin",
+    "kind": "single",
+    "versionId": "dfdff49b7393bfe82a180140d826b0a7c8c3639d2abd005d2866f4f0e34319b3",
+    "capabilities": [],
+    "instructions": "Edit metrics and months in index.html, keeping one nonnegative number per month. To reuse the component, copy the month-bars styles and MonthBars class with its registration, then call .plot(labels, values, unit). Listen for the month event to read the selected index.",
+    "declaration": {},
+    "demo": "https://reslope.dev/templates/#builtin-kpi-dashboard",
+    "download": "https://reslope.dev/templates/builtin-kpi-dashboard.html.txt",
+    "sha256": "a4d75cc05a4e6085f09a0c44e072332736dabc6f2335c27446afc6b52c0caf7e"
+  },
+  {
+    "id": "builtin-product-roadmap",
+    "title": "Product roadmap",
+    "description": "Plan a six-month release timeline, filter by team and explore the outcome and lead for each initiative.",
+    "aliases": [
+      "Gantt chart",
+      "release plan",
+      "milestones",
+      "product strategy",
+      "project timeline",
+      "schedule",
+      "feature planning",
+      "quarterly releases",
+      "team priorities",
+      "feature delivery",
+      "product initiatives"
+    ],
+    "scope": "builtin",
+    "kind": "single",
+    "versionId": "4195b8f99399678ce5f816a7268015b26381ea3edba7a5e6e5542ddf7f3a3da1",
+    "capabilities": [],
+    "instructions": "Replace initiatives in index.html. Number start and end months from 1 through 6 inclusive. Edit months and the half-year title for your calendar. Adjust the team colors in the stylesheet.",
+    "declaration": {},
+    "demo": "https://reslope.dev/templates/#builtin-product-roadmap",
+    "download": "https://reslope.dev/templates/builtin-product-roadmap.html.txt",
+    "sha256": "d558183f2652d317bdc1a1e400ba0c2f37e8057c08c847e36a86d0aba5459905"
+  },
+  {
+    "id": "builtin-meeting-notes",
+    "title": "Meeting notes and decisions",
+    "description": "Capture decisions during a team meeting and check off the follow-ups assigned to each participant.",
+    "aliases": [
+      "meeting minutes",
+      "decision log",
+      "agenda",
+      "team sync",
+      "action items",
+      "weekly standup",
+      "record decisions",
+      "meeting outcomes",
+      "discussion summary",
+      "follow up tasks",
+      "call recap",
+      "follow ups",
+      "planning meeting"
+    ],
+    "scope": "builtin",
+    "kind": "single",
+    "versionId": "206e6cf84f464752327497cc4e0bb9f369680713900503a487034d545024cb45",
+    "capabilities": [],
+    "instructions": "Edit the meeting summary, decisions list and action labels in index.html. Add another checkbox label for each follow-up. The progress counter reads the checklist. Copy new notes into the source before reloading.",
+    "declaration": {},
+    "demo": "https://reslope.dev/templates/#builtin-meeting-notes",
+    "download": "https://reslope.dev/templates/builtin-meeting-notes.html.txt",
+    "sha256": "c332668fd4923a0145100fe6c37dfe33699daef7cfd09d1e026c61a75c2c564e"
+  },
+  {
+    "id": "builtin-incident-review",
+    "title": "Incident review",
+    "description": "Replay a service outage minute by minute, inspect the evidence behind each decision and track corrective actions.",
+    "aliases": [
+      "postmortem",
+      "incident timeline",
+      "root cause analysis",
+      "retrospective",
+      "service disruption",
+      "outage review",
+      "SRE",
+      "downtime",
+      "site down",
+      "failure analysis",
+      "prevent recurrence",
+      "corrective action",
+      "service recovery",
+      "incident response"
+    ],
+    "scope": "builtin",
+    "kind": "single",
+    "versionId": "c970f515934c45b30dc6613fbdbfa87cb7306d7e267fba83bc95c1fcd8523ddb",
+    "capabilities": [],
+    "instructions": "Edit events in the index.html script and the impact and follow-up text in the markup. Use one time zone and order entries chronologically. The selected entry controls the evidence pane. Checkmarks are session-only.",
+    "declaration": {},
+    "demo": "https://reslope.dev/templates/#builtin-incident-review",
+    "download": "https://reslope.dev/templates/builtin-incident-review.html.txt",
+    "sha256": "dc5dbd7c6e956d0e3473f68a473658fec9402d03f706828aebe0b2b49b715657"
+  },
+  {
+    "id": "builtin-budget-planner",
+    "title": "Budget planner",
+    "description": "Model event costs, see the breakdown by category and test how spending changes the available budget.",
+    "aliases": [
+      "expense calculator",
+      "cost breakdown",
+      "budgeting",
+      "plan spending",
+      "financial plan",
+      "what if",
+      "event budget",
+      "money left",
+      "remaining funds",
+      "balance after expenses",
+      "vendor payment",
+      "paying suppliers",
+      "spending limits",
+      "cash allocation"
+    ],
+    "scope": "builtin",
+    "kind": "single",
+    "versionId": "bc37600b77552a68cca2838d72aa6fe792d8899e0f70e86585169be4bc7bff2e",
+    "capabilities": [],
+    "instructions": "Update the budget input and costs array in index.html. Enter whole USD amounts. The ring shows each category as a share of total spending. Reset returns to your starting amounts and reload clears the scenario.",
+    "declaration": {},
+    "demo": "https://reslope.dev/templates/#builtin-budget-planner",
+    "download": "https://reslope.dev/templates/builtin-budget-planner.html.txt",
+    "sha256": "b64d02cf4b8f78984b8e302dab44c118071f8af4b5e21db8830593827aa65cac"
+  },
+  {
+    "id": "builtin-service-intake",
+    "title": "Service request intake",
+    "description": "Log a request, classify it and advance it through a support queue. Switch from sample tickets to Reslope data with admin access.",
+    "aliases": [
+      "help desk",
+      "support tickets",
+      "intake form",
+      "service desk",
+      "triage requests",
+      "shared data",
+      "request tracking"
+    ],
+    "scope": "builtin",
+    "kind": "single",
+    "versionId": "0b71a4fe3746b8756fa34dd7a693b635e586e77038c855d7e50de2feca3593a6",
+    "capabilities": [
+      "db"
+    ],
+    "instructions": "Edit the category options, stages and sample tickets in index.html. Sample changes stay in memory. In the Reslope reader choose Open admin queue to use the latest 50 requests in the tickets collection. Only data admins can read or write it by default. Review db.rules before changing access.",
+    "declaration": {
+      "db": {
+        "rules": [
+          {
+            "path": "",
+            "read": "admin",
+            "write": "admin"
+          }
+        ]
+      }
+    },
+    "demo": "https://reslope.dev/templates/#builtin-service-intake",
+    "download": "https://reslope.dev/templates/builtin-service-intake.html.txt",
+    "sha256": "a3febd2e4d2f667678f370be7a77b2bc209b172d61a8f01c4b7d508543f062b3"
+  },
+  {
+    "id": "builtin-linear-triage",
+    "title": "Linear issue triage",
+    "description": "Search a Linear project snapshot, spot unassigned work and request a refresh through an owner-approved connector.",
+    "aliases": [
+      "connector",
+      "Linear backlog",
+      "sync issues",
+      "unassigned bugs",
+      "engineering triage",
+      "issue tracker",
+      "live data",
+      "bug queue"
+    ],
+    "scope": "builtin",
+    "kind": "single",
+    "versionId": "cb60c02f830bd6fc5f9d7802bb8b2a77c6e96d50ca1baf0af43ddab45b6e1e68",
+    "capabilities": [
+      "connectors",
+      "db",
+      "linear"
+    ],
+    "instructions": "Set capabilities.connectors.linear.requests.backlog.project to the exact Linear project name. The owner must connect and approve Linear in Reslope. Keep credentials out of the artifact. Owner-only data at live/backlog refreshes hourly. Edit the sample issues and the render function in index.html. A single snapshot has a document size limit, so use a small project.",
+    "declaration": {
+      "db": {
+        "rules": [
+          {
+            "path": "",
+            "read": "owner",
+            "write": "owner"
+          }
+        ]
+      },
+      "connectors": {
+        "linear": {
+          "type": "linear",
+          "every": "1h",
+          "run": "owner",
+          "requests": {
+            "backlog": {
+              "project": "Field guide",
+              "fields": [
+                "identifier",
+                "title",
+                "state",
+                "assignee",
+                "priority"
+              ],
+              "into": "live/backlog"
+            }
+          }
+        }
+      }
+    },
+    "demo": "https://reslope.dev/templates/#builtin-linear-triage",
+    "download": "https://reslope.dev/templates/builtin-linear-triage.html.txt",
+    "sha256": "24eb662d329be38619369b3f90664c593ef26352f98e8297b8b50c695e7c6322"
+  }
+]

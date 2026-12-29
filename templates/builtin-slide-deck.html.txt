@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Launch slide deck</title>
+<style>
+:root{--ink:#1a2632;--muted:#576574;--paper:#f4f6f9;--line:#dae0e6;--accent:#274eae;--wash:#ecf1ff}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.48 system-ui,sans-serif;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+main{max-width:1160px;margin:auto;padding:clamp(16px,4vw,54px)}
+h1,h2,h3,p,figure{margin:0}
+h1,h2,h3{line-height:1.13;letter-spacing:-.035em}
+h1{font-size:clamp(32px,5vw,56px)}
+h2{font-size:23px}h3{font-size:18px}
+small,.muted{font-size:14px;color:var(--muted)}
+.kicker{font:600 12px/1.5 ui-monospace,monospace;letter-spacing:.12em;text-transform:uppercase}
+.row,header{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:16px;margin-bottom:28px}
+header strong{color:var(--accent)}
+.stack{display:grid;gap:16px;align-content:start}
+.panel{background:white;border:1px solid var(--line);border-radius:16px;padding:clamp(16px,2.4vw,28px)}
+label{display:grid;gap:6px;font-size:14px;font-weight:600}
+button,select,input,textarea{max-width:100%;font:inherit;color:inherit;background:white;border:1px solid var(--line);border-radius:9px;padding:10px 14px;min-height:44px}
+input,select,textarea{font-size:16px;font-weight:400}
+button,select,summary,input[type=checkbox]{cursor:pointer}
+button{font-weight:600}
+button.primary,button[aria-pressed=true]{background:var(--accent);color:white;border-color:transparent}
+button:hover:enabled,select:hover{border-color:var(--accent);filter:brightness(.96)}
+button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:3px solid #1973e3;outline-offset:3px}
+input[type=checkbox]{accent-color:var(--accent);width:21px;height:21px;flex:none;margin:0}
+[hidden]{display:none!important}
+.pill{display:inline-block;border-radius:20px;padding:4px 10px;font-size:13px;background:var(--wash);color:var(--accent);font-weight:600}
+@media(max-width:600px){header{gap:6px;margin-bottom:20px}.row{gap:8px}}
+
+:root{--paper:#172b2c;--ink:#f9f5dc;--muted:#bed2ca;--accent:#d9f493;--line:#44605b}
+main{display:flex;flex-direction:column;min-height:min(100svh,900px)}
+header{margin:0}header strong{font-size:20px}
+article{display:grid;grid-template-columns:1.15fr 1fr;align-items:center;gap:5%;padding:6% 0;margin:auto 0}
+article h1,article h2{font:normal clamp(48px,7.8vw,96px)/.99 Georgia,serif;letter-spacing:-.055em}
+article p{max-width:32em;font-size:clamp(17px,2vw,22px);color:var(--muted);margin-top:24px}
+article b{display:block;margin-bottom:22px;color:var(--accent)}
+svg{width:100%;display:block}
+figure{border-radius:18px;background:#d9f493;color:#172b2c;display:grid;align-content:center;gap:12px;padding:10%;aspect-ratio:1.1}
+figure strong{font:normal clamp(56px,8vw,106px)/1 Georgia,serif;letter-spacing:-.06em}
+figure span{font-size:20px;border-top:1px solid #172b2c;padding-top:14px}
+nav{display:flex;gap:10px;align-items:center;border-top:1px solid var(--line);padding-top:18px}
+nav button{background:transparent;border-radius:100px;padding-inline:20px}
+#next{background:var(--accent);color:#172b2c}
+#position{margin-right:auto}
+@media(max-width:650px){article{grid-template-columns:1fr;gap:24px;padding:30px 0}svg,figure{max-width:300px;margin:auto}figure{aspect-ratio:auto;padding:22px}nav button{padding-inline:15px}}
+
+</style>
+</head>
+<body>
+<main>
+<header><strong>∙∕∙ Relay</strong><small>Launch council &nbsp; / &nbsp; Sample deck</small></header>
+<article>
+  <div><b class="kicker">01 &nbsp; / &nbsp; The opportunity</b>
+    <h1>One shift<br>to the next.</h1>
+    <p>A shared handoff for the people who keep the city moving.</p>
+  </div>
+  <svg viewBox="0 0 440 400" role="img" aria-label="Two interlocking paths through a city grid">
+    <defs><pattern id="grid" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.6" fill="#70938b"/></pattern></defs>
+    <rect width="440" height="400" fill="url(#grid)"/>
+    <g fill="none" stroke-width="52" stroke-linecap="round">
+      <path d="M55 342V151a100 100 0 0 1 200 0v90" stroke="#ff9668"/>
+      <path d="M385 58v191a100 100 0 0 1-200 0v-90" stroke="#d9f493"/>
+    </g>
+    <g fill="#172b2c"><circle cx="55" cy="342" r="10"/><circle cx="385" cy="58" r="10"/></g>
+  </svg>
+</article>
+<article hidden>
+  <div><b class="kicker">02 &nbsp; / &nbsp; Friction</b><h2>The handoff gap.</h2>
+    <p>Teams chase details across chats and paper logs. When a shift ends, the context goes with it.</p></div>
+  <figure><strong>14 min</strong><span>Median time to reconstruct open work in 24 observed handoffs.</span></figure>
+</article>
+<article hidden>
+  <div><b class="kicker">03 &nbsp; / &nbsp; Design</b><h2>Carry the work forward.</h2>
+    <p>The outgoing lead writes a short brief. The next lead accepts each item before the first dispatch.</p></div>
+  <figure><span>01 &nbsp; Flag an open job</span><span>02 &nbsp; Name the next owner</span><span>03 &nbsp; Confirm receipt</span></figure>
+</article>
+<article hidden>
+  <div><b class="kicker">04 &nbsp; / &nbsp; Pilot</b><h2>Back on the road.</h2>
+    <p>Across 24 more handoffs at the same depot, the median fell from 14 to 6 minutes. Another site will help test the result.</p></div>
+  <figure><strong>8 min</strong><span>Saved at the median handoff in the pilot.</span></figure>
+</article>
+<article hidden>
+  <div><b class="kicker">05 &nbsp; / &nbsp; Decision</b><h2>Open a second depot.</h2>
+    <p>Approve two weeks of staff time. Compare handoff time and missed jobs before a wider rollout.</p></div>
+  <figure><span>Owner &nbsp; / &nbsp; Field operations</span><span>Start &nbsp; / &nbsp; 3 May</span><span>Review &nbsp; / &nbsp; 17 May</span></figure>
+</article>
+<nav aria-label="Slides"><span class="kicker" id="position" aria-live="polite">1 / 5</span>
+  <button id="prev" disabled>← Back</button><button id="next">Next →</button>
+</nav>
+</main>
+<script>
+"use strict";
+const $ = selector => document.querySelector(selector);
+function node(tag, text, className = "") {
+  const element = document.createElement(tag);
+  element.textContent = text;
+  element.className = className;
+  return element;
+}
+
+const slides = [...document.querySelectorAll("article")];
+let current = 0;
+function show(index) {
+  current = Math.max(0, Math.min(index, slides.length - 1));
+  slides.forEach((slide, i) => slide.hidden = i !== current);
+  $("#position").textContent = (current + 1) + " / " + slides.length;
+  $("#prev").disabled = current === 0;
+  $("#next").disabled = current === slides.length - 1;
+}
+$("#next").onclick = () => show(current + 1);
+$("#prev").onclick = () => show(current - 1);
+document.addEventListener("keydown", event => {
+  if (event.altKey || event.ctrlKey || event.metaKey) return;
+  const keys = { ArrowLeft: current - 1, ArrowRight: current + 1, Home: 0, End: slides.length - 1 };
+  if (Object.hasOwn(keys, event.key)) {
+    event.preventDefault();
+    show(keys[event.key]);
+  }
+});
+show(0);
+</script>
+</body>
+</html>

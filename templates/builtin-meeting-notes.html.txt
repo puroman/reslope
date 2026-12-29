@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Meeting notes and decisions</title>
+<style>
+:root{--ink:#1a2632;--muted:#576574;--paper:#f4f6f9;--line:#dae0e6;--accent:#274eae;--wash:#ecf1ff}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.48 system-ui,sans-serif;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+main{max-width:1160px;margin:auto;padding:clamp(16px,4vw,54px)}
+h1,h2,h3,p,figure{margin:0}
+h1,h2,h3{line-height:1.13;letter-spacing:-.035em}
+h1{font-size:clamp(32px,5vw,56px)}
+h2{font-size:23px}h3{font-size:18px}
+small,.muted{font-size:14px;color:var(--muted)}
+.kicker{font:600 12px/1.5 ui-monospace,monospace;letter-spacing:.12em;text-transform:uppercase}
+.row,header{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:16px;margin-bottom:28px}
+header strong{color:var(--accent)}
+.stack{display:grid;gap:16px;align-content:start}
+.panel{background:white;border:1px solid var(--line);border-radius:16px;padding:clamp(16px,2.4vw,28px)}
+label{display:grid;gap:6px;font-size:14px;font-weight:600}
+button,select,input,textarea{max-width:100%;font:inherit;color:inherit;background:white;border:1px solid var(--line);border-radius:9px;padding:10px 14px;min-height:44px}
+input,select,textarea{font-size:16px;font-weight:400}
+button,select,summary,input[type=checkbox]{cursor:pointer}
+button{font-weight:600}
+button.primary,button[aria-pressed=true]{background:var(--accent);color:white;border-color:transparent}
+button:hover:enabled,select:hover{border-color:var(--accent);filter:brightness(.96)}
+button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:3px solid #1973e3;outline-offset:3px}
+input[type=checkbox]{accent-color:var(--accent);width:21px;height:21px;flex:none;margin:0}
+[hidden]{display:none!important}
+.pill{display:inline-block;border-radius:20px;padding:4px 10px;font-size:13px;background:var(--wash);color:var(--accent);font-weight:600}
+@media(max-width:600px){header{gap:6px;margin-bottom:20px}.row{gap:8px}}
+
+:root{--paper:#f2eee7;--ink:#392e23;--accent:#7e4729;--line:#e4dacf}
+main{max-width:1020px}
+article{background:#fffdf7;border:1px solid var(--line);box-shadow:0 8px 22px #473c2c08;padding:clamp(18px,4vw,50px)}
+h1,h2{font-family:Georgia,serif;font-weight:normal}h1{font-size:clamp(40px,6vw,68px)}
+h2{font-size:27px}
+section{display:grid;grid-template-columns:1.15fr 1fr;gap:8%;border-top:1px solid var(--line);padding-top:26px;margin-top:14px}
+ol{padding-left:22px;margin:0}li{padding-left:6px;margin-bottom:12px}li::marker{color:var(--accent);font-weight:700}
+#actions label{display:flex;align-items:center;gap:12px;border-top:1px solid var(--line);font-size:16px;cursor:pointer;padding:4px 0}
+#actions label:has(:checked) span{text-decoration:line-through;color:var(--muted)}
+#actions small{display:block;font-weight:400}
+@media(max-width:720px){section{grid-template-columns:1fr;gap:32px}}
+
+</style>
+</head>
+<body>
+<main>
+<header><strong>✎ &nbsp; Studio notebook</strong><small>Sample notes · Session only</small></header>
+<article class="stack">
+  <span class="kicker">Tuesday, 9 June &nbsp; / &nbsp; 30 min</span>
+  <h1>Field guide review</h1>
+  <p>Rae, Lou and Jules met to choose a print format and line up a production test.</p>
+  <section>
+    <div class="stack">
+      <h2>Decisions</h2>
+      <ol id="decisions" aria-live="polite">
+        <li>Keep the guide pocket-sized. Test a stitched spine with a foldout map.</li>
+        <li>Start with 50 copies for the visitor desk.</li>
+      </ol>
+      <form class="stack"><label>New decision<textarea id="decision" rows="2" required maxlength="300"></textarea></label>
+        <button class="primary" id="record">Record decision</button></form>
+    </div>
+    <div class="stack">
+      <h2>Follow-ups</h2><small id="count" role="status">1 of 3 complete</small>
+      <div id="actions">
+        <label><input type="checkbox"><span>Send map artwork<small>Rae · 10 Jun</small></span></label>
+        <label><input type="checkbox"><span>Request paper samples<small>Lou · 11 Jun</small></span></label>
+        <label><input type="checkbox" checked><span>Confirm print budget<small>Jules · 9 Jun</small></span></label>
+      </div>
+    </div>
+  </section>
+</article>
+</main>
+<script>
+"use strict";
+const $ = selector => document.querySelector(selector);
+function node(tag, text, className = "") {
+  const element = document.createElement(tag);
+  element.textContent = text;
+  element.className = className;
+  return element;
+}
+
+function count() {
+  const actions = [...document.querySelectorAll("#actions input")];
+  $("#count").textContent = actions.filter(input => input.checked).length + " of " + actions.length + " complete";
+}
+$("#actions").onchange = count;
+$("form").onsubmit = event => {
+  event.preventDefault();
+  const decision = $("#decision").value.trim();
+  if (decision) {
+    $("#decisions").append(node("li", decision));
+    $("#decision").value = "";
+  }
+  $("#decision").focus();
+};
+count();
+</script>
+</body>
+</html>
