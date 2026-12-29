@@ -35,6 +35,8 @@ describe.skipIf(!process.env.E2E_CHROME)("A page for the app on a phone that tur
       "slides.html": `<!doctype html><html><head><meta name="viewport" content="width=device-width"><style>body{margin:0}section{width:100vw;height:56.25vw}</style></head><body>${"<section><h1>Slide</h1></section>".repeat(60)}</body></html>`,
       // All of it is fixed, with a scroll area of its own, as many apps are built.
       "app.html": `<!doctype html><html><head><meta name="viewport" content="width=device-width"><style>body{margin:0}#shell{position:fixed;inset:0}#in{height:100%;overflow:auto}section{height:56.25vw}</style></head><body><div id="shell"><div id="in">${"<section><h1>Part</h1></section>".repeat(40)}</div></div></body></html>`,
+      // Two dialogs over a page: a fixed box, and a modal one, under which a browser finds nothing.
+      "dialogs.html": `<!doctype html><html><head><meta name="viewport" content="width=device-width"><style>body{margin:0}section{height:56.25vw}#box{position:fixed;inset:12%}</style></head><body>${"<section><h1>Slide</h1></section>".repeat(40)}<div id="box" hidden>Box</div><dialog id="modal">Modal</dialog></body></html>`,
     };
     server = createServer(async (request, response) => {
       const { pathname, search } = new URL(request.url!, "http://local"), name = pathname.slice(ROOT.length);
@@ -51,7 +53,7 @@ describe.skipIf(!process.env.E2E_CHROME)("A page for the app on a phone that tur
         <iframe sandbox="allow-scripts allow-forms allow-modals" src="${ROOT}${search.slice(1)}"></iframe>`);
       if (!pages[name]) return void response.writeHead(404).end();
       response.setHeader("content-security-policy", PREVIEW_SANDBOX_CSP);
-      response.end(framePage(pages[name], { root: ROOT, mount: "", reader: origin, path: name, document: !["slides.html", "app.html"].includes(name), forApp: !name.startsWith("web/") }));
+      response.end(framePage(pages[name], { root: ROOT, mount: "", reader: origin, path: name, document: !["slides.html", "app.html", "dialogs.html"].includes(name), forApp: !name.startsWith("web/") }));
     });
     await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
     origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -146,6 +148,20 @@ describe.skipIf(!process.env.E2E_CHROME)("A page for the app on a phone that tur
     await scroll(0);
     await turn(sideways);
     expect(await frame().$eval("#in", area => area.scrollTop)).toBe(0);
+  }, 30_000);
+
+  it.each(["box", "modal"])("keeps the page under a dialog, also when the system has scrolled a little before the turn: %s", async kind => {
+    const { frame, go, place, turn } = await open(`${ROOT}dialogs.html`, ANDROID, "section"), places: number[] = [];
+    await go(9);
+    await frame().evaluate(kind => { const over = document.getElementById(kind)!; if (over instanceof HTMLDialogElement) over.showModal(); else over.hidden = false; }, kind);
+    for (const to of [sideways, upright]) {
+      await frame().evaluate(() => scrollBy(0, 1));
+      await pause(400);
+      await turn(to);
+      places.push(await place());
+    }
+    console.info(places.map(at => at.toFixed(2)).join(" → "));
+    for (const at of places) expect(Math.abs(at - 9)).toBeLessThan(0.05);
   }, 30_000);
 
   it.each([["an iPhone, where the app has its own", IPHONE], ["a computer", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36"]])("does nothing on %s", async (_, system) => {
