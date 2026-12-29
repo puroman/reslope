@@ -86,10 +86,12 @@ function catalog(prompts: boolean) {
 
 async function deployment() {
   const seen: (string | undefined)[] = [];
+  const tenants = new Set<string | string[] | undefined>();
   const { url } = await listen(async (request, response) => {
     if (request.method !== "POST") return response.writeHead(405).end();
     const header = request.headers.authorization;
     seen.push(header);
+    tenants.add(request.headers["x-artifact-tenant"]);
     const body = await json(request) as { method: string };
     const reject = (status: number, data: object) =>
       response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(data));
@@ -104,7 +106,7 @@ async function deployment() {
     await server.connect(http);
     await http.handleRequest(request, response, body);
   });
-  return { url, seen };
+  return { url, seen, tenants };
 }
 
 it("advertises the complete offline catalog and its capability fields", async () => {
@@ -132,7 +134,7 @@ it("advertises the complete offline catalog and its capability fields", async ()
     "reslope://guide", "reslope://skill", "skill://reslope/SKILL.md", "skill://reslope/references/guide.md",
     "skill://reslope/references/import.md", "reslope://preview-skill", "reslope://preview-template",
   ]);
-  expect((await client.listResourceTemplates()).resourceTemplates).toEqual([]);
+  expect((await client.listResourceTemplates()).resourceTemplates.map(t => t.uriTemplate)).toEqual(["reslope://templates/{slug}", "reslope://template-library/{id}"]);
   expect((await client.listPrompts()).prompts.map(p => p.name)).toEqual([
     "publish", "update-artifact", "find-artifacts", "publish-to-team", "share-with-team", "iterate-on-comments",
     "find-template", "tidy-artifact", "make-it-live", "refresh-data", "import-claude-artifact", "import-from-provider",
@@ -168,8 +170,8 @@ it("includes a configured base in the login command", async () => {
 });
 
 it("passes through a deployment's tools, prompt completions and resources under the same identity", async () => {
-  const { url, seen } = await deployment();
-  const { client, complete } = await local({ baseUrl: url, token: key });
+  const { url, seen, tenants } = await deployment();
+  const { client, complete } = await local({ baseUrl: url, token: key, tenantId: "tenant_design" });
   expect(client.getInstructions()).toBe("remote instructions");
   const { tools } = await client.listTools();
   expect(tools.map(t => t.name)).toEqual(["reslope_echo", "reslope_fail"]);
@@ -188,6 +190,7 @@ it("passes through a deployment's tools, prompt completions and resources under 
   expect((await complete("q3")).completion.values).toEqual(["q3-churn"]);
   expect(seen.length).toBeGreaterThan(3);
   expect(new Set(seen)).toEqual(new Set(["Bearer " + key]));
+  expect(tenants).toEqual(new Set(["tenant_design"]));
 });
 
 it("retains the failure flag and exact text of a remote tool refusal", async () => {
