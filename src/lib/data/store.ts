@@ -1,5 +1,5 @@
 import { QuotaExceededError } from "@/lib/errors";
-import { WorkspaceSnapshotError } from "@/lib/template-library/snapshot";
+import { WorkspaceSnapshotError } from "@/lib/workspace-snapshot";
 import { createHash, createHmac } from "node:crypto";
 import { chmodSync, copyFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

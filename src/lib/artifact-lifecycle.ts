@@ -1,4 +1,4 @@
-import { assertNotWorkspaceSnapshot } from "@/lib/template-library/snapshot";
+import { assertNotWorkspaceSnapshot } from "@/lib/workspace-snapshot";
 import type { LifecycleChange } from "@reslope/contracts/artifact-status";
 import { auditRow, type AuditContext } from "@/lib/audit";
 import { readableReplacement } from "@/lib/artifact-status";

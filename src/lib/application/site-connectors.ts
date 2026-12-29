@@ -13,7 +13,7 @@ import { rbacQuery, rbacTransaction } from "@/lib/db";
 import { getSiteBySlug } from "@/lib/db-sites";
 import { toSite } from "@/lib/metadata-model";
 import { BadRequestError } from "@/lib/errors";
-import { assertNotWorkspaceSnapshot } from "@/lib/template-library/snapshot";
+import { assertNotWorkspaceSnapshot } from "@/lib/workspace-snapshot";
 import { googleAuthorizationUrl, googleDocsOAuthConfig, googleDocsToken } from "@/lib/google-docs-oauth";
 import { linearAuthorizationUrl, linearOAuthConfig, linearToken } from "@/lib/linear-oauth";
 import { isGuestUser } from "@/lib/guest";
