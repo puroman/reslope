@@ -382,6 +382,8 @@ async function startAgain(...options: string[]) {
   start(...options);
   await eventually(() => ask("ready").catch(() => false), true, 45_000);
 }
+/** What the app has said in place of a page since its start, without "Loading…". */
+const troubles = async () => [...(await ask("spoken") as string).matchAll(/"trouble":"([^"]+)"/g)].map(([, trouble]) => trouble).filter(trouble => trouble !== "loading");
 /** Starts the app afresh with Team and Studio, so that a page that dies in one test cannot fail the next. View 1 is Team, behind Studio in view 2. */
 async function startWithServers(path = "") {
   await stop();
@@ -393,7 +395,8 @@ async function startWithServers(path = "") {
     connections: ["Team", "Studio"].map(label => ({ id: label, baseUrl: `${installationsAddress}/${label}${path}`, allowInsecureHttp: true, label, createdAt: 1 })),
   }));
   await startAgain();
-  await eventually(() => ask("order"), [0, 1]);
+  // A start takes long on a busy computer, and the app says "Loading…" meanwhile. It must not say anything else: these servers answer.
+  await eventually(async () => [await ask("order"), await troubles()], [[0, 1], []], 45_000);
   await drawn(1);
   await switchTo(2, "Studio", 1, 2);
   await drawn(2);
