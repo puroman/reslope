@@ -5,7 +5,9 @@ export const scopes = { builtin: "Built-in", personal: "Personal", workspace: "W
 export const sharingWarning = "All workspace members can view and copy a separate snapshot, including every file and embedded value. The original keeps its access. Remove sensitive data first.";
 export const privateNotice = "Only you can find this template. It uses this version even if you change the original later.";
 export const copyNotice = "Copies include the files and embedded data. They start without connected accounts, saved app data or sharing settings.";
-export const removalNotice = "The original and existing copies stay. Workspace access to the snapshot ends unless someone changed that access separately.";
+export const removalNotice = (scope: TemplateScope) => scope === "workspace"
+  ? "The original and existing copies stay. Workspace access to the snapshot ends unless someone changed that access separately."
+  : "This removes the template from your personal library. The original and existing copies stay.";
 
 export const retainedNotice = "Workspace access to the snapshot was changed separately and remains in place. Review its sharing settings.";
 

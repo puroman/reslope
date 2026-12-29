@@ -15,7 +15,6 @@ import { Icon } from "@/parts/icon";
 import { useKeyboardHeight } from "@/parts/keyboard";
 import { Menu } from "@/parts/menu";
 import { Tabs } from "@/parts/tabs";
-import { SwitchCard } from "@/parts/switch";
 import { bytesText } from "@/size";
 
 interface Props {
@@ -157,7 +156,7 @@ function Details({ id, workspace: workspaceId, library, created, close }: Props 
     {value.canManage && <>
       <Button quiet label={t("Edit template")} disabled={write.busy} onPress={() => setEdit(true)} />
       <Button quiet label={t("Remove template")} disabled={write.busy} onPress={() => setRemove(true)} />
-      <Alert open={remove} danger title={t("Remove “{title}”?", { title: cleanName(value.title, 120) })} message={t(removalNotice)} action={t("Remove")} onCancel={() => setRemove(false)}
+      <Alert open={remove} danger title={t("Remove “{title}”?", { title: cleanName(value.title, 120) })} message={t(removalNotice(value.scope))} action={t("Remove")} onCancel={() => setRemove(false)}
         onAction={() => { setRemove(false); void write.run("remove", (_, signal) => templates.remove(id, { workspaceId, signal }), result => result.grantRetained ? setRetained(true) : close()); }} />
     </>}
   </Page>;
@@ -183,6 +182,8 @@ function Editor({ source, item, library, workspaceId, close, done }: Pick<Props,
   const [title, setTitle] = useState(cleanName(item.title, 120)), [description, setDescription] = useState(item.description.slice(0, 500));
   const [instructions, setInstructions] = useState(item.instructions.slice(0, 2000)), [scope, setScope] = useState<"personal" | "workspace">("personal");
   const [confirmed, setConfirmed] = useState(false);
+  const agreement = source && (scope === "workspace" ? t("I’ve reviewed the files and agree to share them with {name}.", { name: source.data.workspaceName })
+    : t("I’ve reviewed the files and embedded data."));
   const { busy, run, problem } = useTemplateWrite(randomUUID);
   const [discard, setDiscard] = useState(false), [leaving, setLeaving] = useState(false);
   const dirty = title !== cleanName(item.title, 120) || description !== item.description.slice(0, 500) || instructions !== item.instructions.slice(0, 2000);
@@ -216,8 +217,13 @@ function Editor({ source, item, library, workspaceId, close, done }: Pick<Props,
       }} />}
       {scope === "workspace" && <Text className="text-base font-medium text-foreground">{t("New artifact for {name}", { name: source.data.workspaceName })}</Text>}
       <Text className={secondary}>{t(scope === "workspace" ? sharingWarning : privateNotice)}</Text>
-      <SwitchCard title={scope === "workspace" ? t("I’ve reviewed the files and agree to share them with {name}.", { name: source.data.workspaceName })
-        : t("I’ve reviewed the files and embedded data.")} on={confirmed} onChange={value => { if (!busy) setConfirmed(value); }} />
+      <Pressable accessible accessibilityRole="checkbox" accessibilityLabel={agreement} aria-checked={confirmed}
+        disabled={busy} onPress={() => setConfirmed(previous => !previous)} className="min-h-12 flex-row items-center gap-3 rounded-2xl bg-grouped px-4 py-3 active:opacity-70">
+        <View className={`size-6 items-center justify-center rounded-md border ${confirmed ? "border-primary bg-primary" : "border-border-field bg-card"}`}>
+          {confirmed && <Icon name="check" size={18} color="primary-foreground" />}
+        </View>
+        <Text className="flex-1 text-base text-foreground">{agreement}</Text>
+      </Pressable>
     </>}
     {problem && <Problem text={problem} />}
     <Button label={t(source ? "Save template" : "Save changes")} busy={busy} disabled={!title.trim() || Boolean(source && !confirmed)} onPress={save} />
