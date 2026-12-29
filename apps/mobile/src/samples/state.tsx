@@ -113,7 +113,7 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "templates": { screen: <TemplateSample /> },
   "template-detail": { screen: <TemplateSample initial="builtin-crm" /> },
   "template-save": { screen: <TemplateSample initial="save" /> },
-  "template-workspace": { screen: <TemplateSample initial="save" />, tap: ["Workspace", "Share with Team"] },
+  "template-workspace": { screen: <TemplateSample initial="save" />, tap: ["Workspace", "New artifact for Team"] },
   "template-edit": { screen: <TemplateSample initial="plan" />, tap: ["Edit template", "Save changes"] },
   "template-remove": { screen: <TemplateSample initial="plan" />, tap: ["Remove template", "Cancel"] },
   "first-address": { screen: <OpenLibrary /> },
