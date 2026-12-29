@@ -19,6 +19,7 @@ import { Search, useWord } from "@/screens/search";
 import { SignInWaiting } from "@/screens/sign-in-waiting";
 import { useKeeping } from "@/screens/keeping";
 import { useFailedPin } from "@/screens/failed-pin";
+import { useTemplateAccess } from "@/screens/templates";
 import { SignedOut } from "@/screens/signed-out";
 
 interface Props {
@@ -30,6 +31,7 @@ interface Props {
   onAccount: () => void;
   onSettings: () => void;
   onNotifications: () => void;
+  onTemplates?: (slug?: string) => void;
   onFolder: (folder: Folder) => void;
   /** The page with everything that the phone keeps. */
   onOffline: () => void;
@@ -38,7 +40,7 @@ interface Props {
 }
 
 /** The library that is open: its artifacts, or why they cannot be shown, below the menu with the accounts. */
-export function Library({ library, signedIn, searchFor, onAccount, onSettings, onNotifications, onFolder, onOffline, onCopy }: Props) {
+export function Library({ library, signedIn, searchFor, onAccount, onSettings, onNotifications, onTemplates, onFolder, onOffline, onCopy }: Props) {
   const { accounts: { libraries, left }, openLibrary, allowsHttp, rememberWord, copies } = useData();
   const bell = useBell(libraries.filter(each => isUsable(each, allowsHttp)));
   const [message, setMessage] = useState(signedIn), { cards, said: keeps, question } = useKeeping(library, onOffline), failed = useFailedPin(library), said = failed ? <Message {...failed} key={failed.key} /> : keeps;
@@ -54,6 +56,7 @@ export function Library({ library, signedIn, searchFor, onAccount, onSettings, o
   // Without http nobody can sign in either, so that comes first.
   const refused = insecure && !allowsHttp, expired = library.expired && !refused;
   const usable = !refused && !expired;
+  const templates = useTemplateAccess(library, usable && Boolean(onTemplates)) ? onTemplates : undefined;
   const again = () => open({ baseUrl, allowInsecureHttp: insecure, name }, id);
 
   const about = several ? t("{name}, {person}. Switch server", whose) : t("{name}, {person}. Account and settings", whose);
@@ -81,7 +84,7 @@ export function Library({ library, signedIn, searchFor, onAccount, onSettings, o
       if (sent) rememberWord(library, sent);
     }}>
       <View className="flex-1">
-        <Kept value={cards}>
+        <Kept value={templates ? { ...cards, onTemplate: templates } : cards}>
           <Pane shown={!searching}><Artifacts library={library} quiet={Boolean(said)} onFolder={onFolder} onCopy={onCopy} /></Pane>
           {searching && <Pane shown><Search library={library} word={word} quiet={Boolean(said)} onWord={chosen => type(chosen, true)} /></Pane>}
         </Kept>
@@ -97,7 +100,9 @@ export function Library({ library, signedIn, searchFor, onAccount, onSettings, o
         label: name,
         about: expired ? `${about}. ${t("Your session has expired.")}` : about,
         warning: expired,
-        groups: [{ items: accounts }, { items: [{ title: t("Offline"), icon: "offline", onPress: onOffline }, { title: t("Settings"), icon: "settings", onPress: onSettings }] }],
+        groups: [{ items: accounts }, { items: [
+          ...(templates ? [{ title: t("Templates"), icon: "document" as const, onPress: () => templates() }] : []),
+          { title: t("Offline"), icon: "offline", onPress: onOffline }, { title: t("Settings"), icon: "settings", onPress: onSettings }] }],
       }} hidden={Platform.OS === "android" && usable && searching}
         buttons={usable ? [
         ...Platform.OS === "android" ? [{ icon: "search", label: t("Search"), onPress: () => setSearching(true) } as const] : [],

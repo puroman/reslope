@@ -55,12 +55,12 @@ const feedbackClass = cn("inline-upload-feedback fixed end-4 bottom-[calc(var(--
   // A problem alone is its own card.
   "has-[>.ds-banner:only-child]:border-0 has-[>.ds-banner:only-child]:p-0", overlaySurface);
 
-type Question = { content: Picked; version?: NextVersion; overtaken?: boolean; /** The access the person agreed to. */ access?: string; /** It is no longer what the person agreed to. */ changed?: boolean };
+type Question = { content: Picked; asTemplate?: boolean; version?: NextVersion; overtaken?: boolean; /** The access the person agreed to. */ access?: string; /** It is no longer what the person agreed to. */ changed?: boolean };
 
 /** Uploads a new artifact or the next version of one: the choice of a file, the question, the progress and the outcome.
     `published` is only called while this page is still open. */
 export function useUpload({ request, guest, account, published, renderJob, finalFocus }: {
-  request: typeof fetch; guest?: boolean; /** The person signed in, null for nobody. Without it no upload is remembered. */ account?: string | null; published: (slug: string, version?: NextVersion) => void; renderJob?: (versionId: string) => ReactNode;
+  request: typeof fetch; guest?: boolean; /** The person signed in, null for nobody. Without it no upload is remembered. */ account?: string | null; published: (slug: string, version?: NextVersion, asTemplate?: boolean) => void; renderJob?: (versionId: string) => ReactNode;
   /** What gets the keyboard back from the question, when the button that began the upload may be gone. */
   finalFocus?: RefObject<HTMLElement | null>;
 }) {
@@ -72,14 +72,14 @@ export function useUpload({ request, guest, account, published, renderJob, final
   const [previous, setPrevious] = useState<{ answer: (show: boolean | null) => void } | null>(null);
   const [stopped, setStopped] = useState<{ problem: UploadProblem; sent?: Question } | null>(null);
   const [job, setJob] = useState<string | null>(null);
-  const target = useRef<NextVersion>(undefined), report = useRef<typeof published>(undefined);
+  const target = useRef<NextVersion | "template">(undefined), report = useRef<typeof published>(undefined);
   useEffect(() => {
     report.current = published;
     person.current = account;
     return () => { report.current = undefined; };
   });
   const leave = useUploadLeaveGuard(sending !== null && !sending.job, Boolean(sending?.resumable), t);
-  const { picker, browseFiles } = useFilePicker(content => ask({ content, version: target.current }));
+  const { picker, browseFiles } = useFilePicker(content => ask(target.current === "template" ? { content, asTemplate: true } : { content, version: target.current }));
 
   function ask(question: Question) {
     const { content: { files }, version } = question;
@@ -102,13 +102,13 @@ export function useUpload({ request, guest, account, published, renderJob, final
   }
 
   async function send(question: Question) {
-    const { content, version, access } = question;
+    const { content, version, access, asTemplate } = question;
     const resumable = !version && packageFor(content)?.source === "archive";
     setJob(null);
     setStopped(null);
     setSending({ resumable, done: 0, total: 0 });
     try {
-      const result = await uploads.publish({ content, access, version: version && { slug: version.slug, expected: version.after } }, {
+      const result = await uploads.publish({ content, ...(asTemplate ? { start: "private" } : { access }), version: version && { slug: version.slug, expected: version.after } }, {
         progress: (done, total) => setSending({ resumable, done, total }),
         processing(next) {
           leave.release();
@@ -120,7 +120,7 @@ export function useUpload({ request, guest, account, published, renderJob, final
       leave.release();
       if (version) report.current?.(version.slug, version);
       // The next page is loading, so the button stays busy.
-      else if (result && "slug" in result) return report.current?.(result.slug);
+      else if (result && "slug" in result) return report.current?.(result.slug, undefined, asTemplate);
       else if (result) {
         setJob(result.job);
         window.dispatchEvent(new Event("package-job-submitted"));
@@ -128,7 +128,7 @@ export function useUpload({ request, guest, account, published, renderJob, final
     } catch (error) {
       const problem = problemFrom(error, t(version ? "Could not confirm the new version. Try again to check." : "Upload failed"));
       try {
-        if (problem.kind !== "access" && (!version || problem.kind !== "conflict")) throw problem;
+        if (asTemplate || problem.kind !== "access" && (!version || problem.kind !== "conflict")) throw problem;
         await askAgain(question, problem.kind === "access");
       } catch (left) { setStopped({ problem: left as UploadProblem, sent: question }); }
     }
@@ -140,8 +140,9 @@ export function useUpload({ request, guest, account, published, renderJob, final
   return {
     /** After an unknown outcome a new version can only be tried again, or it could be published twice. */
     busy: sending !== null || Boolean(stopped?.sent?.version) && problem?.kind === "unknown",
-    browse(version?: NextVersion) {
-      target.current = version;
+    browse(destination?: NextVersion | "template") {
+      target.current = destination;
+      const version = destination === "template" ? undefined : destination;
       browseFiles(version ? replacing(version).accept : [PAGES, DOCUMENTS, ARCHIVES, "application/zip"].join());
     },
     drop,

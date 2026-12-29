@@ -1,3 +1,4 @@
+import { SaveTemplate } from "./template-editor";
 import { readLocal, writeLocal } from "@reslope/ui/local-store";
 import { FOLDERS_KEY, parseFolders, serializeFolders, assignSite, type FolderState } from "@reslope/contracts/folders";
 import { usePins } from "@reslope/ui/feed/use-pins";
@@ -22,7 +23,7 @@ export function FeedLink({ slug, href, ...props }: AnchorHTMLAttributes<HTMLAnch
   return <Link {...props} to={href} data-slug={slug} state={{ directory: location.pathname + location.search }} />;
 }
 
-export function useFeedItemActions({ folders = [], viewer, anonymous }: Pick<Presentation, "folders" | "viewer" | "anonymous">) {
+export function useFeedItemActions({ folders = [], viewer, anonymous }: Pick<Presentation, "folders" | "viewer" | "anonymous">, templates = false) {
   const localPins = usePins(null);
   const { t, request, json } = useUi();
   const navigate = useNavigate(), { pathname } = useLocation();
@@ -32,6 +33,7 @@ export function useFeedItemActions({ folders = [], viewer, anonymous }: Pick<Pre
   const actions = useSiteActions({ request, navigate });
   const { add: showToast } = useToast();
   useEffect(() => { if (actions.toast) showToast({ title: actions.toast, data: { page: pathname } }); }, [actions.toast, showToast, pathname]);
+  const [template, setTemplate] = useState<string>();
   const [sharing, setSharing] = useState<{ item: Item; anchor: HTMLElement } | null>(null);
   /** The moves that ask first, one after another. */
   const [deleting, setDeleting] = useState<{ slug: string; title: string } | null>(null);
@@ -82,15 +84,18 @@ export function useFeedItemActions({ folders = [], viewer, anonymous }: Pick<Pre
     const own = Boolean(viewer || anonymous);
     const pins = own && item.pinned !== undefined, files = own && folders.length > 0 && (anonymous || item.relationship !== "public");
     // Recent may know nothing about an artifact but its address, and a menu without a line is no menu.
-    if (viewer && !pins && !files && !permissions?.canManageSharing && !permissions?.canDelete) return null;
+    const save = templates && item.relationship === "owned" && !item.takenDownAt && !item.status?.draft && (!item.status || item.status.lifecycle.state === "active");
+    if (viewer && !save && !pins && !files && !permissions?.canManageSharing && !permissions?.canDelete) return null;
     return <FeedActionsMenu slug={slug} kind={kind} href={href} title={title} request={request} SiteLink={FeedLink} folders={folders} folderId={folderId} pinned={Boolean(item.pinned)}
       first={moveOf(slug)?.line}
+      onTemplate={save ? () => setTemplate(slug) : undefined}
       onCopy={viewer ? undefined : () => void actions.copyLink(slug, item.history?.href)}
       download={!item.history || item.history.href === artifactReferenceHref(slug)} onFork={anonymous ? () => void actions.fork(slug, href) : undefined}
       onShare={permissions?.canManageSharing ? anchor => setSharing({ item, anchor }) : undefined} onPin={pins ? () => void togglePin(item) : undefined}
       onFile={files ? id => void fileIn(item, id) : undefined} onDelete={permissions?.canDelete ? () => setDeleting({ slug, title }) : undefined} />;
   }
   const dialogs = <>
+    {template && <SaveTemplate slug={template} close={() => setTemplate(undefined)} />}
     {sharing && <SharePanel key={sharing.item.id} slug={sharing.item.id} artifactTitle={sharing.item.title ?? sharing.item.id} anchor={sharing.anchor}
       refresh={refresh} onClose={() => setSharing(null)} />}
     {move && <MoveSharingDialog key={move.slugs.join()} slugs={move.slugs} folder={move.folder} initialPreview={move.preview} onSaved={refresh} onClose={() => setMoves(waiting => waiting.slice(1))} />}
