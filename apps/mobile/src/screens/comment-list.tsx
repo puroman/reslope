@@ -5,7 +5,7 @@ import { statusOf, type DiscussionFeed, type FeedState } from "@reslope/ui/comme
 import type { Composer } from "@reslope/ui/comments/core/composer";
 import { pinOf } from "@reslope/ui/comments/core/overview";
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type ComponentRef, type ReactNode } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Keyboard, Platform, Pressable, Text, View } from "react-native";
 import { ago } from "@/ago";
 import type { Library, ShareLink } from "@/data";
 import { t } from "@/i18n";
@@ -104,19 +104,27 @@ export function Comments({ library: { name }, comments, open, onClose, goal, onP
     if (waiting.length > had.current) toStart();
     had.current = waiting.length;
   }, [waiting.length]);
-  /** The field with the keyboard. It has it again where the phone makes it anew. */
-  const [typing, setTyping] = useState<string>(), at = !open ? undefined : thread ? thread.thread.id : "new", typed = { typing: typing !== undefined && typing === at, onTyping: (on: boolean) => setTyping(on ? at : undefined) };
-  if (typing !== undefined && typing !== at) setTyping(undefined);
+  /** The field that the person went to, and whether it has the keyboard. It has it again where the phone makes it anew. */
+  const [typing, setTyping] = useState<{ at?: string; on: boolean }>(), at = !open ? undefined : thread ? thread.thread.id : "new", typed = { typing: typing?.on === true && typing.at === at, onTyping: (on: boolean) => setTyping({ at, on }) };
+  if (typing && typing.at !== at) setTyping(undefined);
+  /** Something is written there, or a comment is being changed. */
+  const isWriting = Boolean(thread ? changed || writes : begins), ios = Platform.OS === "ios";
   /** The phone has turned since they opened. Then only a field that still has the keyboard gets it. */
   const [since, setSince] = useState({ open, side, turned: false });
-  if (since.open !== open || since.side !== side) setSince({ open, side, turned: since.open === open });
+  if (since.open !== open || since.side !== side) {
+    const turned = since.open === open;
+    setSince({ open, side, turned });
+    // An iPhone can say in a turn that the field has lost the keyboard, which is still up. Once the person has closed it, it stays closed.
+    if (ios && turned && at && (typing || isWriting) && Keyboard.isVisible()) setTyping({ at, on: true });
+  }
+  const isTall = typed.typing || ios && since.turned && isWriting;
   const field = thread ? from && composer && (isOpen || changed || writes) && (thread.permissions.canReply || writes) && <ReplyField key={thread.thread.id} comments={comments} composer={composer} thread={thread} may={thread.permissions.canReply} feed={from} gone={!there} older={Boolean(link && onward) && thread.space.versionId === comments.version} to={to} {...typed} />
     : shown && feed && (fresh && (mayBegin || begins || onward) ? <ReplyField key="new" comments={comments} composer={fresh} may={mayBegin} feed={feed} onPick={onPick} onward={onward} focus={focus && !since.turned} to={to} {...typed} />
       : list.access?.canCreate === false && <Text className="px-5 py-4 text-center text-[15px]/[20px] text-text-secondary">{t("You can read these comments, but not write one.")}</Text>);
   // Whoever writes sees all the time who will read it.
   const footer = to && (thread || shown) ? <><Text numberOfLines={2} className="px-5 pt-2 text-[13px]/[18px] font-medium text-text-secondary">{to}</Text>{field}</> : field;
   return (
-    <SideSheet side={side} open={open} onClose={onClose} title={t("Comments")} count={count || undefined} resizable={typed.typing ? "full" : height} scroll={scroll} scrolled={{ onScroll: event => places.onScroll("list", event), onScrollBeginDrag: () => places.release("list"), onContentSizeChange: (_, high) => places.onHeight("list", high, scroll.current) }} testID={testID} over={thread && from ? {
+    <SideSheet side={side} open={open} onClose={onClose} title={t("Comments")} count={count || undefined} resizable={isTall ? "full" : height} scroll={scroll} scrolled={{ onScroll: event => places.onScroll("list", event), onScrollBeginDrag: () => places.release("list"), onContentSizeChange: (_, high) => places.onHeight("list", high, scroll.current) }} testID={testID} over={thread && from ? {
       ...(aim && onLeave ? { back: t("Back"), onBack: onLeave } : { back: t("Back to comments"), onBack: () => comments.choose(from, null) }),
       content: <Thread key={thread.thread.id} row={thread} feed={from} goal={aim && goal} onSee={open ? comments.unread.see : unseen} load={comments.picture} places={places} footer={side || Boolean(footer)} sent={sent} onGo={onGo && (() => onGo(thread))} missed={missed?.thread === thread.thread.id ? missed : undefined} editing={changed} reacting={reacting} onReact={(message, emoji) => void comments.react(from, thread, message, emoji)} onEdit={comments.edit} onDelete={message => comments.remove(from, thread, message)} />,
       button: may ? { label: isOpen ? t("Resolve") : t("Reopen"), busy: from.getState().busy, onPress: () => void comments.end(from, thread, isOpen === true) } : undefined,
