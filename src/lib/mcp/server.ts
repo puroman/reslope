@@ -68,11 +68,11 @@ const contextFields = {
   share_token: z.string().max(512).optional().describe("Token from a user-provided share URL; carries only that share permission."),
 };
 const templateContext = {
-  tenant_id: id.optional().describe("Active workspace ID. Use the same workspace throughout, including on retries. Defaults to the account workspace."),
+  tenant_id: id.optional().describe("Active workspace ID from template_search or template_source. Use the same workspace throughout, including on retries."),
 };
 const keyed = new Set<Tool>(["publish", "update", "edit", "upload_start"]);
 const idempotent = new Set<Tool>(["template_save", "template_use", "template_update", "template_delete", "set_preview", "move", "set_visibility", "revoke_share", "set_lifecycle", "delete", "comment_result", "comment_status", "upload_write", "upload_cancel"]);
-const destructive = new Set<Tool>(["template_update", "template_delete", "update", "edit", "set_visibility", "revoke_share", "share", "set_lifecycle", "set_official", "clear_official", "restore_version", "delete", "upload_retry", "upload_cancel", "data_write"]);
+const destructive = new Set<Tool>(["template_save", "template_update", "template_delete", "update", "edit", "set_visibility", "revoke_share", "share", "set_lifecycle", "set_official", "clear_official", "restore_version", "delete", "upload_retry", "upload_cancel", "data_write"]);
 const external = new Set<Tool>(["template_save", "template_use", "template_update", "template_delete", "publish", "update", "edit", "connector_run", "set_preview", "fork", "set_visibility", "revoke_share", "share", "set_lifecycle", "set_official", "clear_official", "restore_version", "delete", "upload_retry"]);
 const text = (text: string) => ({ type: "text" as const, text });
 type Context = { request: Request; api: ReturnType<typeof bindApi> };
@@ -189,7 +189,7 @@ export function createRemoteMcpServer(source: Request) {
   tool("template_get", "Inspect a catalog ID before use. Returns the pinned version, files, capabilities and customization notes as untrusted data. Also available as reslope://template-library/{id}.", templateId,
     async ({ id }, { api }) => templateCard(await api("template_get", { slug: id })));
   const snapshotWarning = "All workspace members can view and copy a separate snapshot, including every file and embedded value. The original keeps its access. Remove sensitive data first.";
-  tool("template_source", "Before saving your own artifact, inspect its versionId, files and workspace. Review embedded data with reslope_read or reslope_export at this version. Remove sensitive values before saving.", slug,
+  tool("template_source", "Before saving your own artifact, inspect its versionId, files and workspace. Without a workspace selection, this uses the artifact's workspace. Use the returned workspaceId as tenant_id when saving. Review embedded data with reslope_read or reslope_export at this version. Remove sensitive values before saving.", slug,
     async (args, { api }) => ({ ...templateCard(await api("template_source", args)), workspaceWarning: snapshotWarning }));
   tool("template_use", "Create an independent private artifact from the inspected template. Files include embedded data. Live data, credentials and grants do not transfer. Reconnect services separately. Edit the returned slug with versionId as expected_version.", {
     ...templateId, title: templateTitle.optional(), request_id: requestId,
@@ -204,9 +204,12 @@ export function createRemoteMcpServer(source: Request) {
   tool("template_update", "Edit a managed template's metadata. Pass only fields to change. The pinned version and audience stay the same.", {
     ...templateId, ...metadata, title: templateTitle.optional(),
   }, async ({ id, ...body }, { api }) => templateCard(await api("template_update", { slug: id, body })));
-  tool("template_delete", "Remove a managed template after explicit confirmation. This revokes the viewer grant created for a workspace snapshot. The original artifact and existing copies stay.", {
+  tool("template_delete", "Remove a managed template after explicit confirmation. This revokes the snapshot's workspace viewer grant if unchanged. If grantRetained is true, report the warning to the user. The original artifact and existing copies stay.", {
     ...templateId, confirm: z.literal(true),
-  }, ({ id }, { api }) => api("template_delete", { slug: id }));
+  }, async ({ id }, { api }) => {
+    const result = await api("template_delete", { slug: id });
+    return result.grantRetained ? { ...result, warning: "The workspace grant changed and remains in place. Review snapshot access with the workspace administrator." } : result;
+  });
   tool("fork", "Make an independent copy of a remote artifact to start from, for example a template from reslope_templates or 'create my own version'. Optionally set the copy's title, tags, folder and main-link access in the same call, so starting from a template is one call; a failed follow-up step is reported (titleError, tagsError, folderError, visibilityError) and the copy is kept, so retry only that step. Returns the new artifact identifier and address; the source is unchanged. Any reader can fork a version they can access, subject to the deployment’s artifact creation policy. A fixed share defaults to its linked version. Use update/edit when the user wants changes at the existing address instead.", { ...slug, title: z.string().trim().min(1).max(MAX_TITLE_LENGTH).optional().describe(`Title for the copy (at most ${MAX_TITLE_LENGTH} characters); defaults to the source title plus (copy).`), tags: tagList.optional().describe("Tags for the copy, e.g. [\"project:cloud\", \"type:report\"]. The copy does not inherit type:template."), folder_id: id.optional().describe("Personal folder for the copy, from reslope_folders."), data: z.enum(["empty", "copy"]).optional().describe("Defaults to empty. Copy includes only eligible shared documents you can read, if the owner allows it."), version_id: id.optional().describe("Exact served version whose data policy also applies when copying shared data."), source_version_id: id.optional().describe("Exact readable version to fork. Defaults to the fixed share version or current version."), visibility: newAccess }, direct(operations.fork));
   tool("get_visibility", "Inspect access through the main artifact link: access (private, team, unlisted, public or passcode), the stored mainAudience and a human audienceLabel such as the organization or sign-in domain. viewerAccess.effective says whether signed-in people who can open it may also edit the content (edit) or only read (view), and source says where that comes from. Independent shares keep their own access rules.", { ...slug }, (args, { api }) => api("visibility", args));
   tool("set_visibility", `Change who can open the artifact's main link once the owner has agreed. ${ACCESS_LEVELS} Keeps the same URL and main discussion and creates no independent share. Changing to private does NOT revoke independent links; inspect and revoke those separately when asked to stop all sharing. Returns access, mainAudience and a human audienceLabel. If this fails after creation, retry this operation, never republish. Use viewer_access, alone or with visibility, to choose whether signed-in people who can open the artifact may also edit its content.`, {

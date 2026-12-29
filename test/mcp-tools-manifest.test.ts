@@ -77,7 +77,7 @@ it.each([
   ["template_get", true, false, false],
   ["template_source", true, false, false],
   ["template_use", false, false, true],
-  ["template_save", false, false, true],
+  ["template_save", false, true, true],
   ["template_update", false, true, true],
   ["template_delete", false, true, true],
   ["set_visibility", false, true, true],
