@@ -81,7 +81,10 @@ COPY LICENSE NOTICE ./
 COPY licenses/ ./licenses/
 # Some PaaS builders (DigitalOcean App Platform) ignore COPY --chmod, so set the bit explicitly.
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
-RUN chmod 755 /usr/local/bin/docker-entrypoint.sh
+# A checkout made with umask 077 must still work for the non-root runtime.
+RUN chmod 755 /usr/local/bin/docker-entrypoint.sh \
+    && chmod a+r public/brand/og-badge.png public/icon.png skills/reslope/SKILL.md LICENSE NOTICE \
+    && chmod -R a+rX src/content licenses
 EXPOSE 4301
 VOLUME ["/data"]
 HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=3 \
@@ -97,6 +100,7 @@ COPY --from=web-build /app/apps/web/dist ./apps/web/dist
 COPY apps/web/server.mjs ./apps/web/server.mjs
 COPY LICENSE NOTICE ./
 COPY licenses/ ./licenses/
+RUN chmod a+r apps/web/server.mjs LICENSE NOTICE && chmod -R a+rX licenses
 USER bun
 EXPOSE 4300
 HEALTHCHECK --interval=15s --timeout=5s --start-period=10s --retries=3 \
