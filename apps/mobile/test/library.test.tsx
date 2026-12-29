@@ -240,6 +240,24 @@ describe("what the server says beside the page of an artifact", () => {
     assert.deepEqual((await readDetails(alex, "a", never))?.card,
       { slug: "a", title: "A", kind: "single", updatedAt: 5, own: false, pinned: true, author: "Mei Tanaka", official: false, page: "/s/a", cover: undefined });
   });
+
+  it("of one version comes only if the person can read that one, and the question counts as no visit", async () => {
+    const alex = await add("alex"), details = { audience: "tenant", visibility: "private", pinned: false, tags: [], tagGroups: [], participants: [] };
+    const metadata = { slug: "a", title: "A", description: null, kind: "single", version: { id: "v2" }, details, visit: { entry: "index.html", versionCount: 2, createdAt: 3, updatedAt: 5, authorName: "Mei Tanaka" } };
+    const ask = async (version: string) => (await readDetails(alex, "a", never, version))?.card?.title;
+    says(metadata);
+    // An older server may not know the question and answer with the newest.
+    assert.deepEqual([await ask("v2"), await ask("v1")], ["A", undefined]);
+    // Only the browser's own `view=reader` is counted.
+    assert.deepEqual(asked.filter(({ path }) => path === "/api/v1/artifacts/a").map(({ url }) => url.search), ["v2", "v1"].map(version => `?view=metadata&controls=reader&version=${version}`));
+    for (const [status, code] of [[403, "main_passcode_required"], [403, "reader_forbidden"], [404, "reader_version_missing"], [410, "taken_down"]] as const) {
+      says({ error: "No", code }, status);
+      assert.equal(await ask("v2"), undefined, code);
+    }
+    phone.fetch = async () => { throw new Error("No route"); };
+    assert.equal(await ask("v2"), undefined);
+    assert.deepEqual(recentsOf(alex).opened, []);
+  });
 });
 
 describe("folders", () => {
@@ -481,29 +499,14 @@ describe("the page of a library", () => {
       assert.deepEqual([text(), buttons, addresses()], ["Title of a", [["Show controls", ""]], ["alex a?v=v3"]]);
     });
 
-    it("opens over the page with a link to it, with that page's account, and learns its title and kind first", async () => {
-      const alex = await add("alex"), questions: string[] = [];
+    it("opens over the page with a link to it, with that page's account", async () => {
+      const alex = await add("alex");
       await add("sam");
       phone.went.length = 0;
-      openLinked(alex, { slug: "b", version: "v2" });
-      assert.deepEqual(phone.went, [`push ${JSON.stringify({ pathname: "/artifact/[slug]", params: { slug: "b", library: alex.id, version: "v2" } })}`]);
-      let say = (_?: { card?: Artifact }) => {};
-      world = { readDetails: ({ person }, slug) => { questions.push(`${person} ${slug}`); return new Promise(done => { say = done; }); } };
-      uses = ["downloads"];
-      await visit(`slug=b&library=${alex.id}&version=v2`);
-      assert.deepEqual([questions, addresses(), frame()], [["alex@example.test b"], [], null]);
-      await act(async () => { say({ card: { ...art("b"), title: "Lunch", kind: "document" } }); await settled(); });
-      // It has no pages, which only its kind tells.
-      assert.match(text(), /Lunch.*This file can’t be shown here/);
+      openLinked(alex, { ...art("b"), title: "Lunch" }, "v2");
+      assert.deepEqual(phone.went, [`push ${JSON.stringify({ pathname: "/artifact/[slug]", params: { slug: "b", title: "Lunch", kind: "single", library: alex.id, version: "v2" } })}`]);
+      await visit(`slug=b&title=Lunch&kind=single&library=${alex.id}&version=v2`);
       assert.deepEqual(addresses(), ["alex b?v=v2"]);
-    });
-
-    it("says that it is not here if a link leads to one that the person may not open", async () => {
-      const { id } = await add("alex");
-      world = { readDetails: async () => undefined };
-      refuses = { "b newest": 404 };
-      await visit(`slug=b&library=${id}`);
-      assert.match(text(), /^This artifact isn’t here/);
     });
 
     it("opens the newest version if the one on the card is not there any more", async () => {

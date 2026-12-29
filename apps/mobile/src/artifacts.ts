@@ -105,8 +105,8 @@ export function openArtifact(artifact: Artifact) {
 }
 
 /** One that a link names, with the account of the page that has the link. It opens over that page, so the way back leads there. */
-export function openLinked({ id }: Library, { slug, version }: { slug: string; version?: string }) {
-  router.push({ pathname: "/artifact/[slug]", params: { slug, library: id, ...(version && { version }) } });
+export function openLinked({ id }: Library, { slug, title, kind }: Artifact, version?: string) {
+  router.push({ pathname: "/artifact/[slug]", params: { slug, title, kind, library: id, ...(version && { version }) } });
 }
 
 /** What came of a question about one artifact. */
@@ -165,10 +165,10 @@ export function readVersions(library: Library, slug: string, signal: AbortSignal
   });
 }
 
-export async function readDetails(library: Library, slug: string, signal: AbortSignal): ReturnType<Data["readDetails"]> {
+export async function readDetails(library: Library, slug: string, signal: AbortSignal, version?: string): ReturnType<Data["readDetails"]> {
   const client = createArtifactClient({ baseUrl: library.baseUrl, fetch: fetchFor(library.id) as typeof fetch });
-  const answer = await about(signal, stop => client.artifact(slug, { controls: "reader", signal: stop }));
-  if (!answer.ok) return;
+  const answer = await about(signal, stop => client.artifact(slug, { controls: "reader", version, signal: stop }));
+  if (!answer.ok || version && answer.version.id !== version) return;
   const { details, visit } = answer;
   return { audience: details?.audience, card: details && visit && artifact({ ...answer, ...visit, pinned: details.pinned }) };
 }

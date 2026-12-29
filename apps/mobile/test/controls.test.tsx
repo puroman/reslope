@@ -1108,34 +1108,92 @@ describe("a file that an artifact saves", () => {
   });
 
   describe("a link", () => {
-    const server = team.baseUrl;
+    const server = team.baseUrl, card = { ...artifact, slug: "b", title: "Lunch", kind: "document" as const };
+    /** Answers the question about the artifact that a link names. */
+    let answer: ((card?: Artifact) => Promise<void>) | undefined;
     beforeEach(() => {
       versions = [version(4, { current: true }), version(3)];
-      world = { openLink: async link => { did.push(`browser ${link}`); }, openLinked: ({ id }, { slug, version: which }) => { did.push(`open ${id} ${slug} ${which}`); } };
+      answer = undefined;
+      world = {
+        openLink: async link => { did.push(`browser ${link}`); }, openLinked: ({ id }, { slug, title, kind }, which) => { did.push(`open ${id} ${slug} ${title} ${kind} ${which}`); },
+        readDetails: async ({ id }, slug, signal, which) => slug === "a" && !which ? { audience } : new Promise(done => {
+          did.push(`details ${id} ${slug} ${which}`);
+          signal.addEventListener("abort", () => done(undefined));
+          answer = card => act(async () => { done(card && { card }); await settled(); });
+        }),
+      };
     });
-    const went = () => done().filter(each => /^(open|browser) /.test(each));
+    const went = () => done().filter(each => /^(open|browser) /.test(each)), questions = () => did.filter(each => each.startsWith("details "));
+    const said = () => document.body.textContent!.includes("Loading…");
 
     it("to another artifact of the server opens it in the app with the same account, and any other the browser", async () => {
       reader = { ...team, id: "second" };
+      const wants = await framed(), link = (address: string) => wants({ op: "link", address });
+      for (const query of ["", "?version=v1"]) {
+        await link(`${server}/s/b${query}`);
+        await answer!(card);
+      }
+      assert.deepEqual([went(), questions()], [["open second b Lunch document undefined", "open second b Lunch document v1"], ["details second b undefined", "details second b v1"]]);
+      did = [];
+      const others = [`${server}/s/b#part`, `${server}/v/token`, "https://news.example.test/s/b"];
+      for (const address of others) await link(address);
+      assert.deepEqual([went(), questions()], [others.map(address => `browser ${address}`), []]);
+    });
+
+    it("opens the browser if the server does not let this person read that version here, or says nothing", async () => {
       const wants = await framed();
-      for (const link of [`${server}/s/b`, `${server}/s/b?version=v1`, `${server}/s/b#part`, `${server}/v/token`, "https://news.example.test/s/b"]) await wants({ op: "link", address: link });
-      assert.deepEqual(went(), ["open second b undefined", "open second b v1", `browser ${server}/s/b#part`, `browser ${server}/v/token`, "browser https://news.example.test/s/b"]);
+      await wants({ op: "link", address: `${server}/s/b?version=gone` });
+      assert.deepEqual(went(), []);
+      await answer!();
+      assert.deepEqual(went(), [`browser ${server}/s/b?version=gone`]);
     });
 
     it("to the version on the screen opens nothing, and to another version that one", async () => {
       const wants = await framed(), link = (query = "") => wants({ op: "link", address: `${server}/s/a${query}` });
       await link("?version=v3");
-      assert.deepEqual(went(), []);
-      // The page shows an older one, so the plain link leads on.
-      await link();
+      assert.deepEqual([went(), questions()], [[], []]);
       await link("?version=v4");
-      assert.deepEqual(went(), ["open team a undefined", "open team a v4"]);
+      await answer!(artifact);
+      assert.deepEqual(went(), ["open team a Title of a single v4"]);
       did = [];
       versions = [version(3, { current: true })];
       await act(async () => root.unmount());
       root = createRoot(document.querySelector("main")!);
       await (await framed())({ op: "link", address: `${server}/s/a` });
-      assert.deepEqual(went(), []);
+      assert.deepEqual([went(), questions()], [[], []]);
+    });
+
+    it("is asked about once, says after a moment that it loads, and can be given up", async () => {
+      const wants = await framed();
+      await wants({ op: "link", address: `${server}/s/b` });
+      for (const address of [`${server}/s/c`, "https://news.example.test/"]) await wants({ op: "link", address });
+      assert.deepEqual([questions(), went(), said()], [["details team b undefined"], [], false]);
+      await act(() => new Promise(done => setTimeout(done, 550)));
+      assert.ok(said());
+      await press("Cancel");
+      await answer!(card);
+      assert.deepEqual([went(), said()], [[], false]);
+      // The next one is followed again.
+      await wants({ op: "link", address: `${server}/s/b` });
+      await answer!(card);
+      assert.equal(went().length, 1);
+    });
+
+    for (const [how, leave] of [
+      ["opened another page", () => act(async () => { window.dispatchEvent(new window.Event("leave")); })], ["sent the app away", () => app("hidden")],
+      ["gone back", () => act(async () => { root.unmount(); root = createRoot(document.querySelector("main")!); })], ["opened the controls", () => press("Show controls")],
+    ] as const) it(`opens nothing any more once the person has ${how}`, async () => {
+      const wants = await framed();
+      for (const found of [card, undefined]) {
+        if (how === "gone back" && !found) break;
+        await wants({ op: "link", address: `${server}/s/b` });
+        const late = answer!;
+        await leave();
+        if (how === "sent the app away") await app("visible");
+        await late(found);
+        assert.deepEqual(went(), []);
+        await act(async () => { window.dispatchEvent(new window.Event("back")); });
+      }
     });
 
     it("in a comment does the same, and closes the comments over the page", async () => {
@@ -1152,9 +1210,14 @@ describe("a file that an artifact saves", () => {
       await tap("[role=button], button", "Comments, ");
       await tap("[role=button]", "Priya Nair");
       await tap("[role=link]", "https://news");
-      assert.deepEqual([went(), sheet() !== null], [["browser https://news.example.test/"], true]);
       await tap("[role=link]", "/s/b");
-      assert.deepEqual([went().at(-1), sheet()], ["open team b undefined", null]);
+      await act(() => new Promise(done => setTimeout(done, 550)));
+      assert.ok(sheet()!.textContent!.includes("Loading…"));
+      await answer!();
+      assert.deepEqual([went(), sheet() !== null, said()], [["browser https://news.example.test/", `browser ${server}/s/b`], true, false]);
+      await tap("[role=link]", "/s/b");
+      await answer!(card);
+      assert.deepEqual([went().at(-1), sheet()], ["open team b Lunch document undefined", null]);
     });
 
     it("in a copy that the phone keeps does the same", async () => {
@@ -1167,16 +1230,12 @@ describe("a file that an artifact saves", () => {
         await act(async () => { document.querySelector("iframe")!.dispatchEvent(new window.Event("touchend", { bubbles: true })); });
         await act(async () => { webView.told.onOpenWindow!({ nativeEvent: { targetUrl } } as never); await settled(); });
       };
-      for (const address of [`${server}/s/a?version=v3`, `${server}/s/b`, "https://news.example.test/"]) await link(address);
-      assert.deepEqual(went(), ["open team b undefined", "browser https://news.example.test/"]);
-    });
-
-    it("opens one artifact for two quick taps", async () => {
-      const wants = await framed();
-      await wants({ op: "link", address: `${server}/s/b` });
-      await act(async () => { window.dispatchEvent(new window.Event("leave")); });
-      await wants({ op: "link", address: `${server}/s/c` });
-      assert.deepEqual(went(), ["open team b undefined"]);
+      await link(`${server}/s/a?version=v3`);
+      for (const found of [card, undefined]) {
+        await link(`${server}/s/b`);
+        await answer!(found);
+      }
+      assert.deepEqual(went(), ["open team b Lunch document undefined", `browser ${server}/s/b`]);
     });
   });
 
