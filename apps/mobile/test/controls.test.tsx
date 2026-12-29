@@ -1564,6 +1564,7 @@ describe("beside the page of a turned phone", () => {
   for (const [what, late, moves, place] of [
     ["is placed soon", 120, undefined, 368],
     ["is placed after the app went there", 565, undefined, 368],
+    ["is placed after a drag that came before the app went there", 170, () => scrolls("Show this part", 150, true), 150],
     ["is placed after a drag", 565, () => scrolls("Show this part", 150, true), 150],
     ["is placed after a move that is no drag", 565, async () => { await scrolls("Show this part", 548); await scrolls("Show this part", 150); }, 150],
     ["is placed after the edit has ended", 565, () => press("Cancel"), 548],
