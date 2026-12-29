@@ -207,13 +207,32 @@ it("goes to the field again when a turned phone has put it somewhere else", asyn
   const tops: number[] = [], view = window.HTMLElement.prototype as unknown as { scroll: unknown }, before = view.scroll, size = viewSize;
   view.scroll = function ({ top }: { top: number }) { tops.push(top); };
   try {
-    viewSize = { ...size, y: 331 };
+    const named = { Passcode: { y: 28, height: 56 } };
+    viewSize = { ...size, y: 331, named };
     await draw();
     await act(async () => { keyboard.keyboardDidShow!({ endCoordinates: { height: 300, screenY: 500 } }); });
     const upright = tops.at(-1)!;
-    viewSize = { ...size, y: 280 };
+    viewSize = { ...size, y: 280, named };
     await draw({ title: "Boat plan" });
     assert.equal(tops.at(-1), upright - 51);
+  } finally { [view.scroll, viewSize] = [before, size]; }
+});
+
+it("goes to the field itself, without its label, if both do not fit above the keyboard", async () => {
+  const tops: number[] = [], view = window.HTMLElement.prototype as unknown as { scroll: unknown }, before = view.scroll, size = viewSize;
+  view.scroll = function ({ top }: { top: number }) { tops.push(top); };
+  const named = { Passcode: { y: 28, height: 56 } };
+  try {
+    viewSize = { ...size, y: 200, height: 800, named };
+    await draw();
+    await act(async () => { keyboard.keyboardDidShow!({ endCoordinates: { height: 300, screenY: 500 } }); });
+    const both = tops.at(-1)!, header = 200 - 4 - both;
+    // The label is 28 with its gap, the field 56, and 4 stay free above.
+    for (const [room, more] of [[88, 0], [87, 28]] as const) {
+      viewSize = { ...size, y: 200, height: header + room, named };
+      await draw({ title: `Boat plan ${room}` });
+      assert.equal(tops.at(-1), both + more);
+    }
   } finally { [view.scroll, viewSize] = [before, size]; }
 });
 
