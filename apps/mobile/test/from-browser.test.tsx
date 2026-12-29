@@ -19,7 +19,7 @@ import { FromBrowser } from "../src/screens/from-browser.tsx";
 import { dropShares, hasFile, listenForShares } from "../src/shares.ts";
 
 const server = "https://pages.example.test/team", card = { slug: "plan", title: "Boat plan", kind: "folder" } as Artifact;
-let root: Root, world: Partial<Data>, did: string[], sent: number, shown = <></>;
+let root: Root, world: Partial<Data> & Pick<Data, "openLibrary">, did: string[], sent: number, shown = <></>;
 const real = phone.fetch;
 
 const link = (url = `${server}/s/plan`, more: Record<string, string> = {}) => `dev.reslope.app:/open?${new URLSearchParams({ url, ...more })}`;
@@ -100,7 +100,8 @@ it("opens the link that the page starts with, but not again if Android draws the
 it("leaves it to the page to say why there is nothing, and never goes back to the browser", async () => {
   const id = await account("maya");
   world.readDetails = async () => undefined;
-  world.openLink = world.openInBrowser = () => { did.push("browser"); };
+  world.openLink = async () => { did.push("browser"); };
+  world.openInBrowser = () => { did.push("browser"); };
   await draw();
   await come();
   assert.deepEqual(did, [`open ${id} plan Artifact`]);
