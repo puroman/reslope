@@ -101,7 +101,7 @@ function TemplateDetails({ id, workspaceId, close, refresh, onRemoved }: { id: s
   const write = useTemplateWrite(browserRandomId), form = useId();
   const item = updated ?? value, name = (title ?? item?.title ?? "").trim();
   async function remove() {
-    if (!item?.canManage || !await confirm({ title: t("Remove “{title}”?", { title: item.title }), description: t(removalNotice), confirmLabel: t("Remove"), danger: true })) return;
+    if (!item?.canManage || !await confirm({ title: t("Remove “{title}”?", { title: item.title }), description: t(removalNotice(item.scope)), confirmLabel: t("Remove"), danger: true })) return;
     await write.run("remove", (_, signal) => api.remove(id, { signal, workspaceId }), result => {
       refresh();
       close();

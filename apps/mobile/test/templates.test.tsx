@@ -29,6 +29,7 @@ const sendFor: Data["sendFor"] = library => async (address, init) => {
     const second = new Headers(init?.headers).get("x-artifact-tenant") === "other";
     return Response.json({ ...workspace, ...(second && workspaces[1]), workspaces, templates: second ? [] : [item], total: second ? 0 : 1 });
   }
+  if (url.pathname.endsWith("/t-2")) return Response.json({ ...item, id: "t-2", scope: "workspace" });
   return Response.json({ ...workspace, ...item, sourceSlug: "plan" });
 };
 const draw = async (params: string, current = team) => {
@@ -76,8 +77,11 @@ it("shows all files and requires a fresh confirmation before publishing to the w
   assert.match(readable(), /hidden or unusual characters/);
   assert.match(readable(), /Hidden filename/);
   assert.ok(readable().includes("costs\\u{202e}csv.exe"));
-  const toggle = () => document.querySelector<HTMLElement>('[role="switch"]')!;
+  const toggle = () => document.querySelector<HTMLElement>('[role="checkbox"]')!;
+  assert.equal(document.querySelectorAll('[role="checkbox"]').length, 1);
+  assert.match(toggle().getAttribute("aria-label")!, /reviewed the files/);
   await press(toggle);
+  assert.equal(toggle().getAttribute("aria-checked"), "true");
   await tap("Workspace");
   assert.equal(toggle().getAttribute("aria-checked"), "false");
   assert.match(readable(), /All workspace members/);
@@ -92,9 +96,13 @@ it("shows all files and requires a fresh confirmation before publishing to the w
 it("removes a template only after confirming", async () => {
   await draw("id=t-1&workspace=space");
   await tap("Remove template");
+  assert.match(readable(), /personal library/);
+  assert.doesNotMatch(readable(), /Workspace access/);
   await tap("Cancel");
   assert.equal(writes.length, 0);
+  await draw("id=t-2&workspace=space");
   await tap("Remove template");
+  assert.match(readable(), /Workspace access to the snapshot ends/);
   await tap("Remove");
   assert.equal(writes[0]!.method, "DELETE");
   assert.match(readable(), /Review its sharing settings/);

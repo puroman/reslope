@@ -65,6 +65,7 @@ for (const phone of [false, true]) test(`template library, private copy and owne
   };
   let own = { ...example, title: "Launch plan", id: "tpl-personal", canManage: true, scope: "personal", sourceSlug: "q3",
     description: "Coordinate releases and follow up with the launch team.", instructions: "Replace the dates.", previewHtml: "<p>Untrusted upload</p>" };
+  const shared = { ...own, id: "tpl-workspace", title: "Team launch plan", scope: "workspace" };
   let removed = false, permitted = true;
   const workspaces = [{ workspaceId: "team", workspaceName: "Product" }, { workspaceId: "second", workspaceName: "Sales" }];
   let uploaded: URL | undefined;
@@ -88,10 +89,11 @@ for (const phone of [false, true]) test(`template library, private copy and owne
       if (route.startsWith("/source/")) return reply({ ...own, ...workspace, canPublishWorkspace: permitted, id: "", sourceSlug: route.split("/").at(-1), versionId: "ver-current", title: "Pricing and plans",
         files: ["index.html", "data/sales.csv", "plan\u202ecsv.exe"], fileCount: 3 });
       if (route === "/" + own.id) return reply(own);
+      if (route === "/" + shared.id) return reply(shared);
       if (route) return reply({ ...example, previewHtml: preview || '<style>body{font:16px system-ui;background:#f7f8f6;margin:24px;color:#20413a}article{background:white;padding:16px;border-radius:12px;margin-bottom:10px}</style><h2>Sales pipeline</h2><article>Northwind · $28,000</article><article>Vista · $14,000</article><article>Canopy · $8,000</article>' });
       if (request.headers()["x-artifact-tenant"] === "second") return reply({ ...workspace, ...workspaces[1], workspaces, total: 0, templates: [] });
       const scope = url.searchParams.get("scope"), q = url.searchParams.get("q");
-      const templates = [...cards, ...removed ? [] : [own]].filter(card => (!scope || card.scope === scope) && (!q || q === "track sales" && card.id === example.id));
+      const templates = [...cards, own, ...removed ? [] : [shared]].filter(card => (!scope || card.scope === scope) && (!q || q === "track sales" && card.id === example.id));
       return reply({ ...workspace, workspaces, total: templates.length, templates: templates.map(card => ({ ...card, matches: q ? ["sales", "opportunities"] : [] })) });
     }
     const body = JSON.parse(request.postData() || "{}");
@@ -189,11 +191,19 @@ for (const phone of [false, true]) test(`template library, private copy and owne
   await see("New release");
   await button("Remove template").click();
   await page.waitForSelector('[role="alertdialog"]');
+  const notice = await page.$eval('[role="alertdialog"]', el => el.textContent);
+  assert.match(notice, /personal library/);
+  assert.doesNotMatch(notice, /Workspace access/);
   await shot("remove");
   await button("Cancel").click();
   await page.waitForSelector('[role="alertdialog"]', { hidden: true });
   assert.equal(removed, false);
+  await button("Back").click();
+  await page.locator('::-p-aria([name="Workspace"][role="radio"])').click();
+  await button("Team launch plan").click();
   await button("Remove template").click();
+  await see("Workspace access to the snapshot ends");
+  await shot("remove-workspace");
   await page.locator('[role="alertdialog"] ::-p-aria([name="Remove"][role="button"])').click();
   await see("No templates found");
   assert.equal(removed, true);
