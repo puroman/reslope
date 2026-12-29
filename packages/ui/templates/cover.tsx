@@ -3,24 +3,24 @@ import { cn } from "../cn";
 
 /** A small illustration of the layout. Nothing in a saved file is read to draw it. */
 const covers = {
-  "builtin-crm": ["board", "text-(--color-avatar-2)"],
-  "builtin-slide-deck": ["deck", "text-(--color-avatar-1)"],
-  "builtin-report": ["report", "text-(--color-avatar-3)"],
-  "builtin-project-tracker": ["tasks", "text-(--color-avatar-4)"],
-  "builtin-kpi-dashboard": ["chart", "text-(--color-avatar-6)"],
-  "builtin-erm": ["matrix", "text-(--color-avatar-5)"],
-  "builtin-erp": ["table", "text-(--color-avatar-7)"],
-  "builtin-meeting-notes": ["report", "text-(--color-avatar-0)"],
-  "builtin-budget-planner": ["chart", "text-(--color-avatar-2)"],
-  "builtin-product-roadmap": ["timeline", "text-(--color-avatar-3)"],
-  "builtin-incident-review": ["timeline", "text-(--color-avatar-5)"],
-  "builtin-service-intake": ["tasks", "text-(--color-avatar-6)"],
-  "builtin-linear-triage": ["board", "text-(--color-avatar-1)"],
+  "builtin-crm": { shape: "board", tone: "text-(--color-avatar-2)" },
+  "builtin-slide-deck": { shape: "deck", tone: "text-(--color-avatar-1)" },
+  "builtin-report": { shape: "report", tone: "text-(--color-avatar-3)" },
+  "builtin-project-tracker": { shape: "tasks", tone: "text-(--color-avatar-4)" },
+  "builtin-kpi-dashboard": { shape: "chart", tone: "text-(--color-avatar-6)" },
+  "builtin-erm": { shape: "matrix", tone: "text-(--color-avatar-5)" },
+  "builtin-erp": { shape: "table", tone: "text-(--color-avatar-7)" },
+  "builtin-meeting-notes": { shape: "report", tone: "text-(--color-avatar-0)" },
+  "builtin-budget-planner": { shape: "chart", tone: "text-(--color-avatar-2)" },
+  "builtin-product-roadmap": { shape: "timeline", tone: "text-(--color-avatar-3)" },
+  "builtin-incident-review": { shape: "timeline", tone: "text-(--color-avatar-5)" },
+  "builtin-service-intake": { shape: "tasks", tone: "text-(--color-avatar-6)" },
+  "builtin-linear-triage": { shape: "board", tone: "text-(--color-avatar-1)" },
 } as const;
 
 export function TemplateCover({ item }: { item: TemplateSummary }) {
-  const [shape, tone] = item.scope === "builtin" && Object.hasOwn(covers, item.id) ? covers[item.id as keyof typeof covers]
-    : [item.kind === "folder" ? "board" : "report", item.scope === "workspace" ? "text-(--color-avatar-6)" : "text-(--color-avatar-2)"];
+  const { shape, tone } = item.scope === "builtin" && Object.hasOwn(covers, item.id) ? covers[item.id as keyof typeof covers]
+    : { shape: item.kind === "folder" ? "board" : "report", tone: item.scope === "workspace" ? "text-(--color-avatar-6)" : "text-(--color-avatar-2)" };
   return <svg viewBox="0 0 240 108" aria-hidden="true" className={cn("w-full rounded-lg bg-current/10 dark:bg-current/25", tone)} fill="currentColor">
     <rect x="37" y="16" width="166" height="86" rx="6" opacity=".12" />
     <rect x="37" y="13" width="166" height="86" rx="6" fill="var(--card)" />
