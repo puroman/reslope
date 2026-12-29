@@ -33,6 +33,8 @@ describe.skipIf(!process.env.E2E_CHROME)("A page for the app on a phone that tur
       "web/letter.html": viewer("original/Letter.pdf", false),
       // Their height follows the width of the screen.
       "slides.html": `<!doctype html><html><head><meta name="viewport" content="width=device-width"><style>body{margin:0}section{width:100vw;height:56.25vw}</style></head><body>${"<section><h1>Slide</h1></section>".repeat(60)}</body></html>`,
+      // All of it is fixed, with a scroll area of its own, as many apps are built.
+      "app.html": `<!doctype html><html><head><meta name="viewport" content="width=device-width"><style>body{margin:0}#shell{position:fixed;inset:0}#in{height:100%;overflow:auto}section{height:56.25vw}</style></head><body><div id="shell"><div id="in">${"<section><h1>Part</h1></section>".repeat(40)}</div></div></body></html>`,
     };
     server = createServer(async (request, response) => {
       const { pathname, search } = new URL(request.url!, "http://local"), name = pathname.slice(ROOT.length);
@@ -49,7 +51,7 @@ describe.skipIf(!process.env.E2E_CHROME)("A page for the app on a phone that tur
         <iframe sandbox="allow-scripts allow-forms allow-modals" src="${ROOT}${search.slice(1)}"></iframe>`);
       if (!pages[name]) return void response.writeHead(404).end();
       response.setHeader("content-security-policy", PREVIEW_SANDBOX_CSP);
-      response.end(framePage(pages[name], { root: ROOT, mount: "", reader: origin, path: name, document: name !== "slides.html", forApp: !name.startsWith("web/") }));
+      response.end(framePage(pages[name], { root: ROOT, mount: "", reader: origin, path: name, document: !["slides.html", "app.html"].includes(name), forApp: !name.startsWith("web/") }));
     });
     await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
     origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -132,6 +134,18 @@ describe.skipIf(!process.env.E2E_CHROME)("A page for the app on a phone that tur
     await turn(sideways);
     places.push(await place());
     for (const at of places) expect(at).toBeCloseTo(6.45, 1);
+  }, 30_000);
+
+  it("keeps the place in an area of a fixed page, and its start after somebody went back to it", async () => {
+    const { frame, place, turn } = await open(`${ROOT}app.html`, ANDROID, "section"), places: number[] = [];
+    const scroll = async (to: number) => { await frame().$eval("#in", (area, to) => { area.scrollTop = to; }, to); await pause(600); };
+    await scroll(3000);
+    for (const to of [sideways, upright]) { places.push(await place()); await turn(to); }
+    places.push(await place());
+    for (const at of places) expect(at).toBeCloseTo(places[0]!, 1);
+    await scroll(0);
+    await turn(sideways);
+    expect(await frame().$eval("#in", area => area.scrollTop)).toBe(0);
   }, 30_000);
 
   it.each([["an iPhone, where the app has its own", IPHONE], ["a computer", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36"]])("does nothing on %s", async (_, system) => {
