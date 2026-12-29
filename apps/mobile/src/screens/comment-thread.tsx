@@ -2,7 +2,7 @@ import { COMMENT_EMOJI, type CommentMessage, type CommentReaction, type CommentT
 import { countText } from "@reslope/contracts/i18n";
 import type { DiscussionFeed } from "@reslope/ui/comments/core/feed";
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type ComponentRef } from "react";
-import { AccessibilityInfo, ActivityIndicator, AppState, Pressable, Text, View, type LayoutChangeEvent } from "react-native";
+import { AccessibilityInfo, ActivityIndicator, AppState, Keyboard, Pressable, Text, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { ago } from "@/ago";
 import { useData } from "@/data";
 import { t } from "@/i18n";
@@ -13,10 +13,12 @@ import { FullPicture, type FullPictureProps } from "@/parts/full-picture";
 import { HeldMenu, type HeldMenuProps } from "@/parts/held-menu";
 import type { MessageProps } from "@/parts/message";
 import { Sheet, SheetScroll } from "@/parts/sheet";
+import { useHold } from "@/parts/side-sheet";
 import { Author, authorOf, Beside, Spot, spotOf } from "@/screens/comment-parts";
 import { Attached, type LoadPicture, type OpenPicture } from "@/screens/comment-picture";
 import { CommentText, plainText } from "@/screens/comment-text";
 import type { Goal } from "@/screens/comment-list";
+import type { Places } from "@/screens/comment-places";
 import { EmojiList } from "@/screens/emoji-list";
 import { phoneClock, type Reacting } from "@/screens/comments";
 import { useSights } from "@/screens/sights";
@@ -28,7 +30,7 @@ export function hold(before: string[], seen: CommentMessage[]) {
 }
 
 /** One thread with all that was said in it. What was on the screen for a moment counts as read. */
-export function Thread({ row: { thread, messages: { items, nextCursor }, permissions }, feed, onSee, load, footer, sent, goal, onGo, missed, editing, reacting, onReact, onEdit, onDelete }: { row: CommentThreadDetail; feed: DiscussionFeed; onSee: (ids: string[]) => void; load: LoadPicture; /** Something is below it. */ footer: boolean; /** The last reply of this person. The thread goes to its end once it is there. */ sent?: string; /** The person came for this one. */ goal?: Goal; /** To the place in the artifact. */ onGo?: () => void; /** Why it is not there. */ missed?: { text: string; action?: MessageProps["action"] }; /** The comment that the person changes. */ editing?: string; reacting?: Reacting; onReact: (message: CommentMessage, emoji: string) => void; onEdit: (message: CommentMessage) => void; /** True once it is deleted. */ onDelete: (message: CommentMessage) => Promise<boolean> }) {
+export function Thread({ row: { thread, messages: { items, nextCursor }, permissions }, feed, onSee, load, places: kept, footer, sent, goal, onGo, missed, editing, reacting, onReact, onEdit, onDelete }: { row: CommentThreadDetail; feed: DiscussionFeed; onSee: (ids: string[]) => void; load: LoadPicture; /** Where it was before the phone turned. */ places: Places; /** Something is below it. */ footer: boolean; /** The last reply of this person. The thread goes to its end once it is there. */ sent?: string; /** The person came for this one. */ goal?: Goal; /** To the place in the artifact. */ onGo?: () => void; /** Why it is not there. */ missed?: { text: string; action?: MessageProps["action"] }; /** The comment that the person changes. */ editing?: string; reacting?: Reacting; onReact: (message: CommentMessage, emoji: string) => void; onEdit: (message: CommentMessage) => void; /** True once it is deleted. */ onDelete: (message: CommentMessage) => Promise<boolean> }) {
   const [held, setHeld] = useState<string[]>([]);
   const see = (ids: string[]) => { onSee(ids); setHeld(before => hold(before, items.filter(({ id }) => ids.includes(id)))); };
   const [full, setFull] = useState<Omit<FullPictureProps, "onClose"> & { id: string }>();
@@ -42,7 +44,7 @@ export function Thread({ row: { thread, messages: { items, nextCursor }, permiss
   // One that was there already has only another wording.
   if (last.sent !== sent) setLast({ sent, isNew: !isThere });
   // Under a picture it stays where it is, also for later.
-  const follow = useEffectEvent(() => { if (!opened) scroll.current?.scrollToEnd(); });
+  const follow = useEffectEvent(() => { if (!opened) { kept.leave(thread.id); scroll.current?.scrollToEnd(); } });
   useEffect(() => { if (came) follow(); }, [came, sent]);
   const found = goal && items.some(({ id }) => id === goal.message), arrived = useEffectEvent(() => goal?.onThere());
   useEffect(() => {
@@ -53,32 +55,53 @@ export function Thread({ row: { thread, messages: { items, nextCursor }, permiss
     return remove;
   }, [found]);
   // Once: its pictures can move it later, under the hand of the person.
-  const went = useRef(false), goGoal = (y: number) => {
+  const goGoal = (y: number) => {
     // A frame later: Android runs the order to scroll before it places the replies that just came, and would stop at the old end.
-    if (!went.current) requestAnimationFrame(() => scroll.current?.scrollTo({ y: Math.max(0, y - 60), animated: false }));
-    went.current = true;
+    if (!kept.goes(goal!.message)) return;
+    kept.leave(thread.id);
+    requestAnimationFrame(() => scroll.current?.scrollTo({ y: Math.max(0, y - 60), animated: false }));
   };
-  const places = useRef(new Map<string, number>());
+  /** There while the app goes to the edited comment: until the person moves the list or the edit ends. `to` is where it has gone, as a phone that has turned can place the comment much later. */
+  const aim = useRef<{ to?: number }>(undefined), was = useRef<{ y: number; height: number; box: number }>(undefined);
+  const places = useRef(new Map<string, number>()), goEdited = (y = 0) => {
+    const to = Math.max(0, y - 12);
+    if (!aim.current || aim.current.to === to) return;
+    aim.current.to = to;
+    kept.leave(thread.id);
+    // A frame later, as above.
+    requestAnimationFrame(() => { if (aim.current?.to === to) scroll.current?.scrollTo({ y: to }); });
+  }, goFirst = useEffectEvent((id: string) => goEdited(places.current.get(id)));
+  const onMove = ({ nativeEvent: { contentSize: { height }, layoutMeasurement: { height: box }, contentOffset: { y } } }: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const before = was.current, there = Math.min(aim.current?.to ?? 0, Math.max(0, height - box));
+    was.current = { y, height, box };
+    // As in `usePlaces`: what was at its place and leaves it without a new size was moved by somebody.
+    if (aim.current?.to !== undefined && before?.height === height && before.box === box && Math.abs(before.y - there) <= 2 && Math.abs(y - there) > 2) aim.current = undefined;
+  };
   useEffect(() => {
     if (!editing) return;
+    aim.current = {};
     // Once the keyboard is there, or it would lie behind it.
-    const timer = setTimeout(() => scroll.current?.scrollTo({ y: Math.max(0, (places.current.get(editing) ?? 0) - 12) }), 500);
-    return () => clearTimeout(timer);
+    const timer = setTimeout(() => goFirst(editing), 500);
+    return () => { clearTimeout(timer); aim.current = undefined; };
   }, [editing]);
   /** It stays while its question closes: an iPhone still shows the words. */
   const [asked, setAsked] = useState<{ message: CommentMessage; open: boolean }>(), answer = () => setAsked(now => now && { ...now, open: false });
   const doomed = items.find(({ id }) => id === asked?.message.id) ?? asked?.message;
+  /** The browser over the app. */
+  const [away, setAway] = useState(false);
+  useHold(Boolean(opened) || chooses || asked?.open === true || away);
   const why = missed?.text;
   useEffect(() => { if (why) AccessibilityInfo.announceForAccessibility(why); }, [why]);
   const more = () => { feed.clearProblem(); void feed.loadReplies(); };
   return (
-    <View onLayout={onBox} onTouchStart={onTouch} className="flex-1">
-      <SheetScroll ref={scroll} footer={footer} onScroll={onScroll} scrollEventThrottle={100}>
+    <View onLayout={onBox} onTouchStart={() => { onTouch(); setAway(false); }} className="flex-1">
+      <SheetScroll ref={scroll} footer={footer} onContentSizeChange={(_, high) => kept.onHeight(thread.id, high, scroll.current)} onScrollBeginDrag={() => { aim.current = undefined; kept.release(thread.id); }} onScroll={event => { onScroll(event); onMove(event); kept.onScroll(thread.id, event); }} scrollEventThrottle={100}>
         {spot && (onGo ? <Pressable accessibilityRole="button" accessibilityLabel={t("Show this part: {part}", { part: spot })} onPress={onGo} className="min-h-12 justify-center px-5 active:opacity-60"><Spot>{spot}</Spot></Pressable>
           : <View className="px-5 pt-1 pb-2"><Spot>{spot}</Spot></View>)}
         {missed && <Text className="px-5 pb-2 text-[13px]/[18px] text-text-secondary">{missed.text}</Text>}
         {missed?.action && <Pressable accessibilityRole="button" onPress={missed.action.onPress} className="min-h-12 justify-center px-5 active:opacity-60"><Text className="text-base font-medium text-foreground">{missed.action.label}</Text></Pressable>}
-        {items.map(message => <Message key={message.id} message={message} reader={access?.userId} load={load} held={held} onOpen={({ id, width, height }, address, label) => setFull({ id, address, label, size: { width, height } })} onLink={address => void behind(openLink(address))} isGoal={message.id === goal?.message} isEdited={message.id === editing} may={permissions.messages[message.id]} reacting={reacting?.message === message.id ? reacting : undefined} onReact={permissions.canReply ? onReact : undefined} onAll={() => setChoice(now => ({ id: message.id, open: true, time: (now?.time ?? 0) + 1 }))} onEdit={onEdit} onDelete={() => setAsked({ message, open: true })} onLayout={event => { onThing(message.id)(event); places.current.set(message.id, event.nativeEvent.layout.y); if (message.id === goal?.message) goGoal(event.nativeEvent.layout.y); }} />)}
+        {/* All emoji and the question close the keyboard first: an iPhone leaves it over that list, and after the question over the page, until a tap there. */}
+        {items.map(message => <Message key={message.id} message={message} reader={access?.userId} load={load} held={held} onOpen={({ id, width, height }, address, label) => setFull({ id, address, label, size: { width, height } })} onLink={address => { setAway(true); void behind(openLink(address)).finally(() => setAway(false)); }} isGoal={message.id === goal?.message} isEdited={message.id === editing} may={permissions.messages[message.id]} reacting={reacting?.message === message.id ? reacting : undefined} onReact={permissions.canReply ? onReact : undefined} onAll={() => { Keyboard.dismiss(); setChoice(now => ({ id: message.id, open: true, time: (now?.time ?? 0) + 1 })); }} onEdit={onEdit} onDelete={() => { Keyboard.dismiss(); setAsked({ message, open: true }); }} onLayout={event => { onThing(message.id)(event); places.current.set(message.id, event.nativeEvent.layout.y); if (message.id === goal?.message) goGoal(event.nativeEvent.layout.y); if (message.id === editing && aim.current?.to !== undefined) goEdited(event.nativeEvent.layout.y); }} />)}
         {nextCursor && (problem ? <View className="px-5"><Again text={t("Some replies didn’t load.")} onPress={more} /></View> : (
           <View className="min-h-12 justify-center px-5">
             {busy ? <ActivityIndicator accessibilityLabel={t("Loading…")} colorClassName="accent-text-secondary" />

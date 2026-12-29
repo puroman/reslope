@@ -34,6 +34,14 @@ export function useSheet(): boolean {
   return useSyncExternalStore(subscribeSheet, isSheet, () => false);
 }
 
+/** A phone itself, and not a window on a computer that is as narrow as one. */
+const HANDHELD_QUERY = `${PHONE_QUERY} and (pointer: coarse)`;
+const subscribeHandheld = subscribeQuery(HANDHELD_QUERY);
+const isHandheld = () => matches(HANDHELD_QUERY);
+export function useHandheld(): boolean {
+  return useSyncExternalStore(subscribeHandheld, isHandheld, () => false);
+}
+
 /** True at phone width. The server renders the desktop layout; phones switch after hydration. */
 export function usePhone(): boolean {
   return useSyncExternalStore(subscribePhone, isPhone, () => false);

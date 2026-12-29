@@ -85,7 +85,7 @@ it("gives the way to the app to no page but the app's own", async () => {
   assert.match(locked, /fun onPageCommitVisible\(.*\{\n {4}expected\.set\(false\)\n/);
   const iphone = await readFile(join(library, "apple/RNCWebViewImpl.m"), "utf8"), setup = iphone.split("- (void)resetupScripts:")[1]!;
   // After the `return` comes what the library would add to every page.
-  assert.match(setup, /^.*\{\n.*removeAllUserScripts\];\n {2}if \(_ownPage\) \[self letOwnPageSpeak:.*\];\n {2}return;/);
+  assert.match(setup, /^.*\{\n.*removeAllUserScripts\];\n {2}if \(_ownPage\) \[self letOwnPageSpeak:.*\];\n {2}if \(self\.atStartScript\) .*\];\n {2}return;/);
   assert.equal(iphone.split("letOwnPageSpeak:").length, 3);
   assert.match(iphone, /didReceiveScriptMessage:.*\n\{\n {2}if \(!_ownPage \|\| message\.webView != _webView \|\| !message\.frameInfo\.isMainFrame \|\| .*\) return;/);
   // Without a place in the history, going back in an artifact would mean the page around it.
@@ -135,4 +135,74 @@ it("is used in one part only", async () => {
   }
   // The second one is not in a release, and shows that the patch holds without the part.
   assert.deepEqual(users.sort(), ["parts/artifact-view.tsx", "samples/hostile.tsx"]);
+});
+
+it("reads the sides of a turned page from the one picture that is taken for its other edges", async () => {
+  const [iphone, bridge, android] = await Promise.all(["apple/RNCWebViewImpl.m", "apple/RNCWebView.mm", "android/src/main/java/com/reactnativecommunity/webview/PageEdges.kt"].map(path => readFile(join(library, path), "utf8")));
+  // One place takes pictures, and nothing new asks for one or waits for the next.
+  assert.deepEqual([iphone!, android!].map(source => source.match(/takeSnapshotWithConfiguration:|PixelCopy\.request\(/g)?.length), [1, 1]);
+  assert.deepEqual([iphone!.split("[self look:").length, iphone!.split("[me look:").length, iphone!.split("performSelector:@selector(lookAtEdge)").length, android!.split("postDelayed").length], [2, 2, 3, 2]);
+  // A new width brings the waiting look forward, in place of it, and a look that is under way then does not put it off again.
+  assert.match(iphone!, /if \(_edges && _webView\.frame\.size\.width != self\.bounds\.size\.width\) \{\n +_resized = NSProcessInfo\.processInfo\.systemUptime;\n +\[NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector\(lookAtEdge\) object:nil\];\n +\[self performSelector:@selector\(lookAtEdge\) withObject:nil afterDelay:0\.25\];\n +\}\n[^}]*?_webView\.frame = self\.bounds;/);
+  // While the phone turns, the picture is empty where the page has not grown to yet. That is no black: such a picture says nothing, and the next look comes soon.
+  assert.ok(iphone!.includes(`NSString *name = most && at[3] < 255 ? @"" :`));
+  assert.match(iphone!, /if \(sides && !\(left\.length && right\.length\)\) return then\(me, nil, nil\);\n +NSString \*top = /);
+  assert.match(iphone!, /afterDelay:[^\n]+\n +if \(!color\) return;\n/);
+  // Only beside a page that does not fill the screen. Upright all is as before.
+  assert.match(iphone!, /BOOL beside = wide < page\.window\.bounds\.size\.width - 1,/);
+  assert.match(iphone!, /\[self look:beside \? page\.bounds : starts \? CGRectMake\(0, top, 2, 2\) : CGRectMake\(0, 0, wide, MAX\(page\.safeAreaInsets\.top, 20\)\) sides:beside then:/);
+  assert.match(iphone!, /strip\.snapshotWidth = sides \? @64 : @16;/);
+  assert.match(android!, /if \(web\.width < web\.rootView\.width\) picture\(0, web\.height, 64\) \{ all ->\n/);
+  assert.match(android!, /\} else picture\(0, 1, 1\) \{ top -> picture\(web\.height - 1, 1, 1\) \{ bottom ->\n/);
+  // All four go to the app.
+  for (const side of ["left", "right"]) {
+    assert.ok(iphone!.includes(`@"${side}": edges[`));
+    assert.ok(bridge!.includes(`.${side} = nullSafeString([dictionary valueForKey:@"${side}"])`));
+    assert.ok(android!.includes(`"${side}"`));
+  }
+});
+
+it("looks again soon after a turn, and once a second at most when no picture comes", async () => {
+  const source = await readFile(join(library, "apple/RNCWebViewImpl.m"), "utf8"), [, delay] = /\[me performSelector:@selector\(lookAtEdge\) withObject:nil afterDelay:(.+)\];/.exec(source)!;
+  assert.ok(source.includes("NSTimeInterval since = NSProcessInfo.processInfo.systemUptime - me->_resized;"));
+  // It reads as JavaScript too, so it runs here with a clock of its own.
+  const wait = new Function("loads", "loading", "color", "since", `return ${delay!.replace("me->_webView.loading", "loading").replace("NSProcessInfo.processInfo.systemUptime - me->_resized", "since")}`) as (loads: boolean, loading: boolean, color: boolean, since: number) => number;
+  /** When it looks in ten seconds, in hundredths of a second after `width`, the time of the last new width. */
+  const looks = (from: number, color: boolean, width = 0) => { const all = []; for (let now = from; now < from + 1000; now += Math.round(100 * wait(false, false, color, (now - width) / 100))) { all.push(now); assert.ok(all.length < 500); } return all; };
+  // A new width brings the first one after a quarter of a second. Without a picture it is quick only in the first second.
+  assert.deepEqual(looks(25, false), [25, 35, 45, 55, 65, 75, 85, 95, 105, 205, 305, 405, 505, 605, 705, 805, 905, 1005]);
+  assert.deepEqual(looks(0, false, -1e6), [0, 100, 200, 300, 400, 500, 600, 700, 800, 900]);
+  assert.deepEqual([wait(false, false, false, 0.3), wait(true, true, false, 0.3)], [0.1, 0.1]);
+  // With one it is as it was.
+  assert.deepEqual([looks(10, true).slice(0, 4), looks(30, true).slice(0, 3)], [[10, 35, 135, 235], [30, 130, 230]]);
+  // The end of loading comes first, with a picture or without.
+  assert.deepEqual([true, false].map(color => [wait(true, false, color, 0.1), wait(true, false, color, 100)]), [[0, 0], [0, 0]]);
+});
+
+it("gives an iPhone's pages one script of the app, in a world that no page sees and that has no way to the app", async () => {
+  const source = await readFile(join(library, "apple/RNCWebViewImpl.m"), "utf8"), of = (start: string) => source.split(`\n- (void)${start}`)[1]!.split("\n}\n")[0]!;
+  // The only place that makes it, and always in that world.
+  assert.equal(source.split("self.atStartScript =").length, 2);
+  assert.match(of("setInjectedJavaScriptBeforeContentLoaded:"), /self\.atStartScript = source == nil \? nil : \[\[WKUserScript alloc\] initWithSource:source\n[^;]*\n +inContentWorld:\[WKContentWorld worldWithName:@"reslope-place"\]\];/);
+  // Before the `return` there is nothing else, and the world's name is nowhere near a message handler.
+  const [added] = of("resetupScripts:").split("\n  return;");
+  assert.equal(added!.split("addUserScript:").length, 2);
+  assert.match(added!, /\n {2}if \(self\.atStartScript\) \[wkWebViewConfig\.userContentController addUserScript:self\.atStartScript\];$/);
+  assert.equal(source.split('@"reslope-place"').length, 2);
+  // Handlers are for the page's own world, which the patch never gets to, or for the one of the app's own page.
+  for (const [, world] of source.matchAll(/addScriptMessageHandler:[^;]*contentWorld:(\S+)/g)) assert.equal(world, "apart");
+  assert.match(source, /WKContentWorld \*apart = \[WKContentWorld worldWithName:@"reslope"\];/);
+});
+
+it("puts only the app's own fixed text there, and only on an iPhone", async () => {
+  const source = join(app, "src"), found = [];
+  for (const file of await readdir(source, { recursive: true })) {
+    if (!/\.tsx?$/.test(file)) continue;
+    for (const [line] of (await readFile(join(source, file), "utf8")).matchAll(/.*\binjectedJavaScript.*/g)) found.push([file, line]);
+  }
+  assert.deepEqual(found, [["parts/artifact-view.tsx", 'const placed = (): WebViewProps => Platform.OS === "ios" ? { injectedJavaScriptBeforeContentLoaded: keepsPlace, injectedJavaScriptBeforeContentLoadedForMainFrameOnly: false } : {};']]);
+  // Nothing is put into the text.
+  const text = await readFile(join(app, "../../packages/contracts/src/page-place.ts"), "utf8");
+  assert.match(text, /^\/\*\*[^`]*\*\/\nexport const keepsPlace = `[^`]*`;\n$/);
+  assert.equal(text.includes("${"), false);
 });

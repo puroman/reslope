@@ -79,6 +79,9 @@ describe("the place of the reader's group", () => {
       assert.equal(beside ? box.x : box.y, (beside ? back.right : back.bottom) + 8);
       assert.ok(box.right <= screen.right + pad);
     }
+    // On a turned phone there is no height below it for a long menu.
+    const turned = { left: 63, top: 16, right: 789, bottom: 372 }, long = shape({ open: 1, more: 1, right: 1, down: 1 }, { ...bare, menu: { width: 274, height: 300 } }), start = { x: 63, y: 40 };
+    assert.deepEqual(clear(fit(start, long.surface, turned, pad), long, turned, size), { x: 63 + size + 8 + pad, y: 372 + pad - long.surface.height + pad });
     // A little lower it only goes down a bit, not to the side.
     const near = shape({ open: 1, more: 0, right: 1, down: 1 }, bare);
     assert.deepEqual(clear({ x: 16, y: 100 }, near, area, size), { x: 16, y: back.bottom + 8 + pad });

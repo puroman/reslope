@@ -111,7 +111,7 @@ export interface InPanel {
   /** Share is saving and cannot close now. */
   saving: RefObject<boolean>;
   menu: boolean;
-  /** The first entry of the menu: the way to the version that counts. */
+  /** The first entry of the menu: the way to the version that counts. False on a page that is closed, which has no menu at all. */
   first?: ReactNode;
   share: (on: boolean) => void;
   more: (on: boolean) => void;

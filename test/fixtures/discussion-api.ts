@@ -3,7 +3,7 @@ import type { CommentAttachment, CommentMessage, CommentOverviewItem, CommentSco
 
 const PEOPLE = { "u-ada": "Ada", "u-ben": "Ben", "u-cleo": "Cleo" } as Record<string, string>;
 const PAGE = 5;
-type Exchange = { method: string; path: string; query: URLSearchParams; body?: Record<string, never> };
+type Exchange = { method: string; path: string; query: URLSearchParams; body?: Record<string, never>; file?: string };
 /** A small bar chart, returned for every uploaded picture. */
 const PICTURE = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAGAAAABACAMAAADS6oI8AAAABlBMVEXY5t8vfWvxSQKLAAAAOUlEQVRYw+3NsQ0AMAjAMPr/00iMDJ2gQ+UcEEdIUnV6AAAAsATcJgAAAACYmAAAAAAAAAA8BvRnCbSVBz6HOkpeAAAAAElFTkSuQmCC", "base64");
 
@@ -171,7 +171,7 @@ export function discussionApi(now: number) {
     }
     if (body.expectedRevision !== target.revision) return [409, {}];
     if (method === "DELETE") target.content = { state: "deleted", deletedAt: time(), deletedBy: viewer };
-    else { target.content = { state: "visible", body: body.body, format: "lightweight" }; target.attachments = attached(); }
+    else { target.content = { state: "visible", body: body.body, format: "lightweight" }; target.attachments = attached(); target.editedAt = time(); }
     target.revision++; touch();
     return [200, target];
   }
@@ -223,7 +223,7 @@ export function discussionApi(now: number) {
     /** Another tab edits a message. */
     rewrite: (id: string, body: string, index = 0) => {
       const edited = threads.find(({ detail }) => detail.thread.id === id)!.messages[index];
-      Object.assign(edited, { content: { state: "visible", body, format: "lightweight" }, revision: edited.revision + 1 });
+      Object.assign(edited, { content: { state: "visible", body, format: "lightweight" }, editedAt: time(), revision: edited.revision + 1 });
     },
     /** Another tab deletes a message. */
     erase: (id: string, index = 0) => {
@@ -259,6 +259,7 @@ export function discussionApi(now: number) {
       let text = "";
       for await (const chunk of request) text += chunk;
       if (request.headers["content-type"] === "application/json" && text) exchange.body = JSON.parse(text);
+      exchange.file = /; filename="([^"]*)"/.exec(text)?.[1];
       log.push(exchange);
       const rule = rules.find(({ match }) => match(exchange));
       if (rule && --rule.times === 0) rules.splice(rules.indexOf(rule), 1);

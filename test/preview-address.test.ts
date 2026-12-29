@@ -192,7 +192,8 @@ describe("what an address opens", () => {
     const { url, binding } = await address(slug, owner.headers), frame = { "sec-fetch-dest": "iframe" };
     const query = `?__artifact_version=${versionId}&__artifact_data_reader=${binding}`;
     for (const file of ["", "a.png", "clip.mp4", "notes/more.html", "missing.png"]) {
-      const [app, web] = [await send(url + file, { headers: frame }), await send(`/api/preview/${slug}/${file}${query}`, { headers: { ...frame, ...owner.headers } })];
+      // The app gets a page for a picture in a frame, so here it is one in the page.
+      const from = file === "a.png" ? { "sec-fetch-dest": "image" } : frame, [app, web] = [await send(url + file, { headers: from }), await send(`/api/preview/${slug}/${file}${query}`, { headers: { ...from, ...owner.headers } })];
       expect([app.status, [...app.headers]], file).toEqual([web.status, [...web.headers]]);
     }
     const page = await send(url);
@@ -212,6 +213,30 @@ describe("what an address opens", () => {
       expect(html).toContain("<base href=");
       for (const name of names) expect(html).not.toContain(name);
     }
+  });
+
+  it("puts a linked picture into the page for a single one in the frame of an app, and nowhere else", async () => {
+    const owner = await member(), { slug, versionId } = await (await call(owner, "POST", "/api/v1/artifacts", { title: "Survey", mode: "folder", files: [
+      { path: "index.html", content: "<!doctype html><html><head></head><body></body></html>" }, { path: "in/a b.png", content: "picture" }, { path: "chart.svg", content: "<svg/>" }, { path: "clip.mp4", content: "0123" }, { path: "notes.txt", content: "Notes" },
+    ] })).json();
+    await share(owner, slug, "public");
+    const { url } = await address(slug), as = async (from: string, file: string, dest?: string) => { const { status, headers, body } = await seen(await send(from + file, { headers: dest ? { "sec-fetch-dest": dest } : {} })); return { status, body, headers: headers.filter(([name]) => name !== "date") }; };
+    const page = await as(url, "in/a%20b.png", "iframe");
+    expect(page).toEqual(await as(url, "in/a%20b.png?__artifact_image=1"));
+    expect(page.status).toBe(200);
+    expect(page.body).toContain('<img src="in/a%20b.png" alt="a b.png">');
+    // With a picture of its own, with a script, opened alone, or in a way that is not a link's: the file, as it was published.
+    const plain = await as(url, "in/a%20b.png");
+    expect(plain).toMatchObject({ status: 200, body: "picture" });
+    for (const dest of ["image", "empty", "document", "object", "embed"]) expect(await as(url, "in/a%20b.png", dest), dest).toEqual(plain);
+    expect(await as(url, "in/a%20b.png?__artifact_download=1", "iframe")).toEqual(await as(url, "in/a%20b.png?__artifact_download=1"));
+    // One that is drawn can have scripts, which the page would not run. Any other file is as it was too.
+    for (const file of ["chart.svg", "clip.mp4", "notes.txt"]) expect(await as(url, file, "iframe"), file).toEqual(await as(url, file));
+    // The way is checked as for every file.
+    for (const file of ["in/none.png", ".hidden.png", "in/..%2f..%2fa.png"]) expect((await as(url, file, "iframe")).body, file).not.toContain("<img");
+    // The same address without the app's key, as in a browser and in an embedded artifact.
+    const web = `/api/preview/${slug}/`, key = /<base href="([^"]+)">/.exec((await as(web, `?__artifact_version=${versionId}`, "iframe")).body)![1];
+    for (const from of [web, key]) for (const dest of ["iframe", "frame", "document", "object", "image", "empty"]) expect(await as(from, "in/a%20b.png", dest), from + dest).toEqual({ ...await as(from, "in/a%20b.png"), status: 200, body: "picture" });
   });
 
   it("keeps the mount path", async () => {

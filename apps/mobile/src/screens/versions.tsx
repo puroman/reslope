@@ -6,7 +6,7 @@ import { t } from "@/i18n";
 import { Button } from "@/parts/button";
 import { Icon } from "@/parts/icon";
 import { Loading } from "@/parts/loading";
-import { Sheet } from "@/parts/sheet";
+import { SideSheet } from "@/parts/side-sheet";
 
 type Answer = Awaited<ReturnType<Data["readVersions"]>>;
 
@@ -69,14 +69,16 @@ interface Props {
   /** The version on the screen. */
   shown?: string;
   open: boolean;
+  /** Beside the page, and not over it. */
+  side: boolean;
   onClose: () => void;
   onAgain: () => void;
   onChoose: (version: Version) => void;
 }
 
-export function Versions({ library, answer, shown, open, onClose, onAgain, onChoose }: Props) {
+export function Versions({ library, answer, shown, open, side, onClose, onAgain, onChoose }: Props) {
   return (
-    <Sheet open={open} onClose={onClose} title={t("Versions")}>
+    <SideSheet side={side} open={open} onClose={onClose} title={t("Versions")}>
       {!answer ? <View className="h-40"><Loading label={t("Loading…")} /></View>
         : answer.ok ? <View className="pb-2">{answer.versions.map((version, index) => <Row key={version.id} version={version} first={!index} shown={version.id === shown} onPress={() => onChoose(version)} />)}</View>
           : (
@@ -85,7 +87,7 @@ export function Versions({ library, answer, shown, open, onClose, onAgain, onCho
               <Button label={t("Try again")} onPress={onAgain} />
             </View>
           )}
-    </Sheet>
+    </SideSheet>
   );
 }
 

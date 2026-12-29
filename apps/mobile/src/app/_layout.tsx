@@ -18,6 +18,7 @@ import { hasUnread, readNotice, readNotices, readNoticeTarget } from "@/notices"
 import { clearPictures } from "@/pictures";
 import { arrange, publish } from "@/publishing";
 import { recentsOf, rememberOpened, rememberWord } from "@/recents";
+import { loadFile } from "@/one-file";
 import { beginSave, dropSaves } from "@/saves";
 import { reloadFeeds } from "@/screens/feed";
 import { Refused } from "@/screens/from-other-apps";
@@ -41,7 +42,7 @@ AppState.addEventListener("change", state => {
 });
 
 const world: Omit<Data, "accounts" | "allowsHttp" | "twoColumns" | "appearance" | "controlsPlace" | "offlineLimit"> = {
-  checkServer, signIn: signInTo, signOut, closeLeft, openLibrary, serverRelease, setAllowsHttp, setTwoColumns, setAppearance, setControlsPlace, setOfflineLimit, readArtifacts, readFolders, readNotices, readNoticeTarget, readNotice, hasUnread, openArtifact, previewAddress, findFile, readVersions, readDetails, commentServer, beginSave, arrange, setPinned, keptCover, loadCover, rememberOpened, rememberWord,
+  checkServer, signIn: signInTo, signOut, closeLeft, openLibrary, serverRelease, setAllowsHttp, setTwoColumns, setAppearance, setControlsPlace, setOfflineLimit, readArtifacts, readFolders, readNotices, readNoticeTarget, readNotice, hasUnread, openArtifact, previewAddress, findFile, readVersions, readDetails, commentServer, beginSave, loadFile, arrange, setPinned, keptCover, loadCover, rememberOpened, rememberWord,
   recents: recentsOf,
   isGone,
   copies: {
@@ -86,6 +87,7 @@ export default function Layout() {
       <DataProvider value={{ ...world, accounts, allowsHttp, twoColumns, appearance, controlsPlace, offlineLimit }}>
         <Stack screenOptions={{
           headerShown: false,
+          orientation: "portrait_up",
           headerTintColor: colors.foreground,
           headerShadowVisible: false,
           ...Platform.select({
@@ -96,8 +98,9 @@ export default function Layout() {
           }),
         }}>
           <Stack.Screen name="welcome" options={{ animation: "none" }} />
-          {/* An iPhone goes back with a swipe anywhere. An artifact can have its own use for that, so here only the edge counts. */}
-          <Stack.Screen name="artifact/[slug]" options={{ fullScreenGestureEnabled: false }} />
+          {/* An iPhone goes back with a swipe anywhere. An artifact can have its own use for that, so here only the edge counts.
+              Only an artifact turns with the phone, unless the person has locked that. */}
+          <Stack.Screen name="artifact/[slug]" options={{ fullScreenGestureEnabled: false, orientation: "default" }} />
           {/* There a swipe over a row marks it as read. */}
           <Stack.Screen name="notifications" options={{ fullScreenGestureEnabled: false }} />
           {/* There a swipe over a row shows what removes it. */}

@@ -1,4 +1,5 @@
-import { useEffect, useEffectEvent, useState, type AnchorHTMLAttributes, type ComponentType, type MouseEventHandler } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type AnchorHTMLAttributes, type ComponentType, type MouseEventHandler } from "react";
+import { flushSync } from "react-dom";
 import { Check, Upload } from "lucide-react";
 import type { ReaderVersion } from "@reslope/contracts/browser";
 import { cn } from "../cn";
@@ -48,6 +49,13 @@ export default function VersionHistory({ slug, list: { fresh: data, error, reloa
   const size = usePhone() ? "lg" : "md";
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
+  const restoreButton = useRef<HTMLButtonElement>(null);
+  /** While it was busy the button had to let go of the keyboard. */
+  const refuse = (words: string) => {
+    flushSync(() => { setBusy(false); setProblem(words); });
+    onRestoring?.(false);
+    restoreButton.current?.focus();
+  };
   const versions = data?.versions ?? [], shown = versions.find(({ id }) => id === selected);
   const place = data && nextPlace(data);
   const older = shown && data?.currentVersionId && shown.id !== data.currentVersionId;
@@ -63,9 +71,7 @@ export default function VersionHistory({ slug, list: { fresh: data, error, reloa
     const list = await call<Versions>(request, path, "", { signal: answerInTime() }).catch(() => null);
     if (list?.currentVersionId && list.currentVersionId !== data?.currentVersionId) {
       await reload();
-      setBusy(false);
-      onRestoring?.(false);
-      return setProblem(t("Version {n} was published meanwhile. Restore version {old} all the same?", { n: list.versions[0].number, old: version.number }));
+      return refuse(t("Version {n} was published meanwhile. Restore version {old} all the same?", { n: list.versions[0].number, old: version.number }));
     }
     const failure = await call(request, `/api/v1/artifacts/${encodeURIComponent(slug)}/rollback`, t("Could not restore this version."), { method: "POST", body: { versionId: version.id }, signal: answerInTime() })
       .then(() => undefined, async (error: Error & { status?: number }) => {
@@ -75,12 +81,12 @@ export default function VersionHistory({ slug, list: { fresh: data, error, reloa
         const done = newest && newest.id === now.currentVersionId && newest.number === place?.number && newest.source === "rollback" && newest.actor?.own;
         return done ? undefined : inWords(error, t);
       });
-    setBusy(false);
-    onRestoring?.(false);
     if (failure) {
       void reload();
-      return setProblem(failure);
+      return refuse(failure);
     }
+    setBusy(false);
+    onRestoring?.(false);
     window.dispatchEvent(new Event(OFFICIAL_CHANGED));
     onRestored(version.number);
   }
@@ -101,7 +107,7 @@ export default function VersionHistory({ slug, list: { fresh: data, error, reloa
     {!(error && !data) && (onUpload || (older && mayRestore)) && <div className="-mx-3 grid gap-2 border-t border-border px-3 pt-3 max-sm:-mx-5 max-sm:px-5">
       {older && mayRestore && <>
         <p className={cn("m-0", smallText)}>{t("This adds version {n}. The other versions stay.", { n: place?.number ?? "?" })}</p>
-        <Button size={size} variant="primary" disabled={busy} busy={busy} onClick={() => void restore(shown)}>{t("Restore version {n}", { n: shown.number })}</Button>
+        <Button ref={restoreButton} size={size} variant="primary" disabled={busy} busy={busy} onClick={() => void restore(shown)}>{t("Restore version {n}", { n: shown.number })}</Button>
       </>}
       {onUpload && <Button size={size} disabled={busy || uploading || !place} onClick={() => onUpload(place!)}><Upload size={16} aria-hidden="true" />{t("Upload new version")}</Button>}
     </div>}

@@ -3,10 +3,12 @@ import { AppState, BackHandler, Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useData, type Library } from "@/data";
 import { t } from "@/i18n";
+import { gone } from "@/parts/appear";
 import type { Edges } from "@/parts/artifact-view";
 import { isDark } from "@/parts/contrast";
 import { useKeyboardHeight } from "@/parts/keyboard";
 import type { MenuItem } from "@/parts/menu";
+import type { Box } from "@/parts/group-shape";
 import { ReaderGroup, type GroupNews, type GroupState } from "@/parts/reader-group";
 import { useScreenReader } from "@/parts/screen-reader";
 import { useCard } from "@/screens/artifacts";
@@ -60,9 +62,13 @@ interface Props extends Pick<ReturnType<typeof useControls>, "state" | "setState
   /** Who can open the artifact, if that is known. */
   audience?: string;
   comments: ReturnType<typeof createComments>;
+  /** How much of the right side the panel beside the page takes. */
+  panel?: number;
   /** A sheet lies over the lower part of the page, as high as the comments when they open. */
   covered: boolean;
   onComments: () => void;
+  /** Where they are on the screen, for what has to keep clear of them. */
+  onBoxes: (boxes: Box[]) => void;
   /** The new comment is about the whole artifact, and not about a place that the person would tap. */
   onWhole: () => void;
   onVersions: () => void;
@@ -74,12 +80,14 @@ interface Props extends Pick<ReturnType<typeof useControls>, "state" | "setState
 const behind = (color?: string) => color === undefined ? undefined : isDark(color) ? "dark" as const : "light" as const;
 
 /** One quiet button over an artifact. It opens to what the person can do with the artifact, and brings the way back. */
-export function Controls({ library, slug, title, page, edges, tag, onLatest, news, offline = false, like, keeping, audience, comments, covered, state, setState, onComments, onWhole, onVersions, onLeave, guest }: Props) {
-  const { controlsPlace, setControlsPlace, openInBrowser, share } = useData(), { top, bottom } = useSafeAreaInsets(), keyboard = useKeyboardHeight();
+export function Controls({ library, slug, title, page, edges, tag, onLatest, news, offline = false, like, keeping, audience, comments, panel, covered, state, setState, onComments, onBoxes, onWhole, onVersions, onLeave, guest }: Props) {
+  const { controlsPlace, setControlsPlace, openInBrowser, share } = useData(), { top, left, right, bottom } = useSafeAreaInsets(), keyboard = useKeyboardHeight();
   const pin = usePin(library, slug), failed = useFailedPin(library), ios = Platform.OS === "ios", away = offline ? undefined : onLatest;
   const unread = useUnread(comments), badge = !offline && unread?.count ? unread.text : undefined, withUnread = (label: string) => badge ? `${label}, ${t("{n} unread", { n: badge })}` : label;
   /** The group closes first, so that nothing opens over it. */
   const then = (act: () => void) => () => { setState("rest"); act(); }, versions = then(onVersions);
+  /** Android's own page stops everything that moves, and the way back and the pins would stay behind it, half gone. */
+  const pass = () => share(title, library.baseUrl + page);
   // An iPhone does not say what is at the bottom. Its glass can be read over the other kind of page too.
   const upper = behind(edges?.top), lower = behind(edges?.bottom || edges?.top);
   /** Android's sheet lies on the bar of the system and takes its part of the rest. */
@@ -89,14 +97,14 @@ export function Controls({ library, slug, title, page, edges, tag, onLatest, new
   return (
     <ReaderGroup state={state} onState={setState} label={withUnread(t("Show controls"))} badge={badge} onBack={onLeave}
       buttons={[
-        ...(guest ? [] : [{ icon: "share" as const, label: offline ? t("Share, not available offline") : t("Share"), disabled: offline, onPress: then(() => share(title, library.baseUrl + page)) }]),
+        ...(guest ? [] : [{ icon: "share" as const, label: offline ? t("Share, not available offline") : t("Share"), disabled: offline, onPress: then(ios ? pass : () => { setTimeout(pass, gone); }) }]),
         ...(unread || offline ? [{ icon: "comments" as const, label: offline ? t("Comments, not available offline") : withUnread(t("Comments")), disabled: offline, onPress: then(onComments) }] : []),
       ]}
       menu={{ title: audience, items: items.map(item => ({ ...item, onPress: then(item.onPress) })) }}
       tag={tag === undefined ? undefined : offline ? { text: tag } : { text: tag, label: t("{version}. Versions", { version: tag }), onPress: versions, action: state !== "rest" && away ? { label: t("Latest"), about: t("Open the latest version"), onPress: then(away) } : undefined }}
       pick={{ text: t("Tap the part you want to comment on."), label: t("Whole page"), onPress: then(onWhole) }}
       news={failed ?? news}
-      place={controlsPlace} onPlace={setControlsPlace} top={above} bottom={below}
+      place={controlsPlace} onPlace={setControlsPlace} onBoxes={onBoxes} top={above} left={left} right={panel === undefined ? right : panel + 8} bottom={below}
       taken={keyboard && keyboard + (ios ? 8 : bottom + 8)} covered={covered ? height => bar + 0.6 * (height - bar) : undefined}
       page={controlsPlace.height < 0.5 ? upper : lower} corner={upper} />
   );

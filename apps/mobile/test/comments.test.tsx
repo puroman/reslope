@@ -78,6 +78,12 @@ describe("the comments on a server", () => {
     assert.deepEqual(was(), ["alex", "GET", "a%20b/comments/unread?versionId=v2&history=true"]);
     assert.deepEqual(await server.markRead(scope, "alex", { messageIds: ["m1"] }), says);
     assert.deepEqual(was(), ["alex", "POST", "a%20b/comments/unread", { versionId: "v2", history: true, readerId: "alex", messageIds: ["m1"] }]);
+    const pinned = { id: "t1", versionId: "v2", anchor: row.thread.anchor, root: message, replies: 1, answered: false, canAssociateResult: false };
+    says = { items: [pinned], counts: { open: 1, resolved: 0 } };
+    assert.deepEqual((await server.overview(scope)).items.map(({ id, versionId, anchor, replies }) => [id, versionId, anchor, replies]), [["t1", "v2", row.thread.anchor, 1]]);
+    assert.deepEqual(was(), ["alex", "GET", "a%20b/comments/overview?versionId=v2&history=true"]);
+    says = { items: [{ ...pinned, anchor: { kind: "html" } }], counts: { open: 1, resolved: 0 } };
+    assert.deepEqual((await server.overview(scope)).items, []);
   });
 
   it("go on after a newer version has come, which is then the one that says what the person may do. Only new comments do not go to the open one any more", async () => {
@@ -145,6 +151,9 @@ describe("the comments on a server", () => {
     assert.deepEqual(was(), ["alex", "GET", "a%20b/comments/unread?versionId=v2&shareId=x1"]);
     await server.markRead(link, "alex", { through: 9 });
     assert.deepEqual(was(), ["alex", "POST", "a%20b/comments/unread", { versionId: "v2", shareId: "x1", readerId: "alex", through: 9 }]);
+    says = { items: [], counts: { open: 0, resolved: 0 } };
+    await server.overview(link);
+    assert.deepEqual(was(), ["alex", "GET", "a%20b/comments/overview?versionId=v2&shareId=x1"]);
   });
 
   it("take a reply and a new wording of it, also after the artifact was left, and only an answer to that", async () => {

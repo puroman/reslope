@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { launch, type Browser, type Page } from "puppeteer-core";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { framePage, PREVIEW_SANDBOX_CSP } from "@/lib/viewing/page";
-import { askPage, marking, readPage, wayToPage, type PageAnswer, type PageQuestion } from "../apps/mobile/src/page-comments";
+import { askPage, followPlaces, inRoom, marking, readPage, wayToPage, type PageAnswer, type PageQuestion, type Places } from "../apps/mobile/src/page-comments";
 
 // An ordinary artifact is opened by itself in the phone's web view. What the app puts into it for a question about its comments runs here in the server's
 // own page, with the server's own script for comments, which has to go on taking words that a script in its window says.
@@ -102,12 +102,14 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's questions to a page th
     await open(path);
     const find = { kind: "html", schemaVersion: 1, filePath: "sub/index.html", selector: "#end", quote: { exact: "The last line" }, viewport: { width: 390, height: 700 } } as const;
     const close = ask({ find, covered: { top: 60, bottom: 0 } });
-    await page.waitForSelector("#reslope-mark", slow);
+    // The mark goes while the page still moves, and comes back.
+    await vi.waitFor(async () => {
+      const [mark, end] = await page.evaluate(() => ["reslope-mark", "end"].map(id => document.getElementById(id)?.getBoundingClientRect().top));
+      expect(Math.abs(mark! - end!)).toBeLessThan(3);
+      expect(end).toBeGreaterThan(60);
+      expect(end).toBeLessThan(680);
+    }, slow);
     expect(answers).toEqual([{ found: true }]);
-    const [mark, end] = await page.evaluate(() => ["reslope-mark", "end"].map(id => document.getElementById(id)!.getBoundingClientRect().top));
-    expect(Math.abs(mark! - end!)).toBeLessThan(3);
-    expect(end).toBeGreaterThan(60);
-    expect(end).toBeLessThan(680);
     // The page can be used meanwhile.
     expect(await selects()).toBe(false);
     await vi.waitFor(() => { expect(answers).toEqual([{ found: true }, { ended: "seen" }]); }, slow);
@@ -116,6 +118,64 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's questions to a page th
     answers.length = 0;
     ask({ find: { ...find, selector: "#gone", quote: { exact: "Nobody wrote this" } } });
     await vi.waitFor(() => { expect(answers).toEqual([{ found: false }]); }, slow);
+  });
+
+  describe("about the places of pins", () => {
+    const place = (selector: string, exact: string, filePath = "sub/index.html") => ({ threadId: `ours ${exact}`, anchor: { kind: "html", schemaVersion: 1, filePath, selector, quote: { exact }, viewport: { width: 390, height: 700 } } as const });
+    let shown: (Places | undefined)[] = [], ran: string[] = [], ended = 0;
+    /** As `usePins` in the app does it. */
+    function follow() {
+      [shown, ran, ended] = [[], [], 0];
+      const run = (script: string) => { ran.push(script); void page.evaluate(script).then(said => { if (typeof said === "string") follows.hear(readPage(said)); }, () => {}); }, way = wayToPage(run, true);
+      const follows = followPlaces({ newId: randomUUID, post: way.post, show: now => { shown.push(now); }, end: () => { ended++; } });
+      follows.tell([place("h1", "Title"), place("#end", "The last line"), place("#end", "The last line", "other.html")]);
+      return stop = () => { follows.close(); way.close(); };
+    }
+    const now = () => shown.at(-1) && Object.fromEntries(inRoom(shown.at(-1)!, { width: 390, height: 700 }, 0).filter(({ seen }) => seen).map(({ threadId, y }) => [threadId, Math.round(y)]));
+    const top = (selector: string) => page.$eval(selector, node => { const { visualViewport: view } = window; return Math.round((node.getBoundingClientRect().top - view!.offsetTop) * view!.scale); });
+
+    for (const path of ["/", "/shared", "/anywhere"]) it(`says where they are, hides them while the page moves and leaves nothing behind (${path})`, async () => {
+      await open(path);
+      const close = follow();
+      await vi.waitFor(async () => { expect(now()).toEqual({ "ours Title": await top("h1") }); }, slow);
+      expect(ran.join("\n")).not.toContain("ours");
+      shown = [];
+      for (let y = 0; y < 6; y++) { await page.evaluate(() => scrollBy(0, 5)); await new Promise(done => { setTimeout(done, 90); }); }
+      expect(shown.length).toBeGreaterThan(0);
+      expect(shown.filter(Boolean)).toEqual([]);
+      await vi.waitFor(async () => { expect(now()).toEqual({ "ours Title": await top("h1") }); }, slow);
+      await page.evaluate(() => scrollTo(0, 99_999));
+      await vi.waitFor(async () => { expect(now()).toEqual({ "ours The last line": await top("#end") }); }, slow);
+      close();
+      await vi.waitFor(async () => { expect(await left()).toEqual([true, false, false, false]); });
+      expect(ended).toBe(0);
+      // The page can be used all the time.
+      expect(await page.evaluate(() => scrollY)).toBeGreaterThan(1000);
+    });
+
+    it("finds them in a page that is zoomed in or wider than the phone", async () => {
+      await open();
+      const session = await page.createCDPSession();
+      follow();
+      await vi.waitFor(async () => { expect(now()).toEqual({ "ours Title": await top("h1") }); }, slow);
+      await session.send("Emulation.setPageScaleFactor", { pageScaleFactor: 2 });
+      await vi.waitFor(async () => { expect(await page.evaluate(() => window.visualViewport!.scale)).toBe(2); // The script says whole numbers, which are two points each here.
+        expect(Math.abs(now()!["ours Title"]! - await top("h1"))).toBeLessThan(2); }, slow);
+      stop();
+      await session.send("Emulation.setPageScaleFactor", { pageScaleFactor: 1 });
+      await page.evaluate(() => { document.querySelector("meta")!.content = "width=780"; document.querySelector("h1")!.style.marginTop = "200px"; });
+      await vi.waitFor(async () => { expect(await page.evaluate(() => Math.round(window.visualViewport!.width))).toBe(780); }, slow);
+      follow();
+      await vi.waitFor(async () => { expect([now(), await page.$eval("h1", node => node.getBoundingClientRect().top)]).toEqual([{ "ours Title": 100 }, 200]); }, slow);
+    });
+
+    it("ends when the page goes on to another one", async () => {
+      await open();
+      follow();
+      await vi.waitFor(() => { expect(now()).toBeTruthy(); }, slow);
+      await page.goto(`${page.url()}?again`);
+      await vi.waitFor(() => { expect(ended).toBeGreaterThan(0); }, slow);
+    });
   });
 
   it("ends when the page goes on to another one", async () => {

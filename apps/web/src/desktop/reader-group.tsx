@@ -36,7 +36,15 @@ export function ReaderGroup({ toggle, news, back, tools, panel }: ReaderGroupPro
   const [menuBox, setMenuBox] = useState<HTMLElement | null>(null);
   const parked = useRef<HTMLDivElement>(null);
   const { word, open, menu, first, saving, share, more } = panel!;
-  const shown = open ?? (comments?.shown ? "comments" : null);
+  /** Whatever opened it: the menu, the page or a press in the artifact. */
+  const [asks, setAsks] = useState(false);
+  useEffect(() => {
+    const look = () => setAsks(document.querySelector(dialogs) !== null), changes = new MutationObserver(look);
+    changes.observe(document.body, { childList: true, subtree: true, attributeFilter: ["data-open", "open"] });
+    look();
+    return () => changes.disconnect();
+  }, []);
+  const shown = open ?? (asks ? "dialog" : comments?.shown ? "comments" : null);
   const [home, setHome] = useState(0);
 
   const say = () => {

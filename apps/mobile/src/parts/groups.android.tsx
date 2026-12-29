@@ -38,7 +38,7 @@ export function Group({ title, footer, rows }: GroupProps) {
     <FieldGroup.Section>
       {title && (
         <FieldGroup.SectionHeader>
-          <Text textStyle={{ ...small, fontWeight: "500", color: colors["accent-text"] }}>{title}</Text>
+          <Text textStyle={{ ...small, fontWeight: "500", color: colors["accent-text"] }} modifiers={[semantics({ heading: true })]}>{title}</Text>
         </FieldGroup.SectionHeader>
       )}
       {/* The section rounds its corners by a row's place, and knows a row only as a `ListItem` of its own. */}
@@ -69,7 +69,7 @@ function listItem(row: Exclude<Row, { options: string[] }>, colors: Colors, stac
     <ListItem
       key={row.id ?? title}
       colors={card}
-      modifiers={onPress && (hint ? [clickable(onPress), semantics({ contentDescription: `${title}, ${hint}` })] : [clickable(onPress)])}
+      modifiers={onPress && [clickable(onPress), semantics({ role: "button", ...(hint && { contentDescription: `${title}, ${hint}` }) })]}
       leading={icon && <Icon name={icons[icon]} size={24} color={color} />}
       supportingText={subtitle && <Text textStyle={{ ...small, color: quiet }}>{subtitle}</Text>}
       trailing={(value || opens === "choice" || opens === "browser") && (

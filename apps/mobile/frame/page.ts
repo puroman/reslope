@@ -3,9 +3,10 @@ import { dataPageWriteHeader } from "@reslope/contracts/artifact-data-http";
 import type { CommentComposerTarget } from "@reslope/contracts/discussions/contracts";
 import { ARTIFACT_CANVAS_FIELD, canvasColorFromMessage, FRAME_MESSAGES } from "@reslope/contracts/preview-canvas";
 import { downloadLimits } from "@reslope/contracts/artifact-data-runtime";
+import { savedFile } from "@reslope/contracts/package-contract";
 import { platformDestination } from "@reslope/contracts/preview-navigation";
 import type { FromPage, ToPage } from "../src/artifact-bridge";
-import { longestWord } from "../src/comment-words";
+import { longestPlaces, longestWord } from "../src/comment-words";
 
 // The app's own page around an artifact that uses shared data. It runs under the server's address, with the artifact in a
 // frame that can reach nothing of it. `bun run frame` builds it into `src/artifact-page.ts`.
@@ -98,13 +99,45 @@ const shownFile = () => new Promise<string | undefined>(resolve => {
   post({ protocol: "artifact-comments", schemaVersion: 1, channelId, scope: { siteId: "this", versionId: "this", entry: { kind: "main" } }, command: { type: "markers", markers: [], visible: false } });
 });
 
-/** The app asks that script something now. */
-let asks = false;
+/** The app asks that script something now, in this turn of `comments` in the app's bridge. */
+let asks = false, turn = 0;
+/** What the script has said since the app last heard it, while the app follows its pins: with each step of a scroll it says where they are, and only the last word of each kind counts. */
+let words: { ready?: object; places?: object } = {}, passing = 0, seen = "";
+/** Which page the script then said that it is. */
+let page: string | undefined;
+
+/** What the window shows, as `fetchView` of the app has it, but counted from the frame. The page can zoom in, and the frame can begin below the clock. */
+function view() {
+  const { pageLeft, pageTop, width } = visualViewport!, { left, top } = frame.getBoundingClientRect(), { clientWidth, clientHeight } = document.documentElement;
+  return [pageLeft - scrollX - left, pageTop - scrollY - top, width, clientWidth, clientHeight];
+}
+function pass() {
+  const now = view(), text = JSON.stringify(now);
+  const { ready, places } = words, said = [ready, places].filter(word => word !== undefined);
+  if (said.length || text !== seen) tell({ op: "comments", turn, said: [now, ...said] });
+  seen = text;
+  words = {};
+}
+/** Hears the script from now on, or no more. */
+function listen(now: boolean, follow = false) {
+  asks = now;
+  if (follow === passing > 0) return;
+  clearInterval(passing);
+  passing = follow ? window.setInterval(pass, 100) : 0;
+  words = {};
+  seen = "";
+  page = undefined;
+}
+/** The page that the app asked is not there any more. */
+function gone() {
+  if (asks) tell({ op: "comments", turn, said: null });
+  listen(false);
+}
 
 /** The app opens its comments for the place that the artifact names. */
 async function compose(target: CommentComposerTarget | undefined, signal: AbortSignal) {
-  // The script for comments speaks with one at a time.
-  const file = asks ? undefined : await shownFile();
+  // The script for comments speaks with one at a time. While the app follows its pins, it has said already which page it is.
+  const file = passing ? page : asks ? undefined : await shownFile();
   return file !== undefined && !signal.aborted && await ask({ op: "compose", file, target }) === 200;
 }
 
@@ -162,18 +195,27 @@ window.addEventListener("message", ({ source, data }) => {
   } else if (data.type === "artifact:platform-navigation-ready") {
     // Every page of the artifact says this once, at its start. A short one can have loaded before the word is here.
     begun = true;
-    if (asks) tell({ op: "comments", said: null });
-    asks = false;
+    gone();
     if (silent) frame.dispatchEvent(new Event("load"));
-    post({ type: "artifact:platform-navigation-enabled" });
+    post({ type: "artifact:platform-navigation-enabled", files: true });
   } else if (data.protocol === "artifact-comments") {
     // The artifact can post anything.
-    if (asks && JSON.stringify(data).length <= longestWord) tell({ op: "comments", said: [data] });
+    const kind = data.event?.type;
+    if (!asks || JSON.stringify(data).length > (passing && kind === "places" ? longestPlaces : longestWord)) return;
+    if (!passing) tell({ op: "comments", turn, said: [data] });
+    else if (kind === "places") words.places = data;
+    else if (kind === "ready") {
+      words.ready = data;
+      page = data.event.filePath;
+    }
   } else if (data.type === "artifact:external-navigation") tell({ op: "link", address: data.url });
   else if (data.type === "artifact:platform-navigation") {
     // A page of the server, seen from where that is mounted.
     const path = platformDestination(data.path);
     if (path) tell({ op: "link", address: address.replace(/\/api\/preview\/.*$/, "") + path });
+  } else if (data.type === "artifact:file-download") {
+    const path = savedFile(data.path);
+    if (path) tell({ op: "file", path });
   }
 });
 
@@ -194,6 +236,8 @@ function onLoad(event: Event) {
       const left = loaded - refused < 1000;
       tell({ op: "empty", left });
       file = !left;
+      // Its pins would lie over the file. A question ends by itself.
+      if (file && passing) gone();
       // As the system shows a file by itself, dark on a dark phone.
       if (file) paint("Canvas", "light dark");
       makeRoom();
@@ -216,7 +260,8 @@ window.artifactPage = message => {
     renewed = message.renew;
     post({ type: FRAME_MESSAGES.address, url: renewed });
   } else if ("comments" in message) {
-    asks = message.comments !== null;
+    turn = message.turn;
+    listen(message.comments !== null, message.follow);
     if (message.comments) post(message.comments);
   } else calls.get(message.id)?.(message);
 };

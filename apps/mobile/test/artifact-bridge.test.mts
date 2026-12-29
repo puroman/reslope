@@ -12,7 +12,7 @@ const place = { kind: "html", schemaVersion: 1, selector: "h1", quote: { exact: 
 const file = { op: "save", name: "votes.csv", size: 9 };
 const wait = (time = 0) => new Promise(done => setTimeout(done, time));
 
-let sent: { address: string; init: RequestInit }[], told: ToPage[], links: string[], shows: number, lates: number, empty: boolean[], last: number, composes: unknown[][], comments: unknown[], opens: boolean, publishes: number, saves: string[], givePlace: () => Promise<Saving | undefined>;
+let sent: { address: string; init: RequestInit }[], told: ToPage[], links: string[], shows: number, lates: number, empty: boolean[], last: number, composes: unknown[][], comments: unknown[], opens: boolean, publishes: number, saves: string[], offers: string[], givePlace: () => Promise<Saving | undefined>;
 let answer: (init: RequestInit) => Promise<Response>, bridge: ReturnType<typeof openBridge>;
 const say = (message: object) => { bridge.hear(JSON.stringify({ nonce, id: ++last, ...message })); return wait(); };
 const count = () => sent.length;
@@ -20,14 +20,14 @@ const count = () => sent.length;
 const open = () => {
   last = 0;
   bridge = openBridge({
-    baseUrl, slug: "a trip/..", address, nonce, onLink: link => { links.push(link); }, onCompose: (...place) => { composes.push(place); return opens; }, onComments: said => { comments.push(said); }, onPublish: () => { publishes++; },
+    baseUrl, slug: "a trip/..", address, nonce, onLink: link => { links.push(link); }, onCompose: (...place) => { composes.push(place); return opens; }, onComments: said => { comments.push(said); }, onPublish: () => { publishes++; }, onFile: path => { offers.push(path); },
     onSave: (name, size, signal) => { saves.push(`ask ${name} ${size}`); signal.addEventListener("abort", () => saves.push("stopped")); return givePlace(); }, onShow: () => { shows++; }, onLate: () => { lates++; }, onEmpty: left => { empty.push(left); },
     send: async (to, init = {}) => { sent.push({ address: String(to), init }); return answer(init); },
     run: script => { new Function("artifactPage", script)((message: ToPage) => { told.push(message); }); },
   });
 };
 beforeEach(() => {
-  sent = []; told = []; comments = []; links = []; empty = []; composes = []; saves = []; opens = true; shows = lates = publishes = 0;
+  sent = []; told = []; comments = []; links = []; empty = []; composes = []; saves = []; offers = []; opens = true; shows = lates = publishes = 0;
   answer = async () => Response.json({ document: null });
   open();
 });
@@ -47,16 +47,25 @@ describe("a comment that the page asks for", () => {
 
 describe("what the script for comments says", () => {
   it("goes to the app as it is, and the app's questions to the script", async () => {
-    await say({ op: "comments", said: [{ event: { type: "ready" } }] });
-    await say({ op: "comments", said: null });
+    await say({ op: "comments", turn: 0, said: [{ event: { type: "ready" } }] });
+    await say({ op: "comments", turn: 0, said: null });
     assert.deepEqual([comments, told, count()], [[[{ event: { type: "ready" } }], null], [], 0]);
-    for (const said of [undefined, "text", {}]) await say({ op: "comments", said });
+    for (const said of [undefined, "text", {}]) await say({ op: "comments", turn: 0, said });
     assert.equal(comments.length, 2);
     told.length = 0;
     const command = { protocol: "artifact-comments", schemaVersion: 1, channelId: "c", scope: { siteId: "this", versionId: "this", entry: { kind: "main" } }, command: { type: "cancel" } } as const;
     bridge.comments(command);
     bridge.comments(null);
-    assert.deepEqual(told, [{ comments: command }, { comments: null }]);
+    assert.deepEqual(told, [{ comments: command, turn: 0 }, { comments: null, turn: 0 }]);
+  });
+
+  it("is not heard any more once the app has something else to ask, whenever it comes", async () => {
+    bridge.comments(null);
+    for (const said of [null, [{ event: { type: "ready" } }]]) await say({ op: "comments", turn: 0, said });
+    for (const turn of [undefined, 2, "1"]) await say({ op: "comments", turn, said: null });
+    assert.deepEqual(comments, []);
+    await say({ op: "comments", turn: 1, said: null });
+    assert.deepEqual(comments, [null]);
   });
 });
 
@@ -166,6 +175,18 @@ describe("a file that the page saves", () => {
     agree();
     await soon();
     assert.equal(told.length, before);
+  });
+});
+
+describe("a file of the folder that the page offers", () => {
+  it("goes to the app by its path alone, and neither the server nor the page hears of it", async () => {
+    await say({ op: "file", path: "data/a b.csv" });
+    assert.deepEqual([offers, told, count()], [["data/a b.csv"], [], 0]);
+    for (const path of ["a".repeat(2049), 1, undefined]) await say({ op: "file", path });
+    for (const more of [{ slug: "other" }, { version: "v2" }, { url: "https://evil.test/" }]) await say({ op: "file", path: "a.csv", ...more });
+    bridge.close();
+    await say({ op: "file", path: "a.csv" });
+    assert.deepEqual([offers.length, count()], [1, 0]);
   });
 });
 

@@ -42,8 +42,8 @@ export function useCopies(libraries: Library[]) {
   return kept;
 }
 
-/** How far a copy is, as news. Most are there before anybody could read this. */
-export function useMaking(size: number | undefined, onStop: () => void) {
+/** How far a copy is, or another file, as news. Most are there before anybody could read this. */
+export function useMaking(size: number | undefined, onStop: () => void, text = t("Keeping offline…")) {
   const [late, setLate] = useState(false), runs = size !== undefined;
   if (late && !runs) setLate(false);
   useEffect(() => {
@@ -51,7 +51,7 @@ export function useMaking(size: number | undefined, onStop: () => void) {
     const timer = setTimeout(() => setLate(true), 500);
     return () => clearTimeout(timer);
   }, [runs]);
-  return late && runs ? { key: "making", text: t("Keeping offline…"), more: size ? fmtBytes(size) : undefined, action: { label: t("Cancel"), onPress: onStop }, stays: true, onDone() {} } : undefined;
+  return late && runs ? { key: "making", text, more: size ? fmtBytes(size) : undefined, action: { label: t("Cancel"), onPress: onStop }, stays: true, onDone() {} } : undefined;
 }
 
 function Making({ size, onStop }: { size: number; onStop: () => void }) {

@@ -11,6 +11,7 @@
     "ios": {
       "bundleIdentifier": "dev.reslope.app",
       "infoPlist": {
+        "UISupportedInterfaceOrientations": ["UIInterfaceOrientationPortrait", "UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight"],
         "NSAppTransportSecurity": { "NSAllowsArbitraryLoads": true },
         "NSLocalNetworkUsageDescription": "Reslope needs this to open a server on your own network."
       },

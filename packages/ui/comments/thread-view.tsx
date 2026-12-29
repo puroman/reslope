@@ -11,7 +11,7 @@ import { CommentBody } from "./comment-body";
 import { commentRequest } from "./comment-client";
 import { CommentImages } from "./comment-images";
 import { useLocale, useT } from "./locale";
-import { commentAnchorLabel, commentAnchorSource, timeAgo } from "./presentation";
+import { commentAnchorLabel, commentAnchorSource, editedAfterReply, timeAgo } from "./presentation";
 import { ReactionPicker, Reactions } from "./reactions";
 
 const passageClass = cn("thread-passage m-0 block max-w-full border-l-2 border-ring px-2 text-left text-(--color-text-secondary) max-sm:text-[13px]/[18px] sm:text-xs/4");
@@ -107,6 +107,7 @@ export function ThreadView({ detail, unreadReplies, elsewhere, userId, busy, end
         {visible
           ? <p className={cn("comment-body my-0 wrap-anywhere whitespace-pre-wrap", besideAvatar, bodyText)}><CommentBody body={content.body} format={content.format} mentions={content.mentions} query={query} /></p>
           : <p className={cn("comment-deleted my-1 text-muted-foreground", besideAvatar)}>{t("This comment was deleted.")}</p>}
+        {visible && editedAfterReply(message, messages.items) && <p className={cn("comment-edited-later my-0", besideAvatar, quietText)}>{t("Edited after a reply")}</p>}
         {visible && <CommentImages attachments={message.attachments} endpoint={endpoint} shareToken={shareToken} />}
         {visible && <Reactions reactions={message.reactions} canReact={permissions.canReply} busy={busy} onToggle={react} />}
         <div className={toolsClass}>

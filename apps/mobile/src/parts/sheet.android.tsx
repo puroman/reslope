@@ -9,6 +9,7 @@ import { Behind, isDark } from "./contrast";
 import { Host } from "./host";
 import { Icon } from "./icon";
 import type { IconName } from "./icons";
+import { useKeyboardHeight } from "./keyboard";
 import { Menu } from "./menu.android";
 import type { SheetProps } from "./sheet";
 import { waiting } from "./waiting";
@@ -50,12 +51,16 @@ function Round({ icon, label, onPress }: { icon: IconName; label: string; onPres
 
 /** Compose's own half state pushes the bottom of the sheet off the screen, and with it the footer. So a resizable sheet
     changes its height instead: by a drag on its top, a tap on the handle or the keyboard. */
-function Shown({ sheet, onClose, title, count, button, resizable, scrolls, footer, over, message, scroll, testID, children }: SheetProps & { sheet: RefObject<ModalBottomSheetRef | null> }) {
+function Shown({ sheet, onClose, title, count, button, resizable, scrolls, footer, over, message, scroll, scrolled, testID, children }: SheetProps & { sheet: RefObject<ModalBottomSheetRef | null> }) {
   const colors = useColors();
   const { width, height } = useWindowDimensions();
   const [full, setFull] = useState(resizable === "full");
   // Behind the clock is the page, and the sheet itself once it is as high as the screen.
   const page = use(Behind), behind = full ? undefined : page;
+  // On a turned phone the keyboard leaves so little that a row for the title alone would push a field at the top behind it. A screen reader finds the title beside the handle.
+  const low = resizable && height < 480 && !over && !button;
+  // Then the handle goes as well while someone types, or nothing below the field would show. Back closes the keyboard, and the handle is there again.
+  const typing = useKeyboardHeight() > 0 && low;
   useEffect(() => {
     if (!resizable) return;
     const keyboard = Keyboard.addListener("keyboardDidShow", () => setFull(true));
@@ -76,12 +81,12 @@ function Shown({ sheet, onClose, title, count, button, resizable, scrolls, foote
   }));
   const top = (
     <View {...(resizable && drag.panHandlers)}>
-      {resizable && (
+      {resizable && !typing && (
         <Pressable accessibilityRole="button" accessibilityLabel={full ? t("Make smaller") : t("Make larger")} onPress={() => setFull(!full)} className="h-12 w-16 items-center self-center justify-center">
           <View className="h-1 w-8 rounded-full bg-muted-foreground" />
         </Pressable>
       )}
-      <View className={`min-h-12 flex-row items-center gap-2 pr-3 ${over ? "pl-2" : "pl-6"}`}>
+      {low ? <View accessible accessibilityRole="header" accessibilityLabel={[title, count].filter(Boolean).join(" ")} className="absolute inset-y-0 left-6 right-1/2 mr-8" /> : <View className={`min-h-12 flex-row items-center gap-2 pr-3 ${over ? "pl-2" : "pl-6"}`}>
         {over && <Round icon="back" label={over.back} onPress={over.onBack} />}
         {over?.button && (
           <Pressable accessibilityRole="button" disabled={over.button.busy} onPress={over.button.onPress} android_ripple={{ color: colors["bg-active"] }} className="ml-auto min-h-12 justify-center overflow-hidden rounded-full bg-tone px-5 disabled:opacity-64">
@@ -92,7 +97,7 @@ function Shown({ sheet, onClose, title, count, button, resizable, scrolls, foote
           {title}{count !== undefined && <Text className="text-text-secondary">{` ${count}`}</Text>}
         </Text>}
         {!over && (button?.menu ? <Menu icon={button.icon} label={button.label} groups={button.menu} /> : button && <Round {...button} />)}
-      </View>
+      </View>}
     </View>
   );
   return (
@@ -109,7 +114,7 @@ function Shown({ sheet, onClose, title, count, button, resizable, scrolls, foote
               <View testID={testID} collapsable={false} className="flex-1">
                 {top}
                 <View className="flex-1">
-                  <View {...(over ? waiting : { className: "flex-1" })}>{scrolls ? children : <SheetScroll ref={scroll}>{children}</SheetScroll>}</View>
+                  <View {...(over ? waiting : { className: "flex-1" })}>{scrolls ? children : <SheetScroll ref={scroll} {...scrolled}>{children}</SheetScroll>}</View>
                   {over && <View className="absolute inset-0">{over.content}</View>}
                   <SafeAreaInsetsContext.Provider value={none}>{message}</SafeAreaInsetsContext.Provider>
                 </View>

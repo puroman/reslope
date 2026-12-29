@@ -13,6 +13,7 @@ import { HeldMenu } from "../src/parts/held-menu.android.tsx";
 import { HeldMenu as iosHeldMenu } from "../src/parts/held-menu.tsx";
 import * as iosSearch from "../src/parts/search-field.tsx";
 import { SearchField } from "../src/parts/search-field.android.tsx";
+import { Surface, SurfaceIcon } from "../src/parts/surface.tsx";
 import * as iosSwitch from "../src/parts/switch.tsx";
 import * as androidSwitch from "../src/parts/switch.android.tsx";
 
@@ -93,6 +94,18 @@ for (const [system, { Group, GroupedPage }] of Object.entries({ iPhone: iosGroup
   });
 }
 
+it("tells TalkBack which rows are buttons, and that a group's title is a heading", async () => {
+  await draw(<androidGroups.GroupedPage><androidGroups.Group title="Servers" footer="Below" rows={[
+    { title: "Team", hint: "Opens the server", onPress: () => {} },
+    { title: "Layout", options: ["Large", "Two"], chosen: 0, onChoose: () => {} },
+    { title: "Sign out", kind: "danger", onPress: () => {} },
+    { title: "Allow", on: true, onChange: () => {} },
+    { title: "Address", value: "team.example.test" },
+  ]} /></androidGroups.GroupedPage>);
+  const named = (role: string) => [...document.querySelectorAll(`[role=${role}]`)].map(each => each.getAttribute("aria-label") ?? each.textContent);
+  assert.deepEqual([named("heading"), named("button"), named("switch")], [["Servers"], ["Team, Opens the server", "LayoutLarge", "Sign out"], ["Allow"]]);
+});
+
 it("draws Android's menu of a card only when somebody opens it, by the dots or by holding the card", async () => {
   const calls: string[] = [];
   await draw(<HeldMenu address="https://team.example.test/s/a" dots onPress={() => calls.push("open")} items={[{ id: "pin", title: "Pin", icon: "pin" }]} onItem={id => calls.push(id)}><Pressable accessibilityLabel="Card" /></HeldMenu>);
@@ -129,6 +142,7 @@ it("puts short signs and a button beside each other above the items, and says wh
       assert.deepEqual(names(), wanted);
       // Only what can be chosen is a switch.
       assert.deepEqual([3, 4].map(at => document.querySelectorAll("nav button")[at]!.hasAttribute("aria-checked")), [true, false]);
+      if (Held === HeldMenu) assert.equal(document.querySelectorAll("nav button")[4]!.getAttribute("role"), "button");
       for (const [at, id] of [[3, "👀"], [4, "all"]] as const) {
         if (!document.querySelector("nav button")) await press(document.querySelector("[aria-label='Message actions']")!);
         await press([...document.querySelectorAll("nav button")][at]);
@@ -226,7 +240,28 @@ it("leaves the page the space that the search field does not take", async () => 
   assert.deepEqual(seen, ["60 86", "60 356", "60 86", "60 30", "60 30", "60 30", "0 30", "0 330", "0 30"]);
 });
 
+it("draws glass and its icon whole on an iPhone, also by the clock and the lower edge", async () => {
+  await draw(<><Surface /><SurfaceIcon icon="back" /></>);
+  assert.deepEqual([...document.querySelectorAll<HTMLElement>("[data-ignores]")].map(each => each.dataset.ignores), ["all", "all"]);
+});
+
 describe("a full picture", () => {
+  it("fills the height of a turned phone, clear of the notch", async () => {
+    const whole = viewSize;
+    viewSize = { width: 852, height: 393 };
+    try {
+      for (const [size, sizes] of [[{ width: 1, height: 1 }, ["393px", "393px"]], [{ width: 4, height: 1 }, ["734px", "183.5px"]]] as const) {
+        await draw(<SafeAreaInsetsContext.Provider value={{ top: 0, right: 59, bottom: 21, left: 59 }}><FullPicture address="data:," label="Turned" size={size} onClose={() => {}} /></SafeAreaInsetsContext.Provider>);
+        const { width, height } = (document.querySelector("[aria-label=Turned]")!.firstElementChild as HTMLElement).style;
+        assert.deepEqual([width, height], sizes);
+        let close = document.querySelector<HTMLElement>("[aria-label=Close]")!;
+        while (!close.style.right) close = close.parentElement!;
+        assert.equal(close.style.right, "59px");
+        await draw(<p />);
+      }
+    } finally { viewSize = whole; }
+  });
+
   it("begins between the clock and the system's buttons, in the middle", async () => {
     for (const [top, bottom, sizes] of [[0, 0, ["200px", "800px"]], [24, 48, ["176px", "704px"]], [59, 34, ["170.5px", "682px"]]] as const) {
       await draw(<SafeAreaInsetsContext.Provider value={{ top, right: 0, bottom, left: 0 }}><FullPicture address="data:," label="Tall" size={{ width: 1, height: 4 }} onClose={() => {}} /></SafeAreaInsetsContext.Provider>);

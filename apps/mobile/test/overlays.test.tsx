@@ -283,6 +283,68 @@ describe("Android's sheet", () => {
     }
   });
 
+  it("shows no title where there is little height, so that the keyboard leaves the field of the emoji, but still says it", async t => {
+    const { EmojiList } = await import("../src/screens/emoji-list.tsx"), screen = Dimensions.get("window"), { width, height } = screen;
+    t.after(() => { Object.assign(screen, { width, height }); });
+    // As the walk of 29 December measured them on a turned phone: the clock ends at 48 and the keyboard begins at 284, with two pixels to a point.
+    const clock = 24, edge = 142;
+    /** Where the field ends. Nothing is laid out here, so this adds up the rows of 48 down to it. */
+    const fieldEnds = () => {
+      const rows = [...dialog()!.querySelectorAll("[data-class]")].filter(each => /(^| )(min-)?h-12( |$)/.test(each.getAttribute("data-class")!) && !each.parentElement!.closest("[data-class*='h-12']"));
+      const field = rows.findIndex(each => each.matches("input"));
+      assert.ok(field >= 0);
+      return clock + 8 + 48 * (field + 1); // `my-2` is above the field
+    };
+    const sheet = (more?: object) => <Sheet open onClose={call("close")} title="Choose a reaction" resizable="full" scrolls {...more}><EmojiList chosen={[]} onChoose={() => {}} /></Sheet>;
+    const title = () => { const first = dialog()!.querySelector("[role=heading]")!; return [first.getAttribute("aria-label"), first.textContent]; };
+
+    Object.assign(screen, { width: 960, height: 412 });
+    await draw(sheet());
+    assert.ok(fieldEnds() <= edge, `the field ends at ${fieldEnds()}`);
+    assert.deepEqual(title(), ["Choose a reaction", ""]);
+    // Someone types: a whole row of what is found is above the keyboard as well.
+    const type = (height: number) => act(async () => keyboard[height ? "keyboardDidShow" : "keyboardDidHide"]!({ endCoordinates: { height } } as never));
+    const names = () => dialog()!.querySelectorAll("[role=heading]").length - 1, handle = () => named("Make smaller") !== undefined;
+    /** Where the first row of emoji ends. The name of a group takes 36: 20 for its line and 16 around it. */
+    const rowEnds = () => fieldEnds() + 8 + (names() && 36) + 48;
+    assert.ok(names() > 0 && handle());
+    assert.ok(rowEnds() > edge);
+    await type(270);
+    assert.ok(named("😀"));
+    assert.deepEqual([names(), handle()], [0, false]);
+    assert.ok(rowEnds() <= edge, `the first row ends at ${rowEnds()}`);
+    await type(0);
+    assert.ok(names() > 0 && handle());
+    // Its button needs the row, and then the title is in it.
+    await draw(sheet({ button: { icon: "filter", label: "Filter", onPress: call("filter") } }));
+    assert.deepEqual(title(), [null, "Choose a reaction"]);
+
+    Object.assign(screen, { width: 412, height: 960 });
+    await draw(sheet());
+    assert.equal(fieldEnds(), 176);
+    await type(270);
+    assert.equal(fieldEnds(), 176);
+    assert.ok(names() > 0 && handle());
+    assert.deepEqual(title(), [null, "Choose a reaction"]);
+  });
+
+  it("gives an iPhone's first row of found emoji the space around the field, only while someone types on a turned phone", async t => {
+    const { EmojiList } = await import("../src/screens/emoji-list.tsx"), screen = Dimensions.get("window"), { width, height } = screen;
+    t.after(() => { Object.assign(screen, { width, height }); });
+    // As the walk of 29 December measured them: the field had 8 above and below it, the first row went from 142 to 190, and the keyboard began at 178.
+    const rowEnds = () => { const now = document.querySelector("input")!.getAttribute("data-class")!.split(" "); assert.ok(now.includes("my-2")); return 190 - (now.includes("ios:my-0") ? 16 : 0); };
+    const type = (height: number) => act(async () => keyboard[height ? "keyboardDidShow" : "keyboardDidHide"]!({ endCoordinates: { height } } as never));
+    for (const [size, gives] of [[{ width: 874, height: 402 }, true], [{ width: 402, height: 874 }, false]] as const) {
+      Object.assign(screen, size);
+      await draw(<EmojiList chosen={[]} onChoose={() => {}} />);
+      assert.equal(rowEnds(), 190);
+      await type(224);
+      assert.equal(rowEnds() <= 178, gives);
+      await type(0);
+      assert.equal(rowEnds(), 190);
+    }
+  });
+
   it("goes back from what lies over it with the system's Back, and closes without that", async () => {
     const sheet = (over?: { back: string; onBack: () => void; content: ReactElement }) => <Sheet open onClose={call("close")} title="Comments" resizable="half" over={over}><p>The list</p></Sheet>;
     const back = () => act(async () => (asked.back ?? asked.dismiss)!());

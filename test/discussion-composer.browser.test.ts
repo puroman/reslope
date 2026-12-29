@@ -285,7 +285,8 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     const row = () => page.$$eval(".comment-upload-item, .comment-upload-pending", nodes => nodes.map(node => node.matches("[data-early]") ? "early" : node.matches(".comment-upload-item") ? "there" : "coming"));
     await open();
     await write("See these");
-    const held = api.hold(isUpload);
+    // Both are sent at once, and either can arrive first.
+    const held = api.hold(request => isUpload(request) && request.file === "one.png");
     await attach("one.png", "two.png");
     await held.arrived;
     await page.waitForSelector(".comment-upload-item");
@@ -427,6 +428,26 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     expect(await page.$eval('.comment-composer[data-active] button[type="submit"]', node => (node as HTMLButtonElement).disabled)).toBe(true);
   });
 
+  it("says when a text was changed after somebody else had answered it", async () => {
+    const alone = api.add("u-ada", "Approve 38?", { minutesAgo: 9, replies: [["u-ada", "Or not?"]] }), asked = api.add("u-ada", "Approve 40?", { minutesAgo: 5, replies: [["u-ben", "Yes"], ["u-ada", "Thanks"]] });
+    await open();
+    const change = async (index: number) => {
+      await editMessage(index);
+      await page.type(edit, " Today?");
+      await sendByKeyboard();
+      await page.waitForSelector(edit, { hidden: true });
+      await expect.poll(() => text(".comment-conversation")).toContain("edited");
+      return page.$$eval("[data-message-id]", messages => messages.map(message => message.querySelector(".comment-edited-later")?.textContent ?? ""));
+    };
+    await openThread(alone);
+    expect(await change(0)).toEqual(["", ""]);
+    await page.locator('[aria-label="All comments"]').click();
+    await openThread(asked);
+    // What was written after the answer does not count.
+    expect(await change(1)).toEqual(["", "", ""]);
+    expect(await change(0)).toEqual(["Edited after a reply", "", ""]);
+  });
+
   describe("while the artifact is closed to its reader", () => {
     const covered = () => page.evaluate(() => document.documentElement.dataset.closed);
     const isPage = ({ path }: Request) => path.endsWith("/artifacts/demo");
@@ -443,6 +464,8 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
       await typed("Approve 38? Or 40?", edit);
       expect(await sendable()).toBe(false);
       expect(await text(".comment-error")).toBe("This discussion is no longer available with your current access. Copy your text before you leave.");
+      const [field, panel] = await page.evaluate(selector => [selector, ".activity-panel"].map(name => { const { left, right } = document.querySelector(name)!.getBoundingClientRect(); return { left, right }; }), edit);
+      expect([field.left - panel.left, panel.right - field.right].every(room => room >= 8)).toBe(true);
       expect(await page.$(".comment-message-menu")).toBeNull();
       api.shut(false);
       await comeBack();

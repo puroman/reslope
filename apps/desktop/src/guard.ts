@@ -36,7 +36,7 @@ export function guardSession(session: Session, server: Server, isPrepared: (addr
 }
 
 /** With `agents`, the app has a place of its own for what the browser shows of a server. The browser is not signed in to the library on this computer, so it could open nothing there. */
-export function guardContents(contents: WebContents, server: Server, signIn: () => void, switchAccount: () => void, move: (artifact: string) => void, openHere: (address: string) => Promise<boolean>, agents?: () => void) {
+export function guardContents(contents: WebContents, server: Server, signIn: () => void, askPerson: (what: "switch-account" | "sign-out") => void, move: (artifact: string) => void, openHere: (address: string) => Promise<boolean>, agents?: () => void) {
   // Pages can open windows by themselves, so one click, Enter or Space opens at most one address.
   let pressed = -Infinity;
   // These events also cover uploaded pages. "input-event" does not, because their frames have a process of their own.
@@ -69,7 +69,7 @@ export function guardContents(contents: WebContents, server: Server, signIn: () 
     const to = destination(url, server);
     // Electron does not say which frame asks. The press was in the frame that has the focus.
     if (!to || contents.focusedFrame !== contents.mainFrame) void leave(url);
-    else if (to !== "switch-account" && to !== "move" && spendPress()) {
+    else if (to !== "switch-account" && to !== "sign-out" && to !== "move" && spendPress()) {
       if (to === "sign-in") signIn();
       else void openPressed(url);
     }
@@ -82,11 +82,11 @@ export function guardContents(contents: WebContents, server: Server, signIn: () 
     event.preventDefault();
     if (to === "sign-in") signIn();
     // The interface has a button for each of these. An uploaded page must not open them, whatever its frame may do.
-    else if (to === "switch-account" || to === "move" || to === "browser") {
+    else if (to === "switch-account" || to === "sign-out" || to === "move" || to === "browser") {
       if (event.initiator !== contents.mainFrame) return;
       if (to === "move") move(movedArtifact(event.url)!);
       else if (to === "browser") agents!();
-      else switchAccount();
+      else askPerson(to);
     }
     else void leave(event.url);
   });

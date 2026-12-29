@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, Platform, Pressable, ScrollView, Text, useWindowDimensions, View, type HostInstance } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, { interpolate, ReduceMotion, useAnimatedStyle, useDerivedValue, useReducedMotion, useSharedValue, withSpring, withTiming, type SharedValue } from "react-native-reanimated";
@@ -7,7 +7,7 @@ import type { Place } from "@/data";
 import { t } from "@/i18n";
 import { useColors } from "@/theme";
 import { Appear } from "./appear";
-import { clear, fit, gap, pad, seenWords, shape, within, type Area } from "./group-shape";
+import { clear, fit, gap, pad, seenWords, shape, within, type Area, type Box } from "./group-shape";
 import type { IconName } from "./icons";
 import type { MenuItem } from "./menu";
 import type { MessageProps } from "./message";
@@ -53,8 +53,12 @@ interface Props {
   onBack: () => void;
   place: Place;
   onPlace: (place: Place) => void;
-  /** What stays free above and below, and now also for the keyboard, and how much of this height a sheet takes. */
+  /** Where on the page's screen the group is, or goes now, and then the way back if it is there. */
+  onBoxes?: (boxes: Box[]) => void;
+  /** What stays free above, at both sides and below, and now also for the keyboard, and how much of this height a sheet takes. */
   top: number;
+  left: number;
+  right: number;
   bottom: number;
   taken: number;
   covered?: (height: number) => number;
@@ -93,17 +97,22 @@ export function ReaderGroup(props: Props) {
   );
 }
 
-function Group({ screen: { width, height }, state, onState, buttons, badge, label, menu, tag, pick, news: latest, onBack, place, onPlace, top, bottom, taken, covered, page, corner: behind }: Props & { screen: Size }) {
+function Group({ screen: { width, height }, state, onState, buttons, badge, label, menu, tag, pick, news: latest, onBack, place, onPlace, onBoxes, top: above, left, right: beyond, bottom, taken, covered, page, corner: behind }: Props & { screen: Size }) {
   const [words, setWords] = useState({ width: 0, height: 0 }), [pill, setPill] = useState(0), [list, setList] = useState(0), [drops, setDrops] = useState(0), { fontScale } = useWindowDimensions();
   const still = useReducedMotion(), colors = useColors(), picks = state === "pick", more = state === "more", open = more || state === "open", out = open || picks, right = place.side === "left";
   /** They are told once the person has tapped. */
   const news: GroupNews | undefined = picks ? { text: pick.text, key: "pick", stays: true, onDone() {} } : latest, said = news ?? tag;
-  const area: Area = { left: side, top, right: width - side, bottom: height - bottom }, free = { ...area, bottom: height - Math.max(bottom, taken, covered ? covered(height) + 12 : 0) };
-  const resting = { x: right ? side : area.right - size, y: within(top + place.height * Math.max(1, area.bottom - size - top), top, free.bottom - size) }, down = resting.y + size / 2 < (free.top + free.bottom) / 2;
-  const menuWidth = Math.min(274 * Math.min(fontScale, 1.4), width - 2 * side), line = said ? Math.max(40, words.height + 12) : 0, /* Below the way back. */ longest = Math.max(size, free.bottom - free.top - 2 * size - 3 * pad - line);
+  // Turned, an iPhone has no clock, and there is no height for anything below the way back.
+  const turned = width > height, top = turned ? Math.max(above, 16) : above;
+  const area: Area = { left: Math.max(side, left + 4), top, right: width - Math.max(side, beyond + 4), bottom: height - bottom }, free = { ...area, bottom: height - Math.max(bottom, taken, covered ? covered(height) + 12 : 0) };
+  const resting = { x: right ? area.left : area.right - size, y: within(top + place.height * Math.max(1, area.bottom - size - top), top, free.bottom - size) }, down = resting.y + size / 2 < (free.top + free.bottom) / 2;
+  const menuWidth = Math.min(274 * Math.min(fontScale, 1.4), area.right - area.left), line = said ? Math.max(40, words.height + 12) : 0, /* Below the way back, or turned beside it. */ longest = Math.max(size, free.bottom - free.top - (turned ? size : 2 * size + 3 * pad) - line);
   const { length } = buttons, parts = { size, row: picks ? size + gap + pill : (length + 2) * (size + gap) - gap, tag: said && words.width ? words : undefined, menu: { width: picks ? 0 : menuWidth, height: Math.min(list, longest) } };
   const target = shape({ open: Number(out), more: Number(more), right: Number(right), down: Number(down) }, parts);
   const at = fit(resting, target.surface, free, out ? pad : 0), corner = out ? clear(at, target, area, size) : at;
+
+  const boxX = corner.x + target.surface.x, boxY = corner.y + target.surface.y, boxWidth = target.surface.width, boxHeight = target.surface.height, stands = useEffectEvent((boxes: Box[]) => onBoxes?.(boxes));
+  useEffect(() => stands([{ x: boxX, y: boxY, width: boxWidth, height: boxHeight }, ...out ? [{ x: area.left, y: top, width: size, height: size }] : []]), [boxX, boxY, boxWidth, boxHeight, out, area.left, top]);
 
   const x = useSharedValue(corner.x), y = useSharedValue(corner.y), held = useSharedValue(false), taking = useSharedValue({ x: 0, y: 0 }), wanted = useSharedValue({ x: 0, y: 0 }), fade = useSharedValue(1);
   /** `row`: its buttons come, which are not there while the person chooses. */
@@ -133,12 +142,12 @@ function Group({ screen: { width, height }, state, onState, buttons, badge, labe
   const menuPlace = useAnimatedStyle(() => ({ opacity: drawn.get().seen, width: drawn.get().menu.width, transform: [{ translateX: drawn.get().menu.x }, { translateY: drawn.get().menu.y }] }));
   const pillPlace = useAnimatedStyle(() => { const { surface, button, seen } = drawn.get(); return { opacity: seen, transform: [{ translateX: pad + way.right.get() * (surface.width - 2 * pad - pill) }, { translateY: button.y }] }; });
   const badgePlace = useAnimatedStyle(() => { const { button, step } = drawn.get(), p = way.row.get(); return { transform: [{ translateX: button.x + step * (length + 1) * p + size - 14 - 5 * p }, { translateY: button.y - 5 * (1 - p) }] }; });
-  const turned = useAnimatedStyle(() => ({ transform: [{ rotate: `${180 * way.down.get()}deg` }] })), marked = useAnimatedStyle(() => ({ opacity: way.open.get() }));
+  const flipped = useAnimatedStyle(() => ({ transform: [{ rotate: `${180 * way.down.get()}deg` }] })), marked = useAnimatedStyle(() => ({ opacity: way.open.get() }));
 
   /** Where the finger wanted it counts, also if the way back was there. */
   const drop = (cornerX: number, cornerY: number) => {
     const middle = cornerX + target.surface.x + target.surface.width / 2;
-    onPlace({ side: middle < width / 2 ? "left" : "right", height: within((cornerY - top) / Math.max(1, area.bottom - size - top), 0, 1) });
+    onPlace({ side: middle < (area.left + area.right) / 2 ? "left" : "right", height: within((cornerY - top) / Math.max(1, area.bottom - size - top), 0, 1) });
     setDrops(drops + 1);
   };
   /** By the place on the screen: a quick finger is far away before it counts as a drag, and its way is counted from there. */
@@ -189,7 +198,7 @@ function Group({ screen: { width, height }, state, onState, buttons, badge, labe
   return (
     <>
       {/* It can appear where the person has just tapped twice. */}
-      {out && <Appear style={{ position: "absolute", top, left: side }}><Round icon="back" label={t("Back")} onPress={() => { if (Date.now() - since > 350) onBack(); }} page={behind} /></Appear>}
+      {out && <Appear style={{ position: "absolute", top, left: area.left }}><Round icon="back" label={t("Back")} onPress={() => { if (Date.now() - since > 350) onBack(); }} page={behind} /></Appear>}
       {/* The finger is heard inside of what moves: Android gives a view no touches and no place where it lies outside of the one around it. */}
       <Animated.View style={[{ position: "absolute", top: 0, left: 0 }, box]}>
         <GestureDetector gesture={drag}>
@@ -209,7 +218,7 @@ function Group({ screen: { width, height }, state, onState, buttons, badge, labe
                   <Part from={0.33} to={1} way={way.row} shown={open}>
                     <Push label={more ? t("Close the menu") : t("More")} expanded={more} press={press} onPress={() => go(more ? "open" : "more")}>
                       <Part from={0.5} to={0} way={way.more} shown={false}>{icon("more")}</Part>
-                      <Part from={0.5} to={1} way={way.more} shown={false} style={{ position: "absolute" }}><Animated.View style={turned}>{icon("open")}</Animated.View></Part>
+                      <Part from={0.5} to={1} way={way.more} shown={false} style={{ position: "absolute" }}><Animated.View style={flipped}>{icon("open")}</Animated.View></Part>
                     </Push>
                   </Part>
                 </Spot>
@@ -224,7 +233,7 @@ function Group({ screen: { width, height }, state, onState, buttons, badge, labe
                 {said && (
                   <Animated.View pointerEvents="box-none" style={[{ position: "absolute", top: 0, left: 0 }, tagPlace]}>
                     {/* As wide as the words want to be, up to what the screen has beside the button, or for the line of their own that they have from the start. */}
-                    <View pointerEvents="box-none" style={{ width: width - 2 * side - (picks ? 28 : size + 28) }} className="flex-row">
+                    <View pointerEvents="box-none" style={{ width: area.right - area.left - (picks ? 28 : size + 28) }} className="flex-row">
                       <View onLayout={({ nativeEvent: { layout } }) => setWords({ width: Math.ceil(layout.width), height: Math.ceil(layout.height) })} className="shrink flex-row items-center gap-3.5">
                         {news ? <News {...news} key={news.key} ink={ink} /> : <Words {...tag!} ink={ink} way={way.open} />}
                       </View>

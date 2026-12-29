@@ -3,6 +3,7 @@ import { Clock3, Folder, Search, Shapes, X } from "lucide-react";
 import { useLocation, useNavigate, useRevalidator, useRouteLoaderData, useSearchParams } from "react-router";
 import { DIRECTORY_PAGE_SIZE } from "@reslope/contracts/directory";
 import { Banner, Button, ButtonLink, EmptyState, MenuItem, Tooltip, useConfirm } from "@reslope/ui/design";
+import { cn } from "@reslope/ui/cn";
 import { scrollClass } from "@reslope/ui/feed/classes";
 import { Pager } from "@reslope/ui/feed/pager";
 import { ResultsSkeleton } from "@reslope/ui/feed/results-skeleton";
@@ -22,6 +23,8 @@ import { useFreshLibrary } from "./use-fresh-library";
 
 /** How far each entry of the history was scrolled, and each address when it was last open, for the ways back to them. */
 const scrolled = new Map<string, number>();
+/** The keyboard was at the results, as after a search. The next ones, which are built anew, take it over. */
+let hadKeyboard = false;
 
 export function Directory({ listing, t, recent }: { listing: Presentation; recent?: RecentShelf; t: ReturnType<typeof translator> }) {
   const { path } = useUi();
@@ -60,6 +63,13 @@ export function Directory({ listing, t, recent }: { listing: Presentation; recen
     scroller.current?.scrollTo({ top });
     scrolled.set(address, top);
   }, [key, address, back, missed, recent?.ready]);
+
+  useLayoutEffect(() => {
+    const results = scroller.current;
+    if (hadKeyboard) results?.focus({ preventScroll: true });
+    hadKeyboard = false;
+    return () => { hadKeyboard = results !== null && results === document.activeElement; };
+  }, []);
 
   function change(patch: Record<string, string>) {
     const next = new URLSearchParams(params);
@@ -112,7 +122,7 @@ export function Directory({ listing, t, recent }: { listing: Presentation; recen
       </>} />
     {missed && <div className="px-6 pb-3 max-sm:px-4"><Banner again={() => void navigate({ pathname: "/", search: missed.search }, { replace: missed.stepped })}>
       {t("Could not load that part of the library.")}</Banner></div>}
-    <div className={scrollClass} ref={scroller} onScroll={({ currentTarget: { scrollTop } }) => { scrolled.set(key, scrollTop); scrolled.set(address, scrollTop); }}>
+    <div className={cn(scrollClass, "outline-none")} ref={scroller} tabIndex={-1} onScroll={({ currentTarget: { scrollTop } }) => { scrolled.set(key, scrollTop); scrolled.set(address, scrollTop); }}>
       {recent && !recent.ready ? <ResultsSkeleton />
         : items.length > 0 ? <FeedResults view={view} items={items} actions={itemActions} removeRecent={recent?.remove} />
         : <EmptyState icon={icon} title={title} actions={action}>{text}</EmptyState>}

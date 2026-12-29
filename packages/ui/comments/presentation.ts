@@ -45,6 +45,10 @@ export function commentAnchorLabel(anchor: CommentAnchor, excerpt: string | null
   return quote || words || (pageLabel(anchor, t) ?? (anchor.kind === "html" ? t("Part of the page") : anchor.filePath));
 }
 
+/** Somebody else had answered before this text was changed, so the answer may stand below other words than it was written for. */
+export const editedAfterReply = ({ authorUserId, createdAt, editedAt }: CommentMessage, messages: CommentMessage[]) => editedAt !== null
+  && messages.some(reply => reply.authorUserId !== authorUserId && reply.createdAt >= createdAt && reply.createdAt < editedAt && reply.content.state === "visible");
+
 const DAY = 86_400_000;
 /** When something happened, said the same way on every comment screen. `inside`: in the middle of a sentence. */
 export function timeAgo(time: number, t: Translator, locale: Locale, inside = false, now = Date.now()) {

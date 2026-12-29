@@ -82,6 +82,21 @@ for (const mount of mounts) {
     await page.waitForSelector("aside#feed-filters", { hidden: true });
     await page.waitForFunction(() => !new URL(location.href).searchParams.has("folder"));
     assert.equal(new URL(page.url()).pathname.replace(/\/$/, ""), mount);
+
+    // In a narrow window on a computer the search is over its results. Enter shows them and brings the keyboard there.
+    await page.setViewport({ width: 700, height: 900 });
+    await page.reload();
+    await page.waitForSelector("[data-artifact-id]");
+    const { slug, title } = await page.evaluate(async base => (await (await fetch(base + "/api/v1/feed?scope=owned")).json()).sites[0], publicUrl);
+    await page.keyboard.press("/");
+    await page.waitForFunction(() => document.activeElement?.matches("#feed-filters input"));
+    await page.keyboard.type(title);
+    await page.keyboard.press("Enter");
+    await page.waitForSelector("aside#feed-filters", { hidden: true });
+    await page.waitForFunction(title => new URL(location.href).searchParams.get("q") === title && document.querySelector(".app-heading")!.textContent!.includes(title), {}, title);
+    assert.ok((await listed()).includes(slug));
+    await page.keyboard.press("Tab");
+    assert.ok(await page.evaluate(() => Boolean(document.activeElement?.closest("[data-artifact-id]"))), "the keyboard is at the results");
     t.diagnostic("Created folder " + folderId + " at " + (mount || "/") + ".");
   });
 }

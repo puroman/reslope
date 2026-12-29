@@ -1,6 +1,6 @@
 import type { CommentAnchor, PreviewCommentCommand, PreviewPlace } from "@reslope/contracts/discussions/contracts";
 import { canonicalPreviewPath } from "@reslope/contracts/discussions/preview-path";
-import { createPreview } from "@reslope/ui/comments/core/preview";
+import { createPreview, type CommentMarker } from "@reslope/ui/comments/core/preview";
 import { longestWord } from "./comment-words";
 
 /** The app asks the page of an artifact to let the person choose a place, or to go to the one in `find`. `covered`: so much of it lies under the controls
@@ -97,20 +97,83 @@ export function askPage(question: PageQuestion, { newId, post, tapped, mark, ans
   };
 }
 
+/** So long the page lies still before its pins are there again, and so many of them it is told at most. */
+const rest = 250, mostPins = 300;
+/** Where the places are, by the app's own names for them, and which part of the page its window shows. */
+export interface Places { places: PreviewPlace[]; view: number[] }
+
+/**
+ * Tells the server's script where comments are, and hears where that is in the window, until `close` or the page goes on. The page gets the places in its
+ * own file with a random id for each. It can imitate all that it says: only those ids count, each once, and `inRoom` checks the numbers.
+ */
+export function followPlaces({ newId, post, patient = false, show, end }: { newId: () => string; /** Goes on asking a page that does not answer, once a second, and never ends because of that. */ patient?: boolean; post: (command: PreviewCommentCommand) => void; /** Nothing while the page moves. */ show: (now?: Places) => void; /** The page has gone on or never says a word. */ end: () => void }) {
+  const preview = createPreview(clock, newId), given = new Map<string, string>();
+  let wanted: readonly CommentMarker[] = [], last = "", stopWaiting = () => {};
+  function tell() {
+    const { ready, filePath, unavailable } = preview.getState();
+    if (unavailable) return end();
+    if (!ready) return;
+    const here = wanted.filter(({ anchor }) => anchor.kind === "pdf" || anchor.filePath === filePath).slice(0, mostPins);
+    for (const { threadId } of here) if (!given.has(threadId)) given.set(threadId, newId());
+    preview.showMarkers(here.map(({ threadId, anchor }) => ({ threadId: given.get(threadId)!, anchor })), true);
+  }
+  const ignore = preview.subscribe(tell), close = preview.open({
+    scope, post, canonical: path => canonicalPreviewPath(path, true), inWindow: point => point, pressed() {}, covered: () => ({ top: 0, bottom: 0 }),
+  });
+  preview.load(!patient);
+  return {
+    tell(all: readonly CommentMarker[]) { wanted = all; tell(); },
+    /** What the page said, as `askPage` hears it, with what its window shows before that. */
+    hear(said: unknown) {
+      if (!Array.isArray(said)) return end();
+      const [view, ...events] = said as [unknown, ...{ event?: { type?: string } }[]];
+      for (const each of events.slice(0, most)) if (each?.event?.type === "ready" || each?.event?.type === "places") preview.receive(each);
+      const names = new Map([...given].map(([ours, theirs]) => [theirs, ours])), all = new Map(preview.places.getState().map(place => [names.get(place.threadId), place]));
+      const now = Array.isArray(view) && view.length === 5 && view.every(Number.isFinite) ? { view, places: [...all].flatMap(([threadId, place]) => threadId === undefined ? [] : [{ ...place, threadId }]) } : undefined, text = JSON.stringify(now) ?? "";
+      // Before the first places there is nothing to show, and nothing that moves.
+      if (text === last || !last && !all.size) return;
+      const first = last === "";
+      last = text;
+      stopWaiting();
+      // The page has not moved yet, and the pins come with the controls.
+      show(first ? now : undefined);
+      stopWaiting = first ? () => {} : clock.after(rest, () => show(now));
+    },
+    close() {
+      ignore();
+      stopWaiting();
+      preview.showMarkers([], false);
+      close();
+    },
+  };
+}
+
+/** Those places in a web view of this size, in its own points: a page can be wider than the phone, and a person can zoom in. What the page puts outside of it is
+    left out. `inset`: what the system may keep free above the page, which it does unless the page wants all of the screen. */
+export function inRoom({ places, view: [left = 0, top = 0, width = 0, wide = 0, high = 0] }: Places, room: { width: number; height: number }, inset: number): PreviewPlace[] {
+  const scale = room.width / width, above = room.height - high * room.width / wide > 1 ? inset : 0;
+  return places.map(place => ({ ...place, x: (place.x - left) * scale, y: (place.y - top) * scale + above, width: place.width * scale, height: place.height * scale, edge: (place.edge - left) * scale }))
+    .filter(({ x, y, width, height, edge }) => scale > 0 && [x, y, width, height, edge].every(Number.isFinite) && x <= room.width && x + width >= 0 && y <= room.height && y + height >= above);
+}
+
 // The server's script speaks only with the window around its page. An artifact that is opened by itself is that window, and has no way to the app: what the script
-// says is kept in the page, and the app fetches it. All of this is there only from the question to its answer. A page can do with it what it likes.
-const begin = `try{(()=>{const own=window.postMessage,said=[];window.reslopeComments={said,end(){window.postMessage=own;delete window.reslopeComments}};window.postMessage=function(message,...rest){if(message?.protocol!=="artifact-comments"||!message.event)return own.call(window,message,...rest);if(said.length<${most})said.push(message)}})()}catch{}void 0`;
+// says is kept in the page, and the app fetches it. All of this is there only from the question to its answer, or while pins are shown. A page can do with it what it likes.
+// While it scrolls it says with each step where the places are, and only the last of that counts.
+const begin = `try{(()=>{const own=window.postMessage,said=[];window.reslopeComments={said,end(){window.postMessage=own;delete window.reslopeComments}};window.postMessage=function(message,...rest){if(message?.protocol!=="artifact-comments"||!message.event)return own.call(window,message,...rest);if(message.event.type==="places"&&said.at(-1)?.event.type==="places")said.pop();if(said.length<${most})said.push(message)}})()}catch{}void 0`;
 /** A page can also change what makes the text. So its length is seen before it leaves the page, and no page can lie about that. */
 const longest = most * longestWord;
-const fetch = `(text=>typeof text==="string"&&text.length<=${longest}?text:"[]")(window.reslopeComments?JSON.stringify(window.reslopeComments.said.splice(0)):"null")`;
+const fetching = (first = "") => `(text=>typeof text==="string"&&text.length<=${longest}?text:"[]")(window.reslopeComments?JSON.stringify([${first}...window.reslopeComments.said.splice(0)]):"null")`, fetch = fetching();
+/** With the part of the page that its window shows, and the size of the window before any zoom. Without an answer the pins would stay where they are.
+    A place counts from where the page has scrolled to. On an iPhone that goes with a person who has zoomed in, in Chrome it does not, and `offsetTop` is the same in both. */
+const fetchView = `try{${fetching("((view,page)=>[view.pageLeft-window.scrollX,view.pageTop-window.scrollY,view.width,page.clientWidth,page.clientHeight])(window.visualViewport,document.scrollingElement),")}}catch{"[]"}`;
 const finish = `try{window.reslopeComments.end()}catch{}void 0`;
 /** The script listens to nobody but the server's page, so this says that it comes from there. */
 const saying = (command: PreviewCommentCommand) => `try{window.dispatchEvent(new MessageEvent("message",{source:window,origin:window.location.origin,data:${JSON.stringify(command)}}))}catch{}void 0`;
 
-/** The way to a page that is opened by itself. `run` gives what its script comes to, if that is a text, to whoever hears the page. */
-export function wayToPage(run: (script: string) => void) {
+/** The way to a page that is opened by itself. `run` gives what its script comes to, if that is a text, to whoever hears the page. `views`: for `followPlaces`. */
+export function wayToPage(run: (script: string) => void, views = false) {
   run(begin);
-  const timer = setInterval(() => run(fetch), often);
+  const timer = setInterval(() => run(views ? fetchView : fetch), often);
   return { post: (command: PreviewCommentCommand) => run(saying(command)), close() { clearInterval(timer); run(finish); } };
 }
 

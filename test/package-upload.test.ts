@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { strFromU8, unzipSync } from "fflate";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { PACKAGE_ENTRY, PACKAGE_ORIGINAL, type PackageMeta } from "@reslope/contracts/package-contract";
+import { PACKAGE_ENTRY, PACKAGE_ORIGINAL, savedFile, type PackageMeta } from "@reslope/contracts/package-contract";
 import { options as discussion } from "@/lib/application/discussions/routes";
 import { GET as download } from "@/lib/application/download";
 import { GET as preview } from "@/lib/application/preview-file";
@@ -470,7 +470,9 @@ async function member() {
 }
 
 describe("Downloading one file of a package", () => {
-  const files = { "index.html": "x", "data/Tide table é.csv": "1,2", "empty.txt": "", ".env": "SECRET", ".git/config": "x", "bad\u202efdp.exe": "x" };
+  /** Where a system breaks a line at U+0085, the question would show only the first name. */
+  const broken = "report.pdf" + "\u0085".repeat(40) + ".exe";
+  const files = { "index.html": "x", "data/Tide table é.csv": "1,2", "empty.txt": "", ".env": "SECRET", ".git/config": "x", "bad\u202efdp.exe": "x", [broken]: "x" };
   const one = (slug: string, file: string, query = "", headers: HeadersInit = {}) => fetchSource(slug, `?file=${encodeURIComponent(file)}${query}`, headers);
 
   it("sends a listed file under its own name, and refuses every other path", async () => {
@@ -481,12 +483,21 @@ describe("Downloading one file of a package", () => {
     expect(await response.text()).toBe("1,2");
     expect(await (await one(slug, "empty.txt", "&delivery=direct")).text()).toBe("");
     await getPublisher("package").writeFileToVersion(siteId, versionId, "late.txt", u8("unpublished"));
-    for (const path of ["", "late.txt", ".env", ".git/config", "bad\u202efdp.exe", "data", "data/", "/index.html", "./index.html", "data/../index.html", "../index.html", PACKAGE_ENTRY, PACKAGE_ORIGINAL]) {
+    for (const path of ["", "late.txt", ".env", ".git/config", "bad\u202efdp.exe", broken, "data", "data/", "/index.html", "./index.html", "data/../index.html", "../index.html", PACKAGE_ENTRY, PACKAGE_ORIGINAL]) {
       const refused = await one(slug, path);
       expect([path, refused.status, await refused.json()]).toEqual([path, 404, { error: "file not found" }]);
     }
+    // They still come with the whole download.
+    expect(Object.keys(unzipSync(new Uint8Array(await (await fetchSource(slug, "")).arrayBuffer())))).toEqual(expect.arrayContaining(["bad\u202efdp.exe", broken]));
     const website = await createSite({ mode: "folder", files: folderFiles({ "index.html": "x" }) });
     expect((await one(website.site.slug, "index.html")).status).toBe(404);
+  });
+
+  it("offers no name with a control character, wherever a page asks for the file", () => {
+    for (let code = 0; code < 0xa1; code++) {
+      const path = `data/a${String.fromCharCode(code)}b.csv`, refused = code < 0x20 || code >= 0x7f && code < 0xa0 || path.includes("\\");
+      expect([code, savedFile(path)]).toEqual([code, refused ? null : path]);
+    }
   });
 
   it("lets storage sign the address of the one file", async () => {

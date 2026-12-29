@@ -1854,7 +1854,7 @@ it("signs one account out in Settings, and signs in to it again after a restart"
   const mine = await owner.connections(), theirs = await other.connections(), rows = [emails[0] + signedOutRow, emails[1] + signedInRow];
   await openSettings();
   await press("Sign out of " + named);
-  await eventually(() => shows(".dialog .body"), `Sign out of Reslope? ${emails[0]} ${host()} The artifacts stay on the server. The account stays in the menu.`);
+  await eventually(() => shows(".dialog .body"), `Sign out of Reslope? ${emails[0]} ${host()} The artifacts stay on the server. The account stays in the menu. Unsent comments, pins and folders kept here are deleted.`);
   await press("Cancel");
   await eventually(accounts, [emails[0] + signedInRow, rows[1]]);
   assert.equal(await shows(".dialog"), null);

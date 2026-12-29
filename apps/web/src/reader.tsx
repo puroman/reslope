@@ -234,6 +234,12 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   const lost = arrival === "missing" || arrival === "failed" ? arrival : undefined;
   const sendPreviewTheme = useReaderCanvas(frameRef, frameKey, arrival === "silent" ? isPage(previewFile) ? "page" : "file" : undefined);
   useArtifactOnItsWay(!arrival);
+  /** The frame in which the document viewer shows one page at a time, as high as the frame. Any page can say so, which is harmless: it only gets a lower frame itself, until the next page loads. */
+  const [slideshow, setSlideshow] = useState<string>();
+  useFrameMessage(frameRef, data => {
+    const { event, detail } = (data.artifactDocViewer ?? {}) as { event?: unknown; detail?: unknown };
+    if (event === "slideshow") setSlideshow(detail === "enter" ? frameKey : undefined);
+  });
   const fragmentBridge = useRef<ReturnType<typeof bindPreviewLocation>>(null);
   useLayoutEffect(() => {
     const frame = frameRef.current;
@@ -265,7 +271,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     <DataFreshness className={cn("reader-data-freshness inline-flex flex-wrap items-baseline gap-x-2", noteClass)} updatedAt={dataTime.time} />;
   const route = shareToken ? `/v/${encodeURIComponent(shareToken)}` : `/s/${encodeURIComponent(slug)}`;
   const preview = <iframe key={frameKey} className={cn("fs-frame", closed && "invisible")} ref={frameRef} aria-label={t("Preview of {artifact}", { artifact: title })} data-preview-src={src}
-    onLoad={sendPreviewTheme} referrerPolicy="no-referrer" allow="fullscreen" sandbox={artifact.kind === "folder"
+    onLoad={() => { sendPreviewTheme(); setSlideshow(undefined); }} referrerPolicy="no-referrer" allow="fullscreen" sandbox={artifact.kind === "folder"
       ? "allow-forms allow-modals allow-scripts allow-popups" : "allow-forms allow-modals allow-scripts allow-popups allow-downloads"} />;
   const directoryAction = discussion?.packagePaths && <PackageNavigation
     key={JSON.stringify([src, frameGeneration])} frameRef={frameRef}
@@ -397,7 +403,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     mayRestore={!shareToken && permissions?.canRollback ? allowVersionChange : undefined}
     onRestoring={now => { restoring.current = now; }}
     onRestored={from => { closeSurface(); setMessage(t("Version {from} is restored", { from })); void navigate(route, { state: location.state }); }} />;
-  return <div className={viewerClass} ref={viewerRef} data-floating data-artifact-version={version.id} data-reader-data={livePanel || undefined}>
+  return <div className={viewerClass} ref={viewerRef} data-floating data-slideshow={slideshow === frameKey || undefined} data-artifact-version={version.id} data-reader-data={livePanel || undefined}>
     {tracker}
     <PreviewNavigation frameRef={frameRef} files={closed ? undefined : { slug, versionId: selectedVersion, shareToken }} />
     {downloadQuestion}
@@ -449,8 +455,8 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
         {!wayOut && move?.word && <Button variant="ghost" size="sm" className="-me-3 min-h-11 px-3 text-[length:inherit] underline underline-offset-3" onClick={move.open}>{move.word.next}</Button>}
       </>}
       panel={{ word: older ? "older" : status?.draft ? "draft" : word ? "retired" : null, open: sharing ? "share" : covered || comparison ? "dialog" : surface ? "more" : null, menu: surface === "menu",
-        comments: Boolean(discussion), shares: !opened?.byLink, menus, saving: savingShare,
-        first: wayOut && <MenuLinkItem closeOnClick label={wayOut.label} icon={<ArrowRight size={16} />} render={<VersionLink href={wayOut.href} />} onClick={follow} />,
+        comments: Boolean(discussion), shares: !closed && !opened?.byLink, menus: !closed && menus, saving: savingShare,
+        first: !closed && wayOut && <MenuLinkItem closeOnClick label={wayOut.label} icon={<ArrowRight size={16} />} render={<VersionLink href={wayOut.href} />} onClick={follow} />,
         share: on => { if (on) share(); else setSharing(null); },
         more: on => {
           if (on) { setSharing(null); reveal(); setSurface("menu"); }

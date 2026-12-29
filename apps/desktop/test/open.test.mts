@@ -1,7 +1,7 @@
 /** Every kind of artifact opens inside the app, from wherever a person opens it. With two real servers that the person is signed in to. */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { after, afterEach, before, beforeEach, it } from "node:test";
@@ -813,6 +813,87 @@ it("has the reader's buttons in the strip, with the mouse and the keyboard", asy
 /** The view that has the keyboard. */
 const keyboardIn = async () => (await Promise.all([0, acme.view].map(async view => await app.ask("hasKeyboard", view) ? view : -1))).find(view => view >= 0);
 
+it("gives the keyboard to the question about a new version, and switches the strip off meanwhile", async () => {
+  const { slug } = await publish(acme, "Price list");
+  await go(acme, "/s/" + slug);
+  await strips(...all);
+  // No test can press in the window of the system that asks for a file.
+  await run(acme.view, `void (HTMLInputElement.prototype.click = function () {
+    const chosen = new DataTransfer();
+    chosen.items.add(new File(["<title>Price list</title><h1>New prices</h1>"], "prices.html", { type: "text/html" }));
+    this.files = chosen.files;
+    this.dispatchEvent(new Event("change", { bubbles: true }));
+  })`);
+  for (const key of ["Escape", "Enter"]) {
+    await app.ask("focus", 0);
+    await run(0, `document.querySelector("#more").focus()`);
+    await app.ask("enter", 0);
+    await choose(acme, "Versions");
+    await click(acme.view, button("Upload new version"));
+    await until(() => run(acme.view, `document.activeElement?.closest(".ds-dialog")?.innerText.includes("Upload a new version")`), "The question does not have the focus of the page");
+    await strips("back", "comments off", "share off", "more off");
+    await until(async () => await keyboardIn() === acme.view, "The question does not have the keyboard");
+    if (key === "Enter") await until(() => run(acme.view, `document.activeElement.innerText === "Upload"`), "Upload does not have the keyboard");
+    await (key === "Enter" ? app.ask("enter", acme.view) : app.ask("key", acme.view, key, []));
+    await sees(acme, ".ds-dialog", false);
+    await strips(...all);
+  }
+  await until(() => app.ask("runInUpload", acme.view, "document.body.innerText").then(text => String(text).includes("New prices")).catch(() => false), "The new version is not there");
+});
+
+it("keeps the button for the comments on while a new version waits for somebody who writes", async () => {
+  const { slug, versionId } = await publish(acme, "Being discussed");
+  await acme.ask(`/artifacts/${slug}/main-sharing`, json({ action: "custom", policy: { audience: "login", comments: true } }, "PUT"));
+  // The owner can still comment on the version before.
+  const { view, ask } = await addColleague(), place = { ...acme, ask, view };
+  await app.ask("load", view, `${acme.server.address}/s/${slug}`);
+  await openField(place);
+  await write(place, thought);
+  await acme.ask(`/artifacts/${slug}/edit?expected_version=${versionId}`, json({ content: "<title>Being discussed</title><h1>Again</h1>" }));
+  await until(() => run(view, `document.body.innerText.includes("There is a new version of this page.")`), "Nobody hears of the new version", 25_000);
+  await strips(...all);
+  assert.deepEqual(await open(), ["comments"]);
+  await inStrip("comments");
+  await sees(place, ".activity-panel", false);
+});
+
+it("leaves only the way back and the open comments in the strip when the access ends while the person writes", async () => {
+  const { slug } = await publish(acme, "Budget"), change = (policy: object) => acme.ask(`/artifacts/${slug}/main-sharing`, json({ action: "custom", policy }, "PUT"));
+  await change({ audience: "login", comments: true });
+  const { view, ask } = await addColleague(), place = { ...acme, ask, view };
+  await app.ask("load", view, `${acme.server.address}/s/${slug}`);
+  await openField(place);
+  await write(place, thought);
+  await change({ audience: "private", comments: true });
+  await until(() => run(view, `document.body.innerText.includes("This page is no longer open to you.")`), "The page does not close", 25_000);
+  await strips("back", "comments");
+  assert.deepEqual(await open(), ["comments"]);
+  assert.equal(await run(view, field + ".value"), thought);
+});
+
+it("saves a file of a folder under its own name after the question of the page", async () => {
+  const { versionId } = await acme.ask("/uploads", json({ package: { source: "folder" } }));
+  for (const [name, content] of [["index.html", `<title>Harbor</title><h1>Harbor</h1><a href="data/Tide table.csv" download>Tides</a>`], ["data/Tide table.csv", "high;low"]]) {
+    await acme.ask(`/uploads/${versionId}/files/${name.split("/").map(encodeURIComponent).join("/")}`, { method: "PUT", body: new Blob([content]) });
+  }
+  const { slug } = await acme.ask(`/uploads/${versionId}/commit`, json({}));
+  mkdirSync(join(profile, "saved"));
+  await restart(false, "--saves");
+  await until(async () => (await app.ask<string>("address", await front())).startsWith("http"), "No server is there");
+  await inMenu(acme);
+  await until(async () => (await app.ask<string>("address", await front())).startsWith(acme.server.address), "The server is not there");
+  acme.view = await front();
+  await go(acme, "/s/" + slug);
+  await strips(...all);
+  await until(() => app.ask("runInUpload", acme.view, `!!document.querySelector("a")`).catch(() => false), "The folder does not open");
+  await click(acme.view, `document.querySelector("a")`, true);
+  await until(() => run(acme.view, `/Download file\\?[^]*Tide table\\.csv/.test(document.querySelector("[role=alertdialog]")?.innerText)`), "The page does not ask");
+  await strips("back", "comments off", "share off", "more off");
+  await click(acme.view, button("Download"));
+  await until(() => readdirSync(join(profile, "saved")).join() === "Tide table.csv" && readFileSync(join(profile, "saved/Tide table.csv"), "utf8") === "high;low", "The file is not saved");
+  await strips(...all);
+});
+
 it("gives the keyboard to the page with Back after a new title", async () => {
   const { slug } = await publish(acme, "Expenses");
   await go(acme, "/");
@@ -937,6 +1018,24 @@ it("takes the strip's part of the menu away with the last of the menu, and its c
   await inStrip("more");
   await until(() => run(0, `document.documentElement.hasAttribute("data-tab")`), "The strip does not join the menu");
   assert.equal(await ring("share"), "true " + await run(0, `{ const probe = document.body.appendChild(document.createElement("i")); probe.style.color = "var(--ring)"; const color = getComputedStyle(probe).color; probe.remove(); color; }`));
+});
+
+it("does not bring the strip's part of the menu back when the page names a later time for the same end", async () => {
+  await go(acme, "/s/" + (await publish(acme, "Plain page")).slug);
+  await strips(...all);
+  const state = await run<{ reader: { said: object } }>(0, "reslope.state()"), joined = () => run<boolean>(0, `document.documentElement.hasAttribute("data-tab")`);
+  const tell = (gone?: number) => app.ask("sendState", { ...state, reader: { ...state.reader, said: { ...state.reader.said, tab: { left: 100, width: 270, ...gone && { gone } } } } });
+  await tell();
+  await until(joined, "The strip does not join the menu");
+  await tell(Date.now() + 200);
+  assert.equal(await joined(), true);
+  await until(async () => !await joined(), "The strip's part stays");
+  await tell(Date.now() + 5000);
+  await pause(100);
+  assert.equal(await joined(), false);
+  // The next menu has it again.
+  await tell();
+  await until(joined, "The strip does not join the next menu");
 });
 
 it("joins the strip and the menu to the pixel, also in the smallest window and with a large page", async () => {
@@ -1135,7 +1234,8 @@ for (const left of [false, true]) it("keeps a comment that was written some seco
   for (const more of ["", " And", " more."]) {
     await write(acme, thought + more);
     if (left && more === " more.") await inMenu(north);
-    await pause(6000);
+    // The page stores a text after 0.25 s, or up to a second later once it is off the screen, and the app writes to the disk every 5 s.
+    await pause(8000);
   }
   app.kill("SIGKILL");
   await app.gone;
@@ -1196,6 +1296,63 @@ for (const way of ["in Settings", "in the page", "without a page"]) it(`takes a 
   await go(acme, "/s/" + slug);
   assert.equal(await openField(acme), "");
   assert.deepEqual([await drafts(acme), await run(acme.view, `localStorage.getItem("reslope:theme")`)], [[], way === "without a page" ? null : "dark"]);
+});
+
+const question = () => run<string | null>(0, `document.querySelector(".dialog")?.innerText ?? null`);
+async function signOutInPage() {
+  const item = `[...document.querySelectorAll(".auth-menu [role=menuitem]")].find(item => item.innerText.trim() === "Sign out")`;
+  await until(() => run(acme.view, `!!document.querySelector(".account-trigger > button")`), "The page has no account menu");
+  await click(acme.view, `document.querySelector(".account-trigger > button")`);
+  await until(() => run(acme.view, `!!(${item})`), "The menu does not offer to sign out");
+  await run(acme.view, `void ${item}.click()`);
+}
+
+it("asks about the account whose page wants to sign out, also right after a switch", async () => {
+  await go(acme, "/");
+  const state = await run<{ servers: { address: string; current: boolean }[] }>(0, "reslope.state()"), theirs = new URL(north.server.address).host;
+  const strip = () => run<string>(0, `document.querySelector(".switch").innerText`), before = await strip();
+  // The page comes to the screen a moment before the app's own view hears of it.
+  await app.ask("sendOldState", { ...state, servers: state.servers.map(server => ({ ...server, current: server.address.includes(theirs) })) });
+  await until(async () => await strip() !== before, "The app still names the other account");
+  await signOutInPage();
+  await until(question, "The app does not ask");
+  const asked = String(await question());
+  await press("Cancel");
+  assert(asked.includes(new URL(acme.server.address).host) && !asked.includes(theirs), asked);
+});
+
+it("asks before a sign-out in the account menu of the page, because it deletes a comment that is being written", async () => {
+  const { slug } = await publish(acme, "Being discussed");
+  await go(acme, "/s/" + slug);
+  await openField(acme);
+  await write(acme, thought);
+  await until(async () => (await drafts(acme)).length, "The draft is not stored");
+  // The reader has no account menu.
+  await go(acme, "/");
+  async function signOut() {
+    await signOutInPage();
+    await until(question, "The app does not ask");
+  }
+  for (const no of ["Cancel", "Escape"]) {
+    await signOut();
+    assert.match(String(await question()), /^Sign out of .+\?[^]*Unsent comments, pins and folders kept here are deleted\./);
+    assert.equal(await run(0, "document.activeElement.innerText"), "Cancel");
+    if (no === "Cancel") await press("Cancel");
+    else await app.ask("key", 0, "Escape", []);
+    await until(async () => !await question(), "The question stays: " + no);
+    await pause(500);
+    assert.deepEqual([await front(), await app.ask("address", acme.view), (await drafts(acme)).length], [acme.view, acme.server.address + "/", 1], no);
+  }
+  await go(acme, "/s/" + slug);
+  assert.equal(await openField(acme), thought);
+  await go(acme, "/");
+  await signOut();
+  await press("Sign out");
+  await until(() => run(0, `document.body.innerText.includes("Signed out of")`), "It does not sign out");
+  await until(async () => !(await drafts(acme)).length, "The draft stays");
+  await signInAgain(acme);
+  await go(acme, "/s/" + slug);
+  assert.equal(await openField(acme), "");
 });
 
 /** The files of the pages' storage that have these words, as they are or with two bytes for a letter. Chromium replaces a file at any time. If one is gone before it is read, all are looked at anew, because its words can be in the next one. */

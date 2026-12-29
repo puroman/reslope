@@ -206,6 +206,17 @@ describe.skipIf(!process.env.E2E_CHROME)("Updates while reading a publication", 
     await dismissed();
   });
 
+  it("waits while the comments tell about the version themselves", async () => {
+    await visit("?reader");
+    await update();
+    const shown = () => page.$eval(toast, node => node.checkVisibility());
+    expect(await shown()).toBe(true);
+    await page.evaluate(() => { document.body.append(Object.assign(document.createElement("p"), { className: "comment-newer" })); });
+    expect(await shown()).toBe(false);
+    await page.evaluate(() => document.querySelector(".comment-newer")!.remove());
+    expect(await shown()).toBe(true);
+  });
+
   it.each([false, true])("a preview click still reaches the button with prior focus %s", async focused => {
     const frame = await preview();
     if (focused) await frame.click("#artifact");

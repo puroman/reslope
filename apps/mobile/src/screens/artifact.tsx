@@ -1,20 +1,25 @@
 import type { CommentComposerTarget, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
 import type { Draft } from "@reslope/ui/comments/core/drafts";
+import type { Pin } from "@reslope/ui/comments/core/overview";
+import { savedFileName } from "@reslope/contracts/package-contract";
 import { carries } from "@reslope/ui/comments/core/placement";
 import { fmtBytes } from "@reslope/ui/upload/core/files";
 import { NavigationBar } from "expo-navigation-bar";
-import { Stack } from "expo-router";
+import { Stack, useFocusEffect } from "expo-router";
 import { useTheme } from "expo-router/react-navigation";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { AppState, Platform, useWindowDimensions, View } from "react-native";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { AppState, Platform, StyleSheet, useWindowDimensions, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ScrollToTopGuard } from "react-native-screens/experimental";
 import { useData, type Library, type Version } from "@/data";
 import { t } from "@/i18n";
+import { largestFile } from "@/one-file";
 import { Alert } from "@/parts/alert";
 import { ArtifactView, type Edges } from "@/parts/artifact-view";
 import { Button } from "@/parts/button";
+import type { Box } from "@/parts/group-shape";
 import { Centered } from "@/parts/centered";
 import { Behind, isDark } from "@/parts/contrast";
 import { Header, useTopSpace } from "@/parts/header";
@@ -22,7 +27,9 @@ import { useKeyboardHeight } from "@/parts/keyboard";
 import { Loading } from "@/parts/loading";
 import type { MenuItem } from "@/parts/menu";
 import type { MessageProps } from "@/parts/message";
-import type { PageAnswer, PageQuestion } from "@/page-comments";
+import { usePanelWidth } from "@/parts/panel";
+import { Holds, useSide } from "@/parts/side-sheet";
+import type { PageAnswer, PageQuestion, Places } from "@/page-comments";
 import { Comments, type Goal } from "@/screens/comment-list";
 import { Left } from "@/screens/comment-drafts";
 import { goesOn, useComments } from "@/screens/comments";
@@ -30,6 +37,8 @@ import type { Copy } from "@/copies";
 import { Controls, useControls } from "@/screens/controls";
 import { useLike } from "@/screens/likes";
 import { NoRoom, useKept, useMaking } from "@/screens/keeping";
+import { bytesText } from "@/size";
+import { marksOf, PagePins, Shared, usePins } from "@/screens/page-pins";
 import { useReading, type Reading } from "@/screens/reading";
 import { offlineTag, tagOf, useVersions, Versions, whoOpens } from "@/screens/versions";
 
@@ -69,9 +78,17 @@ interface Trip {
 /** What an artifact shows of its server, by the server's names. Only the app's own page around it can answer that. */
 const live = ["db", "user", "connectors"];
 
+/** Waits until the app is not behind another one any more, or for the end of the signal. Android opens nothing for an app that is not in front, and
+    a message there would be over before anybody reads it. */
+const inFront = (signal?: AbortSignal) => new Promise<void>(done => {
+  if (AppState.currentState !== "background" || signal?.aborted) return done();
+  const end = () => { remove(); done(); }, { remove } = AppState.addEventListener("change", now => { if (now === "active") end(); });
+  signal?.addEventListener("abort", end);
+});
+
 /** One artifact on the whole screen, with nothing of the app around it and one button over it. */
 export function ArtifactPage({ library, slug, title, kind, version, goal, copyFirst, published, onCopies, onBack, onLeave }: Props) {
-  const { previewAddress, findFile, isGone, commentServer, sendFor, beginSave, openInBrowser, openLink, share, recents, copies } = useData(), [colors, setColors] = useState<Edges>();
+  const { previewAddress, findFile, isGone, commentServer, sendFor, beginSave, loadFile, openInBrowser, openLink, share, recents, copies } = useData(), [colors, setColors] = useState<Edges>();
   const { address, kept, online, version: chosen, moved, shown, stopped, problem, reading } = useReading((signal, which) => previewAddress(library, slug, signal, which), async (signal, shown) => {
     const link = shown ? goal?.link : undefined;
     // It may only show a newer version now.
@@ -81,11 +98,15 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
     return view && { copy, view };
   }, version, copyFirst);
   const there = shown && !stopped && !problem, { state, setState, back, touched } = useControls(there), open = state !== "rest", [list, setList] = useState(false), [said, setSaid] = useState<{ text: string; key: number; waits?: boolean; action?: MessageProps["action"] } | undefined>(() => published ? { text: t("Published"), key: 0, action: { label: t("Share"), onPress: () => share(title, `${library.baseUrl}/s/${encodeURIComponent(slug)}`) } } : undefined);
-  const /** The version in which the comments of the link are open, until the person chooses another one. */ [at, setAt] = useState(version), [barred, setBarred] = useState(false), /** The link that let the person in has ended. */ ended = problem === "missing" && at !== undefined && goal?.link !== undefined, /** It goes on in the newest version, if it opens that one. Its discussion does not come back after another version: what the person writes would go to other readers than they think. */ stays = !moved || chosen === undefined && !barred, link = ended || address && stays ? goal?.link : undefined, comments = useComments(library, slug, ended ? at : there ? address?.versionId : undefined, link), [talk, setTalk] = useState(false), /** They have chosen a place for a new comment. */ [writes, setWrites] = useState(false), [ask, setAsk] = useState<PageQuestion>(), [trip, setTrip] = useState<Trip>(), [missed, setMissed] = useState<{ thread: string; text: string; action?: MessageProps["action"] }>(), /** The file that a comment led to, in place of the first page. */ [file, setFile] = useState<{ path: string; version: string; turn: number }>(), { height } = useWindowDimensions(), insets = useSafeAreaInsets(), [comes, setComes] = useState(goal !== undefined);
+  const /** The version in which the comments of the link are open, until the person chooses another one. */ [at, setAt] = useState(version), [barred, setBarred] = useState(false), /** The link that let the person in has ended. */ ended = problem === "missing" && at !== undefined && goal?.link !== undefined, /** It goes on in the newest version, if it opens that one. Its discussion does not come back after another version: what the person writes would go to other readers than they think. */ stays = !moved || chosen === undefined && !barred, link = ended || address && stays ? goal?.link : undefined, comments = useComments(library, slug, ended ? at : there ? address?.versionId : undefined, link), [talk, setTalk] = useState(false), /** They have chosen a place for a new comment. */ [writes, setWrites] = useState(false), [trip, setTrip] = useState<Trip>(), [missed, setMissed] = useState<{ thread: string; text: string; action?: MessageProps["action"] }>(), /** The file that a comment led to, in place of the first page. */ [file, setFile] = useState<{ path: string; version: string; turn: number }>(), { width, height } = useWindowDimensions(), insets = useSafeAreaInsets(), { side, hold } = useSide(), beside = usePanelWidth(), /** Once the phone has turned, other parts of the page are covered. */ ask = useMemo((): PageQuestion => ({ covered: { top: insets.top + 120, bottom: side ? 0 : 0.6 * height } }), [insets.top, height, side]), [comes, setComes] = useState(goal !== undefined);
   /** This phone's web view is too old for the app's own page. */
   const [unable, setUnable] = useState(false);
-  /** The page saves this file, from the question on. It has no `answer` once the person has given theirs. */
-  const [asking, setAsking] = useState<{ name: string; size: number; answer?: (yes: boolean) => void }>();
+  /** The page saves this file, from the question on. It has no `answer` once the person has given theirs. One without a size comes from the server, and `got` is how much has come. */
+  const [asking, setAsking] = useState<{ name: string; size?: number; got?: number; answer?: (yes: boolean) => void }>();
+  /** Ends the file from the server: another version, a page that is gone, and another screen or none in place of this one. */
+  const loads = useRef<AbortController>(undefined), endLoad = () => loads.current?.abort(), /** A page under another screen can still offer a file while VoiceOver or TalkBack is on. */ front = useRef(false);
+  /** Questions about such a file that came within a second of the answer before, and when that was. */
+  const quick = useRef({ count: 0, at: 0 });
   /** The person has opened something since then. The app does not hear when the system's own sheet or browser closes. */
   const opened = useRef(false);
   const { copy, size } = useKept(library, slug), [removing, setRemoving] = useState(false), [full, setFull] = useState(false);
@@ -132,6 +153,10 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
   // Without the app's page around it an artifact gets nothing that it uses. It is then a page like any other.
   const framed = !unable && uses.length > 0 && !uses.includes("preview-frame");
   const shared = address && framed ? { baseUrl: library.baseUrl, slug, binding: address.binding, send: sendFor(library), onUnable: () => setUnable(true) } : undefined;
+  // Without them the person sees the page alone. While they choose a place, a tap has to reach it.
+  const { pins, selected } = usePins(comments, there && !choosing && !asking && !kept && !unreadable && (framed || !uses.some(name => live.includes(name))) && state !== "pick" && (open || list || talk), talk), marks = useMemo(() => marksOf(pins), [pins]);
+  const [places, setPlaces] = useState<Places>(), /** Where the page and the controls are on the screen. */ [frame, setFrame] = useState<Box>(), [boxes, setBoxes] = useState<Box[]>([]), /** Several comments share the pin that the person has tapped. */ [whose, setWhose] = useState<{ pins: Pin[]; y: number }>(), nobody = () => setWhose(undefined);
+  if (whose && !pins) setWhose(undefined);
   /** Opens another version, or says why not. `draft`: the person goes on with it there. */
   const turn = async (id?: string, draft?: typeof next) => {
     setChoosing(true);
@@ -165,6 +190,16 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
   const closeTalk = () => { setTalk(false); setComes(false); setWrites(false); setMissed(undefined); setNext(undefined); };
   /** Beside the place if the comments are open, and over the page if not. */
   const tell = ({ thread: { id } }: CommentThreadDetail, text: string, action?: MessageProps["action"]) => talk ? setMissed({ thread: id, text, action }) : say(text);
+  const openPin = (pin: Pin) => {
+    nobody();
+    setState("rest");
+    setList(false);
+    setTrip(undefined);
+    setMissed(undefined);
+    if (pin.draft) setWrites(true);
+    comments.openPin(pin);
+    setTalk(true);
+  };
   const missing = (row: CommentThreadDetail) => {
     const { space, originalVersion: from } = row;
     if (!from || space.versionId === address?.versionId) return tell(row, t("This part isn’t on the page any more."));
@@ -184,7 +219,7 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
     aim(row);
   };
   const went = ({ row, arrived }: Trip, answer: PageAnswer) => {
-    if ("found" in answer && answer.found) return closeTalk();
+    if ("found" in answer && answer.found) return side ? undefined : closeTalk();
     setTrip(undefined);
     if ("found" in answer) {
       if (!answer.elsewhere || arrived) return missing(row);
@@ -213,23 +248,25 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
     setState("rest");
     if (!("ended" in answer && answer.ended === "by the page")) say(t("Couldn’t choose a place here"));
   };
-  const save = async (name: string, size: number, signal: AbortSignal) => {
-    if (busy) return;
+  const agree = async (file: { name: string; size?: number }, signal: AbortSignal) => {
     const agreed = await new Promise<boolean>(answer => {
       signal.addEventListener("abort", () => answer(false));
-      setAsking({ name, size, answer });
+      setAsking({ ...file, answer });
     });
     setAsking(undefined);
-    if (!agreed) return;
+    return agreed;
+  };
+  const save = async (name: string, size: number, signal: AbortSignal) => {
+    if (busy || !await agree({ name, size }, signal)) return;
     const file = beginSave(name), end = () => setAsking(undefined);
     opened.current = false;
     setAsking({ name, size });
     return {
       add: file.add,
       async keep() {
-        // Android opens nothing for an app that is not in front.
         if (opened.current || AppState.currentState === "background") {
-          say(t("The file wasn’t saved"), true);
+          // The page hears it at once.
+          void inFront().then(() => say(t("The file wasn’t saved"), true));
           throw new Error("The system's sheet would open over something else");
         }
         const kept = await file.keep();
@@ -239,6 +276,40 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
       drop() { end(); file.drop(); },
     };
   };
+  /** Of an uploaded folder. Nothing is loaded before the person has agreed, and only the path comes from the page. */
+  const saveFile = async (path: string) => {
+    // As with the page's own dialogs, none any more after the fifth: VoiceOver and TalkBack need no tap for one, and a person could never leave the page.
+    if (busy || !address || !front.current || quick.current.count >= 5) return;
+    quick.current.count = Date.now() - quick.current.at < 1000 ? quick.current.count + 1 : 1;
+    const { signal } = loads.current = new AbortController(), name = savedFileName(path), agreed = await agree({ name }, signal);
+    quick.current.at = Date.now();
+    if (!agreed) return;
+    opened.current = false;
+    setAsking({ name, got: 0 });
+    const got = await loadFile(library, { slug, version: address.versionId, path }, signal, size => {
+      const step = Math.floor(size / 500_000) * 500_000;
+      setAsking(before => before?.got === undefined || before.got === step ? before : { ...before, got: step });
+    });
+    await inFront(signal);
+    if (got.ok && (signal.aborted || opened.current)) {
+      got.file.drop();
+      if (!signal.aborted) say(t("The file wasn’t saved"), true);
+    } else if (got.ok) {
+      // It has come, so the message goes before the system asks where to.
+      setAsking({ name });
+      await got.file.keep().catch(() => say(t("Couldn’t save this file"), true));
+    }
+    else if (got.reason === "large") say(t("Files over {size} can’t be saved in the app", { size: bytesText(largestFile) }), true, { label: t("Open in browser"), onPress: () => openInBrowser(library.baseUrl, page) });
+    else if (got.reason === "missing") say(t("This file isn’t on the server, or isn’t shared with you"), true);
+    else if (got.reason === "unreachable") say(t("The file wasn’t saved. {name} can’t be reached.", { name: library.name }), true);
+    else if (got.reason === "problem") say(t("Couldn’t save this file"), true);
+    setAsking(undefined);
+  };
+  useEffect(() => endLoad, [address?.versionId, there]);
+  useFocusEffect(useCallback(() => {
+    front.current = true;
+    return () => { front.current = false; endLoad(); };
+  }, []));
   const show = () => {
     reading.shown();
     if (trip && !trip.ask) aim(trip.row, { arrived: trip.arrived });
@@ -262,14 +333,17 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
       : size !== undefined ? [{ title: t("Keeping offline…"), icon: "offline", disabled: true, onPress() {} }]
         : copy?.version === address.versionId ? [{ title: t("Remove offline copy"), icon: "offline-off", onPress: () => remove(copy) }]
           : [{ title: t("Keep offline"), subtitle: copy?.number === undefined ? undefined : t("Your copy is v{n}", { n: copy.number }), icon: "offline", onPress: () => void keep(address.versionId, known?.number, known && !known.current) }];
-  const making = useMaking(size, () => copies.stop(library.id, slug)), covered = list || talk;
+  const making = useMaking(size, () => copies.stop(library.id, slug)), loading = useMaking(asking?.got, endLoad, t("Downloading…")), covered = list || talk, panel = side && covered ? beside : undefined;
+  // A phone that is turned back has its new size at once, and the app hears of that and of the room beside the notch or a panel later, one by one. The page never gets that
+  // narrow: an upright iPhone has no room at its sides. A narrow Android window can have the buttons there.
+  const whole = { width: "100%", alignSelf: "center", minWidth: width < height && Platform.OS === "ios" ? width : Math.min(width, height, width - insets.left - (panel ?? insets.right)) } as const;
   const news = said ? said.waits && covered ? undefined : { ...said, action: said.action && { ...said.action, onPress() { setSaid(undefined); said.action!.onPress(); } }, onDone: () => setSaid(undefined) }
-    : covered || asking ? undefined
+    : covered ? undefined : asking ? loading
       : making ?? (online && told !== online ? { key: online, text: online === kept?.copy.version || chosen ? t("{name} can be reached again", { name: library.name }) : t("There’s a newer version"), action: { label: t("Open"), onPress: () => void reading.open() }, onDone: () => setTold(online) } : undefined);
   const latest = known && !known.current && answer?.ok ? answer.versions.find(({ current }) => current) : undefined;
   if (problem) {
     return (
-      <View className="flex-1 bg-background">
+      <View className="flex-1 bg-background" style={{ paddingLeft: insets.left, paddingRight: insets.right }}>
         <Bars />
         <Header title={problem === "missing" ? "" : title} />
         <Unopened problem={problem} library={library} onBack={onBack} onOpen={() => void reading.open()} />
@@ -280,23 +354,30 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
   return (
     // Around the page too: one that moves with the finger measures wrongly on Android, and one that lies over the page takes its touches.
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <Screen edges={edges} onEscape={open ? back : onLeave}>
+      <Screen edges={edges} panel={panel} onEscape={open ? back : panel === undefined ? onLeave : () => { setList(false); setTrip(undefined); closeTalk(); }}>
         <Bars edges={edges} />
         <Header title={title} hidden={!stopped} />
-        {kept && <View className="flex-1" onTouchStart={touched}><ArtifactView copy={kept.view} onShow={show} onEdges={setColors} onStop={reading.stopped} onFail={why => void reading.failed(why)} onLink={link => void openLink(link)} /></View>}
+        {kept && <View className="flex-1" style={whole} onTouchStart={touched}><ArtifactView copy={kept.view} onShow={show} onEdges={setColors} onStop={reading.stopped} onFail={why => void reading.failed(why)} onLink={link => void openLink(link)} /></View>}
         {address && (
           // Hears of a touch as the page does, and takes nothing from it.
-          <View className="flex-1" onTouchStart={touched} accessibilityElementsHidden={choosing} importantForAccessibility={choosing ? "no-hide-descendants" : "auto"}>
+          <View className="flex-1" style={whole} onTouchStart={touched} onLayout={({ nativeEvent: { layout } }) => setFrame(layout)} accessibilityElementsHidden={choosing} importantForAccessibility={choosing ? "no-hide-descendants" : "auto"}>
             {unreadable ? <Unreadable key={address.versionId} title={title} onShow={reading.shown} onBrowser={() => openInBrowser(library.baseUrl, page)} />
               : <ArtifactView key={file?.turn} file={file?.path} address={address.url} page={address.versionId} shared={shared} onShow={show} onEdges={setColors} onStop={reading.stopped}
-                  onFail={why => void reading.failed(why)} onLink={link => { opened.current = true; openLink(link); }} ask={trip?.ask ?? (state === "pick" ? ask : undefined)} onAnswer={picked} onCompose={compose} onSave={save} onPublish={look} />}
+                  onFail={why => void reading.failed(why)} onLink={link => { opened.current = true; openLink(link); }} ask={trip?.ask ?? (state === "pick" ? ask : undefined)} onAnswer={picked} onCompose={compose} onSave={save} onFile={path => void saveFile(path)} onPublish={look} pins={marks} onPins={setPlaces} />}
           </View>
         )}
-        {there && !choosing && <Controls library={library} slug={slug} title={title} page={page} edges={edges} tag={kept ? offlineTag(kept.copy.number) : tagOf(known)} offline={!!kept} like={like} keeping={keeping} audience={whoOpens(audience, recents(library).opened.some(each => each.slug === slug && each.own))}
-          comments={comments} news={news} onLatest={latest && (() => void choose(latest))} covered={covered} state={state} setState={next => { opened.current = true; if (!open) setSaid(undefined); setState(next); }} onComments={() => { setTrip(undefined); setTalk(true); }} onWhole={() => { comments.whole(); write(); }} onVersions={() => { if (answer?.ok === false) again(); setList(true); }} onLeave={onLeave} guest={guest} />}
-        <Comments library={library} comments={comments} open={talk} goal={comes ? goal : undefined} onLeave={onLeave} onClose={() => { /* The system also says so after the app has closed them. */ if (talk) setTrip(undefined); else if (next) return; closeTalk(); }} writes={writes} onGo={kept || unreadable ? undefined : go} missed={missed} onVisit={visit} onNewest={() => turn(undefined, "newest")} onPick={kept || unreadable ? undefined : () => { closeTalk(); setTrip(undefined); setAsk({ covered: { top: insets.top + 120, bottom: 0.6 * height } }); setState("pick"); }} />
-        <Versions library={library} answer={answer} shown={address?.versionId} open={list} onClose={() => setList(false)} onAgain={again} onChoose={version => void choose(version)} />
-        <Alert open={asking?.answer !== undefined} title={t("Save this file?")} message={asking ? t("This artifact wants to save {name} ({size}).", { name: asking.name, size: fmtBytes(asking.size) }) : ""} action={t("Save")} onAction={() => asking?.answer?.(true)} onCancel={() => asking?.answer?.(false)} />
+        {/* Since iOS 27 a tap where a header would be sends the page to its start, also one on a button. Not around the page itself: a tap on the clock still does that.
+            VoiceOver leaves out what is beside a modal view, and beside the page is only this one. */}
+        <ScrollToTopGuard pointerEvents="box-none" style={StyleSheet.absoluteFill} accessibilityViewIsModal={whose !== undefined}>
+          {/* Not in the view above: a touch on a pin is none on the page. */}
+          {address && frame && <PagePins pins={pins ?? []} places={places} frame={frame} boxes={boxes} how={state === "pick" ? "rest" : state} selected={selected} unread={comments.unread} onChoose={(those, y) => { if (those.length > 1) setWhose({ pins: those, y }); else openPin(those[0]!); }} />}
+          {there && !choosing && <Controls library={library} slug={slug} title={title} page={page} edges={edges} tag={kept ? offlineTag(kept.copy.number) : tagOf(known)} offline={!!kept} like={like} keeping={keeping} audience={whoOpens(audience, recents(library).opened.some(each => each.slug === slug && each.own))}
+            comments={comments} news={news} onLatest={latest && (() => void choose(latest))} panel={panel} covered={covered && !side} onBoxes={setBoxes} state={state} setState={next => { opened.current = true; if (!open) setSaid(undefined); setState(next); }} onComments={() => { setTrip(undefined); setTalk(true); }} onWhole={() => { comments.whole(); write(); }} onVersions={() => { if (answer?.ok === false) again(); setList(true); }} onLeave={onLeave} guest={guest} />}
+          {whose && <Shared {...whose} right={panel ?? insets.right} onChoose={openPin} onClose={nobody} />}
+          <Holds value={hold}><Comments library={library} comments={comments} open={talk} side={side} goal={comes ? goal : undefined} onLeave={onLeave} onClose={() => { /* The system also says so after the app has closed them. */ if (talk) setTrip(undefined); else if (next) return; closeTalk(); }} writes={writes} onGo={kept || unreadable ? undefined : go} missed={missed} onVisit={visit} onNewest={() => turn(undefined, "newest")} onPick={kept || unreadable ? undefined : () => { closeTalk(); setTrip(undefined); setState("pick"); }} /></Holds>
+          <Versions library={library} answer={answer} shown={address?.versionId} open={list} side={side} onClose={() => setList(false)} onAgain={again} onChoose={version => void choose(version)} />
+        </ScrollToTopGuard>
+        <Alert open={asking?.answer !== undefined} title={asking && asking.size === undefined ? t("Download file?") : t("Save this file?")} message={!asking ? "" : asking.size === undefined ? t("This artifact wants to save {filename}.", { filename: asking.name }) : t("This artifact wants to save {name} ({size}).", { name: asking.name, size: fmtBytes(asking.size) })} action={asking && asking.size === undefined ? t("Download") : t("Save")} onAction={() => asking?.answer?.(true)} onCancel={() => asking?.answer?.(false)} />
         <NoRoom open={full} onClose={() => setFull(false)} onCopies={onCopies} />
         {/* Without the server nothing brings it back. */}
         <Alert open={removing} title={t("Remove this offline copy?")} message={t("You need a connection to open this artifact again.")} action={t("Remove")} danger onCancel={() => setRemoving(false)} onAction={() => {
@@ -319,23 +400,30 @@ function Unreadable({ title, onShow, onBrowser }: { title: string; onShow: () =>
 
 /** Makes the clock and Android's buttons light or dark as the page behind them needs it, and as the app has them without one. */
 function Bars({ edges }: { edges?: Edges }) {
-  const { dark } = useTheme(), [clock, buttons] = [edges?.top, edges?.bottom].map(color => (color ? isDark(color) : dark) ? "light" as const : "dark" as const);
+  // Android's three buttons are at the side of a turned phone, nearly always the right one.
+  const { dark } = useTheme(), { left, right, bottom } = useSafeAreaInsets(), [clock, buttons] = [edges?.top, (left || right) && !bottom ? (right ? edges?.right : edges?.left) || edges?.top : edges?.bottom].map(color => (color ? isDark(color) : dark) ? "light" as const : "dark" as const);
   // Each screen of an iPhone has its own clock.
   return Platform.OS === "ios" ? <Stack.Screen options={{ statusBarStyle: clock }} /> : <><StatusBar style={clock} /><NavigationBar style={buttons} /></>;
 }
 
 /** An iPhone's web view fills the screen: the system keeps the start of the page below the clock and puts its color around it.
     Android's does not know how, so there the page has the screen below the clock and above the three buttons, if there are any,
-    and the app continues its colors. It ends above the keyboard too, which would hide the field that the person types in. */
-function Screen({ edges, onEscape, children }: { edges?: Edges; onEscape: () => void; children: ReactNode }) {
-  const top = useTopSpace(), { bottom } = useSafeAreaInsets(), keyboard = useKeyboardHeight();
+    and the app continues its colors. It ends above the keyboard too, which would hide the field that the person types in.
+    On a turned phone it ends at the notch on both systems, and beside it is the color of that side of it. A `panel` at the right side takes
+    that much of it, and then it ends above the keyboard on an iPhone too, so that a slide stays whole. */
+function Screen({ edges, panel, onEscape, children }: { edges?: Edges; panel?: number; onEscape: () => void; children: ReactNode }) {
+  const top = useTopSpace(), { left, right, bottom } = useSafeAreaInsets(), keyboard = useKeyboardHeight(panel !== undefined);
+  const sides = { paddingLeft: left, paddingRight: panel ?? right, ...((left || right) && edges && { backgroundColor: edges.top }) };
+  /** On Android the buttons are beyond the panel. On an iPhone it goes to the edge. */
+  const strips = edges && ([["left", left], ["right", panel !== undefined && Platform.OS === "ios" ? 0 : right]] as const).map(([side, width]) => width > 0 && <View key={side} testID={`beside-${side}`} className="absolute bottom-0" style={{ top: Platform.OS === "ios" ? 0 : top, [side]: 0, width, backgroundColor: edges[side] || edges.top }} />);
   // VoiceOver's gesture for back has to work from inside the page too, where nothing else hears it. If this view may collapse, the
   // system gets the page beside it and not in it.
-  if (Platform.OS === "ios") return <View className="flex-1 bg-background" collapsable={false} onAccessibilityEscape={onEscape}>{children}</View>;
+  if (Platform.OS === "ios") return <View className="flex-1 bg-background" style={{ ...sides, ...(panel !== undefined && keyboard > 0 && { paddingBottom: keyboard }) }} collapsable={false} onAccessibilityEscape={onEscape}>{strips}{children}</View>;
   // The line that stands for gestures needs less, and a page may run under that.
   const height = bottom > 40 ? bottom : 0;
   return (
-    <View className="flex-1 bg-background" style={{ paddingTop: top, paddingBottom: keyboard ? keyboard + bottom : height, ...(edges && { backgroundColor: edges.top }) }}>
+    <View className="flex-1 bg-background" style={{ ...sides, paddingTop: top, paddingBottom: keyboard ? keyboard + bottom : height, ...(edges && { backgroundColor: edges.top }) }}>
+      {strips}
       <Behind value={edges?.top}>{children}</Behind>
       <View className="absolute inset-x-0 bottom-0" style={{ height, backgroundColor: edges?.bottom }} />
     </View>

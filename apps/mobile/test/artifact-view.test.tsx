@@ -8,6 +8,7 @@ import { pageAround, type FromPage, type ToPage } from "../src/artifact-bridge.t
 import type { OpenCopy } from "../src/copy.ts";
 import { ArtifactView, type Edges } from "../src/parts/artifact-view.tsx";
 import type { PageAnswer, PageQuestion } from "../src/page-comments.ts";
+import { keepsPlace } from "@reslope/contracts/page-place";
 import { setAllowsHttp } from "../src/settings.ts";
 import { at, fromScript, heading, toScript } from "./page-script.ts";
 
@@ -24,7 +25,7 @@ const page = () => document.querySelector("iframe");
 const finger = (type: string, pageX = 100, pageY = 100) => act(async () => { page()!.dispatchEvent(Object.assign(new window.Event(type, { bubbles: true }), { pageX, pageY })); });
 const tap = async () => { await finger("touchstart"); await finger("touchend"); };
 /** The patched library has looked at what is on the screen. */
-const look = (top: string, bottom = top) => act(async () => (webView.told as { onPageEdges: (event: object) => void }).onPageEdges({ nativeEvent: { top, bottom } }));
+const look = (top: string, bottom = top) => act(async () => (webView.told as { onPageEdges: (event: object) => void }).onPageEdges({ nativeEvent: { top, bottom, left: "", right: "#c2185b" } }));
 /** The patched library reports a link that it refused to load. */
 const report = (targetUrl: string) => act(async () => webView.told.onOpenWindow!({ nativeEvent: { targetUrl } } as Parameters<NonNullable<WebViewProps["onOpenWindow"]>>[0]));
 
@@ -86,6 +87,9 @@ it("tells the library exactly this", async () => {
 const copy: OpenCopy = { folder: "file:///documents/copies/1/", server: "https://team.example.test", path: "/api/preview/report~key/", kept: "what is in it" };
 const drawCopy = (which = copy) => act(async () => root.render(<ArtifactView copy={which} onFail={why => fails.push(why)} onLink={link => links.push(link)} />));
 
+/** What the library would run in every page. */
+const scripts = () => Object.entries(webView.told).filter(([key]) => /^injected/.test(key));
+
 it("opens a kept copy with the same locks, under a new name each time", async () => {
   await draw();
   const locks = Object.keys(webView.told).filter(key => key !== "onMessage");
@@ -99,8 +103,9 @@ it("opens a kept copy with the same locks, under a new name each time", async ()
       seen.add(uri);
     }
     assert.deepEqual([seen.size, webView.made - made], [3, 3]);
-    // No way for messages, and no script.
-    assert.deepEqual(Object.keys(webView.told).filter(key => !locks.includes(key)), ["keptCopy", "onMessage"]);
+    // No way for messages, and no script but the fixed one.
+    assert.deepEqual(Object.keys(webView.told).filter(key => !locks.includes(key) && !key.startsWith("injected")), ["keptCopy", "onMessage"]);
+    assert.deepEqual(scripts(), system === "ios" ? [["injectedJavaScriptBeforeContentLoaded", keepsPlace], ["injectedJavaScriptBeforeContentLoadedForMainFrameOnly", false]] : []);
     assert.deepEqual([(webView.told as { keptCopy?: string }).keptCopy, webView.told.onMessage, webView.scripts], ["what is in it", undefined, []]);
     await act(async () => root.render(null));
   }
@@ -217,7 +222,7 @@ it("passes on the colors at the edges of the page, but not that they are not kno
   await draw();
   await look("");
   await look("#0b1020", "#ffffff");
-  assert.deepEqual(edges, [{ top: "#0b1020", bottom: "#ffffff" }]);
+  assert.deepEqual(edges, [{ top: "#0b1020", bottom: "#ffffff", left: "", right: "#c2185b" }]);
 });
 
 it("gives an open page its renewed address, and loads nothing again", async () => {
@@ -446,11 +451,83 @@ describe("a question to the page about its comments", () => {
   });
 });
 
+describe("a file that a page of an uploaded folder offers", () => {
+  const next = "https://team.example.test/api/preview/report~key2/", files: string[] = [];
+  const show = (to = address) => act(async () => root.render(<ArtifactView address={to} page="ver_1" onFile={path => { files.push(path); }} onFail={() => {}} onLink={() => {}} />));
+  const loads = () => act(async () => webView.told.onLoad!({} as never)), says = (said: unknown) => act(async () => webView.told.onMessage!({ nativeEvent: { data: JSON.stringify(said) } } as never));
+  const looks = () => webView.scripts.filter(script => script.includes("delete offer.file")).length;
+  /** In steps, as Bun sets the clock to the end before it runs a timer. */
+  const passes = (time: number) => act(async () => { for (let past = 0; past < time; past += 100) mock.timers.tick(100); });
+  beforeEach(() => { files.length = 0; mock.timers.enable({ apis: ["setInterval", "Date"], now: 1e12 }); });
+  afterEach(() => { mock.timers.reset(); screenReader.on = false; });
+
+  it("is looked for only after a tap, for a second, in a page that can offer one", async () => {
+    await show();
+    await loads();
+    assert.equal(webView.scripts.filter(script => script.includes("reslopeOffer={}")).length, 1);
+    await tap();
+    await passes(2000);
+    assert.equal(looks(), 0);
+    await says({ files: true });
+    await passes(2000);
+    assert.equal(looks(), 0);
+    await tap();
+    await passes(5000);
+    assert.equal(looks(), 9);
+    // The next page has to say it for itself.
+    await loads();
+    await tap();
+    await passes(2000);
+    assert.equal(looks(), 9);
+  });
+
+  it("comes to the app once for each tap, from the folders that the page has had and no other place", async () => {
+    await show();
+    await loads();
+    await says({ files: true });
+    await show(next);
+    await answered();
+    await says({ file: `${address}a.csv` });
+    assert.deepEqual(files, []);
+    await tap();
+    await says({ file: "https://team.example.test/api/preview/other~key/a.csv" });
+    await says({ file: `${address}data/a%20b.csv` });
+    await says({ file: `${next}b.csv` });
+    await tap();
+    await says({ file: `${next}b.csv` });
+    assert.deepEqual(files, ["data/a b.csv", "b.csv"]);
+  });
+
+  it("needs no touch while VoiceOver or TalkBack is on, which press without one", async () => {
+    screenReader.on = true;
+    await show();
+    await loads();
+    await passes(1000);
+    assert.equal(looks(), 0);
+    await says({ files: true });
+    await passes(1000);
+    assert.equal(looks(), 2);
+    await says({ file: `${address}a.csv` });
+    assert.deepEqual(files, ["a.csv"]);
+    await act(async () => root.render(null));
+    await passes(5000);
+    assert.equal(looks(), 2);
+  });
+
+  it("is nothing in a copy that the phone keeps", async () => {
+    await drawCopy();
+    await loads();
+    await tap();
+    await passes(2000);
+    assert.deepEqual([webView.told.onMessage, webView.scripts], [undefined, []]);
+  });
+});
+
 describe("an artifact with shared data", () => {
   const baseUrl = "https://team.example.test/reslope", first = `${baseUrl}/api/preview/votes~key/`, next = `${baseUrl}/api/preview/votes~key2/`;
-  let composes: string[], saves: string[], opens: boolean, unable: number, asked: { address: string; signal: AbortSignal }[], ids: number;
+  let composes: string[], saves: string[], offers: string[], opens: boolean, unable: number, asked: { address: string; signal: AbortSignal }[], ids: number;
   const open = (to = first, { version = "ver_1", binding = "b1", file }: { version?: string; binding?: string; file?: string } = {}) => act(async () => root.render(
-    <ArtifactView address={to} page={version} file={file} onFail={why => fails.push(why)} onLink={link => links.push(link)} onCompose={file => { composes.push(file); return opens; }} onSave={async name => { saves.push(name); return undefined; }} onShow={() => { shows++; }} onEdges={each => edges.push(each)} onStop={() => { stops++; }}
+    <ArtifactView address={to} page={version} file={file} onFail={why => fails.push(why)} onLink={link => links.push(link)} onCompose={file => { composes.push(file); return opens; }} onSave={async name => { saves.push(name); return undefined; }} onFile={path => { offers.push(path); }} onShow={() => { shows++; }} onEdges={each => edges.push(each)} onStop={() => { stops++; }}
       shared={{ baseUrl, slug: "votes", binding, onUnable: () => { unable++; }, send: (address, init) => { asked.push({ address: String(address), signal: init!.signal! }); return new Promise(() => {}); } }} />));
   /** What the app told its page. */
   const heard = () => webView.scripts.map(script => { let message; new Function("artifactPage", script)((each: ToPage) => { message = each; }); return message as unknown as ToPage; });
@@ -458,7 +535,7 @@ describe("an artifact with shared data", () => {
   const loads = () => act(async () => webView.told.onLoad!({} as never));
   const says = (message: FromPage, nonce = start().nonce) => act(async () => webView.told.onMessage!({ nativeEvent: { data: JSON.stringify({ nonce, id: ++ids, ...message }) } } as never));
   const comes = async () => { await open(); await loads(); await says({ op: "shown" }); };
-  beforeEach(() => { [composes, saves, opens, unable, asked, ids] = [[], [], true, 0, [], 0]; });
+  beforeEach(() => { [composes, saves, offers, opens, unable, asked, ids] = [[], [], [], true, 0, [], 0]; });
 
   it("tells the library as much as for every other page, and gives it the app's own page once", async () => {
     await draw();
@@ -503,7 +580,7 @@ describe("an artifact with shared data", () => {
     await says({ op: "shown" });
     await look("#0b1020", "#ffffff");
     await look("");
-    assert.deepEqual([shows, edges], [1, [{ top: "#ffffff", bottom: "#ffffff" }, { top: "#0b1020", bottom: "#ffffff" }]]);
+    assert.deepEqual([shows, edges], [1, [["#ffffff", "#ffffff"], ["#0b1020", "#ffffff"]].map(([top, bottom]) => ({ top, bottom, left: "", right: "#c2185b" }))]);
   });
 
   it("answers for what was opened, and hears nobody without the one-time value", async () => {
@@ -630,6 +707,18 @@ describe("an artifact with shared data", () => {
     assert.deepEqual([await asks(), await asks()], [1, 1]);
     await says({ op: "compose", file: "index.html" });
     assert.deepEqual(composes, []);
+  });
+
+  it("passes on one file of its folder for each tap, and asks the server nothing", async () => {
+    await comes();
+    const asks = async () => { await says({ op: "file", path: "data/a.csv" }); return offers.length; };
+    assert.equal(await asks(), 0);
+    await tap();
+    assert.deepEqual([await asks(), await asks(), asked], [1, 1, []]);
+    // The page's own check counts for nothing here, and such a word does not use up the tap.
+    await tap();
+    for (const path of ["", "/a.csv", "../a.csv", "a/../b", "a//b", ".env", "a/.env", "a\\b", "a\nb", "a\u202efdp.exe"]) await says({ op: "file", path });
+    assert.deepEqual([offers.length, await asks()], [1, 2]);
   });
 
   it("asks for a comment once for each tap of the last five seconds, whatever came of it", async () => {

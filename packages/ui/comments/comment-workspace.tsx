@@ -835,7 +835,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     </div>
     </> : <div className={cn("flex items-center justify-between ps-4 pe-2 pt-2 font-medium", bodyText)}>{t(orphan?.kind === "edit" ? "Edit comment" : "Reply")}
       <Button variant="ghost" size="sm" iconOnly aria-label={t("Close")} onClick={cancel}><X /></Button></div>}
-    {editing && !selected && <ComposerForm {...box} kind="edit" target={target} placeholder={t("Edit comment")} />}
+    {editing && !selected && <div className="flex-none p-2"><ComposerForm {...box} kind="edit" target={target} placeholder={t("Edit comment")} /></div>}
     {!editing && (thread.permissions.canReply || (held && inThread)
       ? <ComposerForm {...box} key={thread.thread.id} kind="reply" target={inThread} placeholder={askedAuthor ? t("Reply to {name}…", { name: askedAuthor }) : t("Reply…")}
         onStart={() => begin({ kind: "reply", thread })} />
@@ -863,7 +863,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     filters={filters} change={changeFilters} unread={unread.threads.size} answered={answered} searching={searching} closeSearch={closeSearch} />;
   const saved = !target && offered && offered.length > 0 && <SavedDrafts drafts={offered} page={appPath(`/s/${encodeURIComponent(slug)}`)} scope={scope}
     here={draft => movesHere(draft) || (draft.kind === "create" && draft.scope.versionId === scope.versionId)} onLeave={composer.save} onOpen={goOn} />;
-  const footer = <div className={cn("comment-panel-footer grid flex-none grid-cols-[minmax(0,1fr)] gap-2 border-t border-border p-3 empty:hidden max-sm:pb-[max(var(--space-3),env(safe-area-inset-bottom))]", low && "-mx-4 mt-auto -mb-2")}>
+  const footer = <div className={cn("comment-panel-footer grid flex-none grid-cols-[minmax(0,1fr)] gap-2 border-t border-border p-3 empty:hidden max-sm:pb-[max(var(--space-3),env(safe-area-inset-bottom))]", low && "-mx-4 mt-auto -mb-2", low && target?.kind === "create" && !pinned && "sticky -bottom-2 z-1 bg-card")}>
     {!sheet && handedOver.length > 0 && <AgentHandoff pins={handedOver} slug={slug} address={window.location.origin + appPath(`/s/${encodeURIComponent(slug)}`)} />}
     {canCreate || ((outlasting || held) && target?.kind === "create" && !pinned) ? <ComposerForm {...box} kind="create" target={target?.kind === "create" && !pinned ? target : null} placeholder={t("Comment on the whole page…")}
       onStart={() => begin({ kind: "create", anchor: wholePage, scope })} />
@@ -929,7 +929,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
       }}>
       {floating.indicatorSlot && createPortal(<ActivityDot items={happened} count={unreadCount} total={unread.hasMore ? null : unread.threads.size + news.length} quiet={showing} />, floating.indicatorSlot)}
       <ReaderActions slot={floating.actionSlot} folded={Boolean(floating.home)} trigger={trigger} like={engaged ? { ...liking, onPress: like } : undefined}
-        comments={mayComment ? { shown: visible && panel, open: counts?.open ?? null, total, unread: unreadCount, news: unread.threads.size > 0,
+        comments={mayComment || (visible && panel) ? { shown: visible && panel, open: counts?.open ?? null, total, unread: unreadCount, news: unread.threads.size > 0,
           press: () => { floating.reveal(); if (visible && panel) closePanel(); else openPanel(); } } : accessKnown ? null : undefined} />
       {places && visible && <CommentPins places={places} pins={allShown} faint={faint} selectedId={selected?.thread.id} shownVersion={previewVersion} unread={unread.threads}
         shown={pins} passive={selecting} onChoose={pressPin} />}

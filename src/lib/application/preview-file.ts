@@ -70,8 +70,11 @@ async function open(request: Request, segment: string, path: string[]): Promise<
     return new Response(null, { status: 307, headers: { location, "cache-control": "private, no-store" } });
   }
   const reader = new URL(access.thumbnailRenderer && config.thumbnailSourceUrl || requestBase(request)).origin;
+  // A link in the frame of an app opens a picture there in its natural size, and the app cannot reach into the frame. A drawing can have
+  // scripts of its own, so it stays as it is.
+  const linked = access.forApp && !download && ["iframe", "frame"].includes(destination) && rasterMediaType(path.at(-1) ?? "") !== undefined;
   const file = await servePreviewFile(slug, path, {
-    versionId: access.versionId, root, reader, image, download, thumbnail, raster,
+    versionId: access.versionId, root, reader, image: image || linked, download, thumbnail, raster,
     listing: on("__artifact_listing"),
     navigation: PAGE_DESTINATIONS.includes(destination),
     gallery: !thumbnail && on("__artifact_gallery") && Boolean(access.sessionId),

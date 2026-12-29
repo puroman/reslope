@@ -82,10 +82,11 @@ else {
   };
 }
 dialog.showErrorBox = (title, text) => { process.send({ box: `${title} ${text}` }); };
-/** Downloads are reported and then dropped, so that no window asks where to save them. */
+/** Downloads are reported and then dropped, so that no window asks where to save them. With "--saves" they go into the folder "saved" of the profile, under the name that the window would offer. */
 app.on("session-created", session => session.on("will-download", (event, item) => {
-  item.setSavePath("/dev/null");
-  const name = item.getFilename();
+  const name = item.getFilename(), saves = process.argv.includes("--saves");
+  item.setSavePath(saves ? join(app.getPath("userData"), "saved", name) : "/dev/null");
+  if (saves) return;
   setImmediate(() => {
     process.send({ download: `${name} ${event.defaultPrevented ? "refused" : "allowed"}` });
     if (!event.defaultPrevented) item.cancel();

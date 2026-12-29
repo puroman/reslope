@@ -42,6 +42,12 @@ export function useFeedRail() {
     if (readDrawer()) setMobileRailOpen(true);
     else setFallback(writeLocal(preference, "0") ? null : false);
   }, [expanded, focusSearch]);
+  const toResults = useRef(false);
+  /** Closes the drawer over what was found. In a wide window both are in sight already. */
+  const showResults = () => {
+    toResults.current = drawer;
+    setMobileRailOpen(false);
+  };
   // The page behind an open drawer is inert, so the focus moves with the drawer.
   const drawer = narrow && mobileRailOpen;
   useEffect(() => {
@@ -49,10 +55,11 @@ export function useFeedRail() {
     const rail = document.getElementById("feed-filters");
     if (!pendingSearch.current) rail?.focus();
     return () => {
-      const now = document.activeElement;
+      const now = document.activeElement, results = toResults.current && document.querySelector<HTMLElement>("#main .app-scroll");
+      toResults.current = false;
       if (now && now !== document.body && !rail?.contains(now)) return;
       // In the desktop app the button is outside the page.
-      (document.querySelector<HTMLElement>("[aria-controls=feed-filters]") ?? document.getElementById("main"))?.focus();
+      (results || document.querySelector<HTMLElement>("[aria-controls=feed-filters]") || document.getElementById("main"))?.focus();
     };
   }, [drawer]);
   useEffect(() => {
@@ -73,7 +80,7 @@ export function useFeedRail() {
       } else if (modifier && event.key === "\\") {
         event.preventDefault();
         toggleRail();
-      } else if (event.key === "Escape" && mobileRailOpen && !editing) {
+      } else if (event.key === "Escape" && mobileRailOpen && (!editing || (target === searchInputRef.current && !searchInputRef.current?.value))) {
         setMobileRailOpen(false);
       }
     }
@@ -81,7 +88,7 @@ export function useFeedRail() {
     return () => window.removeEventListener("keydown", shortcuts);
   }, [mobileRailOpen, toggleRail, openSearch]);
 
-  return { railCollapsed, mobileRailOpen, setMobileRailOpen, searchInputRef, toggleRail, drawer, expanded };
+  return { railCollapsed, mobileRailOpen, setMobileRailOpen, showResults, searchInputRef, toggleRail, drawer, expanded };
 }
 
 const never = () => () => {};
@@ -91,8 +98,9 @@ export function useShortcut(key: string) {
   return useSyncExternalStore(never, onMac, () => true) ? `⌘${key}` : `Ctrl ${key}`;
 }
 
-export function RailSearch({ inputRef, value, change }: { inputRef: RefObject<HTMLInputElement | null>; value: string; change: (query: string) => void }) {
+export function RailSearch({ inputRef, value, change, enter }: { inputRef: RefObject<HTMLInputElement | null>; value: string; change: (query: string) => void; enter?: () => void }) {
   const { t } = useUi();
   return <SearchField ref={inputRef} value={value} onChange={event => change(event.target.value)}
+    onKeyDown={event => { if (event.key === "Enter" && !event.nativeEvent.isComposing) enter?.(); }}
     placeholder={t("Search")} aria-label={t("Search artifacts")} shortcut={useShortcut("K")} />;
 }
