@@ -50,6 +50,8 @@ interface Account {
   subject: string;
   stop: AbortController;
   cookie?: string;
+  /** For artifacts opened with a passcode, by cookie name. Only in memory: whoever holds one gets in, so it goes with the account. */
+  proofs: Map<string, { cookie: string; until: number }>;
   /** The last answer named the account, so this server refuses a request whose session has ended. */
   guarded?: boolean;
   checking?: Promise<void>;
@@ -66,9 +68,25 @@ async function stored<T>(work: () => Promise<T>): Promise<T> {
 }
 
 /** The server takes only this name. Some runtimes join several `Set-Cookie` lines into one. A value is encoded, so it has no comma. */
-function sessionCookie(baseUrl: string, response: Answer) {
-  const name = (baseUrl.startsWith("https:") ? "__Host-" : "") + "reslope_session";
-  return new RegExp(`(?:^|,\\s*)(${name}=[^;,\\s]+)`).exec(response.headers.get("set-cookie") ?? "")?.[1];
+function setCookie(baseUrl: string, response: Answer, name: string) {
+  const prefix = baseUrl.startsWith("https:") ? "__Host-" : "";
+  const [, cookie, attributes] = new RegExp(`(?:^|,\\s*)(${prefix}${name}=[^;,\\s]+)([^,]*)`).exec(response.headers.get("set-cookie") ?? "") ?? [];
+  return cookie ? { cookie, attributes } : undefined;
+}
+
+const longestProof = 12 * 60 * 60;
+
+/** Keeps what the server gives for the right passcode, as long as the server says. */
+function keepProof({ baseUrl, proofs }: Account, response: Answer) {
+  const { cookie, attributes } = setCookie(baseUrl, response, "ah_main_[\\w-]+") ?? {};
+  const seconds = Number(/;\s*max-age=(\d+)/i.exec(attributes ?? "")?.[1]);
+  if (cookie && seconds) proofs.set(cookie.split("=")[0], { cookie, until: Date.now() + Math.min(seconds, longestProof) * 1000 });
+}
+
+/** The session and every proof that has not ended, as a browser sends them. */
+function cookieHeader({ cookie, proofs }: Account) {
+  for (const [name, { until }] of proofs) if (until <= Date.now()) proofs.delete(name);
+  return [cookie, ...[...proofs.values()].map(proof => proof.cookie)].join("; ");
 }
 
 /** The server says so before anything has begun. */
@@ -96,7 +114,7 @@ export function createRequests<A extends Answer>({ connections, signIn, network 
   const { cookies } = network;
   const accounts = new Map<string, Account>();
 
-  const blank = (baseUrl = "", subject = ""): Account => ({ baseUrl, subject, stop: new AbortController() });
+  const blank = (baseUrl = "", subject = ""): Account => ({ baseUrl, subject, stop: new AbortController(), proofs: new Map() });
 
   /** What is known about the session, only as long as the connection has the same server and person. */
   async function accountOf(id: string) {
@@ -126,7 +144,7 @@ export function createRequests<A extends Answer>({ connections, signIn, network 
         // A session opens with the token alone.
         const headers = { ...init.headers as Record<string, string>, ...(!opens && cookie && { cookie }) };
         const response = await network.send(id, url, { ...request, headers, credentials: "omit" });
-        if (opens) cookie = sessionCookie(baseUrl, response);
+        if (opens) cookie = setCookie(baseUrl, response, "reslope_session")?.cookie;
         return response;
       });
       if (!result.ok) throw new RequestError(result);
@@ -151,6 +169,7 @@ export function createRequests<A extends Answer>({ connections, signIn, network 
     if (!matches(account.baseUrl, url)) throw new Error("Request outside connection");
     if (write) headers.origin = new URL(account.baseUrl).origin;
     if (withSession) headers[accountHeader] = account.subject;
+    const unlocks = method === "POST" && /^\/api\/v1\/artifacts\/[^/?#]+\/main-sharing\/unlock(?:[?#]|$)/.test(url.slice(account.baseUrl.length));
     const signal = caller ? either(caller, stop) : stop, signals = caller ? [stop, caller] : [stop];
     let unconfirmed = false;
     const reason = () => stop.aborted ? failed("signed-out", unconfirmed) : unconfirmed ? failed("cancelled", true)
@@ -161,7 +180,7 @@ export function createRequests<A extends Answer>({ connections, signIn, network 
       let response: A | undefined;
       try {
         response = await network.send(id, url, { ...init, method, signal, redirect: "error",
-          headers: { ...headers, ...(cookies && withSession && account.cookie && { cookie: account.cookie }) },
+          headers: { ...headers, ...(cookies && withSession && account.cookie && { cookie: cookieHeader(account) }) },
           credentials: withSession && !cookies ? "include" : "omit" });
       } catch { /* Reported below. */ }
       // After a failure the server may be another one, for example an older release.
@@ -171,6 +190,7 @@ export function createRequests<A extends Answer>({ connections, signIn, network 
       const down = response.status >= 500 && !response.headers.get("content-type")?.includes("json");
       if (response.redirected || down) throw failed("offline", write);
       if (response.status === 429) throw new RequestError({ ok: false, reason: "busy", retryAfter: secondsToWait(response) }, write);
+      if (cookies && withSession && unlocks && response.status === 200) keepProof(account, response);
       return { response, refused: withSession && await sessionEnded(response) };
     }
 

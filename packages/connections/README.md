@@ -165,7 +165,12 @@ await requests.signOut(id); // instead of signIn.signOut
   The partition keeps the cookie. Clear it after `signOut`.
 - **Phone:** `send` calls a `fetch` without a cookie store. Also give `cookies`, which
   reads, writes and removes one secure store entry per connection, apart from the tokens.
-  Only the session cookie is kept, so a passcode for a share is not remembered.
+  Only the session cookie is stored.
+- **An entered passcode**, on the phone: after a successful
+  [`main-sharing/unlock`](../../docs/API.md#unlock-a-link) the server's proof stays in memory
+  and goes with the session to the same server, until it ends, for 12 hours at most.
+  Sign-out, another person and a restart of the app drop it. A new passcode makes it
+  worthless on the server. A passcode for a separate share link is not remembered.
 - **`send` must obey `signal`.** Sign-out ends a session that is still being opened, and
   waits until that request has ended. After that `send` must not store a cookie.
 - **Addresses** are complete. One outside the connection, a `Request`, or a `Cookie`,
