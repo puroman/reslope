@@ -1,11 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { URL as PhoneURL, URLSearchParams as PhoneParams } from "whatwg-url-minimum";
 import { accountsFor, readLink } from "@reslope/connections/browser-link";
 import { createConnections, memoryStores } from "@reslope/connections";
 
 const page = "https://pages.example.test/s/plan";
 
 /** "Open in the app" in the browser, for each app under its own scheme. Every site can make one. */
-describe.each(["dev.reslope.desktop", "dev.reslope.app"])("a link from the browser to %s", scheme => {
+describe.each([["dev.reslope.desktop", undefined], ["dev.reslope.app", undefined], ["dev.reslope.app", "the phone's own URL"]])("a link from the browser to %s, with %s", (scheme, phone) => {
+  // Hermes has no URL. Expo brings this one.
+  beforeAll(() => { if (phone) { vi.stubGlobal("URL", PhoneURL); vi.stubGlobal("URLSearchParams", PhoneParams); } });
+  afterAll(() => { vi.unstubAllGlobals(); });
   const link = (url: string, more: Record<string, string> = {}) => `${scheme}:/open?${new URLSearchParams({ url, ...more })}`;
   const read = (text: string) => readLink(text, scheme);
 

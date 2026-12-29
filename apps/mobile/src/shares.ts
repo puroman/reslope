@@ -86,6 +86,8 @@ const subscribe = (listener: () => void) => {
   listeners.add(listener);
   return () => { listeners.delete(listener); };
 };
+/** Also while it waits for the first sign-in, before its page is there. */
+export const hasFile = () => typeof received === "object";
 /** What another app handed over, until the person is done with it. */
 export const useReceived = () => useSyncExternalStore(subscribe, () => received);
 

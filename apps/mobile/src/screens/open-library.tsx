@@ -20,10 +20,12 @@ interface Props {
   signingIn?: boolean;
   /** The person has a library and adds another one. The page has a header with a title then. */
   adding?: boolean;
+  /** The address came with a link from the browser. */
+  linked?: string;
 }
 
 /** The first screen of a new installation and the page "Add server": it asks for the server's address, and says at once if the app cannot use it. */
-export function OpenLibrary({ initialAddress = "", initialProblem, onFound, signingIn, adding }: Props) {
+export function OpenLibrary({ initialAddress = "", initialProblem, onFound, signingIn, adding, linked }: Props) {
   const { bottom } = useSafeAreaInsets(), start = usePageStart();
   const { checkServer, allowsHttp, setAllowsHttp } = useData();
   const [typed, setTyped] = useState(initialAddress);
@@ -78,7 +80,7 @@ export function OpenLibrary({ initialAddress = "", initialProblem, onFound, sign
             <Text accessibilityRole="header" className="mb-2 text-[28px]/[34px] font-semibold tracking-[-0.56px] text-foreground">{t("Open your library")}</Text>
           </>
         )}
-        <Text className="text-base text-text-secondary">{t("Enter the address you use for Reslope in the browser.")}</Text>
+        <Text className="text-base text-text-secondary">{linked ? t("The link leads to {address}. Continue only if you know this server.", { address: linked }) : t("Enter the address you use for Reslope in the browser.")}</Text>
       </View>
       <TextInput
         accessibilityLabel={t("Server address")}
