@@ -197,6 +197,22 @@ await requests.signOut(id); // instead of signIn.signOut
 - **Remove an account:** `requests.signOut`, close its views, clear its cookie store, then
   `connections.remove`. Running requests end with `signed-out`.
 
+## Read a link from the browser
+
+`@reslope/connections/browser-link` reads "Open in the app" from a page. The command line
+does not use it. Any site can make such a link, so nothing in it counts before this check.
+
+```ts
+import { accountsFor, readLink } from "@reslope/connections/browser-link";
+
+const link = readLink(text, scheme);           // { server, address, account? }, or null
+accountsFor(link, await connections.list());   // all accounts of exactly this server, or the one it names
+```
+
+Each app names its own `scheme`; there is no default. The link is
+`<scheme>:/open?url=<artifact>&account=<subject>`. Only `version`, `comments` and `thread`
+of the artifact's address remain. `account` only chooses among the accounts of that server.
+
 ## Compatibility with the current command line
 
 - `baseUrl` keeps the mount path without a trailing slash, query or fragment.

@@ -5,6 +5,7 @@ import { Dimensions, Keyboard, Platform, ScrollView, useWindowDimensions, View, 
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { t } from "@/i18n";
 import { useColors } from "@/theme";
+import { useBusy } from "./busy";
 import { icons, type IconName } from "./icons";
 import { MenuItems, type MenuGroup } from "./menu";
 import { waiting } from "./waiting";
@@ -58,6 +59,7 @@ function Footer({ children }: { children: ReactNode }) {
 
 /** The system's sheet over the bottom of the page. Keep it drawn while it is closed, so that it can slide away. */
 export function Sheet({ open, onClose, title, count, button, resizable, scrolls, footer, over, message, scroll, scrolled, testID, children }: SheetProps) {
+  useBusy(open);
   const colors = useColors();
   const { height } = useWindowDimensions();
   const start = resizable === "full" ? "large" : half;
