@@ -65,7 +65,8 @@ export const incident = page({
   id: "incident-review",
   title: "Incident review",
   description: "Replay a service outage minute by minute, inspect the evidence behind each decision and track corrective actions.",
-  aliases: ["postmortem", "incident timeline", "root cause analysis", "retrospective", "service disruption", "outage review", "SRE"],
+  aliases: ["postmortem", "incident timeline", "root cause analysis", "retrospective", "service disruption", "outage review", "SRE",
+    "downtime", "site down", "failure analysis", "prevent recurrence", "corrective action", "service recovery", "incident response"],
   instructions: "Edit events in the index.html script and the impact and follow-up text in the markup. Use one time zone and order entries chronologically. The selected entry controls the evidence pane. Checkmarks are session-only.",
   css: `
 :root{--paper:#f6f6f7;--ink:#242830;--accent:#a6381c;--wash:#fce8db}
