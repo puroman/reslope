@@ -231,3 +231,21 @@ test("a source review fails closed on the wrong workspace, artifact or an incomp
   reply = source;
   assert.deepEqual((await templates.source("plan", options)).files, ["index.html"]);
 });
+
+test("adding a template cannot upload to a server without private insertion", { timeout: 30_000 }, async t => {
+  const api = await startFixtureApi(t, { templateLibrary: "existing" });
+  api.routeWeb(await startWeb(t, api.apiUrl, { publicUrl: api.apiUrl }));
+  const browser = await openChromium(t);
+  await browser.defaultBrowserContext().setCookie({ name: "reslope_session", value: "member", domain: "127.0.0.1" });
+  const page = await browser.newPage();
+  page.setDefaultTimeout(6000);
+  await page.setRequestInterception(true);
+  page.on("request", request => new URL(request.url()).pathname === "/api/v1/templates"
+    ? request.respond({ contentType: "application/json", body: JSON.stringify({ ...workspace, templates: [], total: 0 }) })
+    : request.continue());
+  await page.goto(api.apiUrl + "/");
+  await page.locator('::-p-aria([name="Templates"][role="button"])').click();
+  await page.locator('::-p-aria([name="Add template"][role="button"])').click();
+  await page.waitForSelector("::-p-text(guarantee a private upload)", { visible: true });
+  assert.equal(await page.$('::-p-aria([name="Upload a file"][role="button"])'), null);
+});
