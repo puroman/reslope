@@ -5,6 +5,7 @@ import { sha256hex } from "@/lib/crypto";
 import { rbacQuery } from "@/lib/db";
 import { insertPublishToken } from "@/lib/db-accounts";
 import { runNextPackageJob } from "@/lib/package-jobs";
+import { publicationPolicy } from "@/lib/publication-policy";
 import { getDownloads } from "@/lib/storage";
 import { routes } from "../apps/api/src/http/listener";
 import { bearer, member, separateAccounts, type Member } from "./fixtures/agent-account";
@@ -96,6 +97,19 @@ it("gives a person with a link no version that the link does not show, and none 
   }
   // Without a version, nothing says which one is on the screen.
   expect((await send(`${at.item}/download?file=${encodeURIComponent(file)}`, headers)).status).toBe(404);
+});
+
+it("gives a colleague no file that the ordinary check has refused, because only a receipt decides", async () => {
+  const at = await linked({ writes: false }), next = await upload(at.owner, "Second", at.slug), colleague = await member();
+  await done(at.owner, "PUT", `${at.item}/sharing`, { visibility: "team" });
+  expect((await save({ ...at, versionId: next.versionId }, colleague.headers)).status).toBe(200);
+  const reply = await save({ ...at, versionId: next.versionId }, colleague.headers, file, `&version_id=${at.versionId}`);
+  expect([reply.status, await reply.json()]).toEqual([404, missing]);
+});
+
+it("keeps back a version that the publication policy does not allow", async () => {
+  const at = await linked(), allows = vi.spyOn(publicationPolicy, "allowsRequestVersion").mockResolvedValue(false);
+  try { expect(await gets(at, at.reader.headers)).toEqual(none); } finally { allows.mockRestore(); }
 });
 
 it("follows a link that is not fixed to one version to the current one, and leaves the earlier", async () => {
