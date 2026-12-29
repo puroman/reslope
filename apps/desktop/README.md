@@ -1,6 +1,17 @@
 # Reslope desktop app
 
-One window for your Reslope servers, built on Electron. The interface ships with the app and shows the data of the server you choose. A small menu at the top switches between servers. You sign in to each server in your usual browser. You start the app from the source for now.
+One window for your Reslope servers, built on Electron. The interface ships with the app and shows the data of the server you choose. A small menu at the top switches between servers. You sign in to each server in your usual browser.
+
+## Install the app
+
+Look for desktop installers in the [release assets](https://github.com/puroman/reslope/releases) for 0.5.0 or later. If the version you want has no installer, you can [start from source](#start-from-source).
+
+- **Mac with Apple silicon and macOS 13 or later.** Open the disk image ending in `-mac-arm64.dmg` and drag Reslope into Applications.
+- **Debian 12 or later and Ubuntu 22.04 or later.** Run `dpkg --print-architecture` and download the matching `amd64` or `arm64` package. From the download folder, run `sudo apt install ./reslope_0.5.0_amd64.deb` with the filename you downloaded. Open Reslope from the application menu or run `reslope-app`.
+
+There are no installers for Intel Macs or Windows. To use an existing server, select **Add a server** and enter its address. It needs Reslope 0.3.1 or later. To work locally, choose **This Mac** or **This computer**.
+
+## Start from source
 
 From the repository root, with Bun 1.5:
 
@@ -113,8 +124,7 @@ The rules are in [`src/rules.ts`](src/rules.ts), and [`src/guard.ts`](src/guard.
 
 - **"Switch account" on a page that you may not open.** It signs you out first, as in the browser. The one in the menu under your picture does not.
 - **Links to other sites from a touch screen.** Only a mouse and the keyboard count as a click.
-- **Full screen inside an uploaded page or document.** Use the reader's own button.
-- **A download.** No release has the app yet.
+- **Full-screen presentations.** Play shows one page at a time inside the app window. The top bar stays visible, including your account name. For a document on a server, you can use Play in a browser to hide the bar.
 
 ## Known limits
 
@@ -306,7 +316,7 @@ Apple mostly answers within minutes. For the first app of a developer it can tak
 
 ## The keeper of the database
 
-The app will run its own PostgreSQL for a library on this computer, but PostgreSQL does not notice when the program that started it crashes or is killed. The keeper, a small program in C between the two, stops the database as soon as the app is gone, and stops one that is left over before it starts the next. It also keeps two copies of the app from opening the same library.
+The app runs its own PostgreSQL for a library on this computer, but PostgreSQL does not notice when the program that started it crashes or is killed. The keeper, a small program in C between the two, stops the database as soon as the app is gone, and stops one that is left over before it starts the next. It also keeps two copies of the app from opening the same library.
 
 The app has to give the database a new, private folder for its socket at each start, and removes the older ones after the keeper has said `ready`. The folder that holds them belongs to one library only, because another library's socket in it would go too. PostgreSQL leaves its number beside the socket when it is killed, and refuses to start if another program has that number by then.
 
