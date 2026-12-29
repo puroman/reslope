@@ -765,23 +765,24 @@ test("the reader says when the artifact's page did not arrive, and never of one 
   api.changePreview(head => head ? refused : { body: speaks });
   await open("/s/q3", "owner");
   assert.equal(await shown(), null);
-  // A silent page is there when its address answers.
+  // A silent page is there when its address answers. The count begins here: a page's word can come just after its load, and then the reader has asked.
+  let asked = heads();
   api.changePreview(() => ({ body: "<h1>Silent</h1>" }));
   await open("/s/q3", "owner");
   assert.equal(await shown(), null);
-  assert.equal(heads(), 1);
+  assert.equal(heads(), ++asked);
   // Not knowing HEAD is no refusal.
   api.changePreview(head => head ? { status: 405, body: "" } : { body: "<h1>Silent</h1>" });
   await open("/s/q3", "owner");
   assert.equal(await shown(), null);
-  assert.equal(heads(), 2);
+  assert.equal(heads(), ++asked);
   // A slow page has not finished, so nobody asks.
   api.changePreview(head => head ? refused : { body: speaks, wait: 2500 });
   await open("/s/q3", "owner");
   await new Promise(resolve => setTimeout(resolve, 1000));
   assert.equal(await page.$(banner), null);
+  assert.equal(heads(), asked);
   assert.equal(await shown(), null);
-  assert.equal(heads(), 2);
 
   for (const width of [1280, 390]) {
     await page.setViewport({ width, height: 800 });
@@ -791,10 +792,12 @@ test("the reader says when the artifact's page did not arrive, and never of one 
     assert.equal(await page.$eval(".fs-stage .ds-banner", node => (node as HTMLElement).innerText.replace(/\s+/g, " ")), "Could not load the artifact. Try again");
     // The controls of the reader stay in reach.
     assert.ok(await page.$eval(".reader-indicator", node => { const { x, y, width, height } = node.getBoundingClientRect(); return node.contains(document.elementFromPoint(x + width / 2, y + height / 2)); }));
-    // A second failure says so again, and then the page arrives. An answer at once would leave the banner away for a frame only, which the browser's look can miss.
-    api.changePreview(() => ({ ...refused, wait: 300 }));
+    // A second failure says so again, and then the page arrives. The refusal waits until the banner was seen to go.
+    const second = Promise.withResolvers<void>();
+    api.changePreview(() => ({ ...refused, wait: second.promise }));
     await page.locator(".fs-stage .ds-banner button").click();
     await page.waitForSelector(banner, { hidden: true });
+    second.resolve();
     await page.waitForSelector(banner);
     api.changePreview();
     await page.locator(".fs-stage .ds-banner button").click();
