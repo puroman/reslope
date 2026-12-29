@@ -130,3 +130,5 @@ export function ReaderGroup({ toggle, news, back, tools, panel }: ReaderGroupPro
 export const menuClass = cn(inPage, surfaceClass);
 /** How Versions stands at the panel. */
 export const popup = { side: "bottom", align: "start", sideOffset: 8 } as const;
+/** The panel stays above a slide, and a comment on another page would stand beside the wrong one. As with a question, only Back works. */
+export const aloneInPlay = true;
