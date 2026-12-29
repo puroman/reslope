@@ -237,7 +237,7 @@ mock.module("expo-router", () => ({
   Link, DarkTheme: { dark: true, colors: {} }, DefaultTheme: { dark: false, colors: {} }, ThemeProvider: box,
   Stack: Object.assign(Navigator, { Screen: ({ options: { title, headerLeft, statusBarStyle } }) => { useEffect(() => { if (statusBarStyle) bars.clock = statusBarStyle; }, [statusBarStyle]); return title && createElement(web.Text, { role: "heading" }, headerLeft ? headerLeft({}) : title); }, SearchBar, Toolbar }),
   Redirect: ({ href }) => { useEffect(() => { phone.went.push(`redirect ${href}`); }, [href]); return null; },
-  router: Object.fromEntries(["navigate", "dismissTo", "dismissAll", "replace", "back"].map(way => [way, to => { phone.went.push(to === undefined ? way : `${way} ${typeof to === "string" ? to : JSON.stringify(to)}`); }]).concat([["canDismiss", () => true]])),
+  router: Object.fromEntries(["navigate", "push", "dismissTo", "dismissAll", "replace", "back"].map(way => [way, to => { phone.went.push(to === undefined ? way : `${way} ${typeof to === "string" ? to : JSON.stringify(to)}`); }]).concat([["canDismiss", () => true]])),
   // A "leave" event stands for another screen that opens over this one, and "back" for its end.
   useFocusEffect: effect => {
     const behind = useRef(false);

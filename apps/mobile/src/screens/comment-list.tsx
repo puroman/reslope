@@ -47,6 +47,8 @@ interface Props {
   onNewest?: () => Promise<object | undefined>;
   /** They have chosen one, and write now. */
   writes?: boolean;
+  /** Opens a link of a comment. Ends as `openLink` does, which does it without this. */
+  onLink?: (address: string, thread: CommentThreadDetail) => Promise<void>;
   /** To where the person came from. The thread of the goal leads there, not to the list. */
   onLeave?: () => void;
   /** They are beside the page, and not in a sheet over it. */
@@ -69,7 +71,7 @@ const isBare = (list?: FeedState) => list?.drawn && !list.rows.length && !list.l
 const useFeedState = (feed?: DiscussionFeed) => useSyncExternalStore(feed?.subscribe ?? never, () => feed?.getState());
 
 /** The comments of an artifact in a sheet over it or a panel beside it: the open ones, and below them the resolved ones if the person wants to see them. */
-export function Comments({ library: { name }, comments, open, onClose, goal, onPick, onGo, onVisit, onNewest, missed, writes: focus, onLeave, side = false, height = "half", testID }: Props) {
+export function Comments({ library: { name }, comments, open, onClose, goal, onPick, onGo, onVisit, onNewest, missed, writes: focus, onLink, onLeave, side = false, height = "half", testID }: Props) {
   const { canRead, problem, open: feed, resolved, withResolved = false, said, fresh, begun: waiting = [], sent, goal: aim, reacting, ...now } = useSyncExternalStore(comments.subscribe, comments.now);
   const last = open ? undefined : now.last, composer = last ? last.composer : now.composer;
   const list = useFeedState(feed), old = useFeedState(resolved), unread = useSyncExternalStore(comments.unread.subscribe, comments.unread.getState).messages;
@@ -126,7 +128,7 @@ export function Comments({ library: { name }, comments, open, onClose, goal, onP
   return (
     <SideSheet side={side} open={open} onClose={onClose} title={t("Comments")} count={count || undefined} resizable={isTall ? "full" : height} scroll={scroll} scrolled={{ onScroll: event => places.onScroll("list", event), onScrollBeginDrag: () => places.release("list"), onContentSizeChange: (_, high) => places.onHeight("list", high, scroll.current) }} testID={testID} over={thread && from ? {
       ...(aim && onLeave ? { back: t("Back"), onBack: onLeave } : { back: t("Back to comments"), onBack: () => comments.choose(from, null) }),
-      content: <Thread key={thread.thread.id} row={thread} feed={from} goal={aim && goal} onSee={open ? comments.unread.see : unseen} load={comments.picture} places={places} footer={side || Boolean(footer)} sent={sent} onGo={onGo && (() => onGo(thread))} missed={missed?.thread === thread.thread.id ? missed : undefined} editing={changed} reacting={reacting} onReact={(message, emoji) => void comments.react(from, thread, message, emoji)} onEdit={comments.edit} onDelete={message => comments.remove(from, thread, message)} />,
+      content: <Thread key={thread.thread.id} row={thread} feed={from} goal={aim && goal} onSee={open ? comments.unread.see : unseen} load={comments.picture} places={places} footer={side || Boolean(footer)} sent={sent} onLink={onLink && (address => onLink(address, thread))} onGo={onGo && (() => onGo(thread))} missed={missed?.thread === thread.thread.id ? missed : undefined} editing={changed} reacting={reacting} onReact={(message, emoji) => void comments.react(from, thread, message, emoji)} onEdit={comments.edit} onDelete={message => comments.remove(from, thread, message)} />,
       button: may ? { label: isOpen ? t("Resolve") : t("Reopen"), busy: from.getState().busy, onPress: () => void comments.end(from, thread, isOpen === true) } : undefined,
     } : undefined} footer={footer} message={said && <Message key={said.key} text={said.text} action={said.action} onDone={comments.hush} />} button={some ? {
       icon: "filter", label: t("Filter"),
