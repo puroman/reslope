@@ -142,6 +142,13 @@ describe("a passcode", () => {
     assert.deepEqual(entered, ["harbour", "harbour2"]);
   });
 
+  it("opens a document without pages as one, although the link did not say what it is", async () => {
+    world = { recents: () => ({ opened: [{ slug: "a", title: "Yearbook", kind: "document" }] as Artifact[], words: [] }),
+      previewAddress: async () => ({ ok: true, address: { url: "https://team.example.test/api/preview/a~key/", versionId: "v4", binding: "b", expiresAt: Date.now() + 1_800_000, uses: ["downloads"] } }) };
+    await draw();
+    assert.ok(button("Open in browser") && !document.querySelector("iframe"));
+  });
+
   it("that is empty is not sent", async () => {
     await draw();
     await type("  ");

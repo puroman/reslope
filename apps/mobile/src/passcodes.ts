@@ -2,6 +2,7 @@ import { RequestError } from "@reslope/connections/requests";
 import { fetchFor } from "@/accounts";
 import { readBytes } from "@/answer";
 import { within } from "@/artifacts";
+import { removeCopy } from "@/copies";
 import type { Library } from "@/data";
 
 /** `open`: the artifact can be asked for again. `slow`: too many tries, of all people together. */
@@ -22,7 +23,10 @@ export async function enterPasscode(library: Library, slug: string, passcode: st
         // As a form it would get a redirect, which no request follows.
         const response = await fetchFor(library.id)(`${library.baseUrl}/api/v1/artifacts/${encodeURIComponent(slug)}/main-sharing/unlock`,
           { method: "POST", signal: stop, headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode }) });
-        if (response.status === 200) unlocked.add(key(library, slug));
+        if (response.status === 200) {
+          unlocked.add(key(library, slug));
+          try { removeCopy(library.id, slug); } catch { /* It is there, but never updated. */ }
+        }
         // Without a passcode by now, or gone. Asking for the artifact again tells which.
         if (response.status === 200 || response.status === 404) return "open";
         // A firewall also answers 403.

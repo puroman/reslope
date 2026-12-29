@@ -94,12 +94,12 @@ const inFront = (signal?: AbortSignal) => new Promise<void>(done => {
 export function ArtifactPage({ library, slug, title: given, kind, version, goal, copyFirst, published, onCopies, onBack, onLeave }: Props) {
   const { previewAddress, findFile, isGone, commentServer, sendFor, beginSave, loadFile, openInBrowser, openLink, openLinked, readDetails, isUnlocked, share, recents, copies } = useData(), [colors, setColors] = useState<Edges>();
   // A notification does not say what it is, and a link not even its title.
-  const card = recents(library).opened.find(each => each.slug === slug), knownTitle = given || card?.title, title = knownTitle ?? t("Artifact");
+  const card = recents(library).opened.find(each => each.slug === slug), knownTitle = given || card?.title, title = knownTitle ?? t("Artifact"), form = kind ?? card?.kind;
   const { address, kept, online, version: chosen, moved, shown, stopped, problem, reading } = useReading((signal, which) => previewAddress(library, slug, signal, which), async (signal, shown) => {
     const link = shown ? goal?.link : undefined;
     // It may only show a newer version now.
     return await isGone(library, slug, signal, link && shown) && !(link && await goesOn(commentServer(library, slug, signal), link, shown!));
-  }, async signal => !goal?.link && (await readDetails(library, slug, signal))?.passcode === true, async () => {
+  }, goal?.link ? undefined : async signal => (await readDetails(library, slug, signal))?.passcode === true, async () => {
     const copy = await copies.find(library, slug).catch(() => undefined), view = copy && copies.open(copy);
     return view && { copy, view };
   }, version, copyFirst);
@@ -157,7 +157,7 @@ export function ArtifactPage({ library, slug, title: given, kind, version, goal,
   // The plain link always opens the newest version, whatever that is by then. An older or the official one has its own.
   const named = (doubt || (known ? !known.current || known.official : chosen)) && address?.versionId, page = `/s/${encodeURIComponent(slug)}${named ? `?version=${encodeURIComponent(named)}` : ""}`;
   // The server offers a document as a download only if it could not make pages of it.
-  const uses = kept?.copy.uses ?? address?.uses ?? [], unreadable = kind === "document" && uses.includes("downloads"), edges = seen && !unreadable ? colors : undefined;
+  const uses = kept?.copy.uses ?? address?.uses ?? [], unreadable = form === "document" && uses.includes("downloads"), edges = seen && !unreadable ? colors : undefined;
   // Without the app's page around it an artifact gets nothing that it uses. It is then a page like any other.
   const framed = !unable && uses.length > 0 && !uses.includes("preview-frame");
   const shared = address && framed ? { baseUrl: library.baseUrl, slug, binding: address.binding, send: sendFor(library), onUnable: () => setUnable(true) } : undefined;
@@ -347,7 +347,6 @@ export function ArtifactPage({ library, slug, title: given, kind, version, goal,
     if (trip && !trip.ask) aim(trip.row, { arrived: trip.arrived });
     if (!framed && uses.some(name => live.includes(name))) say(kept ? t("Its live data needs a connection") : t("Its live data needs the browser"));
   };
-  const form = kind ?? card?.kind;
   const keep = async (id: string, number?: number, older?: boolean) => {
     const done = await copies.keep(library, { slug, title, kind: form as "single", cover: card?.cover, number }, id);
     if (done.ok) say(older && number !== undefined ? t("Version {n} kept offline", { n: number }) : t("Kept offline"));

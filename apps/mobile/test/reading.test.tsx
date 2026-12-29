@@ -255,7 +255,7 @@ describe("an artifact that asks for a passcode", () => {
     assert.equal(what(), "first");
   });
 
-  it("asks again in place of the open page, which stays until the server has said so", async () => {
+  it("asks again in place of the open page, which goes as soon as the server says that it is gone", async () => {
     await answer("first");
     reading.shown();
     let say!: (asks: boolean) => void;
@@ -263,7 +263,9 @@ describe("an artifact that asks for a passcode", () => {
     reading.leave();
     reading.comeBack();
     await later();
-    assert.deepEqual([what(), locks], ["first", 1]);
+    assert.deepEqual([what(), locks], ["loading", 1]);
+    // Another version could be out of reach, and the lost page would stay.
+    assert.equal(await reading.choose("v2"), undefined);
     say(true);
     await later();
     assert.equal(what(), "passcode");
@@ -281,6 +283,19 @@ describe("an artifact that asks for a passcode", () => {
     await linked.open();
     linked.stop();
     assert.deepEqual(asked.map(({ which }) => which.version), ["v2", undefined, "v2", undefined]);
+  });
+
+  it("does not lose the version of the link if the person leaves while the newest is asked for", async () => {
+    reading.stop();
+    asked = [];
+    const linked = createReading((signal, which) => new Promise(done => { asked.push({ which, signal, answer: async () => { done({ ok: false, reason: "missing" }); await later(); } }); }), async () => true, async () => true, async () => undefined, "v2");
+    void linked.open();
+    await asked[0]!.answer("missing");
+    linked.leave();
+    linked.comeBack();
+    await later();
+    linked.stop();
+    assert.deepEqual(asked.map(({ which }) => which.version), ["v2", undefined, "v2"]);
   });
 
   it("is no late word over a page that has gone, or has been opened again", async () => {

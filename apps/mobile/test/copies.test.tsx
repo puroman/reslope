@@ -5,6 +5,7 @@ import { accountsNow, comeBack, loadAccounts, signInTo, signOut } from "../src/a
 import { dropUnnamedSecrets, connections, requests, signIn } from "../src/connections.ts";
 import { copiesOf, countCopies, folderOf, isOutdated, makingOf, removeCopy, stopMaking, subscribeCopies, tidyCopies, usedByCopies } from "../src/copies.ts";
 import { openCopy } from "../src/copy.ts";
+import { enterPasscode, isUnlocked } from "../src/passcodes.ts";
 import { checkCopies, copiesFor, isGone, keepOffline } from "../src/copying.ts";
 import { offlineLimits } from "../src/data.ts";
 import { setOfflineLimit } from "../src/settings.ts";
@@ -127,6 +128,23 @@ describe("keeping a copy", () => {
     instead = undefined;
     assert.deepEqual([await keep(), await kept(), read(), disk("-loose")], [{ ok: true }, ["report v2 alex"], "<p>two</p>", []]);
     assert.equal(disk("/").filter(name => name.endsWith("about.json")).length, 1);
+  });
+
+  it("ends when a passcode opens the artifact: the copy goes, also one on its way, and no card or list makes a new one", async () => {
+    const unlock = () => enterPasscode(library(), "report", "HARBOUR", never()), gate = held();
+    await keep();
+    let status = 403;
+    instead = path => path.endsWith("/unlock") ? json({ code: "wrong" }, status) : undefined;
+    assert.deepEqual([await unlock(), await kept()], ["wrong", ["report v1 alex"]]);
+    instead = async path => path.endsWith("/unlock") ? json({}, status) : path.includes("%C3%BC") ? gate.until.then(() => undefined as never) : undefined as never;
+    const making = keep();
+    await settled();
+    status = 200;
+    assert.deepEqual([await unlock(), isUnlocked(library(), "report"), disk("/")], ["open", true, []]);
+    await gate.release();
+    assert.deepEqual([await making, disk("/")], [{ ok: false, reason: "stopped" }, []]);
+    asked = [];
+    assert.deepEqual([await keep(), await keepOffline(library(), report, "v1"), asked, disk("/")], [{ ok: false, reason: "problem" }, { ok: false, reason: "problem" }, [], []]);
   });
 
   it("says that the server refuses it if only a link shows the page, and keeps nothing", async () => {

@@ -14,8 +14,8 @@ type PreviewAddress = Extract<Answer, { ok: true }>["address"];
 type Ask = (signal: AbortSignal, which: { version?: string; binding?: string }) => Promise<Answer>;
 /** Asks whether the artifact is gone for this person, who still has the version open that they came for, or another one, or a copy. */
 type Gone = (signal: AbortSignal, version?: string) => Promise<boolean>;
-/** Asks whether a passcode would open the artifact that the server has just called missing. */
-type Locked = (signal: AbortSignal) => Promise<boolean>;
+/** Asks whether a passcode would open the artifact that the server has just called missing. Nothing for a person who came with a share link. */
+type Locked = ((signal: AbortSignal) => Promise<boolean>) | undefined;
 /** What the phone keeps of the artifact, if that opens. */
 type Kept = () => Promise<{ copy: Copy; view: OpenCopy } | undefined>;
 
@@ -81,11 +81,9 @@ export function createReading(ask: Ask, gone: Gone, locked: Locked, findCopy: Ke
   async function wanted() {
     const answer = await question({ version });
     if (!version || !answer || answer.ok || answer.reason !== "missing") return answer;
-    const named = version;
-    version = undefined;
     const newest = await question({});
-    // A passcode may open it later.
-    if (newest && !newest.ok) version = named;
+    // Until then it stays the wanted one: a passcode may open it later.
+    if (newest?.ok) version = undefined;
     return newest;
   }
 
@@ -109,9 +107,11 @@ export function createReading(ask: Ask, gone: Gone, locked: Locked, findCopy: Ke
     set({ ...nothing, problem });
   }
 
-  /** The server says "not found" also of an artifact that a passcode opens. */
+  /** There is no page any more. The server says "not found" also of an artifact that a passcode opens. */
   async function refuse() {
+    if (!locked) return fail("missing");
     halt();
+    set(nothing);
     const mine = running = new AbortController(), asks = await locked(mine.signal);
     if (mine === running) fail(asks ? "passcode" : "missing");
   }
