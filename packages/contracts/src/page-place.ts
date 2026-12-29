@@ -20,7 +20,7 @@ export const keepsPlace = `(() => {
   const line = () => innerHeight / 4, now = () => performance.now();
   let wide = innerWidth, note, moved, timer, put, until;
   const take = () => {
-    note = moved = undefined;
+    moved = undefined;
     let part, box;
     for (const by of [0, 20, 40]) {
       const found = document.elementFromPoint(innerWidth / 2, line() + by), its = found?.getBoundingClientRect();
@@ -29,11 +29,13 @@ export const keepsPlace = `(() => {
     const parts = [];
     let scroller = part;
     while (scroller && !scroller.scrollTop) {
+      // What is fixed over the page does not move with it, so the place under it holds.
+      if (getComputedStyle(scroller).position === "fixed") return;
       box = scroller.getBoundingClientRect();
       if (box.height && (scroller === part || scroller !== document.body)) parts.push({ part: scroller, down: (line() - box.top) / box.height });
       scroller = scroller.parentElement;
     }
-    if (scroller) note = { parts, scroller, at: scroller.scrollTop };
+    note = scroller && { parts, scroller, at: scroller.scrollTop };
   };
   const later = () => {
     moved ??= now();
