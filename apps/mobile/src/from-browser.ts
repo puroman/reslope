@@ -43,8 +43,8 @@ export function takeFirstLink(text: string) {
 }
 
 /** "Open in the app" can be in the browser that the app has opened over itself. On an iPhone nothing can come over that, and nothing else until it is gone.
-    Without one the system refuses, and the window of a sign-in is another one. */
-export const closeBrowser = async () => { if (Platform.OS === "ios") try { await dismissBrowser(); } catch { /* Then it stays, as it was. */ } };
+    Without one the system refuses, or never answers if its window went by itself. The window of a sign-in is another one. */
+export const closeBrowser = async () => { if (Platform.OS === "ios") try { await Promise.race([dismissBrowser(), new Promise(done => setTimeout(done, 1500))]); } catch { /* Then it stays, as it was. */ } };
 
 type Shows = (library: string, slug: string, version?: string) => boolean;
 let shows: Shows | undefined;
