@@ -78,7 +78,7 @@ export function moveWindow(view: MoveView, { mac, act, close, signIn, settings, 
   function getting(): Parts {
     return {
       body: [ending?.is === "stopped" && banner("", "info", null, t("Stopped. Nothing was changed.")),
-        h("dl", {}, fact("monitor", t("Only the newest version comes"), t("With its title, description and tags. You can then open it without internet.")),
+        h("dl", {}, fact("monitor", t("Only the newest version comes"), t("With its title, description and tags. You can then open it without internet. A Word, Excel or PowerPoint file opens in another program.")),
           fact("server", t("These stay on {server}", names), t("Older versions, comments, sharing, shared data, connections and the official mark.")))],
       foot: [plain(t("Cancel"), close), button(t("Get to {here}", names), "btn primary", () => start(), { ...inFull(t("Get to {here}", names)), "data-first": true })],
     };
