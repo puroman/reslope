@@ -1104,7 +1104,8 @@ it("does not bring the strip's part of the menu back when the page names a later
   await go(acme, "/s/" + (await publish(acme, "Plain page")).slug);
   await strips(...all);
   const state = await run<{ reader: { said: object } }>(0, "reslope.state()"), joined = () => run<boolean>(0, `document.documentElement.hasAttribute("data-tab")`);
-  const tell = (gone?: number) => app.ask("sendState", { ...state, reader: { ...state.reader, said: { ...state.reader.said, tab: { left: 100, width: 270, ...gone && { gone } } } } });
+  // With a number that the app does not reach, so that no state of its own comes in between.
+  const tell = (gone?: number) => app.ask("sendState", { ...state, number: 1e9, reader: { ...state.reader, said: { ...state.reader.said, tab: { left: 100, width: 270, ...gone && { gone } } } } });
   await tell();
   await until(joined, "The strip does not join the menu");
   await tell(Date.now() + 200);
