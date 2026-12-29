@@ -44,7 +44,7 @@ export function Thread({ row: { thread, messages: { items, nextCursor }, permiss
   // One that was there already has only another wording.
   if (last.sent !== sent) setLast({ sent, isNew: !isThere });
   // Under a picture it stays where it is, also for later.
-  const follow = useEffectEvent(() => { if (!opened) scroll.current?.scrollToEnd(); });
+  const follow = useEffectEvent(() => { if (!opened) { kept.leave(thread.id); scroll.current?.scrollToEnd(); } });
   useEffect(() => { if (came) follow(); }, [came, sent]);
   const found = goal && items.some(({ id }) => id === goal.message), arrived = useEffectEvent(() => goal?.onThere());
   useEffect(() => {
@@ -57,13 +57,18 @@ export function Thread({ row: { thread, messages: { items, nextCursor }, permiss
   // Once: its pictures can move it later, under the hand of the person.
   const goGoal = (y: number) => {
     // A frame later: Android runs the order to scroll before it places the replies that just came, and would stop at the old end.
-    if (kept.goes(goal!.message)) requestAnimationFrame(() => scroll.current?.scrollTo({ y: Math.max(0, y - 60), animated: false }));
+    if (!kept.goes(goal!.message)) return;
+    kept.leave(thread.id);
+    requestAnimationFrame(() => scroll.current?.scrollTo({ y: Math.max(0, y - 60), animated: false }));
   };
-  const places = useRef(new Map<string, number>());
+  const places = useRef(new Map<string, number>()), goEdited = useEffectEvent((id: string) => {
+    kept.leave(thread.id);
+    scroll.current?.scrollTo({ y: Math.max(0, (places.current.get(id) ?? 0) - 12) });
+  });
   useEffect(() => {
     if (!editing) return;
     // Once the keyboard is there, or it would lie behind it.
-    const timer = setTimeout(() => scroll.current?.scrollTo({ y: Math.max(0, (places.current.get(editing) ?? 0) - 12) }), 500);
+    const timer = setTimeout(() => goEdited(editing), 500);
     return () => clearTimeout(timer);
   }, [editing]);
   /** It stays while its question closes: an iPhone still shows the words. */
