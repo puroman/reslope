@@ -1,6 +1,6 @@
 import { useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState } from "react";
-import { AccessibilityInfo, Keyboard, Platform, Text, TextInput, View } from "react-native";
+import { AccessibilityInfo, Keyboard, Platform, Text, TextInput, View, type LayoutRectangle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useData, type Library } from "@/data";
 import { t } from "@/i18n";
@@ -14,7 +14,7 @@ import type { Entered } from "@/passcode-answer";
 export function Passcode({ library, slug, onOpen }: { library: Library; slug: string; onOpen: () => void }) {
   const { enterPasscode, isUnlocked } = useData(), { bottom } = useSafeAreaInsets(), keyboard = useKeyboardHeight();
   const [again] = useState(() => isUnlocked(library, slug)), [typed, setTyped] = useState(""), [problem, setProblem] = useState<Exclude<Entered, "open"> | "empty">(), [asking, setAsking] = useState(false);
-  const question = useRef<AbortController>(undefined), wrong = problem === "empty" || problem === "wrong";
+  const question = useRef<AbortController>(undefined), field = useRef<LayoutRectangle>(undefined), wrong = problem === "empty" || problem === "wrong";
   const words = (problem: "empty" | Exclude<Entered, "open">) => ({
     empty: t("Enter the passcode."), wrong: t("Incorrect passcode"), slow: t("Too many attempts. Try again later."),
     unreachable: t("{name} can’t be reached", { name: library.name }), problem: t("The server cannot answer right now."),
@@ -49,7 +49,7 @@ export function Passcode({ library, slug, onOpen }: { library: Library; slug: st
   return (
     <View className="flex-1" style={{ paddingBottom: keyboard && keyboard + (Platform.OS === "ios" ? 0 : bottom) }}>
       <Centered icon="locked" title={t("This artifact asks for a passcode")} text={again ? t("Enter the passcode again. The person who shared this artifact can give you the current one.") : t("The person who shared this artifact can give you the passcode.")}
-        reveal={keyboard ? "children" : problem && "end"}>
+        reveal={keyboard ? "children" : problem && "end"} field={field}>
         <Text className="text-[15px]/[20px] font-medium text-foreground">{t("Passcode")}</Text>
         <TextInput
           accessibilityLabel={t("Passcode")}
@@ -69,6 +69,7 @@ export function Passcode({ library, slug, onOpen }: { library: Library; slug: st
           disableFullscreenUI
           maxLength={64}
           editable={!asking}
+          onLayout={({ nativeEvent }) => { field.current = nativeEvent.layout; }}
           value={typed}
           onChangeText={text => { setTyped(text); setProblem(undefined); }}
           onSubmitEditing={submit}

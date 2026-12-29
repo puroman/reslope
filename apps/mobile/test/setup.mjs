@@ -31,7 +31,11 @@ Object.assign(web.AccessibilityInfo, {
   sendAccessibilityEvent: view => { screenReader.at = view.getAttribute("aria-label"); },
 });
 // The web version drops the hint and the classes.
-const TextInput = ({ accessibilityHint, className, ...props }) => createElement(web.TextInput, { ...props, dataSet: { hint: accessibilityHint, class: className } });
+const TextInput = ({ accessibilityHint, className, onLayout, ...props }) => {
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- As a phone does it: for a new size, not for a new function.
+  useLayoutEffect(() => { onLayout?.({ nativeEvent: { layout: viewSize.named?.[props.accessibilityLabel] ?? viewSize } }); }, [viewSize]);
+  return createElement(web.TextInput, { ...props, dataSet: { hint: accessibilityHint, class: className } });
+};
 /** What the lists on the screen were given, by "list" and "shelf": a test scrolls and pulls with it. */
 globalThis.lists = {};
 // The web version draws nothing without a layout, and jsdom has none.
@@ -86,9 +90,9 @@ const View = ({ onAccessibilityEscape, onLayout, ...props }) => {
   return createElement(web.View, { ...props, dataSet: { class: props.className } });
 };
 /** The wheel stands for a hand that drags. */
-const ScrollView = ({ onContentSizeChange, onScrollBeginDrag, ...props }) => {
+const ScrollView = ({ onContentSizeChange, onScrollBeginDrag, onLayout, ...props }) => {
   // eslint-disable-next-line react-hooks/exhaustive-deps -- As a phone does it: for a new size, not for a new function.
-  useLayoutEffect(() => { onContentSizeChange?.(viewSize.width, viewSize.content ?? 0); }, [viewSize]);
+  useLayoutEffect(() => { onLayout?.({ nativeEvent: { layout: viewSize } }); onContentSizeChange?.(viewSize.width, viewSize.content ?? 0); }, [viewSize]);
   return createElement(web.ScrollView, { ...props, onWheel: onScrollBeginDrag });
 };
 /** It takes Escape for Android's way back, once a fade is over, which jsdom does not draw. */
