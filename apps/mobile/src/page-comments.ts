@@ -106,7 +106,7 @@ export interface Places { places: PreviewPlace[]; view: number[] }
  * Tells the server's script where comments are, and hears where that is in the window, until `close` or the page goes on. The page gets the places in its
  * own file with a random id for each. It can imitate all that it says: only those ids count, each once, and `inRoom` checks the numbers.
  */
-export function followPlaces({ newId, post, show, end }: { newId: () => string; post: (command: PreviewCommentCommand) => void; /** Nothing while the page moves. */ show: (now?: Places) => void; /** The page has gone on or never says a word. */ end: () => void }) {
+export function followPlaces({ newId, post, patient = false, show, end }: { newId: () => string; /** Goes on asking a page that does not answer, once a second, and never ends because of that. */ patient?: boolean; post: (command: PreviewCommentCommand) => void; /** Nothing while the page moves. */ show: (now?: Places) => void; /** The page has gone on or never says a word. */ end: () => void }) {
   const preview = createPreview(clock, newId), given = new Map<string, string>();
   let wanted: readonly CommentMarker[] = [], last = "", stopWaiting = () => {};
   function tell() {
@@ -120,7 +120,7 @@ export function followPlaces({ newId, post, show, end }: { newId: () => string; 
   const ignore = preview.subscribe(tell), close = preview.open({
     scope, post, canonical: path => canonicalPreviewPath(path, true), inWindow: point => point, pressed() {}, covered: () => ({ top: 0, bottom: 0 }),
   });
-  preview.load(true);
+  preview.load(!patient);
   return {
     tell(all: readonly CommentMarker[]) { wanted = all; tell(); },
     /** What the page said, as `askPage` hears it, with what its window shows before that. */

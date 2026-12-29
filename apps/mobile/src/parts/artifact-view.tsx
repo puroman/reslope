@@ -1,5 +1,5 @@
 import { readAddress } from "@reslope/connections/check";
-import type { CommentComposerTarget, PreviewPlace } from "@reslope/contracts/discussions/contracts";
+import type { CommentComposerTarget, PreviewCommentCommand, PreviewPlace } from "@reslope/contracts/discussions/contracts";
 import { keepsPlace } from "@reslope/contracts/page-place";
 import { getRandomValues, randomUUID } from "expo-crypto";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
@@ -33,7 +33,7 @@ interface Online {
   ask?: PageQuestion;
   /** Said once for each question, and once more after a place was found. */
   onAnswer?: (answer: PageAnswer) => void;
-  /** Where comments are, for pins over the page. Only while there are some and no question does the app follow them. The page never gets these ids. Not for `shared`. */
+  /** Where comments are, for pins over the page. Only while there are some and no question does the app follow them. The page never gets these ids. */
   pins?: readonly CommentMarker[];
   /** Where they are in the web view, or nothing while the page moves and once they are not followed any more. */
   onPins?: (now?: Places) => void;
@@ -164,7 +164,7 @@ export function ArtifactView({ onLink, onFail, onShow, onEdges, onStop, ...what 
   };
   if (copy) return <Copied key={key} {...given} copy={copy} />;
   // Another page never gets the web view of the one before it.
-  return shared ? <Framed key={key} {...given} version={page} shared={shared} ask={ask} onAnswer={onAnswer} onCompose={onCompose} onSave={onSave} onPublish={onPublish} /> : <Page key={key} {...given} ask={ask} onAnswer={onAnswer} pins={pins} onPins={onPins} />;
+  return shared ? <Framed key={key} {...given} version={page} shared={shared} ask={ask} onAnswer={onAnswer} pins={pins} onPins={onPins} onCompose={onCompose} onSave={onSave} onPublish={onPublish} /> : <Page key={key} {...given} ask={ask} onAnswer={onAnswer} pins={pins} onPins={onPins} />;
 }
 
 type Given = Pick<Told, "onLink" | "onFail" | "onShow" | "onEdges"> & { uri: string; /** What loads first. It lies in the folder of `uri`. */ start: string; onStop: () => void };
@@ -190,9 +190,9 @@ function useTap() {
 }
 
 /** Asks the page while there is a question. `run` runs a script in the window of the web view. `open` gives the way to an artifact that is in a frame there. What this returns hears the page. */
-function useQuestion({ ask, onAnswer }: Pick<Online, "ask" | "onAnswer">, tapped: () => boolean, run: (script: string) => void, open?: () => ReturnType<typeof wayToPage>) {
+function useQuestion({ ask, onAnswer }: Pick<Online, "ask" | "onAnswer">, tapped: () => boolean, run: (script: string) => void, open?: (follow: boolean) => ReturnType<typeof wayToPage>) {
   const asked = useRef<ReturnType<typeof askPage>>(undefined), reader = useScreenReader();
-  const inject = useEffectEvent(run), way = useEffectEvent(() => open?.() ?? wayToPage(script => inject(script))), draw = useEffectEvent((place?: PreviewPlace) => run(marking(place, !!open))), /** VoiceOver and TalkBack press what they are at without a touch. */ just = useEffectEvent(() => reader || tapped()), answer = useEffectEvent((said: PageAnswer) => onAnswer?.(said));
+  const inject = useEffectEvent(run), way = useEffectEvent(() => open?.(false) ?? wayToPage(script => inject(script))), draw = useEffectEvent((place?: PreviewPlace) => run(marking(place, !!open))), /** VoiceOver and TalkBack press what they are at without a touch. */ just = useEffectEvent(() => reader || tapped()), answer = useEffectEvent((said: PageAnswer) => onAnswer?.(said));
   useEffect(() => {
     if (!ask) return;
     const { post, close } = way(), stop = () => {
@@ -208,23 +208,31 @@ function useQuestion({ ask, onAnswer }: Pick<Online, "ask" | "onAnswer">, tapped
   return (said: unknown) => asked.current?.hear(said);
 }
 
-/** Follows the places of the pins in a page that is opened by itself, anew with each page that has `loaded` there. Not beside a question: both would be the one that the page answers. */
-function usePins({ ask, pins, onPins }: Pick<Online, "ask" | "pins" | "onPins">, loaded: number, run: (script: string) => void) {
-  const followed = useRef<ReturnType<typeof followPlaces>>(undefined), on = pins !== undefined && !ask;
-  const inject = useEffectEvent(run), show = useEffectEvent((now?: Places) => onPins?.(now));
+/** So long the app waits before it follows the next page of an artifact in a frame. One that says all the time that it begins costs no more than that. */
+const PAUSE = 300;
+
+/** Follows the places of the pins, anew with each page that has `loaded`. Of an artifact in a frame, to which `open` gives the way, the app hears that the last page has gone.
+    Not beside a question: both would be the one that the page answers. */
+function usePins({ ask, pins, onPins }: Pick<Online, "ask" | "pins" | "onPins">, loaded: number, run: (script: string) => void, open?: (follow: boolean) => ReturnType<typeof wayToPage>) {
+  const followed = useRef<ReturnType<typeof followPlaces>>(undefined), on = pins !== undefined && !ask, framed = open !== undefined, [next, setNext] = useState(0);
+  const inject = useEffectEvent(run), way = useEffectEvent(() => open?.(true) ?? wayToPage(script => inject(script), true)), show = useEffectEvent((now?: Places) => onPins?.(now));
   useEffect(() => {
     if (!on) return;
-    const { post, close } = wayToPage(script => inject(script), true), stop = () => {
+    let later: ReturnType<typeof setTimeout> | undefined;
+    const { post, close } = way(), stop = () => {
       if (!followed.current) return;
       followed.current = undefined;
       follows.close();
       close();
       show();
     };
-    const follows = followed.current = followPlaces({ newId: randomUUID, post, show: now => show(now), end: stop });
-    return stop;
-  }, [on, loaded]);
-  useEffect(() => { if (pins) followed.current?.tell(pins); }, [on, loaded, pins]);
+    const follows = followed.current = followPlaces({ newId: randomUUID, post, patient: framed, show: now => show(now), end() {
+      stop();
+      if (framed) later = setTimeout(() => setNext(count => count + 1), PAUSE);
+    } });
+    return () => { clearTimeout(later); stop(); };
+  }, [on, loaded, framed, next]);
+  useEffect(() => { if (pins) followed.current?.tell(pins); }, [on, loaded, next, pins]);
   return (said: unknown) => followed.current?.hear(said);
 }
 
@@ -331,7 +339,7 @@ function Page({ uri, start, copy, ask, onAnswer, pins, onPins, onLink, onFail, o
  * can send the app messages, and what it says is checked in `src/artifact-bridge.ts`. All that the system tells of the web view is about this
  * page and not about the artifact.
  */
-function Framed({ uri, start, version, shared, ask, onAnswer, onLink, onCompose, onSave, onPublish, onFail, onShow, onEdges, onStop }: Given & Pick<Online, "ask" | "onAnswer" | "onCompose" | "onSave" | "onPublish"> & { version: string; shared: Shared }) {
+function Framed({ uri, start, version, shared, ask, onAnswer, pins, onPins, onLink, onCompose, onSave, onPublish, onFail, onShow, onEdges, onStop }: Given & Pick<Online, "ask" | "onAnswer" | "pins" | "onPins" | "onCompose" | "onSave" | "onPublish"> & { version: string; shared: Shared }) {
   const view = useRef<WebView<object>>(null), bridge = useRef<ReturnType<typeof openBridge>>(undefined), { touches, tapped } = useTap();
   const { baseUrl, slug, binding, onUnable } = shared;
   // One object for as long as this lasts, as the text is long.
@@ -342,8 +350,9 @@ function Framed({ uri, start, version, shared, ask, onAnswer, onLink, onCompose,
   const link = useEffectEvent((address: string) => { if (tapped()) onLink(address); });
   const compose = useEffectEvent((file: string, target?: CommentComposerTarget) => tapped(ASKED) && onCompose?.(file, target) === true);
   const save = useEffectEvent(async (...asked: Parameters<NonNullable<Online["onSave"]>>) => tapped(ASKED) ? onSave?.(...asked) : undefined);
-  const hear = useQuestion({ ask, onAnswer }, tapped, script => view.current?.injectJavaScript(script), () => ({ post: command => bridge.current?.comments(command), close: () => bridge.current?.comments(null) }));
-  const heard = useEffectEvent((said: unknown) => hear(said)), published = useEffectEvent(() => onPublish?.());
+  const inject = (script: string) => view.current?.injectJavaScript(script), wayIn = (follow: boolean) => ({ post: (command: PreviewCommentCommand) => bridge.current?.comments(command, follow), close: () => bridge.current?.comments(null) });
+  const hear = useQuestion({ ask, onAnswer }, tapped, inject, wayIn), hearPins = usePins({ ask, pins, onPins }, 0, inject, wayIn);
+  const heard = useEffectEvent((said: unknown) => { hear(said); hearPins(said); }), published = useEffectEvent(() => onPublish?.());
   const show = useEffectEvent(() => {
     shown.current = true;
     onShow?.();

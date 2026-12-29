@@ -102,12 +102,14 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's questions to a page th
     await open(path);
     const find = { kind: "html", schemaVersion: 1, filePath: "sub/index.html", selector: "#end", quote: { exact: "The last line" }, viewport: { width: 390, height: 700 } } as const;
     const close = ask({ find, covered: { top: 60, bottom: 0 } });
-    await page.waitForSelector("#reslope-mark", slow);
+    // The mark goes while the page still moves, and comes back.
+    await vi.waitFor(async () => {
+      const [mark, end] = await page.evaluate(() => ["reslope-mark", "end"].map(id => document.getElementById(id)?.getBoundingClientRect().top));
+      expect(Math.abs(mark! - end!)).toBeLessThan(3);
+      expect(end).toBeGreaterThan(60);
+      expect(end).toBeLessThan(680);
+    }, slow);
     expect(answers).toEqual([{ found: true }]);
-    const [mark, end] = await page.evaluate(() => ["reslope-mark", "end"].map(id => document.getElementById(id)!.getBoundingClientRect().top));
-    expect(Math.abs(mark! - end!)).toBeLessThan(3);
-    expect(end).toBeGreaterThan(60);
-    expect(end).toBeLessThan(680);
     // The page can be used meanwhile.
     expect(await selects()).toBe(false);
     await vi.waitFor(() => { expect(answers).toEqual([{ found: true }, { ended: "seen" }]); }, slow);

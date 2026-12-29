@@ -6,6 +6,7 @@ import { AppState, Dimensions, Platform } from "react-native";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { DataProvider, type Artifact, type Audience, type CommentServer, type Data, type Place, type Version } from "../src/data.ts";
 import type { Copy } from "../src/copies.ts";
+import type { ToPage } from "../src/artifact-bridge.ts";
 import { dropPins, pinsOf } from "../src/pins.ts";
 import type { CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
 import type { Likes, LikesSource } from "@reslope/ui/comments/core/likes";
@@ -1022,6 +1023,9 @@ describe("who can open an artifact", () => {
   });
 });
 
+/** What the app told its own page around an artifact. */
+const toFrame = () => webView.scripts.flatMap(script => { const all: ToPage[] = []; if (script.startsWith("artifactPage(")) new Function("artifactPage", script)((said: ToPage) => { all.push(said); }); return all; });
+let speak: (message: object) => Promise<void>;
 /** The page asks for something after a tap. Gives the status of the app's answer, or nothing without one. */
 async function framed() {
   uses.v3 = ["db"];
@@ -1031,6 +1035,7 @@ async function framed() {
   const heard = () => { let last; new Function("artifactPage", webView.scripts.at(-1)!)((said: unknown) => { last = said; }); return last! as { id?: number; status?: number; start: { nonce: string } }; };
   ({ nonce } = heard().start);
   const says = (message: object) => act(async () => { webView.told.onMessage!({ nativeEvent: { data: JSON.stringify({ nonce, id: ++id, ...message }) } } as never); await settled(); });
+  speak = says;
   await says({ op: "shown" });
   await act(settled);
   return async (message: object) => {
@@ -2153,13 +2158,7 @@ describe("the pins on the page", () => {
       clean();
       assert.deepEqual(asked, []);
     });
-    it("over an artifact with shared data, also in a web view that is too old for it", async () => {
-      await framed();
-      await press(all);
-      await act(() => new Promise(done => setTimeout(done, 60)));
-      clean();
-      assert.ok(named("Comments, 2 unread"));
-      await act(async () => root.render(null));
+    it("over an artifact with shared data in a web view that is too old for it", async () => {
       uses.v3 = ["db", "preview-frame"];
       await opens();
       clean();
@@ -2171,6 +2170,100 @@ describe("the pins on the page", () => {
       refused = { v3: "unreachable" };
       await opens("Show controls");
       clean();
+    });
+  });
+
+  describe("over an artifact with shared data", () => {
+    const asked = () => toFrame().flatMap(said => "comments" in said ? [said] : []), last = () => asked().findLast(({ comments }) => comments)!.comments!, turn = () => asked().at(-1)!.turn;
+    const sent = () => asked().flatMap(({ comments }) => comments?.command.type === "markers" ? [comments.command] : []), wait = (ms: number) => act(() => new Promise(done => setTimeout(done, ms)));
+    const says = async (...events: object[]) => { const { channelId, scope } = last(); await speak({ op: "comments", turn: turn(), said: [size, ...events.map(event => ({ protocol: "artifact-comments", schemaVersion: 1, channelId, scope, event }))] }); };
+    const markers = () => sent().at(-1)!.markers, of = (words: string) => markers().find(({ anchor }) => anchor.kind === "html" && anchor.quote!.exact.includes(words))!.threadId;
+    const come = async (filePath = "index.html") => { await says({ type: "ready", filePath }); if (markers().length) await says(places(lies(of("Net revenue"), 100), lies(of("Central Europe"), 200), lies(of("41 days"), 300))); };
+    beforeEach(async () => { await framed(); webView.scripts.length = 0; });
+
+    it("come with the controls and open what they stand for, and the page is told open places in its own file and random ids", async () => {
+      await wait(60);
+      assert.deepEqual(asked(), []);
+      await press(all);
+      await waitFor(() => asked().length);
+      await come();
+      assert.deepEqual(pins().map(each => names.find(name => each.getAttribute("aria-label")!.includes(name))), names);
+      const said = webView.scripts.join("\n");
+      // Two of the report's discussions are resolved, and one is about all of it.
+      for (const secret of [...names, "Can we split", "Monthly revenue", "9% above plan", "vienna", "\"split\"", "Title of a", "alex", "team.example"]) assert.ok(!said.includes(secret), secret);
+      assert.equal(markers().length, 3);
+      for (const marker of markers()) assert.deepEqual([Object.keys(marker), /^[\da-f-]{36}$/.test(marker.threadId)], [["threadId", "anchor"], true]);
+      const { length } = webView.scripts;
+      await act(async () => { pin("Priya Nair")!.click(); await settled(); });
+      await waitFor(() => named("Resolve"));
+      assert.match(document.querySelector("[role=dialog]")!.textContent!, /Can we split/);
+      assert.equal(webView.scripts.length, length, "the page hears nothing of the tap");
+    });
+
+    it("are told nothing of another file", async () => {
+      await press(all);
+      await waitFor(() => asked().length);
+      await come("other.html");
+      assert.ok(!sent().some(({ markers }) => markers.length));
+    });
+
+    for (const [name, leave] of Object.entries({
+      "when the controls close": () => press("Hide controls"),
+      "when a place is chosen": async () => { await press("Comments, 2 unread"); await waitFor(() => named("Comment on a place")); await press("Comment on a place"); },
+    })) it(`go ${name}: the page gets an empty list, and is not heard any more`, async () => {
+      await press(all);
+      await waitFor(() => asked().length);
+      await come();
+      assert.equal(pins().length, 3);
+      const { length } = asked(), { channelId } = last();
+      await leave();
+      assert.equal(pins().length, 0);
+      const [empty, cancel, end] = asked().slice(length);
+      assert.deepEqual([empty?.comments?.command, empty?.comments?.channelId, cancel?.comments?.command, end], [{ type: "markers", markers: [], visible: false }, channelId, { type: "cancel" }, { comments: null, turn: empty?.turn }]);
+      // What the app asks while a place is chosen has no place of a comment in it, and is not for pins.
+      assert.ok(!asked().slice(length + 3).some(({ comments, follow }) => follow || comments?.command.type === "markers" && comments.command.markers.length));
+    });
+
+    it("go with the page, and the next one is asked once after a pause, however often it says that it begins", async () => {
+      await press(all);
+      await waitFor(() => asked().length);
+      await come();
+      const channels = () => new Set(asked().flatMap(({ comments }) => comments ? [comments.channelId] : [])).size;
+      assert.equal(channels(), 1);
+      for (let each = 0; each < 20; each++) await speak({ op: "comments", turn: turn(), said: null });
+      assert.deepEqual([pins().length, channels()], [0, 1]);
+      await wait(320);
+      assert.equal(channels(), 2);
+      await come();
+      assert.equal(pins().length, 3);
+      // The pause that is under way ends with the controls.
+      await speak({ op: "comments", turn: turn(), said: null });
+      await press("Hide controls");
+      const { length } = webView.scripts;
+      await wait(400);
+      assert.equal(webView.scripts.length, length);
+    });
+
+    it("stay away without a word from a page that does not answer, which is asked once a second at most in the end", async () => {
+      await press(all);
+      const open = document.body.textContent;
+      await wait(4500);
+      assert.deepEqual([pins().length, document.body.textContent === open], [0, true]);
+      const { length } = asked();
+      assert.ok(length <= 11, String(length));
+      await come();
+      assert.equal(pins().length, 3, "and they come when it does answer");
+    });
+
+    it("ask the page nothing if the server does not say where the comments are", async () => {
+      await act(async () => root.render(null));
+      discussion = unpinned();
+      await framed();
+      webView.scripts.length = 0;
+      await press(all);
+      await wait(400);
+      assert.deepEqual([asked(), pins().length], [[], 0]);
+      assert.ok(named("Comments, 2 unread"));
     });
   });
 
