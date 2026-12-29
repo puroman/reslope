@@ -35,7 +35,12 @@ test("The app's panel has the reader's controls", async t => {
   const menu = ".reader-panel-menu [role=menu]";
   const box = (selector: string) => page.$eval(selector, element => { const { left, top, right, bottom, width } = element.getBoundingClientRect(); return { left, top, right, bottom, width }; });
   const settled = (tab: Page) => tab.evaluate(async () => { await Promise.allSettled(document.getAnimations().map(({ finished }) => finished)); });
-  const choose = (name: string) => page.locator(`${menu} ::-p-aria([name="${name}"][role="menuitem"])`).click();
+  // A menu that still grows cuts its entries off: the click would scroll to one, and the growth takes that back before the press.
+  const choose = async (name: string) => {
+    await page.waitForSelector(menu + ":not([data-starting-style])");
+    await settled(page);
+    await page.locator(`${menu} ::-p-aria([name="${name}"][role="menuitem"])`).click();
+  };
 
   await page.evaluateOnNewDocument(() => {
     const said: string[] = (window as any).said = [];
