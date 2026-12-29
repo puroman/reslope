@@ -5,7 +5,7 @@ import { ARTIFACT_CANVAS_FIELD, canvasColorFromMessage, FRAME_MESSAGES } from "@
 import { downloadLimits } from "@reslope/contracts/artifact-data-runtime";
 import { platformDestination } from "@reslope/contracts/preview-navigation";
 import type { FromPage, ToPage } from "../src/artifact-bridge";
-import { longestWord } from "../src/comment-words";
+import { longestPlaces, longestWord } from "../src/comment-words";
 
 // The app's own page around an artifact that uses shared data. It runs under the server's address, with the artifact in a
 // frame that can reach nothing of it. `bun run frame` builds it into `src/artifact-page.ts`.
@@ -100,6 +100,34 @@ const shownFile = () => new Promise<string | undefined>(resolve => {
 
 /** The app asks that script something now. */
 let asks = false;
+/** What the script has said since the app last heard it, while the app follows its pins: with each step of a scroll it says where they are, and only the last of that counts. */
+let words: { event?: { type?: string } }[] = [], passing = 0, seen = "";
+
+/** What the window shows, as `fetchView` of the app has it, but counted from the frame. The page can zoom in, and the frame can begin below the clock. */
+function view() {
+  const { pageLeft, pageTop, width } = visualViewport!, { left, top } = frame.getBoundingClientRect(), { clientWidth, clientHeight } = document.documentElement;
+  return [pageLeft - scrollX - left, pageTop - scrollY - top, width, clientWidth, clientHeight];
+}
+function pass() {
+  const now = view(), text = JSON.stringify(now);
+  if (words.length || text !== seen) tell({ op: "comments", said: [now, ...words] });
+  seen = text;
+  words = [];
+}
+/** Hears the script from now on, or no more. */
+function listen(now: boolean, follow = false) {
+  asks = now;
+  if (follow === passing > 0) return;
+  clearInterval(passing);
+  passing = follow ? window.setInterval(pass, 100) : 0;
+  words = [];
+  seen = "";
+}
+/** The page that the app asked is not there any more. */
+function gone() {
+  if (asks) tell({ op: "comments", said: null });
+  listen(false);
+}
 
 /** The app opens its comments for the place that the artifact names. */
 async function compose(target: CommentComposerTarget | undefined, signal: AbortSignal) {
@@ -162,13 +190,16 @@ window.addEventListener("message", ({ source, data }) => {
   } else if (data.type === "artifact:platform-navigation-ready") {
     // Every page of the artifact says this once, at its start. A short one can have loaded before the word is here.
     begun = true;
-    if (asks) tell({ op: "comments", said: null });
-    asks = false;
+    gone();
     if (silent) frame.dispatchEvent(new Event("load"));
     post({ type: "artifact:platform-navigation-enabled" });
   } else if (data.protocol === "artifact-comments") {
     // The artifact can post anything.
-    if (asks && JSON.stringify(data).length <= longestWord) tell({ op: "comments", said: [data] });
+    const places = data.event?.type === "places";
+    if (!asks || JSON.stringify(data).length > (passing && places ? longestPlaces : longestWord)) return;
+    if (!passing) return void tell({ op: "comments", said: [data] });
+    if (places) words = words.filter(({ event }) => event?.type !== "places");
+    if (words.length < 20) words.push(data);
   } else if (data.type === "artifact:external-navigation") tell({ op: "link", address: data.url });
   else if (data.type === "artifact:platform-navigation") {
     // A page of the server, seen from where that is mounted.
@@ -194,6 +225,8 @@ function onLoad(event: Event) {
       const left = loaded - refused < 1000;
       tell({ op: "empty", left });
       file = !left;
+      // Its pins would lie over the file. A question ends by itself.
+      if (file && passing) gone();
       // As the system shows a file by itself, dark on a dark phone.
       if (file) paint("Canvas", "light dark");
       makeRoom();
@@ -216,7 +249,7 @@ window.artifactPage = message => {
     renewed = message.renew;
     post({ type: FRAME_MESSAGES.address, url: renewed });
   } else if ("comments" in message) {
-    asks = message.comments !== null;
+    listen(message.comments !== null, message.follow);
     if (message.comments) post(message.comments);
   } else calls.get(message.id)?.(message);
 };

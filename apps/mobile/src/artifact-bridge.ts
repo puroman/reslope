@@ -62,7 +62,7 @@ export type FromPage = { op: string; [argument: string]: unknown };
 export type ToPage =
   | { start: { nonce: string; address: string; binding: string; part: number } }
   | { renew: string }
-  | { comments: PreviewCommentCommand | null }
+  | { comments: PreviewCommentCommand | null; /** The app follows the places of its pins. */ follow?: true }
   | { id: number; status?: number; headers?: Record<string, string>; body?: string; events?: true }
   | { id: number; event: string }
   | { id: number; end: true };
@@ -272,8 +272,9 @@ export function openBridge({ baseUrl, slug, address, nonce, send, run, onLink, o
       return true;
     },
 
-    /** Says something to the server's script for comments in the artifact, and hears it from then on. With nothing to say it is heard no more. */
-    comments(command: PreviewCommentCommand | null) { tell({ comments: command }); },
+    /** Says something to the server's script for comments in the artifact, and hears it from then on. With nothing to say it is heard no more. `follow`: for
+        `followPlaces`, which hears at most ten times a second and gets what the window shows of the artifact with it. */
+    comments(command: PreviewCommentCommand | null, follow = false) { tell({ comments: command, ...follow && { follow } }); },
 
     /** The page is gone, the person has signed out, or another version takes its place. Nothing comes back after this. */
     close() {
