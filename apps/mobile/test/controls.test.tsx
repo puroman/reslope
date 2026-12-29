@@ -1107,6 +1107,79 @@ describe("a file that an artifact saves", () => {
     }
   });
 
+  describe("a link", () => {
+    const server = team.baseUrl;
+    beforeEach(() => {
+      versions = [version(4, { current: true }), version(3)];
+      world = { openLink: async link => { did.push(`browser ${link}`); }, openLinked: ({ id }, { slug, version: which }) => { did.push(`open ${id} ${slug} ${which}`); } };
+    });
+    const went = () => done().filter(each => /^(open|browser) /.test(each));
+
+    it("to another artifact of the server opens it in the app with the same account, and any other the browser", async () => {
+      reader = { ...team, id: "second" };
+      const wants = await framed();
+      for (const link of [`${server}/s/b`, `${server}/s/b?version=v1`, `${server}/s/b#part`, `${server}/v/token`, "https://news.example.test/s/b"]) await wants({ op: "link", address: link });
+      assert.deepEqual(went(), ["open second b undefined", "open second b v1", `browser ${server}/s/b#part`, `browser ${server}/v/token`, "browser https://news.example.test/s/b"]);
+    });
+
+    it("to the version on the screen opens nothing, and to another version that one", async () => {
+      const wants = await framed(), link = (query = "") => wants({ op: "link", address: `${server}/s/a${query}` });
+      await link("?version=v3");
+      assert.deepEqual(went(), []);
+      // The page shows an older one, so the plain link leads on.
+      await link();
+      await link("?version=v4");
+      assert.deepEqual(went(), ["open team a undefined", "open team a v4"]);
+      did = [];
+      versions = [version(3, { current: true })];
+      await act(async () => root.unmount());
+      root = createRoot(document.querySelector("main")!);
+      await (await framed())({ op: "link", address: `${server}/s/a` });
+      assert.deepEqual(went(), []);
+    });
+
+    it("in a comment does the same, and closes the comments over the page", async () => {
+      const sample = sampleComments(), sheet = () => document.querySelector("[role=dialog]");
+      (await sample.thread("split")).messages.items[0]!.content = { state: "visible", format: "lightweight", body: `${server}/s/b and https://news.example.test/` };
+      discussion = sample;
+      await visit();
+      const tap = async (kind: string, words: string) => {
+        const find = () => [...document.querySelectorAll<HTMLElement>(kind)].find(each => !away(each) && (each.getAttribute("aria-label") ?? each.textContent)!.includes(words));
+        for (let each = 0; each < 20 && !find(); each++) await act(settled);
+        await act(async () => { find()!.click(); await settled(); });
+      };
+      await tap("[role=button], button", "Show controls");
+      await tap("[role=button], button", "Comments, ");
+      await tap("[role=button]", "Priya Nair");
+      await tap("[role=link]", "https://news");
+      assert.deepEqual([went(), sheet() !== null], [["browser https://news.example.test/"], true]);
+      await tap("[role=link]", "/s/b");
+      assert.deepEqual([went().at(-1), sheet()], ["open team b undefined", null]);
+    });
+
+    it("in a copy that the phone keeps does the same", async () => {
+      const copy = { name: "a", version: "v3", number: 3, uses: [] } as unknown as Copy;
+      world.copies = { ...sampleData.copies, find: async () => copy, open: () => ({ path: "/index.html", folder: "f", server, kept: {} }) } as never;
+      refused = { v3: "unreachable" };
+      await visit();
+      const link = async (targetUrl: string) => {
+        await touch();
+        await act(async () => { document.querySelector("iframe")!.dispatchEvent(new window.Event("touchend", { bubbles: true })); });
+        await act(async () => { webView.told.onOpenWindow!({ nativeEvent: { targetUrl } } as never); await settled(); });
+      };
+      for (const address of [`${server}/s/a?version=v3`, `${server}/s/b`, "https://news.example.test/"]) await link(address);
+      assert.deepEqual(went(), ["open team b undefined", "browser https://news.example.test/"]);
+    });
+
+    it("opens one artifact for two quick taps", async () => {
+      const wants = await framed();
+      await wants({ op: "link", address: `${server}/s/b` });
+      await act(async () => { window.dispatchEvent(new window.Event("leave")); });
+      await wants({ op: "link", address: `${server}/s/c` });
+      assert.deepEqual(went(), ["open team b undefined"]);
+    });
+  });
+
   it("tells of a file that came behind another app only when the app is in front again", async () => {
     const wants = await framed(), said = () => document.querySelector("main")!.textContent!.includes("The file wasn’t saved");
     await wants({ ...file, size: 3 });
