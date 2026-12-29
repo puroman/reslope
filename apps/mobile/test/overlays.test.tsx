@@ -283,6 +283,35 @@ describe("Android's sheet", () => {
     }
   });
 
+  it("shows no title where there is little height, so that the keyboard leaves the field of the emoji, but still says it", async t => {
+    const { EmojiList } = await import("../src/screens/emoji-list.tsx"), screen = Dimensions.get("window"), { width, height } = screen;
+    t.after(() => { Object.assign(screen, { width, height }); });
+    // As the walk of 29 December measured them on a turned phone: the clock ends at 48 and the keyboard begins at 284, with two pixels to a point.
+    const clock = 24, keyboard = 142;
+    /** Where the field ends. Nothing is laid out here, so this adds up the rows of 48 down to it. */
+    const fieldEnds = () => {
+      const rows = [...dialog()!.querySelectorAll("[data-class]")].filter(each => /(^| )(min-)?h-12( |$)/.test(each.getAttribute("data-class")!) && !each.parentElement!.closest("[data-class*='h-12']"));
+      const field = rows.findIndex(each => each.matches("input"));
+      assert.ok(field > 0);
+      return clock + 8 + 48 * (field + 1); // `my-2` is above the field
+    };
+    const sheet = (more?: object) => <Sheet open onClose={call("close")} title="Choose a reaction" resizable="full" scrolls {...more}><EmojiList chosen={[]} onChoose={() => {}} /></Sheet>;
+    const title = () => { const first = dialog()!.querySelector("[role=heading]")!; return [first.getAttribute("aria-label"), first.textContent]; };
+
+    Object.assign(screen, { width: 960, height: 412 });
+    await draw(sheet());
+    assert.ok(fieldEnds() <= keyboard, `the field ends at ${fieldEnds()}`);
+    assert.deepEqual(title(), ["Choose a reaction", ""]);
+    // Its button needs the row, and then the title is in it.
+    await draw(sheet({ button: { icon: "filter", label: "Filter", onPress: call("filter") } }));
+    assert.deepEqual(title(), [null, "Choose a reaction"]);
+
+    Object.assign(screen, { width: 412, height: 960 });
+    await draw(sheet());
+    assert.equal(fieldEnds(), 176);
+    assert.deepEqual(title(), [null, "Choose a reaction"]);
+  });
+
   it("goes back from what lies over it with the system's Back, and closes without that", async () => {
     const sheet = (over?: { back: string; onBack: () => void; content: ReactElement }) => <Sheet open onClose={call("close")} title="Comments" resizable="half" over={over}><p>The list</p></Sheet>;
     const back = () => act(async () => (asked.back ?? asked.dismiss)!());
