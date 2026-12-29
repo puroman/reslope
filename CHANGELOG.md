@@ -2,6 +2,31 @@
 
 This file lists the changes people notice in each release: what is new, what is faster, what is fixed and what to do when upgrading. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). While Reslope is below 1.0, a minor version may contain breaking changes, and they always come first. Changes for the next release are in [changelog](changelog).
 
+## 0.5.0 (2026-12-29)
+
+Reslope brings your servers and a library on your own computer into one desktop window. The phone changes below need a separate app build.
+
+### Added
+
+#### Desktop app
+
+- **Switch servers and accounts without losing your place.** Sign in through your browser, then switch between accounts from the top of the window. Each one keeps its own open page. [Using the desktop app](apps/desktop/README.md)
+- **Keep a library on this computer.** Choose **This Mac** on Apple silicon or **This computer** on Linux to start a local library. Its files and database stay on your computer. [How the local library works](apps/desktop/README.md#running-a-library-on-this-computer)
+
+#### Phone app (separate build)
+
+- **Follow links between artifacts in the app.** A link in a page or comment to another artifact on the same server opens with your current account. Go back to return to where you were. Share links and links to other sites still open in the browser.
+
+### Fixed
+
+#### Server and phone app
+
+- **Save a file after following a share link.** If you’ve commented through a link, you can save a file from the shared folder when you return in the phone app, as long as the link still allows it. The app checks the 50 MB limit before downloading. This fix needs both the updated server and a new phone build. [Download API](docs/API.md)
+
+#### Phone app (separate build)
+
+- **Read every comment at a shared pin.** The list stays beside the pin and fits on screen. In landscape, tapping the pin hides the keyboard without losing your draft. [Write a comment](docs/PHONE.md#write-a-comment)
+
 ## 0.4.2 (2026-12-29)
 
 Reslope keeps your place when you turn a phone to read a document and marks comments edited after a reply. This release includes the server, web app and command line. The phone and desktop changes below require separate app builds.
