@@ -128,6 +128,16 @@ it("asks for the folders again if they do not come, and drops those of the serve
   assert.doesNotMatch(text(), /Posters/);
 });
 
+it("leaves an iPhone's form where it is when Publish in the header is tapped, and also while it says how far it is", async () => {
+  const guarded = (name: string) => Boolean(button(name)!.closest("[data-testid=guard]"));
+  outcome = new Promise(() => {});
+  await draw();
+  assert.deepEqual([guarded("Publish"), field().closest("[data-testid=guard]")], [true, null]);
+  await send();
+  await act(async () => sent[0]!.events!.progress!(1, 2));
+  assert.equal(guarded("Publishing… 50%"), true);
+});
+
 it("has Publish below the page on Android, and only there", async () => {
   Platform.OS = "android";
   await draw();
