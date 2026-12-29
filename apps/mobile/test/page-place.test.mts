@@ -22,6 +22,8 @@ const recorded: Record<string, { from: Layout; at: number; steps: Step[] }> = {
   "sideways, with text that does not grow": { from: fixed, at: 3291, steps: [[-26, [402, 812, 4103, 1992, 51], 3291], [0, [750, 402, 4103, 1992, 51]]] },
 };
 
+const around = (part: Element): Element[] => part.parentElement ? [part.parentElement, ...around(part.parentElement)] : [];
+
 /** A page with a clock of its own. `snap`: it rests only at multiples of so much of the screen's height.
     As on an iPhone the page is really where the system has it, and hears of that one frame late, in whole points. Until then it takes its own word for
     done. A fixed place replaces the real one. A distance is added to it, wherever it is by then. */
@@ -51,7 +53,7 @@ function open([...first]: Layout, start: number, snap = false, body = "<p>Text</
     real = fit(then);
   };
   const scrolls = () => root.ownerDocument.dispatchEvent(new page.Event("scroll"));
-  Object.defineProperties(page.document, { scrollingElement: { value: root }, elementFromPoint: { value: () => part } });
+  Object.defineProperties(page.document, { scrollingElement: { value: root }, elementsFromPoint: { value: () => [part, ...around(part)] } });
   Object.defineProperties(root, {
     scrollTop: { get: () => at }, scrollHeight: { get: () => now[2] },
     scrollBy: { value: ({ top }: { top: number }) => asks(at + top, real + top) }, scrollTo: { value: ({ top }: { top: number }) => asks(top, Math.round(top)) },
