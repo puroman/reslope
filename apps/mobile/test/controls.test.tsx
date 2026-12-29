@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { act, type ComponentProps } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { AppState, Dimensions, Platform } from "react-native";
+import { AppState, Dimensions, Keyboard, Platform } from "react-native";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { DataProvider, type Artifact, type Audience, type CommentServer, type Data, type Place, type Version } from "../src/data.ts";
 import type { Copy } from "../src/copies.ts";
@@ -1480,6 +1480,79 @@ describe("beside the page of a turned phone", () => {
     await act(async () => { field().blur(); await settled(); });
     await turn(upright);
     assert.equal(tall(), false);
+  });
+
+  const low = () => sheet()!.querySelector("[data-height]")!.getAttribute("data-height") !== '"large"', area = () => document.querySelector("textarea")!;
+  const settles = (time = 320) => act(() => new Promise(done => setTimeout(done, time)));
+  const types = (text: string) => act(async () => { Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!.call(area(), text); area().dispatchEvent(new window.Event("input", { bubbles: true })); });
+  /** The person begins to write on the upright phone. */
+  const begins = async (what: string) => {
+    if (what === "an edit") { await press("Edit"); return settles(); }
+    await act(async () => { area().focus(); await settled(); });
+    if (what === "a begun reply") await types("Half");
+  };
+  /** The phone says that the field, which can be gone by the time it says so, has lost the keyboard. */
+  const blurOf = (field = area()) => {
+    const { onBlur } = Object.entries(field).find(([key]) => key.startsWith("__reactProps"))![1] as { onBlur: (event: object) => void };
+    return () => onBlur({ nativeEvent: { target: field }, target: field, currentTarget: field });
+  };
+  const isUp = Keyboard.isVisible;
+  afterEach(() => { Keyboard.isVisible = isUp; });
+  for (const what of ["an edit", "a begun reply", "an empty reply"]) for (const when of ["before the turn", "on the turned phone", "as it turns back", "after it turned back", "never"]) for (const up of [true, false]) it(`${what} over a turn, with a blur ${when} and the keyboard ${up ? "up" : "closed"}`, async () => {
+    await turn(upright);
+    await comments();
+    await discuss();
+    assert.ok(low());
+    await begins(what);
+    Keyboard.isVisible = () => up;
+    const blurs = async (now: string) => { if (when === now) await act(async () => { blurOf()(); await settled(); }); };
+    await blurs("before the turn");
+    await turn(wide);
+    await blurs("on the turned phone");
+    const old = blurOf();
+    viewSize = upright;
+    await act(async () => { if (when === "as it turns back") old(); await draw(); await settled(); });
+    if (when === "after it turned back") await act(async () => { old(); await settled(); });
+    // One that is told while the keyboard is up is not the person's. With the keyboard closed only the height is kept, and only for what is written.
+    const has = up || when === "never" || when === "after it turned back", stands = () => [!low(), document.activeElement === area()];
+    assert.deepEqual(stands(), [has || what !== "an empty reply", has]);
+    // Nor does a late one of the field that is gone count at the next turn.
+    await turn(wide);
+    await turn(upright);
+    const still = up || when === "never";
+    assert.deepEqual(stands(), [still || what !== "an empty reply", still]);
+  });
+
+  it("the sheet of a phone that is turned back is as it was for somebody who reads, also with the keyboard for the page", async () => {
+    await turn(upright);
+    await comments();
+    await discuss();
+    for (const up of [false, true]) {
+      Keyboard.isVisible = () => up;
+      await turn(wide);
+      await turn(upright);
+      assert.deepEqual([low(), document.activeElement === area()], [true, false]);
+    }
+  });
+
+  for (const [what, writes, ends] of [
+    ["Cancel", "an edit", () => press("Cancel")],
+    ["an erased reply", "a begun reply", () => types("")],
+    ["another discussion", "a begun reply", async () => { await press("Back to comments"); await act(async () => { find("Central Europe")!.click(); await settled(); }); }],
+  ] as const) it(`a turned sheet is no longer tall after ${what}`, async () => {
+    await turn(upright);
+    await comments();
+    await discuss();
+    await begins(writes);
+    await act(async () => { blurOf()(); await settled(); });
+    await turn(wide);
+    await turn(upright);
+    assert.equal(low(), false);
+    await turn(wide);
+    await ends();
+    await settles();
+    await turn(upright);
+    assert.deepEqual([low(), document.activeElement === area()], [true, false]);
   });
 
   const scrolled = () => [...document.querySelectorAll("*")].map(({ scrollTop }) => scrollTop).filter(Boolean);
