@@ -4807,7 +4807,7 @@
                 "maximum": 9007199254740991
               },
               "tenant_id": {
-                "description": "Active workspace ID. Use the same workspace throughout, including on retries. Defaults to the account workspace.",
+                "description": "Active workspace ID from template_search or template_source. Use the same workspace throughout, including on retries.",
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 200
@@ -4836,6 +4836,26 @@
               },
               "canPublishWorkspace": {
                 "type": "boolean"
+              },
+              "workspaces": {
+                "description": "Workspace memberships. Pass a workspaceId as tenant_id to search that workspace.",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "workspaceId": {
+                      "type": "string"
+                    },
+                    "workspaceName": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "workspaceId",
+                    "workspaceName"
+                  ],
+                  "additionalProperties": {}
+                }
               },
               "templates": {
                 "type": "array",
@@ -4942,7 +4962,7 @@
                 "description": "Stable catalog ID from reslope_template_search, distinct from an artifact slug."
               },
               "tenant_id": {
-                "description": "Active workspace ID. Use the same workspace throughout, including on retries. Defaults to the account workspace.",
+                "description": "Active workspace ID from template_search or template_source. Use the same workspace throughout, including on retries.",
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 200
@@ -5065,7 +5085,7 @@
         {
           "name": "reslope_template_source",
           "title": "Review files before saving a template",
-          "description": "Before saving your own artifact, inspect its versionId, files and workspace. Review embedded data with reslope_read or reslope_export at this version. Remove sensitive values before saving.",
+          "description": "Before saving your own artifact, inspect its versionId, files and workspace. Without a workspace selection, this uses the artifact's workspace. Use the returned workspaceId as tenant_id when saving. Review embedded data with reslope_read or reslope_export at this version. Remove sensitive values before saving.",
           "inputSchema": {
             "$schema": "http://json-schema.org/draft-07/schema#",
             "type": "object",
@@ -5077,7 +5097,7 @@
                 "description": "Artifact identifier returned by find/publish, or the slug in its /s/ URL. Not a local path."
               },
               "tenant_id": {
-                "description": "Active workspace ID. Use the same workspace throughout, including on retries. Defaults to the account workspace.",
+                "description": "Active workspace ID from template_search or template_source. Use the same workspace throughout, including on retries.",
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 200
@@ -5239,7 +5259,7 @@
                 "description": "Choose a new unique ID before sending, e.g. a UUID. For retries reuse it and all arguments exactly."
               },
               "tenant_id": {
-                "description": "Active workspace ID. Use the same workspace throughout, including on retries. Defaults to the account workspace.",
+                "description": "Active workspace ID from template_search or template_source. Use the same workspace throughout, including on retries.",
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 200
@@ -5352,7 +5372,7 @@
                 "description": "Confirm that the files and embedded values were reviewed for the chosen audience."
               },
               "tenant_id": {
-                "description": "Active workspace ID. Use the same workspace throughout, including on retries. Defaults to the account workspace.",
+                "description": "Active workspace ID from template_search or template_source. Use the same workspace throughout, including on retries.",
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 200
@@ -5371,7 +5391,7 @@
             "idempotentHint": true,
             "readOnlyHint": false,
             "openWorldHint": true,
-            "destructiveHint": false
+            "destructiveHint": true
           },
           "execution": {
             "taskSupport": "forbidden"
@@ -5516,7 +5536,7 @@
                 "maxLength": 120
               },
               "tenant_id": {
-                "description": "Active workspace ID. Use the same workspace throughout, including on retries. Defaults to the account workspace.",
+                "description": "Active workspace ID from template_search or template_source. Use the same workspace throughout, including on retries.",
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 200
@@ -5639,7 +5659,7 @@
         {
           "name": "reslope_template_delete",
           "title": "Remove a template",
-          "description": "Remove a managed template after explicit confirmation. This revokes the viewer grant created for a workspace snapshot. The original artifact and existing copies stay.",
+          "description": "Remove a managed template after explicit confirmation. This revokes the snapshot's workspace viewer grant if unchanged. If grantRetained is true, report the warning to the user. The original artifact and existing copies stay.",
           "inputSchema": {
             "$schema": "http://json-schema.org/draft-07/schema#",
             "type": "object",
@@ -5656,7 +5676,7 @@
                 "const": true
               },
               "tenant_id": {
-                "description": "Active workspace ID. Use the same workspace throughout, including on retries. Defaults to the account workspace.",
+                "description": "Active workspace ID from template_search or template_source. Use the same workspace throughout, including on retries.",
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 200
@@ -5684,6 +5704,12 @@
               "ok": {
                 "type": "boolean",
                 "const": true
+              },
+              "grantRetained": {
+                "type": "boolean"
+              },
+              "warning": {
+                "type": "string"
               }
             },
             "required": [
