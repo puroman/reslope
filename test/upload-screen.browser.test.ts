@@ -549,14 +549,23 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
     const versions = async (siteId: string) => Number((await rbacQuery("SELECT COUNT(*) AS n FROM versions WHERE site_id=$1", [siteId]))[0].n);
     const next = () => page.locator("#next").click();
     const choose = async (file: string) => { await pick(next, file); await page.waitForSelector('[role="dialog"][data-open]'); };
-    const question = () => page.$eval('[role="dialog"][data-open]', dialog => [dialog.querySelector("h2")!.textContent, dialog.querySelector(".upload-content")!.textContent, dialog.querySelector("[role=status]")!.textContent]);
+    const upload = '[role="dialog"][data-open] .ds-dialog-foot button[data-variant="primary"]', status = '[role="dialog"][data-open] [role=status]';
+    /** Who can open it is the server's answer. Until it is there, a part of the question is missing and the button waits. */
+    const question = async () => {
+      await page.waitForSelector(upload + ":enabled");
+      return page.$eval('[role="dialog"][data-open]', dialog => [dialog.querySelector("h2")!.textContent, dialog.querySelector(".upload-content")!.textContent, dialog.querySelector("[role=status]")!.textContent]);
+    };
     const ready = (number: number) => says(`Version ${number} is ready`);
     const someoneElse = (slug: string, content: UploadInput = { mode: "folder", files: folderFiles({ "index.html": "<h1>Someone else</h1>" }) }) => replaceSiteContent(slug, content, testAudit());
     const writes = () => api.count(({ method }) => method !== "GET");
 
     it("opens the file dialog at once, asks the small question and looks like any upload", async () => {
-      const site = await open();
+      const site = await open(), sharing = api.hold(call => call.method === "GET" && call.path === `/api/v1/artifacts/${site.slug}/sharing`);
       await choose(await zip("second.zip", "second"));
+      await sharing.arrived;
+      expect(await page.$eval(status, text => text.textContent)).toBe("It becomes version 2 of “Quarterly report”.");
+      expect(await page.$eval(upload, button => (button as HTMLButtonElement).disabled)).toBe(true);
+      sharing.release();
       expect(await question()).toEqual(["Upload a new version", expect.stringMatching(/^second\.zip\d+ B$/),
         "It becomes version 2 of “Quarterly report”. Everyone will be able to find and open it."]);
       expect(await page.$$eval(".ds-dialog-foot button", buttons => buttons.map(button => button.textContent))).toEqual(["Cancel", "Upload"]);
