@@ -11,18 +11,22 @@ import { buildCommentPdf } from "./fixtures/comment-pdf";
 
 const ANDROID = "Mozilla/5.0 (Linux; Android 16; Pixel 10 Build/BP2A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/146.0.0.0 Mobile Safari/537.36";
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148";
-/** What an Android phone with three buttons leaves of its screen for the page. */
-const upright = { width: 411, height: 848, isMobile: true, hasTouch: true }, sideways = { ...upright, width: 848, height: 387 };
+/** What an Android phone with three buttons leaves of its screen for the page. Turned, the page has the whole screen for a moment, until the app has made room for the camera and the buttons. */
+const upright = { width: 412, height: 848, isMobile: true, hasTouch: true }, whole = { ...upright, width: 960, height: 412 }, sideways = { ...upright, width: 848, height: 388 };
 const ROOT = "/api/preview/deck~key/";
 
 describe.skipIf(!process.env.E2E_CHROME)("A page for the app on a phone that turns", () => {
   let server: Server, browser: Browser, origin: string, page: Page | undefined;
   beforeAll(async () => {
     // Slides, 16 to 9.
-    const pdf = new TextDecoder().decode(buildCommentPdf(6)).replace("[0 0 612 792]", "[0 0 960 540]");
-    const [viewer] = buildDocumentWrapperFiles("", { format: "pdf", originalName: "Deck.pdf", originalRelpath: "original/Deck.pdf" }, pdf.length, null);
+    const files: Record<string, string | Uint8Array> = { "original/Deck.pdf": new TextDecoder().decode(buildCommentPdf(6)).replace("[0 0 612 792]", "[0 0 960 540]"), "original/Report.pdf": buildCommentPdf(24) };
+    const viewer = (originalRelpath: string) => {
+      const [{ bytes }] = buildDocumentWrapperFiles("", { format: "pdf", originalName: path.basename(originalRelpath), originalRelpath }, files[originalRelpath]!.length, null);
+      return refreshDocumentWrapper("", new TextDecoder().decode(bytes), false, true)!;
+    };
     const pages: Record<string, string> = {
-      "deck.html": refreshDocumentWrapper("", new TextDecoder().decode(viewer.bytes), false, true)!,
+      "deck.html": viewer("original/Deck.pdf"),
+      "report.html": viewer("original/Report.pdf"),
       // Their height follows the width of the screen.
       "slides.html": `<!doctype html><html><head><meta name="viewport" content="width=device-width"><style>body{margin:0}section{width:100vw;height:56.25vw}</style></head><body>${"<section><h1>Slide</h1></section>".repeat(60)}</body></html>`,
     };
@@ -34,14 +38,14 @@ describe.skipIf(!process.env.E2E_CHROME)("A page for the app on a phone that tur
         const bytes = await readFile(path.join("public", pathname)).catch(() => null);
         return void response.writeHead(bytes ? 200 : 404).end(bytes);
       }
-      if (name === "original/Deck.pdf") return void response.end(pdf);
+      if (files[name]) return void response.end(files[name]);
       response.setHeader("content-type", "text/html");
       // The app's own page around an artifact that uses shared data.
       if (pathname === "/app") return void response.end(`<!doctype html><meta name="viewport" content="width=device-width"><style>html,body{margin:0;height:100%}iframe{border:0;display:block;width:100%;height:100%}</style>
         <iframe sandbox="allow-scripts allow-forms allow-modals" src="${ROOT}slides.html"></iframe>`);
       if (!pages[name]) return void response.writeHead(404).end();
       response.setHeader("content-security-policy", PREVIEW_SANDBOX_CSP);
-      response.end(framePage(pages[name], { root: ROOT, mount: "", reader: origin, path: name, document: name === "deck.html", forApp: true }));
+      response.end(framePage(pages[name], { root: ROOT, mount: "", reader: origin, path: name, document: name !== "slides.html", forApp: true }));
     });
     await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
     origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -81,19 +85,27 @@ describe.skipIf(!process.env.E2E_CHROME)("A page for the app on a phone that tur
         const { top, height } = slide.getBoundingClientRect(), down = innerHeight / 4 - top;
         return down < 0 ? at : index + 1 + Math.min(down / height, 1);
       }, 0)),
-      turn: async (to: typeof upright) => { await page!.setViewport(to); await pause(900); },
+      turn: async (to: typeof upright) => {
+        if (to === sideways) { await page!.setViewport(whole); await pause(50); }
+        await page!.setViewport(to);
+        await pause(900);
+      },
+      /** How far the browser is zoomed, and how wide the page is. */
+      size: async () => [await page!.evaluate(() => visualViewport!.scale), await frame().evaluate(() => document.documentElement.scrollWidth)],
     };
   }
 
   it.each([
     ["a deck in the document viewer", `${ROOT}deck.html`, ".pdf-page canvas", 3.6],
+    ["a long document", `${ROOT}report.html`, ".pdf-page canvas", 12.5],
     ["slides as wide as the screen, in the frame of an artifact with shared data", "/app", "section", 30.3],
-  ])("keeps the place on Android, there and back twice: %s", async (_, address, slides, from) => {
-    const { go, keepers, place, turn } = await open(address, ANDROID, slides), places: number[] = [];
+  ])("keeps the place and the width on Android, there and back twice: %s", async (_, address, slides, from) => {
+    const { go, keepers, place, size, turn } = await open(address, ANDROID, slides), places: number[] = [], sizes: number[][] = [];
     await go(from);
     places.push(await place());
-    for (const to of [sideways, upright, sideways, upright]) { await turn(to); places.push(await place()); }
-    console.info(places.map(at => at.toFixed(2)).join(" → "));
+    for (const to of [sideways, upright, sideways, upright]) { await turn(to); places.push(await place()); sizes.push(await size()); }
+    console.info(places.map(at => at.toFixed(2)).join(" → "), JSON.stringify(sizes));
+    expect(sizes).toEqual([sideways, upright, sideways, upright].map(({ width }) => [1, width]));
     for (const at of places) expect(Math.abs(at - from)).toBeLessThan(0.05);
     expect(await keepers()).toBe(1);
   }, 30_000);

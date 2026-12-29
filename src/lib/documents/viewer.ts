@@ -117,7 +117,7 @@ function showDocument(vendor: string, load: () => Promise<PdfJs>, loadWorker: ()
       canvas.dataset.page = canvas.dataset.commentPage = String(number); // a comment can point at a page before it is drawn
       canvas.dataset.commentFile = commentFile;
       frame.append(canvas);
-      return { number, frame, canvas, drawn: "", failedAt: 0 };
+      return { number, frame, canvas, drawn: "", natural: undefined as { width: number; height: number } | undefined, failedAt: 0 };
     });
     type Sheet = typeof sheets[number];
     stage.append(...sheets.map(sheet => sheet.frame));
@@ -131,13 +131,15 @@ function showDocument(vendor: string, load: () => Promise<PdfJs>, loadWorker: ()
       return width < 40 ? 0 : Math.min(Math.max(0.1, Math.min((width - 24) / natural.width, 1.5)) * zoom, largestScale(natural));
     }
 
-    /** Pages that are not drawn take the size of the first one, so the scroll bar is about right. */
+    /** Pages that were never drawn take the size of the first one, so the scroll bar is about right. Drawn ones change too: one that kept the width of
+        a wider screen would make the whole page that wide, and a phone zooms out to show it. */
     function layOut() {
-      const scale = scaleFor(first) || 1;
-      for (const { canvas, drawn } of sheets) {
-        if (drawn) continue;
-        canvas.style.width = `${Math.floor(first.width * scale)}px`;
-        canvas.style.height = `${Math.floor(first.height * scale)}px`;
+      for (const { frame, canvas, drawn, natural = first } of sheets) {
+        const scale = scaleFor(natural);
+        if (drawn && !scale) continue;
+        canvas.style.width = `${Math.floor(natural.width * (scale || 1))}px`;
+        canvas.style.height = `${Math.floor(natural.height * (scale || 1))}px`;
+        frame.style.setProperty("--total-scale-factor", String(scale || 1)); // the size of the text over it
       }
     }
 
@@ -183,17 +185,17 @@ function showDocument(vendor: string, load: () => Promise<PdfJs>, loadWorker: ()
 
     async function drawSheet(sheet: Sheet) {
       if (sheet.failedAt === zoom) return;
-      const page = await source.getPage(sheet.number), scale = scaleFor(page.getViewport({ scale: 1 }));
+      const page = await source.getPage(sheet.number), scale = scaleFor(sheet.natural = page.getViewport({ scale: 1 }));
       tell("page-got", sheet.number);
       const wanted = `${scale}@${density()}`;
       if (!scale || sheet.drawn === wanted) return;
       const { viewport, task } = draw(sheet.canvas, page, scale);
+      sheet.frame.style.setProperty("--total-scale-factor", String(viewport.scale));
       await task.promise;
       clearText(sheet);
       const container = document.createElement("div");
       container.className = "textLayer";
       container.dataset.commentTextPage = String(sheet.number);
-      container.style.setProperty("--total-scale-factor", String(viewport.scale));
       sheet.frame.append(container);
       try { await new pdf.TextLayer({ textContentSource: await page.getTextContent(), container, viewport }).render(); }
       catch { container.replaceChildren(); } // the drawing is still good, and comments can mark an area of it
