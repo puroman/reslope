@@ -3,7 +3,7 @@ import { cn } from "@reslope/ui/cn";
 import "@reslope/ui/reader/reader.css";
 import "./floating-reader.css";
 import { ReaderLivePanel } from "./reader-live-panel";
-import { menuClass, popup, ReaderGroup } from "./reader-group";
+import { aloneInPlay, menuClass, popup, ReaderGroup } from "./reader-group";
 import { coverClass, stageWrapClass, viewerClass } from "./reader-frame";
 import { cloneElement, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type AnchorHTMLAttributes, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
@@ -234,12 +234,13 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   const lost = arrival === "missing" || arrival === "failed" ? arrival : undefined;
   const sendPreviewTheme = useReaderCanvas(frameRef, frameKey, arrival === "silent" ? isPage(previewFile) ? "page" : "file" : undefined);
   useArtifactOnItsWay(!arrival);
-  /** The frame in which the document viewer shows one page at a time, as high as the frame. Any page can say so, which is harmless: it only gets a lower frame itself, until the next page loads. */
+  /** The frame in which the document viewer shows one page at a time, as high as the frame. Any page can say so, which is harmless: it only gets a lower frame itself, and in the app no comments and no buttons beside it but Back, until the next page loads. */
   const [slideshow, setSlideshow] = useState<string>();
   useFrameMessage(frameRef, data => {
     const { event, detail } = (data.artifactDocViewer ?? {}) as { event?: unknown; detail?: unknown };
     if (event === "slideshow") setSlideshow(detail === "enter" ? frameKey : undefined);
   });
+  const alone = aloneInPlay && slideshow === frameKey;
   const fragmentBridge = useRef<ReturnType<typeof bindPreviewLocation>>(null);
   useLayoutEffect(() => {
     const frame = frameRef.current;
@@ -454,7 +455,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
         {wayOut && <VersionLink className="reader-way-out flex min-h-11 max-w-full min-w-0 items-center underline underline-offset-3" href={wayOut.href} title={wayOut.label} onClick={follow}><span className="truncate">{wayOut.label}</span></VersionLink>}
         {!wayOut && move?.word && <Button variant="ghost" size="sm" className="-me-3 min-h-11 px-3 text-[length:inherit] underline underline-offset-3" onClick={move.open}>{move.word.next}</Button>}
       </>}
-      panel={{ word: older ? "older" : status?.draft ? "draft" : word ? "retired" : null, open: sharing ? "share" : covered || comparison ? "dialog" : surface ? "more" : null, menu: surface === "menu",
+      panel={{ word: older ? "older" : status?.draft ? "draft" : word ? "retired" : null, open: sharing ? "share" : covered || comparison || alone ? "dialog" : surface ? "more" : null, menu: surface === "menu",
         comments: Boolean(discussion), shares: !closed && !opened?.byLink, menus: !closed && menus, saving: savingShare,
         first: !closed && wayOut && <MenuLinkItem closeOnClick label={wayOut.label} icon={<ArrowRight size={16} />} render={<VersionLink href={wayOut.href} />} onClick={follow} />,
         share: on => { if (on) share(); else setSharing(null); },
@@ -496,7 +497,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     {discussion && <CommentSession.Provider value={{ auth: { loading: false, oidcEnabled: discussion.oidcEnabled,
       user: discussion.userId ? { id: discussion.userId } : null }, replaceBrowserUrl: replaceUrl }}>
       <CommentWorkspace key={JSON.stringify([discussion.siteId, version.id, discussion.shareId, discussion.userId])}
-        visible={!livePanel && controls && !sharing}
+        visible={!livePanel && controls && !sharing && !alone}
         floating={{ reveal, actionSlot, indicatorSlot, home: toggle, compare: setComparison }}
         slug={slug} scope={{ siteId: discussion.siteId, versionId: version.id,
           entry: discussion.shareId ? { kind: "share", shareId: discussion.shareId } : { kind: "main" } }}

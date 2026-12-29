@@ -318,6 +318,7 @@ it("gets an artifact from the page of a server, also when nobody has opened the 
   await until(() => app.ask("run", 0, "innerWidth <= 480 && innerHeight <= 360"), "The window does not get small");
   await pressIn(view, "[role=menuitem]", "Get to " + name);
   await says("Get “Autumn plan” to " + name);
+  await says("You can then open it without internet. A Word, Excel or PowerPoint file opens in another program.");
   await until(async () => await app.ask("run", 0, "document.activeElement.innerText") === "Get to " + name, "The keyboard is not on the button");
   assert.equal(await app.ask("run", 0, `document.querySelector(".move .dialog").scrollTop`), 0, "The window about Get does not begin at its top");
   await app.ask("size", 1200, 800);
