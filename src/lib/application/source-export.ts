@@ -5,12 +5,15 @@ import { rbacQuery } from "@/lib/db";
 import { getVersion } from "@/lib/db-sites";
 import { managementReason } from "@/lib/management-reason";
 import { versionStream } from "@/lib/package-processing";
+import { publicationPolicy } from "@/lib/publication-policy";
 import type { RbacQuery } from "@/lib/rbac-store";
 import { managementRole, recordRbacAudit } from "@/lib/rbac-access";
 import { ARCHIVE_TYPES, downloadHeaders, type Download } from "@/lib/reading/download";
 import { getReadableView, refuseView } from "@/lib/read-view";
 import { canReadVersion, readAccess } from "@/lib/share";
-import { exportSiteZip } from "@/lib/sites";
+import { resolveSession } from "@/lib/session";
+import { bearer } from "@/lib/sign-in/credentials";
+import { exportSiteZip, getSiteView } from "@/lib/sites";
 import { auditor } from "@/lib/token-powers";
 import type { Session, Site, Version } from "@/lib/types";
 
@@ -51,6 +54,18 @@ export async function openExport(request: Request, slug: string, names: (query: 
     site, session, version: version?.siteId === site.id ? version : null,
     audit: q => recordSourceTaken(request, site, session, q),
   };
+}
+
+/**
+ * The version an app shows to somebody who may read it only through a link they once wrote through. The app has no token of
+ * that link, so its receipt decides, as for the preview address, which takes no bearer either. Only for one file of it.
+ */
+export async function openReturnVisit(request: Request, slug: string, versionId: string | null): Promise<ExportedVersion | null> {
+  const stored = (await getSiteView(slug))?.site;
+  if (!stored || !versionId || bearer(request.headers.get("authorization"))) return null;
+  const site = await publicationPolicy.readerSite(request, stored), session = await resolveSession(request);
+  if (!session || !await canReadVersion(request, site, versionId, session)) return null;
+  return { site, session, version: await getVersion(versionId), audit: q => recordSourceTaken(request, site, session, q) };
 }
 
 /** The archive a package was uploaded as, byte for byte. */

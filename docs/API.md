@@ -149,7 +149,7 @@ A request that a limit refuses gets `429`. `Retry-After` is the number of second
 | `GET /api/v1/artifacts/<slug>/admin-activity` | [Read administrator activity](#read-administrator-activity) |
 | `POST /api/v1/artifacts/<slug>/rollback` | Bring back an earlier version |
 | `GET, POST, PATCH /api/v1/artifacts/<slug>/fork` | Whether it may be copied; copy it; allow copying |
-| `GET /api/v1/artifacts/<slug>/download` | The original file. For an uploaded folder or archive, `file=<path>` sends one file of it, except hidden ones |
+| `GET /api/v1/artifacts/<slug>/download` | The original file. For an uploaded folder or archive, `file=<path>` sends one file of it, except hidden ones. `x-artifact-size` is its size in bytes |
 | `GET /api/v1/artifacts/<slug>/export` | One version as a ZIP |
 | `GET /api/v1/artifacts/<slug>/text` | The text of a version |
 | `GET /api/v1/artifacts/<slug>/grep` | Find literal text in its files |
