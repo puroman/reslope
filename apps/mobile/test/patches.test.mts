@@ -144,7 +144,10 @@ it("reads the sides of a turned page from the one picture that is taken for its 
   assert.deepEqual([iphone!.split("[self look:").length, iphone!.split("[me look:").length, iphone!.split("performSelector:@selector(lookAtEdge)").length, android!.split("postDelayed").length], [2, 2, 3, 2]);
   // A new width brings the waiting look forward, in place of it, and a look that is under way then does not put it off again.
   assert.match(iphone!, /if \(_edges && _webView\.frame\.size\.width != self\.bounds\.size\.width\) \{\n +_resized = NSProcessInfo\.processInfo\.systemUptime;\n +\[NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector\(lookAtEdge\) object:nil\];\n +\[self performSelector:@selector\(lookAtEdge\) withObject:nil afterDelay:0\.25\];\n +\}\n[^}]*?_webView\.frame = self\.bounds;/);
-  assert.ok(iphone!.includes("afterDelay:loads && !me->_webView.loading ? 0 : NSProcessInfo.processInfo.systemUptime - me->_resized < 0.25 ? 0.25 : 1];"));
+  // While the phone turns, the picture is empty where the page has not grown to yet. That is no black: such a picture says nothing, and the next look comes soon.
+  assert.ok(iphone!.includes(`NSString *name = most && at[3] < 255 ? @"" :`));
+  assert.match(iphone!, /if \(sides && !\(left\.length && right\.length\)\) return then\(me, nil, nil\);\n +NSString \*top = /);
+  assert.match(iphone!, /afterDelay:[^\n]+\n +if \(!color\) return;\n/);
   // Only beside a page that does not fill the screen. Upright all is as before.
   assert.match(iphone!, /BOOL beside = wide < page\.window\.bounds\.size\.width - 1,/);
   assert.match(iphone!, /\[self look:beside \? page\.bounds : starts \? CGRectMake\(0, top, 2, 2\) : CGRectMake\(0, 0, wide, MAX\(page\.safeAreaInsets\.top, 20\)\) sides:beside then:/);
@@ -157,6 +160,23 @@ it("reads the sides of a turned page from the one picture that is taken for its 
     assert.ok(bridge!.includes(`.${side} = nullSafeString([dictionary valueForKey:@"${side}"])`));
     assert.ok(android!.includes(`"${side}"`));
   }
+});
+
+it("looks again soon after a turn, and once a second at most when no picture comes", async () => {
+  const source = await readFile(join(library, "apple/RNCWebViewImpl.m"), "utf8"), [, delay] = /\[me performSelector:@selector\(lookAtEdge\) withObject:nil afterDelay:(.+)\];/.exec(source)!;
+  assert.ok(source.includes("NSTimeInterval since = NSProcessInfo.processInfo.systemUptime - me->_resized;"));
+  // It reads as JavaScript too, so it runs here with a clock of its own.
+  const wait = new Function("loads", "loading", "color", "since", `return ${delay!.replace("me->_webView.loading", "loading").replace("NSProcessInfo.processInfo.systemUptime - me->_resized", "since")}`) as (loads: boolean, loading: boolean, color: boolean, since: number) => number;
+  /** When it looks in ten seconds, in hundredths of a second after `width`, the time of the last new width. */
+  const looks = (from: number, color: boolean, width = 0) => { const all = []; for (let now = from; now < from + 1000; now += Math.round(100 * wait(false, false, color, (now - width) / 100))) { all.push(now); assert.ok(all.length < 500); } return all; };
+  // A new width brings the first one after a quarter of a second. Without a picture it is quick only in the first second.
+  assert.deepEqual(looks(25, false), [25, 35, 45, 55, 65, 75, 85, 95, 105, 205, 305, 405, 505, 605, 705, 805, 905, 1005]);
+  assert.deepEqual(looks(0, false, -1e6), [0, 100, 200, 300, 400, 500, 600, 700, 800, 900]);
+  assert.deepEqual([wait(false, false, false, 0.3), wait(true, true, false, 0.3)], [0.1, 0.1]);
+  // With one it is as it was.
+  assert.deepEqual([looks(10, true).slice(0, 4), looks(30, true).slice(0, 3)], [[10, 35, 135, 235], [30, 130, 230]]);
+  // The end of loading comes first, with a picture or without.
+  assert.deepEqual([true, false].map(color => [wait(true, false, color, 0.1), wait(true, false, color, 100)]), [[0, 0], [0, 0]]);
 });
 
 it("gives an iPhone's pages one script of the app, in a world that no page sees and that has no way to the app", async () => {
