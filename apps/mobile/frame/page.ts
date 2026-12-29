@@ -98,10 +98,12 @@ const shownFile = () => new Promise<string | undefined>(resolve => {
   post({ protocol: "artifact-comments", schemaVersion: 1, channelId, scope: { siteId: "this", versionId: "this", entry: { kind: "main" } }, command: { type: "markers", markers: [], visible: false } });
 });
 
-/** The app asks that script something now. */
-let asks = false;
-/** What the script has said since the app last heard it, while the app follows its pins: with each step of a scroll it says where they are, and only the last of that counts. */
-let words: { event?: { type?: string } }[] = [], passing = 0, seen = "";
+/** The app asks that script something now, in this turn of `comments` in the app's bridge. */
+let asks = false, turn = 0;
+/** What the script has said since the app last heard it, while the app follows its pins: with each step of a scroll it says where they are, and only the last word of each kind counts. */
+let words: { ready?: object; places?: object } = {}, passing = 0, seen = "";
+/** Which page the script then said that it is. */
+let page: string | undefined;
 
 /** What the window shows, as `fetchView` of the app has it, but counted from the frame. The page can zoom in, and the frame can begin below the clock. */
 function view() {
@@ -110,9 +112,10 @@ function view() {
 }
 function pass() {
   const now = view(), text = JSON.stringify(now);
-  if (words.length || text !== seen) tell({ op: "comments", said: [now, ...words] });
+  const { ready, places } = words, said = [ready, places].filter(word => word !== undefined);
+  if (said.length || text !== seen) tell({ op: "comments", turn, said: [now, ...said] });
   seen = text;
-  words = [];
+  words = {};
 }
 /** Hears the script from now on, or no more. */
 function listen(now: boolean, follow = false) {
@@ -120,19 +123,20 @@ function listen(now: boolean, follow = false) {
   if (follow === passing > 0) return;
   clearInterval(passing);
   passing = follow ? window.setInterval(pass, 100) : 0;
-  words = [];
+  words = {};
   seen = "";
+  page = undefined;
 }
 /** The page that the app asked is not there any more. */
 function gone() {
-  if (asks) tell({ op: "comments", said: null });
+  if (asks) tell({ op: "comments", turn, said: null });
   listen(false);
 }
 
 /** The app opens its comments for the place that the artifact names. */
 async function compose(target: CommentComposerTarget | undefined, signal: AbortSignal) {
-  // The script for comments speaks with one at a time.
-  const file = asks ? undefined : await shownFile();
+  // The script for comments speaks with one at a time. While the app follows its pins, it has said already which page it is.
+  const file = passing ? page : asks ? undefined : await shownFile();
   return file !== undefined && !signal.aborted && await ask({ op: "compose", file, target }) === 200;
 }
 
@@ -195,11 +199,14 @@ window.addEventListener("message", ({ source, data }) => {
     post({ type: "artifact:platform-navigation-enabled" });
   } else if (data.protocol === "artifact-comments") {
     // The artifact can post anything.
-    const places = data.event?.type === "places";
-    if (!asks || JSON.stringify(data).length > (passing && places ? longestPlaces : longestWord)) return;
-    if (!passing) return void tell({ op: "comments", said: [data] });
-    if (places) words = words.filter(({ event }) => event?.type !== "places");
-    if (words.length < 20) words.push(data);
+    const kind = data.event?.type;
+    if (!asks || JSON.stringify(data).length > (passing && kind === "places" ? longestPlaces : longestWord)) return;
+    if (!passing) tell({ op: "comments", turn, said: [data] });
+    else if (kind === "places") words.places = data;
+    else if (kind === "ready") {
+      words.ready = data;
+      page = data.event.filePath;
+    }
   } else if (data.type === "artifact:external-navigation") tell({ op: "link", address: data.url });
   else if (data.type === "artifact:platform-navigation") {
     // A page of the server, seen from where that is mounted.
@@ -249,6 +256,7 @@ window.artifactPage = message => {
     renewed = message.renew;
     post({ type: FRAME_MESSAGES.address, url: renewed });
   } else if ("comments" in message) {
+    turn = message.turn;
     listen(message.comments !== null, message.follow);
     if (message.comments) post(message.comments);
   } else calls.get(message.id)?.(message);
