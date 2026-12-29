@@ -1,4 +1,4 @@
-import { assertNotWorkspaceSnapshot } from "@/lib/db-templates";
+import { assertNotWorkspaceSnapshot } from "@/lib/template-library/snapshot";
 import { createHash } from "node:crypto";
 import { zipSync } from "fflate";
 import type { RuntimePublishFile } from "@reslope/contracts/artifact-data-runtime";

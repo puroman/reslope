@@ -1,4 +1,4 @@
-import { assertNotWorkspaceSnapshot } from "@/lib/db-templates";
+import { assertNotWorkspaceSnapshot } from "@/lib/template-library/snapshot";
 import { isDeepStrictEqual } from "node:util";
 import { publicationPlan } from "@/lib/application/publication-plan";
 import { EditForbiddenError } from "@/lib/auth";

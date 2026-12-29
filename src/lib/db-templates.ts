@@ -21,12 +21,6 @@ export async function workspaces(userId: string) {
   return rows.map(row => ({ workspaceId: String(row.id), workspaceName: String(row.name) }));
 }
 
-/** Run in the same transaction as the change. Members must never see unreviewed versions. */
-export async function assertNotWorkspaceSnapshot(q: RbacQuery, id: string) {
-  const [active] = await q("SELECT id FROM artifact_templates WHERE site_id=$1 AND scope='workspace' LIMIT 1", [id]);
-  if (active) throw Object.assign(new Error("This artifact is a shared template snapshot. Make a private copy or remove the workspace template first."), { statusCode: 409 });
-}
-
 function entry(row: Row, actor: Audience) {
   const scope = row.scope === "workspace" ? "workspace" as const : "personal" as const;
   return {

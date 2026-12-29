@@ -310,3 +310,47 @@ it("keeps count, pagination, direct reads and copies behind the installation ver
   check.mockRestore();
   await ok(owner.headers, "/" + entry.id, "DELETE");
 });
+
+it("keeps workspace snapshots free of live data, even from the owner", async () => {
+  const owner = await signIn(), member = await signIn();
+  await putTenantAdmin(rbacQuery, "init", owner.id, true, null);
+  const { site, version } = await createSite({ mode: "paste", html: "<p>Orders</p>", capabilities: { db: {} } }, { ownerId: owner.id });
+  const record = await ok(owner.headers, "", "POST", { slug: site.slug, versionId: version.id,
+    title: "Orders", scope: "workspace", confirmFiles: true, requestId: "save-orders" });
+  const copy = await ok(member.headers, "/" + record.id + "/use", "POST", use);
+  const data = (slug: string, headers: Credentials, operation: string, body: unknown) =>
+    app.request(request("/api/v1/artifacts/" + slug + "/data/" + operation, headers, "POST", body));
+  const write = { action: "set", path: "orders/first", data: { customer: "Example" } };
+  const snapshot = record.sourceSlug;
+  expect((await data(site.slug, owner.headers, "write", write)).status).toBe(200);
+  expect((await data(copy.slug, member.headers, "write", write)).status).toBe(200);
+  const denied = await data(snapshot, owner.headers, "write", write);
+  expect(denied.status).toBe(409);
+  expect(await denied.json()).toMatchObject({ code: "conflict", error: expect.stringContaining("template snapshot") });
+  const read = await data(snapshot, member.headers, "read", { action: "get", path: write.path });
+  expect(read.status).toBe(200);
+  expect((await read.json()).document).toBeNull();
+  expect((await data(snapshot, owner.headers, "restore", { generation: 1, if_generation: 2 })).status).toBe(409);
+  expect(await rbacQuery("SELECT 1 FROM site_data d JOIN sites s ON s.id=d.site_id WHERE s.slug=$1", [snapshot])).toEqual([]);
+  await ok(owner.headers, "/" + record.id, "DELETE");
+  expect((await data(snapshot, owner.headers, "write", write)).status).toBe(200);
+});
+
+it("blocks connector setup and approval on a workspace snapshot", async () => {
+  const owner = await signIn();
+  await putTenantAdmin(rbacQuery, "init", owner.id, true, null);
+  const base = await ok(owner.headers, "/builtin-linear-triage/use", "POST", use);
+  const record = await ok(owner.headers, "", "POST", { slug: base.slug, versionId: base.versionId, title: "Issues",
+    scope: "workspace", confirmFiles: true, requestId: "save-issues" });
+  const path = "/api/v1/artifacts/" + record.sourceSlug + "/connectors";
+  const { declarationHash } = await (await app.request(request(path, owner.headers))).json();
+  expect(declarationHash).toBeTruthy();
+  for (const action of ["approve", "linear", "secret"]) {
+    const secret = action === "secret";
+    const response = await app.request(request(path + "/linear/" + action, owner.headers, secret ? "PUT" : "POST",
+      secret ? { declarationHash, key: "synthetic-value-placeholder" } : { declarationHash }));
+    expect(response.status, action).toBe(409);
+    expect((await response.json()).error).toContain("template snapshot");
+  }
+  expect(await rbacQuery("SELECT 1 FROM site_connectors c JOIN sites s ON s.id=c.site_id WHERE s.slug=$1", [record.sourceSlug])).toEqual([]);
+});
