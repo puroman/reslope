@@ -75,8 +75,8 @@ interface PagePinsProps {
   /** The thread that is open. */
   selected?: string;
   unread: Discussions["unread"];
-  /** Those that share the pin, and how far down the screen it is. */
-  onChoose: (pins: Pin[], y: number) => void;
+  /** Those that share the pin, and where on the screen it is. */
+  onChoose: (pins: Pin[], at: { x: number; y: number }) => void;
 }
 
 /** Over the page, while it lies still. They come and go as the way back does. The page keeps its own colors in both themes, and so do its pins. */
@@ -95,7 +95,7 @@ export function PagePins({ pins, places, frame, boxes, how, selected, unread, on
         const label = many ? t("{count} comments here", { count: here.length }) : `${pin.draft ? t("Unsent comment") : t("Comment by {name}", { name })}: ${wordsOf(pin)}`;
         return (
           <Appear key={pin.id} style={{ position: "absolute", left: x, top: y, width: PIN, height: PIN }}>
-            <Pressable accessibilityRole="button" accessibilityLabel={fresh ? `${label}, ${t("Unread")}` : label} hitSlop={8} onPress={() => onChoose(here, frame.y + y)}
+            <Pressable accessibilityRole="button" accessibilityLabel={fresh ? `${label}, ${t("Unread")}` : label} hitSlop={8} onPress={() => onChoose(here, { x: frame.x + x, y: frame.y + y })}
               className={`size-7 items-center justify-center rounded-full bg-white shadow-sm ${pin.draft ? "border-2 border-dashed border-avatar-2" : `rounded-bl-[4px] ${isOpen ? "border-2 border-avatar-2" : ""}`}`}>
               <Face pin={pin} name={name} />
               {many && <View className="absolute -right-1.5 -bottom-1.5 h-4 min-w-4 items-center justify-center rounded-full border border-white bg-avatar-2 px-1"><Text allowFontScaling={false} className="text-[10px]/[13px] font-medium text-on-avatar">{here.length}</Text></View>}
@@ -108,15 +108,15 @@ export function PagePins({ pins, places, frame, boxes, how, selected, unread, on
   );
 }
 
-/** Where the list at a shared pin begins, and how high it may be: beside the pin at `y` where it fits, else as far up as it needs. `list`: the height of all its entries. */
-export function listAt(y: number, list: number, screen: { height: number; top: number; bottom: number }) {
-  const end = screen.height - screen.bottom, maxHeight = Math.min(224, end - screen.top);
-  return { top: Math.max(screen.top, Math.min(y, end - Math.min(list, maxHeight))), maxHeight };
+/** Where the list at a shared pin begins, and how high it may be: at the pin where it fits, else as far up and to the left as it needs. `list`: the height of all its entries. */
+export function listAt({ x, y }: { x: number; y: number }, list: number, screen: { width: number; height: number; top: number; right: number; bottom: number }) {
+  const width = 264, end = screen.height - screen.bottom - 8, maxHeight = Math.min(224, end - screen.top);
+  return { left: Math.min(x, screen.width - screen.right - 12 - width), top: Math.max(screen.top, Math.min(y, end - Math.min(list, maxHeight))), width, maxHeight };
 }
 
-/** Whose comments share a pin, beside it. A tap on anything else closes it. */
-export function Shared({ pins, y, right, onChoose, onClose }: { pins: Pin[]; y: number; right: number; onChoose: (pin: Pin) => void; onClose: () => void }) {
-  const close = useEffectEvent(onClose), { height } = useWindowDimensions(), { top, bottom } = useSafeAreaInsets(), /** With its border. Not known before it is drawn, and until then nobody sees it. */ [list, setList] = useState<number>();
+/** Whose comments share a pin, at it. A tap on anything else closes it. */
+export function Shared({ pins, at, right, onChoose, onClose }: { pins: Pin[]; at: { x: number; y: number }; right: number; onChoose: (pin: Pin) => void; onClose: () => void }) {
+  const close = useEffectEvent(onClose), { width, height } = useWindowDimensions(), { top, bottom } = useSafeAreaInsets(), /** With its border. Not known before it is drawn, and until then nobody sees it. */ [list, setList] = useState<number>();
   useEffect(() => {
     const { remove } = BackHandler.addEventListener("hardwareBackPress", () => { close(); return true; });
     return remove;
@@ -124,7 +124,7 @@ export function Shared({ pins, y, right, onChoose, onClose }: { pins: Pin[]; y: 
   return (
     <View className="absolute inset-0" accessibilityViewIsModal onAccessibilityEscape={onClose}>
       <Pressable accessibilityRole="button" accessibilityLabel={t("Close")} onPress={onClose} className="absolute inset-0" />
-      <ScrollView onContentSizeChange={(_, entries) => setList(Math.ceil(entries) + 2)} style={{ position: "absolute", ...listAt(y, list ?? 0, { height, top, bottom }), right: right + 12, width: 264, opacity: list === undefined ? 0 : 1 }} className="rounded-[14px] border border-border bg-card">
+      <ScrollView onContentSizeChange={(_, entries) => setList(Math.ceil(entries) + 2)} style={{ position: "absolute", ...listAt(at, list ?? 0, { width, height, top, right, bottom }), opacity: list === undefined ? 0 : 1 }} className="rounded-[14px] border border-border bg-card">
         {pins.map(pin => {
           const name = nameOf(pin), words = wordsOf(pin);
           return (
