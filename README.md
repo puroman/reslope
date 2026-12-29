@@ -32,7 +32,7 @@ Imagine an agent prepares a weekly sales report. It publishes the HTML privately
 
 Today Reslope holds published work, its versions, its discussion and small tools with saved data. We want it to become the memory you share with your agents, with notes, decisions and projects kept beside the tools that use them.
 
-That part isn’t built yet. Desktop and mobile apps and an optional managed service may follow. Self-hosting won’t depend on any of them.
+That part isn’t built yet. The [desktop app](apps/desktop/README.md) runs on macOS and Linux. The [phone app](docs/PHONE.md) is in development, and an optional managed service may follow. You can still self-host Reslope and use it entirely in a browser.
 
 We build one working step at a time, and the order can change as people use it.
 
