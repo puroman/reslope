@@ -4,7 +4,7 @@ import { ArrowLeft, FileUp, LayoutTemplate, LockKeyhole, Pencil, Search, Trash2 
 import { cleanName } from "@reslope/contracts/names";
 import type { TemplateDetail, TemplateScope } from "@reslope/contracts/templates";
 import { browserRandomId } from "@reslope/ui/browser-random-id";
-import { Banner, Button, Chip, Dialog, EmptyState, Field, Input, Pressable, SearchField, Segmented, Select, Tooltip, useConfirm, useToast } from "@reslope/ui/design";
+import { Banner, Button, Chip, Dialog, EmptyState, Field, Input, Pressable, SearchField, Segmented, Select, Tooltip, useConfirm } from "@reslope/ui/design";
 import { Pager } from "@reslope/ui/feed/pager";
 import { useUi } from "@reslope/ui/runtime";
 import { TemplateCover } from "@reslope/ui/templates/cover";
@@ -34,6 +34,7 @@ function Library({ close, privateUpload }: { close: () => void; privateUpload: b
   const [workspaceId, setWorkspaceId] = useState<string>();
   const [selected, select] = useState<{ id: string; workspaceId: string }>();
   const [adding, setAdding] = useState(false);
+  const [removed, setRemoved] = useState<{ grantRetained?: boolean }>();
   const search = useRef<HTMLInputElement>(null);
   const q = query.trim();
   const { value, problem, refresh } = useTemplateRead(useCallback((signal: AbortSignal) =>
@@ -43,9 +44,9 @@ function Library({ close, privateUpload }: { close: () => void; privateUpload: b
     onOpenChange={next => { if (!next) close(); }} className="h-[min(47rem,100%)] [&>div]:min-h-0 [&>div]:flex-1 [&>div]:grid-rows-[auto_minmax(0,1fr)]">
     <div className="grid gap-3">
       <div className="flex items-center gap-3 [&>.ds-search]:min-w-0 [&>.ds-search]:flex-1">
-        <SearchField ref={search} aria-label={t("Find by task")} placeholder={t("What do you want to do?")} maxLength={200}
+        <SearchField ref={search} aria-label={t("Find by task")} placeholder={t("Find by task")} maxLength={200}
           value={query} onChange={event => { setQuery(event.target.value); setPage(0); }} />
-        <Button onClick={() => setAdding(true)}><FileUp aria-hidden="true" />{t("Add template")}</Button>
+        <Button onClick={() => setAdding(true)} aria-label={t("Add template")}><FileUp aria-hidden="true" /><span className="max-sm:hidden">{t("Add template")}</span><span className="sm:hidden">{t("Add")}</span></Button>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Segmented aria-label={t("Template scope")} value={scope ?? ""} options={[{ label: t("All"), value: "" },
@@ -61,6 +62,12 @@ function Library({ close, privateUpload }: { close: () => void; privateUpload: b
       </div>
     </div>
     <div key={JSON.stringify([scope, q, page])} className="-mx-1 overflow-auto overscroll-contain px-1 py-1">
+      {removed && <div className="mb-3">
+        <Banner title={t("Template removed")} tone={removed.grantRetained ? "warning" : "success"} announce="polite"
+          actions={<Button size="sm" variant="ghost" onClick={() => setRemoved(undefined)}>{t("Dismiss")}</Button>}>
+          {removed.grantRetained && t(retainedNotice)}
+        </Banner>
+      </div>}
       {problem ? <Banner again={() => { setWorkspaceId(undefined); refresh(); }}>{t(problem)}</Banner> : !value ? <span role="status">{t("Finding templates…")}</span>
         : !value.templates.length ? <EmptyState icon={<Search />} title={t("No templates found")} actions={<Button onClick={clear}>{t("Show all templates")}</Button>}>
           {q ? t("Try a shorter task or a different scope.") : t("Use “Save as template” on an artifact you own to add one here.")}
@@ -83,12 +90,12 @@ function Library({ close, privateUpload }: { close: () => void; privateUpload: b
       <p className="m-0">{t(privateUpload ? "Upload a page, document or archive as a private artifact. Review its files before choosing who can use the template." : "This server can’t guarantee a private upload. Use an existing artifact instead.")}</p>
       <p className="m-0">{t("Already have an artifact? Choose “Save as template” in its menu. For a large archive, wait for processing to finish first.")}</p>
     </Dialog>}
-    {selected && <TemplateDetails {...selected} close={() => select(undefined)} refresh={refresh} />}
+    {selected && <TemplateDetails {...selected} close={() => select(undefined)} refresh={refresh} onRemoved={setRemoved} />}
   </Dialog>;
 }
 
-function TemplateDetails({ id, workspaceId, close, refresh }: { id: string; workspaceId: string; close: () => void; refresh: () => void }) {
-  const { t } = useUi(), api = useTemplates(), { confirm } = useConfirm(), { add } = useToast(), navigate = useNavigate();
+function TemplateDetails({ id, workspaceId, close, refresh, onRemoved }: { id: string; workspaceId: string; close: () => void; refresh: () => void; onRemoved: (result: { grantRetained?: boolean }) => void }) {
+  const { t } = useUi(), api = useTemplates(), { confirm } = useConfirm(), navigate = useNavigate();
   const [title, setTitle] = useState<string>(), [editing, setEditing] = useState(false), [updated, setUpdated] = useState<TemplateDetail>();
   const { value, problem, refresh: again } = useTemplateRead(useCallback((signal: AbortSignal) => api.get(id, { signal, workspaceId }), [api, id, workspaceId]));
   const write = useTemplateWrite(browserRandomId), form = useId();
@@ -98,14 +105,13 @@ function TemplateDetails({ id, workspaceId, close, refresh }: { id: string; work
     await write.run("remove", (_, signal) => api.remove(id, { signal, workspaceId }), result => {
       refresh();
       close();
-      add({ title: t("Template removed"), ...(result.grantRetained && { description: t(retainedNotice), timeout: 0 }) });
+      onRemoved(result);
     });
   }
   function create() {
     if (!name || write.busy) return;
     void write.run({ title: name }, (requestId, signal) => api.use(id, { requestId, title: name }, { workspaceId, signal }), copy => {
-      add({ title: t("Private copy created") });
-      void navigate("/s/" + encodeURIComponent(copy.slug));
+      void navigate("/s/" + encodeURIComponent(copy.slug), { state: { templateCopy: true } });
     });
   }
   return <Dialog open size={item?.previewHtml ? "expanded" : "wide"} title={item?.title ?? t("Template details")} closeDisabled={write.busy}

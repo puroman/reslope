@@ -83,7 +83,7 @@ function List({ library, select }: Props) {
   // A saved change or removal on the screen above can change any answer.
   useFocusEffect(useCallback(() => { refresh(); }, [refresh]));
   return <Page title={t("Templates")}>
-    <TextInput accessibilityLabel={t("Find by task")} placeholder={t("What do you want to do?")} placeholderTextColorClassName="accent-muted-foreground"
+    <TextInput accessibilityLabel={t("Find by task")} placeholder={t("Find by task")} placeholderTextColorClassName="accent-muted-foreground"
       className={input} maxLength={200} value={query} onChangeText={text => { setOffset(0); setQuery(text); }} />
     <Options values={["", "builtin", "personal", "workspace"]} chosen={scope} choose={value => { setOffset(0); setScope(value); }} />
     {value?.workspaces && value.workspaces.length > 1 && <Menu label={cleanName(value.workspaceName) || value.workspaceId} maxWidth={260}

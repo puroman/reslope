@@ -151,7 +151,7 @@ for (const phone of [false, true]) test(`template library, private copy and owne
   await page.locator('[role="dialog"] input[type=checkbox]').click();
   await shot("workspace");
   await button("Save template").click();
-  await page.waitForSelector('[role="dialog"]', { hidden: true });
+  await page.waitForSelector('::-p-aria([name="Save as template"][role="dialog"])', { hidden: true });
   assert.equal(writes[2].workspace, "team");
   assert.equal(writes[2].body.slug, "q3");
   assert.equal(writes[2].body.scope, "workspace");
@@ -196,6 +196,7 @@ for (const phone of [false, true]) test(`template library, private copy and owne
   assert.equal(removed, true);
   await see("Review its sharing settings");
   await shot("retained");
+  assert.equal(await page.$(".ds-toast"), null);
   assert.equal(writes[3].body.title, "New release");
   assert.equal(writes[3].method, "PATCH");
   await button("Add template").click();
@@ -219,7 +220,7 @@ for (const phone of [false, true]) test(`template library, private copy and owne
   assert.equal(writes.length, 5, "Uploading alone never saves a template");
   await page.locator('[role="dialog"] input[type=checkbox]').click();
   await button("Save template").click();
-  await page.waitForSelector('[role="dialog"]', { hidden: true });
+  await page.waitForSelector('::-p-aria([name="Save as template"][role="dialog"])', { hidden: true });
   assert.equal(writes[5].body.scope, "personal");
   assert.deepEqual(errors, []);
 });
