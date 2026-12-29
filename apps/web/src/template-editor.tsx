@@ -99,8 +99,12 @@ export function TemplateEditor(props: EditorProps) {
           onValueChange={value => { setScope(value === "workspace" ? value : "personal"); setConfirmed(false); }} />}
         {scope === "workspace" ? <Banner tone="warning" title={t("New artifact for {name}", { name: source.workspaceName })}>{t(sharingWarning)}</Banner>
           : <Banner title={t("Personal")}>{t(privateNotice)}</Banner>}
-        <label className="flex cursor-pointer items-center gap-2">
-          <Checkbox checked={confirmed} disabled={busy} onChange={event => setConfirmed(event.target.checked)} />
+        <label className="flex scroll-mb-4 cursor-pointer items-center gap-2"
+          onFocus={event => { if (event.target.matches(":focus-visible")) event.currentTarget.scrollIntoView({ block: "nearest" }); }}>
+          <Checkbox checked={confirmed} disabled={busy} onChange={event => {
+            setConfirmed(event.target.checked);
+            event.target.closest("label")?.scrollIntoView({ block: "nearest" });
+          }} />
           {scope === "workspace" ? t("I’ve reviewed the files and agree to share them with {name}.", { name: source.workspaceName })
             : t("I’ve reviewed the files and embedded data.")}
         </label>

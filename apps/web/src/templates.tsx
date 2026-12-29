@@ -69,7 +69,7 @@ function Library({ close, privateUpload }: { close: () => void; privateUpload: b
         </Banner>
       </div>}
       {problem ? <Banner again={() => { setWorkspaceId(undefined); refresh(); }}>{t(problem)}</Banner> : !value ? <span role="status">{t("Finding templates…")}</span>
-        : !value.templates.length ? <EmptyState icon={<Search />} title={t("No templates found")} actions={<Button onClick={clear}>{t("Show all templates")}</Button>}>
+        : !value.templates.length ? <EmptyState icon={<Search />} title={t("No templates found")} actions={q || scope || page ? <Button onClick={clear}>{t("Show all templates")}</Button> : undefined}>
           {q ? t("Try a shorter task or a different scope.") : t("Use “Save as template” on an artifact you own to add one here.")}
         </EmptyState> : <>
           <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-3">
