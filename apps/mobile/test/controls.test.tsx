@@ -1088,17 +1088,16 @@ describe("a file that an artifact saves", () => {
     world = { openLink: async () => {}, beginSave: () => ({ add() {}, keep: async () => { kept++; return true; }, drop() { dropped++; } }) };
     const wants = await framed(), begin = async () => { await wants({ ...file, size: 3 }); await press("Save"); }, end = () => wants({ op: "part", at: 0, data: "YWJj" });
     const controls = async (name: string) => { await press("Show controls, 2 unread"); await press(name); }, said = () => document.querySelector("main")!.textContent!.includes("The file wasn’t saved");
-    const screen = (state: string) => Object.defineProperty(document, "visibilityState", { value: state, configurable: true });
     /** What the person opens between their yes and the end of the file. The app does not hear when the system's sheet and browser are closed. */
     for (const [opens, closes] of [
       [() => press("Official · v3. Versions"), () => press("Close")], [() => controls("Comments, 2 unread"), () => press("Close")], [() => press("Show controls, 2 unread"), touch],
-      [() => controls("Share")], [() => wants({ op: "link", address: "https://news.example.test/" })], [async () => { screen("hidden"); }],
+      [() => controls("Share")], [() => wants({ op: "link", address: "https://news.example.test/" })], [() => app("hidden")],
     ] as const) {
       [kept, dropped] = [0, 0];
       await begin();
       await opens();
       assert.deepEqual([await end(), kept, dropped], [undefined, 0, 1]);
-      screen("visible");
+      await app("visible");
       // Under a sheet the message waits until the person can see it.
       assert.equal(said(), !closes || closes === touch);
       await closes?.();
@@ -1106,6 +1105,17 @@ describe("a file that an artifact saves", () => {
       await begin();
       assert.deepEqual([await end(), kept, dropped], [200, 1, 1]);
     }
+  });
+
+  it("tells of a file that came behind another app only when the app is in front again", async () => {
+    const wants = await framed(), said = () => document.querySelector("main")!.textContent!.includes("The file wasn’t saved");
+    await wants({ ...file, size: 3 });
+    await press("Save");
+    await app("hidden");
+    try {
+      assert.deepEqual([await wants({ op: "part", at: 0, data: "YWJj" }), said()], [undefined, false]);
+    } finally { await app("visible"); }
+    assert.ok(said());
   });
 
   it("lets nothing of the page open while it is under way", async () => {
@@ -1129,6 +1139,9 @@ describe("a file that an artifact saves", () => {
     assert.deepEqual([question(), began], [undefined, []]);
   });
 });
+
+/** The app goes behind another one, or comes back. */
+const app = (state: "hidden" | "visible") => act(async () => { Object.defineProperty(document, "visibilityState", { value: state, configurable: true }); document.dispatchEvent(new window.Event("visibilitychange")); await settled(); });
 
 describe("a file of an uploaded folder that its page offers", () => {
   const question = () => document.querySelector("[role=alertdialog]")?.textContent, says = (text: string) => document.querySelector("main")!.textContent!.includes(text);
@@ -1248,6 +1261,29 @@ describe("a file of an uploaded folder that its page offers", () => {
     await press("Show controls");
     await ends({ ok: true, file });
     assert.deepEqual([kept, dropped, says("The file wasn’t saved")], [0, 1, true]);
+  });
+
+  it("waits for the app to be in front again before the system asks where to, and before a message", async () => {
+    const offers = await plain(), ask = async () => { await offers("a.csv"); await press("Download"); await app("hidden"); };
+    try {
+      await ask();
+      await ends({ ok: true, file });
+      assert.deepEqual([kept, dropped, says("saved")], [0, 0, false]);
+      await app("visible");
+      assert.deepEqual([kept, dropped, says("saved")], [1, 0, false]);
+      await ask();
+      await ends({ ok: false, reason: "unreachable" });
+      assert.ok(!says("The file wasn’t saved"));
+      await app("visible");
+      assert.ok(says("The file wasn’t saved"));
+      // What ends a download also ends the wait.
+      await ask();
+      await ends({ ok: true, file });
+      await act(async () => { window.dispatchEvent(new window.Event("leave")); await settled(); });
+      assert.deepEqual([kept, dropped], [1, 1]);
+      await app("visible");
+      assert.deepEqual([kept, dropped], [1, 1]);
+    } finally { await app("visible"); }
   });
 });
 
@@ -1430,6 +1466,20 @@ describe("beside the page of a turned phone", () => {
       await turn(size);
       assert.deepEqual([panel() !== null, sheet() === null, named("Resolve") !== undefined, document.querySelectorAll("textarea").length], [aside, aside, true, 1]);
     }
+  });
+
+  it("the sheet of a phone that is turned back is tall while someone types", async () => {
+    const tall = () => sheet()!.querySelector("[data-height]")!.getAttribute("data-height") === '"large"';
+    await comments();
+    await discuss();
+    const field = () => document.querySelector("textarea")!;
+    await act(async () => { field().focus(); await settled(); });
+    await turn(upright);
+    assert.equal(tall(), true);
+    await turn(wide);
+    await act(async () => { field().blur(); await settled(); });
+    await turn(upright);
+    assert.equal(tall(), false);
   });
 
   const scrolled = () => [...document.querySelectorAll("*")].map(({ scrollTop }) => scrollTop).filter(Boolean);
