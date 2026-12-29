@@ -6,10 +6,11 @@ import { openPage, signInAs, startClientHarness } from "./fixture.mts";
 
 /** As wide as a slide. */
 const deck = (count: number) => Buffer.from(new TextDecoder().decode(buildCommentPdf(count)).replace("[0 0 612 792]", "[0 0 960 540]"));
-/** Says what the document viewer says, and is none. */
-const pretends = `<!doctype html><a href="talks/Deck.pdf">Deck</a><script>onload = () => setTimeout(() => {
-  parent.postMessage({ artifactDocViewer: { event: "slideshow", detail: "enter" } }, "*"); document.body.dataset.said = "";
-}, 100)</script>`;
+/** Says what the document viewer says, and is none. It also names sizes, which nobody reads. */
+const pretends = `<!doctype html><a href="talks/Deck.pdf">Deck</a><script>
+  function say(detail) { parent.postMessage({ artifactDocViewer: { event: "slideshow", detail, height: 100, size: 100 }, height: 100 }, "*"); }
+  onload = () => setTimeout(() => { say("enter"); document.body.dataset.said = ""; }, 100);
+</script>`;
 
 /** A phone whose browser keeps its bars, and what a test does with it. */
 async function start(t: TestContext) {
@@ -105,6 +106,11 @@ test("a slide shows whole between a phone's browser bars, and only then does the
   await phone(874, 402, 292);
   await (await inside()).waitForSelector("[data-said]");
   await becomes(292, "a page that pretends");
+  const say = async (detail: string) => (await inside()).evaluate(detail => { (window as unknown as { say(detail: string): void }).say(detail); }, detail);
+  await say("exit");
+  await becomes(402, "a page that pretends, exit");
+  await say("enter");
+  await becomes(292, "a page that pretends, again");
   await follow();
   await becomes(402, "the PDF beside that page");
   await press("#play");
