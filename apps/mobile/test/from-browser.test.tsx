@@ -152,6 +152,16 @@ describe("the browser over the app on an iPhone", () => {
     assert.deepEqual(did, ["close", "close", `ask ${id} two`, `open ${id} plan Boat plan folder`]);
   });
 
+  it("does not hold the link up for good if the system never says that it is gone", async () => {
+    const id = await account("maya");
+    phone.dismiss = () => new Promise(() => {});
+    await draw();
+    await come();
+    assert.deepEqual(did, []);
+    await act(() => new Promise(done => setTimeout(done, 1600)));
+    assert.deepEqual(did, [`ask ${id} plan`, `open ${id} plan Boat plan folder`]);
+  });
+
   it("holds nothing up if there is none, and is not asked for on Android", async () => {
     const id = await account("maya"), opened = [`ask ${id} plan`, `open ${id} plan Boat plan folder`];
     phone.dismiss = () => { did.push("refused"); return dismiss(); };
