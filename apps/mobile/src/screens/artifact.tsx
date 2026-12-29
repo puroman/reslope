@@ -41,6 +41,7 @@ import { bytesText } from "@/size";
 import { marksOf, PagePins, Shared, usePins } from "@/screens/page-pins";
 import { useReading, type Reading } from "@/screens/reading";
 import { offlineTag, tagOf, useVersions, Versions, whoOpens } from "@/screens/versions";
+import { artifactAt } from "@/web-address";
 
 interface Props {
   library: Library;
@@ -88,7 +89,7 @@ const inFront = (signal?: AbortSignal) => new Promise<void>(done => {
 
 /** One artifact on the whole screen, with nothing of the app around it and one button over it. */
 export function ArtifactPage({ library, slug, title, kind, version, goal, copyFirst, published, onCopies, onBack, onLeave }: Props) {
-  const { previewAddress, findFile, isGone, commentServer, sendFor, beginSave, loadFile, openInBrowser, openLink, share, recents, copies } = useData(), [colors, setColors] = useState<Edges>();
+  const { previewAddress, findFile, isGone, commentServer, sendFor, beginSave, loadFile, openInBrowser, openLink, openLinked, share, recents, copies } = useData(), [colors, setColors] = useState<Edges>();
   const { address, kept, online, version: chosen, moved, shown, stopped, problem, reading } = useReading((signal, which) => previewAddress(library, slug, signal, which), async (signal, shown) => {
     const link = shown ? goal?.link : undefined;
     // It may only show a newer version now.
@@ -188,6 +189,15 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
   useEffect(() => { if (arrives && next !== "newest") comments.place(next.anchor!); }, [comments, arrives, next]);
   const write = () => { setState("rest"); setWrites(true); setTalk(true); };
   const closeTalk = () => { setTalk(false); setComes(false); setWrites(false); setMissed(undefined); setNext(undefined); };
+  /** A link of the page or of a comment. Another artifact that the reader can show opens over this one, and anything else in the browser over the app. */
+  const follow = async (link: string) => {
+    const to = artifactAt(library.baseUrl, link), here = to?.slug === slug && (to.version ? to.version === (address?.versionId ?? kept?.copy.version) : known ? known.current : !chosen);
+    if (!here) opened.current = true;
+    if (!to) return openLink(link);
+    closeTalk();
+    // A second tap can still reach this page while the other one slides in.
+    if (!here && front.current) openLinked(library, to);
+  };
   /** Beside the place if the comments are open, and over the page if not. */
   const tell = ({ thread: { id } }: CommentThreadDetail, text: string, action?: MessageProps["action"]) => talk ? setMissed({ thread: id, text, action }) : say(text);
   const openPin = (pin: Pin) => {
@@ -357,13 +367,13 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
       <Screen edges={edges} panel={panel} onEscape={open ? back : panel === undefined ? onLeave : () => { setList(false); setTrip(undefined); closeTalk(); }}>
         <Bars edges={edges} />
         <Header title={title} hidden={!stopped} />
-        {kept && <View className="flex-1" style={whole} onTouchStart={touched}><ArtifactView copy={kept.view} onShow={show} onEdges={setColors} onStop={reading.stopped} onFail={why => void reading.failed(why)} onLink={link => void openLink(link)} /></View>}
+        {kept && <View className="flex-1" style={whole} onTouchStart={touched}><ArtifactView copy={kept.view} onShow={show} onEdges={setColors} onStop={reading.stopped} onFail={why => void reading.failed(why)} onLink={link => void follow(link)} /></View>}
         {address && (
           // Hears of a touch as the page does, and takes nothing from it.
           <View className="flex-1" style={whole} onTouchStart={touched} onLayout={({ nativeEvent: { layout } }) => setFrame(layout)} accessibilityElementsHidden={choosing} importantForAccessibility={choosing ? "no-hide-descendants" : "auto"}>
             {unreadable ? <Unreadable key={address.versionId} title={title} onShow={reading.shown} onBrowser={() => openInBrowser(library.baseUrl, page)} />
               : <ArtifactView key={file?.turn} file={file?.path} address={address.url} page={address.versionId} shared={shared} onShow={show} onEdges={setColors} onStop={reading.stopped}
-                  onFail={why => void reading.failed(why)} onLink={link => { opened.current = true; openLink(link); }} ask={trip?.ask ?? (state === "pick" ? ask : undefined)} onAnswer={picked} onCompose={compose} onSave={save} onFile={path => void saveFile(path)} onPublish={look} pins={marks} onPins={setPlaces} />}
+                  onFail={why => void reading.failed(why)} onLink={link => void follow(link)} ask={trip?.ask ?? (state === "pick" ? ask : undefined)} onAnswer={picked} onCompose={compose} onSave={save} onFile={path => void saveFile(path)} onPublish={look} pins={marks} onPins={setPlaces} />}
           </View>
         )}
         {/* Since iOS 27 a tap where a header would be sends the page to its start, also one on a button. Not around the page itself: a tap on the clock still does that.
@@ -374,7 +384,7 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
           {there && !choosing && <Controls library={library} slug={slug} title={title} page={page} edges={edges} tag={kept ? offlineTag(kept.copy.number) : tagOf(known)} offline={!!kept} like={like} keeping={keeping} audience={whoOpens(audience, recents(library).opened.some(each => each.slug === slug && each.own))}
             comments={comments} news={news} onLatest={latest && (() => void choose(latest))} panel={panel} covered={covered && !side} onBoxes={setBoxes} state={state} setState={next => { opened.current = true; if (!open) setSaid(undefined); setState(next); }} onComments={() => { setTrip(undefined); setTalk(true); }} onWhole={() => { comments.whole(); write(); }} onVersions={() => { if (answer?.ok === false) again(); setList(true); }} onLeave={onLeave} guest={guest} />}
           {whose && <Shared {...whose} right={panel ?? insets.right} onChoose={openPin} onClose={nobody} />}
-          <Holds value={hold}><Comments library={library} comments={comments} open={talk} side={side} goal={comes ? goal : undefined} onLeave={onLeave} onClose={() => { /* The system also says so after the app has closed them. */ if (talk) setTrip(undefined); else if (next) return; closeTalk(); }} writes={writes} onGo={kept || unreadable ? undefined : go} missed={missed} onVisit={visit} onNewest={() => turn(undefined, "newest")} onPick={kept || unreadable ? undefined : () => { closeTalk(); setTrip(undefined); setState("pick"); }} /></Holds>
+          <Holds value={hold}><Comments library={library} comments={comments} open={talk} side={side} goal={comes ? goal : undefined} onLeave={onLeave} onClose={() => { /* The system also says so after the app has closed them. */ if (talk) setTrip(undefined); else if (next) return; closeTalk(); }} writes={writes} onGo={kept || unreadable ? undefined : go} missed={missed} onLink={follow} onVisit={visit} onNewest={() => turn(undefined, "newest")} onPick={kept || unreadable ? undefined : () => { closeTalk(); setTrip(undefined); setState("pick"); }} /></Holds>
           <Versions library={library} answer={answer} shown={address?.versionId} open={list} side={side} onClose={() => setList(false)} onAgain={again} onChoose={version => void choose(version)} />
         </ScrollToTopGuard>
         <Alert open={asking?.answer !== undefined} title={asking && asking.size === undefined ? t("Download file?") : t("Save this file?")} message={!asking ? "" : asking.size === undefined ? t("This artifact wants to save {filename}.", { filename: asking.name }) : t("This artifact wants to save {name} ({size}).", { name: asking.name, size: fmtBytes(asking.size) })} action={asking && asking.size === undefined ? t("Download") : t("Save")} onAction={() => asking?.answer?.(true)} onCancel={() => asking?.answer?.(false)} />

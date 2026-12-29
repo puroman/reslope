@@ -278,6 +278,8 @@ export interface Data {
   rememberWord(library: Library, word: string): void;
   /** Opens the artifact's page in the app. */
   openArtifact(artifact: Artifact): void;
+  /** Opens the artifact that a link in another one names, over that one and with the same account. */
+  openLinked(library: Library, artifact: { slug: string; version?: string }): void;
   /** Asks where the web view can load an artifact from: the newest version, or that one. With the `binding` of an earlier answer the
       page that is open goes on. Whoever has the address can open the artifact until it ends, so it stays in memory: never in a
       route, a file, a log or in what a person shares. Never throws. */

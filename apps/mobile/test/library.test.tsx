@@ -10,12 +10,12 @@ import { ago } from "../src/ago.ts";
 import ArtifactScreen from "../src/app/artifact/[slug].tsx";
 import FolderScreen from "../src/app/folder/[id].tsx";
 import Start from "../src/app/index.tsx";
-import { findFile, loadCover, openArtifact, previewAddress, readArtifacts, readDetails, readFolders, readVersions, setPinned } from "../src/artifacts.ts";
+import { findFile, loadCover, openArtifact, openLinked, previewAddress, readArtifacts, readDetails, readFolders, readVersions, setPinned } from "../src/artifacts.ts";
 import { connections, requests } from "../src/connections.ts";
 import { keepCover, keptCover, tidyCovers } from "../src/covers.ts";
 import { Picture } from "../src/parts/picture.tsx";
 import type { Copy } from "../src/copies.ts";
-import { DataProvider, type Data, type Library } from "../src/data.ts";
+import { DataProvider, type Artifact, type Data, type Library } from "../src/data.ts";
 import { pinsOf } from "../src/pins.ts";
 import { recentsOf, rememberOpened, rememberWord, renewOpened } from "../src/recents.ts";
 import { sampleComments } from "../src/samples/comments.ts";
@@ -479,6 +479,31 @@ describe("the page of a library", () => {
       assert.match(frame()!, /\/api\/preview\/a~key/);
       const buttons = [...document.querySelectorAll("button, [role=button]")].filter(each => !each.closest("[aria-hidden=true]")).map(each => [each.getAttribute("aria-label"), each.textContent]);
       assert.deepEqual([text(), buttons, addresses()], ["Title of a", [["Show controls", ""]], ["alex a?v=v3"]]);
+    });
+
+    it("opens over the page with a link to it, with that page's account, and learns its title and kind first", async () => {
+      const alex = await add("alex"), questions: string[] = [];
+      await add("sam");
+      phone.went.length = 0;
+      openLinked(alex, { slug: "b", version: "v2" });
+      assert.deepEqual(phone.went, [`push ${JSON.stringify({ pathname: "/artifact/[slug]", params: { slug: "b", library: alex.id, version: "v2" } })}`]);
+      let say = (_?: { card?: Artifact }) => {};
+      world = { readDetails: ({ person }, slug) => { questions.push(`${person} ${slug}`); return new Promise(done => { say = done; }); } };
+      uses = ["downloads"];
+      await visit(`slug=b&library=${alex.id}&version=v2`);
+      assert.deepEqual([questions, addresses(), frame()], [["alex@example.test b"], [], null]);
+      await act(async () => { say({ card: { ...art("b"), title: "Lunch", kind: "document" } }); await settled(); });
+      // It has no pages, which only its kind tells.
+      assert.match(text(), /Lunch.*This file can’t be shown here/);
+      assert.deepEqual(addresses(), ["alex b?v=v2"]);
+    });
+
+    it("says that it is not here if a link leads to one that the person may not open", async () => {
+      const { id } = await add("alex");
+      world = { readDetails: async () => undefined };
+      refuses = { "b newest": 404 };
+      await visit(`slug=b&library=${id}`);
+      assert.match(text(), /^This artifact isn’t here/);
     });
 
     it("opens the newest version if the one on the card is not there any more", async () => {

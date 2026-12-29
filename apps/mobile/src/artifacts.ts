@@ -104,6 +104,11 @@ export function openArtifact(artifact: Artifact) {
   router.navigate({ pathname: "/artifact/[slug]", params: { slug, title, kind, ...(version && { version }) } });
 }
 
+/** One that a link names, with the account of the page that has the link. It opens over that page, so the way back leads there. */
+export function openLinked({ id }: Library, { slug, version }: { slug: string; version?: string }) {
+  router.push({ pathname: "/artifact/[slug]", params: { slug, library: id, ...(version && { version }) } });
+}
+
 /** What came of a question about one artifact. */
 export async function about<T extends object>(signal: AbortSignal, work: (signal: AbortSignal) => Promise<T>): Promise<{ ok: true } & T | { ok: false; reason: Unopened }> {
   let late = false;
