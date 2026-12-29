@@ -4,13 +4,17 @@ import { json } from "@/lib/api-http";
 import { rbacQuery } from "@/lib/db";
 import { getVersion } from "@/lib/db-sites";
 import { managementReason } from "@/lib/management-reason";
+import { sessionReceiptShare } from "@/lib/notifications/receipts";
 import { versionStream } from "@/lib/package-processing";
+import { publicationPolicy } from "@/lib/publication-policy";
 import type { RbacQuery } from "@/lib/rbac-store";
 import { managementRole, recordRbacAudit } from "@/lib/rbac-access";
 import { ARCHIVE_TYPES, downloadHeaders, type Download } from "@/lib/reading/download";
 import { getReadableView, refuseView } from "@/lib/read-view";
-import { canReadVersion, readAccess } from "@/lib/share";
-import { exportSiteZip } from "@/lib/sites";
+import { canReadVersion, readAccess, shareTokenFromRequest } from "@/lib/share";
+import { resolveSession } from "@/lib/session";
+import { bearer } from "@/lib/sign-in/credentials";
+import { exportSiteZip, getSiteView } from "@/lib/sites";
 import { auditor } from "@/lib/token-powers";
 import type { Session, Site, Version } from "@/lib/types";
 
@@ -51,6 +55,20 @@ export async function openExport(request: Request, slug: string, names: (query: 
     site, session, version: version?.siteId === site.id ? version : null,
     audit: q => recordSourceTaken(request, site, session, q),
   };
+}
+
+/**
+ * The version an app shows to somebody who may read it only through a link they once wrote through. The app has no token of
+ * that link, so its receipt alone decides, as in `authorizePreview`. The preview address takes no bearer either. Only for one file of it.
+ */
+export async function openReturnVisit(request: Request, slug: string, versionId: string | null): Promise<ExportedVersion | null> {
+  // A supplied link must stand on its own.
+  if (!versionId || bearer(request.headers.get("authorization")) || shareTokenFromRequest(request)) return null;
+  const stored = (await getSiteView(slug))?.site, version = await getVersion(versionId);
+  if (!stored || version?.siteId !== stored.id) return null;
+  const site = await publicationPolicy.readerSite(request, stored), session = await resolveSession(request);
+  if (!await publicationPolicy.allowsRequestVersion(request, site, versionId) || !await sessionReceiptShare(site, versionId, session)) return null;
+  return { site, session, version, audit: q => recordSourceTaken(request, site, session, q) };
 }
 
 /** The archive a package was uploaded as, byte for byte. */

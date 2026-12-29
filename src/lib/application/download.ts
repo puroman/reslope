@@ -6,7 +6,7 @@ import { ARCHIVE_TYPES, downloadHeaders } from "@/lib/reading/download";
 import { exportSiteZip } from "@/lib/sites";
 import { getDownloads } from "@/lib/storage";
 import { GET as exportVersion } from "./export";
-import { openExport, sentVersion, siteMissing } from "./source-export";
+import { openExport, openReturnVisit, sentVersion, siteMissing } from "./source-export";
 
 /** Sends a version the way it was uploaded: the original archive, or a zip of its files. With `file`, one file of a package. */
 export async function GET(request: Request, context: { params: Promise<{ slug: string }> }): Promise<Response> {
@@ -15,20 +15,23 @@ export async function GET(request: Request, context: { params: Promise<{ slug: s
   try {
     checkRateLimit(request);
     const { slug } = await context.params;
-    const opened = await openExport(request, slug, names => names.get("version") || names.get("v"));
+    const named = query.get("version") || query.get("v"), asked = query.get("file");
+    const reader = await openExport(request, slug, () => named);
+    const visit = reader instanceof Response && asked !== null ? await openReturnVisit(request, slug, named) : null;
+    const opened = visit ?? reader;
     if (opened instanceof Response) return opened;
     const { site, version, audit } = opened;
     if (!version) return siteMissing();
 
-    const asked = query.get("file"), file = asked === null ? undefined : version.packageMeta?.files.find(({ path }) => path === savedFile(asked));
+    const file = asked === null ? undefined : version.packageMeta?.files.find(({ path }) => path === savedFile(asked));
     if (asked !== null && !file) return privateJson({ error: "file not found" }, 404);
     const one = file && { name: file.path.split("/").pop()!, type: "application/octet-stream" };
     const archive = version.packageMeta?.archive;
     const original = archive && { name: archive.name, type: ARCHIVE_TYPES[archive.format] };
-    // Storage that can sign links serves the bytes itself when the reader page asks for a link.
+    // Storage that can sign links serves the bytes itself when the reader page asks for a link. A signed link would outlive a revoked one.
     const storage = getDownloads();
     let url: string | undefined;
-    if (query.get("delivery") === "direct") {
+    if (query.get("delivery") === "direct" && !visit) {
       url = one ? await storage.downloadUrl?.(site.id, version.id, file!.path, one.name, one.type)
         : original ? await storage.downloadUrl?.(site.id, version.id, PACKAGE_ORIGINAL, original.name, original.type)
         : await storage.exportDownloadUrl?.(site.id, version.id, `${site.slug}-${version.id}.zip`, async () => {
