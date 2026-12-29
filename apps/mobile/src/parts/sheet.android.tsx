@@ -9,6 +9,7 @@ import { Behind, isDark } from "./contrast";
 import { Host } from "./host";
 import { Icon } from "./icon";
 import type { IconName } from "./icons";
+import { useKeyboardHeight } from "./keyboard";
 import { Menu } from "./menu.android";
 import type { SheetProps } from "./sheet";
 import { waiting } from "./waiting";
@@ -58,6 +59,8 @@ function Shown({ sheet, onClose, title, count, button, resizable, scrolls, foote
   const page = use(Behind), behind = full ? undefined : page;
   // On a turned phone the keyboard leaves so little that a row for the title alone would push a field at the top behind it. A screen reader finds the title beside the handle.
   const low = resizable && height < 480 && !over && !button;
+  // Then the handle goes as well while someone types, or nothing below the field would show. Back closes the keyboard, and the handle is there again.
+  const typing = useKeyboardHeight() > 0 && low;
   useEffect(() => {
     if (!resizable) return;
     const keyboard = Keyboard.addListener("keyboardDidShow", () => setFull(true));
@@ -78,7 +81,7 @@ function Shown({ sheet, onClose, title, count, button, resizable, scrolls, foote
   }));
   const top = (
     <View {...(resizable && drag.panHandlers)}>
-      {resizable && (
+      {resizable && !typing && (
         <Pressable accessibilityRole="button" accessibilityLabel={full ? t("Make smaller") : t("Make larger")} onPress={() => setFull(!full)} className="h-12 w-16 items-center self-center justify-center">
           <View className="h-1 w-8 rounded-full bg-muted-foreground" />
         </Pressable>

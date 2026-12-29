@@ -3,16 +3,19 @@ import { FlatList, Pressable, Text, TextInput, useWindowDimensions, View } from 
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { findEmoji } from "@/emoji";
 import { t } from "@/i18n";
+import { useKeyboardHeight } from "@/parts/keyboard";
 
 /** A larger one than this would leave too few in a row. */
 const largest = 1.6, edge = 12;
 
 /** Every emoji in its group, and a field that finds them. The list draws only the rows near the screen. */
 export function EmojiList({ chosen, onChoose }: { /** The person has these already. */ chosen: string[]; onChoose: (emoji: string) => void }) {
-  const { fontScale } = useWindowDimensions(), { bottom } = useSafeAreaInsets(), [text, setText] = useState(""), [width, setWidth] = useState(0);
+  const { fontScale, height: screen } = useWindowDimensions(), typing = useKeyboardHeight() > 0, { bottom } = useSafeAreaInsets(), [text, setText] = useState(""), [width, setWidth] = useState(0);
   const height = 48 * Math.min(Math.max(fontScale, 1), largest), across = Math.max(1, Math.floor((width - 2 * edge) / height));
+  // On a turned phone the keyboard leaves room for one row below the field, and a name would take it.
+  const named = !(typing && screen < 480);
   // A name, or the emoji of one row.
-  const rows = useMemo(() => findEmoji(text).flatMap(({ name, emoji }) => [name, ...Array.from({ length: Math.ceil(emoji.length / across) }, (_, at) => emoji.slice(at * across, (at + 1) * across))]), [text, across]);
+  const rows = useMemo(() => findEmoji(text).flatMap(({ name, emoji }) => [...named ? [name] : [], ...Array.from({ length: Math.ceil(emoji.length / across) }, (_, at) => emoji.slice(at * across, (at + 1) * across))]), [text, across, named]);
   return (
     <View className="flex-1" onLayout={({ nativeEvent: { layout } }) => setWidth(layout.width)}>
       <TextInput accessibilityLabel={t("Search emoji")} placeholder={t("Search emoji")} value={text} onChangeText={setText} placeholderTextColorClassName="accent-muted-foreground" cursorColorClassName="accent-ring" selectionColorClassName="accent-ring"
