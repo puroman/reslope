@@ -13,6 +13,17 @@ try {
     page.on("request", r => {
       if (!r.url().startsWith("file:")) errors.push(r.url());
     });
+    const rejectClipboard = width === 320;
+    await page.evaluateOnNewDocument(reject => {
+      Object.defineProperty(navigator, "clipboard", {
+        value: {
+          async writeText(value) {
+            if (reject) throw new Error("Clipboard denied");
+            window.copiedCommands = value;
+          },
+        },
+      });
+    }, rejectClipboard);
     await page.setViewport({ width, height });
     await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: theme }]);
     await page.goto(new URL("public/index.html", import.meta.url).href);
@@ -33,7 +44,12 @@ try {
       await inspect();
     }
     await page.click("#copy");
-    assert.match(await page.$eval("#copy", el => el.textContent), /Copied|Selected/);
+    await page.waitForFunction(label => document.querySelector("#copy").textContent === label,
+      {}, rejectClipboard ? "Selected · copy manually" : "Copied");
+    const actual = await page.evaluate(reject => reject ? getSelection().toString() : window.copiedCommands, rejectClipboard);
+    const commands = await page.$eval("#commands", el => el.textContent);
+    assert.equal(actual, commands);
+    assert(commands.split("\n").slice(0, -1).every(line => line.endsWith("&&")));
     const sample = await page.$eval("a[download]", a => a.href);
     await page.goto(sample);
     assert.equal(await page.$$eval("meter", meters => meters.slice(-2).reduce((sum, m) => sum + m.value, 0)), 1340);
