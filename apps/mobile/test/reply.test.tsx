@@ -1614,6 +1614,32 @@ describe("a comment that is there", () => {
     }
   });
 
+  it("hands the focus from the reply to the edit without a moment between, or an iPhone's keyboard goes and comes back", async t => {
+    const system = Platform.OS;
+    t.after(() => { Platform.OS = system; });
+    Platform.OS = "ios";
+    const { server } = answering((sample, ...given) => sample.send(...given));
+    await split(server);
+    await type("Half a reply");
+    await act(async () => field()!.focus());
+    const reply = field()!, seen: (Element | null)[] = [];
+    const watch = () => { if (seen.at(-1) !== document.activeElement) seen.push(document.activeElement); };
+    // What holds the focus right after each change of the page.
+    const changes = new window.MutationObserver(watch);
+    changes.observe(document.body, { childList: true, subtree: true });
+    for (const kind of ["focusin", "focusout"]) document.addEventListener(kind, () => queueMicrotask(watch));
+    await press(() => button("Edit"));
+    assert.equal(document.activeElement, reply);
+    // Late words of the reply are heard by nobody.
+    await act(async () => { Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!.call(reply, "Half a reply!"); reply.dispatchEvent(new window.Event("input", { bubbles: true })); });
+    await settle(400);
+    changes.disconnect();
+    assert.ok(!reply.isConnected);
+    assert.deepEqual([label(), field()!.value], ["Edit comment", mine]);
+    assert.equal(document.activeElement, field());
+    assert.ok(!seen.includes(document.body), "the focus was nowhere for a moment");
+  });
+
   it("keeps the change that was not saved, also after the artifact was left", async () => {
     for (const [cause, words] of [[new Error("No answer"), "No answer from the server. The change may have been saved."], [refusal(500), "Could not save the change."]] as const) {
       let fails = true;

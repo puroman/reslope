@@ -92,7 +92,14 @@ export function ReplyField({ comments, composer, thread, may, feed, gone = false
   }, [body]);
   // The person has chosen another comment to change, or is done with it. One that was begun earlier only waits.
   const [wasEdited, setWasEdited] = useState(edited), turned = useRef(false);
-  if (edited !== wasEdited) { setWasEdited(edited); setFocused(false); setCaret(undefined); }
+  // The field that the person was typing in. An iPhone closes the keyboard if it goes before the next one has the focus.
+  const [holds, setHolds] = useState<string>();
+  if (edited !== wasEdited) {
+    setWasEdited(edited);
+    setHolds(Platform.OS === "ios" && edited && focused ? wasEdited ?? "own" : undefined);
+    setFocused(false);
+    setCaret(undefined);
+  }
   const turn = useEffectEvent(() => {
     if (!edited) { onTyping?.(false); return field.current?.blur(); }
     setCaret(body.length);
@@ -140,7 +147,7 @@ export function ReplyField({ comments, composer, thread, may, feed, gone = false
           {/* Large text has the whole width, and the buttons a line of their own. */}
           <View className={`flex-row items-end justify-end ${isLarge ? "flex-wrap" : ""}`}>
             {/* Each text has a field of its own: a phone says a moment later what was typed, and that would land in the other one. */}
-            <TextInput key={edited ?? "own"} ref={field} accessibilityLabel={spoken} placeholder={label} placeholderTextColorClassName="accent-muted-foreground" multiline disableFullscreenUI autoFocus={focus && Platform.OS !== "android"} maxLength={COMMENT_LIMITS.body} value={body}
+            <TextInput key={edited ?? "own"} ref={field} accessibilityLabel={spoken} placeholder={label} placeholderTextColorClassName="accent-muted-foreground" multiline disableFullscreenUI autoFocus={focus && !holds && Platform.OS !== "android"} maxLength={COMMENT_LIMITS.body} value={body}
               // Without this the keyboard would close while the reply is on its way.
               onChangeText={next => {
                 // The tap on a button makes an iPhone correct the last word, before this is drawn anew.
@@ -148,8 +155,10 @@ export function ReplyField({ comments, composer, thread, may, feed, gone = false
                 composer.type(next);
                 // What follows an erased text is one of its own, about the version on the screen.
                 if (!edited && body.trim() && !next.trim() && !text.images.length && !uploads.length) void comments.decide(composer, false);
-              }} onFocus={() => { setFocused(true); onTyping?.(true); }} onBlur={() => { setFocused(false); onTyping?.(false); }} onSelectionChange={({ nativeEvent: { selection } }) => setCaret(selection.end)}
+              }} onFocus={() => { setHolds(undefined); setFocused(true); onTyping?.(true); }} onBlur={() => { setFocused(false); onTyping?.(false); }} onSelectionChange={({ nativeEvent: { selection } }) => setCaret(selection.end)}
               className={`p-0 text-[16px] text-foreground ${some ? "max-h-22" : "max-h-35"} ${isLarge ? "mb-2 w-full pr-5" : "mb-1 flex-1"}`} />
+            {/* It hears nothing more, so that late words are lost and do not land in the other text. */}
+            {holds && <TextInput key={holds} value="" multiline accessibilityElementsHidden className="absolute size-px opacity-0" />}
             {comments.canAdd() && (
               <Pressable accessibilityRole="button" accessibilityLabel={full ? `${t("Add pictures")}. ${t("A comment can have 4 pictures.")}` : t("Add pictures")} aria-busy={choosing} disabled={!mayAdd || full} onPress={() => void choose()} className="-my-2 size-11 items-center justify-center rounded-full active:opacity-60 disabled:opacity-40 android:size-12">
                 {choosing ? <ActivityIndicator colorClassName="accent-text-secondary" /> : <Icon name="picture" color="text-secondary" />}
