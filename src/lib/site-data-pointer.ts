@@ -1,5 +1,5 @@
 import type { Row } from "@/lib/metadata-model";
-import { assertNotWorkspaceSnapshot } from "@/lib/template-library/snapshot";
+import { assertNotWorkspaceSnapshot } from "@/lib/workspace-snapshot";
 import type { RbacQuery } from "@/lib/rbac-store";
 import { safeRelativePath } from "@/lib/storage/rules/paths";
 
