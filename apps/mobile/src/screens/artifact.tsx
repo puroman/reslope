@@ -78,6 +78,14 @@ interface Trip {
 /** What an artifact shows of its server, by the server's names. Only the app's own page around it can answer that. */
 const live = ["db", "user", "connectors"];
 
+/** Waits until the app is not behind another one any more, or for the end of the signal. Android opens nothing for an app that is not in front, and
+    a message there would be over before anybody reads it. */
+const inFront = (signal?: AbortSignal) => new Promise<void>(done => {
+  if (AppState.currentState !== "background" || signal?.aborted) return done();
+  const end = () => { remove(); done(); }, { remove } = AppState.addEventListener("change", now => { if (now === "active") end(); });
+  signal?.addEventListener("abort", end);
+});
+
 /** One artifact on the whole screen, with nothing of the app around it and one button over it. */
 export function ArtifactPage({ library, slug, title, kind, version, goal, copyFirst, published, onCopies, onBack, onLeave }: Props) {
   const { previewAddress, findFile, isGone, commentServer, sendFor, beginSave, loadFile, openInBrowser, openLink, share, recents, copies } = useData(), [colors, setColors] = useState<Edges>();
@@ -248,8 +256,6 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
     setAsking(undefined);
     return agreed;
   };
-  /** Android opens nothing for an app that is not in front. */
-  const elsewhere = () => opened.current || AppState.currentState === "background";
   const save = async (name: string, size: number, signal: AbortSignal) => {
     if (busy || !await agree({ name, size }, signal)) return;
     const file = beginSave(name), end = () => setAsking(undefined);
@@ -258,8 +264,9 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
     return {
       add: file.add,
       async keep() {
-        if (elsewhere()) {
-          say(t("The file wasn’t saved"), true);
+        if (opened.current || AppState.currentState === "background") {
+          // The page hears it at once.
+          void inFront().then(() => say(t("The file wasn’t saved"), true));
           throw new Error("The system's sheet would open over something else");
         }
         const kept = await file.keep();
@@ -283,7 +290,8 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
       const step = Math.floor(size / 500_000) * 500_000;
       setAsking(before => before?.got === undefined || before.got === step ? before : { ...before, got: step });
     });
-    if (got.ok && (signal.aborted || elsewhere())) {
+    await inFront(signal);
+    if (got.ok && (signal.aborted || opened.current)) {
       got.file.drop();
       if (!signal.aborted) say(t("The file wasn’t saved"), true);
     } else if (got.ok) {
