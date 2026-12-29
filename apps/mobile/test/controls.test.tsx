@@ -1560,6 +1560,34 @@ describe("beside the page of a turned phone", () => {
     assert.deepEqual(scrolled(), place);
   });
 
+  /** The upright phone places the edited comment at 560 first and at 380 in the end. */
+  for (const [what, late, moves, place] of [
+    ["is placed soon", 120, undefined, 368],
+    ["is placed after the app went there", 565, undefined, 368],
+    ["is placed after a drag that came before the app went there", 170, () => scrolls("Show this part", 150, true), 150],
+    ["is placed after a drag", 565, () => scrolls("Show this part", 150, true), 150],
+    ["is placed after a move that is no drag", 565, async () => { await scrolls("Show this part", 548); await scrolls("Show this part", 150); }, 150],
+    ["is placed after the edit has ended", 565, () => press("Cancel"), 548],
+  ] as const) it(`the edited comment is in sight after a turn back, unless the person moved: it ${what}`, async () => {
+    const wait = (time: number) => act(() => new Promise(done => setTimeout(done, time)));
+    const at = async (size: typeof upright, y: number) => { [viewSize, beside, below] = [{ ...size, content: 1800, y }, size === wide ? 59 : 0, size === wide ? 21 : 34]; await draw(); await act(settled); };
+    await at(upright, 380);
+    await comments();
+    await discuss();
+    await press("Edit");
+    await wait(560);
+    assert.deepEqual(scrolled(), [368]);
+    await at(wide, 450);
+    await wait(560);
+    assert.deepEqual(scrolled(), [438]);
+    await at(upright, 560);
+    await wait(late);
+    await moves?.();
+    await at(upright, 380);
+    await wait(late < 500 ? 565 : 50);
+    assert.deepEqual(scrolled(), [place]);
+  });
+
   it("both end above the keyboard, on an iPhone as it comes", async () => {
     const low = () => panel()!.style.paddingBottom;
     await comments();
