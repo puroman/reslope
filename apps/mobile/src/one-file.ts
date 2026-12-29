@@ -15,22 +15,25 @@ const quiet = 30_000;
 export type OneFile = { ok: true; file: Saving } | { ok: false; reason: "missing" | "large" | "unreachable" | "problem" | "stopped" };
 
 /** A server that does not know `file` sends the whole version, also as an archive that can have the very same name. */
-function isOneFile({ headers }: Response, name: string) {
+function isOneFile({ headers }: Response, name: string, version: string) {
   const type = headers.get("content-type")?.split(";")[0]!.trim().toLowerCase(), said = /filename\*=UTF-8''([^;]+)/i.exec(headers.get("content-disposition") ?? "")?.[1];
-  try { return type === "application/octet-stream" && said !== undefined && decodeURIComponent(said) === name; } catch { return false; }
+  try { return type === "application/octet-stream" && said !== undefined && decodeURIComponent(said) === name && headers.get("x-artifact-version") === version; } catch { return false; }
 }
 
 /** Loads one file of an uploaded folder for the person who has just agreed to it. `keep` or `drop` belongs at its end. Never throws. */
 export async function loadFile({ id, baseUrl }: Library, { slug, version, path }: { slug: string; version: string; path: string }, signal: AbortSignal, onSize: (size: number) => void): Promise<OneFile> {
   const stop = new AbortController(), end = () => stop.abort();
   let timer: ReturnType<typeof setTimeout> | undefined, file: Saving | undefined, whole = false, silent = false;
-  const over = new Promise<never>((_, reject) => { stop.signal.addEventListener("abort", () => reject(new Error("Over"))); });
-  over.catch(() => {});
-  /** Not every system ends a request when told to. */
+  /** Not every system ends a request when told to. One promise for all of them would hold every part until the end. */
   const next = <T>(work: Promise<T>) => {
     clearTimeout(timer);
     timer = setTimeout(() => { silent = true; end(); }, quiet);
-    return Promise.race([work, over]);
+    return new Promise<T>((resolve, reject) => {
+      const over = () => reject(new Error("Over"));
+      if (stop.signal.aborted) over();
+      stop.signal.addEventListener("abort", over);
+      work.then(resolve, reject).finally(() => stop.signal.removeEventListener("abort", over));
+    });
   };
   const no = (reason: Exclude<OneFile, { ok: true }>["reason"]) => ({ ok: false as const, reason });
   signal.addEventListener("abort", end);
@@ -40,7 +43,7 @@ export async function loadFile({ id, baseUrl }: Library, { slug, version, path }
     const query = `version=${encodeURIComponent(version)}&file=${encodeURIComponent(path)}`, name = path.split("/").pop()!;
     const response = await next(fetchFor(id)(`${baseUrl}/api/v1/artifacts/${encodeURIComponent(slug)}/download?${query}`, { signal: stop.signal }));
     if (response.status === 404 || response.status === 410) return no("missing");
-    if (response.status !== 200 || !isOneFile(response, name)) return no("problem");
+    if (response.status !== 200 || !isOneFile(response, name, version)) return no("problem");
     const said = response.headers.get("content-length"), reader = response.body?.getReader();
     if (Number(said) > largestFile) return no("large");
     /** The network can also go in the middle of a file. */

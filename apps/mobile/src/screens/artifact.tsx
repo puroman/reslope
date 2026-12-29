@@ -96,7 +96,7 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
   /** The page saves this file, from the question on. It has no `answer` once the person has given theirs. One without a size comes from the server, and `got` is how much has come. */
   const [asking, setAsking] = useState<{ name: string; size?: number; got?: number; answer?: (yes: boolean) => void }>();
   /** Ends the file from the server: another version, a page that is gone, and another screen or none in place of this one. */
-  const loads = useRef<AbortController>(undefined), endLoad = () => loads.current?.abort();
+  const loads = useRef<AbortController>(undefined), endLoad = () => loads.current?.abort(), /** A page under another screen can still offer a file while VoiceOver or TalkBack is on. */ front = useRef(false);
   /** The person has opened something since then. The app does not hear when the system's own sheet or browser closes. */
   const opened = useRef(false);
   const { copy, size } = useKept(library, slug), [removing, setRemoving] = useState(false), [full, setFull] = useState(false);
@@ -269,7 +269,7 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
   };
   /** Of an uploaded folder. Nothing is loaded before the person has agreed, and only the path comes from the page. */
   const saveFile = async (path: string) => {
-    if (busy || !address) return;
+    if (busy || !address || !front.current) return;
     const { signal } = loads.current = new AbortController(), name = savedFileName(path);
     if (!await agree({ name }, signal)) return;
     opened.current = false;
@@ -293,7 +293,10 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
     setAsking(undefined);
   };
   useEffect(() => endLoad, [address?.versionId, there]);
-  useFocusEffect(useCallback(() => endLoad, []));
+  useFocusEffect(useCallback(() => {
+    front.current = true;
+    return () => { front.current = false; endLoad(); };
+  }, []));
   const show = () => {
     reading.shown();
     if (trip && !trip.ask) aim(trip.row, { arrived: trip.arrived });
