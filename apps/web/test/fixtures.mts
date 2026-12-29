@@ -193,7 +193,7 @@ async function requestJson(request: IncomingMessage) {
   return JSON.parse(Buffer.concat(chunks).toString());
 }
 
-export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath = "", signInEnabled = true, signInProvider, folderPreview = false, readerFixture = false, templateLibrary = false, liveSetup = false, focusSurfaces = false, port = 0 }: { apiPath?: string; signInEnabled?: boolean; signInProvider?: "google"; folderPreview?: boolean; readerFixture?: boolean; templateLibrary?: boolean; liveSetup?: boolean; focusSurfaces?: boolean; port?: number } = {}) {
+export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath = "", signInEnabled = true, signInProvider, folderPreview = false, readerFixture = false, templateLibrary = false, liveSetup = false, focusSurfaces = false, port = 0 }: { apiPath?: string; signInEnabled?: boolean; signInProvider?: "google"; folderPreview?: boolean; readerFixture?: boolean; templateLibrary?: boolean | "existing"; liveSetup?: boolean; focusSurfaces?: boolean; port?: number } = {}) {
   let status = 200;
   let displayName = "Sample Workspace";
   const requests: RecordedRequest[] = [];
@@ -286,7 +286,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
     if (url.pathname === apiPath + "/api/v1/instance") {
       response.writeHead(status);
       return response.end(JSON.stringify(status === 200 ? {
-        displayName, signInEnabled, ...(templateLibrary && { features: ["template-library", "start-private"] }), ...(signInProvider && { signInProvider }), guestSignInEnabled: signInEnabled,
+        displayName, signInEnabled, ...(templateLibrary && { features: templateLibrary === "existing" ? ["template-library"] : ["template-library", "start-private"] }), ...(signInProvider && { signInProvider }), guestSignInEnabled: signInEnabled,
       } : { error: "Synthetic internal details" }));
     }
     if (url.pathname === apiPath + "/api/v1/explore") {
