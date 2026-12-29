@@ -21,6 +21,7 @@
     "./folders": "./src/catalog/filing.ts",
     "./admin": "./src/admin.ts",
     "./preview-canvas": "./src/preview-canvas.ts",
+    "./page-place": "./src/page-place.ts",
     "./raster-image": "./src/raster-image.ts",
     "./preview-navigation": "./src/preview-navigation.ts",
     "./browser": "./src/browser.ts",

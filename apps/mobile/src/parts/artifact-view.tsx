@@ -1,5 +1,6 @@
 import { readAddress } from "@reslope/connections/check";
 import type { CommentComposerTarget, PreviewPlace } from "@reslope/contracts/discussions/contracts";
+import { keepsPlace } from "@reslope/contracts/page-place";
 import { getRandomValues, randomUUID } from "expo-crypto";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { AccessibilityInfo, Platform, Text, View, type GestureResponderEvent } from "react-native";
@@ -10,7 +11,6 @@ import type { OpenCopy } from "@/copy";
 import { t } from "@/i18n";
 import type { CommentMarker } from "@reslope/ui/comments/core/preview";
 import { askPage, followPlaces, marking, readPage, wayToPage, type PageAnswer, type PageQuestion, type Places } from "@/page-comments";
-import { keepsPlace } from "@/page-place";
 import { allowsHttp } from "@/settings";
 import { fileIn, isPreview, web } from "@/web-address";
 import { Button } from "./button";
@@ -121,7 +121,8 @@ const locked: WebViewProps = {
   renderError: () => <View />,
 };
 
-/** The app's one script in every page and frame of an iPhone, always the same text. Only there does the patch give it a world of its own, so Android gets none. */
+/** The app's one script in every page and frame of an iPhone, always the same text. Only there does the patch give it a world of its own, so Android gets none:
+    its pages have the text from the server. */
 const placed = (): WebViewProps => Platform.OS === "ios" ? { injectedJavaScriptBeforeContentLoaded: keepsPlace, injectedJavaScriptBeforeContentLoadedForMainFrameOnly: false } : {};
 
 /** An iPhone does not tell a tap on a link from a click by a script, so a link counts only this soon after a touch
