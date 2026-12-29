@@ -2,6 +2,74 @@
 
 This file lists the changes people notice in each release: what is new, what is faster, what is fixed and what to do when upgrading. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). While Reslope is below 1.0, a minor version may contain breaking changes, and they always come first. Changes for the next release are in [changelog](changelog).
 
+## 0.4.2 (2026-12-29)
+
+Reslope keeps your place when you turn a phone to read a document and marks comments edited after a reply. This release includes the server, web app and command line. The phone and desktop changes below require separate app builds.
+
+### Added
+
+#### Web app
+
+- **See when a comment changed.** A comment now says “Edited after a reply” if its author changed the text after someone else answered.
+
+#### Phone app (separate build)
+
+- **Turn the reader sideways.** The page and controls fit around the camera cutout, and a reply you’re writing stays open. The rest of the app stays upright. [Find an artifact](docs/PHONE.md#find-an-artifact)
+- **Read and comment side by side.** In landscape, comments, discussions and versions open alongside the page. Turn back to portrait to continue in the sheet with your text intact. [Find an artifact](docs/PHONE.md#find-an-artifact)
+- **See where a discussion belongs.** Open the round button to show comment pins on a page. A picture marks an open discussion and a pen marks your draft. Tap a pin to open it or tap the page to hide the pins. [Write a comment](docs/PHONE.md#write-a-comment)
+- **Find comments on pages with shared data.** The same button shows pins on these pages too. [Write a comment](docs/PHONE.md#write-a-comment)
+- **Save a single file from an uploaded folder.** If you have download access, tap a file link, check the filename and choose where to save it. Files up to 50 MB are supported while online. If you switch apps during the download, the save prompt waits until you return. [Phone guide](docs/PHONE.md)
+
+### Changed
+
+#### Desktop app (separate build)
+
+- **Signing out explains what you’ll lose.** The confirmation lists unsent comments and the pins and folders stored only in the app. It also appears when you sign out from an artifact’s account menu.
+
+### Fixed
+
+#### Server and web app
+
+- **Keep your place in a document when you turn a phone.** The reader restores your position in PDFs, Word documents and slides on touch browsers, including during slide playback. It also keeps the page in place behind a dialog in the Android reader. The equivalent iPhone change requires a separate app update.
+- **Keep reading on Android.** The server now helps the Android reader return to the same point in an artifact after a turn.
+- **Short slide decks fill the width again.** The Android reader now resizes pages it already drew, so an earlier page’s width no longer leaves a blank strip beside the slide.
+- **Linked pictures fit the phone screen.** On pages with shared data, following a picture link shows the whole picture. SVG drawings keep their existing behavior.
+- **Search works in narrow windows.** Press Enter to close the sidebar and move keyboard focus to the results. Escape closes the sidebar when the search field is empty.
+- **Covers appear in narrow desktop windows.** The library can show a preview even when an artifact has no saved cover. Phones still show a plain cover to save data.
+- **A missing preview no longer leaves a blank card.** The library keeps the cover when the server fails to return the picture.
+- **Clearer errors for unreadable documents.** For a damaged PDF, Word or PowerPoint file, Reslope suggests checking the file and its extension.
+- **Failed pages retry automatically** when the server responds again.
+- **Keyboard focus stays in the confirmation** when a concurrent edit means you have to confirm Delete or Restore again.
+- **A missing artifact can explain what happened.** The message mentions that someone may have deleted it.
+- **A new version produces one notice** while you write a comment. An edit waiting for that version keeps its margin.
+- **Send stays visible in short windows** while you comment on the whole page.
+- **Download prompts show the file ending.** If a filename contains a control character that can hide its ending, download the whole folder to get that file.
+
+#### Web app
+
+- **See the whole slide in landscape.** On a phone, Play fits the slide between the browser bars, including when you open a PDF inside a folder. If Play [opens one slide ahead after you narrow a desktop window](https://github.com/puroman/reslope/issues/978), press Left Arrow once to go back.
+
+#### Phone app (separate build)
+
+- **The iPhone reader remembers your position** when the layout changes after you turn the phone.
+- **Reader buttons keep the page in place** on iOS 27. Tapping a control over an artifact could previously scroll back to the top.
+- **The iPhone keyboard stays open** when you choose Edit from a comment’s three-dot menu while writing a reply. A [long press](https://github.com/puroman/reslope/issues/959) can still hide the keyboard.
+- **The iPhone keyboard moves out of the way** when you open the full emoji list or finish answering the question about deleting a comment.
+- **Android keeps the comment list in place** when you turn the phone upright. It used to jump to the end.
+- **Emoji search leaves room for results on Android.** In landscape the title, handle and group headings move aside to keep the field and a row of matches above the keyboard.
+- **Photos in comments keep their intended orientation.** Android 7 and 8 now apply the camera or editor’s mirroring and rotation before sending a photo. [Write a comment](docs/PHONE.md#write-a-comment)
+- **TalkBack identifies buttons and headings** in Settings and other Android lists, so you can jump between groups.
+- **Dark mode stays on when you turn an Android phone from one side to the other.** This applies on Android 12 and later when the app uses dark mode and the phone uses light mode.
+- **The margins in landscape follow the adjacent page colors.** A dark header no longer paints dark strips down both sides.
+- **Comments keep your new position after a turn.** If you scroll right away or send a comment, the app no longer jumps back to the previous position.
+- **See the full first row of emoji search results** above the keyboard on an iPhone in landscape.
+- **See the discussion again after turning your iPhone upright.** The sheet opens at full height while you edit a comment or write a reply, so the keyboard leaves room for the discussion.
+
+#### Desktop app (separate build)
+
+- **Back returns to the list you came from** even if someone deleted the artifact or made it private.
+- **Enter and Escape work as soon as the new-version prompt opens.** The strip waits for your answer. The Comments button stays highlighted while the panel is open, and Share, Versions and Download disappear if you lose access.
+
 ## 0.4.1 (2026-12-28)
 
 You can move the reader controls to any edge and open PDFs and text files directly from uploaded folders. This release includes the server, web app and command line only.
