@@ -97,6 +97,8 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
   const [asking, setAsking] = useState<{ name: string; size?: number; got?: number; answer?: (yes: boolean) => void }>();
   /** Ends the file from the server: another version, a page that is gone, and another screen or none in place of this one. */
   const loads = useRef<AbortController>(undefined), endLoad = () => loads.current?.abort(), /** A page under another screen can still offer a file while VoiceOver or TalkBack is on. */ front = useRef(false);
+  /** Questions about such a file that came within a second of the answer before, and when that was. */
+  const quick = useRef({ count: 0, at: 0 });
   /** The person has opened something since then. The app does not hear when the system's own sheet or browser closes. */
   const opened = useRef(false);
   const { copy, size } = useKept(library, slug), [removing, setRemoving] = useState(false), [full, setFull] = useState(false);
@@ -269,9 +271,12 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
   };
   /** Of an uploaded folder. Nothing is loaded before the person has agreed, and only the path comes from the page. */
   const saveFile = async (path: string) => {
-    if (busy || !address || !front.current) return;
-    const { signal } = loads.current = new AbortController(), name = savedFileName(path);
-    if (!await agree({ name }, signal)) return;
+    // As with the page's own dialogs, none any more after the fifth: VoiceOver and TalkBack need no tap for one, and a person could never leave the page.
+    if (busy || !address || !front.current || quick.current.count >= 5) return;
+    quick.current.count = Date.now() - quick.current.at < 1000 ? quick.current.count + 1 : 1;
+    const { signal } = loads.current = new AbortController(), name = savedFileName(path), agreed = await agree({ name }, signal);
+    quick.current.at = Date.now();
+    if (!agreed) return;
     opened.current = false;
     setAsking({ name, got: 0 });
     const got = await loadFile(library, { slug, version: address.versionId, path }, signal, size => {

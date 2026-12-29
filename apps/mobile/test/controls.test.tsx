@@ -1228,6 +1228,19 @@ describe("a file of an uploaded folder that its page offers", () => {
     }
   });
 
+  it("does not hold a person with a screen reader on the page with question after question", async () => {
+    screenReader.on = true;
+    await visit();
+    let asks = 0;
+    for (let turn = 0; turn < 12; turn++) {
+      await act(async () => { webView.told.onMessage!({ nativeEvent: { data: JSON.stringify({ file: "https://team.example.test/api/preview/v3~key/a.csv" }) } } as never); await settled(); });
+      if (question() === undefined) continue;
+      asks++;
+      await press("Cancel");
+    }
+    assert.equal(asks, 5);
+  });
+
   it("does not open the system's sheet over what the person has opened since", async () => {
     const offers = await plain();
     await offers("a.csv");
