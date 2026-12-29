@@ -3,13 +3,14 @@ import { afterEach, beforeEach, it } from "node:test";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import Templates from "../src/app/templates.tsx";
+import Folder from "../src/app/folder/[id].tsx";
 import Start from "../src/app/index.tsx";
 import { DataProvider, type Data } from "../src/data.ts";
 import { sampleData, studio, team } from "../src/samples/data.ts";
 import { press } from "./press.ts";
 
 const item = { id: "t-1", title: "Project plan", description: "Track tasks.", instructions: "Edit the dates.", scope: "personal",
-  kind: "single", aliases: [], matches: [], capabilities: [], canManage: true, versionId: "v1", files: ["index.html", "tasks.csv"], entry: "index.html", byteSize: 1024, fileCount: 2,
+  kind: "single", aliases: [], matches: [], capabilities: [], canManage: true, versionId: "v1", files: ["index.html", "tasks.csv", "costs\u202ecsv.exe", "\u200b"], entry: "index.html", byteSize: 1024, fileCount: 4,
   previewHtml: "<p>Never render this</p>" };
 const workspace = { workspaceName: "Team", workspaceId: "space", canPublishWorkspace: true };
 let root: Root, writes: { method?: string; body: Record<string, unknown>; workspace: string | null }[], features: string[];
@@ -20,16 +21,20 @@ const sendFor: Data["sendFor"] = library => async (address, init) => {
   if (init?.method !== "GET") {
     writes.push({ method: init?.method, body: JSON.parse(String(init?.body ?? "{}")), workspace: new Headers(init?.headers).get("x-artifact-tenant") });
     if (url.pathname.endsWith("/use")) return writes.length === 1 ? new Response(null, { status: 503 }) : Response.json({ templateId: item.id, title: item.title, slug: "copy", versionId: "v2", url: "https://invalid.example/" });
-    if (init?.method === "DELETE") return Response.json({ ok: true });
+    if (init?.method === "DELETE") return Response.json({ ok: true, grantRetained: true });
     return Response.json(item);
   }
-  if (url.pathname.endsWith("/templates")) return Response.json({ ...workspace, templates: [item], total: 1 });
+  if (url.pathname.endsWith("/templates")) {
+    const workspaces = [workspace, { workspaceId: "other", workspaceName: "Product" }];
+    const second = new Headers(init?.headers).get("x-artifact-tenant") === "other";
+    return Response.json({ ...workspace, ...(second && workspaces[1]), workspaces, templates: second ? [] : [item], total: second ? 0 : 1 });
+  }
   return Response.json({ ...workspace, ...item, sourceSlug: "plan" });
 };
 const draw = async (params: string, current = team) => {
   window.history.replaceState(null, "", "?library=team&" + params);
   await act(async () => root.render(<DataProvider value={{ ...sampleData, sendFor, accounts: { current, libraries: [team, studio] }, allowsHttp: false, setAllowsHttp() {}, openLibrary() {} }}>
-    {params === "home" ? <Start /> : <Templates />}
+    {params === "home" ? <Start /> : params.includes("id=finance") ? <Folder /> : <Templates />}
   </DataProvider>));
   await act(() => new Promise(resolve => setTimeout(resolve, 25)));
 };
@@ -67,6 +72,10 @@ it("opens a new private artifact in the same account and reuses the id on retry"
 it("shows all files and requires a fresh confirmation before publishing to the workspace", async () => {
   await draw("slug=plan");
   assert.match(readable(), /tasks.csv/);
+  assert.doesNotMatch(readable(), /\u202e/);
+  assert.match(readable(), /hidden or unusual characters/);
+  assert.match(readable(), /Hidden filename/);
+  assert.ok(readable().includes("costs\\u{202e}csv.exe"));
   const toggle = () => document.querySelector<HTMLElement>('[role="switch"]')!;
   await press(toggle);
   await tap("Workspace");
@@ -88,4 +97,41 @@ it("removes a template only after confirming", async () => {
   await tap("Remove template");
   await tap("Remove");
   assert.equal(writes[0]!.method, "DELETE");
+  assert.match(readable(), /Review its sharing settings/);
+});
+
+it("offers Save as template on owned artifacts inside folders", async () => {
+  await draw("id=finance&name=Finance");
+  assert.ok(Object.entries(cardActions).some(([name, actions]) => name.startsWith("Q3 revenue") && actions.names.includes("Save as template")));
+});
+
+it("keeps unsaved text across Back, Cancel and a session renewal on the same account", async () => {
+  await draw("slug=plan");
+  const field = () => document.querySelector<HTMLInputElement>('input[aria-label="Template name"]')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!.call(field(), "New plan");
+    field().dispatchEvent(new window.Event("input", { bubbles: true }));
+  });
+  await act(async () => { assert.equal(wayBack.at(-1)!(), true); });
+  await tap("Keep editing");
+  assert.equal(field().value, "New plan");
+  await draw("slug=plan", { ...team, expired: true });
+  assert.match(readable(), /Your session has expired/);
+  assert.ok(field().closest('[aria-hidden=true]'));
+  await draw("slug=plan");
+  assert.equal(field().value, "New plan");
+  assert.equal(field().closest('[aria-hidden=true]'), null);
+  await tap("Cancel");
+  await tap("Discard");
+  assert.equal(phone.went.at(-1), "back");
+  assert.equal(writes.length, 0);
+});
+
+it("switches the pinned workspace and clears the previous result", async () => {
+  await draw("");
+  assert.match(readable(), /Project plan/);
+  await tap("Product");
+  await act(() => new Promise(resolve => setTimeout(resolve, 25)));
+  assert.doesNotMatch(readable(), /Project plan/);
+  assert.match(readable(), /No templates found/);
 });

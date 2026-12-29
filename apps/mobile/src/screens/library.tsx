@@ -1,5 +1,5 @@
 import { shortAddress } from "@reslope/connections/check";
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Platform, View } from "react-native";
 import type { Copy } from "@/copies";
 import { isUsable, tellApart, useData, type Folder, type Library as Shown } from "@/data";
@@ -57,6 +57,7 @@ export function Library({ library, signedIn, searchFor, onAccount, onSettings, o
   const refused = insecure && !allowsHttp, expired = library.expired && !refused;
   const usable = !refused && !expired;
   const templates = useTemplateAccess(library, usable && Boolean(onTemplates)) ? onTemplates : undefined;
+  const kept = useMemo(() => templates ? { ...cards, onTemplate: templates } : cards, [cards, templates]);
   const again = () => open({ baseUrl, allowInsecureHttp: insecure, name }, id);
 
   const about = several ? t("{name}, {person}. Switch server", whose) : t("{name}, {person}. Account and settings", whose);
@@ -84,7 +85,7 @@ export function Library({ library, signedIn, searchFor, onAccount, onSettings, o
       if (sent) rememberWord(library, sent);
     }}>
       <View className="flex-1">
-        <Kept value={templates ? { ...cards, onTemplate: templates } : cards}>
+        <Kept value={kept}>
           <Pane shown={!searching}><Artifacts library={library} quiet={Boolean(said)} onFolder={onFolder} onCopy={onCopy} /></Pane>
           {searching && <Pane shown><Search library={library} word={word} quiet={Boolean(said)} onWord={chosen => type(chosen, true)} /></Pane>}
         </Kept>

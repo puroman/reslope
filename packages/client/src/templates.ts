@@ -50,6 +50,10 @@ export function templateClient(
       const list = await send<TemplateList>("", options, "GET", undefined, params);
       workspace(list, options?.workspaceId);
       if (!Array.isArray(list.templates) || !Number.isSafeInteger(list.total) || list.total < 0) throw new Error("Invalid template list");
+      if (list.workspaces !== undefined && (!Array.isArray(list.workspaces) ||
+          !list.workspaces.every(each => typeof each?.workspaceId === "string" && each.workspaceId && typeof each.workspaceName === "string"))) {
+        throw new Error("Invalid template workspaces");
+      }
       for (const item of list.templates) summary(item);
       return list;
     },
@@ -80,8 +84,8 @@ export function templateClient(
       return item;
     },
     async remove(id: string, options?: TemplateOptions) {
-      const result = await send<{ ok: true }>("/" + segment(id), options, "DELETE");
-      if (result?.ok !== true) throw new Error("Template removal not confirmed");
+      const result = await send<{ ok: true; grantRetained?: boolean }>("/" + segment(id), options, "DELETE");
+      if (result?.ok !== true || result.grantRetained !== undefined && typeof result.grantRetained !== "boolean") throw new Error("Template removal not confirmed");
       return result;
     },
   };

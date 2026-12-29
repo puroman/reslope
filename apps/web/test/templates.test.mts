@@ -66,6 +66,7 @@ for (const phone of [false, true]) test(`template library, private copy and owne
   let own = { ...example, title: "Launch plan", id: "tpl-personal", canManage: true, scope: "personal", sourceSlug: "q3",
     description: "Coordinate releases and follow up with the launch team.", instructions: "Replace the dates.", previewHtml: "<p>Untrusted upload</p>" };
   let removed = false, permitted = true;
+  const workspaces = [{ workspaceId: "team", workspaceName: "Product" }, { workspaceId: "second", workspaceName: "Sales" }];
   let uploaded: URL | undefined;
   const writes: { method: string; body: Record<string, string>; workspace?: string }[] = [];
   const preview = process.env.TEMPLATE_PREVIEW && await readFile(process.env.TEMPLATE_PREVIEW, "utf8");
@@ -85,17 +86,18 @@ for (const phone of [false, true]) test(`template library, private copy and owne
     const reply = (data: unknown, status = 200) => request.respond({ status, contentType: "application/json", body: JSON.stringify(data) });
     if (method === "GET") {
       if (route.startsWith("/source/")) return reply({ ...own, ...workspace, canPublishWorkspace: permitted, id: "", sourceSlug: route.split("/").at(-1), versionId: "ver-current", title: "Pricing and plans",
-        files: ["index.html", "data/sales.csv"], fileCount: 2 });
+        files: ["index.html", "data/sales.csv", "plan\u202ecsv.exe"], fileCount: 3 });
       if (route === "/" + own.id) return reply(own);
       if (route) return reply({ ...example, previewHtml: preview || '<style>body{font:16px system-ui;background:#f7f8f6;margin:24px;color:#20413a}article{background:white;padding:16px;border-radius:12px;margin-bottom:10px}</style><h2>Sales pipeline</h2><article>Northwind · $28,000</article><article>Vista · $14,000</article><article>Canopy · $8,000</article>' });
+      if (request.headers()["x-artifact-tenant"] === "second") return reply({ ...workspace, ...workspaces[1], workspaces, total: 0, templates: [] });
       const scope = url.searchParams.get("scope"), q = url.searchParams.get("q");
       const templates = [...cards, ...removed ? [] : [own]].filter(card => (!scope || card.scope === scope) && (!q || q === "track sales" && card.id === example.id));
-      return reply({ ...workspace, total: templates.length, templates: templates.map(card => ({ ...card, matches: q ? ["sales", "opportunities"] : [] })) });
+      return reply({ ...workspace, workspaces, total: templates.length, templates: templates.map(card => ({ ...card, matches: q ? ["sales", "opportunities"] : [] })) });
     }
     const body = JSON.parse(request.postData() || "{}");
     writes.push({ method, body, workspace: request.headers()["x-artifact-tenant"] });
     if (route.endsWith("/use")) return writes.length === 1 ? reply({}, 503) : reply({ slug: "q3", title: example.title, versionId: "ver-current", templateId: example.id, url: "https://example.invalid" });
-    if (method === "DELETE") { removed = true; return reply({ ok: true }); }
+    if (method === "DELETE") { removed = true; return reply({ ok: true, grantRetained: true }); }
     if (method === "PATCH") own = { ...own, ...body };
     return reply(own);
   });
@@ -107,6 +109,12 @@ for (const phone of [false, true]) test(`template library, private copy and owne
   await button("Templates").click();
   await see("Sales pipeline");
   await shot("library");
+  const picker = 'select[aria-label="Choose workspace"]';
+  await page.select(picker, "second");
+  await see("No templates found");
+  await shot("workspace-list");
+  await page.select(picker, "team");
+  await see("Sales pipeline");
   await page.locator('[role="dialog"] input[type=search]').fill("nonexistent");
   await see("No templates found");
   await shot("empty");
@@ -131,6 +139,10 @@ for (const phone of [false, true]) test(`template library, private copy and owne
   await shot("reader-menu");
   await page.locator(readerItem("Save as template")).click();
   await see("data/sales.csv");
+  const inventory = await page.$eval('ul[aria-label="Included files"]', el => el.textContent);
+  assert.doesNotMatch(inventory, /\u202e/);
+  assert.match(inventory, /hidden or unusual characters/);
+  assert.ok(inventory.includes("plan\\u{202e}csv.exe"));
   await shot("save");
   assert.equal(await page.$eval('[role="dialog"] input[type=checkbox]', el => (el as HTMLInputElement).checked), false);
   await page.locator('[role="dialog"] input[type=checkbox]').click();
@@ -164,6 +176,12 @@ for (const phone of [false, true]) test(`template library, private copy and owne
   await button("Edit template").click();
   await page.locator('input[name="title"]').fill("New release");
   await shot("edit");
+  await button("Cancel").click();
+  await page.waitForSelector('[role="alertdialog"]');
+  await shot("discard");
+  await button("Keep editing").click();
+  await page.waitForSelector('[role="alertdialog"]', { hidden: true });
+  assert.equal(await page.$eval('input[name="title"]', el => (el as HTMLInputElement).value), "New release");
   await button("Save changes").click();
   await see("New release");
   await button("Remove template").click();
@@ -176,6 +194,8 @@ for (const phone of [false, true]) test(`template library, private copy and owne
   await page.locator('[role="alertdialog"] ::-p-aria([name="Remove"][role="button"])').click();
   await see("No templates found");
   assert.equal(removed, true);
+  await see("Review its sharing settings");
+  await shot("retained");
   assert.equal(writes[3].body.title, "New release");
   assert.equal(writes[3].method, "PATCH");
   await button("Add template").click();

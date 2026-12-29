@@ -5,7 +5,9 @@ export const scopes = { builtin: "Built-in", personal: "Personal", workspace: "W
 export const sharingWarning = "All workspace members can view and copy a separate snapshot, including every file and embedded value. The original keeps its access. Remove sensitive data first.";
 export const privateNotice = "Only you can find this template. It uses this version even if you change the original later.";
 export const copyNotice = "Copies include the files and embedded data. They start without connected accounts, saved app data or sharing settings.";
-export const removalNotice = "The original and existing copies stay. Removing a workspace template also ends the workspace access granted to its snapshot.";
+export const removalNotice = "The original and existing copies stay. Workspace access to the snapshot ends unless someone changed that access separately.";
+
+export const retainedNotice = "Workspace access to the snapshot was changed separately and remains in place. Review its sharing settings.";
 
 export function templateProblem(error: unknown) {
   switch ((error as { status?: number } | null)?.status) {
@@ -60,4 +62,12 @@ export function useTemplateWrite(newId: () => string) {
     }
   }
   return { busy, problem, run };
+}
+
+/** Keep unusual filenames distinguishable even if cleaning them leaves the same visible name. */
+export function reviewFile(path: string, cleanName: (text: string, limit: number) => string) {
+  const name = cleanName(path, 1024);
+  if (name === path && name && !/[\p{C}\p{Default_Ignorable_Code_Point}]/u.test(path)) return { name };
+  const escaped = path.replace(/[^\x21-\x5b\x5d-\x7e]/gu, char => "\\u{" + char.codePointAt(0)!.toString(16) + "}");
+  return { name, escaped };
 }

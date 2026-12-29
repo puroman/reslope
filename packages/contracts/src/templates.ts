@@ -13,6 +13,7 @@ export type TemplateSummary = {
 };
 export type TemplateList = {
   templates: TemplateSummary[];
+  workspaces?: { workspaceId: string; workspaceName: string }[];
   total: number;
   workspaceId: string;
   workspaceName: string;
