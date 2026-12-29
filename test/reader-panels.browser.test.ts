@@ -276,10 +276,11 @@ describe.skipIf(!process.env.E2E_CHROME)("Reader panels in the browser", () => {
     answers["GET /versions"] = { ...answers["GET /versions"] as Answer, wait: slow.wait };
     await page.evaluateOnNewDocument(() => {
       const seen: Record<string, number> = {};
+      const placeholder = () => document.querySelector('.version-list [role="status"]');
+      // Noted as it is put in: a slow frame can then only make the wait look longer, never shorter.
+      new MutationObserver(() => { if (placeholder()) seen.there ??= performance.now(); }).observe(document, { childList: true, subtree: true });
       const look = () => {
-        const waiting = document.querySelector('.version-list [role="status"]');
-        if (waiting) seen.there ??= performance.now();
-        if (waiting?.checkVisibility({ visibilityProperty: true })) seen.visible ??= performance.now();
+        if (placeholder()?.checkVisibility({ visibilityProperty: true })) seen.visible ??= performance.now();
         requestAnimationFrame(look);
       };
       look();
