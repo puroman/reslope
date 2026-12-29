@@ -85,28 +85,54 @@ export function searchTemplates(records: TemplateSummary[], input: Search) {
   return { total: results.length, templates: results.slice(offset, offset + limit).map(result => result.item) };
 }
 
-/** Review is still required. Only flag recognizable keys, tokens or literal values. */
-const secretName = String.raw`\b(?:x[-_]?api[-_]?key|api[-_]?key|(?:access[-_]?|refresh[-_]?)?token|(?:client[-_]?)?secret|private[-_]?key|password|authorization)\b`;
-const literal = new RegExp(secretName + /["']?[ \t]*[:=][ \t]*["'`]([^"'`\r\n]{1,512})/.source, "gi");
-const setting = new RegExp(/^[ \t]*(?:export[ \t]+)?/.source + secretName + /[ \t]*[:=][ \t]*([^="'`\s,;#}\]]{1,512})/.source, "gim");
+/** File review is still required. Look for known paths, recognizable keys and literal assignments. */
+const environment = /(?:^|\/)[^/]*\.env(?:\.[^/]+)?$/i;
+const configuration = /\.(?:ya?ml|toml|ini|conf|config|properties|sh)$/i;
+const secretName = /(?:x[-_]?api[-_]?key|api[-_]?key|(?:access[-_]?|refresh[-_]?)?token|(?:client[-_]?)?secret|private[-_]?key|password|authorization)/.source;
+// Quoted property names start a field, unlike the two string values of a conditional expression.
+const field = "(?:(?:^|[,{])[ \\t]*[\"']" + secretName + "[\"']|(?<![\\w$-])" + secretName + ")";
+// Cap work on long strings. An incomplete short value may be a placeholder split across reads.
+const quoted = /[ \t]*([:=])[ \t]*(["'`])((?:\\[^\r\n]|(?!\2)[^\\\r\n]){1,512})(\2)?/.source;
+const literal = new RegExp(field + quoted, "gim");
+// Configuration files can also use a prefix like DB_PASSWORD and unquoted values.
+const setting = /^[ \t]*(?:export[ \t]+)?(?:[a-z][\w-]{0,100}_)?/.source + secretName;
+const assigned = new RegExp(setting + quoted, "gim");
+const bare = new RegExp(setting + /[ \t]*[:=][ \t]*([^="'`\s,;#}\]]{1,512})/.source, "gim");
 const placeholder = /^(?:null|undefined|false|true|<[^<>]+>|\$(?:\{[^{}]+\}|\w+)|(?:process|import\.meta)\.env\.\w+)$/i;
 
-export function embeddedCredential(text: string, file = "") {
-  if (/-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----|\b(?:ah[po]_|gh[pousr]_|github_pat_|sk-)[\w-]{20,}/.test(text)) return true;
-  for (const [, value] of text.matchAll(/\bBearer[ \t]+([a-z0-9._~+/-]{12,})/gi)) {
-    if (value.length >= 24 || /[^a-z]/i.test(value)) return true;
+function populated(value: string) {
+  const token = value.trimStart().replace(/^(?:Bearer|Basic|Token)[ \t]+/i, "").trim();
+  return token !== "" && !placeholder.test(token);
+}
+
+export function embeddedCredential(text: string, file: string) {
+  if (/-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----|\b(?:ah[po]_|gh[pousr]_|github_pat_)[\w-]{20,}/.test(text)) return true;
+  for (const [, key] of text.matchAll(/\bsk-([\w-]{20,})/g)) {
+    // Short lowercase class names such as sk-skeleton-loading-placeholder occur in ordinary stylesheets.
+    if (key.length >= 40 || /[A-Z0-9_]/.test(key) || !key.includes("-")) return true;
   }
-  // Code often assigns a variable or compares a value. Configuration files can also hold bare values.
-  const bare = (!file && /^[ \t]*(?:export[ \t]+)?[\w-]+[ \t]*=[^=]/m.test(text)) || /(?:^|\/)\.env(?:\.|$)|\.(?:ya?ml|toml|ini|conf|config|properties|sh)$/i.test(file);
-  for (const pattern of bare ? [literal, setting] : [literal]) {
-    for (const [, value] of text.matchAll(pattern)) {
-      if (value.trim() && !placeholder.test(value.trim())) return true;
+  for (const [, token] of text.matchAll(/\bBearer[ \t]+([a-z0-9._~+/-]{12,})/gi)) {
+    // A period ending a sentence does not turn “Bearer authentication” into a token.
+    if (token.length >= 24 || /[^a-z.]/i.test(token) || /\.[a-z]/i.test(token)) return true;
+  }
+  const config = environment.test(file) || configuration.test(file);
+  if (config) {
+    for (const [, value] of text.matchAll(bare)) if (populated(value)) return true;
+    for (const [, , , value, end] of text.matchAll(assigned)) {
+      if ((end || value.length >= 512) && populated(value)) return true;
     }
+  }
+  for (const [match, operator, , value, end] of text.matchAll(literal)) {
+    if (!end && value.length < 512) continue;
+    // A password field's label or validation message in a translation dictionary.
+    if (operator === ":" && !config && file !== "capabilities.json" && /\bpassword["']?[ \t]*:/i.test(match)
+      && /^(?:password|password is required[.!]?|enter (?:your )?password[.!]?)$/i.test(value.trim())) continue;
+    if (populated(value)) return true;
   }
   return false;
 }
 
 export function privateCredentialFile(file: string) {
-  const privateFile = /(?:^|\/)(?:\.env(?:\..+)?|\.netrc|\.npmrc|credentials\.json|id_(?:rsa|ed25519|ecdsa)|[^/]+\.(?:key|p12|pfx))$/i;
-  return privateFile.test(file) && !/\.env\.(?:sample|example|template)$/i.test(file);
+  if (environment.test(file)) return !/\.env\.(?:sample|example|template)$/i.test(file);
+  return /(?:^|\/)(?:\.netrc|\.npmrc|credentials\.json|id_(?:rsa|ed25519|ecdsa)|[^/]+\.(?:key|p12|pfx))$/i.test(file);
 }

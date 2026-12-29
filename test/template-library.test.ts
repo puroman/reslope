@@ -185,11 +185,11 @@ it("reuses connector definitions without credentials, approvals, runtime data or
   }
 });
 
-it("refuses recognizable credential files even after review", async () => {
+it.each(["keys/server.key", "prod.env", "config/app.env"])("refuses %s even after review", async path => {
   const owner = await signIn();
   const { site, version } = await createSite({ mode: "folder", files: [
     { relpath: "index.html", bytes: Buffer.from("<h1>Fixture</h1>") },
-    { relpath: "keys/server.key", bytes: Buffer.from("synthetic") },
+    { relpath: path, bytes: Buffer.from("synthetic") },
   ] }, { ownerId: owner.id });
   const response = await send(owner.headers, "", "POST", { slug: site.slug, versionId: version.id,
     title: "Unsafe source", confirmFiles: true, requestId: "reject-key" });
@@ -283,17 +283,21 @@ it("reviews a non-default workspace only for an active owner and pins that works
   expect((await ok(headers, "/" + entry.id)).title).toBe(save.title);
 });
 
-it("rejects credential values in ordinary source files, including a split read", async () => {
+it.each([
+  ["config.js", 'const headers = {"x-api-key":"synthetic-private-value"}'],
+  ["config.env.example", "export DB_PASSWORD=synthetic-private-value"],
+  ["widget.vue", 'const authorization = "Bearer synthetic-private-value"'],
+])("rejects a credential across a split read in %s", async (path, code) => {
   const owner = await signIn();
   const { site, version } = await createSite({ mode: "folder", files: [
     { relpath: "index.html", bytes: Buffer.from("<h1>Example</h1>") },
-    { relpath: "config.js", bytes: Buffer.from(" ".repeat(256 * 1024 - 10) + 'const headers = {"x-api-key":"synthetic-private-value"}') },
+    { relpath: path, bytes: Buffer.from(" ".repeat(256 * 1024 - 10) + code) },
   ] }, { ownerId: owner.id });
   const reply = await send(owner.headers, "", "POST", { slug: site.slug, versionId: version.id,
     title: "Do not save", confirmFiles: true, requestId: "reject-secret" });
   expect(reply.status).toBe(400);
   const message = await reply.text();
-  expect(message).toContain("config.js");
+  expect(message).toContain(path);
   expect(message).not.toContain("synthetic-private-value");
   expect((await ok(owner.headers, "?scope=personal")).total).toBe(0);
 });
@@ -363,7 +367,9 @@ it("accepts a login form that reads the current user's input without embedding a
     { relpath: "index.html", bytes: Buffer.from('<input name="password" type="password"><p>Password: at least 8 characters</p>') },
     { relpath: "form.js", bytes: Buffer.from("const password = form.password.value; if (token === null) reset();") },
     { relpath: "form.css", bytes: Buffer.from(":root { --token: #fff }") },
-    { relpath: "README", bytes: Buffer.from("Use Bearer authentication") },
+    { relpath: "session.js", bytes: Buffer.from('const headers = { Authorization: `Bearer ${token}` }; hidden ? "password" : "text"') },
+    { relpath: "en.json", bytes: Buffer.from('{"password":"Password is required"}') },
+    { relpath: "README", bytes: Buffer.from("Use Bearer authentication.") },
   ] }, { ownerId: owner.id });
   const result = await ok(owner.headers, "", "POST", { slug: site.slug, versionId: version.id,
     title: "Account form", confirmFiles: true, requestId: "login-form" });
