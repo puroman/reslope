@@ -257,11 +257,24 @@ The tag of a release starts `.github/workflows/desktop-release.yml`. To run it a
 gh workflow run desktop-release.yml --ref main -f tag=vX.Y.Z
 ```
 
-It takes only a tag on `main`. It builds the app from that tag on GitHub's own Macs and Linux machines, tries it there, signs the one for macOS and has Apple check it. Then it leaves a draft of the release with the files, their SHA-256 and the list for [updates](#updates). The draft has no notes, and is not marked as the latest release. If a step fails, there is no draft. A second run replaces the files of the draft and keeps the notes that somebody has written meanwhile. It never touches a release that is published.
+It takes only a tag on `main`. It builds the app from that tag on GitHub's own Macs and Linux machines, tries it there, signs the one for macOS and has Apple check it. Then it leaves a draft of the release with the files, their SHA-256 and the list for [updates](#updates). The draft has no notes and is not marked as the latest release. If the final upload fails, the draft may have only some of the files. Run the workflow again before publishing. A second run replaces the files of the draft and keeps any notes. It never touches a release that is published.
 
 Only a person can publish the draft, and [CONTRIBUTING.md](../../CONTRIBUTING.md#publish-a-release) says when.
 
 On macOS the workflow does not run `sign-in.test.mts` and `open.test.mts`, which need Docker. Run them on a Mac yourself, on the commit of the tag.
+
+#### Keep the installers private until publication
+
+Anyone signed in with read access to the repository can download [Actions artifacts](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts). Each job encrypts its files with GnuPG before passing them to the next job, including the unsigned Mac ZIP. GitHub keeps the encrypted files for one day. A pull request or a run of the build workflow by itself keeps no installers.
+
+Before the first run, create a dedicated OpenPGP key pair for file transfer in an empty, temporary GnuPG home. Use a key that can encrypt and requires no passphrase on the runner. Set these two values together, specifying the new key's fingerprint in each command. Pipe the private export directly into the secret store.
+
+| Name | Where to set it | Value |
+| --- | --- | --- |
+| `DESKTOP_TRANSFER_PUBLIC_KEY` | Repository variable | The public key from `gpg --armor --export "$fingerprint"` |
+| `DESKTOP_TRANSFER_KEY` | Secret in the `desktop-release` environment | The output of `gpg --export-secret-keys "$fingerprint"` in Base64 on one line |
+
+Restrict the environment to the branch `main` and tags `v*`. Only the decryption step of `sign`, `gather` and `draft` receives the transfer secret. Only `draft` can write to the repository. If you replace the keys or the artifacts expire, rerun the whole workflow so every job uses the same pair.
 
 #### Rehearse signing before a release
 
@@ -271,7 +284,7 @@ In **Actions → Desktop app for a release → Run workflow**, choose `main`, le
 gh workflow run desktop-release.yml --ref main -f rehearse=true
 ```
 
-This uses the commit on `main` when you start the run. It builds and tests only the Mac app on GitHub, uses the real certificate and sends the app and disk image to Apple. As in a release, the build passes the unsigned files to the signing job as a workflow artifact that people with read access can download.
+This uses the commit on `main` when you start the run. It builds and tests only the Mac app on GitHub, uses the real certificate and sends the app and disk image to Apple. As in a release, the build passes the encrypted ZIP to the signing job.
 
 The rehearsal ends after **Try the signed app**. It uploads no signed files to GitHub and creates no tag or draft. Only a real release tests the Linux packages, collects the files and update list (`gather`) and creates the draft (`draft`). An empty tag alone fails the check.
 
@@ -279,7 +292,7 @@ The rehearsal ends after **Try the signed app**. It uploads no signed files to G
 
 The job `sign` takes the app that was tried before. `package/release-mac.mjs` signs it in the name of the developer, sends it to Apple, and puts Apple's answer into it, so that a Mac without internet can open it. The same happens with the disk image. Then it unpacks both files and asks Gatekeeper, which decides on each Mac whether an app may open. After that, the job starts the signed app and its library.
 
-Only this job gets the secrets. They are in the environment `desktop-release` of the repository, which should allow only the branch `main` and the tags `v*`. The certificate is in a keychain of its own, which the job deletes when Apple has answered. If a secret is missing, the job says which one. Add it, and start the failed job again. The other jobs do not run again for that.
+Only the signing step gets the five Apple secrets below, all in `desktop-release`. The certificate is in a keychain of its own, which the job deletes when Apple has answered. If a secret is missing, the job says which one. Add it and retry the failed job while its inputs are available.
 
 | Secret | What it is |
 | --- | --- |
