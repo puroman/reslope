@@ -47,16 +47,25 @@ describe("a comment that the page asks for", () => {
 
 describe("what the script for comments says", () => {
   it("goes to the app as it is, and the app's questions to the script", async () => {
-    await say({ op: "comments", said: [{ event: { type: "ready" } }] });
-    await say({ op: "comments", said: null });
+    await say({ op: "comments", turn: 0, said: [{ event: { type: "ready" } }] });
+    await say({ op: "comments", turn: 0, said: null });
     assert.deepEqual([comments, told, count()], [[[{ event: { type: "ready" } }], null], [], 0]);
-    for (const said of [undefined, "text", {}]) await say({ op: "comments", said });
+    for (const said of [undefined, "text", {}]) await say({ op: "comments", turn: 0, said });
     assert.equal(comments.length, 2);
     told.length = 0;
     const command = { protocol: "artifact-comments", schemaVersion: 1, channelId: "c", scope: { siteId: "this", versionId: "this", entry: { kind: "main" } }, command: { type: "cancel" } } as const;
     bridge.comments(command);
     bridge.comments(null);
-    assert.deepEqual(told, [{ comments: command }, { comments: null }]);
+    assert.deepEqual(told, [{ comments: command, turn: 0 }, { comments: null, turn: 0 }]);
+  });
+
+  it("is not heard any more once the app has something else to ask, whenever it comes", async () => {
+    bridge.comments(null);
+    for (const said of [null, [{ event: { type: "ready" } }]]) await say({ op: "comments", turn: 0, said });
+    for (const turn of [undefined, 2, "1"]) await say({ op: "comments", turn, said: null });
+    assert.deepEqual(comments, []);
+    await say({ op: "comments", turn: 1, said: null });
+    assert.deepEqual(comments, [null]);
   });
 });
 

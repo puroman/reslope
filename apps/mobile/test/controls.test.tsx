@@ -2174,9 +2174,9 @@ describe("the pins on the page", () => {
   });
 
   describe("over an artifact with shared data", () => {
-    const asked = () => toFrame().flatMap(said => "comments" in said ? [said] : []), last = () => asked().findLast(({ comments }) => comments)!.comments!;
+    const asked = () => toFrame().flatMap(said => "comments" in said ? [said] : []), last = () => asked().findLast(({ comments }) => comments)!.comments!, turn = () => asked().at(-1)!.turn;
     const sent = () => asked().flatMap(({ comments }) => comments?.command.type === "markers" ? [comments.command] : []), wait = (ms: number) => act(() => new Promise(done => setTimeout(done, ms)));
-    const says = async (...events: object[]) => { const { channelId, scope } = last(); await speak({ op: "comments", said: [size, ...events.map(event => ({ protocol: "artifact-comments", schemaVersion: 1, channelId, scope, event }))] }); };
+    const says = async (...events: object[]) => { const { channelId, scope } = last(); await speak({ op: "comments", turn: turn(), said: [size, ...events.map(event => ({ protocol: "artifact-comments", schemaVersion: 1, channelId, scope, event }))] }); };
     const markers = () => sent().at(-1)!.markers, of = (words: string) => markers().find(({ anchor }) => anchor.kind === "html" && anchor.quote!.exact.includes(words))!.threadId;
     const come = async (filePath = "index.html") => { await says({ type: "ready", filePath }); if (markers().length) await says(places(lies(of("Net revenue"), 100), lies(of("Central Europe"), 200), lies(of("41 days"), 300))); };
     beforeEach(async () => { await framed(); webView.scripts.length = 0; });
@@ -2219,7 +2219,7 @@ describe("the pins on the page", () => {
       await leave();
       assert.equal(pins().length, 0);
       const [empty, cancel, end] = asked().slice(length);
-      assert.deepEqual([empty?.comments?.command, empty?.comments?.channelId, cancel?.comments?.command, end], [{ type: "markers", markers: [], visible: false }, channelId, { type: "cancel" }, { comments: null }]);
+      assert.deepEqual([empty?.comments?.command, empty?.comments?.channelId, cancel?.comments?.command, end], [{ type: "markers", markers: [], visible: false }, channelId, { type: "cancel" }, { comments: null, turn: empty?.turn }]);
       // What the app asks while a place is chosen has no place of a comment in it, and is not for pins.
       assert.ok(!asked().slice(length + 3).some(({ comments, follow }) => follow || comments?.command.type === "markers" && comments.command.markers.length));
     });
@@ -2230,14 +2230,14 @@ describe("the pins on the page", () => {
       await come();
       const channels = () => new Set(asked().flatMap(({ comments }) => comments ? [comments.channelId] : [])).size;
       assert.equal(channels(), 1);
-      for (let each = 0; each < 20; each++) await speak({ op: "comments", said: null });
+      for (let each = 0; each < 20; each++) await speak({ op: "comments", turn: turn(), said: null });
       assert.deepEqual([pins().length, channels()], [0, 1]);
       await wait(320);
       assert.equal(channels(), 2);
       await come();
       assert.equal(pins().length, 3);
       // The pause that is under way ends with the controls.
-      await speak({ op: "comments", said: null });
+      await speak({ op: "comments", turn: turn(), said: null });
       await press("Hide controls");
       const { length } = webView.scripts;
       await wait(400);

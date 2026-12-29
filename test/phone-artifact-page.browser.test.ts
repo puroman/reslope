@@ -93,7 +93,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     // With a window for each. Of two tabs in one window Chrome hides the first, and a hidden page rests.
     const phone = await browser.createBrowserContext(), page = await phone.newPage(), given = await addressOf(user, slug, "", as), address = { ...given, url: given.url + part };
     const composes: unknown[][] = [], saves: string[] = [], files = new Map<string, Buffer[]>(), asked: string[] = [], links: string[] = [], said: string[] = [], heard: string[] = [], empty: ("left" | "here")[] = [];
-    let cut = new AbortController();
+    let cut = new AbortController(), held: string[] | undefined;
     const words: unknown[] = [];
     let asking: Pick<ReturnType<typeof askPage>, "hear"> | undefined;
     let shown = 0, late = 0, published = 0, now = 0, peak = 0;
@@ -118,7 +118,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     await page.setViewport({ width: 390, height: 700 });
     // Without this Chrome takes the one of the computer.
     await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "light" }]);
-    await page.exposeFunction("toApp", (text: string) => { said.push(text); bridge.hear(text); });
+    await page.exposeFunction("toApp", (text: string) => { said.push(text); if (held) held.push(text); else bridge.hear(text); });
     await page.evaluateOnNewDocument(() => { const around = window as unknown as Around; if (window === top) around.ReactNativeWebView = { postMessage: text => { around.toApp(text); } }; });
     await page.goto(`${base()}/page`);
     bridge.start();
@@ -140,6 +140,8 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     };
     return { page, bridge, question, follow, words, address, composes, saves, files, asked, links, said, empty, frame, reads, peak: () => peak, shown: () => shown, published: () => published, late: () => late,
       greeted: () => heard.filter(script => script.includes('"event":"hello"')).length,
+      /** What the page says is under way until `arrive`. */
+      hold: () => held = [], arrive: () => { const late = held!; held = undefined; late.forEach(bridge.hear); },
       /** The connection breaks off, with all that is under way. */
       cut: () => { cut.abort(); cut = new AbortController(); } };
   }
@@ -589,6 +591,51 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
       pins.close();
     }, 30_000);
 
+    it("leaves the artifact its own way to the comments, with the file that is shown", async () => {
+      const owner = await member(server.origin), slug = await publish(owner, votes, { comments: "composer_only" }), phone = await open(owner, slug, { as: await app(owner) }), { bridge, frame, reads, follow, composes } = phone;
+      await reads("");
+      const asks = () => frame().evaluate(async () => (await (window as unknown as Artifact).reslope.use("comments"))!.openComposer!().then(() => "open", (error: { code: string }) => error.code));
+      let pins = follow(those);
+      await near(phone, pins.now, "Votes", "h1");
+      expect(await asks()).toBe("open");
+      await frame().evaluate(() => { scrollBy(0, 5); });
+      await near(phone, pins.now, "Votes", "h1");
+      await frame().click("#more");
+      await vi.waitFor(() => { expect(pins.ended()).toBe(1); }, slow);
+      pins.close();
+      pins = follow(those);
+      await near(phone, pins.now, "More", "h1");
+      expect(await asks()).toBe("open");
+      expect(composes).toEqual([["index.html", undefined], ["more.html", undefined]]);
+      await pause();
+      expect(pins.ended()).toBe(0);
+      await near(phone, pins.now, "More", "h1");
+      // A page that has not said which one it is: not the file of the one before, and no error.
+      pins.close();
+      bridge.comments({ protocol: "nobody answers this" } as never, true);
+      await pause();
+      expect([await asks(), composes.length]).toEqual(["unavailable", 2]);
+    }, 30_000);
+
+    it("does not end a question that begins while the last word about them is under way", async () => {
+      const owner = await member(server.origin), phone = await open(owner, await publish(owner)), { page, frame, reads, follow, question, hold, arrive, said } = phone;
+      await reads("");
+      const pins = follow(those);
+      await near(phone, pins.now, "Votes", "h1");
+      hold();
+      await frame().click("#more");
+      await vi.waitFor(() => { expect(said.some(text => text.includes('"said":null'))).toBe(true); }, slow);
+      pins.close();
+      const { answers, close } = question({});
+      arrive();
+      await vi.waitFor(async () => { expect(await frame().$eval("html", root => root.hasAttribute("data-artifact-comment-select"))).toBe(true); });
+      expect(answers).toEqual([]);
+      const title = (await (await frame().$("h1"))!.boundingBox())!;
+      await page.mouse.click(title.x + 4, title.y + 4);
+      await vi.waitFor(() => { expect(answers).toMatchObject([{ place: { filePath: "more.html" } }]); });
+      close();
+    });
+
     it("takes only its own ids, each once and as numbers, and nothing too long or too often, from an artifact that says what it likes", async () => {
       const owner = await member(server.origin), { frame, follow, words, page } = await open(owner, await publish(owner, quiet));
       // It hears what the script hears, and answers as well.
@@ -611,6 +658,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
         if (kind === "too many") places(...Array.from({ length: 321 }, () => at(ids[0]!)));
         if (kind === "too long") places(at("x".repeat(70_000)), at(ids[1]!));
         if (kind === "channel") word({ type: "places", places: [at(ids[0]!, 70)] }, { channelId: other });
+        if (kind === "flood") for (let each = 0; each < 40; each++) for (const type of ["ready", "places", "located", "selected", "key", "cancelled"]) word({ type, filePath: "index.html", places: [], more: "x".repeat(2000) });
         if (kind === "storm") for (let each = 0; each < 5000; each++) places(at(ids[0]!, each % 600));
       }, kind);
       const hears = async (kind: string) => { await says(kind); await pause(500); return pins.now(); }, both = { "ours Quiet": 50, "ours Second": 90 };
@@ -627,6 +675,11 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
       await hears("storm");
       expect(words.length).toBeLessThanOrEqual((Date.now() - began) / 100 + 2);
       expect(await page.evaluate(() => document.querySelectorAll("#reslope-mark").length)).toBe(0);
+      words.length = 0;
+      await hears("flood");
+      // What the window shows, one `ready` and one `places`.
+      expect(words.map(said => (said as unknown[]).length).filter(length => length > 3)).toEqual([]);
+      expect(words.length).toBeGreaterThan(0);
       pins.close();
       // The last that it hears is an empty list.
       expect(await vi.waitFor(async () => frame().evaluate(() => { const last = (window as unknown as { heard: { command: object }[] }).heard.slice(-2).map(({ command }) => command); if ((last[1] as { type: string }).type !== "cancel") throw new Error("not yet"); return last; }))).toEqual([{ type: "markers", markers: [], visible: false }, { type: "cancel" }]);
