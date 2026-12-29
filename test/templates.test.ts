@@ -248,7 +248,9 @@ it("publishes an explicit workspace snapshot through CLI and enforces its audien
   }));
   const reader = await connect((await readOnly.json()).token);
   expect((await reader.listResources()).resources.map(row => row.uri)).toContain(uri);
-  expect((await call(reader, "template_search", { scope: "workspace" })).data.templates).toMatchObject([{ id }]);
+  const { data: listing } = await call(reader, "template_search", { scope: "workspace" });
+  expect(listing.templates).toMatchObject([{ id }]);
+  expect(listing.workspaces).toContainEqual({ workspaceId: "tenant_alt", workspaceName: "Alt" });
   expect((await call(reader, "template_get", { id })).data.title).toBe("Sales kit");
   await expect(call(reader, "template_use", { id, request_id: "reader-copy-01" })).rejects.toThrow(/403|reading only/);
   expect((await call(within, "template_get", { id, tenant_id: "tenant_alt" })).error).toBe(true);
@@ -259,4 +261,12 @@ it("publishes an explicit workspace snapshot through CLI and enforces its audien
   expect((await cli("delete", id, "--scope", "workspace", "--yes")).ok).toBe(true);
   await expect(within.readResource({ uri })).rejects.toThrow();
   expect((await call(within, "get_visibility", { slug: saved.slug })).data.access).toBe("private");
+
+  const changed = await cli("save", copy.slug, "--scope", "workspace", "--version-id", source.versionId,
+    "--title", "Revised kit", "--request-id", "workspace-save-02", "--confirm-files");
+  await rbacQuery("UPDATE role_bindings SET revision=2 WHERE id=(SELECT binding_id FROM artifact_templates WHERE id=$1)", [changed.id]);
+  const manager = await connect(await secret(owner.id, "workspaces"));
+  await manager.listTools();
+  const result = await call(manager, "template_delete", { id: changed.id, confirm: true });
+  expect(result.data).toMatchObject({ ok: true, grantRetained: true, warning: expect.stringContaining("Review snapshot access") });
 });

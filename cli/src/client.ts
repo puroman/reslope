@@ -961,7 +961,9 @@ export class ReslopeClient {
   updateTemplate(id: string, body: Partial<Pick<TemplateSave, "title" | "description" | "aliases" | "instructions">>) {
     return this.request<TemplateDetail>("PATCH", template(id), { body });
   }
-  deleteTemplate(id: string) { return this.request<{ ok: true }>("DELETE", template(id)); }
+  deleteTemplate(id: string, scope?: TemplateSave["scope"]) {
+    return this.request<{ ok: true; grantRetained?: boolean }>("DELETE", template(id), { query: scope ? { scope } : undefined });
+  }
   forkData(slug: string, source_version_id?: string) { return this.get<{ data: ForkData; allowCopy?: boolean }>(site(slug) + "/fork", { source_version_id }); }
   fork(slug: string, choice: { data?: "copy"; source_version_id?: string } = {}) { return this.post<CreatedSite>(site(slug) + "/fork", choice); }
   setDataCopy(slug: string, allowCopy: boolean) { return this.request<{ allowCopy: boolean }>("PATCH", site(slug) + "/fork", { body: { allowCopy } }); }

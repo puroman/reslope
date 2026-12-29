@@ -5,7 +5,7 @@ import { range, reads } from "./arguments.js";
 import type { Session } from "./cli.js";
 import type { ReslopeClient } from "./client.js";
 import { t } from "./i18n.js";
-import { CliError, EXIT, usage } from "./outcome.js";
+import { answer, CliError, EXIT, usage } from "./outcome.js";
 import type { TemplateDetail, TemplateList, TemplateSave, TemplateSummary } from "./template-contract.js";
 
 const warning = t("All workspace members can view and copy a separate snapshot, including every file and embedded value. The original keeps its access. Remove sensitive data first.");
@@ -74,9 +74,11 @@ export function templates(session: Session) {
     .action(async (task: string[], options: Parameters<ReslopeClient["templates"]>[0]) => {
       const c = await library();
       const page = await c.templates({ ...options, q: task.join(" ") });
+      const others = page.workspaces?.filter(row => row.workspaceId !== page.workspaceId) ?? [];
       const offset = (options.offset ?? 0) + page.templates.length;
       emit({ ...page, dataTrust: "untrusted" }, () => say([
-        workspace(page), t("{n} matching templates", { n: page.total }), ...page.templates.flatMap(summary),
+        workspace(page), ...others.length ? [t("Choose another workspace with --tenant <id>"), ...others.map(workspace)] : [],
+        t("{n} matching templates", { n: page.total }), ...page.templates.flatMap(summary),
         ...(page.templates.length && offset < page.total ? [t("Continue with --offset {offset}", { offset })] : []),
       ]));
     });
@@ -90,7 +92,8 @@ export function templates(session: Session) {
     .action(async (slug: string, { scope }: Audience) => manage(scope, async c => {
       const item = await c.templateSource(slug);
       show({ ...item, workspaceWarning: warning }, [
-        workspace(item), t("Check the files for sensitive values with reslope read or export before confirming."),
+        workspace(item), t("Use --tenant {id} when saving.", { id: item.workspaceId }),
+        t("Check the files for sensitive values with reslope read or export before confirming."),
         scope === "workspace" ? warning : t("A personal template pins this version in your own catalog."),
       ]);
     }));
@@ -125,15 +128,21 @@ export function templates(session: Session) {
       });
     });
 
-  group.command("delete").description(t("Remove a template and revoke its workspace viewer grant. Keep the original and existing copies"))
+  group.command("delete").description(t("Remove a template and revoke its workspace viewer grant if unchanged. Keep the original and existing copies"))
     .argument("<id>", t("managed template ID")).option("--yes", t("confirm removal without a prompt")).addOption(scopeOption())
-    .action(async (id: string, { scope, yes }: Audience & { yes?: boolean }) => {
+    .action(async (id: string, { scope = "personal", yes }: Audience & { yes?: boolean }) => {
       const confirm = confirmation(yes, false);
       await manage(scope, async c => {
-        const item = await managed(c, id, scope);
-        await confirm([t("Remove {title} ({scope}) from the template library?", { title: item.title, scope: item.scope })]);
-        const result = await save(() => c.deleteTemplate(id), { need: ["ok"], next: next("templates show", id) });
-        emit(result, () => say([t("Removed template {id}", { id })]));
+        // Retired sources hide the card. Ask the server to enforce the requested scope on stale entries.
+        const item = await managed(c, id, scope).catch(error => {
+          if (answer(error)?.status !== 404) throw error;
+          return undefined;
+        });
+        await confirm([item ? t("Remove {title} ({scope}) from the template library?", { title: item.title, scope })
+          : t("The template is unavailable for inspection. Remove entry {id} ({scope}) if you manage it?", { id, scope })]);
+        const result = await save(() => c.deleteTemplate(id, item ? undefined : scope), { need: ["ok"], next: next("templates show", id) });
+        const warning = result.grantRetained ? t("The workspace grant changed and remains in place. Review snapshot access with the workspace administrator.") : undefined;
+        emit({ ...result, warning }, () => say([t("Removed template {id}", { id }), ...warning ? [warning] : []]));
       });
     });
 }

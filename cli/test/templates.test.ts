@@ -3,7 +3,7 @@ import { run } from "../src/cli.js";
 import { ReslopeClient } from "../src/client.js";
 import { it } from "./workspace.js";
 
-function catalog(features = ["template-library"], loseReply = false) {
+function catalog(features = ["template-library"], loseReply = false, retained = false) {
   vi.stubEnv("RESLOPE_URL", "https://example.test/reports");
   vi.stubEnv("RESLOPE_TOKEN", "fixture");
   const requests: { path: string; method: string; body?: unknown; query: object }[] = [];
@@ -17,10 +17,13 @@ function catalog(features = ["template-library"], loseReply = false) {
     const method = init.method!, body = init.body && JSON.parse(String(init.body));
     requests.push({ path: pathname, method, body, query: Object.fromEntries(searchParams) });
     if (loseReply && method === "POST") throw new TypeError("Lost response");
+    if (method === "GET" && pathname.endsWith("/stale")) return Response.json({ error: "Source missing" }, { status: 404 });
+    if (method === "GET" && pathname.endsWith("/unavailable")) return Response.json({ error: "Unavailable" }, { status: 503 });
     if (pathname.endsWith("/use")) return Response.json({ slug: "copy", versionId: "v1", title: "Accounts", templateId: detail.id, url: "/s/copy" });
-    if (pathname.endsWith("/templates") && method === "GET") return Response.json({ ...workspace, templates: [detail], total: 3 });
-    if (method === "DELETE") return Response.json({ ok: true });
-    return Response.json({ ...detail, ...workspace, ...body });
+    if (pathname.endsWith("/templates") && method === "GET") return Response.json({ ...workspace, templates: [detail], total: 3,
+      workspaces: [workspace, { workspaceId: "w2", workspaceName: "Sales" }] });
+    if (method === "DELETE") return Response.json({ ok: true, ...retained && { grantRetained: true } });
+    return Response.json({ ...detail, ...workspace, ...retained && { scope: "workspace" }, ...body });
   }) as typeof fetch;
   async function command(...args: string[]) {
     const out: string[] = [], err: string[] = [];
@@ -36,6 +39,8 @@ it("searches by task with filters, inspects, and creates a private copy on a pre
   const search = await command("search", "manage", "sales", "--kind", "single", "--scope", "personal", "--capability", "db", "--limit", "1", "--offset", "1");
   expect(search).toMatchObject({ code: 0, out: expect.stringContaining("library-1") });
   expect(search.out).not.toContain("\x1b");
+  expect(search.out).toContain("Sales (w2)");
+  expect(search.out).toContain("--tenant");
   expect(requests[0]).toMatchObject({ method: "GET", path: "/reports/api/v1/templates", query: { q: "manage sales", scope: "personal", capability: "db", kind: "single", limit: "1", offset: "1" } });
   const show = await command("show", "library-1", "--json");
   expect(JSON.parse(show.out)).toMatchObject({ entry: "index.html", instructions: "Change the labels" });
@@ -61,7 +66,29 @@ it("requires an inspected version and file confirmation, edits metadata and conf
   expect((await command("update", "library-1", "--description", "New")).code).toBe(0);
   expect(requests.at(-1)?.body).toEqual({ description: "New" });
   expect((await command("delete", "library-1", "--yes")).code).toBe(0);
-  expect(requests.at(-1)).toMatchObject({ method: "DELETE", path: "/reports/api/v1/templates/library-1" });
+  expect(requests.at(-1)).toMatchObject({ method: "DELETE", path: "/reports/api/v1/templates/library-1", query: {} });
+});
+
+it("sends the requested scope on deletion only when source inspection returned 404", async ({ dir }) => {
+  const { command, requests } = catalog();
+  expect((await command("delete", "unavailable", "--yes")).code).not.toBe(0);
+  expect((await command("delete", "library-1", "--scope", "workspace", "--yes")).code).toBe(2);
+  expect(requests.some(r => r.method === "DELETE")).toBe(false);
+  for (const scope of ["personal", "workspace"]) {
+    const result = await command("delete", "stale", "--scope", scope, "--yes");
+    expect(result.code, result.err).toBe(0);
+    expect(requests.at(-1)).toMatchObject({ method: "DELETE", path: "/reports/api/v1/templates/stale", query: { scope } });
+  }
+});
+
+it("warns that removing an entry left the changed workspace grant in place", async ({ dir }) => {
+  const { command } = catalog(undefined, false, true);
+  const args = ["delete", "library-1", "--scope", "workspace", "--yes"];
+  const plain = await command(...args);
+  expect(plain.code, plain.err).toBe(0);
+  expect(plain.out).toContain("Review snapshot access");
+  const result = await command(...args, "--json");
+  expect(JSON.parse(result.out)).toMatchObject({ ok: true, grantRetained: true, warning: expect.stringContaining("Review snapshot access") });
 });
 
 it("explains the older tagged workflow without creating anything on a server with no catalog", async ({ dir }) => {

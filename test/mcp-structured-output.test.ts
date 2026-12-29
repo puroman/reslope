@@ -61,6 +61,8 @@ it("advertises a machine-readable result only for the tools that supply one", as
     properties: { slug: {}, url: {}, versionId: {}, access: {}, capabilities: {}, capabilityWarnings: {} },
   });
   expect(schema("reslope_find")).toMatchObject({ properties: { results: {}, owned: {}, collaborating: {}, sites: {} } });
+  expect(schema("reslope_template_search")).toMatchObject({ properties: { workspaces: { type: "array", items: { properties: { workspaceId: {}, workspaceName: {} } } } } });
+  expect(schema("reslope_template_delete")).toMatchObject({ properties: { grantRetained: { type: "boolean" }, warning: { type: "string" } } });
   const description = JSON.stringify(publication);
   expect(description).toContain("completed");
   expect(description).not.toContain("processing, ready");
