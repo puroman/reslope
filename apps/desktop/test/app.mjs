@@ -233,6 +233,12 @@ const actions = {
       await input.sendCommand("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, ...(type === "keyDown" && { text: "\r" }) });
     }
   },
+  /** Presses a key as a person does. `key` does not reach the artifact inside a page. */
+  async type(view, key, code) {
+    const input = views[view].debugger;
+    if (!input.isAttached()) input.attach();
+    for (const type of ["rawKeyDown", "keyUp"]) await input.sendCommand("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode: code });
+  },
   /** From now on the main process writes down the time, until `beats` takes it. */
   beat() {
     beats = [];
