@@ -1,0 +1,71 @@
+import type { CapabilityDeclaration } from "@reslope/contracts/capabilities";
+import type { TemplateScope, TemplateSummary } from "@reslope/contracts/templates";
+import { z } from "zod";
+
+const title = z.string().trim().min(1).max(120);
+const requestId = z.string().regex(/^[a-zA-Z0-9_-]{8,100}$/);
+const identifier = z.string().min(1).max(200);
+const text = {
+  title, description: z.string().trim().max(500).default(""),
+  aliases: z.array(z.string().trim().min(1).max(80)).max(20).default([]),
+  instructions: z.string().trim().max(2000).default(""),
+};
+export const saveInput = z.strictObject({
+  ...text, slug: identifier, versionId: identifier, requestId, confirmFiles: z.literal(true),
+  scope: z.enum(["personal", "workspace"]).default("personal"),
+});
+export const useInput = z.strictObject({ title: title.optional(), requestId });
+export const updateInput = z.strictObject({
+  title, description: text.description.removeDefault(), aliases: text.aliases.removeDefault(), instructions: text.instructions.removeDefault(),
+}).partial().refine(change => Object.keys(change).length > 0, "Specify at least one template field.");
+export const searchInput = z.strictObject({
+  q: z.string().trim().max(500).default(""), scope: z.enum(["builtin", "personal", "workspace"]).optional(),
+  kind: z.enum(["folder", "single", "document"]).optional(), capability: z.string().trim().min(1).max(100).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50), offset: z.coerce.number().int().min(0).default(0),
+});
+export type Search = z.output<typeof searchInput>;
+export type Save = z.output<typeof saveInput>;
+export type Update = z.output<typeof updateInput>;
+
+export function capabilityNames(declaration: CapabilityDeclaration) {
+  const types = Object.values(declaration.connectors ?? {}).map(connector => connector.type);
+  return [...new Set([...Object.keys(declaration), ...types])].sort();
+}
+
+export type Audience = { userId: string; workspaceId: string; workspaceName: string; canPublishWorkspace: boolean };
+export function canManage(actor: Audience, scope: TemplateScope, creator: string) {
+  return scope === "workspace" ? actor.canPublishWorkspace : scope === "personal" && actor.userId === creator;
+}
+
+const filler = new Set("i we me my our for from by and or to a an the in of on at with that is as this new build make create design prepare need want please help find use template templates".split(" "));
+function terms(value: string) {
+  return [...new Set((value.normalize("NFKC").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [])
+    .filter(word => !filler.has(word)).map(word => word.length > 4 ? word.replace(/ies$/, "y").replace(/([^s])s$/, "$1") : word))];
+}
+
+/** Weight the job, then the name, then supporting words. A filter never counts as a text match. */
+function score(item: TemplateSummary, words: string[]) {
+  const title = terms(item.title), aliases = item.aliases.map(terms);
+  const description = terms(item.description), capabilities = terms(item.capabilities.join(" "));
+  const matches: string[] = [];
+  let rank = 0;
+  for (const word of words) {
+    const weight = title.includes(word) ? 6 : aliases.some(alias => alias.includes(word)) ? 5
+      : capabilities.includes(word) ? 4 : description.includes(word) ? 2 : 0;
+    if (weight) { rank += weight; matches.push(word); }
+  }
+  if (words.length && [title, ...aliases].some(phrase => phrase.length && phrase.join(" ") === words.join(" "))) rank += 20;
+  return { item: { ...item, matches }, rank };
+}
+
+export function searchTemplates(records: TemplateSummary[], input: Search) {
+  const { q, kind, scope, capability, limit, offset } = input;
+  const words = terms(q);
+  const results = records.filter(item =>
+    (!kind || item.kind === kind) && (!scope || item.scope === scope) &&
+    (!capability || item.capabilities.includes(capability.toLowerCase())))
+    .map(item => score(item, words))
+    .filter(result => !q || result.rank > 0)
+    .sort((a, b) => b.rank - a.rank || a.item.title.localeCompare(b.item.title) || a.item.id.localeCompare(b.item.id));
+  return { total: results.length, templates: results.slice(offset, offset + limit).map(result => result.item) };
+}
