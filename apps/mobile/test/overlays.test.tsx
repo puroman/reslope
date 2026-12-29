@@ -328,6 +328,23 @@ describe("Android's sheet", () => {
     assert.deepEqual(title(), [null, "Choose a reaction"]);
   });
 
+  it("gives an iPhone's first row of found emoji the space around the field, only while someone types on a turned phone", async t => {
+    const { EmojiList } = await import("../src/screens/emoji-list.tsx"), screen = Dimensions.get("window"), { width, height } = screen;
+    t.after(() => { Object.assign(screen, { width, height }); });
+    // As the walk of 29 December measured them: the field had 8 above and below it, the first row went from 142 to 190, and the keyboard began at 178.
+    const rowEnds = () => { const now = document.querySelector("input")!.getAttribute("data-class")!.split(" "); assert.ok(now.includes("my-2")); return 190 - (now.includes("ios:my-0") ? 16 : 0); };
+    const type = (height: number) => act(async () => keyboard[height ? "keyboardDidShow" : "keyboardDidHide"]!({ endCoordinates: { height } } as never));
+    for (const [size, gives] of [[{ width: 874, height: 402 }, true], [{ width: 402, height: 874 }, false]] as const) {
+      Object.assign(screen, size);
+      await draw(<EmojiList chosen={[]} onChoose={() => {}} />);
+      assert.equal(rowEnds(), 190);
+      await type(224);
+      assert.equal(rowEnds() <= 178, gives);
+      await type(0);
+      assert.equal(rowEnds(), 190);
+    }
+  });
+
   it("goes back from what lies over it with the system's Back, and closes without that", async () => {
     const sheet = (over?: { back: string; onBack: () => void; content: ReactElement }) => <Sheet open onClose={call("close")} title="Comments" resizable="half" over={over}><p>The list</p></Sheet>;
     const back = () => act(async () => (asked.back ?? asked.dismiss)!());

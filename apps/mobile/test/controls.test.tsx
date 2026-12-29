@@ -1356,6 +1356,39 @@ describe("beside the page of a turned phone", () => {
     assert.deepEqual(scrolled(), [300]);
   });
 
+  /** Each row and comment says that it is 70 down, and the end is at 900. */
+  const writes = async (text: string) => {
+    const field = document.querySelector<HTMLTextAreaElement>("textarea")!;
+    await act(async () => { Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!.call(field, text); field.dispatchEvent(new window.Event("input", { bubbles: true })); });
+  };
+  for (const [what, inside, moves, place] of [
+    ["a comment that was just sent", false, async () => { await writes("Ship it"); await press("Send"); }, [70]],
+    ["a draft that waits", false, async () => { await discuss(); await writes("Half"); await press("Back to comments"); }, []],
+    ["a reply that was just sent", true, async () => { await writes("Yes"); await press("Send"); }, [900]],
+    ["the comment that is edited", true, async () => { await press("Edit"); await act(() => new Promise(done => setTimeout(done, 520))); }, [58]],
+  ] as const) it(`stays at ${what} right after a turn`, async () => {
+    // A server gives a copy, in which a reply is not there before it was read again.
+    const sample = sampleComments();
+    discussion = { ...sample, list: async (...asked) => structuredClone(await sample.list(...asked)), thread: async (...asked) => structuredClone(await sample.thread(...asked)) };
+    await act(async () => root.render(null));
+    await visit();
+    await comments();
+    if (inside) await discuss();
+    await scrolls(inside ? "Show this part" : "Net revenue closed", 250);
+    [viewSize, beside, below] = [{ ...upright, y: 70, content: 1200 }, 0, 34];
+    await draw();
+    await act(settled);
+    assert.deepEqual(scrolled(), [300]);
+    for (const each of document.querySelectorAll("*")) if (each.scrollTop) Object.defineProperty(each, "scrollHeight", { value: 900 });
+    await moves();
+    await waitFor(() => scrolled().join() === place.join());
+    assert.deepEqual(scrolled(), place);
+    viewSize = { ...upright, y: 70, content: 800 };
+    await draw();
+    await act(settled);
+    assert.deepEqual(scrolled(), place);
+  });
+
   it("both end above the keyboard, on an iPhone as it comes", async () => {
     const low = () => panel()!.style.paddingBottom;
     await comments();
