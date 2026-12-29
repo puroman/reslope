@@ -1809,6 +1809,26 @@ describe("beside the page of a turned phone", () => {
     assert.deepEqual([low(), page()[1]], ["217px", "217px"]);
   });
 
+  it("on Android its heading makes room for the whole field while the keyboard is there", async () => {
+    // What the heading has more than the height of its buttons.
+    const free = () => named("Close")!.parentElement!.dataset.class!.split(" ").filter(name => /^(p[tby]|min-h)-/.test(name));
+    const keys = (on: boolean) => act(async () => {
+      if (on) for (const name of ["keyboardWillShow", "keyboardDidShow"]) keyboard[name]?.({ endCoordinates: { height: 196, screenY: 176 } });
+      else for (const name of ["keyboardWillHide", "keyboardDidHide"]) keyboard[name]?.({ endCoordinates: { height: 0, screenY: 393 } });
+    });
+    for (const [system, tight] of [["ios", ["min-h-14", "pt-2", "pb-1"]], ["android", []]] as const) {
+      Platform.OS = system;
+      await act(async () => root.render(null));
+      await visit();
+      await comments();
+      assert.deepEqual(free(), ["min-h-14", "pt-2", "pb-1"]);
+      await keys(true);
+      assert.deepEqual(free(), tight, system);
+      await keys(false);
+      assert.deepEqual(free(), ["min-h-14", "pt-2", "pb-1"]);
+    }
+  });
+
   it("the sheet stays under a question until that has its answer", async () => {
     await turn(upright);
     await comments();
