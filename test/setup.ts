@@ -3,7 +3,7 @@
 // shell opt in to Postgres. lib/config still refuses sqlite outside the test runner.
 import { rmSync } from "node:fs";
 import path from "node:path";
-import { afterAll, beforeEach } from "vitest";
+import { afterAll } from "vitest";
 
 // A folder of its own, so that two runs in one checkout do not delete each other's data.
 const data = ".data/test-" + process.pid;
@@ -16,7 +16,3 @@ delete process.env.RESLOPE_PUBLISH_API_TOKEN;
 delete process.env.RESLOPE_CSP_CONNECT_SRC;
 clear();
 afterAll(clear);
-
-// The storage keeps the folder of whoever used it first. A test with a folder of its own would write into the one of the test
-// before it, which is already removed, and so leave it behind. Imported only here, after the settings above.
-beforeEach(async () => { (await import("@/lib/storage")).__resetStorageForTests(); });
