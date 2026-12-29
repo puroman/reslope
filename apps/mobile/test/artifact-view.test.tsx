@@ -8,7 +8,7 @@ import { pageAround, type FromPage, type ToPage } from "../src/artifact-bridge.t
 import type { OpenCopy } from "../src/copy.ts";
 import { ArtifactView, type Edges } from "../src/parts/artifact-view.tsx";
 import type { PageAnswer, PageQuestion } from "../src/page-comments.ts";
-import { keepsPlace } from "../src/page-place.ts";
+import { keepsPlace } from "@reslope/contracts/page-place";
 import { setAllowsHttp } from "../src/settings.ts";
 import { at, fromScript, heading, toScript } from "./page-script.ts";
 

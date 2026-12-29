@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 // @ts-expect-error jsdom ships no types
 import { JSDOM } from "jsdom";
-import { keepsPlace } from "../src/page-place";
+import { keepsPlace } from "@reslope/contracts/page-place";
 
 /** The size of the screen, how high the page is, and where the part that the person reads is in it and how high. */
 type Layout = [wide: number, tall: number, page: number, from: number, high: number];

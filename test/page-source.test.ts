@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest";
+import { keepsPlace } from "@reslope/contracts/page-place";
 import { ARTIFACT_CANVAS_FIELD } from "@/lib/preview-canvas";
 import { bridgeOverlay } from "@/lib/comment-bridge/overlay";
 import { authoredSource, framePage } from "@/lib/viewing/page";
@@ -39,6 +40,9 @@ it.each([false, true])("gives a page that publishes its own HTML back what its a
   comment(root);
   const own = root.outerHTML;
   for (const added of ["board~key", "binding", "data-artifact-comment-overlay", 'data-theme="dark"']) expect(own).toContain(added);
+  // Only an app has the script that keeps the place, and only on Android does it do anything.
+  expect(own.includes(`<script data-artifact-bootstrap="">/Android/.test(navigator.userAgent)&&${keepsPlace}</script>`)).toBe(forApp);
+  expect(own.includes(keepsPlace)).toBe(forApp);
   expect(authoredSource(own)).toBe(open(page).root.outerHTML);
 });
 
