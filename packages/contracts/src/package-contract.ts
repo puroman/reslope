@@ -26,6 +26,8 @@ const TEXT = /\.(txt|text|log|md|markdown|csv|tsv|json|jsonl|ndjson|xml|ya?ml|to
 export const opensAsText = ({ path, size }: PackageFile) => TEXT.test(path) && !/(^|\/)\./.test(path) && size <= 2 * 1024 * 1024;
 /** The file of a package that somebody asks to save by itself, or null. Hidden files come only with the whole download, and so do names with marks that turn text around: the question would show another name. */
 export const savedFile = (path: unknown) => typeof path === "string" && path.length <= 2048 && !/[\\\x00-\x1f\x7f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]|(^|\/)(\.|\/|$)/.test(path) ? path : null;
+/** What a question calls that file. A row of blanks could push the end of its name, and with it the type, out of sight. */
+export const savedFileName = (path: string) => path.split("/").pop()!.replace(/[\s\u115f\u1160\u2800\u3164\uffa0]+/g, " ");
 /** Whether a file of a package has a page of its own, so that a link to it leads somewhere. */
 export const opensAsPage = (file: PackageFile) => /\.(html?|pdf)$/i.test(file.path) || Boolean(mediaTag(file.path)) || opensAsText(file);
 /** What a package is called when neither a person nor its folder or archive gives it a name. */

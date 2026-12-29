@@ -51,10 +51,11 @@ const message = z.discriminatedUnion("op", [
   z.strictObject({ ...common, op: z.literal("compose"), file: z.string().max(1024), target: commentComposerTargetSchema.optional() }),
   z.strictObject({ ...common, op: z.literal("comments"), turn: z.number(), said: z.array(z.unknown()).nullable() }),
   z.strictObject({ ...common, op: z.literal("save"), name: z.string().refine(isFileName), size: z.int().min(0).max(downloadLimits.maxBytes) }),
+  z.strictObject({ ...common, op: z.literal("file"), path: z.string().max(2048) }),
   z.strictObject({ ...common, op: z.literal("part"), save: z.number(), at: z.number(), data: z.string().regex(/^[A-Za-z\d+/]*={0,2}$/) }),
 ]);
 type Said<Op> = Extract<z.infer<typeof message>, { op: Op }>;
-type Call = Exclude<z.infer<typeof message>, { op: "shown" | "empty" | "stop" | "link" | "compose" | "comments" | "save" | "part" }>;
+type Call = Exclude<z.infer<typeof message>, { op: "shown" | "empty" | "stop" | "link" | "compose" | "comments" | "save" | "file" | "part" }>;
 
 /** What the page says, before it adds the one-time value and the number. */
 export type FromPage = { op: string; [argument: string]: unknown };
@@ -101,6 +102,9 @@ interface Opening {
   /** The page asks to save a file. Shows the person this name and this size, and gives a place for the bytes only if they agree. Whether they
       have just tapped is for the caller to know. The signal says that the page has given up. */
   onSave: (name: string, size: number, signal: AbortSignal) => Promise<Saving | undefined>;
+  /** The page of an uploaded folder offers one of its files, and hears nothing of what comes of it. The caller checks this path and whether a
+      person has just tapped, asks them, and loads the file from the server. */
+  onFile: (path: string) => void;
   /** The page has tried to publish its next version. The one on the screen may be an older one now, also if the page heard of an error. */
   onPublish: () => void;
   onShow: () => void;
@@ -116,7 +120,7 @@ interface Opening {
  * trusted: server, account, artifact and version are fixed here for as long as the page is open. The page names one of a few
  * operations, and the request is built anew from checked arguments.
  */
-export function openBridge({ baseUrl, slug, address, nonce, send, run, onLink, onCompose, onComments, onSave, onPublish, onShow, onLate, onEmpty }: Opening) {
+export function openBridge({ baseUrl, slug, address, nonce, send, run, onLink, onCompose, onComments, onSave, onFile, onPublish, onShow, onLate, onEmpty }: Opening) {
   const running = new Map<number, AbortController>();
   let last = 0, turn = 0, closed = false, known = false, publishing = false, late: ReturnType<typeof setTimeout> | undefined;
 
@@ -259,6 +263,7 @@ export function openBridge({ baseUrl, slug, address, nonce, send, run, onLink, o
         // A word to the one before can still be under way when the next one asks.
         case "comments": return asked.turn === turn ? onComments(asked.said) : undefined;
         case "save": return void save(asked);
+        case "file": return onFile(asked.path);
         case "part": return void take(asked);
         default:
           if (running.size >= most || publishing && asked.op === "publish") tell({ id, status: 429 });

@@ -1,5 +1,5 @@
 import { useEffect, useState, type RefObject } from "react";
-import { savedFile } from "@reslope/contracts/package-contract";
+import { savedFile, savedFileName } from "@reslope/contracts/package-contract";
 import { externalDestination, platformDestination } from "@reslope/contracts/preview-navigation";
 import ConfirmDialog from "../confirm-dialog";
 import { useUi } from "../runtime";
@@ -10,8 +10,6 @@ import { prepareViewerNavigation } from "./viewer-return";
 
 type Destination = { external: true; url: string } | { external: false; path: string; newTab: boolean } | { external?: undefined; file: string; from: PackageFiles };
 const allow = (frame: HTMLIFrameElement | null) => frame?.contentWindow?.postMessage({ type: "artifact:platform-navigation-enabled", files: true }, "*");
-/** A row of these could push the end of a file's name, and with it the type, out of sight. */
-const BLANKS = /[\s\u115f\u1160\u2800\u3164\uffa0]+/g;
 const PLACES: Record<string, string> = { "/me": "your artifacts", "/account": "Settings", "/explore": "Public" };
 
 /**
@@ -43,7 +41,7 @@ export default function PreviewNavigation({ frameRef, files }: { frameRef: RefOb
   }
   if (destination.external === undefined) {
     const { file, from } = destination;
-    return files && <ConfirmDialog fromArtifact title={t("Download file?")} body={t("This artifact wants to save {filename}.", { filename: file.split("/").pop()!.replace(BLANKS, " ") })}
+    return files && <ConfirmDialog fromArtifact title={t("Download file?")} body={t("This artifact wants to save {filename}.", { filename: savedFileName(file) })}
       confirmLabel={t("Download")} cancelPrimary onClose={close}
       onConfirm={() => downloadFile(request, from, file).catch(failure => { throw new Error((failure as Error).message || t("Could not start the download.")); })} />;
   }

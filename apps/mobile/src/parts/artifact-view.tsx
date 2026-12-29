@@ -1,5 +1,6 @@
 import { readAddress } from "@reslope/connections/check";
 import type { CommentComposerTarget, PreviewCommentCommand, PreviewPlace } from "@reslope/contracts/discussions/contracts";
+import { savedFile } from "@reslope/contracts/package-contract";
 import { keepsPlace } from "@reslope/contracts/page-place";
 import { getRandomValues, randomUUID } from "expo-crypto";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
@@ -12,6 +13,7 @@ import { t } from "@/i18n";
 import type { CommentMarker } from "@reslope/ui/comments/core/preview";
 import { askPage, followPlaces, marking, readPage, wayToPage, type PageAnswer, type PageQuestion, type Places } from "@/page-comments";
 import { allowsHttp } from "@/settings";
+import { fetchOffer, offered, watchOffers } from "@/page-files";
 import { fileIn, isPreview, web } from "@/web-address";
 import { Button } from "./button";
 import { Icon } from "./icon";
@@ -28,8 +30,11 @@ interface Online {
   file?: string;
   /** For an artifact that uses shared data. `page` is then the id of its version. */
   shared?: Shared;
-  /** What the app asks the page about its comments. Only while there is a question does the app put anything into the page or hear it. Another object is
-      another question. */
+  /** A person tapped something and a page of an uploaded folder offers one of its files. The page chose the path, which is only a name that such a
+      file can have. Ask the person before anything is loaded. */
+  onFile?: (path: string) => void;
+  /** What the app asks the page about its comments. Another object is another question. Without one, and without `pins` and `onFile`, the app puts nothing
+      into the page and does not hear it. */
   ask?: PageQuestion;
   /** Said once for each question, and once more after a place was found. */
   onAnswer?: (answer: PageAnswer) => void;
@@ -144,7 +149,7 @@ const failureOf = (status: number) => !status ? "unreachable" : status === 404 |
 /** Shows a page that nobody vouches for. It reaches no message to the app, no account, no file and no other address. One that uses shared data
     is in a frame of the app's own page, which answers it. */
 export function ArtifactView({ onLink, onFail, onShow, onEdges, onStop, ...what }: Props) {
-  const copy = "copy" in what ? what.copy : undefined, { address = "", page = "", file, shared, ask, onAnswer, pins, onPins, onCompose, onSave, onPublish } = "copy" in what ? {} as Partial<Online> : what;
+  const copy = "copy" in what ? what.copy : undefined, { address = "", page = "", file, shared, onFile, ask, onAnswer, pins, onPins, onCompose, onSave, onPublish } = "copy" in what ? {} as Partial<Online> : what;
   const uri = copy ? copy.path : preview(address), key = uri && (copy?.folder ?? [new URL(uri).origin, page, shared?.binding].join(" "));
   const [stopped, setStopped] = useState<string>();
   const [failed, setFailed] = useState<string>();
@@ -164,7 +169,7 @@ export function ArtifactView({ onLink, onFail, onShow, onEdges, onStop, ...what 
   };
   if (copy) return <Copied key={key} {...given} copy={copy} />;
   // Another page never gets the web view of the one before it.
-  return shared ? <Framed key={key} {...given} version={page} shared={shared} ask={ask} onAnswer={onAnswer} pins={pins} onPins={onPins} onCompose={onCompose} onSave={onSave} onPublish={onPublish} /> : <Page key={key} {...given} ask={ask} onAnswer={onAnswer} pins={pins} onPins={onPins} />;
+  return shared ? <Framed key={key} {...given} version={page} shared={shared} onFile={onFile} ask={ask} onAnswer={onAnswer} pins={pins} onPins={onPins} onCompose={onCompose} onSave={onSave} onPublish={onPublish} /> : <Page key={key} {...given} onFile={onFile} ask={ask} onAnswer={onAnswer} pins={pins} onPins={onPins} />;
 }
 
 type Given = Pick<Told, "onLink" | "onFail" | "onShow" | "onEdges"> & { uri: string; /** What loads first. It lies in the folder of `uri`. */ start: string; onStop: () => void };
@@ -178,7 +183,10 @@ function useTap() {
       onTouchMove({ nativeEvent: { pageX, pageY } }: GestureResponderEvent) {
         if (Math.hypot(pageX - touch.current.x, pageY - touch.current.y) > TAP.points) touch.current.inPlace = false;
       },
-      onTouchEnd() { if (touch.current.inPlace) touch.current.ended = Date.now(); },
+      onTouchEnd() {
+        if (touch.current.inPlace) touch.current.ended = Date.now();
+        return touch.current.inPlace;
+      },
       onTouchCancel() { touch.current.inPlace = false; },
     },
     tapped(within = TAP.within) {
@@ -236,6 +244,38 @@ function usePins({ ask, pins, onPins }: Pick<Online, "ask" | "pins" | "onPins">,
   return (said: unknown) => followed.current?.hear(said);
 }
 
+/** Looks for a file that a page of a folder offers after a tap, as `src/page-files.ts` says. VoiceOver and TalkBack press without a touch, so with one of them it looks
+    all the time. `folders`: those that the page may still have. */
+function useOffers({ onFile }: Pick<Online, "onFile">, loaded: number, folders: string[], run: (script: string) => void) {
+  const able = useRef(false), looking = useRef<ReturnType<typeof setInterval>>(undefined), reader = useScreenReader(), on = onFile !== undefined;
+  const inject = useEffectEvent(run), look = useEffectEvent(() => { if (able.current) run(fetchOffer); });
+  useEffect(() => {
+    able.current = false;
+    if (on && loaded) inject(watchOffers);
+    return () => clearInterval(looking.current);
+  }, [on, loaded]);
+  useEffect(() => {
+    if (!on || !reader) return;
+    const timer = setInterval(look, 500);
+    return () => clearInterval(timer);
+  }, [on, reader]);
+  return {
+    onTap() {
+      clearInterval(looking.current);
+      if (!on || !able.current || reader) return;
+      const until = Date.now() + TAP.within;
+      looking.current = setInterval(() => { if (Date.now() < until) run(fetchOffer); else clearInterval(looking.current); }, 100);
+    },
+    /** Whether this was for here. */
+    hear(said: unknown, tapped: () => boolean) {
+      const what = on ? offered(said, folders) : undefined;
+      if (what === true) able.current = true;
+      else if (what !== undefined && (reader || tapped())) onFile?.(what);
+      return what !== undefined;
+    },
+  };
+}
+
 const random = () => Array.from(getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, "0")).join("");
 
 /** Under a name that no server can have and that is new each time. So nothing of this copy is there for another one, and the page's own rule `'self'`
@@ -245,7 +285,7 @@ function Copied({ copy, uri: path, start: _, ...given }: Given & { copy: OpenCop
   return <Page {...given} uri={uri} start={uri} copy={copy} />;
 }
 
-function Page({ uri, start, copy, ask, onAnswer, pins, onPins, onLink, onFail, onShow, onEdges, onStop }: Given & Pick<Online, "ask" | "onAnswer" | "pins" | "onPins"> & { copy?: OpenCopy }) {
+function Page({ uri, start, copy, onFile, ask, onAnswer, pins, onPins, onLink, onFail, onShow, onEdges, onStop }: Given & Pick<Online, "onFile" | "ask" | "onAnswer" | "pins" | "onPins"> & { copy?: OpenCopy }) {
   const view = useRef<WebView<object>>(null), { touches, tapped } = useTap();
   const [answered, setAnswered] = useState(false), [first] = useState({ uri, start });
   // Until the server has answered, the first address is on its way. The library would refuse it under the folder of another.
@@ -253,7 +293,7 @@ function Page({ uri, start, copy, ask, onAnswer, pins, onPins, onLink, onFail, o
   /** The newest folder first, then those that the page may still have. */
   const [folders, setFolders] = useState([folder]);
   if (folders[0] !== folder) setFolders([folder, ...folders]);
-  /** The only script of the app in a page that is asked nothing: its links and files go on under the new address. It gives no answer. */
+  /** The only script of the app in a page that is asked nothing and offers nothing: its links and files go on under the new address. It gives no answer. */
   const renew = useCallback(() => {
     const [now, ...before] = folders;
     if (before.length) view.current?.injectJavaScript(`try{const base=document.querySelector("base");base.href=${JSON.stringify(before)}.reduce((all,each)=>all.replace(each,()=>${JSON.stringify(now)}),base.href)}catch{}void 0`);
@@ -261,7 +301,7 @@ function Page({ uri, start, copy, ask, onAnswer, pins, onPins, onLink, onFail, o
   useEffect(renew, [renew]);
 
   const inject = (script: string) => view.current?.injectJavaScript(script), hear = useQuestion({ ask, onAnswer }, tapped, inject);
-  const [loaded, setLoaded] = useState(0), hearPins = usePins({ ask, pins, onPins }, loaded, inject);
+  const [loaded, setLoaded] = useState(0), hearPins = usePins({ ask, pins, onPins }, loaded, inject), offers = useOffers({ onFile }, loaded, folders, inject);
   /** Only the first word counts: more can follow before the view is gone. */
   const told = useRef(false);
   const fail: Told["onFail"] = why => {
@@ -293,7 +333,7 @@ function Page({ uri, start, copy, ask, onAnswer, pins, onPins, onLink, onFail, o
     },
   };
   return (
-    <View className="flex-1 overflow-hidden" {...touches}>
+    <View className="flex-1 overflow-hidden" {...touches} onTouchEnd={() => { if (touches.onTouchEnd()) offers.onTap(); }}>
       <WebView
         {...locked}
         {...placed()}
@@ -306,7 +346,7 @@ function Page({ uri, start, copy, ask, onAnswer, pins, onPins, onLink, onFail, o
           if (link && !isPreview(link, copy?.server ?? uri) && !/\.invalid\.?$/.test(link.hostname) && tapped()) onLink(link.href);
         }}
         // The page cannot send anything. With the patch this is what a script of the app came to, if that is a text.
-        onMessage={copy ? undefined : ({ nativeEvent: { data } }) => { const said = readPage(data); hear(said); hearPins(said); }}
+        onMessage={copy ? undefined : ({ nativeEvent: { data } }) => { const said = readPage(data); if (offers.hear(said, tapped)) return; hear(said); hearPins(said); }}
         // Both systems start at a tenth and go on with the first bytes of the answer.
         onLoadProgress={({ nativeEvent: { progress } }) => {
           if (progress > 0.15) setAnswered(true);
@@ -339,7 +379,7 @@ function Page({ uri, start, copy, ask, onAnswer, pins, onPins, onLink, onFail, o
  * can send the app messages, and what it says is checked in `src/artifact-bridge.ts`. All that the system tells of the web view is about this
  * page and not about the artifact.
  */
-function Framed({ uri, start, version, shared, ask, onAnswer, pins, onPins, onLink, onCompose, onSave, onPublish, onFail, onShow, onEdges, onStop }: Given & Pick<Online, "ask" | "onAnswer" | "pins" | "onPins" | "onCompose" | "onSave" | "onPublish"> & { version: string; shared: Shared }) {
+function Framed({ uri, start, version, shared, onFile, ask, onAnswer, pins, onPins, onLink, onCompose, onSave, onPublish, onFail, onShow, onEdges, onStop }: Given & Pick<Online, "onFile" | "ask" | "onAnswer" | "pins" | "onPins" | "onCompose" | "onSave" | "onPublish"> & { version: string; shared: Shared }) {
   const view = useRef<WebView<object>>(null), bridge = useRef<ReturnType<typeof openBridge>>(undefined), { touches, tapped } = useTap();
   const { baseUrl, slug, binding, onUnable } = shared;
   // One object for as long as this lasts, as the text is long.
@@ -350,6 +390,7 @@ function Framed({ uri, start, version, shared, ask, onAnswer, pins, onPins, onLi
   const link = useEffectEvent((address: string) => { if (tapped()) onLink(address); });
   const compose = useEffectEvent((file: string, target?: CommentComposerTarget) => tapped(ASKED) && onCompose?.(file, target) === true);
   const save = useEffectEvent(async (...asked: Parameters<NonNullable<Online["onSave"]>>) => tapped(ASKED) ? onSave?.(...asked) : undefined);
+  const reader = useScreenReader(), offer = useEffectEvent((path: string) => { if (savedFile(path) !== null && (reader || tapped())) onFile?.(path); });
   const inject = (script: string) => view.current?.injectJavaScript(script), wayIn = (follow: boolean) => ({ post: (command: PreviewCommentCommand) => bridge.current?.comments(command, follow), close: () => bridge.current?.comments(null) });
   const hear = useQuestion({ ask, onAnswer }, tapped, inject, wayIn), hearPins = usePins({ ask, pins, onPins }, 0, inject, wayIn);
   const heard = useEffectEvent((said: unknown) => { hear(said); hearPins(said); }), published = useEffectEvent(() => onPublish?.());
@@ -375,7 +416,7 @@ function Framed({ uri, start, version, shared, ask, onAnswer, pins, onPins, onLi
   useEffect(() => {
     const opened = bridge.current = openBridge({
       baseUrl, slug, address: { url: first.start, versionId: version, binding }, nonce: random(),
-      send: (...request) => send(...request), run: script => view.current?.injectJavaScript(script), onLink: address => link(address), onCompose: (file, target) => compose(file, target), onComments: said => heard(said), onSave: (...asked) => save(...asked), onPublish: () => published(), onShow: () => show(),
+      send: (...request) => send(...request), run: script => view.current?.injectJavaScript(script), onLink: address => link(address), onCompose: (file, target) => compose(file, target), onComments: said => heard(said), onSave: (...asked) => save(...asked), onFile: path => offer(path), onPublish: () => published(), onShow: () => show(),
       // Only a new address tells whether the artifact is there.
       onLate: () => fail("missing"), onEmpty: left => empty(left),
     });

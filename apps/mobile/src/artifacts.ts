@@ -209,7 +209,7 @@ export async function loadCover(library: Library, artifact: Pictured, signal: Ab
   });
 }
 
-function base64(bytes: Uint8Array) {
+export function base64(bytes: Uint8Array) {
   let text = "";
   for (let at = 0; at < bytes.length; at += 8192) text += String.fromCharCode(...bytes.subarray(at, at + 8192));
   return btoa(text);
