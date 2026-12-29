@@ -18,6 +18,7 @@ import { t } from "@/i18n";
 import { largestFile } from "@/one-file";
 import { Alert } from "@/parts/alert";
 import { ArtifactView, type Edges } from "@/parts/artifact-view";
+import { useBusy } from "@/parts/busy";
 import { Button } from "@/parts/button";
 import type { Box } from "@/parts/group-shape";
 import { Centered } from "@/parts/centered";
@@ -334,6 +335,8 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
     return () => { front.current = false; remove(); endLoad(); endAsk(); };
   }, []));
   const asked = asking?.answer !== undefined;
+  // Another page above this one would end the download.
+  useBusy(asking !== undefined);
   useEffect(() => endAsk, [there, open, list, talk, choosing, asked]);
   const show = () => {
     reading.shown();

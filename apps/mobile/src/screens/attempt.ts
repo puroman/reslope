@@ -2,6 +2,7 @@ import { shortAddress, type Found } from "@reslope/connections/check";
 import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo } from "react-native";
 import { useData, type SigningIn, type SignInProblem } from "@/data";
+import { useBusy } from "@/parts/busy";
 import { words } from "@/screens/sign-in-waiting";
 
 export interface Attempt {
@@ -17,6 +18,7 @@ export interface Attempt {
 export function useAttempt(onSignedIn?: () => void) {
   const { signIn } = useData();
   const [attempt, setAttempt] = useState<Attempt>();
+  useBusy(attempt !== undefined);
   /** The attempt that is busy. A person who has given up wants to hear nothing more of it. */
   const current = useRef<SigningIn>(undefined);
 

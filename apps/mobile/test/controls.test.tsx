@@ -12,6 +12,7 @@ import type { CommentThreadDetail } from "@reslope/contracts/discussions/contrac
 import type { Likes, LikesSource } from "@reslope/ui/comments/core/likes";
 import { begunComments, sampleComments } from "../src/samples/comments.ts";
 import { sampleData, studio, team } from "../src/samples/data.ts";
+import { isBusy } from "../src/parts/busy.ts";
 import * as sheets from "../src/parts/sheet.tsx";
 import * as androidSheets from "../src/parts/sheet.android.tsx";
 import { ArtifactPage } from "../src/screens/artifact.tsx";
@@ -1256,7 +1257,9 @@ describe("a file that an artifact saves", () => {
     await wants({ ...file, size: 3 });
     await press("Save");
     assert.equal(await wants(compose), undefined);
+    assert.equal(isBusy(), true, "Nor does a link from the browser");
     assert.equal(await wants({ op: "part", at: 0, data: "YWJj" }), 200);
+    assert.equal(isBusy(), false);
     assert.equal(await wants(compose), 200);
   });
 
@@ -1326,8 +1329,10 @@ describe("a file of an uploaded folder that its page offers", () => {
     assert.ok(!says("Downloading…"));
     await act(async () => { loads[0]!.size(2_600_000); await new Promise(done => setTimeout(done, 550)); });
     assert.ok(says("Downloading…") && says("2.4 MB"));
+    // A link from the browser would open over the page and end it.
+    assert.equal(isBusy(), true);
     await press("Cancel");
-    assert.deepEqual([loads[0]!.signal.aborted, says("Downloading…"), says("saved")], [true, false, false]);
+    assert.deepEqual([loads[0]!.signal.aborted, says("Downloading…"), says("saved"), isBusy()], [true, false, false, false]);
   });
 
   it("says why there is none", async () => {
