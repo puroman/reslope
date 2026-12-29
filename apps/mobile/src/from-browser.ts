@@ -1,4 +1,6 @@
 import { accountsFor, readLink, type BrowserLink } from "@reslope/connections/browser-link";
+import { dismissBrowser } from "expo-web-browser";
+import { Platform } from "react-native";
 import { connections } from "@/connections";
 
 /** "Open in the app" on a page in the phone's browser. `text` is the link again, made from the checked parts: as it came it can hold the key of a share link. */
@@ -39,6 +41,19 @@ export function takeFirstLink(text: string) {
   if (link && link !== first && link !== last) takeLink(link);
   first = link;
 }
+
+/** "Open in the app" can be in the browser that the app has opened over itself. On an iPhone nothing can come over that, and nothing else until it is gone.
+    Without one the system refuses, and the window of a sign-in is another one. */
+export const closeBrowser = async () => { if (Platform.OS === "ios") try { await dismissBrowser(); } catch { /* Then it stays, as it was. */ } };
+
+type Shows = (library: string, slug: string, version?: string) => boolean;
+let shows: Shows | undefined;
+/** The artifact's page that is on top says what it shows, until it is not any more. */
+export function onTop(says: Shows) {
+  shows = says;
+  return () => { if (shows === says) shows = undefined; };
+}
+export const isOnTop: Shows = (...what) => shows?.(...what) ?? false;
 
 /** The ids of the accounts that can open it. */
 export const accountsOf = async ({ link }: FromBrowser) => accountsFor(link, await connections.list()).map(({ id }) => id);

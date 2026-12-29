@@ -15,12 +15,13 @@ import { Sheet as AndroidSheet } from "../src/parts/sheet.android.tsx";
 import { Sheet } from "../src/parts/sheet.tsx";
 import { sampleData } from "../src/samples/data.ts";
 import { SignIn } from "../src/screens/sign-in.tsx";
+import { onTop } from "../src/from-browser.ts";
 import { FromBrowser } from "../src/screens/from-browser.tsx";
 import { dropShares, hasFile, listenForShares } from "../src/shares.ts";
 
 const server = "https://pages.example.test/team", card = { slug: "plan", title: "Boat plan", kind: "folder" } as Artifact;
 let root: Root, world: Partial<Data> & Pick<Data, "openLibrary">, did: string[], sent: number, shown = <></>;
-const real = phone.fetch;
+const real = phone.fetch, { dismiss } = phone, system = Platform.OS;
 
 const link = (url = `${server}/s/plan`, more: Record<string, string> = {}) => `dev.reslope.app:/open?${new URLSearchParams({ url, ...more })}`;
 const settle = () => act(() => new Promise(done => setTimeout(done, 5)));
@@ -59,6 +60,8 @@ afterEach(async () => {
   await act(async () => root.unmount());
   document.body.replaceChildren();
   phone.fetch = real;
+  phone.dismiss = dismiss;
+  Platform.OS = system;
   window.history.replaceState(null, "", "/");
   delete (globalThis as any).__DEV__;
 });
@@ -105,6 +108,76 @@ it("leaves it to the page to say why there is nothing, and never goes back to th
   await draw();
   await come();
   assert.deepEqual(did, [`open ${id} plan Artifact`]);
+});
+
+describe("the browser over the app on an iPhone", () => {
+  /** It closes when the test says so. */
+  let gone: () => Promise<void>;
+  beforeEach(() => {
+    Platform.OS = "ios";
+    phone.dismiss = () => new Promise(done => { did.push("close"); gone = async () => { done(); await settle(); }; });
+  });
+
+  it("is gone before the artifact, \"Open with\" or \"Add server\" comes", async () => {
+    await draw();
+    await come();
+    assert.deepEqual([did.splice(0), phone.went], [["close"], []]);
+    await gone();
+    assert.match(phone.went.splice(0).join(), /add-server/);
+    const id = await account("maya");
+    await draw();
+    await come();
+    assert.deepEqual(did.splice(0), ["close"]);
+    await gone();
+    assert.deepEqual(did.splice(0), [`ask ${id} plan`, `open ${id} plan Boat plan folder`]);
+    await account("leo");
+    await draw();
+    await come();
+    assert.doesNotMatch(document.body.textContent!, /Open with/);
+    await gone();
+    assert.match(document.body.textContent!, /Open with/);
+  });
+
+  it("stays if the link is dropped, and only the last of two links goes on after it", async () => {
+    const id = await account("maya");
+    await draw(<Sheet open onClose={() => {}} title="Comments"><></></Sheet>);
+    await come();
+    assert.deepEqual(did, []);
+    await draw(<></>);
+    await come(link(`${server}/s/one`));
+    const first = gone;
+    await come(link(`${server}/s/two`));
+    await first();
+    await gone();
+    assert.deepEqual(did, ["close", "close", `ask ${id} two`, `open ${id} plan Boat plan folder`]);
+  });
+
+  it("holds nothing up if there is none, and is not asked for on Android", async () => {
+    const id = await account("maya"), opened = [`ask ${id} plan`, `open ${id} plan Boat plan folder`];
+    phone.dismiss = () => { did.push("refused"); return dismiss(); };
+    await draw();
+    await come();
+    assert.deepEqual(did.splice(0), ["refused", ...opened]);
+    Platform.OS = "android";
+    await come();
+    assert.deepEqual(did, opened);
+  });
+});
+
+it("puts nothing over the page that shows the same artifact of the same account in the same version", async () => {
+  const id = await account("maya"), asked: unknown[] = [];
+  let same = true;
+  const leave = onTop((...what) => { asked.push(what); return same; });
+  await draw();
+  await come(link(`${server}/s/plan?version=v2`));
+  assert.deepEqual([did.splice(0), asked], [[`ask ${id} plan v2`], [[id, "plan", "v2"]]]);
+  same = false;
+  await come();
+  assert.equal(did.splice(0).length, 2);
+  same = true;
+  leave();
+  await come();
+  assert.equal(did.length, 2);
 });
 
 describe("the account", () => {

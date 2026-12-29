@@ -2,7 +2,7 @@ import { router } from "expo-router";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { isUsable, tellApart, useData, type Artifact, type Library } from "@/data";
-import { accountsOf, listenForLinks, type FromBrowser as Link } from "@/from-browser";
+import { accountsOf, closeBrowser, isOnTop, listenForLinks, type FromBrowser as Link } from "@/from-browser";
 import { t } from "@/i18n";
 import { isBusy } from "@/parts/busy";
 import { Message } from "@/parts/message";
@@ -34,12 +34,16 @@ export function FromBrowser() {
     const library = libraries.find(each => each.id === id);
     if (!library || isBusy() || hasFile()) return;
     if (!isUsable(library, allowsHttp)) return start(id);
+    if (isOnTop(id, slug, version)) return;
     // The page itself says why, if the server refuses or does not answer.
     openLinked(library, card ?? { slug, title: t("Artifact") }, version);
   });
   useEffect(() => { if (answer) show(answer); }, [answer]);
-  const choose = useEffectEvent((link: Link, ids: string[]) => {
+  const choose = useEffectEvent(async (link: Link, ids: string[]) => {
     if (!link.added && isBusy()) return;
+    const { signal } = work.current!;
+    await closeBrowser();
+    if (signal.aborted) return;
     const [first, more] = libraries.filter(({ id }) => ids.includes(id));
     if (first && !more && isUsable(first, allowsHttp)) void open(link, first);
     else if (first) setAsked({ link, ids, open: true });
@@ -51,7 +55,7 @@ export function FromBrowser() {
       work.current?.abort();
       setLoading(false);
       const { signal } = work.current = new AbortController();
-      void accountsOf(link).then(ids => { if (!signal.aborted) choose(link, ids); }, () => {});
+      void accountsOf(link).then(ids => { if (!signal.aborted) void choose(link, ids); }, () => {});
     });
     return () => { stop(); work.current?.abort(); };
   }, []);

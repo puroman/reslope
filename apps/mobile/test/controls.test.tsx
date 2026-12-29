@@ -12,6 +12,7 @@ import type { CommentThreadDetail } from "@reslope/contracts/discussions/contrac
 import type { Likes, LikesSource } from "@reslope/ui/comments/core/likes";
 import { begunComments, sampleComments } from "../src/samples/comments.ts";
 import { sampleData, studio, team } from "../src/samples/data.ts";
+import { isOnTop } from "../src/from-browser.ts";
 import { isBusy } from "../src/parts/busy.ts";
 import * as sheets from "../src/parts/sheet.tsx";
 import * as androidSheets from "../src/parts/sheet.android.tsx";
@@ -70,6 +71,33 @@ const tapEarly = (x: number, y: number) => act(async () => {
 const done = () => did.filter(each => !/^(ask|versions)/.test(each));
 /** Which of the controls are on the screen. */
 const shown = () => ["Show controls", "Back", "Hide controls", "More", "Close the menu", "Share"].filter(named);
+it("tells a link from the browser what it shows, while it is on top", async () => {
+  const says = () => [isOnTop(reader.id, "a"), isOnTop(reader.id, "a", "v4"), isOnTop(reader.id, "a", "v3"), isOnTop(reader.id, "b"), isOnTop("other", "a")], happens = (what: string) => act(async () => { window.dispatchEvent(new window.Event(what)); });
+  versions = [version(4, { current: true }), version(3)];
+  card = undefined;
+  await visit();
+  await act(settled);
+  assert.deepEqual(says(), [true, true, false, false, false]);
+  await happens("leave");
+  assert.ok(!says().includes(true));
+  await happens("back");
+  assert.deepEqual(says(), [true, true, false, false, false]);
+  // An older one is not what a link without a version means.
+  await act(async () => root.unmount());
+  assert.ok(!says().includes(true));
+  root = createRoot(document.querySelector("main")!);
+  card = "v3";
+  await visit();
+  await act(settled);
+  assert.deepEqual(says(), [false, false, true, false, false]);
+  // A page that did not come can be asked for again.
+  await act(async () => root.unmount());
+  root = createRoot(document.querySelector("main")!);
+  refused = { v3: "unreachable" };
+  await draw();
+  assert.ok(!says().includes(true));
+});
+
 const bare = ["Show controls"], open = ["Back", "Hide controls", "More", "Share"];
 const comes = (top = "#ffffff") => act(async () => {
   webView.told.onLoadStart!({} as never);
