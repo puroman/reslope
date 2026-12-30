@@ -213,7 +213,7 @@ for (const button of document.querySelectorAll("[data-copy], #copy")) {
     const value = link ? get("#guide").href : get("#commands").textContent;
     try {
       await navigator.clipboard.writeText(value);
-      feedback(link ? "Link copied. Send it to your agent to get started." : "Commands copied.");
+      feedback(link ? "Link copied. Paste it into your agent’s chat." : "Commands copied.");
     } catch {
       if (link) {
         const field = manual.querySelector("input");
