@@ -47,7 +47,7 @@ function artifact({ slug, title, kind, relationship, authorName, updatedAt, thum
   const fits = thumbnailVersion && /^[\w.-]{1,150}$/.test(thumbnailVersion) && !card?.takenDownAt
     && (!version || thumbnailVersion === version || thumbnailVersion.startsWith(`${version}.p`));
   return {
-    slug, title: cleanName(title ?? "", longestTitle) || slug, kind, updatedAt, own: relationship === "owned", pinned: pinned === true, author: cleanName(authorName ?? "") || undefined,
+    slug, title: cleanName(title ?? "", longestTitle) || slug, kind, updatedAt, own: relationship === "owned", ...(card?.takenDownAt || status?.draft || status && status.lifecycle.state !== "active" ? { inactive: true } : {}), pinned: pinned === true, author: cleanName(authorName ?? "") || undefined,
     official: status ? Boolean(status.official) && !status.draft && status.lifecycle.state === "active" : Boolean(card?.officialVersionId),
     page: `/s/${encodeURIComponent(slug)}${version ? `?version=${encodeURIComponent(version)}` : ""}`,
     cover: fits ? thumbnailVersion : undefined,

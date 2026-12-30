@@ -269,6 +269,14 @@ mock.module("expo-router", () => ({
       return () => { window.removeEventListener("leave", leave); window.removeEventListener("back", back); stop(); };
     }, [effect]);
   },
+  usePreventRemove: (guard, onBack) => {
+    const stop = useRef();
+    useEffect(() => {
+      if (guard) stop.current = BackHandler.addEventListener("hardwareBackPress", () => { onBack(); return true; }).remove;
+      return () => { stop.current?.(); stop.current = undefined; };
+    }, [guard, onBack]);
+    return () => { stop.current?.(); stop.current = undefined; };
+  },
   useLocalSearchParams: () => Object.fromEntries(new URLSearchParams(window.location.search)),
 }));
 mock.module("expo-router/react-navigation", () => ({ useHeaderHeight: () => 0, useTheme: () => ({ dark: theme.dark }) }));

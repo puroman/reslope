@@ -15,6 +15,13 @@ export const mcpTools = [
   ["reslope_read", "Read an artifact"],
   ["reslope_grep", "Grep an artifact"],
   ["reslope_templates", "Find templates"],
+  ["reslope_template_search", "Find a template by task"],
+  ["reslope_template_get", "Inspect a template"],
+  ["reslope_template_source", "Review files before saving a template"],
+  ["reslope_template_use", "Create a private artifact from a template"],
+  ["reslope_template_save", "Save an artifact as a template"],
+  ["reslope_template_update", "Update template metadata"],
+  ["reslope_template_delete", "Remove a template"],
   ["reslope_fork", "Fork an artifact"],
   ["reslope_get_visibility", "Get access settings"],
   ["reslope_set_visibility", "Set main-link access"],
@@ -49,5 +56,6 @@ export const dataMcpTools = [
 
 export const readOnlyMcpTools: ReadonlySet<string> = new Set(["reslope_guide", "reslope_templates", "reslope_feedback", "reslope_comment_image", "reslope_comments_list", "reslope_comment_read", "reslope_comment_context",
   "reslope_get_visibility", "reslope_folders", "reslope_operation_status", "reslope_upload_status", "reslope_connection", "reslope_find", "reslope_get_artifact", "reslope_read", "reslope_grep", "reslope_export",
+  "reslope_template_search", "reslope_template_get", "reslope_template_source",
   dataMcpTools[0][0], "reslope_connector_status",
 ]);

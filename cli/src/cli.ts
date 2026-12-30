@@ -9,6 +9,7 @@ import { Argument, Command, CommanderError, InvalidArgumentError, Option } from 
 import { z } from "zod";
 import { accounts, dropPowers, loginServer, removeAccount, sameAddress, select, signOut, storedProof, takeOver, useAccount,
   type Selection } from "./accounts.js";
+import { templates } from "./templates.js";
 import { administration } from "./admin.js";
 import { checkAnonymous, claiming, made, proofFor, published, refusedWithout } from "./anonymous.js";
 import { changes, quote, range, reads } from "./arguments.js";
@@ -139,6 +140,7 @@ Common tasks:
   reslope accounts                          # my connections; --account NAME uses one once
   reslope find                              # my published artifacts
   reslope find quarterly report             # mixed results, labeled by relationship
+  reslope templates search sales pipeline    # find a starter by task and inspect it with templates show
   reslope find --public                     # explicitly browse the public catalog
   reslope find --folder FOLDER_ID           # my library by folder, kind, pin or access: find --help
   reslope folders list                      # my folder IDs and names
@@ -179,7 +181,7 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
     const request = { ...rest, folder: context().shareToken || opened.file !== undefined ? undefined : linked };
     selection = unselected = undefined;
     // Kept for base(), so that a command reports wrong usage first.
-    try { selection = empower(command, await select({ ...request, account: program.opts().account, base: program.opts().base, anonymous: anonymous() })); }
+    try { selection = empower(command, await select({ ...request, account: program.opts().account, base: program.opts().base, anonymous: anonymous() }), running?.opts().scope); }
     catch (error) { unselected = error; }
   }
   const anonymous = () => !!program.opts().anonymous;
@@ -1184,6 +1186,7 @@ function library(s: Session) {
       }
       emit(await request(), r => out("preview: " + r.source + (r.revision ? " (revision " + r.revision + ")" : "")));
     });
+  templates(s);
   const move = filing(s);
 }
 
@@ -1525,7 +1528,8 @@ function assemble(io: Io = terminal, factory: Factory = (baseUrl, token) => new 
       const baseUrl = selection?.baseUrl ?? null, token = selection?.token ?? null;
       const baseError = unselected ? (unselected as Error).message : undefined;
       const eof = new Promise<void>(resolve => process.stdin.once("end", resolve).once("close", resolve));
-      await serveMcp({ version, baseUrl, token, baseError, log: io.err }, new StdioServerTransport(), eof);
+      const tenantId = baseUrl && token ? await s.client().tenant() : undefined;
+      await serveMcp({ version, baseUrl, token, tenantId, baseError, log: io.err }, new StdioServerTransport(), eof);
     });
   reads(program.command("skill")).description(t("Print the platform's publishing guide for agents (/for-agents.md)"))
     .action(async () => emit({ content: await client(false).skill() }, r => out(r.content)));

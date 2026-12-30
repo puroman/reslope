@@ -24,8 +24,8 @@ function usePublishActions(): PublishActions {
   const navigate = useNavigate();
   return {
     write: request,
-    published: (slug) => {
-      void navigate("/s/" + encodeURIComponent(slug) + "?published=1");
+    published: (slug, asTemplate) => {
+      void navigate("/s/" + encodeURIComponent(slug) + "?published=1", asTemplate ? { state: { asTemplate: true } } : undefined);
     },
   };
 }

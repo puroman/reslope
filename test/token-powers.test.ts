@@ -124,6 +124,13 @@ it.each<[string, Roles]>([
         if (hidden) expect([...where, answer.status]).toEqual([...where, 404]);
         expect([...where, refusal(answer)]).toEqual([...where, found]);
         expect([...where, answer.status === 401 || (answer.status === 403) !== !!found]).toEqual([...where, false]);
+      } else if (workspace && scopes.includes("workspaces") &&
+          (call.name === "GET /api/v1/templates" || own && call.name === "GET /api/v1/templates/source/:slug")) {
+        const baseline = answers[0].answer;
+        expect([baseline.status, answer.status]).toEqual([200, 200]);
+        const original = JSON.parse(baseline.text);
+        expect(original.canPublishWorkspace).toBe(false);
+        expect(JSON.parse(answer.text)).toStrictEqual({ ...original, canPublishWorkspace: true });
       } else if (fuller.includes(call.name) && server && scopes.includes("admin")) {
         expect(answer.text).toContain(call.name.endsWith("me") ? '"isAdmin":true' : '"platform-admin"');
       } else {
@@ -135,6 +142,10 @@ it.each<[string, Roles]>([
       const answer = await run(call, headers, items), where = [call.name, n ? "read" : "full"];
       expect([...where, refusal(answer)]).toEqual([...where, undefined]);
       if (scope && !call.name.endsWith("resources?")) expect([...where, (hidden && !n ? [404] : [401, 403]).includes(answer.status)]).toEqual([...where, true]);
+      if (call.name === "GET /api/v1/templates" || own && call.name === "GET /api/v1/templates/source/:slug") {
+        expect(answer.status).toBe(200);
+        expect(JSON.parse(answer.text).canPublishWorkspace).toBe(false);
+      }
       if (fuller.includes(call.name)) expect(answer.text).not.toMatch(/"isAdmin":true|platform-admin/);
     }
   }

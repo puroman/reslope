@@ -66,6 +66,16 @@ anyone | Get the set-up for connecting an agent | GET /api/v1/instance | setup m
 anyone | See every command with its arguments and options, also as data | - | help | -
 author | Give an agent on this machine the agent tools | POST /mcp | mcp | -
 
+## Templates
+reader | Find starters by task, format, audience or capability | GET /api/v1/templates | templates search --scope --kind --capability --limit --offset | reslope_template_search
+reader | Inspect the pinned files and customization notes | GET /api/v1/templates/{id} | templates show | reslope_template_get
+author | Make a separate private artifact from a template | POST /api/v1/templates/{id}/use | templates use --request-id | reslope_template_use
+owner | Review files and embedded data before saving a template | GET /api/v1/templates/source/{slug} | templates source, read, export | reslope_template_source
+owner | Save a personal template from a reviewed version | POST /api/v1/templates | templates save --version-id --confirm-files --request-id | reslope_template_save
+workspace admin | Publish a separate template snapshot for the workspace | POST /api/v1/templates | templates save --scope --confirm-files | reslope_template_save
+owner or workspace admin | Edit template metadata and task aliases | PATCH /api/v1/templates/{id} | templates update --alias --instructions | reslope_template_update
+owner or workspace admin | Remove a template and revoke its workspace grant | DELETE /api/v1/templates/{id} | templates delete --yes | reslope_template_delete
+
 ## Finding and reading
 reader | List my artifacts | GET /api/v1/me/artifacts | find | reslope_find
 reader | List public artifacts | GET /api/v1/artifacts | find --public | reslope_find

@@ -26,6 +26,7 @@ const behind: Record<Exclude<ServerFeature, typeof abilities[number]>, string> =
   "app-session": "POST /api/v1/auth/app-session",
   "comments-overview": "GET /api/v1/artifacts/:slug/comments/overview",
   "preview-address": "GET /api/v1/artifacts/:slug/preview-address",
+  "template-library": "GET /api/v1/templates",
   "token-sign-out": "DELETE /api/v1/me/tokens/current",
   "upload-cancel": "DELETE /api/v1/uploads/:versionId",
   "upload-list": "GET /api/v1/uploads",

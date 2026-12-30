@@ -48,7 +48,9 @@ it("advertises a machine-readable result only for the tools that supply one", as
   const declared = tools.filter(tool => tool.outputSchema);
   expect(declared.map(tool => tool.name)).toEqual([
     "reslope_publish", "reslope_update", "reslope_edit", "reslope_find", "reslope_tags",
-    "reslope_get_artifact", "reslope_read", "reslope_grep", "reslope_fork", "reslope_get_visibility",
+    "reslope_get_artifact", "reslope_read", "reslope_grep",
+    "reslope_template_search", "reslope_template_get", "reslope_template_source", "reslope_template_use",
+    "reslope_template_save", "reslope_template_update", "reslope_template_delete", "reslope_fork", "reslope_get_visibility",
     "reslope_set_lifecycle", "reslope_export", "reslope_feedback", "reslope_comments_list", "reslope_upload_status",
   ]);
 
@@ -59,6 +61,8 @@ it("advertises a machine-readable result only for the tools that supply one", as
     properties: { slug: {}, url: {}, versionId: {}, access: {}, capabilities: {}, capabilityWarnings: {} },
   });
   expect(schema("reslope_find")).toMatchObject({ properties: { results: {}, owned: {}, collaborating: {}, sites: {} } });
+  expect(schema("reslope_template_search")).toMatchObject({ properties: { workspaces: { type: "array", items: { properties: { workspaceId: {}, workspaceName: {} } } } } });
+  expect(schema("reslope_template_delete")).toMatchObject({ properties: { grantRetained: { type: "boolean" }, warning: { type: "string" } } });
   const description = JSON.stringify(publication);
   expect(description).toContain("completed");
   expect(description).not.toContain("processing, ready");

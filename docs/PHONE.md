@@ -26,6 +26,7 @@ To switch, swipe the name at the top of the sidebar or tap the dots below it. Sw
 - **All artifacts** opens first. It includes artifacts outside collections and shows your pins at the top.
 - **Collections** are the folders you made in the browser. An artifact can be in one collection and have several tags. For example, put a report in **Finance** and tag it **quarterly** to find it alongside quarterly reports in other collections.
 - Tap the pin beside a collection to add it to this account’s sidebar on this phone. Tap it again to remove the shortcut. The collection and its contents stay where they are.
+- On servers that support templates, open **Templates** in the sidebar to make a private copy. To reuse an artifact you own, touch and hold it and choose **Save as template**.
 - **Search** looks while you type. Before you type, it offers what you opened and searched for last on this phone.
 - Touch and hold an artifact and choose **Pin** to open it directly from the sidebar. Artifact pins also appear in your browser.
 - For two columns with smaller pictures, open **Settings** and change **Library layout**. **Appearance** below it sets light or dark.

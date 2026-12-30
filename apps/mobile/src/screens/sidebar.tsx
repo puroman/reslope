@@ -80,6 +80,7 @@ export interface SidebarProps {
   onAccount: () => void;
   onAddServer: () => void;
   onSettings: () => void;
+  onTemplates?: () => void;
   onNotifications: () => void;
   onOffline: () => void;
   onSearch: () => void;
@@ -87,7 +88,7 @@ export interface SidebarProps {
   onFolder: (folder: Folder) => void;
 }
 
-export function Sidebar({ library, expired, usable, unread, inCollections, searching, onAccount, onAddServer, onSettings, onNotifications, onOffline, onSearch, onChoose, onFolder, pins = [], collections = [] }:
+export function Sidebar({ library, expired, usable, unread, inCollections, searching, onAccount, onAddServer, onSettings, onTemplates, onNotifications, onOffline, onSearch, onChoose, onFolder, pins = [], collections = [] }:
   SidebarProps & { pins?: Artifact[]; collections?: Folder[] }) {
   const drawer = useDrawer();
   const { accounts: { libraries }, openLibrary, openArtifact, rememberOpened } = useData();
@@ -107,6 +108,7 @@ export function Sidebar({ library, expired, usable, unread, inCollections, searc
       {usable && <>
         <Row icon="artifacts" label={t("All artifacts")} selected={!inCollections && !searching} onPress={go(() => onChoose(false))} />
         <Row icon="collections" label={t("Collections")} selected={inCollections && !searching} onPress={go(() => onChoose(true))} />
+        {onTemplates && <Row icon="document" label={t("Templates")} onPress={go(onTemplates)} />}
         <Row icon="notifications" label={t("Notifications")} unread={unread} onPress={go(onNotifications)} />
       </>}
       <Row icon="offline" label={t("Offline")} onPress={go(onOffline)} />

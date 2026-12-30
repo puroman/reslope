@@ -1,3 +1,4 @@
+import { assertNotWorkspaceSnapshot } from "@/lib/workspace-snapshot";
 import { isDeepStrictEqual } from "node:util";
 import { publicationPlan } from "@/lib/application/publication-plan";
 import { EditForbiddenError } from "@/lib/auth";
@@ -91,7 +92,7 @@ export async function writePublicationCreation(
   await assertQuotaRoom(quotaOwnerFor(input), { sites: 1, bytes: version.byteSize + (forkSnapshot?.byteSize ?? 0) }, q);
   const now = Date.now(), ownerId = input.ownerId ?? null;
   // Private until the access that the same request asked for is applied, or the owner chooses one.
-  const waiting = authorized && (startsPrivate(context.request, ownerId) || publicationPlan.getStore()?.visibility !== undefined);
+  const waiting = authorized && (!!context.audit.privateCreation || startsPrivate(context.request, ownerId) || publicationPlan.getStore()?.visibility !== undefined);
   const visibility = waiting || await isGuestUser(ownerId, q) ? "private" : input.visibility;
   await q(
     `INSERT INTO sites(id,slug,title,kind,current_version_id,created_at,updated_at,edit_token,anon_owner_id,owner_id,visibility,tenant_id,draft)
@@ -117,6 +118,7 @@ export async function writePublicationCreation(
 export async function writePublicationVersion(q: RbacQuery, site: Site, version: InsertVersionInput, context: PublicationContext): Promise<void> {
   const authorized = context.kind === "authorized";
   if (!authorized) assertPublicationFixture();
+  await assertNotWorkspaceSnapshot(q, site.id);
   await assertQuotaRoom(quotaOwnerFor(site), { bytes: version.byteSize }, q);
   if (authorized) {
     startsPrivate(context.request, site.ownerId, false);

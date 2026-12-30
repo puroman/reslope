@@ -1,6 +1,7 @@
 import { renderRetrievalHttpCall, type FindAnswer, type FindRequest, type Hit, type OutlineRow, type GrepAnswer, type GrepRequest, type PatchAnswer, type PatchRequest } from "./retrieval-contract.js";
 import { DEFAULT_UPLOAD_LIMITS, type UploadLimits } from "./upload-contract.js";
 import { matches } from "./connections/server.js";
+import type { TemplateCopy, TemplateDetail, TemplateList, TemplateSave, TemplateScope, TemplateUse } from "./template-contract.js";
 import type { ArtifactStatus, LifecycleChange } from "./artifact-status.js";
 import { API_VERSION_HEADER, previousApiPath } from "./api-paths.js";
 import { managementReasonHeaders } from "./management-reason.js";
@@ -409,6 +410,7 @@ const ROLES = "/api/v1/authorization/bindings";
 /** All that an administrator can ask of somebody else's artifact. */
 const ADMINISTERED = /^((GET|PUT) \/(sharing|main-sharing)|(GET|POST) \/(shares|bindings)|(PATCH|DELETE) \/(shares|bindings)\/(?!(\.|%2e){1,2}$)[^/?#]+)$/i;
 const artifact = (resourceId: string) => ({ resourceType: "site", resourceId });
+const template = (id: string) => "/api/v1/templates/" + enc(id);
 const site = (slug: string) => "/api/v1/artifacts/" + enc(slug);
 const session = (id: string) => "/api/v1/uploads/" + enc(id);
 const filePath = (id: string, name: string) => session(id) + "/files/" + safeRelativePath(name, true).split("/").map(enc).join("/");
@@ -947,6 +949,21 @@ export class ReslopeClient {
   delete(slug: string) { return this.request<{ deleted: true; slug: string }>("DELETE", site(slug)); }
   rollback(slug: string, versionId: string) { return this.post<VersionResult>(site(slug) + "/rollback", { versionId }); }
   /** Whether the shared data can be copied. `allowCopy` is only for the owner. */
+  templates(query: { q?: string; scope?: TemplateScope; kind?: SiteKind; capability?: string; limit?: number; offset?: number }) {
+    return this.get<TemplateList>("/api/v1/templates", query);
+  }
+  template(id: string) { return this.get<TemplateDetail>(template(id)); }
+  templateSource(slug: string) {
+    return this.get<TemplateDetail & Pick<TemplateList, "workspaceId" | "workspaceName" | "canPublishWorkspace">>("/api/v1/templates/source/" + enc(slug));
+  }
+  useTemplate(id: string, body: TemplateUse) { return this.post<TemplateCopy>(template(id) + "/use", body); }
+  saveTemplate(body: TemplateSave) { return this.post<TemplateDetail>("/api/v1/templates", body); }
+  updateTemplate(id: string, body: Partial<Pick<TemplateSave, "title" | "description" | "aliases" | "instructions">>) {
+    return this.request<TemplateDetail>("PATCH", template(id), { body });
+  }
+  deleteTemplate(id: string, scope?: TemplateSave["scope"]) {
+    return this.request<{ ok: true; grantRetained?: boolean }>("DELETE", template(id), { query: scope ? { scope } : undefined });
+  }
   forkData(slug: string, source_version_id?: string) { return this.get<{ data: ForkData; allowCopy?: boolean }>(site(slug) + "/fork", { source_version_id }); }
   fork(slug: string, choice: { data?: "copy"; source_version_id?: string } = {}) { return this.post<CreatedSite>(site(slug) + "/fork", choice); }
   setDataCopy(slug: string, allowCopy: boolean) { return this.request<{ allowCopy: boolean }>("PATCH", site(slug) + "/fork", { body: { allowCopy } }); }
