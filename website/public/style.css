@@ -85,7 +85,7 @@ h1 {
   font-size: clamp(62px, 7.2vw, 105px);
   font-weight: 642;
   line-height: .986;
-  letter-spacing: -.052em;
+  letter-spacing: -.038em;
   word-spacing: .01em;
 }
 .line { display: block; height: .986em; white-space: nowrap }
@@ -144,7 +144,7 @@ h1 {
   letter-spacing: -.016em;
   color: var(--grey);
 }
-h2 { color: var(--ink); font-weight: 610; font-size: clamp(36px, 4.2vw, 62px); line-height: 1; letter-spacing: -.055em }
+h2 { color: var(--ink); font-weight: 610; font-size: clamp(36px, 4.2vw, 62px); line-height: 1; letter-spacing: -.04em }
 .split h2 { margin: 13px 0 30px }
 .split p { text-wrap: pretty; margin-bottom: 18px }
 .split p:last-child { margin: 0 }
@@ -207,8 +207,10 @@ blockquote {
   line-height: 1.25;
   font-weight: 510;
   padding: 6%;
-  margin-bottom: 26px;
+  margin-top: 25px;
 }
+.access h3 { margin: 0 0 9px; color: var(--ink); font-size: 21px; letter-spacing: -.035em }
+.access p + h3 { margin-top: 29px }
 .links { display: flex; flex-wrap: wrap; gap: 0 24px }
 .terminal { background: #19191b; color: white; padding: 10px 5% 6%; border-radius: 18px; margin-bottom: 24px; letter-spacing: 0 }
 .terminal .row { color: #ccc; font-size: 14px; min-height: 52px; margin-bottom: 12px; border-bottom: 1px solid #444 }

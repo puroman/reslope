@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import puppeteer from "puppeteer-core";
 
 const sets = [
-  ["stuff", "easy to find.", ["Porto", "Census", "Reads", "Studio"]],
-  ["slide decks", "ready to pitch.", ["Orbit", "Story", "Trek", "Anemone"]],
+  ["artifacts", "from any agent.", ["Porto", "Census", "Reads", "Studio"]],
+  ["slide decks", "ready to share.", ["Orbit", "Story", "Trek", "Anemone"]],
   ["tasks", "in order.", ["Launch", "Sprint 4", "Board", "Party"]],
-  ["docs", "in a row.", ["Release", "Walks", "Runbook", "Brief"]],
-  ["apps", "on tap.", ["Tint", "Bake", "Frame", "Rally"]],
-  ["clients", "in the loop.", ["Via", "Loop", "Etna", "Press"]],
-  ["slop", "put to work.", ["Visits", "Budget", "Inbox", "Display"]],
-  ["work", "in sync.", ["Traffic", "Shift", "Stock", "Type lab"]],
+  ["docs", "easy to find.", ["Release", "Walks", "Runbook", "Brief"]],
+  ["apps", "a link away.", ["Tint", "Bake", "Frame", "Rally"]],
+  ["client work", "in one place.", ["Via", "Loop", "Etna", "Press"]],
+  ["tools", "on hand.", ["Visits", "Budget", "Inbox", "Display"]],
+  ["work", "on your server.", ["Traffic", "Shift", "Stock", "Type lab"]],
 ];
 const browser = await puppeteer.launch({
   executablePath: process.env.E2E_CHROME,
@@ -52,7 +52,7 @@ try {
       await page.keyboard.press("Enter");
     };
     await inspect();
-    assert.equal(await read("#term"), "stuff");
+    assert.equal(await read("#term"), "artifacts");
     assert(await page.evaluate(() => [...document.links].every(a =>
       a.protocol === "https:" || a.hasAttribute("download") || (a.hash && document.getElementById(a.hash.slice(1))))));
     assert.equal(await page.$eval("#pause", el => el.ariaLabel),
@@ -69,7 +69,16 @@ try {
     const initialTop = await intro();
     assert.equal(await page.$eval("[data-copy]", el => el.getAttribute("aria-describedby")), "paste");
     assert(await page.$eval("#paste", el => el.offsetHeight > 0));
-    assert.match(await read("#agents"), /OpenID Connect/);
+    assert.match(await read("#start"), /OpenID Connect/);
+    const access = await read("#agents");
+    assert.match(access, /files, comments and versions you’ve shared/);
+    assert.match(access, /Your chats stay in the tools you use/);
+    assert.match(access, /You approve sign-in/);
+    assert.match(access, /apps are in preview/);
+    const guides = await page.$$eval("#agents a", links => links.map(link => link.href));
+    for (const suffix of ["/cli", "/docs/MCP.md", "/apps/desktop", "/apps/mobile"]) {
+      assert(guides.some(href => href.endsWith(suffix)));
+    }
     assert(await page.$eval("#feedback", el =>
       el.getAttribute("role") === "status" && getComputedStyle(el).display !== "none"));
     for (const [index, [word, ending, titles]] of sets.entries()) {
@@ -77,6 +86,7 @@ try {
       assert.equal(await read("#set-number"), (index + 1) + " / " + sets.length);
       assert.equal(await read("#term"), word);
       assert.equal(await read("#landing"), ending);
+      assert.equal(await page.$eval("#headline", el => el.ariaLabel), "All your " + word + ", " + ending);
       assert.equal(await intro(), initialTop);
       await inspect();
       assert.deepEqual(await page.$$eval(".piece", els => els.map(el => el.ariaLabel)),
@@ -105,10 +115,10 @@ try {
       }
       await page.keyboard.press("Escape");
       assert(await page.evaluate(() => document.activeElement === document.querySelector(".piece")));
-      await press(word === "stuff" ? "#swap" : "#step");
+      await press(word === "artifacts" ? "#swap" : "#step");
     }
     assert.equal(addresses.size, 32);
-    assert.equal(await read("#term"), "stuff");
+    assert.equal(await read("#term"), "artifacts");
     assert.equal(await page.$eval("#pause", el => el.ariaLabel), "Play changing words");
     await press(".piece");
     await press("#edit");
@@ -125,8 +135,12 @@ try {
     assert.equal(await page.evaluate(reject => reject ? document.activeElement.value : window.copied, rejectClipboard),
       "https://reslope.dev/llms.txt");
     if (rejectClipboard) await page.keyboard.press("Escape");
+    const reportLink = await read(".report code");
+    assert.equal(reportLink, "/s/bikes");
     for (const [version, value] of [["2", "1,340"], ["3", "1,340"], ["1", "3,360"]]) {
       await press('[data-version="' + version + '"]');
+      assert.equal(await read(".report code"), reportLink);
+      assert.equal(await read("#version"), "Version " + version);
       assert.equal(await read("#total"), value);
       if (version === "3") {
         await press('[data-days="weekdays"]');
