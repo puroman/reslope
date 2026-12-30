@@ -15,7 +15,7 @@ type Ask = (signal: AbortSignal, which: { version?: string; binding?: string }) 
 /** Asks whether the artifact is gone for this person, who still has the version open that they came for, or another one, or a copy. */
 type Gone = (signal: AbortSignal, version?: string) => Promise<boolean>;
 /** What the phone keeps of the artifact, if that opens. */
-type Kept = () => Promise<{ copy: Copy; view: OpenCopy } | undefined>;
+type Kept = (why: Unopened) => Promise<{ copy: Copy; view: OpenCopy } | undefined>;
 
 export interface Reading {
   /** Where the page loads from. A renewed one leaves the page as it is. */
@@ -105,7 +105,7 @@ export function createReading(ask: Ask, gone: Gone, findCopy: Kept, version?: st
   /** The server gives no page, so the copy opens if there is one. */
   async function fallBack(why: Unopened, askAfter = minute) {
     halt();
-    const mine = running = new AbortController(), kept = await findCopy();
+    const mine = running = new AbortController(), kept = await findCopy(why);
     if (mine !== running) return;
     running = undefined;
     if (!kept) return fail(why);

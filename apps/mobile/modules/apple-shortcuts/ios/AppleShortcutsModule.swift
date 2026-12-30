@@ -35,6 +35,9 @@ public class AppleShortcutsModule: Module {
     AsyncFunction("register") { (key: String, title: String?, icon: String?) in
       self.change { $0.register(key, title: title, icon: icon) }
     }.runOnQueue(writer)
+    AsyncFunction("hideNames") { (keys: [String]) in
+      self.change { $0.hideNames(keys) }
+    }.runOnQueue(writer)
     AsyncFunction("remove") { (key: String) in
       self.change { $0.remove(key) }
     }.runOnQueue(writer)

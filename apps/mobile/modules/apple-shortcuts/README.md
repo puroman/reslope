@@ -2,13 +2,9 @@
 
 ## Wiring the native build
 
-The local pod autolinks through Expo. Add `"./modules/apple-shortcuts/app.plugin.cjs"` **before** `"./plugins/share.cjs"` in the mobile Expo plugins and set `ios.supportsTablet` to true. The app target compiles the entity and [Open Artifact action](https://developer.apple.com/documentation/appintents/openintent) for iOS and iPadOS 16.4 and later. This needs no additional signing capability. Without the plugin the bridge reports unavailable.
+Expo autolinks the local pod. [The app configuration](../../app.json) enables tablet support and runs the shortcut plugin before the share plugin. The app target compiles the entity and [Open Artifact action](https://developer.apple.com/documentation/appintents/openintent) for iOS and iPadOS 16.4 and later. This needs no additional signing capability. Without the plugin the bridge reports unavailable.
 
-To include the [configurable widget](https://developer.apple.com/documentation/widgetkit/making-a-configurable-widget) on iOS and iPadOS 17 and later, replace that plugin entry with
-
-```json
-["./modules/apple-shortcuts/app.plugin.cjs", { "widget": true }]
-```
+To include the [configurable widget](https://developer.apple.com/documentation/widgetkit/making-a-configurable-widget) on iOS and iPadOS 17 and later, set `RESLOPE_ARTIFACT_WIDGET=1` for both prebuild and build.
 
 This explicitly adds the ReslopeWidget extension, bundle ID `dev.reslope.app.widget`. For a device, provision it on the same team as the app with the [existing App Group](https://developer.apple.com/documentation/xcode/configuring-app-groups) `group.dev.reslope.app`. Supply the team via `ios.appleTeamId` or Xcode. The plugin declares the extension to EAS and checks the host's existing share extension group. It cannot check the team's profiles. Use the action alone until those are ready. Regenerate the disposable iOS project with a clean Expo prebuild when switching modes. Rebuild the native app after changing plugins. Expo Go cannot add targets.
 

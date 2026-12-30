@@ -60,11 +60,10 @@ public struct ShortcutStore: Sendable {
 
   public func all() -> [ShortcutRecord] { (try? read()) ?? [] }
 
-  private func update(_ key: String, with record: ShortcutRecord?) -> Bool {
-    guard ShortcutRecord.valid(key), record?.valid != false else { return false }
+  private func update(_ transform: (inout [ShortcutRecord]) -> Void) -> Bool {
     do {
-      var items = try read().filter { $0.id != key }
-      if let record { items.insert(record, at: 0) }
+      var items = try read()
+      transform(&items)
       try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
       var options: Data.WritingOptions = [.atomic]
       #if os(iOS)
@@ -81,8 +80,27 @@ public struct ShortcutStore: Sendable {
   }
 
   func register(_ key: String, title: String?, icon: String?) -> Bool {
-    update(key, with: ShortcutRecord(id: key, label: title, icon: icon))
+    let record = ShortcutRecord(id: key, label: title, icon: icon)
+    guard record.valid else { return false }
+    return update { items in
+      items.removeAll { $0.id == key }
+      items.insert(record, at: 0)
+    }
   }
 
-  func remove(_ key: String) -> Bool { update(key, with: nil) }
+  func remove(_ key: String) -> Bool {
+    guard ShortcutRecord.valid(key) else { return false }
+    return update { $0.removeAll { $0.id == key } }
+  }
+
+  // Keep App Intent identifiers usable for reauthentication. Never recreate a removed choice.
+  func hideNames(_ keys: [String]) -> Bool {
+    guard keys.allSatisfy(ShortcutRecord.valid) else { return false }
+    let affected = Set(keys)
+    return update { items in
+      for i in items.indices where affected.contains(items[i].id) {
+        items[i] = ShortcutRecord(id: items[i].id, label: nil, icon: nil)
+      }
+    }
+  }
 }
