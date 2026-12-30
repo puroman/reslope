@@ -1,8 +1,11 @@
+import { takeFirstLink, takeLink } from "@/from-browser";
 import { fromLauncher } from "@/shortcut-route";
 
-/** No external parameters pass through. In particular an auth callback delivered to Android is not a navigation. */
+/** Launcher keys go to the local resolver. Browser links keep their checked URL and any explicit version. */
 export function redirectSystemPath({ path, initial }: { path: string; initial: boolean }) {
   const route = fromLauncher(path);
   if (route) return route;
-  return __DEV__ && /^dev\.reslope\.app:\/+state\//.test(path) ? path : initial ? "/" : null;
+  if (__DEV__ && /^dev\.reslope\.app:\/+state\//.test(path)) return path;
+  (initial ? takeFirstLink : takeLink)(path);
+  return initial ? "/" : null;
 }
