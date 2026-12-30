@@ -325,6 +325,11 @@ to `/api/v1/artifacts/<slug>/preview` with the usual `expected_version` and
 This saves a card for the current version. Change it with the next publication. GET returns
 the current choice. DELETE restores automatic selection. Documents retain automatic covers.
 
+To edit the cover shown in the library, include `expected_recommendation` on PUT and DELETE
+with the recommended version ID you saw. The server returns 409 without writing if that version
+is no longer both current and recommended, including when someone retires the artifact, marks
+it as a draft or makes another version official.
+
 Feed and explore items can include `illustration` (the template object) or `documentFormat`
 (pdf, doc, docx, ppt or pptx) for the recommended version. [Shared collections](#read-a-shared-collection)
 include the artifact `kind` and can return the same optional fields for the version the reader can open.

@@ -295,6 +295,14 @@
                               "circuit",
                               "books",
                               "transit",
+                              "navigation",
+                              "writing",
+                              "team",
+                              "calendar",
+                              "code",
+                              "finance",
+                              "camera",
+                              "coffee",
                               "abstract"
                             ]
                           },
@@ -1221,6 +1229,14 @@
                               "circuit",
                               "books",
                               "transit",
+                              "navigation",
+                              "writing",
+                              "team",
+                              "calendar",
+                              "code",
+                              "finance",
+                              "camera",
+                              "coffee",
                               "abstract"
                             ]
                           },
@@ -3969,6 +3985,14 @@
                           "circuit",
                           "books",
                           "transit",
+                          "navigation",
+                          "writing",
+                          "team",
+                          "calendar",
+                          "code",
+                          "finance",
+                          "camera",
+                          "coffee",
                           "abstract"
                         ]
                       },

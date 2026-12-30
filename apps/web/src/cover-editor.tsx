@@ -10,7 +10,8 @@ import { readJacket, saveJacket, type Jacket } from "./cover-edit";
 const pictures: Record<ArtworkName, string> = {
   wetland: "Wetland", blossom: "Blossom", reef: "Coral reef", astronomy: "Night sky",
   mountain: "Mountain", city: "City", sailing: "Sailboat", sound: "Sound", circuit: "Circuit",
-  books: "Books", transit: "Transit", abstract: "Abstract",
+  books: "Books", transit: "Transit", navigation: "Compass", writing: "Writing", team: "Team",
+  calendar: "Calendar", code: "Code", finance: "Money", camera: "Camera", coffee: "Coffee", abstract: "Abstract",
 };
 
 function readCard(value: string) {
@@ -144,7 +145,7 @@ export function CoverEditor({ slug, anchor, onClose, onSaved }: {
       if (controller.signal.aborted) return;
       if (!info) return setProblem(t("You can only change the cover of a current page or app you can rename."));
       setView(info);
-      setCard(info.card ?? { template: info.template });
+      setCard(info.initial);
     }, () => {
       if (!controller.signal.aborted) setProblem(t("Could not load the cover."));
     });

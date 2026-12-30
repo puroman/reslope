@@ -3,7 +3,8 @@ export type CoverType = typeof coverTypes[number];
 
 export const artworkNames = [
   "wetland", "blossom", "reef", "astronomy", "mountain", "city",
-  "sailing", "sound", "circuit", "books", "transit", "abstract",
+  "sailing", "sound", "circuit", "books", "transit", "navigation",
+  "writing", "team", "calendar", "code", "finance", "camera", "coffee", "abstract",
 ] as const;
 export type ArtworkName = typeof artworkNames[number];
 

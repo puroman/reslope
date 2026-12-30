@@ -119,6 +119,21 @@ it("fits every subject on every stock without forging labels or remote image ref
   }
 });
 
+it("contains even rotated strokes inside the shared 240 by 120 drawing area", () => {
+  for (const artwork of artworkNames) for (let edition = 0; edition < 48; edition++) {
+    const { art } = coverDesign({ template: "generic", headline: "A", artwork, edition });
+    for (const mark of art) {
+      if ("text" in mark) throw Error("A preset must not supply its own labels");
+      const angle = mark.angle * Math.PI / 180, c = Math.abs(Math.cos(angle)), s = Math.abs(Math.sin(angle));
+      const r = Math.min(mark.radius, mark.width / 2, mark.height / 2);
+      const x = mark.width / 2 - r, y = mark.height / 2 - r;
+      const right = Math.abs(mark.x + mark.width / 2 - 192) + x * c + y * s + r;
+      const bottom = Math.abs(mark.y + mark.height / 2 - 125) + y * c + x * s + r;
+      if (!(right <= 120.001 && bottom <= 60.001)) throw Error(artwork + " exceeds the artboard in edition " + edition);
+    }
+  }
+});
+
 it("keeps the original camera print portable, bounded and independent of key order", () => {
   const skill = readFileSync(new URL("../src/content/preview-skill.md", import.meta.url), "utf8");
   const pattern = /\x60\x60\x60json\s+(\{[\s\S]*?\})\s+\x60\x60\x60/;
@@ -163,5 +178,39 @@ it("varies the illustration as well as the paper for every type when the title g
     const image = prints.map(print => JSON.stringify(print.layers.flatMap(part =>
       "text" in part ? [] : [[part.x, part.y, part.width, part.height, part.angle, part.radius]])));
     expect(new Set(image).size, template).toBe(20);
+  }
+});
+
+it("gives everyday work its own subject without obscuring a supplied chart or list", () => {
+  for (const [headline, name] of [
+    ["Shared report", "writing"], ["Directions", "navigation"], ["Customer pipeline", "team"],
+    ["Roadmap calendar", "calendar"], ["Project budget", "finance"], ["API reference", "code"],
+    ["Photography log", "camera"], ["Espresso notes", "coffee"], ["Handbook", "books"],
+  ]) {
+    const model = { template: "generic" as const, headline };
+    expect(coverDesign(model, "library-copy").artwork, headline).toBe(name);
+    expect(coverDesign({ ...model, artwork: "mountain" }).artwork).toBe("mountain");
+  }
+  expect(coverDesign({ template: "research", headline: "Survey report", summary: "Tidal wetland" }).artwork).toBe("wetland");
+  expect(coverDesign({ template: "dashboard", headline: "Team budget", series: [12, 17] }).artwork).toBeUndefined();
+  expect(coverDesign({ template: "app", headline: "Team roster", facts: ["Ari", "Jules"] }).artwork).toBeUndefined();
+});
+
+it("changes the arrangement of untyped work and handbooks, beyond color and position", () => {
+  for (const headline of ["Handbook", "Untitled", "Field notes"]) {
+    const compositions = new Set<number>();
+    for (let index = 0; index < 60; index++) {
+      const print = coverDesign({ template: "generic", headline }, "saved-" + index);
+      compositions.add(print.art.length);
+    }
+    expect(compositions.size, headline).toBeGreaterThanOrEqual(6);
+  }
+});
+
+
+it("uses the chosen accent on an automatic route and keeps the pin legible", () => {
+  for (const accent of ["#dd0055", "#384aca", "#ffffff"]) {
+    const print = coverDesign({ template: "map", headline: "Routes", colors: { paper: "#ffffff", accent } }, "walk");
+    expect(print.art.some(item => item.color === accent)).toBe(true);
   }
 });

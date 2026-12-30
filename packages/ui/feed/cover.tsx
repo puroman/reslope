@@ -12,8 +12,8 @@ export default function Cover({ site, plain }: { site: CardSite; plain?: boolean
   const limited = plain || !!site.takenDownAt;
   const illustration = limited || site.kind === "document" || !site.illustration ? undefined : illustrationSchema.safeParse(site.illustration).data;
   const template = illustration?.template ?? coverType(limited ? { kind: site.kind } : site);
-  const summary = illustration?.summary || (!limited && !illustration && site.description) || t(coverNames[template]);
-  const { layers } = coverDesign({ ...illustration, template, headline: illustration?.headline || site.title, summary }, site.slug);
+  const summary = illustration?.summary || (!limited && !illustration && site.description) || undefined;
+  const { layers } = coverDesign({ ...illustration, template, headline: illustration?.headline || site.title, summary }, site.slug, t(coverNames[template]));
   return <div aria-hidden="true" className="artifact-cover @container relative size-full overflow-hidden" data-cover={template}>
     <svg viewBox="0 0 384 240" className="block size-full drop-shadow-md" preserveAspectRatio="xMidYMin slice">
       <Layers items={layers} />
