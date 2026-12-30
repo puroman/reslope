@@ -152,49 +152,120 @@
             "type": "string"
           },
           "preview": {
-            "description": "Select a feed image or explicitly keep the page view. By default the feed shows the page itself, framed on its most telling region (a chart, table, key screen or stat row). An object {headline?, summary?, facts?, accent?, kind?, image?} with an image is rendered by the server as a 1280x800 card (headline defaults to the title, summary to the description); without an image the framed page is shown and the fields are only a fallback for pages that render blank. \"auto\" is the default; \"page\" shows the page's first screen unframed. Kept across updates; changing it creates no version.",
+            "description": "For a version-specific illustrated cover use {template, headline?, summary?, facts?, series?, done?}. Read reslope://preview-skill for examples. Otherwise select a feed image or explicitly keep the page view. By default the feed shows the page itself, framed on its most telling region (a chart, table, key screen or stat row). An object {headline?, summary?, facts?, accent?, kind?, image?} with an image is rendered by the server as a 1280x800 card (headline defaults to the title, summary to the description); without an image the framed page is shown and the fields are only a fallback for pages that render blank. \"auto\" is the default; \"page\" shows the page's first screen unframed. Templates apply only to this version. Changing the preview creates no version.",
             "anyOf": [
               {
-                "type": "object",
-                "properties": {
-                  "headline": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 90,
-                    "description": "Large line: what the artifact is, in a few words. Defaults to the title."
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "headline": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 90,
+                        "description": "Large line: what the artifact is, in a few words. Defaults to the title."
+                      },
+                      "summary": {
+                        "description": "One sentence on what it is for and who it helps. Defaults to the description.",
+                        "type": "string",
+                        "maxLength": 220
+                      },
+                      "facts": {
+                        "description": "Up to four short facts shown as chips: area, date, status, key number.",
+                        "maxItems": 4,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 48
+                        }
+                      },
+                      "accent": {
+                        "description": "Accent colour as #rrggbb.",
+                        "type": "string",
+                        "pattern": "^#[0-9a-fA-F]{6}$"
+                      },
+                      "kind": {
+                        "description": "Small label above the headline, e.g. Report, Prototype, Design review.",
+                        "type": "string",
+                        "maxLength": 32
+                      },
+                      "image": {
+                        "description": "Optional base64 PNG or JPEG (up to 512 KiB) shown on the right: a key screen, chart or diagram.",
+                        "type": "string",
+                        "maxLength": 699052
+                      }
+                    },
+                    "additionalProperties": false
                   },
-                  "summary": {
-                    "description": "One sentence on what it is for and who it helps. Defaults to the description.",
-                    "type": "string",
-                    "maxLength": 220
-                  },
-                  "facts": {
-                    "description": "Up to four short facts shown as chips: area, date, status, key number.",
-                    "maxItems": 4,
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 48
-                    }
-                  },
-                  "accent": {
-                    "description": "Accent colour as #rrggbb.",
-                    "type": "string",
-                    "pattern": "^#[0-9a-fA-F]{6}$"
-                  },
-                  "kind": {
-                    "description": "Small label above the headline, e.g. Report, Prototype, Design review.",
-                    "type": "string",
-                    "maxLength": 32
-                  },
-                  "image": {
-                    "description": "Optional base64 PNG or JPEG (up to 512 KiB) shown on the right: a key screen, chart or diagram.",
-                    "type": "string",
-                    "maxLength": 699052
+                  {
+                    "type": "object",
+                    "properties": {
+                      "template": {
+                        "type": "string",
+                        "enum": [
+                          "generic",
+                          "document",
+                          "deck",
+                          "app",
+                          "dashboard",
+                          "report",
+                          "research",
+                          "recipe",
+                          "todo",
+                          "task",
+                          "palette",
+                          "map"
+                        ],
+                        "description": "Illustrated cover for this version. Use only facts this audience may see."
+                      },
+                      "headline": {
+                        "description": "Short title. Defaults to the artifact title.",
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 90
+                      },
+                      "summary": {
+                        "description": "Short footer, e.g. measure and period.",
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 220
+                      },
+                      "facts": {
+                        "description": "Ordered names for app or todo, ingredients for recipe, one key figure for report or one short label for task or deck.",
+                        "minItems": 1,
+                        "maxItems": 4,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 48
+                        }
+                      },
+                      "series": {
+                        "description": "Dashboard only. Values in order, same unit, zero baseline.",
+                        "minItems": 2,
+                        "maxItems": 48,
+                        "type": "array",
+                        "items": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1000000000000
+                        }
+                      },
+                      "done": {
+                        "description": "To-do list only. Number of leading facts already complete.",
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 4
+                      }
+                    },
+                    "required": [
+                      "template"
+                    ],
+                    "additionalProperties": false
                   }
-                },
-                "additionalProperties": false
+                ]
               },
               {
                 "type": "string",
@@ -895,49 +966,120 @@
             "type": "string"
           },
           "preview": {
-            "description": "Select a feed image or explicitly keep the page view. By default the feed shows the page itself, framed on its most telling region (a chart, table, key screen or stat row). An object {headline?, summary?, facts?, accent?, kind?, image?} with an image is rendered by the server as a 1280x800 card (headline defaults to the title, summary to the description); without an image the framed page is shown and the fields are only a fallback for pages that render blank. \"auto\" is the default; \"page\" shows the page's first screen unframed. Kept across updates; changing it creates no version.",
+            "description": "For a version-specific illustrated cover use {template, headline?, summary?, facts?, series?, done?}. Read reslope://preview-skill for examples. Otherwise select a feed image or explicitly keep the page view. By default the feed shows the page itself, framed on its most telling region (a chart, table, key screen or stat row). An object {headline?, summary?, facts?, accent?, kind?, image?} with an image is rendered by the server as a 1280x800 card (headline defaults to the title, summary to the description); without an image the framed page is shown and the fields are only a fallback for pages that render blank. \"auto\" is the default; \"page\" shows the page's first screen unframed. Templates apply only to this version. Changing the preview creates no version.",
             "anyOf": [
               {
-                "type": "object",
-                "properties": {
-                  "headline": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 90,
-                    "description": "Large line: what the artifact is, in a few words. Defaults to the title."
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "headline": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 90,
+                        "description": "Large line: what the artifact is, in a few words. Defaults to the title."
+                      },
+                      "summary": {
+                        "description": "One sentence on what it is for and who it helps. Defaults to the description.",
+                        "type": "string",
+                        "maxLength": 220
+                      },
+                      "facts": {
+                        "description": "Up to four short facts shown as chips: area, date, status, key number.",
+                        "maxItems": 4,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 48
+                        }
+                      },
+                      "accent": {
+                        "description": "Accent colour as #rrggbb.",
+                        "type": "string",
+                        "pattern": "^#[0-9a-fA-F]{6}$"
+                      },
+                      "kind": {
+                        "description": "Small label above the headline, e.g. Report, Prototype, Design review.",
+                        "type": "string",
+                        "maxLength": 32
+                      },
+                      "image": {
+                        "description": "Optional base64 PNG or JPEG (up to 512 KiB) shown on the right: a key screen, chart or diagram.",
+                        "type": "string",
+                        "maxLength": 699052
+                      }
+                    },
+                    "additionalProperties": false
                   },
-                  "summary": {
-                    "description": "One sentence on what it is for and who it helps. Defaults to the description.",
-                    "type": "string",
-                    "maxLength": 220
-                  },
-                  "facts": {
-                    "description": "Up to four short facts shown as chips: area, date, status, key number.",
-                    "maxItems": 4,
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 48
-                    }
-                  },
-                  "accent": {
-                    "description": "Accent colour as #rrggbb.",
-                    "type": "string",
-                    "pattern": "^#[0-9a-fA-F]{6}$"
-                  },
-                  "kind": {
-                    "description": "Small label above the headline, e.g. Report, Prototype, Design review.",
-                    "type": "string",
-                    "maxLength": 32
-                  },
-                  "image": {
-                    "description": "Optional base64 PNG or JPEG (up to 512 KiB) shown on the right: a key screen, chart or diagram.",
-                    "type": "string",
-                    "maxLength": 699052
+                  {
+                    "type": "object",
+                    "properties": {
+                      "template": {
+                        "type": "string",
+                        "enum": [
+                          "generic",
+                          "document",
+                          "deck",
+                          "app",
+                          "dashboard",
+                          "report",
+                          "research",
+                          "recipe",
+                          "todo",
+                          "task",
+                          "palette",
+                          "map"
+                        ],
+                        "description": "Illustrated cover for this version. Use only facts this audience may see."
+                      },
+                      "headline": {
+                        "description": "Short title. Defaults to the artifact title.",
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 90
+                      },
+                      "summary": {
+                        "description": "Short footer, e.g. measure and period.",
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 220
+                      },
+                      "facts": {
+                        "description": "Ordered names for app or todo, ingredients for recipe, one key figure for report or one short label for task or deck.",
+                        "minItems": 1,
+                        "maxItems": 4,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 48
+                        }
+                      },
+                      "series": {
+                        "description": "Dashboard only. Values in order, same unit, zero baseline.",
+                        "minItems": 2,
+                        "maxItems": 48,
+                        "type": "array",
+                        "items": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1000000000000
+                        }
+                      },
+                      "done": {
+                        "description": "To-do list only. Number of leading facts already complete.",
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 4
+                      }
+                    },
+                    "required": [
+                      "template"
+                    ],
+                    "additionalProperties": false
                   }
-                },
-                "additionalProperties": false
+                ]
               },
               {
                 "type": "string",
@@ -3447,7 +3589,7 @@
     {
       "name": "reslope_set_preview",
       "title": "Set feed preview",
-      "description": "Set a feed visual using static html, png or a card with an image. Design it with reslope://preview-skill. A text-only card supplies fallback copy and keeps the automatic capture. This creates no content version and works for single pages, sites and packages (documents keep their cover). By default the feed shows the page itself, framed on its most telling region. Supply exactly one: card (server-rendered from headline, summary, up to 4 facts, accent, kind and an image; without an image the framed page is shown instead), html (static HTML, scripts removed, 1280x800), png (base64, 1280x800), or mode: auto (the framed page, with a card from title, description and tags if the page renders blank), page (the page's first screen, unframed) or default (remove the custom preview; a root preview.html/preview.png in the files is used again). Kept across updates. The feed image refreshes within a minute.",
+      "description": "Set a feed visual using card.template (a locally drawn cover for this version), static html, png or a card with an image. Design it with reslope://preview-skill. A text-only card supplies fallback copy and keeps the automatic capture. This creates no content version and works for single pages, sites and packages (documents keep their cover). By default the feed shows the page itself, framed on its most telling region. Supply exactly one: card (choose a template or use a server-rendered card from headline, summary, up to 4 facts, accent, kind and an image; without a template or image the framed page is shown instead), html (static HTML, scripts removed, 1280x800), png (base64, 1280x800), or mode: auto (the framed page, with a card from title, description and tags if the page renders blank), page (the page's first screen, unframed) or default (remove the custom preview; a root preview.html/preview.png in the files is used again). Templates apply only to this version. Other choices persist across updates.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -3458,51 +3600,122 @@
             "description": "Artifact identifier returned by find/publish, or the slug in its /s/ URL. Not a local path."
           },
           "require_visual": {
-            "description": "From previewNextStep. Requires html, png or card.image to supply a visual.",
+            "description": "From previewNextStep. Requires card.template, html, png or card.image to supply a visual.",
             "type": "boolean",
             "const": true
           },
           "card": {
-            "type": "object",
-            "properties": {
-              "headline": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 90,
-                "description": "Large line: what the artifact is, in a few words. Defaults to the title."
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "headline": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 90,
+                    "description": "Large line: what the artifact is, in a few words. Defaults to the title."
+                  },
+                  "summary": {
+                    "description": "One sentence on what it is for and who it helps. Defaults to the description.",
+                    "type": "string",
+                    "maxLength": 220
+                  },
+                  "facts": {
+                    "description": "Up to four short facts shown as chips: area, date, status, key number.",
+                    "maxItems": 4,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 48
+                    }
+                  },
+                  "accent": {
+                    "description": "Accent colour as #rrggbb.",
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "kind": {
+                    "description": "Small label above the headline, e.g. Report, Prototype, Design review.",
+                    "type": "string",
+                    "maxLength": 32
+                  },
+                  "image": {
+                    "description": "Optional base64 PNG or JPEG (up to 512 KiB) shown on the right: a key screen, chart or diagram.",
+                    "type": "string",
+                    "maxLength": 699052
+                  }
+                },
+                "additionalProperties": false
               },
-              "summary": {
-                "description": "One sentence on what it is for and who it helps. Defaults to the description.",
-                "type": "string",
-                "maxLength": 220
-              },
-              "facts": {
-                "description": "Up to four short facts shown as chips: area, date, status, key number.",
-                "maxItems": 4,
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 48
-                }
-              },
-              "accent": {
-                "description": "Accent colour as #rrggbb.",
-                "type": "string",
-                "pattern": "^#[0-9a-fA-F]{6}$"
-              },
-              "kind": {
-                "description": "Small label above the headline, e.g. Report, Prototype, Design review.",
-                "type": "string",
-                "maxLength": 32
-              },
-              "image": {
-                "description": "Optional base64 PNG or JPEG (up to 512 KiB) shown on the right: a key screen, chart or diagram.",
-                "type": "string",
-                "maxLength": 699052
+              {
+                "type": "object",
+                "properties": {
+                  "template": {
+                    "type": "string",
+                    "enum": [
+                      "generic",
+                      "document",
+                      "deck",
+                      "app",
+                      "dashboard",
+                      "report",
+                      "research",
+                      "recipe",
+                      "todo",
+                      "task",
+                      "palette",
+                      "map"
+                    ],
+                    "description": "Illustrated cover for this version. Use only facts this audience may see."
+                  },
+                  "headline": {
+                    "description": "Short title. Defaults to the artifact title.",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 90
+                  },
+                  "summary": {
+                    "description": "Short footer, e.g. measure and period.",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 220
+                  },
+                  "facts": {
+                    "description": "Ordered names for app or todo, ingredients for recipe, one key figure for report or one short label for task or deck.",
+                    "minItems": 1,
+                    "maxItems": 4,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 48
+                    }
+                  },
+                  "series": {
+                    "description": "Dashboard only. Values in order, same unit, zero baseline.",
+                    "minItems": 2,
+                    "maxItems": 48,
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1000000000000
+                    }
+                  },
+                  "done": {
+                    "description": "To-do list only. Number of leading facts already complete.",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 4
+                  }
+                },
+                "required": [
+                  "template"
+                ],
+                "additionalProperties": false
               }
-            },
-            "additionalProperties": false
+            ]
           },
           "html": {
             "description": "Complete static HTML page for the card.",
@@ -7728,7 +7941,7 @@
     {
       "name": "preview-skill",
       "uri": "reslope://preview-skill",
-      "description": "How to design a feed preview: find the artifact's one idea, choose a visual form for it, inherit its identity, compose for a thumbnail, stay honest, check the result.",
+      "description": "Illustrated cover templates with examples and limits. For custom feed previews, find the artifact's one idea, choose a visual form for it, inherit its identity, compose for a thumbnail, stay honest, check the result.",
       "mimeType": "text/markdown"
     },
     {
