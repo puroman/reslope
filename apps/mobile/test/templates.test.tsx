@@ -4,6 +4,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import Templates from "../src/app/templates.tsx";
 import Folder from "../src/app/folder/[id].tsx";
+import { DrawerHost } from "../src/parts/drawer.tsx";
 import Start from "../src/app/index.tsx";
 import { DataProvider, type Data } from "../src/data.ts";
 import { sampleData, studio, team } from "../src/samples/data.ts";
@@ -35,7 +36,7 @@ const sendFor: Data["sendFor"] = library => async (address, init) => {
 const draw = async (params: string, current = team) => {
   window.history.replaceState(null, "", "?library=team&" + params);
   await act(async () => root.render(<DataProvider value={{ ...sampleData, sendFor, accounts: { current, libraries: [team, studio] }, allowsHttp: false, setAllowsHttp() {}, openLibrary() {} }}>
-    {params === "home" ? <Start /> : params.includes("id=finance") ? <Folder /> : <Templates />}
+    {params === "home" ? <DrawerHost><Start /></DrawerHost> : params.includes("id=finance") ? <Folder /> : <Templates />}
   </DataProvider>));
   await act(() => new Promise(resolve => setTimeout(resolve, 25)));
 };
@@ -46,6 +47,22 @@ beforeEach(() => {
   root = createRoot(document.body.appendChild(document.createElement("main")));
 });
 afterEach(async () => { await act(async () => root.unmount()); document.body.replaceChildren(); });
+
+it("opens templates for the current account from the sidebar only on supported servers", async () => {
+  const sidebar = async () => {
+    await draw("home");
+    await press(() => document.querySelector<HTMLElement>('[aria-label^="Open sidebar"]')!);
+    assert.ok(document.querySelector("nav"));
+  };
+  await sidebar();
+  await tap("Templates");
+  assert.match(phone.went.at(-1)!, /"pathname":"\/templates","params":\{"library":"team"\}/);
+  assert.ok(!document.querySelector("nav"));
+  features = [];
+  await act(async () => root.render(null));
+  await sidebar();
+  assert.ok(!find("Templates"));
+});
 
 it("offers templates on supported servers and only saves the owner's artifacts", async () => {
   await draw("home");

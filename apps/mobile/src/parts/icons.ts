@@ -8,11 +8,13 @@ const ios26 = Platform.OS === "ios" && Number.parseInt(Platform.Version, 10) >= 
     system's side, because Expo removes the other from `Icon.select`. */
 export const icons = {
   add: Icon.select({ ios: "plus", android: import("@expo/material-symbols/add.xml") }),
+  artifacts: Icon.select({ ios: "square.grid.2x2", android: import("@expo/material-symbols/grid_view.xml") }),
   back: Icon.select({ ios: "chevron.left", android: import("@expo/material-symbols/arrow_back.xml") }),
   browser: Icon.select({ ios: "globe", android: import("@expo/material-symbols/language.xml") }),
   check: Icon.select({ ios: "checkmark", android: import("@expo/material-symbols/check.xml") }),
   choice: Icon.select({ ios: "chevron.up.chevron.down", android: import("@expo/material-symbols/arrow_drop_down.xml") }),
   close: Icon.select({ ios: "xmark", android: import("@expo/material-symbols/close.xml") }),
+  collections: Icon.select({ ios: "square.stack.3d.up", android: import("@expo/material-symbols/layers.xml") }),
   comment: Icon.select({ ios: "plus.bubble", android: import("@expo/material-symbols/add_comment.xml") }),
   comments: Icon.select({ ios: "bubble", android: import("@expo/material-symbols/chat_bubble.xml") }),
   delete: Icon.select({ ios: "trash", android: import("@expo/material-symbols/delete.xml") }),
@@ -32,6 +34,7 @@ export const icons = {
   // Material has no filled one here.
   liked: Icon.select({ ios: "heart.fill", android: import("@expo/material-symbols/heart_check.xml") }),
   missing: Icon.select({ ios: ios26 ? "text.page.slash" : "doc.text", android: import("@expo/material-symbols/scan_delete.xml") }),
+  accounts: Icon.select({ ios: "ellipsis", android: import("@expo/material-symbols/more_horiz.xml") }),
   more: Icon.select({ ios: "ellipsis", android: import("@expo/material-symbols/more_vert.xml") }),
   "no-answer": Icon.select({ ios: "icloud.slash", android: import("@expo/material-symbols/cloud_off.xml") }),
   notifications: Icon.select({ ios: "bell", android: import("@expo/material-symbols/notifications.xml") }),
@@ -50,6 +53,7 @@ export const icons = {
   search: Icon.select({ ios: "magnifyingglass", android: import("@expo/material-symbols/search.xml") }),
   send: Icon.select({ ios: "arrow.up", android: import("@expo/material-symbols/arrow_upward.xml") }),
   settings: Icon.select({ ios: "gearshape", android: import("@expo/material-symbols/settings.xml") }),
+  server: Icon.select({ ios: "server.rack", android: import("@expo/material-symbols/dns.xml") }),
   share: Icon.select({ ios: "square.and.arrow.up", android: import("@expo/material-symbols/share.xml") }),
   stopped: Icon.select({ ios: "arrow.triangle.2.circlepath", android: import("@expo/material-symbols/refresh.xml") }),
   unlocked: Icon.select({ ios: "lock.open", android: import("@expo/material-symbols/lock_open.xml") }),

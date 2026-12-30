@@ -156,7 +156,10 @@ A library is one account on one server. [`src/accounts.ts`](src/accounts.ts) kee
 
 ## The library
 
-The first page lists the artifacts that "All" shows in the browser, in the same order, with the pinned ones on a shelf above.
+The first page, **All artifacts**, includes unfiled work. Its order matches "All" in the browser, with pins above. In the app a **collection** is a folder on the server. The folder API and links stay the same.
+
+- **[The sidebar](src/screens/sidebar.tsx)** opens over the library with a swipe or a tap on the current server icon. The menu next to the account lists every connection and offers the same **Add server** action as Settings. The [native drawer](modules/blur-drawer) belongs to [the stack](src/parts/drawer.tsx). Only the focused library can open it. Switching accounts keeps it open and replaces its contents. The reader keeps its own gestures.
+- **A collection pin** saves a shortcut on the phone for that account. The next successful list refreshes names and drops deleted collections. Signing out removes these shortcuts. Artifact pins come from the server. If the shelf is incomplete, the app asks for the other pages of pins without delaying the library.
 
 - **Loading** is the work of [`createFeed`](src/screens/feed.ts), without anything of a screen in it: one request at a time, the next page when the end comes near, each artifact once. If a page does not come, the list stays and says so at that place. When the person comes back after five minutes, the list is loaded again, but only if they are at its top.
 - **Every list** uses the same [`List`](src/screens/list.tsx): the whole library, the folders and the artifacts in one folder. It has what can happen to any of them: loading, nothing there, no answer, an end that does not come. The number beside a folder can be too high if somebody has taken away your access to an artifact in it.
@@ -247,7 +250,8 @@ More than 50 MB ends it, and so do 30 seconds without a byte, "Cancel", another 
 
 [`keepOffline`](src/copying.ts) keeps one version of an artifact on the phone, whole or not at all.
 
-- **Loading.** The app takes the list of files from the server and asks for each at the preview's address, without the account. If the version changes meanwhile, or one file does not come, nothing is kept and the earlier copy stays. What the server shows to nobody is left out, such as some files of a package. Each artifact has one save at a time.
+- **Pinned artifacts** get a background copy after the account has a complete list of pins. A sidebar tap opens a matching copy in the same restricted viewer while the live page loads. Touching the copy keeps it open. An automatic copy is separate from a version chosen with **Keep offline**. Both count toward the storage limit. Manual saves take priority and can displace automatic copies. Unpinning only removes the automatic copy.
+- **Loading.** The app takes the list of files from the server and asks for each at the preview's address, without the account. If the version changes meanwhile, or one file does not come, nothing is kept and the earlier copy stays. What the server shows to nobody is left out, such as some files of a package. Each artifact can have one manual save and one background save in progress.
 - **On the disk** each copy is a folder of its own, `copies/<account>/<copy>`, through [`src/copies.ts`](src/copies.ts). It is made elsewhere and moved there in one step. To delete it, the app first moves it out and then deletes it. The next start clears what is left of both. All copies together have at most what the person allows in Settings, 1 GB at first, and 200 MB of the phone stay free.
 - **In the reader** the menu has "Keep offline" and "Remove offline copy". After half a second a message says how much has come, with a way to stop it. It goes on while the person leaves the artifact, and ends with the app.
 - **On a card** of the library, a folder or the search the menu has the same two, through [`useKeeping`](src/screens/keeping.tsx). It keeps the version that a tap on the card opens. The app does not know there whether a document has a PDF, so without one it says that it couldn't keep it. A kept one has a mark in the large and the two-column layout, and a screen reader hears it in every list.

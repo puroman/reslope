@@ -9,7 +9,7 @@ import { placement } from "../src/native-shortcut.ts";
 import { createShortcut, openShortcut, type Choice, type Placement } from "../src/shortcuts.ts";
 import { copiesOf, countCopies, folderOf, isOutdated, makingOf, removeCopy, stopMaking, subscribeCopies, tidyCopies, usedByCopies } from "../src/copies.ts";
 import { openCopy } from "../src/copy.ts";
-import { checkCopies, copiesFor, isGone, keepOffline } from "../src/copying.ts";
+import { cachePins, checkCopies, copiesFor, isGone, keepOffline, pinnedCopies } from "../src/copying.ts";
 import { offlineLimits } from "../src/data.ts";
 import { setOfflineLimit } from "../src/settings.ts";
 
@@ -753,5 +753,61 @@ describe("access that was lost", () => {
       await checkCopies();
       assert.equal((await kept()).length, 1, what);
     }
+  });
+});
+
+describe("automatic copies of sidebar pins", () => {
+  const pin = { ...report, own: false, page: "/s/report", updatedAt: 1, official: false, pinned: true };
+  it("keeps the full version without changing manual saves, refreshes it atomically and drops only the pin on unpin", async () => {
+    const here = library();
+    await keepOffline(here, report);
+    server.version = "v2";
+    await cachePins(here, [pin]);
+    const cached = (await pinnedCopies(here))[0]!;
+    assert.equal(cached.version, "v2");
+    assert.ok(openCopy(folderOf(cached)));
+    assert.equal((await copiesFor(here))[0]?.version, "v1");
+    asked = [];
+    await cachePins(here, [pin]);
+    assert.equal(asked.length, 0);
+    const changed = { ...pin, updatedAt: 2 };
+    server.version = "v3";
+    instead = path => path.includes("/export") ? json({}, 500) : undefined;
+    await cachePins(here, [changed]);
+    assert.equal((await pinnedCopies(here))[0]?.version, "v2");
+    instead = undefined;
+    await cachePins(here, [changed]);
+    assert.equal((await pinnedCopies(here))[0]?.version, "v3");
+    await cachePins(here, []);
+    assert.deepEqual(await pinnedCopies(here), []);
+    assert.equal((await copiesFor(here))[0]?.version, "v1");
+  });
+
+  it("checks the requested official version and the account, and forgets a revoked pin", async () => {
+    const here = library();
+    await cachePins(here, [{ ...pin, page: "/s/report?version=v2" }]);
+    assert.deepEqual(await pinnedCopies(here), []);
+    await cachePins(here, [pin]);
+    assert.equal((await pinnedCopies(here)).length, 1);
+    const sam = await add("sam");
+    assert.deepEqual(await pinnedCopies(accountsNow()!.libraries.find(each => each.id === sam)!), []);
+    server.open = false;
+    await checkCopies();
+    assert.deepEqual(await pinnedCopies(here), []);
+  });
+
+  it("cancels an in-flight download on unpin and never restores one after sign-out", async () => {
+    const here = library(), heldFile = held();
+    instead = (path, init) => path.includes("/api/preview/") ? heldFile.until.then(() => answer(path, init)) : undefined;
+    const caching = cachePins(here, [pin]);
+    await settled();
+    await cachePins(here, []);
+    await heldFile.release();
+    await caching;
+    assert.deepEqual(await pinnedCopies(here), []);
+    await cachePins(here, [pin]);
+    assert.equal((await pinnedCopies(here)).length, 1);
+    await signOut(here.id);
+    assert.equal(countCopies(here.id), 0);
   });
 });
