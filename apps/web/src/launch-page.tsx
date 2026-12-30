@@ -106,7 +106,9 @@ export function LaunchPage({ page: { result, address, icon }, basename }: { page
       document.removeEventListener("visibilitychange", resume);
     };
   }, [address, basename, icon]);
-  if (blocked === null || result.state === "checking" || result.state === "ready" && blocked === result.readerBinding) return <p role="status" className="sr-only">{t("Checking access…")}</p>;
+  if (blocked === null || result.state === "checking" || result.state === "ready" && blocked === result.readerBinding) {
+    return <p role="status" className="fixed inset-0 grid animate-late place-items-center text-sm text-muted-foreground">{t("Checking access…")}</p>;
+  }
   if (result.state === "ready") return <>
     <ArtifactPage artifact={result.artifact} readerBinding={result.readerBinding} />
     {name && <Install name={name} icon={icon} prompt={prompt} close={() => setName(undefined)} />}

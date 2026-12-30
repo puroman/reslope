@@ -1517,7 +1517,22 @@ test("private shortcuts open the intended reader, recover without disclosing it 
     assert.deepEqual(installabilityErrors, []);
   };
   await checkManifest(launch, launch + "?icon=blue");
-  await page.goto(other);
+  // A slow account check must give sighted readers feedback too, without
+  // showing the previous page, its title or an unverified destination.
+  const pending = Promise.withResolvers<void>();
+  api.changeLaunch("ready", pending.promise);
+  try {
+    await page.goto(other);
+    const status = await page.waitForSelector("::-p-text(Checking access…)", { visible: true });
+    const box = await status?.boundingBox();
+    assert.ok(box && box.width > 1 && box.height > 1, "The access check is invisible");
+    assert.equal(await page.$("iframe"), null);
+    assert.doesNotMatch(await page.content(), /Pricing and plans|Team planning notes|My dashboard/);
+    await shot("checking");
+  } finally {
+    pending.resolve();
+    api.changeLaunch("ready");
+  }
   await ready("Team planning notes");
   await checkManifest(other, other);
   await page.goto(launch);
