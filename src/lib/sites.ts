@@ -437,7 +437,7 @@ export async function editSite(
     if (mode === "capabilities") {
       await assertRoom(site, base.byteSize);
       await storage.copyVersionTree(site.id, base.id, versionId);
-      return { ...kept, packageMeta: meta, fileCount: base.fileCount, byteSize: base.byteSize };
+      return { ...kept, packageMeta: meta, documentFormat: base.documentFormat, fileCount: base.fileCount, byteSize: base.byteSize };
     }
     const files = changes.map(({ path, content }) => ({ relpath: path, bytes: encode(content) }));
     // Also for a single page: an upload in parts can have given it more files, whatever the version says.

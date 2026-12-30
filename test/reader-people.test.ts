@@ -150,3 +150,20 @@ it("suggests and announces people by the same rule", async () => {
   await reply(stranger, threads.get(stranger)!, "@Ben Ortiz", [{ userId: ben.id, label: "Ben Ortiz", start: 0, end: 10 }]);
   expect(await announced(ben)).toHaveLength(1);
 });
+
+it("shows only the shared version's illustration, without passing through private metadata", async () => {
+  const { ada, slug } = await start(), token = "k".repeat(32);
+  await rbacQuery("INSERT INTO sharing_scopes (id, owner_id, token, audience, comments, updated_at) VALUES ($1, $2, $3, 'public', 0, $4)",
+    [createId("scope"), ada.id, token, Date.now()]);
+  const read = () => made("GET", "/api/v1/collections/" + token);
+  const card = { template: "dashboard", headline: "Response time", series: [12, 21] };
+  await made("PUT", "/api/v1/artifacts/" + slug + "/preview", ada.headers, { card });
+  const { items } = await read();
+  const entry = items.find((item: { slug: string }) => item.slug === slug);
+  expect(entry).toMatchObject({ kind: "single", illustration: card });
+  expect(entry).not.toHaveProperty("tags");
+  await made("POST", "/api/v1/artifacts/" + slug + "/versions", ada.headers, { mode: "paste", html: "<p>Replacement</p>" });
+  const updated = (await read()).items.find((item: { slug: string }) => item.slug === slug);
+  expect(updated).toMatchObject({ slug });
+  expect(updated).not.toHaveProperty("illustration");
+});

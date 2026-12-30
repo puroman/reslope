@@ -1,14 +1,22 @@
 import type { ArtifactStatus } from "@reslope/contracts/artifact-status";
 import { illustrationSchema } from "@reslope/contracts/covers/input";
-import type { PublicDirectorySite } from "@reslope/contracts/directory";
+import type { CoverDetails } from "@reslope/contracts/covers";
 import { isIn, rbacQuery } from "@/lib/db";
 
 /** Only versions already admitted by projectStatuses. Fetch no file, path, image or
  * legacy preview body, including for a pin or a retired/replaced artifact. */
 export async function directoryCovers(statuses: Map<string, ArtifactStatus>) {
-  const result = new Map<string, Pick<PublicDirectorySite, "documentFormat" | "illustration">>();
-  const ids = [...statuses].flatMap(([slug, { recommended }]) =>
-    recommended?.slug === slug && recommended.basis !== "replacement" ? [recommended.versionId] : []);
+  const versions = new Map<string, string>();
+  for (const [slug, { recommended }] of statuses) {
+    if (recommended?.slug === slug && recommended.basis !== "replacement") versions.set(slug, recommended.versionId);
+  }
+  return coversForReadableVersions(versions);
+}
+
+/** The caller checks access to each exact version before adding it to this batch. */
+export async function coversForReadableVersions(versions: ReadonlyMap<string, string>) {
+  const result = new Map<string, CoverDetails>();
+  const ids = [...versions.values()];
   if (!ids.length) return result;
   const rows = await rbacQuery(
     `SELECT s.slug, v.id, v.document_format, p.body FROM versions v JOIN sites s ON s.id=v.site_id
@@ -18,8 +26,8 @@ export async function directoryCovers(statuses: Map<string, ArtifactStatus>) {
        AND (v.document_format IS NOT NULL OR p.site_id IS NOT NULL)`, [JSON.stringify(ids)]);
   for (const row of rows) {
     const slug = String(row.slug);
-    if (statuses.get(slug)?.recommended?.versionId !== row.id) continue;
-    if (row.document_format) result.set(slug, { documentFormat: row.document_format as PublicDirectorySite["documentFormat"] });
+    if (versions.get(slug) !== row.id) continue;
+    if (row.document_format) result.set(slug, { documentFormat: row.document_format as CoverDetails["documentFormat"] });
     else if (typeof row.body === "string") {
       try {
         const parsed = illustrationSchema.safeParse(JSON.parse(row.body));

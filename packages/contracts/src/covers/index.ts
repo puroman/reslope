@@ -1,5 +1,5 @@
 import { coverTypes, type CoverType, type Illustration } from "../catalog/covers";
-export { coverTypes, type CoverType, type Illustration } from "../catalog/covers";
+export { coverTypes, type CoverDetails, type CoverType, type Illustration } from "../catalog/covers";
 
 /** A 384 × 240 print area. Native cards can crop the bottom 14.4 units.
  * Only geometry and plain text cross the boundary to the web and native renderers. */
@@ -151,14 +151,31 @@ export function coverDesign({ template, headline, summary, facts = [], series, d
         dot(192, 154, 14, ground);
       }
       break;
-    case "report":
-      if (facts[0]) {
-        label(22, 157, 231, 98, 26, facts[0]);
-        for (let i = 0; i < 5; i++) rect(45 + i * 43, 72, 32, 110, i % 2 ? inkColor : accent, 16, tilt * 21, { compact: true });
+    case "report": {
+      // A share is meaningful only for an explicit percentage. Keep currency,
+      // growth deltas and counts as text, without inventing a denominator.
+      const fact = facts[0]?.trim();
+      const share = fact && /^\d{1,3}(?:\.\d+)?\s*%$/.test(fact) ? Number(fact.slice(0, -1)) / 100 : NaN;
+      if (share >= 0 && share <= 1) {
+        dot(81, 125, 58, inkColor + "40");
+        // The same tangents draw the ring in SVG and in native views.
+        const end = share * 2 * Math.PI, step = Math.PI / 16;
+        for (let i = 0; i * step < end; i++) {
+          const span = Math.min(step, end - i * step), a = i * step + span / 2;
+          const w = 116 * Math.tan(span / 2) + 1;
+          rect(81 + 44 * Math.sin(a) - w / 2, 111 - 44 * Math.cos(a), w, 28, inkColor, 0, a * 180 / Math.PI);
+        }
+        dot(81, 125, 30, ground);
+      } else {
+        rect(36, 78, 84, 105, accent, 5, -10);
+        rect(49, 69, 80, 105, inkColor, 5);
+        for (const y of [98, 116, 134]) rect(61, y, y === 134 ? 31 : 54, 8, ground, 3);
       }
-      for (let i = 0; i < (facts[0] ? 5 : 14); i++)
-        rect((facts[0] ? 267 : 48) + i * (facts[0] ? 10 : 19), 79, 41, 94, i % 2 ? inkColor : accent, 20, tilt * 21);
+      if (fact) label(155, 151, 208, 80, 24, fact);
+      for (let i = 0; i < 3; i++)
+        rect(158, 82 + i * 35, [202, 142, 176][i], 18, i === 1 ? accent : inkColor, 5, 0, { compact: !!fact });
       break;
+    }
     case "research":
       for (let i = 0; i < 12; i++) {
         const a = i * Math.PI / 12, x = 132 * Math.cos(a), y = 74 * Math.sin(a * (1 + variant));
@@ -304,7 +321,7 @@ export function coverDesign({ template, headline, summary, facts = [], series, d
   const center = (titleY + rule) / 2 + 2;
   const [artWidth, artHeight] = {
     document: [176, 100], task: [230, 90], research: [282, 166], palette: [228, 145],
-    dashboard: [340, 112], recipe: [278, 118], report: [338, 110], deck: [302, 110],
+    dashboard: [340, 112], recipe: [278, 118], report: [338, 120], deck: [302, 110],
     app: [332, 116], todo: [336, 116], map: [370, 120], generic: [289, 144],
   }[template];
   const scale = Math.min((rule - titleY - 18) / artHeight, (width - 23) / artWidth);

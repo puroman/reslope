@@ -1,4 +1,7 @@
 import { readFileSync } from "node:fs";
+// @ts-expect-error The generator is a plain script without types.
+import document from "../scripts/migration/openapi.mjs";
+import { schemaProblems } from "./fixtures/openapi-schema";
 import { illustrationSchema } from "@reslope/contracts/covers/input";
 import { expect, it } from "vitest";
 import { coverDesign, coverType, coverTypes } from "@reslope/contracts/covers";
@@ -38,8 +41,25 @@ it("keeps a valid, renderable example for each template in the discoverable prev
   const skill = readFileSync(new URL("../src/content/preview-skill.md", import.meta.url), "utf8");
   const examples = Array.from(skill.matchAll(/`(\{"template":[^`]+\})`/g), match => illustrationSchema.parse(JSON.parse(match[1])));
   expect(examples.map(example => example.template).sort()).toEqual([...coverTypes].sort());
+  const preview = document.paths["/api/v1/artifacts/{slug}/preview"].put.requestBody.content["application/json"].schema;
+  const schemas = document.components.schemas;
   for (const example of examples) {
+    expect(schemaProblems(document, schemas.PublicationInput.properties.preview, example)).toEqual([]);
+    expect(schemaProblems(document, preview, { card: example })).toEqual([]);
+    expect(schemaProblems(document, schemas.SavedPreviewCard, example)).toEqual([]);
     const { layers } = coverDesign({ ...example, headline: example.headline ?? "Untitled" });
     expect(layers.some(layer => "text" in layer && layer.text === example.headline)).toBe(true);
+  }
+});
+
+it("charts only explicit report percentages with a known denominator", () => {
+  const report = (fact: string) => coverDesign({ template: "report", headline: "March", facts: [fact] }).layers;
+  const count = (fact: string) => report(fact).length;
+  expect(count("0%")).toBeLessThan(count("50%"));
+  expect(count("50%")).toBeLessThan(count("100%"));
+  expect(count("100%")).toBeLessThan(100);
+  for (const fact of ["120%", "+35%", "$450", "84"]) {
+    expect(count(fact)).toBe(count("Revenue"));
+    expect(report(fact).some(layer => "text" in layer && layer.text === fact)).toBe(true);
   }
 });
