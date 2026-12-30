@@ -2,7 +2,7 @@ import { fileURLToPath } from "node:url";
 import { copyFileSync, mkdirSync } from "node:fs";
 import platformAssets from "./src/platform-assets.json" with { type: "json" };
 import sharp from "sharp";
-import { iconPath, shortcutArtwork, shortcutIcons } from "./src/shortcut-icons";
+import { iconPath, shortcutArtwork, shortcutIcons } from "./src/shortcut-icons.ts";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vite";
 

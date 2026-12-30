@@ -253,7 +253,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
   const published: typeof memberSites = [];
   let shareWithdrawn = false, notificationsGone = false;
   let readerChange: Record<string, unknown> = {};
-  let launchState: "ready" | "revoked" | "offline" | "mismatch" = "ready";
+  let launchState: "ready" | "revoked" | "offline" | "disconnected" | "mismatch" = "ready";
   let previewAnswer: PreviewAnswer | undefined;
   let webOrigin: string | undefined;
   const server = createServer(async (request, response) => {
@@ -267,6 +267,11 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
       realIp: request.headers["x-real-ip"], forwardedFor: request.headers["x-forwarded-for"],
       forwardedHost: request.headers["x-forwarded-host"], origin: request.headers.origin,
     });
+    // Fail the worker’s navigation request at the socket. Browser offline emulation may affect only the tab.
+    if (launchState === "disconnected" && url.pathname.startsWith(apiPath + "/launch/fixture-reader/")) {
+      request.socket.destroy();
+      return;
+    }
     if (focusSurfaces && url.pathname === apiPath + "/for-agents.md") {
       const guide = await readFile(new URL("../../../src/content/publish-skill.md", import.meta.url), "utf8");
       return response.writeHead(200, { "content-type": "text/markdown" }).end(guide);

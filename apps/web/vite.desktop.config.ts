@@ -1,5 +1,5 @@
 import sharp from "sharp";
-import { shortcutArtwork, shortcutIcons } from "./src/shortcut-icons";
+import { shortcutArtwork, shortcutIcons } from "./src/shortcut-icons.ts";
 import { fileURLToPath } from "node:url";
 import { previewLoadTrackerScript } from "@reslope/ui/comments/preview-load";
 import { THEME_INIT_SCRIPT } from "@reslope/ui/theme";
