@@ -1,5 +1,5 @@
 import { useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useRef, type ComponentRef } from "react";
+import { useCallback, useEffect, useImperativeHandle, useRef, type ComponentRef } from "react";
 import { BackHandler, Keyboard, Pressable, TextInput, View } from "react-native";
 import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area-context";
 import { t } from "@/i18n";
@@ -16,8 +16,9 @@ const Side = ({ icon, label, onPress }: { icon: IconName; label: string; onPress
 
 /** Material's search bar in place of the header, which has the button that opens it. The one of Compose does not say what
     the person types and takes no word from the app, so this is a text field with its measures. */
-export function SearchField({ name, open, text, onText, onSend, onClose, children }: SearchFieldProps) {
+export function SearchField({ ref, name, open, text, onOpen, onText, onSend, onClose, children }: SearchFieldProps) {
   const insets = useSafeAreaInsets(), typed = useRef(""), field = useRef<ComponentRef<typeof TextInput>>(null), keyboard = useKeyboardHeight();
+  useImperativeHandle(ref, () => ({ focus: () => open ? field.current?.focus() : onOpen(), cancel: () => field.current?.blur() }), [open, onOpen]);
   useFocusEffect(useCallback(() => {
     if (!open) return;
     const { remove } = BackHandler.addEventListener("hardwareBackPress", () => { onClose(); return true; });

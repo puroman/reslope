@@ -1,20 +1,24 @@
 import { Stack } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import type { ComponentProps } from "react";
-import { Platform, Pressable, Text, useWindowDimensions } from "react-native";
+import { Platform, Pressable, Text } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ScrollToTopGuard } from "react-native-screens/experimental";
+import type { Library } from "@/data";
 import { t } from "@/i18n";
 import { Filled } from "./button";
 import { icons, type IconName } from "./icons";
-import { Menu, type MenuItem, type MenuProps } from "./menu";
+import { Icon } from "./icon";
+import { useServerIcon } from "./identity";
+import { Surface } from "./surface";
+import type { MenuItem } from "./menu";
 
 type ButtonIcon = ComponentProps<typeof Stack.Toolbar.Button>["icon"];
 
 interface HeaderProps {
   title: string;
   /** A menu in place of the way back and the title, on a screen that has nothing before it. */
-  menu?: Omit<MenuProps, "maxWidth">;
+  menu?: { library: Library; about: string; hideTitle: boolean; onPress: () => void };
   /** A button to close the page, in place of the way back. */
   onCancel?: () => void;
   /** What finishes the page, beside Cancel. Only on an iPhone: Android has it below, as a button of the page. */
@@ -26,16 +30,33 @@ interface HeaderProps {
   more?: Pick<MenuItem, "title" | "icon" | "onPress">[];
 }
 
+/** The system toolbar supplies the iPhone's glass, just like the bell on the right. */
+function ServerButton({ library, about, onPress }: NonNullable<HeaderProps["menu"]>) {
+  const { name, color, tint } = useServerIcon(library);
+  if (Platform.OS === "ios") return (
+    <Stack.Toolbar placement="left">
+      <Stack.Toolbar.Button icon={icons[name] as ButtonIcon} tintColor={tint} accessibilityLabel={about} onPress={onPress} />
+    </Stack.Toolbar>
+  );
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={about} onPress={onPress} className="size-11 items-center justify-center active:opacity-60">
+      <Surface />
+      <Icon name={name} size={23} color={color} />
+    </Pressable>
+  );
+}
+
 /** The navigator's own header with the way back, a title and buttons on the right. On an iPhone the page scrolls under
     it. A screen without this has no header. */
 export function Header({ title, menu, onCancel, action: finish, hidden, buttons = [], more = [] }: HeaderProps) {
-  const { width } = useWindowDimensions();
-  // The header does not hold its left side back, so a long name would lie under the buttons.
   const action = Platform.OS === "ios" ? finish : undefined;
-  const maxWidth = width - 120 - 56 * buttons.length;
   return (
     <>
-      <Stack.Screen options={{ headerShown: !hidden, title, ...(menu && { headerTitle: "", headerLeft: () => <Menu {...menu} maxWidth={maxWidth} /> }) }} />
+      <Stack.Screen options={{ headerShown: !hidden, title, ...(menu && {
+        headerTitle: menu.hideTitle ? "" : title,
+        ...(Platform.OS !== "ios" && { headerLeft: () => <ServerButton {...menu} /> }),
+      }) }} />
+      {!hidden && menu && Platform.OS === "ios" && <ServerButton {...menu} />}
       {onCancel && (
         <Stack.Toolbar placement="left">
           {action ? <Stack.Toolbar.Button onPress={onCancel}>{t("Cancel")}</Stack.Toolbar.Button>

@@ -53,10 +53,10 @@ export function NewArtifact({ file, initial = {}, onCancel, onPublished }: Props
   useEffect(() => () => stop.current?.abort(), []);
   const { answer, again } = useFolders(library), folders = answer?.ok ? answer.items : [];
 
-  const places: Row = fixed ? { title: t("Folder"), value: folder?.name ?? t("No folder") } : answer?.ok === false
-    ? { title: t("Folder"), subtitle: t("Your folders didn’t load. Tap to try again."), onPress: again }
-    : folders.length === 0 ? { title: t("Folder"), value: t("No folder") }
-    : { title: t("Folder"), options: [t("No folder"), ...folders.map(({ name }) => name)], chosen: folders.findIndex(({ id }) => id === folder?.id) + 1,
+  const places: Row = fixed ? { title: t("Collection"), value: folder?.name ?? t("No collection") } : answer?.ok === false
+    ? { title: t("Collection"), subtitle: t("Your collections didn’t load. Tap to try again."), onPress: again }
+    : folders.length === 0 ? { title: t("Collection"), value: t("No collection") }
+    : { title: t("Collection"), options: [t("No collection"), ...folders.map(({ name }) => name)], chosen: folders.findIndex(({ id }) => id === folder?.id) + 1,
       onChoose: index => setChosen({ folder: folders[index - 1], audience }) };
   const server: Row = library && (fixed || slug) ? { id: "server", title: library.name, subtitle: tellApart(library, libraries) } : { id: "server", title: library?.name ?? t("Choose a server"), subtitle: library && tellApart(library, libraries),
     options: usable.map(each => nameAmong(each, usable)), chosen: usable.findIndex(each => each.id === id), onChoose(index) {
@@ -140,7 +140,7 @@ const unusable = (current: Library | undefined, allowsHttp: boolean) => current?
 /** What the person reads when it did not work. `unsure` is what an earlier try has left. */
 function why(outcome: Outcome, unsure?: boolean) {
   switch (outcome.kind) {
-    case "published": return outcome.missing === "folder" ? t("Published, but it isn’t in the folder yet, and only you can open it. Tap “Try again” to do only the rest.")
+    case "published": return outcome.missing === "folder" ? t("Published, but it isn’t in the collection yet, and only you can open it. Tap “Try again” to do only the rest.")
       : outcome.missing === "unclear" ? t("Published, but it isn’t clear whether the access was changed. Tap “Try again” to check.")
       : t("Published, but the access wasn’t changed, and only you can open it. Tap “Try again” to repeat only this step.");
     // With what `src/publishing.ts` asks for.

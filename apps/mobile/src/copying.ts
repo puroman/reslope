@@ -5,9 +5,9 @@ import { accountsNow, fetchFor } from "@/accounts";
 import { readBytes } from "@/answer";
 import { about, previewAddress } from "@/artifacts";
 import { connections } from "@/connections";
-import { beginCopy, copiesOf, isFull, NoRoom, removeCopy, setOutdated } from "@/copies";
-import { keptHeaders, type CopyIndex } from "@/copy";
-import type { Artifact, Library, Unopened } from "@/data";
+import { beginCopy, beginPins, copiesOf, folderOf, isFull, isOutdated, NoRoom, removeCopy, setOutdated } from "@/copies";
+import { keptHeaders, openCopy, type CopyIndex } from "@/copy";
+import { versionOf, type Artifact, type Library, type Unopened } from "@/data";
 import { sender } from "@/request";
 import { fileIn } from "@/web-address";
 
@@ -44,10 +44,10 @@ const listOf = (library: Library, slug: string, version: string, signal: AbortSi
  * do signing out and removing the artifact's copy. Refused while one of it is being made. `number` is that version's, if it is known. Of a document it is only
  * the PDF that the server shows, so one without a PDF is refused. Never throws.
  */
-export async function keepOffline(library: Library, { slug, title, kind, cover, number }: Keepable, version?: string): Promise<{ ok: true } | { ok: false; reason: Unopened | "room" | "stopped" }> {
+export async function keepOffline(library: Library, { slug, title, kind, cover, number }: Keepable, version?: string, pin?: { updatedAt: number; signal: AbortSignal }): Promise<{ ok: true } | { ok: false; reason: Unopened | "room" | "stopped" }> {
   let copy: ReturnType<typeof beginCopy> | undefined;
   try {
-    copy = beginCopy(library.id, slug);
+    copy = beginCopy(library.id, slug, pin?.signal);
     const { signal } = copy, making = copy;
     const person = await personOf(library.id);
     if (!person) throw new Refused("problem");
@@ -125,7 +125,7 @@ export async function keepOffline(library: Library, { slug, title, kind, cover, 
     }));
     // Somebody else may have signed in to this server meanwhile. Nothing comes between this and the last step.
     if (await personOf(library.id) !== person || signal.aborted) throw new Refused("problem");
-    copy.keep({ form: 1, server: library.baseUrl, roots, start, files }, { title, kind, cover, version: versionId, number, uses: uses ?? [], person });
+    copy.keep({ form: 1, server: library.baseUrl, roots, start, files }, { title, kind, cover, version: versionId, number, uses: uses ?? [], person, pin: pin && { updatedAt: pin.updatedAt, version } });
     return { ok: true };
   } catch (error) {
     if (copy?.signal.aborted) return { ok: false, reason: "stopped" };
@@ -136,9 +136,33 @@ export async function keepOffline(library: Library, { slug, title, kind, cover, 
 }
 
 /** What the person of this account has kept, the newest first. Nothing while nobody is signed in. */
-export async function copiesFor({ id }: Library) {
+async function allCopies({ id }: Library) {
   const person = await personOf(id);
   return person && accountsNow()?.libraries.some(library => library.id === id && !library.expired) ? copiesOf(id, person) : [];
+}
+
+export const copiesFor = async (library: Library) => (await allCopies(library)).filter(copy => !copy.pin);
+export const pinnedCopies = async (library: Library) => (await allCopies(library)).filter(copy => copy.pin);
+
+/** Only the full library supplies this list. Refresh one pin at a time, leaving the last complete snapshot until its replacement opens. */
+export async function cachePins(library: Library, pins: Artifact[]) {
+  const batch = beginPins(library.id);
+  try {
+    const copies = await pinnedCopies(library);
+    if (batch.signal.aborted) return;
+    const wanted = new Set(pins.map(pin => pin.slug));
+    for (const copy of copies) if (!wanted.has(copy.slug)) removeCopy(library.id, copy.slug, true);
+    const stored = new Map(copies.map(copy => [copy.slug, copy]));
+    for (const artifact of pins) {
+      if (batch.signal.aborted) return;
+      const { slug, updatedAt } = artifact, copy = stored.get(slug), version = versionOf(artifact);
+      if (copy?.pin?.updatedAt === updatedAt && copy.pin.version === version && copy.title === artifact.title &&
+          (version || !isOutdated(copy)) && openCopy(folderOf(copy))) continue;
+      const result = await keepOffline(library, artifact, version, { updatedAt, signal: batch.signal });
+      if (!result.ok && result.reason === "missing" && !batch.signal.aborted) await isGone(library, slug, batch.signal);
+    }
+  } catch { /* Retried on the next full feed. A storage error must not prevent opening the library. */ }
+  finally { batch.done(); }
 }
 
 /** Asks the server about one artifact. If it is gone for this person, so are its copies. */
@@ -160,7 +184,7 @@ export async function checkCopies() {
   if (checking) return;
   checking = true;
   try {
-    for (const library of accountsNow()?.libraries ?? []) for (const copy of await copiesFor(library)) {
+    for (const library of accountsNow()?.libraries ?? []) for (const copy of await allCopies(library)) {
       if (Date.now() - (allowed.get(copy.name) ?? -Infinity) < hour) continue;
       const access = await check(library, copy.slug, new AbortController().signal);
       // It will not say more about the others now.

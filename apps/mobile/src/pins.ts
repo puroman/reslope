@@ -1,4 +1,6 @@
-import type { Artifact } from "@/data";
+import { z } from "zod";
+import type { Artifact, Folder, Library } from "@/data";
+import { jsonFile } from "@/files";
 import type { Changes } from "@/screens/feed";
 
 /** What the person wants with one artifact, from the tap on. */
@@ -49,7 +51,7 @@ export function createPins() {
         if (done) Object.assign(wish, { confirmed: asked, times: wish.times + 1 });
       } while (done && wish.pinned !== asked);
       wish.running = false;
-      if (done) return;
+      if (done) return show();
       failed = { artifact, pinned: asked };
       if (wish.confirmed === undefined) wishes.delete(slug);
       else wish.pinned = wish.confirmed;
@@ -69,7 +71,21 @@ export function pinsOf(id: string) {
   return pins;
 }
 
-export const dropPins = (id: string) => { all.delete(id); };
+const shortcuts = (id: string) => jsonFile(`collections-${id}.json`);
+const saved = z.array(z.object({ id: z.string().min(1), name: z.string(), count: z.int().nonnegative() }));
+
+/** The server syncs artifact pins. Collection pins are a preference of this device, separate for each account. */
+export function collectionPins({ id }: Library, next?: Folder[]): Folder[] {
+  const file = shortcuts(id);
+  try {
+    if (!next) return saved.parse(JSON.parse(file.read() ?? "[]"));
+    if (next.length) file.write(JSON.stringify(next));
+    else file.remove();
+  } catch { /* When storage is full the selection lasts until the library closes. */ }
+  return next ?? [];
+}
+
+export const dropPins = (id: string) => { all.delete(id); shortcuts(id).remove(); };
 
 /** The changed pins for one list. With a `shelf` the pinned ones stand there. The server names those in its list too, so one
     that leaves the shelf is in the list again by itself, at its own place. */

@@ -19,7 +19,7 @@ export function serializeFolders({ folders, assign }: FolderState) {
   return JSON.stringify({ v: 1, folders, assign });
 }
 
-export function parseFolders(value: string | null): FolderState {
+export function parseFolders(value: string | null, untitled = "Untitled folder"): FolderState {
   let saved;
   try { saved = JSON.parse(value ?? "null"); } catch { return blank(); }
   if (!Array.isArray(saved?.folders)) return blank();
@@ -28,7 +28,7 @@ export function parseFolders(value: string | null): FolderState {
     const id = typeof item?.id === "string" && item.id.trim();
     if (!id || entries.has(id)) continue;
     const title = typeof item.name === "string" && normalizeFolderName(item.name);
-    entries.set(id, { id, name: title || "Untitled folder", createdAt: Number.isFinite(item.createdAt) ? item.createdAt : 0 });
+    entries.set(id, { id, name: title || untitled, createdAt: Number.isFinite(item.createdAt) ? item.createdAt : 0 });
     if (entries.size === MAX_FOLDERS) break;
   }
   const links = saved.assign;

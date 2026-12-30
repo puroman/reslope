@@ -1,6 +1,6 @@
 import { shortAddress } from "@reslope/connections/check";
-import { useCallback, useContext, useEffect, useState, type ReactElement, type ReactNode } from "react";
-import { FlatList, Platform, Text, useWindowDimensions, View } from "react-native";
+import { useCallback, useContext, useEffect, useState, type ReactElement } from "react";
+import { FlatList, Text, useWindowDimensions, View } from "react-native";
 import { useData, type Artifact, type Folder, type Library, type Where } from "@/data";
 import type { Copy } from "@/copies";
 import { withoutGone } from "@/gone-folders";
@@ -12,7 +12,7 @@ import { coverQueue } from "@/parts/cover-queue";
 import { FolderRow } from "@/parts/folder-row";
 import { Pane } from "@/parts/pane";
 import { rowClass, RowGap } from "@/parts/rows";
-import { Tabs } from "@/parts/tabs";
+import { Sidebar, type SidebarProps } from "@/screens/sidebar";
 import { changesFor, pinsOf } from "@/pins";
 import { useFeed } from "@/screens/feed";
 import { List, type ListProps } from "@/screens/list";
@@ -49,55 +49,87 @@ function useCards(library: Library, where: Where = {}) {
   return { feed, lookAtList, lookAtShelf, card: { ...card, round: feed.round } };
 }
 
-/** The artifacts of a library, newest first, with the pinned ones on a shelf above them, and beside them the person's folders. If the list does not come, what
-    the phone keeps of the library. */
-export function Artifacts({ library, quiet, onFolder, onCopy }: { library: Library; quiet?: boolean; onFolder: (folder: Folder) => void; onCopy: (copy: Copy) => void }) {
-  const { feed, lookAtList, lookAtShelf, card } = useCards(library), { pinned = [], items, next } = feed;
-  const { twoColumns } = useData(), { width } = useWindowDimensions();
+/** Both destinations keep their scroll position. Collections load on the first visit, or to check existing shortcuts. */
+export function Artifacts({ sidebar, quiet, onCopy }: { sidebar: SidebarProps; quiet?: boolean; onCopy: (copy: Copy) => void }) {
+  const { library, inCollections, onFolder } = sidebar, { copies, collectionPins } = useData();
+  const { feed, lookAtList, lookAtShelf, card } = useCards(library);
+  const [collections, setCollections] = useState(() => collectionPins(library));
+  const [visited, setVisited] = useState(collections.length > 0);
+  if (!visited && inCollections) setVisited(true);
+  const save = useCallback((next: Folder[]) => setCollections(collectionPins(library, next)), [collectionPins, library]);
+  const [local, setLocal] = useState<Artifact[]>([]);
+  useEffect(() => {
+    if (feed.pinned) {
+      if (!feed.partialPins && !pinsOf(library.id).wishes().some(wish => wish.running)) void copies.prepare(library, feed.pinned);
+      return;
+    }
+    let here = true;
+    void copies.pins(library).then(found => {
+      if (here) setLocal(found.map(({ slug, title, kind, cover, pin }) => ({
+        slug, title, kind, cover, own: false, pinned: true, updatedAt: pin!.updatedAt, official: !!pin!.version,
+        page: `/s/${slug}${pin!.version ? `?version=${encodeURIComponent(pin!.version)}` : ""}`,
+      })));
+    }).catch(() => {});
+    return () => { here = false; };
+  }, [library, copies, feed.pinned, feed.partialPins]);
+  const pinned = feed.pinned ?? local;
+  return (
+    <>
+      <Sidebar {...sidebar} pins={pinned} collections={collections} />
+      <Pane shown={!inCollections}>
+        <All library={library} {...{ feed, card, lookAtList, lookAtShelf, quiet, onCopy }} />
+      </Pane>
+      {visited && <Pane shown={inCollections}><Folders library={library} quiet={quiet} onFolder={onFolder} pins={collections} save={save} /></Pane>}
+    </>
+  );
+}
+
+function All({ library, quiet, onCopy, feed, lookAtList, lookAtShelf, card }: ReturnType<typeof useCards> & {
+  library: Library; quiet?: boolean; onCopy: (copy: Copy) => void;
+}) {
+  const { pinned = [] } = feed, { twoColumns } = useData(), { width } = useWindowDimensions();
   // The last one of an odd number is as wide as the others.
   const half = twoColumns ? (width - 32 - gap) / 2 : undefined;
-  const [tab, setTab] = useState(0);
-  // The folders load when somebody first looks at them.
-  const [visited, setVisited] = useState(false);
-  // Without any artifact there is nothing to put into a folder either.
-  const tabs = (pinned.length > 0 || items.length > 0 || next !== undefined)
-    && <Tabs names={[t("All"), t("Folders")]} current={tab} onChange={index => { setTab(index); setVisited(true); }} />;
   const copies = useContext(Kept)?.copies;
   if (feed.problem && copies?.length) return (
     <List library={library} feed={{ ...feed, pinned: [], items: copies, problem: undefined }} quiet={quiet} wide keyExtractor={slugOf} ItemSeparatorComponent={RowGap} empty={{ title: "" }}
       tabs={<Text className="px-1 text-[15px]/[21px] text-text-secondary">{t(feed.problem === "offline" ? "{name} can’t be reached. These copies still open." : "{name} had a problem. These copies still open.", { name: library.name })}</Text>}
       item={(copy, ends) => <CopyRow library={library} copy={copy} queue={card.queue} onPress={() => onCopy(copy)} className={`${rowClass(ends)} py-3 android:py-2`} />} />
   );
-  const inside = Platform.OS === "ios" && tabs, inFolders = Boolean(tabs) && tab === 1;
   return (
-    <>
-      {!inside && tabs}
-      <View className="flex-1">
-        <Pane shown={!inFolders}>
-          <List key={half ? "two" : "one"} library={library} feed={feed} tabs={inside} quiet={quiet} keyExtractor={slugOf}
-            item={artifact => half ? <View style={{ width: half }}><ArtifactCard artifact={artifact} half {...card} /></View> : <ArtifactCard artifact={artifact} {...card} />}
-            {...(half && { numColumns: 2, columnWrapperStyle: { gap } })}
-            ItemSeparatorComponent={Gap} onViewableItemsChanged={lookAtList}
-            empty={pull => <Centered icon="empty" title={t("Nothing here yet")} text={t("Publish from your agent, or in the browser at {host}.", { host: hostOf(library) })} refreshControl={pull} />}
-            shelf={pinned.length > 0 && (
-              <View className="mb-5.5">
-                <Text accessibilityRole="header" className="mb-2 text-[17px]/[22px] font-semibold text-foreground">{t("Pinned")}</Text>
-                <FlatList horizontal className="-mx-4" contentContainerClassName="gap-3 px-4" showsHorizontalScrollIndicator={false} data={pinned} keyExtractor={slugOf}
-                  renderItem={({ item }) => <PinnedCard artifact={item} {...card} />} onViewableItemsChanged={lookAtShelf} />
-              </View>
-            )} />
-        </Pane>
-        {visited && <Pane shown={inFolders}><Folders library={library} tabs={inside} quiet={quiet} onFolder={onFolder} /></Pane>}
-      </View>
-    </>
+    <List key={half ? "two" : "one"} library={library} feed={feed} quiet={quiet} keyExtractor={slugOf}
+      item={artifact => half ? <View style={{ width: half }}><ArtifactCard artifact={artifact} half {...card} /></View> : <ArtifactCard artifact={artifact} {...card} />}
+      {...(half && { numColumns: 2, columnWrapperStyle: { gap } })}
+      ItemSeparatorComponent={Gap} onViewableItemsChanged={lookAtList}
+      empty={pull => <Centered icon="empty" title={t("Nothing here yet")} text={t("Publish from your agent, or in the browser at {host}.", { host: hostOf(library) })} refreshControl={pull} />}
+      shelf={pinned.length > 0 && (
+        <View className="mb-5.5">
+          <Text accessibilityRole="header" className="mb-2 text-[17px]/[22px] font-semibold text-foreground">{t("Pinned")}</Text>
+          <FlatList horizontal className="-mx-4" contentContainerClassName="gap-3 px-4" showsHorizontalScrollIndicator={false} data={pinned} keyExtractor={slugOf}
+            renderItem={({ item }) => <PinnedCard artifact={item} {...card} />} onViewableItemsChanged={lookAtShelf} />
+        </View>
+      )} />
   );
 }
 
-function Folders({ library, tabs, quiet, onFolder }: { library: Library; tabs: ReactNode; quiet?: boolean; onFolder: (folder: Folder) => void }) {
+function Folders({ library, quiet, onFolder, pins, save }: {
+  library: Library; quiet?: boolean; onFolder: (folder: Folder) => void; pins: Folder[]; save: (pins: Folder[]) => void;
+}) {
   const { readFolders } = useData();
   const feed = useFeed((_, signal) => readFolders(library, signal), idOf, withoutGone);
-  return <List library={library} feed={feed} tabs={tabs} quiet={quiet} wide keyExtractor={idOf} ItemSeparatorComponent={RowGap} empty={{ title: t("No folders yet"), text: t("You can create them at {host}", { host: hostOf(library) }) }}
-    item={(folder, ends) => <FolderRow folder={folder} {...ends} onPress={onFolder} />} />;
+  useEffect(() => {
+    // Only a complete answer can rename or remove a pin. A connection failure leaves it alone.
+    if (!feed.pinned || !pins.length) return;
+    const latest = new Map(feed.items.map(folder => [folder.id, folder]));
+    const next = pins.flatMap(({ id }) => latest.get(id) ?? []);
+    if (next.length !== pins.length || next.some((folder, i) => folder !== pins[i])) save(next);
+  }, [feed.items, feed.pinned, pins, save]);
+  return <List library={library} feed={feed} quiet={quiet} wide keyExtractor={idOf} ItemSeparatorComponent={RowGap} empty={{ title: t("No collections yet"), text: t("You can create them at {host}", { host: hostOf(library) }) }}
+    item={(folder, ends) => {
+      const pinned = pins.some(each => each.id === folder.id);
+      return <FolderRow folder={folder} {...ends} onPress={onFolder} pinned={pinned}
+        onPin={() => save(pinned ? pins.filter(each => each.id !== folder.id) : [folder, ...pins])} />;
+    }} />;
 }
 
 interface RowsProps extends Pick<ListProps<Artifact>, "empty" | "quiet"> {
@@ -121,4 +153,4 @@ export function Rows({ library, where, quiet, empty, gone, onAnswer }: RowsProps
 
 /** The artifacts in one folder. */
 export const FolderArtifacts = ({ library, folder, quiet, gone }: { library: Library; folder: string; quiet?: boolean; gone: ReactElement }) =>
-  <Rows library={library} where={{ folder }} quiet={quiet} gone={gone} empty={{ title: t("This folder is empty"), text: t("You can add artifacts to it at {host}", { host: hostOf(library) }) }} />;
+  <Rows library={library} where={{ folder }} quiet={quiet} gone={gone} empty={{ title: t("This collection is empty"), text: t("You can add artifacts to it at {host}", { host: hostOf(library) }) }} />;
