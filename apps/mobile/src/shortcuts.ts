@@ -29,7 +29,14 @@ const here = (library: Library) => accountsNow()?.libraries.includes(library) &&
 async function ask(library: Library, path: string, signal: AbortSignal) {
   if (!here(library)) throw new Error("Library changed");
   return within(12_000, signal, async stop => {
-    const response = await fetchFor(library.id)(library.baseUrl + path, { signal: stop, cache: "no-store", redirect: "error" });
+    const response = await fetchFor(library.id)(library.baseUrl + path, { signal: stop, cache: "no-store", redirect: "error" }).catch(error => {
+      // Only the lookup's own deadline, before an answer, counts as offline.
+      // Never turn a navigation abort, sign-out or malformed answer into a copy.
+      if (stop.aborted && !signal.aborted && error?.name === "AbortError") {
+        throw new RequestError({ ok: false, reason: "offline" });
+      }
+      throw error;
+    });
     if (response.status !== 200) return { status: response.status };
     const bytes = await readBytes(response, 16 * 1024);
     if (!bytes) throw new Error("Invalid shortcut response");

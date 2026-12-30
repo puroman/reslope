@@ -46,7 +46,7 @@ export function Shortcut({ resolve, onBack, onCopies }: Props) {
   const text = result.state === "insecure" ? t("This server needs permission to use HTTP. Check your server settings.")
     : result.state === "invalid" ? t("Create a new shortcut from the artifact’s menu on this device.")
     : result.state === "missing" ? t("This artifact may have been removed or your access may have changed.")
-    : t("Check your connection and try again. There’s no verified offline copy available for this shortcut.");
+    : t("Check your connection and try again.");
   return (
     <Centered icon="missing" title={t("Can’t open shortcut")} text={text}>
       {result.state !== "invalid" && <Button label={t("Try again")} onPress={retry} />}
