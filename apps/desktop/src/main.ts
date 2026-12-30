@@ -8,7 +8,7 @@ import { createSignIn, type Outcome, type Send } from "@reslope/connections/sign
 import { translatorFor } from "@reslope/contracts/i18n";
 import { launchUrl, localLaunchKey } from "@reslope/contracts/launch";
 import { app, autoUpdater, BaseWindow, clipboard, dialog, Menu, nativeTheme, powerMonitor, screen, session, shell, type Input, type MenuItemConstructorOptions, type WebContentsView, type WebPreferences } from "electron";
-import type { Leaving, Screen, Theme, Trouble } from "./app/calls";
+import type { Leaving, Screen, State, Theme, Trouble } from "./app/calls";
 import { tab } from "./app/tint";
 import { createAppView } from "./app/view";
 import { accountsFor, linkIn, readLink, scheme, wordsAgain } from "./browser-link";
@@ -152,6 +152,7 @@ async function start() {
   /** The artifact of a link from the browser, while the person adds its server. */
   let wanted = "";
   let shortcutTurn = 0;
+  let startingShortcut = false;
   /** Removals, sign-outs and ends of sign-ins that still go on, by connection, or by address if there is no connection yet. */
   const leaving = new Map<string, Promise<unknown>>();
   function leave<T>(key: string, work: Promise<T>) {
@@ -539,8 +540,11 @@ async function start() {
     lastState = next;
     return next;
   }
-  async function readState() {
+  async function readState(): Promise<State> {
     const number = ++states;
+    // The strip asks for its first state as soon as it loads. A different
+    // account may still be selected in the saved server list at that point.
+    if (startingShortcut) return { number, servers: [], trouble: "loading", sidebar: null, theme, signingIn: null, mac, damaged: false };
     const entries = await servers.entries(), at = flow.server() ?? (await servers.current())?.baseUrl ?? "";
     const accounts = await Promise.all(entries.map(async entry => {
       const { id } = entry, person = (await servers.kept.get(id))?.account.subject;
@@ -812,6 +816,10 @@ async function start() {
   }
   async function unavailable() {
     if (window.isDestroyed()) return;
+    if (startingShortcut) {
+      startingShortcut = false;
+      ownView.sendState(await state());
+    }
     if (!shown) ownView.show("servers");
     await dialog.showMessageBox(window, {
       message: t("This shortcut is unavailable."),
@@ -828,6 +836,7 @@ async function start() {
     const current = await servers.open(id);
     if (turn !== shortcutTurn || window.isDestroyed()) return;
     if (!current || !belongsTo(target, current, id === here)) return unavailable();
+    startingShortcut = false;
     const address = launchUrl({ ...target, server: current.baseUrl });
     const existing = views.get(id);
     await update({ id, address });
@@ -846,6 +855,9 @@ async function start() {
       : (await servers.connections()).find(item => belongsTo(target, item, false));
     if (turn !== shortcutTurn || window.isDestroyed()) return;
     if (!connection && !target.server) return unavailable();
+    // There is no draft, menu or form to interrupt on a cold start.
+    if (startingShortcut && connection) return openShortcut(text, connection.id, turn);
+    startingShortcut = false;
     ownView.sendState(await state());
     if (turn === shortcutTurn) ownView.offer({ address: text, server: target.server ?? library.baseUrl,
       accounts: connection ? [connection.id] : [], shortcut: true });
@@ -860,6 +872,7 @@ async function start() {
     toFront();
     if (key) return takeShortcut(text, turn);
     if (!link) return;
+    startingShortcut = false;
     const accounts = accountsFor(link, await servers.connections()).map(({ id }) => id);
     // First, so that the view has all accounts of the link, and a window about Get and Send that has just opened.
     ownView.sendState(await state());
@@ -1187,6 +1200,7 @@ async function start() {
   // On a direct start the first page belongs to the intended account. Do not
   // load a possibly unrelated feed while finding the shortcut.
   if (early && localLaunchKey(early, scheme)) {
+    startingShortcut = true;
     await Promise.all([ownView.load(), keepSignedIn()]);
   } else await Promise.all([ownView.load(), update(), keepSignedIn()]);
   openLink = link => void takeLink(link);

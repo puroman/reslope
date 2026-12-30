@@ -55,7 +55,7 @@ const refresh = async () => take(await app.state());
 
 const current = () => state.servers.find(server => server.current);
 const signingIn = () => form.starting ?? state.signingIn;
-const showing = () => screen ?? (!current() ? "welcome" : state.trouble);
+const showing = () => screen ?? state.trouble ?? (current() ? null : "welcome");
 
 /** The question about the link has no screen of its own. */
 const linkAsks = () => !screen && link;
@@ -608,6 +608,7 @@ function aboutCopies({ server, state = "same", move, n, total = 1 }: Word): Chil
 
 function strip() {
   const server = current();
+  if (!server && state.trouble === "loading") return h("header", { class: "strip" });
   if (screen) {
     return h("header", { class: "strip" }, h("button", { type: "button", class: "back", click: () => go(null) }, icon("arrow-left", 14),
       h("span", {}, !server ? t("Back") : server.here ? t("Back to the library") : t("Back to {name}", { name: server.name }))));
