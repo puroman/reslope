@@ -39,13 +39,19 @@ for (const mount of ["", "/migration"]) {
       const description = visibility === "public" ? "Public metadata from a fixture" : "Confidential fixture description";
       await writeFile(file, `<!doctype html><meta name="description" content="${description}"><h1>${title}</h1>`);
       const { slug, versionId } = await cli.run("publish", file, "--title", title, "--visibility", visibility, "--operation-key", randomUUID());
-      const { rows: [{ id }] } = await database.pool.query("SELECT id FROM sites WHERE slug=$1", [slug]);
+      // A first publication can install an automatic preview. Seed its actual revision,
+      // as an image from a superseded preview must not appear on a link card.
+      const { rows: [{ id, revision }] } = await database.pool.query(
+        "SELECT s.id, COALESCE(p.revision, 0) AS revision FROM sites s LEFT JOIN site_previews p ON p.site_id=s.id WHERE s.slug=$1",
+        [slug],
+      );
       await writeFile(join(thumbnails, id), thumbnail);
       await database.pool.query(
-        "INSERT INTO site_thumbnails(site_id, version_id, status, content_type, attempts, updated_at, preview_revision) VALUES($1,$2,'ready','image/webp',0,$3,0)",
-        [id, versionId, Date.now()],
+        "INSERT INTO site_thumbnails(site_id, version_id, status, content_type, attempts, updated_at, preview_revision) VALUES($1,$2,'ready','image/webp',0,$3,$4)",
+        [id, versionId, Date.now(), revision],
       );
-      return { slug, versionId, title, description, reader: publicUrl + "/s/" + slug };
+      const imageKey = revision > 0 ? versionId + ".p" + revision : versionId;
+      return { slug, versionId, imageKey, title, description, reader: publicUrl + "/s/" + slug };
     }
 
     const published = await publish("public");
@@ -64,7 +70,7 @@ for (const mount of ["", "/migration"]) {
     const publicMeta = social(await uncredentialed.text());
     assert.equal(publicMeta.title, published.title);
     assert.equal(publicMeta.description, published.description);
-    assert.equal(publicMeta.image, published.reader + "/og-image.png?v=" + published.versionId);
+    assert.equal(publicMeta.image, published.reader + "/og-image.png?v=" + published.imageKey);
     await image(publicMeta.image);
 
     const unfurl = await fetch(privateSite.reader, { headers: bot });
@@ -93,7 +99,7 @@ for (const mount of ["", "/migration"]) {
       const shareMeta = social(shareHtml);
       if (policy === "public") {
         assert.equal(shareMeta.title, privateSite.title);
-        assert.equal(shareMeta.image, viewer + "/og-image.png?v=" + privateSite.versionId);
+        assert.equal(shareMeta.image, viewer + "/og-image.png?v=" + privateSite.imageKey);
         await image(shareMeta.image);
       } else {
         shareMeta.assertBrand(publicUrl);

@@ -9,6 +9,7 @@ import { upsertUser } from "@/lib/db-accounts";
 import { createId } from "@/lib/metadata-model";
 import { getDataStore } from "@/lib/data/store";
 import { createSite, editSite } from "@/lib/sites";
+import { putSitePreview } from "@/lib/site-preview";
 import { getThumbnails } from "@/lib/storage";
 import { answerLinkShared, slugFromLink, unfurlFor, verifySlackSignature } from "@/lib/slack-unfurl";
 import type { Site } from "@/lib/types";
@@ -43,11 +44,13 @@ async function publish(audience: "login" | "private" | "passcode" | "public", ti
 }
 async function withPreview(site: Site, versionId: string) {
   const webp = await sharp({ create: { width: 1280, height: 800, channels: 3, background: "#3366cc" } }).webp().toBuffer();
+  const revision = await putSitePreview(site.id, { page: true }, null);
   await getThumbnails().writeThumbnail(site.id, webp, "image/webp");
   await rbacQuery(
-    "INSERT INTO site_thumbnails(site_id, version_id, status, content_type, attempts, updated_at, preview_revision) VALUES($1, $2, 'ready', 'image/webp', 0, $3, 2)",
-    [site.id, versionId, Date.now()],
+    "INSERT INTO site_thumbnails(site_id, version_id, status, content_type, attempts, updated_at, preview_revision) VALUES($1, $2, 'ready', 'image/webp', 0, $3, $4)",
+    [site.id, versionId, Date.now(), revision],
   );
+  return revision;
 }
 function signed(body: string, at = Math.floor(Date.now() / 1000), extraHeaders: Record<string, string> = {}) {
   const signature = "v0=" + createHmac("sha256", SECRET).update(`v0:${at}:${body}`).digest("hex");
@@ -193,12 +196,12 @@ it("unfurls a team artifact with its title and a signed preview image", async ()
 
 it("keeps serving an image link after the preview is regenerated, replaced or its signature's expiry passed", async () => {
   const { site, version } = await publish("login");
-  await withPreview(site, version.id);
+  const first = await withPreview(site, version.id);
   const card = await unfurlFor(`${ORIGIN}/s/${site.slug}`, ORIGIN);
   const url = new URL((card!.blocks.find(block => block.type === "image") as { image_url: string }).image_url);
   const get = (href: URL) => cardImage.GET(new Request(href), { params: Promise.resolve({ slug: site.slug }) });
   const pixels = async (response: Response) => (await sharp(Buffer.from(await response.arrayBuffer())).metadata()).format;
-  const key = `${version.id}.p2`, expires = Math.floor(Date.now() / 1000) - 3600;
+  const key = `${version.id}.p${first}`, expires = Math.floor(Date.now() / 1000) - 3600;
   const legacy = new URL(url);
   legacy.search = new URLSearchParams({
     k: key, e: String(expires),
@@ -209,9 +212,21 @@ it("keeps serving an image link after the preview is regenerated, replaced or it
   forged.searchParams.set("e", String(expires + 86400 * 365));
   expect((await get(forged)).status).toBe(404);
 
-  await rbacQuery("UPDATE site_thumbnails SET preview_revision=3 WHERE site_id=$1", [site.id]);
+  async function imageBytes() {
+    const response = await get(url);
+    expect(response.status).toBe(200);
+    return Buffer.from(await response.arrayBuffer());
+  }
+  const original = await imageBytes();
+  const revision = await putSitePreview(site.id, { page: true }, null);
+  // While the replacement is still rendering, the signed link falls back to the brand image.
+  const waiting = await imageBytes();
+  expect(waiting.equals(original)).toBe(false);
+  await rbacQuery("UPDATE site_thumbnails SET preview_revision=$2 WHERE site_id=$1", [site.id, revision]);
+  expect((await imageBytes()).equals(original)).toBe(true);
   for (const link of [url, legacy]) expect(await pixels(await get(link))).toBe("png");
   await rbacQuery("DELETE FROM site_thumbnails WHERE site_id=$1", [site.id]);
+  expect((await imageBytes()).equals(waiting)).toBe(true);
   for (const link of [url, legacy]) {
     const response = await get(link);
     expect(response.status).toBe(200);
