@@ -26,6 +26,11 @@ function paint(svg, slug) {
   svg.classList.toggle("changed", edits.has(slug));
 }
 
+function updateHint() {
+  get("#hint-word").textContent = sets[current].word;
+  get("#set-number").textContent = (current + 1) + " / " + sets.length;
+}
+
 function advance() {
   current = (current + 1) % sets.length;
   const { word, ending, covers } = sets[current];
@@ -41,6 +46,7 @@ function advance() {
     }
   });
   get("#term").textContent = word;
+  updateHint();
   get("#landing").textContent = ending;
   get("#headline").ariaLabel = "All your " + word + ", " + ending;
   get("#swap").ariaLabel = word + ". Show next word";
@@ -112,6 +118,7 @@ window.addEventListener("resize", fitHeadline);
 document.fonts.ready.then(fitHeadline);
 setPlaying(playing);
 get("#swap").disabled = false;
+updateHint();
 get(".motion").hidden = false;
 
 function show(index) {
