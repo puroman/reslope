@@ -1,13 +1,13 @@
 // Each slug has one illustration and one state, held in memory for this visit.
 const sets = [
-  {word: "stuff", ending: "easy to find.", covers: ["porto", "census", "reads", "studio"]},
-  {word: "slide decks", ending: "ready to pitch.", covers: ["orbit", "story", "trek", "anemone"]},
+  {word: "artifacts", ending: "from any agent.", covers: ["porto", "census", "reads", "studio"]},
+  {word: "slide decks", ending: "ready to share.", covers: ["orbit", "story", "trek", "anemone"]},
   {word: "tasks", ending: "in order.", covers: ["launch", "sprint-4", "board", "party"]},
-  {word: "docs", ending: "in a row.", covers: ["release", "walks", "runbook", "brief"]},
-  {word: "apps", ending: "on tap.", covers: ["tint", "bake", "frame", "rally"]},
-  {word: "clients", ending: "in the loop.", covers: ["via", "loop", "etna", "press"]},
-  {word: "slop", ending: "put to work.", covers: ["visits", "budget", "inbox", "display"]},
-  {word: "work", ending: "in sync.", covers: ["traffic", "shift", "stock", "type-lab"]},
+  {word: "docs", ending: "easy to find.", covers: ["release", "walks", "runbook", "brief"]},
+  {word: "apps", ending: "a link away.", covers: ["tint", "bake", "frame", "rally"]},
+  {word: "client work", ending: "in one place.", covers: ["via", "loop", "etna", "press"]},
+  {word: "tools", ending: "on hand.", covers: ["visits", "budget", "inbox", "display"]},
+  {word: "work", ending: "on your server.", covers: ["traffic", "shift", "stock", "type-lab"]},
 ];
 
 const examples = {

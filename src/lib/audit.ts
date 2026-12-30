@@ -5,6 +5,7 @@ import type { Actor, AuditAction, EditMethod } from "@/lib/types";
 
 export interface AuditContext {
   authorizationRequest?: Request;
+  privateCreation?: InsertAuditInput["privateCreation"];
   authorizeCommit?: InsertAuditInput["authorizeCommit"];
   actor: Actor;
   method: EditMethod;
@@ -25,6 +26,7 @@ export function auditRow(ctx: AuditContext, siteId: string, versionId: string | 
   return {
     id: createId("aud"), action, siteId, versionId, method, ip, userAgent,
     actorUserId: actor.userId, actorAnonId: actor.anonId, editorKind: actor.kind,
+    ...(ctx.privateCreation && { privateCreation: ctx.privateCreation }),
     ...(authorizationRequest && { authorizationRequest }), ...(authorizeCommit && { authorizeCommit }),
   };
 }

@@ -1,5 +1,5 @@
 import { shortAddress } from "@reslope/connections/check";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { Platform, View } from "react-native";
 import type { Copy } from "@/copies";
 import { isUsable, useData, type Folder, type Library as Shown } from "@/data";
@@ -20,6 +20,7 @@ import { SignInWaiting } from "@/screens/sign-in-waiting";
 import { useKeeping } from "@/screens/keeping";
 import { useFailedPin } from "@/screens/failed-pin";
 import { Sidebar, type SidebarProps } from "@/screens/sidebar";
+import { useTemplateAccess } from "@/screens/templates";
 import { SignedOut } from "@/screens/signed-out";
 
 interface Props {
@@ -33,6 +34,7 @@ interface Props {
   onAddServer: () => void;
   onSettings: () => void;
   onNotifications: () => void;
+  onTemplates?: (slug?: string) => void;
   onFolder: (folder: Folder) => void;
   /** The page with everything that the phone keeps. */
   onOffline: () => void;
@@ -41,7 +43,7 @@ interface Props {
 }
 
 /** The library that is open: its artifacts, or why they cannot be shown, below the menu with the accounts. */
-export function Library({ library, signedIn, searchFor, initialCollections = false, onAccount, onAddServer, onSettings, onNotifications, onFolder, onOffline, onCopy }: Props) {
+export function Library({ library, signedIn, searchFor, initialCollections = false, onAccount, onAddServer, onSettings, onNotifications, onTemplates, onFolder, onOffline, onCopy }: Props) {
   const { accounts: { libraries, left }, allowsHttp, rememberWord, copies } = useData();
   const drawer = useDrawer(), field = useRef<SearchCommands>(null);
   const [collections, setCollections] = useState(initialCollections);
@@ -59,12 +61,14 @@ export function Library({ library, signedIn, searchFor, initialCollections = fal
   // Without http nobody can sign in either, so that comes first.
   const refused = insecure && !allowsHttp, expired = library.expired && !refused;
   const usable = !refused && !expired;
+  const templates = useTemplateAccess(library, usable && Boolean(onTemplates)) ? onTemplates : undefined;
+  const kept = useMemo(() => templates ? { ...cards, onTemplate: templates } : cards, [cards, templates]);
   const again = () => open({ baseUrl, allowInsecureHttp: insecure, name }, id);
 
   const about = t("Open sidebar. {name}, {person}", whose);
   const sidebar: SidebarProps = {
     library, usable, expired, unread: bell, inCollections: collections, searching, onAccount: expired ? again : onAccount,
-    onAddServer, onSettings, onNotifications, onOffline, onFolder, onSearch: () => field.current?.focus(),
+    onAddServer, onSettings, onTemplates: templates, onNotifications, onOffline, onFolder, onSearch: () => field.current?.focus(),
     onChoose(next) {
       if (searching) { field.current?.cancel(); close(); }
       setCollections(next);
@@ -90,7 +94,7 @@ export function Library({ library, signedIn, searchFor, initialCollections = fal
       if (sent) rememberWord(library, sent);
     }}>
       <View className="flex-1">
-        <Kept value={cards}>
+        <Kept value={kept}>
           <Pane shown={!searching}><Artifacts sidebar={sidebar} quiet={Boolean(said)} onCopy={onCopy} /></Pane>
           {searching && <Pane shown><Search library={library} word={word} quiet={Boolean(said)} onWord={chosen => type(chosen, true)} /></Pane>}
         </Kept>

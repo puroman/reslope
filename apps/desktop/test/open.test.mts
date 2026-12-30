@@ -849,12 +849,21 @@ it("keeps the button for the comments on while a new version waits for somebody 
   await app.ask("load", view, `${acme.server.address}/s/${slug}`);
   await openField(place);
   await write(place, thought);
-  await acme.ask(`/artifacts/${slug}/edit?expected_version=${versionId}`, json({ content: "<title>Being discussed</title><h1>Again</h1>" }));
+  const { versionId: next } = await acme.ask(`/artifacts/${slug}/edit?expected_version=${versionId}`, json({ content: "<title>Being discussed</title><h1>Again</h1>" }));
   await until(() => run(view, `document.body.innerText.includes("There is a new version of this page.")`), "Nobody hears of the new version", 25_000);
   await strips(...all);
   assert.deepEqual(await open(), ["comments"]);
   await inStrip("comments");
   await sees(place, ".activity-panel", false);
+  await until(async () => await run(view, 'document.querySelector("[data-artifact-version]")?.dataset.artifactVersion') === next, "The new version is not there");
+  // The next version reads the saved drafts after the panel has closed.
+  await pause(1000);
+  assert.equal(await run(view, '!!document.querySelector(".activity-panel")?.checkVisibility()'), false);
+  await strips(...all);
+  assert.deepEqual(await open(), []);
+  await inStrip("comments");
+  await sees(place, ".comment-draft-recovery a");
+  assert.equal(await run(view, `document.querySelector(".comment-draft-recovery")?.textContent.includes(${JSON.stringify(thought)})`), true);
 });
 
 it("leaves only the way back and the open comments in the strip when the access ends while the person writes", async () => {

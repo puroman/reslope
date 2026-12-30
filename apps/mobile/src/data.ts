@@ -110,6 +110,8 @@ export interface Artifact {
   kind: "single" | "folder" | "document";
   /** The person's own one. */
   own: boolean;
+  /** Draft, taken down, retired or superseded. */
+  inactive?: boolean;
   author?: string;
   updatedAt: number;
   /** It has an official version, and that is not out of date. */

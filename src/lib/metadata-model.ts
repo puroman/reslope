@@ -133,6 +133,8 @@ export const toFolderAssignment = columns<FolderAssignment>("siteId", "slug", "f
 
 export interface InsertAuditInput extends Omit<AuditEntry, "createdAt"> {
   authorizationRequest?: Request;
+  /** Optional related write, run in the same authorized transaction as a new private artifact. */
+  privateCreation?: (site: InsertSiteInput, version: InsertVersionInput) => Promise<void>;
   authorizeCommit?: (site: Site, session: Session | null) => Promise<void>;
   sourceSiteId?: string; sourceVersionId?: string; forkCurrentVersionId?: string;
 }
