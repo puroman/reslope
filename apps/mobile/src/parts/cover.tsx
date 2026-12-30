@@ -1,11 +1,8 @@
-import { useIllustratedCovers } from "./cover-preference";
-import { Icon } from "./icon";
 import { useEffect, useMemo, useState } from "react";
 import { Text, View } from "react-native";
 import { useData, type Library, type Pictured } from "@/data";
 import type { CoverQueue } from "./cover-queue";
-import { t } from "@/i18n";
-import { coverDesign, coverType, coverNames } from "@reslope/contracts/covers";
+import { Icon } from "./icon";
 import { Picture } from "./picture";
 
 export interface CoverProps {
@@ -19,37 +16,10 @@ export interface CoverProps {
 
 const icons = { single: "browser", folder: "folder", document: "document" } as const;
 
-function Drawing({ artifact }: { artifact: Pictured }) {
-  const [width, resize] = useState(0);
-  const scale = width / 384;
-  const { jacket, title } = artifact;
-  const template = jacket?.template ?? coverType(artifact);
-  const { layers } = useMemo(() => coverDesign({
-    ...jacket, template, headline: jacket?.headline || title,
-  }, artifact.slug, t(coverNames[template])), [artifact.slug, jacket, template, title]);
-  return <View aria-hidden pointerEvents="none" onLayout={event => resize(event.nativeEvent.layout.width)}
-    style={{ flex: 1 }}>
-    {width > 0 && layers.map((item, index) => "text" in item
-      ? width >= 120 && <Text key={index} numberOfLines={1} allowFontScaling={false} style={{
-        position: "absolute", left: item.x * scale, top: (item.y - item.size) * scale, width: item.width * scale,
-        fontSize: item.size * scale, lineHeight: item.size * 1.2 * scale, letterSpacing: item.spacing * scale,
-        fontWeight: item.weight === 700 ? "700" : "500", color: item.color, includeFontPadding: false,
-      }}>{item.text}</Text>
-      : (!item.compact || width < 120) && <View key={index} style={{
-        position: "absolute", left: item.x * scale, top: item.y * scale, width: item.width * scale,
-        height: item.height * scale, borderRadius: item.radius * scale, backgroundColor: item.color,
-        boxShadow: item.shadow ? "0 2px 4px #10082233" : undefined,
-        transform: [{ rotate: `${item.angle}deg` }],
-      }} />)}
-  </View>;
-}
-
 /** The picture of an artifact's page, or its title if there is none. */
 export function Cover({ library, artifact, queue, round, small }: CoverProps) {
   const { keptCover, loadCover } = useData();
-  const illustrated = useIllustratedCovers(library);
-  const { slug, kind, title } = artifact;
-  const cover = illustrated && artifact.illustrated ? undefined : artifact.cover;
+  const { slug, title, kind, cover } = artifact;
   /** The last answer, and the round it belongs to. */
   const [found, setFound] = useState<{ cover?: string; round?: number; address?: string }>({});
   const kept = useMemo(() => keptCover(library, { ...artifact, slug, cover }), [keptCover, library, artifact, slug, cover]);
@@ -66,7 +36,6 @@ export function Cover({ library, artifact, queue, round, small }: CoverProps) {
     // A new list brings new objects for the same artifacts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug, cover, due, round, queue]);
-  if (illustrated && !address) return <View style={{ aspectRatio: small ? 1.6 : 16 / 9.4 }}><Drawing artifact={artifact} /></View>;
   const corners = small ? "rounded-lg android:rounded-[14px]" : "rounded-xl android:rounded-[20px]";
   // Android's rows have the color that a cover has elsewhere.
   const ground = small === "row" ? "ios:bg-muted ios:dark:bg-tone android:bg-bg-active" : "bg-muted dark:bg-tone";

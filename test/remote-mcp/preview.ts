@@ -35,17 +35,6 @@ it("rejects a headline without an image when a visual is required", async () => 
   expect(error.error).toContain("needs a visual");
 });
 
-it("lets agents guard both setting and clearing the cover shown to readers", async () => {
-  const { ok, refused } = await member();
-  const { slug, versionId } = await ok("publish", cover);
-  const card = { template: "research", useDescription: true };
-  const stale = { slug, expected_recommendation: "earlier" };
-  expect(await refused("set_preview", { ...stale, card })).toMatchObject({ code: "preview_conflict" });
-  await ok("set_preview", { slug, expected_recommendation: versionId, card });
-  expect(await refused("set_preview", { ...stale, mode: "default" })).toMatchObject({ code: "preview_conflict" });
-  await ok("set_preview", { slug, expected_recommendation: versionId, mode: "default" });
-});
-
 it("protects a saved visual from reuse of the first suggestion", async () => {
   const { ok, refused } = await member();
   const { slug, previewNextStep } = await ok("publish", cover);

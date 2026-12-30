@@ -52,14 +52,6 @@ reslope admin config set defaultVisibility=private createPolicy=login --yes --js
 reslope admin config set defaultVisibility=public --json                                # exit 2, "code": "usage": it needs --yes
 ```
 
-Viewers can choose illustrated covers unless you turn them off for the whole server. Turning them off keeps saved illustrations and personal preferences. The last command restores the [server default](../SELFHOST.md#library-previews).
-
-```sh
-reslope admin config set illustratedCovers=off --dry-run --json  # read "effects"
-reslope admin config set illustratedCovers=off --yes --json      # "changed": true
-reslope admin config unset illustratedCovers --yes --json        # "changed": true
-```
-
 ## 3. A workspace and its members
 
 No command makes an account: it exists once its person has signed in. Guests cannot be added to a workspace. When `RESLOPE_ALLOWED_EMAIL_DOMAINS` is set,

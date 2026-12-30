@@ -179,27 +179,3 @@ it("lets readers export visible bytes and rechecks access for every chunk", asyn
   expect((await call(owner, "set_visibility", { slug, visibility: "private" })).error).toBe(false);
   expect((await call(reader, "export", chunk)).error).toBe(true);
 });
-
-it("publishes a cover and accepts it as the required visual", async () => {
-  const client = await connect((await identity("alice")).token);
-  const preview = { template: "todo", facts: ["Tent", "Map"], done: 1 };
-  const result = await call(client, "publish", { html: "<h1>Pack</h1>", preview });
-  expect(result.data).toMatchObject({ preview: { source: "card" } });
-  expect(result.data.previewNextStep).toBeUndefined();
-  const card = { template: "report", facts: ["84%"] };
-  const change = await call(client, "set_preview", { slug: result.data.slug, card, require_visual: true });
-  expect(change.data).toMatchObject({ source: "card", card });
-  expect(change.data.notice).toBeUndefined();
-});
-
-it("round trips a subject and an original print through agent publication and editing", async () => {
-  const client = await connect((await identity("alice")).token);
-  const preview = { template: "research", artwork: "wetland", edition: 12, colors: { paper: "#145536", accent: "#ffd440" } };
-  const result = await call(client, "publish", { html: "<h1>Field notes</h1>", preview });
-  const { slug, versionId } = result.data;
-  expect((await call(client, "get_artifact", { slug })).data).toMatchObject({ preview: { card: preview, coverVersionId: versionId } });
-  const card = { ...preview, artwork: [{ x: 45, y: 22, w: 87, h: 64, fill: "accent", angle: -11 }] };
-  const saved = await call(client, "set_preview", { slug, expected_version: versionId, card });
-  expect(saved.data).toMatchObject({ card, coverVersionId: versionId });
-  expect((await call(client, "get_artifact", { slug })).data).toMatchObject({ preview: { card } });
-});

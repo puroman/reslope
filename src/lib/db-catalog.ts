@@ -1,4 +1,3 @@
-import { thumbnailVersionSql } from "./thumbnail-sql";
 import { tagChoices, totals, type Plan } from "./catalog/browse";
 import { config } from "./config";
 import { clockSql, rbacQuery } from "./db";
@@ -27,7 +26,8 @@ const flag = (test: string) => `CASE WHEN ${test} THEN 1 ELSE 0 END`;
 const summary = `s.*, v.entry, u.display_name AS owner_display_name, u.public_display_name AS owner_public_name,
   (SELECT COUNT(*) FROM versions WHERE site_id=s.id) AS version_count,
   (SELECT description FROM site_details WHERE site_id=s.id) AS description,
-  ${thumbnailVersionSql} AS thumbnail_version`;
+  (SELECT version_id || CASE WHEN preview_revision>0 THEN '.p' || CAST(preview_revision AS TEXT) ELSE '' END
+    FROM site_thumbnails WHERE status='ready' AND site_id=s.id) AS thumbnail_version`;
 const authors = "LEFT JOIN users u ON u.id=s.owner_id LEFT JOIN versions v ON v.id=s.current_version_id";
 const views = `(SELECT COUNT(*) FROM site_views WHERE site_id=s.id) + (SELECT COUNT(*) FROM share_views WHERE site_id=s.id)
   + COALESCE((SELECT opens FROM archived_view_counts WHERE site_id=s.id),0)`;

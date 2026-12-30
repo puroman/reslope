@@ -630,7 +630,7 @@ function publishing(s: Session) {
         ? await c.sitePreview(slug, versionId).catch(() => undefined) : undefined;
       const args = preview?.previewNextStep?.arguments;
       const previewNextStep = args && {
-        message: t("The feed uses an automatic capture. For a new report, prototype or gallery, finish its feed visual before returning the link. Use --card with an illustrated template for this version, show the key screen, draw the headline chart, or pair comparison frames. A heading and chips alone repeat the listing. Keep automatic capture for an explicit quick upload or when it already shows the chosen subject."),
+        message: t("The feed uses an automatic capture. For a new report, prototype or gallery, finish its feed visual before returning the link. Show the key screen, draw the headline chart, or pair comparison frames. A heading and chips alone repeat the listing. Keep automatic capture for an explicit quick upload or when it already shows the chosen subject."),
         command: next(`preview --png "<local-file>" --expected-version ${args.expected_version} --expected-preview-revision ${args.expected_preview_revision}`, args.slug),
       };
       const steps = guidance(c, site), own = await made(s, c, site), opens = own ? own.fields.visibility : visibility;
@@ -1151,29 +1151,28 @@ function library(s: Session) {
       });
       if (failures.length) throw new CliError(`Some changes were not saved (${failures.join("; ")}). The others were saved; rerun set with only the failed options.`, EXIT.partly);
     });
-  type Preview = { card?: string; png?: string; html?: string; clear?: boolean; auto?: boolean; page?: boolean; expectedVersion?: string; expectedPreviewRevision?: string; expectedRecommendation?: string; save?: string; for?: "link" };
+  type Preview = { card?: string; png?: string; html?: string; clear?: boolean; auto?: boolean; page?: boolean; expectedVersion?: string; expectedPreviewRevision?: string; save?: string; for?: "link" };
   program.command("preview").description(t("Show or set an artifact's feed card without a new version; works for single pages too"))
     .argument("<slug>", t("artifact identifier"), identifier)
-    .option("--card <json>", t('feed card or illustrated cover for this version, e.g. {"template":"report","facts":["84%"]}'))
+    .option("--card <json>", 'server-rendered card, e.g. \'{"headline":"Q3 churn","summary":"Who left and why","facts":["Cloud","Q3"]}\'')
     .option("--html <file>", t("static HTML card (scripts are removed), 1280x800"))
     .option("--png <file>", t("PNG card, 1280x800"))
     .option("--auto", t("card from the title, description, tags and first heading"))
     .option("--page", t("screenshot the page itself"))
     .option("--clear", t("remove the custom preview"))
-    .option("--expected-version <id>", t("require this current artifact version before writing"), identifier)
-    .option("--expected-preview-revision <n>", t("require this preview revision before writing"), identifier)
-    .option("--expected-recommendation <id>", t("require this version in the active library"), identifier)
-    .option("--save <file>", t("save the captured picture to this file, excluding local illustrations"))
+    .option("--expected-version <id>", t("require this current artifact version before writing"))
+    .option("--expected-preview-revision <n>", t("require this preview revision before writing"))
+    .option("--save <file>", t("save the picture that the library shows to this file"))
     .addOption(new Option("--for <what>", t("with --save: the picture that chats show for a link to the artifact")).choices(["link"]))
     .action(async (slug: string, { save, for: shown, ...flags }: Preview) => {
       if (save !== undefined || shown) {
         if (!save || Object.keys(flags).length) usage("--save FILE stands alone, or with --for link");
         return savePicture(s, slug, save, !!shown);
       }
-      const { expectedVersion: expected_version, expectedPreviewRevision: expected_preview_revision, expectedRecommendation: expected_recommendation, ...actions } = flags;
+      const { expectedVersion: expected_version, expectedPreviewRevision: expected_preview_revision, ...actions } = flags;
       const choices = Object.entries(actions).filter(([, v]) => v !== undefined && v !== false);
       if (choices.length > 1) usage("choose one of --card, --html, --png, --auto, --page or --clear");
-      const c = client(choices.length > 0), guard = { expected_version, expected_preview_revision, expected_recommendation };
+      const c = client(choices.length > 0), guard = { expected_version, expected_preview_revision };
       async function request() {
         switch (choices[0]?.[0]) {
           case "clear": return c.clearSitePreview(slug, guard);
