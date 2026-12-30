@@ -120,6 +120,8 @@ export interface ArtifactMetadata {
 
 /** Opens one version without cookies until `expiresAt`. Whoever has `url` can open it, so treat it as a secret. */
 export interface PreviewAddress {
+  /** Stable across slug changes. Older servers omit this. */
+  siteId?: string;
   url: string;
   versionId: string;
   /** Sent back to renew the address of a page that is already open. */

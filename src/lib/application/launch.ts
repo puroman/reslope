@@ -35,7 +35,9 @@ export async function launch(request: Request, destination: Destination): Promis
     const { id } = view.site;
     const result = readLaunchLookup({ id, slug, versionId: view.version.id, account: binding(session.userId, id) },
       "id" in destination ? destination : undefined);
-    return result ? privateJson(result) : missing();
+    if (!result) return missing();
+    // A native client may name the reader only after this fresh access check.
+    return privateJson("id" in destination ? { ...result, title: view.site.title, kind: view.site.kind } : result);
   } catch (error) {
     const response = errorResponse(error);
     response.headers.set("cache-control", "private, no-store");
