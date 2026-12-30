@@ -216,3 +216,36 @@ it("gives no next for RESLOPE_TOKEN, and says that the command needs it", async 
   expect({ code, next: error!.next }).toEqual({ code: 5, next: undefined });
   expect(error!.message).toContain("(with the same RESLOPE_TOKEN)");
 });
+
+it("ties the first preview write to just the new publication and an untouched card", async ({ dir, server }) => {
+  const { publish, state } = await desk(dir, server);
+  let query: URLSearchParams | undefined;
+  const sent = await publish(["--card", JSON.stringify({ template: "report", facts: ["49%"] })], async (url, init) => {
+    const request = new URL(String(url));
+    if (init?.method === "PUT" && request.pathname.endsWith("/preview")) {
+      query = request.searchParams;
+      return refuse("The version changed", 409)();
+    }
+    return fetch(url, init);
+  });
+  expect(sent.code).toBe(5);
+  const [created] = server.state.sites.values();
+  expect(query?.get("expected_version")).toBe(created.versions[0].id);
+  expect(query?.get("expected_preview_revision")).toBe("0");
+  expect(state().preview).toBeUndefined();
+});
+
+it("checks the illustration itself on replay and never overwrites a different card", async ({ dir, server }) => {
+  const { publish, writes } = await desk(dir, server);
+  const args = ["--operation-key", "deck-tide", "--card", JSON.stringify({ template: "report", facts: [" 84% "] })];
+  expect((await publish(args)).code).toBe(0);
+  const from = server.state.requests.length;
+  const repeat = (fact: string) => publish(args, between([/\/preview$/, () => Response.json({
+    source: "card", revision: 2, card: { facts: [fact], template: "report" },
+  }, { headers: { "Reslope-Api-Version": "1" } }), "GET"]));
+  expect((await repeat("84%")).code).toBe(0);
+  const changed = await repeat("62%");
+  expect(changed.code).toBe(5);
+  expect(changed.value.notSaved).toHaveLength(1);
+  expect(writes(from).filter(row => row.startsWith("PUT"))).toEqual([]);
+});

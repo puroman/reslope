@@ -328,7 +328,10 @@ the current choice. DELETE restores automatic selection. Documents retain automa
 Feed and explore items can include `illustration` (the template object) or `documentFormat`
 (pdf, doc, docx, ppt or pptx) for the recommended version. [Shared collections](#read-a-shared-collection)
 include the artifact `kind` and can return the same optional fields for the version the reader can open.
-If a link opens a different version, leave these fields out of its preview. Show illustration text
+A collection item can also include a thumbnail key in `thumbnailVersion` or `null` while
+there is no matching capture. Older servers omit this field. Request `/api/thumbnails/<slug>?v=<key>&exact=1`
+to get that picture or a 404 if it has changed. If a link opens a different version, leave the
+original version's fields out of its preview. Show illustration text
 as plain text. Clients without illustration support still use the usual thumbnail or sandbox.
 The thumbnail endpoint returns the conventional image.
 

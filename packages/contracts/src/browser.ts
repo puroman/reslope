@@ -155,6 +155,7 @@ export type CollectionReader = {
   items: (CoverDetails & {
     slug: string;
     kind?: ArtifactMetadata["kind"];
+    thumbnailVersion?: string | null;
     folderId: string | null;
     title: string;
     tenantName: string | null;

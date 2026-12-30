@@ -35,7 +35,11 @@ export async function GET(request: Request, context: { params: Promise<{ slug: s
     }
     if (shareTokenFromRequest(request) && !await linkCoversPicture(request, site, picture)) return missing();
     if (!await dataStillCurrent(request, site.id, picture)) return missing();
-    const named = new URL(request.url).searchParams.get("v") === picture.versionId;
+    const query = new URL(request.url).searchParams;
+    const named = query.get("v") === picture.versionId;
+    // A card may enter the viewport long after its listing was read. Never
+    // substitute a newer image for an exact request, even for the author.
+    if (!named && query.get("exact") === "1") return missing();
     return new Response(picture.bytes as BodyInit, { headers: {
       "content-type": picture.contentType,
       "cache-control": picture.dataCapture ? "private, no-store" : named ? "private, max-age=31536000, immutable" : "private, no-cache",

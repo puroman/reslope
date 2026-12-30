@@ -45,7 +45,9 @@ it("lists anonymous publications with the creating browser's cookie", async () =
   const { anonId, cookie } = ensureAnonId(request("/"));
   const site = await publication({ anonOwnerId: anonId });
   const browser = { cookie: cookie!.split(";")[0] };
+  await rbacQuery("INSERT INTO site_tags (site_id,tag,added_at) VALUES ($1,'type:deck',1),($1,'project:private',1)", [site.id]);
   const page = await call(browser, "GET", "anonymous-feed");
+  expect(page.owned[0].tags).toEqual(["type:deck"]);
   expectFields("List artifacts published without an account", [page]);
   expect(page.owned).toMatchObject([{ slug: site.slug }]);
   artifactStatusSchema.parse(page.owned[0].status);
