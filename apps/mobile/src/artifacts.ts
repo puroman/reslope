@@ -42,8 +42,13 @@ export async function within<T>(time: number, signal: AbortSignal, work: (signal
   }
 }
 
+type Listing = Pick<FeedSite, "slug" | "title" | "kind" | "updatedAt" | "pinned">
+  & Partial<Pick<FeedSite, "relationship" | "authorName" | "thumbnailVersion" | "status" | "tags" | "illustration" | "documentFormat">>
+  & { description?: string | null };
+
 /** What the app shows of an artifact. A slug and a picture's version become part of an address and of a file's name. */
-function artifact({ slug, title, kind, tags, description, illustration, documentFormat, relationship, authorName, updatedAt, thumbnailVersion, status, pinned }: Pick<FeedSite, "slug" | "title" | "kind" | "updatedAt" | "pinned"> & Partial<Pick<FeedSite, "relationship" | "authorName" | "thumbnailVersion" | "status" | "tags" | "description" | "illustration" | "documentFormat">>, card?: DirectoryCardDetails): Artifact {
+function artifact(listing: Listing, card?: DirectoryCardDetails): Artifact {
+  const { slug, title, kind, tags, description, illustration, documentFormat, relationship, authorName, updatedAt, thumbnailVersion, status, pinned } = listing;
   const target = status?.recommended, version = target?.basis === "official" && target.slug === slug ? target.versionId : undefined;
   // As in the browser: the picture has to show the version that opens.
   const fits = thumbnailVersion && /^[\w.-]{1,150}$/.test(thumbnailVersion) && !card?.takenDownAt

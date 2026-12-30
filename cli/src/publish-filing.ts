@@ -17,7 +17,7 @@ const PNG_BYTES = 2 * 1024 * 1024, HTML_BYTES = 256 * 1024, PNG = Buffer.from("8
 export interface FilingFlags { tag?: string[]; card?: string; cardPng?: string; cardHtml?: string; folder?: string }
 export const filingOptions = (command: Command) => command
   .option("--tag <tag>", t("save this tag with it (repeatable, e.g. --tag project:cloud --tag type:report)"), (value: string, previous: string[] = []) => [...previous, value])
-  .option("--card <json>", t("feed card as JSON, as for reslope preview --card"))
+  .option("--card <json>", t("feed card or illustrated cover as JSON, as for reslope preview --card"))
   .option("--card-png <file>", t("feed card as a PNG picture, 1280x800, up to 2 MiB"))
   .option("--card-html <file>", t("feed card as static HTML, 1280x800, up to 256 KiB"))
   .option("--folder <id>", t("file it in this folder of mine (ID from folders list); a shared folder is refused"));
