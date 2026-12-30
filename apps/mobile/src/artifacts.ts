@@ -215,8 +215,8 @@ export const inMemory = ({ bytes, type }: { bytes: Uint8Array; type: string }) =
 export async function loadCover(library: Library, artifact: Pictured, signal: AbortSignal) {
   const { slug, cover = "" } = artifact;
   return within(20_000, signal, async stop => {
-    const response = await fetchFor(library.id)(`${library.baseUrl}/api/thumbnails/${encodeURIComponent(slug)}?v=${encodeURIComponent(cover)}`, { signal: stop });
-    // The server has only the newest picture and answers with that, whatever the address says.
+    const response = await fetchFor(library.id)(`${library.baseUrl}/api/thumbnails/${encodeURIComponent(slug)}?v=${encodeURIComponent(cover)}&exact=1`, { signal: stop });
+    // Older servers ignore exact and may send a replacement picture.
     if ((response.headers.get("x-thumbnail-version") ?? cover) !== cover) return;
     const picture = await readPicture(response, coverSize);
     if (!picture) return;

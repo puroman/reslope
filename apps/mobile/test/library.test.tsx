@@ -319,12 +319,12 @@ describe("a cover", () => {
 
   it("stays on the phone under its own version", async () => {
     const alex = await add("alex");
-    covers = { a: [png] };
+    covers = { a: [png, { "cache-control": "private, no-cache" }] };
     assert.equal(keptCover(alex, art("a")), undefined);
     await loadCover(alex, art("a"), never);
     assert.equal(keptCover(alex, art("a")), `file:///cache/covers/${alex.id}/a.v1`);
     assert.equal(keptCover(alex, art("a", "v2")), undefined);
-    assert.equal(pictures()[0].url.search, "?v=v1");
+    assert.equal(pictures()[0].url.search, "?v=v1&exact=1");
   });
 
   it("never lies on the phone if it shows shared data, or if there is no space", async () => {

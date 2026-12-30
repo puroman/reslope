@@ -80,11 +80,16 @@ describe("cached thumbnails", () => {
     const mine = await GET(new Request(`${origin}/api/thumbnails/${site.slug}?v=${version.id}`, { headers: owner.headers }), params(site.slug));
     expect(mine.status).toBe(200);
     const exact = async (v: string) => GET(new Request(origin + "/api/thumbnails/" + site.slug + "?v=" + v + "&exact=1", { headers: owner.headers }), params(site.slug));
-    expect((await exact(version.id)).status).toBe(200);
+    const match = await exact(version.id);
+    expect(match.status).toBe(200);
     const gone = await exact(version.id + ".p1");
     expect(gone.status).toBe(404);
     expect(gone.headers.get("cache-control")).toBe("no-store");
-    expect(mine.headers.get("cache-control")).toContain("immutable");
+    // The same version URL can be reopened in this browser by a different account.
+    for (const result of [mine, match]) {
+      expect(result.headers.get("cache-control")).toBe("private, no-cache");
+      expect(result.headers.get("vary")).toBe("Cookie, Authorization, X-Artifact-Share");
+    }
     expect(mine.headers.get("x-thumbnail-version")).toBe(version.id);
     expect([...new Uint8Array(await mine.arrayBuffer())]).toEqual([...IMAGE]);
     expect((await GET(new Request(`${origin}/api/thumbnails/${site.slug}`, { headers: stranger.headers }), params(site.slug))).status).toBe(404);
