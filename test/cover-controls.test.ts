@@ -86,3 +86,14 @@ it("does not save invalid or pending imports and preserves an agent's marks afte
   await click("Save cover");
   expect(write).toHaveBeenCalledWith(design);
 });
+
+it("starts Redraw from the displayed subject and keeps its colors", async () => {
+  await click("Paste a cover from an agent");
+  const card = { template: "research", summary: "Water lilies", colors: original.colors };
+  await edit(document.querySelector("textarea")!, JSON.stringify(card));
+  await click("Preview this cover");
+  await click("Redraw");
+  await click("Save cover");
+  expect(write).toHaveBeenCalledWith({ ...card, edition: expect.any(Number) });
+  expect(write.mock.calls[0][0].edition % 8).toBe(3);
+});

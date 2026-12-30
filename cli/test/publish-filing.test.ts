@@ -223,6 +223,19 @@ it("gives no next for RESLOPE_TOKEN, and says that the command needs it", async 
   expect(error!.message).toContain("(with the same RESLOPE_TOKEN)");
 });
 
+it("rejects an empty preview guard before an edit or removal can reach the server", async ({ dir, server }) => {
+  const { cli } = await desk(dir, server);
+  const send = vi.fn(async () => refuse("unexpected request")());
+  for (const option of ["--expected-recommendation", "--expected-version", "--expected-preview-revision"]) {
+    for (const args of [["--card", '{"template":"research"}'], ["--clear"]]) {
+      const result = await cli(["preview", "example", option, "", ...args], send);
+      expect(result.code).not.toBe(0);
+      expect(result.err.join(" ")).toContain(option);
+    }
+  }
+  expect(send).not.toHaveBeenCalled();
+});
+
 it("passes the optional library version guard on both preview edits and removal", async ({ dir, server }) => {
   const { cli, publish, state } = await desk(dir, server);
   expect((await publish([])).code).toBe(0);

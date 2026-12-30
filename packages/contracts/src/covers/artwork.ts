@@ -3,24 +3,25 @@ import type { Brush } from "./brush";
 import { lettering } from "./brush";
 import { landscape } from "./nature";
 import { work } from "./work";
+import { alternate } from "./alternate";
 
 // Look only at the same short, reader-visible copy used to print the jacket.
 // An explicit drawing always wins. Never replace a chart or list of supplied facts.
 const subjects: [ArtworkName, RegExp][] = [
-  ["wetland", /\b(wetlands?|marsh(es)?|reeds?|herons?|waterfowl|estuaries|estuary|mangroves?)\b/],
+  ["wetland", /\b(wetlands?|marsh(es)?|reeds?|herons?|waterfowl|estuaries|estuary|mangroves?|dragonfl(y|ies)|water lil(y|ies)|frogs?|turtles?|ducks?|mallards?|cattails?)\b/],
   ["astronomy", /\b(spaceflight|cosmos|stellar|astronomy|galax(y|ies)|solar|lunar|planet\w*|saturn|mars|moon|stars?|orbit\w*|eclipse\w*)\b/],
-  ["reef", /\b(coral|reefs?|fish|fisheries|marine|underwater|ocean\w*|seabed|diving)\b/],
+  ["reef", /\b(coral|reefs?|fish|butterflyfish|jellyfish|fisheries|marine|underwater|ocean\w*|seabed|diving)\b/],
   ["blossom", /\b(gardens?|plants?|botan\w*|spring|poll\w*nation|orchids?|bees?|flowers?|floral|blossoms?|petals?)\b/],
   ["mountain", /\b(alpine|summits?|altitude|mountain\w*|hiking|glaciers?|valleys?|peaks?|ridge\w*|trails?|alps|trek\w*)\b/],
   ["transit", /\b(rail\w*|subway|metro|stations?|transit|trains?|commut\w*|bus|trams?)\b/],
-  ["city", /\b(cit(y|ies)|urban|buildings?|architecture|skyline|housing|downtown|streets?|districts?)\b/],
+  ["city", /\b(cit(y|ies)|urban|buildings?|architecture|skyline|housing|bridges?|downtown|streets?|districts?)\b/],
   ["sailing", /\b(porto|boats?|harbou?rs?|sail\w*|regatta|yachts?|ferries|coast\w*|tides?|voyage\w*|nautical)\b/],
-  ["sound", /\b(waveforms?|sound\w*|audio|music\w*|melody|guitar|recordings?|albums?|podcasts?|acoustic\w*|vinyl)\b/],
+  ["sound", /\b(waveforms?|sound\w*|audio|music\w*|melody|guitar|recordings?|albums?|podcasts?|acoustic\w*|vinyl|cassettes?)\b/],
   ["circuit", /\b(chips?|cpu|gpu|robot\w*|silicon|semiconductors?|circuits?|processors?|hardware|comput\w*|firmware)\b/],
   ["books", /\b(books?|handbooks?|bookshelf|reads?|reading|literature|libraries|library|publishing|essays?|novels?|bibliography)\b/],
   ["camera", /\b(photo(graph\w*|s)?|cameras?|portraits?|darkroom|cinema\w*|filmmaking|lenses|lens)\b/],
   ["coffee", /\b(coffees?|espresso|cappuccino|latte|barista|caf[eé]s?|tea|teapot|teas)\b/],
-  ["navigation", /\b(directions?|navigation|compass|travel\w*|itinerar\w*|backpack\w*|expeditions?)\b/],
+  ["navigation", /\b(directions?|navigation|compass|maps?|travel\w*|itinerar\w*|backpack\w*|expeditions?)\b/],
   ["finance", /\b(financ\w*|budgets?|funding|revenue|payroll|tax(es)?|spending|bills?|savings|invoices?|costs?|expenses?|prices?|pricing|money|refunds?)\b/],
   ["code", /\b(api|developer\w*|programming|software|code|coding|repository|sdk|cli|pull requests?|debug\w*|typescript|javascript|python|compiler\w*)\b/],
   ["calendar", /\b(calendars?|schedules?|scheduling|timetables?|dates?|deadlines?|bookings?|meetings?|events?|appointments?|reservations?)\b/],
@@ -34,6 +35,29 @@ export function subject(input: Illustration) {
   const topic = [input.headline, input.summary, ...(input.facts ?? [])].join(" ").toLowerCase();
   return subjects.find(([, pattern]) => pattern.test(topic))?.[0] ??
     (input.template === "research" || input.template === "generic" ? "abstract" : undefined);
+}
+
+// For a broad topic, vary the subject by artifact. A specific noun in the
+// visible text takes priority until the author picks an illustration or edition.
+const themes: Partial<Record<ArtworkName, RegExp[]>> = {
+  wetland: [/\bherons?\b/, /\bdragonfl(y|ies)\b/, /\bwater lil(y|ies)\b/, /\bfrogs?\b/,
+    /\b(reeds?|cattails?)\b/, /\b(ducks?|mallards?)\b/, /\b(fish|shoals?)\b/, /\bturtles?\b/],
+  astronomy: [/\b(saturn|planets?|orbits?)\b/, /\beclipses?\b/],
+  reef: [/\bbutterflyfish\b/, /\bjellyfish\b/],
+  sound: [/\bvinyl\b/, /\bcassettes?\b/],
+  city: [/\bskyline\b/, /\bbridges?\b/],
+  coffee: [/\bespresso\b/, /\b(latte|cappuccino)\b/],
+  navigation: [/\bcompass\b/, /\bmaps?\b/],
+};
+
+export function drawingEdition(input: Illustration, picture: Illustration["artwork"], seed: number) {
+  if (input.edition !== undefined) return input.edition;
+  const number = seed % 65536;
+  const options = !input.artwork && typeof picture === "string" && themes[picture];
+  if (!options) return number;
+  const text = [input.headline, input.summary, ...(input.facts ?? [])].join(" ").toLowerCase();
+  const i = options.findIndex(pattern => pattern.test(text));
+  return i === -1 ? number : number - (number % options.length) + i;
 }
 
 /** A small print made for this artifact. Fit rotated corners to the safe area
@@ -111,8 +135,8 @@ function circuit({ rect, line, dot, ink, ground, accent, second, random }: Brush
   dot(x + 11, 49, 5, ink);
 }
 
-function books({ rect, line, ground, ink, light, accent, second, random }: Brush) {
-  if (random() < .52) {
+function books({ rect, line, ground, ink, light, accent, second, random, edition }: Brush) {
+  if (edition % 2) {
     const spine = 98 + random() * 44;
     for (const side of [-1, 1]) {
       const w = 75 + random() * 16, x = side === 1 ? spine + 2 : spine - 2 - w;
@@ -165,8 +189,8 @@ function transit({ random, line, dot, ground, ink, accent, second }: Brush) {
   dot(x, x - 66, 11, ground);
 }
 
-function abstract({ random, rect, dot, line, ink, second, accent, ground }: Brush) {
-  const pick = Math.floor(random() * 8), phase = random() * Math.PI;
+function abstract({ random, rect, dot, line, ink, second, accent, ground, edition }: Brush) {
+  const pick = edition % 8, phase = random() * Math.PI;
   if (pick === 0) {
     const turns = 1 + Math.floor(random() * 4);
     for (let i = 0; i < 16; i++) {
@@ -225,6 +249,8 @@ function abstract({ random, rect, dot, line, ink, second, accent, ground }: Brus
 
 export function illustrate(art: NonNullable<Illustration["artwork"]>, brush: Brush) {
   if (Array.isArray(art)) return drawMarks(art, brush);
+  const other = alternate[art];
+  if (other && brush.edition % 2) return other(brush);
   switch (art) {
     case "sailing": return sailing(brush);
     case "sound": return sound(brush);

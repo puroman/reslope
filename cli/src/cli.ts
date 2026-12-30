@@ -1160,9 +1160,9 @@ function library(s: Session) {
     .option("--auto", t("card from the title, description, tags and first heading"))
     .option("--page", t("screenshot the page itself"))
     .option("--clear", t("remove the custom preview"))
-    .option("--expected-version <id>", t("require this current artifact version before writing"))
-    .option("--expected-preview-revision <n>", t("require this preview revision before writing"))
-    .option("--expected-recommendation <id>", t("require this version in the active library"))
+    .option("--expected-version <id>", t("require this current artifact version before writing"), identifier)
+    .option("--expected-preview-revision <n>", t("require this preview revision before writing"), identifier)
+    .option("--expected-recommendation <id>", t("require this version in the active library"), identifier)
     .option("--save <file>", t("save the captured picture to this file, excluding local illustrations"))
     .addOption(new Option("--for <what>", t("with --save: the picture that chats show for a link to the artifact")).choices(["link"]))
     .action(async (slug: string, { save, for: shown, ...flags }: Preview) => {
