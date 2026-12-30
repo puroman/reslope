@@ -115,7 +115,7 @@ export function ShortcutEditor({ title, onClose, save }: Props) {
         AccessibilityInfo.announceForAccessibility(heading(outcome));
         return;
       }
-      message = t("Home Screen shortcuts are unavailable on this device.");
+      message = t("Home Screen shortcuts are unavailable here. Open the artifact in your browser, choose More → Create shortcut, then bookmark the page that opens.");
     } catch {
       message = t("Couldn’t prepare this shortcut. Check your connection and try again.");
     } finally {

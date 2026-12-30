@@ -3,6 +3,7 @@ import { ACCOUNT_HEADER } from "@reslope/contracts/features";
 import { launchUrl, ticketPath, readLaunchLookup } from "@reslope/contracts/launch";
 import { Banner, Button, Checkbox, Dialog, Field, Input, useToast } from "@reslope/ui/design";
 import { useUi } from "@reslope/ui/runtime";
+import { onlyHere } from "@reslope/ui/sharing/only-here";
 import { DocumentContext } from "./document";
 import { iconQuery, shortcutArtwork, shortcutIcons, type ShortcutIcon } from "./shortcut-icons";
 
@@ -62,12 +63,14 @@ export function ShortcutEditor({ slug, viewer, close, finalFocus }: {
       if (create) {
         const result = await create({ slug, siteId: "siteId" in viewer ? viewer.siteId : undefined, title, icon, personalized });
         if (result === "unsupported") {
-          setProblem(t("This installation cannot create shortcuts. Open the artifact in your browser and choose Create shortcut from More."));
+          setProblem(onlyHere()
+            ? t("This installation cannot create shortcuts. You can still pin the artifact in your local library.")
+            : t("This installation cannot create shortcuts. Open the artifact in your browser, choose More → Create shortcut, then install or bookmark the page that opens."));
           return;
         }
         if (result === "created") add({ title: platform === "darwin" ? t("Shortcut saved. Drag it from Finder to the Dock to keep it there.")
           : platform === "win32" ? t("Desktop shortcut created. Right-click it to pin it if Windows offers that option.")
-          : platform === "linux" ? t("Shortcut added to the applications menu.") : t("Shortcut created") });
+          : platform === "linux" ? t("Shortcut saved. Look for it in your applications menu.") : t("Shortcut created") });
         close();
         return;
       }
