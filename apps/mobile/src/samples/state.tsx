@@ -10,7 +10,7 @@ import { DataProvider, useData, type Appearance, type CommentServer, type Data, 
 import { ArtifactView } from "@/parts/artifact-view";
 import { Button } from "@/parts/button";
 import { addresses, texts, wrongLinks } from "@/samples/comment-links";
-import { library, notices, sampleData, servers, studio, team } from "@/samples/data";
+import { coverLibrary, library, notices, sampleData, servers, studio, team } from "@/samples/data";
 import { begunComments, lostPicture, sampleComments, samplePicture } from "@/samples/comments";
 import { Hostile } from "@/samples/hostile";
 import { useMarker } from "@/samples/marker";
@@ -152,6 +152,8 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   // The menu is opened by holding a card: "Pin" in it fails here.
   "library-pinfailed": { screen: <Current />, data: { setPinned: async () => false } },
   "library-grid": { screen: <Current />, data: { twoColumns: true } },
+  "library-covers": { screen: <Current />, data: coverLibrary },
+  "library-covers-off": { screen: <Current />, data: { ...coverLibrary, coverSettings: { allowed: false, enabled: false, setEnabled() {} } } },
   "library-empty": { screen: <Current />, data: { readArtifacts: async () => ({ ok: true, more: false, pinned: [], items: [] }) } },
   "library-loading": { screen: <Current />, data: { readArtifacts: () => never } },
   "library-noanswer": { screen: <Current />, ...answer("offline") },

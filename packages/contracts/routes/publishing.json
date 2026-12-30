@@ -967,18 +967,7 @@
                     "required": ["card"],
                     "additionalProperties": false,
                     "properties": {
-                      "card": {
-                        "type": "object",
-                        "additionalProperties": false,
-                        "properties": {
-                          "headline": {"type": "string", "minLength": 1, "maxLength": 90},
-                          "summary": {"type": "string", "maxLength": 220},
-                          "facts": {"type": "array", "maxItems": 4, "items": {"type": "string", "minLength": 1, "maxLength": 48}},
-                          "accent": {"type": "string", "pattern": "^#[0-9a-fA-F]{6}$"},
-                          "kind": {"type": "string", "maxLength": 32},
-                          "image": {"type": "string", "description": "Base64 PNG or JPEG, up to 512 KiB decoded."}
-                        }
-                      }
+                      "card": {"$ref": "#/components/schemas/PublicationCard"}
                     }
                   },
                   {
@@ -1982,16 +1971,12 @@
         }
       }
     },
-    "FeedPreview": {
-      "type": "object",
-      "required": ["source", "revision"],
-      "properties": {
-        "source": {"enum": ["default", "card", "auto", "html", "png", "page"]},
-        "revision": {"type": "integer"},
-        "updatedAt": {"type": "integer"},
-        "card": {
+    "SavedPreviewCard": {
+      "oneOf": [
+        {"$ref": "#/components/schemas/IllustratedCover"},
+        {
           "type": "object",
-          "required": [],
+          "additionalProperties": false,
           "properties": {
             "headline": {"type": "string"},
             "summary": {"type": "string"},
@@ -1999,7 +1984,17 @@
             "accent": {"type": "string"},
             "kind": {"type": "string"}
           }
-        },
+        }
+      ]
+    },
+    "FeedPreview": {
+      "type": "object",
+      "required": ["source", "revision"],
+      "properties": {
+        "source": {"enum": ["default", "card", "auto", "html", "png", "page"]},
+        "revision": {"type": "integer"},
+        "updatedAt": {"type": "integer"},
+        "card": {"$ref": "#/components/schemas/SavedPreviewCard"},
         "previewNextStep": {
           "type": "object",
           "required": ["tool", "arguments", "message", "skill"],
@@ -2028,17 +2023,7 @@
         "source": {"enum": ["default", "card", "auto", "html", "png", "page"]},
         "revision": {"type": "integer"},
         "updatedAt": {"type": "integer"},
-        "card": {
-          "type": "object",
-          "required": [],
-          "properties": {
-            "headline": {"type": "string"},
-            "summary": {"type": "string"},
-            "facts": {"type": "array", "items": {"type": "string"}},
-            "accent": {"type": "string"},
-            "kind": {"type": "string"}
-          }
-        },
+        "card": {"$ref": "#/components/schemas/SavedPreviewCard"},
         "thumbnail": {"enum": ["scheduled"]},
         "layout": {
           "type": "object",

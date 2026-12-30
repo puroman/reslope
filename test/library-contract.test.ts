@@ -3,6 +3,7 @@ import { beforeEach, expect, it } from "vitest";
 import { rbacQuery } from "@/lib/db";
 import { routes } from "../apps/api/src/http/listener";
 import contract from "../packages/contracts/routes/directory.json";
+import { illustrationSchema } from "@reslope/contracts/covers/input";
 import { artifactStatusSchema } from "@reslope/contracts/artifact-status";
 import { configureLogin, publication, request, signIn, workspace } from "./fixtures/administration";
 import { expectFields, typeOf, values } from "./fixtures/api-contract";
@@ -61,7 +62,10 @@ it("answers with every documented field, with each of its types", async () => {
   }
   for (const answer of answers) expect(Object.keys(answer.cards).sort()).toEqual(slugs(answer.sites).sort());
   const { schemas } = contract, validator = new AjvJsonSchemaValidator();
-  const all = { ...schemas, ArtifactStatus: z.toJSONSchema(artifactStatusSchema, { io: "input" }) };
+  const all = { ...schemas,
+    ArtifactStatus: z.toJSONSchema(artifactStatusSchema, { io: "input" }),
+    IllustratedCover: z.toJSONSchema(illustrationSchema, { io: "input" }),
+  };
   const check = validator.getValidator({ ...schemas.FeedPage, components: { schemas: all } } as never);
   for (const answer of answers) expect(check(answer)).toMatchObject({ valid: true });
   answers[0].added = answers[0].sites[0].added = answers[0].sites[0].status.added = 1;
@@ -109,6 +113,15 @@ it("lists folders, and gives the whole library for one that is gone", async () =
   expect([inside.query.folder, slugs(inside.sites), inside.total]).toEqual([folder.id, [latest.slug], 1]);
   expect(slugs((await feed(ada, "&folder=unfiled")).sites)).not.toContain(latest.slug);
   expect([gone.query.folder, slugs(gone.sites)]).toEqual(["all", slugs(whole.sites)]);
+});
+
+it("keeps a pin's type tags even when it is outside the current search", async () => {
+  const { ada, official } = await library();
+  const tags = ["type:research-paper"];
+  await read(ada, "/api/v1/artifacts/" + official.slug + "/tags", "PUT", { tags });
+  const { sites, pinnedSites } = await feed(ada, "&q=latest");
+  expect(slugs(sites)).not.toContain(official.slug);
+  expect(pinnedSites).toContainEqual(expect.objectContaining({ slug: official.slug, tags }));
 });
 
 it("pins and unpins, also twice, but not what the person cannot open", async () => {

@@ -14,7 +14,7 @@ const samples: Array<Pick<CardSite, "title" | "kind" | "documentFormat" | "tags"
   { title: "Field notes", kind: "document", tags: ["type:research-paper"] },
   { title: "Weekend", kind: "single", illustration: { template: "todo", summary: "Packing list", facts: ["Tent", "Compass", "Rain shell"], done: 1 } },
   { title: "Book a studio", kind: "single", illustration: { template: "task", summary: "Friday", facts: ["10 am"] } },
-  { title: "Retention", kind: "single", illustration: { template: "report", summary: "Quarterly report", facts: ["84%"] } },
+  { title: "Retention", kind: "single", illustration: { template: "report", summary: "March cohort", facts: ["84%"] } },
   { title: "Pigments", kind: "single", tags: ["type:palette"] },
   { title: "Routes", kind: "folder", tags: ["type:map"] },
   { title: "A long guide to wayfinding in the coastal wetlands of the Atlantic", kind: "document" },

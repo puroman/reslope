@@ -325,10 +325,12 @@ to `/api/v1/artifacts/<slug>/preview` with the usual `expected_version` and
 This saves a card for the current version. Change it with the next publication. GET returns
 the current choice. DELETE restores automatic selection. Documents retain automatic covers.
 
-When available, feed and explore items include `illustration` (the template object for the
-recommended version) or `documentFormat` (pdf, doc, docx, ppt or pptx). Both are optional.
-Render illustration text as plain text. Clients without illustration support still use
-the usual thumbnail or sandbox. The thumbnail endpoint returns the conventional image.
+Feed and explore items can include `illustration` (the template object) or `documentFormat`
+(pdf, doc, docx, ppt or pptx) for the recommended version. [Shared collections](#read-a-shared-collection)
+include the artifact `kind` and can return the same optional fields for the version the reader can open.
+If a link opens a different version, leave these fields out of its preview. Show illustration text
+as plain text. Clients without illustration support still use the usual thumbnail or sandbox.
+The thumbnail endpoint returns the conventional image.
 
 ## Find an artifact in a workspace
 

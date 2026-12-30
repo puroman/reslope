@@ -67,3 +67,20 @@ it("renders an untyped artifact, an uploaded deck and two distinct dashboards in
   expect(html).toContain("Tickets by hour");
   expect(html).not.toMatch(/<iframe|<img|<script/);
 });
+
+it("uses an illustration only when the plain recent entrance opens the same version", async () => {
+  const { recentListing } = await import("../apps/web/src/recent-directory");
+  const params = new URLSearchParams();
+  const summary = { ...site, kind: "single" as const };
+  const shelf = { items: [{ summary, href: "/s/gone", preview: "latest", visitedAt: 1 }], ready: true, remove() {}, clear() {} };
+  const listing = recentListing(shelf, params, "en");
+  const item = listing.items[0];
+  item.illustration = { template: "report", facts: ["17%"] };
+  item.thumbnailVersion = "old.p1";
+  const recent = () => recentListing(shelf, params, "en", listing).items[0];
+  expect(recent().illustration).toEqual(item.illustration);
+  item.status = { recommended: { basis: "official", slug: site.slug, versionId: "old" } } as NonNullable<typeof item.status>;
+  expect(recent().history?.href).toBe("/s/gone");
+  expect(recent().illustration).toBeUndefined();
+  expect(recent().thumbnailVersion).toBeUndefined();
+});
