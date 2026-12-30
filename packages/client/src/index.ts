@@ -194,7 +194,6 @@ export function createArtifactClient(options: { baseUrl: string; fetch?: typeof 
         displayName: data.displayName,
         ...serverVersion(data),
         ...(analytics ? { analytics } : {}),
-        ...(typeof data.illustratedCovers === "boolean" ? { illustratedCovers: data.illustratedCovers } : {}),
         ...(typeof data.signInEnabled === "boolean" ? { signInEnabled: data.signInEnabled } : {}),
         ...(Array.isArray(data.signInDomains) && data.signInDomains.every((domain: unknown) => typeof domain === "string")
           ? { signInDomains: data.signInDomains } : {}),

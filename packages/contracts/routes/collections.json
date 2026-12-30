@@ -147,10 +147,6 @@
                   "title": {
                     "type": "string"
                   },
-                  "kind": {"enum": ["single", "folder", "document"]},
-                  "documentFormat": {"enum": ["pdf", "pptx", "ppt", "docx", "doc"]},
-                  "thumbnailVersion": {"type": ["string", "null"]},
-                  "illustration": {"$ref": "#/components/schemas/IllustratedCover"},
                   "tenantName": {
                     "type": [
                       "string",

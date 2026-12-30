@@ -2392,9 +2392,9 @@ Arguments:
   slug                             artifact identifier
 
 Options:
-  --card <json>                    feed card or illustrated cover for this
-                                   version, e.g.
-                                   {"template":"report","facts":["84%"]}
+  --card <json>                    server-rendered card, e.g. '{"headline":"Q3
+                                   churn","summary":"Who left and
+                                   why","facts":["Cloud","Q3"]}'
   --html <file>                    static HTML card (scripts are removed),
                                    1280x800
   --png <file>                     PNG card, 1280x800
@@ -2405,9 +2405,8 @@ Options:
   --expected-version <id>          require this current artifact version before
                                    writing
   --expected-preview-revision <n>  require this preview revision before writing
-  --expected-recommendation <id>   require this version in the active library
-  --save <file>                    save the captured picture to this file,
-                                   excluding local illustrations
+  --save <file>                    save the picture that the library shows to
+                                   this file
   --for <what>                     with --save: the picture that chats show for
                                    a link to the artifact (choices: "link")
   -h, --help                       display help for command",
@@ -2438,8 +2437,7 @@ Options:
                          discussion (default: false)
   --tag <tag>            save this tag with it (repeatable, e.g. --tag
                          project:cloud --tag type:report)
-  --card <json>          feed card or illustrated cover as JSON, as for reslope
-                         preview --card
+  --card <json>          feed card as JSON, as for reslope preview --card
   --card-png <file>      feed card as a PNG picture, 1280x800, up to 2 MiB
   --card-html <file>     feed card as static HTML, 1280x800, up to 256 KiB
   --folder <id>          file it in this folder of mine (ID from folders list);

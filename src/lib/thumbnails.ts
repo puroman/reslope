@@ -11,7 +11,6 @@ import { getStorage, getThumbnails } from "@/lib/storage";
 import { AGENT_PREVIEW_IMAGE, AGENT_PREVIEW_PAGE } from "@/lib/agent-preview";
 import { autoCard, firstHeading, getSitePreview, renderCardHtml, type PreviewCard } from "@/lib/site-preview";
 import { stillPage } from "@/lib/viewing/still";
-import { readyThumbnailSql } from "@/lib/thumbnail-sql";
 import { thumbnailCaptureCurrent } from "@/lib/thumbnail-grant";
 import { pruneStaleDataThumbnail, readThumbnailSnapshot, thumbnailSnapshotIsCurrent, thumbnailSnapshotSql } from "@/lib/thumbnail-snapshot";
 import { FRAME_CONTROL, FRAMED_EXPRESSION } from "@/lib/thumbnail-frame";
@@ -39,10 +38,7 @@ export async function renderThumbnail(siteId: string, versionId: string): Promis
     let contentType: string;
     let dataCapture = false;
     const custom = await getSitePreview(siteId);
-    // Illustrations are local and optional. Preserve the conventional thumbnail for
-    // previous clients and readers who turn illustrations off.
-    const fields = custom?.source === "card" ? (JSON.parse(custom.body) as Partial<PreviewCard>) : null;
-    const card = fields?.template ? null : fields;
+    const card = custom?.source === "card" ? (JSON.parse(custom.body) as Partial<PreviewCard>) : null;
     const explicit = custom && (["html", "png"].includes(custom.source) || card?.image) ? custom : null;
     const pageMode = custom?.source === "page";
     const treeImage = !explicit && !pageMode && (await has(AGENT_PREVIEW_IMAGE));
@@ -84,8 +80,6 @@ export async function renderThumbnail(siteId: string, versionId: string): Promis
     return (await siteDataTransaction<ThumbnailOutcome>(siteId, async q => {
       const fresh = await readThumbnailSnapshot(siteId, versionId, q);
       if (fresh === null || (dataSnapshot !== null && fresh !== dataSnapshot)) return "skipped";
-      const [preview] = await q("SELECT revision FROM site_previews WHERE site_id=$1", [siteId]);
-      if (Number(preview?.revision ?? 0) !== (custom?.revision ?? 0)) return "skipped";
       const storage = getThumbnails();
       await storage.writeThumbnail(siteId, bytes, contentType, dataCapture);
       await storage.removeThumbnail(siteId, !dataCapture);
@@ -258,29 +252,19 @@ function thumbnailDigest(bytes: Uint8Array): string {
 }
 
 export async function readThumbnail(siteId: string): Promise<{ bytes: Uint8Array; contentType: string; versionId: string; sourceVersionId: string; dataCapture: boolean; dataDigest: string | null; dataSnapshot: string | null } | null> {
+  const [row] = await rbacQuery("SELECT version_id, content_type, preview_revision, data_digest, data_snapshot FROM site_thumbnails WHERE site_id = $1 AND status = 'ready'", [siteId]);
+  if (!row) return null;
   try {
-    // The image slot is shared by all versions. Hold the writer's lock from
-    // reading the key through reading the bytes, including across replicas.
-    const picture = await siteDataTransaction(siteId, async q => {
-      const [row] = await q(
-        `SELECT t.version_id, t.content_type, t.preview_revision, t.data_digest, t.data_snapshot
-         ${readyThumbnailSql} AND t.site_id=$1`, [siteId],
-      );
-      if (!row) return null;
-      const sourceVersionId = String(row.version_id);
-      const versionId = Number(row.preview_revision) > 0 ? sourceVersionId + ".p" + Number(row.preview_revision) : sourceVersionId;
-      const dataDigest = typeof row.data_digest === "string" ? row.data_digest : null;
-      const dataSnapshot = typeof row.data_snapshot === "string" ? row.data_snapshot : null;
-      if (dataDigest && dataSnapshot === null) return null;
-      const bytes = await getThumbnails().readThumbnail(siteId, dataDigest !== null);
-      return { bytes, contentType: String(row.content_type ?? "image/webp"), versionId,
-        sourceVersionId, dataCapture: dataDigest !== null, dataDigest, dataSnapshot };
-    });
-    if (!picture) return null;
-    const { bytes, sourceVersionId, dataDigest, dataSnapshot } = picture;
+    const sourceVersionId = String(row.version_id);
+    const key = Number(row.preview_revision) > 0 ? `${sourceVersionId}.p${Number(row.preview_revision)}` : sourceVersionId;
+    const dataDigest = typeof row.data_digest === "string" ? row.data_digest : null;
+    const dataSnapshot = typeof row.data_snapshot === "string" ? row.data_snapshot : null;
+    if (dataDigest && dataSnapshot === null) return null;
+    const bytes = await getThumbnails().readThumbnail(siteId, dataDigest !== null);
     if (dataDigest && dataSnapshot !== null && (thumbnailDigest(bytes) !== dataDigest ||
         !await thumbnailSnapshotIsCurrent(siteId, sourceVersionId, dataDigest, dataSnapshot))) return null;
-    return picture;
+    return { bytes, contentType: String(row.content_type ?? "image/webp"), versionId: key,
+      sourceVersionId, dataCapture: dataDigest !== null, dataDigest, dataSnapshot };
   } catch {
     return null;
   }

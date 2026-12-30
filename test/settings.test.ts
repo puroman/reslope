@@ -43,7 +43,7 @@ async function checkInventory() {
   expect(response.status).toBe(200);
   const { settings } = await response.json();
   expect(settings.map(({ key }: { key: string }) => key)).toEqual([
-    "createPolicy", "anonymousSites", "defaultVisibility", "defaultViewerAccess", "defaultComments", "illustratedCovers", "anonSiteTtlDays",
+    "createPolicy", "anonymousSites", "defaultVisibility", "defaultViewerAccess", "defaultComments", "anonSiteTtlDays",
     "notificationRetentionDays", "auditRetentionDays", "quotaSitesPerUser", "quotaBytesPerUser",
     "quotaSitesPerAnon", "quotaBytesPerAnon", "oauthClientHosts", "oauthDcr", "oauthAppSchemes",
     "signInPolicy", "signInDomains", "signInEmails",

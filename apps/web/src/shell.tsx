@@ -27,7 +27,6 @@ import { mountedPath } from "./paths";
 import type { ShellPage } from "./presentation";
 import { ThemeProvider } from "@reslope/ui/theme";
 import { ButtonLink, ConfirmProvider, FocusCard, LucideProvider, ToastRegion, TooltipProvider } from "@reslope/ui/design";
-import { CoverPreference } from "@reslope/ui/feed/cover-preference";
 import { UiProvider } from "@reslope/ui/runtime";
 import { useViewerNavigation } from "@reslope/ui/reader/viewer-navigation";
 
@@ -114,12 +113,10 @@ function Screen({ data }: { data: ShellPage }) {
       {data.instance?.analytics && <BrowserAnalyticsMount analytics={data.instance.analytics} basePath={basePath} signInEnabled={Boolean(data.instance.signInEnabled)} />}
       <WelcomeNotice />
       {guide ? <AgentPage data={guide} /> : accountPage ? <AccountPage key={accountPage.account.user?.id ?? "guest"} data={accountPage} />
-        : landing ? <AccountLanding instance={data.instance} /> : data.page === "home" ? <CoverPreference instance={data.instance} viewer={listing?.viewer?.identityDigest}>
-        <FeedWorkspace signInEnabled={Boolean(data.instance?.signInEnabled)} listing={listing}>
-          {listing && <Directory key={pathname + search} listing={listing} t={t} />}
-        </FeedWorkspace>
-      </CoverPreference> : data.page === "collection" ? <Collection token={data.token} basename={base} t={t}
-        instance={data.instance} /> : data.page === "main-passcode" ? <MainPasscodePage page={data} basename={base} t={t} />
+        : landing ? <AccountLanding instance={data.instance} /> : data.page === "home" ? <FeedWorkspace signInEnabled={Boolean(data.instance?.signInEnabled)} listing={listing}>
+        {listing && <Directory key={pathname + search} listing={listing} t={t} />}
+      </FeedWorkspace> : data.page === "collection" ? <Collection token={data.token} basename={base} t={t}
+        signInEnabled={Boolean(data.instance?.signInEnabled)} /> : data.page === "main-passcode" ? <MainPasscodePage page={data} basename={base} t={t} />
         : recovery ? <ReaderRecoveryPage page={recovery} basename={base} t={t} /> : <main id="main" tabIndex={-1}>
         {data.page === "activate" && <>
           <AccountWatch signInEnabled={data.identity.oidcEnabled} madeFor={data.identityDigest} />

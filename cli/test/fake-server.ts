@@ -254,7 +254,6 @@ export class Library {
     choice("createPolicy", "RESLOPE_CREATE_POLICY", ["open", "login", "token"], "open"),
     choice("defaultViewerAccess", "RESLOPE_DEFAULT_VIEWER_ACCESS", ["edit", "view"], "edit"),
     choice("defaultComments", "RESLOPE_DEFAULT_COMMENTS", ["on", "off"], "on"),
-    choice("illustratedCovers", "RESLOPE_ILLUSTRATED_COVERS", ["on", "off"], "on"),
     choice("defaultVisibility", "RESLOPE_DEFAULT_VISIBILITY", ["public", "unlisted", "private"], "private"),
     environment("anonSiteTtlDays", "RESLOPE_ANON_SITE_TTL_DAYS", "int", 0),
     environment("notificationRetentionDays", "RESLOPE_NOTIFICATION_RETENTION_DAYS", "int", 90),

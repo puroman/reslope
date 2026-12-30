@@ -48,11 +48,6 @@ it("answers of artifact operations match their description", async () => {
   await call("GET", "artifacts/{slug}/preview", [slug], { as });
   await call("DELETE", "artifacts/{slug}/preview", [slug], { as, query: "?expected_preview_revision=" + saved.revision });
   const latest = (await call("GET", "artifacts/{slug}/versions", [slug], { as })).currentVersionId;
-  const guard = "?expected_recommendation=" + latest;
-  const cover = { template: "dashboard", useDescription: true, series: [3, 4] };
-  const illustrated = await call("PUT", "artifacts/{slug}/preview", [slug], { as, body: { card: cover }, query: guard });
-  expect((await call("GET", "artifacts/{slug}/preview", [slug], { as })).card).toEqual(cover);
-  await call("DELETE", "artifacts/{slug}/preview", [slug], { as, query: guard + "&expected_preview_revision=" + illustrated.revision });
   await call("GET", "artifacts/{slug}/preview", [slug], { as, query: "?publication_version=" + latest });
 
   await call("GET", "artifacts/{slug}/fork", [slug], { as });

@@ -143,12 +143,6 @@ Visitors who already have a session at the provider are signed in automatically.
 
 Scripts can use `RESLOPE_PUBLISH_API_TOKEN` as a bearer token with the same rights.
 
-### Library previews
-
-Illustrated covers are on by default. Set `RESLOPE_ILLUSTRATED_COVERS=off` to show standard previews for everyone on this server. To change the policy while the server is running, use `reslope admin config set illustratedCovers=off --yes`. Use `reslope admin config unset illustratedCovers --yes` to follow the environment again.
-
-When allowed, each viewer can switch **Illustrated covers** on or off under **Settings → Appearance** in the browser and desktop app, or in **Settings** on a phone. The choice stays with that account on that device. Neither switch changes files, saved illustrations or access. Allowing covers again restores each viewer’s choice.
-
 ### Assign an owner
 
 An artifact without an owner was made without an account or with the operator token. Give it to an existing account with `reslope admin artifacts set-owner SLUG person@example.com`. The same from a script:

@@ -1,6 +1,4 @@
 import { useLocation, useRevalidator } from "react-router";
-import { CoverPreference } from "@reslope/ui/feed/cover-preference";
-import { sha256Hex } from "./sha256";
 import Settings from "@reslope/ui/account/settings";
 import SignInLanding from "@reslope/ui/account/sign-in-landing";
 import { useUi } from "@reslope/ui/runtime";
@@ -26,8 +24,6 @@ export function AccountPage({ data }: { data: Extract<ShellPage, { page: "accoun
   const { account } = data;
   if (!account.user && account.oidcEnabled) return <AccountLanding instance={data.instance} />;
   return <PageWorkspace title={t("Settings")} account={account}>
-    <CoverPreference instance={data.instance} viewer={account.user ? sha256Hex(account.user.id) : undefined}>
-      <Settings account={account} requested={new URLSearchParams(search).get("tab")} onClaimed={() => void revalidate()} />
-    </CoverPreference>
+    <Settings account={account} requested={new URLSearchParams(search).get("tab")} onClaimed={() => void revalidate()} />
   </PageWorkspace>;
 }

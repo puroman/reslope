@@ -1,5 +1,3 @@
-import { coverType, withCoverDescription } from "@reslope/contracts/covers";
-import { illustrationSchema } from "@reslope/contracts/covers/input";
 import { ArtifactApiError, createArtifactClient } from "@reslope/client";
 import { canonicalPreviewPath } from "@reslope/contracts/discussions/preview-path";
 import type { PreviewAddress } from "@reslope/contracts/browser";
@@ -42,24 +40,13 @@ export async function within<T>(time: number, signal: AbortSignal, work: (signal
   }
 }
 
-type Listing = Pick<FeedSite, "slug" | "title" | "kind" | "updatedAt" | "pinned">
-  & Partial<Pick<FeedSite, "relationship" | "authorName" | "thumbnailVersion" | "status" | "tags" | "illustration" | "documentFormat">>
-  & { description?: string | null };
-
 /** What the app shows of an artifact. A slug and a picture's version become part of an address and of a file's name. */
-function artifact(listing: Listing, card?: DirectoryCardDetails): Artifact {
-  const { slug, title, kind, tags, description, illustration, documentFormat, relationship, authorName, updatedAt, thumbnailVersion, status, pinned } = listing;
+function artifact({ slug, title, kind, relationship, authorName, updatedAt, thumbnailVersion, status, pinned }: Pick<FeedSite, "slug" | "title" | "kind" | "updatedAt" | "pinned"> & Partial<Pick<FeedSite, "relationship" | "authorName" | "thumbnailVersion" | "status">>, card?: DirectoryCardDetails): Artifact {
   const target = status?.recommended, version = target?.basis === "official" && target.slug === slug ? target.versionId : undefined;
   // As in the browser: the picture has to show the version that opens.
   const fits = thumbnailVersion && /^[\w.-]{1,150}$/.test(thumbnailVersion) && !card?.takenDownAt
     && (!version || thumbnailVersion === version || thumbnailVersion.startsWith(`${version}.p`));
-  const selected = kind !== "document" && !card?.takenDownAt && illustration ? illustrationSchema.safeParse(illustration).data : undefined;
-  const template = coverType({ kind, tags, documentFormat });
-  const automatic = !card?.takenDownAt && (template !== "generic" || description);
-  const jacket = selected || automatic ? withCoverDescription(selected ?? { template, useDescription: true },
-    typeof description === "string" ? cleanName(description, 220) : undefined) : undefined;
   return {
-    ...(jacket && { jacket }), ...(selected && { illustrated: true }),
     slug, title: cleanName(title ?? "", longestTitle) || slug, kind, updatedAt, own: relationship === "owned", pinned: pinned === true, author: cleanName(authorName ?? "") || undefined,
     official: status ? Boolean(status.official) && !status.draft && status.lifecycle.state === "active" : Boolean(card?.officialVersionId),
     page: `/s/${encodeURIComponent(slug)}${version ? `?version=${encodeURIComponent(version)}` : ""}`,
@@ -216,8 +203,8 @@ export const inMemory = ({ bytes, type }: { bytes: Uint8Array; type: string }) =
 export async function loadCover(library: Library, artifact: Pictured, signal: AbortSignal) {
   const { slug, cover = "" } = artifact;
   return within(20_000, signal, async stop => {
-    const response = await fetchFor(library.id)(`${library.baseUrl}/api/thumbnails/${encodeURIComponent(slug)}?v=${encodeURIComponent(cover)}&exact=1`, { signal: stop });
-    // Older servers ignore exact and may send a replacement picture.
+    const response = await fetchFor(library.id)(`${library.baseUrl}/api/thumbnails/${encodeURIComponent(slug)}?v=${encodeURIComponent(cover)}`, { signal: stop });
+    // The server has only the newest picture and answers with that, whatever the address says.
     if ((response.headers.get("x-thumbnail-version") ?? cover) !== cover) return;
     const picture = await readPicture(response, coverSize);
     if (!picture) return;

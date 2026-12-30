@@ -72,7 +72,7 @@ it("only leads home where nobody can sign in", async () => {
 async function folder(answer: CollectionReader, signedIn = true, broken = false) {
   vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => Response.json(String(input instanceof Request ? input.url : input).includes("/collections/")
     ? answer : broken ? { error: "Try again later" } : { user: signedIn ? user : null, isAdmin: false, oidcEnabled: true }, { status: broken && !String(input instanceof Request ? input.url : input).includes("/collections/") ? 500 : 200 })));
-  await show(h(Collection, { token: "token", basename, t, instance: { displayName: "Team", signInEnabled: true } }));
+  await show(h(Collection, { token: "token", basename, t, signInEnabled: true }));
   await vi.waitFor(async () => { await act(async () => {}); expect(title()).not.toBe("…"); });
 }
 
@@ -85,7 +85,7 @@ it("shows a shared folder with its name, who shared it once and the cards of the
   expect(host.querySelectorAll(".lib-card")).toHaveLength(2);
   expect(host.querySelector(".app-toolbar, [role=tab]")).toBeNull();
   const picture = host.querySelector(".lib-card img")!;
-  expect(picture.getAttribute("src")).toBe(`/team/api/thumbnails/one?v=${item.updatedAt}&exact=1`);
+  expect(picture.getAttribute("src")).toBe(`/team/api/thumbnails/one?v=${item.updatedAt}`);
   await act(async () => { picture.dispatchEvent(new Event("error")); });
   expect(host.querySelectorAll(".lib-card img")).toHaveLength(1);
   expect(host.querySelector(".lib-card iframe")).toBeNull();
@@ -115,15 +115,4 @@ it("sends everybody from the old administration pages to the command line", asyn
   expect(host.querySelector("code")!.textContent).toBe("reslope login --allow admin");
   expect(ways()).toEqual(["Copy", "Back to the library", "Read the guide"]);
   expect(host.querySelector<HTMLAnchorElement>("a[target=_blank]")!.getAttribute("href")).toMatch(/\/docs\/CLI-ADMIN\.md$/);
-});
-
-it("requests only a ready image for the shared version and uses a cover while there is none", async () => {
-  const item = { folderId: null, tenantName: null, updatedAt: 100, comments: false, kind: "single" as const };
-  await folder({ state: "ready", name: "Studies", items: [
-    { ...item, slug: "first", title: "One", thumbnailVersion: null },
-    { ...item, slug: "second", title: "Two", thumbnailVersion: "ready.p2" },
-  ] });
-  expect(host.querySelectorAll(".lib-card img")).toHaveLength(1);
-  expect(host.querySelector(".lib-card img")?.getAttribute("src")).toBe("/team/api/thumbnails/second?v=ready.p2&exact=1");
-  expect(host.querySelector(".lib-card iframe")).toBeNull();
 });

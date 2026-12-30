@@ -585,20 +585,15 @@ only information visible to that audience. See `reslope://preview-skill` and the
 - Design for the top of a 1280×800 frame. At the root, `preview.png` wins over `preview.html`. Use static HTML
   and CSS because scripts and event handlers are removed.
 - For any non-document, including a single page, call `reslope_set_preview` with base64 `png`, static `html` or
-  a `card` with `image` or `template`. For a version-specific illustrated cover, use e.g.
-  `{"template":"report","headline":"Retention","facts":["84%"],"summary":"March cohort"}`
-  as `preview` on publication or as `card` when editing. Give each artifact a distinctive palette
-  and illustration with `colors`, `artwork` and `edition`. For original drawings and limits, read
-  `reslope://preview-skill`. Use verified values for the same audience.
-  Read `reslope://preview-skill` for all twelve templates. PUT the same field to `/api/v1/artifacts/<slug>/preview`. CLI choices are
+  a `card` with `image`. PUT the same field to `/api/v1/artifacts/<slug>/preview`. CLI choices are
   `reslope preview <slug> --png file | --html file | --card '<json>' | --auto | --page | --clear`.
 - Automatic framing can enlarge a useful region up to 1.6×. Otherwise expect the first screen, with a metadata
-  card for blank pages. Card fields without an image or template serve as fallback. HTTP `{"auto":true}` requests automatic
+  card for blank pages. Card fields without an image serve as fallback. HTTP `{"auto":true}` requests automatic
   capture. For the plain first screen use `preview:"page"` on MCP publish/update, `mode:"page"` in the preview
   tool or `{"page":true}` over HTTP. `mode:"default"` or HTTP DELETE restores root preview selection or
   automatic capture.
 - After saving, look for `previewNextStep`, including in a completed job. Follow the returned arguments
-  including `require_visual` and add the template, image or static HTML. The CLI prints a command. Preserve
+  including `require_visual` and add the image or static HTML. The CLI prints a command. Preserve
   `expected_version` and `expected_preview_revision` (query parameters on PUT and DELETE). On 409 check the
   newer visual and content. The artifact already exists. Keep the root preview through replacements. Update it
   when the main subject, result or interaction changes.
