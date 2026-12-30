@@ -254,6 +254,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
   let shareWithdrawn = false, notificationsGone = false;
   let readerChange: Record<string, unknown> = {};
   let launchState: "ready" | "revoked" | "offline" | "disconnected" | "mismatch" = "ready";
+  let launchWait: Promise<void> | undefined;
   let previewAnswer: PreviewAnswer | undefined;
   let webOrigin: string | undefined;
   const server = createServer(async (request, response) => {
@@ -435,6 +436,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
       const account = "a".repeat(64);
       const shortcut = route.match(/^\/api\/v1\/(?:artifacts\/(team-a|q3)\/launch|launch\/(fixture-reader|fixture-team)\/([a-f0-9]{64}))$/);
       if (shortcut) {
+        if (launchWait) await launchWait;
         if (launchState === "offline") return response.writeHead(503).end("{}");
         if (actor !== "member" || launchState === "revoked" || (shortcut[3] && shortcut[3] !== account)) return response.writeHead(404).end("{}");
         const team = shortcut[1] === "team-a" || shortcut[2] === "fixture-team";
@@ -728,7 +730,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
     addReaderActivity() { readerArrival = Date.now(); },
     withdrawShare() { shareWithdrawn = true; },
     /** Gives the artifact of the reader fixture other metadata, such as a status. */
-    changeLaunch(state: typeof launchState) { launchState = state; },
+    changeLaunch(state: typeof launchState, wait?: Promise<void>) { launchState = state; launchWait = wait; },
     changeReader(change: Record<string, unknown>) { readerChange = change; },
     /** Changes what the address of the reader fixture's page answers. */
     changePreview(answer?: PreviewAnswer) { previewAnswer = answer; },
