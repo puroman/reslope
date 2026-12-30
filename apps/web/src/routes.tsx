@@ -61,6 +61,7 @@ export function routes(load: Load): RouteObject[] {
       if (thread && /^[A-Za-z0-9_-]{1,128}$/.test(thread)) query.set("thread", thread);
       return redirect(`/s/${encodeURIComponent(params.slug ?? "")}?${query}`, 307);
     } },
+    { id: "launch", path: "/launch/:id/:account", caseSensitive: true, loader: loader("launch"), ...screen },
     { id: "artifact", path: "/s/:slug/*", caseSensitive: true, loader: ({ request, params }) => {
       return load(request, "artifact", params.slug, params["*"]);
     }, ...screen },

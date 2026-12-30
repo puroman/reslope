@@ -253,6 +253,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
   const published: typeof memberSites = [];
   let shareWithdrawn = false, notificationsGone = false;
   let readerChange: Record<string, unknown> = {};
+  let launchState: "ready" | "revoked" | "offline" | "mismatch" = "ready";
   let previewAnswer: PreviewAnswer | undefined;
   let webOrigin: string | undefined;
   const server = createServer(async (request, response) => {
@@ -426,6 +427,21 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
       const owns = actor === "member" || actor === "owner", edits = owns || actor === "editor", comments = edits || actor === "commenter";
       const route = url.pathname.slice(apiPath.length);
       const requested = url.searchParams.get("version");
+      const account = "a".repeat(64);
+      const shortcut = route.match(/^\/api\/v1\/(?:artifacts\/(team-a|q3)\/launch|launch\/(fixture-reader|fixture-team)\/([a-f0-9]{64}))$/);
+      if (shortcut) {
+        if (launchState === "offline") return response.writeHead(503).end("{}");
+        if (actor !== "member" || launchState === "revoked" || (shortcut[3] && shortcut[3] !== account)) return response.writeHead(404).end("{}");
+        const team = shortcut[1] === "team-a" || shortcut[2] === "fixture-team";
+        return read({ id: team ? "fixture-team" : "fixture-reader", slug: team ? "team-a" : "q3",
+          account: launchState === "mismatch" ? "b".repeat(64) : account, versionId: readerVersions[0].id });
+      }
+      if (route === "/api/v1/artifacts/team-a" && actor === "member") return read({
+        ...memberSites[0], kind: "single", version: readerVersions[0], discussion: { ...discussion, siteId: "fixture-team" },
+      });
+      if (route === "/api/preview/team-a/" && actor === "member") {
+        return response.writeHead(200, { "content-type": "text/html", "content-security-policy": "sandbox" }).end("<h1>Team planning notes</h1>");
+      }
       // "reply" is about the version before. "by-link" is for someone who has the discussion through a link, and not the artifact. "shared-reply" is from such a discussion too, for someone who has both.
       const notice = /^\/api\/v1\/notifications\/(reply|by-link|shared-reply)$/.exec(route)?.[1];
       if (notice) {
@@ -707,6 +723,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
     addReaderActivity() { readerArrival = Date.now(); },
     withdrawShare() { shareWithdrawn = true; },
     /** Gives the artifact of the reader fixture other metadata, such as a status. */
+    changeLaunch(state: typeof launchState) { launchState = state; },
     changeReader(change: Record<string, unknown>) { readerChange = change; },
     /** Changes what the address of the reader fixture's page answers. */
     changePreview(answer?: PreviewAnswer) { previewAnswer = answer; },

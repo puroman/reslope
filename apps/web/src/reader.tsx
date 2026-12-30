@@ -1,3 +1,4 @@
+import { ShortcutEditor, useShortcutLabel } from "./shortcut-editor";
 import { SaveTemplate } from "./template-editor";
 import type { ShellPage } from "./presentation";
 import { Banner, Button, ButtonLink, ConfirmProvider, Dialog, InlineMenu, LucideProvider, MenuItem, MenuLinkItem, NativeDialog, Popover, PopoverClose, Separator, useToast } from "@reslope/ui/design";
@@ -10,7 +11,7 @@ import { coverClass, stageWrapClass, viewerClass } from "./reader-frame";
 import { cloneElement, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type AnchorHTMLAttributes, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLoaderData, useLocation, useNavigate, useNavigationType, useRevalidator } from "react-router";
-import { ArrowLeft, ArrowRight, ChevronDown, Download, Ellipsis, History, LayoutTemplate, Link2, Pencil, Pin, PinOff, Radio, Share, Trash2, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronDown, Download, Ellipsis, History, LayoutTemplate, Link2, Pencil, Pin, PinOff, Radio, Share, SquareArrowOutUpRight, Trash2, X } from "lucide-react";
 import SiteDeleteDialog from "@reslope/ui/reader/site-delete-action";
 import { useUpload } from "@reslope/ui/upload/use-upload";
 import { PREVIEW_INTERACTION_EVENT, PREVIEW_SCROLL_EVENT, type ArtifactMetadata, type ReaderVersion } from "@reslope/contracts/browser";
@@ -75,7 +76,7 @@ function comingAt(event: Event) {
   return menu && holds(menu) ? [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(holds) ?? menu : undefined;
 }
 
-type Surface = "template" | "menu" | "versions" | "rename" | "download" | "delete";
+type Surface = "shortcut" | "template" | "menu" | "versions" | "rename" | "download" | "delete";
 
 export function ArtifactPage(props: ArtifactPageProps) {
   return <LucideProvider><ConfirmProvider><ArtifactReader {...props} /></ConfirmProvider></LucideProvider>;
@@ -135,7 +136,8 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   /** The button has grown to its row of actions. */
   const [open, setOpen] = useState(false);
   /** The one thing that the menu opened, or the menu itself. */
-  const canSaveTemplate = useLoaderData<ShellPage>().instance?.features?.includes("template-library") && permissions?.canSaveTemplate
+  const page = useLoaderData<ShellPage>();
+  const canSaveTemplate = page.instance?.features?.includes("template-library") && permissions?.canSaveTemplate
     && !shareToken && !opened?.byLink && !closed;
   const arriving = useNavigationType() === "PUSH";
   const [surface, changeSurface] = useState<Surface | undefined>(canSaveTemplate && arriving && location.state?.asTemplate ? "template" : undefined);
@@ -172,6 +174,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   const viewerRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);
   const discussion = artifact.discussion;
+  const shortcutLabel = useShortcutLabel();
   const details = shareToken ? undefined : artifact.details;
   const pins = usePins(shareToken ? null : discussion?.userId ?? null, details?.pinned ? [slug] : undefined);
   const pinned = pins.isPinned(slug);
@@ -233,7 +236,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   const frameKey = JSON.stringify([slug, selectedVersion, shareToken, shareMode, discussion?.userId, previewFile, frameGeneration, binding]);
   const src = previewLocationTarget(
     path(previewTarget(slug, selectedVersion, previewFile ?? "", shareToken, binding)) +
-      (gallery ? "&__artifact_gallery=1" : ""), opened ? "" : location.search, "", // a notification's address is not the artifact's business
+      (gallery ? "&__artifact_gallery=1" : ""), opened || page.page === "launch" ? "" : location.search, "", // a notification's address is not the artifact's business
   );
   const arrival = usePreviewArrival(frameRef, frameKey, src, previewFile);
   const lost = arrival === "missing" || arrival === "failed" ? arrival : undefined;
@@ -376,6 +379,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     {directoryAction}
     {!shareToken && !opened?.byLink && <>
       <MenuItem label={t(pinned ? "Unpin" : "Pin")} icon={pinned ? <PinOff size={16} /> : <Pin size={16} />} disabled={pins.pending.has(slug)} onClick={() => { fold(); setSurface(undefined); void togglePin(); }} />
+      {shortcutLabel && discussion?.userId && <MenuItem label={shortcutLabel} icon={<SquareArrowOutUpRight size={16} />} onClick={pick("shortcut")} />}
       {discussion?.userId && <OpenInApp slug={slug} version={rememberedVersion} account={discussion.userId} />}
       <MenuItem label={t("Download")} icon={<Download size={16} />} onClick={pick("download")} />
       {canSaveTemplate && <MenuItem label={t("Save as template")} icon={<LayoutTemplate size={16} />} onClick={pick("template")} />}
@@ -428,6 +432,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
         </div>}
       </div>
     </div>
+    {surface === "shortcut" && discussion?.userId && <ShortcutEditor slug={slug} viewer={{ userId: discussion.userId }} close={closeSurface} finalFocus={toggle} />}
     {surface === "template" && canSaveTemplate && <SaveTemplate slug={slug} onSaved={setMessage} close={closeSurface} finalFocus={toggle} />}
     {surface === "rename" && <RenameDialog slug={slug} title={title} onSaved={() => { refresh(); setMessage(t("Renamed")); }} onClose={closeSurface} finalFocus={toggle} />}
     {surface === "delete" && <SiteDeleteDialog slug={slug} title={title} onClose={closeSurface} onDeleted={() => {

@@ -103,7 +103,7 @@ test("Escape goes back one step at a time and returns the keyboard", async t => 
 
 test("each reader sees only what they may do", async t => {
   const { api, page, open } = await start(t);
-  const everyone = ["Versions", "Pin", "Download"], signedIn = everyone;
+  const everyone = ["Versions", "Pin", "Download"], signedIn = ["Versions", "Pin", "Create shortcut", "Download"];
   for (const [account, expected, upload] of [
     ["owner", [...signedIn, "Rename", "Delete", "Connections"], true],
     ["editor", [...signedIn, "Rename"], true],

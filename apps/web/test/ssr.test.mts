@@ -844,3 +844,76 @@ test("one web build follows each instance name across the shell and install meta
     assert.equal(manifest.short_name, name);
   }
 });
+
+test("shortcut manifests distinguish mounts, accounts and artifacts without reading private data", async t => {
+  const api = await startFixtureApi(t);
+  const basePath = "/one/team";
+  const origin = await startWeb(t, api.apiUrl, { basePath });
+  const ids = new Set<string>();
+  for (const [id, account] of [["first", "a"], ["second", "a"], ["first", "b"]]) {
+    const launch = basePath + "/launch/" + id + "/" + account.repeat(64);
+    const page = await fetch(origin + launch, { headers: { cookie: "reslope_session=member" } });
+    assert.equal(page.status, 200);
+    assert.equal(page.headers.get("x-robots-tag"), "noindex, nofollow");
+    assert.match(page.headers.get("cache-control")!, /no-store/);
+    const html = await page.text();
+    assert.match(html, /<title>Reslope<\/title>/);
+    assert.doesNotMatch(html, /Sample Workspace|Planning notes|Sample Member|reslope_session|\/api\/preview/);
+    const href = html.match(/rel="manifest" href="([^"]+)"/)?.[1];
+    assert.equal(href, launch + "/manifest.webmanifest");
+    const response = await fetch(origin + href);
+    assert.match(response.headers.get("content-type")!, /application\/manifest\+json/);
+    const manifest = await response.json();
+    assert.equal(manifest.name, "Reslope");
+    assert.equal(manifest.start_url, launch);
+    assert.equal(manifest.scope, launch);
+    assert.equal(manifest.id, launch);
+    assert.equal(manifest.display, "standalone");
+    ids.add(manifest.id);
+    for (const size of [192, 512]) {
+      const icon = manifest.icons.find((entry: { sizes: string }) => entry.sizes === size + "x" + size);
+      const png = await fetch(origin + icon.src);
+      assert.equal(png.headers.get("content-type"), "image/png");
+      assert.equal(Buffer.from(await png.arrayBuffer()).readUInt32BE(16), size);
+    }
+  }
+  assert.equal(ids.size, 3);
+  assert.equal((await fetch(origin + basePath + "/launch/wrong/account/manifest.webmanifest")).status, 404);
+  assert.deepEqual(api.requests, []);
+});
+
+test("the shortcut reader rejects stale versions, substituted metadata and mismatched bindings", async t => {
+  const api = await startFixtureApi(t, { readerFixture: true, apiPath: "/internal" });
+  const basePath = "/mounted";
+  const origin = await startWeb(t, api.apiUrl, { basePath });
+  const address = origin + basePath + "/launch/fixture-reader/" + "a".repeat(64);
+  const read = async (actor: string) => {
+    const response = await fetch(address, { headers: { accept: "application/vnd.reslope.shell+json",
+      "x-reslope-reader-navigation": "1", cookie: "reslope_session=" + actor } });
+    assert.match(response.headers.get("cache-control")!, /no-store/);
+    return response.json();
+  };
+  const unavailable = async (actor = "member") => {
+    const data = await read(actor);
+    assert.equal(data.result.state, "denied");
+    assert.doesNotMatch(JSON.stringify(data), /Pricing and plans|Sample Administrator|Sample Member|synthetic-private|ver-current/);
+  };
+  await unavailable("admin");
+  api.changeLaunch("mismatch");
+  await unavailable();
+  assert.ok(!api.requests.some(r => r.path.endsWith("/artifacts/q3")));
+  api.changeLaunch("ready");
+  api.changeReader({ version: { id: "ver-prior" } });
+  await unavailable();
+  api.changeReader({ discussion: { siteId: "different", userId: "someone", filePath: "index.html", packagePaths: false, oidcEnabled: true } });
+  await unavailable();
+  api.changeReader({});
+  assert.equal((await read("member")).result.artifact.title, "Pricing and plans");
+  assert.ok(!api.requests.some(r => r.path.endsWith("/feed")));
+  const returned = await fetch(address + "?icon=blue&welcome=0", { redirect: "manual" });
+  assert.equal(returned.status, 303);
+  assert.equal(returned.headers.get("location"), new URL(address).pathname + "?icon=blue");
+  for (const suffix of ["?version=prior", "?share=private", "?icon=arbitrary", "/manifest.webmanifest?name=secret"]) {
+    assert.equal((await fetch(address + suffix)).status, 404);
+  }
+});
