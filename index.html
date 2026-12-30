@@ -3,23 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Reslope — One place for the work you make with AI</title>
-  <meta name="description" content="Save reports, documents and small apps on your server. Give a teammate or another connected agent the link to continue with the same files, feedback and history.">
+  <title>Reslope — Save and share artifacts from any AI agent</title>
+  <meta name="description" content="Save reports, slides and apps from any AI agent. Share a link with your team and other agents. Reslope keeps the files, comments and version history together.">
   <link rel="canonical" href="https://reslope.dev/">
   <link rel="alternate" type="text/plain" href="https://reslope.dev/llms.txt" title="For agents">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://reslope.dev/">
-  <meta property="og:title" content="Reslope — All your stuff, easy to find.">
-  <meta property="og:description" content="Keep the work you make with AI in one place. Pick it up with another agent or a teammate at the same link.">
-  <meta property="og:image" content="https://reslope.dev/social.png?v=2">
-  <meta property="og:image:alt" content="Reslope. A travel plan, a survey, a book list and a shared calendar. All your stuff, easy to find.">
+  <meta property="og:title" content="Reslope — All your artifacts, from any agent.">
+  <meta property="og:description" content="Save reports, slides and apps in Reslope. Share the same files, comments and versions with your team and your other AI tools.">
+  <meta property="og:image" content="https://reslope.dev/social.png?v=3">
+  <meta property="og:image:alt" content="Reslope. A travel plan, a survey, a book list and a shared calendar. All your artifacts, from any agent.">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="icon.svg">
-  <link rel="stylesheet" href="style.css?v=5">
-  <script src="examples.js" defer></script>
-  <script src="demo.js?v=4" defer></script>
+  <link rel="stylesheet" href="style.css?v=6">
+  <script src="examples.js?v=2" defer></script>
+  <script src="demo.js?v=5" defer></script>
 </head>
 <body id="home">
   <a class="skip" href="#main">Skip to content</a>
@@ -47,11 +47,11 @@
           <svg aria-hidden="true" viewBox="0 0 240 304"><use href="#art-studio"/></svg>
         </button>
       </div>
-      <h1 id="headline" aria-label="All your stuff, easy to find.">
-        <span class="line"><span>All your <button disabled id="swap" aria-label="stuff. Show next word"><span id="term">stuff</span></button>,</span></span>
-        <span class="line"><span id="landing">easy to find.</span></span>
+      <h1 id="headline" aria-label="All your artifacts, from any agent.">
+        <span class="line"><span>All your <button disabled id="swap" aria-label="artifacts. Show next word"><span id="term">artifacts</span></button>,</span></span>
+        <span class="line"><span id="landing">from any agent.</span></span>
       </h1>
-      <p class="intro">Keep the reports, decks and apps you make with AI in one place. Share a link with a teammate or ask another connected agent to pick up where you left off.</p>
+      <p class="intro">Ask your AI agent to save a report, slide deck or app in Reslope. Share the link with your team or another agent to keep working on it.</p>
       <div class="actions">
         <button class="cta" data-copy aria-describedby="paste" hidden>
           <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round">
@@ -64,9 +64,9 @@
           <p id="paste">Paste this link into your AI agent’s chat.</p>
         </div>
       </div>
-      <p class="perks">Free &nbsp;·&nbsp; Open source &nbsp;·&nbsp; No vendor lock-in</p>
+      <p class="perks">Free &nbsp;·&nbsp; Open source &nbsp;·&nbsp; Self-hosted</p>
       <div class="motion" role="group" aria-label="Example sets" hidden>
-        <p>Open a cover or tap “<strong id="hint-word">stuff</strong>” for more examples.</p>
+        <p>Open an example or tap “<strong id="hint-word">artifacts</strong>” for more.</p>
         <button id="pause" aria-label="Pause changing words">
           <svg aria-hidden="true" viewBox="0 0 20 20" width="15" height="15" fill="currentColor"><path class="on" d="M5 3H8V17H5ZM12 3H15V17H12Z"/><path class="off" d="M6 3L17 10L6 17Z"/></svg>
         </button>
@@ -80,20 +80,21 @@
 
     <section class="wrap split" id="demo" aria-labelledby="report">
       <div>
-        <p class="label">Choose a version to try</p>
-        <h2 id="report">One report.<br>Three versions.</h2>
+        <p class="label">Example</p>
+        <h2 id="report">Update a shared report.</h2>
+        <p>Share a link to the latest version. When your team opens it again, they see your changes.</p>
         <div class="versions">
           <button data-version="1" disabled aria-pressed="true">
-            <strong>Save the first draft</strong>
-            Your agent saves a week of bike counts as a report. You share the link with Maya so she can comment.
+            <strong>Save a report</strong>
+            You ask Codex to chart a week of bike traffic. You send Maya the link.
           </button>
           <button data-version="2" disabled aria-pressed="false">
-            <strong>Pick up the conversation</strong>
-            Maya asks, “How busy was the weekend?” A second agent reads her comment and adds the total at the same link.
+            <strong>Answer a comment</strong>
+            Maya asks, “How many crossings were on the weekend?” You ask Codex to add the total.
           </button>
           <button data-version="3" disabled aria-pressed="false">
-            <strong>Turn it into a little app</strong>
-            Ask your agent to add a filter. Now Maya can switch between weekdays and weekends. Try it yourself.
+            <strong>Add a filter with Claude</strong>
+            Claude edits the report Codex saved. Try switching between weekdays and weekends.
           </button>
         </div>
       </div>
@@ -131,19 +132,21 @@
 
     <section class="wrap split" id="agents" aria-labelledby="continue">
       <div>
-        <p class="label">Connect an agent</p>
-        <h2 id="continue">Start a new chat.<br>Keep the work.</h2>
-        <p>Send your agent the <a href="https://reslope.dev/llms.txt">setup link</a> and the address of your Reslope server. Sign in when prompted. The guide itself gives no access.</p>
-        <p>No server yet? <a href="#start">Try a browser upload locally ↓</a> For agent sign-in, configure OpenID Connect (OIDC) on your server.</p>
+        <p class="label">What gets saved</p>
+        <h2 id="continue">Shared memory for your AI tools.</h2>
+        <p>When you switch agents, the next one can read the files, comments and versions you’ve shared. Your chats stay in the tools you use.</p>
+        <blockquote>“Find last week’s bike report and update it with this week’s numbers.”</blockquote>
       </div>
-      <div>
-        <blockquote>“Find the North Bridge report. Read Maya’s comment and add the weekend total. Keep the same link.”</blockquote>
-        <p>Switch AI providers by connecting another agent to the same account. Or invite a teammate as an editor. Both can read the files, comments and earlier versions without your chat history.</p>
+      <div class="access">
+        <h3>For agents</h3>
+        <p>Send the <a href="https://reslope.dev/llms.txt">setup link</a> and your Reslope address to an agent that can run commands. It handles setup for you. You approve sign-in.</p>
+        <p>Agents find files, read comments and save new versions with the <a href="https://github.com/puroman/reslope/tree/main/cli">CLI</a> or <a href="https://github.com/puroman/reslope/blob/main/docs/MCP.md">MCP</a>.</p>
+        <h3>For people</h3>
+        <p>Open a link on the web to view a report, comment on a slide or use an app. When you share, you choose who can view, comment or edit.</p>
+        <p>The <a href="https://github.com/puroman/reslope/tree/main/apps/mobile">mobile</a> and <a href="https://github.com/puroman/reslope/tree/main/apps/desktop">desktop</a> apps are in preview.</p>
         <div class="links">
-          <a href="https://github.com/puroman/reslope/blob/main/docs/MCP.md">MCP setup ↗</a>
-          <a href="https://github.com/puroman/reslope/tree/main/cli">CLI ↗</a>
-          <a href="https://github.com/puroman/reslope/blob/main/docs/API.md">HTTP API ↗</a>
           <a href="https://github.com/puroman/reslope/blob/main/docs/RBAC.md">Permissions ↗</a>
+          <a href="https://github.com/puroman/reslope/blob/main/docs/API.md">HTTP API ↗</a>
         </div>
       </div>
     </section>
@@ -151,9 +154,9 @@
     <section class="wrap split" id="start" aria-labelledby="install">
       <div>
         <p class="label">Self-host</p>
-        <h2 id="install">Try it on<br>your machine.</h2>
-        <p>On Linux, start in a new directory with a fresh database. You’ll need Git, Make, Bun 1.5, Docker 24+ and Compose 2.24+. The stack includes PostgreSQL.</p>
-        <p><strong>Keep this trial on loopback.</strong> It allows anonymous uploads. Set up HTTPS and access controls before putting it online.</p>
+        <h2 id="install">Run Reslope<br>locally.</h2>
+        <p>For a local trial on Linux, run these commands in a new directory. You’ll need Git, Make, Bun 1.5, Docker 24+ and Compose 2.24+.</p>
+        <p><strong>Keep the trial on your machine.</strong> It allows anonymous uploads. Before going online, set up HTTPS and access controls. Agent sign-in uses OpenID Connect (OIDC).</p>
         <a href="https://github.com/puroman/reslope/blob/main/SELFHOST.md">Server setup and backups ↗</a>
       </div>
       <div>
@@ -164,7 +167,7 @@ cd reslope &amp;&amp;
 install -m 600 .env.example .env &amp;&amp;
 make doctor &amp;&amp; make build &amp;&amp; make up</pre>
         </div>
-        <p>Open <code>http://127.0.0.1:4300</code> on the host and upload the <a href="traffic.html" download>sample report (HTML)</a>. Add the weekend total to the file, upload it as a new version and reload the original link.</p>
+        <p>Open <code>http://127.0.0.1:4300</code> on the host and upload the <a href="traffic.html" download>sample report (HTML)</a>. Edit the file, upload a new version and refresh the same link.</p>
         <p>Stop the services with <code>make down</code>.</p>
       </div>
     </section>
