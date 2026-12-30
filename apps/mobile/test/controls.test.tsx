@@ -2914,7 +2914,12 @@ describe("a copy that the phone keeps", () => {
     refused = {};
     await screen("hidden");
     await screen("visible");
-    assert.match(readable(), /(There’s a newer version|can be reached again)Open/);
+    // An ordinary iOS resume checks the live version after allowing an App Intent to arrive.
+    const available = /(There’s a newer version|can be reached again)Open/;
+    for (let i = 0; i < 40 && !available.test(readable()); i++) {
+      await act(async () => { await new Promise(done => setTimeout(done, 25)); });
+    }
+    assert.match(readable(), available);
     await press("Open");
     assert.match(webView.told.source && "uri" in webView.told.source ? webView.told.source.uri! : "", /preview\/v3~key/);
   });
