@@ -23,7 +23,9 @@ button { border: 0; padding: 0; background: none; cursor: pointer }
 button:disabled { cursor: default }
 button, a { touch-action: manipulation }
 svg { display: block }
-[hidden], #feedback:empty { display: none !important }
+[hidden] { display: none !important }
+/* Keep the status region mounted so the first copy is announced. */
+#feedback:empty { clip-path: inset(50%); height: 1px; width: 1px; padding: 0; overflow: hidden }
 :focus-visible { outline: 3px solid var(--blue); outline-offset: 4px }
 .skip:not(:focus), .sr, .art { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden }
 .skip:focus { position: absolute; left: 1rem; top: 1rem; padding: .6rem; background: white; z-index: 2 }
