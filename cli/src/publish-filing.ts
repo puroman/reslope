@@ -1,4 +1,5 @@
 /** `reslope publish --tag --card --folder`: what is saved on a new artifact right after its content. */
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
 import type { Command } from "commander";
@@ -101,9 +102,16 @@ export async function prepareFiling(session: Session, c: ReslopeClient, { tags, 
       if (source === "card" && requested) {
         // An identical illustration may have been saved for a newer publication.
         if (requested.template !== undefined && (!versionId || now.coverVersionId !== versionId)) return differs(t("a different card"));
+        // Card reads omit the image bytes. Older servers only expose the text.
+        const { image, ...fields } = requested;
+        if (image !== undefined && typeof image !== "string") return differs(t("a different card"));
+        if (now.cardImageSha256 !== undefined) {
+          const digest = image ? createHash("sha256").update(image, "base64").digest("hex") : null;
+          if (digest !== now.cardImageSha256) return differs(t("a different card"));
+        }
         // The server trims user text. Compare the saved facts in order, independent of JSON key order.
         const trim = (field: unknown) => typeof field === "string" ? field.trim() : field;
-        const asked = Object.fromEntries(Object.entries(requested).map(([k, v]) => [k, Array.isArray(v) ? v.map(trim) : trim(v)]));
+        const asked = Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, Array.isArray(v) ? v.map(trim) : trim(v)]));
         if (!isDeepStrictEqual(current, asked)) return differs(t("a different card"));
       }
       return source === card.source ? { preview: { source, revision } } : differs(source);

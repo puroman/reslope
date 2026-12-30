@@ -1,7 +1,7 @@
 // The picture an artifact shows in the feed: read it, choose one, or go back to the automatic one.
 import { errorResponse, json, privateJson } from "@/lib/api-http";
 import { withPermissionCommit } from "@/lib/authorized-commit";
-import { requireVisiblePermission } from "@/lib/authz";
+import { describePermissions, requireVisiblePermission } from "@/lib/authz";
 import { BadRequestError } from "@/lib/errors";
 import { checkPreviewLayout } from "@/lib/preview-layout";
 import { publicationEffect } from "@/lib/publication-effect-context";
@@ -22,9 +22,12 @@ export async function GET(request: Request, context: Context): Promise<Response>
     if (!view || !await canReadSite(request, view.site)) return json({ error: "site not found" }, 404);
     const stored = await getSitePreview(view.site.id);
     const readable = stored?.coverVersionId && !view.site.takenDownAt && await canReadVersion(request, view.site, view.version.id);
-    const preview = describePreview(stored, readable ? view.version.id : undefined);
+    const verifyImage = stored?.source === "card" && !stored.coverVersionId &&
+      (await describePermissions(request, view.site)).canRename;
+    const preview = describePreview(stored, readable ? view.version.id : undefined, verifyImage);
     const versionId = new URL(request.url).searchParams.get("publication_version");
-    return versionId ? privateJson({ ...preview, previewNextStep: await publicationPreview({ slug, versionId }) }) : json(preview);
+    if (versionId) return privateJson({ ...preview, previewNextStep: await publicationPreview({ slug, versionId }) });
+    return verifyImage ? privateJson(preview) : json(preview);
   } catch (error) {
     return errorResponse(error);
   }

@@ -1996,6 +1996,7 @@
         "updatedAt": {"type": "integer"},
         "card": {"$ref": "#/components/schemas/SavedPreviewCard"},
         "coverVersionId": {"type": "string", "description": "Present only for an illustrated cover on the readable version."},
+        "cardImageSha256": {"type": ["string", "null"], "pattern": "^[a-f0-9]{64}$", "description": "For preview editors reading a plain card, the digest of its decoded image bytes or null for no image."},
         "previewNextStep": {
           "type": "object",
           "required": ["tool", "arguments", "message", "skill"],

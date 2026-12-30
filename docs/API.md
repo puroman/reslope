@@ -335,6 +335,12 @@ original version's fields out of its preview. Show illustration text
 as plain text. Clients without illustration support still use the usual thumbnail or sandbox.
 The thumbnail endpoint returns the conventional image.
 
+GET `/api/v1/artifacts/<slug>/preview` includes `coverVersionId` only for an illustrated
+cover on the readable version. Plain cards omit embedded image bytes. A caller who
+can change the preview receives `cardImageSha256` for a plain card. It is the SHA-256
+digest of the decoded image in lowercase hex, or `null` for no image. Older servers
+omit this field, so a CLI replay can only check the fields they return.
+
 ## Find an artifact in a workspace
 
 `GET /api/v1/workspaces/<workspaceId>/artifacts` is for administrators of the workspace or of the server. It also lists private artifacts and those taken down, but not deleted ones. Finding one does not open it.

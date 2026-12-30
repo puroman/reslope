@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { illustrationSchema } from "@reslope/contracts/covers/input";
 import type { Illustration } from "@reslope/contracts/covers";
@@ -85,7 +86,7 @@ export async function refreshDerivedPreview(siteId: string): Promise<void> {
   if (await bumpDerivedPreview(siteId, rbacQuery)) await (await import("@/lib/thumbnails")).scheduleThumbnailForSite(siteId);
 }
 
-export function describePreview(preview: StoredPreview | null, versionId?: string) {
+export function describePreview(preview: StoredPreview | null, versionId?: string, verifyImage = false) {
   if (!preview) return { source: "default" as const, revision: 0 };
   if (preview.source === "default") return { source: "default" as const, revision: preview.revision, updatedAt: preview.updatedAt };
   const card = preview.source === "card" ? JSON.parse(preview.body) : null;
@@ -96,6 +97,10 @@ export function describePreview(preview: StoredPreview | null, versionId?: strin
     source: preview.source, revision: preview.revision, updatedAt: preview.updatedAt,
     ...(card && { card: { ...card, image: undefined } }),
     ...(card?.template && { coverVersionId: preview.coverVersionId }),
+    // Editors can verify a replay without returning the embedded image to readers.
+    ...(verifyImage && card && !card.template && {
+      cardImageSha256: card.image ? createHash("sha256").update(card.image, "base64").digest("hex") : null,
+    }),
   };
 }
 
