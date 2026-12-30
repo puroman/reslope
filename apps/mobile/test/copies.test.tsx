@@ -229,6 +229,32 @@ describe("launching an artifact", () => {
     assert.ok(![...phone.files.keys()].some(name => name.startsWith("documents/shortcut-")));
   });
 
+  it("uses a kept copy when the shortcut lookup stalls, but never on cancellation", async () => {
+    await save();
+    assert.deepEqual(await keepOffline(library(), report), { ok: true });
+    const now = Date.now();
+    mock.timers.reset();
+    mock.timers.enable({ apis: ["Date", "setTimeout"], now });
+    for (const cancel of [true, false]) {
+      const controller = new AbortController(), waiting = Promise.withResolvers<void>();
+      instead = (path, { signal }) => {
+        if (path !== lookupPath(target())) return;
+        waiting.resolve();
+        return new Promise<Response>((_, reject) => signal!.addEventListener("abort", () => reject(signal!.reason), { once: true }));
+      };
+      const pending = openShortcut(launcher, requested[0]![0], controller.signal);
+      await waiting.promise;
+      if (cancel) controller.abort();
+      else mock.timers.tick(12_000);
+      const result = await pending;
+      if (cancel) assert.equal(result.state, "retry");
+      else {
+        assert.equal(result.state, "read");
+        assert.ok(result.copyFirst);
+      }
+    }
+  });
+
   it("opens only the authorized offline copy and rejects it after a server refusal or malformed answer", async () => {
     await save();
     await save();
