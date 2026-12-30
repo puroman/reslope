@@ -5,6 +5,7 @@ import { Keyboard, PanResponder, Pressable, ScrollView, Text, useWindowDimension
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { t } from "@/i18n";
 import { useColors } from "@/theme";
+import { useBusy } from "./busy";
 import { Behind, isDark } from "./contrast";
 import { Host } from "./host";
 import { Icon } from "./icon";
@@ -22,6 +23,7 @@ export const SheetScroll = (props: ScrollViewProps & { ref?: Ref<ComponentRef<ty
 /** Material's sheet. It is a window of its own that is there only while it is drawn, so it slides away first. */
 export function Sheet(props: SheetProps) {
   const { open } = props;
+  useBusy(open);
   const [shown, setShown] = useState(open);
   const [wasOpen, setWasOpen] = useState(open);
   const [opening, setOpening] = useState(0);

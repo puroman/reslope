@@ -3,6 +3,7 @@ import { AccessibilityInfo, BackHandler, Platform, Pressable, ScrollView, Text, 
 import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
 import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area-context";
 import { t } from "@/i18n";
+import { useBusy } from "./busy";
 import { useTopSpace } from "./header";
 import { Icon } from "./icon";
 import type { IconName } from "./icons";
@@ -25,6 +26,7 @@ export function usePanelWidth() {
 export function Panel({ onClose, title, count, button, scrolls, footer, over, message, scroll, scrolled, testID = "panel", children }: Omit<SheetProps, "open" | "resizable">) {
   const ios = Platform.OS === "ios", width = usePanelWidth(), { right, bottom } = useSafeAreaInsets(), top = useTopSpace(), keyboard = useKeyboardHeight(true);
   const back = over?.onBack ?? onClose, hears = useEffectEvent(back), first = useRef<HostInstance>(null);
+  useBusy();
   useEffect(() => {
     const { remove } = BackHandler.addEventListener("hardwareBackPress", () => { hears(); return true; });
     // The system does this for a sheet.
