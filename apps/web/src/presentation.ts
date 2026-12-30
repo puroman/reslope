@@ -8,7 +8,7 @@ export type PageName = "administration" | "notification-target" | "account" | "a
 export type Presentation = {
   viewer?: { identityDigest: string; name: string | null; guest: boolean };
   anonymous?: AnonymousFeedPage;
-  items: (Pick<FeedSite, "title" | "kind" | "status"> & Partial<Pick<FeedSite, "updatedAt" | "authorName" | "access" | "relationship" | "thumbnailVersion">
+  items: (Pick<FeedSite, "title" | "kind" | "status"> & Partial<Pick<FeedSite, "updatedAt" | "authorName" | "access" | "relationship" | "thumbnailVersion" | "illustration" | "documentFormat" | "tags" | "description">
     & Pick<DirectoryCardDetails, "versionCount" | "officialVersionId" | "takenDownAt">> & {
     history?: { href: string; preview: string; unavailable?: import("@reslope/ui/feed/recent").RecentUnavailable };
     id: string; folderId?: string; pinned?: boolean; visibility?: FeedSite["visibility"];

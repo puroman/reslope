@@ -7,7 +7,7 @@ import { checkPreviewLayout } from "@/lib/preview-layout";
 import { publicationEffect } from "@/lib/publication-effect-context";
 import { checkRateLimit } from "@/lib/ratelimit";
 import { assertMutationOrigin } from "@/lib/request-auth";
-import { canReadSite } from "@/lib/share";
+import { canReadSite, canReadVersion } from "@/lib/share";
 import { describePreview, getSitePreview, previewInputSchema, putSitePreview } from "@/lib/site-preview";
 import { getSiteView } from "@/lib/sites";
 import { scheduleThumbnailForSite } from "@/lib/thumbnails";
@@ -20,7 +20,9 @@ export async function GET(request: Request, context: Context): Promise<Response>
   try {
     const { slug } = await context.params, view = await getSiteView(slug);
     if (!view || !await canReadSite(request, view.site)) return json({ error: "site not found" }, 404);
-    const preview = describePreview(await getSitePreview(view.site.id));
+    const stored = await getSitePreview(view.site.id);
+    const readable = stored?.coverVersionId && !view.site.takenDownAt && await canReadVersion(request, view.site, view.version.id);
+    const preview = describePreview(stored, readable ? view.version.id : undefined);
     const versionId = new URL(request.url).searchParams.get("publication_version");
     return versionId ? privateJson({ ...preview, previewNextStep: await publicationPreview({ slug, versionId }) }) : json(preview);
   } catch (error) {
@@ -50,9 +52,9 @@ async function change(request: Request, context: Context): Promise<Response> {
     await effect?.check(q, site.currentVersionId);
     const existing = await getSitePreview(siteId, q);
     if (!expected(site.currentVersionId, existing?.revision ?? 0)) return null;
-    if (effect?.implicitPreview && existing) return { preview: describePreview(existing), changed: false };
+    if (effect?.implicitPreview && existing) return { preview: describePreview(existing, site.currentVersionId), changed: false };
     await putSitePreview(siteId, chosen, session?.userId ?? null, q);
-    const preview = describePreview(await getSitePreview(siteId, q));
+    const preview = describePreview(await getSitePreview(siteId, q), site.currentVersionId);
     await effect?.record(q, { preview: { source: preview.source, revision: preview.revision } });
     return { preview, changed: true };
   }, { lockSite: true });

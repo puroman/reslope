@@ -105,6 +105,9 @@ export interface SigningIn {
 
 /** An artifact as a list shows it. Its title and names come from other people. */
 export interface Artifact {
+  /** Present only on a live library card. Never saved to the recent list. */
+  illustrated?: boolean;
+  jacket?: import("@reslope/contracts/covers").Illustration;
   slug: string;
   title: string;
   kind: "single" | "folder" | "document";
@@ -126,7 +129,7 @@ export interface Artifact {
 export const versionOf = ({ page }: Pick<Artifact, "page">) => new URLSearchParams(page.split("?")[1]).get("version") ?? undefined;
 
 /** What a picture of an artifact in a list needs. */
-export type Pictured = Pick<Artifact, "slug" | "title" | "kind" | "cover">;
+export type Pictured = Pick<Artifact, "slug" | "title" | "kind" | "cover" | "jacket" | "illustrated">;
 
 /** One page of a list. `offline`: there was no answer. `refused`: the server answered with something else. `gone`: the folder
     was deleted. */

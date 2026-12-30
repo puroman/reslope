@@ -38,7 +38,10 @@ export async function renderThumbnail(siteId: string, versionId: string): Promis
     let contentType: string;
     let dataCapture = false;
     const custom = await getSitePreview(siteId);
-    const card = custom?.source === "card" ? (JSON.parse(custom.body) as Partial<PreviewCard>) : null;
+    // Illustrations are local and optional. Preserve the conventional thumbnail for
+    // previous clients and readers who turn illustrations off.
+    const fields = custom?.source === "card" ? (JSON.parse(custom.body) as Partial<PreviewCard>) : null;
+    const card = fields?.template ? null : fields;
     const explicit = custom && (["html", "png"].includes(custom.source) || card?.image) ? custom : null;
     const pageMode = custom?.source === "page";
     const treeImage = !explicit && !pageMode && (await has(AGENT_PREVIEW_IMAGE));

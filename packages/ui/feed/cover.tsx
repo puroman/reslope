@@ -1,10 +1,33 @@
 import { Folder, Globe, FileText } from "lucide-react";
+import { illustrationSchema } from "@reslope/contracts/covers/input";
+import { useIllustratedCovers } from "./cover-preference";
+import { coverDesign, coverNames, coverType } from "@reslope/contracts/covers";
+import { useUi } from "../runtime";
 import type { CardSite } from "./model";
+
+/** Text is always a React child. Neither file contents nor authored markup enter the page. */
+export default function Cover({ site, plain }: { site: CardSite; plain?: boolean }) {
+  const { t } = useUi();
+  if (!useIllustratedCovers()) return <Plain site={site} />;
+  const limited = plain || !!site.takenDownAt;
+  const illustration = limited || site.kind === "document" || !site.illustration ? undefined : illustrationSchema.safeParse(site.illustration).data;
+  const template = illustration?.template ?? coverType(limited ? { kind: site.kind } : site);
+  const summary = illustration?.summary || (!limited && !illustration && site.description) || t(coverNames[template]);
+  const { layers } = coverDesign({ ...illustration, template, headline: illustration?.headline || site.title, summary });
+  return <div aria-hidden="true" className="artifact-cover @container relative size-full overflow-hidden" data-cover={template}>
+    <svg viewBox="0 0 384 240" className="block size-full drop-shadow-md" preserveAspectRatio="xMidYMin slice">
+      {layers.map((item, i) => "text" in item
+        ? <text className="@max-[120px]:hidden" key={i} direction="ltr" x={item.x} y={item.y} fontWeight={item.weight} fontSize={item.size} letterSpacing={item.spacing} fill={item.color}>{item.text}</text>
+        : <rect className={item.compact ? "@min-[120px]:hidden" : undefined} key={i} x={item.x} y={item.y} width={item.width} height={item.height} rx={item.radius} fill={item.color}
+          transform={item.angle ? `rotate(${item.angle} ${item.x + item.width / 2} ${item.y + item.height / 2})` : undefined} />)}
+    </svg>
+  </div>;
+}
 
 const coverClass = "artifact-cover box-border flex h-full flex-col items-start justify-between gap-2 overflow-hidden bg-muted p-4 text-(--color-text-secondary) sm:gap-4 sm:p-6";
 
 const symbols = { single: Globe, folder: Folder, document: FileText };
-export default function Cover({ site: { kind, title } }: { site: Pick<CardSite, "kind" | "title"> }) {
+function Plain({ site: { kind, title } }: { site: Pick<CardSite, "kind" | "title"> }) {
   const Symbol = symbols[kind];
   return <div aria-hidden="true" className={coverClass}><Symbol size={20} />
     <span className="line-clamp-2 text-[17px]/6 font-semibold wrap-anywhere max-sm:flex-none sm:line-clamp-3 sm:text-[15px]/[22px]">{title}</span></div>;

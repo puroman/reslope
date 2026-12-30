@@ -130,3 +130,15 @@ it("keeps one look at the data waiting while a slow one runs, however many chang
   await feed.cancel();
   vi.useRealTimers();
 });
+
+it("keeps the uploaded deck format through replacement and rollback without reading the files in the feed", async () => {
+  const { replaceDocument, rollbackTo } = await import("@/lib/sites");
+  const { readExplore } = await import("../apps/api/src/directory");
+  const { site, version } = await createSite({ mode: "file", filename: "launch.pptx", bytes: u8("PK\x03\x04 slides") });
+  const listed = async () => (await (await readExplore(new Request(origin))).json()).sites.find((s: { slug: string }) => s.slug === site.slug);
+  expect(await listed()).toMatchObject({ kind: "document", documentFormat: "pptx" });
+  await replaceDocument(site.slug, { mode: "file", filename: "brief.pdf", bytes: u8("%PDF-1.7") }, testAudit());
+  expect(await listed()).toMatchObject({ documentFormat: "pdf" });
+  await rollbackTo(site.slug, version.id, testAudit());
+  expect(await listed()).toMatchObject({ documentFormat: "pptx" });
+});

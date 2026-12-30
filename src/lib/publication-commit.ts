@@ -52,10 +52,10 @@ async function insertVersion(q: RbacQuery, siteId: string, version: InsertVersio
   const before = String(current?.capabilities ?? "{}");
   const after = version.capabilities === undefined ? before : JSON.stringify(version.capabilities);
   await q(
-    `INSERT INTO versions(id,site_id,entry,file_count,byte_size,source,created_at,package_meta,capabilities)
-     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+    `INSERT INTO versions(id,site_id,entry,file_count,byte_size,source,created_at,package_meta,capabilities,document_format)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
     [version.id, siteId, version.entry, version.fileCount, version.byteSize, version.source, now,
-      version.packageMeta ? JSON.stringify(version.packageMeta) : null, after],
+      version.packageMeta ? JSON.stringify(version.packageMeta) : null, after, version.documentFormat ?? null],
   );
   return { before, after, changed: !isDeepStrictEqual(JSON.parse(before), JSON.parse(after)) };
 }

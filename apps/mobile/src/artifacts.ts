@@ -1,3 +1,5 @@
+import { coverType } from "@reslope/contracts/covers";
+import { illustrationSchema } from "@reslope/contracts/covers/input";
 import { ArtifactApiError, createArtifactClient } from "@reslope/client";
 import { canonicalPreviewPath } from "@reslope/contracts/discussions/preview-path";
 import type { PreviewAddress } from "@reslope/contracts/browser";
@@ -41,12 +43,17 @@ export async function within<T>(time: number, signal: AbortSignal, work: (signal
 }
 
 /** What the app shows of an artifact. A slug and a picture's version become part of an address and of a file's name. */
-function artifact({ slug, title, kind, relationship, authorName, updatedAt, thumbnailVersion, status, pinned }: Pick<FeedSite, "slug" | "title" | "kind" | "updatedAt" | "pinned"> & Partial<Pick<FeedSite, "relationship" | "authorName" | "thumbnailVersion" | "status">>, card?: DirectoryCardDetails): Artifact {
+function artifact({ slug, title, kind, tags, description, illustration, documentFormat, relationship, authorName, updatedAt, thumbnailVersion, status, pinned }: Pick<FeedSite, "slug" | "title" | "kind" | "updatedAt" | "pinned"> & Partial<Pick<FeedSite, "relationship" | "authorName" | "thumbnailVersion" | "status" | "tags" | "description" | "illustration" | "documentFormat">>, card?: DirectoryCardDetails): Artifact {
   const target = status?.recommended, version = target?.basis === "official" && target.slug === slug ? target.versionId : undefined;
   // As in the browser: the picture has to show the version that opens.
   const fits = thumbnailVersion && /^[\w.-]{1,150}$/.test(thumbnailVersion) && !card?.takenDownAt
     && (!version || thumbnailVersion === version || thumbnailVersion.startsWith(`${version}.p`));
+  const selected = kind !== "document" && !card?.takenDownAt && illustration ? illustrationSchema.safeParse(illustration).data : undefined;
+  const template = coverType({ kind, tags, documentFormat });
+  const jacket = selected ?? (!card?.takenDownAt && (template !== "generic" || description)
+    ? { template, summary: typeof description === "string" ? cleanName(description, 200) : undefined } : undefined);
   return {
+    ...(jacket && { jacket }), ...(selected && { illustrated: true }),
     slug, title: cleanName(title ?? "", longestTitle) || slug, kind, updatedAt, own: relationship === "owned", pinned: pinned === true, author: cleanName(authorName ?? "") || undefined,
     official: status ? Boolean(status.official) && !status.draft && status.lifecycle.state === "active" : Boolean(card?.officialVersionId),
     page: `/s/${encodeURIComponent(slug)}${version ? `?version=${encodeURIComponent(version)}` : ""}`,
