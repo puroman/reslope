@@ -194,13 +194,10 @@ app.on("web-contents-created", (_event, contents) => {
     for (const values of later) send.apply(contents, values);
   };
   const view = views.push(contents) - 1;
-  // Capture the actual native view stack before the main process resumes a shortcut.
+  // At this point the shell has painted its neutral state. The main process
+  // has yet to swap out the reader behind it.
   if (!view) contents.ipc.on("strip-ready", () => {
-    const root = BaseWindow.getAllWindows()[0].contentView;
-    const top = root.children.at(-1);
-    const { x, y, width, height } = top.getBounds();
-    const shielded = !top.webContents && top.getVisible() && !x && !y && width === root.getBounds().width && height === 44;
-    process.send({ shortcutViews: actions.order(), shielded });
+    process.send({ shortcutViews: actions.order() });
   });
   sessions.push(contents.session);
   contents.on("render-process-gone", () => {
