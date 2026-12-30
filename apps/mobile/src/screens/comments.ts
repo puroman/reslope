@@ -8,11 +8,13 @@ import { createOverview, type Pin, type PlacedDraft } from "@reslope/ui/comments
 import { createUnread, nothingUnread } from "@reslope/ui/comments/core/unread";
 import { openOnes, opensHere, type ReaderAccess } from "@reslope/ui/comments/core/view";
 import { randomUUID } from "expo-crypto";
+import { useIsFocused } from "expo-router";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 import { useData, type CommentServer, type Library, type ShareLink, type Unopened } from "@/data";
 import { t } from "@/i18n";
 import type { Picture } from "@/pictures";
+import { onActivity } from "@/screens/return";
 
 /** Nothing runs while the app is not in front. */
 export const phoneClock: FeedClock = {
@@ -98,6 +100,7 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
   let server: CommentServer, discussion: Discussion = {}, about: { scope: CommentScope; userId: string; anchor?: CommentAnchor };
   /** Stops asking what is unread. Each time that begins again it is another one. */
   let stopAsking: (() => void) | undefined;
+  let focused = true;
   /** Somebody looks at the lists. Each time they are opened it is another one. */
   let looking: object | undefined;
   /** The last message that the server took. It counts once all that the person wrote has gone out. */
@@ -791,17 +794,23 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     },
     /** `getState().messages` are the unread ones, and `see` takes those that were on the screen. */
     unread,
-    /** The artifact is on the screen, until the function that this gives is called. */
+    /** A shortcut can open a second reader over this one. Retain the draft but stop polling. */
+    focus(on: boolean) {
+      if (on === focused) return;
+      focused = on;
+      if (visits.has(visit)) ask(focused && clock.visible() && discussion.canRead !== false);
+    },
+    /** The artifact is mounted until the function that this gives is called. */
     start() {
       const stop = new AbortController();
       server = connect(stop.signal);
-      ask(true);
+      ask(focused);
       visits.add(visit);
       // While the app is away the artifact counts as left. The lists keep their rows.
-      const { remove } = AppState.addEventListener("change", () => {
+      const remove = onActivity(() => {
         // The system can end the app any time from now on.
         if (!clock.visible()) for (const composer of composers.values()) composer.store();
-        ask(clock.visible() && discussion.canRead !== false);
+        ask(focused && clock.visible() && discussion.canRead !== false);
       });
       return () => {
         remove();
@@ -890,6 +899,8 @@ export const goesOn = (server: CommentServer, { id, site: siteId }: ShareLink, v
 export function useComments(library: Library, slug: string, versionId = "", link?: ShareLink) {
   const { commentServer } = useData();
   const comments = useMemo(() => createComments(signal => commentServer(library, slug, signal), versionId, undefined, link), [commentServer, library, slug, versionId, link]);
+  const focused = useIsFocused();
+  useEffect(() => comments.focus(focused), [comments, focused]);
   useEffect(() => versionId ? comments.start() : undefined, [comments, versionId]);
   return comments;
 }
