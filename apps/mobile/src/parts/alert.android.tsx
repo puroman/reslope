@@ -3,10 +3,12 @@ import { verticalScroll } from "@expo/ui/jetpack-compose/modifiers";
 import { t } from "@/i18n";
 import { useColors } from "@/theme";
 import type { AlertProps } from "./alert";
+import { useBusy } from "./busy";
 import { Host } from "./host";
 
 /** Material's dialog. React Native's own alert is the older Android one, without the theme. */
 export function Alert({ open, title, message, action, cancel = t("Cancel"), danger, onAction, onCancel }: AlertProps) {
+  useBusy(open);
   const colors = useColors();
   if (!open) return null;
   return (

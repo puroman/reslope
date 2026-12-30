@@ -8,15 +8,15 @@ import { SignInWaiting } from "@/screens/sign-in-waiting";
 
 interface Props {
   /** The person has a library and adds another one, on a page that can be closed. The first library just takes this one's place. */
-  adding?: { onCancel: () => void; onSignedIn: () => void };
+  adding?: { /** Of the server that a link from the browser leads to. */ address?: string; onCancel: () => void; onSignedIn: () => void };
 }
 
 /** From the address of a server to its library. */
 export function SignIn({ adding }: Props) {
   const { attempt, open, cancel } = useAttempt(adding?.onSignedIn);
-  const [address, setAddress] = useState("");
+  const [address, setAddress] = useState(adding?.address ?? "");
   const step = !attempt?.problem ? (
-    <OpenLibrary adding={adding !== undefined} initialAddress={address} signingIn={attempt !== undefined} onFound={server => open(server)} />
+    <OpenLibrary adding={adding !== undefined} linked={adding?.address} initialAddress={address} signingIn={attempt !== undefined} onFound={server => open(server)} />
   ) : (
     <SignInWaiting
       address={shortAddress(attempt.server)}

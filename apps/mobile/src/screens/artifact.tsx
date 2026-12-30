@@ -15,10 +15,12 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ScrollToTopGuard } from "react-native-screens/experimental";
 import { useData, type Library, type Version } from "@/data";
+import { onTop } from "@/from-browser";
 import { t } from "@/i18n";
 import { largestFile } from "@/one-file";
 import { Alert } from "@/parts/alert";
 import { ArtifactView, type Edges } from "@/parts/artifact-view";
+import { useBusy } from "@/parts/busy";
 import { Button } from "@/parts/button";
 import type { Box } from "@/parts/group-shape";
 import { Centered } from "@/parts/centered";
@@ -204,11 +206,12 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, shortc
   useEffect(() => { if (arrives && next !== "newest") comments.place(next.anchor!); }, [comments, arrives, next]);
   const write = () => { setState("rest"); setWrites(true); setTalk(true); };
   const closeTalk = () => { setTalk(false); setComes(false); setWrites(false); setMissed(undefined); setNext(undefined); };
+  const isHere = (to: string, version?: string) => to === slug && (version ? version === (address?.versionId ?? kept?.copy.version) : known ? known.current : !chosen);
   /** A link of the page or of a comment. Another artifact that this person can read here opens over this one, and anything else in the browser over the app. */
   const follow = async (link: string, row?: CommentThreadDetail) => {
     if (asks.current) return;
-    const to = artifactAt(library.baseUrl, link), here = to?.slug === slug && (to.version ? to.version === (address?.versionId ?? kept?.copy.version) : known ? known.current : !chosen);
-    if (here) return closeTalk();
+    const to = artifactAt(library.baseUrl, link);
+    if (to && isHere(to.slug, to.version)) return closeTalk();
     opened.current = true;
     if (!to) return openLink(link);
     // A second tap can still reach this page while the other one slides in.
@@ -341,12 +344,17 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, shortc
     setAsking(undefined);
   };
   useEffect(() => endLoad, [address?.versionId, there]);
+  const shows = useRef<Parameters<typeof onTop>[0]>(undefined);
+  useEffect(() => { shows.current = (id, to, version) => id === library.id && address !== undefined && isHere(to, version); });
   useFocusEffect(useCallback(() => {
     front.current = true;
+    const leave = onTop((...what) => shows.current!(...what));
     const { remove } = AppState.addEventListener("change", now => { if (now === "background") endAsk(); });
-    return () => { front.current = false; remove(); endLoad(); endAsk(); };
+    return () => { front.current = false; leave(); remove(); endLoad(); endAsk(); };
   }, []));
   const asked = asking?.answer !== undefined;
+  // Another page above this one would end the download.
+  useBusy(asking !== undefined);
   useEffect(() => endAsk, [there, open, list, talk, choosing, asked]);
   const show = () => {
     reading.shown();

@@ -129,7 +129,8 @@ mock.module("expo-crypto", () => ({
 /** What a test makes the systems do with a file: Android's question for a place, and the iPhone's sheet. */
 Object.assign(phone, { place: async () => ({ resultCode: 0 }), sheet: async () => ({ action: "dismissedAction" }) });
 mock.module("expo-intent-launcher", () => ({ startActivityAsync: (...asked) => phone.place(...asked) }));
-mock.module("expo-web-browser", () => ({ openAuthSessionAsync: (...asked) => phone.browser(...asked) }));
+mock.module("expo-web-browser", () => ({ openAuthSessionAsync: (...asked) => phone.browser(...asked), dismissBrowser: async () => phone.dismiss() }));
+phone.dismiss = () => { throw new Error("There is no web browser to dismiss"); };
 const at = (folder, ...names) => [folder.path ?? folder, ...names].join("/");
 mock.module("expo-file-system", () => {
   class Directory {
