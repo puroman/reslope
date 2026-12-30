@@ -53,6 +53,8 @@ export function Card({ title, href, cover, meta, actions, layout = "grid", rende
       "ds-card-cover relative isolate aspect-[16/10] overflow-hidden bg-muted shadow-(--shadow-xs) [&>:is(img,svg)]:size-full [&>:is(img,svg)]:object-cover",
       "after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:border after:border-border after:transition-[border-color] after:duration-(--duration-instant) after:ease-linear",
       "group-hover/card:after:border-input group-focus-visible/summary:outline-2 group-focus-visible/summary:outline-offset-2 group-focus-visible/summary:outline-ring",
+      // A free-standing illustration has its own edges. Restore the usual frame as soon as a capture or sandbox is visible.
+      "[&:has([data-cover]):not(:has([data-preview-state=image],[data-preview-state=ready]))]:bg-transparent [&:has([data-cover]):not(:has([data-preview-state=image],[data-preview-state=ready]))]:shadow-none [&:has([data-cover]):not(:has([data-preview-state=image],[data-preview-state=ready]))]:after:border-0",
       place.cover,
     )}>{cover}</div>
     <div className={cn("ds-card-title text-base font-medium sm:text-sm", place.title, actions != null && place.room)}

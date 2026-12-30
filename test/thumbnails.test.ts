@@ -79,7 +79,17 @@ describe("cached thumbnails", () => {
     const { GET } = await import("@/lib/application/thumbnail");
     const mine = await GET(new Request(`${origin}/api/thumbnails/${site.slug}?v=${version.id}`, { headers: owner.headers }), params(site.slug));
     expect(mine.status).toBe(200);
-    expect(mine.headers.get("cache-control")).toContain("immutable");
+    const exact = async (v: string) => GET(new Request(origin + "/api/thumbnails/" + site.slug + "?v=" + v + "&exact=1", { headers: owner.headers }), params(site.slug));
+    const match = await exact(version.id);
+    expect(match.status).toBe(200);
+    const gone = await exact(version.id + ".p1");
+    expect(gone.status).toBe(404);
+    expect(gone.headers.get("cache-control")).toBe("no-store");
+    // The same version URL can be reopened in this browser by a different account.
+    for (const result of [mine, match]) {
+      expect(result.headers.get("cache-control")).toBe("private, no-cache");
+      expect(result.headers.get("vary")).toBe("Cookie, Authorization, X-Artifact-Share");
+    }
     expect(mine.headers.get("x-thumbnail-version")).toBe(version.id);
     expect([...new Uint8Array(await mine.arrayBuffer())]).toEqual([...IMAGE]);
     expect((await GET(new Request(`${origin}/api/thumbnails/${site.slug}`, { headers: stranger.headers }), params(site.slug))).status).toBe(404);
@@ -340,4 +350,67 @@ it("invalidates committed data images without notification and cleans replaced o
   expect(await purgeDeletedSite(site.id, future, future, () => getCleanup().removeSite(site.id))).toBe(true);
   await expect(storage.readThumbnail(site.id)).rejects.toThrow();
   await expect(storage.readThumbnail(site.id, true)).rejects.toThrow();
+});
+
+it("drops the previous preview from the catalog and exact URLs even when the content has not changed", async () => {
+  const { readFeed } = await import("../apps/api/src/directory");
+  const { listSiteSummaries } = await import("@/lib/db-sites");
+  const { GET } = await import("@/lib/application/thumbnail");
+  const { flushThumbnailsForTests } = await import("@/lib/thumbnails");
+  const { PUT } = await import("@/lib/application/site-preview");
+  const owner = await actor();
+  const { site, version } = await createSite({ mode: "paste", html: "<h1>Report</h1>" }, { ownerId: owner.user.id });
+  await rbacQuery("UPDATE sites SET visibility='public' WHERE id=$1", [site.id]);
+  await flushThumbnailsForTests();
+  const feed = async () => (await (await readFeed(new Request(origin + "/?controls=cards", { headers: owner.headers }))).json()).sites[0];
+  const anonymous = async () => (await listSiteSummaries()).find(each => each.slug === site.slug);
+  const exact = () => GET(new Request(origin + "/api/thumbnails/" + site.slug + "?v=" + version.id + "&exact=1", { headers: owner.headers }), params(site.slug));
+  expect(await feed()).toMatchObject({ thumbnailVersion: version.id });
+  expect(await anonymous()).toMatchObject({ thumbnailVersion: version.id });
+  expect((await exact()).status).toBe(200);
+  failNext = 10;
+  const changed = await PUT(new Request(origin + "/preview", {
+    method: "PUT", headers: { ...owner.headers, "content-type": "application/json" },
+    body: JSON.stringify({ card: { template: "report", facts: ["4%"] } }),
+  }), params(site.slug));
+  expect(changed.status).toBe(200);
+  await flushThumbnailsForTests();
+  expect((await feed()).thumbnailVersion).toBeUndefined();
+  expect(await anonymous()).toBeDefined();
+  expect((await anonymous())?.thumbnailVersion).toBeUndefined();
+  expect((await exact()).status).toBe(404);
+});
+
+it("never serves replacement bytes under an old exact key while a capture is being replaced", async () => {
+  const { GET } = await import("@/lib/application/thumbnail");
+  const { flushThumbnailsForTests } = await import("@/lib/thumbnails");
+  const owner = await actor();
+  const { site, version } = await createSite({ mode: "paste", html: "<h1>One</h1>" }, { ownerId: owner.user.id });
+  await flushThumbnailsForTests();
+  const storage = getThumbnails(), read = storage.readThumbnail.bind(storage);
+  let reading!: () => void, resume!: () => void;
+  const entered = new Promise<void>(resolve => { reading = resolve; });
+  const barrier = new Promise<void>(resolve => { resume = resolve; });
+  const spy = vi.spyOn(storage, "readThumbnail").mockImplementationOnce(async (...args) => {
+    reading();
+    await barrier;
+    return read(...args);
+  });
+  try {
+    const pending = GET(new Request(origin + "/api/thumbnails/" + site.slug + "?v=" + version.id + "&exact=1", { headers: owner.headers }), params(site.slug));
+    await entered;
+    image = new Uint8Array(8192).fill(9);
+    // Start outside the reader's transaction. A serialized writer will wait for the reader.
+    const replace = editSite(site.slug, { content: "<h1>Two</h1>" }, testAudit()).then(() => flushThumbnailsForTests());
+    await Promise.race([replace, new Promise(resolve => setTimeout(resolve, 200))]);
+    resume();
+    const response = await pending;
+    await replace;
+    expect(response.status).toBe(200);
+    expect(Buffer.from(await response.arrayBuffer()).equals(Buffer.from(IMAGE))).toBe(true);
+    expect(Buffer.from(await read(site.id)).equals(Buffer.from(image))).toBe(true);
+  } finally {
+    resume();
+    spy.mockRestore();
+  }
 });

@@ -1,5 +1,7 @@
+import { useId, useState } from "react";
 import type { BrowserAccount } from "@reslope/contracts/browser";
-import { Banner, Button, Segmented, SettingsItem, SettingsRows } from "../design";
+import { Banner, Button, Segmented, SettingsItem, SettingsRows, Switch } from "../design";
+import { useCoverPreference } from "../feed/cover-preference";
 import { PageSection, pageColumn } from "../page-section";
 import { useUi } from "../runtime";
 import NewArtifactAccess, { useNewArtifactAccess } from "../sharing/new-artifact-access";
@@ -12,13 +14,30 @@ import { usePackageJobs } from "./use-package-jobs";
 /** What `?tab=` has named over time, and the section that has it now. */
 const SECTIONS: Record<string, string> = { sharing: "new-artifacts", tokens: "apps", connections: "apps", uploads: "uploads", claim: "browser" };
 
+export function CoverSetting() {
+  const { t } = useUi(), { allowed, enabled, save } = useCoverPreference();
+  const id = useId(), hint = useId();
+  const [failed, setFailed] = useState(false);
+  return <SettingsItem inline title={<label htmlFor={id}>{t("Illustrated covers")}</label>} description={<>
+    <span id={hint}>{allowed
+      ? t("Show illustrations when available in this library on this device. Turn off to see standard previews.")
+      : t("Your administrator has turned off illustrated covers. Your library shows standard previews.")}</span>
+    {failed && <span role="alert">{t("Could not save your choice on this device.")}</span>}
+  </>}>
+    <Switch id={id} aria-describedby={hint} disabled={!allowed} checked={enabled} onChange={event => setFailed(!save(event.target.checked))} />
+  </SettingsItem>;
+}
+
 function Appearance() {
   const { t } = useUi(), { mode, setMode } = useTheme();
   return <PageSection id="appearance" title={t("Appearance")}>
-    <SettingsRows><SettingsItem title={t("Theme")}>
-      <Segmented aria-label={t("Theme")} value={mode} onValueChange={value => setMode(value as ThemeMode)}
-        options={[{ value: "system", label: t("System") }, { value: "light", label: t("Light") }, { value: "dark", label: t("Dark") }]} />
-    </SettingsItem></SettingsRows>
+    <SettingsRows>
+      <SettingsItem title={t("Theme")}>
+        <Segmented aria-label={t("Theme")} value={mode} onValueChange={value => setMode(value as ThemeMode)}
+          options={[{ value: "system", label: t("System") }, { value: "light", label: t("Light") }, { value: "dark", label: t("Dark") }]} />
+      </SettingsItem>
+      <CoverSetting />
+    </SettingsRows>
   </PageSection>;
 }
 

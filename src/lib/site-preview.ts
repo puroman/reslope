@@ -1,4 +1,7 @@
+import { createHash } from "node:crypto";
 import { z } from "zod";
+import { illustrationSchema } from "@reslope/contracts/covers/input";
+import type { Illustration } from "@reslope/contracts/covers";
 import { rbacQuery } from "@/lib/db";
 import type { RbacQuery } from "@/lib/rbac-store";
 import { BadRequestError } from "@/lib/errors";
@@ -8,7 +11,7 @@ export const PREVIEW_PNG_MAX_BYTES = 2 * 1024 * 1024;
 const IMAGE_MAX_BYTES = 512 * 1024;
 const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
-export const previewCardSchema = z.object({
+const legacyCard = z.object({
   headline: z.string().trim().min(1).max(90).describe("Large line: what the artifact is, in a few words. Defaults to the title."),
   summary: z.string().trim().max(220).optional().describe("One sentence on what it is for and who it helps. Defaults to the description."),
   facts: z.array(z.string().trim().min(1).max(48)).max(4).optional().describe("Up to four short facts shown as chips: area, date, status, key number."),
@@ -16,10 +19,11 @@ export const previewCardSchema = z.object({
   kind: z.string().trim().max(32).optional().describe("Small label above the headline, e.g. Report, Prototype, Design review."),
   image: z.string().max(Math.ceil(IMAGE_MAX_BYTES / 3) * 4).optional().describe("Optional base64 PNG or JPEG (up to 512 KiB) shown on the right: a key screen, chart or diagram."),
 }).strict();
-export type PreviewCard = z.infer<typeof previewCardSchema>;
+export const previewCardSchema = z.union([legacyCard.partial({ headline: true }), illustrationSchema]);
+export type PreviewCard = z.infer<typeof legacyCard> & Partial<Illustration>;
 
 export const previewInputSchema = z.union([
-  z.object({ card: previewCardSchema.partial({ headline: true }) }).strict(),
+  z.object({ card: previewCardSchema }).strict(),
   z.object({ html: z.string().min(1) }).strict(),
   z.object({ png: z.string().min(1) }).strict(),
   z.object({ auto: z.literal(true) }).strict(),
@@ -27,7 +31,7 @@ export const previewInputSchema = z.union([
 ]);
 export type PreviewInput = z.infer<typeof previewInputSchema>;
 export type PreviewSource = "default" | "card" | "auto" | "html" | "png" | "page";
-export interface StoredPreview { source: PreviewSource; body: string; revision: number; updatedAt: number }
+export interface StoredPreview { source: PreviewSource; body: string; coverVersionId?: string; revision: number; updatedAt: number }
 
 function imageMime(base64: string): "image/png" | "image/jpeg" {
   const bytes = Buffer.from(base64, "base64");
@@ -39,7 +43,7 @@ function imageMime(base64: string): "image/png" | "image/jpeg" {
 
 export function toStored(input: PreviewInput): { source: PreviewSource; body: string } {
   if ("card" in input) {
-    if (input.card.image) imageMime(input.card.image);
+    if ("image" in input.card && input.card.image) imageMime(input.card.image);
     return { source: "card", body: JSON.stringify(input.card) };
   }
   if ("html" in input) {
@@ -56,18 +60,18 @@ export function toStored(input: PreviewInput): { source: PreviewSource; body: st
 }
 
 export async function getSitePreview(siteId: string, q: RbacQuery = rbacQuery): Promise<StoredPreview | null> {
-  const [row] = await q("SELECT source, body, revision, updated_at FROM site_previews WHERE site_id=$1", [siteId]);
-  return row ? { source: String(row.source) as PreviewSource, body: String(row.body), revision: Number(row.revision), updatedAt: Number(row.updated_at) } : null;
+  const [row] = await q("SELECT source, body, revision, updated_at, cover_version_id FROM site_previews WHERE site_id=$1", [siteId]);
+  return row ? { coverVersionId: row.cover_version_id ? String(row.cover_version_id) : undefined, source: String(row.source) as PreviewSource, body: String(row.body), revision: Number(row.revision), updatedAt: Number(row.updated_at) } : null;
 }
 
 export async function putSitePreview(siteId: string, input: PreviewInput | null, userId: string | null, q: RbacQuery = rbacQuery): Promise<number> {
   const { source, body } = input ? toStored(input) : { source: "default" as const, body: "" };
   await q(
-    `INSERT INTO site_previews(site_id, source, body, revision, updated_by, updated_at) VALUES($1, $2, $3,
-       COALESCE((SELECT t.preview_revision FROM site_thumbnails t WHERE t.site_id=$1), 0) + 1, $4, $5)
+    `INSERT INTO site_previews(site_id, source, body, revision, updated_by, updated_at, cover_version_id) VALUES($1, $2, $3,
+       COALESCE((SELECT t.preview_revision FROM site_thumbnails t WHERE t.site_id=$1), 0) + 1, $4, $5, CASE WHEN $6=1 THEN (SELECT current_version_id FROM sites WHERE id=$1) END)
      ON CONFLICT (site_id) DO UPDATE SET source = excluded.source, body = excluded.body, revision = site_previews.revision + 1,
-       updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
-    [siteId, source, body, userId, Date.now()],
+       updated_by = excluded.updated_by, updated_at = excluded.updated_at, cover_version_id = excluded.cover_version_id`,
+    [siteId, source, body, userId, Date.now(), input && "card" in input && "template" in input.card ? 1 : 0],
   );
   const [row] = await q("SELECT revision FROM site_previews WHERE site_id=$1", [siteId]);
   return Number(row.revision);
@@ -82,10 +86,22 @@ export async function refreshDerivedPreview(siteId: string): Promise<void> {
   if (await bumpDerivedPreview(siteId, rbacQuery)) await (await import("@/lib/thumbnails")).scheduleThumbnailForSite(siteId);
 }
 
-export function describePreview(preview: StoredPreview | null) {
+export function describePreview(preview: StoredPreview | null, versionId?: string, verifyImage = false) {
   if (!preview) return { source: "default" as const, revision: 0 };
   if (preview.source === "default") return { source: "default" as const, revision: preview.revision, updatedAt: preview.updatedAt };
-  return { source: preview.source, revision: preview.revision, updatedAt: preview.updatedAt, ...(preview.source === "card" ? { card: { ...JSON.parse(preview.body), image: undefined } } : {}) };
+  const card = preview.source === "card" ? JSON.parse(preview.body) : null;
+  if (card?.template && (!preview.coverVersionId || preview.coverVersionId !== versionId)) {
+    return { source: "default" as const, revision: preview.revision };
+  }
+  return {
+    source: preview.source, revision: preview.revision, updatedAt: preview.updatedAt,
+    ...(card && { card: { ...card, image: undefined } }),
+    ...(card?.template && { coverVersionId: preview.coverVersionId }),
+    // Editors can verify a replay without returning the embedded image to readers.
+    ...(verifyImage && card && !card.template && {
+      cardImageSha256: card.image ? createHash("sha256").update(card.image, "base64").digest("hex") : null,
+    }),
+  };
 }
 
 const escape = (text: string) => text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);

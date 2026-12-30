@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useLocation } from "react-router";
 import { parseDirectoryPageSize } from "@reslope/contracts/directory";
+import { artifactReferenceHref } from "@reslope/ui/feed/artifact-status";
 import { forgetRecentEntrance } from "@reslope/ui/feed/recent";
 import { updateRecent } from "@reslope/ui/feed/recent-store";
 import type { RecentShelf } from "@reslope/ui/feed/use-recent-shelf";
@@ -29,8 +30,10 @@ export function recentListing(shelf: RecentShelf, params: URLSearchParams, local
     query: { scope: "feed", folder: "all", sharing: "all", kind, sort, page, pageSize, q, tags: [] }, total,
     items: matching.slice(page * pageSize, (page + 1) * pageSize).map(({summary, href, preview, unavailable}) => {
       const current = live.get(summary.slug);
-      const pinned = href !== "/s/" + encodeURIComponent(summary.slug);
-      return { ...(pinned ? {} : current), id: summary.slug, title: summary.title, kind: summary.kind, updatedAt: summary.updatedAt,
+      // A plain recent link opens the latest version, even when the feed recommends an older official one.
+      const sameDestination = href === "/s/" + encodeURIComponent(summary.slug)
+        && href === artifactReferenceHref(summary.slug, current?.status);
+      return { ...(sameDestination ? current : {}), id: summary.slug, title: summary.title, kind: summary.kind, updatedAt: summary.updatedAt,
         authorName: summary.authorName, versionCount: summary.versionCount, takenDownAt: summary.takenDownAt,
         status: summary.status,
         // Undefined where nobody knows: then the menu offers neither Pin nor Unpin.

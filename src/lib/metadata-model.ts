@@ -42,9 +42,10 @@ export const toSite = (row: Row): Site => ({
 });
 
 export interface InsertVersionInput extends Pick<Version, "id" | "siteId" | "entry" | "fileCount" | "byteSize" | "source">,
-  Partial<Pick<Version, "capabilities" | "packageMeta">> { official?: boolean }
+  Partial<Pick<Version, "capabilities" | "packageMeta" | "documentFormat">> { official?: boolean }
 const versionFields = columns<Version>("id", "siteId", "entry", "fileCount", "byteSize", "source", "createdAt");
 export const toVersion = (row: Row): Version => ({
+  ...(row.document_format ? { documentFormat: row.document_format as Version["documentFormat"] } : {}),
   ...versionFields(row), capabilities: decode(row.capabilities), ...(row.package_meta ? { packageMeta: decode(row.package_meta) } : {}),
 });
 

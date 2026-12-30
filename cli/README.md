@@ -336,6 +336,11 @@ reslope publish report.html --title "Q3 churn" --tag project:cloud --tag type:re
 - **`--tag <tag>`** gives one tag; repeat it for more, up to 20.
 - **`--card <json>`, `--card-png <file>` or `--card-html <file>`** sets the feed card, as `reslope preview` does. A PNG has up to
   2 MiB, HTML up to 256 KiB. A PDF or Office document keeps its cover and takes no card.
+  For an illustrated cover on a page, use [one of the templates](../src/content/preview-skill.md).
+  For example, publish a dashboard with `--card '{"template":"dashboard","series":[4,6,2,9,5],"summary":"Tickets · Mon–Fri"}'`.
+  To replace it, use `reslope preview SLUG --card '{"template":"report","facts":["84%"]}'`.
+  A template is for one version. Update the values with each publication. The library draws it
+  locally, even without a renderer. `--save` downloads the conventional image when available.
 - **`--folder <id>`** files it in one of your folders. A shared folder is refused with exit code 2 and `sharing_would_change`, because
   filing there changes who can open the artifact. Publish without `--folder`, then run `reslope set SLUG --folder ID`, which shows the change and asks.
 

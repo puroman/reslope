@@ -134,7 +134,7 @@ async function fullView(request: Request, { site, version, session }: View): Pro
   const metadata = {
     status: await projectStatus(request, site, session, version.id, permissions.canManageLifecycle),
     slug: site.slug, url: siteUrl(site.slug), ...access, title: site.title, description: await getDescription(site.id),
-    preview: describePreview(await getSitePreview(site.id)), kind: site.kind,
+    preview: describePreview(await getSitePreview(site.id), version.id), kind: site.kind,
     site: { ...publicSite(site), ...(!showsOwner && { ownerId: undefined }), ...access },
     version: { ...version, ...versionCapabilities(version.capabilities) },
   };

@@ -68,7 +68,8 @@ export async function readDirectory(viewer: ListViewer, input: DirectoryQuery, o
     feedRelationships[String(row.slug)] = Number(row.is_owner) ? "owned" : Number(row.is_shared) ? "shared" : "public";
   }
   const near = rows.filter(row => tenants.has(String(row.tenant_id)));
-  const [people, tags] = await Promise.all([loadSiteParticipants(near.map(row => String(row.id))), loadSiteTags(rows.map(row => String(row.id)))]);
+  const tagIds = new Set(rows.concat(rail?.pins ?? []).map(row => String(row.id)));
+  const [people, tags] = await Promise.all([loadSiteParticipants(near.map(row => String(row.id))), loadSiteTags([...tagIds])]);
   const permissions = personal ? await permissionsForPage(rows, session) : {};
   const assign: Record<string, string> = {};
   const sites = rows.map(row => {
@@ -79,5 +80,5 @@ export async function readDirectory(viewer: ListViewer, input: DirectoryQuery, o
   const missing = rows.some(row => row.taken_down_at == null && row.kind !== "document" && !row.thumbnail_version);
   if (missing && options.scheduleThumbnailBackfill !== false) catchUpThumbnails();
   return { ...page, sites, tagGroups, permissions, folders: { folders, assign }, ...(relationships && { feedRelationships }),
-    pinnedSites: rail?.pins.map(row => summary(row, true, tenants)), pinnedSlugs: rail?.pinnedSlugs, scopeCounts: rail?.scopeCounts };
+    pinnedSites: rail?.pins.map(row => ({ ...summary(row, true, tenants), tags: tags.get(String(row.id)) ?? [] })), pinnedSlugs: rail?.pinnedSlugs, scopeCounts: rail?.scopeCounts };
 }

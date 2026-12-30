@@ -1,7 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import sharp from "sharp";
-import { rbacQuery } from "@/lib/db";
+import { readyThumbnailSql } from "@/lib/thumbnail-sql";
+import { siteDataTransaction } from "@/lib/db";
 import { thumbnailCardKey } from "@/lib/share-card";
 import { getThumbnails } from "@/lib/storage";
 import { config } from "@/lib/config";
@@ -30,14 +31,16 @@ export async function composeCardImage(preview?: Uint8Array): Promise<Buffer> {
 }
 
 export async function externalThumbnailCard(siteId: string, key: string): Promise<Response> {
-  const [row] = await rbacQuery(
-    "SELECT version_id, preview_revision, data_digest FROM site_thumbnails WHERE site_id=$1 AND status='ready'", [siteId],
-  );
-  if (!row || key !== thumbnailCardKey(String(row.version_id), Number(row.preview_revision))) {
-    return new Response(null, { status: 404 });
-  }
-  const preview = row.data_digest === null ? await getThumbnails().readThumbnail(siteId) : undefined;
-  return new Response(new Uint8Array(await composeCardImage(preview)), { headers: CARD_IMAGE_HEADERS });
+  // Match the key and read its bytes under the same lock as the thumbnail writer.
+  const result = await siteDataTransaction(siteId, async q => {
+    const [row] = await q(
+      `SELECT t.version_id, t.preview_revision, t.data_digest ${readyThumbnailSql} AND t.site_id=$1`, [siteId],
+    );
+    if (!row || key !== thumbnailCardKey(String(row.version_id), Number(row.preview_revision))) return null;
+    return { preview: row.data_digest === null ? await getThumbnails().readThumbnail(siteId) : undefined };
+  });
+  if (!result) return new Response(null, { status: 404 });
+  return new Response(new Uint8Array(await composeCardImage(result.preview)), { headers: CARD_IMAGE_HEADERS });
 }
 
 export const CARD_IMAGE_HEADERS = {

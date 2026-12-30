@@ -44,6 +44,34 @@ export function library(id: string) {
   return { pinned: all.filter(({ pinned }) => pinned), items: all.filter(({ pinned }) => !pinned) };
 }
 
+/** A development-only library for comparing the native drawings with the same cards on the web. */
+export const coverLibrary: Partial<Data> = {
+  twoColumns: true,
+  readArtifacts: async () => {
+    const covers: [title: string, kind: Artifact["kind"], jacket?: Artifact["jacket"]][] = [
+      ["Loose ends", "folder"],
+      ["Handbook", "document", { template: "document" }],
+      ["Launch plan", "document", { template: "deck" }],
+      ["Roster", "single", { template: "app", summary: "Shift planner", facts: ["Iris", "Maya", "Jules"] }],
+      ["Queue · East", "single", { template: "dashboard", summary: "Tickets by weekday", series: [4, 6, 2, 9, 5, 4, 2] }],
+      ["Queue · West", "single", { template: "dashboard", summary: "Tickets by hour", series: [1, 1, 2, 2, 3, 5, 5, 5, 4, 8, 10, 11, 12, 15, 13, 12, 12, 11, 7, 6, 3, 2, 1, 1] }],
+      ["Citrus tart", "single", { template: "recipe", facts: ["Lemon", "Butter", "Sugar"] }],
+      ["Field notes", "document", { template: "research" }],
+      ["Weekend", "single", { template: "todo", summary: "Packing list", facts: ["Tent", "Compass", "Rain shell"], done: 1 }],
+      ["Book a studio", "single", { template: "task", summary: "Friday", facts: ["10 am"] }],
+      ["Retention", "single", { template: "report", summary: "March cohort", facts: ["84%"] }],
+      ["Pigments", "single", { template: "palette" }],
+      ["Routes", "folder", { template: "map" }],
+      ["A long guide to wayfinding in the coastal wetlands of the Atlantic", "document", { template: "document" }],
+    ];
+    const items = covers.map(([title, kind, jacket], i): Artifact => ({
+      slug: `sample-${i}`, title, kind, jacket, page: `/s/sample-${i}`, updatedAt: Date.now() - (i + 1) * hour,
+      own: true, official: false, pinned: false,
+    }));
+    return { ok: true, more: false, pinned: [], items };
+  },
+};
+
 const folders: Record<string, number[]> = { Finance: [0], Harbour: [1, 8, 9], Northwind: [2, 5, 10], Platform: [4, 6, 7], Legal: [3] };
 
 function folder(name: string) {
@@ -121,6 +149,7 @@ export const sampleData: Omit<Data, "allowsHttp" | "setAllowsHttp" | "openLibrar
   readNoticeTarget: async () => ({ ok: false, reason: "unreachable" }),
   readNotice: async () => true,
   hasUnread: async () => true,
+  coverSettings: { allowed: true, enabled: true, setEnabled() {} },
   twoColumns: false,
   setTwoColumns() {},
   appearance: "system",

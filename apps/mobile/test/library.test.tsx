@@ -121,6 +121,31 @@ describe("a page of artifacts", () => {
       [["/s/a?version=v%203", true, undefined], ["/s/b", false, "v4"], ["/s/c", false, undefined], ["/s/d", false, undefined]]);
   });
 
+  it("draws a verified illustration without keeping its facts in recent entries", async () => {
+    const illustration = { template: "report", facts: ["84%"], colors: { paper: "#146d44", accent: "#dfed65" }, edition: 13 };
+    sites.alex = [site("a", { illustration }), site("b", { kind: "document", documentFormat: "pptx" }),
+      site("c", { illustration: { ...illustration, image: "blocked" } }),
+      site("d", { illustration: { template: "research", artwork: [{ x: 1, y: 2, w: 32, h: 13, fill: "ink" }] } })];
+    const alex = await add("alex"), page = await readArtifacts(alex, 0, never);
+    assert.ok(page.ok);
+    assert.deepEqual(page.items[0].jacket, illustration);
+    assert.equal(page.items[1].jacket?.template, "deck");
+    assert.equal(page.items[2].jacket, undefined);
+    assert.deepEqual(page.items[3].jacket?.artwork, [{ x: 1, y: 2, w: 32, h: 13, fill: "ink" }]);
+    rememberOpened(alex, page.items[0]);
+    assert.equal(recentsOf(alex).opened[0].jacket, undefined);
+  });
+
+  it("reads a cover footer from the current listing only when the author asked for it", async () => {
+    const illustration = { template: "research", useDescription: true };
+    sites.alex = [site("a", { illustration, description: "Wetland survey" }), site("b", { illustration }),
+      site("c", { illustration: { template: "research" }, description: "Omitted" }),
+      site("d", { illustration, description: "x".repeat(210) + " Wetland survey" })];
+    const page = await readArtifacts(await add("alex"), 0, never);
+    assert.ok(page.ok);
+    assert.deepEqual(page.items.map(item => item.jacket?.summary), ["Wetland survey", undefined, undefined, "x".repeat(210) + " Wetland s"]);
+  });
+
   it("leaves out what cannot be an artifact's address", async () => {
     sites.alex = [site("good_-1"), site(".."), site("a/b"), site("a%2fb"), site("")];
     const page = await readArtifacts(await add("alex"), 0, never);
@@ -306,12 +331,12 @@ describe("a cover", () => {
 
   it("stays on the phone under its own version", async () => {
     const alex = await add("alex");
-    covers = { a: [png] };
+    covers = { a: [png, { "cache-control": "private, no-cache" }] };
     assert.equal(keptCover(alex, art("a")), undefined);
     await loadCover(alex, art("a"), never);
     assert.equal(keptCover(alex, art("a")), `file:///cache/covers/${alex.id}/a.v1`);
     assert.equal(keptCover(alex, art("a", "v2")), undefined);
-    assert.equal(pictures()[0].url.search, "?v=v1");
+    assert.equal(pictures()[0].url.search, "?v=v1&exact=1");
   });
 
   it("never lies on the phone if it shows shared data, or if there is no space", async () => {
@@ -690,17 +715,39 @@ describe("the page of a library", () => {
     assert.deepEqual(own.slice(-2), ["דנה לוי", " · 4h"]);
   });
 
-  it("shows pictures from the phone only, and the title where there is none", async () => {
+  it("keeps one accessible title and draws the fallback until the phone has a picture", async () => {
     sites.alex = [site("a", { thumbnailVersion: "v1" }), site("b", { thumbnailVersion: "v1" }), site("c")];
     covers = { a: [png] };
     const { id } = await add("alex");
     await draw();
     assert.deepEqual(images(), [`file:///cache/covers/${id}/a.v1`]);
-    assert.deepEqual(["a", "b", "c"].map(slug => text().split(`Title of ${slug}`).length - 1), [1, 2, 2]);
+    const labels = () => ["a", "b", "c"].map(slug => text().split(`Title of ${slug}`).length - 1);
+    const drawings = () => [...document.querySelectorAll("article [aria-hidden=true]")].flatMap(node =>
+      node.textContent?.match(/Title of [abc]/g) ?? []);
+    assert.deepEqual(labels(), [1, 1, 1]);
+    assert.deepEqual(drawings(), ["Title of b", "Title of c"]);
     // It is made meanwhile.
     covers.b = [webp];
     await pull();
     assert.deepEqual([images().length, pictures().length], [2, 3]);
+    assert.deepEqual(labels(), [1, 1, 1]);
+    assert.deepEqual(drawings(), ["Title of c"]);
+  });
+
+  it("uses the conventional capture and title fallback after illustrations are switched off", async () => {
+    sites.alex = [site("a", { thumbnailVersion: "v1", illustration: { template: "report", facts: ["84%"] } }), site("b")];
+    covers = { a: [png] };
+    const { id } = await add("alex");
+    await draw();
+    assert.match(document.body.textContent!, /84%/);
+    assert.doesNotMatch(text(), /84%/);
+    assert.equal(pictures().length, 0);
+    const off = { coverSettings: { allowed: true, enabled: false, setEnabled() {} } };
+    world = { ...world, ...off };
+    await draw();
+    assert.deepEqual(images(), [`file:///cache/covers/${id}/a.v1`]);
+    assert.doesNotMatch(document.body.textContent!, /84%/);
+    assert.equal(text().split("Title of b").length - 1, 2);
   });
 
   it("asks once for a picture that the phone keeps, also after the page was closed", async () => {

@@ -10,7 +10,7 @@ import { DataProvider, useData, type Appearance, type CommentServer, type Data, 
 import { ArtifactView } from "@/parts/artifact-view";
 import { Button } from "@/parts/button";
 import { addresses, texts, wrongLinks } from "@/samples/comment-links";
-import { library, notices, sampleData, servers, studio, team } from "@/samples/data";
+import { coverLibrary, library, notices, sampleData, servers, studio, team } from "@/samples/data";
 import { begunComments, lostPicture, sampleComments, samplePicture } from "@/samples/comments";
 import { Hostile } from "@/samples/hostile";
 import { useMarker } from "@/samples/marker";
@@ -152,6 +152,8 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   // The menu is opened by holding a card: "Pin" in it fails here.
   "library-pinfailed": { screen: <Current />, data: { setPinned: async () => false } },
   "library-grid": { screen: <Current />, data: { twoColumns: true } },
+  "library-covers": { screen: <Current />, data: coverLibrary },
+  "library-covers-off": { screen: <Current />, data: { ...coverLibrary, coverSettings: { allowed: false, enabled: false, setEnabled() {} } } },
   "library-empty": { screen: <Current />, data: { readArtifacts: async () => ({ ok: true, more: false, pinned: [], items: [] }) } },
   "library-loading": { screen: <Current />, data: { readArtifacts: () => never } },
   "library-noanswer": { screen: <Current />, ...answer("offline") },
@@ -285,6 +287,7 @@ export function State() {
 /** The settings and the choice of a library last as long as the state is open. It starts with the phone's light or dark, whatever the app itself is set to. */
 function Sample({ data, children }: { data?: Partial<Data>; children: ReactNode }) {
   const [allowsHttp, setAllowsHttp] = useState(data?.allowsHttp ?? false);
+  const [enabled, setEnabled] = useState(true);
   const [twoColumns, setTwoColumns] = useState(data?.twoColumns ?? false);
   const [appearance, setAppearance] = useState<Appearance>("system");
   useEffect(() => Uniwind.setTheme(appearance), [appearance]);
@@ -293,7 +296,7 @@ function Sample({ data, children }: { data?: Partial<Data>; children: ReactNode 
   const [accounts, setAccounts] = useState(data?.accounts ?? sampleData.accounts);
   const openLibrary = (id: string) => setAccounts({ ...accounts, current: accounts.libraries.find(library => library.id === id) });
   const closeLeft = () => setAccounts({ ...accounts, left: undefined });
-  return <DataProvider value={{ ...sampleData, ...data, accounts, openLibrary, closeLeft, allowsHttp, setAllowsHttp, twoColumns, setTwoColumns, appearance, setAppearance, controlsPlace, setControlsPlace, offlineLimit, setOfflineLimit }}>{children}</DataProvider>;
+  return <DataProvider value={{ ...sampleData, coverSettings: { allowed: true, enabled, setEnabled }, ...data, accounts, openLibrary, closeLeft, allowsHttp, setAllowsHttp, twoColumns, setTwoColumns, appearance, setAppearance, controlsPlace, setControlsPlace, offlineLimit, setOfflineLimit }}>{children}</DataProvider>;
 }
 
 function StateList({ unknown }: { unknown: string }) {

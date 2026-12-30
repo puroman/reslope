@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { closeDbForTests, rbacQuery } from "@/lib/db";
@@ -180,4 +181,124 @@ describe("custom previews and server cards", () => {
     expect(html).toContain("Q3 review");
     expect(html).not.toMatch(/https?:\/\//);
   });
+});
+
+it("keeps an explicit template out of the conventional capture and suppresses further preview prompts", async () => {
+  const owner = await actor();
+  const { site, version } = await createSite({ mode: "paste", html: "<h1>Hidden heading</h1>" }, { ownerId: owner.user.id });
+  const { flushThumbnailsForTests } = await import("@/lib/thumbnails");
+  await flushThumbnailsForTests();
+  requests = [];
+  const { PUT } = await import("@/lib/application/site-preview");
+  const card = { template: "dashboard", headline: "Peak <day>", series: [4, 6, 2, 9, 5],
+    colors: { paper: "#194d35", accent: "#ffdb57" }, edition: 19 };
+  const save = (value: unknown) => PUT(put("/preview", owner.headers, { card: value }), params(site.slug));
+  for (const bad of [{ ...card, template: "unknown" }, { ...card, image: "x" }, { ...card, series: [-2, 3] },
+    { ...card, colors: { paper: "red", accent: "#ffdb57" } }, { ...card, series: Array(49).fill(1) }, { ...card, template: "recipe" }, { template: "todo", done: 2, facts: ["One"] }]) {
+    expect((await save(bad)).status).toBe(400);
+  }
+  expect(await (await save(card)).json()).toMatchObject({ source: "card", card, revision: 1, coverVersionId: version.id });
+  await flushThumbnailsForTests();
+  expect(requests.map(r => r.path)).toEqual(["/forms/chromium/screenshot/url"]);
+  expect(requests[0].url).toContain("__artifact_frame");
+  const { publicationPreview } = await import("@/lib/application/publication-preview");
+  expect(await publicationPreview({ slug: site.slug, versionId: version.id })).toBeUndefined();
+  const { readFeed } = await import("../apps/api/src/directory");
+  const feed = async () => (await (await readFeed(new Request(origin + "/?controls=cards", { headers: owner.headers }))).json()).sites[0];
+  expect(await feed()).toMatchObject({ illustration: card, thumbnailVersion: version.id + ".p1" });
+  await editSite(site.slug, { content: "<h1>New page</h1>" }, testAudit());
+  await flushThumbnailsForTests();
+  expect((await feed()).thumbnailVersion).toBeTruthy();
+  await rbacQuery("UPDATE sites SET official_version_id=$1 WHERE id=$2", [version.id, site.id]);
+  const earlier = await feed();
+  expect(earlier.thumbnailVersion).toBeUndefined();
+  expect(earlier.illustration).toEqual(card);
+  // If rendering a replacement fails, the old capture stays on disk.
+  await rbacQuery("UPDATE sites SET official_version_id=NULL WHERE id=$1", [site.id]);
+  await rbacQuery("UPDATE site_thumbnails SET version_id=$1 WHERE site_id=$2", [version.id, site.id]);
+  const latest = await feed();
+  expect(latest.status.recommended.basis).toBe("latest");
+  expect(latest.thumbnailVersion).toBeUndefined();
+});
+
+it("projects an authored cover only on the matching readable feed version without a renderer", async () => {
+  const { readFeed } = await import("../apps/api/src/directory");
+  const { PUT } = await import("@/lib/application/site-preview");
+  const url = process.env.RESLOPE_GOTENBERG_URL;
+  delete process.env.RESLOPE_GOTENBERG_URL;
+  try {
+    const owner = await actor();
+    const { site, version } = await createSite({ mode: "paste", html: "<h1>Secrets</h1>" }, { ownerId: owner.user.id });
+    const card = { template: "report", facts: ["84%"] };
+    const feed = async () => (await (await readFeed(new Request(origin + "/?controls=cards", { headers: owner.headers }))).json()).sites[0];
+    await PUT(put("/preview", owner.headers, { card }), params(site.slug));
+    expect(await feed()).toMatchObject({ illustration: card });
+    expect(JSON.stringify(await feed())).not.toContain("Secrets</h1>");
+    const { GET } = await import("@/lib/application/site-preview");
+    const inspect = async () => (await GET(new Request(origin + "/preview", { headers: owner.headers }), params(site.slug))).json();
+    expect(await inspect()).toMatchObject({ card, coverVersionId: version.id });
+    await editSite(site.slug, { content: "<h1>Updated</h1>" }, testAudit());
+    expect(await inspect()).not.toHaveProperty("coverVersionId");
+    expect((await feed()).illustration).toBeUndefined();
+    await PUT(put("/preview", owner.headers, { card }), params(site.slug));
+    await rbacQuery("UPDATE sites SET official_version_id=$1 WHERE id=$2", [version.id, site.id]);
+    expect((await feed()).illustration).toBeUndefined();
+    await rbacQuery("UPDATE sites SET official_version_id=NULL, taken_down_at=1 WHERE id=$1", [site.id]);
+    expect((await feed())?.illustration).toBeUndefined();
+  } finally {
+    process.env.RESLOPE_GOTENBERG_URL = url;
+  }
+});
+
+it("lets only a preview editor verify an embedded image without handing out the original", async () => {
+  const { GET, PUT } = await import("@/lib/application/site-preview");
+  const { flushThumbnailsForTests } = await import("@/lib/thumbnails");
+  const owner = await actor();
+  const { site } = await createSite({ mode: "paste", html: "<h1>Tides</h1>" }, { ownerId: owner.user.id });
+  await rbacQuery("UPDATE sites SET visibility='public' WHERE id=$1", [site.id]);
+  const read = (headers?: Record<string, string>) => GET(new Request(origin + "/preview", { headers }), params(site.slug));
+  const card = { headline: "Tides" };
+  expect((await PUT(put("/preview", owner.headers, { card: { ...card, image: PNG.toString("base64") } }), params(site.slug))).status).toBe(200);
+  await flushThumbnailsForTests();
+  const response = await read(owner.headers);
+  expect(response.headers.get("cache-control")).toContain("no-store");
+  const editor = await response.json();
+  expect(editor.card).toEqual(card);
+  expect(editor.cardImageSha256).toBe(createHash("sha256").update(PNG).digest("hex"));
+  const reader = await (await read()).json();
+  expect(reader.card).toEqual(card);
+  expect(reader).not.toHaveProperty("cardImageSha256");
+  expect((await PUT(put("/preview", owner.headers, { card }), params(site.slug))).status).toBe(200);
+  await flushThumbnailsForTests();
+  expect(await (await read(owner.headers)).json()).toHaveProperty("cardImageSha256", null);
+});
+
+it("guards both editor writes when the recommended version changes after opening the editor", async () => {
+  const owner = await actor();
+  const { site, version } = await createSite({ mode: "paste", html: "<h1>First</h1>" }, { ownerId: owner.user.id });
+  const { PUT, DELETE } = await import("@/lib/application/site-preview");
+  const { getSitePreview } = await import("@/lib/site-preview");
+  const { flushThumbnailsForTests } = await import("@/lib/thumbnails");
+  await flushThumbnailsForTests();
+  const draft = { card: { template: "research", artwork: "reef" } };
+  expect((await PUT(put("/preview", owner.headers, draft), params(site.slug))).status).toBe(200);
+  await flushThumbnailsForTests();
+  await editSite(site.slug, { content: "<h1>New</h1>" }, testAudit());
+  await flushThumbnailsForTests();
+  const [row] = await rbacQuery("SELECT current_version_id FROM sites WHERE id=$1", [site.id]);
+  const latest = String(row.current_version_id);
+  expect(latest).not.toBe(version.id);
+  const old = await getSitePreview(site.id);
+  expect(old?.coverVersionId).toBe(version.id);
+  const path = "/preview?expected_version=" + latest + "&expected_preview_revision=" + old!.revision + "&expected_recommendation=" + latest;
+  for (const [official, state, isDraft] of [[version.id, "active", false], [null, "retired", false], [null, "active", true]] as const) {
+    await rbacQuery(`UPDATE sites SET official_version_id=$1, lifecycle_state=$2, draft=${isDraft ? "TRUE" : "FALSE"} WHERE id=$3`, [official, state, site.id]);
+    expect((await PUT(put(path, owner.headers, draft), params(site.slug))).status).toBe(409);
+    expect((await DELETE(new Request(origin + path, { method: "DELETE", headers: owner.headers }), params(site.slug))).status).toBe(409);
+    expect(await getSitePreview(site.id)).toEqual(old);
+  }
+  await rbacQuery("UPDATE sites SET draft=FALSE, official_version_id=$1 WHERE id=$2", [latest, site.id]);
+  expect((await PUT(put(path, owner.headers, draft), params(site.slug))).status).toBe(200);
+  await flushThumbnailsForTests();
+  expect((await getSitePreview(site.id))?.coverVersionId).toBe(latest);
 });
