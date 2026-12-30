@@ -61,11 +61,24 @@ async function checkProject(widget: boolean) {
 }
 
 test("action does not provision anything", () => {
-  const app = plugin(config());
+  const app = plugin(config(), { widget: false });
   expect(app.ios.entitlements).toBeUndefined();
   expect(app.extra).toBeUndefined();
   expect(() => plugin(config(), { widget: "false" })).toThrow(/boolean/);
   expect(() => plugin({ ...config(), scheme: "other" })).toThrow(/scheme/);
+});
+test("app.json builds the action by default and opts into the extension only on request", () => {
+  const before = process.env.RESLOPE_ARTIFACT_WIDGET;
+  try {
+    delete process.env.RESLOPE_ARTIFACT_WIDGET;
+    expect(plugin(config()).extra).toBeUndefined();
+    process.env.RESLOPE_ARTIFACT_WIDGET = "1";
+    expect(plugin(config()).extra.eas.build.experimental.ios.appExtensions[0].targetName).toBe("ReslopeWidget");
+    expect(plugin(config(), { widget: false }).extra).toBeUndefined();
+  } finally {
+    if (before === undefined) delete process.env.RESLOPE_ARTIFACT_WIDGET;
+    else process.env.RESLOPE_ARTIFACT_WIDGET = before;
+  }
 });
 test("only the explicit widget build adds an EAS extension", () => {
   const app = plugin(config(), { widget: true });

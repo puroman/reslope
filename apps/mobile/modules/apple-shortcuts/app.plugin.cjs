@@ -50,7 +50,7 @@ function addWidget(project, config) {
   }
 }
 
-module.exports = (config, { widget = false } = {}) => {
+module.exports = (config, { widget = process.env.RESLOPE_ARTIFACT_WIDGET === "1" } = {}) => {
   if (typeof widget !== "boolean") throw new Error("The widget option must be a boolean.");
   if (config.scheme !== "dev.reslope.app" || config.ios?.bundleIdentifier !== "dev.reslope.app") {
     throw new Error("Apple shortcuts require the Reslope app scheme and bundle identifier.");

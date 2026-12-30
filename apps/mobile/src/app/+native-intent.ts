@@ -1,6 +1,8 @@
-/** Which addresses from outside open a screen: none yet, only the sample states of a development build. Everything else
-    leaves the app where it is, or starts it from the beginning. That includes the address that ends a sign-in, which
-    Android hands to the whole app and not only to the browser that waits for it. */
+import { fromLauncher } from "@/shortcut-route";
+
+/** No external parameters pass through. In particular an auth callback delivered to Android is not a navigation. */
 export function redirectSystemPath({ path, initial }: { path: string; initial: boolean }) {
+  const route = fromLauncher(path);
+  if (route) return route;
   return __DEV__ && /^dev\.reslope\.app:\/+state\//.test(path) ? path : initial ? "/" : null;
 }

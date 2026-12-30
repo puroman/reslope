@@ -5,7 +5,7 @@ const register = mock(async () => true);
 const remove = mock(async () => true);
 let loaded = false, widget = false, pending: string | null = null, wake: (() => void) | undefined;
 const native = {
-  register, remove, widgetAvailable: () => widget, available: () => true,
+  register, remove, hideNames: async (keys: string[]) => keys.length === 1 && keys[0] === key, widgetAvailable: () => widget, available: () => true,
   consume() { const value = pending; pending = null; return value; },
   addListener(name: string, callback: () => void) {
     expect(name).toBe("onAppleShortcut");
@@ -47,6 +47,13 @@ test("only explicit presentation fields cross the bridge", async () => {
   expect(remove).not.toHaveBeenCalled();
   expect(await api.removeAppleShortcut(key)).toBe(true);
   expect(remove).toHaveBeenCalledWith(key);
+});
+
+test("logout sends only opaque choice IDs to the native store", async () => {
+  loaded = true;
+  expect(await api.hideAppleShortcutNames([key])).toBe(true);
+  expect(await api.hideAppleShortcutNames(["../private"])).toBe(false);
+  expect(await api.hideAppleShortcutNames([])).toBe(false);
 });
 
 test("a cold launch waits, a warm launch wakes and each is consumed once", () => {

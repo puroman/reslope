@@ -12,6 +12,7 @@ type AppleShortcuts = {
   widgetAvailable(): boolean;
   register(key: string, title: string | null, icon: string | null): Promise<boolean>;
   remove(key: string): Promise<boolean>;
+  hideNames(keys: string[]): Promise<boolean>;
   consume(): string | null;
   addListener(event: "onAppleShortcut", wake: () => void): { remove(): void };
 };
@@ -26,6 +27,11 @@ export const appleWidgetAvailable = () => native()?.widgetAvailable() ?? false;
 export async function registerAppleShortcut({ key, title, icon }: AppleShortcut): Promise<boolean> {
   if (!valid(key)) return false;
   return native()?.register(key, title ?? null, icon ?? null) ?? false;
+}
+
+export async function hideAppleShortcutNames(keys: string[]): Promise<boolean> {
+  if (!keys.length || !keys.every(valid)) return false;
+  return native()?.hideNames(keys) ?? false;
 }
 
 export async function removeAppleShortcut(key: string): Promise<boolean> {
