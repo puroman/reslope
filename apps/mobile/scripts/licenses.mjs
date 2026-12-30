@@ -41,7 +41,7 @@ const names = {
 /** Built into the library files of others, so no list has them. Found by looking into those files. */
 const inside = { Fresco: ["giflib", "libjpeg-turbo", "libwebp"], OkHttp: ["Public Suffix List"], "zstd-kmp": ["Zstandard"], "package:react-native": ["libc++"] };
 /** The app itself, and where the look of its controls and the words for its emoji come from. See NOTICE. */
-const own = { Reslope: "LICENSE", "T3 Code": "licenses/t3code.txt", "coss ui": "licenses/coss-ui.txt", "emoji-picker-react": "licenses/emoji-picker-react.txt" };
+const own = { Reslope: "LICENSE", "expo-blur-drawer": "apps/mobile/modules/blur-drawer/LICENSE", "T3 Code": "licenses/t3code.txt", "coss ui": "licenses/coss-ui.txt", "emoji-picker-react": "licenses/emoji-picker-react.txt" };
 
 /** The licenses and notices in the folder of a package: its own at the top, and below those of code that it has taken in. */
 function textsIn(folder) {

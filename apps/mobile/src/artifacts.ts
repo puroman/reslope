@@ -74,7 +74,7 @@ export async function readArtifacts(library: Library, page: number, signal: Abor
   tidied.add(library.id);
   const client = createArtifactClient({ baseUrl: library.baseUrl, fetch: fetchFor(library.id) as typeof fetch });
   return answer(signal, async stop => {
-    const { sites, pinnedSites = [], cards = {}, total, query } = await client.feed({ scope: "feed", page, pageSize, folder, q }, { controls: "cards", signal: stop });
+    const { sites, pinnedSites = [], cards = {}, total, query, scopeCounts } = await client.feed({ scope: "feed", page, pageSize, folder, q }, { controls: "cards", signal: stop });
     // For a folder that is gone the server answers with everything or with nothing, and never says so.
     if (folder && (query.folder !== folder || !total)) {
       const all = await readFolders(library, stop), gone = all.ok && !all.items.some(({ id }) => id === folder);
@@ -84,7 +84,19 @@ export async function readArtifacts(library: Library, page: number, signal: Abor
     // The pinned ones come with every answer, but only the whole library has a shelf.
     const [pinned, items] = [folder || q ? [] : pinnedSites, sites].map(all => all.filter(({ slug }) => /^[\w-]{1,100}$/.test(slug)).map(site => artifact(site, cards[site.slug])));
     renewOpened(library, [...pinned, ...items]);
-    return { pinned, items, more: (page + 1) * pageSize < total };
+    const shelf = !page && !folder && !q, count = scopeCounts?.pinned;
+    const overflow = shelf && (count === undefined ? pinnedSites.length === 12 : count > pinnedSites.length);
+    return { pinned, items, more: (page + 1) * pageSize < total, ...(overflow && { allPins: async (signal: AbortSignal) => {
+      const all = new Map(pinned.map(each => [each.slug, each]));
+      for (let index = 0; !signal.aborted; index++) {
+        const part = await answer(signal, signal => client.feed({ scope: "pinned", page: index, pageSize }, { controls: "cards", signal }));
+        if (!part.ok || part.query.scope !== "pinned" || !part.sites.length) break;
+        const before = all.size;
+        for (const site of part.sites) if (/^[\w-]{1,100}$/.test(site.slug)) all.set(site.slug, artifact(site, part.cards?.[site.slug]));
+        if ((index + 1) * pageSize >= part.total) return [...all.values()];
+        if (index && before === all.size) break;
+      }
+    } }) };
   });
 }
 
@@ -93,15 +105,15 @@ export function readFolders(library: Library, signal: AbortSignal): Promise<Page
     const response = await fetchFor(library.id)(`${library.baseUrl}/api/v1/me/folders`, { signal: stop, headers: { accept: "application/json" } });
     const bytes = response.status === 200 ? await readBytes(response, foldersSize) : undefined, text = new TextDecoder().decode(bytes);
     if (!Array.isArray(JSON.parse(text)?.folders)) throw new Error("These are no folders");
-    const { folders, assign } = parseFolders(text), all = Object.values(assign);
-    return { pinned: [], items: folders.map(({ id, name }) => ({ id, name: cleanName(name) || t("Untitled folder"), count: all.filter(each => each === id).length })), more: false };
+    const { folders, assign } = parseFolders(text, t("Untitled collection")), all = Object.values(assign);
+    return { pinned: [], items: folders.map(({ id, name }) => ({ id, name: cleanName(name) || t("Untitled collection"), count: all.filter(each => each === id).length })), more: false };
   });
 }
 
 /** Only what finds the artifact is in the route, never the address of its preview. */
-export function openArtifact(artifact: Artifact) {
+export function openArtifact(artifact: Artifact, fromPin = artifact.pinned) {
   const { slug, title, kind } = artifact, version = versionOf(artifact);
-  router.navigate({ pathname: "/artifact/[slug]", params: { slug, title, kind, ...(version && { version }) } });
+  router.navigate({ pathname: "/artifact/[slug]", params: { slug, title, kind, ...(version && { version }), ...(fromPin && { pin: String(artifact.updatedAt) }) } });
 }
 
 /** One that a link names, with the account of the page that has the link. It opens over that page, so the way back leads there. */

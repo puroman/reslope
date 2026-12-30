@@ -11,10 +11,12 @@ import { checkServer } from "@/connections";
 import { keptCover } from "@/covers";
 import { openCopy } from "@/copy";
 import { copiesTurn, countCopies, folderOf, isOutdated, makingOf, removeCopy, stopMaking, subscribeCopies, tidyCopies, usedByCopies } from "@/copies";
-import { checkCopies, copiesFor, copyFor, isGone, keepOffline } from "@/copying";
+import { cachePins, checkCopies, copiesFor, copyFor, isGone, keepOffline, pinnedCopies } from "@/copying";
 import { DataProvider, type Data } from "@/data";
 import { t } from "@/i18n";
 import { hasUnread, readNotice, readNotices, readNoticeTarget } from "@/notices";
+import { collectionPins } from "@/pins";
+import { DrawerHost } from "@/parts/drawer";
 import { clearPictures } from "@/pictures";
 import { arrange, publish } from "@/publishing";
 import { recentsOf, rememberOpened, rememberWord } from "@/recents";
@@ -44,11 +46,11 @@ AppState.addEventListener("change", state => {
 
 const world: Omit<Data, "accounts" | "allowsHttp" | "twoColumns" | "appearance" | "controlsPlace" | "offlineLimit"> = {
   checkServer, signIn: signInTo, signOut, closeLeft, openLibrary, serverRelease, setAllowsHttp, setTwoColumns, setAppearance, setControlsPlace, setOfflineLimit, readArtifacts, readFolders, readNotices, readNoticeTarget, readNotice, hasUnread, openArtifact, openLinked, previewAddress, findFile, readVersions, readDetails, commentServer, beginSave, loadFile, arrange, setPinned, keptCover, loadCover, rememberOpened, rememberWord,
-  recents: recentsOf,
+  recents: recentsOf, collectionPins,
   isGone,
   copies: {
-    subscribe: subscribeCopies, turn: copiesTurn, find: copyFor, all: copiesFor, count: countCopies, used: usedByCopies, outdated: isOutdated, open: copy => openCopy(folderOf(copy)), keep: keepOffline,
-    making: makingOf, stop: stopMaking, remove: ({ account, slug }) => removeCopy(account, slug),
+    pins: pinnedCopies, prepare: cachePins, subscribe: subscribeCopies, turn: copiesTurn, find: copyFor, all: copiesFor, count: countCopies, used: usedByCopies, outdated: isOutdated, open: copy => openCopy(folderOf(copy)), keep: keepOffline,
+    making: makingOf, stop: stopMaking, remove: ({ account, slug, pin }) => removeCopy(account, slug, Boolean(pin)),
   },
   sendFor: ({ id }) => fetchFor(id),
   publish: (...what) => whileSending(async () => {
@@ -86,6 +88,7 @@ export default function Layout() {
       <StatusBar style={bars} />
       <NavigationBar style={bars} />
       <DataProvider value={{ ...world, accounts, allowsHttp, twoColumns, appearance, controlsPlace, offlineLimit }}>
+        <DrawerHost>
         <Stack screenOptions={{
           headerShown: false,
           orientation: "portrait_up",
@@ -109,6 +112,7 @@ export default function Layout() {
           {/* On an iPhone a page that covers the others keeps the title that it opens with. */}
           <Stack.Screen name="add-server" options={{ presentation: "fullScreenModal", headerShown: true, title: t("Add server") }} />
         </Stack>
+        </DrawerHost>
         <FromBrowser />
         <Refused />
       </DataProvider>

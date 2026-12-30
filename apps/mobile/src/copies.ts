@@ -22,6 +22,8 @@ const about = z.strictObject({
   /** Whose copy it is, by the server's id. */
   person: z.string().min(1),
   size: z.int().min(0), keptAt: z.int(),
+  /** Present only on a background snapshot. A manual offline version has its own lifetime. */
+  pin: z.strictObject({ updatedAt: z.number(), version: z.string().optional() }).optional(),
   kind: z.enum(["single", "folder", "document"]).default("single"),
   /** The picture that its card had. The name is part of a file's. */
   cover: z.string().regex(/^[\w.-]{1,150}$/).optional(),
@@ -30,10 +32,21 @@ type About = z.infer<typeof about>;
 export interface Copy extends About { account: string; name: string }
 
 /** Copies that are being made. */
-const parts = new Set<{ account: string; slug: string; size: number; stop: AbortController }>();
+const parts = new Set<{ account: string; slug: string; pin: boolean; size: number; stop: AbortController }>();
 /** How many bytes have come of the one that is being made. */
-export const makingOf = (account: string, slug: string) => [...parts].find(part => part.account === account && part.slug === slug)?.size;
-export const stopMaking = (account: string, slug?: string) => { for (const part of parts) if (part.account === account && (!slug || part.slug === slug)) part.stop.abort(); };
+export const makingOf = (account: string, slug: string) => [...parts].find(part => part.account === account && part.slug === slug && !part.pin)?.size;
+export function stopMaking(account: string, slug?: string, pin?: boolean) {
+  for (const part of parts) if (part.account === account && (!slug || part.slug === slug) && (pin === undefined || pin === part.pin)) part.stop.abort();
+}
+
+/** One batch per library. Removing an account also cancels the pins still waiting for their turn. */
+const batches = new Map<string, AbortController>();
+export function beginPins(account: string) {
+  batches.get(account)?.abort();
+  const batch = new AbortController();
+  batches.set(account, batch);
+  return { signal: batch.signal, done: () => { if (batches.get(account) === batch) batches.delete(account); } };
+}
 
 export const isFull = () => Paths.availableDiskSpace < spare;
 export class NoRoom extends Error {}
@@ -73,7 +86,7 @@ const copiesIn = (account: string) => folders(of(account)).flatMap(({ name }): C
 });
 
 /** How many copies the phone has of an account, also while nobody is signed in to it. */
-export const countCopies = (account: string) => copiesIn(account).length;
+export const countCopies = (account: string) => copiesIn(account).filter(copy => !copy.pin).length;
 /** What all of them take, for every account. */
 export const usedByCopies = () => folders(all).flatMap(({ name }) => copiesIn(name)).reduce((sum, { size }) => sum + size, 0);
 
@@ -91,8 +104,9 @@ export function copiesOf(account: string, person: string) {
   const seen = new Set<string>();
   return copiesIn(account).sort((a, b) => b.keptAt - a.keptAt).filter(copy => {
     // Two of one artifact are left if the app ended between keeping the newer one and deleting the older.
-    const stays = copy.person === person && !seen.has(copy.slug);
-    if (stays) seen.add(copy.slug); else dropCopy(copy);
+    const key = copy.pin ? `pin/${copy.slug}` : copy.slug;
+    const stays = copy.person === person && !seen.has(key);
+    if (stays) seen.add(key); else dropCopy(copy);
     return stays;
   });
 }
@@ -102,13 +116,14 @@ export const folderOf = ({ account, name }: Copy) => new Directory(of(account), 
 const dropCopy = (copy: Copy) => throwAway(folderOf(copy));
 
 /** No copy of this artifact stays, and one that is being made does not arrive any more. Throws if the phone cannot do it. */
-export function removeCopy(account: string, slug: string) {
-  stopMaking(account, slug);
-  copiesIn(account).filter(copy => copy.slug === slug).forEach(dropCopy);
+export function removeCopy(account: string, slug: string, pin?: boolean) {
+  stopMaking(account, slug, pin);
+  copiesIn(account).filter(copy => copy.slug === slug && (pin === undefined || Boolean(copy.pin) === pin)).forEach(dropCopy);
 }
 
 /** Nothing of an account stays, and nothing that is being made for it arrives any more. Throws if the phone cannot do it. */
 export function dropCopies(account: string) {
+  batches.get(account)?.abort();
   stopMaking(account);
   throwAway(of(account));
 }
@@ -125,17 +140,31 @@ export function tidyCopies() {
 }
 
 /** Begins a new copy, one at a time of each artifact. `drop` belongs at its end in any case. */
-export function beginCopy(account: string, slug: string) {
-  if (makingOf(account, slug) !== undefined) throw new Error("This one is being made already");
-  const name = uuid.v4(), part = { account, slug, size: 0, stop: new AbortController() }, { signal } = part.stop;
+export function beginCopy(account: string, slug: string, batch?: AbortSignal) {
+  const pin = !!batch;
+  if (batch?.aborted || [...parts].some(part => part.account === account && part.slug === slug && part.pin === pin && !part.stop.signal.aborted)) throw new Error("This one is being made already");
+  const name = uuid.v4(), part = { account, slug, pin, size: 0, stop: new AbortController() }, { signal } = part.stop;
+  const stop = () => part.stop.abort();
+  const replaces = (copy: Copy) => copy.account === account && copy.slug === slug && Boolean(copy.pin) === pin;
   let counted = 0;
   // Never one object for longer: after a move it stands for the new place.
   const folder = () => new Directory(loose, name);
   const goesOn = () => { if (signal.aborted) throw new Error("This copy has ended"); };
   /** The one that this takes the place of does not count. */
-  const count = () => {
-    const others = folders(all).flatMap(({ name }) => copiesIn(name)).filter(copy => copy.account !== account || copy.slug !== slug);
-    if (isFull() || others.reduce((sum, copy) => sum + copy.size, part.size) > offlineLimit()) throw new NoRoom();
+  const count = (finish = false) => {
+    const others = folders(all).flatMap(({ name }) => copiesIn(name)).filter(copy => !replaces(copy));
+    // An automatic snapshot never displaces a deliberate save. Give the latter priority at the final, atomic step.
+    let over = others.reduce((sum, copy) => sum + copy.size, part.size) - offlineLimit();
+    if (isFull()) throw new NoRoom();
+    if (over > 0) {
+      const spare = pin ? [] : others.filter(copy => copy.pin).sort((a, b) => a.keptAt - b.keptAt);
+      if (spare.reduce((sum, copy) => sum + copy.size, 0) < over) throw new NoRoom();
+      if (finish) for (const copy of spare) {
+        dropCopy(copy);
+        over -= copy.size;
+        if (over <= 0) break;
+      }
+    }
     counted = part.size;
   };
   for (const place of [all, loose]) {
@@ -143,6 +172,7 @@ export function beginCopy(account: string, slug: string) {
     leaveOutOfBackup(place);
   }
   folder().create({ intermediates: true, idempotent: true });
+  batch?.addEventListener("abort", stop);
   parts.add(part);
   tell();
   return {
@@ -165,8 +195,8 @@ export function beginCopy(account: string, slug: string) {
     keep(index: CopyIndex, what: Omit<About, "slug" | "size" | "keptAt">) {
       goesOn();
       // Others may have come meanwhile.
-      count();
-      const older = copiesIn(account).filter(copy => copy.slug === slug), keptAt = Math.max(Date.now(), ...older.map(copy => copy.keptAt + 1));
+      count(true);
+      const older = copiesIn(account).filter(replaces), keptAt = Math.max(Date.now(), ...older.map(copy => copy.keptAt + 1));
       for (const [file, content] of Object.entries({ "copy.json": index, "about.json": about.parse({ ...what, slug, size: part.size, keptAt }) })) new File(folder(), file).writeSync(JSON.stringify(content));
       if (!openCopy(folder())) throw new Error("This copy would not open");
       of(account).create({ intermediates: true, idempotent: true });
@@ -175,6 +205,7 @@ export function beginCopy(account: string, slug: string) {
       try { older.forEach(dropCopy); } catch { /* `copiesOf` finds it. */ }
     },
     drop() {
+      batch?.removeEventListener("abort", stop);
       parts.delete(part);
       part.stop.abort();
       tell();

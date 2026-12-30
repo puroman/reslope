@@ -43,10 +43,10 @@ it("is private and in no folder until the person chooses otherwise, and offers n
   assert.deepEqual([field().value, field().getAttribute("aria-label")], ["Vendor agreement", "Title"]);
   assert.match(text(), /PDF · 1.6 MB.*Publishing to Team as alex@example.test/);
   assert.deepEqual(names("Who can open it"), ["Private", "Members of this workspace", "Signed-in users", "Anyone with the link"]);
-  assert.deepEqual([chosen("Folder"), chosen("Who can open it")], ["No folder", "Private"]);
+  assert.deepEqual([chosen("Collection"), chosen("Who can open it")], ["No collection", "Private"]);
   await send();
   await type("  Agreement 2027 ");
-  await choose("Folder", "Legal");
+  await choose("Collection", "Legal");
   await choose("Who can open it", "Anyone with the link");
   await send();
   assert.deepEqual(sent.map(({ library, title, folder, audience }) => [library.id, title, folder?.id, audience]), [["team", "Vendor agreement", undefined, "private"], ["team", "Agreement 2027", "legal", "anyone"]]);
@@ -70,13 +70,13 @@ it("starts again with no folder and private on another server, and also on the w
   world = both;
   await draw();
   assert.doesNotMatch(text(), /Publishing to/);
-  await choose("Folder", "Legal");
+  await choose("Collection", "Legal");
   await choose("Who can open it", "Signed-in users");
   await choose("Team", "Team");
-  assert.deepEqual([chosen("Folder"), chosen("Who can open it")], ["Legal", "Signed-in users"]);
+  assert.deepEqual([chosen("Collection"), chosen("Who can open it")], ["Legal", "Signed-in users"]);
   for (const [from, to] of [["Team", "Studio"], ["Studio", "Team"]] as const) {
     await choose(from, to);
-    assert.deepEqual([chosen("Folder"), chosen("Who can open it")], ["No folder", "Private"]);
+    assert.deepEqual([chosen("Collection"), chosen("Who can open it")], ["No collection", "Private"]);
     await choose("Who can open it", "Anyone with the link");
   }
 });
@@ -115,16 +115,16 @@ it("asks for the folders again if they do not come, and drops those of the serve
   const answers: Record<string, (answer: Folders) => void> = {}, folders = (name: string): Folders => ({ ok: true, more: false, pinned: [], items: [{ id: name, name, count: 1 }] });
   world = { ...both, readFolders: ({ id }) => new Promise(done => { answers[id] = done; }) };
   await draw();
-  assert.match(text(), /FolderNo folder/);
+  assert.match(text(), /CollectionNo collection/);
   await act(async () => answers.team!({ ok: false, reason: "offline" }));
-  await press("Folder");
+  await press("Collection");
   const late = answers.team!;
   await choose("Team", "Studio");
   await act(async () => answers.studio!(folders("Posters")));
   await act(async () => late(folders("Legal")));
-  assert.deepEqual(names("Folder"), ["No folder", "Posters"]);
+  assert.deepEqual(names("Collection"), ["No collection", "Posters"]);
   await choose("Studio", "Team");
-  assert.match(text(), /FolderNo folder/);
+  assert.match(text(), /CollectionNo collection/);
   assert.doesNotMatch(text(), /Posters/);
 });
 
@@ -149,17 +149,17 @@ it("has Publish below the page on Android, and only there", async () => {
 const problem = (kind: UploadProblem["kind"], message = "", quota?: QuotaDetails): Outcome => ({ kind: "stopped", problem: new UploadProblem(kind, message, quota) });
 const alert = () => document.querySelector("[role=alert]")?.textContent;
 /** What a person can still change. */
-const open = () => [!field().readOnly && !field().disabled ? "title" : "", ...[...document.querySelectorAll("fieldset, nav")].filter(each => each.querySelector("[role=menuitemradio]")).map(each => /Folder|Who can|Team|Studio/.exec(each.textContent!)![0])].filter(Boolean);
+const open = () => [!field().readOnly && !field().disabled ? "title" : "", ...[...document.querySelectorAll("fieldset, nav")].filter(each => each.querySelector("[role=menuitemradio]")).map(each => /Collection|Who can|Team|Studio/.exec(each.textContent!)![0])].filter(Boolean);
 
 it("says how far it is, holds everything still meanwhile, and stops when the person leaves", async () => {
   let done!: (outcome: Outcome) => void;
   outcome = new Promise(resolve => { done = resolve; });
   world = both;
   await draw();
-  await choose("Folder", "Legal");
+  await choose("Collection", "Legal");
   await send();
   assert.deepEqual([open(), button("Publishing…")!.getAttribute("aria-busy"), alert()], [[], "true", undefined]);
-  assert.match(text(), /FolderLegal/);
+  assert.match(text(), /CollectionLegal/);
   await press("Publishing…");
   assert.equal(sent.length, 1);
   await act(async () => sent[0]!.events!.progress!(62.9, 100));
@@ -198,7 +198,7 @@ it("says why nothing was published, and lets the person change everything", asyn
     await act(async () => root.render(null));
     await draw();
     await send();
-    assert.deepEqual([alert(), announced, open(), button("Try again")?.getAttribute("aria-busy")], [words, [words], ["title", "Folder", "Who can"], "false"]);
+    assert.deepEqual([alert(), announced, open(), button("Try again")?.getAttribute("aria-busy")], [words, [words], ["title", "Collection", "Who can"], "false"]);
   }
   // It was the other server's.
   world = both;
@@ -233,10 +233,10 @@ it("sends nothing again when only the folder or the access is missing", async ()
   world = { ...both, arrange: async (library, slug, { folder, audience }) => { arranged.push([library.id, slug, folder?.id, audience]); return missing; } };
   outcome = { kind: "published", slug: "agreement", missing: "folder" };
   await draw();
-  await choose("Folder", "Legal");
+  await choose("Collection", "Legal");
   await choose("Who can open it", "Anyone with the link");
   await send();
-  assert.deepEqual([alert(), open()], ["Published, but it isn’t in the folder yet, and only you can open it. Tap “Try again” to do only the rest.", ["Folder", "Who can"]]);
+  assert.deepEqual([alert(), open()], ["Published, but it isn’t in the collection yet, and only you can open it. Tap “Try again” to do only the rest.", ["Collection", "Who can"]]);
   // The server may not allow everyone, and the person can choose fewer.
   await choose("Who can open it", "Signed-in users");
   await send();
@@ -252,7 +252,7 @@ it("does not say that only the person can open it while that is not clear, and l
   world = { ...both, arrange: async () => answers[tries++] };
   outcome = { kind: "published", slug: "agreement", missing: "unclear" };
   await draw();
-  await choose("Folder", "Legal");
+  await choose("Collection", "Legal");
   await choose("Who can open it", "Anyone with the link");
   await send();
   assert.deepEqual([alert(), open()], [says, []]);
