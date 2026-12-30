@@ -32,13 +32,14 @@ export async function GET(request: Request, context: { params: Promise<{ slug: s
     }
     if (!await canReadPicture(request, site, picture)) return missing();
     const query = new URL(request.url).searchParams;
-    const named = query.get("v") === picture.versionId;
     // A card may enter the viewport long after its listing was read. Never
     // substitute a newer image for an exact request, even for the author.
-    if (!named && query.get("exact") === "1") return missing();
+    if (query.get("exact") === "1" && query.get("v") !== picture.versionId) return missing();
     return new Response(picture.bytes as BodyInit, { headers: {
       "content-type": picture.contentType,
-      "cache-control": picture.dataCapture ? "private, no-store" : named ? "private, max-age=31536000, immutable" : "private, no-cache",
+      // Access to the same version can change between requests.
+      "cache-control": picture.dataCapture ? "private, no-store" : "private, no-cache",
+      vary: "Cookie, Authorization, X-Artifact-Share",
       "x-thumbnail-version": picture.versionId,
       "x-content-type-options": "nosniff",
       "content-security-policy": "default-src 'none'; sandbox",
