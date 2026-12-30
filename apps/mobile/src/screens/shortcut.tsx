@@ -18,13 +18,16 @@ interface Props {
 export function Shortcut({ resolve, onBack, onCopies }: Props) {
   const { accounts, allowsHttp } = useData();
   const [result, setResult] = useState<Destination>(), [turn, setTurn] = useState(0);
+  const [reconnected, setReconnected] = useState(false);
   const retry = () => { setResult(undefined); setTurn(n => n + 1); };
   // Resolving again on sign-out closes a mounted web view. Never substitute accounts.current.
   const libraries = accounts.libraries;
   useEffect(() => {
     const end = new AbortController();
     void resolve(end.signal).catch(() => ({ state: "retry" } as const)).then(value => {
-      if (!end.signal.aborted) setResult(value);
+      if (end.signal.aborted) return;
+      if (value.state !== "sign-in") setReconnected(false);
+      setResult(value);
     });
     return () => end.abort();
   }, [resolve, libraries, allowsHttp, turn]);
@@ -36,7 +39,10 @@ export function Shortcut({ resolve, onBack, onCopies }: Props) {
     return <ArtifactPage key={library.id + "/" + siteId + "/" + slug} library={library} title={title} slug={slug} kind={kind}
       shortcut={{ siteId, versionId }} copyFirst={copyFirst} onBack={onBack} onLeave={onBack} onCopies={onCopies} />;
   }
-  if (result.state === "sign-in") return <Reconnect server={result.server} again={result.again} onReturn={retry} onBack={onBack} />;
+  // Sign-in can succeed for a different account. Discard the completed browser attempt even
+  // when React batches the transition and the result is still “sign in”.
+  if (result.state === "sign-in") return <Reconnect key={turn} server={result.server} again={result.again} reconnected={reconnected}
+    onReturn={() => { setReconnected(true); retry(); }} onBack={onBack} />;
   const text = result.state === "insecure" ? t("This server needs permission to use HTTP. Check your server settings.")
     : result.state === "invalid" ? t("Create a new shortcut from the artifact’s menu on this device.")
     : result.state === "missing" ? t("This artifact may have been removed or your access may have changed.")
@@ -49,7 +55,7 @@ export function Shortcut({ resolve, onBack, onCopies }: Props) {
   );
 }
 
-function Reconnect({ server, again, onReturn, onBack }: Omit<Extract<Destination, { state: "sign-in" }>, "state"> & { onReturn: () => void; onBack: () => void }) {
+function Reconnect({ server, again, reconnected, onReturn, onBack }: Omit<Extract<Destination, { state: "sign-in" }>, "state"> & { reconnected: boolean; onReturn: () => void; onBack: () => void }) {
   const { checkServer } = useData(), { open, cancel, attempt } = useAttempt(onReturn);
   const [busy, setBusy] = useState(false), [failed, setFailed] = useState(false);
   const [end] = useState(() => new AbortController());
@@ -70,7 +76,9 @@ function Reconnect({ server, again, onReturn, onBack }: Omit<Extract<Destination
   if (attempt?.problem) return <SignInWaiting address={server} problem={attempt.problem} busy={attempt.busy} onOpen={() => open(attempt.server, again?.id)} onCancel={cancel} />;
   return (
     <Centered icon="key" title={t("Sign in to open this shortcut")}
-      text={failed ? t("Couldn’t reconnect to this server. Check your connection and try again.") : t("Use the account that created this shortcut on {server}.", { server })}>
+      text={failed ? t("Couldn’t reconnect to this server. Check your connection and try again.")
+        : reconnected ? t("This shortcut belongs to a different account. Sign in with the account that created it.")
+        : t("Use the account that created this shortcut on {server}.", { server })}>
       <Button label={t("Sign in")} busy={busy || attempt?.busy} onPress={() => void connect()} />
       <Button quiet label={t("Cancel")} onPress={onBack} />
     </Centered>
