@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { launchUrl, lookupPath, parseLaunchUrl, readLaunchLookup, ticketPath } from "@reslope/contracts/launch";
 import { rbacQuery } from "@/lib/db";
+import { flushAfterResponseForTests } from "@/lib/deferred-work";
 import { publicationPolicy } from "@/lib/publication-policy";
 import { createSite, replaceSiteContent } from "@/lib/sites";
 import { routes } from "../apps/api/src/http/listener";
@@ -48,6 +49,7 @@ async function sample() {
   vi.stubEnv("RESLOPE_DEFAULT_VISIBILITY", "private");
   const owner = await signIn();
   const { site, version } = await createSite({ mode: "paste", html: "<h1>Wednesday</h1>" }, { ownerId: owner.id });
+  await flushAfterResponseForTests();
   const ticket = ticketPath(site.slug);
   const response = await get(ticket, owner.headers);
   expect(response.headers.get("cache-control")).toContain("no-store");
@@ -60,6 +62,7 @@ async function sample() {
 it("uses the current readable version when a title and URL change, leaving old revision links alone", async () => {
   const { site, owner, binding, lookup } = await sample();
   const changed = await replaceSiteContent(site.slug, { mode: "paste", html: "<h1>Thursday</h1>" }, testAudit());
+  await flushAfterResponseForTests();
   if (!changed || !("version" in changed)) throw new Error("Expected a revision");
   const slug = "moved-" + site.slug;
   await rbacQuery("UPDATE sites SET title=$1, slug=$2 WHERE id=$3", ["Thursday", slug, site.id]);
