@@ -1,10 +1,12 @@
+import { ShortcutEditor, useShortcutLabel } from "./shortcut-editor";
+import { SquareArrowOutUpRight } from "lucide-react";
 import { SaveTemplate } from "./template-editor";
 import { readLocal, writeLocal } from "@reslope/ui/local-store";
 import { FOLDERS_KEY, parseFolders, serializeFolders, assignSite, type FolderState } from "@reslope/contracts/folders";
 import { usePins } from "@reslope/ui/feed/use-pins";
 import { useEffect, useRef, useState, type AnchorHTMLAttributes } from "react";
 import { Link, useLocation, useNavigate, useRevalidator } from "react-router";
-import { useToast } from "@reslope/ui/design";
+import { MenuItem, useToast } from "@reslope/ui/design";
 import FeedActionsMenu from "@reslope/ui/feed-actions-menu";
 import { useSiteActions } from "@reslope/ui/site-actions";
 import { useUi } from "@reslope/ui/runtime";
@@ -33,6 +35,8 @@ export function useFeedItemActions({ folders = [], viewer, anonymous }: Pick<Pre
   const actions = useSiteActions({ request, navigate });
   const { add: showToast } = useToast();
   useEffect(() => { if (actions.toast) showToast({ title: actions.toast, data: { page: pathname } }); }, [actions.toast, showToast, pathname]);
+  const shortcutLabel = useShortcutLabel();
+  const [shortcut, setShortcut] = useState<string>();
   const [template, setTemplate] = useState<string>();
   const [sharing, setSharing] = useState<{ item: Item; anchor: HTMLElement } | null>(null);
   /** The moves that ask first, one after another. */
@@ -85,9 +89,12 @@ export function useFeedItemActions({ folders = [], viewer, anonymous }: Pick<Pre
     const pins = own && item.pinned !== undefined, files = own && folders.length > 0 && (anonymous || item.relationship !== "public");
     // Recent may know nothing about an artifact but its address, and a menu without a line is no menu.
     const save = templates && item.relationship === "owned" && !item.takenDownAt && !item.status?.draft && (!item.status || item.status.lifecycle.state === "active");
-    if (viewer && !save && !pins && !files && !permissions?.canManageSharing && !permissions?.canDelete) return null;
+    const launchable = shortcutLabel && Boolean(viewer) && !item.history?.unavailable && !item.history?.href.startsWith("/v/");
+    if (viewer && !launchable && !save && !pins && !files && !permissions?.canManageSharing && !permissions?.canDelete) return null;
     return <FeedActionsMenu slug={slug} kind={kind} href={href} title={title} request={request} SiteLink={FeedLink} folders={folders} folderId={folderId} pinned={Boolean(item.pinned)}
-      first={moveOf(slug)?.line}
+      first={<>{moveOf(slug)?.line}
+        {launchable && <MenuItem label={shortcutLabel} icon={<SquareArrowOutUpRight size={16} />} onClick={() => setShortcut(slug)} />}
+      </>}
       onTemplate={save ? () => setTemplate(slug) : undefined}
       onCopy={viewer ? undefined : () => void actions.copyLink(slug, item.history?.href)}
       download={!item.history || item.history.href === artifactReferenceHref(slug)} onFork={anonymous ? () => void actions.fork(slug, href) : undefined}
@@ -95,6 +102,7 @@ export function useFeedItemActions({ folders = [], viewer, anonymous }: Pick<Pre
       onFile={files ? id => void fileIn(item, id) : undefined} onDelete={permissions?.canDelete ? () => setDeleting({ slug, title }) : undefined} />;
   }
   const dialogs = <>
+    {shortcut && viewer && <ShortcutEditor slug={shortcut} viewer={viewer} close={() => setShortcut(undefined)} />}
     {template && <SaveTemplate slug={template} onSaved={title => showToast({ title, data: { page: pathname } })} close={() => setTemplate(undefined)} />}
     {sharing && <SharePanel key={sharing.item.id} slug={sharing.item.id} artifactTitle={sharing.item.title ?? sharing.item.id} anchor={sharing.anchor}
       refresh={refresh} onClose={() => setSharing(null)} />}
