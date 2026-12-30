@@ -41,7 +41,7 @@ function Artwork({ icon, small }: { icon: ShortcutIcon; small?: boolean }) {
 }
 
 export function ShortcutEditor({ slug, viewer, close, finalFocus }: {
-  slug: string; viewer: { identityDigest: string } | { userId: string }; close: () => void; finalFocus?: RefObject<HTMLElement | null>;
+  slug: string; viewer: { identityDigest: string } | { userId: string; siteId: string }; close: () => void; finalFocus?: RefObject<HTMLElement | null>;
 }) {
   const { t, request } = useUi(), { add } = useToast();
   const { create, platform } = useContext(DesktopShortcut) ?? {};
@@ -86,11 +86,15 @@ export function ShortcutEditor({ slug, viewer, close, finalFocus }: {
       const response = await request(ticketPath(slug), { ...options, headers: { [ACCOUNT_HEADER]: account } });
       if (!response.ok) throw new Error();
       const ticket = readLaunchLookup(await response.json());
-      if (!ticket || ticket.slug !== slug) throw new Error();
+      if (!ticket || ticket.slug !== slug || "siteId" in viewer && ticket.id !== viewer.siteId) throw new Error();
       const address = launchUrl({ server, id: ticket.id, account: ticket.account }) + iconQuery(icon);
       // The browser's rename field is local. Never send the suggested name in a link, manifest or request.
       if (personalized && title !== "Reslope") sessionStorage.setItem("reslope:install:" + address, title);
-      location.assign(address + "#install");
+      if (location.origin + location.pathname + location.search === address) {
+        // Setting just the fragment would leave the editor open and forward the hint to the preview.
+        history.replaceState(history.state, "", address + "#install");
+        location.reload();
+      } else location.assign(address + "#install");
     } catch {
       setProblem(navigator.onLine ? t("Could not prepare this shortcut. Check your access and server support, then try again.")
         : t("You’re offline. Reconnect and try again."));

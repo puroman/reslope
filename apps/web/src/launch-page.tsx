@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useState } from "react";
+import { flushSync } from "react-dom";
 import { useRevalidator } from "react-router";
 import { LockKeyhole, WifiOff } from "lucide-react";
 import { Button, Dialog, FocusCard } from "@reslope/ui/design";
@@ -59,9 +60,9 @@ export function LaunchPage({ page: { result, address, icon }, basename }: { page
     catch { return "Reslope"; }
   });
   const [prompt, setPrompt] = useState<Prompt>();
-  const [blocked, block] = useState<string>();
+  const [blocked, block] = useState<string | null>();
   // A restored page must not briefly show the previous account while checking the next.
-  const hide = useEffectEvent(() => { if (result.state === "ready") block(result.readerBinding); });
+  const hide = useEffectEvent(() => block(result.state === "ready" ? result.readerBinding : undefined));
   const refresh = useEffectEvent(() => {
     if (document.hidden) return;
     void revalidate();
@@ -78,9 +79,20 @@ export function LaunchPage({ page: { result, address, icon }, basename }: { page
       event.preventDefault();
       setPrompt(event as Prompt);
     }
-    const hidePage = () => hide();
-    const resume = () => { hide(); refresh(); };
-    const stop = watchAccount(certain => { if (certain) hide(); refresh(); });
+    // Remove the iframe and setup dialog before a back/forward cache snapshot.
+    // Even an outstanding response must not mount another frame while hidden.
+    let suspended = false;
+    const hidePage = () => {
+      suspended = true;
+      flushSync(() => block(null));
+    };
+    const resume = () => {
+      if (document.hidden) return hidePage();
+      suspended = false;
+      flushSync(() => hide());
+      refresh();
+    };
+    const stop = watchAccount(certain => { if (certain || suspended) resume(); else refresh(); });
     if (!import.meta.env.VITE_DESKTOP) window.addEventListener("beforeinstallprompt", offered);
     window.addEventListener("pagehide", hidePage);
     window.addEventListener("online", resume);
@@ -94,7 +106,7 @@ export function LaunchPage({ page: { result, address, icon }, basename }: { page
       document.removeEventListener("visibilitychange", resume);
     };
   }, [address, basename, icon]);
-  if (result.state === "checking" || result.state === "ready" && blocked === result.readerBinding) return <p role="status" className="sr-only">{t("Checking access…")}</p>;
+  if (blocked === null || result.state === "checking" || result.state === "ready" && blocked === result.readerBinding) return <p role="status" className="sr-only">{t("Checking access…")}</p>;
   if (result.state === "ready") return <>
     <ArtifactPage artifact={result.artifact} readerBinding={result.readerBinding} />
     {name && <Install name={name} icon={icon} prompt={prompt} close={() => setName(undefined)} />}

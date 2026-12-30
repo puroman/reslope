@@ -1512,7 +1512,7 @@ test("private shortcuts open the intended reader, recover without disclosing it 
     assert.deepEqual(errors, []);
     assert.equal(manifest.id, id);
     assert.equal(manifest.startUrl, startUrl);
-    assert.equal(manifest.display, "standalone");
+    assert.ok(manifest.display === "standalone" || manifest.display === "kStandalone", manifest.display);
     const { installabilityErrors } = await devtools.send("Page.getInstallabilityErrors");
     assert.deepEqual(installabilityErrors, []);
   };
@@ -1527,6 +1527,16 @@ test("private shortcuts open the intended reader, recover without disclosing it 
     assert.equal(await page.$("iframe"), null);
     assert.doesNotMatch(await page.content(), /Pricing and plans|My dashboard|Sample Member|Sample Administrator/);
   };
+  assert.equal(await page.evaluate(() => {
+    window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+    return document.querySelector("iframe") === null;
+  }), true);
+  api.changeLaunch("revoked");
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+  await denied();
+  api.changeLaunch("ready");
+  await button("Try again").click();
+  await ready("Pricing and plans");
   await session("admin");
   await page.evaluate(() => window.dispatchEvent(new StorageEvent("storage", { key: "reslope:auth-change" })));
   await denied();
