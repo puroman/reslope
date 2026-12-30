@@ -390,6 +390,78 @@ describe("the copy that the phone keeps", () => {
   const kept = { copy: { name: "one", version: "v1" } as Copy, view: { folder: "one", server: "https://team.example.test", path: "", kept: "{}" } }, open = () => reading.now().kept === kept;
   beforeEach(() => { copy = kept; gone = false; });
 
+  it("shows a pin before the network responds and hands over only when the live page appears", async () => {
+    void reading.openPinned();
+    await later();
+    assert.equal(reading.now().preview, kept);
+    await answer("live");
+    assert.equal(url(), "live");
+    assert.equal(reading.now().preview, kept);
+    reading.shown();
+    assert.equal(reading.now().preview, undefined);
+  });
+
+  it("keeps the page someone has started using even when a late live page arrives", async () => {
+    void reading.openPinned();
+    await later();
+    reading.stay();
+    assert.equal(asked.at(-1)!.signal.aborted, false);
+    await answer("live");
+    assert.equal(reading.now().online, "v1");
+    assert.equal(open(), true);
+    assert.equal(url(), undefined);
+    assert.equal(reading.now().preview, undefined);
+  });
+
+  it("still checks access after touching a pin and retries a lost connection", async () => {
+    void reading.openPinned();
+    await later();
+    reading.stay();
+    await answer("unreachable");
+    const before = asked.length;
+    await pass(minute);
+    assert.equal(asked.length, before + 1);
+    await answer("live");
+    assert.equal(reading.now().online, "v1");
+    void reading.openPinned();
+    await later();
+    reading.stay();
+    await answer("missing");
+    assert.equal(what(), "missing");
+    assert.equal(open(), false);
+  });
+
+  it("keeps the visible pin if the system stops the web view loading behind it", async () => {
+    void reading.openPinned();
+    await later();
+    await answer("live");
+    reading.stopped();
+    assert.equal(open(), true);
+    assert.equal(reading.now().online, "v1");
+    assert.equal(reading.now().stopped, false);
+  });
+
+  it("takes the preview away when the live page is a different version", async () => {
+    void reading.openPinned();
+    await later();
+    await answer("live", "v2");
+    assert.equal(reading.now().preview, undefined);
+    assert.equal(url(), "live");
+  });
+
+  it("keeps a pin on a lost connection and clears the preview on a refusal", async () => {
+    void reading.openPinned();
+    await later();
+    await answer("unreachable");
+    assert.equal(open(), true);
+    void reading.openPinned();
+    await later();
+    await answer("missing");
+    assert.equal(reading.now().preview, undefined);
+    assert.equal(open(), false);
+    assert.equal(what(), "missing");
+  });
+
   it("opens if the server gives no page, and never if it says that there is none", async () => {
     for (const [why, opens] of [["unreachable", true], ["problem", true], ["missing", false]] as const) {
       void reading.open();

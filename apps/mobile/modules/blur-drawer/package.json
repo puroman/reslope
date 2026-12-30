@@ -1,0 +1,8 @@
+{
+  "name": "blur-drawer",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A side drawer with a progressive blur that opens over the keyboard.",
+  "license": "MIT",
+  "author": "Mehdi Davoodi"
+}
