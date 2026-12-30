@@ -293,6 +293,36 @@ it("names the account with unfinished work before a shortcut can replace its pag
   await showsIn(acme, next.path, "Next week");
 });
 
+it("reconnects a missing shortcut account even with another one signed in on the same server", async () => {
+  const other = { ...acme, ...await personAt(acme.server, "collaborator") };
+  const next = await makeShortcut(other, "Field trip");
+  await go(north, "/");
+  const before = opened.length;
+  acme.server.calls.length = 0;
+  await app.ask("link", next.launch);
+  await says("Reconnect the original account");
+  await until(() => run(0, '!!document.querySelector("[data-early]:not([aria-disabled])")'), "The link stays disabled");
+  await press("Continue");
+  await until(() => opened.length > before, "The app did not ask for the original account");
+  // Switching the browser's account ends that browser's previous session.
+  // Keep the sessions that publish the fixtures independent.
+  const browser = acme.server.browser("owner");
+  assert.equal((await fetch(await browser.approve(opened.at(-1)!))).status, 200);
+  await says("Use the account that created this shortcut");
+  assert.ok(!acme.server.calls.some(call => call.path.endsWith("/feed") || call.path.startsWith("/api/preview/")));
+  const wrong = opened.length;
+  await press("Try again");
+  await until(() => opened.length > wrong, "The app did not let the person try again");
+  assert.equal((await fetch(await acme.server.browser("collaborator").approve(opened.at(-1)!))).status, 200);
+  await press("Open Reslope");
+  await until(async () => ![0, acme.view, north.view].includes(await front()), "The shortcut did not open in its own account");
+  assert.deepEqual(opened.map(url => new URL(url).origin), [acme.server.address, acme.server.address]);
+  opened = [];
+  other.view = await front();
+  await showsIn(other, next.path, "Field trip");
+  assert.ok(!acme.server.calls.some(call => call.path.endsWith("/feed")));
+});
+
 it("opens the original account and reader directly from two warm and cold shortcuts", async () => {
   const one = await makeShortcut(acme, "Weekly report"), two = await makeShortcut(north, "Flight plan");
   await app.ask("link", one.launch);

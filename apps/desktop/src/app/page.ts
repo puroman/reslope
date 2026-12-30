@@ -245,7 +245,7 @@ function addScreen() {
   const { address, problem, checking } = form;
   const insecure = problem === "insecure";
   const input = h("input", { id: "address", value: address, placeholder: "team.example.test", autocomplete: "off", spellcheck: "false",
-    readonly: checking, "aria-invalid": problem && "true", "aria-describedby": problem && "wrong", "data-first": !link, input: () => changed() }) as HTMLInputElement;
+    readonly: checking || !!link?.shortcut, "aria-invalid": problem && "true", "aria-describedby": problem && "wrong", "data-first": !link, input: () => changed() }) as HTMLInputElement;
   const allow = h("input", { id: "allow", type: "checkbox", change: () => { send.disabled = !allow.checked; } }) as HTMLInputElement;
   const send = h("button", { class: "btn primary", disabled: insecure || checking || problem === "busy" && !!wait(), "data-wait": problem === "busy", "data-early": !!link }, checking && icon("loader-circle", 16, "spin"),
     checking ? t("Checking…") : problem && !insecure ? t("Try again") : t("Continue")) as HTMLButtonElement;
@@ -279,7 +279,8 @@ function reason(step: Exclude<Step, "starting" | "waiting" | "finishing" | "done
       t("{address} said the request was declined or timed out.", { address }) + added);
     case "timed-out": return say("circle-x", "danger", t("Sign-in took too long"), t("Your browser didn’t come back within ten minutes.") + added);
     case "wrong-account": return say("user-round-check", "warn", t("You signed in as {account}", { account }),
-      t("This sign-in is for {expected} on {name}. In the browser, choose Switch account and sign in as that one.", { name, expected: expected ?? "" }));
+      link?.shortcut ? t("Use the account that created this shortcut. Choose Switch account in your browser and sign in again.")
+        : t("This sign-in is for {expected} on {name}. In the browser, choose Switch account and sign in as that one.", { name, expected: expected ?? "" }));
     case "already-signed-in": return there?.ended
       ? say("key-round", "warn", t("Your sign-in as {account} has ended", { account }), t("This account on {name} is already in the app. Sign in to it again, or choose another one in the browser.", { name }))
       : say("user-round-check", "warn", t("You’re already signed in as {account}", { account }), t("This account on {name} is already in the app. In the browser, choose Switch account and sign in as the other one.", { name }));
@@ -338,7 +339,8 @@ function signInScreen() {
   if (step === "starting" || step === "waiting") {
     const open = step === "waiting";
     return card(glyph("globe"), h("h1", { ...!open && onTitle }, another ? t("Add another account on {name}", { name }) : open ? t("Finish signing in with your browser") : t("Preparing sign-in")),
-      h("p", {}, another ? t("Sign in as the other account in your browser and approve full access for Reslope. Then you return here.")
+      h("p", {}, link?.shortcut ? t("Sign in with the account that created this shortcut. Reslope will check your access before opening it.")
+        : another ? t("Sign in as the other account in your browser and approve full access for Reslope. Then you return here.")
         : expected ? t("Sign in to {name} as {expected} and approve full access for Reslope. Then you return here.", { name, expected })
         : open ? t("We opened {address} in your browser. Sign in there and approve full access for Reslope. Then you return here.", { address })
         : t("Your browser opens {address}. Sign in there and approve full access for Reslope. Then you return here.", { address })),

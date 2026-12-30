@@ -19,7 +19,7 @@ Sign in and open the menu on a library card or **More** in the reader. Leave the
 - **Linux.** Choose **Create app shortcut** in the packaged app. Look in your applications menu. Each entry lives in the current user's XDG applications directory. Whether it can be pinned or placed on the desktop depends on the desktop environment.
 - **Windows.** Use the [browser instructions](../web/README.md#install-an-artifact) with Chrome or Edge. This project does not ship a Windows installer. The Shell Link adapter requires a packaged Windows executable and leaves Start and taskbar pinning to Windows.
 
-The launcher receives an opaque local key. Keep the app and its profile on the same computer. At launch, Reslope checks the original server, account and artifact. Reconnect if prompted. A shortcut opens the latest accessible version even when made in an older revision. An existing link to a specific revision still opens that revision.
+The launcher receives an opaque local key. Keep the app and its profile on the same computer. At launch, Reslope checks the original server, account and artifact. If you removed the account, sign in with the one that created the shortcut. You can retry if your browser picked another account. A shortcut opens the latest accessible version even when made in an older revision. An existing link to a specific revision still opens that revision.
 
 Delete the shortcut file or remove the application's launcher entry to stop using it. Neither action deletes the artifact, changes its sidebar pin or revokes anyone's access.
 
