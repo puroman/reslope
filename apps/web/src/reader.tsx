@@ -432,7 +432,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
         </div>}
       </div>
     </div>
-    {surface === "shortcut" && discussion?.userId && <ShortcutEditor slug={slug} viewer={{ userId: discussion.userId }} close={closeSurface} finalFocus={toggle} />}
+    {surface === "shortcut" && discussion?.userId && <ShortcutEditor slug={slug} viewer={{ userId: discussion.userId, siteId: discussion.siteId }} close={closeSurface} finalFocus={toggle} />}
     {surface === "template" && canSaveTemplate && <SaveTemplate slug={slug} onSaved={setMessage} close={closeSurface} finalFocus={toggle} />}
     {surface === "rename" && <RenameDialog slug={slug} title={title} onSaved={() => { refresh(); setMessage(t("Renamed")); }} onClose={closeSurface} finalFocus={toggle} />}
     {surface === "delete" && <SiteDeleteDialog slug={slug} title={title} onClose={closeSurface} onDeleted={() => {
