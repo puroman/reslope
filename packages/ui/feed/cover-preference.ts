@@ -3,7 +3,7 @@ import { createContext, createElement, useContext, type ReactNode } from "react"
 import { useLocalJson, writeLocal } from "../local-store";
 import { useUi } from "../runtime";
 
-const Preference = createContext({ allowed: false, enabled: false, save: (_on: boolean) => false });
+const Preference = createContext({ allowed: false, enabled: false, save: (_on: boolean): boolean => false });
 
 /** One subscription for the whole library. Storage already separates origins. A mount and a viewer can share one. */
 export function CoverPreference({ instance, viewer, children }: {
