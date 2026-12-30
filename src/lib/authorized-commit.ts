@@ -107,7 +107,8 @@ export async function commitAuthorizedCreation(site: InsertSiteInput, version: I
     const tenantId = await creationTenant(user, site.tenantId);
     if (user !== (site.ownerId ?? null)) throw new EditForbiddenError("Creation identity changed");
     const visibility = await checkFork(q, request, session, audit, site, data);
-    const input = { ...site, visibility, tenantId, editToken: site.ownerId ? "" : site.editToken };
+    const input = { ...site, visibility: audit.privateCreation ? "private" as const : visibility, tenantId, editToken: site.ownerId ? "" : site.editToken };
     await writePublicationCreation(q, input, version, { kind: "authorized", request, audit, tokenId: personalTokenId(session) }, data?.snapshot);
+    await audit.privateCreation?.(input, version);
   }).catch(translateSlugConflict);
 }

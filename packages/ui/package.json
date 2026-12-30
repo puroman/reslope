@@ -9,6 +9,8 @@
     "./sharing/audience-text": "./sharing/audience-text.ts",
     "./sharing/only-here": "./sharing/only-here.ts",
     "./runtime": "./runtime.tsx",
+    "./templates/model": "./templates/model.ts",
+    "./templates/cover": "./templates/cover.tsx",
     "./page-account": "./page-account.ts",
     "./me-redirect": "./me-redirect.ts",
     "./platform-metadata": "./platform-metadata.ts",

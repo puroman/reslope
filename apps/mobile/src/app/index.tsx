@@ -17,6 +17,7 @@ function Open({ library: current, arrival }: { library: Shown; arrival?: number 
   // With a key for each account, nothing of one can stay on the screen or arrive in another.
   return <Library key={`${current.id} ${arrival ?? ""}`} library={current} signedIn={arrival !== undefined}
     onAccount={() => router.navigate(`/account/${current.id}`)} onSettings={() => router.navigate("/settings")} onNotifications={() => router.navigate("/notifications")}
+    onTemplates={slug => router.push({ pathname: "/templates", params: { library: current.id, ...(slug && { slug }) } })}
     onFolder={({ id, name }) => router.navigate({ pathname: "/folder/[id]", params: { id, name } })}
     onOffline={() => router.navigate("/offline")} onCopy={({ slug, title, kind }) => router.navigate({ pathname: "/artifact/[slug]", params: { slug, title, kind, copy: "1" } })} />;
 }
