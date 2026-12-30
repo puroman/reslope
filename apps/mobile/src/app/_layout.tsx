@@ -8,6 +8,7 @@ import { closeLeft, comeBack, fetchFor, loadAccounts, openLibrary, serverRelease
 import { findFile, loadCover, openArtifact, openLinked, previewAddress, readArtifacts, readDetails, readFolders, readVersions, setPinned } from "@/artifacts";
 import { commentServer } from "@/comments";
 import { checkServer } from "@/connections";
+import { useCoverSettings } from "@/cover-settings";
 import { keptCover } from "@/covers";
 import { openCopy } from "@/copy";
 import { copiesTurn, countCopies, folderOf, isOutdated, makingOf, removeCopy, stopMaking, subscribeCopies, tidyCopies, usedByCopies } from "@/copies";
@@ -41,7 +42,7 @@ AppState.addEventListener("change", state => {
   void checkCopies();
 });
 
-const world: Omit<Data, "accounts" | "allowsHttp" | "twoColumns" | "appearance" | "controlsPlace" | "offlineLimit"> = {
+const world: Omit<Data, "accounts" | "coverSettings" | "allowsHttp" | "twoColumns" | "appearance" | "controlsPlace" | "offlineLimit"> = {
   checkServer, signIn: signInTo, signOut, closeLeft, openLibrary, serverRelease, setAllowsHttp, setTwoColumns, setAppearance, setControlsPlace, setOfflineLimit, readArtifacts, readFolders, readNotices, readNoticeTarget, readNotice, hasUnread, openArtifact, openLinked, previewAddress, findFile, readVersions, readDetails, commentServer, beginSave, loadFile, arrange, setPinned, keptCover, loadCover, rememberOpened, rememberWord,
   recents: recentsOf,
   isGone,
@@ -66,6 +67,7 @@ const world: Omit<Data, "accounts" | "allowsHttp" | "twoColumns" | "appearance" 
 export default function Layout() {
   const phone = useColorScheme(), colors = useColors();
   const allowsHttp = useAllowsHttp(), twoColumns = useTwoColumns(), appearance = useAppearance(), controlsPlace = useControlsPlace(), offlineLimit = useOfflineLimit(), accounts = useAccounts();
+  const coverSettings = useCoverSettings(accounts, allowsHttp);
   // After another text size, language or the like, Android starts this page anew and names the phone's light or dark here, not the app's.
   const base = (appearance === "system" ? phone : appearance) === "dark" ? DarkTheme : DefaultTheme, bars = base.dark ? "light" : "dark";
   // Its window is new then too. The component below only sends what has changed since the last window.
@@ -84,7 +86,7 @@ export default function Layout() {
       {/* The last one that appears counts. So these come before the screens: one that opens together with the app may have its own. */}
       <StatusBar style={bars} />
       <NavigationBar style={bars} />
-      <DataProvider value={{ ...world, accounts, allowsHttp, twoColumns, appearance, controlsPlace, offlineLimit }}>
+      <DataProvider value={{ ...world, accounts, coverSettings, allowsHttp, twoColumns, appearance, controlsPlace, offlineLimit }}>
         <Stack screenOptions={{
           headerShown: false,
           orientation: "portrait_up",
