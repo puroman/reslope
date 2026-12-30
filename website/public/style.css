@@ -35,7 +35,7 @@ header { min-height: 82px }
 .brand:hover { text-decoration: none }
 .brand:before { content: ""; width: .92em; height: .92em; border: .25em solid; border-radius: 50%; box-sizing: border-box }
 nav { font-size: 14px; letter-spacing: -.25px; gap: 32px; flex-wrap: wrap }
-nav a, #guide, .links a { display: inline-flex; align-items: center; min-height: 44px }
+nav a, .links a { display: inline-flex; align-items: center; min-height: 44px }
 
 /* The fan and both lines reserve the same space across all eight sets. */
 .hero { text-align: center; padding: clamp(26px, 5vh, 70px) 0 clamp(48px, 8vh, 98px) }
@@ -89,6 +89,8 @@ h1 {
 .line { display: block; height: .986em; white-space: nowrap }
 .line > span { display: inline-block; vertical-align: middle; line-height: 1 }
 #swap, #term, #landing { display: inline-block }
+#swap:enabled #term { text-decoration: underline dotted #9aafea .035em; text-underline-offset: .075em }
+#swap:hover #term { text-decoration-color: currentColor }
 #swap:focus-visible { outline-offset: 0 }
 #swap:enabled:hover, #landing { color: var(--blue) }
 .intro {
@@ -101,6 +103,9 @@ h1 {
   text-wrap: balance;
 }
 .actions { justify-content: center; gap: 21px; font-size: 14px }
+.agent-link { text-align: left }
+#guide { display: inline-block; min-height: 26px; font-weight: 520 }
+#paste { font-size: 13px; color: var(--grey); letter-spacing: -.01em }
 .cta {
   justify-content: center;
   gap: 10px;
@@ -117,6 +122,8 @@ h1 {
 .cta:hover { transform: translateY(-2px); background: var(--blue) }
 .cta:active { transform: translateY(1px) }
 .perks, .motion { margin-top: 16px; color: var(--grey); font-size: 13px; letter-spacing: -.01em }
+#hint-word { font-weight: 600; color: var(--ink) }
+#set-number { font-variant-numeric: tabular-nums; font-size: 12px }
 .motion svg { display: inline-block; vertical-align: -2px }
 .motion button, dialog .row button { min-width: 44px; min-height: 44px; border-radius: 30px }
 .motion button { margin-top: 6px }
@@ -249,9 +256,11 @@ dialog .row button { color: var(--ink); padding: 0 8px }
   figure { font-size: 12px }
 }
 @media (max-width: 620px) {
-  .actions { flex-direction: column; gap: 4px }
+  .actions { flex-direction: column; gap: 8px }
+  .agent-link { text-align: center }
+  #guide { min-height: 30px; line-height: 30px }
   .cta { min-height: 46px }
-  .perks { margin-top: 7px }
+  .perks { margin-top: 12px }
   .viewer { grid-template-columns: 100%; gap: 14px; padding: 18px 6%; text-align: center }
   #face { width: min(34%, 125px); margin: auto }
   .viewer h2 { font-size: 31px; margin: 4px 0 11px }
@@ -270,6 +279,9 @@ dialog .row button { color: var(--ink); padding: 0 8px }
   .bike { width: 17%; right: 4% }
 }
 @media (max-width: 370px) {
+  .hero { padding-top: 31px }
+  .fan { margin-bottom: 35px }
+  .motion button { margin-top: 2px }
   header nav a:first-child { display: none }
   .motion, .filters { font-size: 12px }
   figure { font-size: 11px }

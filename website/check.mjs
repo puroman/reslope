@@ -67,7 +67,11 @@ try {
     const addresses = new Set();
     const intro = () => page.$eval(".intro", el => el.offsetTop);
     const initialTop = await intro();
-    for (const [word, ending, titles] of sets) {
+    assert.equal(await page.$eval("[data-copy]", el => el.getAttribute("aria-describedby")), "paste");
+    assert(await page.$eval("#paste", el => el.offsetHeight > 0));
+    for (const [index, [word, ending, titles]] of sets.entries()) {
+      assert.equal(await read("#hint-word"), word);
+      assert.equal(await read("#set-number"), (index + 1) + " / " + sets.length);
       assert.equal(await read("#term"), word);
       assert.equal(await read("#landing"), ending);
       assert.equal(await intro(), initialTop);
