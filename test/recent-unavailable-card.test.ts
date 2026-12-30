@@ -51,10 +51,10 @@ it("falls back to conventional cards and live previews when illustrated covers a
     const html = renderToStaticMarkup(createElement(ArtifactCard, { SiteLink, site: { ...site, illustration } }));
     expect(html).toContain("progressive-preview");
     expect(html).not.toContain("84%");
-    expect(html).not.toContain("data-cover");
+    expect(html).not.toMatch(/\sdata-cover=/);
     const doc = renderToStaticMarkup(createElement(ArtifactCard, { SiteLink, site: { ...site, kind: "document" as const } }));
     expect(doc).toContain("artifact-cover");
-    expect(doc).not.toContain("data-cover");
+    expect(doc).not.toMatch(/\sdata-cover=/);
   } finally { preferences.illustrated = true; }
 });
 

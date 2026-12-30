@@ -703,17 +703,39 @@ describe("the page of a library", () => {
     assert.deepEqual(own.slice(-2), ["דנה לוי", " · 4h"]);
   });
 
-  it("shows pictures from the phone only, and the title where there is none", async () => {
+  it("keeps one accessible title and draws the fallback until the phone has a picture", async () => {
     sites.alex = [site("a", { thumbnailVersion: "v1" }), site("b", { thumbnailVersion: "v1" }), site("c")];
     covers = { a: [png] };
     const { id } = await add("alex");
     await draw();
     assert.deepEqual(images(), [`file:///cache/covers/${id}/a.v1`]);
-    assert.deepEqual(["a", "b", "c"].map(slug => text().split(`Title of ${slug}`).length - 1), [1, 2, 2]);
+    const labels = () => ["a", "b", "c"].map(slug => text().split(`Title of ${slug}`).length - 1);
+    const drawings = () => [...document.querySelectorAll("article [aria-hidden=true]")].flatMap(node =>
+      node.textContent?.match(/Title of [abc]/g) ?? []);
+    assert.deepEqual(labels(), [1, 1, 1]);
+    assert.deepEqual(drawings(), ["Title of b", "Title of c"]);
     // It is made meanwhile.
     covers.b = [webp];
     await pull();
     assert.deepEqual([images().length, pictures().length], [2, 3]);
+    assert.deepEqual(labels(), [1, 1, 1]);
+    assert.deepEqual(drawings(), ["Title of c"]);
+  });
+
+  it("uses the conventional capture and title fallback after illustrations are switched off", async () => {
+    sites.alex = [site("a", { thumbnailVersion: "v1", illustration: { template: "report", facts: ["84%"] } }), site("b")];
+    covers = { a: [png] };
+    const { id } = await add("alex");
+    await draw();
+    assert.match(document.body.textContent!, /84%/);
+    assert.doesNotMatch(text(), /84%/);
+    assert.equal(pictures().length, 0);
+    const off = { coverSettings: { allowed: true, enabled: false, setEnabled() {} } };
+    world = { ...world, ...off };
+    await draw();
+    assert.deepEqual(images(), [`file:///cache/covers/${id}/a.v1`]);
+    assert.doesNotMatch(document.body.textContent!, /84%/);
+    assert.equal(text().split("Title of b").length - 1, 2);
   });
 
   it("asks once for a picture that the phone keeps, also after the page was closed", async () => {

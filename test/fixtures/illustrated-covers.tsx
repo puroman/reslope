@@ -1,3 +1,4 @@
+import { Card } from "../../packages/ui/design/card";
 import type { CardSite } from "../../packages/ui/feed/model";
 import Cover from "../../packages/ui/feed/cover";
 
@@ -19,6 +20,9 @@ const samples: Array<Pick<CardSite, "title" | "kind" | "documentFormat" | "tags"
   { title: "A long guide to wayfinding in the coastal wetlands of the Atlantic", kind: "document" },
 ];
 
-export function IllustratedCovers() {
-  return <>{samples.map((sample, i) => <Cover key={i} site={{ ...sample, slug: "example-" + i, updatedAt: 1 }} />)}</>;
+export function IllustratedCovers({ layout }: { layout?: "grid" | "list" } = {}) {
+  return <>{samples.map((sample, i) => {
+    const cover = <Cover key={i} site={{ ...sample, slug: "example-" + i, updatedAt: 1 }} />;
+    return layout ? <Card key={i} layout={layout} title={sample.title} cover={cover} /> : cover;
+  })}</>;
 }
