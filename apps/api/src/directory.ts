@@ -22,6 +22,12 @@ import type { ArtifactStatus } from "@reslope/contracts/artifact-status";
 const kindCounts = (directory: DirectoryPage) => directory.kindCounts ?? { single: 0, folder: 0, document: 0 };
 
 function publicSite(site: SiteSummary, status?: ArtifactStatus): PublicDirectorySite {
+  // Older clients also use this address. A capture for the latest version must
+  // never stand in for an earlier official version or a taken-down artifact.
+  const target = status?.recommended;
+  const official = target?.basis === "official" && target.slug === site.slug ? target.versionId : undefined;
+  const capture = site.thumbnailVersion;
+  const fits = !official || capture === official || capture?.startsWith(official + ".p");
   return {
     slug: site.slug,
     title: site.title,
@@ -30,7 +36,7 @@ function publicSite(site: SiteSummary, status?: ArtifactStatus): PublicDirectory
     updatedAt: site.updatedAt,
     tags: site.tags ?? [],
     description: site.description,
-    thumbnailVersion: site.thumbnailVersion,
+    thumbnailVersion: !site.takenDownAt && fits ? capture : undefined,
     status,
   };
 }
