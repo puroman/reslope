@@ -59,6 +59,23 @@ it("takes a card as JSON or HTML, says what it saved, and still advises a card w
   expect((await publish([...TAGS, "--title", "Three"])).value).toHaveProperty("previewNextStep");
 });
 
+it("passes the same structured cover through publish and preview", async ({ dir, server }) => {
+  const { cli, publish } = await desk(dir, server);
+  const cover = { template: "dashboard", series: [9, 0, 5], summary: "Tide heights" };
+  const requests: unknown[] = [];
+  const send: typeof fetch = async (url, init) => {
+    if (init?.method === "PUT" && new URL(String(url)).pathname.endsWith("/preview")) {
+      requests.push(JSON.parse(String(init.body)));
+    }
+    return fetch(url, init);
+  };
+  const first = await publish(["--card", JSON.stringify(cover)], send);
+  expect(first.code).toBe(0);
+  expect(first.value).not.toHaveProperty("previewNextStep");
+  expect((await cli(["preview", first.value.slug, "--card", JSON.stringify(cover)], send)).code).toBe(0);
+  expect(requests).toEqual([{ card: cover }, { card: cover }]);
+});
+
 it("asks and prints nothing new without the options", async ({ dir, server }) => {
   const { publish, writes } = await desk(dir, server), { value } = await publish(["--operation-key", "tide-1"]);
   for (const name of ["tags", "newTags", "preview", "folderId", "notSaved"]) expect(value).not.toHaveProperty(name);

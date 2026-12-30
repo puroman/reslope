@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { illustrationSchema } from "@reslope/contracts/covers/input";
 import { expect, it } from "vitest";
 import { coverDesign, coverType, coverTypes } from "@reslope/contracts/covers";
 
@@ -30,4 +32,14 @@ it("varies the drawing with the title and plots only supplied values", () => {
   expect(art(first)).toEqual(art(first));
   expect(art({ ...first, series: [3, 0, 4] })).not.toEqual(art({ ...first, series: [4, 0, 3] }));
   expect(JSON.stringify(art({ ...first, series: [0, 0] }))).not.toMatch(/NaN|Infinity|null/);
+});
+
+it("keeps a valid, renderable example for each template in the discoverable preview skill", () => {
+  const skill = readFileSync(new URL("../src/content/preview-skill.md", import.meta.url), "utf8");
+  const examples = Array.from(skill.matchAll(/`(\{"template":[^`]+\})`/g), match => illustrationSchema.parse(JSON.parse(match[1])));
+  expect(examples.map(example => example.template).sort()).toEqual([...coverTypes].sort());
+  for (const example of examples) {
+    const { layers } = coverDesign({ ...example, headline: example.headline ?? "Untitled" });
+    expect(layers.some(layer => "text" in layer && layer.text === example.headline)).toBe(true);
+  }
 });
