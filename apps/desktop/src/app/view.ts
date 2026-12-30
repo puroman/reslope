@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { session, WebContentsView, type WebPreferences } from "electron";
+import { session, WebContentsView, type IpcMainEvent, type WebPreferences } from "electron";
 import { validArguments, type Calls, type Offer, type Show, type State } from "./calls";
 
 const folder = join(import.meta.dirname, "app");
@@ -36,6 +36,22 @@ export function createAppView(isolated: WebPreferences, handlers: Calls) {
     /** Also brings the view back after its process has ended. */
     load: () => contents.loadURL(address),
     sendState: (state: State) => { if (!contents.isDestroyed()) contents.send("state", state); },
+    clearStrip: (state: State) => new Promise<boolean>(resolve => {
+      if (contents.isDestroyed()) return resolve(false);
+      const ready = (event: IpcMainEvent, number: unknown) => {
+        if (event.senderFrame === contents.mainFrame && number === state.number) finish(true);
+      };
+      const channel = contents.ipc;
+      function finish(painted: boolean) {
+        clearTimeout(timer);
+        channel.off("strip-ready", ready);
+        resolve(painted);
+      }
+      // A suspended or crashed shell must not expose another account underneath.
+      const timer = setTimeout(() => finish(false), 2000);
+      channel.on("strip-ready", ready);
+      contents.send("state", state, state.number);
+    }),
     offer: (link: Offer) => contents.send("link", link),
     show: (screen: Show) => contents.send("show", screen),
   };
