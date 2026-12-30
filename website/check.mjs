@@ -69,6 +69,9 @@ try {
     const initialTop = await intro();
     assert.equal(await page.$eval("[data-copy]", el => el.getAttribute("aria-describedby")), "paste");
     assert(await page.$eval("#paste", el => el.offsetHeight > 0));
+    assert.match(await read("#agents"), /OpenID Connect/);
+    assert(await page.$eval("#feedback", el =>
+      el.getAttribute("role") === "status" && getComputedStyle(el).display !== "none"));
     for (const [index, [word, ending, titles]] of sets.entries()) {
       assert.equal(await read("#hint-word"), word);
       assert.equal(await read("#set-number"), (index + 1) + " / " + sets.length);
@@ -79,6 +82,11 @@ try {
       assert.deepEqual(await page.$$eval(".piece", els => els.map(el => el.ariaLabel)),
         titles.map(title => "Open " + title));
       await press(".piece");
+      assert(await page.$eval("#peek", dialog =>
+        ["altKey", "ctrlKey", "metaKey", "shiftKey"].every(key =>
+          dialog.dispatchEvent(new KeyboardEvent("keydown", {
+            key: "ArrowRight", [key]: true, cancelable: true, bubbles: true,
+          })))));
       for (const title of titles) {
         assert.equal(await read("#dt"), title);
         addresses.add(await read("#address"));

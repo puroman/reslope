@@ -158,6 +158,7 @@ get("#edit").onclick = () => {
   show(active);
 };
 peek.onkeydown = event => {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
   if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
     event.preventDefault();
     show(active + (event.key === "ArrowRight" ? 1 : -1));
