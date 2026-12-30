@@ -3,15 +3,7 @@ import { constants } from "node:fs";
 import { access, link, lstat, mkdir, readFile, realpath, unlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
-
-interface Shortcut {
-  key: string;
-  title: string;
-  png: Uint8Array;
-  executable: string;
-  desktop: string;
-  data: string;
-}
+import type { ShortcutInput as Shortcut, Placement } from "./records";
 
 const plain = (s: string) => typeof s === "string" && !/[\p{Cc}\p{Cs}\p{Bidi_Control}\u2028\u2029]/u.test(s);
 const absolute = (s: string) => plain(s) && isAbsolute(s) && !s.split("/").includes("..");
@@ -66,7 +58,7 @@ async function publish(file: string, content: string | Uint8Array) {
 }
 
 /** Install in the user's applications menu. Desktop icons can be disabled or require manual approval. */
-export async function createShortcut(input: Shortcut): Promise<"created" | "cancelled" | "unsupported"> {
+export async function createShortcut(input: Shortcut): Promise<Placement> {
   const { key, title, png, executable } = input;
   const files = paths(input);
   if (!files || !plain(title) || !title.trim() || title.length > 256 || !artwork(png)) return "unsupported";

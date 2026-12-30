@@ -32,6 +32,8 @@ import { createServers, serverTitle, type Entry } from "./servers/list";
 import { createSignInFlow, type Target } from "./sign-in/flow";
 import { belongsTo, readShortcut, saveShortcut } from "./shortcuts/records";
 import { createShortcut as createMacShortcut } from "./shortcuts/macos";
+import { createShortcut as createLinuxShortcut } from "./shortcuts/linux";
+import { createShortcut as createWindowsShortcut } from "./shortcuts/windows";
 import { fileStore, replaceFile } from "./store";
 import { createUnread, type Answer } from "./unread";
 import { createUpdates, looksByItself } from "./updates";
@@ -658,9 +660,11 @@ async function start() {
           if (!response.ok) throw new Error("Shortcut unavailable");
           return response.json();
         }, () => active() && (id === here || kept && !cleanUp.get(id)), async ({ key, title, icon }) => {
-          if (!app.isPackaged || process.platform !== "darwin") return "unsupported";
+          const place = process.platform === "darwin" ? createMacShortcut : process.platform === "linux" ? createLinuxShortcut
+            : process.platform === "win32" ? createWindowsShortcut : undefined;
+          if (!app.isPackaged || !place) return "unsupported";
           const png = readFileSync(join(import.meta.dirname, "interface", "assets", "shortcut-" + icon + "-512.png"));
-          return createMacShortcut({ key, title, png, executable: process.execPath, desktop: app.getPath("desktop"), data });
+          return place({ key, title, png, executable: process.execPath, desktop: app.getPath("desktop"), data });
         }),
         inFront: () => server.view === front(),
         there: () => id !== here || hereAnswers(),

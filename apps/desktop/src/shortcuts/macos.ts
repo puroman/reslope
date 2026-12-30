@@ -5,9 +5,8 @@ import { promisify } from "node:util";
 import { translatorFor } from "@reslope/contracts/i18n";
 import type { OpenDialogOptions, OpenDialogReturnValue } from "electron";
 import { scheme } from "../browser-link";
+import type { ShortcutInput as Input, Placement as Result } from "./records";
 
-interface Input { key: string; title: string; png: Uint8Array; executable: string; desktop: string; data: string }
-type Result = "created" | "cancelled" | "unsupported";
 const t = translatorFor("en");
 
 export async function createShortcut(input: Input): Promise<Result> {
