@@ -3,6 +3,7 @@ import { AccessibilityInfo, BackHandler, Platform, Pressable, ScrollView, Text, 
 import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
 import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area-context";
 import { t } from "@/i18n";
+import { useBusy } from "./busy";
 import { useTopSpace } from "./header";
 import { Icon } from "./icon";
 import type { IconName } from "./icons";
@@ -25,6 +26,7 @@ export function usePanelWidth() {
 export function Panel({ onClose, title, count, button, scrolls, footer, over, message, scroll, scrolled, testID = "panel", children }: Omit<SheetProps, "open" | "resizable">) {
   const ios = Platform.OS === "ios", width = usePanelWidth(), { right, bottom } = useSafeAreaInsets(), top = useTopSpace(), keyboard = useKeyboardHeight(true);
   const back = over?.onBack ?? onClose, hears = useEffectEvent(back), first = useRef<HostInstance>(null);
+  useBusy();
   useEffect(() => {
     const { remove } = BackHandler.addEventListener("hardwareBackPress", () => { hears(); return true; });
     // The system does this for a sheet.
@@ -35,7 +37,8 @@ export function Panel({ onClose, title, count, button, scrolls, footer, over, me
     <Animated.View entering={comes} style={{ position: "absolute", bottom: 0, ...(ios ? { top: 0, right: 0, width } : { top, right, width: width - right }) }}>
       <View testID={testID} collapsable={false} onAccessibilityEscape={back} className="flex-1 border-l border-border bg-sheet"
         style={{ paddingRight: ios ? Math.max(0, right - 16) : 0, paddingBottom: keyboard ? keyboard + (ios ? 0 : bottom) : bottom }}>
-        <View className="min-h-14 flex-row items-center gap-2 px-3 pt-2 pb-1">
+        {/* Android's keyboard leaves a turned phone too little for the field below. */}
+        <View className={`flex-row items-center gap-2 px-3 ${keyboard && !ios ? "" : "min-h-14 pt-2 pb-1"}`}>
           <View className="min-w-11 items-start android:min-w-12">
             {over ? <Small icon="back" label={over.back} onPress={over.onBack} /> : button?.menu ? <Menu icon={button.icon} label={button.label} groups={button.menu} /> : button && <Small {...button} />}
           </View>

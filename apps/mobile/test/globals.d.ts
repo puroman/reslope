@@ -22,6 +22,8 @@ declare const phone: {
   locked?: boolean;
   /** An iPhone's sheet is closed and still slides away. */
   slides?: boolean;
+  /** What the system does to close the browser that the app has opened over itself. Without one it refuses. */
+  dismiss: () => void | Promise<void>;
   /** What the system's browser does with an address. */
   browser: (address: string, returnAddress: string, options?: { createTask?: boolean }) => Promise<{ type: string; url?: string }>;
   /** Android's question for a place, and the iPhone's sheet. */

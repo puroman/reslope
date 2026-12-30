@@ -217,6 +217,15 @@ A tap on any card opens [`ArtifactPage`](src/screens/artifact.tsx): the artifact
 - **A document without pages**, because the server could not make them, can only be downloaded, and the web view takes no downloads. The app names it and offers the browser. It knows one by its kind together with `downloads`.
 - **Quick to open:** on an emulator the page asks for its first file 0.1 seconds after the tap, or 0.3 the first time, when Android starts its web view. The emptying of what is stored takes less than 0.1 of that, because the server lets a page keep nothing.
 
+A page in the phone's browser can hand its artifact to the app: `dev.reslope.app:/open?url=<artifact>&account=<subject>`. Any site can make such a link, so the app trusts nothing in it.
+
+- **The parser** is the desktop app's, in [`@reslope/connections/browser-link`](../../packages/connections/README.md#read-a-link-from-the-browser). Only an artifact and its version are left. A discussion in the link is dropped, and the artifact opens. The key of a share link goes into no route.
+- **The account** is one of exactly that server. With several, the link's `account` chooses, or else the person does under "Open with".
+- **A server that is not here yet** stands in the field of "Add server", and in full above it. Nothing is sent before the person presses "Continue". After the sign-in the artifact opens, and "Cancel" leads back to the page below.
+- **An account that is signed out,** or whose address is not encrypted and not allowed, only leads to its library after a press. The link ends there, also if the session ends while the server is asked.
+- **A link never covers work.** With a question, a sheet, the comments, a sign-in, a download or a file from another app before the person, it is dropped. After "Add server" too. Whatever has to be protected like that calls [`useBusy`](src/parts/busy.ts).
+- **If the server refuses,** the artifact's page says so. The app never sends the person back to the browser.
+
 ### One file of a folder
 
 On a page of an uploaded folder a link with `download` offers one of the folder's files. In the browser the server's own script tells the reader. In the app there are two ways, because only an artifact with something in its `uses` is in the app's own page:

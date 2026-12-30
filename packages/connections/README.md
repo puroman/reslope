@@ -165,7 +165,12 @@ await requests.signOut(id); // instead of signIn.signOut
   The partition keeps the cookie. Clear it after `signOut`.
 - **Phone:** `send` calls a `fetch` without a cookie store. Also give `cookies`, which
   reads, writes and removes one secure store entry per connection, apart from the tokens.
-  Only the session cookie is kept, so a passcode for a share is not remembered.
+  Only the session cookie is stored.
+- **An entered passcode**, on the phone: after a successful
+  [`main-sharing/unlock`](../../docs/API.md#unlock-a-link) the server's proof stays in memory
+  and goes with the session to the same server, until it ends, for 12 hours at most.
+  Sign-out, another person and a restart of the app drop it. A new passcode makes it
+  worthless on the server. A passcode for a separate share link is not remembered.
 - **`send` must obey `signal`.** Sign-out ends a session that is still being opened, and
   waits until that request has ended. After that `send` must not store a cookie.
 - **Addresses** are complete. One outside the connection, a `Request`, or a `Cookie`,
@@ -191,6 +196,22 @@ await requests.signOut(id); // instead of signIn.signOut
 - **Time limits** are yours: pass a `signal`. Only opening a session has a limit.
 - **Remove an account:** `requests.signOut`, close its views, clear its cookie store, then
   `connections.remove`. Running requests end with `signed-out`.
+
+## Read a link from the browser
+
+`@reslope/connections/browser-link` reads "Open in the app" from a page. The command line
+does not use it. Any site can make such a link, so nothing in it counts before this check.
+
+```ts
+import { accountsFor, readLink } from "@reslope/connections/browser-link";
+
+const link = readLink(text, scheme);           // { server, address, account? }, or null
+accountsFor(link, await connections.list());   // all accounts of exactly this server, or the one it names
+```
+
+Each app names its own `scheme`; there is no default. The link is
+`<scheme>:/open?url=<artifact>&account=<subject>`. Only `version`, `comments` and `thread`
+of the artifact's address remain. `account` only chooses among the accounts of that server.
 
 ## Compatibility with the current command line
 
