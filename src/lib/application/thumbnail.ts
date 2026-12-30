@@ -1,6 +1,6 @@
 import { getSite } from "@/lib/db-sites";
 import { publicationPolicy } from "@/lib/publication-policy";
-import { canReadSite, canReadVersion, shareTokenFromRequest } from "@/lib/share";
+import { canReadSite, canReadVersion } from "@/lib/share";
 import { getSiteView } from "@/lib/sites";
 import { thumbnailSnapshotIsCurrent } from "@/lib/thumbnail-snapshot";
 import { catchUpThumbnails, readThumbnail } from "@/lib/thumbnails";
@@ -8,19 +8,16 @@ import type { Site } from "@/lib/types";
 
 type Picture = NonNullable<Awaited<ReturnType<typeof readThumbnail>>>;
 
-/** One picture is kept per artifact, so a link to another version must not receive it. */
-async function linkCoversPicture(request: Request, stored: Site, picture: Picture): Promise<boolean> {
-  const site = await publicationPolicy.readerSite(request, stored);
-  return await canReadVersion(request, site, site.currentVersionId) || canReadVersion(request, site, picture.sourceVersionId);
-}
-
-/** A picture that shows shared data is good only while that data and this reader's access are unchanged. */
-async function dataStillCurrent(request: Request, siteId: string, { dataDigest, dataSnapshot, sourceVersionId }: Picture): Promise<boolean> {
-  if (!dataDigest || dataSnapshot === null) return true;
-  const site = await getSite(siteId);
+/** A fallback can be from a version the reader cannot open. Data captures also require
+ * an unchanged snapshot and current permission after the image read. */
+async function canReadPicture(request: Request, stored: Site, { dataDigest, dataSnapshot, sourceVersionId }: Picture): Promise<boolean> {
+  if (!dataDigest || dataSnapshot === null) {
+    return canReadVersion(request, await publicationPolicy.readerSite(request, stored), sourceVersionId);
+  }
+  const site = await getSite(stored.id);
   return site?.currentVersionId === sourceVersionId && await canReadSite(request, site) &&
     await canReadVersion(request, await publicationPolicy.readerSite(request, site), sourceVersionId) &&
-    thumbnailSnapshotIsCurrent(siteId, sourceVersionId, dataDigest, dataSnapshot);
+    thumbnailSnapshotIsCurrent(site.id, sourceVersionId, dataDigest, dataSnapshot);
 }
 
 export async function GET(request: Request, context: { params: Promise<{ slug: string }> }): Promise<Response> {
@@ -33,12 +30,16 @@ export async function GET(request: Request, context: { params: Promise<{ slug: s
       catchUpThumbnails(Date.now(), site.id);
       return missing();
     }
-    if (shareTokenFromRequest(request) && !await linkCoversPicture(request, site, picture)) return missing();
-    if (!await dataStillCurrent(request, site.id, picture)) return missing();
-    const named = new URL(request.url).searchParams.get("v") === picture.versionId;
+    if (!await canReadPicture(request, site, picture)) return missing();
+    const query = new URL(request.url).searchParams;
+    // A card may enter the viewport long after its listing was read. Never
+    // substitute a newer image for an exact request, even for the author.
+    if (query.get("exact") === "1" && query.get("v") !== picture.versionId) return missing();
     return new Response(picture.bytes as BodyInit, { headers: {
       "content-type": picture.contentType,
-      "cache-control": picture.dataCapture ? "private, no-store" : named ? "private, max-age=31536000, immutable" : "private, no-cache",
+      // Access to the same version can change between requests.
+      "cache-control": picture.dataCapture ? "private, no-store" : "private, no-cache",
+      vary: "Cookie, Authorization, X-Artifact-Share",
       "x-thumbnail-version": picture.versionId,
       "x-content-type-options": "nosniff",
       "content-security-policy": "default-src 'none'; sandbox",

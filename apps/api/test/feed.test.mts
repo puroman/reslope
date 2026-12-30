@@ -219,7 +219,7 @@ test("listening feed preserves the authorized directory and public browse", { ti
       }
     }
     assert.deepEqual(await json(await request("/api/v1/instance", credentials), 200),
-      { displayName: "Fixture Hub", signInEnabled: true, guestSignInEnabled: true, signInDomains: ["team.example.test"], ...build });
+      { displayName: "Fixture Hub", illustratedCovers: true, signInEnabled: true, guestSignInEnabled: true, signInDomains: ["team.example.test"], ...build });
     assert.equal((await fetch(new URL("/api/v1/feed", api.base))).status, 404);
   });
 
@@ -267,10 +267,10 @@ test("listening feed preserves the authorized directory and public browse", { ti
 
   await t.test("starts at the root and reports sign-in unavailable without a public URL", async () => {
     assert.deepEqual(await api.stop(), [0, null], api.log());
-    api = await startApi(env);
+    api = await startApi({ ...env, RESLOPE_ILLUSTRATED_COVERS: "off" });
     assert.equal((await request("/healthz")).status, 200);
     assert.deepEqual(await json(await request("/api/v1/instance"), 200),
-      { displayName: "Fixture Hub", signInEnabled: false, guestSignInEnabled: false, ...build });
+      { displayName: "Fixture Hub", illustratedCovers: false, signInEnabled: false, guestSignInEnabled: false, ...build });
     const login = await request("/api/auth/login", { redirect: "manual" });
     assert.match((await json(login, 400)).error, /Set RESLOPE_PUBLIC_URL to configure the callback/);
   });

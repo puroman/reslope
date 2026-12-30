@@ -6,6 +6,7 @@ export function publicInstance(profile: Partial<PublicInstance>): PublicInstance
   return {
     displayName: profile.displayName?.trim() || SITE_NAME,
     ...(analytics ? { analytics } : {}),
+    ...(profile.illustratedCovers === undefined ? {} : { illustratedCovers: profile.illustratedCovers }),
     ...(profile.signInEnabled === undefined ? {} : { signInEnabled: profile.signInEnabled }),
     ...(profile.signInDomains?.length ? { signInDomains: [...profile.signInDomains] } : {}),
     ...(profile.signInProvider === "google" ? { signInProvider: "google" as const } : {}),

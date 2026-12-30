@@ -198,6 +198,10 @@ it("says that a publication without an account always takes the default access, 
   }
 });
 
+it("explains that switching off illustrated covers keeps the artwork", async ({ server }) => {
+  expect(await effects(server, "illustratedCovers=off")).toMatch(/standard previews[^]*saved illustrations/i);
+});
+
 it("says for each setting of apps only its own part, whatever the others say", async ({ server }) => {
   const parts = { "oauthClientHosts=example.org": /other than Reslope need an https address/, "oauthDcr=on": /may register themselves for the first time/, "oauthAppSchemes=zed": /accepted in addition to those that the server always accepts/ };
   put(server, "oauthDcr", { value: "off" });

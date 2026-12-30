@@ -223,3 +223,15 @@ it("changes nothing in a local owner's database that a newer release has used", 
   await expect(start()).rejects.toThrow("Open it with the newer app");
   expect(await everything()).toEqual(before);
 });
+
+it("leaves the document format and illustrated cover binding optional for previous writers", async () => {
+  await open(MIGRATIONS.filter(({ id }) => id < "0008"), async db => {
+    await db.rbacQuery(site("before"));
+    await db.rbacQuery("INSERT INTO versions(id,site_id,entry,file_count,byte_size,source,created_at) VALUES('v','before','index.html',1,20,'upload',1)");
+    await db.rbacQuery("INSERT INTO site_previews(site_id,source,body,revision,updated_at) VALUES('before','card','{}',1,1)");
+  });
+  await open(MIGRATIONS, async db => {
+    expect(await db.rbacQuery("SELECT document_format FROM versions WHERE id='v'")).toEqual([{ document_format: null }]);
+    expect(await db.rbacQuery("SELECT cover_version_id FROM site_previews WHERE site_id='before'")).toEqual([{ cover_version_id: null }]);
+  });
+});

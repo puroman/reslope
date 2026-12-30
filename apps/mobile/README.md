@@ -48,6 +48,8 @@ dev.reslope.app:/state/first-typing
 
 The names are the prototype's. An unknown name shows the list. The states are in [`src/samples/state.tsx`](src/samples/state.tsx), and a new screen adds its own there. Release builds contain none of this.
 
+Open `dev.reslope.app:/state/library-covers` to inspect all twelve illustrated covers in the two-column library. Compare with `dev.reslope.app:/state/library-covers-off` for the same items when the administrator disables illustrations. Both use sample data and leave the phone’s saved choices alone.
+
 `comment-links` tries the rules for links in comments on the engine of the phone. Open it on both systems after an update of Expo or React Native: it has to say "0 wrong".
 
 `shots` opens states on running devices, takes a light and a dark picture and writes one page per state, with the app beside the prototype at the same scale:

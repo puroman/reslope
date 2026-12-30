@@ -1,3 +1,4 @@
+import type { CoverDetails } from "./catalog/covers";
 import type { CommentScope } from "./discussions/contracts";
 
 export const PREVIEW_INTERACTION_EVENT = "artifact:preview-interaction";
@@ -151,12 +152,14 @@ export type CollectionReader = {
   folders?: { id: string; name: string; count: number }[];
   name?: string;
   owner?: string | null;
-  items: {
+  items: (CoverDetails & {
     slug: string;
+    kind?: ArtifactMetadata["kind"];
+    thumbnailVersion?: string | null;
     folderId: string | null;
     title: string;
     tenantName: string | null;
     updatedAt: number;
     comments: boolean;
-  }[];
+  })[];
 };

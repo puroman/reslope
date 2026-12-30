@@ -27,6 +27,8 @@
     "./browser": "./src/browser.ts",
     "./artifact-data-runtime": "./src/artifact-data-runtime.ts",
     "./brand-card": "./src/brand-card.ts",
+    "./covers/input": "./src/covers/input.ts",
+    "./covers": "./src/covers/index.ts",
     "./capabilities": "./src/capabilities.ts",
     "./share-panel": "./src/share-panel.ts",
     "./sharing-policy": "./src/sharing-policy.ts",
