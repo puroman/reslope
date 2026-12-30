@@ -28,7 +28,8 @@ export function Settings({ onAccount, onAddServer, onLicenses }: { onAccount: (i
         {current && <Group title={nameAmong(current, libraries)}
           rows={[coverSettings.allowed ? { title, on: coverSettings.enabled, onChange: coverSettings.setEnabled }
             : { title, subtitle: coverSettings.allowed === false ? t("Your administrator has turned off illustrated covers.") : t("Connect to this server to check whether illustrated covers are available.") }]}
-          footer={coverSettings.allowed ? t("Show illustrations when available in this library on this device. Turn off to see standard previews.") : t("Your library shows standard previews.")}
+          footer={coverSettings.temporary && coverSettings.allowed ? t("This phone can only keep your choice until you close the app.")
+            : coverSettings.allowed ? t("Show illustrations when available in this library on this device. Turn off to see standard previews.") : t("Your library shows standard previews.")}
         />}
         <Group
           rows={[{ title: t("Allow unencrypted servers"), on: allowsHttp, onChange: setAllowsHttp }]}
