@@ -2,6 +2,7 @@ import { uploadFileKind } from "@reslope/contracts/upload-contract";
 import { Redirect, router, useFocusEffect } from "expo-router";
 import { useCallback, useEffect } from "react";
 import { BackHandler, Platform } from "react-native";
+import { useBusy } from "@/parts/busy";
 import { NewArtifact } from "@/screens/new-artifact";
 import { dropShares, useReceived } from "@/shares";
 
@@ -9,6 +10,7 @@ import { dropShares, useReceived } from "@/shares";
 export default function New() {
   const share = useReceived(), file = typeof share === "object" ? share : undefined;
   useEffect(() => file && (() => dropShares(file)), [file]);
+  useBusy();
   useFocusEffect(useCallback(() => BackHandler.addEventListener("hardwareBackPress", () => { leave(); return true; }).remove, []));
   if (!file) return <Redirect href="/" />;
   return <NewArtifact key={file.file.uri} file={file} onCancel={leave} onPublished={({ library, slug, title }) => router.replace({ pathname: "/artifact/[slug]", params: {

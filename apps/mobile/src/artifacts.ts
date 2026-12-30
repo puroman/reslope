@@ -105,7 +105,7 @@ export function openArtifact(artifact: Artifact) {
 }
 
 /** One that a link names, with the account of the page that has the link. It opens over that page, so the way back leads there. */
-export function openLinked({ id }: Library, { slug, title, kind }: Artifact, version?: string) {
+export function openLinked({ id }: Library, { slug, title, kind }: Parameters<Data["openLinked"]>[1], version?: string) {
   router.push({ pathname: "/artifact/[slug]", params: { slug, title, kind, library: id, ...(version && { version }) } });
 }
 

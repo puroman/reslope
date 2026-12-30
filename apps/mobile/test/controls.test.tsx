@@ -12,6 +12,8 @@ import type { CommentThreadDetail } from "@reslope/contracts/discussions/contrac
 import type { Likes, LikesSource } from "@reslope/ui/comments/core/likes";
 import { begunComments, sampleComments } from "../src/samples/comments.ts";
 import { sampleData, studio, team } from "../src/samples/data.ts";
+import { isOnTop } from "../src/from-browser.ts";
+import { isBusy } from "../src/parts/busy.ts";
 import * as sheets from "../src/parts/sheet.tsx";
 import * as androidSheets from "../src/parts/sheet.android.tsx";
 import { ArtifactPage } from "../src/screens/artifact.tsx";
@@ -69,6 +71,33 @@ const tapEarly = (x: number, y: number) => act(async () => {
 const done = () => did.filter(each => !/^(ask|versions)/.test(each));
 /** Which of the controls are on the screen. */
 const shown = () => ["Show controls", "Back", "Hide controls", "More", "Close the menu", "Share"].filter(named);
+it("tells a link from the browser what it shows, while it is on top", async () => {
+  const says = () => [isOnTop(reader.id, "a"), isOnTop(reader.id, "a", "v4"), isOnTop(reader.id, "a", "v3"), isOnTop(reader.id, "b"), isOnTop("other", "a")], happens = (what: string) => act(async () => { window.dispatchEvent(new window.Event(what)); });
+  versions = [version(4, { current: true }), version(3)];
+  card = undefined;
+  await visit();
+  await act(settled);
+  assert.deepEqual(says(), [true, true, false, false, false]);
+  await happens("leave");
+  assert.ok(!says().includes(true));
+  await happens("back");
+  assert.deepEqual(says(), [true, true, false, false, false]);
+  // An older one is not what a link without a version means.
+  await act(async () => root.unmount());
+  assert.ok(!says().includes(true));
+  root = createRoot(document.querySelector("main")!);
+  card = "v3";
+  await visit();
+  await act(settled);
+  assert.deepEqual(says(), [false, false, true, false, false]);
+  // A page that did not come can be asked for again.
+  await act(async () => root.unmount());
+  root = createRoot(document.querySelector("main")!);
+  refused = { v3: "unreachable" };
+  await draw();
+  assert.ok(!says().includes(true));
+});
+
 const bare = ["Show controls"], open = ["Back", "Hide controls", "More", "Share"];
 const comes = (top = "#ffffff") => act(async () => {
   webView.told.onLoadStart!({} as never);
@@ -1256,7 +1285,9 @@ describe("a file that an artifact saves", () => {
     await wants({ ...file, size: 3 });
     await press("Save");
     assert.equal(await wants(compose), undefined);
+    assert.equal(isBusy(), true, "Nor does a link from the browser");
     assert.equal(await wants({ op: "part", at: 0, data: "YWJj" }), 200);
+    assert.equal(isBusy(), false);
     assert.equal(await wants(compose), 200);
   });
 
@@ -1326,8 +1357,10 @@ describe("a file of an uploaded folder that its page offers", () => {
     assert.ok(!says("Downloading…"));
     await act(async () => { loads[0]!.size(2_600_000); await new Promise(done => setTimeout(done, 550)); });
     assert.ok(says("Downloading…") && says("2.4 MB"));
+    // A link from the browser would open over the page and end it.
+    assert.equal(isBusy(), true);
     await press("Cancel");
-    assert.deepEqual([loads[0]!.signal.aborted, says("Downloading…"), says("saved")], [true, false, false]);
+    assert.deepEqual([loads[0]!.signal.aborted, says("Downloading…"), says("saved"), isBusy()], [true, false, false, false]);
   });
 
   it("says why there is none", async () => {
