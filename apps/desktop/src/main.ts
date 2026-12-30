@@ -7,7 +7,7 @@ import { createRequests, RequestError } from "@reslope/connections/requests";
 import { createSignIn, type Outcome, type Send } from "@reslope/connections/sign-in";
 import { translatorFor } from "@reslope/contracts/i18n";
 import { launchUrl, localLaunchKey } from "@reslope/contracts/launch";
-import { app, autoUpdater, BaseWindow, clipboard, dialog, Menu, nativeTheme, powerMonitor, screen, session, shell, View, type Input, type MenuItemConstructorOptions, type WebContentsView, type WebPreferences } from "electron";
+import { app, autoUpdater, BaseWindow, clipboard, dialog, Menu, nativeTheme, powerMonitor, screen, session, shell, type Input, type MenuItemConstructorOptions, type WebContentsView, type WebPreferences } from "electron";
 import type { Leaving, Screen, State, Theme, Trouble } from "./app/calls";
 import { tab } from "./app/tint";
 import { createAppView } from "./app/view";
@@ -153,7 +153,7 @@ async function start() {
   let wanted = "";
   let shortcutTurn = 0;
   let startingShortcut = false;
-  let clearingStrip: number | undefined;
+  let clearingStrip: { turn: number; previous?: WebContentsView } | undefined;
   /** Removals, sign-outs and ends of sign-ins that still go on, by connection, or by address if there is no connection yet. */
   const leaving = new Map<string, Promise<unknown>>();
   function leave<T>(key: string, work: Promise<T>) {
@@ -175,7 +175,6 @@ async function start() {
     minWidth: smallest.width, minHeight: smallest.height, title: "Reslope", backgroundColor: background(theme),
     ...(mac && { titleBarStyle: "hidden", trafficLightPosition: { x: 14, y: 16 } }),
   });
-  const stripShield = new View();
   const ownView = createAppView(isolated, {
     state,
     cover: async on => {
@@ -564,7 +563,7 @@ async function start() {
     const number = ++states;
     // The strip asks for its first state as soon as it loads. A different
     // account may still be selected in the saved server list at that point.
-    if (startingShortcut || clearingStrip === shortcutTurn) return neutral(number);
+    if (startingShortcut || clearingStrip?.turn === shortcutTurn) return neutral(number);
     const entries = await servers.entries(), at = flow.server() ?? (await servers.current())?.baseUrl ?? "";
     const accounts = await Promise.all(entries.map(async entry => {
       const { id } = entry, person = (await servers.kept.get(id))?.account.subject;
@@ -587,7 +586,7 @@ async function start() {
   /** The app's own view says why there is no page to show. */
   const front = () => {
     const page = [...views].find(([id, { view }]) => view === shown && !troubleOf(id))?.[1].view;
-    return covered || clearingStrip === shortcutTurn || !page ? ownView.view : page;
+    return covered || clearingStrip?.turn === shortcutTurn || !page ? ownView.view : page;
   };
 
   /** Puts the current server above the app's own view, or below it while a menu or a screen is open. */
@@ -595,21 +594,14 @@ async function start() {
     if (window.isDestroyed()) return;
     const { width, height } = window.getContentBounds();
     ownView.view.setBounds({ x: 0, y: 0, width, height });
-    const switching = clearingStrip === shortcutTurn;
+    const visible = clearingStrip?.turn === shortcutTurn ? clearingStrip.previous : shown;
     const root = window.contentView;
-    if (switching) {
-      // Hide the old controls in the same native layout as the reader. The
-      // shell may take another frame to replace them with its waiting screen.
-      stripShield.setBackgroundColor(background(theme));
-      stripShield.setBounds({ x: 0, y: 0, width, height: strip });
-      if (root.children.at(-1) !== stripShield) root.addChildView(stripShield);
-    } else if (root.children.includes(stripShield)) root.removeChildView(stripShield);
     for (const { view } of views.values()) {
       view.setBounds({ x: 0, y: strip, width, height: Math.max(0, height - strip) });
-      view.setVisible(view === shown && !switching);
+      view.setVisible(view === visible);
     }
     // Adding a view again moves it to the front. The page in it goes on.
-    if (!switching && root.children.at(-1) !== front()) root.addChildView(front());
+    if (root.children.at(-1) !== front()) root.addChildView(front());
     front().webContents.focus();
     refreshMenu();
   }
@@ -849,7 +841,7 @@ async function start() {
   }
   async function unavailable() {
     if (window.isDestroyed()) return;
-    if (startingShortcut || clearingStrip === shortcutTurn) {
+    if (startingShortcut || clearingStrip?.turn === shortcutTurn) {
       startingShortcut = false;
       clearingStrip = undefined;
       arrange();
@@ -876,12 +868,16 @@ async function start() {
         () => turn !== shortcutTurn || window.isDestroyed() || views.get(id) !== existing, 2000);
     }
     if (shown) {
-      // Wait for the shell to replace its old controls before uncovering it.
-      clearingStrip = turn;
+      // Draw the empty strip and opaque waiting screen together over the
+      // outgoing reader. Hiding the reader sooner leaves the previous
+      // account's controls over a blank window for a frame on Linux.
+      clearingStrip = { turn, previous: shown };
       arrange();
       const painted = await ownView.clearStrip(neutral(++states));
       if (turn !== shortcutTurn || window.isDestroyed()) return;
       if (!painted || views.get(id) !== existing) return unavailable();
+      clearingStrip = { turn };
+      arrange();
     }
     const current = await servers.open(id);
     if (turn !== shortcutTurn || window.isDestroyed()) return;

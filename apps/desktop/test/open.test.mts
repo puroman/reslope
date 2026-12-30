@@ -336,9 +336,9 @@ it("opens the original account and reader directly from two warm and cold shortc
   acme.view = await front();
   await showsIn(acme, one.path, "Weekly report");
   assert.equal([...acme.server.calls, ...north.server.calls].some(call => call.path.endsWith("/feed")), false);
-  const transitions: { views: number[]; shielded: boolean }[] = [];
-  app.on("message", (message: { shortcutViews?: number[]; shielded: boolean }) => {
-    if (message.shortcutViews) transitions.push({ views: message.shortcutViews, shielded: message.shielded });
+  const transitions: number[][] = [];
+  app.on("message", (message: { shortcutViews?: number[] }) => {
+    if (message.shortcutViews) transitions.push(message.shortcutViews);
   });
   // Once the old reader disappears its account and actions should disappear too.
   const watchSwitch = () => run(0, `{
@@ -363,9 +363,9 @@ it("opens the original account and reader directly from two warm and cold shortc
   await app.ask("link", another.launch);
   await showsIn(acme, another.path, "Next week");
   assert.equal(await run(0, "window.sawNeutral"), true);
-  // Only the shell (view 0) may be visible. Its old controls must be covered
-  // even if the compositor has not replaced the previous frame yet.
-  assert.deepEqual(transitions, [{ views: [0], shielded: true }, { views: [0], shielded: true }]);
+  // Until the shell (0) draws the full waiting screen the outgoing account
+  // stays paired with its reader. The incoming page must never be underneath.
+  assert.deepEqual(transitions, [[acme.view, 0], [north.view, 0]]);
   assert.equal([...acme.server.calls, ...north.server.calls].some(call => call.path.endsWith("/feed")), false);
   rmSync(one.keyFile);
   assert.equal((await acme.ask("/artifacts/" + one.slug + "?view=metadata&controls=reader")).discussion.siteId, one.path.split("/")[2]);
