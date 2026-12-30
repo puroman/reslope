@@ -12,6 +12,9 @@ import SharePanel from "@reslope/ui/sharing/share-panel";
 import MoveSharingDialog from "@reslope/ui/sharing/move-dialog";
 import { artifactReferenceHref } from "@reslope/ui/feed/artifact-status";
 import type { SharingPreview } from "@reslope/contracts/sharing-policy";
+import { useIllustratedCovers } from "@reslope/ui/feed/cover-preference";
+import { allowedToDesign } from "./cover-edit";
+import { CoverEditor } from "./cover-editor";
 import { useMoves } from "./moves";
 import type { Presentation } from "./presentation";
 
@@ -24,6 +27,10 @@ export function FeedLink({ slug, href, ...props }: AnchorHTMLAttributes<HTMLAnch
 
 export function useFeedItemActions({ folders = [], viewer, anonymous }: Pick<Presentation, "folders" | "viewer" | "anonymous">) {
   const localPins = usePins(null);
+  const enabled = useIllustratedCovers();
+  const [design, setDesign] = useState<{ slug: string; anchor: HTMLElement; account?: string }>();
+  const identity = viewer?.identityDigest;
+  if (design && (!enabled || design.account !== identity)) setDesign(undefined);
   const { t, request, json } = useUi();
   const navigate = useNavigate(), { pathname } = useLocation();
   const revalidator = useRevalidator();
@@ -79,21 +86,25 @@ export function useFeedItemActions({ folders = [], viewer, anonymous }: Pick<Pre
   function render(item: Item) {
     const { id: slug, title, kind, permissions, folderId = null } = item;
     const href = item.history?.href ?? artifactReferenceHref(slug, item.status);
+    const edit = allowedToDesign(item, enabled);
     const own = Boolean(viewer || anonymous);
     const pins = own && item.pinned !== undefined, files = own && folders.length > 0 && (anonymous || item.relationship !== "public");
     // Recent may know nothing about an artifact but its address, and a menu without a line is no menu.
-    if (viewer && !pins && !files && !permissions?.canManageSharing && !permissions?.canDelete) return null;
+    if (viewer && !edit && !pins && !files && !permissions?.canManageSharing && !permissions?.canDelete) return null;
     return <FeedActionsMenu slug={slug} kind={kind} href={href} title={title} request={request} SiteLink={FeedLink} folders={folders} folderId={folderId} pinned={Boolean(item.pinned)}
       first={moveOf(slug)?.line}
       onCopy={viewer ? undefined : () => void actions.copyLink(slug, item.history?.href)}
       download={!item.history || item.history.href === artifactReferenceHref(slug)} onFork={anonymous ? () => void actions.fork(slug, href) : undefined}
       onShare={permissions?.canManageSharing ? anchor => setSharing({ item, anchor }) : undefined} onPin={pins ? () => void togglePin(item) : undefined}
+      onDesign={edit ? anchor => setDesign({ slug, anchor, account: identity }) : undefined}
       onFile={files ? id => void fileIn(item, id) : undefined} onDelete={permissions?.canDelete ? () => setDeleting({ slug, title }) : undefined} />;
   }
   const dialogs = <>
     {sharing && <SharePanel key={sharing.item.id} slug={sharing.item.id} artifactTitle={sharing.item.title ?? sharing.item.id} anchor={sharing.anchor}
       refresh={refresh} onClose={() => setSharing(null)} />}
     {move && <MoveSharingDialog key={move.slugs.join()} slugs={move.slugs} folder={move.folder} initialPreview={move.preview} onSaved={refresh} onClose={() => setMoves(waiting => waiting.slice(1))} />}
+    {design && design.account === identity && enabled && <CoverEditor key={design.slug} {...design} onClose={() => setDesign(undefined)}
+      onSaved={() => { actions.flash(t("Cover updated")); refresh(); }} />}
     {deleting && <SiteDeleteDialog key={deleting.slug} {...deleting} onDeleted={() => { actions.flash(t("Deleted")); refresh(); }} onClose={() => setDeleting(null)} />}
   </>;
   return { render, dialogs };

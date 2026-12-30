@@ -160,7 +160,7 @@
                 "type": "string"
               },
               "preview": {
-                "description": "For a version-specific illustrated cover use {template, headline?, summary?, facts?, series?, done?}. Read reslope://preview-skill for examples. Otherwise select a feed image or explicitly keep the page view. By default the feed shows the page itself, framed on its most telling region (a chart, table, key screen or stat row). An object {headline?, summary?, facts?, accent?, kind?, image?} with an image is rendered by the server as a 1280x800 card (headline defaults to the title, summary to the description); without an image the framed page is shown and the fields are only a fallback for pages that render blank. \"auto\" is the default; \"page\" shows the page's first screen unframed. Templates apply only to this version. Changing the preview creates no version.",
+                "description": "For a version-specific illustrated cover use {template, headline?, summary?, facts?, series?, done?, colors?, artwork?, edition?}. Read reslope://preview-skill for examples. Otherwise select a feed image or explicitly keep the page view. By default the feed shows the page itself, framed on its most telling region (a chart, table, key screen or stat row). An object {headline?, summary?, facts?, accent?, kind?, image?} with an image is rendered by the server as a 1280x800 card (headline defaults to the title, summary to the description); without an image the framed page is shown and the fields are only a fallback for pages that render blank. \"auto\" is the default; \"page\" shows the page's first screen unframed. Templates apply only to this version. Changing the preview creates no version.",
                 "anyOf": [
                   {
                     "anyOf": [
@@ -266,6 +266,118 @@
                             "type": "integer",
                             "minimum": 0,
                             "maximum": 4
+                          },
+                          "colors": {
+                            "description": "Two #RRGGBB colors. Lettering adapts to the paper.",
+                            "type": "object",
+                            "properties": {
+                              "paper": {
+                                "type": "string",
+                                "pattern": "^#[0-9a-fA-F]{6}$"
+                              },
+                              "accent": {
+                                "type": "string",
+                                "pattern": "^#[0-9a-fA-F]{6}$"
+                              }
+                            },
+                            "required": [
+                              "paper",
+                              "accent"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "artwork": {
+                            "description": "A subject or an original illustration of 1–40 filled shapes on 240 × 120. Omit for a data graphic.",
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "wetland",
+                                  "blossom",
+                                  "reef",
+                                  "astronomy",
+                                  "mountain",
+                                  "city",
+                                  "sailing",
+                                  "sound",
+                                  "circuit",
+                                  "books",
+                                  "transit",
+                                  "abstract"
+                                ]
+                              },
+                              {
+                                "minItems": 1,
+                                "maxItems": 40,
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "x": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 239
+                                    },
+                                    "y": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 119
+                                    },
+                                    "w": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 240
+                                    },
+                                    "h": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 120
+                                    },
+                                    "fill": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "pattern": "^#[0-9a-fA-F]{6}$"
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "paper",
+                                            "ink",
+                                            "accent",
+                                            "second"
+                                          ]
+                                        }
+                                      ]
+                                    },
+                                    "radius": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 60
+                                    },
+                                    "angle": {
+                                      "type": "integer",
+                                      "minimum": -180,
+                                      "maximum": 180
+                                    }
+                                  },
+                                  "required": [
+                                    "x",
+                                    "y",
+                                    "w",
+                                    "h",
+                                    "fill"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              }
+                            ]
+                          },
+                          "edition": {
+                            "description": "Pin a composition and its automatic colors. Otherwise each artifact gets its own.",
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 65535
                           }
                         },
                         "required": [
@@ -977,7 +1089,7 @@
                 "type": "string"
               },
               "preview": {
-                "description": "For a version-specific illustrated cover use {template, headline?, summary?, facts?, series?, done?}. Read reslope://preview-skill for examples. Otherwise select a feed image or explicitly keep the page view. By default the feed shows the page itself, framed on its most telling region (a chart, table, key screen or stat row). An object {headline?, summary?, facts?, accent?, kind?, image?} with an image is rendered by the server as a 1280x800 card (headline defaults to the title, summary to the description); without an image the framed page is shown and the fields are only a fallback for pages that render blank. \"auto\" is the default; \"page\" shows the page's first screen unframed. Templates apply only to this version. Changing the preview creates no version.",
+                "description": "For a version-specific illustrated cover use {template, headline?, summary?, facts?, series?, done?, colors?, artwork?, edition?}. Read reslope://preview-skill for examples. Otherwise select a feed image or explicitly keep the page view. By default the feed shows the page itself, framed on its most telling region (a chart, table, key screen or stat row). An object {headline?, summary?, facts?, accent?, kind?, image?} with an image is rendered by the server as a 1280x800 card (headline defaults to the title, summary to the description); without an image the framed page is shown and the fields are only a fallback for pages that render blank. \"auto\" is the default; \"page\" shows the page's first screen unframed. Templates apply only to this version. Changing the preview creates no version.",
                 "anyOf": [
                   {
                     "anyOf": [
@@ -1083,6 +1195,118 @@
                             "type": "integer",
                             "minimum": 0,
                             "maximum": 4
+                          },
+                          "colors": {
+                            "description": "Two #RRGGBB colors. Lettering adapts to the paper.",
+                            "type": "object",
+                            "properties": {
+                              "paper": {
+                                "type": "string",
+                                "pattern": "^#[0-9a-fA-F]{6}$"
+                              },
+                              "accent": {
+                                "type": "string",
+                                "pattern": "^#[0-9a-fA-F]{6}$"
+                              }
+                            },
+                            "required": [
+                              "paper",
+                              "accent"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "artwork": {
+                            "description": "A subject or an original illustration of 1–40 filled shapes on 240 × 120. Omit for a data graphic.",
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "wetland",
+                                  "blossom",
+                                  "reef",
+                                  "astronomy",
+                                  "mountain",
+                                  "city",
+                                  "sailing",
+                                  "sound",
+                                  "circuit",
+                                  "books",
+                                  "transit",
+                                  "abstract"
+                                ]
+                              },
+                              {
+                                "minItems": 1,
+                                "maxItems": 40,
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "x": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 239
+                                    },
+                                    "y": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 119
+                                    },
+                                    "w": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 240
+                                    },
+                                    "h": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 120
+                                    },
+                                    "fill": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "pattern": "^#[0-9a-fA-F]{6}$"
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "paper",
+                                            "ink",
+                                            "accent",
+                                            "second"
+                                          ]
+                                        }
+                                      ]
+                                    },
+                                    "radius": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 60
+                                    },
+                                    "angle": {
+                                      "type": "integer",
+                                      "minimum": -180,
+                                      "maximum": 180
+                                    }
+                                  },
+                                  "required": [
+                                    "x",
+                                    "y",
+                                    "w",
+                                    "h",
+                                    "fill"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              }
+                            ]
+                          },
+                          "edition": {
+                            "description": "Pin a composition and its automatic colors. Otherwise each artifact gets its own.",
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 65535
                           }
                         },
                         "required": [
@@ -3737,6 +3961,118 @@
                         "type": "integer",
                         "minimum": 0,
                         "maximum": 4
+                      },
+                      "colors": {
+                        "description": "Two #RRGGBB colors. Lettering adapts to the paper.",
+                        "type": "object",
+                        "properties": {
+                          "paper": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-fA-F]{6}$"
+                          },
+                          "accent": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-fA-F]{6}$"
+                          }
+                        },
+                        "required": [
+                          "paper",
+                          "accent"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "artwork": {
+                        "description": "A subject or an original illustration of 1–40 filled shapes on 240 × 120. Omit for a data graphic.",
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "wetland",
+                              "blossom",
+                              "reef",
+                              "astronomy",
+                              "mountain",
+                              "city",
+                              "sailing",
+                              "sound",
+                              "circuit",
+                              "books",
+                              "transit",
+                              "abstract"
+                            ]
+                          },
+                          {
+                            "minItems": 1,
+                            "maxItems": 40,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "x": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 239
+                                },
+                                "y": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 119
+                                },
+                                "w": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 240
+                                },
+                                "h": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 120
+                                },
+                                "fill": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "pattern": "^#[0-9a-fA-F]{6}$"
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "paper",
+                                        "ink",
+                                        "accent",
+                                        "second"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "radius": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 60
+                                },
+                                "angle": {
+                                  "type": "integer",
+                                  "minimum": -180,
+                                  "maximum": 180
+                                }
+                              },
+                              "required": [
+                                "x",
+                                "y",
+                                "w",
+                                "h",
+                                "fill"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        ]
+                      },
+                      "edition": {
+                        "description": "Pin a composition and its automatic colors. Otherwise each artifact gets its own.",
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 65535
                       }
                     },
                     "required": [

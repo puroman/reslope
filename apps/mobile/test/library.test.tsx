@@ -122,14 +122,16 @@ describe("a page of artifacts", () => {
   });
 
   it("draws a verified illustration without keeping its facts in recent entries", async () => {
-    const illustration = { template: "report", facts: ["84%"] };
+    const illustration = { template: "report", facts: ["84%"], colors: { paper: "#146d44", accent: "#dfed65" }, edition: 13 };
     sites.alex = [site("a", { illustration }), site("b", { kind: "document", documentFormat: "pptx" }),
-      site("c", { illustration: { ...illustration, image: "blocked" } })];
+      site("c", { illustration: { ...illustration, image: "blocked" } }),
+      site("d", { illustration: { template: "research", artwork: [{ x: 1, y: 2, w: 32, h: 13, fill: "ink" }] } })];
     const alex = await add("alex"), page = await readArtifacts(alex, 0, never);
     assert.ok(page.ok);
     assert.deepEqual(page.items[0].jacket, illustration);
     assert.equal(page.items[1].jacket?.template, "deck");
     assert.equal(page.items[2].jacket, undefined);
+    assert.deepEqual(page.items[3].jacket?.artwork, [{ x: 1, y: 2, w: 32, h: 13, fill: "ink" }]);
     rememberOpened(alex, page.items[0]);
     assert.equal(recentsOf(alex).opened[0].jacket, undefined);
   });

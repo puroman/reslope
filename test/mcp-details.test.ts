@@ -191,3 +191,15 @@ it("publishes a cover and accepts it as the required visual", async () => {
   expect(change.data).toMatchObject({ source: "card", card });
   expect(change.data.notice).toBeUndefined();
 });
+
+it("round trips a subject and an original print through agent publication and editing", async () => {
+  const client = await connect((await identity("alice")).token);
+  const preview = { template: "research", artwork: "wetland", edition: 12, colors: { paper: "#145536", accent: "#ffd440" } };
+  const result = await call(client, "publish", { html: "<h1>Field notes</h1>", preview });
+  const { slug, versionId } = result.data;
+  expect((await call(client, "get_artifact", { slug })).data).toMatchObject({ preview: { card: preview, coverVersionId: versionId } });
+  const card = { ...preview, artwork: [{ x: 45, y: 22, w: 87, h: 64, fill: "accent", angle: -11 }] };
+  const saved = await call(client, "set_preview", { slug, expected_version: versionId, card });
+  expect(saved.data).toMatchObject({ card, coverVersionId: versionId });
+  expect((await call(client, "get_artifact", { slug })).data).toMatchObject({ preview: { card } });
+});

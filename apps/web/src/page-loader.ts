@@ -37,7 +37,7 @@ function accountListing({ sites, total, query, viewer, folders, tagCounts, permi
       return { id: slug, title, kind, pinned, visibility, updatedAt, authorName, access, relationship, thumbnailVersion, tags, description, documentFormat, illustration, status,
         versionCount: card?.versionCount, officialVersionId: card?.officialVersionId, takenDownAt: card?.takenDownAt,
         folderId: folders.assign[slug],
-        permissions: permission && { canManageSharing: permission.canManageSharing, canDelete: permission.canDelete } };
+        permissions: permission && { canManageSharing: permission.canManageSharing, canDelete: permission.canDelete, canRename: permission.canRename } };
     }),
     total,
     query,

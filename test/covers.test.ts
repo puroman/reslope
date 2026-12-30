@@ -4,7 +4,7 @@ import document from "../scripts/migration/openapi.mjs";
 import { schemaProblems } from "./fixtures/openapi-schema";
 import { illustrationSchema } from "@reslope/contracts/covers/input";
 import { expect, it } from "vitest";
-import { coverDesign, coverType, coverTypes } from "@reslope/contracts/covers";
+import { artworkNames, coverDesign, coverType, coverTypes } from "@reslope/contracts/covers";
 
 it("defaults to a neutral jacket and distinguishes document metadata and declared types", () => {
   expect(coverType({ kind: "single" })).toBe("generic");
@@ -66,6 +66,15 @@ it("charts only explicit report percentages with a known denominator", () => {
   }
 });
 
+it("keeps the tallest bar visible when the accent matches the paper", () => {
+  for (const paper of ["#ffffff", "#000000", "#786e7c"]) {
+    const { layers } = coverDesign({ template: "dashboard", headline: "Dawn", series: [0, 10], colors: { paper, accent: paper } });
+    const bar = layers.find(item => "height" in item && item.y > 70 && item.height > 60);
+    expect(bar?.color).toBeDefined();
+    expect(bar?.color).not.toBe(paper);
+  }
+});
+
 it("lets portrait covers use the second line before shortening a title", () => {
   for (const template of ["document", "research"] as const) {
     const lines = (headline: string) => coverDesign({ template, headline }).layers
@@ -75,5 +84,84 @@ it("lets portrait covers use the second line before shortening a title", () => {
     expect(lines("  Second\nhandbook  ")).toEqual(["Second", "handbook"]);
     expect(lines("A long guide to the Atlantic coast").join(" ")).toMatch(/^A long guide.*…$/);
     expect(lines("a".repeat(90))).toHaveLength(1);
+  }
+});
+
+it("gives papers with the same title their own drawing and inks, stable across locales", () => {
+  const study = { template: "research" as const, headline: "Field notes", summary: "Wetland survey" };
+  const ink = new Set<string>(), drawings = new Set<string>();
+  for (let i = 1; i <= 60; i++) {
+    const slug = "field-study-" + i;
+    const press = coverDesign(study, slug);
+    expect(press.artwork).toBe("wetland");
+    expect(coverDesign(study, slug)).toEqual(press);
+    ink.add(press.colors.paper);
+    drawings.add(JSON.stringify(press.layers.map(({ x, y, width }) => [x, y, width])));
+  }
+  expect(ink.size).toBe(60);
+  expect(drawings.size).toBe(60);
+  expect(coverDesign({ ...study, summary: "Planetary orbits" }).artwork).toBe("astronomy");
+  expect(coverDesign({ ...study, summary: "Coral reef" }).artwork).toBe("reef");
+  const fixed = { ...study, edition: 4, artwork: "mountain" as const };
+  expect(coverDesign(fixed, "a")).toEqual(coverDesign(fixed, "b"));
+  const geometry = (colors?: { paper: string; accent: string }) => coverDesign({ ...fixed, colors }).layers
+    .map(item => [item.x, item.y, item.width, "angle" in item && item.angle]);
+  expect(geometry()).toEqual(geometry({ paper: "#224d56", accent: "#fac723" }));
+});
+
+it("fits every subject on every stock without forging labels or remote image references", () => {
+  for (const artwork of artworkNames) for (const template of coverTypes) {
+    const { layers } = coverDesign({ template, artwork, headline: "Notes", summary: "Public", edition: 11 });
+    expect(layers.length).toBeLessThan(100);
+    expect(layers.flatMap(item => "text" in item ? [item.text] : [])).toEqual(["Notes", "Public"]);
+    expect(layers.every(item => /^#[\da-f]{6}([\da-f]{2})?$/i.test(item.color))).toBe(true);
+    expect(layers.every(item => Number.isFinite(item.x + item.y + item.width))).toBe(true);
+  }
+});
+
+it("keeps the original camera print portable, bounded and independent of key order", () => {
+  const skill = readFileSync(new URL("../src/content/preview-skill.md", import.meta.url), "utf8");
+  const pattern = /\x60\x60\x60json\s+(\{[\s\S]*?\})\s+\x60\x60\x60/;
+  const camera = illustrationSchema.parse(JSON.parse(skill.match(pattern)![1]));
+  expect(schemaProblems(document, document.components.schemas.IllustratedCover, camera)).toEqual([]);
+  const cover = coverDesign({ ...camera, headline: "Journal" });
+  expect(cover.colors.paper).toBe("#e5c9ff");
+  expect(cover.layers.some(item => item.color === "#ff5827")).toBe(true);
+  expect(cover.artwork).toEqual(camera.artwork);
+  const mark = { x: 0, y: 0, w: 240, h: 120, fill: "accent", angle: -45 };
+  expect(illustrationSchema.safeParse({ ...camera, artwork: Array(40).fill(mark) }).success).toBe(true);
+  for (const artwork of [[], Array(41).fill(mark), "https://invalid.test", "<svg/>", [{ ...mark, x: 1 }], [{ ...mark, h: -1 }],
+    [{ ...mark, fill: "url(http://invalid)" }], [{ ...mark, angle: 181 }], [{ ...mark, radius: 0.5 }], [{ ...mark, href: "link" }]]) {
+    expect(illustrationSchema.safeParse({ ...camera, artwork }).success).toBe(false);
+  }
+  for (const edit of [{ colors: { ...camera.colors, accent: "url(#x)" } }, { edition: 65536 }, { edition: -1 },
+    { template: "dashboard", series: [1, 2] }, { template: "todo", facts: ["One"] }]) {
+    expect(illustrationSchema.safeParse({ ...camera, ...edit }).success).toBe(false);
+  }
+});
+
+it("keeps heading and footer legible even on the midtones between dark and light stocks", () => {
+  function luminance(hex: string) {
+    const [r, g, b] = hex.slice(1).match(/../g)!.map(h => parseInt(h, 16) / 255)
+      .map(x => x < .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4);
+    return .2126 * r + .7152 * g + .0722 * b + .05;
+  }
+  for (let i = 0; i < 256; i++) {
+    const paper = "#" + i.toString(16).padStart(2, "0").repeat(3);
+    const { layers } = coverDesign({ template: "research", headline: "Notes", colors: { paper, accent: "#ff572a" } });
+    for (const item of layers) if ("text" in item) {
+      const a = luminance(paper), b = luminance(item.color);
+      expect(Math.max(a / b, b / a)).toBeGreaterThanOrEqual(4.5);
+    }
+  }
+});
+
+it("varies the illustration as well as the paper for every type when the title gives no subject", () => {
+  for (const template of coverTypes) {
+    const prints = Array.from({ length: 20 }, (_, n) => coverDesign({ template, headline: "Matter" }, "sample-" + n));
+    expect(new Set(prints.map(run => run.colors.paper)).size, template).toBe(20);
+    const image = prints.map(print => JSON.stringify(print.layers.flatMap(part =>
+      "text" in part ? [] : [[part.x, part.y, part.width, part.height, part.angle, part.radius]])));
+    expect(new Set(image).size, template).toBe(20);
   }
 });

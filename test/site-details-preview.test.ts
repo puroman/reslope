@@ -190,10 +190,11 @@ it("keeps an explicit template out of the conventional capture and suppresses fu
   await flushThumbnailsForTests();
   requests = [];
   const { PUT } = await import("@/lib/application/site-preview");
-  const card = { template: "dashboard", headline: "Peak <day>", series: [4, 6, 2, 9, 5] };
+  const card = { template: "dashboard", headline: "Peak <day>", series: [4, 6, 2, 9, 5],
+    colors: { paper: "#194d35", accent: "#ffdb57" }, edition: 19 };
   const save = (value: unknown) => PUT(put("/preview", owner.headers, { card: value }), params(site.slug));
   for (const bad of [{ ...card, template: "unknown" }, { ...card, image: "x" }, { ...card, series: [-2, 3] },
-    { ...card, series: Array(49).fill(1) }, { ...card, template: "recipe" }, { template: "todo", done: 2, facts: ["One"] }]) {
+    { ...card, colors: { paper: "red", accent: "#ffdb57" } }, { ...card, series: Array(49).fill(1) }, { ...card, template: "recipe" }, { template: "todo", done: 2, facts: ["One"] }]) {
     expect((await save(bad)).status).toBe(400);
   }
   expect(await (await save(card)).json()).toMatchObject({ source: "card", card, revision: 1, coverVersionId: version.id });
