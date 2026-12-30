@@ -331,6 +331,7 @@ export function createArtifactClient(options: { baseUrl: string; fetch?: typeof 
           typeof versionId !== "string" || !versionId || typeof data.binding !== "string" || !data.binding ||
           (binding !== undefined && data.binding !== binding) || !Number.isSafeInteger(expiresAt) || expiresAt <= 0) throw new Error("Invalid preview address");
       return { url: opens.href, versionId, binding: data.binding, expiresAt,
+        ...(typeof data.siteId === "string" && /^[\w-]{1,100}$/.test(data.siteId) ? { siteId: data.siteId } : {}),
         ...usedCapabilities(data.uses) };
     },
 

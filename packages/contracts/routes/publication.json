@@ -1354,6 +1354,10 @@
         "uses"
       ],
       "properties": {
+        "siteId": {
+          "type": "string",
+          "description": "The artifact this version belongs to. Older servers omit it."
+        },
         "url": {
           "type": "string",
           "format": "uri",

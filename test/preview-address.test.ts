@@ -120,7 +120,7 @@ describe("who gets an address", () => {
     ] as const) {
       const { versionId } = await (await call(owner, "POST", `/api/v1/artifacts/${slug}/versions`, { ...pages("Second"), capabilities })).json();
       const answer = await address(slug);
-      expect(answer).toEqual({ url: expect.any(String), versionId, binding: expect.any(String), expiresAt: expect.any(Number), uses });
+      expect(answer).toEqual({ siteId: expect.any(String), url: expect.any(String), versionId, binding: expect.any(String), expiresAt: expect.any(Number), uses });
     }
     expect(await address(slug, owner.headers, "?v=" + plain)).toMatchObject({ versionId: plain, uses: [] });
     const { versionId: older } = await (await call(owner, "POST", `/api/v1/artifacts/${slug}/versions`, { ...pages("Third"), capabilities: { db: {} } })).json();
