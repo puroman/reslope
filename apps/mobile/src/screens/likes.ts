@@ -1,12 +1,13 @@
 import { countText } from "@reslope/contracts/i18n";
 import { isRefused } from "@reslope/ui/comments/core/feed";
 import { createLikes, type LikesSource } from "@reslope/ui/comments/core/likes";
+import { useIsFocused } from "expo-router";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { AppState } from "react-native";
 import { useData, type Library } from "@/data";
 import { t } from "@/i18n";
 import type { MenuItem } from "@/parts/menu";
 import { phoneClock } from "@/screens/comments";
+import { onActivity } from "@/screens/return";
 
 /** The likes of an artifact, asked for from `start` until the function that it gives is called. */
 function likesOf(connect: (signal: AbortSignal) => LikesSource) {
@@ -17,7 +18,7 @@ function likesOf(connect: (signal: AbortSignal) => LikesSource) {
     start() {
       const stop = new AbortController();
       source = connect(stop.signal);
-      const end = likes.poll.start(), { remove } = AppState.addEventListener("change", likes.poll.visibilityChanged);
+      const end = likes.poll.start(), remove = onActivity(likes.poll.visibilityChanged);
       return () => { remove(); end(); stop.abort(); };
     },
   };
@@ -29,7 +30,7 @@ export function useLike(library: Library, slug: string, { there, offline, say }:
   const { commentServer } = useData(), likes = useMemo(() => likesOf(signal => commentServer(library, slug, signal).likes), [commentServer, library, slug]);
   /** The server has said no to a like here. It still says how many there are. */
   const [refused, setRefused] = useState<object>(), { likes: { count, liked }, known, saving } = useSyncExternalStore(likes.subscribe, likes.getState);
-  const asks = there && !offline;
+  const asks = useIsFocused() && there && !offline;
   useEffect(() => asks ? likes.start() : undefined, [likes, asks]);
   if (refused === likes || known !== "yes" && !offline) return;
   // What the person wants counts until the server has answered.
