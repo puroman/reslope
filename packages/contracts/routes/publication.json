@@ -632,12 +632,6 @@
       }
     },
     "PublicationCard": {
-      "oneOf": [
-        { "$ref": "#/components/schemas/LegacyPublicationCard" },
-        { "$ref": "#/components/schemas/IllustratedCover" }
-      ]
-    },
-    "LegacyPublicationCard": {
       "type": "object",
       "additionalProperties": false,
       "properties": {

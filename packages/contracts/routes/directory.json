@@ -448,8 +448,6 @@
         "description": {
           "type": "string"
         },
-        "documentFormat": {"enum": ["pdf", "pptx", "ppt", "docx", "doc"]},
-        "illustration": {"$ref": "#/components/schemas/IllustratedCover"},
         "thumbnailVersion": {
           "type": "string"
         },
@@ -510,8 +508,6 @@
         "description": {
           "type": "string"
         },
-        "documentFormat": {"enum": ["pdf", "pptx", "ppt", "docx", "doc"]},
-        "illustration": {"$ref": "#/components/schemas/IllustratedCover"},
         "thumbnailVersion": {
           "type": "string"
         },

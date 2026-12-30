@@ -1,5 +1,4 @@
 import { canReadSite, canReadVersion } from "@/lib/share";
-import { readyThumbnailSql } from "@/lib/thumbnail-sql";
 import { rbacQuery } from "@/lib/db";
 import { getSite, getVersion } from "@/lib/db-sites";
 import { publicationPolicy } from "@/lib/publication-policy";
@@ -40,7 +39,7 @@ export function thumbnailCardKey(versionId: string, previewRevision: number): st
 }
 
 export async function thumbnailKeyFor(siteId: string, versionId: string): Promise<string | null> {
-  const [row] = await rbacQuery(`SELECT t.version_id, t.preview_revision ${readyThumbnailSql} AND t.site_id=$1`, [siteId]);
+  const [row] = await rbacQuery("SELECT version_id, preview_revision FROM site_thumbnails WHERE site_id = $1 AND status = 'ready'", [siteId]);
   if (!row || String(row.version_id) !== versionId) return null;
   return thumbnailCardKey(versionId, Number(row.preview_revision));
 }

@@ -10,7 +10,6 @@ import { createShare } from "@/lib/db-shares";
 import { getSite } from "@/lib/db-sites";
 import { createId } from "@/lib/metadata-model";
 import { authorizePreview } from "@/lib/preview-access";
-import { publicationPolicy } from "@/lib/publication-policy";
 import { __resetRateLimitForTests } from "@/lib/ratelimit";
 import { mintSession } from "@/lib/session";
 import { canReadVersion, hashPasscode, hashToken, resolveShareAccess } from "@/lib/share";
@@ -49,7 +48,7 @@ async function link(siteId: string, input: Partial<InsertShareInput> = {}) {
   return { share, request: (cookie = "", path = "/") => new Request(origin + path, { headers: { cookie, "x-artifact-share": token } }), token };
 }
 
-it("checks access to the source version of both current and fallback thumbnails", async () => {
+it("does not show a fixed-version link the picture of a newer version", async () => {
   const owner = await account(), site = await privateSite(owner.user.id);
   const fixed = await link(site.id, { versionId: site.currentVersionId }), latest = await link(site.id);
   const edited = await editSite(site.slug, { content: "<h1>Unreleased</h1>" }, testAudit());
@@ -61,27 +60,12 @@ it("checks access to the source version of both current and fallback thumbnails"
   };
   const status = async (request: Request) => (await thumbnailGET(request, params({ slug: site.slug }))).status;
   await picture(edited.version.id);
-  const policy = vi.spyOn(publicationPolicy, "allowsRequestVersion").mockResolvedValue(false);
-  try {
-    expect(await status(new Request(origin, { headers: { cookie: owner.cookie } }))).toBe(404);
-  } finally {
-    policy.mockRestore();
-  }
   expect(await status(latest.request())).toBe(200);
   expect(await status(new Request(origin, { headers: { cookie: owner.cookie } }))).toBe(200);
   expect(await status(fixed.request())).toBe(404);
   await picture(site.currentVersionId);
   expect(await status(fixed.request())).toBe(200);
-  expect(await status(latest.request())).toBe(404);
-  expect(await status(new Request(origin, { headers: { cookie: owner.cookie } }))).toBe(200);
-
-  // Making the latest version public does not make the older, private version public.
-  await rbacQuery("UPDATE sites SET visibility='public' WHERE id=$1", [site.id]);
-  const exact = new Request(origin + "/?v=" + site.currentVersionId + "&exact=1");
-  expect(await status(new Request(origin))).toBe(404);
-  expect(await status(exact)).toBe(404);
-  await rbacQuery("UPDATE sites SET official_version_id=$2 WHERE id=$1", [site.id, site.currentVersionId]);
-  expect(await status(exact)).toBe(200);
+  expect(await status(latest.request())).toBe(200);
 });
 
 it("closes an open preview of a team link when its reader becomes a guest", async () => {

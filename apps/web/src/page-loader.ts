@@ -24,20 +24,20 @@ function parseAnonymousQuery(params: URLSearchParams): Presentation["query"] & {
 
 /** The library's Public view for a visitor without an account. */
 function publicListing({ sites, total, query }: ExplorePage, most: number): Presentation {
-  const items = sites.slice(0, most).map(({ slug, title, kind, updatedAt, thumbnailVersion, tags, description, documentFormat, illustration, status }) =>
-    ({ id: slug, title, kind, updatedAt, thumbnailVersion, tags, description, documentFormat, illustration, status, visibility: "public" as const }));
+  const items = sites.slice(0, most).map(({ slug, title, kind, updatedAt, thumbnailVersion, status }) =>
+    ({ id: slug, title, kind, updatedAt, thumbnailVersion, status, visibility: "public" as const }));
   return { items, total, query: { ...query, scope: "public", folder: "all", sharing: "all" } };
 }
 
 function accountListing({ sites, total, query, viewer, folders, tagCounts, permissions, cards }: FeedPage, most: number): Presentation {
   return {
-    items: sites.slice(0, most).map(({ slug, title, kind, pinned, visibility, updatedAt, authorName, access, relationship, thumbnailVersion, tags, description, documentFormat, illustration, status }) => {
+    items: sites.slice(0, most).map(({ slug, title, kind, pinned, visibility, updatedAt, authorName, access, relationship, thumbnailVersion, status }) => {
       const permission = permissions[slug];
       const card = cards?.[slug];
-      return { id: slug, title, kind, pinned, visibility, updatedAt, authorName, access, relationship, thumbnailVersion, tags, description, documentFormat, illustration, status,
+      return { id: slug, title, kind, pinned, visibility, updatedAt, authorName, access, relationship, thumbnailVersion, status,
         versionCount: card?.versionCount, officialVersionId: card?.officialVersionId, takenDownAt: card?.takenDownAt,
         folderId: folders.assign[slug],
-        permissions: permission && { canManageSharing: permission.canManageSharing, canDelete: permission.canDelete, canRename: permission.canRename } };
+        permissions: permission && { canManageSharing: permission.canManageSharing, canDelete: permission.canDelete } };
     }),
     total,
     query,

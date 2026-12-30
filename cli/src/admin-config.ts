@@ -88,10 +88,6 @@ export const meanings: Record<string, Meaning> = {
     t("This includes existing artifacts, unless the artifact or its workspace says otherwise. It does not count for artifacts without an owner."),
   ],
   defaultComments: () => [t("Counts for new artifacts of people with an account, unless the workspace or the person says otherwise. It does not count for artifacts published without an account.")],
-  illustratedCovers: ({ value }) => [
-    value === "on" ? t("People can choose illustrated covers in Settings. Their previous choices apply again.")
-      : t("Everyone sees standard previews in the library. Saved illustrations and personal choices stay in place."),
-  ],
   anonSiteTtlDays: ({ value }) => value === 0 ? [t("Artifacts without an owner are no longer deleted because of their age.")] : [
     t("Deletes artifacts that were published without an account, that nobody took over and nobody changed for {n} days, also those that exist today.", { n: value }),
     t("\"admin artifacts undelete\" brings one back until the server starts to remove its files."), t(cleaning),

@@ -14,8 +14,6 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 
 ### What a server can do
 
-The optional boolean `illustratedCovers` in `GET /api/v1/instance` controls the library display. When false, show standard previews regardless of the viewer’s choice. Older servers omit the field, which allows the viewer to choose. This is a display preference and does not restrict access to artwork.
-
 `GET /api/v1/instance` also has the server's `release` and a list of `features`. A feature is something that 0.3.0 could not do and that an app needs to know about before it offers it:
 
 | Name | What you can rely on |
@@ -159,7 +157,7 @@ A request that a limit refuses gets `429`. `Retry-After` is the number of second
 | `PUT /api/v1/artifacts/<slug>/lifecycle` | Active, retired or superseded |
 | `GET, PUT /api/v1/artifacts/<slug>/tags` | Its tags |
 | `GET, PUT /api/v1/artifacts/<slug>/description` | Its description |
-| `GET, PUT, DELETE /api/v1/artifacts/<slug>/preview` | Its [picture in lists](#illustrated-covers) |
+| `GET, PUT, DELETE /api/v1/artifacts/<slug>/preview` | Its picture in lists |
 | `GET /api/v1/artifacts/<slug>/preview-address` | [Show a version in an app](#show-a-version-in-an-app) |
 | `POST /api/v1/artifacts/<slug>/ownership` | Give it to another owner |
 | `GET /api/v1/operations/<key>` | The result of a write sent with `Idempotency-Key` |
@@ -316,41 +314,6 @@ While a job holds a publication key, `GET /api/v1/operations/<key>` returns `sta
 | `POST, DELETE /api/v1/admin/artifacts/<slug>/shares/<shareId>/grants` | [Invite someone to a separate link](#invite-someone-to-a-separate-link) or remove them, with a reason |
 | `GET, POST /api/v1/admin/artifacts/<slug>/bindings` | Roles given on it |
 | `PATCH, DELETE /api/v1/admin/artifacts/<slug>/bindings/<id>` | Change or remove one |
-
-## Illustrated covers
-
-Pass `preview` on publication or PUT `{"card":{"template":"report","facts":["84%"]}}`
-to `/api/v1/artifacts/<slug>/preview` with the usual `expected_version` and
-`expected_preview_revision` guards. See [templates and limits](../src/content/preview-skill.md).
-This saves a card for the current version. Change it with the next publication. GET returns
-the current choice. DELETE restores automatic selection. Documents retain automatic covers.
-
-To edit the cover shown in the library, include `expected_recommendation` on PUT and DELETE
-with the recommended version ID you saw. The server returns 409 without writing if that version
-is no longer both current and recommended, including when someone retires the artifact, marks
-it as a draft or makes another version official. Pass the same optional field to
-`reslope_set_preview`, or use `reslope preview --expected-recommendation <id>`. Leave it out
-for publication steps that prepare a draft.
-
-An illustrated card with `"useDescription":true` reads its footer from the description visible
-to the reader. Removing the description removes that footer. A fixed `summary` replaces this
-behavior. Supplying both fields fails validation.
-
-Feed and explore items can include `illustration` (the template object) or `documentFormat`
-(pdf, doc, docx, ppt or pptx) for the recommended version. [Shared collections](#read-a-shared-collection)
-include the artifact `kind` and can return the same optional fields for the version the reader can open.
-A collection item can also include a thumbnail key in `thumbnailVersion` or `null` while
-there is no matching capture. Older servers omit this field. Request `/api/thumbnails/<slug>?v=<key>&exact=1`
-to get that picture or a 404 if it has changed. If a link opens a different version, leave the
-original version's fields out of its preview. Show illustration text
-as plain text. Clients without illustration support still use the usual thumbnail or sandbox.
-The thumbnail endpoint returns the conventional image.
-
-GET `/api/v1/artifacts/<slug>/preview` includes `coverVersionId` only for an illustrated
-cover on the readable version. Plain cards omit embedded image bytes. A caller who
-can change the preview receives `cardImageSha256` for a plain card. It is the SHA-256
-digest of the decoded image in lowercase hex, or `null` for no image. Older servers
-omit this field, so a CLI replay can only check the fields they return.
 
 ## Find an artifact in a workspace
 

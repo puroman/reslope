@@ -105,9 +105,6 @@ export interface SigningIn {
 
 /** An artifact as a list shows it. Its title and names come from other people. */
 export interface Artifact {
-  /** Present only on a live library card. Never saved to the recent list. */
-  illustrated?: boolean;
-  jacket?: import("@reslope/contracts/covers").Illustration;
   slug: string;
   title: string;
   kind: "single" | "folder" | "document";
@@ -129,7 +126,7 @@ export interface Artifact {
 export const versionOf = ({ page }: Pick<Artifact, "page">) => new URLSearchParams(page.split("?")[1]).get("version") ?? undefined;
 
 /** What a picture of an artifact in a list needs. */
-export type Pictured = Pick<Artifact, "slug" | "title" | "kind" | "cover" | "jacket" | "illustrated">;
+export type Pictured = Pick<Artifact, "slug" | "title" | "kind" | "cover">;
 
 /** One page of a list. `offline`: there was no answer. `refused`: the server answered with something else. `gone`: the folder
     was deleted. */
@@ -343,8 +340,6 @@ export interface Data {
   arrange: typeof arrange;
   /** Opens the system's sheet to pass on a link. It changes nothing about who can open it. */
   share(title: string, address: string): void;
-  /** For the current account. Until the server has answered once, only standard previews are shown. */
-  coverSettings: { allowed?: boolean; temporary?: boolean; enabled: boolean; enabledFor?(library: Library): boolean; setEnabled(on: boolean): void };
   /** The setting "Library layout": two columns with small pictures, and not one with large ones. */
   twoColumns: boolean;
   setTwoColumns(on: boolean): void;

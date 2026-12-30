@@ -1,4 +1,3 @@
-import type { CoverDetails } from "./covers";
 import type { ArtifactStatus } from "../artifact-status";
 import type { SharingPolicy } from "../sharing-policy";
 import type { FolderState } from "./filing";
@@ -49,7 +48,7 @@ export type DirectoryCardDetails = {
   versionCount: number; officialVersionNumber?: number | null; officialVersionId?: string | null;
   participants: DirectoryParticipant[]; audience?: Audience; takenDownAt?: number | null;
 };
-export type PublicDirectorySite = CoverDetails & {
+export type PublicDirectorySite = {
   title: string; slug: string; kind: DirectorySiteKind; tags: string[];
   description?: string; status?: ArtifactStatus; thumbnailVersion?: string;
   updatedAt: number; createdAt: number;
