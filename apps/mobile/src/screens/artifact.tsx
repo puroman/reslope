@@ -368,7 +368,7 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
   const whole = { width: "100%", alignSelf: "center", minWidth: width < height && Platform.OS === "ios" ? width : Math.min(width, height, width - insets.left - (panel ?? insets.right)) } as const;
   const news = said ? said.waits && covered ? undefined : { ...said, action: said.action && { ...said.action, onPress() { setSaid(undefined); said.action!.onPress(); } }, onDone: () => setSaid(undefined) }
     : covered ? undefined : asking ? loading
-      : going ?? making ?? (online && told !== online ? { key: online, text: online === kept?.copy.version || chosen ? t("{name} can be reached again", { name: library.name }) : t("There’s a newer version"), action: { label: t("Open"), onPress: () => void reading.open() }, onDone: () => setTold(online) } : undefined);
+      : going ?? making ?? (online && told !== online ? { key: online, text: online !== kept?.copy.version && !chosen ? t("There’s a newer version") : kept?.copy.pin ? t("Live page available") : t("{name} can be reached again", { name: library.name }), action: { label: t("Open"), onPress: () => void reading.open() }, onDone: () => setTold(online) } : undefined);
   const latest = known && !known.current && answer?.ok ? answer.versions.find(({ current }) => current) : undefined;
   if (problem) {
     return (
