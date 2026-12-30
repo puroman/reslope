@@ -64,9 +64,9 @@ function useFilters(params: URLSearchParams, setParams: Props["setParams"]) {
 
 function Documents({ items, SiteLink, token, t }: Pick<Props, "SiteLink" | "token" | "t"> & Pick<CollectionReader, "items">) {
   if (!items.length) return <EmptyState title={t("Nothing found")} icon={<Search />} />;
-  // Older servers omit kind. Keep the existing thumbnail URL for ordinary pages.
-  return <div className={gridClass}>{items.map(({ slug, title, updatedAt, kind = "single", documentFormat, illustration }) =>
-    <ArtifactCard key={slug} SiteLink={SiteLink} site={{ slug, title, updatedAt, kind, documentFormat, illustration, thumbnailVersion: String(updatedAt) }}
+  // Older servers omit thumbnailVersion. A new server sends null while no matching capture exists.
+  return <div className={gridClass}>{items.map(({ slug, title, updatedAt, kind = "single", documentFormat, illustration, thumbnailVersion = String(updatedAt) }) =>
+    <ArtifactCard key={slug} SiteLink={SiteLink} site={{ slug, title, updatedAt, kind, documentFormat, illustration, thumbnailVersion: thumbnailVersion ?? undefined }}
       preview="" href={"/s/" + encodeURIComponent(slug) + "?collection=" + encodeURIComponent(token)} />)}</div>;
 }
 

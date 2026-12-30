@@ -211,6 +211,12 @@ it("keeps an explicit template out of the conventional capture and suppresses fu
   const earlier = await feed();
   expect(earlier.thumbnailVersion).toBeUndefined();
   expect(earlier.illustration).toEqual(card);
+  // If rendering a replacement fails, the old capture stays on disk.
+  await rbacQuery("UPDATE sites SET official_version_id=NULL WHERE id=$1", [site.id]);
+  await rbacQuery("UPDATE site_thumbnails SET version_id=$1 WHERE site_id=$2", [version.id, site.id]);
+  const latest = await feed();
+  expect(latest.status.recommended.basis).toBe("latest");
+  expect(latest.thumbnailVersion).toBeUndefined();
 });
 
 it("projects an authored cover only on the matching readable feed version without a renderer", async () => {

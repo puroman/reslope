@@ -38,7 +38,7 @@ function Card({ site, src }: Preview) {
   return <div className={previewClass} data-preview-state={image ? "image" : "cover"}>
     <ArtifactCover site={site} />
     {image && <img className="pointer-events-none absolute inset-0 size-full max-w-none bg-(--color-preview-light) object-cover object-top select-none" alt="" draggable={false} loading="lazy" decoding="async"
-      src={path(`/api/thumbnails/${encodeURIComponent(site.slug)}?v=${encodeURIComponent(image)}`)} onError={() => setMissing(true)} />}
+      src={path(`/api/thumbnails/${encodeURIComponent(site.slug)}?v=${encodeURIComponent(image)}&exact=1`)} onError={() => setMissing(true)} />}
   </div>;
 }
 

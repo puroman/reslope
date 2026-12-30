@@ -152,7 +152,7 @@ it("suggests and announces people by the same rule", async () => {
 });
 
 it("shows only the shared version's illustration, without passing through private metadata", async () => {
-  const { ada, slug } = await start(), token = "k".repeat(32);
+  const { ada, slug, siteId, versionId } = await start(), token = "k".repeat(32);
   await rbacQuery("INSERT INTO sharing_scopes (id, owner_id, token, audience, comments, updated_at) VALUES ($1, $2, $3, 'public', 0, $4)",
     [createId("scope"), ada.id, token, Date.now()]);
   const read = () => made("GET", "/api/v1/collections/" + token);
@@ -162,8 +162,11 @@ it("shows only the shared version's illustration, without passing through privat
   const entry = items.find((item: { slug: string }) => item.slug === slug);
   expect(entry).toMatchObject({ kind: "single", illustration: card });
   expect(entry).not.toHaveProperty("tags");
+  expect(entry.thumbnailVersion).toBeNull();
+  await rbacQuery("INSERT INTO site_thumbnails(site_id,version_id,preview_revision,status,updated_at) VALUES($1,$2,1,'ready',1)", [siteId, versionId]);
+  expect((await read()).items).toContainEqual(expect.objectContaining({ slug, thumbnailVersion: versionId + ".p1" }));
   await made("POST", "/api/v1/artifacts/" + slug + "/versions", ada.headers, { mode: "paste", html: "<p>Replacement</p>" });
   const updated = (await read()).items.find((item: { slug: string }) => item.slug === slug);
-  expect(updated).toMatchObject({ slug });
+  expect(updated).toMatchObject({ slug, thumbnailVersion: null });
   expect(updated).not.toHaveProperty("illustration");
 });

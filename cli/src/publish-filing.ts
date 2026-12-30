@@ -1,5 +1,6 @@
 /** `reslope publish --tag --card --folder`: what is saved on a new artifact right after its content. */
 import { readFile } from "node:fs/promises";
+import { isDeepStrictEqual } from "node:util";
 import type { Command } from "commander";
 import { quote } from "./arguments.js";
 import type { Session } from "./cli.js";
@@ -69,7 +70,7 @@ async function wasUsed(c: ReslopeClient, key: string) {
   return true;
 }
 
-type Step = { name: string; command: string; operands?: string[]; write(slug: string): Promise<object>; read(slug: string, versionId?: string): Promise<object> };
+type Step = { name: string; command: string; operands?: string[]; write(slug: string, versionId?: string): Promise<object>; read(slug: string, versionId?: string): Promise<object> };
 /** Checks what only the server knows. Then it gives the function that saves all of it on the published artifact, each step whatever became of the others. */
 export async function prepareFiling(session: Session, c: ReslopeClient, { tags, card, folder }: NonNullable<Awaited<ReturnType<typeof readFiling>>>, key?: string) {
   const { save, find } = tools(session), doubt = () => t("It may have been saved all the same."), steps: Step[] = [];
@@ -82,14 +83,23 @@ export async function prepareFiling(session: Session, c: ReslopeClient, { tags, 
     return String([...now].sort()) === String([...tags].sort()) ? { tags: now } : differs(now.join(", ") || t("none"));
   } });
   if (card) {
-    const write = async (slug: string, guard?: { expected_version?: string; expected_preview_revision: number }) => {
+    const illustration = card.body.card?.template !== undefined ? card.body.card : undefined;
+    const write = async (slug: string, versionId?: string) => {
+      if (illustration && !versionId) throw new Error(t("The server did not identify the published version."));
+      const guard = { expected_version: versionId, expected_preview_revision: 0 };
       const { source, revision } = await save(() => c.setSitePreview(slug, card.body, guard), { need: ["source"], doubt });
       return { preview: { source, revision } };
     };
-    steps.push({ name: t("card"), command: "preview " + card.flag, write: slug => write(slug), read: async (slug, versionId) => {
-      const { source, revision } = await c.sitePreview(slug);
+    steps.push({ name: t("card"), command: "preview " + card.flag, write, read: async (slug, versionId) => {
+      const { source, revision, card: current } = await c.sitePreview(slug);
       // Nobody has ever set one, and the server refuses it if somebody does meanwhile.
-      if (source === "default" && revision === 0) return write(slug, { expected_version: versionId, expected_preview_revision: 0 });
+      if (source === "default" && revision === 0) return write(slug, versionId);
+      if (source === "card" && illustration) {
+        // The server trims user text. Compare the saved facts in order, independent of JSON key order.
+        const trim = (field: unknown) => typeof field === "string" ? field.trim() : field;
+        const asked = Object.fromEntries(Object.entries(illustration).map(([k, v]) => [k, Array.isArray(v) ? v.map(trim) : trim(v)]));
+        if (!isDeepStrictEqual(current, asked)) return differs(t("a different card"));
+      }
       return source === card.source ? { preview: { source, revision } } : differs(source);
     } });
   }
@@ -114,7 +124,7 @@ export async function prepareFiling(session: Session, c: ReslopeClient, { tags, 
     // Somebody may have changed what an earlier call saved, so a repeated one only looks.
     const again = used ?? replayed, saved: { tags?: string[]; newTags?: string[]; preview?: { source: string }; folderId?: string } = {}, missing: { what: string; line: string; next?: string }[] = [];
     for (const { name, command, operands = [], write, read } of steps) {
-      try { Object.assign(saved, await (again ? read(slug, versionId) : write(slug))); }
+      try { Object.assign(saved, await (again ? read(slug, versionId) : write(slug, versionId))); }
       catch (error) { missing.push({ what: name + ": " + oneLine(describe(error).message), ...session.repair(command, slug, ...operands) }); }
     }
     const lines = [...saved.tags ? ["  " + t("tags: {tags}", { tags: saved.tags.join(", ") })] : [], ...saved.preview ? ["  " + t("card: {source}", { source: saved.preview.source })] : [], ...saved.folderId ? ["  " + t("folder: {folder}", { folder: saved.folderId })] : []];

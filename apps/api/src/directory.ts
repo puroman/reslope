@@ -1,4 +1,4 @@
-import { directoryCovers } from "@/lib/directory-covers";
+import { anonymousTypeTags, directoryCovers } from "@/lib/directory-covers";
 import { participantTone } from "@reslope/contracts/directory";
 import type { ExplorePage, FeedPage, FeedSite, PublicDirectorySite } from "@reslope/contracts/directory";
 import { errorResponse } from "@/lib/api-http";
@@ -22,12 +22,12 @@ import type { ArtifactStatus } from "@reslope/contracts/artifact-status";
 const kindCounts = (directory: DirectoryPage) => directory.kindCounts ?? { single: 0, folder: 0, document: 0 };
 
 function publicSite(site: SiteSummary, status?: ArtifactStatus): PublicDirectorySite {
-  // Older clients also use this address. A capture for the latest version must
-  // never stand in for an earlier official version or a taken-down artifact.
+  // A failed capture can leave an older image on disk. Only offer a picture
+  // of the version this card opens, whether pinned as official or latest.
   const target = status?.recommended;
-  const official = target?.basis === "official" && target.slug === site.slug ? target.versionId : undefined;
+  const version = target?.slug === site.slug && target.basis !== "replacement" ? target.versionId : undefined;
   const capture = site.thumbnailVersion;
-  const fits = !official || capture === official || capture?.startsWith(official + ".p");
+  const fits = version && (capture === version || capture?.startsWith(version + ".p"));
   return {
     slug: site.slug,
     title: site.title,
@@ -207,16 +207,20 @@ export async function readAnonymousFeed(request: Request): Promise<Response> {
       projectStatuses(viewer, owned.map(site => site.slug)),
       projectStatuses(undefined, publicSites.map(site => site.slug), true),
     ]);
-    const [ownedCovers, publicCovers] = await Promise.all([directoryCovers(ownedStatuses), directoryCovers(publicStatuses)]);
+    const [ownedCovers, publicCovers, types] = await Promise.all([
+      directoryCovers(ownedStatuses), directoryCovers(publicStatuses),
+      anonymousTypeTags([...ownedStatuses.values(), ...publicStatuses.values()]),
+    ]);
+    const withType = (site: SiteSummary) => ({ ...site, tags: types.get(site.slug) ?? [] });
     const permissions = Object.fromEntries((await Promise.all(owned.map(async site => {
       const response = await sitePermissions(request, { params: Promise.resolve({ slug: site.slug }) });
       if (response.status === 401) throw new AuthError();
       return response.ok ? [site.slug, (await response.json()).permissions] as const : null;
     }))).filter((entry): entry is readonly [string, unknown] => entry !== null));
-    return Response.json({ permissions, owned: owned.map(site => ({ ...feedSite(site, "owned", ownedStatuses.get(site.slug)), ...ownedCovers.get(site.slug) })), public: publicSites.filter(site => {
+    return Response.json({ permissions, owned: owned.map(site => ({ ...feedSite(withType(site), "owned", ownedStatuses.get(site.slug)), ...ownedCovers.get(site.slug) })), public: publicSites.filter(site => {
       const status = publicStatuses.get(site.slug);
       return status?.lifecycle.state === "active" && !status.draft;
-    }).map(site => ({ ...feedSite(site, "public", publicStatuses.get(site.slug)), ...publicCovers.get(site.slug) })) },
+    }).map(site => ({ ...feedSite(withType(site), "public", publicStatuses.get(site.slug)), ...publicCovers.get(site.slug) })) },
       { headers: { "cache-control": "private, no-store", vary: "Cookie, Authorization" } });
   } catch (error) {
     const response = errorResponse(error);

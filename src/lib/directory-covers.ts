@@ -1,6 +1,6 @@
 import type { ArtifactStatus } from "@reslope/contracts/artifact-status";
 import { illustrationSchema } from "@reslope/contracts/covers/input";
-import type { CoverDetails } from "@reslope/contracts/covers";
+import { coverType, type CoverDetails } from "@reslope/contracts/covers";
 import { isIn, rbacQuery } from "@/lib/db";
 
 /** Only versions already admitted by projectStatuses. Fetch no file, path, image or
@@ -36,4 +36,24 @@ export async function coversForReadableVersions(versions: ReadonlyMap<string, st
     }
   }
   return result;
+}
+
+/** The anonymous listing has no tag explorer. Return only a recognized type
+ * hint, never an owner's projects, people or other free-form labels. */
+export async function anonymousTypeTags(statuses: ArtifactStatus[]) {
+  const tags = new Map<string, string[]>();
+  const slugs = new Set<string>();
+  for (const { recommended } of statuses) {
+    if (recommended && recommended.basis !== "replacement") slugs.add(recommended.slug);
+  }
+  if (!slugs.size) return tags;
+  const rows = await rbacQuery(
+    `SELECT s.slug, MIN(t.tag) AS tag FROM sites s JOIN site_tags t ON t.site_id=s.id
+     WHERE s.slug ${isIn(1)} AND s.deleted_at IS NULL AND s.taken_down_at IS NULL
+       AND t.tag LIKE 'type:%' GROUP BY s.slug`, [JSON.stringify([...slugs])]);
+  for (const row of rows) {
+    const type = [String(row.tag)];
+    if (coverType({ kind: "single", tags: type }) !== "generic") tags.set(String(row.slug), type);
+  }
+  return tags;
 }
