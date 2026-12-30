@@ -540,11 +540,14 @@ async function start() {
     lastState = next;
     return next;
   }
+  function neutral(number: number): State {
+    return { number, servers: [], trouble: "loading", sidebar: null, theme, signingIn: null, mac, damaged: false };
+  }
   async function readState(): Promise<State> {
     const number = ++states;
     // The strip asks for its first state as soon as it loads. A different
     // account may still be selected in the saved server list at that point.
-    if (startingShortcut) return { number, servers: [], trouble: "loading", sidebar: null, theme, signingIn: null, mac, damaged: false };
+    if (startingShortcut) return neutral(number);
     const entries = await servers.entries(), at = flow.server() ?? (await servers.current())?.baseUrl ?? "";
     const accounts = await Promise.all(entries.map(async entry => {
       const { id } = entry, person = (await servers.kept.get(id))?.account.subject;
@@ -656,6 +659,9 @@ async function start() {
     // Nothing waits from here until the view is in `views`. Else two updates at once would open the server twice.
     if (current && !views.has(current.id) && !(onHere && !hereRuns())) {
       const { id } = current;
+      // Clear the outgoing account and its controls before swapping the view.
+      // Give this state a number so a pending read of the old account can't undo it.
+      if (start?.id === id && shown) ownView.sendState(neutral(++states));
       const server: ServerView = createServerView(isolated, { ...current }, id === here ? herePartition : partition(current, kept), {
         initialPage: start?.id === id ? start.address : undefined,
         shortcut: (input, active) => saveShortcut(input, current, id === here, data, async address => {
