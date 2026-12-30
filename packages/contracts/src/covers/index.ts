@@ -130,7 +130,7 @@ export function coverDesign({ template, headline, summary, facts = [], series, d
     case "dashboard":
       if (series) {
         const peak = Math.max(...series), step = 338 / series.length;
-        const labeled = series.length <= 8 && series.every(n => n >= peak / 5 && String(n).length <= 3) && peak > 0;
+        const labeled = series.length <= 8 && series.every(n => n >= peak * .22 && String(n).length <= 3) && peak > 0;
         if (!peak) label(166, 158, 70, 90, 44, "0");
         series.forEach((value, i) => {
           const height = peak ? value / peak * 108 : 0;
@@ -138,7 +138,7 @@ export function coverDesign({ template, headline, summary, facts = [], series, d
           const highlight = peak > 0 && value === peak;
           if (height) rect(x, 180 - height, width, height, highlight ? (ground === gold || ground === paper ? red : gold) : inkColor, Math.min(6, width / 2, height / 2));
           if (labeled)
-            label(x + 4, 175, width - 6, 17, 13, String(value), highlight ? ink : ground);
+            label(x + 4, 175, width - 6, 20, 15, String(value), highlight ? ink : ground);
         });
       } else {
         // A concentric instrument face, never a simulated time series or reading.
@@ -223,10 +223,13 @@ export function coverDesign({ template, headline, summary, facts = [], series, d
         for (let j = 1; j < 6; j++) line(x, route[i] + j * 5, x + 60, route[i + 1] + j * 5, .8, inkColor);
         line(x, route[i], x + 60, route[i + 1], 9, inkColor);
       }
-      for (const i of [1, 3 + variant]) {
-        dot(12 + i * 60, route[i], 11, ink);
-        dot(12 + i * 60, route[i], 8, red);
-      }
+      const stop = 3 + variant;
+      dot(12 + stop * 60, route[stop], 12, ink);
+      dot(12 + stop * 60, route[stop], 8, paper);
+      // The diamond and round head meet at the first stop.
+      rect(56, route[1] - 37, 32, 32, ink, 4, 45);
+      dot(72, route[1] - 32, 20, ink);
+      dot(72, route[1] - 32, 9, paper);
       break;
     }
   }
@@ -311,7 +314,7 @@ export function coverDesign({ template, headline, summary, facts = [], series, d
     else layers.push({ ...item, x, y, width: item.width * scale, height: item.height * scale, radius: item.radius * scale });
   }
   rect(start, rule, room, 1, inkColor);
-  label(start, rule + 18, room - 20, 13, 11, (template === "recipe" && facts.length ? facts.join(" · ") : summary?.trim()) || coverNames[template]);
+  label(start, rule + 19, room - 20, 15, 12, (template === "recipe" && facts.length ? facts.join(" · ") : summary?.trim()) || coverNames[template]);
   line(right - inset - 10, rule + 18, right - inset, rule + 8, 1.4, inkColor);
   line(right - inset - 9, rule + 8, right - inset, rule + 8, 1.4, inkColor);
   line(right - inset, rule + 8, right - inset, rule + 17, 1.4, inkColor);
