@@ -571,7 +571,7 @@ async function start() {
   /** The app's own view says why there is no page to show. */
   const front = () => {
     const page = [...views].find(([id, { view }]) => view === shown && !troubleOf(id))?.[1].view;
-    return covered || !page ? ownView.view : page;
+    return covered || clearingStrip === shortcutTurn || !page ? ownView.view : page;
   };
 
   /** Puts the current server above the app's own view, or below it while a menu or a screen is open. */
@@ -581,7 +581,7 @@ async function start() {
     ownView.view.setBounds({ x: 0, y: 0, width, height });
     for (const { view } of views.values()) {
       view.setBounds({ x: 0, y: strip, width, height: Math.max(0, height - strip) });
-      view.setVisible(view === shown);
+      view.setVisible(view === shown && clearingStrip !== shortcutTurn);
     }
     // Adding a view again moves it to the front. The page in it goes on.
     if (window.contentView.children.at(-1) !== front()) window.contentView.addChildView(front());
@@ -650,9 +650,9 @@ async function start() {
   }
 
   /** Brings the views, the menu bar and the strip in line with the list. A view that stays is not touched. */
-  async function update(start?: { id: string; address: string }) {
+  async function update(start?: { id: string; address: string; turn: number }) {
     const current = await servers.current(), kept = !!current && !!await servers.kept.get(current.id);
-    if (window.isDestroyed()) return;
+    if (window.isDestroyed() || start && start.turn !== shortcutTurn) return;
     onHere = current?.id === here;
     // The window belongs to the page that asked for it.
     if (current?.id !== movesOn) moves?.close();
@@ -745,6 +745,10 @@ async function start() {
     takeTheme();
     // On Linux the menu bar takes space from the window, so it comes first.
     setMenu(await servers.entries());
+    if (start?.turn === shortcutTurn) {
+      startingShortcut = false;
+      clearingStrip = undefined;
+    }
     arrange();
     ownView.sendState(await state());
     // Also about the account that the person has just left, and may have read in.
@@ -823,6 +827,7 @@ async function start() {
     if (startingShortcut || clearingStrip === shortcutTurn) {
       startingShortcut = false;
       clearingStrip = undefined;
+      arrange();
       ownView.sendState(await state());
     }
     if (!shown) ownView.show("servers");
@@ -846,9 +851,11 @@ async function start() {
         () => turn !== shortcutTurn || window.isDestroyed() || views.get(id) !== existing, 2000);
     }
     if (shown) {
-      // A cached destination can be visible immediately. Sending a state alone
-      // can leave the previous account's controls above it for a frame.
+      // The strip and the reader are independent surfaces. Hide the outgoing
+      // reader before the strip paints, and keep both neutral until the new
+      // server view is in place. Either surface can finish a frame first.
       clearingStrip = turn;
+      arrange();
       const painted = await ownView.clearStrip(neutral(++states));
       if (turn !== shortcutTurn || window.isDestroyed()) return;
       if (!painted || views.get(id) !== existing) return unavailable();
@@ -858,9 +865,7 @@ async function start() {
     if (!current || !belongsTo(target, current, id === here) || views.get(id) !== existing) return unavailable();
     const address = launchUrl({ ...target, server: current.baseUrl });
     existing?.open(address, true);
-    startingShortcut = false;
-    clearingStrip = undefined;
-    await update({ id, address });
+    await update({ id, address, turn });
   }
 
   async function takeShortcut(text: string, turn: number) {
@@ -883,11 +888,18 @@ async function start() {
 
   /** "Open in the app" on a page in the browser. It only ever shows an artifact or a question. The app's own view decides, because it knows what is on the screen. */
   async function takeLink(text: string) {
-    const turn = ++shortcutTurn;
     const key = localLaunchKey(text, scheme);
     const link = readLink(text);
     if (window.isDestroyed()) return startAgain(link || key ? text : undefined);
     toFront();
+    if (!key && !link) return;
+    const turn = ++shortcutTurn;
+    if (clearingStrip !== undefined) {
+      // A new link can supersede the switch and then be cancelled.
+      clearingStrip = undefined;
+      await update();
+      if (turn !== shortcutTurn || window.isDestroyed()) return;
+    }
     if (key) return takeShortcut(text, turn);
     if (!link) return;
     startingShortcut = false;

@@ -194,6 +194,8 @@ app.on("web-contents-created", (_event, contents) => {
     for (const values of later) send.apply(contents, values);
   };
   const view = views.push(contents) - 1;
+  // Capture the actual native view stack before the main process resumes a shortcut.
+  if (!view) contents.ipc.on("strip-ready", () => process.send({ shortcutViews: actions.order() }));
   sessions.push(contents.session);
   contents.on("render-process-gone", () => {
     ended.add(sessions[view]);
