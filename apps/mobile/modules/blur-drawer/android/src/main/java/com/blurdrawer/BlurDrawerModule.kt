@@ -48,6 +48,7 @@ class BlurDrawerModule : Module() {
     View(BlurDrawerPanelView::class) {}
 
     View(BlurDrawerFooterView::class) {}
+    View(BlurDrawerCarouselView::class) {}
   }
 }
 
@@ -67,6 +68,9 @@ abstract class BlurDrawerSlotView(context: Context, appContext: AppContext) : Ex
 
 /** Holds the part of the drawer that slides. [BlurDrawerView] moves it into the overlay. */
 class BlurDrawerPanelView(context: Context, appContext: AppContext) : BlurDrawerSlotView(context, appContext)
+
+/** A swipe that starts here belongs to the carousel, including at its ends. */
+class BlurDrawerCarouselView(context: Context, appContext: AppContext) : BlurDrawerSlotView(context, appContext)
 
 /** Holds the part of the drawer that stays in place and only fades. */
 class BlurDrawerFooterView(context: Context, appContext: AppContext) :

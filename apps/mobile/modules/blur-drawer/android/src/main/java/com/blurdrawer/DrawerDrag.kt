@@ -128,8 +128,9 @@ internal class DrawerDrag(
     velocityTracker = null
   }
 
-  /** Whether something under the finger can still scroll sideways the way the finger goes. */
+  /** The initial touch decides which view owns the drag, even when the carousel has no next page. */
   private fun canChildScroll(view: View, dx: Float, x: Float, y: Float): Boolean {
+    if (view is BlurDrawerCarouselView) return true
     if (view is ViewGroup) {
       if (view is DrawerOverlay && !view.acceptsTouches) {
         return false

@@ -3,7 +3,7 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { tellApart, useData, type Artifact, type Folder, type Library } from "@/data";
 import { t } from "@/i18n";
-import { Drawer, useDrawer } from "@/parts/drawer";
+import { Drawer, DrawerCarousel, useDrawer } from "@/parts/drawer";
 import { Identity } from "@/parts/identity";
 import { Icon } from "@/parts/icon";
 import type { IconName } from "@/parts/icons";
@@ -18,7 +18,7 @@ function Profiles({ library, all, select, account, add, expired }: {
   const next = many && all[(current + 1) % all.length];
   useLayoutEffect(() => { ref.current?.scrollTo({ x: current * step, animated: false }); }, [current, step]);
   return (
-    <View className="shrink-0">
+    <DrawerCarousel collapsable={false} style={{ flexShrink: 0 }}>
       <View className="flex-row items-center pr-1">
         <ScrollView ref={ref} horizontal pagingEnabled scrollEnabled={many} className="flex-1"
           onLayout={({ nativeEvent }) => measure(nativeEvent.layout.width)}
@@ -55,7 +55,7 @@ function Profiles({ library, all, select, account, add, expired }: {
         onPress={() => select(next.id)} hitSlop={10} className="ml-4 h-6 min-w-14 flex-row items-center justify-center gap-1.5 self-center active:opacity-60">
         {all.map(each => <View key={each.id} className={`h-1 rounded-full ${each.id === library.id ? "w-2.5 bg-text-secondary" : "w-1 bg-muted-foreground/35"}`} />)}
       </Pressable>}
-    </View>
+    </DrawerCarousel>
   );
 }
 

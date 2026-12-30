@@ -64,6 +64,7 @@ public final class BlurDrawerModule: Module {
     View(BlurDrawerPanelView.self) {}
 
     View(BlurDrawerFooterView.self) {}
+    View(BlurDrawerCarouselView.self) {}
   }
 }
 
@@ -77,3 +78,6 @@ final class BlurDrawerPanelView: ExpoView {}
 
 /// Holds the part of the drawer that stays in place and only fades.
 final class BlurDrawerFooterView: ExpoView {}
+
+/// A swipe that starts here belongs to the carousel, including at its ends.
+final class BlurDrawerCarouselView: ExpoView {}

@@ -19,7 +19,7 @@ If your sign-in ends, the library stays in the app, and its page asks you to sig
 
 In the library, swipe right or tap the server icon at the top left. Tap **…** beside the account and choose **Add server**. You can also use **Add server** in **Settings**. For another account on the same server, enter its address again and sign in with that account.
 
-To switch, swipe the name at the top of the sidebar or tap the dots below it. For a list of all your servers and accounts, tap **…**. A checkmark shows which one you’re using. The icon identifies the server and the small badge shows the account’s initials. The sidebar stays open and shows the pins and destinations for that account. Tap the current name to open its account details.
+To switch, swipe the name at the top of the sidebar or tap the dots below it. Swiping past the first or last account leaves the sidebar open. To close it, swipe left below the account. For a list of all your servers and accounts, tap **…**. A checkmark shows which one you’re using. The icon identifies the server and the small badge shows the account’s initials. The sidebar stays open and shows the pins and destinations for that account. Tap the current name to open its account details.
 
 ## Find an artifact
 
