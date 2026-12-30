@@ -252,17 +252,49 @@ it("creates shortcuts only from the trusted interface and explains unsupported b
 });
 
 /** Only the system handoff is supplied by the harness. Real accounts, site ids, sessions and iframe. */
+async function makeShortcut(at: Place, title: string) {
+  mkdirSync(join(profile, "shortcuts"), { mode: 0o700, recursive: true });
+  const { slug } = await publish(at, title);
+  const { id, account } = await at.ask("/artifacts/" + slug + "/launch");
+  const key = crypto.randomUUID().replaceAll("-", "");
+  const keyFile = join(profile, "shortcuts", key + ".json");
+  writeFileSync(keyFile, JSON.stringify({ id, account, server: at.server.address }), { mode: 0o600 });
+  return { slug, path: "/launch/" + id + "/" + account, keyFile, launch: "dev.reslope.desktop:/launch/" + key };
+}
+
+async function typeNewTitle(at: Place) {
+  await press("More");
+  await choose(at, "Rename");
+  await until(() => run(at.view, `document.activeElement?.matches(".reader-title-input")`), "There is no field for the title");
+  await run(at.view, `document.activeElement.select(); void document.execCommand("insertText", false, "New title")`);
+  await until(() => run(at.view, `document.activeElement.value === "New title"`), "The title is not typed");
+}
+
+it("names the account with unfinished work before a shortcut can replace its page", async () => {
+  const next = await makeShortcut(acme, "Next week");
+  const draft = "/s/" + (await publish(acme, "Work in progress")).slug;
+  await go(acme, draft);
+  await typeNewTitle(acme);
+  const visible = "/s/" + (await publish(north, "Trip")).slug;
+  await go(north, visible);
+  acme.server.calls.length = 0;
+  await app.ask("link", next.launch);
+  await until(() => run(0, '!!document.querySelector("[role=alertdialog]")'), "No warning");
+  const message = await run<string>(0, 'document.querySelector("[role=alertdialog]").innerText');
+  assert.ok(message.includes(new URL(acme.server.address).host));
+  assert.ok(!message.includes(new URL(north.server.address).host));
+  await press("Cancel");
+  await showsIn(north, visible, "Trip");
+  assert.equal(await app.ask("address", acme.view), acme.server.address + draft);
+  assert.equal(await run(acme.view, 'document.querySelector(".reader-title-input").value'), "New title");
+  assert.equal(acme.server.calls.some(call => call.path.includes("/launch/")), false);
+  await app.ask("link", next.launch);
+  await press("Discard and open");
+  await showsIn(acme, next.path, "Next week");
+});
+
 it("opens the original account and reader directly from two warm and cold shortcuts", async () => {
-  mkdirSync(join(profile, "shortcuts"), { mode: 0o700 });
-  async function make(at: Place, title: string) {
-    const { slug } = await publish(at, title);
-    const { id, account } = await at.ask("/artifacts/" + slug + "/launch");
-    const key = crypto.randomUUID().replaceAll("-", "");
-    const keyFile = join(profile, "shortcuts", key + ".json");
-    writeFileSync(keyFile, JSON.stringify({ id, account, server: at.server.address }), { mode: 0o600 });
-    return { slug, path: "/launch/" + id + "/" + account, keyFile, launch: "dev.reslope.desktop:/launch/" + key };
-  }
-  const one = await make(acme, "Weekly report"), two = await make(north, "Flight plan");
+  const one = await makeShortcut(acme, "Weekly report"), two = await makeShortcut(north, "Flight plan");
   await app.ask("link", one.launch);
   await showsIn(acme, one.path, "Weekly report");
   await app.ask("link", two.launch);
@@ -296,7 +328,7 @@ it("opens the original account and reader directly from two warm and cold shortc
   await showsIn(north, two.path, "Flight plan");
   assert.equal(await run(0, "window.sawNeutral"), true);
   // A cached view can already contain another private reader when it comes to the front.
-  const another = await make(acme, "Next week");
+  const another = await makeShortcut(acme, "Next week");
   await watchSwitch();
   await app.ask("link", another.launch);
   await showsIn(acme, another.path, "Next week");
@@ -538,11 +570,7 @@ it("keeps a title that is being typed when a link on another server leads there"
   const { slug } = await publish(acme, "Old title"), other = `${acme.server.address}/s/${(await publish(acme, "Linked")).slug}`;
   const { slug: from } = await publish(north, "Has a link", `<p><a id="far" href="${other}">far</a></p>`);
   await go(acme, "/s/" + slug);
-  await press("More");
-  await choose(acme, "Rename");
-  await until(() => run(acme.view, `document.activeElement?.matches(".reader-title-input")`), "There is no field for the title");
-  await run(acme.view, `document.activeElement.select(); void document.execCommand("insertText", false, "New title")`);
-  await until(() => run(acme.view, `document.activeElement.value === "New title"`), "The title is not typed");
+  await typeNewTitle(acme);
   await go(north, "/s/" + from);
   await click(north.view, `document.querySelector("#far")`, true);
   await click(north.view, button("Open link"));
