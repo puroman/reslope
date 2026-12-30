@@ -12,7 +12,7 @@ export type Presentation = {
     & Pick<DirectoryCardDetails, "versionCount" | "officialVersionId" | "takenDownAt">> & {
     history?: { href: string; preview: string; unavailable?: import("@reslope/ui/feed/recent").RecentUnavailable };
     id: string; folderId?: string; pinned?: boolean; visibility?: FeedSite["visibility"];
-    permissions?: Pick<FeedPermissions, "canManageSharing" | "canDelete">;
+    permissions?: Pick<FeedPermissions, "canManageSharing" | "canDelete"> & Partial<Pick<FeedPermissions, "canRename">>;
   })[];
   query: (FeedPage | ExplorePage)["query"];
   total: number;

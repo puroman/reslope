@@ -263,6 +263,26 @@ it("checks the illustration itself on replay and never overwrites a different ca
   expect(writes(from).filter(row => row.startsWith("PUT"))).toEqual([]);
 });
 
+it("compares every color and drawing mark on replay without depending on key order", async ({ dir, server }) => {
+  const { publish, writes } = await desk(dir, server);
+  const mark = { x: 40, y: 20, w: 100, h: 55, fill: "accent", angle: 12 };
+  const colors = { paper: "#ffeccc", accent: "#3042d8" };
+  const card = { template: "research", edition: 15, colors, artwork: [mark] };
+  const args = ["--operation-key", "hand-drawn", "--card", JSON.stringify(card)];
+  expect((await publish(args)).code).toBe(0);
+  const [created] = server.state.sites.values();
+  const from = server.state.requests.length;
+  const repeat = (saved: typeof card) => publish(args, between([/\/preview$/, () => Response.json({
+    source: "card", revision: 2, coverVersionId: created.versions[0].id, card: saved,
+  }, { headers: { "Reslope-Api-Version": "1" } }), "GET"]));
+  expect((await repeat({ ...card, artwork: [{ angle: 12, fill: "accent", h: 55, w: 100, y: 20, x: 40 }],
+    colors: { accent: colors.accent, paper: colors.paper } })).code).toBe(0);
+  expect((await repeat({ ...card, edition: 0 })).code).toBe(5);
+  expect((await repeat({ ...card, colors: { ...colors, paper: "#ff9acc" } })).code).toBe(5);
+  expect((await repeat({ ...card, artwork: [{ ...mark, x: 41 }] })).code).toBe(5);
+  expect(writes(from).filter(row => row.startsWith("PUT"))).toEqual([]);
+});
+
 it("checks the contents of a plain card on replay", async ({ dir, server }) => {
   const { publish, writes } = await desk(dir, server);
   const args = ["--operation-key", "text-tide", "--card", JSON.stringify({ headline: "  Tides " })];

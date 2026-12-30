@@ -587,7 +587,9 @@ only information visible to that audience. See `reslope://preview-skill` and the
 - For any non-document, including a single page, call `reslope_set_preview` with base64 `png`, static `html` or
   a `card` with `image` or `template`. For a version-specific illustrated cover, use e.g.
   `{"template":"report","headline":"Retention","facts":["84%"],"summary":"March cohort"}`
-  as `preview` on publication or as `card` when editing. Use verified values for the same audience.
+  as `preview` on publication or as `card` when editing. Give each artifact a distinctive palette
+  and illustration with `colors`, `artwork` and `edition`. For original drawings and limits, read
+  `reslope://preview-skill`. Use verified values for the same audience.
   Read `reslope://preview-skill` for all twelve templates. PUT the same field to `/api/v1/artifacts/<slug>/preview`. CLI choices are
   `reslope preview <slug> --png file | --html file | --card '<json>' | --auto | --page | --clear`.
 - Automatic framing can enlarge a useful region up to 1.6×. Otherwise expect the first screen, with a metadata

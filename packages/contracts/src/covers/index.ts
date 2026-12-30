@@ -1,5 +1,7 @@
+import { illustrate, subject } from "./artwork";
+import { contrast, lettering, printColors, printSeed, stream } from "./brush";
 import { coverTypes, type CoverType, type Illustration } from "../catalog/covers";
-export { coverTypes, type CoverDetails, type CoverType, type Illustration } from "../catalog/covers";
+export { artworkNames, type ArtworkName, type CoverMark, coverTypes, type CoverDetails, type CoverType, type Illustration } from "../catalog/covers";
 
 /** A 384 × 240 print area. Native cards can crop the bottom 14.4 units.
  * Only geometry and plain text cross the boundary to the web and native renderers. */
@@ -22,17 +24,6 @@ type Input = Illustration & { headline: string };
 type Shape = { x: number; y: number; width: number; height: number; color: string; radius: number; angle: number; compact?: boolean; shadow?: boolean };
 type Label = { x: number; y: number; text: string; size: number; color: string; weight: number; spacing: number; width: number };
 type Layer = Shape | Label;
-
-const paper = "#fff5da", ink = "#1e1c1b", blue = "#3249e8", red = "#ff683e";
-const green = "#006443", lime = "#beff97", gold = "#ffce4c", lilac = "#ccbcff";
-const stocks = [
-  [blue, paper, gold], [lilac, ink, blue], [red, ink, paper], [gold, ink, red],
-  [green, paper, lime], [paper, ink, green], [ink, paper, lilac],
-];
-const stock: Record<CoverType, number> = {
-  generic: 0, document: 5, deck: 2, app: 3, dashboard: 4, report: 2,
-  research: 6, recipe: 5, todo: 4, task: 0, palette: 1, map: 5,
-};
 
 // Approximate advance in em with room for fallback fonts. Keep grapheme clusters intact.
 function advance(char: string) {
@@ -70,14 +61,13 @@ function paperTitle(headline: string, width: number) {
   if (cut > 0) return [text.slice(0, cut), text.slice(cut + 1)];
 }
 
-export function coverDesign({ template, headline, summary, facts = [], series, done }: Input) {
-  let seed = 0;
-  for (const c of [headline, summary || coverNames[template], ...facts, ...(series ?? [])].join("|")) seed = (Math.imul(seed, 31) + c.charCodeAt(0)) >>> 0;
-  const variant = seed % 3, tilt = seed % 2 ? 1 : -1;
-  // Many older libraries have mainly untyped files and documents. Let these
-  // draw from every stock, independently of the composition.
-  const offset = series || template === "generic" || template === "document" ? seed : variant * 2;
-  const [ground, inkColor, accent] = stocks[(stock[template] + offset) % stocks.length];
+export function coverDesign(input: Input, slug?: string) {
+  const { template, headline, summary, facts = [], series, done } = input;
+  const seed = printSeed(input, slug), random = stream(seed);
+  const colors = printColors(seed, input.colors);
+  const { ground, ink: inkColor, accent, second, dark: ink, light: paper } = colors;
+  const variant = Math.floor(random() * 3), tilt = random() < .5 ? 1 : -1;
+  const picture = subject(input);
   const layers: Layer[] = [];
   function rect(x: number, y: number, width: number, height: number, color: string, radius = 0, angle = 0, extras?: Pick<Shape, "compact" | "shadow">) {
     layers.push({ x, y, width, height, color, radius, angle, ...extras });
@@ -94,74 +84,84 @@ export function coverDesign({ template, headline, summary, facts = [], series, d
     rect((x + endX - w) / 2, (y + endY - thickness) / 2, w, thickness, color, thickness / 2, Math.atan2(endY - y, endX - x) * 180 / Math.PI);
   }
 
-  switch (template) {
-    case "generic":
-      for (let i = 0; i < 12; i++) {
-        const bend = variant === 1 ? Math.cos(i * .55) * 9 : variant === 2 ? (i % 2 ? 8 : -8) : 0;
-        rect(60 + i * 15, 84 + bend, 90, 80, i % 2 ? accent : inkColor, 9, tilt * (i * 7 - 40));
+  if (picture) {
+    // Center the shared illustration canvas at the print origin (192, 125).
+    illustrate(picture, {
+      ...colors, random,
+      rect: (x, y, w, h, color, radius, angle) => rect(x + 72, y + 65, w, h, color, radius, angle),
+      dot: (x, y, radius, color) => dot(x + 72, y + 65, radius, color),
+      line: (x, y, u, v, thickness, color) => line(x + 72, y + 65, u + 72, v + 65, thickness, color),
+    });
+  } else switch (template) {
+    case "document": {
+      const marked = Math.floor(random() * 4);
+      for (let i = 0; i < 5; i++) {
+        const width = i === 4 ? 50 + random() * 42 : 112 + random() * 42;
+        if (i === marked) rect(105, 82 + i * 20, width + 12, 17, accent, 2, tilt * 2);
+        rect(110, 88 + i * 20, width, 6, i === marked ? lettering(accent) : inkColor, 3);
       }
       break;
-    case "document":
-      rect(102, 84 + variant * 20, 148, 17, ground === gold ? red : gold, 2, tilt * 2);
-      [112, 160, 145, 90, 155].forEach((width, i) => rect(108, 90 + i * 20, width, 6, i === variant ? ink : inkColor, 3));
-      break;
+    }
     case "deck":
-      rect(47, 85, 151, 82, gold, 6, -9);
-      rect(185, 85, 151, 82, ink, 6, 9);
+      rect(47, 85, 151, 82, accent, 6, -5 - 5 * random());
+      rect(185, 85, 151, 82, second, 6, 5 + 5 * random());
       rect(114, 75, 156, 98, paper, 6);
       if (facts[0]) label(125, 135, 134, 36, 18, facts[0], ink);
       else {
-        dot(192, 124, 37, [blue, green, red][variant]);
-        line(182, 106, 207, 124, 8, paper);
-        line(207, 124, 182, 142, 8, paper);
+        dot(192, 124, 35 + random() * 5, accent);
+        line(182, 106, 207, 124, 8, lettering(accent));
+        line(207, 124, 182, 142, 8, lettering(accent));
       }
       break;
     case "app":
     case "todo": {
       const list = template === "todo", count = facts.length || 3;
-      const step = Math.min(39, 117 / count);
+      const step = Math.min(39, 117 / count), spread = 72 + 48 * random();
+      const radius = list ? 3 + 9 * random() : 13 + 6 * random();
       for (let i = 0; i < count; i++) {
-        const x = list ? 24 : 26 + (tilt > 0 ? i : count - 1 - i) * 120 / Math.max(count - 1, 1);
+        const x = list ? 24 : 26 + (tilt > 0 ? i : count - 1 - i) * spread / Math.max(count - 1, 1);
         const y = 125 - count * step / 2 + i * step, mid = y + (step - 4) / 2;
         const checked = i < (done ?? 0), dark = list ? checked : i === 0;
-        const base = list ? lime : ground === gold ? red : gold;
-        const fill = dark ? (ground === ink ? gold : ink) : base;
-        const color = fill === ink ? paper : ink;
-        rect(x, y, list ? 336 : 210, step - 4, fill, list ? 5 : 19);
+        const fill = dark ? inkColor : list || i % 2 ? accent : second;
+        const color = lettering(fill);
+        rect(x, y, list ? 336 : 210, step - 4, fill, radius);
         if (list) {
           rect(x + 12, mid - 9, 18, 18, color, 4);
-          if (!checked) rect(x + 15, mid - 6, 12, 12, lime, 2);
+          if (!checked) rect(x + 15, mid - 6, 12, 12, fill, 2);
           else {
             line(x + 16, mid, x + 20, mid + 4, 3, fill);
             line(x + 20, mid + 4, x + 26, mid - 5, 3, fill);
           }
         } else dot(x + 20, mid, 9, color);
         if (facts[i]) label(x + 41, mid + 7, list ? 282 : 155, 20, 15, facts[i], color);
-        else rect(x + 42, mid - 3, 55 + (seed + i * 43) % 92, 6, color, 3);
+        else rect(x + 42, mid - 3, 55 + random() * 92, 6, color, 3);
       }
       break;
     }
     case "dashboard":
       if (series) {
-        const peak = Math.max(...series), step = 338 / series.length;
+        const peak = Math.max(...series), step = 338 / series.length, weight = .76 + random() * .16;
         const labeled = series.length <= 8 && series.every(n => n >= peak * .22 && String(n).length <= 3) && peak > 0;
+        // Never let a low-contrast swatch erase the tallest bar.
+        const highlight = contrast(accent, ground) >= 3 ? accent : contrast(second, ground) >= 3 ? second : inkColor;
         if (!peak) label(166, 158, 70, 90, 44, "0");
         series.forEach((value, i) => {
           const height = peak ? value / peak * 108 : 0;
-          const x = 23 + i * step, width = step * .86;
-          const highlight = peak > 0 && value === peak;
-          if (height) rect(x, 180 - height, width, height, highlight ? (ground === gold || ground === paper ? red : gold) : inkColor, Math.min(6, width / 2, height / 2));
+          const x = 23 + i * step, width = step * weight;
+          const bar = value === peak ? highlight : inkColor;
+          if (height) rect(x, 180 - height, width, height, bar, Math.min(3 + variant * 3, width / 2, height / 2));
           if (labeled)
-            label(x + 4, 175, width - 6, 20, 15, String(value), highlight ? ink : ground);
+            label(x + 4, 175, width - 6, 20, 15, String(value), lettering(bar));
         });
       } else {
         // A concentric instrument face, never a simulated time series or reading.
-        for (let i = 0; i < 27; i++) {
-          const a = Math.PI * i / 26;
+        const ticks = 19 + Math.floor(random() * 10);
+        for (let i = 0; i <= ticks; i++) {
+          const a = Math.PI * i / ticks;
           const x = Math.cos(a), y = Math.sin(a);
           line(192 + x * 116, 178 - y * 83, 192 + x * 152, 178 - y * 108, 6, i % 4 ? inkColor : accent);
         }
-        dot(192, 154, 25, inkColor);
+        dot(192, 154, 21 + random() * 8, accent);
         dot(192, 154, 14, ground);
       }
       break;
@@ -181,30 +181,20 @@ export function coverDesign({ template, headline, summary, facts = [], series, d
         }
         dot(81, 125, 30, ground);
       } else {
-        rect(36, 78, 84, 105, accent, 5, -10);
+        rect(36, 78, 84, 105, accent, 5, -5 - 7 * random());
         rect(49, 69, 80, 105, inkColor, 5);
         for (const y of [98, 116, 134]) rect(61, y, y === 134 ? 31 : 54, 8, ground, 3);
       }
       if (fact) label(155, 151, 208, 80, 24, fact);
       for (let i = 0; i < 3; i++)
-        rect(158, 82 + i * 35, [202, 142, 176][i], 18, i === 1 ? accent : inkColor, 5, 0, { compact: !!fact });
+        rect(158, 82 + i * 35, i === 0 ? 202 : 97 + random() * 93, 18, i === 1 ? accent : inkColor, 5, 0, { compact: !!fact });
       break;
     }
-    case "research":
-      for (let i = 0; i < 12; i++) {
-        const a = i * Math.PI / 12, x = 132 * Math.cos(a), y = 74 * Math.sin(a * (1 + variant));
-        line(192 + x, 125 + y, 192 - x, 125 - y, 2, inkColor);
-        dot(192 + x, 125 + y, 7, inkColor);
-        dot(192 - x, 125 - y, 7, accent);
-      }
-      dot(192, 125, 22, paper);
-      dot(192, 125, 13, red);
-      break;
     case "recipe":
       if (/lemon|orange|lime|citrus|grapefruit/i.test([headline, ...facts].join(" "))) {
         for (let i = 0; i < 3; i++) {
-          const x = 106 + i * 86, y = i === 1 ? 117 : 134, pulp = i === variant ? red : gold;
-          dot(x, y, 48, green);
+          const x = 106 + i * 86, y = i === 1 ? 116 : 125 + 10 * random(), pulp = i === variant ? accent : second;
+          dot(x, y, 48, inkColor);
           dot(x, y, 45, pulp);
           dot(x, y, 39, paper);
           dot(x, y, 35, pulp);
@@ -214,8 +204,19 @@ export function coverDesign({ template, headline, summary, facts = [], series, d
       } else {
         dot(192, 125, 58, inkColor);
         dot(192, 125, 52, paper);
-        dot(192, 125, 41, gold);
-        dot(192, 125, 38, paper);
+        // A patterned dinner service. Vary the glaze and the rim, without inventing ingredients.
+        const count = 9 + Math.floor(random() * 9), start = random() * 2 * Math.PI;
+        dot(192, 125, 41, ink);
+        dot(192, 125, 39, variant === 0 ? accent : variant === 1 ? second : ground);
+        for (let i = 0; i < count; i++) {
+          const a = start + i * 2 * Math.PI / count, x = 192 + Math.sin(a) * 46, y = 125 - Math.cos(a) * 46;
+          rect(x - 2, y - 4, 4, 8, i % 2 && contrast(paper, accent) > 2 ? accent : ink, 2, a * 180 / Math.PI + tilt * 28);
+        }
+        for (let i = 0; i < 5; i++) {
+          const a = start + i * 2 * Math.PI / 5;
+          rect(186 + Math.sin(a) * 16, 113 - Math.cos(a) * 16, 12, 24, paper, 6, a * 180 / Math.PI + tilt * 26);
+        }
+        dot(192, 125, 7, ink);
         for (let i = 0; i < 4; i++) rect(80 + i * 8, 75, 5, 38, inkColor, 3);
         rect(80, 104, 29, 14, inkColor, 6);
         rect(90, 112, 9, 62, inkColor, 5);
@@ -225,7 +226,7 @@ export function coverDesign({ template, headline, summary, facts = [], series, d
       break;
     case "task": {
       rect(85, 81, 219, 86, paper, 9);
-      dot(137, 124, 30, red);
+      dot(137, 124, 28 + random() * 5, accent);
       dot(137, 124, 21, paper);
       const time = /^(2[0-3]|[01]?\d)(?::([0-5]\d))?\s*(?:am|pm)?$/i.exec(facts[0] ?? "");
       if (time && (time[2] || /[ap]m$/i.test(time[0]))) {
@@ -243,12 +244,12 @@ export function coverDesign({ template, headline, summary, facts = [], series, d
     }
     case "palette":
       for (let i = 0; i < 6; i++) {
-        const a = i * .42 - 1.05;
-        rect(164 + Math.sin(a) * 81, 113 - Math.cos(a) * 38, 56, 96, [ink, blue, green, paper, gold, red][i], 5, a * 58);
+        const a = i * .42 - 1.05 + .05 * random();
+        rect(164 + Math.sin(a) * 81, 113 - Math.cos(a) * 38, 56, 96, [ink, second, inkColor, paper, ground, accent][i], 5, a * 58);
       }
       break;
     case "map": {
-      const route = [164, 125, 132, 93, 108, 76, 101];
+      const route = [157, 132, 145, 108, 120, 80, 99].map(y => y + 22 * random() - 11);
       for (let i = 0; i < 6; i++) {
         const x = 12 + i * 60;
         for (let j = 1; j < 6; j++) line(x, route[i] + j * 5, x + 60, route[i + 1] + j * 5, .8, inkColor);
@@ -277,15 +278,15 @@ export function coverDesign({ template, headline, summary, facts = [], series, d
   const start = left + inset, room = width - 2 * inset;
   if (template === "deck") {
     rect(left + 1, top - 14, width, height, ink, 8, -5);
-    rect(left, top - 6, width, height, gold, 8, 5);
+    rect(left, top - 6, width, height, accent, 8, 5);
   }
   if (template === "generic" || template === "recipe") {
     rect(left, top - 18, width * .44, 42, ground, 12);
     rect(left + 8, top - 9, width - 16, 46, inkColor, 6);
     rect(left + 8, top - 6, width - 16, 46, paper, 6);
     if (template === "recipe") {
-      rect(right - 66, top - 20, 58, 28, red, 6);
-      rect(right - 124, top - 15, 58, 27, gold, 6);
+      rect(right - 66, top - 20, 58, 28, accent, 6);
+      rect(right - 124, top - 15, 58, 27, second, 6);
     }
   }
   if (template === "research" || template === "report") {
@@ -293,14 +294,14 @@ export function coverDesign({ template, headline, summary, facts = [], series, d
     rect(left + 2, top + 3, width, height, accent, 4, 4);
   }
   if (template === "palette") {
-    rect(left - 22, top + 3, width, height, gold, 12, -12);
-    rect(left + 22, top + 3, width, height, red, 12, 12);
+    rect(left - 22, top + 3, width, height, second, 12, -12);
+    rect(left + 22, top + 3, width, height, accent, 12, 12);
   }
   if (template === "task") {
     rect(right + 3, top, 51, height, accent, 10);
-    for (let i = 0; i < 13; i++) rect(right + 11, top + 14 + 8 * i, 34, i % 3 + 2, accent === paper || accent === gold || accent === lime || accent === lilac ? ink : paper);
+    for (let i = 0; i < 13; i++) rect(right + 11, top + 14 + 8 * i, 34, i % 3 + 2, lettering(accent));
   }
-  rect(left - 1, top - 1, width + 2, height + 2, ground === ink ? "#ffffff55" : "#10082220", radius + 1, 0, { shadow: true });
+  rect(left - 1, top - 1, width + 2, height + 2, inkColor === paper ? "#ffffff55" : "#10082220", radius + 1, 0, { shadow: true });
   rect(left, top, width, height, ground, radius);
   rect(left + radius, top, width - 2 * radius, 2.4, "#ffffff30");
   rect(left + radius, top, width - 2 * radius, 1.2, "#ffffff66");
@@ -310,10 +311,10 @@ export function coverDesign({ template, headline, summary, facts = [], series, d
     rect(left + 4, top + 1, 2, height - 2, "#00000020");
     rect(left + 6, top + 1, 3, height - 2, "#ffffff20");
   }
-  if (template === "document") rect(right - 25, top - 3, 15, 29, ground === red ? blue : red, 1);
+  if (template === "document") rect(right - 25, top - 3, 15, 29, accent, 1);
   if (template === "research") {
     // Bent wire with an open return.
-    const x = right - 25, wire = ground === paper ? ink : paper;
+    const x = right - 25, wire = inkColor;
     line(x - 5, top + 10, x - 5, top - 2, 2.5, wire);
     line(x - 5, top - 2, x + 6, top - 2, 2.5, wire);
     line(x + 6, top - 2, x + 6, top + 23, 2.5, wire);
@@ -325,7 +326,7 @@ export function coverDesign({ template, headline, summary, facts = [], series, d
     for (let i = 0; i < 9; i++) {
       const x = left + 24 + i * 22;
       dot(x, top + 8, 5, ink);
-      rect(x - 3, top - 10, 6, 20, lilac, 3);
+      rect(x - 3, top - 10, 6, 20, second, 3);
       rect(x - 2, top - 8, 2, 15, paper, 1);
     }
   }
@@ -338,7 +339,7 @@ export function coverDesign({ template, headline, summary, facts = [], series, d
     label(start, titleY, room, 20, 18, lines[1], inkColor, true);
   } else label(start, titleY, room, 30, 18, headline);
   const center = (titleY + rule) / 2 + 2;
-  const [artWidth, artHeight] = {
+  const [artWidth, artHeight] = picture ? [240, 120] : {
     document: [176, 100], task: [230, 90], research: [282, 166], palette: [228, 145],
     dashboard: [340, 112], recipe: [278, 118], report: [338, 120], deck: [302, 110],
     app: [332, 116], todo: [336, 116], map: [370, 120], generic: [289, 144],
@@ -354,5 +355,5 @@ export function coverDesign({ template, headline, summary, facts = [], series, d
   line(right - inset - 10, rule + 18, right - inset, rule + 8, 1.4, inkColor);
   line(right - inset - 9, rule + 8, right - inset, rule + 8, 1.4, inkColor);
   line(right - inset, rule + 8, right - inset, rule + 17, 1.4, inkColor);
-  return { layers };
+  return { layers, colors: { paper: ground, accent }, artwork: picture, art };
 }
