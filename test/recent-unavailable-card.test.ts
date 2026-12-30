@@ -59,7 +59,7 @@ it("falls back to conventional cards and live previews when illustrated covers a
 });
 
 it("renders an untyped artifact, an uploaded deck and two distinct dashboards in the sample sheet", () => {
-  const html = renderToStaticMarkup(createElement(IllustratedCovers));
+  const html = renderToStaticMarkup(createElement(IllustratedCovers, {}));
   expect(html).toContain('data-cover="generic"');
   expect(html).toContain('data-cover="deck"');
   expect(html.match(/data-cover="dashboard"/g)).toHaveLength(2);

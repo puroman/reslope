@@ -20,7 +20,7 @@ const samples: Array<Pick<CardSite, "title" | "kind" | "documentFormat" | "tags"
   { title: "A long guide to wayfinding in the coastal wetlands of the Atlantic", kind: "document" },
 ];
 
-export function IllustratedCovers({ layout }: { layout?: "grid" | "list" } = {}) {
+export function IllustratedCovers({ layout }: { layout?: "grid" | "list" }) {
   return <>{samples.map((sample, i) => {
     const cover = <Cover key={i} site={{ ...sample, slug: "example-" + i, updatedAt: 1 }} />;
     return layout ? <Card key={i} layout={layout} title={sample.title} cover={cover} /> : cover;

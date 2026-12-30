@@ -201,6 +201,16 @@ it("keeps an explicit template out of the conventional capture and suppresses fu
   expect(requests[0].url).toContain("__artifact_frame");
   const { publicationPreview } = await import("@/lib/application/publication-preview");
   expect(await publicationPreview({ slug: site.slug, versionId: version.id })).toBeUndefined();
+  const { readFeed } = await import("../apps/api/src/directory");
+  const feed = async () => (await (await readFeed(new Request(origin + "/?controls=cards", { headers: owner.headers }))).json()).sites[0];
+  expect(await feed()).toMatchObject({ illustration: card, thumbnailVersion: version.id + ".p1" });
+  await editSite(site.slug, { content: "<h1>New page</h1>" }, testAudit());
+  await flushThumbnailsForTests();
+  expect((await feed()).thumbnailVersion).toBeTruthy();
+  await rbacQuery("UPDATE sites SET official_version_id=$1 WHERE id=$2", [version.id, site.id]);
+  const earlier = await feed();
+  expect(earlier.thumbnailVersion).toBeUndefined();
+  expect(earlier.illustration).toEqual(card);
 });
 
 it("projects an authored cover only on the matching readable feed version without a renderer", async () => {
