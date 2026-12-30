@@ -91,6 +91,25 @@ it("keeps failure states neutral, then retries in place", async () => {
   assert.deepEqual(requests, [team.id + "/sample/latest"]);
 });
 
+it("lets the user sign in again if the first account cannot open this shortcut", async () => {
+  let attempts = 0;
+  await draw(launch(async () => attempts < 2 ? { state: "sign-in", server: team.baseUrl } : ready), {
+    ...world,
+    checkServer: async address => ({ found: { name: team.name, baseUrl: address, allowInsecureHttp: false } }),
+    signIn: () => ({
+      open: async () => { attempts++; return { ok: true }; },
+      cancel: noop,
+    }),
+  });
+  await press("Sign in");
+  assert.equal(requests.length, 0);
+  assert.doesNotMatch(text(), /Private test/);
+  assert.match(text(), /different account/i);
+  await press("Sign in");
+  assert.equal(attempts, 2);
+  assert.deepEqual(requests, [team.id + "/sample/latest"]);
+});
+
 it("checks the binding after sign-in and ignores the previous pending launch", async () => {
   let late!: (target: Destination) => void;
   await draw(launch(() => new Promise(resolve => { late = resolve; })));
