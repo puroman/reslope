@@ -25,8 +25,8 @@ function Drawing({ artifact }: { artifact: Pictured }) {
   const { jacket, title } = artifact;
   const template = jacket?.template ?? coverType(artifact);
   const { layers } = useMemo(() => coverDesign({
-    ...jacket, template, headline: jacket?.headline || title, summary: jacket?.summary || t(coverNames[template]),
-  }, artifact.slug), [artifact.slug, jacket, template, title]);
+    ...jacket, template, headline: jacket?.headline || title,
+  }, artifact.slug, t(coverNames[template])), [artifact.slug, jacket, template, title]);
   return <View aria-hidden pointerEvents="none" onLayout={event => resize(event.nativeEvent.layout.width)}
     style={{ flex: 1 }}>
     {width > 0 && layers.map((item, index) => "text" in item

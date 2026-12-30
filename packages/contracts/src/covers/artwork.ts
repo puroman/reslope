@@ -2,6 +2,7 @@ import type { ArtworkName, CoverMark, Illustration } from "../catalog/covers";
 import type { Brush } from "./brush";
 import { lettering } from "./brush";
 import { landscape } from "./nature";
+import { work } from "./work";
 
 // Look only at the same short, reader-visible copy used to print the jacket.
 // An explicit drawing always wins. Never replace a chart or list of supplied facts.
@@ -16,7 +17,15 @@ const subjects: [ArtworkName, RegExp][] = [
   ["sailing", /\b(porto|boats?|harbou?rs?|sail\w*|regatta|yachts?|ferries|coast\w*|tides?|voyage\w*|nautical)\b/],
   ["sound", /\b(waveforms?|sound\w*|audio|music\w*|melody|guitar|recordings?|albums?|podcasts?|acoustic\w*|vinyl)\b/],
   ["circuit", /\b(chips?|cpu|gpu|robot\w*|silicon|semiconductors?|circuits?|processors?|hardware|comput\w*|firmware)\b/],
-  ["books", /\b(books?|bookshelf|reads?|reading|literature|libraries|library|publishing|essays?|novels?|bibliography)\b/],
+  ["books", /\b(books?|handbooks?|bookshelf|reads?|reading|literature|libraries|library|publishing|essays?|novels?|bibliography)\b/],
+  ["camera", /\b(photo(graph\w*|s)?|cameras?|portraits?|darkroom|cinema\w*|filmmaking|lenses|lens)\b/],
+  ["coffee", /\b(coffees?|espresso|cappuccino|latte|barista|caf[eé]s?|tea|teapot|teas)\b/],
+  ["navigation", /\b(directions?|navigation|compass|travel\w*|itinerar\w*|backpack\w*|expeditions?)\b/],
+  ["finance", /\b(financ\w*|budgets?|funding|revenue|payroll|tax(es)?|spending|bills?|savings|invoices?|costs?|expenses?|prices?|pricing|money|refunds?)\b/],
+  ["code", /\b(api|developer\w*|programming|software|code|coding|repository|sdk|cli|pull requests?|debug\w*|typescript|javascript|python|compiler\w*)\b/],
+  ["calendar", /\b(calendars?|schedules?|scheduling|timetables?|dates?|deadlines?|bookings?|meetings?|events?|appointments?|reservations?)\b/],
+  ["team", /\b(teams?|coworkers?|hiring|customers?|clients?|staff|interviews?|recruit\w*|candidates?|people|volunteers?|employees?|crm|rosters?)\b/],
+  ["writing", /\b(reports?|writing|proposals?|copywriting|memos?|articles?|minutes|journals?|drafts?|newsletters?|letters?|briefs?|notes?)\b/],
 ];
 
 export function subject(input: Illustration) {
@@ -103,6 +112,22 @@ function circuit({ rect, line, dot, ink, ground, accent, second, random }: Brush
 }
 
 function books({ rect, line, ground, ink, light, accent, second, random }: Brush) {
+  if (random() < .52) {
+    const spine = 98 + random() * 44;
+    for (const side of [-1, 1]) {
+      const w = 75 + random() * 16, x = side === 1 ? spine + 2 : spine - 2 - w;
+      const cover = side === -1 ? ink : accent;
+      rect(x - 4, 21, w + 8, 87, cover, 6);
+      rect(x, 16, w, 84, light, 4, side * -3);
+      const lines = 4 + Math.floor(4 * random());
+      for (let i = 0; i < lines; i++) {
+        rect(x + 9, 30 + i * 9, (w - 18) * (.5 + .5 * random()), 3, "#28241e", 1.5, side * -3);
+      }
+    }
+    rect(spine - 2, 19, 4, 89, ink, 2);
+    rect(spine + 23, 12, 13, 40, second, 1);
+    return;
+  }
   const count = 3 + Math.floor(random() * 2);
   const h = 100 / count;
   for (let i = 0; i < count; i++) {
@@ -141,7 +166,7 @@ function transit({ random, line, dot, ground, ink, accent, second }: Brush) {
 }
 
 function abstract({ random, rect, dot, line, ink, second, accent, ground }: Brush) {
-  const pick = Math.floor(random() * 4), phase = random() * Math.PI;
+  const pick = Math.floor(random() * 8), phase = random() * Math.PI;
   if (pick === 0) {
     const turns = 1 + Math.floor(random() * 4);
     for (let i = 0; i < 16; i++) {
@@ -165,6 +190,30 @@ function abstract({ random, rect, dot, line, ink, second, accent, ground }: Brus
       const x = 120 + 61 * Math.cos(angle), y = 60 + 8 * Math.sin(angle);
       rect(x - 37, y - 36, 74, 72, [ink, accent, second][i % 3], 12, i * 7 + phase * 25);
     }
+  } else if (pick === 3) {
+    const bands = 7 + Math.floor(3 * random());
+    for (let i = 0; i < bands; i++) {
+      const r = 54 - i * 5, x = 98 + Math.sin(phase) * 47 - i * Math.sin(phase * 2) * 3;
+      dot(x, 60, r, [accent, ground, ink, second][i % 4]);
+    }
+  } else if (pick === 4) {
+    for (let i = 0; i < 9; i++) {
+      const x = 27 + 23 * i;
+      rect(x - 7, 13, 14, 94, [second, ink, accent][i % 3], 7, 28 * Math.cos(phase * 2 + i / 9));
+      dot(x, 60 - 23 * Math.cos(phase + i), 5, ground);
+    }
+  } else if (pick === 5) {
+    for (let i = 0; i < 5; i++) {
+      const angle = Math.sin(i / 3 + phase) * 43;
+      rect(32 + i * 30, 25, 56, 70, [ink, second, accent][i % 3], 8, angle);
+      dot(60 + i * 30, 60, 13, ground);
+    }
+  } else if (pick === 6) {
+    for (let i = 0; i < 22; i++) {
+      const angle = phase + i * Math.PI / 11;
+      line(120 + Math.sin(angle) * 24, 60 + Math.cos(angle) * 9,
+        120 + Math.sin(angle + phase / 2) * 101, 60 + Math.cos(angle + phase / 2) * 51, 7, i % 2 ? accent : ink);
+    }
   } else {
     for (let i = 0; i < 8; i++) for (let j = 0; j < 4; j++) {
       const x = 22 + i * 28, y = 18 + j * 28;
@@ -183,6 +232,8 @@ export function illustrate(art: NonNullable<Illustration["artwork"]>, brush: Bru
     case "books": return books(brush);
     case "transit": return transit(brush);
     case "abstract": return abstract(brush);
-    default: return landscape(art, brush);
+    case "wetland": case "blossom": case "reef": case "astronomy": case "mountain": case "city":
+      return landscape(art, brush);
+    default: return work(art, brush);
   }
 }

@@ -51,7 +51,12 @@ async function change(request: Request, context: Context): Promise<Response> {
   if (view.site.kind === "document") throw new BadRequestError("documents keep their cover; a custom preview is for pages, sites and packages");
   const chosen = request.method === "DELETE" ? null : previewInputSchema.parse(await request.json());
   const expected = expectedState(request), effect = publicationEffect.getStore();
+  const recommendation = new URL(request.url).searchParams.get("expected_recommendation");
   const result = await withPermissionCommit(request, siteId, "site.rename", async (q, site, session) => {
+    // The library can start showing a different version without a publication or preview edit.
+    // Compare again under the site lock. Publishing tools can still prepare a cover for a draft.
+    if (recommendation !== null && (site.draft || site.takenDownAt || (site.lifecycleState ?? "active") !== "active" ||
+      recommendation !== site.currentVersionId || (site.officialVersionId && site.officialVersionId !== recommendation))) return null;
     await effect?.check(q, site.currentVersionId);
     const existing = await getSitePreview(siteId, q);
     if (!expected(site.currentVersionId, existing?.revision ?? 0)) return null;

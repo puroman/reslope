@@ -60,7 +60,8 @@ Use two colors from the work where possible. Do not reuse a sample illustration 
   different six-digit hex colors (#RRGGBB). Choose a clearly visible accent. Lettering adapts to the paper.
 - Omit `artwork` for a drawing based on the title and short description, or choose
   `wetland`, `blossom`, `reef`, `astronomy`, `mountain`, `city`, `sailing`, `sound`,
-  `circuit`, `books`, `transit` or `abstract`. Use explicit subjects for other languages.
+  `circuit`, `books`, `transit`, `navigation`, `writing`, `team`, `calendar`, `code`,
+  `finance`, `camera`, `coffee` or `abstract`. Use explicit subjects for other languages.
 - Omit `edition` for a stable composition and palette per artifact. To repeat a particular
   drawing exactly, keep the subject, colors and integer `edition` (0–65535). Try another
   edition to change the composition. Editing colors alone preserves the drawing.

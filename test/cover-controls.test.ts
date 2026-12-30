@@ -36,7 +36,8 @@ beforeEach(async () => {
     }
     return Response.json(String(url).endsWith("/preview")
       ? { source: "card", card: original, revision: 3, coverVersionId: "v1" }
-      : { slug: "birds", title: "Birds", kind: "single", permissions: { canRename: true }, version: { id: "v1" } });
+      : { slug: "birds", title: "Birds", kind: "single", permissions: { canRename: true }, version: { id: "v1" },
+        status: { lifecycle: { state: "active" }, recommended: { slug: "birds", versionId: "v1", basis: "latest" } } });
   });
   document.body.append(host);
   root = createRoot(host);

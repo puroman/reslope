@@ -20,6 +20,12 @@ export function coverType(site: { kind: string; tags?: readonly string[]; docume
   return coverTypes.find(type => type === tag) ?? (site.kind === "document" ? "document" : "generic");
 }
 
+/** Descriptions count code points, but cover fields and the editor count UTF-16
+ * units. Use the same words for automatic artwork and the first saved copy. */
+export function coverSummary(value?: string | null) {
+  return value?.trim().slice(0, 220).replace(/[\ud800-\udbff]$/, "").trimEnd() || undefined;
+}
+
 type Input = Illustration & { headline: string };
 type Shape = { x: number; y: number; width: number; height: number; color: string; radius: number; angle: number; compact?: boolean; shadow?: boolean };
 type Label = { x: number; y: number; text: string; size: number; color: string; weight: number; spacing: number; width: number };
@@ -61,13 +67,14 @@ function paperTitle(headline: string, width: number) {
   if (cut > 0) return [text.slice(0, cut), text.slice(cut + 1)];
 }
 
-export function coverDesign(input: Input, slug?: string) {
-  const { template, headline, summary, facts = [], series, done } = input;
+export function coverDesign(input: Input, slug?: string, fallback?: string) {
+  const { template, headline, facts = [], series, done } = input;
+  const summary = coverSummary(input.summary);
   const seed = printSeed(input, slug), random = stream(seed);
   const colors = printColors(seed, input.colors);
   const { ground, ink: inkColor, accent, second, dark: ink, light: paper } = colors;
   const variant = Math.floor(random() * 3), tilt = random() < .5 ? 1 : -1;
-  const picture = subject(input);
+  const picture = subject({ ...input, summary });
   const layers: Layer[] = [];
   function rect(x: number, y: number, width: number, height: number, color: string, radius = 0, angle = 0, extras?: Pick<Shape, "compact" | "shadow">) {
     layers.push({ x, y, width, height, color, radius, angle, ...extras });
@@ -259,9 +266,12 @@ export function coverDesign(input: Input, slug?: string) {
       dot(12 + stop * 60, route[stop], 12, ink);
       dot(12 + stop * 60, route[stop], 8, paper);
       // The diamond and round head meet at the first stop.
-      rect(56, route[1] - 37, 32, 32, ink, 4, 45);
-      dot(72, route[1] - 32, 20, ink);
-      dot(72, route[1] - 32, 9, paper);
+      const rim = contrast(accent, ground) < 2 ? inkColor : accent;
+      rect(54, route[1] - 39, 36, 36, rim, 4, 45);
+      dot(72, route[1] - 32, 23, rim);
+      rect(56, route[1] - 37, 32, 32, accent, 4, 45);
+      dot(72, route[1] - 32, 20, accent);
+      dot(72, route[1] - 32, 9, lettering(accent));
       break;
     }
   }
@@ -351,7 +361,7 @@ export function coverDesign(input: Input, slug?: string) {
     else layers.push({ ...item, x, y, width: item.width * scale, height: item.height * scale, radius: item.radius * scale });
   }
   rect(start, rule, room, 1, inkColor);
-  label(start, rule + 19, room - 20, 15, 12, (template === "recipe" && facts.length ? facts.join(" · ") : summary?.trim()) || coverNames[template]);
+  label(start, rule + 19, room - 20, 15, 12, (template === "recipe" && facts.length ? facts.join(" · ") : summary) || fallback || coverNames[template]);
   line(right - inset - 10, rule + 18, right - inset, rule + 8, 1.4, inkColor);
   line(right - inset - 9, rule + 8, right - inset, rule + 8, 1.4, inkColor);
   line(right - inset, rule + 8, right - inset, rule + 17, 1.4, inkColor);

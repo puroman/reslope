@@ -272,3 +272,33 @@ it("lets only a preview editor verify an embedded image without handing out the 
   await flushThumbnailsForTests();
   expect(await (await read(owner.headers)).json()).toHaveProperty("cardImageSha256", null);
 });
+
+it("guards both editor writes when the recommended version changes after opening the editor", async () => {
+  const owner = await actor();
+  const { site, version } = await createSite({ mode: "paste", html: "<h1>First</h1>" }, { ownerId: owner.user.id });
+  const { PUT, DELETE } = await import("@/lib/application/site-preview");
+  const { getSitePreview } = await import("@/lib/site-preview");
+  const { flushThumbnailsForTests } = await import("@/lib/thumbnails");
+  await flushThumbnailsForTests();
+  const draft = { card: { template: "research", artwork: "reef" } };
+  expect((await PUT(put("/preview", owner.headers, draft), params(site.slug))).status).toBe(200);
+  await flushThumbnailsForTests();
+  await editSite(site.slug, { content: "<h1>New</h1>" }, testAudit());
+  await flushThumbnailsForTests();
+  const [row] = await rbacQuery("SELECT current_version_id FROM sites WHERE id=$1", [site.id]);
+  const latest = String(row.current_version_id);
+  expect(latest).not.toBe(version.id);
+  const old = await getSitePreview(site.id);
+  expect(old?.coverVersionId).toBe(version.id);
+  const path = "/preview?expected_version=" + latest + "&expected_preview_revision=" + old!.revision + "&expected_recommendation=" + latest;
+  for (const [official, state, isDraft] of [[version.id, "active", false], [null, "retired", false], [null, "active", true]] as const) {
+    await rbacQuery(`UPDATE sites SET official_version_id=$1, lifecycle_state=$2, draft=${isDraft ? "TRUE" : "FALSE"} WHERE id=$3`, [official, state, site.id]);
+    expect((await PUT(put(path, owner.headers, draft), params(site.slug))).status).toBe(409);
+    expect((await DELETE(new Request(origin + path, { method: "DELETE", headers: owner.headers }), params(site.slug))).status).toBe(409);
+    expect(await getSitePreview(site.id)).toEqual(old);
+  }
+  await rbacQuery("UPDATE sites SET draft=FALSE, official_version_id=$1 WHERE id=$2", [latest, site.id]);
+  expect((await PUT(put(path, owner.headers, draft), params(site.slug))).status).toBe(200);
+  await flushThumbnailsForTests();
+  expect((await getSitePreview(site.id))?.coverVersionId).toBe(latest);
+});
