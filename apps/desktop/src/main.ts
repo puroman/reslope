@@ -7,7 +7,7 @@ import { createRequests, RequestError } from "@reslope/connections/requests";
 import { createSignIn, type Outcome, type Send } from "@reslope/connections/sign-in";
 import { translatorFor } from "@reslope/contracts/i18n";
 import { launchUrl, localLaunchKey } from "@reslope/contracts/launch";
-import { app, autoUpdater, BaseWindow, clipboard, dialog, Menu, nativeTheme, powerMonitor, screen, session, shell, type Input, type MenuItemConstructorOptions, type WebContentsView, type WebPreferences } from "electron";
+import { app, autoUpdater, BaseWindow, clipboard, dialog, Menu, nativeTheme, powerMonitor, screen, session, shell, View, type Input, type MenuItemConstructorOptions, type WebContentsView, type WebPreferences } from "electron";
 import type { Leaving, Screen, State, Theme, Trouble } from "./app/calls";
 import { tab } from "./app/tint";
 import { createAppView } from "./app/view";
@@ -175,6 +175,7 @@ async function start() {
     minWidth: smallest.width, minHeight: smallest.height, title: "Reslope", backgroundColor: background(theme),
     ...(mac && { titleBarStyle: "hidden", trafficLightPosition: { x: 14, y: 16 } }),
   });
+  const stripShield = new View();
   const ownView = createAppView(isolated, {
     state,
     cover: async on => {
@@ -579,12 +580,21 @@ async function start() {
     if (window.isDestroyed()) return;
     const { width, height } = window.getContentBounds();
     ownView.view.setBounds({ x: 0, y: 0, width, height });
+    const switching = clearingStrip === shortcutTurn;
+    const root = window.contentView;
+    if (switching) {
+      // Hide the old controls in the same native layout as the reader. The
+      // shell may take another frame to replace them with its waiting screen.
+      stripShield.setBackgroundColor(background(theme));
+      stripShield.setBounds({ x: 0, y: 0, width, height: strip });
+      if (root.children.at(-1) !== stripShield) root.addChildView(stripShield);
+    } else if (root.children.includes(stripShield)) root.removeChildView(stripShield);
     for (const { view } of views.values()) {
       view.setBounds({ x: 0, y: strip, width, height: Math.max(0, height - strip) });
-      view.setVisible(view === shown && clearingStrip !== shortcutTurn);
+      view.setVisible(view === shown && !switching);
     }
     // Adding a view again moves it to the front. The page in it goes on.
-    if (window.contentView.children.at(-1) !== front()) window.contentView.addChildView(front());
+    if (!switching && root.children.at(-1) !== front()) root.addChildView(front());
     front().webContents.focus();
     refreshMenu();
   }
@@ -851,9 +861,7 @@ async function start() {
         () => turn !== shortcutTurn || window.isDestroyed() || views.get(id) !== existing, 2000);
     }
     if (shown) {
-      // The strip and the reader are independent surfaces. Hide the outgoing
-      // reader before the strip paints, and keep both neutral until the new
-      // server view is in place. Either surface can finish a frame first.
+      // Wait for the shell to replace its old controls before uncovering it.
       clearingStrip = turn;
       arrange();
       const painted = await ownView.clearStrip(neutral(++states));

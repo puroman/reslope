@@ -195,7 +195,13 @@ app.on("web-contents-created", (_event, contents) => {
   };
   const view = views.push(contents) - 1;
   // Capture the actual native view stack before the main process resumes a shortcut.
-  if (!view) contents.ipc.on("strip-ready", () => process.send({ shortcutViews: actions.order() }));
+  if (!view) contents.ipc.on("strip-ready", () => {
+    const root = BaseWindow.getAllWindows()[0].contentView;
+    const top = root.children.at(-1);
+    const { x, y, width, height } = top.getBounds();
+    const shielded = !top.webContents && top.getVisible() && !x && !y && width === root.getBounds().width && height === 44;
+    process.send({ shortcutViews: actions.order(), shielded });
+  });
   sessions.push(contents.session);
   contents.on("render-process-gone", () => {
     ended.add(sessions[view]);
@@ -433,7 +439,7 @@ const actions = {
   windows: () => BaseWindow.getAllWindows().length,
   closed: view => views[view].isDestroyed(),
   /** The views from back to front, without hidden ones. */
-  order: () => BaseWindow.getAllWindows()[0].contentView.children.filter(view => view.getVisible()).map(view => views.indexOf(view.webContents)),
+  order: () => BaseWindow.getAllWindows()[0].contentView.children.filter(view => view.webContents && view.getVisible()).map(view => views.indexOf(view.webContents)),
 };
 process.on("message", async ([id, action, ...values]) => {
   try { process.send({ id, result: await actions[action](...values) }); } catch (error) { process.send({ id, error: String(error) }); }
