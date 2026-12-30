@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { expect, vi } from "vitest";
@@ -314,4 +315,20 @@ it("a suggested retry cannot overwrite a preview that changed since the failure"
   site.preview = { source: "png", revision: 1 };
   expect((await cli(words(sent.error!.next!))).code).not.toBe(0);
   expect(state().preview).toBe("png");
+});
+
+it("recognizes an unchanged embedded image on replay and refuses a different one", async ({ dir, server }) => {
+  const { publish, writes } = await desk(dir, server);
+  const args = ["--operation-key", "image-tide", "--card", JSON.stringify({ headline: "Tides", image: png.toString("base64") })];
+  expect((await publish(args)).code).toBe(0);
+  const from = server.state.requests.length;
+  const repeat = (cardImageSha256?: string | null) => publish(args, between([/\/preview$/, () => Response.json({
+    source: "card", revision: 1, card: { headline: "Tides" }, cardImageSha256,
+  }, { headers: { "Reslope-Api-Version": "1" } }), "GET"]));
+  expect((await repeat(createHash("sha256").update(png).digest("hex"))).code).toBe(0);
+  expect((await repeat("0".repeat(64))).code).toBe(5);
+  expect((await repeat(null)).code).toBe(5);
+  // Older servers report just the card text, never the embedded bytes.
+  expect((await repeat()).code).toBe(0);
+  expect(writes(from).filter(row => row.startsWith("PUT"))).toEqual([]);
 });

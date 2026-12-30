@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { closeDbForTests, rbacQuery } from "@/lib/db";
@@ -246,4 +247,27 @@ it("projects an authored cover only on the matching readable feed version withou
   } finally {
     process.env.RESLOPE_GOTENBERG_URL = url;
   }
+});
+
+it("lets only a preview editor verify an embedded image without handing out the original", async () => {
+  const { GET, PUT } = await import("@/lib/application/site-preview");
+  const { flushThumbnailsForTests } = await import("@/lib/thumbnails");
+  const owner = await actor();
+  const { site } = await createSite({ mode: "paste", html: "<h1>Tides</h1>" }, { ownerId: owner.user.id });
+  await rbacQuery("UPDATE sites SET visibility='public' WHERE id=$1", [site.id]);
+  const read = (headers?: Record<string, string>) => GET(new Request(origin + "/preview", { headers }), params(site.slug));
+  const card = { headline: "Tides" };
+  expect((await PUT(put("/preview", owner.headers, { card: { ...card, image: PNG.toString("base64") } }), params(site.slug))).status).toBe(200);
+  await flushThumbnailsForTests();
+  const response = await read(owner.headers);
+  expect(response.headers.get("cache-control")).toContain("no-store");
+  const editor = await response.json();
+  expect(editor.card).toEqual(card);
+  expect(editor.cardImageSha256).toBe(createHash("sha256").update(PNG).digest("hex"));
+  const reader = await (await read()).json();
+  expect(reader.card).toEqual(card);
+  expect(reader).not.toHaveProperty("cardImageSha256");
+  expect((await PUT(put("/preview", owner.headers, { card }), params(site.slug))).status).toBe(200);
+  await flushThumbnailsForTests();
+  expect(await (await read(owner.headers)).json()).toHaveProperty("cardImageSha256", null);
 });
