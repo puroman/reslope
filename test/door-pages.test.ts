@@ -72,7 +72,7 @@ it("only leads home where nobody can sign in", async () => {
 async function folder(answer: CollectionReader, signedIn = true, broken = false) {
   vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => Response.json(String(input instanceof Request ? input.url : input).includes("/collections/")
     ? answer : broken ? { error: "Try again later" } : { user: signedIn ? user : null, isAdmin: false, oidcEnabled: true }, { status: broken && !String(input instanceof Request ? input.url : input).includes("/collections/") ? 500 : 200 })));
-  await show(h(Collection, { token: "token", basename, t, signInEnabled: true }));
+  await show(h(Collection, { token: "token", basename, t, instance: { displayName: "Team", signInEnabled: true } }));
   await vi.waitFor(async () => { await act(async () => {}); expect(title()).not.toBe("…"); });
 }
 

@@ -14,6 +14,8 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 
 ### What a server can do
 
+The optional boolean `illustratedCovers` in `GET /api/v1/instance` controls the library display. When false, show standard previews regardless of the viewer’s choice. Older servers omit the field, which allows the viewer to choose. This is a display preference and does not restrict access to artwork.
+
 `GET /api/v1/instance` also has the server's `release` and a list of `features`. A feature is something that 0.3.0 could not do and that an app needs to know about before it offers it:
 
 | Name | What you can rely on |
