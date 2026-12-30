@@ -275,7 +275,7 @@ it("opens the original account and reader directly from two warm and cold shortc
   await showsIn(acme, one.path, "Weekly report");
   assert.equal([...acme.server.calls, ...north.server.calls].some(call => call.path.endsWith("/feed")), false);
   // Once the old reader disappears its account and actions should disappear too.
-  await run(0, `{
+  const watchSwitch = () => run(0, `{
     window.sawNeutral = false;
     const watch = new MutationObserver(() => {
       if (document.querySelector(".strip:empty") && document.querySelector("main .wait")) {
@@ -285,11 +285,19 @@ it("opens the original account and reader directly from two warm and cold shortc
     });
     watch.observe(document.body, { childList: true, subtree: true });
   }`);
+  await watchSwitch();
   await app.ask("link", two.launch);
   await until(async () => (await front()) !== 0 && (await front()) !== acme.view, "Did not switch libraries");
   north.view = await front();
   await showsIn(north, two.path, "Flight plan");
   assert.equal(await run(0, "window.sawNeutral"), true);
+  // A cached view can already contain another private reader when it comes to the front.
+  const another = await make(acme, "Next week");
+  await watchSwitch();
+  await app.ask("link", another.launch);
+  await showsIn(acme, another.path, "Next week");
+  assert.equal(await run(0, "window.sawNeutral"), true);
+  assert.equal([...acme.server.calls, ...north.server.calls].some(call => call.path.endsWith("/feed")), false);
   rmSync(one.keyFile);
   assert.equal((await acme.ask("/artifacts/" + one.slug + "?view=metadata&controls=reader")).discussion.siteId, one.path.split("/")[2]);
 });

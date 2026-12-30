@@ -153,6 +153,7 @@ async function start() {
   let wanted = "";
   let shortcutTurn = 0;
   let startingShortcut = false;
+  let clearingStrip: number | undefined;
   /** Removals, sign-outs and ends of sign-ins that still go on, by connection, or by address if there is no connection yet. */
   const leaving = new Map<string, Promise<unknown>>();
   function leave<T>(key: string, work: Promise<T>) {
@@ -547,7 +548,7 @@ async function start() {
     const number = ++states;
     // The strip asks for its first state as soon as it loads. A different
     // account may still be selected in the saved server list at that point.
-    if (startingShortcut) return neutral(number);
+    if (startingShortcut || clearingStrip === shortcutTurn) return neutral(number);
     const entries = await servers.entries(), at = flow.server() ?? (await servers.current())?.baseUrl ?? "";
     const accounts = await Promise.all(entries.map(async entry => {
       const { id } = entry, person = (await servers.kept.get(id))?.account.subject;
@@ -659,9 +660,6 @@ async function start() {
     // Nothing waits from here until the view is in `views`. Else two updates at once would open the server twice.
     if (current && !views.has(current.id) && !(onHere && !hereRuns())) {
       const { id } = current;
-      // Clear the outgoing account and its controls before swapping the view.
-      // Give this state a number so a pending read of the old account can't undo it.
-      if (start?.id === id && shown) ownView.sendState(neutral(++states));
       const server: ServerView = createServerView(isolated, { ...current }, id === here ? herePartition : partition(current, kept), {
         initialPage: start?.id === id ? start.address : undefined,
         shortcut: (input, active) => saveShortcut(input, current, id === here, data, async address => {
@@ -822,8 +820,9 @@ async function start() {
   }
   async function unavailable() {
     if (window.isDestroyed()) return;
-    if (startingShortcut) {
+    if (startingShortcut || clearingStrip === shortcutTurn) {
       startingShortcut = false;
+      clearingStrip = undefined;
       ownView.sendState(await state());
     }
     if (!shown) ownView.show("servers");
@@ -833,22 +832,35 @@ async function start() {
     });
   }
 
-  async function openShortcut(text: string, id: string, turn: number) {
+  async function openShortcut(text: string, id: string, turn: number, agreed?: ServerView): Promise<void> {
     // A server can have been added or an account switched since the offer.
     const target = await readShortcut(data, text);
     const selected = id === here ? library : (await servers.connections()).find(c => c.id === id);
     if (turn !== shortcutTurn || window.isDestroyed()) return;
     if (!target || !selected || !belongsTo(target, selected, id === here)) return unavailable();
+    // Check the destination for a draft before changing accounts. A cancellation
+    // keeps the current reader and the other account's draft exactly as they were.
+    const existing = views.get(id);
+    if (existing && existing !== agreed) {
+      return askFirst("leave", [[id, existing]], () => openShortcut(text, id, turn, existing),
+        () => turn !== shortcutTurn || window.isDestroyed() || views.get(id) !== existing, 2000);
+    }
+    if (shown) {
+      // A cached destination can be visible immediately. Sending a state alone
+      // can leave the previous account's controls above it for a frame.
+      clearingStrip = turn;
+      const painted = await ownView.clearStrip(neutral(++states));
+      if (turn !== shortcutTurn || window.isDestroyed()) return;
+      if (!painted || views.get(id) !== existing) return unavailable();
+    }
     const current = await servers.open(id);
     if (turn !== shortcutTurn || window.isDestroyed()) return;
-    if (!current || !belongsTo(target, current, id === here)) return unavailable();
-    startingShortcut = false;
+    if (!current || !belongsTo(target, current, id === here) || views.get(id) !== existing) return unavailable();
     const address = launchUrl({ ...target, server: current.baseUrl });
-    const existing = views.get(id);
+    existing?.open(address, true);
+    startingShortcut = false;
+    clearingStrip = undefined;
     await update({ id, address });
-    if (turn !== shortcutTurn || !existing || existing !== onScreen()) return;
-    // Leave a draft alone if the person cancels the usual question.
-    await openIn(id, page => { if (turn === shortcutTurn) page.open(address); });
   }
 
   async function takeShortcut(text: string, turn: number) {

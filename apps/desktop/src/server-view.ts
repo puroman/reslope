@@ -74,7 +74,7 @@ export interface ServerView {
   /** Opens an artifact of this server. */
   show(artifact: string): void;
   /** Opens a page of this server. */
-  open(address: string): void;
+  open(address: string, shortcut?: boolean): void;
   /** After a sign-out: takes away what the person wrote and opened. False if the page did not do it: then it has ended, because it could store the text again. */
   forget(): Promise<boolean>;
   /** Whether there is a page to go to, back with -1 and forward with 1, or one is on its way. */
@@ -360,7 +360,12 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   });
 
   // The promise is of no use: it also fails when the load before this one was stopped.
-  const open = (address: string) => { contents.loadURL(address).catch(() => {}); };
+  const open = (address: string, shortcut = false) => {
+    // A cached reader may belong to a different artifact, or access to it may
+    // have ended. Keep the shell above it until the new page and session agree.
+    if (shortcut) set("loading");
+    contents.loadURL(address).catch(() => {});
+  };
   const home = connection.baseUrl + "/";
   const reload = () => {
     turn++;
