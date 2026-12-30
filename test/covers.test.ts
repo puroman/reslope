@@ -4,7 +4,7 @@ import document from "../scripts/migration/openapi.mjs";
 import { schemaProblems } from "./fixtures/openapi-schema";
 import { illustrationSchema } from "@reslope/contracts/covers/input";
 import { expect, it } from "vitest";
-import { artworkNames, coverDesign, coverType, coverTypes } from "@reslope/contracts/covers";
+import { artworkNames, coverDesign, coverType, coverTypes, nextCoverColors } from "@reslope/contracts/covers";
 
 it("defaults to a neutral jacket and distinguishes document metadata and declared types", () => {
   expect(coverType({ kind: "single" })).toBe("generic");
@@ -218,5 +218,38 @@ it("uses the chosen accent on an automatic route and keeps the pin legible", () 
   for (const accent of ["#dd0055", "#384aca", "#ffffff"]) {
     const print = coverDesign({ template: "map", headline: "Routes", colors: { paper: "#ffffff", accent } }, "walk");
     expect(print.art.some(item => item.color === accent)).toBe(true);
+  }
+});
+
+it("varies entire scenes for the same brief and follows a specific subject until the author redraws it", () => {
+  const study = { template: "research" as const, headline: "Field notes", summary: "Wetland survey" };
+  const scenes = new Set<string>();
+  for (let i = 1; i <= 8; i++) {
+    const { art } = coverDesign(study, "wetland-study-" + i);
+    // Ignore color and small variations in position and size.
+    scenes.add(JSON.stringify(art.map(mark => [Math.round(mark.width / 20), "height" in mark && Math.round(mark.height / 20)])));
+  }
+  expect(scenes.size).toBe(8);
+  const subjects = ["Herons", "Dragonflies", "Water lilies", "Frogs", "Reeds", "Ducks", "Wetland fish", "Turtles"];
+  for (const [i, summary] of subjects.entries()) {
+    const card = { ...study, summary };
+    const cover = coverDesign(card, "same-id");
+    expect(cover.artwork).toBe("wetland");
+    expect(cover.nextEdition % 8).toBe((i + 1) % 8);
+    expect(coverDesign({ ...card, edition: 65535 }).nextEdition).toBe(0);
+    expect(coverDesign({ ...card, colors: cover.colors }, "same-id").art).toEqual(cover.art);
+    expect(coverDesign({ ...card, edition: cover.nextEdition, colors: cover.colors }).art).not.toEqual(cover.art);
+  }
+});
+
+it("changes both inks without redrawing the image even if a color roll repeats", () => {
+  for (const artwork of artworkNames) {
+    const card = { template: "research" as const, headline: "Notes", artwork, edition: 5 };
+    const { colors, art } = coverDesign(card);
+    const fresh = nextCoverColors(colors, 37);
+    expect(fresh.accent).not.toBe(colors.accent);
+    expect(fresh.paper).not.toBe(colors.paper);
+    expect(coverDesign({ ...card, colors: fresh }).art.map(({ color, ...mark }) => mark))
+      .toEqual(art.map(({ color, ...mark }) => mark));
   }
 });

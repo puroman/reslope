@@ -1,4 +1,5 @@
-import { illustrate, subject } from "./artwork";
+import { drawingEdition, illustrate, subject } from "./artwork";
+export { nextCoverColors } from "./brush";
 import { contrast, lettering, printColors, printSeed, stream } from "./brush";
 import { coverTypes, type CoverType, type Illustration } from "../catalog/covers";
 export { artworkNames, type ArtworkName, type CoverMark, coverTypes, type CoverDetails, type CoverType, type Illustration } from "../catalog/covers";
@@ -82,7 +83,9 @@ export function coverDesign(input: Input, slug?: string, fallback?: string) {
   const colors = printColors(seed, input.colors);
   const { ground, ink: inkColor, accent, second, dark: ink, light: paper } = colors;
   const variant = Math.floor(random() * 3), tilt = random() < .5 ? 1 : -1;
-  const picture = subject({ ...input, summary });
+  const brief = { ...input, summary };
+  const picture = subject(brief);
+  const edition = drawingEdition(brief, picture, seed);
   const layers: Layer[] = [];
   function rect(x: number, y: number, width: number, height: number, color: string, radius = 0, angle = 0, extras?: Pick<Shape, "compact" | "shadow">) {
     layers.push({ x, y, width, height, color, radius, angle, ...extras });
@@ -102,7 +105,7 @@ export function coverDesign(input: Input, slug?: string, fallback?: string) {
   if (picture) {
     // Center the shared illustration canvas at the print origin (192, 125).
     illustrate(picture, {
-      ...colors, random,
+      ...colors, random, edition,
       rect: (x, y, w, h, color, radius, angle) => rect(x + 72, y + 65, w, h, color, radius, angle),
       dot: (x, y, radius, color) => dot(x + 72, y + 65, radius, color),
       line: (x, y, u, v, thickness, color) => line(x + 72, y + 65, u + 72, v + 65, thickness, color),
@@ -373,5 +376,5 @@ export function coverDesign(input: Input, slug?: string, fallback?: string) {
   line(right - inset - 10, rule + 18, right - inset, rule + 8, 1.4, inkColor);
   line(right - inset - 9, rule + 8, right - inset, rule + 8, 1.4, inkColor);
   line(right - inset, rule + 8, right - inset, rule + 17, 1.4, inkColor);
-  return { layers, colors: { paper: ground, accent }, artwork: picture, art };
+  return { layers, colors: { paper: ground, accent }, artwork: picture, art, nextEdition: (edition + 1) % 65536 };
 }

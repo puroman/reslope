@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { ChevronDown, Palette, RotateCw } from "lucide-react";
-import { artworkNames, coverDesign, coverNames, coverTypes, type ArtworkName, type CoverType, type Illustration } from "@reslope/contracts/covers";
+import { artworkNames, coverDesign, coverNames, coverTypes, nextCoverColors, withCoverDescription, type ArtworkName, type CoverType, type Illustration } from "@reslope/contracts/covers";
 import { illustrationSchema } from "@reslope/contracts/covers/input";
 import { Banner, Button, Dialog, Field, Hint, Input, Pressable, Select, Textarea, useConfirm } from "@reslope/ui/design";
 import Cover, { ArtworkSample } from "@reslope/ui/feed/artifact-cover";
@@ -10,7 +10,7 @@ import { readJacket, saveJacket, type Jacket } from "./cover-edit";
 const pictures: Record<ArtworkName, string> = {
   wetland: "Wetland", blossom: "Blossom", reef: "Coral reef", astronomy: "Night sky",
   mountain: "Mountain", city: "City", sailing: "Sailboat", sound: "Sound", circuit: "Circuit",
-  books: "Books", transit: "Transit", navigation: "Compass", writing: "Writing", team: "Team",
+  books: "Books", transit: "Transit", navigation: "Navigation", writing: "Writing", team: "Team",
   calendar: "Calendar", code: "Code", finance: "Money", camera: "Camera", coffee: "Coffee", abstract: "Abstract",
 };
 
@@ -38,7 +38,7 @@ function Controls({ view, card, onChange, onImport }: {
   const { t } = useUi();
   const [source, setSource] = useState<string>();
   const title = card.headline || view.title;
-  const { colors } = coverDesign({ ...card, headline: title }, view.slug);
+  const { colors, nextEdition } = coverDesign({ ...withCoverDescription(card, view.description), headline: title }, view.slug);
   const [original, setOriginal] = useState(view.card);
   const [choosing, setChoosing] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -61,13 +61,10 @@ function Controls({ view, card, onChange, onImport }: {
     }
   }
   function redraw() {
-    const edition = card.edition === undefined ? Math.floor(Math.random() * 65536) : (card.edition + 1) % 65536;
-    onChange({ ...card, colors, edition });
+    onChange({ ...card, colors, edition: nextEdition });
   }
   function recolor() {
-    const edition = Math.floor(Math.random() * 65536);
-    const print = coverDesign({ ...card, headline: title, colors: undefined, edition });
-    onChange({ ...card, colors: print.colors });
+    onChange({ ...card, colors: nextCoverColors(colors, Math.floor(Math.random() * 65536)) });
   }
   const imported = source !== undefined ? readCard(source) : undefined;
   return <>

@@ -1,4 +1,5 @@
 import type { Brush } from "./brush";
+import { wetland } from "./marsh";
 
 export function landscape(name: "wetland" | "blossom" | "reef" | "astronomy" | "mountain" | "city", brush: Brush) {
   const { ground, ink, accent, second, light, dark, random } = brush;
@@ -13,44 +14,7 @@ export function landscape(name: "wetland" | "blossom" | "reef" | "astronomy" | "
     brush.line(across(x), y, across(u), v, width, color);
   const dot = (x: number, y: number, r: number, color: string) => brush.dot(across(x), y, r, color);
 
-  if (name === "wetland") {
-    // A heron, one leg folded, in the bars of reflected sunset.
-    const sun = between(65, 79), radius = between(30, 38);
-    dot(sun, 43, radius, accent);
-    for (let i = 0; i < 3; i++) rect(sun - 40, 54 + 9 * i, 80, 2 + 2 * i, ground);
-    for (let i = 0; i < 4; i++) {
-      const width = between(67, 79) - 13 * i;
-      rect(sun - width / 2 + between(-6, 6), 81 + 9 * i, width, 5 - i * .6, accent, 3);
-    }
-    line(12, 76, 126, 76, 2, ink);
-    line(174, 76, 228, 76, 2, ink);
-    line(125, 101, 172, 101, 3, second);
-    line(153, 109, 204, 109, 3, second);
-    const x = between(136, 149), y = between(18, 29);
-    line(x, 67, x, 100, 4, ink);
-    line(x + 10, 68, x + 17, 81, 4, ink);
-    line(x + 17, 81, x - 9, 92, 3, ink);
-    line(x - 16, 63, x + 1, y + 14, 10, ink);
-    line(x + 1, y + 14, x - 17, y, 8, ink);
-    dot(x - 19, y, 9, ink);
-    line(x - 26, y, x - 45, y + 2, 5, ink);
-    line(x - 44, y + 2, x - 54, y + 3, 2, ink);
-    dot(x - 21, y - 2, 2.4, ground);
-    rect(x - 22, 49, 58, 26, ink, 13, -11);
-    line(x + 9, 59, x + 47, 45, 9, ink);
-    line(x - 6, 62, x + 27, 52, 6, ground);
-    line(x + 4, 67, x + 22, 61, 2, ground);
-
-    for (const [base, height] of [[15, 50], [28, 74], [42, 32], [203, 40], [216, 76], [228, 59]]) {
-      const top = 103 - height + between(-7, 7), tip = base + between(-6, 6);
-      const color = height > 45 ? ink : second;
-      line(base, 106, tip, top, 3, color);
-      line(tip, top, tip, top - between(9, 16), 7, color);
-      line(base, 105, base + (base < 120 ? 10 : -10), top + 14, 5, color);
-      if (height > 70) line(base, 105, base + (base < 120 ? -18 : 18), 66, 5, color);
-    }
-    return;
-  }
+  if (name === "wetland") return wetland({ ...brush, rect, line, dot });
 
   if (name === "blossom") {
     // A flowering bough. The veins run along each leaf's own axis.

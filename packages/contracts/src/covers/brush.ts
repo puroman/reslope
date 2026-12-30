@@ -4,6 +4,7 @@ export interface Brush {
   rect(x: number, y: number, width: number, height: number, color: string, radius?: number, angle?: number): void;
   dot(x: number, y: number, radius: number, color: string): void;
   line(x: number, y: number, endX: number, endY: number, thickness: number, color: string): void;
+  edition: number;
   random(): number;
   ground: string; ink: string; accent: string; second: string; light: string; dark: string;
 }
@@ -14,6 +15,10 @@ export function printSeed(input: Illustration, slug?: string) {
   const key = input.edition === undefined
     ? slug || JSON.stringify([input.headline, input.summary, input.facts, input.series, input.done])
     : "edition:" + input.edition;
+  return hash(key);
+}
+
+function hash(key: string) {
   let value = 2166136261;
   for (let i = 0; i < key.length; i++) value = Math.imul(value ^ key.charCodeAt(i), 16777619);
   return value >>> 0;
@@ -60,13 +65,31 @@ export function lettering(paper: string) {
 export function printColors(seed: number, colors?: Illustration["colors"]) {
   const random = stream(seed ^ 0xa13de038);
   const pick = (from: string[]) => from[Math.floor(random() * from.length)];
-  const ground = colors?.paper ?? mix(mix(pick(papers), pick(papers), random() * .17), pick(pigments), random() * .085);
+  // Keep adjacent IDs away from the same base stock, then tint the paper independently.
+  const stock = papers[(seed + (seed >>> 16)) % papers.length];
+  const ground = colors?.paper ?? mix(mix(stock, pick(papers), random() * .17), pick(pigments), random() * .085);
   const ink = lettering(ground);
-  const contrasting = (other: string) => {
+  const contrasting = (other: string, choose: (from: string[]) => string) => {
     const choices = pigments.filter(p => contrast(p, ground) > 1.9 && contrast(p, other) > 1.45);
-    return choices.length ? pick(choices) : ink;
+    return choices.length ? choose(choices) : ink;
   };
-  const accent = colors?.accent ?? contrasting(ink);
-  const second = contrasting(accent);
+  const accent = colors?.accent ?? contrasting(ink, pick);
+  // A saved palette must reproduce the third ink even on a different drawing.
+  const second = contrasting(accent, choices => choices[hash((ground + accent).toLowerCase()) % choices.length]);
   return { ground, ink, accent, second, light, dark };
+}
+
+/** Make New colors a visible change even if its starting paper is the current one. */
+export function nextCoverColors(current: NonNullable<Illustration["colors"]>, seed: number) {
+  let best = current, distance = -1;
+  for (let i = 0; i < papers.length; i++) {
+    const { ground: paper, accent } = printColors(seed + i);
+    const change = Math.hypot(...[1, 3, 5].map(k => channel(current.paper, k) - channel(paper, k)));
+    if (change > distance && accent !== current.accent.toLowerCase()) {
+      distance = change;
+      best = { paper, accent };
+      if (distance >= 108) break;
+    }
+  }
+  return best;
 }
