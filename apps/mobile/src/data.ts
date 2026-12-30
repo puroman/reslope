@@ -340,6 +340,8 @@ export interface Data {
   arrange: typeof arrange;
   /** Opens the system's sheet to pass on a link. It changes nothing about who can open it. */
   share(title: string, address: string): void;
+  /** For the current account. Until the server has answered once, only standard previews are shown. */
+  coverSettings: { allowed?: boolean; enabled: boolean; setEnabled(on: boolean): void };
   /** The setting "Library layout": two columns with small pictures, and not one with large ones. */
   twoColumns: boolean;
   setTwoColumns(on: boolean): void;

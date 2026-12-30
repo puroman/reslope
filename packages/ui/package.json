@@ -43,6 +43,7 @@
     "./reader/preview-navigation": "./reader/preview-navigation.tsx",
     "./reader/package-navigation": "./reader/package-navigation.tsx",
     "./feed/use-pins": "./feed/use-pins.ts",
+    "./feed/cover-preference": "./feed/cover-preference.ts",
     "./reader/reader-people": "./reader/reader-people.tsx",
     "./confirm-dialog": "./confirm-dialog.tsx",
     "./sharing/move-dialog": "./sharing/move-dialog.tsx",
