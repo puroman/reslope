@@ -31,6 +31,7 @@ export async function cardOf({ card, png, html }: { card?: string; png?: string;
   let value;
   try { value = JSON.parse(card!); } catch { return usage("--card must be JSON"); }
   if (!value || typeof value !== "object" || Array.isArray(value)) usage("--card must be a JSON object");
+  if ("template" in value && "image" in value) usage(t("Choose either a card template or an image"));
   return { card: value as Record<string, unknown> };
 }
 

@@ -89,6 +89,7 @@ it("refuses wrong input before anything is sent", async ({ dir, server }) => {
   const wrong: [string[], RegExp][] = [
     [["--tag", ""], /not a tag/], [["--tag", "type:"], /not a tag/], [["--tag", "a,b"], /own --tag/],
     [Array.from({ length: 21 }, (_, n) => ["--tag", "t" + n]).flat(), /At most 20/],
+    [["--operation-key", "deck-tide", "--card", JSON.stringify({ template: "report", image: png.toString("base64") })], /template.*image/],
     [["--card", ""], /must be JSON/], [["--card", "[]"], /JSON object/], [["--card", "null"], /JSON object/],
     [["--card-png", ""], /Cannot read the card/], [["--card-png", join(dir, "none.png")], /Cannot read the card/], [["--card-png", dir], /Cannot read the card/],
     [["--card-png", put(dir, "text.png", "text")], /not a PNG/], [["--card-png", large], /larger than 2 MiB/],
