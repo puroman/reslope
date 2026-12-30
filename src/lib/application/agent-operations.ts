@@ -88,7 +88,7 @@ export async function preview(request: Request, { slug, require_visual, card, ht
   const target = { slug, query: query(revision) };
   if (mode === "default") return callApi(request, "preview_clear", target);
   const saved = await callApi(request, "preview_set", { ...target, body: mode ? { [mode]: true } : { card, html, png } });
-  if (card && !card.image && !card.template) saved.notice = "Saved fallback text. The feed still uses the existing capture or root preview. To supply a new visual, call this tool with html or png.";
+  if (card && !card.image && !card.template) saved.notice = "Saved fallback text. The feed still uses the existing capture or root preview. To supply a new visual, call this tool with card.template, html or png.";
   else if (saved.layout?.checked && saved.layout.problems.length) saved.notice = `Saved, but the rendered preview has layout problems (see layout.problems). Fix them and call this tool again with the corrected html, the same slug and expected_preview_revision ${saved.revision}.`;
   return saved;
 }

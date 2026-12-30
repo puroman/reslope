@@ -42,7 +42,8 @@ Full reference: `https://reslope.example.com/for-agents.md`. Over MCP: `reslope_
 ## preview
 
 - Finish the feed visual for new prototypes, reports and galleries. Follow `reslope://preview-skill`. Use root `preview.png`, static `preview.html` (1280×800) or `reslope_set_preview`.
-- If the result includes `previewNextStep`, pass its arguments to `reslope_set_preview` with `png` or static `html`. Preserve any newer preview.
+- For an illustrated cover on a page, site or package, pass `preview: {"template":"report","facts":["84%"]}` on publish. Choose a template from the preview skill, replace the example with verified content safe for all readers and refresh it for each new version.
+- If the result includes `previewNextStep`, pass its arguments to `reslope_set_preview` with a template in `card`, `png` or static `html`. Preserve any newer preview.
 - Quick uploads can keep automatic capture. Documents use their covers. Keep existing previews on routine updates. `mode: "page"` picks the first screen and `mode: "default"` restores the root preview or automatic capture.
 
 ## templates

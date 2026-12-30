@@ -1162,7 +1162,7 @@ function library(s: Session) {
     .option("--clear", t("remove the custom preview"))
     .option("--expected-version <id>", t("require this current artifact version before writing"))
     .option("--expected-preview-revision <n>", t("require this preview revision before writing"))
-    .option("--save <file>", t("save the picture that the library shows to this file"))
+    .option("--save <file>", t("save the captured picture to this file, excluding local illustrations"))
     .addOption(new Option("--for <what>", t("with --save: the picture that chats show for a link to the artifact")).choices(["link"]))
     .action(async (slug: string, { save, for: shown, ...flags }: Preview) => {
       if (save !== undefined || shown) {
