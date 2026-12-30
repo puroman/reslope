@@ -3,6 +3,7 @@ import { AppState } from "react-native";
 import type { Copy } from "@/copies";
 import type { OpenCopy } from "@/copy";
 import type { Data, Unopened } from "@/data";
+import { useOnReturn } from "@/screens/return";
 
 const minute = 60_000;
 /** An address lives this long, or shorter if the session ends. It is renewed a little before that, but never at once. */
@@ -227,11 +228,11 @@ export function createReading(ask: Ask, gone: Gone, findCopy: Kept, version?: st
 /** An artifact for as long as its page is on the screen. */
 export function useReading(ask: Ask, gone: Gone, findCopy: Kept, version?: string, copyFirst?: boolean) {
   const [reading] = useState(() => createReading(ask, gone, findCopy, version));
+  useOnReturn(reading.comeBack);
   useEffect(() => {
     void (copyFirst ? reading.openCopy() : reading.open());
     const { remove } = AppState.addEventListener("change", state => {
       if (state === "background") reading.leave();
-      if (state === "active") reading.comeBack();
     });
     return () => { remove(); reading.stop(); };
     // Only the first time.
