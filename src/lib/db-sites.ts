@@ -6,6 +6,7 @@ import { toAudit, toSite, toSummary, toVersion, type InsertAuditInput, type List
 import type { ListingPageParams } from "@/lib/listing-page";
 import { moveRevision } from "@/lib/sharing/main";
 import { publicDiscoverySql } from "@/lib/sharing-sql";
+import { thumbnailVersionSql } from "@/lib/thumbnail-sql";
 import type { AuditEntry, NewAdminLogEntry, Site, SiteSummary, Version } from "@/lib/types";
 
 // Who sees a site in a list: `s` is the site, $1 the person and $2 the browser.
@@ -139,8 +140,7 @@ export function listSiteSummaries(viewer?: ListViewer, options: { withViews?: bo
     ? `(${owned} OR (CAST($1 AS TEXT) IS NULL AND ${claimable}))`
     : `((${publicDiscoverySql}) OR ${owned} OR ${claimable} OR ${shared})`;
   return summaries(where, [viewer?.userId ?? null, viewer?.anonId ?? null], {
-    thumbnail_version: `(SELECT th.version_id || CASE WHEN th.preview_revision>0 THEN '.p' || CAST(th.preview_revision AS TEXT) ELSE '' END
-      FROM site_thumbnails th WHERE th.site_id=s.id AND th.status='ready')`,
+    thumbnail_version: thumbnailVersionSql,
     description: "(SELECT d.description FROM site_details d WHERE d.site_id=s.id)",
     ...(options.withViews ? { total_views: `CASE WHEN ${owned} OR ${claimable} THEN ${opens} END` } : {}),
   }, options.limit ? `LIMIT ${Math.min(100, Math.max(1, Math.trunc(options.limit)))}` : "");

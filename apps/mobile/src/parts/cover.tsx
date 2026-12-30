@@ -47,7 +47,7 @@ function Drawing({ artifact }: { artifact: Pictured }) {
 /** The picture of an artifact's page, or its title if there is none. */
 export function Cover({ library, artifact, queue, round, small }: CoverProps) {
   const { keptCover, loadCover } = useData();
-  const illustrated = useIllustratedCovers();
+  const illustrated = useIllustratedCovers(library);
   const { slug, kind, title } = artifact;
   const cover = illustrated && artifact.illustrated ? undefined : artifact.cover;
   /** The last answer, and the round it belongs to. */

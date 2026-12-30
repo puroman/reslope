@@ -11,7 +11,7 @@ type Picture = NonNullable<Awaited<ReturnType<typeof readThumbnail>>>;
 /** One picture is kept per artifact, so a link to another version must not receive it. */
 async function linkCoversPicture(request: Request, stored: Site, picture: Picture): Promise<boolean> {
   const site = await publicationPolicy.readerSite(request, stored);
-  return await canReadVersion(request, site, site.currentVersionId) || canReadVersion(request, site, picture.sourceVersionId);
+  return canReadVersion(request, site, picture.sourceVersionId);
 }
 
 /** A picture that shows shared data is good only while that data and this reader's access are unchanged. */

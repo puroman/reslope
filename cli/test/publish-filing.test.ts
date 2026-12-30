@@ -245,15 +245,32 @@ it("ties the first preview write to just the new publication and an untouched ca
 it("checks the illustration itself on replay and never overwrites a different card", async ({ dir, server }) => {
   const { publish, writes } = await desk(dir, server);
   const args = ["--operation-key", "deck-tide", "--card", JSON.stringify({ template: "report", facts: [" 84% "] })];
-  expect((await publish(args)).code).toBe(0);
+  const first = await publish(args);
+  expect(first.code).toBe(0);
+  const [created] = server.state.sites.values();
   const from = server.state.requests.length;
-  const repeat = (fact: string) => publish(args, between([/\/preview$/, () => Response.json({
-    source: "card", revision: 2, card: { facts: [fact], template: "report" },
+  const repeat = (fact: string, coverVersionId?: string) => publish(args, between([/\/preview$/, () => Response.json({
+    source: "card", revision: 2, coverVersionId, card: { facts: [fact], template: "report" },
   }, { headers: { "Reslope-Api-Version": "1" } }), "GET"]));
-  expect((await repeat("84%")).code).toBe(0);
-  const changed = await repeat("62%");
+  expect((await repeat("84%", created.versions[0].id)).code).toBe(0);
+  expect((await repeat("84%", "another-version")).code).toBe(5);
+  expect((await repeat("84%")).code).toBe(5);
+  const changed = await repeat("62%", created.versions[0].id);
   expect(changed.code).toBe(5);
   expect(changed.value.notSaved).toHaveLength(1);
+  expect(writes(from).filter(row => row.startsWith("PUT"))).toEqual([]);
+});
+
+it("checks the contents of a plain card on replay", async ({ dir, server }) => {
+  const { publish, writes } = await desk(dir, server);
+  const args = ["--operation-key", "text-tide", "--card", JSON.stringify({ headline: "  Tides " })];
+  expect((await publish(args)).code).toBe(0);
+  const from = server.state.requests.length;
+  const repeat = (headline: string) => publish(args, between([/\/preview$/, () => Response.json({
+    source: "card", revision: 2, card: { headline },
+  }, { headers: { "Reslope-Api-Version": "1" } }), "GET"]));
+  expect((await repeat("Tides")).code).toBe(0);
+  expect((await repeat("Storms")).code).toBe(5);
   expect(writes(from).filter(row => row.startsWith("PUT"))).toEqual([]);
 });
 

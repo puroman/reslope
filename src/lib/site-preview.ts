@@ -92,7 +92,11 @@ export function describePreview(preview: StoredPreview | null, versionId?: strin
   if (card?.template && (!preview.coverVersionId || preview.coverVersionId !== versionId)) {
     return { source: "default" as const, revision: preview.revision };
   }
-  return { source: preview.source, revision: preview.revision, updatedAt: preview.updatedAt, ...(card && { card: { ...card, image: undefined } }) };
+  return {
+    source: preview.source, revision: preview.revision, updatedAt: preview.updatedAt,
+    ...(card && { card: { ...card, image: undefined } }),
+    ...(card?.template && { coverVersionId: preview.coverVersionId }),
+  };
 }
 
 const escape = (text: string) => text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
