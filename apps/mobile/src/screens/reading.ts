@@ -118,9 +118,10 @@ export function createReading(ask: Ask, gone: Gone, findCopy: Kept, version?: st
   /** A cached page can already be in use by the time the server replies. Never reset a reader's scroll or form. */
   function stay() {
     if (!reading.preview) return;
-    halt();
+    // An early touch keeps the copy in use, but the pending access check must still finish.
+    clearTimeout(timer);
     set({ ...nothing, kept: reading.preview, shown: true, online: reading.address?.versionId });
-    if (!reading.online) wait(minute);
+    if (!running && !reading.online) wait(minute);
   }
 
   async function openPinned() {
@@ -144,8 +145,10 @@ export function createReading(ask: Ask, gone: Gone, findCopy: Kept, version?: st
     if (!answer.ok) {
       if (answer.reason === "missing") return fail("missing");
       if (reading.preview) return stay();
+      if (reading.kept) return wait(minute);
       return void fallBack(answer.reason);
     }
+    if (reading.kept) return set({ ...reading, online: answer.address.versionId });
     keep(answer.address);
     replaced = false;
     moved ||= first !== undefined && answer.address.versionId !== first;
@@ -211,7 +214,7 @@ export function createReading(ask: Ask, gone: Gone, findCopy: Kept, version?: st
       }
     },
     /** The page can be opened again at the same address. */
-    stopped: () => set({ ...reading, shown: false, stopped: true }),
+    stopped: () => reading.preview ? stay() : set({ ...reading, shown: false, stopped: true }),
     /** The view has no page. A page that the server does not have says little: only a new address tells whether the artifact is there. */
     async failed(why: Unopened) {
       if (reading.kept) return fail("copy");

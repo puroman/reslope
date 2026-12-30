@@ -130,7 +130,7 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
   const refused = useSyncExternalStore(comments.subscribe, () => link !== undefined && comments.now().canRead === false);
   useEffect(() => { if (refused) void reading.look(); }, [refused, reading]);
   // Its copy may have to go too, which only the server's own word about the whole artifact decides.
-  const left = problem === "missing" && Boolean(copy);
+  const left = problem === "missing" && Boolean(copy || pin !== undefined);
   useEffect(() => { if (left) void isGone(library, slug, new AbortController().signal); }, [left, isGone, library, slug]);
   /** The server has just refused what it lets everybody do who may open the artifact by themselves. A link can still show the page. */
   const checkAccess = () => { recheck(); void reading.look(); };
