@@ -50,7 +50,7 @@ async function checkProject(widget: boolean) {
       const settings = objects.XCBuildConfiguration[value].buildSettings;
       expect(settings.PRODUCT_BUNDLE_IDENTIFIER.replaceAll('"', "")).toBe("dev.reslope.app.widget");
       expect(settings.IPHONEOS_DEPLOYMENT_TARGET).toBe("17.0");
-      expect(settings.CURRENT_PROJECT_VERSION).toBe("37");
+      expect(String(settings.CURRENT_PROJECT_VERSION)).toBe("37");
       expect(settings.MARKETING_VERSION).toBe("2.1.0");
       expect(settings.TARGETED_DEVICE_FAMILY).toBe('"1,2"');
       expect(settings.APPLICATION_EXTENSION_API_ONLY).toBe("YES");
