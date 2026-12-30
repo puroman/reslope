@@ -2,6 +2,12 @@
 export type LaunchTarget = { server: string; id: string; account: string };
 export type LaunchLookup = Pick<LaunchTarget, "id" | "account"> & { slug: string; versionId: string };
 
+/** Allowlisted, local artwork. Never point a launcher at an upload or a signed image URL. */
+export const shortcutIcons = ["reslope", "blue", "green"] as const;
+export type ShortcutIcon = typeof shortcutIcons[number];
+export const shortcutTiles: Record<ShortcutIcon, string> = { reslope: "#18171a", blue: "#2563eb", green: "#15803d" };
+export const shortcutInk = "#ffffff";
+
 /** Hashed locally and on the server to match accounts without putting a user id in a URL. */
 export const launchIdentity = (userId: string, id: string) => JSON.stringify(["reslope.launch.v1", userId, id]);
 

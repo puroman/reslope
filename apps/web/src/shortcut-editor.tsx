@@ -6,7 +6,7 @@ import { useUi } from "@reslope/ui/runtime";
 import { DocumentContext } from "./document";
 import { iconQuery, shortcutArtwork, shortcutIcons, type ShortcutIcon } from "./shortcut-icons";
 
-export type CreateShortcut = (input: { slug: string; title: string; icon: ShortcutIcon; personalized: boolean }) =>
+export type CreateShortcut = (input: { slug: string; siteId?: string; title: string; icon: ShortcutIcon; personalized: boolean }) =>
   Promise<"created" | "cancelled" | "unsupported">;
 
 type DesktopOptions = { create: CreateShortcut; platform?: "darwin" | "linux" | "win32" };
@@ -53,14 +53,14 @@ export function ShortcutEditor({ slug, viewer, close, finalFocus }: {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const icon = personalized ? choice : "reslope", title = personalized ? name.trim() : "Reslope";
-  const labels = { reslope: t("Reslope"), blue: t("Blue"), green: t("Green") };
+  const labels = { reslope: t("Reslope ring"), blue: t("Blue graph"), green: t("Green check") };
   async function submit() {
     if (!title || busy) return;
     setBusy(true);
     setProblem("");
     try {
       if (create) {
-        const result = await create({ slug, title, icon, personalized });
+        const result = await create({ slug, siteId: "siteId" in viewer ? viewer.siteId : undefined, title, icon, personalized });
         if (result === "unsupported") {
           setProblem(t("This installation cannot create shortcuts. Open the artifact in your browser and choose Create shortcut from More."));
           return;

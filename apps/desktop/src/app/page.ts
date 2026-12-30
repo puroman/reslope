@@ -259,7 +259,7 @@ function addScreen() {
     send.disabled = false;
     send.textContent = t("Continue");
   }
-  return card(h("h1", { ...link && onTitle }, t("Add a server")), h("p", {}, link ? t("A link in your browser leads to {address}. Continue only if you know this server.", { address: link.server }) : (toSend ? t("To send an artifact, add a server first.") + " " : "") + t("Enter the address you use for Reslope in the browser.")),
+  return card(h("h1", { ...link && onTitle }, t("Add a server")), h("p", {}, link?.shortcut ? t("Reconnect the original account on {address} to open this shortcut. Continue only if you know this server.", { address: link.server }) : link ? t("A link in your browser leads to {address}. Continue only if you know this server.", { address: link.server }) : (toSend ? t("To send an artifact, add a server first.") + " " : "") + t("Enter the address you use for Reslope in the browser.")),
     h("form", { class: "card", submit: event => {
       event.preventDefault();
       if (link && Date.now() < tooEarly) return;
