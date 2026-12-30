@@ -328,7 +328,13 @@ the current choice. DELETE restores automatic selection. Documents retain automa
 To edit the cover shown in the library, include `expected_recommendation` on PUT and DELETE
 with the recommended version ID you saw. The server returns 409 without writing if that version
 is no longer both current and recommended, including when someone retires the artifact, marks
-it as a draft or makes another version official.
+it as a draft or makes another version official. Pass the same optional field to
+`reslope_set_preview`, or use `reslope preview --expected-recommendation <id>`. Leave it out
+for publication steps that prepare a draft.
+
+An illustrated card with `"useDescription":true` reads its footer from the description visible
+to the reader. Removing the description removes that footer. A fixed `summary` replaces this
+behavior. Supplying both fields fails validation.
 
 Feed and explore items can include `illustration` (the template object) or `documentFormat`
 (pdf, doc, docx, ppt or pptx) for the recommended version. [Shared collections](#read-a-shared-collection)

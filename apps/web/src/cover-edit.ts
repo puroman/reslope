@@ -18,7 +18,7 @@ export function allowedToDesign(item: Presentation["items"][number], enabled: bo
 
 export type Jacket = {
   slug: string; title: string; kind: "single" | "folder"; version: string; revision: number;
-  card?: Illustration; initial: Illustration; template: CoverType; replace: boolean;
+  description?: string; card?: Illustration; initial: Illustration; template: CoverType; replace: boolean;
 };
 
 const path = (slug: string) => "/api/v1/artifacts/" + encodeURIComponent(slug);
@@ -43,7 +43,7 @@ export async function readJacket(request: typeof fetch, slug: string, signal: Ab
   const template = card?.template ?? coverType({ kind: site.kind, tags: site.details?.tags });
   return {
     slug, title: site.title, kind: site.kind, version, revision: preview.revision, card, template,
-    initial: card ?? { template, summary: coverSummary(site.description) },
+    description: coverSummary(site.description), initial: card ?? { template, useDescription: true },
     replace: !card && preview.source !== "default" && preview.source !== "auto",
   };
 }

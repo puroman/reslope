@@ -81,7 +81,7 @@ export async function find(request: Request, { query: q, scope, tags, include_dr
   return callApi(request, "search", { query: { ...query({ q, cursor, passages, max_chars, limit: limit ?? 10, include_drafts: include_drafts ? 1 : undefined }), ...(tags?.length ? { tag: tags } : {}) } });
 }
 
-type Card = { slug: string; require_visual?: boolean; card?: Partial<PreviewCard>; html?: string; png?: string; mode?: string; expected_version?: string; expected_preview_revision?: number };
+type Card = { slug: string; require_visual?: boolean; card?: Partial<PreviewCard>; html?: string; png?: string; mode?: string; expected_version?: string; expected_preview_revision?: number; expected_recommendation?: string };
 export async function preview(request: Request, { slug, require_visual, card, html, png, mode, ...revision }: Card) {
   if ([card, html, png, mode].filter(value => value !== undefined).length !== 1) throw new BadRequestError("Provide exactly one of card, html, png or mode");
   if (require_visual && html === undefined && png === undefined && !card?.image && !card?.template) throw new BadRequestError("This preview step needs a visual. Supply html with a static diagram or chart based on the artifact, png, card.template or card.image. The artifact is already published.");

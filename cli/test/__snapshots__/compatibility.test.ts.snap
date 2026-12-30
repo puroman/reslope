@@ -2405,6 +2405,7 @@ Options:
   --expected-version <id>          require this current artifact version before
                                    writing
   --expected-preview-revision <n>  require this preview revision before writing
+  --expected-recommendation <id>   require this version in the active library
   --save <file>                    save the captured picture to this file,
                                    excluding local illustrations
   --for <what>                     with --save: the picture that chats show for

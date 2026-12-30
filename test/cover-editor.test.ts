@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { coverDesign } from "@reslope/contracts/covers";
+import { coverDesign, withCoverDescription } from "@reslope/contracts/covers";
 import { allowedToDesign, readJacket, saveJacket } from "../apps/web/src/cover-edit";
 
 const status = {
@@ -55,10 +55,23 @@ it("opens a custom drawing without replacing its colors and guards writes and re
 it("keeps the same automatic picture when a long Unicode description becomes a cover", async () => {
   const description = "A" + "🌱".repeat(110) + " wetland survey";
   const saved = await read(answers({ ...metadata, description }, { source: "default", revision: 0 }));
-  expect(saved?.initial.summary).toBe("A" + "🌱".repeat(109));
+  expect(saved?.description).toBe("A" + "🌱".repeat(109));
   const card = { template: "research" as const, headline: metadata.title };
   expect(coverDesign({ ...card, summary: description }, metadata.slug))
-    .toEqual(coverDesign({ ...card, ...saved?.initial }, metadata.slug));
+    .toEqual(coverDesign({ ...card, ...withCoverDescription(saved!.initial, saved!.description) }, metadata.slug));
+});
+
+it("never writes the old description back when someone edits only a color", async () => {
+  const request = answers(metadata, { source: "default", revision: 0 });
+  const view = (await read(request))!;
+  const tinted = { ...view.initial, colors };
+  await saveJacket(request, view, tinted);
+  const { card } = JSON.parse(String(request.mock.calls[2][1]?.body));
+  expect(card).toEqual({ template: "research", useDescription: true, colors });
+  expect(withCoverDescription(card, view.description).summary).toBe("Wetland survey");
+  expect(withCoverDescription(card, null).summary).toBeUndefined();
+  expect(withCoverDescription(card, "School survey").summary).toBe("School survey");
+  expect(withCoverDescription({ template: "research", summary: "Custom" }, "Other").summary).toBe("Custom");
 });
 
 it("protects a custom capture, refuses unavailable versions and never infers a missing guard", async () => {
@@ -66,7 +79,8 @@ it("protects a custom capture, refuses unavailable versions and never infers a m
   expect((await read(answers(metadata, { source: "card", card: { headline: "Photo" }, revision: 4 })))?.replace).toBe(true);
   const view = await read(answers(metadata, { source: "default", revision: 0 }));
   expect(view?.template).toBe("research");
-  expect(view?.initial).toEqual({ template: "research", summary: "Wetland survey" });
+  expect(view?.initial).toEqual({ template: "research", useDescription: true });
+  expect(view?.description).toBe("Wetland survey");
   expect(view?.card).toBeUndefined();
   for (const value of [undefined, { ...status, recommended: null }, { ...status, draft: true },
     { ...status, lifecycle: { state: "retired" } }, { ...status, recommended: { ...status.recommended, basis: "replacement" } }]) {

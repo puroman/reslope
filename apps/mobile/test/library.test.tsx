@@ -136,6 +136,16 @@ describe("a page of artifacts", () => {
     assert.equal(recentsOf(alex).opened[0].jacket, undefined);
   });
 
+  it("reads a cover footer from the current listing only when the author asked for it", async () => {
+    const illustration = { template: "research", useDescription: true };
+    sites.alex = [site("a", { illustration, description: "Wetland survey" }), site("b", { illustration }),
+      site("c", { illustration: { template: "research" }, description: "Omitted" }),
+      site("d", { illustration, description: "x".repeat(210) + " Wetland survey" })];
+    const page = await readArtifacts(await add("alex"), 0, never);
+    assert.ok(page.ok);
+    assert.deepEqual(page.items.map(item => item.jacket?.summary), ["Wetland survey", undefined, undefined, "x".repeat(210) + " Wetland s"]);
+  });
+
   it("leaves out what cannot be an artifact's address", async () => {
     sites.alex = [site("good_-1"), site(".."), site("a/b"), site("a%2fb"), site("")];
     const page = await readArtifacts(await add("alex"), 0, never);
