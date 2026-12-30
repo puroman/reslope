@@ -23,6 +23,7 @@ import { recentsOf, rememberOpened, rememberWord } from "@/recents";
 import { loadFile } from "@/one-file";
 import { beginSave, dropSaves } from "@/saves";
 import { reloadFeeds } from "@/screens/feed";
+import { FromBrowser } from "@/screens/from-browser";
 import { Refused } from "@/screens/from-other-apps";
 import { setAllowsHttp, setAppearance, setControlsPlace, setOfflineLimit, setTwoColumns, useAllowsHttp, useAppearance, useControlsPlace, useOfflineLimit, useTwoColumns } from "@/settings";
 import { listenForShares, whileSending } from "@/shares";
@@ -112,6 +113,7 @@ export default function Layout() {
           <Stack.Screen name="add-server" options={{ presentation: "fullScreenModal", headerShown: true, title: t("Add server") }} />
         </Stack>
         </DrawerHost>
+        <FromBrowser />
         <Refused />
       </DataProvider>
     </ThemeProvider>
