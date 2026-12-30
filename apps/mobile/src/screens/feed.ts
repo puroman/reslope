@@ -8,6 +8,8 @@ const old = 5 * 60_000;
 export interface Feed<T> {
   /** Undefined until the first answer. */
   pinned?: T[];
+  /** The sidebar can already show these, but a partial list cannot say which pins to forget. */
+  partialPins?: boolean;
   /** Without the pinned ones, and each one once. */
   items: T[];
   /** The page to ask for next, if there are more. */
@@ -41,7 +43,7 @@ export function createFeed<T>(read: (page: number, signal: AbortSignal) => Promi
   let feed: Feed<T> = { items: [], long: false, refreshing: false, stuck: false, missed: 0, round: 0 };
   /** What the server said. */
   let said: { pinned: T[]; items: T[] } | undefined;
-  let running: { page: number; stop: AbortController } | undefined;
+  let running: { page: number; stop: AbortController } | undefined, extra: AbortController | undefined;
   /** The end of the list came near while another request was running. */
   let wanted = false;
   let loadedAt = 0;
@@ -79,7 +81,16 @@ export function createFeed<T>(read: (page: number, signal: AbortSignal) => Promi
       loadedAt = Date.now();
       said = answer;
       known?.();
-      show({ next: answer.more ? 1 : undefined, gone: answer.gone, long: false, refreshing: false, problem: undefined, stuck: false, missed: feed.pinned ? feed.missed : 0, round: feed.round + 1 });
+      extra?.abort();
+      show({ ...((answer.allPins || feed.partialPins) && { partialPins: !!answer.allPins }), next: answer.more ? 1 : undefined, gone: answer.gone, long: false, refreshing: false, problem: undefined, stuck: false, missed: feed.pinned ? feed.missed : 0, round: feed.round + 1 });
+      if (answer.allPins) {
+        const stop = extra = new AbortController();
+        void answer.allPins(stop.signal).then(pinned => {
+          if (stop.signal.aborted || !said || !pinned) return;
+          said.pinned = pinned;
+          show({ partialPins: false });
+        });
+      }
     }
     if (wanted || !feed.items.length) void more();
   }
@@ -121,6 +132,7 @@ export function createFeed<T>(read: (page: number, signal: AbortSignal) => Promi
       if (running?.page !== 0 && (!feed.pinned || (Date.now() - loadedAt >= old && !away))) void load(false);
     },
     stop() {
+      extra?.abort();
       running?.stop.abort();
       running = undefined;
     },

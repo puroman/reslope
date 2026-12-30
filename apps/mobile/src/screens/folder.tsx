@@ -22,7 +22,7 @@ export function FolderPage({ library, folder: { id, name }, onBack, onOffline, o
     <View className="flex-1 bg-background">
       <Header title={name} />
       <Kept value={kept}><FolderArtifacts library={library} folder={id} quiet={Boolean(said)} gone={(
-        <Centered icon="folder-off" title={t("“{name}” was deleted", { name })} text={t("Its artifacts are still in your library, under All.")}>
+        <Centered icon="folder-off" title={t("“{name}” was deleted", { name })} text={t("Its artifacts are still in your library, under All artifacts.")}>
           <Button label={t("Back to the library")} onPress={onBack} />
         </Centered>
       )} /></Kept>

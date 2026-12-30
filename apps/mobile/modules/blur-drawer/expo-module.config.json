@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["BlurDrawerModule"]
+  },
+  "android": {
+    "modules": ["com.blurdrawer.BlurDrawerModule"]
+  }
+}

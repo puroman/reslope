@@ -11,10 +11,12 @@ import { checkServer } from "@/connections";
 import { keptCover } from "@/covers";
 import { openCopy } from "@/copy";
 import { copiesTurn, countCopies, folderOf, isOutdated, makingOf, removeCopy, stopMaking, subscribeCopies, tidyCopies, usedByCopies } from "@/copies";
-import { checkCopies, copiesFor, copyFor, isGone, keepOffline } from "@/copying";
+import { cachePins, checkCopies, copiesFor, copyFor, isGone, keepOffline, pinnedCopies } from "@/copying";
 import { DataProvider, type Data } from "@/data";
 import { t } from "@/i18n";
 import { hasUnread, readNotice, readNotices, readNoticeTarget } from "@/notices";
+import { collectionPins } from "@/pins";
+import { DrawerHost } from "@/parts/drawer";
 import { clearPictures } from "@/pictures";
 import { arrange, publish } from "@/publishing";
 import { recentsOf, rememberOpened, rememberWord } from "@/recents";
@@ -49,11 +51,11 @@ AppState.addEventListener("change", state => {
 
 const world: Omit<Data, "accounts" | "allowsHttp" | "twoColumns" | "appearance" | "controlsPlace" | "offlineLimit"> = {
   checkServer, signIn: signInTo, signOut, closeLeft, openLibrary, serverRelease, setAllowsHttp, setTwoColumns, setAppearance, setControlsPlace, setOfflineLimit, readArtifacts, readFolders, readNotices, readNoticeTarget, readNotice, hasUnread, openArtifact, openLinked, previewAddress, findFile, readVersions, readDetails, commentServer, beginSave, loadFile, arrange, setPinned, keptCover, loadCover, rememberOpened, rememberWord,
-  recents: recentsOf,
+  recents: recentsOf, collectionPins,
   isGone,
   copies: {
-    subscribe: subscribeCopies, turn: copiesTurn, find: copyFor, all: copiesFor, count: countCopies, used: usedByCopies, outdated: isOutdated, open: copy => openCopy(folderOf(copy)), keep: keepOffline,
-    making: makingOf, stop: stopMaking, remove: ({ account, slug }) => removeCopy(account, slug),
+    pins: pinnedCopies, prepare: cachePins, subscribe: subscribeCopies, turn: copiesTurn, find: copyFor, all: copiesFor, count: countCopies, used: usedByCopies, outdated: isOutdated, open: copy => openCopy(folderOf(copy)), keep: keepOffline,
+    making: makingOf, stop: stopMaking, remove: ({ account, slug, pin }) => removeCopy(account, slug, Boolean(pin)),
   },
   sendFor: ({ id }) => fetchFor(id),
   publish: (...what) => whileSending(async () => {
@@ -92,30 +94,32 @@ export default function Layout() {
       <NavigationBar style={bars} />
       <DataProvider value={{ ...world, accounts, allowsHttp, twoColumns, appearance, controlsPlace, offlineLimit }}>
         <ShortcutProvider submit={(source, choice, signal) => createShortcut(placement, source, choice, signal)}>
-          <Stack screenOptions={{
-            headerShown: false,
-            orientation: "portrait_up",
-            headerTintColor: colors.foreground,
-            headerShadowVisible: false,
-            ...Platform.select({
-              // StatusBar above asks the page on top for an iPhone's status bar. While a menu closes, that is the menu, and the bar would keep its color.
-              ios: { headerTransparent: true, headerBackButtonDisplayMode: "minimal", scrollEdgeEffects: { top: "soft" }, statusBarStyle: base.dark ? "light" : "dark" },
-              // Material's title for a small top bar. The navigator's own theme names the medium family.
-              android: { headerTitleStyle: { fontSize: 22, fontFamily: "sans-serif" } },
-            }),
-          }}>
-            <Stack.Screen name="welcome" options={{ animation: "none" }} />
-            {/* An iPhone goes back with a swipe anywhere. An artifact can have its own use for that, so here only the edge counts.
-                Only an artifact turns with the phone, unless the person has locked that. */}
-            <Stack.Screen name="artifact/[slug]" options={{ fullScreenGestureEnabled: false, orientation: "default" }} />
-            <Stack.Screen name="launch/[key]" options={{ fullScreenGestureEnabled: false, orientation: "default", animation: "none" }} />
-            {/* There a swipe over a row marks it as read. */}
-            <Stack.Screen name="notifications" options={{ fullScreenGestureEnabled: false }} />
-            {/* There a swipe over a row shows what removes it. */}
-            <Stack.Screen name="offline" options={{ fullScreenGestureEnabled: false }} />
-            {/* On an iPhone a page that covers the others keeps the title that it opens with. */}
-            <Stack.Screen name="add-server" options={{ presentation: "fullScreenModal", headerShown: true, title: t("Add server") }} />
-          </Stack>
+          <DrawerHost>
+            <Stack screenOptions={{
+              headerShown: false,
+              orientation: "portrait_up",
+              headerTintColor: colors.foreground,
+              headerShadowVisible: false,
+              ...Platform.select({
+                // StatusBar above asks the page on top for an iPhone's status bar. While a menu closes, that is the menu, and the bar would keep its color.
+                ios: { headerTransparent: true, headerBackButtonDisplayMode: "minimal", scrollEdgeEffects: { top: "soft" }, statusBarStyle: base.dark ? "light" : "dark" },
+                // Material's title for a small top bar. The navigator's own theme names the medium family.
+                android: { headerTitleStyle: { fontSize: 22, fontFamily: "sans-serif" } },
+              }),
+            }}>
+              <Stack.Screen name="welcome" options={{ animation: "none" }} />
+              {/* An iPhone goes back with a swipe anywhere. An artifact can have its own use for that, so here only the edge counts.
+                  Only an artifact turns with the phone, unless the person has locked that. */}
+              <Stack.Screen name="artifact/[slug]" options={{ fullScreenGestureEnabled: false, orientation: "default" }} />
+              <Stack.Screen name="launch/[key]" options={{ fullScreenGestureEnabled: false, orientation: "default", animation: "none" }} />
+              {/* There a swipe over a row marks it as read. */}
+              <Stack.Screen name="notifications" options={{ fullScreenGestureEnabled: false }} />
+              {/* There a swipe over a row shows what removes it. */}
+              <Stack.Screen name="offline" options={{ fullScreenGestureEnabled: false }} />
+              {/* On an iPhone a page that covers the others keeps the title that it opens with. */}
+              <Stack.Screen name="add-server" options={{ presentation: "fullScreenModal", headerShown: true, title: t("Add server") }} />
+            </Stack>
+          </DrawerHost>
           <FromBrowser />
           <ShortcutWakes />
         </ShortcutProvider>
