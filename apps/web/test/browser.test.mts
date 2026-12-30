@@ -1512,7 +1512,7 @@ test("private shortcuts open the intended reader, recover without disclosing it 
     assert.deepEqual(errors, []);
     assert.equal(manifest.id, id);
     assert.equal(manifest.startUrl, startUrl);
-    assert.ok(manifest.display === "standalone" || manifest.display === "kStandalone", manifest.display);
+    assert.ok(manifest.display === "standalone" || manifest.display === "kStandalone", String(manifest.display));
     const { installabilityErrors } = await devtools.send("Page.getInstallabilityErrors");
     assert.deepEqual(installabilityErrors, []);
   };
@@ -1570,7 +1570,7 @@ test("private shortcuts open the intended reader, recover without disclosing it 
   assert.equal(worker, api.apiUrl + "/launch/offline.js");
   api.changeLaunch("disconnected");
   const offline = await page.goto(launch);
-  assert.ok(offline?.fromServiceWorker());
+  assert.ok(offline && offline.fromServiceWorker());
   assert.equal(offline.status(), 503);
   await page.waitForSelector("::-p-text(You’re offline)");
   assert.equal(await page.$("iframe"), null);
