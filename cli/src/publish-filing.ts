@@ -87,7 +87,7 @@ export async function prepareFiling(session: Session, c: ReslopeClient, { tags, 
     return String([...now].sort()) === String([...tags].sort()) ? { tags: now } : differs(now.join(", ") || t("none"));
   } });
   if (card) {
-    const illustration = card.body.card?.template !== undefined ? card.body.card : undefined;
+    const requested = card.body.card;
     steps.push({ name: t("card"), preview: true, command: "preview " + card.flag, apply: async (slug, versionId, now, again) => {
       const { source, revision, card: current } = now;
       // A publication with visibility can install an automatic preview before filing.
@@ -98,10 +98,12 @@ export async function prepareFiling(session: Session, c: ReslopeClient, { tags, 
         return { preview: { source: saved.source, revision: saved.revision } };
       }
       if (!again) return differs(source);
-      if (source === "card" && illustration) {
+      if (source === "card" && requested) {
+        // An identical illustration may have been saved for a newer publication.
+        if (requested.template !== undefined && (!versionId || now.coverVersionId !== versionId)) return differs(t("a different card"));
         // The server trims user text. Compare the saved facts in order, independent of JSON key order.
         const trim = (field: unknown) => typeof field === "string" ? field.trim() : field;
-        const asked = Object.fromEntries(Object.entries(illustration).map(([k, v]) => [k, Array.isArray(v) ? v.map(trim) : trim(v)]));
+        const asked = Object.fromEntries(Object.entries(requested).map(([k, v]) => [k, Array.isArray(v) ? v.map(trim) : trim(v)]));
         if (!isDeepStrictEqual(current, asked)) return differs(t("a different card"));
       }
       return source === card.source ? { preview: { source, revision } } : differs(source);

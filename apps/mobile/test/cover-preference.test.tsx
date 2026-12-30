@@ -18,8 +18,9 @@ afterEach(async () => {
   phone.files.clear();
 });
 
-function Card() {
-  return <output>{String(useIllustratedCovers())}</output>;
+function Card({ library, offline }: { library: Library; offline?: boolean }) {
+  const enabled = useIllustratedCovers(library);
+  return offline ? <span data-offline={library.id}>{String(enabled)}</span> : <output>{String(enabled)}</output>;
 }
 const other = { ...team, id: "other" };
 function Screen({ current, libraries = [team, studio, other] }: { current: Library; libraries?: Library[] }) {
@@ -27,7 +28,8 @@ function Screen({ current, libraries = [team, studio, other] }: { current: Libra
   const coverSettings = useCoverSettings(accounts, false);
   return <DataProvider value={{ ...sampleData, accounts, coverSettings, allowsHttp: false, setAllowsHttp() {}, openLibrary() {} }}>
     <Settings onAccount={() => {}} onAddServer={() => {}} onLicenses={() => {}} />
-    <Card /><Card />
+    <Card library={current} /><Card library={current} />
+    {libraries.map(library => <Card key={library.id} library={library} offline />)}
   </DataProvider>;
 }
 
@@ -62,8 +64,12 @@ it("reads one policy for all cards, remembers it offline and keeps choices apart
   check(false);
   await show(other);
   check(true);
+  // The Offline screen mixes servers and accounts, regardless of which one is active.
+  const rows = () => Object.fromEntries([...host.querySelectorAll("[data-offline]")].map(each => [each.getAttribute("data-offline"), each.textContent]));
+  assert.deepEqual(rows(), { [team.id]: "false", [other.id]: "true", [studio.id]: "false" });
   await show(studio);
   check(false);
+  assert.deepEqual(rows(), { [team.id]: "false", [other.id]: "true", [studio.id]: "false" });
   offline = false;
   allowed = true;
   await show(team);

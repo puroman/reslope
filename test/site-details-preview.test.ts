@@ -195,7 +195,7 @@ it("keeps an explicit template out of the conventional capture and suppresses fu
     { ...card, series: Array(49).fill(1) }, { ...card, template: "recipe" }, { template: "todo", done: 2, facts: ["One"] }]) {
     expect((await save(bad)).status).toBe(400);
   }
-  expect(await (await save(card)).json()).toMatchObject({ source: "card", card, revision: 1 });
+  expect(await (await save(card)).json()).toMatchObject({ source: "card", card, revision: 1, coverVersionId: version.id });
   await flushThumbnailsForTests();
   expect(requests.map(r => r.path)).toEqual(["/forms/chromium/screenshot/url"]);
   expect(requests[0].url).toContain("__artifact_frame");
@@ -232,7 +232,11 @@ it("projects an authored cover only on the matching readable feed version withou
     await PUT(put("/preview", owner.headers, { card }), params(site.slug));
     expect(await feed()).toMatchObject({ illustration: card });
     expect(JSON.stringify(await feed())).not.toContain("Secrets</h1>");
+    const { GET } = await import("@/lib/application/site-preview");
+    const inspect = async () => (await GET(new Request(origin + "/preview", { headers: owner.headers }), params(site.slug))).json();
+    expect(await inspect()).toMatchObject({ card, coverVersionId: version.id });
     await editSite(site.slug, { content: "<h1>Updated</h1>" }, testAudit());
+    expect(await inspect()).not.toHaveProperty("coverVersionId");
     expect((await feed()).illustration).toBeUndefined();
     await PUT(put("/preview", owner.headers, { card }), params(site.slug));
     await rbacQuery("UPDATE sites SET official_version_id=$1 WHERE id=$2", [version.id, site.id]);

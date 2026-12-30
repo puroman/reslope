@@ -30,7 +30,7 @@ export interface PreviewNextStep {
   message: string;
   arguments: { slug: string; expected_version: string; expected_preview_revision: number };
 }
-export interface SitePreview { source: "default" | "card" | "auto" | "html" | "png" | "page"; revision: number; card?: Record<string, unknown>; previewNextStep?: PreviewNextStep }
+export interface SitePreview { source: "default" | "card" | "auto" | "html" | "png" | "page"; revision: number; card?: Record<string, unknown>; coverVersionId?: string; previewNextStep?: PreviewNextStep }
 export interface VisibilityResult { visibility: AccessLevel; url: string; access?: AccessLevel | "signed_in" | "passcode"; mainAudience?: string; audienceLabel?: string; viewerAccess?: { choice: ViewerAccess; effective: "edit" | "view"; source: string } }
 export type ViewerAccess = "inherit" | "edit" | "view";
 export type CapabilityDeclaration = Record<string, unknown>;

@@ -16,12 +16,12 @@ Full reference: `https://reslope.example.com/for-agents.md`. Over MCP: `reslope_
 - Example with `title`, `description`, `tags` and the agreed `visibility`.
   `{"title":"Q3 churn review","description":"Why Q3 churn rose and the three fixes we chose","files":[…],"tags":["project:cloud","type:report","churn"],"visibility":"team","operation_key":"q3-churn-2026-11-25"}`
 - After a lost response, reuse `operation_key` and check `reslope_operation_status`.
-- Find a passage with `reslope_grep`, read its range, then call `reslope_edit` with `edits` and `expected_version`. Use `reslope_update` for a whole tree. Metadata edits create no version.
+- `reslope_grep` finds passages. Read the range, then `reslope_edit` with `edits` and `expected_version`. `reslope_update` replaces a tree. Metadata edits create no version.
 - `reslope_get_artifact` shows metadata and status. For current guidance, use `reslope_read` with the slug and exact `version_id` from `status.recommended`. Export with `reslope_export`, restore a version with `reslope_restore_version`, and delete only on request with `reslope_delete`. Use `reslope_set_official` or `reslope_clear_official` for Official. Use `reslope_set_lifecycle` to retire or supersede on request.
-- Organize personal folders with `reslope_folders` and `reslope_move`.
-- Use `reslope_connection` to check identity and limits. The host supplies credentials.
+- Manage folders with `reslope_folders` and `reslope_move`.
+- `reslope_connection` shows identity and limits. The host supplies credentials.
 
-**Tags.** `reslope_tags` lists groups and values in use; reuse one before adding a new value. One `project:` and one `type:` tag plus two to five topic tags.
+**Tags.** Reuse `reslope_tags` values. Use one `project:`, one `type:` and two to five topics.
 
 ## share
 
@@ -33,18 +33,18 @@ Full reference: `https://reslope.example.com/for-agents.md`. Over MCP: `reslope_
 | `public` | Everyone; listed and searchable | Only on an explicit ask |
 
 - `reslope_set_visibility` keeps the URL and main discussion. Report `access`, `mainAudience` and `audienceLabel`.
-- `reslope_get_visibility` reads the current access. `viewerAccess.effective: edit` means signed-in viewers may edit. Owners change it with `viewer_access` (`edit`, `view`, `inherit`) on `reslope_set_visibility`.
-- Edit someone else's artifact only when the user asks to change that one; otherwise fork it.
-- `reslope_share` makes an advanced independent link (its own audience, expiry, passcode and discussion) only on request; `reslope_revoke_share` withdraws one. Setting `private` does not revoke independent links.
-- If access fails after creation, retry the access call on the same artifact.
+- Check `reslope_get_visibility`. `viewerAccess.effective: edit` lets signed-in viewers edit. Owners set `viewer_access` (`edit`, `view`, `inherit`) via `reslope_set_visibility`.
+- Fork others' work unless asked to edit that artifact.
+- Only on request, `reslope_share` creates a separate link with its own audience, expiry, passcode and discussion. `reslope_revoke_share` revokes it. Setting `private` does not.
+- Retry failed access changes on the same artifact.
 - Guest artifacts stay private. Guests may share by email with `policy: people`.
 
 ## preview
 
-- Finish the feed visual for new prototypes, reports and galleries. Follow `reslope://preview-skill`. Use root `preview.png`, static `preview.html` (1280×800) or `reslope_set_preview`.
-- For an illustrated cover on a page, site or package, pass `preview: {"template":"report","facts":["84%"]}` on publish. Choose a template from the preview skill, replace the example with verified content safe for all readers and refresh it for each new version.
-- If the result includes `previewNextStep`, pass its arguments to `reslope_set_preview` with a template in `card`, `png` or static `html`. Preserve any newer preview.
-- Quick uploads can keep automatic capture. Documents use their covers. Keep existing previews on routine updates. `mode: "page"` picks the first screen and `mode: "default"` restores the root preview or automatic capture.
+- Follow `reslope://preview-skill`. Use root `preview.png` or static `preview.html` (1280×800).
+- Publish an illustrated cover with `preview: {"template":"report","facts":["84%"]}`. Use verified facts safe for all readers. Refresh per version.
+- Pass `previewNextStep` arguments to `reslope_set_preview` with a `card`, `png` or static `html`. Preserve newer previews.
+- Documents keep their covers. Preserve previews on routine updates. `mode: "page"` uses the first screen. `mode: "default"` restores the root preview or automatic capture.
 
 ## templates
 

@@ -1,7 +1,7 @@
 import { createArtifactClient } from "@reslope/client";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
-import { isUsable, type Accounts, type Data } from "@/data";
+import { isUsable, type Accounts, type Data, type Library } from "@/data";
 import { jsonFile } from "@/files";
 import { sender } from "@/request";
 
@@ -36,6 +36,8 @@ function coverStore() {
       if (id) temporary.add(id);
     }
   }
+  // Offline shows rows for several libraries at once, including different viewers of one server.
+  const enabledFor = (library: Library) => policies.get(library.baseUrl) === true && !disabled.has(library.id);
   return {
     subscribe(listener: () => void) {
       listeners.add(listener);
@@ -63,7 +65,7 @@ function coverStore() {
     settings(current: Accounts["current"]): Data["coverSettings"] {
       const allowed = current && policies.get(current.baseUrl);
       return {
-        allowed, temporary: !!current && temporary.has(current.id), enabled: !!current && allowed === true && !disabled.has(current.id),
+        allowed, temporary: !!current && temporary.has(current.id), enabled: !!current && enabledFor(current), enabledFor,
         setEnabled(on) {
           if (!current || !policies.get(current.baseUrl)) return;
           if (on) disabled.delete(current.id);

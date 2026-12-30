@@ -1995,6 +1995,7 @@
         "revision": {"type": "integer"},
         "updatedAt": {"type": "integer"},
         "card": {"$ref": "#/components/schemas/SavedPreviewCard"},
+        "coverVersionId": {"type": "string", "description": "Present only for an illustrated cover on the readable version."},
         "previewNextStep": {
           "type": "object",
           "required": ["tool", "arguments", "message", "skill"],
@@ -2024,6 +2025,7 @@
         "revision": {"type": "integer"},
         "updatedAt": {"type": "integer"},
         "card": {"$ref": "#/components/schemas/SavedPreviewCard"},
+        "coverVersionId": {"type": "string", "description": "Present only for an illustrated cover on the readable version."},
         "thumbnail": {"enum": ["scheduled"]},
         "layout": {
           "type": "object",
