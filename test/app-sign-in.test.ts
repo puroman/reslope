@@ -166,6 +166,20 @@ it("refuses somebody else, says who it was and revokes the new tokens only", asy
   expect(await attempt.finish(await browse(ada, attempt))).toMatchObject({ ok: true, value: { added: false } });
 });
 
+it("checks a shortcut’s account before adding a connection or replacing a working one", async () => {
+  const { server, app, ada, connection } = await one(), ben = await server.person("Ben"), cam = await server.person("Cam");
+  const before = await app.connections.readTokens(connection.id);
+  const attempt = await app.start(server.baseUrl, { acceptAccount: account => account.subject === ben.id });
+  for (const wrong of [cam, ada]) {
+    const approved = await approvals(wrong);
+    expect(await attempt.finish(await browse(wrong, attempt))).toMatchObject({ ok: false, reason: "wrong-account" });
+    expect(await approvals(wrong)).toHaveLength(approved.length);
+    expect(await app.connections.list()).toEqual([connection]);
+    expect(await app.connections.readTokens(connection.id)).toEqual(before);
+  }
+  expect(await attempt.finish(await browse(ben, attempt))).toMatchObject({ ok: true, value: { added: true, connection: { account: { subject: ben.id } } } });
+});
+
 it("leaves a working sign-in alone when only a new account is wanted", async () => {
   const { server, app, ada, connection } = await one(), ben = await server.person("Ben");
   await app.open(connection.id);

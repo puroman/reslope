@@ -241,6 +241,10 @@ async function start() {
       if (!found) throw new Error("No server was found");
       const server = found;
       found = null;
+      if (localLaunchKey(wanted, scheme)) {
+        if (!server.signIn) return unavailable();
+        return beginSignIn({ ...server, reconnect: wanted });
+      }
       if (server.signIn) return beginSignIn(server);
       await settled(await servers.add(server));
     },
@@ -396,13 +400,24 @@ async function start() {
   });
 
   /**
-   * The browser opens only for a connection without a sign-in that works, so that a cancel can never end one. Without `id`, any account on the server that
-   * is signed in will do. For `another` account a server that is there without any gets it, and else a new connection.
+   * A working sign-in stays intact on cancel. Adding a server can use an existing
+   * account. Reconnecting a shortcut requires its original account. For `another`
+   * account a server that is there without any gets it, and else a new connection.
    */
-  async function beginSignIn({ baseUrl, allowInsecureHttp, name, id, another }: Found & { id?: string; another?: boolean }, turn = ++signIns) {
+  async function beginSignIn({ baseUrl, allowInsecureHttp, name, id, another, reconnect }: Found & { id?: string; another?: boolean; reconnect?: string }, turn = ++signIns) {
     // What still ends there could take the new sign-in with it.
     const there = (await servers.kept.list()).filter(item => item.baseUrl === baseUrl);
     await Promise.all([baseUrl, ...there.map(item => item.id)].map(key => leaving.get(key)));
+    // A shortcut belongs to one account. A different signed-in connection on
+    // the same server must not satisfy or replace the requested sign-in.
+    if (reconnect) {
+      const target = await readShortcut(data, reconnect);
+      if (turn !== signIns || reconnect !== wanted) return;
+      if (target?.server !== baseUrl) return unavailable();
+      void flow.begin({ baseUrl, allowInsecureHttp, name, address: shortAddress({ baseUrl, allowInsecureHttp }), another: true,
+        acceptAccount: account => belongsTo(target, { baseUrl, account }, false) });
+      return;
+    }
     const accounts = (await servers.keptAt(baseUrl)).filter(item => another ? !item.account.subject : !id || item.id === id), [known] = accounts;
     for (const account of accounts) {
       const session = await sessionOf(account.id);

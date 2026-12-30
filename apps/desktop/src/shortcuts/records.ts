@@ -21,7 +21,7 @@ interface Destination { key: string; title: string; icon: ShortcutIcon }
 type Place = (destination: Destination) => Promise<Placement>;
 
 /** The server in the app changes port every time. Only it can use a null server. */
-export function belongsTo(target: Saved, connection: Connection, local: boolean) {
+export function belongsTo(target: Saved, connection: Pick<Connection, "baseUrl" | "account">, local: boolean) {
   if (local) return target.server === null;
   const subject = connection.account.subject;
   return !!subject && target.server === connection.baseUrl &&
