@@ -49,4 +49,10 @@ ALTER TABLE device_grants ADD COLUMN token_expires_at BIGINT;`,
     sql: `ALTER TABLE admin_log ADD COLUMN token_id TEXT;
 ALTER TABLE rbac_audit ADD COLUMN token_id TEXT;`,
   },
+  {
+    // No path, file read or guess for old documents. A cover belongs to the version its author saw.
+    id: "0008-artifact-covers",
+    sql: `ALTER TABLE versions ADD COLUMN document_format TEXT CHECK(document_format IN ('pdf','ppt','pptx','doc','docx'));
+ALTER TABLE site_previews ADD COLUMN cover_version_id TEXT;`,
+  },
 ];

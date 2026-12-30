@@ -121,6 +121,19 @@ describe("a page of artifacts", () => {
       [["/s/a?version=v%203", true, undefined], ["/s/b", false, "v4"], ["/s/c", false, undefined], ["/s/d", false, undefined]]);
   });
 
+  it("draws a verified illustration without keeping its facts in recent entries", async () => {
+    const illustration = { template: "report", facts: ["84%"] };
+    sites.alex = [site("a", { illustration }), site("b", { kind: "document", documentFormat: "pptx" }),
+      site("c", { illustration: { ...illustration, image: "blocked" } })];
+    const alex = await add("alex"), page = await readArtifacts(alex, 0, never);
+    assert.ok(page.ok);
+    assert.deepEqual(page.items[0].jacket, illustration);
+    assert.equal(page.items[1].jacket?.template, "deck");
+    assert.equal(page.items[2].jacket, undefined);
+    rememberOpened(alex, page.items[0]);
+    assert.equal(recentsOf(alex).opened[0].jacket, undefined);
+  });
+
   it("leaves out what cannot be an artifact's address", async () => {
     sites.alex = [site("good_-1"), site(".."), site("a/b"), site("a%2fb"), site("")];
     const page = await readArtifacts(await add("alex"), 0, never);

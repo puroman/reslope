@@ -243,7 +243,7 @@ export async function commitUploadedVersion(request: Request, input: UploadCommi
   if (!fileCount && !packageMeta?.directories.length) throw new Error("No files were written");
   if (!packageMeta) assertProjectSize(byteSize, limits.maxBytes);
   const about = await readArtifactFile(storage, siteId, versionId), capabilities = declaredCapabilities(about, input.capabilities);
-  const version = { entry, packageMeta, fileCount, byteSize, source: "upload", official, capabilities } as const;
+  const version = { entry, packageMeta, documentFormat: document?.format, fileCount, byteSize, source: "upload", official, capabilities } as const;
   const hints = { uploads: files };
 
   if (targetSlug) {
@@ -280,7 +280,7 @@ export async function commitUploadedVersion(request: Request, input: UploadCommi
 export async function createSite(input: UploadInput, owner: Owner = {}, ctx?: AuditContext): Promise<Published> {
   const { draft, official } = input;
   if (draft && official) throw new BadRequestError("Draft and Official cannot be set together");
-  const { files, entry, title, kind } = await applyDocumentConversion(normalizeUpload(input));
+  const { files, entry, title, kind, document } = await applyDocumentConversion(normalizeUpload(input));
   await assertRoom(owner, sizeOfFiles(files), 1);
   const siteId = createId("site"), versionId = createId("ver"), storage = getPublisher();
   return publishSite(siteId, versionId, {
@@ -290,7 +290,7 @@ export async function createSite(input: UploadInput, owner: Owner = {}, ctx?: Au
       const about = await readArtifactFile(storage, siteId, versionId), capabilities = declaredCapabilities(about, input.capabilities);
       return {
         site: await newSiteRow(siteId, owner, { draft, title: input.title?.trim() || about?.name || title, kind, visibility: policy.defaultVisibility }),
-        version: { id: versionId, siteId, entry, ...size, source: "upload", official, capabilities },
+        version: { id: versionId, siteId, entry, ...size, documentFormat: document?.format, source: "upload", official, capabilities },
         audit: ctx && auditRow(ctx, siteId, versionId, "create"),
       };
     },
@@ -299,13 +299,13 @@ export async function createSite(input: UploadInput, owner: Owner = {}, ctx?: Au
 
 /** Publishes a version that takes every file from the upload and none from the version before it. */
 async function publishReplacement(
-  site: Site, { official, capabilities }: UploadInput, { entry, files }: NormalizedUpload, source: "upload" | "edit",
+  site: Site, { official, capabilities }: UploadInput, { entry, files, document }: NormalizedUpload, source: "upload" | "edit",
   ctx: AuditContext, expectedVersionId?: string,
 ) {
   await assertRoom(site, sizeOfFiles(files));
   const storage = getPublisher();
   const stage = async (versionId: string) => ({
-    entry, ...await storage.writeVersionFiles(site.id, versionId, files), source, official,
+    entry, documentFormat: document?.format, ...await storage.writeVersionFiles(site.id, versionId, files), source, official,
     capabilities: declaredCapabilities(await readArtifactFile(storage, site.id, versionId), capabilities),
   });
   return publishVersion(site, { ctx, stage }, expectedVersionId);
@@ -493,7 +493,7 @@ export async function forkSite(
       return {
         site: await newSiteRow(siteId, owner, { title: `${source.title} (copy)`, kind: source.kind, visibility }),
         version: {
-          id: versionId, siteId, entry, packageMeta, capabilities, source: "fork",
+          id: versionId, siteId, entry, packageMeta, capabilities, documentFormat: original.documentFormat, source: "fork",
           byteSize: copied.byteSize, fileCount: packageMeta ? original.fileCount : copied.fileCount,
         },
         audit: ctx && {
@@ -521,7 +521,7 @@ export async function rollbackTo(slug: string, versionId: string, ctx?: AuditCon
       const copied = await storage.measureVersion(site.id, copyId);
       await assertRoom(site, copied.byteSize);
       return {
-        entry, packageMeta, capabilities, source: "rollback",
+        entry, packageMeta, capabilities, documentFormat: target.documentFormat, source: "rollback",
         byteSize: copied.byteSize, fileCount: packageMeta ? target.fileCount : copied.fileCount,
       };
     },

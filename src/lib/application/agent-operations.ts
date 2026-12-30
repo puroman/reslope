@@ -84,11 +84,11 @@ export async function find(request: Request, { query: q, scope, tags, include_dr
 type Card = { slug: string; require_visual?: boolean; card?: Partial<PreviewCard>; html?: string; png?: string; mode?: string; expected_version?: string; expected_preview_revision?: number };
 export async function preview(request: Request, { slug, require_visual, card, html, png, mode, ...revision }: Card) {
   if ([card, html, png, mode].filter(value => value !== undefined).length !== 1) throw new BadRequestError("Provide exactly one of card, html, png or mode");
-  if (require_visual && html === undefined && png === undefined && !card?.image) throw new BadRequestError("This preview step needs a visual. Supply html with a static diagram or chart based on the artifact, png, or card.image. The artifact is already published.");
+  if (require_visual && html === undefined && png === undefined && !card?.image && !card?.template) throw new BadRequestError("This preview step needs a visual. Supply html with a static diagram or chart based on the artifact, png, card.template or card.image. The artifact is already published.");
   const target = { slug, query: query(revision) };
   if (mode === "default") return callApi(request, "preview_clear", target);
   const saved = await callApi(request, "preview_set", { ...target, body: mode ? { [mode]: true } : { card, html, png } });
-  if (card && !card.image) saved.notice = "Saved fallback text. The feed still uses the existing capture or root preview. To supply a new visual, call this tool with html or png.";
+  if (card && !card.image && !card.template) saved.notice = "Saved fallback text. The feed still uses the existing capture or root preview. To supply a new visual, call this tool with html or png.";
   else if (saved.layout?.checked && saved.layout.problems.length) saved.notice = `Saved, but the rendered preview has layout problems (see layout.problems). Fix them and call this tool again with the corrected html, the same slug and expected_preview_revision ${saved.revision}.`;
   return saved;
 }

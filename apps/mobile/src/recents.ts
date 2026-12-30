@@ -33,6 +33,13 @@ export function recentsOf({ id }: Pick<Library, "id">) {
 function change({ id }: Library, next: Partial<Recents>) {
   if (gone.has(id)) return;
   const recents = { ...recentsOf({ id }), ...next };
+  // Authored facts belong to the version-checked library only.
+  recents.opened = recents.opened.map(item => {
+    const copy = { ...item };
+    delete copy.jacket;
+    delete copy.illustrated;
+    return copy;
+  });
   kept.set(id, recents);
   // A phone without space knows it until the app is closed.
   try { file(id).write(JSON.stringify(recents)); } catch { /* Nobody misses it enough to be told. */ }

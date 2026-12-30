@@ -1,3 +1,4 @@
+import { useIllustratedCovers } from "./cover-preference";
 import { type ReactNode, type HTMLAttributes, useRef } from "react";
 import { Globe, KeyRound, Link2, Lock, LogIn, Users, type LucideIcon } from "lucide-react";
 import { cn } from "../cn";
@@ -36,12 +37,13 @@ export default function ArtifactCard<T extends CardSite>({ site, SiteLink, layou
 }) {
   const { t, locale } = useUi();
   const { title, slug, status } = site;
+  const illustrated = useIllustratedCovers();
   const source = coverSource(site, artifactReferenceHref(slug, status), href, preview);
   const author = site.relationship === "owned" ? t("You") : site.authorName;
   const line = (time: string) => author ? `${author} · ${unavailable ?? time}` : unavailable ?? time;
   return <div className="lib-card min-w-0" {...useCardMenu()}>
     <Card title={title} layout={layout} actions={actions}
-      cover={unavailable || site.kind === "document" ? <Cover site={site} />
+      cover={unavailable || site.kind === "document" || (illustrated && site.illustration) ? <Cover site={site} plain={!!unavailable} />
         : <ProgressivePreview site={source.site} src={source.src} key={[slug, site.updatedAt, source.src].join(":")} />}
       renderLink={link => <SiteLink {...link} href={source.href} slug={slug} aria-label={t("Open {title}", { title })} />}
       meta={<>

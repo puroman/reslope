@@ -157,7 +157,7 @@ A request that a limit refuses gets `429`. `Retry-After` is the number of second
 | `PUT /api/v1/artifacts/<slug>/lifecycle` | Active, retired or superseded |
 | `GET, PUT /api/v1/artifacts/<slug>/tags` | Its tags |
 | `GET, PUT /api/v1/artifacts/<slug>/description` | Its description |
-| `GET, PUT, DELETE /api/v1/artifacts/<slug>/preview` | Its picture in lists |
+| `GET, PUT, DELETE /api/v1/artifacts/<slug>/preview` | Its [picture in lists](#illustrated-covers) |
 | `GET /api/v1/artifacts/<slug>/preview-address` | [Show a version in an app](#show-a-version-in-an-app) |
 | `POST /api/v1/artifacts/<slug>/ownership` | Give it to another owner |
 | `GET /api/v1/operations/<key>` | The result of a write sent with `Idempotency-Key` |
@@ -314,6 +314,19 @@ While a job holds a publication key, `GET /api/v1/operations/<key>` returns `sta
 | `POST, DELETE /api/v1/admin/artifacts/<slug>/shares/<shareId>/grants` | [Invite someone to a separate link](#invite-someone-to-a-separate-link) or remove them, with a reason |
 | `GET, POST /api/v1/admin/artifacts/<slug>/bindings` | Roles given on it |
 | `PATCH, DELETE /api/v1/admin/artifacts/<slug>/bindings/<id>` | Change or remove one |
+
+## Illustrated covers
+
+Pass `preview` on publication or PUT `{"card":{"template":"report","facts":["84%"]}}`
+to `/api/v1/artifacts/<slug>/preview` with the usual `expected_version` and
+`expected_preview_revision` guards. See [templates and limits](../src/content/preview-skill.md).
+This saves a card for the current version. Change it with the next publication. GET returns
+the current choice. DELETE restores automatic selection. Documents retain automatic covers.
+
+When available, feed and explore items include `illustration` (the template object for the
+recommended version) or `documentFormat` (pdf, doc, docx, ppt or pptx). Both are optional.
+Render illustration text as plain text. Clients without illustration support still use
+the usual thumbnail or sandbox. The thumbnail endpoint returns the conventional image.
 
 ## Find an artifact in a workspace
 

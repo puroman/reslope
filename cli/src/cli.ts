@@ -630,7 +630,7 @@ function publishing(s: Session) {
         ? await c.sitePreview(slug, versionId).catch(() => undefined) : undefined;
       const args = preview?.previewNextStep?.arguments;
       const previewNextStep = args && {
-        message: t("The feed uses an automatic capture. For a new report, prototype or gallery, finish its feed visual before returning the link. Show the key screen, draw the headline chart, or pair comparison frames. A heading and chips alone repeat the listing. Keep automatic capture for an explicit quick upload or when it already shows the chosen subject."),
+        message: t("The feed uses an automatic capture. For a new report, prototype or gallery, finish its feed visual before returning the link. Use --card with an illustrated template for this version, show the key screen, draw the headline chart, or pair comparison frames. A heading and chips alone repeat the listing. Keep automatic capture for an explicit quick upload or when it already shows the chosen subject."),
         command: next(`preview --png "<local-file>" --expected-version ${args.expected_version} --expected-preview-revision ${args.expected_preview_revision}`, args.slug),
       };
       const steps = guidance(c, site), own = await made(s, c, site), opens = own ? own.fields.visibility : visibility;
@@ -1154,7 +1154,7 @@ function library(s: Session) {
   type Preview = { card?: string; png?: string; html?: string; clear?: boolean; auto?: boolean; page?: boolean; expectedVersion?: string; expectedPreviewRevision?: string; save?: string; for?: "link" };
   program.command("preview").description(t("Show or set an artifact's feed card without a new version; works for single pages too"))
     .argument("<slug>", t("artifact identifier"), identifier)
-    .option("--card <json>", 'server-rendered card, e.g. \'{"headline":"Q3 churn","summary":"Who left and why","facts":["Cloud","Q3"]}\'')
+    .option("--card <json>", t('feed card or illustrated cover for this version, e.g. {"template":"report","facts":["84%"]}'))
     .option("--html <file>", t("static HTML card (scripts are removed), 1280x800"))
     .option("--png <file>", t("PNG card, 1280x800"))
     .option("--auto", t("card from the title, description, tags and first heading"))

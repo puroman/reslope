@@ -181,3 +181,49 @@ describe("custom previews and server cards", () => {
     expect(html).not.toMatch(/https?:\/\//);
   });
 });
+
+it("keeps an explicit template out of the conventional capture and suppresses further preview prompts", async () => {
+  const owner = await actor();
+  const { site, version } = await createSite({ mode: "paste", html: "<h1>Hidden heading</h1>" }, { ownerId: owner.user.id });
+  const { flushThumbnailsForTests } = await import("@/lib/thumbnails");
+  await flushThumbnailsForTests();
+  requests = [];
+  const { PUT } = await import("@/lib/application/site-preview");
+  const card = { template: "dashboard", headline: "Peak <day>", series: [4, 6, 2, 9, 5] };
+  const save = (value: unknown) => PUT(put("/preview", owner.headers, { card: value }), params(site.slug));
+  for (const bad of [{ ...card, template: "unknown" }, { ...card, image: "x" }, { ...card, series: [-2, 3] },
+    { ...card, series: Array(49).fill(1) }, { ...card, template: "recipe" }, { template: "todo", done: 2, facts: ["One"] }]) {
+    expect((await save(bad)).status).toBe(400);
+  }
+  expect(await (await save(card)).json()).toMatchObject({ source: "card", card, revision: 1 });
+  await flushThumbnailsForTests();
+  expect(requests.map(r => r.path)).toEqual(["/forms/chromium/screenshot/url"]);
+  expect(requests[0].url).toContain("__artifact_frame");
+  const { publicationPreview } = await import("@/lib/application/publication-preview");
+  expect(await publicationPreview({ slug: site.slug, versionId: version.id })).toBeUndefined();
+});
+
+it("projects an authored cover only on the matching readable feed version without a renderer", async () => {
+  const { readFeed } = await import("../apps/api/src/directory");
+  const { PUT } = await import("@/lib/application/site-preview");
+  const url = process.env.RESLOPE_GOTENBERG_URL;
+  delete process.env.RESLOPE_GOTENBERG_URL;
+  try {
+    const owner = await actor();
+    const { site, version } = await createSite({ mode: "paste", html: "<h1>Secrets</h1>" }, { ownerId: owner.user.id });
+    const card = { template: "report", facts: ["84%"] };
+    const feed = async () => (await (await readFeed(new Request(origin + "/?controls=cards", { headers: owner.headers }))).json()).sites[0];
+    await PUT(put("/preview", owner.headers, { card }), params(site.slug));
+    expect(await feed()).toMatchObject({ illustration: card });
+    expect(JSON.stringify(await feed())).not.toContain("Secrets</h1>");
+    await editSite(site.slug, { content: "<h1>Updated</h1>" }, testAudit());
+    expect((await feed()).illustration).toBeUndefined();
+    await PUT(put("/preview", owner.headers, { card }), params(site.slug));
+    await rbacQuery("UPDATE sites SET official_version_id=$1 WHERE id=$2", [version.id, site.id]);
+    expect((await feed()).illustration).toBeUndefined();
+    await rbacQuery("UPDATE sites SET official_version_id=NULL, taken_down_at=1 WHERE id=$1", [site.id]);
+    expect((await feed())?.illustration).toBeUndefined();
+  } finally {
+    process.env.RESLOPE_GOTENBERG_URL = url;
+  }
+});
