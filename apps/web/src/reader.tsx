@@ -277,7 +277,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     return () => { stop?.(); setDataTime(undefined); };
   }, [controls, sharesData, frameKey, servesComposer, confirmDownload, dataRequest]);
   const freshness = controls && dataTime?.frame === frameKey &&
-    <DataFreshness className={cn("reader-data-freshness inline-flex flex-wrap items-baseline gap-x-2", noteClass)} updatedAt={dataTime.time} />;
+    <DataFreshness className={cn("reader-data-freshness inline-flex basis-full flex-wrap items-baseline gap-x-2", noteClass)} updatedAt={dataTime.time} />;
   const route = shareToken ? `/v/${encodeURIComponent(shareToken)}` : `/s/${encodeURIComponent(slug)}`;
   const preview = <iframe key={frameKey} className={cn("fs-frame", closed && "invisible")} ref={frameRef} aria-label={t("Preview of {artifact}", { artifact: title })} data-preview-src={src}
     onLoad={() => { sendPreviewTheme(); setSlideshow(undefined); }} referrerPolicy="no-referrer" allow="fullscreen" sandbox={artifact.kind === "folder"
@@ -368,9 +368,9 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   /** What closes late takes only itself away, not what the reader opened since. */
   const show = (name: Surface) => (open: boolean) => setSurface(now => open ? name : now === name ? undefined : now);
   const menu = <>
-    {(level || freshness || Boolean(details?.participants?.length)) && <div role="presentation" className="reader-access grid gap-2 px-3 pt-2 pb-1.5">
+    {(level || freshness || Boolean(details?.participants?.length)) && <div role="presentation" className="reader-access flex flex-wrap items-center justify-between gap-2 px-3 pt-2 pb-1.5">
       {level && <span className="flex items-center gap-3 text-base/6 [&>svg]:size-5 [&>svg]:flex-none [&>svg]:text-muted-foreground"><AccessIcon aria-hidden="true" />{level}</span>}
-      <ReaderPeople className="justify-self-start" participants={details?.participants} max={5} />
+      <ReaderPeople participants={details?.participants} max={5} />
       {freshness}
     </div>}
     {(level || freshness) && <Separator />}
