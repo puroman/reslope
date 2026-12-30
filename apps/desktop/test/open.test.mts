@@ -323,6 +323,38 @@ it("reconnects a missing shortcut account even with another one signed in on the
   assert.ok(!acme.server.calls.some(call => call.path.endsWith("/feed")));
 });
 
+it("keeps an authenticated shortcut frame on first display and removes it when hidden", async () => {
+  const report = await makeShortcut(acme, "Weekly report");
+  await app.ask("link", report.launch);
+  await showsIn(acme, report.path, "Weekly report");
+  // A desktop view can finish loading behind the shell. Its first visibility
+  // event is then a reveal, with no corresponding background transition.
+  const visible = (value: boolean) => run<boolean>(acme.view, `{
+    Object.defineProperty(document, "hidden", { configurable: true, value: ${!value} });
+    document.dispatchEvent(new Event("visibilitychange"));
+    !!document.querySelector(".fs-viewer iframe");
+  }`);
+  await run(acme.view, 'document.querySelector(".fs-viewer iframe").dataset.first = "yes"');
+  acme.server.calls.length = 0;
+  assert.equal(await visible(true), true);
+  await until(() => acme.server.calls.filter(call => call.path === "/api/v1" + report.path && call.status === 200).length >= 2,
+    "The shortcut did not check access on first display");
+  await showsIn(acme, report.path, "Weekly report");
+  assert.ok(await run(acme.view, '!!document.querySelector("iframe[data-first]")'));
+  assert.equal(await visible(false), false);
+  assert.equal(await visible(true), false);
+  await showsIn(acme, report.path, "Weekly report");
+  assert.ok(await run(acme.view, '!!document.querySelector(".fs-viewer iframe:not([data-first])")'));
+  assert.equal(await visible(false), false);
+  await acme.ask("/artifacts/" + report.slug, { method: "DELETE" });
+  acme.server.calls.length = 0;
+  assert.equal(await visible(true), false);
+  await until(() => run(acme.view, 'document.body.innerText.includes("Can’t open this shortcut")'), "The revoked shortcut reappeared");
+  assert.equal(await run(acme.view, '!!document.querySelector("iframe") || document.body.innerText.includes("Weekly report")'), false);
+  assert.ok(!acme.server.calls.some(call => call.path.startsWith("/api/preview/")));
+  await run(acme.view, 'delete document.hidden');
+});
+
 it("opens the original account and reader directly from two warm and cold shortcuts", async () => {
   const one = await makeShortcut(acme, "Weekly report"), two = await makeShortcut(north, "Flight plan");
   await app.ask("link", one.launch);

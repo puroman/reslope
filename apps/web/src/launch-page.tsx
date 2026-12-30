@@ -92,18 +92,25 @@ export function LaunchPage({ page: { result, address, icon }, basename }: { page
       flushSync(() => hide());
       refresh();
     };
+    const visibilityChanged = () => {
+      // A new desktop reader can finish both access checks behind the shell.
+      // Recheck on its first reveal without restarting an already running app.
+      // A real hide or account change still discards the previous frame.
+      if (import.meta.env.VITE_DESKTOP && !document.hidden && !suspended) refresh();
+      else resume();
+    };
     const stop = watchAccount(certain => { if (certain || suspended) resume(); else refresh(); });
     if (!import.meta.env.VITE_DESKTOP) window.addEventListener("beforeinstallprompt", offered);
     window.addEventListener("pagehide", hidePage);
     window.addEventListener("online", resume);
-    document.addEventListener("visibilitychange", resume);
+    document.addEventListener("visibilitychange", visibilityChanged);
     if (!import.meta.env.VITE_DESKTOP) refresh();
     return () => {
       stop();
       window.removeEventListener("beforeinstallprompt", offered);
       window.removeEventListener("pagehide", hidePage);
       window.removeEventListener("online", resume);
-      document.removeEventListener("visibilitychange", resume);
+      document.removeEventListener("visibilitychange", visibilityChanged);
     };
   }, [address, basename, icon]);
   if (blocked === null || result.state === "checking" || result.state === "ready" && blocked === result.readerBinding) {
