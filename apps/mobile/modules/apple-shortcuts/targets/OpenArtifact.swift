@@ -1,6 +1,6 @@
 import Foundation
 import AppIntents
-import AppleShortcuts
+internal import AppleShortcuts
 
 // App target only. OpenIntent brings this process to the foreground.
 struct OpenArtifact: OpenIntent {

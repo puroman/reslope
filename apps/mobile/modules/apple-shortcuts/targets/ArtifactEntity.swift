@@ -1,6 +1,6 @@
 import AppIntents
 #if !RESLOPE_WIDGET
-import AppleShortcuts
+internal import AppleShortcuts
 #endif
 
 struct ArtifactEntity: AppEntity {
