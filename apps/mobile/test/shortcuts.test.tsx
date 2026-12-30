@@ -80,6 +80,8 @@ it("opens the reader in the originating account, offers its own menu and removes
 it("never renders an artifact that took over the slug", async () => {
   await draw(launch(async () => ({ ...ready, siteId: "another" })));
   assert.equal(document.querySelector("iframe"), null);
+  assert.match(text(), /Can’t open shortcut/);
+  assert.doesNotMatch(text(), /Private test|@/);
 });
 
 it("keeps failure states neutral, then retries in place", async () => {

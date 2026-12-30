@@ -384,8 +384,12 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, shortc
     return (
       <View className="flex-1 bg-background" style={{ paddingLeft: insets.left, paddingRight: insets.right }}>
         <Bars />
-        <Header title={problem === "missing" ? "" : title} />
-        <Unopened problem={problem} library={library} onBack={onBack} onOpen={() => void reading.open()} />
+        <Header title={shortcut || problem === "missing" ? "" : title} />
+        {shortcut && problem === "missing"
+          ? <Centered icon="missing" title={t("Can’t open shortcut")} text={t("This artifact may have been removed or your access may have changed.")}>
+            <Button label={t("Back to library")} onPress={onBack} />
+          </Centered>
+          : <Unopened problem={problem} library={library} onBack={onBack} onOpen={() => void reading.open()} />}
         {ended && <Left comments={comments} />}
       </View>
     );
