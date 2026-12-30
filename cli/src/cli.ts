@@ -1151,7 +1151,7 @@ function library(s: Session) {
       });
       if (failures.length) throw new CliError(`Some changes were not saved (${failures.join("; ")}). The others were saved; rerun set with only the failed options.`, EXIT.partly);
     });
-  type Preview = { card?: string; png?: string; html?: string; clear?: boolean; auto?: boolean; page?: boolean; expectedVersion?: string; expectedPreviewRevision?: string; save?: string; for?: "link" };
+  type Preview = { card?: string; png?: string; html?: string; clear?: boolean; auto?: boolean; page?: boolean; expectedVersion?: string; expectedPreviewRevision?: string; expectedRecommendation?: string; save?: string; for?: "link" };
   program.command("preview").description(t("Show or set an artifact's feed card without a new version; works for single pages too"))
     .argument("<slug>", t("artifact identifier"), identifier)
     .option("--card <json>", t('feed card or illustrated cover for this version, e.g. {"template":"report","facts":["84%"]}'))
@@ -1162,6 +1162,7 @@ function library(s: Session) {
     .option("--clear", t("remove the custom preview"))
     .option("--expected-version <id>", t("require this current artifact version before writing"))
     .option("--expected-preview-revision <n>", t("require this preview revision before writing"))
+    .option("--expected-recommendation <id>", t("require this version in the active library"))
     .option("--save <file>", t("save the captured picture to this file, excluding local illustrations"))
     .addOption(new Option("--for <what>", t("with --save: the picture that chats show for a link to the artifact")).choices(["link"]))
     .action(async (slug: string, { save, for: shown, ...flags }: Preview) => {
@@ -1169,10 +1170,10 @@ function library(s: Session) {
         if (!save || Object.keys(flags).length) usage("--save FILE stands alone, or with --for link");
         return savePicture(s, slug, save, !!shown);
       }
-      const { expectedVersion: expected_version, expectedPreviewRevision: expected_preview_revision, ...actions } = flags;
+      const { expectedVersion: expected_version, expectedPreviewRevision: expected_preview_revision, expectedRecommendation: expected_recommendation, ...actions } = flags;
       const choices = Object.entries(actions).filter(([, v]) => v !== undefined && v !== false);
       if (choices.length > 1) usage("choose one of --card, --html, --png, --auto, --page or --clear");
-      const c = client(choices.length > 0), guard = { expected_version, expected_preview_revision };
+      const c = client(choices.length > 0), guard = { expected_version, expected_preview_revision, expected_recommendation };
       async function request() {
         switch (choices[0]?.[0]) {
           case "clear": return c.clearSitePreview(slug, guard);

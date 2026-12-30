@@ -15,6 +15,7 @@ export const illustrationSchema = z.strictObject({
   template: z.enum(coverTypes).describe("Illustrated cover for this version. Use only facts this audience may see."),
   headline: z.string().trim().min(1).max(90).optional().describe("Short title. Defaults to the artifact title."),
   summary: z.string().trim().min(1).max(220).optional().describe("Short footer, e.g. measure and period."),
+  useDescription: z.literal(true).optional().describe("Use the reader's current artifact description as the footer instead of storing a summary."),
   facts: z.array(z.string().trim().min(1).max(48)).min(1).max(4).optional().describe("Ordered names for app or todo, ingredients for recipe, one key figure for report or one short label for task or deck."),
   series: z.array(z.number().min(0).max(1e12)).min(2).max(48).optional().describe("Dashboard only. Values in order, same unit, zero baseline."),
   done: z.number().int().min(0).max(4).optional().describe("To-do list only. Number of leading facts already complete."),
@@ -22,8 +23,9 @@ export const illustrationSchema = z.strictObject({
   artwork: z.union([z.enum(artworkNames), z.array(mark).min(1).max(40)]).optional()
     .describe("A subject or an original illustration of 1–40 filled shapes on 240 × 120. Omit for a data graphic."),
   edition: z.int().min(0).max(65535).optional().describe("Pin a composition and its automatic colors. Otherwise each artifact gets its own."),
-}).superRefine(({ template, series, done, facts, artwork }, ctx) => {
+}).superRefine(({ template, series, done, facts, artwork, summary, useDescription }, ctx) => {
   const issue = (message: string) => ctx.addIssue({ code: "custom", message });
+  if (useDescription && summary) issue("Choose a fixed summary or the current description");
   if (artwork && (series || (facts && template !== "recipe"))) issue("Choose artwork or a data graphic. Recipe ingredients can accompany either");
   if (Array.isArray(artwork) && artwork.some(({ x, y, w, h }) => x + w > 240 || y + h > 120)) issue("Keep shapes inside 240 × 120 before rotation");
   if (series && template !== "dashboard") issue("Only dashboards take a series");

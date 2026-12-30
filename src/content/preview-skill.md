@@ -20,6 +20,12 @@ people who turn off illustrations and raster exports still use the conventional 
 preview. A document upload keeps its automatic cover. Use a type tag such as `type:deck`
 for an older presentation or `type:research-paper` for a paper. Do not submit a custom card for it.
 
+When changing a cover someone picked in the library, also pass its recommended version ID as
+`expected_recommendation` to `reslope_set_preview` or `--expected-recommendation` to `reslope preview`.
+On a conflict, reopen the artifact and check which version readers see. Omit that extra guard when
+preparing a draft. To follow the current description without copying it, use `"useDescription":true`
+in the card and omit `summary`. For a fixed footer, use only `summary`.
+
 | Choose by content | Example object |
 |---|---|
 | No clear type | `{"template":"generic","headline":"Loose ends","summary":"Field kit"}` |

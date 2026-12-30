@@ -954,6 +954,7 @@
         "parameters": [
           {"name": "slug", "in": "path", "required": true, "schema": {"type": "string"}},
           {"name": "expected_version", "in": "query", "schema": {"type": "string"}},
+          {"name": "expected_recommendation", "in": "query", "description": "For a library edit, require this version to still be current and recommended on the active artifact.", "schema": {"type": "string"}},
           {"name": "expected_preview_revision", "in": "query", "schema": {"type": "integer", "minimum": 0}}
         ],
         "requestBody": {
@@ -1029,6 +1030,7 @@
         "parameters": [
           {"name": "slug", "in": "path", "required": true, "schema": {"type": "string"}},
           {"name": "expected_version", "in": "query", "schema": {"type": "string"}},
+          {"name": "expected_recommendation", "in": "query", "description": "For a library edit, require this version to still be current and recommended on the active artifact.", "schema": {"type": "string"}},
           {"name": "expected_preview_revision", "in": "query", "schema": {"type": "integer", "minimum": 0}}
         ],
         "responses": {

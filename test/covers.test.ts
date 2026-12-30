@@ -109,6 +109,12 @@ it("gives papers with the same title their own drawing and inks, stable across l
   expect(geometry()).toEqual(geometry({ paper: "#224d56", accent: "#fac723" }));
 });
 
+it("uses either a live description or a fixed footer", () => {
+  const card = { template: "research", useDescription: true };
+  expect(illustrationSchema.parse(card)).toEqual(card);
+  expect(illustrationSchema.safeParse({ ...card, summary: "Old" }).success).toBe(false);
+});
+
 it("fits every subject on every stock without forging labels or remote image references", () => {
   for (const artwork of artworkNames) for (const template of coverTypes) {
     const { layers } = coverDesign({ template, artwork, headline: "Notes", summary: "Public", edition: 11 });

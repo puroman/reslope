@@ -72,7 +72,7 @@ function Controls({ view, card, onChange, onImport }: {
   const imported = source !== undefined ? readCard(source) : undefined;
   return <>
     <div className="mx-auto aspect-[8/5] w-full max-w-72">
-      <Cover site={{ slug: view.slug, title, kind: view.kind, updatedAt: 0, illustration: card }} />
+      <Cover site={{ slug: view.slug, title, kind: view.kind, updatedAt: 0, description: view.description, illustration: card }} />
     </div>
     <div className="flex flex-wrap justify-center gap-2">
       <Button variant="secondary" onClick={recolor}><Palette />{t("New colors")}</Button>
@@ -108,8 +108,10 @@ function Controls({ view, card, onChange, onImport }: {
         <Input maxLength={90} placeholder={view.title} value={card.headline ?? ""} onChange={event => onChange({ ...card, headline: event.target.value || undefined })} />
       </Field>
       <Field label={t("Footer")}>
-        <Input maxLength={220} placeholder={t(coverNames[card.template])} disabled={card.template === "recipe" && !!card.facts}
-          value={card.summary ?? ""} onChange={event => onChange({ ...card, summary: event.target.value || undefined })} />
+        <Input maxLength={220} placeholder={(card.useDescription && view.description) || t(coverNames[card.template])}
+          disabled={card.template === "recipe" && !!card.facts} value={card.summary ?? ""} onChange={event => onChange({
+            ...card, summary: event.target.value || undefined, useDescription: event.target.value ? undefined : view.initial.useDescription,
+          })} />
       </Field>
     </div>
     {data && <Hint>{t("Choosing a picture replaces the data graphic on this cover. The artifact stays unchanged.")}</Hint>}

@@ -1,4 +1,4 @@
-import { coverType } from "@reslope/contracts/covers";
+import { coverType, withCoverDescription } from "@reslope/contracts/covers";
 import { illustrationSchema } from "@reslope/contracts/covers/input";
 import { ArtifactApiError, createArtifactClient } from "@reslope/client";
 import { canonicalPreviewPath } from "@reslope/contracts/discussions/preview-path";
@@ -55,8 +55,9 @@ function artifact(listing: Listing, card?: DirectoryCardDetails): Artifact {
     && (!version || thumbnailVersion === version || thumbnailVersion.startsWith(`${version}.p`));
   const selected = kind !== "document" && !card?.takenDownAt && illustration ? illustrationSchema.safeParse(illustration).data : undefined;
   const template = coverType({ kind, tags, documentFormat });
-  const jacket = selected ?? (!card?.takenDownAt && (template !== "generic" || description)
-    ? { template, summary: typeof description === "string" ? cleanName(description, 200) : undefined } : undefined);
+  const automatic = !card?.takenDownAt && (template !== "generic" || description);
+  const jacket = selected || automatic ? withCoverDescription(selected ?? { template, useDescription: true },
+    typeof description === "string" ? cleanName(description, 220) : undefined) : undefined;
   return {
     ...(jacket && { jacket }), ...(selected && { illustrated: true }),
     slug, title: cleanName(title ?? "", longestTitle) || slug, kind, updatedAt, own: relationship === "owned", pinned: pinned === true, author: cleanName(authorName ?? "") || undefined,

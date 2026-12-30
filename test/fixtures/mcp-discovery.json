@@ -239,6 +239,11 @@
                             "minLength": 1,
                             "maxLength": 220
                           },
+                          "useDescription": {
+                            "description": "Use the reader's current artifact description as the footer instead of storing a summary.",
+                            "type": "boolean",
+                            "const": true
+                          },
                           "facts": {
                             "description": "Ordered names for app or todo, ingredients for recipe, one key figure for report or one short label for task or deck.",
                             "minItems": 1,
@@ -1175,6 +1180,11 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 220
+                          },
+                          "useDescription": {
+                            "description": "Use the reader's current artifact description as the footer instead of storing a summary.",
+                            "type": "boolean",
+                            "const": true
                           },
                           "facts": {
                             "description": "Ordered names for app or todo, ingredients for recipe, one key figure for report or one short label for task or deck.",
@@ -3950,6 +3960,11 @@
                         "minLength": 1,
                         "maxLength": 220
                       },
+                      "useDescription": {
+                        "description": "Use the reader's current artifact description as the footer instead of storing a summary.",
+                        "type": "boolean",
+                        "const": true
+                      },
                       "facts": {
                         "description": "Ordered names for app or todo, ingredients for recipe, one key figure for report or one short label for task or deck.",
                         "minItems": 1,
@@ -4135,6 +4150,12 @@
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 9007199254740991
+              },
+              "expected_recommendation": {
+                "description": "For a library edit, require this version to still be current and recommended on the active artifact.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
               },
               "tenant_id": {
                 "description": "Destination tenant for creation; defaults to the account tenant.",

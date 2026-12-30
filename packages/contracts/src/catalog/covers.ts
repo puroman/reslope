@@ -21,6 +21,7 @@ export interface Illustration {
   template: CoverType;
   headline?: string;
   summary?: string;
+  useDescription?: true;
   facts?: string[];
   series?: number[];
   done?: number;

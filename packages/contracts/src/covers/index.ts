@@ -26,6 +26,14 @@ export function coverSummary(value?: string | null) {
   return value?.trim().slice(0, 220).replace(/[\ud800-\udbff]$/, "").trimEnd() || undefined;
 }
 
+/** Resolve the footer using the listing the reader can see. Never save a
+ * snapshot of the description when just the artwork or palette changes. */
+export function withCoverDescription(card: Illustration, description?: string | null): Illustration {
+  if (!card.useDescription) return card;
+  const { useDescription, ...rest } = card;
+  return { ...rest, summary: coverSummary(description) };
+}
+
 type Input = Illustration & { headline: string };
 type Shape = { x: number; y: number; width: number; height: number; color: string; radius: number; angle: number; compact?: boolean; shadow?: boolean };
 type Label = { x: number; y: number; text: string; size: number; color: string; weight: number; spacing: number; width: number };

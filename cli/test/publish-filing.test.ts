@@ -223,6 +223,21 @@ it("gives no next for RESLOPE_TOKEN, and says that the command needs it", async 
   expect(error!.message).toContain("(with the same RESLOPE_TOKEN)");
 });
 
+it("passes the optional library version guard on both preview edits and removal", async ({ dir, server }) => {
+  const { cli, publish, state } = await desk(dir, server);
+  expect((await publish([])).code).toBe(0);
+  const seen: [string, string | null][] = [];
+  for (const flags of [["--card", '{"template":"research","useDescription":true}'], ["--clear"]]) {
+    const run = await cli(["preview", state().slug, "--expected-recommendation", "current/id", ...flags], async (url, init) => {
+      const request = new URL(String(url));
+      if (request.pathname.endsWith("/preview")) seen.push([init?.method ?? "GET", request.searchParams.get("expected_recommendation")]);
+      return fetch(url, init);
+    });
+    expect(run.code).toBe(0);
+  }
+  expect(seen).toEqual([["PUT", "current/id"], ["DELETE", "current/id"]]);
+});
+
 it("ties the first preview write to just the new publication and an untouched card", async ({ dir, server }) => {
   const { publish, state } = await desk(dir, server);
   let query: URLSearchParams | undefined;
@@ -238,6 +253,7 @@ it("ties the first preview write to just the new publication and an untouched ca
   const [created] = server.state.sites.values();
   expect(query?.get("expected_version")).toBe(created.versions[0].id);
   expect(query?.get("expected_preview_revision")).toBe("0");
+  expect(query?.has("expected_recommendation")).toBe(false);
   expect(sent.error?.next).toContain("preview");
   expect(sent.error?.next).not.toContain("--card");
   expect(sent.error?.message).toContain("Inspect");
