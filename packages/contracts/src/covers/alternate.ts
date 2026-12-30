@@ -15,8 +15,7 @@ function map({ ink, ground, accent, second, line, rect, dot, random }: Brush) {
     }
   }
   const mid = x + 65 + random() * 27;
-  for (const c of [ground, accent]) {
-    const weight = c === ground ? 14 : 8;
+  for (const [c, weight] of [[ground, 14], [accent, 8]] as const) {
     line(x + 17, 84, mid, 84, weight, c);
     line(mid, 84, mid + 43, 41, weight, c);
     line(mid + 43, 41, x + 156, 41, weight, c);

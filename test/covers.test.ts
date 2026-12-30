@@ -230,7 +230,7 @@ it("varies entire scenes for the same brief and follows a specific subject until
     scenes.add(JSON.stringify(art.map(mark => [Math.round(mark.width / 20), "height" in mark && Math.round(mark.height / 20)])));
   }
   expect(scenes.size).toBe(8);
-  const subjects = ["Herons", "Dragonflies", "Water lilies", "Frogs", "Reeds", "Ducks", "Wetland fish", "Turtles"];
+  const subjects = ["Frogs", "Dragonflies", "Water lilies", "Herons", "Reeds", "Ducks", "Wetland fish", "Turtles"];
   for (const [i, summary] of subjects.entries()) {
     const card = { ...study, summary };
     const cover = coverDesign(card, "same-id");
@@ -240,6 +240,13 @@ it("varies entire scenes for the same brief and follows a specific subject until
     expect(coverDesign({ ...card, colors: cover.colors }, "same-id").art).toEqual(cover.art);
     expect(coverDesign({ ...card, edition: cover.nextEdition, colors: cover.colors }).art).not.toEqual(cover.art);
   }
+});
+
+it("preserves the navigation route when the accent matches the paper", () => {
+  const route = { template: "map" as const, headline: "Routes", artwork: "navigation" as const, edition: 1 };
+  const marks = (accent: string) => coverDesign({ ...route, colors: { paper: "#ffffff", accent } })
+    .art.map(({ color, ...geometry }) => geometry);
+  expect(marks("#ffffff")).toEqual(marks("#0316a5"));
 });
 
 it("changes both inks without redrawing the image even if a color roll repeats", () => {

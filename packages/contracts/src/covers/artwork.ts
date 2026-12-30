@@ -40,7 +40,7 @@ export function subject(input: Illustration) {
 // For a broad topic, vary the subject by artifact. A specific noun in the
 // visible text takes priority until the author picks an illustration or edition.
 const themes: Partial<Record<ArtworkName, RegExp[]>> = {
-  wetland: [/\bherons?\b/, /\bdragonfl(y|ies)\b/, /\bwater lil(y|ies)\b/, /\bfrogs?\b/,
+  wetland: [/\bfrogs?\b/, /\bdragonfl(y|ies)\b/, /\bwater lil(y|ies)\b/, /\bherons?\b/,
     /\b(reeds?|cattails?)\b/, /\b(ducks?|mallards?)\b/, /\b(fish|shoals?)\b/, /\bturtles?\b/],
   astronomy: [/\b(saturn|planets?|orbits?)\b/, /\beclipses?\b/],
   reef: [/\bbutterflyfish\b/, /\bjellyfish\b/],
