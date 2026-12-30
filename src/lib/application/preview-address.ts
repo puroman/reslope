@@ -33,7 +33,7 @@ export async function GET(request: Request, context: { params: Promise<{ slug: s
     // The page of a document without a viewer is one button that downloads the file. With one, nothing in it asks for a download, whatever was declared.
     const document = site.kind === "document" && { downloads: !hasViewer(await getStorage("website").list(site.id, access.versionId)) };
     const answer: PreviewAddress = {
-      siteId: site.id,
+      artifactId: site.id,
       url: new URL(previewBaseHref(site.slug, access.key), requestBase(request)).href,
       versionId: access.versionId,
       binding,

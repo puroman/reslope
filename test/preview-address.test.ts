@@ -120,7 +120,7 @@ describe("who gets an address", () => {
     ] as const) {
       const { versionId } = await (await call(owner, "POST", `/api/v1/artifacts/${slug}/versions`, { ...pages("Second"), capabilities })).json();
       const answer = await address(slug);
-      expect(answer).toEqual({ siteId: expect.any(String), url: expect.any(String), versionId, binding: expect.any(String), expiresAt: expect.any(Number), uses });
+      expect(answer).toEqual({ artifactId: expect.any(String), url: expect.any(String), versionId, binding: expect.any(String), expiresAt: expect.any(Number), uses });
     }
     expect(await address(slug, owner.headers, "?v=" + plain)).toMatchObject({ versionId: plain, uses: [] });
     const { versionId: older } = await (await call(owner, "POST", `/api/v1/artifacts/${slug}/versions`, { ...pages("Third"), capabilities: { db: {} } })).json();
@@ -432,6 +432,11 @@ describe("the client", () => {
     const binding = randomUUID(), answer = { url: "http://studio.example.org/api/preview/a~k/", versionId: "v", binding, expiresAt: 1 };
     const app = client(async () => Response.json(answer));
     expect(await app.previewAddress("a", { binding })).toEqual(answer);
+    const withId = { ...answer, artifactId: "site_stable" };
+    expect(await client(async () => Response.json(withId)).previewAddress("a")).toEqual(withId);
+    for (const artifactId of ["", "other/slug", false, null]) {
+      expect(await client(async () => Response.json({ ...answer, artifactId })).previewAddress("a")).toEqual(answer);
+    }
     for (const uses of [[], ["db", "later"]]) expect(await client(async () => Response.json({ ...answer, uses })).previewAddress("a")).toEqual({ ...answer, uses });
     for (const uses of ["db", [1], null]) expect(await client(async () => Response.json({ ...answer, uses })).previewAddress("a")).toEqual(answer);
     answer.url = " http://@studio.example.org/api/preview/a~k/";

@@ -1354,7 +1354,7 @@
         "uses"
       ],
       "properties": {
-        "siteId": {
+        "artifactId": {
           "type": "string",
           "description": "The artifact this version belongs to. Older servers omit it."
         },

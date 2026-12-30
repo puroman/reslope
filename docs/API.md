@@ -610,6 +610,7 @@ A web view in an app has no session cookie. `GET /api/v1/artifacts/<slug>/previe
 
 ```json
 {
+  "artifactId": "site_…",
   "url": "https://your-server/api/preview/q3~v3.…/",
   "versionId": "ver_…",
   "binding": "5f0c1c1e-…",
@@ -617,6 +618,9 @@ A web view in an app has no session cookie. `GET /api/v1/artifacts/<slug>/previe
   "uses": ["db", "downloads"]
 }
 ```
+
+A shortcut reader must check that `artifactId` matches the artifact it resolved before loading the address.
+Older servers omit this field. Ordinary links still work on those servers.
 
 `uses` names the [capabilities](ARTIFACT-RUNTIME.md#ask-for-a-capability) that the version declares: `db`, `user`, `comments`, `downloads`, `artifact` (also for `self`) and `connectors`, or `[]` for none. They need the reader around the page, so they do not work at this address. If there is a name your app cannot handle, or does not know, open the artifact in the browser. You get names only, never rules, scopes or connectors. A server before 0.3.9 leaves the field out.
 
