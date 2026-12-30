@@ -718,7 +718,15 @@ function leavingDialog() {
     draw();
     if (screen) focusFirst();
   };
-  const { what, from } = leaving!, [title, loses, go] = {
+  const { what, from } = leaving!;
+  // A shortcut can replace a page behind the visible reader. Name the
+  // affected account without disclosing anything about its unfinished page.
+  const other = what === "leave" && state.servers.find(server => !server.current && from.includes(server.id));
+  const [title, loses, go] = other ? [
+    t("Discard unfinished work?"),
+    t("Opening the shortcut will discard an unfinished edit or upload in {account}.", { account: other.title }),
+    t("Discard and open"),
+  ] : {
     leave: [t("Leave this page?"), t("Something on it is not finished, such as a title or an upload. It is lost when you leave."), t("Leave")],
     reload: [t("Reload this page?"), t("Something on it is not finished, such as a title or an upload. It is lost when the page reloads."), t("Reload")],
     quit: [t("Quit Reslope?"), t("Something is not finished, such as a title or an upload. It is lost when the app quits."), t("Quit")],
