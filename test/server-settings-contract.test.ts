@@ -39,6 +39,21 @@ it("requires the server role and admin scope for every server operation", async 
   }
 });
 
+it("publishes only the effective cover policy and lets an administrator reset it", async () => {
+  vi.stubEnv("RESLOPE_ILLUSTRATED_COVERS", undefined);
+  const read = async () => (await call({}, "GET", "instance")).illustratedCovers;
+  const change = (illustratedCovers: unknown, status = 200) => call(operator, "PUT", settings, { values: { illustratedCovers } }, status);
+  expect(await read()).toBe(true);
+  await change(false, 400);
+  await change("off");
+  expect(await read()).toBe(false);
+  await change("on");
+  vi.stubEnv("RESLOPE_ILLUSTRATED_COVERS", "off");
+  expect(await read()).toBe(true);
+  await change(null);
+  expect(await read()).toBe(false);
+});
+
 it("rotates once per revision without returning either signing secret", async () => {
   const admin = await personalToken((await signIn("desk")).id, "admin");
   const before = await call(operator, "GET", key), old = await previewSecret();

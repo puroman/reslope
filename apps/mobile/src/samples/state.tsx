@@ -285,6 +285,7 @@ export function State() {
 /** The settings and the choice of a library last as long as the state is open. It starts with the phone's light or dark, whatever the app itself is set to. */
 function Sample({ data, children }: { data?: Partial<Data>; children: ReactNode }) {
   const [allowsHttp, setAllowsHttp] = useState(data?.allowsHttp ?? false);
+  const [enabled, setEnabled] = useState(true);
   const [twoColumns, setTwoColumns] = useState(data?.twoColumns ?? false);
   const [appearance, setAppearance] = useState<Appearance>("system");
   useEffect(() => Uniwind.setTheme(appearance), [appearance]);
@@ -293,7 +294,7 @@ function Sample({ data, children }: { data?: Partial<Data>; children: ReactNode 
   const [accounts, setAccounts] = useState(data?.accounts ?? sampleData.accounts);
   const openLibrary = (id: string) => setAccounts({ ...accounts, current: accounts.libraries.find(library => library.id === id) });
   const closeLeft = () => setAccounts({ ...accounts, left: undefined });
-  return <DataProvider value={{ ...sampleData, ...data, accounts, openLibrary, closeLeft, allowsHttp, setAllowsHttp, twoColumns, setTwoColumns, appearance, setAppearance, controlsPlace, setControlsPlace, offlineLimit, setOfflineLimit }}>{children}</DataProvider>;
+  return <DataProvider value={{ ...sampleData, coverSettings: { allowed: true, enabled, setEnabled }, ...data, accounts, openLibrary, closeLeft, allowsHttp, setAllowsHttp, twoColumns, setTwoColumns, appearance, setAppearance, controlsPlace, setControlsPlace, offlineLimit, setOfflineLimit }}>{children}</DataProvider>;
 }
 
 function StateList({ unknown }: { unknown: string }) {
