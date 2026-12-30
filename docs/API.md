@@ -23,6 +23,7 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 | `admin-versions` | `GET /api/v1/admin/artifacts/<slug>/versions` lists the versions of any artifact for an administrator of the server, for a recorded reason. A personal token needs the scope `artifacts` |
 | `app-session` | `POST /api/v1/auth/app-session` opens a web session for the built-in client `reslope-app`, which signs in through the browser and returns to `127.0.0.1` or `[::1]` |
 | `app-sign-in-phone` | Sign-in for `reslope-app` may also return to exactly `dev.reslope.app:/signed-in` |
+| `artifact-launch` | `GET /api/v1/artifacts/<slug>/launch` identifies a shortcut for the current account. Opening it checks access again |
 | `comments-overview` | `GET /api/v1/artifacts/<slug>/comments/overview` gives the totals of the open threads, and where the 300 most recently updated ones are. `versionId` is required |
 | `comments-unique-quote` | With `uniqueQuote: true`, `POST /api/v1/artifacts/<slug>/comments` starts a thread only if the web page has the words in `anchor.quote.exact` exactly once. Otherwise it answers 422 with `quote_not_found` or `quote_not_unique` |
 | `exact-account` | `PUT /api/v1/tenants/<tenantId>/members` and `POST /api/v1/admin/artifacts/<slug>/owner` take `userId` beside `email`, and refuse if that account has not verified the address |
@@ -160,6 +161,8 @@ A request that a limit refuses gets `429`. `Retry-After` is the number of second
 | `GET, PUT /api/v1/artifacts/<slug>/description` | Its description |
 | `GET, PUT, DELETE /api/v1/artifacts/<slug>/preview` | Its picture in lists |
 | `GET /api/v1/artifacts/<slug>/preview-address` | [Show a version in an app](#show-a-version-in-an-app) |
+| `GET /api/v1/artifacts/<slug>/launch` | [Prepare a personal shortcut](#open-a-personal-shortcut) |
+| `GET /api/v1/launch/<id>/<account>` | [Resolve a personal shortcut](#open-a-personal-shortcut) |
 | `POST /api/v1/artifacts/<slug>/ownership` | Give it to another owner |
 | `GET /api/v1/operations/<key>` | The result of a write sent with `Idempotency-Key` |
 
@@ -587,6 +590,19 @@ Find unused files. Send `{"task":"reconcile","dryRun":true}` to count them or `d
 | `deletedVersions` | integer | Versions removed |
 | `orphanContentObjects` | integer or missing | Unused shared objects on stores that count them |
 | `errors` | integer | Failed removals |
+
+## Open a personal shortcut
+
+When the instance lists `artifact-launch`, request `GET /api/v1/artifacts/<slug>/launch` as a signed-in reader.
+It returns `{ id, account, slug, versionId }`. Save the instance address including its mount path, the immutable
+artifact `id` and the opaque `account` value. These values grant no access. Never save a credential, preview address
+or share key with a shortcut. Use a generic label and icon unless the person chooses otherwise.
+
+On every open, request `GET /api/v1/launch/<id>/<account>` on that instance as the original account.
+The same fields give the current slug and readable version. Open it with that session in the normal reader.
+Discard earlier answers. A 401 calls for sign-in. A 404 can mean the wrong account, a removed item or lost access.
+Offer to reconnect without revealing details. Neither endpoint accepts a share key or version query.
+An ordinary link that specifies a version still opens that revision.
 
 ## Show a version in an app
 
