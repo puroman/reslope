@@ -107,6 +107,13 @@ const commands: Record<string, { args?: string[]; refused: number | string; miss
   "defaults clear": { args: ["--yes"], refused: 3, missing: none },
   "folders export": { refused: 3, missing: none },
   "folders import": { args: ["FILING"], refused: 3, missing: none },
+  "templates search": { args: ["roadmap"], refused: 3, missing: none },
+  "templates show": { args: ["tpl_1"], refused: 3, missing: 1 },
+  "templates source": { args: ["SLUG"], refused: 3, missing: 1 },
+  "templates use": { args: ["tpl_1"], refused: 3, missing: 1 },
+  "templates save": { args: ["SLUG", "--title", "Tide", "--version-id", "ver_1", "--confirm-files"], refused: 3, missing: 1 },
+  "templates update": { args: ["tpl_1", "--title", "Tide"], refused: 3, missing: 1 },
+  "templates delete": { args: ["tpl_1", "--yes"], refused: 3, missing: 1 },
   "pins list": { refused: 3, missing: none },
   "pins add": { args: ["SLUG"], refused: 3, missing: "says so in its own words, see folders.test.ts" },
   "pins remove": { args: ["SLUG"], refused: 3, missing: "was not pinned then, which is no failure" },
@@ -283,7 +290,8 @@ for (const [name, { args, refused, missing }] of Object.entries(commands)) {
     const { code, value, error, err } = await strict(terminal(), ...name.split(" "), ...fill(dir, server, "nowhere", args));
     expect(code, err.join("\n")).toBe(missing);
     expect(value).toBeUndefined();
-    expect(error).toMatchObject({ code: "not_found", message: expect.stringMatching(/(site|artifact) not found/) });
+    const message = name.startsWith("templates ") ? /Template or source not found/ : /(site|artifact) not found/;
+    expect(error).toMatchObject({ code: "not_found", message: expect.stringMatching(message) });
     expect(server.state.reasons).toEqual([]);
   });
   it(`${name}: an unknown option exits 2`, async ({ dir, server }) => {

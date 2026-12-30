@@ -1,4 +1,5 @@
 import type { Row } from "@/lib/metadata-model";
+import { assertNotWorkspaceSnapshot } from "@/lib/workspace-snapshot";
 import type { RbacQuery } from "@/lib/rbac-store";
 import { safeRelativePath } from "@/lib/storage/rules/paths";
 
@@ -81,6 +82,8 @@ export async function advanceSiteDataPointer(
 ): Promise<SiteDataPointer | null> {
   const row = await findLiveSitePointer(q, siteId);
   if (!row) return null;
+  // Shared by ordinary writes, connector imports and restores. Reject before staging bytes.
+  await assertNotWorkspaceSnapshot(q, siteId);
   const current = row.site_id != null ? toSiteDataPointer(row) : null;
   if (!current) await markFirstUpload?.();
   const generation = (current?.generation ?? 0) + 1;

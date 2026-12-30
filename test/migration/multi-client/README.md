@@ -25,6 +25,8 @@ Run `bun test --timeout 120000 ./test/migration/multi-client/browser-publish.tes
 
 Run `bun test --timeout 120000 ./test/migration/multi-client/discussions.test.mts` with the same browser settings to open a discussion bookmark, anchor a thread, post a reply and reopen it. This also checks private access and the separate discussion on a revocable, revision-pinned share link.
 
+Run `bun test --timeout 120000 ./test/migration/multi-client/templates.test.mts` to find a sales starter by task, inspect its sandbox, open a private copy and save a personal template on desktop at the root and phone under a prefix.
+
 Run `bun test --timeout 120000 ./test/migration/multi-client/feed-actions.test.mts` to exercise the owner’s eight desktop actions, an old link to the removed update picker, mobile pinning and the public viewer’s permissions at both mounts.
 
 Run `bun test --timeout 120000 ./test/migration/multi-client/feed-rail.test.mts` to check desktop and phone filter navigation, ordered pins, unpinning, clearing title search, grouped tags and folder creation at both mounts.

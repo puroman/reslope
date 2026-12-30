@@ -8,6 +8,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | --- | ---: | ---: | ---: |
 | Signing in and accounts | 18 | 4 | 0 |
 | Publishing and editing | 33 | 0 | 0 |
+| Templates | 8 | 0 | 0 |
 | Finding and reading | 28 | 2 | 0 |
 | Versions and status | 6 | 0 | 0 |
 | Access to one artifact | 34 | 0 | 0 |
@@ -16,7 +17,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Shared data and live connectors | 16 | 3 | 0 |
 | Workspaces | 14 | 0 | 0 |
 | Running the server | 29 | 0 | 0 |
-| **All** | 224 | 9 | 0 |
+| **All** | 232 | 9 | 0 |
 
 ## Signing in and accounts
 
@@ -82,6 +83,19 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Get the set-up for connecting an agent | anyone | `reslope setup mcp` |  |
 | See every command with its arguments and options, also as data | anyone | `reslope help` |  |
 | Give an agent on this machine the agent tools | author | `reslope mcp` |  |
+
+## Templates
+
+| Ability | Who | Command | Agent tool |
+| --- | --- | --- | --- |
+| Find starters by task, format, audience or capability | reader | `reslope templates search --scope --kind --capability --limit --offset` | `reslope_template_search` |
+| Inspect the pinned files and customization notes | reader | `reslope templates show` | `reslope_template_get` |
+| Make a separate private artifact from a template | author | `reslope templates use --request-id` | `reslope_template_use` |
+| Review files and embedded data before saving a template | owner | `reslope templates source`, `reslope read`, `reslope export` | `reslope_template_source` |
+| Save a personal template from a reviewed version | owner | `reslope templates save --version-id --confirm-files --request-id` | `reslope_template_save` |
+| Publish a separate template snapshot for the workspace | workspace admin | `reslope templates save --scope --confirm-files` | `reslope_template_save` |
+| Edit template metadata and task aliases | owner or workspace admin | `reslope templates update --alias --instructions` | `reslope_template_update` |
+| Remove a template and revoke its workspace grant | owner or workspace admin | `reslope templates delete --yes` | `reslope_template_delete` |
 
 ## Finding and reading
 

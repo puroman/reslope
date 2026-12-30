@@ -1,3 +1,5 @@
+import { SaveTemplate } from "./template-editor";
+import type { ShellPage } from "./presentation";
 import { Banner, Button, ButtonLink, ConfirmProvider, Dialog, InlineMenu, LucideProvider, MenuItem, MenuLinkItem, NativeDialog, Popover, PopoverClose, Separator, useToast } from "@reslope/ui/design";
 import { cn } from "@reslope/ui/cn";
 import "@reslope/ui/reader/reader.css";
@@ -7,8 +9,8 @@ import { aloneInPlay, menuClass, popup, ReaderGroup } from "./reader-group";
 import { coverClass, stageWrapClass, viewerClass } from "./reader-frame";
 import { cloneElement, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type AnchorHTMLAttributes, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
-import { Link, useLocation, useNavigate, useRevalidator } from "react-router";
-import { ArrowLeft, ArrowRight, ChevronDown, Download, Ellipsis, History, Link2, Pencil, Pin, PinOff, Radio, Share, Trash2, X } from "lucide-react";
+import { Link, useLoaderData, useLocation, useNavigate, useNavigationType, useRevalidator } from "react-router";
+import { ArrowLeft, ArrowRight, ChevronDown, Download, Ellipsis, History, LayoutTemplate, Link2, Pencil, Pin, PinOff, Radio, Share, Trash2, X } from "lucide-react";
 import SiteDeleteDialog from "@reslope/ui/reader/site-delete-action";
 import { useUpload } from "@reslope/ui/upload/use-upload";
 import { PREVIEW_INTERACTION_EVENT, PREVIEW_SCROLL_EVENT, type ArtifactMetadata, type ReaderVersion } from "@reslope/contracts/browser";
@@ -73,7 +75,7 @@ function comingAt(event: Event) {
   return menu && holds(menu) ? [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(holds) ?? menu : undefined;
 }
 
-type Surface = "menu" | "versions" | "rename" | "download" | "delete";
+type Surface = "template" | "menu" | "versions" | "rename" | "download" | "delete";
 
 export function ArtifactPage(props: ArtifactPageProps) {
   return <LucideProvider><ConfirmProvider><ArtifactReader {...props} /></ConfirmProvider></LucideProvider>;
@@ -133,7 +135,10 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   /** The button has grown to its row of actions. */
   const [open, setOpen] = useState(false);
   /** The one thing that the menu opened, or the menu itself. */
-  const [surface, changeSurface] = useState<Surface>();
+  const canSaveTemplate = useLoaderData<ShellPage>().instance?.features?.includes("template-library") && permissions?.canSaveTemplate
+    && !shareToken && !opened?.byLink && !closed;
+  const arriving = useNavigationType() === "PUSH";
+  const [surface, changeSurface] = useState<Surface | undefined>(canSaveTemplate && arriving && location.state?.asTemplate ? "template" : undefined);
   /** While a version is being restored, its list stays and nothing leads away: the answer belongs there. */
   const restoring = useRef(false);
   const setSurface = useCallback<typeof changeSurface>(next => { if (!restoring.current) changeSurface(next); }, []);
@@ -171,7 +176,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   const pins = usePins(shareToken ? null : discussion?.userId ?? null, details?.pinned ? [slug] : undefined);
   const pinned = pins.isPinned(slug);
   const audienceText = useAudienceText();
-  const [message, setMessage] = useState(""), toast = useToast();
+  const [message, setMessage] = useState(arriving && location.state?.templateCopy ? t("Private copy created") : ""), toast = useToast();
   const togglePin = async () => {
     if (await pins.toggle(slug) === pinned) setMessage(t(pinned ? "Could not unpin. Try again." : "Could not pin. Try again."));
     else setMessage(t(pinned ? "Unpinned" : "Pinned"));
@@ -373,6 +378,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
       <MenuItem label={t(pinned ? "Unpin" : "Pin")} icon={pinned ? <PinOff size={16} /> : <Pin size={16} />} disabled={pins.pending.has(slug)} onClick={() => { fold(); setSurface(undefined); void togglePin(); }} />
       {discussion?.userId && <OpenInApp slug={slug} version={rememberedVersion} account={discussion.userId} />}
       <MenuItem label={t("Download")} icon={<Download size={16} />} onClick={pick("download")} />
+      {canSaveTemplate && <MenuItem label={t("Save as template")} icon={<LayoutTemplate size={16} />} onClick={pick("template")} />}
       {permissions?.canRename && <MenuItem label={t("Rename")} icon={<Pencil size={16} />} onClick={pick("rename")} />}
       {permissions?.canDelete && <MenuItem label={t("Delete")} tone="danger" icon={<Trash2 size={16} />} onClick={pick("delete")} />}
     </>}
@@ -422,6 +428,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
         </div>}
       </div>
     </div>
+    {surface === "template" && canSaveTemplate && <SaveTemplate slug={slug} onSaved={setMessage} close={closeSurface} finalFocus={toggle} />}
     {surface === "rename" && <RenameDialog slug={slug} title={title} onSaved={() => { refresh(); setMessage(t("Renamed")); }} onClose={closeSurface} finalFocus={toggle} />}
     {surface === "delete" && <SiteDeleteDialog slug={slug} title={title} onClose={closeSurface} onDeleted={() => {
       const listing = lastListing(basePath);

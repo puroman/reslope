@@ -1,3 +1,4 @@
+import { TemplatesButton } from "./templates";
 import { useLayoutEffect, useRef, type ReactElement, type ReactNode } from "react";
 import { Clock3, Folder, Search, Shapes, X } from "lucide-react";
 import { useLocation, useNavigate, useRevalidator, useRouteLoaderData, useSearchParams } from "react-router";
@@ -39,11 +40,12 @@ export function Directory({ listing, t, recent }: { listing: Presentation; recen
   const { revalidate } = useRevalidator();
   const navigate = useNavigate();
   const { key, pathname, search, state } = useLocation();
-  const missed = useRouteLoaderData<HomePage>("home")?.missed;
+  const home = useRouteLoaderData<HomePage>("home"), missed = home?.missed;
+  const templates = Boolean(listing.viewer && !listing.viewer.guest && home?.instance?.features?.includes("template-library"));
   const scroller = useRef<HTMLDivElement>(null);
   useFreshLibrary(scroller, !missed && !recent && !isVisitor(listing));
   const address = pathname + search, back = Boolean(state?.back);
-  const itemActions = useFeedItemActions(listing);
+  const itemActions = useFeedItemActions(listing, templates);
   const { items, total, query, folders, viewer } = listing;
   const place = recent ? "recent" : query.scope;
   const folderId = "folder" in query ? query.folder : "all";
@@ -118,6 +120,7 @@ export function Directory({ listing, t, recent }: { listing: Presentation; recen
       count={<ResultCount data-feed-scope={place} data-result-count={total}>{total || null}</ResultCount>}
       actions={<>
         <DisplayMenu view={view} setView={setView} sort={query.sort} setSort={sort => change({ sort })} />
+        {templates && <TemplatesButton privateUpload={Boolean(home?.instance?.features?.includes("start-private"))} />}
         {!isVisitor(listing) && <UploadButton />}
       </>} />
     {missed && <div className="px-6 pb-3 max-sm:px-4"><Banner again={() => void navigate({ pathname: "/", search: missed.search }, { replace: missed.stepped })}>
