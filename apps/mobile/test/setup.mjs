@@ -114,7 +114,8 @@ const Drawer = ({ children, open, onNativeStateChange, gestureEnabled }) => {
   }, [gestureEnabled, onNativeStateChange]);
   return createElement("div", null, children[0], open && createElement("nav", null, children.slice(1)));
 };
-mock.module("expo", () => ({ requireNativeView: (_, view) => view === "BlurDrawerView" ? Drawer : ({ children }) => children, uuid: { v4: () => crypto.randomUUID() }, requireNativeModule: () => ({ leaveOut(folder) { phone.leftOut.push(folder); } }),
+const Carousel = ({ children }) => createElement("div", { "data-drawer-carousel": "" }, children);
+mock.module("expo", () => ({ requireNativeView: (_, view) => view === "BlurDrawerView" ? Drawer : view === "BlurDrawerCarouselView" ? Carousel : ({ children }) => children, uuid: { v4: () => crypto.randomUUID() }, requireNativeModule: () => ({ leaveOut(folder) { phone.leftOut.push(folder); } }),
   requireOptionalNativeModule: name => phone.native[name] ?? null }));
 mock.module("expo/fetch", () => ({ fetch: (...request) => phone.fetch(...request) }));
 /** Where the app's own pages wanted to go. */

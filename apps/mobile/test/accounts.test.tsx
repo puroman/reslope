@@ -633,6 +633,23 @@ describe("the pages", () => {
     assert.deepEqual(phone.went, ["navigate /settings", `navigate /account/${accountsNow()!.current!.id}`]);
   });
 
+  it("reserves the whole account carousel for swiping, leaving the rest of the drawer free to close", async () => {
+    await add(studio, "alex");
+    await add(team, "alex");
+    await draw();
+    await openDrawer();
+    for (const name of ["Team", "Studio"]) {
+      const carousel = document.querySelector("nav [data-drawer-carousel]");
+      assert.ok(carousel);
+      assert.ok(carousel.querySelector(`[aria-label^="${name},"]`));
+      assert.equal(carousel.querySelectorAll('nav [role=switch]').length, 2);
+      assert.ok(document.querySelector('nav [aria-label="All artifacts"]'));
+      assert.ok(!carousel.querySelector('[aria-label="All artifacts"]'));
+      if (name === "Team") await tapInDrawer("Studio, alex@example.test");
+    }
+    assert.equal(accountsNow()!.current!.name, "Studio");
+  });
+
   it("keeps the drawer open across accounts and replaces its pins", async () => {
     await add(studio, "alex");
     await add(team, "alex");

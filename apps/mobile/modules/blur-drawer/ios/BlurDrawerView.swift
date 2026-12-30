@@ -586,8 +586,14 @@ private final class DrawerGestureRules: NSObject, UIGestureRecognizerDelegate {
     if gestureRecognizer is UITapGestureRecognizer {
       return drawer?.isOutsideContent(touch.view) ?? false
     }
-    // A slider needs the sideways drag for itself.
-    return !(touch.view is UISlider) && (drawer?.receivesTouches(gestureRecognizer) ?? false)
+    guard drawer?.receivesTouches(gestureRecognizer) == true else { return false }
+    // Decide at touch-down. A swipe past the last account must not turn into a drawer drag.
+    var target = touch.view
+    while let view = target, view !== gestureRecognizer.view {
+      if view is BlurDrawerCarouselView || view is UISlider { return false }
+      target = view.superview
+    }
+    return true
   }
 
   /// The drawer waits for these.

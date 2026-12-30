@@ -12,6 +12,7 @@ const NativeDrawer = requireNativeView<ViewProps & State & {
 }>("BlurDrawer", "BlurDrawerView");
 const Panel = requireNativeView<ViewProps>("BlurDrawer", "BlurDrawerPanelView");
 const Footer = requireNativeView<ViewProps>("BlurDrawer", "BlurDrawerFooterView");
+export const DrawerCarousel = requireNativeView<ViewProps>("BlurDrawer", "BlurDrawerCarouselView");
 
 type Content = { panel: ReactNode; footer: ReactNode };
 const Context = createContext<{ show(): void; close(): void; put(content?: Content): void } | undefined>(undefined);
