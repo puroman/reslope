@@ -256,3 +256,45 @@ it("checks the illustration itself on replay and never overwrites a different ca
   expect(changed.value.notSaved).toHaveLength(1);
   expect(writes(from).filter(row => row.startsWith("PUT"))).toEqual([]);
 });
+
+it("replaces the automatic preview made by a new publication with visibility", async ({ dir, server }) => {
+  const { publish } = await desk(dir, server);
+  let guard: URLSearchParams | undefined;
+  const sent = await publish(["--visibility", "private", "--card", JSON.stringify({ template: "todo" })], async (url, init) => {
+    const request = new URL(String(url));
+    if (request.pathname.endsWith("/preview")) {
+      const [site] = server.state.sites.values();
+      site.preview ??= { source: "auto", revision: 1 };
+      if (init?.method === "PUT") guard = request.searchParams;
+    }
+    return fetch(url, init);
+  });
+  expect(sent.code).toBe(0);
+  expect(sent.value.preview).toEqual({ source: "card", revision: 2 });
+  expect(guard?.get("expected_preview_revision")).toBe("1");
+  expect(guard?.get("expected_version")).toBe(sent.value.versionId);
+});
+
+it("an intervening manual preview stays in place, even on the first attempt", async ({ dir, server }) => {
+  const { publish, writes } = await desk(dir, server);
+  const sent = await publish(["--card", card], async (url, init) => {
+    if (new URL(String(url)).pathname.endsWith("/preview")) {
+      const [site] = server.state.sites.values();
+      site.preview ??= { source: "html", revision: 2 };
+    }
+    return fetch(url, init);
+  });
+  expect(sent.code).toBe(5);
+  expect(sent.error?.next).toMatch(/ preview \S+$/);
+  expect(writes().some(line => line.endsWith("/preview"))).toBe(false);
+});
+
+it("a suggested retry cannot overwrite a preview that changed since the failure", async ({ dir, server }) => {
+  const { publish, cli, state } = await desk(dir, server);
+  const sent = await publish(["--card", card], between([/\/preview$/, refuse("unavailable")]));
+  expect(sent.code).toBe(5);
+  const [site] = server.state.sites.values();
+  site.preview = { source: "png", revision: 1 };
+  expect((await cli(words(sent.error!.next!))).code).not.toBe(0);
+  expect(state().preview).toBe("png");
+});
