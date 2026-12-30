@@ -1,8 +1,7 @@
 import { constants } from "node:fs";
 import { copyFile, mkdir, rm, writeFile } from "node:fs/promises";
 import { win32 } from "node:path";
-
-interface Input { key: string; title: string; png: Uint8Array; executable: string; desktop: string; data: string }
+import type { ShortcutInput as Input, Placement } from "./records";
 
 const reserved = /^(?:con|prn|aux|nul|conin\$|conout\$|(?:com|lpt)[0-9¹²³]) *(?:\.|$)/i;
 const forbidden = /[<>:"/\\|?*\p{Cc}\p{Cs}\p{Bidi_Control}]/u;
@@ -39,7 +38,7 @@ export function iconFile(png: Buffer) {
   return Buffer.concat([header, png]);
 }
 
-export async function createShortcut(input: Input): Promise<"created" | "cancelled" | "unsupported"> {
+export async function createShortcut(input: Input): Promise<Placement> {
   if (process.platform !== "win32" || !process.versions.electron) return "unsupported";
   const { app, nativeImage, shell } = await import("electron");
   if (!app.isPackaged || input.executable !== process.execPath ||

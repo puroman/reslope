@@ -6,6 +6,14 @@ import { cleanName } from "@reslope/connections/names";
 import { launchIdentity, launchUrl, localLaunchKey, lookupPath, readLaunchLookup, shortcutIcons, ticketPath, type ShortcutIcon } from "@reslope/contracts/launch";
 import { scheme } from "../browser-link";
 
+export interface ShortcutInput {
+  key: string;
+  title: string;
+  png: Uint8Array;
+  executable: string;
+  desktop: string;
+  data: string;
+}
 export type Placement = "created" | "unsupported" | "cancelled";
 interface Choice { slug: string; siteId?: string; title: string; icon: ShortcutIcon }
 interface Saved { id: string; account: string; server: string | null }

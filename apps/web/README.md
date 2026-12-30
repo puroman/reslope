@@ -50,6 +50,18 @@ The app that shows `index.html` has three things to do.
 
 `test/migration/desktop/interface.test.mts` in the root folder does the three things above in Chromium against a real API, opens every route and fails on a request that is not for the API or a shipped file. `passcode.test.mts` beside it uses the passcode forms. Both need Docker and a built API. `test/desktop-files.test.mts` is an early warning about analytics and unknown addresses in the files.
 
+## Install an artifact
+
+Sign in, open the menu on an artifact card or **More** in the reader, and choose **Create shortcut**. Check the preview and continue to the launch page. Install from that page so the icon opens the artifact directly.
+
+- On iPhone or iPad, use Safari → Share → Add to Home Screen. Choose **Open as Web App** when available. In Safari on Mac, choose **Add to Dock**.
+- In Chrome or Edge, use **Install** when offered or the browser's install menu. Browser and device policy determine whether you can install the site, create a link or just save a bookmark. A bookmark opens the URL in a browser tab.
+- Each artifact and account has a distinct web app identity on its original server and mount path. The manifest keeps a generic name and includes only bundled artwork. If you opted into a custom name, enter it when the browser lets you rename the shortcut. Some browsers keep the default.
+
+A new standalone app may ask you to sign in separately. Use the account that created the shortcut. If another account is open, access has changed or the device is offline, the launch page asks you to reconnect or retry. It does not cache the artifact. Remove the icon or uninstall the web app to remove the shortcut. The artifact and sidebar pin stay as they were.
+
+See [browser verification steps](test/shortcuts.md) for an isolated test with two artifacts.
+
 ## Browser verification
 
 ```sh
