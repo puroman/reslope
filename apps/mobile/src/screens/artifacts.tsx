@@ -1,5 +1,5 @@
 import { shortAddress } from "@reslope/connections/check";
-import { useCallback, useContext, useEffect, useState, type ReactElement } from "react";
+import { useCallback, useContext, useEffect, useRef, useState, type ReactElement } from "react";
 import { FlatList, Text, useWindowDimensions, View } from "react-native";
 import { useData, type Artifact, type Folder, type Library, type Where } from "@/data";
 import type { Copy } from "@/copies";
@@ -58,9 +58,15 @@ export function Artifacts({ sidebar, quiet, onCopy }: { sidebar: SidebarProps; q
   if (!visited && inCollections) setVisited(true);
   const save = useCallback((next: Folder[]) => setCollections(collectionPins(library, next)), [collectionPins, library]);
   const [local, setLocal] = useState<Artifact[]>([]);
+  const prepared = useRef<string>(undefined);
   useEffect(() => {
     if (feed.pinned) {
-      if (!feed.partialPins && !pinsOf(library.id).wishes().some(wish => wish.running)) void copies.prepare(library, feed.pinned);
+      if (feed.partialPins || pinsOf(library.id).wishes().some(wish => wish.running)) return;
+      // The next page creates another array. Only a refresh or different pins should restart the downloads.
+      const key = JSON.stringify([library.id, feed.round, feed.pinned.map(({ slug, title, updatedAt, page }) => [slug, title, updatedAt, page])]);
+      if (key === prepared.current) return;
+      prepared.current = key;
+      void copies.prepare(library, feed.pinned);
       return;
     }
     let here = true;
@@ -71,7 +77,7 @@ export function Artifacts({ sidebar, quiet, onCopy }: { sidebar: SidebarProps; q
       })));
     }).catch(() => {});
     return () => { here = false; };
-  }, [library, copies, feed.pinned, feed.partialPins]);
+  }, [library, copies, feed.pinned, feed.partialPins, feed.round]);
   const pinned = feed.pinned ?? local;
   return (
     <>

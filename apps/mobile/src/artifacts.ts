@@ -111,7 +111,7 @@ export function readFolders(library: Library, signal: AbortSignal): Promise<Page
 }
 
 /** Only what finds the artifact is in the route, never the address of its preview. */
-export function openArtifact(artifact: Artifact, fromPin = false) {
+export function openArtifact(artifact: Artifact, fromPin = artifact.pinned) {
   const { slug, title, kind } = artifact, version = versionOf(artifact);
   router.navigate({ pathname: "/artifact/[slug]", params: { slug, title, kind, ...(version && { version }), ...(fromPin && { pin: String(artifact.updatedAt) }) } });
 }

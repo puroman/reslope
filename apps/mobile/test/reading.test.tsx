@@ -405,11 +405,40 @@ describe("the copy that the phone keeps", () => {
     void reading.openPinned();
     await later();
     reading.stay();
-    assert.equal(asked.at(-1)!.signal.aborted, true);
+    assert.equal(asked.at(-1)!.signal.aborted, false);
     await answer("live");
+    assert.equal(reading.now().online, "v1");
     assert.equal(open(), true);
     assert.equal(url(), undefined);
     assert.equal(reading.now().preview, undefined);
+  });
+
+  it("still checks access after touching a pin and retries a lost connection", async () => {
+    void reading.openPinned();
+    await later();
+    reading.stay();
+    await answer("unreachable");
+    const before = asked.length;
+    await pass(minute);
+    assert.equal(asked.length, before + 1);
+    await answer("live");
+    assert.equal(reading.now().online, "v1");
+    void reading.openPinned();
+    await later();
+    reading.stay();
+    await answer("missing");
+    assert.equal(what(), "missing");
+    assert.equal(open(), false);
+  });
+
+  it("keeps the visible pin if the system stops the web view loading behind it", async () => {
+    void reading.openPinned();
+    await later();
+    await answer("live");
+    reading.stopped();
+    assert.equal(open(), true);
+    assert.equal(reading.now().online, "v1");
+    assert.equal(reading.now().stopped, false);
   });
 
   it("takes the preview away when the live page is a different version", async () => {

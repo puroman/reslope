@@ -474,6 +474,20 @@ describe("the page of a library", () => {
     assert.deepEqual(went, []);
   });
 
+  it("opens the sidebar from the server symbol alone in the iPhone toolbar", async () => {
+    const was = Platform.OS;
+    Platform.OS = "ios";
+    try {
+      await add("alex");
+      await draw();
+      const control = document.querySelector('button[aria-label^="Open sidebar"]')!;
+      assert.equal(control.getAttribute("data-icon"), "square.stack.3d.up");
+      assert.equal(control.textContent, "");
+      await press("Open sidebar");
+      assert.match(document.querySelector("nav")!.textContent!, /All artifacts/);
+    } finally { Platform.OS = was; }
+  });
+
   it("opens the current library’s pins directly and shows which destination is selected without tabs", async () => {
     sites.alex = [site("a"), site("b")];
     pins.alex = [site("a", { pinned: true })];
@@ -483,6 +497,8 @@ describe("the page of a library", () => {
     const choose = async (name: string) => act(async () => { inside(name)!.click(); await settled(); });
     assert.equal(document.querySelector("[role=tab]"), null);
     assert.equal(inside("Title of a"), undefined);
+    await press("Title of a");
+    assert.match(phone.went.at(-1)!, /artifact.*"slug":"a".*"pin":/);
     await press("Open sidebar");
     assert.equal(inside("All artifacts")!.getAttribute("aria-selected"), "true");
     await choose("Collections");
@@ -513,6 +529,21 @@ describe("the page of a library", () => {
     assert.deepEqual(names(), Array.from({ length: 27 }, (_, n) => "Title of p" + n));
     assert.deepEqual(prepared.at(-1), Array.from({ length: 27 }, (_, n) => "p" + n));
     assert.deepEqual(feeds().map(({ url }) => url.searchParams.get("scope")), ["feed", "pinned", "pinned"]);
+  });
+
+  it("keeps preparing the same pins through pagination and tries them again on refresh", async () => {
+    pins.alex = [site("p", { pinned: true })];
+    sites.alex = Array.from({ length: 30 }, (_, n) => site("a" + n));
+    let runs = 0;
+    world = { copies: { ...sampleData.copies, async prepare() { runs++; } } };
+    await add("alex");
+    await draw();
+    assert.equal(runs, 1);
+    await act(async () => { lists.list.onEndReached!({ distanceFromEnd: 0 }); await settled(); });
+    assert.match(text(), /Title of a29/);
+    assert.equal(runs, 1);
+    await pull();
+    assert.equal(runs, 2);
   });
 
   it("opens a document like every other artifact", async () => {
@@ -565,6 +596,16 @@ describe("the page of a library", () => {
       await visit("slug=a&title=A&version=v3");
       assert.ok(frame());
       assert.deepEqual(addresses(), ["alex a?v=v3", "alex a"]);
+    });
+
+    it("checks for removal of a refused pin even without a manual download", async () => {
+      const checked: string[] = [];
+      world = { async isGone(_, slug) { checked.push(slug); return true; } };
+      await add("alex");
+      refuses = { "a newest": 404 };
+      await visit("slug=a&title=A&pin=12");
+      assert.match(text(), /This artifact isn’t here/);
+      assert.deepEqual(checked, ["a"]);
     });
 
     it("says that it is not here, without its title, and leads back", async () => {
