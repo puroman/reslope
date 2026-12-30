@@ -4,7 +4,7 @@ import { isDeepStrictEqual } from "node:util";
 import type { Command } from "commander";
 import { quote } from "./arguments.js";
 import type { Session } from "./cli.js";
-import type { ReslopeClient } from "./client.js";
+import type { ReslopeClient, SitePreview } from "./client.js";
 import { readTags } from "./find-filters.js";
 import { oneLine, t } from "./i18n.js";
 import { folderText, tools } from "./library.js";
@@ -70,7 +70,11 @@ async function wasUsed(c: ReslopeClient, key: string) {
   return true;
 }
 
-type Step = { name: string; command: string; preview?: true; operands?: string[]; write(slug: string, versionId?: string): Promise<object>; read(slug: string, versionId?: string): Promise<object> };
+type Step = { name: string; command: string; operands?: string[] } & (
+  | { preview?: false; write(slug: string): Promise<object>; read(slug: string): Promise<object> }
+  | { preview: true; apply(slug: string, versionId: string, now: SitePreview, again: boolean): Promise<object> }
+);
+
 /** Checks what only the server knows. Then it gives the function that saves all of it on the published artifact, each step whatever became of the others. */
 export async function prepareFiling(session: Session, c: ReslopeClient, { tags, card, folder }: NonNullable<Awaited<ReturnType<typeof readFiling>>>, key?: string) {
   const { save, find } = tools(session), doubt = () => t("It may have been saved all the same."), steps: Step[] = [];
@@ -84,16 +88,16 @@ export async function prepareFiling(session: Session, c: ReslopeClient, { tags, 
   } });
   if (card) {
     const illustration = card.body.card?.template !== undefined ? card.body.card : undefined;
-    const write = async (slug: string, versionId?: string) => {
-      if (illustration && !versionId) throw new Error(t("The server did not identify the published version."));
-      const guard = { expected_version: versionId, expected_preview_revision: 0 };
-      const { source, revision } = await save(() => c.setSitePreview(slug, card.body, guard), { need: ["source"], doubt });
-      return { preview: { source, revision } };
-    };
-    steps.push({ name: t("card"), preview: true, command: "preview " + card.flag, write, read: async (slug, versionId) => {
-      const { source, revision, card: current } = await c.sitePreview(slug);
-      // Nobody has ever set one, and the server refuses it if somebody does meanwhile.
-      if (source === "default" && revision === 0) return write(slug, versionId);
+    steps.push({ name: t("card"), preview: true, command: "preview " + card.flag, apply: async (slug, versionId, now, again) => {
+      const { source, revision, card: current } = now;
+      // A publication with visibility can install an automatic preview before filing.
+      // On a replay only an untouched preview can be set without asking again.
+      if ((source === "default" && revision === 0) || (!again && source === "auto")) {
+        const guard = { expected_version: versionId, expected_preview_revision: revision };
+        const saved = await save(() => c.setSitePreview(slug, card.body, guard), { need: ["source"], doubt });
+        return { preview: { source: saved.source, revision: saved.revision } };
+      }
+      if (!again) return differs(source);
       if (source === "card" && illustration) {
         // The server trims user text. Compare the saved facts in order, independent of JSON key order.
         const trim = (field: unknown) => typeof field === "string" ? field.trim() : field;
@@ -123,12 +127,22 @@ export async function prepareFiling(session: Session, c: ReslopeClient, { tags, 
   return async ({ slug, versionId }: { slug: string; versionId?: string }, replayed = false) => {
     // Somebody may have changed what an earlier call saved, so a repeated one only looks.
     const again = used ?? replayed, saved: { tags?: string[]; newTags?: string[]; preview?: { source: string }; folderId?: string } = {}, missing: { what: string; line: string; next?: string; inspect?: boolean }[] = [];
-    for (const { name, command, preview, operands = [], write, read } of steps) {
-      try { Object.assign(saved, await (again ? read(slug, versionId) : write(slug, versionId))); }
-      catch (error) {
+    for (const step of steps) {
+      const { name, command, preview, operands = [] } = step;
+      let observed: SitePreview | undefined;
+      try {
+        if (step.preview) {
+          if (!versionId) throw new Error(t("The server did not identify the published version."));
+          const now = await c.sitePreview(slug);
+          if (!Number.isSafeInteger(now.revision) || now.revision < 0) throw new Error(t("The server did not identify the preview revision."));
+          observed = now;
+          Object.assign(saved, await step.apply(slug, versionId, now, again));
+        } else Object.assign(saved, await (again ? step.read(slug) : step.write(slug)));
+      } catch (error) {
         // Never turn a guarded failure into an unconditional write in the suggested command.
-        const inspect = preview && (!versionId || answer(error)?.status === 409);
-        const guard = preview && versionId ? " --expected-version=" + quote(versionId) + (again ? "" : " --expected-preview-revision=0") : "";
+        const inspect = preview && (!observed || answer(error)?.status === 409 ||
+          (!again && observed.source !== "auto" && !(observed.source === "default" && observed.revision === 0)));
+        const guard = observed && versionId ? " --expected-version=" + quote(versionId) + " --expected-preview-revision=" + observed.revision : "";
         const repair = session.repair(inspect ? "preview" : command + guard, slug, ...operands);
         missing.push({ what: name + ": " + oneLine(describe(error).message), inspect, ...repair });
       }
