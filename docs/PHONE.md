@@ -56,13 +56,13 @@ If you may only read the comments, the app says so in the place of the field. If
 
 ## Read without a connection
 
-The phone loads pinned artifacts in the background when it can reach the server and has room. Tap a pin in the sidebar to see its saved page while the live page loads. If you start using the saved page, it stays open. Unpinning frees its space and leaves any version you chose to keep offline.
+The phone loads pinned artifacts in the background when it can reach the server and has room. Tap a pin in the sidebar or the library to see its saved page while the live page loads. If you start using the saved page, it stays open. Unpinning frees its space and leaves any version you chose to keep offline.
 
 Open an artifact, tap the round button, then **More** and **Keep offline**. The phone keeps the version that you are looking at. In the library, hold an artifact, or tap its three dots on Android, for the same without opening it. A small round mark shows what is on the phone. Without a connection, or if your server is down, the artifact then opens from the phone, and the button says **Offline** with the version. Comments, sharing and other versions need the server, and so does live data. When the server is back, a message offers its page.
 
 While your server cannot be reached, the library lists the artifacts that you keep, also if you open the app without a connection. Tap one to read it. Pull the list down to try the server again.
 
-For all your copies, tap the name at the top and choose **Offline**. It shows the version and size of each one and how much space they take.
+Open the sidebar and choose **Offline** to see the versions and sizes of the copies you chose to keep. The phone manages saved pins separately.
 
 - The phone keeps one version of each artifact. If a newer one is out, tap **Update** in **Offline**, or open the artifact and choose **Keep offline** again. It takes the place of the earlier one.
 - PDF, Word and slide files open as pages that you can read and zoom. On Android, links from one page of the document to another do nothing offline, and before Android 15 other links don't either. A Word or slide file can be kept only if your server can show it. If a kept file is damaged, Android says that it can't be shown, and an iPhone shows an empty page.
