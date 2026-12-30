@@ -10,8 +10,11 @@ import { createSidebar, type PageSidebar } from "./sidebar";
 import { destination, isSignOut, mayInterfaceRequest, mayOpenPage, namesAccount, readArtifact, readerSlug, serverOf, wantsSession } from "./rules";
 import { forgetScript } from "./signed-out";
 import { isUnfinished } from "./unfinished";
+import type { Placement } from "./shortcuts/records";
 
 interface Host {
+  initialPage?: string;
+  shortcut(input: unknown, active: () => boolean): Promise<Placement>;
   /** Called with null when the page can be shown. */
   onTrouble(trouble: Trouble | null): void;
   /** The sidebar, the theme, the colour or the reader has changed. */
@@ -96,7 +99,7 @@ let pages = 0;
 const withoutPlace = (address: string) => address.replace(/#.*$/, "");
 
 /** The interface for one server, in its own browser session. It gets the rules of the shell, and no preload script. */
-export function createServerView(isolated: WebPreferences, connection: Connection, partition: string, { onTrouble, onPage, onHome, onAddress, onStep, onDownload, inFront, there, reached, session: personsSession, account, signOut, signIn, askPerson, move, onRead, openHere, agents }: Host): ServerView {
+export function createServerView(isolated: WebPreferences, connection: Connection, partition: string, { onTrouble, onPage, onHome, onAddress, onStep, onDownload, inFront, there, reached, session: personsSession, account, signOut, signIn, askPerson, move, onRead, openHere, agents, initialPage, shortcut }: Host): ServerView {
   const own = session.fromPartition(partition), server = serverOf(connection);
   const scheme = server.origin.slice(0, server.origin.indexOf(":"));
   /** The one page load that the app is about to answer itself, instead of the server. */
@@ -106,7 +109,19 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   // Dialogs of a page would cover the whole window, and a page that loads could take the keyboard, even from behind.
   const view = new WebContentsView({ webPreferences: { ...isolated, session: own, disableDialogs: true, focusOnNavigation: false } });
   const contents = view.webContents;
-  guardContents(contents, server, () => void signInAgain(), askPerson, move, openHere, agents);
+  guardContents(contents, server, () => void signInAgain(), askPerson, move, openHere, agents, () => {
+    // Read only from our bundled top frame. The navigation carries no arguments.
+    const frame = contents.mainFrame;
+    const active = () => !contents.isDestroyed() && frame === contents.mainFrame && inFront() && there();
+    void frame.executeJavaScript("window.reslopeShortcut?.take()").then(async intent => {
+      if (!intent || typeof intent !== "object" || !("id" in intent) || !("input" in intent) ||
+          typeof intent.id !== "string" || !/^[a-f0-9-]{36}$/.test(intent.id)) return;
+      const answer = await shortcut(intent.input, active).catch(() => "failed");
+      if (!contents.isDestroyed() && frame === contents.mainFrame) {
+        await frame.executeJavaScript(`window.reslopeShortcut?.finish(${JSON.stringify(intent.id)}, ${JSON.stringify(answer)})`);
+      }
+    }).catch(() => {});
+  });
   const download = (event: { preventDefault(): void }, _item: unknown, from: unknown) => {
     if (from !== contents || !inFront()) event.preventDefault();
     else onDownload();
@@ -382,7 +397,7 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     }
     return result === "ready";
   }
-  open(home);
+  open(initialPage ?? home);
   function reading() {
     const slug = readerSlug(contents.getURL(), server);
     if (slug === null) return;

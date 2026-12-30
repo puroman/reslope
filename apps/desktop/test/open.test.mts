@@ -1,7 +1,7 @@
 /** Every kind of artifact opens inside the app, from wherever a person opens it. With two real servers that the person is signed in to. */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { after, afterEach, before, beforeEach, it } from "node:test";
@@ -229,6 +229,58 @@ it("has only the way back and the comments in the strip for a person who has the
 });
 
 const linkTo = (address: string, account = "") => "dev.reslope.desktop:/open?" + new URLSearchParams({ url: address, account });
+
+it("creates shortcuts only from the trusted interface and explains unsupported builds", async () => {
+  const { slug } = await publish(acme, "Calendar");
+  await go(acme, "/s/" + slug);
+  const action = process.platform === "darwin" ? "Create Finder shortcut"
+    : process.platform === "win32" ? "Create desktop shortcut" : "Create app shortcut";
+  const tickets = () => acme.server.calls.filter(call => call.path.endsWith("/" + slug + "/launch"));
+  await strips(...all);
+  await inStrip("more");
+  await choose(acme, action);
+  await click(acme.view, button("Cancel"));
+  assert.equal(tickets().length, 0);
+  await idle();
+  await inStrip("more");
+  await choose(acme, action);
+  await click(acme.view, button(action));
+  await until(() => run(acme.view, 'document.body.innerText.includes("This installation cannot create shortcuts")'), "No browser fallback");
+  assert.deepEqual(tickets().map(call => call.status), [200]);
+  assert.deepEqual(readdirSync(join(profile, "shortcuts")), []);
+  assert.deepEqual(opened, []);
+});
+
+/** Only the system handoff is supplied by the harness. Real accounts, site ids, sessions and iframe. */
+it("opens the original account and reader directly from two warm and cold shortcuts", async () => {
+  mkdirSync(join(profile, "shortcuts"), { mode: 0o700 });
+  async function make(at: Place, title: string) {
+    const { slug } = await publish(at, title);
+    const { id, account } = await at.ask("/artifacts/" + slug + "/launch");
+    const key = crypto.randomUUID().replaceAll("-", "");
+    const keyFile = join(profile, "shortcuts", key + ".json");
+    writeFileSync(keyFile, JSON.stringify({ id, account, server: at.server.address }), { mode: 0o600 });
+    return { slug, path: "/launch/" + id + "/" + account, keyFile, launch: "dev.reslope.desktop:/launch/" + key };
+  }
+  const one = await make(acme, "Weekly report"), two = await make(north, "Flight plan");
+  await app.ask("link", one.launch);
+  await showsIn(acme, one.path, "Weekly report");
+  await app.ask("link", two.launch);
+  await showsIn(north, two.path, "Flight plan");
+  // Last used library is North. Starting from the other shortcut must not load it.
+  acme.server.calls.length = north.server.calls.length = 0;
+  await restart(false, one.launch);
+  await until(async () => (await front()) !== 0, "No reader on cold start");
+  acme.view = await front();
+  await showsIn(acme, one.path, "Weekly report");
+  assert.equal([...acme.server.calls, ...north.server.calls].some(call => call.path.endsWith("/feed")), false);
+  await app.ask("link", two.launch);
+  await until(async () => (await front()) !== 0 && (await front()) !== acme.view, "Did not switch libraries");
+  north.view = await front();
+  await showsIn(north, two.path, "Flight plan");
+  rmSync(one.keyFile);
+  assert.equal((await acme.ask("/artifacts/" + one.slug + "?view=metadata&controls=reader")).discussion.siteId, one.path.split("/")[2]);
+});
 const says = (words: string) => until(async () => (await run<string>(0, "document.body.innerText")).replace(/\s+/g, " ").includes(words), `The app does not say “${words}”`);
 /** Starts the app again, with the same data or without any. */
 async function restart(fresh: boolean, ...words: string[]) {

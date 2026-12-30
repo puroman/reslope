@@ -1480,7 +1480,7 @@ test("private shortcuts open the intended reader, recover without disclosing it 
   await page.locator(readerItem("Create shortcut")).click();
   await page.waitForSelector(editor);
   await page.locator('[role=dialog] input[type=checkbox]').click();
-  await button("Blue").click();
+  await button("Blue graph").click();
   await page.locator('[role=dialog] input:not([type=checkbox])').fill("My dashboard");
   await shot("reader-personalized");
   api.changeLaunch("revoked");

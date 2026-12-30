@@ -1,4 +1,5 @@
 import { cleanName } from "@reslope/connections/names";
+import { shortcutIcons, shortcutTiles, type ShortcutIcon as Icon } from "@reslope/contracts/launch";
 import { useState } from "react";
 import { AccessibilityInfo, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -6,7 +7,6 @@ import { t } from "@/i18n";
 import { Button } from "./button";
 import { SwitchCard } from "./switch";
 
-type Icon = "reslope" | "blue" | "green";
 type Choice = { title: string; icon: Icon };
 type Result = "requested" | "registered" | { registered: string };
 interface Props {
@@ -17,13 +17,12 @@ interface Props {
 
 const generic: Choice = { title: "Reslope", icon: "reslope" };
 const labels = { reslope: t("Reslope ring"), blue: t("Blue graph"), green: t("Green check") };
-const backgrounds = { reslope: "#18171a", blue: "#2563eb", green: "#15803d" };
 
 /** Only local artwork, even for an artifact with its own cover. */
 function Artwork({ icon, size }: { icon: Icon; size: number }) {
   const stroke = size / 12;
   return (
-    <View className="items-center justify-center" style={{ width: size, height: size, borderRadius: size * 0.23, backgroundColor: backgrounds[icon] }}>
+    <View className="items-center justify-center" style={{ width: size, height: size, borderRadius: size * 0.23, backgroundColor: shortcutTiles[icon] }}>
       {icon === "reslope" ? (
         <View className="rounded-full border-white" style={{ width: size * 0.55, height: size * 0.55, borderWidth: stroke }} />
       ) : icon === "blue" ? (
@@ -49,7 +48,7 @@ function Fields({ personal, busy, change }: { personal: Choice; busy: boolean; c
       <View className="gap-1.5">
         <Text className="text-base font-medium text-foreground">{t("Icon")}</Text>
         <View accessibilityRole="radiogroup" className="flex-row flex-wrap gap-3">
-          {(["reslope", "blue", "green"] as const).map(icon => (
+          {shortcutIcons.map(icon => (
             <Pressable key={icon} accessibilityRole="radio" accessibilityLabel={labels[icon]} aria-checked={personal.icon === icon}
               className={`rounded-2xl border-2 p-1 active:opacity-70 ${personal.icon === icon ? "border-foreground" : "border-transparent"}`}
               onPress={() => change({ ...personal, icon })}>
