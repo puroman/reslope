@@ -274,10 +274,22 @@ it("opens the original account and reader directly from two warm and cold shortc
   acme.view = await front();
   await showsIn(acme, one.path, "Weekly report");
   assert.equal([...acme.server.calls, ...north.server.calls].some(call => call.path.endsWith("/feed")), false);
+  // Once the old reader disappears its account and actions should disappear too.
+  await run(0, `{
+    window.sawNeutral = false;
+    const watch = new MutationObserver(() => {
+      if (document.querySelector(".strip:empty") && document.querySelector("main .wait")) {
+        window.sawNeutral = true;
+        watch.disconnect();
+      }
+    });
+    watch.observe(document.body, { childList: true, subtree: true });
+  }`);
   await app.ask("link", two.launch);
   await until(async () => (await front()) !== 0 && (await front()) !== acme.view, "Did not switch libraries");
   north.view = await front();
   await showsIn(north, two.path, "Flight plan");
+  assert.equal(await run(0, "window.sawNeutral"), true);
   rmSync(one.keyFile);
   assert.equal((await acme.ask("/artifacts/" + one.slug + "?view=metadata&controls=reader")).discussion.siteId, one.path.split("/")[2]);
 });
