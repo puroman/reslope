@@ -199,7 +199,8 @@ function turtle({ ink, ground, accent, second, line, dot, rect, random }: Brush)
   }
 }
 
-const studies = [heron, dragonfly, lily, frog, reeds, duck, shoal, turtle];
+// Edition 27 is the heron used in the original agent example.
+const studies = [frog, dragonfly, lily, heron, reeds, duck, shoal, turtle];
 export function wetland(brush: Brush) {
   studies[brush.edition % studies.length](brush);
 }

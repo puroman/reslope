@@ -34,7 +34,7 @@ in the card and omit `summary`. For a fixed footer, use only `summary`.
 | Interactive tool | `{"template":"app","headline":"Roster","facts":["North","South","West"],"summary":"Shift planner"}` |
 | Dashboard | `{"template":"dashboard","headline":"Queue","series":[4,6,2,9,5],"summary":"Tickets · Mon–Fri"}` |
 | Report | `{"template":"report","headline":"Retention","facts":["84%"],"summary":"March cohort"}` |
-| Research paper | `{"template":"research","headline":"Field notes","summary":"Wetland survey","artwork":"wetland","colors":{"paper":"#004e43","accent":"#ffbc40"},"edition":24}` |
+| Research paper | `{"template":"research","headline":"Field notes","summary":"Wetland survey","artwork":"wetland","colors":{"paper":"#004e43","accent":"#ffbc40"},"edition":27}` |
 | Recipe | `{"template":"recipe","headline":"Citrus tart","facts":["Lemon","Butter","Sugar"]}` |
 | Ordered checklist | `{"template":"todo","headline":"Weekend","facts":["Tent","Compass","Rain shell"],"done":1,"summary":"Packing list"}` |
 | Single task | `{"template":"task","headline":"Book studio","facts":["10 am"],"summary":"Friday"}` |
@@ -71,7 +71,7 @@ Use two colors from the work where possible. Do not reuse a sample illustration 
 - Omit `edition` for a stable composition and palette per artifact. To repeat a particular
   drawing exactly, keep the subject, colors and integer `edition` (0–65535). Try another
   edition to change the composition. Editing colors alone preserves the drawing.
-  For `wetland`, editions 0–7 show a heron, dragonfly, water lily, frog, reeds, duck,
+  For `wetland`, editions 0–7 show a frog, dragonfly, water lily, heron, reeds, duck,
   fish and turtle. Add eight to keep the subject with new details. For other subjects,
   try adjacent editions to compare two different scenes.
 - Choose either an illustration or the graphic built from `series` or `facts`.
