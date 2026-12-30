@@ -496,7 +496,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
       anchor={sharing} independent={independentShare} refresh={refresh} onSaving={now => { savingShare.current = now; }} onClose={() => setSharing(null)} />}
     {discussion && <CommentSession.Provider value={{ auth: { loading: false, oidcEnabled: discussion.oidcEnabled,
       user: discussion.userId ? { id: discussion.userId } : null }, replaceBrowserUrl: replaceUrl }}>
-      <CommentWorkspace key={JSON.stringify([discussion.siteId, version.id, discussion.shareId, discussion.userId])}
+      <CommentWorkspace key={JSON.stringify([discussion.siteId, discussion.shareId, discussion.userId])}
         visible={!livePanel && controls && !sharing && !alone}
         floating={{ reveal, actionSlot, indicatorSlot, home: toggle, compare: setComparison }}
         slug={slug} scope={{ siteId: discussion.siteId, versionId: version.id,
