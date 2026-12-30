@@ -85,7 +85,8 @@ it("blocks blank names, hides raw errors and retries the same Android request", 
   await tap("Request shortcut");
   assert.doesNotMatch(readable(), /secret server detail/);
   await tap("Try again");
-  assert.match(readable(), /unavailable/);
+  assert.match(readable(), /unavailable.*browser.*More.*Create shortcut.*bookmark/i);
+  assert.doesNotMatch(readable(), /shortcut requested|added to home screen/i);
   await tap("Try again");
   assert.deepEqual(sent, Array(3).fill({ title: "تمرين", icon: "green", personalized: true }));
   assert.match(readable(), /launcher/);

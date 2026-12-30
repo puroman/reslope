@@ -243,6 +243,20 @@ it("shows in the library what is on a server, and opens the window from the menu
   await until(async () => await word() === "Changes not sent", "The card does not say it");
 });
 
+it("keeps the shortcut fallback inside a local library", async () => {
+  const { slug } = await publish(1);
+  await start();
+  const view = await openLibrary();
+  const action = process.platform === "darwin" ? "Create Finder shortcut"
+    : process.platform === "win32" ? "Create desktop shortcut" : "Create app shortcut";
+  await pressIn(view, `[data-slug="${slug}"] .ds-card-actions button`);
+  await pressIn(view, "[role=menuitem]", action);
+  await pressIn(view, "[role=dialog] button", action);
+  await until(() => app.ask("run", view, 'document.body.innerText.includes("pin the artifact in your local library")'), "No local fallback");
+  assert.doesNotMatch(await app.ask<string>("run", view, 'document.querySelector("[role=dialog]").innerText'), /browser|bookmark/i);
+  assert.deepEqual(opened, []);
+});
+
 it("says in the library on this computer that nobody else can open an artifact, and shares as before on a server", async () => {
   const plan = await publish(1), theirs = await publish(1, undefined, there);
   await start();

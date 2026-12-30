@@ -245,7 +245,7 @@ it("creates shortcuts only from the trusted interface and explains unsupported b
   await inStrip("more");
   await choose(acme, action);
   await click(acme.view, button(action));
-  await until(() => run(acme.view, 'document.body.innerText.includes("This installation cannot create shortcuts")'), "No browser fallback");
+  await until(() => run(acme.view, '/This installation cannot create shortcuts.*browser.*Create shortcut.*bookmark/.test(document.body.innerText)'), "No browser fallback");
   assert.deepEqual(tickets().map(call => call.status), [200]);
   assert.deepEqual(readdirSync(join(profile, "shortcuts")), []);
   assert.deepEqual(opened, []);
