@@ -23,8 +23,10 @@ it("fits every design in the phone crop, with no made-up labels or data", () => 
     for (const layer of cover.layers) {
       if (!("text" in layer)) continue;
       expect(layer.y + layer.size * 0.25).toBeLessThan(225);
-      expect(layer.text === "Budget" || title.startsWith(layer.text.replace(/…$/, ""))).toBe(true);
+      expect(layer.text === "Budget" || title.includes(layer.text.replace(/…$/, ""))).toBe(true);
     }
+    const heading = cover.layers.flatMap(layer => "text" in layer && layer.text !== "Budget" ? [layer.text] : []).join(" ");
+    expect(title.startsWith(heading.replace(/…$/, ""))).toBe(true);
   }
 });
 
@@ -61,5 +63,17 @@ it("charts only explicit report percentages with a known denominator", () => {
   for (const fact of ["120%", "+35%", "$450", "84"]) {
     expect(count(fact)).toBe(count("Revenue"));
     expect(report(fact).some(layer => "text" in layer && layer.text === fact)).toBe(true);
+  }
+});
+
+it("lets portrait covers use the second line before shortening a title", () => {
+  for (const template of ["document", "research"] as const) {
+    const lines = (headline: string) => coverDesign({ template, headline }).layers
+      .flatMap(item => "text" in item && item.weight === 700 ? [item.text] : []);
+    expect(lines("Handbook")).toEqual(["Handbook"]);
+    expect(lines("Second handbook")).toEqual(["Second", "handbook"]);
+    expect(lines("  Second\nhandbook  ")).toEqual(["Second", "handbook"]);
+    expect(lines("A long guide to the Atlantic coast").join(" ")).toMatch(/^A long guide.*…$/);
+    expect(lines("a".repeat(90))).toHaveLength(1);
   }
 });

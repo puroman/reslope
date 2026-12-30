@@ -120,6 +120,10 @@ for (const [name, path] of [["tags", /\/tags$/], ["card", /\/preview$/], ["folde
     expect(error).toMatchObject({ code: "partly_done", next: finishers(error!.message)[0] });
     const all = { slug: value.slug, tags: ["project:cloud", "type:report"], preview: "png", folder: "fld_1" };
     expect(state()).toEqual({ ...all, [name === "card" ? "preview" : name]: undefined });
+    if (name === "card") {
+      expect(error!.next).toContain("--expected-version");
+      expect(error!.next).toContain("--expected-preview-revision");
+    }
     expect((await cli(words(error!.next!))).code).toBe(0);
     expect(state()).toEqual(all);
   });
@@ -232,6 +236,9 @@ it("ties the first preview write to just the new publication and an untouched ca
   const [created] = server.state.sites.values();
   expect(query?.get("expected_version")).toBe(created.versions[0].id);
   expect(query?.get("expected_preview_revision")).toBe("0");
+  expect(sent.error?.next).toContain("preview");
+  expect(sent.error?.next).not.toContain("--card");
+  expect(sent.error?.message).toContain("Inspect");
   expect(state().preview).toBeUndefined();
 });
 
