@@ -70,7 +70,7 @@ async function wasUsed(c: ReslopeClient, key: string) {
   return true;
 }
 
-type Step = { name: string; command: string; operands?: string[]; write(slug: string, versionId?: string): Promise<object>; read(slug: string, versionId?: string): Promise<object> };
+type Step = { name: string; command: string; preview?: true; operands?: string[]; write(slug: string, versionId?: string): Promise<object>; read(slug: string, versionId?: string): Promise<object> };
 /** Checks what only the server knows. Then it gives the function that saves all of it on the published artifact, each step whatever became of the others. */
 export async function prepareFiling(session: Session, c: ReslopeClient, { tags, card, folder }: NonNullable<Awaited<ReturnType<typeof readFiling>>>, key?: string) {
   const { save, find } = tools(session), doubt = () => t("It may have been saved all the same."), steps: Step[] = [];
@@ -90,7 +90,7 @@ export async function prepareFiling(session: Session, c: ReslopeClient, { tags, 
       const { source, revision } = await save(() => c.setSitePreview(slug, card.body, guard), { need: ["source"], doubt });
       return { preview: { source, revision } };
     };
-    steps.push({ name: t("card"), command: "preview " + card.flag, write, read: async (slug, versionId) => {
+    steps.push({ name: t("card"), preview: true, command: "preview " + card.flag, write, read: async (slug, versionId) => {
       const { source, revision, card: current } = await c.sitePreview(slug);
       // Nobody has ever set one, and the server refuses it if somebody does meanwhile.
       if (source === "default" && revision === 0) return write(slug, versionId);
@@ -122,14 +122,20 @@ export async function prepareFiling(session: Session, c: ReslopeClient, { tags, 
   const used = key ? await wasUsed(c, key) : undefined;
   return async ({ slug, versionId }: { slug: string; versionId?: string }, replayed = false) => {
     // Somebody may have changed what an earlier call saved, so a repeated one only looks.
-    const again = used ?? replayed, saved: { tags?: string[]; newTags?: string[]; preview?: { source: string }; folderId?: string } = {}, missing: { what: string; line: string; next?: string }[] = [];
-    for (const { name, command, operands = [], write, read } of steps) {
+    const again = used ?? replayed, saved: { tags?: string[]; newTags?: string[]; preview?: { source: string }; folderId?: string } = {}, missing: { what: string; line: string; next?: string; inspect?: boolean }[] = [];
+    for (const { name, command, preview, operands = [], write, read } of steps) {
       try { Object.assign(saved, await (again ? read(slug, versionId) : write(slug, versionId))); }
-      catch (error) { missing.push({ what: name + ": " + oneLine(describe(error).message), ...session.repair(command, slug, ...operands) }); }
+      catch (error) {
+        // Never turn a guarded failure into an unconditional write in the suggested command.
+        const inspect = preview && (!versionId || answer(error)?.status === 409);
+        const guard = preview && versionId ? " --expected-version=" + quote(versionId) + (again ? "" : " --expected-preview-revision=0") : "";
+        const repair = session.repair(inspect ? "preview" : command + guard, slug, ...operands);
+        missing.push({ what: name + ": " + oneLine(describe(error).message), inspect, ...repair });
+      }
     }
     const lines = [...saved.tags ? ["  " + t("tags: {tags}", { tags: saved.tags.join(", ") })] : [], ...saved.preview ? ["  " + t("card: {source}", { source: saved.preview.source })] : [], ...saved.folderId ? ["  " + t("folder: {folder}", { folder: saved.folderId })] : []];
-    const error = missing.length ? new CliError([t(again ? "An earlier attempt may have saved this, and somebody may have changed it since, so what is there now was not replaced. Not as you asked, or not known:" : "The artifact was published, but not everything was saved with it. These commands finish it, and publish nothing:"),
-      ...missing.flatMap(({ what, line }) => ["  " + what, "    " + t(again ? "Only if yours should replace it: {line}" : "Finish it with: {line}", { line })])].join("\n"), EXIT.partly, { next: missing.length === 1 && !again ? missing[0].next : undefined }) : undefined;
+    const error = missing.length ? new CliError([t(missing.some(row => row.inspect) ? "The artifact was published. Check the current preview before replacing it." : again ? "An earlier attempt may have saved this, and somebody may have changed it since, so what is there now was not replaced. Not as you asked, or not known:" : "The artifact was published, but not everything was saved with it. These commands finish it, and publish nothing:"),
+      ...missing.flatMap(({ what, line, inspect }) => ["  " + what, "    " + t(inspect ? "Inspect with: {line}" : again ? "Only if yours should replace it: {line}" : "Finish it with: {line}", { line })])].join("\n"), EXIT.partly, { next: missing.length === 1 && !again ? missing[0].next : undefined }) : undefined;
     return { fields: { ...saved, notSaved: missing.map(row => row.what) }, lines: lines.map(oneLine), error };
   };
 }

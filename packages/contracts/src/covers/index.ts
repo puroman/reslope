@@ -30,7 +30,7 @@ const stocks = [
   [green, paper, lime], [paper, ink, green], [ink, paper, lilac],
 ];
 const stock: Record<CoverType, number> = {
-  generic: 0, document: 1, deck: 2, app: 3, dashboard: 4, report: 2,
+  generic: 0, document: 5, deck: 2, app: 3, dashboard: 4, report: 2,
   research: 6, recipe: 5, todo: 4, task: 0, palette: 1, map: 5,
 };
 
@@ -43,8 +43,9 @@ function advance(char: string) {
   return 1.12;
 }
 const segmenter = typeof Intl !== "undefined" && typeof Intl.Segmenter === "function" ? new Intl.Segmenter("en") : undefined;
+const singleLine = (value: string) => value.replace(/[\u202a-\u202e\u2066-\u2069]/g, "").replace(/\s+/g, " ").trim();
 function fit(value: string, width: number, max: number, min: number) {
-  const line = value.replace(/[\u202a-\u202e\u2066-\u2069]/g, "").replace(/\s+/g, " ").trim();
+  const line = singleLine(value);
   if (!line) return { size: min, text: "" };
   const parts = segmenter
     ? Array.from(segmenter.segment(line), part => part.segment) : Array.from(line);
@@ -59,11 +60,24 @@ function fit(value: string, width: number, max: number, min: number) {
   return { size: min, text: text.trimEnd() + "…" };
 }
 
+/** Keep a short title large. Use a whole-word break on the taller paper covers only. */
+function paperTitle(headline: string, width: number) {
+  const text = singleLine(headline);
+  const first = fit(text, width, 30, 18);
+  if (text === first.text) return;
+  const prefix = first.text.slice(0, -1);
+  const cut = text[prefix.length] === " " ? prefix.length : prefix.lastIndexOf(" ");
+  if (cut > 0) return [text.slice(0, cut), text.slice(cut + 1)];
+}
+
 export function coverDesign({ template, headline, summary, facts = [], series, done }: Input) {
   let seed = 0;
   for (const c of [headline, summary || coverNames[template], ...facts, ...(series ?? [])].join("|")) seed = (Math.imul(seed, 31) + c.charCodeAt(0)) >>> 0;
   const variant = seed % 3, tilt = seed % 2 ? 1 : -1;
-  const [ground, inkColor, accent] = stocks[(stock[template] + (series ? seed % 7 : variant * 2)) % stocks.length];
+  // Many older libraries have mainly untyped files and documents. Let these
+  // draw from every stock, independently of the composition.
+  const offset = series || template === "generic" || template === "document" ? seed : variant * 2;
+  const [ground, inkColor, accent] = stocks[(stock[template] + offset) % stocks.length];
   const layers: Layer[] = [];
   function rect(x: number, y: number, width: number, height: number, color: string, radius = 0, angle = 0, extras?: Pick<Shape, "compact" | "shadow">) {
     layers.push({ x, y, width, height, color, radius, angle, ...extras });
@@ -71,9 +85,9 @@ export function coverDesign({ template, headline, summary, facts = [], series, d
   function dot(x: number, y: number, radius: number, color: string) {
     rect(x - radius, y - radius, 2 * radius, 2 * radius, color, radius);
   }
-  function label(x: number, y: number, width: number, max: number, min: number, value: string, color = inkColor) {
+  function label(x: number, y: number, width: number, max: number, min: number, value: string, color = inkColor, bold = max > 26) {
     const { size, text } = fit(value, width, max, min);
-    layers.push({ x, y, width, text, size, color, weight: max > 26 ? 700 : 550, spacing: size * (max > 26 ? -.06 : -.025) });
+    layers.push({ x, y, width, text, size, color, weight: bold ? 700 : 550, spacing: size * (bold ? -.06 : -.025) });
   }
   function line(x: number, y: number, endX: number, endY: number, thickness: number, color: string) {
     const w = Math.hypot(endX - x, endY - y) + thickness;
@@ -315,9 +329,14 @@ export function coverDesign({ template, headline, summary, facts = [], series, d
       rect(x - 2, top - 8, 2, 15, paper, 1);
     }
   }
-  const titleY = top + (template === "todo" || template === "research" || template === "document" ? 49 : template === "app" ? 39 : 35);
+  let titleY = top + (template === "todo" || template === "research" || template === "document" ? 49 : template === "app" ? 39 : 35);
   const rule = bottom - 30;
-  label(start, titleY, room, 30, 18, headline);
+  const lines = template === "document" || template === "research" ? paperTitle(headline, room) : undefined;
+  if (lines) {
+    label(start, titleY, room, 20, 18, lines[0], inkColor, true);
+    titleY += 21;
+    label(start, titleY, room, 20, 18, lines[1], inkColor, true);
+  } else label(start, titleY, room, 30, 18, headline);
   const center = (titleY + rule) / 2 + 2;
   const [artWidth, artHeight] = {
     document: [176, 100], task: [230, 90], research: [282, 166], palette: [228, 145],
