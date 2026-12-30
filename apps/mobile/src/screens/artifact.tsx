@@ -96,7 +96,7 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, shortc
   const offer = useShortcut();
   const { address, kept, online, version: chosen, moved, shown, stopped, problem, reading } = useReading(async (signal, which) => {
     const answer = await previewAddress(library, slug, signal, which);
-    if (answer.ok && shortcut && (answer.address.siteId !== shortcut.siteId || which.version && answer.address.versionId !== which.version)) {
+    if (answer.ok && shortcut && (answer.address.artifactId !== shortcut.siteId || which.version && answer.address.versionId !== which.version)) {
       return { ok: false, reason: "missing" };
     }
     return answer;
@@ -371,7 +371,7 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, shortc
       : size !== undefined ? [{ title: t("Keeping offline…"), icon: "offline", disabled: true, onPress() {} }]
         : copy?.version === address.versionId ? [{ title: t("Remove offline copy"), icon: "offline-off", onPress: () => remove(copy) }]
           : [{ title: t("Keep offline"), subtitle: copy?.number === undefined ? undefined : t("Your copy is v{n}", { n: copy.number }), icon: "offline", onPress: () => void keep(address.versionId, known?.number, known && !known.current) }];
-  if (offer && address && !guest) keeping.push({ title: shortcutLabel(), icon: "external", onPress: () => offer({ library, slug, title, siteId: address.siteId }) });
+  if (offer && address && !guest) keeping.push({ title: shortcutLabel(), icon: "external", onPress: () => offer({ library, slug, title, siteId: address.artifactId }) });
   const making = useMaking(size, () => copies.stop(library.id, slug)), loading = useMaking(asking?.got, endLoad, t("Downloading…")), going = useMaking(leads && 0, endAsk, t("Loading…")), covered = list || talk, panel = side && covered ? beside : undefined;
   // A phone that is turned back has its new size at once, and the app hears of that and of the room beside the notch or a panel later, one by one. The page never gets that
   // narrow: an upright iPhone has no room at its sides. A narrow Android window can have the buttons there.

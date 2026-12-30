@@ -22,7 +22,7 @@ const world: Data = {
   readArtifacts: async () => { throw new Error("Reading a shortcut should never require a feed"); },
   previewAddress: async (library, slug, _signal, which) => {
     requests.push([library.id, slug, which.version || "latest"].join("/"));
-    return { ok: true, address: { siteId: "site1", versionId: "current", url: team.baseUrl + "/api/preview/id~key/", binding: "binding", expiresAt: Date.now() + 600_000 } };
+    return { ok: true, address: { artifactId: "site1", versionId: "current", url: team.baseUrl + "/api/preview/id~key/", binding: "binding", expiresAt: Date.now() + 600_000 } };
   },
 };
 let root: Root;
