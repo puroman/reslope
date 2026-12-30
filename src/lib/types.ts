@@ -34,7 +34,6 @@ export interface Version extends Created {
   siteId: string; source: VersionSource; entry: string;
   fileCount: number; byteSize: number;
   capabilities: CapabilityDeclaration;
-  documentFormat?: DocumentFormat;
   packageMeta?: PackageMeta;
 }
 export type VersionInfo = Version & { current: boolean; official?: boolean; number?: number };

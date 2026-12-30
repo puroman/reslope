@@ -11,7 +11,7 @@ import { callApi, type DispatchOptions } from "./api-dispatch";
 import { accessLevels } from "./sharing";
 
 export const publicationFile = z.object({ path: z.string().min(1).max(1024), content: z.string(), encoding: z.enum(["utf8", "base64"]).default("utf8") });
-export const publicationPreview = z.union([previewCardSchema, z.enum(["auto", "page"])]);
+export const publicationPreview = z.union([previewCardSchema.partial({ headline: true }), z.enum(["auto", "page"])]);
 export const publicationInput = z.strictObject({
   slug: z.string().min(1).max(200).optional(),
   expected_version: z.string().min(1).max(200).optional(),

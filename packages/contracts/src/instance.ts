@@ -26,8 +26,6 @@ export interface PublicInstance {
   /** Names from `@reslope/contracts/features`, and from newer servers also others. Missing up to 0.3.2. */
   features?: string[];
   analytics?: BrowserAnalytics;
-  /** Whether viewers can show illustrations in the library. Older servers omit it. */
-  illustratedCovers?: boolean;
   signInEnabled?: boolean;
   guestSignInEnabled?: boolean;
   signInDomains?: string[];

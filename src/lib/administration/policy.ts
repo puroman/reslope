@@ -39,7 +39,6 @@ export function definitions(read: (env: string) => string | undefined, warn: (en
     defaultVisibility: choice("RESLOPE_DEFAULT_VISIBILITY", ["public", "unlisted", "private"], "private"),
     defaultViewerAccess: choice("RESLOPE_DEFAULT_VIEWER_ACCESS", ["edit", "view"], "edit"),
     defaultComments: choice("RESLOPE_DEFAULT_COMMENTS", ["on", "off"], "on"),
-    illustratedCovers: choice("RESLOPE_ILLUSTRATED_COVERS", ["on", "off"], "on"),
     anonSiteTtlDays: count("RESLOPE_ANON_SITE_TTL_DAYS"),
     notificationRetentionDays: count("RESLOPE_NOTIFICATION_RETENTION_DAYS", 3650, 1, 90, "number"),
     auditRetentionDays: count("RESLOPE_AUDIT_RETENTION_DAYS", 3650, 0, 0, "audit"),
@@ -91,7 +90,6 @@ export function policyView(read: <K extends SettingKey>(key: K) => PolicySetting
     get defaultVisibility() { return read("defaultVisibility"); },
     get defaultViewerAccess() { return read("defaultViewerAccess"); },
     get defaultComments() { return read("defaultComments") === "on"; },
-    get illustratedCovers() { return read("illustratedCovers") === "on"; },
     get anonSiteTtlMs() { return read("anonSiteTtlDays") * 86_400_000; },
     get quota() {
       return { sitesPerUser: read("quotaSitesPerUser"), bytesPerUser: read("quotaBytesPerUser"),

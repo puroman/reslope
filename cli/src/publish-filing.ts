@@ -1,11 +1,9 @@
 /** `reslope publish --tag --card --folder`: what is saved on a new artifact right after its content. */
-import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { isDeepStrictEqual } from "node:util";
 import type { Command } from "commander";
 import { quote } from "./arguments.js";
 import type { Session } from "./cli.js";
-import type { ReslopeClient, SitePreview } from "./client.js";
+import type { ReslopeClient } from "./client.js";
 import { readTags } from "./find-filters.js";
 import { oneLine, t } from "./i18n.js";
 import { folderText, tools } from "./library.js";
@@ -19,7 +17,7 @@ const PNG_BYTES = 2 * 1024 * 1024, HTML_BYTES = 256 * 1024, PNG = Buffer.from("8
 export interface FilingFlags { tag?: string[]; card?: string; cardPng?: string; cardHtml?: string; folder?: string }
 export const filingOptions = (command: Command) => command
   .option("--tag <tag>", t("save this tag with it (repeatable, e.g. --tag project:cloud --tag type:report)"), (value: string, previous: string[] = []) => [...previous, value])
-  .option("--card <json>", t("feed card or illustrated cover as JSON, as for reslope preview --card"))
+  .option("--card <json>", t("feed card as JSON, as for reslope preview --card"))
   .option("--card-png <file>", t("feed card as a PNG picture, 1280x800, up to 2 MiB"))
   .option("--card-html <file>", t("feed card as static HTML, 1280x800, up to 256 KiB"))
   .option("--folder <id>", t("file it in this folder of mine (ID from folders list); a shared folder is refused"));
@@ -31,7 +29,6 @@ export async function cardOf({ card, png, html }: { card?: string; png?: string;
   let value;
   try { value = JSON.parse(card!); } catch { return usage("--card must be JSON"); }
   if (!value || typeof value !== "object" || Array.isArray(value)) usage("--card must be a JSON object");
-  if ("template" in value && "image" in value) usage(t("Choose either a card template or an image"));
   return { card: value as Record<string, unknown> };
 }
 
@@ -72,11 +69,7 @@ async function wasUsed(c: ReslopeClient, key: string) {
   return true;
 }
 
-type Step = { name: string; command: string; operands?: string[] } & (
-  | { preview?: false; write(slug: string): Promise<object>; read(slug: string): Promise<object> }
-  | { preview: true; apply(slug: string, versionId: string, now: SitePreview, again: boolean): Promise<object> }
-);
-
+type Step = { name: string; command: string; operands?: string[]; write(slug: string): Promise<object>; read(slug: string, versionId?: string): Promise<object> };
 /** Checks what only the server knows. Then it gives the function that saves all of it on the published artifact, each step whatever became of the others. */
 export async function prepareFiling(session: Session, c: ReslopeClient, { tags, card, folder }: NonNullable<Awaited<ReturnType<typeof readFiling>>>, key?: string) {
   const { save, find } = tools(session), doubt = () => t("It may have been saved all the same."), steps: Step[] = [];
@@ -89,32 +82,14 @@ export async function prepareFiling(session: Session, c: ReslopeClient, { tags, 
     return String([...now].sort()) === String([...tags].sort()) ? { tags: now } : differs(now.join(", ") || t("none"));
   } });
   if (card) {
-    const requested = card.body.card;
-    steps.push({ name: t("card"), preview: true, command: "preview " + card.flag, apply: async (slug, versionId, now, again) => {
-      const { source, revision, card: current } = now;
-      // A publication with visibility can install an automatic preview before filing.
-      // On a replay only an untouched preview can be set without asking again.
-      if ((source === "default" && revision === 0) || (!again && source === "auto")) {
-        const guard = { expected_version: versionId, expected_preview_revision: revision };
-        const saved = await save(() => c.setSitePreview(slug, card.body, guard), { need: ["source"], doubt });
-        return { preview: { source: saved.source, revision: saved.revision } };
-      }
-      if (!again) return differs(source);
-      if (source === "card" && requested) {
-        // An identical illustration may have been saved for a newer publication.
-        if (requested.template !== undefined && (!versionId || now.coverVersionId !== versionId)) return differs(t("a different card"));
-        // Card reads omit the image bytes. Older servers only expose the text.
-        const { image, ...fields } = requested;
-        if (image !== undefined && typeof image !== "string") return differs(t("a different card"));
-        if (now.cardImageSha256 !== undefined) {
-          const digest = image ? createHash("sha256").update(image, "base64").digest("hex") : null;
-          if (digest !== now.cardImageSha256) return differs(t("a different card"));
-        }
-        // The server trims user text. Compare the saved facts in order, independent of JSON key order.
-        const trim = (field: unknown) => typeof field === "string" ? field.trim() : field;
-        const asked = Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, Array.isArray(v) ? v.map(trim) : trim(v)]));
-        if (!isDeepStrictEqual(current, asked)) return differs(t("a different card"));
-      }
+    const write = async (slug: string, guard?: { expected_version?: string; expected_preview_revision: number }) => {
+      const { source, revision } = await save(() => c.setSitePreview(slug, card.body, guard), { need: ["source"], doubt });
+      return { preview: { source, revision } };
+    };
+    steps.push({ name: t("card"), command: "preview " + card.flag, write: slug => write(slug), read: async (slug, versionId) => {
+      const { source, revision } = await c.sitePreview(slug);
+      // Nobody has ever set one, and the server refuses it if somebody does meanwhile.
+      if (source === "default" && revision === 0) return write(slug, { expected_version: versionId, expected_preview_revision: 0 });
       return source === card.source ? { preview: { source, revision } } : differs(source);
     } });
   }
@@ -137,30 +112,14 @@ export async function prepareFiling(session: Session, c: ReslopeClient, { tags, 
   const used = key ? await wasUsed(c, key) : undefined;
   return async ({ slug, versionId }: { slug: string; versionId?: string }, replayed = false) => {
     // Somebody may have changed what an earlier call saved, so a repeated one only looks.
-    const again = used ?? replayed, saved: { tags?: string[]; newTags?: string[]; preview?: { source: string }; folderId?: string } = {}, missing: { what: string; line: string; next?: string; inspect?: boolean }[] = [];
-    for (const step of steps) {
-      const { name, command, preview, operands = [] } = step;
-      let observed: SitePreview | undefined;
-      try {
-        if (step.preview) {
-          if (!versionId) throw new Error(t("The server did not identify the published version."));
-          const now = await c.sitePreview(slug);
-          if (!Number.isSafeInteger(now.revision) || now.revision < 0) throw new Error(t("The server did not identify the preview revision."));
-          observed = now;
-          Object.assign(saved, await step.apply(slug, versionId, now, again));
-        } else Object.assign(saved, await (again ? step.read(slug) : step.write(slug)));
-      } catch (error) {
-        // Never turn a guarded failure into an unconditional write in the suggested command.
-        const inspect = preview && (!observed || answer(error)?.status === 409 ||
-          (!again && observed.source !== "auto" && !(observed.source === "default" && observed.revision === 0)));
-        const guard = observed && versionId ? " --expected-version=" + quote(versionId) + " --expected-preview-revision=" + observed.revision : "";
-        const repair = session.repair(inspect ? "preview" : command + guard, slug, ...operands);
-        missing.push({ what: name + ": " + oneLine(describe(error).message), inspect, ...repair });
-      }
+    const again = used ?? replayed, saved: { tags?: string[]; newTags?: string[]; preview?: { source: string }; folderId?: string } = {}, missing: { what: string; line: string; next?: string }[] = [];
+    for (const { name, command, operands = [], write, read } of steps) {
+      try { Object.assign(saved, await (again ? read(slug, versionId) : write(slug))); }
+      catch (error) { missing.push({ what: name + ": " + oneLine(describe(error).message), ...session.repair(command, slug, ...operands) }); }
     }
     const lines = [...saved.tags ? ["  " + t("tags: {tags}", { tags: saved.tags.join(", ") })] : [], ...saved.preview ? ["  " + t("card: {source}", { source: saved.preview.source })] : [], ...saved.folderId ? ["  " + t("folder: {folder}", { folder: saved.folderId })] : []];
-    const error = missing.length ? new CliError([t(missing.some(row => row.inspect) ? "The artifact was published. Check the current preview before replacing it." : again ? "An earlier attempt may have saved this, and somebody may have changed it since, so what is there now was not replaced. Not as you asked, or not known:" : "The artifact was published, but not everything was saved with it. These commands finish it, and publish nothing:"),
-      ...missing.flatMap(({ what, line, inspect }) => ["  " + what, "    " + t(inspect ? "Inspect with: {line}" : again ? "Only if yours should replace it: {line}" : "Finish it with: {line}", { line })])].join("\n"), EXIT.partly, { next: missing.length === 1 && !again ? missing[0].next : undefined }) : undefined;
+    const error = missing.length ? new CliError([t(again ? "An earlier attempt may have saved this, and somebody may have changed it since, so what is there now was not replaced. Not as you asked, or not known:" : "The artifact was published, but not everything was saved with it. These commands finish it, and publish nothing:"),
+      ...missing.flatMap(({ what, line }) => ["  " + what, "    " + t(again ? "Only if yours should replace it: {line}" : "Finish it with: {line}", { line })])].join("\n"), EXIT.partly, { next: missing.length === 1 && !again ? missing[0].next : undefined }) : undefined;
     return { fields: { ...saved, notSaved: missing.map(row => row.what) }, lines: lines.map(oneLine), error };
   };
 }

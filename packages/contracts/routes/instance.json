@@ -64,10 +64,6 @@
             }
           }
         },
-        "illustratedCovers": {
-          "type": "boolean",
-          "description": "Whether viewers may show illustrations on library covers. Defaults to true when absent."
-        },
         "signInEnabled": {
           "type": "boolean"
         },
