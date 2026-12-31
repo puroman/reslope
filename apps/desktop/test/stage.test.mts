@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import type { ServerView } from "../src/server-view.ts";
-import { createStage, strip, type Form } from "../src/stage.ts";
+import { createStage, lights, showLights, strip, type Form } from "../src/stage.ts";
 
 interface View { name: string; bounds: { x: number; y: number; width: number; height: number }; webContents: { getZoomFactor(): number; isFocused(): boolean; focus(): void }; setBounds(bounds: View["bounds"]): void }
 /** A window with the app's own view and one page. `log` has what happens, each with the view that is in front at that moment. */
-function draw(first: Form, says: { kind: "library" | "page" | ""; sidebar?: "open" | "closed"; dialog?: boolean; full?: boolean; drawer?: boolean; away?: boolean }, zoom = 1) {
+function draw(first: Form, says: { kind: "library" | "page" | ""; sidebar?: "open" | "closed"; dialog?: boolean; full?: boolean; drawer?: boolean; away?: boolean }, zoom = 1, clear = false) {
   const log: string[] = [], alone: boolean[] = [];
   let stands = "", ready = 0;
   const view = (name: string): View => ({ name, bounds: { x: 0, y: 0, width: 0, height: 0 }, webContents: { getZoomFactor: () => zoom, isFocused: () => false, focus() {} }, setBounds(bounds) { this.bounds = bounds; } });
@@ -20,7 +20,7 @@ function draw(first: Form, says: { kind: "library" | "page" | ""; sidebar?: "ope
   const other = { ...page, sidebar: { ...page.sidebar, toggle: async () => { note("toggle of the other"); } } } as ServerView;
   const stage = createStage({ window: { isDestroyed: () => false, getContentBounds: () => ({ width: 1200, height: 800 }), contentView } as never,
     own: { view: own as never, paint: async () => { note("paint " + (stage.rail() ?? (stage.full() ? "full" : "below"))); return stage.rail() ? { width: stage.rail() === "open" ? 243 : 44, height: stage.rail() === "open" ? 84 : strip } : null; } },
-    page: () => says.away ? other : page, front: () => server as never, views: () => [server] as never, state: async () => ({}) as never, ready: () => { ready++; }, alone: on => { alone.push(on); } }, first);
+    page: () => says.away ? other : page, front: () => server as never, views: () => [server] as never, state: async () => ({}) as never, ready: () => { ready++; }, alone: on => { alone.push(on); }, clear }, first);
   return { stage, log, says, alone, ready: () => ready, order: () => children.map(({ name }) => name), own: () => own.bounds, page: () => server.bounds };
 }
 const whole = { x: 0, y: 0, width: 1200, height: 800 };
@@ -41,6 +41,27 @@ it("changes the strip only behind the page when the sidebar opens or closes", as
     assert.deepEqual(at.log, n % 2 ? ["paint open: page", "toggle: page", "paint open: page"] : ["toggle: page", "paint closed: page"]);
     assert.deepEqual([at.page(), at.order(), at.own().width], [whole, ["page", "own"], n % 2 ? 243 : 44]);
   }
+});
+
+it("keeps the strip in front of a page that is see-through, with its rows only on an open sidebar", async () => {
+  const at = draw("open", { kind: "library", sidebar: "open" }, 1, true);
+  await at.stage.follow();
+  for (let n = 0; n < 20; n++) {
+    at.log.length = 0;
+    await at.stage.toggle();
+    assert.deepEqual(at.log, n % 2 ? ["toggle: own", "paint open: own"] : ["paint closed: own", "toggle: own"]);
+    assert.deepEqual([at.order(), at.own().width, at.stage.rail()], [["page", "own"], n % 2 ? 243 : 44, at.says.sidebar]);
+  }
+});
+
+it("puts the round buttons of macOS back in their place when they come back", () => {
+  // As macOS does: a button that comes back stands where a window with a title bar has it.
+  let place: { x: number; y: number } | null = lights;
+  const window = { setWindowButtonVisibility: (on: boolean) => { place = on ? { x: 9, y: 9 } : null; }, setWindowButtonPosition: (at: typeof place) => { place = at; } };
+  showLights(window, false);
+  assert.equal(place, null);
+  showLights(window, true);
+  assert.deepEqual(place, { x: 14, y: 16 });
 });
 
 it("leaves the sidebar of another server alone when a press comes late", async () => {
