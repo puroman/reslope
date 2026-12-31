@@ -63,8 +63,8 @@ export function List<T>({ library: { name }, feed, tabs, shelf, item, empty, qui
           renderItem={each => item(each.item, endsOf(each.index, items.length, next !== undefined))}
           ListHeaderComponent={<>{tabs && <View className={`mb-4 ${side}`}>{tabs}</View>}{shelf}{nothing && typeof empty === "object" && (
             <View className="mt-24 items-center px-7">
-              <Text accessibilityRole="header" className="text-center text-[17px]/[23px] font-semibold text-foreground">{empty.title}</Text>
-              {empty.text && <Text className="mt-1.5 text-center text-[15px]/[21px] text-text-secondary">{empty.text}</Text>}
+              <Text accessibilityRole="header" className="text-center text-lg/5.75 font-semibold text-foreground">{empty.title}</Text>
+              {empty.text && <Text className="mt-1.5 text-center text-md/5.25 text-text-secondary">{empty.text}</Text>}
             </View>
           )}</>}
           // It keeps its place after the last page. Without it the list is shorter until the new rows are drawn, and what is on the screen moves.

@@ -74,10 +74,10 @@ export function OpenLibrary({ initialAddress = "", initialProblem, onFound, sign
       <View style={{ paddingTop: adding ? 8 : typing ? 24 : problem ? 36 : 64 }}>
         {!adding && (
           <>
-            <View className="mb-5.5 size-14 items-center justify-center rounded-[13px] bg-primary dark:bg-[#27272a]">
+            <View className="mb-5.5 size-14 items-center justify-center rounded-logo bg-logo">
               <View className="size-8 rounded-full border-7 border-brand" />
             </View>
-            <Text accessibilityRole="header" className="mb-2 text-[28px]/[34px] font-semibold tracking-[-0.56px] text-foreground">{t("Open your library")}</Text>
+            <Text accessibilityRole="header" className="mb-2 text-hero font-semibold tracking-hero text-foreground">{t("Open your library")}</Text>
           </>
         )}
         <Text className="text-base text-text-secondary">{linked ? t("The link leads to {address}. Continue only if you know this server.", { address: linked }) : t("Enter the address you use for Reslope in the browser.")}</Text>
@@ -87,7 +87,7 @@ export function OpenLibrary({ initialAddress = "", initialProblem, onFound, sign
         // React Native has no way to mark a field as wrong, so a screen reader hears why.
         accessibilityHint={wrong ? notice.title : undefined}
         // The thicker border takes its pixel from the padding. An outline that appears on focus resets the padding on Android.
-        className={`${adding ? "mt-4" : "mt-8"} rounded-[14px] border bg-card px-3.5 text-[16px] text-foreground focus:border-2 focus:px-[13px] ios:min-h-12 android:min-h-14 android:rounded-lg android:bg-transparent ${wrong ? "border-destructive" : "border-border-field focus:border-ring"}`}
+        className={`${adding ? "mt-4" : "mt-8"} rounded-field border bg-card px-3.5 text-plain-base text-foreground focus:border-2 focus:px-[13px] ios:min-h-12 android:min-h-14 android:rounded-lg android:bg-transparent ${wrong ? "border-destructive" : "border-border-field focus:border-ring"}`}
         placeholder="team.example.test"
         placeholderTextColorClassName="accent-muted-foreground"
         cursorColorClassName="accent-ring"

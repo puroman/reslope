@@ -32,14 +32,14 @@ export function picturesOf(message?: Pick<CommentMessage, "attachments">) {
 /** The place in the artifact, in one line, and below it the file that it is in, with its beginning and its end. */
 export const Spot = ({ file, children }: { file?: string; children?: string }) => (
   <View className="border-l-2 border-brand pl-2">
-    {children && <Text numberOfLines={1} className="text-[14px]/[20px] text-text-secondary">{children}</Text>}
-    {file && <Text numberOfLines={1} ellipsizeMode="middle" className="text-[14px]/[20px] text-text-secondary">{oneLine(file)}</Text>}
+    {children && <Text numberOfLines={1} className="text-sm text-text-secondary">{children}</Text>}
+    {file && <Text numberOfLines={1} ellipsizeMode="middle" className="text-sm text-text-secondary">{oneLine(file)}</Text>}
   </View>
 );
 
 export const Initial = ({ id, name, small, large }: { id?: string; name: string; /** For a pin on the page. */ small?: boolean; /** For whoever sent a message. */ large?: boolean }) => (
   <View className={`${small ? "size-[22px]" : large ? "size-10" : "size-8"} items-center justify-center rounded-full ${tones[participantTone(id ?? name)]}`}>
-    <Text allowFontScaling={false} className={`${small ? "text-[11px]/[14px]" : large ? "text-[16px]/[22px]" : "text-[13px]/[18px]"} font-medium text-on-avatar`}>{[...name][0]!.toUpperCase()}</Text>
+    <Text allowFontScaling={false} className={`${small ? "text-2xs/3.5" : large ? "text-base/5.5" : "text-xs"} font-medium text-on-avatar`}>{[...name][0]!.toUpperCase()}</Text>
   </View>
 );
 
@@ -58,9 +58,9 @@ export function Author({ name, you, when, edited, unread }: { name: string; you:
   const wraps = useWindowDimensions().fontScale > 1.3;
   return (
     <View className={`flex-row items-center gap-x-2 ${wraps ? "flex-wrap" : ""}`}>
-      <Text numberOfLines={1} className="shrink text-[15px]/[20px] font-medium text-foreground">{name}</Text>
-      {you !== "" && <Text className="text-[15px]/[20px] text-foreground">{you}</Text>}
-      <Text className="text-[13px]/[18px] text-text-secondary">{when}{edited && ` · ${t("edited")}`}</Text>
+      <Text numberOfLines={1} className="shrink text-md font-medium text-foreground">{name}</Text>
+      {you !== "" && <Text className="text-md text-foreground">{you}</Text>}
+      <Text className="text-xs text-text-secondary">{when}{edited && ` · ${t("edited")}`}</Text>
       {unread && <View className="ml-auto size-2.5 rounded-full bg-brand" />}
     </View>
   );

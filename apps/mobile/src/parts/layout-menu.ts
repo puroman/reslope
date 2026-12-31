@@ -1,6 +1,6 @@
 import { layouts, useData } from "@/data";
 import { t } from "@/i18n";
-import type { HeaderMenu } from "./header";
+import type { HeaderMenu } from "./header-menu";
 
 /** The layout of a view: its own, or the one from Settings. */
 export function useLayout(view: string) {

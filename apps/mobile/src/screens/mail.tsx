@@ -60,20 +60,20 @@ export function Mail({ library, notice, onOpen }: { library: Library; notice: No
         <View className="flex-row items-center gap-3">
           <Initial name={author} large />
           <View className="flex-1">
-            <Text className="text-[17px]/[23px] font-semibold text-foreground">{author}{agent && <Text className="text-[14px] font-normal text-text-secondary"> {t("Agent")}</Text>}</Text>
-            <Text className="text-[14px]/[20px] text-text-secondary">{mentioned ? t("Mentioned you") : t("Replied in a discussion you follow")} · {words}</Text>
+            <Text className="text-lg/5.75 font-semibold text-foreground">{author}{agent && <Text className="text-sm/5.75 font-normal text-text-secondary"> {t("Agent")}</Text>}</Text>
+            <Text className="text-sm text-text-secondary">{mentioned ? t("Mentioned you") : t("Replied in a discussion you follow")} · {words}</Text>
           </View>
         </View>
-        <Text selectable className="text-[17px]/[26px] text-foreground">{wordsOf(notice, library)}</Text>
+        <Text selectable className="text-lg/6.5 text-foreground">{wordsOf(notice, library)}</Text>
         <Pressable accessibilityRole="button" accessibilityLabel={[title, about].filter(Boolean).join(", ")} accessibilityHint={t("Open in artifact")} disabled={gone || opening} onPress={() => void open()}
           className="flex-row items-center gap-3 rounded-2xl bg-bg-active p-3 active:opacity-60">
           {artifact?.cover && <View className="w-20"><Cover library={library} artifact={artifact} queue={queue} round={0} small="row" /></View>}
           <View className="flex-1">
-            <Text numberOfLines={3} className="text-base/[21px] font-medium text-foreground">{title}</Text>
-            {about !== "" && <Text className="mt-0.5 text-[14px]/[20px] text-text-secondary">{about}</Text>}
+            <Text numberOfLines={3} className="text-base/5.25 font-medium text-foreground">{title}</Text>
+            {about !== "" && <Text className="mt-0.5 text-sm text-text-secondary">{about}</Text>}
           </View>
         </Pressable>
-        {gone ? <Text accessibilityLiveRegion="polite" className="text-center text-[15px]/[21px] text-text-secondary">{t("You can’t open this discussion any more")}</Text>
+        {gone ? <Text accessibilityLiveRegion="polite" className="text-center text-md/5.25 text-text-secondary">{t("You can’t open this discussion any more")}</Text>
           : <Button label={t("Open in artifact")} busy={opening} onPress={() => void open()} />}
       </ScrollView>
       {said && <Message key={said.key} text={said.text} onDone={() => setSaid(undefined)} />}
