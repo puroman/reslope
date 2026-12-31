@@ -20,7 +20,7 @@ cpSync(join(here, "public"), dist, { recursive: true });
 
 const licenses = [...await bundle(join(here, "src/main.tsx"), dist, "site"), ...await buildApps(join(dist, "app"))];
 if (keep) { rmSync(join(dist, "img"), { recursive: true }); renameSync(kept, join(dist, "img")); } else await takePictures(join(dist, "app"), join(dist, "img"));
-for (const scene of SCENES) for (const [width, quality] of [[LARGE, 65], [SMALL, 75]]) await sharp(join(here, "scenes", scene + ".webp")).resize({ width }).webp({ quality, effort: 6 }).toFile(join(dist, sceneFile(scene, width)));
+for (const scene of SCENES) for (const [width, quality] of [[LARGE, 70], [SMALL, 75]]) await sharp(join(here, "scenes", scene + ".webp")).resize({ width }).webp({ quality, effort: 6 }).toFile(join(dist, sceneFile(scene, width)));
 
 /** A browser that kept the last version of a file asks for the new one. */
 const marked = (name: string) => `${name}?v=${createHash("sha256").update(readFileSync(join(dist, name))).digest("hex").slice(0, 10)}`;
