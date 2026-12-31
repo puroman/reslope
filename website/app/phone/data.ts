@@ -203,6 +203,8 @@ export function useMockMobileData(initialTheme: "light" | "dark") {
       const items: Folder[] = s.folders.map(f => ({ id: f.id, name: f.name, tags: f.tags, count: arts.filter(a => a.folderId === f.id).length }));
       return { ok: true, pinned: [], items, more: false };
     },
+    readPiles: async (library) => new Map(s.folders.map(({ id }) =>
+      [id, s.artifacts.filter(a => a.folderId === id && a.serverIds.includes(library.id) && !a.retired).slice(0, 3).map(toMobileArtifact)])),
     readNotices: async (library) => {
       if (library.id !== "srv_studio") return { ok: true, items: [] };
       const items: Notice[] = s.notifications.map(n => ({
