@@ -1322,6 +1322,8 @@ for (const collectionEntries of [true, false]) {
     await page.locator('[data-collection-id="shelf-0"] [aria-label="Collection actions"]').click();
     await page.waitForSelector('::-p-aria([name="Rename"][role="menuitem"])');
     await page.keyboard.press("Escape");
+    await page.setViewport({ width: 390, height: 844 });
+    assert.deepEqual(await page.$$eval(".ds-card-cover .artifact-cover > svg", symbols => symbols.map(symbol => symbol.clientHeight).filter(height => height && height < 20)), [], "no symbol is squeezed under its title");
   });
 }
 

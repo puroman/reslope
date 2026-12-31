@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useLocation, useNavigate, useRouteLoaderData, useSearchParams } from "react-router";
+import { useNavigate, useRouteLoaderData, useSearchParams } from "react-router";
 import { useWorkspaceAccount } from "./use-workspace-account";
 import { PackageUploadHint } from "@reslope/ui/account/package-jobs";
 import { usePackageJobs } from "@reslope/ui/account/use-package-jobs";
@@ -21,6 +21,7 @@ import { SessionGuard } from "./session-guard";
 import { isTemplates, TemplateLibrary } from "./templates";
 import { LIBRARY_CHANGED } from "./use-fresh-library";
 import { usePinnedCollections } from "./use-pinned-collections";
+import { useHash } from "./use-whole-address";
 
 function usePublishActions(): PublishActions {
   const { request } = useUi();
@@ -78,7 +79,7 @@ export function FeedWorkspace({ children, signInEnabled, listing }: {
   const pinnedCollections = usePinnedCollections(navigationListing);
   const search = params.get("q") ?? "";
   const home = useRouteLoaderData<HomePage>("home"), missed = home?.missed;
-  const templated = hasTemplates(home, navigationListing), { hash } = useLocation(), templates = templated && isTemplates(hash);
+  const templated = hasTemplates(home, navigationListing), templates = isTemplates(useHash()) && templated;
   const [draft, setDraft] = useState(search);
   const lastSubmission = useRef<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);

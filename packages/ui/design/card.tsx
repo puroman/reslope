@@ -17,6 +17,8 @@ const layouts = {
     card: "grid-cols-[minmax(0,1fr)] content-start",
     summary: "col-start-1 row-span-2 row-start-1 grid-rows-subgrid",
     cover: "rounded-2xl bg-card",
+    /* On a phone the sheets of a pile are too low for the symbol of a drawn cover above its title. */
+    low: "max-sm:[&_.artifact-cover>svg]:hidden!",
     grow: "motion-safe:group-hover/card:scale-103",
     title: "mt-3 truncate max-sm:line-clamp-2 max-sm:whitespace-normal",
     /* The title makes room only while the menu is there. */
@@ -30,6 +32,7 @@ const layouts = {
     summary: "col-span-2 grid-cols-subgrid items-center max-sm:col-start-1 max-sm:row-span-2 max-sm:row-start-1 max-sm:grid-rows-subgrid",
     /* A drawn cover has no room for its title here. */
     cover: "rounded-md bg-muted max-sm:row-span-2 [&_.artifact-cover]:items-center [&_.artifact-cover]:justify-center [&_.artifact-cover]:p-0 [&_.artifact-cover>span]:hidden",
+    low: "",
     grow: "motion-safe:group-hover/card:scale-106",
     title: "truncate max-sm:self-end",
     room: "",
@@ -74,8 +77,8 @@ export function Card({ title, href, cover, behind, meta, actions, layout = "grid
   const place = layouts[layout];
   const summary = <>
     {behind ? <div className={cn("relative isolate aspect-[16/10]", lift, place.grow, layout === "list" && "max-sm:row-span-2")}>
-      {behind.map((content, index) => <div key={index} aria-hidden="true" className={cn(sheet, place.cover, pile, fan[index])}>{content}</div>).reverse()}
-      <div className={cn("ds-card-cover", sheet, lift, near, place.cover, pile)}>{cover}</div>
+      {behind.map((content, index) => <div key={index} aria-hidden="true" className={cn(sheet, place.cover, pile, place.low, fan[index])}>{content}</div>).reverse()}
+      <div className={cn("ds-card-cover", sheet, lift, near, place.cover, pile, place.low)}>{cover}</div>
     </div> : <div className={cn("ds-card-cover relative aspect-[16/10]", sheet, lift, near, place.grow, place.cover)}>{cover}</div>}
     <div className={cn("ds-card-title text-base font-medium sm:text-sm", caption, place.title, actions != null && place.room)}
       title={typeof title === "string" ? title : undefined}>{title}</div>
