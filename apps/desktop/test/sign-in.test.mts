@@ -1682,7 +1682,8 @@ it("switches to another account without signing anybody out, and keeps the page 
   // A person who has signed out in the page gets the screen that says so.
   await pressSignOut();
   await eventually(() => shows("h1"), "Signed out of Reslope");
-  await ask("run", 1, `void location.assign("/api/auth/login?switch_account=1")`);
+  // The page is often still leaving after its sign-out, and then never answers. The next one does.
+  await eventually(() => Promise.race([ask("run", 1, `location.assign("/api/auth/login?switch_account=1"), true`).catch(() => false), pause(1000, false)]), true);
   await pause(500);
   assert.deepEqual([await shows("h1"), await shows(".menu"), opened.length], ["Signed out of Reslope", null, count]);
 });
