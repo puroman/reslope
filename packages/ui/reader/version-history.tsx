@@ -11,7 +11,7 @@ import { usePhone } from "../use-phone";
 import { answerInTime, call, inWords, OFFICIAL_CHANGED, useSiteData } from "./site-data";
 
 const SOURCE_LABEL: Record<ReaderVersion["source"], string> = { upload: "Uploaded", edit: "Edited", fork: "Forked", rollback: "Restored", build: "Built" };
-const smallText = "text-[13px]/[18px] font-normal text-muted-foreground sm:text-xs/4";
+const smallText = "text-note font-normal text-muted-foreground sm:text-xs/4";
 type Version = ReaderVersion & { number: number; actor?: { name: string | null; own: boolean } };
 interface Versions { versions: Version[]; currentVersionId: string | null }
 

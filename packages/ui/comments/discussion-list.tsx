@@ -152,7 +152,7 @@ export function ListBar({ counts, news, view, setView, filters, change, unread, 
 }
 
 /* One comment: who, where, what, and what came of it. On the selected row the details need more contrast. */
-const rowClass = cn("comment-summary flex w-full items-start gap-2.5 rounded-[10px] px-2 py-2.5 text-left group-not-data-selected/row:hover:bg-accent group-data-selected/row:bg-(--color-accent-subtle)", bodyText);
+const rowClass = cn("comment-summary flex w-full items-start gap-2.5 rounded-box px-2 py-2.5 text-left group-not-data-selected/row:hover:bg-accent group-data-selected/row:bg-(--color-accent-subtle)", bodyText);
 const noteClass = cn(quietText, "group-data-selected/row:text-(--color-text-secondary)");
 /** The name stands level with the middle of the picture. The button that resolves takes the end of the line. */
 const headClass = cn("flex min-h-8 items-center gap-1.5 sm:min-h-7 [&>.ds-dot]:ms-auto",

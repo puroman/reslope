@@ -7,5 +7,5 @@ export function Textarea({ id, "aria-describedby": describedBy, className, code,
   const fieldProps = useFieldControl(id, describedBy);
   return <textarea data-code={code || undefined} {...props} {...fieldProps}
     className={cn(controlFrame, "ds-textarea min-h-30 resize-y py-2 sm:min-h-30",
-      code && "font-mono text-[13px]/5 sm:text-xs/[18px]", className)} />;
+      code && "font-mono text-note/5 sm:text-xs/4.5", className)} />;
 }

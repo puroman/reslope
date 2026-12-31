@@ -5,8 +5,11 @@ import tseslint from "typescript-eslint";
 import { describe, expect, it } from "vitest";
 const require = createRequire(import.meta.url);
 type CssOverride = NonNullable<Config["overrides"]>[number];
-const { designEslint }: { designEslint: (files: string[], options: { catalogue: boolean }) => Linter.Config } =
-  require("../scripts/design/eslint-plugin.mjs");
+const { appEslint, designEslint, websiteEslint }: {
+  appEslint: (files: string[]) => Linter.Config;
+  designEslint: (files: string[], options: { catalogue: boolean }) => Linter.Config;
+  websiteEslint: (files: string[], options?: { kit: boolean }) => Linter.Config;
+} = require("../scripts/design/eslint-plugin.mjs");
 const { tailwindEslint }: { tailwindEslint: (files: string[]) => Linter.Config } = require("../scripts/design/tailwind-lint.mjs");
 const { designStylelint }: { designStylelint: (files: string[]) => CssOverride } = require("../scripts/design/stylelint.mjs");
 const { default: stylelintConfig }: { default: Config & { overrides: CssOverride[] } } = require("../stylelint.config.mjs");
@@ -53,6 +56,41 @@ describe("design ESLint fixtures", () => {
   it("allows catalogue-only controls and the Lucide provider defaults", () => {
     expect(lintJs(`import {LucideProvider as Provider} from "lucide-react";
       <Provider size={16} strokeWidth={1.75}><button className="ds-button" /></Provider>;`, true)).toEqual([]);
+  });
+});
+
+describe("the marketing kit and the apps stay apart", () => {
+  const app = (source: string) => verify(source, appEslint(tsFiles)).map(diagnostic => diagnostic.ruleId);
+  const site = (source: string, kit = false) => verify(source, websiteEslint(tsFiles, { kit })).map(diagnostic => diagnostic.ruleId);
+
+  it.each([
+    'import "@reslope/ui/design/marketing.css";',
+    'import {Panel} from "../../../website/src/kit";',
+    'const later = import("../../website/src/page");',
+    '<div className="card mkt-panel" />',
+    'const look = active ? "mkt-pill" : "";',
+    '<div style={{"--mkt-paper": "none"}} />',
+    'const paint = `var(--mkt-sky) ${size}`;',
+  ])("no app takes it: %s", source => expect(app(source)).toContain("design-system/no-marketing"));
+
+  it("leaves the parts of the apps alone", () =>
+    expect(app('import "@reslope/ui/design/tokens.css"; <div className="unmkt-row" data-kind="marketing">Marketing website</div>')).toEqual([]));
+
+  it.each([
+    'import {Button} from "@reslope/ui/design/button";',
+    'import {Library} from "../../apps/web/src/library";',
+    'export {tokens} from "../../packages/ui/theme";',
+    '<svg viewBox="0 0 1 1" />',
+    '<canvas />',
+    '<iframe src="app/web.html" />',
+    '<img src="img/app-by-hand.webp" alt="" />',
+    '<button className="ds-button" />',
+  ])("the website does not draw the app: %s", source => expect(site(source)).toContain("design-system/no-drawn-app"));
+
+  it("shows the app in the kit alone, and draws it nowhere", () => {
+    expect(site('import {Shot} from "./kit"; <><img src="icon.svg" alt="" /><Shot name="reader" /></>')).toEqual([]);
+    expect(site("<><iframe src={src} /><img src={file} /></>", true)).toEqual([]);
+    expect(site("<svg />", true)).toContain("design-system/no-drawn-app");
   });
 });
 
@@ -116,6 +154,40 @@ describe("Tailwind class fixtures", () => {
       ["place-itms-center", "overflow-hiden", "btn"].map(name => `no-unknown-classes: ${name}`));
   });
 
+  it.each([
+    ["a color of Tailwind's own", "Use a color", "bg-foreground text-(--color-text-secondary) hover:bg-ring/50 border-transparent fill-current",
+      ["bg-zinc-900", "sm:hover:text-white", "[&_a]:border-t-red-500", "after:bg-black/40", "from-sky-50", "!text-teal-700", "shadow-[0_0_2px_--theme(--color-zinc-500)]"]],
+    ["a typed-in size", "Use a text step", "text-note/5 sm:text-xs/4 [&_h3]:text-md [&_b]:text-(length:--size) rounded-box",
+      ["text-[13px]", "sm:text-[15px]/[22px]", "text-xs/[18px]", "[&_h3]:text-[1.1rem]", "rounded-[10px]", "rounded-t-[calc(var(--radius)+2px)]", "leading-[18px]", "tracking-[.5px]", "[font-size:13px]"]],
+  ])("stops %s in a class", (_, message, valid, invalid) => {
+    expect(lintClasses(`<div className="${valid}" />`)).toEqual([]);
+    for (const name of invalid) {
+      const source = `<div className="${name}" />`, found = verify(source, tailwindEslint(tsFiles)).filter(({ ruleId }) => ruleId === "tailwind/no-restricted-classes");
+      expect(found.map(({ message: said }) => said.startsWith(message)), name).toEqual([true]);
+    }
+  });
+
+  it("leaves a size that follows its text, and the shade of a shadow, alone", () => {
+    expect(lintClasses('<div className="text-[length:inherit] rounded-[inherit]" />')).toEqual([]);
+    expect(lintClasses('<code className="text-[0.875em]" />')).toEqual([]);
+    expect(lintClasses('<div className="inset-shadow-[0_1px_--theme(--color-black/4%)]" />')).toEqual([]);
+  });
+
+  it("allows no hook that nothing uses", async () => {
+    const { tailwindEslint: rulesOf, hookAreas, hookNames }: { tailwindEslint: (files: string[], entryPoint: string) => Linter.Config; hookAreas: string[]; hookNames: string[] } =
+      require("../scripts/design/tailwind-lint.mjs");
+    const unknown = new Set<string>();
+    for (const [entryPoint, ...files] of [["apps/web/src/tailwind.css", "apps/web/src/**/*.{ts,tsx}", "packages/artifact-host/src/**/*.ts", "packages/ui/**/*.{ts,tsx}"], ["apps/mobile/src/global.css", "apps/mobile/src/**/*.tsx"]] as [string, ...string[]][]) {
+      const eslint = new ESLint({ overrideConfigFile: true, allowInlineConfig: false, overrideConfig: [
+        { files, languageOptions: { parser: tseslint.parser, parserOptions: { ecmaFeatures: { jsx: true } } } },
+        { ...rulesOf(files, entryPoint), rules: { "tailwind/no-unknown-classes": "error" } },
+      ] });
+      for (const { messages } of await eslint.lintFiles(files)) for (const { message } of messages) unknown.add(/(?:detected|classname): "?([^\s"]+)/.exec(message)?.[1] ?? message);
+    }
+    const unused = (entries: string[], rest = "") => entries.filter(entry => ![...unknown].some(name => new RegExp(`^(?:${entry})${rest}$`).test(name)));
+    expect([...unused(hookAreas, "(?:-[a-z]+)*"), ...unused(hookNames)]).toEqual([]);
+  }, 30_000);
+
   it("leaves class order, line breaks and text that is not a class alone", () => {
     expect(lintClasses('<div className="sm:p-2   flex\n  p-1 absolute" />')).toEqual([]);
     expect(lintClasses('const text = "Ask the owner of the page"; const type = "text/html; charset=utf-8";')).toEqual([]);
@@ -160,5 +232,18 @@ describe("design Stylelint fixtures", () => {
     expect(await lintCss(".ds-button { color: red; }", "fixture/area.css")).toContain("selector-class-pattern");
     expect(await lintCss(".btn { color: red; }", "legacy/area.css")).toEqual([]);
     expect(await lintCss(":root { --test: #fff; }", "packages/ui/design/tokens.css")).toEqual([]);
+  });
+
+  it("keeps the marketing kit out of the apps and its colors in tokens", async () => {
+    const app = "apps/web/src/fixture.css", kit = "packages/ui/design/marketing.css", site = "website/src/fixture.css";
+    for (const wrong of ['@import "@reslope/ui/design/marketing.css";', ".mkt-pill { display: flex; }", ".row-a { color: var(--mkt-paper); }", ":root { --mkt-paper: none; }"]) {
+      expect(await lintCss(wrong, app), wrong).toContain("design-system/no-marketing");
+      expect(await lintCss(wrong, kit), wrong).not.toContain("design-system/no-marketing");
+    }
+    for (const file of [kit, site]) {
+      expect(await lintCss(":root { --mkt-sky: oklch(95% .03 240); } .mkt-row { padding: 12px; color: var(--mkt-sky); }", file)).toEqual([]);
+      expect(await lintCss(".mkt-row { background: #fff; }", file)).toContain("design-system/marketing-colors");
+      expect(await lintCss(".ds-button { display: flex; }", file)).toContain("selector-class-pattern");
+    }
   });
 });

@@ -14,7 +14,7 @@ import { commentAnchorLabel, commentAnchorSource, lastWords, quoteText } from ".
 const TALLEST = 240;
 
 /* The box looks like one field: the frame shows the focus, not the text area inside. */
-const fieldClass = cn("comment-field relative flex flex-wrap items-end rounded-[10px] border border-(--color-border-field) bg-background p-1 inset-shadow-[0_1px_--theme(--color-black/4%)] dark:bg-input/32 dark:inset-shadow-[0_1px_--theme(--color-white/6%)]",
+const fieldClass = cn("comment-field relative flex flex-wrap items-end rounded-box border border-(--color-border-field) bg-background p-1 inset-shadow-[0_1px_--theme(--color-black/4%)] dark:bg-input/32 dark:inset-shadow-[0_1px_--theme(--color-white/6%)]",
   "outline-brand/45 has-[>textarea:focus]:border-ring has-[>textarea:focus]:outline-3");
 const textClass = "max-h-[min(--spacing(60),calc(var(--comment-viewport-height,100dvh)*.35))] min-h-7 w-auto min-w-0 flex-1 resize-none rounded-none border-0 bg-transparent px-2 py-1 inset-shadow-none focus:outline-0 sm:min-h-7 pointer-coarse:min-h-11 pointer-coarse:py-2.5 dark:bg-transparent dark:inset-shadow-none";
 /** Nothing to send yet: the button waits in the background instead of standing out. */
@@ -124,7 +124,7 @@ export function ComposerForm({ composer, writing, kind, target, busy, dropping, 
         </> : <Button variant="primary" size="sm" iconOnly type="submit" className={sendClass} aria-label={t(underway ? "Sending…" : "Send")} title={t("Send (Ctrl or ⌘ + Enter)")}
           aria-disabled={busy || undefined} disabled={held || uploading || !written || conflict !== null}>{underway ? <Sending /> : <ArrowUp />}</Button>}
       </div>
-      {dropping && (target || !writing.target) && <div className={cn("comment-drop pointer-events-none absolute -inset-px grid place-items-center rounded-[10px] outline-2 outline-dashed outline-ring bg-card/92 font-medium", bodyText)}>{t("Drop to attach")}</div>}
+      {dropping && (target || !writing.target) && <div className={cn("comment-drop pointer-events-none absolute -inset-px grid place-items-center rounded-box outline-2 outline-dashed outline-ring bg-card/92 font-medium", bodyText)}>{t("Drop to attach")}</div>}
     </div>
     {body.length >= COMMENT_LIMITS.body * 0.9 && <small className={cn("text-right text-muted-foreground", microText)}>{body.length} / {COMMENT_LIMITS.body}</small>}
     {target && notices}
