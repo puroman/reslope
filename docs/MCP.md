@@ -89,6 +89,8 @@ The server sends each tool's full description and arguments to the client. In sh
 | Work with feedback | `feedback`, `comments_list`, `comment_read`, `comment_context`, `comment_image`, `comment_result`, `comment_status` |
 | Use live data | `data_read`, `data_write`, `connector_status`, `connector_run` |
 
+With `folder_id` in place of `slug`, `tags` shows or replaces the tags of one of your folders, which the pages call collections. `folders` lists them, and with `tags` only the folders that have every one.
+
 Renamed in 0.2.0: `get_site` is now `get_artifact` and `rollback` is now `restore_version`. Calls with the old names stopped working in 0.4.
 
 Related guides: [comments](COMMENTS.md), [official versions](OFFICIAL-VERSIONS.md), [roles](RBAC.md), [artifact data](ARTIFACT-DATA.md) and [live artifacts](LIVE-ARTIFACTS.md).
@@ -122,6 +124,9 @@ Only files and capability definitions carry over. Live data, credentials, recipi
 With no workspace selected, `reslope_template_source` uses the owned artifact's workspace.
 Pass the returned `workspaceId` as `tenant_id` when saving. Review the source inventory and inspect
 embedded data at that version before confirming a save.
+A saved template also has `sourceSlug`, `authorName`, `versionCreatedAt` and, once there is a picture of that version,
+`thumbnailVersion`. `reslope_template_get` finds a template in any of your workspaces when none is selected. Pass its `workspaceId` as
+`tenant_id` to use or change it.
 Personal templates pin the original version. For `scope:"workspace"`, confirm explicit authorization
 and the workspace returned by `reslope_template_source`. A workspace administrator needs a token with
 the `workspaces` power. The CLI relay uses its ordinary sign-in. For workspace publication with a stored approval use `reslope templates save --scope workspace`.

@@ -95,7 +95,7 @@ function Shown({ sheet, onClose, title, count, button, resizable, scrolls, foote
             <Text className="text-base font-medium text-foreground">{over.button.label}</Text>
           </Pressable>
         )}
-        {!over && <Text accessibilityRole="header" className="flex-1 text-[22px]/[28px] text-foreground">
+        {!over && <Text accessibilityRole="header" className="flex-1 text-sheet-title text-foreground">
           {title}{count !== undefined && <Text className="text-text-secondary">{` ${count}`}</Text>}
         </Text>}
         {!over && (button?.menu ? <Menu icon={button.icon} label={button.label} groups={button.menu} /> : button && <Round {...button} />)}
@@ -106,7 +106,7 @@ function Shown({ sheet, onClose, title, count, button, resizable, scrolls, foote
     <Host style={{ position: "absolute" }}>
       {/* Its window has a clock and buttons of its own. Material makes them light or dark by the first of these colors, which nothing else
           here takes, and our patch the buttons by the second. */}
-      <ModalBottomSheet ref={sheet} onDismissRequest={onClose} skipPartiallyExpanded containerColor={colors.sheet} contentColor={behind ? isDark(behind) ? "#ffffff" : "#000000" : colors.foreground} navigationBarContentColor={colors.foreground}
+      <ModalBottomSheet ref={sheet} onDismissRequest={onClose} skipPartiallyExpanded containerColor={colors.sheet} contentColor={behind ? colors[isDark(behind) ? "paper" : "ink"] : colors.foreground} navigationBarContentColor={colors.foreground}
         scrimColor={resizable && "transparent"} showDragHandle={!resizable} sheetGesturesEnabled={!resizable}>
         {/* The sheet's window hears Back, and would close with all that it holds. */}
         <BackHandler enabled={over !== undefined} onBack={() => over?.onBack()} />

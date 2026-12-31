@@ -1,14 +1,18 @@
 import { useEffect, useReducer, useRef, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { half, useData, type Library } from "@/data";
+import { half, useData, type Folder, type Hit, type Library, type TemplateCard } from "@/data";
 import { t } from "@/i18n";
 import { ArtifactRow } from "@/parts/artifact-card";
 import { useScrollSpace } from "@/parts/header";
+import { FolderRow } from "@/parts/folder-row";
 import { Icon } from "@/parts/icon";
 import { Pane } from "@/parts/pane";
 import { endsOf, RowGap } from "@/parts/rows";
-import { changesFor } from "@/pins";
-import { Rows, useCard } from "@/screens/artifacts";
+import { TemplateRow } from "@/parts/template-row";
+import { changesFor, type Pins } from "@/pins";
+import { useCard } from "@/screens/artifacts";
+import { useFeed, type Changes } from "@/screens/feed";
+import { List } from "@/screens/list";
 
 /** The server cuts a longer one at the same place. */
 const longest = 200;
@@ -31,21 +35,57 @@ export function useWord(first = "") {
   return { text, word, type };
 }
 
+interface ResultsProps {
+  library: Library;
+  word: string;
+  quiet?: boolean;
+  onFolder: (folder: Folder) => void;
+  onTemplate: (template: TemplateCard) => void;
+  /** There is something to show: what was found, or why there is nothing. */
+  onAnswer: () => void;
+}
+
 /** What the person finds in a library, or what they had last as long as there is no word. */
-export const Search = ({ library, word, quiet, onWord }: { library: Library; word: string; quiet?: boolean; onWord: (word: string) => void }) =>
-  word ? <Results library={library} word={word} quiet={quiet} /> : <Recent library={library} onWord={onWord} />;
+export const Search = ({ word, onWord, ...props }: Omit<ResultsProps, "onAnswer"> & { onWord: (word: string) => void }) =>
+  word ? <Results {...props} word={word} /> : <Recent library={props.library} onWord={onWord} />;
 
 /** Each word has a list of its own, so nothing of one can come below another. The last one with an answer stays until the next one has one. */
-function Results({ library, word, quiet }: { library: Library; word: string; quiet?: boolean }) {
+function Results({ word, ...props }: Omit<ResultsProps, "onAnswer">) {
   const [ready, setReady] = useState<string>();
   return [...new Set([ready ?? word, word])].map(each => (
     <Pane key={each} shown={each === (ready ?? word)}>
-      <Rows library={library} where={{ q: each }} quiet={quiet} empty={{ title: t("No results for “{word}”", { word: each }) }} onAnswer={() => setReady(each)} />
+      <Everything {...props} word={each} onAnswer={() => setReady(each)} />
     </Pane>
   ));
 }
 
-const Heading = ({ children }: { children: string }) => <Text accessibilityRole="header" className="px-4 pt-4 pb-1 text-[14px]/[20px] font-medium text-muted-foreground">{children}</Text>;
+/** The pins that the person changed, for the artifacts among what was found. */
+function changesIn(pins: Pins): Changes<Hit> {
+  const { apply, ...rest } = changesFor(pins, false);
+  return { ...rest, apply(pinned, items) {
+    const now = new Map(apply([], items.flatMap(each => each.kind === "artifact" ? [each.artifact] : [])).items.map(artifact => [artifact.slug, artifact]));
+    return { pinned, items: items.map(each => each.kind === "artifact" ? { ...each, artifact: now.get(each.artifact.slug)! } : each) };
+  } };
+}
+
+const keyOf = (found: Hit) => `${found.kind} ${found.kind === "artifact" ? found.artifact.slug : found.kind === "collection" ? found.folder.id : found.template.id}`;
+
+/** Artifacts, collections and templates in the server's order. They are rows in every layout. */
+function Everything({ library, word, quiet, onFolder, onTemplate, onAnswer }: ResultsProps) {
+  const { search, rememberWord } = useData(), { pins, card } = useCard(library, word), { queue } = card, [changes] = useState(() => changesIn(pins));
+  const feed = useFeed((page, signal) => search(library, word, page, signal), keyOf, changes), answered = Boolean(feed.pinned ?? feed.problem);
+  const [look] = useState(() => ({ viewableItems }: { viewableItems: { item: Hit }[] }) => queue.look("list", viewableItems.flatMap(({ item }) => item.kind === "artifact" ? [item.artifact.slug] : item.kind === "template" ? [item.template.picture.slug] : [])));
+  // Only the first answer counts.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (answered) onAnswer(); }, [answered]);
+  const opens = <T,>(open: (what: T) => void) => (what: T) => { rememberWord(library, word); open(what); };
+  return <List library={library} feed={feed} quiet={quiet} wide keyExtractor={keyOf} ItemSeparatorComponent={RowGap} onViewableItemsChanged={look} empty={{ title: t("No results for “{word}”", { word }) }}
+    item={(found, ends) => found.kind === "artifact" ? <ArtifactRow artifact={found.artifact} {...ends} {...card} round={feed.round} />
+      : found.kind === "collection" ? <FolderRow folder={found.folder} {...ends} onPress={opens(onFolder)} />
+      : <TemplateRow template={found.template} {...ends} library={library} queue={queue} round={feed.round} onPress={opens(onTemplate)} />} />;
+}
+
+const Heading = ({ children }: { children: string }) => <Text accessibilityRole="header" className="px-4 pt-4 pb-1 text-sm font-medium text-muted-foreground">{children}</Text>;
 
 function Recent({ library, onWord }: { library: Library; onWord: (word: string) => void }) {
   const { recents } = useData(), { top, bottom } = useScrollSpace();
@@ -66,7 +106,7 @@ function Recent({ library, onWord }: { library: Library; onWord: (word: string) 
         {words.map(word => (
           <Pressable key={word} accessibilityRole="button" onPress={() => onWord(word)} className="min-h-12 flex-row items-center gap-3 px-4 py-2 active:bg-bg-active">
             <Icon name="history" size={20} color="muted-foreground" />
-            <Text numberOfLines={1} className="flex-1 text-[16px]/[22px] text-foreground">{word}</Text>
+            <Text numberOfLines={1} className="flex-1 text-base/5.5 text-foreground">{word}</Text>
           </Pressable>
         ))}
       </ScrollView>

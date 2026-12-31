@@ -37,7 +37,7 @@
           {
             "name": "pageSize",
             "in": "query",
-            "description": "Number of artifacts per page. Unsupported values use the default.",
+            "description": "Number of artifacts or entries per page. Unsupported values use the default.",
             "schema": {
               "type": "integer",
               "enum": [
@@ -51,7 +51,7 @@
           {
             "name": "q",
             "in": "query",
-            "description": "Case-insensitive literal title search.",
+            "description": "Literal title search. Library search also matches collection names and template tasks.",
             "schema": {
               "type": "string",
               "maxLength": 200
@@ -60,7 +60,7 @@
           {
             "name": "sort",
             "in": "query",
-            "description": "Sort by descending update time or case-insensitive title. Both orders break ties by slug.",
+            "description": "Sort by descending update time or case-insensitive title. Entry pages compare the first 256 title characters and break ties by kind and identifier. Artifact-only pages break ties by slug.",
             "schema": {
               "type": "string",
               "enum": [
@@ -180,6 +180,36 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "entries",
+            "in": "query",
+            "description": "Use mixed to group artifacts by personal collection, collections for personal collections alone (including empty ones in the unfiltered feed), or search with q to find artifacts, collections and templates together.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "mixed",
+                "collections",
+                "search"
+              ]
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Continue an entry page with its nextCursor and the same filters and sort. Overrides page.",
+            "schema": {
+              "type": "string",
+              "maxLength": 8192
+            }
+          },
+          {
+            "name": "x-artifact-tenant",
+            "in": "header",
+            "description": "Select the workspace for template matches in library search.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -247,6 +277,16 @@
                 }
               }
             },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DirectoryError"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid entry cursor or missing search text.",
             "content": {
               "application/json": {
                 "schema": {
@@ -781,6 +821,18 @@
                 "private",
                 "shared"
               ]
+            },
+            "entries": {
+              "type": "string",
+              "enum": [
+                "mixed",
+                "collections",
+                "search"
+              ]
+            },
+            "cursor": {
+              "type": "string",
+              "maxLength": 8192
             }
           }
         },
@@ -835,6 +887,12 @@
                   "createdAt": {
                     "type": "integer",
                     "description": "Unix time in milliseconds."
+                  },
+                  "tags": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
                   }
                 }
               }
@@ -961,6 +1019,19 @@
           "additionalProperties": {
             "$ref": "#/components/schemas/DirectoryCardDetails"
           }
+        },
+        "entries": {
+          "type": "array",
+          "maxItems": 48,
+          "items": {
+            "$ref": "#/components/schemas/FeedEntry"
+          }
+        },
+        "nextCursor": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       }
     },
@@ -1105,6 +1176,80 @@
           ]
         }
       }
+    },
+    "FeedEntry": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "slug"
+          ],
+          "properties": {
+            "kind": {
+              "const": "artifact"
+            },
+            "slug": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "id",
+            "name",
+            "count",
+            "updatedAt",
+            "previews"
+          ],
+          "properties": {
+            "kind": {
+              "const": "collection"
+            },
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "count": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "updatedAt": {
+              "type": "integer"
+            },
+            "previews": {
+              "type": "array",
+              "maxItems": 3,
+              "items": {
+                "$ref": "#/components/schemas/FeedSite"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "template",
+            "workspaceId"
+          ],
+          "properties": {
+            "kind": {
+              "const": "template"
+            },
+            "template": {
+              "$ref": "#/components/schemas/TemplateSummary"
+            },
+            "workspaceId": {
+              "type": "string"
+            }
+          }
+        }
+      ]
     }
   }
 }

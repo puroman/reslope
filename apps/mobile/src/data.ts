@@ -160,6 +160,10 @@ export interface Notice {
   title: string;
   /** It was written through a link that somebody shared. */
   shared?: { name?: string };
+  /** The number of the version that it is about. */
+  version?: number;
+  /** What the picture of the artifact needs. Servers before 0.6 do not say it. */
+  artifact?: Pictured;
 }
 
 /** Where a notice leads: a comment in a thread of an artifact, and the version that it was written about. */
@@ -234,8 +238,27 @@ export interface Folder {
   name: string;
   /** How many artifacts it holds. */
   count: number;
+  /** Only its owner sees them. Without a list the server keeps none. */
   tags?: string[];
 }
+
+/** A template as a list shows it. The titles and names come from other people. */
+export interface TemplateCard {
+  id: string;
+  /** The one that it is asked for with. */
+  workspace: string;
+  title: string;
+  description: string;
+  scope: "builtin" | "personal" | "workspace";
+  /** Who published the version that it was made from, and when. Servers before 0.6 say neither. */
+  author?: string;
+  madeAt?: number;
+  /** What its picture needs. One that comes with the server has none. */
+  picture: Pictured;
+}
+
+/** What a search finds. */
+export type Hit = { kind: "artifact"; artifact: Artifact } | { kind: "collection"; folder: Folder } | { kind: "template"; template: TemplateCard };
 
 /** How a list of the library is laid out: a large picture in a row, two small ones, or rows. */
 export const layouts = ["large", "small", "table"] as const;
@@ -275,8 +298,15 @@ export interface Data {
   serverRelease(id: string): Promise<string | undefined>;
   /** One page of the library or of a part of it, the first is 0. Never throws. */
   readArtifacts(library: Library, page: number, signal: AbortSignal, where?: Where): Promise<Page<Artifact>>;
+  /** What a word finds, in the server's order: artifacts, collections and templates. An older server finds only artifacts. Never throws. */
+  search(library: Library, word: string, page: number, signal: AbortSignal): Promise<Page<Hit>>;
   /** All folders of the person in the library, in one page. Never throws. */
   readFolders(library: Library, signal: AbortSignal): Promise<Page<Folder>>;
+  /** Gives a folder another name or other tags. `undefined` if the server has done it, otherwise why not. Never throws. */
+  changeFolder(library: Library, id: string, changes: { name?: string; tags?: string[] }): Promise<Unopened | undefined>;
+  /** The newest artifacts of each folder by its id, up to three. A folder that is missing has to be asked about by itself:
+      older servers name none, or only those that changed last. `undefined` if there was no answer. Never throws. */
+  readPiles(library: Library, signal: AbortSignal): Promise<Map<string, Artifact[]> | undefined>;
   /** What the server tells this person about, the newest first, without what they may no longer open. Never throws. */
   readNotices(library: Library, after: NoticesAfter | undefined, signal: AbortSignal): Promise<{ ok: true; items: Notice[]; next?: NoticesAfter } | { ok: false; reason: "offline" | "refused" }>;
   /** Where one leads. `missing`: the person may not open it any more. Never throws. */

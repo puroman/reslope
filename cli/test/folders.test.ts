@@ -51,7 +51,7 @@ it("folders list counts what is in each folder and in none, over a long list", a
 
 it("folders create makes one folder, and none for a name that exists or is too long", async ({ server }) => {
   const cli = ann(server), { value } = await cli("folders", "create", "  Sea \t charts ", "--json");
-  expect(value).toEqual({ folder: { id: expect.stringMatching(/^fld_/), name: "Sea charts", createdAt: 1 }, changed: true });
+  expect(value).toEqual({ folder: { id: expect.stringMatching(/^fld_/), name: "Sea charts", createdAt: 1, tags: [] }, changed: true });
   expect(await cli("folders", "create", "SEA charts", "--json")).toMatchObject({ code: 1, value: undefined, error: { code: "folder_exists", message: expect.stringContaining(value.folder.id) } });
   for (const name of ["x".repeat(41), "  "]) expect(await cli("folders", "create", name, "--json")).toMatchObject({ code: 2, error: { code: "usage" } });
   expect((await cli("folders", "create", "x".repeat(40))).code).toBe(0);
@@ -68,6 +68,42 @@ it("folders rename keeps the same name rules, and says when nothing changes", as
   expect(sent(server)).toEqual([]);
   expect((await cli("folders", "rename", "fld_a", "ATLASES", "--json")).value).toMatchObject({ changed: true, folder: { id: "fld_a", name: "ATLASES" }, before: { name: "Atlases" } });
   expect(names(server)).toEqual(["ATLASES", "Board"]);
+});
+
+it("folders tags shows and replaces the tags, and folders list finds a folder by them", async ({ server }) => {
+  file(server, { fld_a: "Atlases", fld_b: "Board" });
+  const cli = ann(server);
+  expect((await cli("folders", "tags", "fld_a", "--json")).value).toEqual({ folder: { id: "fld_a", name: "Atlases", createdAt: 1, tags: [] }, changed: false });
+  expect((await cli("folders", "tags", "fld_a", "sea", "maps", "--json")).value).toMatchObject({ changed: true, folder: { tags: ["maps", "sea"] }, before: { id: "fld_a" } });
+  expect((await cli("folders", "tags", "fld_a", "maps", "sea", "--json")).value).toMatchObject({ changed: false });
+  expect((await cli("folders", "tags", "fld_a")).out).toBe('Tags of "Atlases" (fld_a): maps, sea');
+  expect((await cli("folders", "list")).out).toContain("fld_a  Atlases  (0 artifacts)  maps, sea");
+  expect((await cli("folders", "list", "--tag", "#Maps", "--tag", "sea", "--json")).value.folders.map((row: { id: string }) => row.id)).toEqual(["fld_a"]);
+  expect((await cli("folders", "list", "--tag", "winds", "--json")).value.folders).toEqual([]);
+  expect((await cli("folders", "tags", "fld_a", "--clear")).out).toBe('Tags of "Atlases" (fld_a): none');
+  server.state.requests = [];
+  expect(await cli("folders", "tags", "fld_a", "maps", "--clear")).toMatchObject({ code: 2 });
+  expect(await cli("folders", "list", "--tag", "!!!")).toMatchObject({ code: 2 });
+  expect(await cli("folders", "tags", "fld_c", "maps", "--json")).toMatchObject({ code: 1, error: { code: "not_found" } });
+  expect(sent(server)).toEqual([]);
+});
+
+it("sends no tags of folders to a server that would drop them", async ({ dir, server }) => {
+  server.state.features = server.state.features.filter(name => name !== "folder-tags");
+  file(server, { fld_a: "Atlases" });
+  for (const args of [["tags", "fld_a", "maps"], ["tags", "fld_a"], ["list", "--tag", "maps"]]) expect(await ann(server)("folders", ...args, "--json")).toMatchObject({ code: 1, error: { code: "not_supported" } });
+  expect(sent(server)).toEqual([]);
+  const path = put(dir, "folders.json", JSON.stringify({ v: 1, folders: [{ id: "1", name: "Winds", tags: ["maps"] }], assign: {} }));
+  expect(await ann(server)("folders", "import", path, "--json")).toMatchObject({ code: 5, value: { created: ["Winds"], tagsNotSaved: ["Winds"] } });
+});
+
+it("folders import brings the tags of a new folder back, and refuses broken ones", async ({ dir, server }) => {
+  file(server, { fld_a: "Atlases" });
+  const broken = put(dir, "broken.json", JSON.stringify({ v: 1, folders: [{ id: "1", name: "Winds", tags: ["!!!"] }], assign: {} }));
+  expect(await ann(server)("folders", "import", broken, "--json")).toMatchObject({ code: 2, error: { message: expect.stringContaining("folders[0]: tags") } });
+  const path = put(dir, "folders.json", JSON.stringify({ v: 1, folders: [{ id: "1", name: "Winds", tags: ["Sea Air"] }, { id: "2", name: "Atlases", tags: ["other"] }], assign: {} }));
+  expect(await ann(server)("folders", "import", path, "--json")).toMatchObject({ code: 0, value: { created: ["Winds"], tagsNotSaved: [] } });
+  expect(server.state.filing.get(me)?.folders.map(({ name, tags }) => [name, tags])).toEqual([["Atlases", undefined], ["Winds", ["sea-air"]]]);
 });
 
 it("folders delete asks, previews, and keeps the artifacts", async ({ server }) => {

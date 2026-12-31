@@ -98,6 +98,7 @@ const commands: Record<string, { args?: string[]; refused: number | string; miss
   "folders list": { refused: 3, missing: none },
   "folders create": { args: ["Atlases"], refused: 3, missing: none },
   "folders rename": { args: ["fld_1", "Atlases"], refused: 3, missing: none },
+  "folders tags": { args: ["fld_1", "maps"], refused: 3, missing: none },
   "folders delete": { args: ["fld_1", "--yes"], refused: 3, missing: none },
   "folders sharing": { args: ["all"], refused: 3, missing: none },
   "folders share": { args: ["all", "--audience", "login", "--yes"], refused: 3, missing: none },
@@ -443,7 +444,7 @@ it("finding no match is the one exit 1 without an error", async ({ dir }) => {
 });
 
 it("says which command is missing, and where no server is set", async ({ dir }) => {
-  expect(await strict(terminal(), "folders")).toMatchObject({ code: 2, error: { code: "usage", message: "Choose a command: list, create, rename, delete, export, import, sharing, share, unshare", next: "reslope folders --help" } });
+  expect(await strict(terminal(), "folders")).toMatchObject({ code: 2, error: { code: "usage", message: "Choose a command: list, create, rename, tags, delete, export, import, sharing, share, unshare", next: "reslope folders --help" } });
   expect(await strict(terminal(), "find")).toMatchObject({ code: 2, error: { code: "no_server" } });
   expect(await strict(terminal(), "--account", "nobody", "find")).toMatchObject({ code: 2, error: { code: "connection", next: "reslope accounts" } });
 });

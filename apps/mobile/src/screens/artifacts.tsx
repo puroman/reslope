@@ -114,7 +114,7 @@ function All({ library, quiet, onCopy, feed, lookAtList, lookAtShelf, card }: Re
   const copies = useContext(Kept)?.copies;
   if (feed.problem && copies?.length) return (
     <List library={library} feed={{ ...feed, pinned: [], items: copies, problem: undefined }} quiet={quiet} wide keyExtractor={slugOf} ItemSeparatorComponent={RowGap} empty={{ title: "" }}
-      tabs={<Text className="px-1 text-[15px]/[21px] text-text-secondary">{t(feed.problem === "offline" ? "{name} can’t be reached. These copies still open." : "{name} had a problem. These copies still open.", { name: library.name })}</Text>}
+      tabs={<Text className="px-1 text-md/5.25 text-text-secondary">{t(feed.problem === "offline" ? "{name} can’t be reached. These copies still open." : "{name} had a problem. These copies still open.", { name: library.name })}</Text>}
       item={(copy, ends) => <CopyRow library={library} copy={copy} queue={card.queue} onPress={() => onCopy(copy)} className={`${rowClass(ends)} py-3 android:py-2`} />} />
   );
   return (
@@ -122,8 +122,9 @@ function All({ library, quiet, onCopy, feed, lookAtList, lookAtShelf, card }: Re
       empty={pull => <Centered icon="empty" title={t("Nothing here yet")} text={t("Publish from your agent, or in the browser at {host}.", { host: hostOf(library) })} refreshControl={pull} />}
       shelf={pinned.length > 0 && (
         <View className={`mb-5.5 ${layout === "table" ? "px-4" : ""}`}>
-          <Text accessibilityRole="header" className="mb-2 text-[17px]/[22px] font-semibold text-foreground">{t("Pinned")}</Text>
-          <FlatList horizontal className="-mx-4" contentContainerClassName="gap-3 px-4" showsHorizontalScrollIndicator={false} data={pinned} keyExtractor={slugOf}
+          <Text accessibilityRole="header" className="mb-2 text-lg/5.5 font-semibold text-foreground">{t("Pinned")}</Text>
+          {/* The list cuts off what is outside of it, so it has room for the shadows. */}
+          <FlatList horizontal className="-mx-4 -mt-3 -mb-5" contentContainerClassName="gap-3 px-4 pt-3 pb-5" showsHorizontalScrollIndicator={false} data={pinned} keyExtractor={slugOf}
             renderItem={({ item }) => <PinnedCard artifact={item} {...card} />} onViewableItemsChanged={lookAtShelf} />
         </View>
       )} />
@@ -140,7 +141,7 @@ function Arranged({ layout, card, ...props }: Pick<ListProps<Artifact>, "library
 function Folders({ library, quiet, onFolder, pins, save, filters, saveFilters, filter, onFilter, onTags }: Pick<SidebarProps, "library" | "onFolder" | "filter" | "onFilter"> & Pick<Parameters<typeof Artifacts>[0], "quiet" | "onTags"> & {
   pins: Folder[]; save: (pins: Folder[]) => void; filters: Filter[]; saveFilters: (pins: Filter[]) => void;
 }) {
-  const { readFolders } = useData(), layout = useLayout("collections"), { cell, list: { key, ...list } } = useArranged(layout), [queue] = useState(coverQueue);
+  const { readFolders, readPiles } = useData(), layout = useLayout("collections"), { cell, list: { key, ...list } } = useArranged(layout), [queue] = useState(coverQueue);
   const feed = useFeed((_, signal) => readFolders(library, signal), idOf, withoutGone);
   useEffect(() => {
     // Only a complete answer can rename or remove a pin. A connection failure leaves it alone.
@@ -155,12 +156,20 @@ function Folders({ library, quiet, onFolder, pins, save, filters, saveFilters, f
     if (kept.length !== filters.length || kept.some((each, i) => each !== filters[i])) saveFilters(kept);
   }, [feed.items, feed.pinned, pins, save, filters, saveFilters]);
   useEffect(() => { if (feed.pinned) onTags("collections", feed.items.flatMap(({ tags = [] }) => tags)); }, [feed.items, feed.pinned, onTags]);
+  // Rows have no pictures. The old piles stay until the new ones are there.
+  const [piles, setPiles] = useState<Map<string, Artifact[]>>(), pictured = layout !== "table" && feed.items.some(({ count }) => count);
+  useEffect(() => {
+    if (!pictured) return;
+    const stop = new AbortController();
+    void readPiles(library, stop.signal).then(next => { if (!stop.signal.aborted) setPiles(old => next ?? old ?? new Map()); });
+    return () => stop.abort();
+  }, [readPiles, library, pictured, feed.round]);
   const shown = filter ? { ...feed, items: feed.items.filter(({ tags = [] }) => filter.tags.every(tag => tags.includes(tag))) } : feed;
   return <List key={key} {...list} library={library} feed={shown} quiet={quiet} keyExtractor={idOf} tabs={filter && <FilterLine library={library} filter={filter} onFilter={onFilter} />} empty={filter ? { title: t("Nothing found"), text: t("No collection has these tags.") } : { title: t("No collections yet"), text: t("You can create them at {host}", { host: hostOf(library) }) }}
     item={(folder, ends) => {
       const pinned = pins.some(each => each.id === folder.id);
       const what = { folder, onPress: onFolder, pinned, onPin: () => save(pinned ? pins.filter(each => each.id !== folder.id) : [folder, ...pins]) };
-      return layout === "table" ? <FolderRow {...what} {...ends} /> : <View style={cell}><FolderCard {...what} half={!!cell} library={library} queue={queue} round={feed.round} /></View>;
+      return layout === "table" ? <FolderRow {...what} {...ends} /> : <View style={cell}><FolderCard {...what} half={!!cell} library={library} queue={queue} round={feed.round} pile={piles?.get(folder.id)} waits={!piles} /></View>;
     }} />;
 }
 
@@ -172,18 +181,12 @@ interface RowsProps extends Pick<ListProps<Artifact>, "empty" | "quiet" | "tabs"
   onTags?: (tags: string[]) => void;
   /** Shown if the folder was deleted. */
   gone?: ReactElement;
-  /** Found artifacts are rows in every layout. */
-  layout?: Layout;
-  /** There is something to show: artifacts, or why there are none. */
-  onAnswer?: () => void;
+  layout: Layout;
 }
 
 /** The artifacts in a part of the library. */
-export function Rows({ library, where, recent, layout = "table", quiet, tabs, empty, gone, onAnswer, onTags }: RowsProps) {
-  const { feed, lookAtList, card } = useCards(library, where, recent), answered = Boolean(feed.pinned ?? feed.problem);
-  // Only the first answer counts.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { if (answered) onAnswer?.(); }, [answered]);
+export function Rows({ library, where, recent, layout, quiet, tabs, empty, gone, onTags }: RowsProps) {
+  const { feed, lookAtList, card } = useCards(library, where, recent);
   useEffect(() => { if (feed.tags) onTags?.(feed.tags); }, [feed.tags, onTags]);
   return <Arranged layout={layout} library={library} feed={feed} quiet={quiet} card={card} tabs={tabs} onViewableItemsChanged={lookAtList} empty={feed.gone && gone ? () => gone : empty} />;
 }

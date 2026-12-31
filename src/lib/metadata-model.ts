@@ -129,9 +129,9 @@ export function toShare({ token, tokenHash, passcodeHash, ...publicFields }: Sha
 }
 export const toSiteOpen = columns<SiteOpen>("shareId", "siteId", "userId", "anonId", "ip", "userAgent", "viewedAt");
 
-export interface UserFolder extends Folder { userId: string; sort: number }
+export interface UserFolder extends Folder { userId: string; sort: number; tags: string[] }
 export interface FolderAssignment { siteId: string; slug: string; folderId: string }
-export const toUserFolder = columns<UserFolder>("id", "userId", "name", "sort", "createdAt");
+export const toUserFolder = columns<Omit<UserFolder, "tags">>("id", "userId", "name", "sort", "createdAt");
 export const toFolderAssignment = columns<FolderAssignment>("siteId", "slug", "folderId");
 
 export interface InsertAuditInput extends Omit<AuditEntry, "createdAt"> {

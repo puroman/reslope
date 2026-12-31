@@ -90,9 +90,15 @@ for (const mount of mounts) {
 
     await t.test("collections have a page, and a pin for this account only", async () => {
       await ann.click("#feed-collections");
+      // The library shows collections too, so the address comes first.
+      await ann.waitForFunction(() => new URL(location.href).searchParams.get("scope") === "collections" && document.querySelector("[data-feed-scope=collections]"));
       await ann.waitForSelector("[data-collection-id]");
-      assert.equal(new URL(ann.url()).searchParams.get("scope"), "collections");
-      assert.deepEqual((await ann.$$eval("[data-collection-id] a", rows => rows.map(row => row.textContent))).sort(), ["Customer interviews0 artifacts", "Fixture folder1 artifact", "Quarterly reviews1 artifact"]);
+      assert.deepEqual((await ann.$$eval("[data-collection-id]", cards => cards.map(card => [".ds-card-title", ".ds-card-meta"].map(part => card.querySelector(part)!.textContent!.split(" · ")[0]).join(": ")))).sort(),
+        ["Customer interviews: 0 artifacts", "Fixture folder: 1 artifact", "Quarterly reviews: 1 artifact"]);
+      const sent = await ann.evaluate(async address => (await (await fetch(address)).json()).entries.map(({ id }: { id: string }) => id), mount + "/api/v1/feed?entries=collections");
+      const inOrder = await ann.$$eval("[data-collection-id]", cards => cards.map(card => (card as HTMLElement).dataset.collectionId));
+      assert.deepEqual(inOrder, sent, "in the order of the server");
+      assert.notDeepEqual(inOrder, (await ann.evaluate(async address => (await (await fetch(address)).json()).folders.folders.map(({ id }: { id: string }) => id), mount + "/api/v1/feed")), "which is not that of an older one");
       await ann.click(`[data-collection-id="${folder.id}"] button[aria-label="Collection actions"]`);
       await ann.locator('::-p-aria([name="Pin to sidebar"][role="menuitem"])').click();
       const row = `#feed-pins [data-folder-id="${folder.id}"]`;
@@ -137,23 +143,27 @@ for (const mount of mounts) {
       assert.doesNotMatch(await ben.content(), /Ben's notes|Open handbook/);
     });
 
-    await t.test("rows open the templates and the notifications, also with the keyboard", async () => {
+    await t.test("rows open the templates and the inbox, also with the keyboard", async () => {
       await home(ann);
-      await ann.focus("#feed-notifications");
+      const heading = (name: string) => ann.waitForSelector(`main ::-p-aria([name="${name}"][role="heading"])`, { visible: true });
+      await ann.focus("#feed-inbox");
       await ann.keyboard.press("Enter");
-      await ann.waitForSelector('::-p-aria([name="Notifications"][role="dialog"])');
-      await ann.keyboard.press("Escape");
-      await ann.waitForFunction(() => document.activeElement?.id === "feed-notifications");
-      await ann.click("#feed-templates");
-      await ann.waitForSelector('::-p-aria([name="Start with a template"][role="dialog"])');
-      await ann.keyboard.press("Escape");
-      await ann.waitForSelector("[role=dialog]", { hidden: true });
+      await heading("Inbox");
+      await ann.waitForSelector("#feed-inbox[aria-current=true]");
+      await ann.goBack();
+      await heading("All artifacts");
+      await ann.focus("#feed-templates");
+      await ann.keyboard.press("Enter");
+      await heading("Templates");
+      await ann.waitForSelector("#feed-templates[aria-current=true]");
+      await ann.goBack();
+      await heading("All artifacts");
       await ann.goto(publicUrl + "/account");
       await ann.waitForSelector("#feed-templates");
       await ann.click("#feed-templates");
-      await ann.waitForSelector('::-p-aria([name="Start with a template"][role="dialog"])');
-      await ann.keyboard.press("Escape");
-      await ann.waitForFunction(() => !location.hash && !document.querySelector("[role=dialog]"));
+      await heading("Templates");
+      await ann.goBack();
+      await ann.waitForFunction(path => location.pathname === path && !location.hash, {}, mount + "/account");
     });
 
     await t.test("a phone has the layout of the phone app", async () => {

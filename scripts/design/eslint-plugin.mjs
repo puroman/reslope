@@ -2,6 +2,16 @@ import namedColors from "color-name";
 
 const colorLiteral = /#[\da-f]{3,4}\b|#[\da-f]{6}(?:[\da-f]{2})?\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\s*\(/i;
 const colorProperty = /color|^(?:background|fill|stroke|border|outline|shadow)$/i;
+/** What a phone's style, and the systems' own parts, call a type step or a corner. */
+const sizeProperty = /^(?:fontSize|lineHeight|letterSpacing|cornerRadi(?:us|i)|border\w*Radius)$/;
+const typedSize = /\b(?:font-size|line-height|letter-spacing|border-radius)\s*:[^;]*?\d(?:px|rem|em)\b/;
+/** Classes that take a color, a type step or a corner, with a value in brackets or a color of Tailwind's own. */
+const typedClass = new RegExp(`(?:^|[\\s:!-])(?:${[
+  "(?:text|leading|tracking|font|rounded(?:-[a-z]{1,2})?)-\\[", "text-[\\w-]+/\\[",
+  "(?:bg|border(?:-[a-z])?|outline|ring|shadow|fill|stroke|accent|caret|decoration|divide|from|via|to)-\\[(?:#|[a-z]+\\()",
+  "(?:bg|text|border(?:-[a-z])?|outline|ring|shadow|fill|stroke|accent|caret|decoration|divide|from|via|to)-(?:white|black|(?:slate|gray|zinc|neutral|stone|mauve|olive|mist|taupe|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\\d+)(?![\\w-])",
+  "\\[(?:color|background|font|line-height|letter-spacing|border-radius)[\\w-]*:",
+].join("|")})`);
 const nativeControls = new Set(["button", "input", "textarea", "select", "dialog"]);
 const blockingDialogs = new Set(["alert", "confirm", "prompt"]);
 
@@ -94,9 +104,30 @@ function classLiterals(context, node, visit, seen = new Set()) {
   }
 }
 
-function rule(message, create, options = false) {
+/** Whether a size is written here as a number, also in a constant or in one branch. `size / 2` follows something else and is none. */
+function isTypedSize(context, node, seen = new Set()) {
+  node = unwrap(node);
+  if (!node || seen.has(node)) return false;
+  seen.add(node);
+  const typed = child => isTypedSize(context, child, seen);
+  switch (node.type) {
+    case "Literal": return typeof node.value === "number" ? node.value !== 0 : typeof node.value === "string" && /^-?\d*\.?\d+(?:px|rem|em)?$/.test(node.value);
+    case "UnaryExpression": return typed(node.argument);
+    case "BinaryExpression": return typed(node.left) && typed(node.right);
+    case "LogicalExpression": return typed(node.left) || typed(node.right);
+    case "ConditionalExpression": return typed(node.consequent) || typed(node.alternate);
+    case "ObjectExpression": return node.properties.some(property => property.type === "Property" && typed(property.value));
+    case "Identifier": {
+      const definition = resolveVariable(context, node)?.defs[0];
+      return definition?.type === "Variable" && definition.node.id.type === "Identifier" && typed(definition.node.init);
+    }
+    default: return false;
+  }
+}
+
+function rule(message, create, option) {
   return {
-    meta: { schema: options ? [{ type: "object", properties: { catalogue: { type: "boolean" } }, additionalProperties: false }] : [],
+    meta: { schema: option ? [{ type: "object", properties: { [option]: { type: "boolean" } }, additionalProperties: false }] : [],
       messages: { invalid: message } },
     create(context) {
       return create(context, node => context.report({ node, messageId: "invalid" }));
@@ -131,6 +162,25 @@ const plugin = {
         TemplateElement(node) { check(node, node.value.raw); },
       };
     }),
+    "no-raw-size": rule("Use a type step or a corner of the design system.", (context, report) => {
+      const text = (node, value) => { if (typedSize.test(value)) report(node); };
+      return {
+        Property(node) {
+          const name = !node.computed && nameOf(node.key), call = node.parent.parent;
+          const font = name === "size" && call?.type === "CallExpression" && nameOf(call.callee) === "font";
+          if (node.parent.type === "ObjectExpression" && (font || sizeProperty.test(name)) && isTypedSize(context, node.value)) report(node);
+        },
+        JSXAttribute(node) {
+          if (sizeProperty.test(nameOf(node.name)) && isTypedSize(context, node.value?.type === "JSXExpressionContainer" ? node.value.expression : node.value)) report(node);
+        },
+        Literal(node) { if (typeof node.value === "string") text(node, node.value); },
+        TemplateElement(node) { text(node, node.value.raw); },
+      };
+    }),
+    "no-raw-class": rule("Use a color, a type step or a corner of the design system in this class.", (_context, report) => ({
+      Literal(node) { if (typeof node.value === "string" && typedClass.test(node.value)) report(node); },
+      TemplateElement(node) { if (typedClass.test(node.value.raw)) report(node); },
+    })),
     "icon-props": rule("Lucide icons use size 14, 16, or 20 and inherit stroke width.", (context, report) => ({
       JSXOpeningElement(node) {
         const name = node.name.type === "JSXMemberExpression" ? node.name.object : node.name;
@@ -149,7 +199,7 @@ const plugin = {
           }
         }
       },
-    }), true),
+    }), "catalogue"),
     "use-components": rule("Use a design catalogue component instead of this control or ds class.", (context, report) => {
       if (context.options[0]?.catalogue) return {};
       return {
@@ -164,7 +214,7 @@ const plugin = {
           });
         },
       };
-    }, true),
+    }, "catalogue"),
     "no-blocking-dialogs": rule("Use Dialog or useConfirm for user interaction.", (context, report) => ({
       MemberExpression(node) {
         if ((!node.computed || node.property.type === "Literal") && blockingDialogs.has(nameOf(node.property))
@@ -183,8 +233,51 @@ const plugin = {
         }
       },
     })),
+    "no-marketing": rule("The marketing kit is for the website. Use the design catalogue in the apps.", (_context, report) => {
+      const check = (node, value) => { if (/(?:^|[\s"'`.])mkt-[\w-]|--mkt-/.test(value)) report(node); };
+      const source = node => { if (node.source && /(?:^|\/)(?:marketing(?:\.css)?$|website\/)/.test(node.source.value)) report(node); };
+      return {
+        ImportDeclaration: source, ExportNamedDeclaration: source, ExportAllDeclaration: source, ImportExpression: source,
+        Literal(node) { if (typeof node.value === "string") check(node, node.value); },
+        TemplateElement(node) { check(node, node.value.raw); },
+      };
+    }),
+    "no-drawn-app": rule("The website shows the app itself: LiveApp, or a Shot that website/pictures.mts takes. It never draws or imports it.", (context, report) => {
+      const { kit } = context.options[0] ?? {};
+      const source = node => { if (node.source && /^@reslope\/|(?:^|\/)(?:apps|packages)\//.test(node.source.value)) report(node); };
+      return {
+        ImportDeclaration: source, ExportNamedDeclaration: source, ExportAllDeclaration: source, ImportExpression: source,
+        JSXOpeningElement(node) {
+          const name = nameOf(node.name);
+          if (name === "svg" || name === "canvas") report(node);
+          if (kit) return;
+          const src = node.attributes.find(attribute => attribute.type === "JSXAttribute" && nameOf(attribute.name) === "src");
+          if (name === "iframe" || name === "source" || name === "img" && nameOf(src?.value) !== "icon.svg") report(node);
+        },
+        JSXAttribute(node) {
+          if (nameOf(node.name) !== "className") return;
+          classLiterals(context, node.value?.type === "JSXExpressionContainer" ? node.value.expression : node.value, (part, classes) => {
+            if (/(?:^|\s)ds-[\w-]+/.test(classes)) report(part);
+          });
+        },
+      };
+    }, "kit"),
   },
 };
+
+/** The parts of the marketing kit stay on the website. */
+export function appEslint(files) {
+  return { files, plugins: { "design-system": plugin }, rules: { "design-system/no-marketing": "error" } };
+}
+
+/** The website. Its `kit` is the one file that may show pictures and frames. */
+export function websiteEslint(files, { kit = false } = {}) {
+  return {
+    files,
+    plugins: { "design-system": plugin },
+    rules: { "design-system/no-drawn-app": ["error", { kit }], "design-system/no-raw-color": "error", "design-system/icon-props": "error", "design-system/no-blocking-dialogs": "error" },
+  };
+}
 
 export function designEslint(files, { catalogue = false } = {}) {
   return {
@@ -197,6 +290,15 @@ export function designEslint(files, { catalogue = false } = {}) {
       "design-system/use-components": ["error", { catalogue }],
       "design-system/no-blocking-dialogs": "error",
     },
+  };
+}
+
+/** The rules for React Native, whose styles are objects and classes and whose controls are not a browser's. */
+export function nativeDesignEslint(files) {
+  return {
+    files,
+    plugins: { "design-system": plugin },
+    rules: { "design-system/no-raw-color": "error", "design-system/no-raw-size": "error", "design-system/no-raw-class": "error" },
   };
 }
 

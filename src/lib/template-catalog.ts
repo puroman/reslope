@@ -4,7 +4,7 @@ import { assertSessionCurrent } from "@/lib/authorized-commit";
 import { sha256hex } from "@/lib/crypto";
 import { rbacQuery } from "@/lib/db";
 import { getSiteBySlug, getVersion } from "@/lib/db-sites";
-import { candidates, membership, workspaces } from "@/lib/db-templates";
+import { candidates, membership, workspaceOf, workspaces } from "@/lib/db-templates";
 import { SourceChangedError } from "@/lib/errors";
 import { publicationPolicy } from "@/lib/publication-policy";
 import { isTokenSession } from "@/lib/publish-token";
@@ -33,6 +33,20 @@ export async function access(request: Request, session: Session | null, sourceSl
   const { workspaceId, workspaceName, admin } = workspace;
   const canPublishWorkspace = admin && (!isTokenSession(session) || await tokenHas(session, "workspaces"));
   return { request, session, userId: session.userId, workspaceId, workspaceName, canPublishWorkspace };
+}
+
+/** The address of one template works for every member of its workspace, whichever workspace is their default. A named workspace wins.
+ * Whoever may not see a saved template gets the same 404 as for one that does not exist, also if their default workspace is closed. */
+export async function accessTemplate(request: Request, session: Session | null, id: string): Promise<Access> {
+  if (!session || request.headers.has("x-artifact-tenant") || builtin(id)) return access(request, session);
+  const home = await workspaceOf(session.userId, id), headers = new Headers(request.headers);
+  if (home) headers.set("x-artifact-tenant", home);
+  try {
+    return await access(home ? new Request(request, { headers }) : request, session);
+  } catch (error) {
+    if (error instanceof EditForbiddenError) missing();
+    throw error;
+  }
 }
 
 export async function current(actor: Access) {
@@ -83,9 +97,9 @@ export async function owned(actor: Access, slug: string, reviewed?: string) {
 }
 
 type RecordEntry = Awaited<ReturnType<typeof candidates>>[number];
-function summaryOf({ metadata, site, capabilities }: RecordEntry): TemplateSummary {
+function summaryOf({ metadata, site, capabilities, portrait }: RecordEntry): TemplateSummary {
   const { instructions: _, ...fields } = metadata;
-  return { ...fields, kind: site.kind, capabilities: capabilityNames(capabilities), matches: [] };
+  return { ...fields, ...portrait, kind: site.kind, capabilities: capabilityNames(capabilities), matches: [] };
 }
 
 /** The joined account owns the history or has a tenant grant to the current snapshot.
@@ -133,12 +147,13 @@ export async function manifest(site: Site, version: Version) {
 }
 
 export async function inspect(actor: Access, id: string): Promise<TemplateDetail> {
+  const { workspaceId, workspaceName } = actor;
   const starter = builtin(id);
-  if (starter) return starter.detail;
+  if (starter) return { ...starter.detail, workspaceId, workspaceName };
   const { site, version } = await saved(actor, id);
   const files = await manifest(site, version);
   const { summary, instructions } = await saved(await current(actor), id);
-  return { ...summary, ...files, instructions };
+  return { ...summary, ...files, instructions, workspaceId, workspaceName };
 }
 
 export async function source(actor: Access, slug: string) {
