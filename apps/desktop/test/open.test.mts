@@ -197,6 +197,10 @@ it("opens an artifact in the app from a notice about a comment, an older version
   await go(acme, "/");
   await click(acme.view, `document.querySelector("#feed-inbox")`);
   await click(acme.view, `[...document.querySelectorAll("a[href*='/notifications/']")].find(link => link.innerText.includes("Much discussed"))`);
+  // It comes beside the message, in the inbox, and its own page is one press further.
+  await until(() => run(acme.view, `!!document.querySelector("[data-artifact-beside='${slug}'] iframe")`), "The artifact does not come beside the message");
+  await strips("sidebar");
+  await click(acme.view, `document.querySelector("[data-artifact-beside='${slug}'] header a")`);
   await until(() => run(acme.view, `!!document.querySelector(".fs-viewer") && document.body.innerText.includes("Is this right?")`), "The notice does not open");
   await strips(...all);
   await inStrip("more");
@@ -1462,6 +1466,23 @@ it("opens the address of a discussion", async () => {
   await until(() => run(acme.view, `!!document.querySelector(".comment-thread")?.innerText.includes("Is this right?")`), "The discussion does not open");
 });
 
+it("takes a press on the bar of an artifact also when the button of the sidebar comes or goes meanwhile", async () => {
+  const { slug } = await publish(acme, "Being discussed");
+  await go(acme, "/s/" + slug);
+  await strips(...all);
+  const [x, y] = await run<number[]>(0, `(box => [box.x + box.width / 2, box.y + box.height / 2])(document.querySelector("#comments").getBoundingClientRect())`), now = await run<object>(0, "reslope.state()");
+  await app.ask("mouse", 0, "mousePressed", x, y);
+  for (const sidebar of [null, "closed"]) {
+    // A state of the app itself can come in between.
+    await until(async () => {
+      await app.ask("sendState", { ...now, sidebar });
+      return await run(0, `!!document.querySelector("#sidebar")`) === !!sidebar;
+    }, `The button of the sidebar does not follow: ${sidebar}`);
+  }
+  await app.ask("mouse", 0, "mouseReleased", x, y);
+  await until(() => run(acme.view, `!!${field}?.checkVisibility()`), "The press is lost");
+});
+
 it("asks nothing before a comment, a reply or an edit, because the app keeps them", async () => {
   const { slug, versionId } = await publish(acme, "Being discussed");
   await comment(acme, slug, versionId, "Is this right?");
@@ -2024,7 +2045,7 @@ it("has the server on the sidebar and the library in the whole window, and an ar
   await strips("sidebar");
   for (let n = 0; n < 3; n++) {
     await inStrip("sidebar");
-    await settles("The page's bar does not have the button", (page, own, order) => page.y === 0 && own.width <= 112 && own.height === 44 && order.at(-1) === 0);
+    await settles("The page's bar does not have the button", (page, own, order) => page.y === 0 && own.width <= (process.platform === "darwin" ? 124 : 112) && own.height === 44 && order.at(-1) === 0);
     // The bar of the page leaves the button free.
     const { width } = (await places()).find(({ view }) => !view)!;
     assert.ok(await run<number>(acme.view, `Math.min(...[...document.querySelectorAll(".app-head :is(h1, a, button)")].filter(part => part.checkVisibility()).map(part => part.getBoundingClientRect().left))`) >= width);

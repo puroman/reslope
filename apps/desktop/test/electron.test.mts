@@ -248,6 +248,7 @@ before(async () => {
   shippedFile = "reslope-ui://files/assets/" + readdirSync(join(import.meta.dirname, "../dist/interface/assets")).find(name => name.endsWith(".png"));
   start("--server", await listen(pages));
   await eventually(() => ask("order").catch(() => null), [0, 1], 45_000);
+  await eventually(() => ask("run", 1, `document.readyState === "complete"`), true, 45_000);
   // The interface loads its page again when it sees that a person signed in, so that happens at the address that the tests need.
   const openHostile = async () => {
     const count = loads.length;
@@ -1504,6 +1505,8 @@ it("tells several accounts on one server apart, also with long names in the smal
     [5, ["Team", host + "/other", "Guest (2)"]], [9, ["Quiet", "Unnamed account (2)"]], [7, [long, end + "2@example.test"]]] as [number, string[]][]) {
     await ask("key", 0, String(place), [modifier]);
     await eventually(() => text(".switch > :is(b, span)"), strip);
+    // Without a page the name stands at the top of the window, and no longer where the sidebar has it.
+    await eventually(() => ask("run", 0, "document.documentElement.dataset.rail ?? null"), null);
     assert.deepEqual([await spoiled(), await outOfReach(".switch, .switch svg")], [[], []], String(place));
   }
   // What the strip cuts off is in its tooltip.
