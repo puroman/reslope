@@ -3,7 +3,6 @@
     "name": "Reslope",
     "slug": "reslope",
     "scheme": "dev.reslope.app",
-    "version": "0.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "platforms": ["ios", "android"],

@@ -16,7 +16,9 @@ for (const mount of mounts) {
     await settleWelcome(page);
     const pins = await page.evaluate(async base => (await (await fetch(base + "/api/v1/feed?scope=pinned")).json()).sites.map((site: any) => site.slug), publicUrl);
     assert.ok(pins.length > 0);
-    await page.locator("#feed-scope-pinned").click();
+    // Each pin has a row of its own. The list of all pins stays at its address.
+    assert.deepEqual(await page.$$eval("[data-pinned-artifact]", rows => rows.map(row => (row as HTMLElement).dataset.pinnedArtifact)), pins);
+    await openPage(page, publicUrl + "/?scope=pinned");
     await page.waitForSelector("#feed-scope-pinned[aria-current=true]");
     const listed = () => page.$$eval("[data-artifact-id]", items => items.map(item => (item as HTMLElement).dataset.artifactId));
     assert.deepEqual(await listed(), pins);
@@ -44,20 +46,23 @@ for (const mount of mounts) {
     await page.locator('main button[aria-label="Clear filters"]').click();
     await page.waitForFunction(() => !new URL(location.href).searchParams.has("q"));
     assert.equal(new URL(page.url()).searchParams.get("tag"), null, "Clear filters clears the tag too");
-    await page.locator("#feed-scope-pinned").click();
+    await openPage(page, publicUrl + "/?scope=pinned");
     const card = `[data-artifact-id="${pins[0]}"]`;
     await page.locator(card + " .ds-card-actions button").click();
     await page.locator('[role=menu][data-open] ::-p-aria([name="Unpin"][role="menuitem"])').click();
     await page.waitForSelector(card, { hidden: true });
     assert.deepEqual(await listed(), pins.slice(1));
     const owned = "#feed-scope-owned";
-    await page.click(owned);
+    await page.click(".ds-nav-fold[aria-controls=feed-places]");
+    await page.locator(owned).click();
     await page.waitForSelector(owned + "[aria-current=true]");
     assert.equal(new URL(page.url()).searchParams.get("scope"), "owned");
     const folderName = "Release review " + randomUUID().slice(0, 8);
-    const add = "button[aria-label='New folder']";
+    const add = "main button[aria-label='New collection']";
     const input = "[role=alertdialog] input, [role=dialog] input";
-    await page.click(add);
+    await page.click("#feed-collections");
+    await page.locator(add).click();
+    await page.waitForSelector(input);
     await page.type(input, folderName);
     await page.keyboard.press("Escape");
     await page.waitForSelector(input, { hidden: true });
@@ -70,7 +75,8 @@ for (const mount of mounts) {
     const persisted = await page.evaluate(async url => (await (await fetch(url)).json()).folders, publicUrl + "/api/v1/me/folders");
     assert.equal(persisted.find((folder: any) => folder.id === folderId)?.name, folderName);
     await page.reload();
-    await page.waitForSelector('[data-folder-id="' + folderId + '"][aria-current=true]');
+    await page.waitForSelector("#feed-collections[aria-current=true]");
+    assert.match(await page.$eval(".app-heading", title => title.textContent), new RegExp(folderName));
     await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
     await page.waitForSelector("aside#feed-filters", { hidden: true });
     await page.tap(toggle);
@@ -83,13 +89,13 @@ for (const mount of mounts) {
     await page.waitForFunction(() => !new URL(location.href).searchParams.has("folder"));
     assert.equal(new URL(page.url()).pathname.replace(/\/$/, ""), mount);
 
-    // In a narrow window on a computer the search is over its results. Enter shows them and brings the keyboard there.
+    // In a narrow window the search is above its results. Enter brings the keyboard to them.
     await page.setViewport({ width: 700, height: 900 });
     await page.reload();
     await page.waitForSelector("[data-artifact-id]");
     const { slug, title } = await page.evaluate(async base => (await (await fetch(base + "/api/v1/feed?scope=owned")).json()).sites[0], publicUrl);
     await page.keyboard.press("/");
-    await page.waitForFunction(() => document.activeElement?.matches("#feed-filters input"));
+    await page.waitForFunction(() => document.activeElement?.matches(".app-search input"));
     await page.keyboard.type(title);
     await page.keyboard.press("Enter");
     await page.waitForSelector("aside#feed-filters", { hidden: true });

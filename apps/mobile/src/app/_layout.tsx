@@ -5,10 +5,10 @@ import { openBrowserAsync } from "expo-web-browser";
 import { useEffect } from "react";
 import { AppState, Linking, Platform, Share, useColorScheme } from "react-native";
 import { closeLeft, comeBack, fetchFor, loadAccounts, openLibrary, serverRelease, signInTo, signOut, useAccounts } from "@/accounts";
-import { findFile, loadCover, openArtifact, openLinked, previewAddress, readArtifacts, readDetails, readFolders, readVersions, setPinned } from "@/artifacts";
+import { findFile, loadCover, loadIcon, openArtifact, openLinked, previewAddress, readArtifacts, readDetails, readFolders, readVersions, setPinned } from "@/artifacts";
 import { commentServer } from "@/comments";
 import { checkServer } from "@/connections";
-import { keptCover } from "@/covers";
+import { keepIcons, keptCover, keptIcon } from "@/covers";
 import { openCopy } from "@/copy";
 import { copiesTurn, countCopies, folderOf, isOutdated, makingOf, removeCopy, stopMaking, subscribeCopies, tidyCopies, usedByCopies } from "@/copies";
 import { cachePins, checkCopies, copiesFor, copyFor, isGone, keepOffline, pinnedCopies } from "@/copying";
@@ -32,6 +32,7 @@ import { listenForActions, ShortcutWakes } from "@/shortcut-wakes";
 import { createShortcut } from "@/shortcuts";
 import { listenForShares, whileSending } from "@/shares";
 import { useColors } from "@/theme";
+import { restart, useAppUpdate } from "@/updates";
 import "../global.css";
 
 /** A link that opens a screen puts the first screen below it, so there is a way back. */
@@ -49,8 +50,8 @@ AppState.addEventListener("change", state => {
   void checkCopies();
 });
 
-const world: Omit<Data, "accounts" | "allowsHttp" | "twoColumns" | "appearance" | "controlsPlace" | "offlineLimit"> = {
-  checkServer, signIn: signInTo, signOut, closeLeft, openLibrary, serverRelease, setAllowsHttp, setTwoColumns, setAppearance, setControlsPlace, setOfflineLimit, readArtifacts, readFolders, readNotices, readNoticeTarget, readNotice, hasUnread, openArtifact, openLinked, previewAddress, findFile, readVersions, readDetails, commentServer, beginSave, loadFile, arrange, setPinned, keptCover, loadCover, rememberOpened, rememberWord,
+const world: Omit<Data, "accounts" | "allowsHttp" | "twoColumns" | "appearance" | "controlsPlace" | "offlineLimit" | "appUpdate"> = {
+  restart, checkServer, signIn: signInTo, signOut, closeLeft, openLibrary, serverRelease, setAllowsHttp, setTwoColumns, setAppearance, setControlsPlace, setOfflineLimit, readArtifacts, readFolders, readNotices, readNoticeTarget, readNotice, hasUnread, openArtifact, openLinked, previewAddress, findFile, readVersions, readDetails, commentServer, beginSave, loadFile, arrange, setPinned, keptCover, loadCover, keptIcon, loadIcon, keepIcons, rememberOpened, rememberWord,
   recents: recentsOf, collectionPins,
   isGone,
   copies: {
@@ -73,7 +74,7 @@ const world: Omit<Data, "accounts" | "allowsHttp" | "twoColumns" | "appearance" 
 
 export default function Layout() {
   const phone = useColorScheme(), colors = useColors();
-  const allowsHttp = useAllowsHttp(), twoColumns = useTwoColumns(), appearance = useAppearance(), controlsPlace = useControlsPlace(), offlineLimit = useOfflineLimit(), accounts = useAccounts();
+  const allowsHttp = useAllowsHttp(), twoColumns = useTwoColumns(), appearance = useAppearance(), controlsPlace = useControlsPlace(), offlineLimit = useOfflineLimit(), accounts = useAccounts(), appUpdate = useAppUpdate();
   // After another text size, language or the like, Android starts this page anew and names the phone's light or dark here, not the app's.
   const base = (appearance === "system" ? phone : appearance) === "dark" ? DarkTheme : DefaultTheme, bars = base.dark ? "light" : "dark";
   // Its window is new then too. The component below only sends what has changed since the last window.
@@ -92,7 +93,7 @@ export default function Layout() {
       {/* The last one that appears counts. So these come before the screens: one that opens together with the app may have its own. */}
       <StatusBar style={bars} />
       <NavigationBar style={bars} />
-      <DataProvider value={{ ...world, accounts, allowsHttp, twoColumns, appearance, controlsPlace, offlineLimit }}>
+      <DataProvider value={{ ...world, accounts, allowsHttp, twoColumns, appearance, controlsPlace, offlineLimit, appUpdate }}>
         <ShortcutProvider submit={(source, choice, signal) => createShortcut(placement, source, choice, signal)}>
           <DrawerHost>
             <Stack screenOptions={{

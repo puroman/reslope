@@ -704,7 +704,7 @@ describe("the pages", () => {
     await add({ ...studio, name: "Team" }, "alex");
     await add(studio, "sam");
     await draw("/settings");
-    for (const part of ["Servers", "Teamteam.example.test", "Teamstudio.example.test", "Studiosam@example.test", "Reslope 1.2.3"]) assert.ok(text().includes(part), part);
+    for (const part of ["Servers", "Teamteam.example.test", "Teamstudio.example.test", "Studiosam@example.test", "Reslope 1.2.3 (16)"]) assert.ok(text().includes(part), part);
     await press("Team");
     assert.deepEqual(phone.went.splice(0), [`navigate /account/${alex}`]);
     await press("Allow");

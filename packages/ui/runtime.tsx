@@ -6,8 +6,9 @@ import { createContext, useContext, useMemo, type ReactNode, type ComponentType,
 
 import type { Locale, Translator } from "@reslope/contracts/i18n";
 
-export type UiLink = ComponentType<AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }>;
-const MountedAnchor: UiLink = ({ href, ...props }) => {
+/** `state` is for a router. A plain link leaves it out. */
+export type UiLink = ComponentType<AnchorHTMLAttributes<HTMLAnchorElement> & { href: string; state?: unknown }>;
+const MountedAnchor: UiLink = ({ href, state: _state, ...props }) => {
   const { path } = useUi();
   return <a {...props} href={path(href)} />;
 };

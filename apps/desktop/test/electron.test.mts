@@ -174,11 +174,14 @@ let inUpload = "";
 const open = new Set<string>();
 /** What servers of another age say about themselves. */
 const ages = new Map<string, object>([["old", {}], ["dated", { release: "0.2.4" }], ["future", { apiVersions: ["2"], release: "9.0.0", features: ["app-session"] }]]);
+/** A picture of one pixel. */
+const dot = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
 const installations = createServer((request, response) => {
   apiCalls.push(request.url!);
   const path = pathOf(request), at = path.indexOf("/api/"), [, place] = path.split("/");
   if (at < 0) return response.writeHead(503, { "content-type": "text/html" }).end(stray(path));
   if (path.startsWith("/api/preview/", at)) return sendUpload(response, "<!doctype html><title>Upload</title>" + inUpload);
+  if (path.startsWith("/api/icons/", at)) return void response.writeHead(200, { "content-type": "image/png" }).end(Buffer.from(dot, "base64"));
   if (path.slice(at) !== "/api/v1/instance") {
     const answer = () => sendJson(response, answerApi(place, ["guide"], path.slice(at)));
     return void (slow ? slow.push(answer) : answer());
@@ -1594,6 +1597,38 @@ it("cuts a name in the strip only when there is no room, and shares the room the
   assert.ok(Math.abs(both[0][1] - both[1][1]) < 1, JSON.stringify(both));
 });
 
+it("lets a page load the icons of its own server only, also when that has a path", async () => {
+  await startWithServers();
+  const load = (path: string) => ask("run", 2, `new Promise(done => { const icon = new Image(); icon.onload = () => done(icon.naturalWidth); icon.onerror = () => done("nothing"); icon.src = ${JSON.stringify(path)}; })`);
+  const asked = apiCalls.length;
+  assert.deepEqual([await load("/Studio/api/icons/guide?v=ver-1"), await load("/Team/api/icons/guide?v=ver-1"), await load("/api/icons/guide?v=ver-1")], [1, "nothing", "nothing"]);
+  assert.deepEqual(apiCalls.slice(asked).filter(address => address.includes("/api/icons/")), ["/Studio/api/icons/guide?v=ver-1"]);
+});
+
+it("goes to the next account and back with the keys and with the round mark", async () => {
+  await startWithServers();
+  const at = async (view: number, name: string) => {
+    await eventually(() => ask("order"), [0, view]);
+    await eventually(() => shows(".switch b"), name);
+  };
+  // A page on the screen cannot keep these keys.
+  await ask("key", 2, "Tab", ["control"]);
+  await at(1, "Team");
+  await ask("key", 1, "Tab", ["control", "shift"]);
+  await at(2, "Studio");
+  await click("#account");
+  await at(1, "Team");
+  await ask("menu", "Servers", "Previous account");
+  await at(2, "Studio");
+  // Also while the list is open, which then closes.
+  await click(".switch");
+  await ask("key", 0, "Tab", ["control"]);
+  await at(1, "Team");
+  assert.equal(await shows(".menu"), null);
+  await makeSmall();
+  assert.deepEqual(await outOfReach("#sidebar, #account, .switch, .switch svg"), []);
+});
+
 it("opens a server once when it is chosen twice at the same moment", async () => {
   await startWithServers();
   await stop();
@@ -1963,9 +1998,10 @@ it("has the items of the prototype in the menu bar, and goes back and forward on
   await startWithServers();
   const mac = process.platform === "darwin", key = (name: string, other: string) => mac ? "Cmd+" + name : "Alt+" + other;
   const menus = () => ask("menus") as Promise<Record<string, string[]>>, view = async () => (await menus()).View ?? (await menus()).view;
+  const beside = ["Next account Ctrl+Tab", "Previous account Ctrl+Shift+Tab"];
   const first = await menus(), named = (name: string) => first[name] ?? first[name.toLowerCase()];
   assert.deepEqual(named("filemenu").slice(0, 3), mac ? ["Add server…", "Close window CmdOrCtrl+W"] : ["Add server…", "Settings… CmdOrCtrl+,", "Close window CmdOrCtrl+W"]);
-  assert.deepEqual(first.Servers, ["Team CmdOrCtrl+1", "Studio ticked CmdOrCtrl+2"]);
+  assert.deepEqual(first.Servers, ["Team CmdOrCtrl+1", "Studio ticked CmdOrCtrl+2", ...beside]);
   assert.deepEqual(named("help"), ["Documentation"]);
   // Zoom does nothing on Linux, and Close is in File.
   if (!mac) assert.deepEqual(named("windowmenu").map(item => item.split(" ")[0]), ["Minimize"]);
@@ -1992,7 +2028,7 @@ it("has the items of the prototype in the menu bar, and goes back and forward on
   // Each server has its own way back.
   await switchTo(1, "Team", 2, 1);
   await eventually(ways, [back + "off " + keys[0], forward + "off " + keys[1], "Open in browser"]);
-  assert.deepEqual((await menus()).Servers, ["Team ticked CmdOrCtrl+1", "Studio CmdOrCtrl+2"]);
+  assert.deepEqual((await menus()).Servers, ["Team ticked CmdOrCtrl+1", "Studio CmdOrCtrl+2", ...beside]);
   await switchTo(2, "Studio", 1, 2);
   await eventually(ways, [back + keys[0], forward + "off " + keys[1], "Open in browser"]);
 

@@ -141,6 +141,7 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "accounts-add": { screen: <SignIn adding={{ onCancel() {}, onSignedIn() {} }} /> },
   "accounts-insecure": { screen: <Current />, data: { accounts: only({ ...team, insecure: true }) } },
   "settings-main": { screen: <Settings onAccount={() => {}} onAddServer={() => {}} onLicenses={() => {}} />, data: two },
+  "settings-update": { screen: <Settings onAccount={() => {}} onAddServer={() => {}} onLicenses={() => {}} />, data: { ...two, appUpdate: { made: new Date(2026, 11, 31, 7, 35), ready: true } } },
   "settings-layout": { screen: <Settings onAccount={() => {}} onAddServer={() => {}} onLicenses={() => {}} />, data: two, tap: [Platform.OS === "ios" ? "Large covers" : "Library layout", "Two columns"] },
   "settings-appearance": { screen: <Settings onAccount={() => {}} onAddServer={() => {}} onLicenses={() => {}} />, data: two, tap: [Platform.OS === "ios" ? "System" : "Appearance", "Dark"] },
   "settings-licenses": { screen: <LicenseList onPart={() => {}} /> },

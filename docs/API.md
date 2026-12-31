@@ -24,6 +24,7 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 | `app-session` | `POST /api/v1/auth/app-session` opens a web session for the built-in client `reslope-app`, which signs in through the browser and returns to `127.0.0.1` or `[::1]` |
 | `app-sign-in-phone` | Sign-in for `reslope-app` may also return to exactly `dev.reslope.app:/signed-in` |
 | `artifact-launch` | `GET /api/v1/artifacts/<slug>/launch` identifies a shortcut for the current account. Opening it checks access again |
+| `artifact-icons` | An artifact in `GET /api/v1/feed` whose `reslope.json` names an icon has `iconVersion`, and `GET /api/icons/<slug>?v=<iconVersion>` gives the picture as a PNG |
 | `comments-overview` | `GET /api/v1/artifacts/<slug>/comments/overview` gives the totals of the open threads, and where the 300 most recently updated ones are. `versionId` is required |
 | `comments-unique-quote` | With `uniqueQuote: true`, `POST /api/v1/artifacts/<slug>/comments` starts a thread only if the web page has the words in `anchor.quote.exact` exactly once. Otherwise it answers 422 with `quote_not_found` or `quote_not_unique` |
 | `exact-account` | `PUT /api/v1/tenants/<tenantId>/members` and `POST /api/v1/admin/artifacts/<slug>/owner` take `userId` beside `email`, and refuse if that account has not verified the address |
@@ -711,6 +712,7 @@ You can rely on the fields in this table. The answer has more of them for the we
 | `sites[].updatedAt` | integer | When it changed |
 | `sites[].pinned` | boolean | Whether the person pinned it |
 | `sites[].thumbnailVersion` | string or missing | Which picture it has. Missing: no picture |
+| `sites[].iconVersion` | string or missing | The version whose icon to show: the official one if the artifact opens on it, else the newest. Missing: no icon |
 | `sites[].status` | object | Which version to open |
 | `sites[].status.draft` | boolean | Whether the owner calls it a draft |
 | `sites[].status.lifecycle.state` | "active" or "retired" or "superseded" | Whether it is still in use |
@@ -725,6 +727,7 @@ You can rely on the fields in this table. The answer has more of them for the we
 Treat a value you don't know like a missing one: a later release can add another `kind`, for example.
 
 - **Picture:** `GET /api/thumbnails/<slug>?v=<thumbnailVersion>` answers with a WebP, PNG or JPEG, or with 404. The server only has the newest picture and sends it for every `v`. The header `X-Thumbnail-Version` says which one it is. If `Cache-Control` has `no-store`, the picture shows shared data: don't save it.
+- **Icon:** `GET /api/icons/<slug>?v=<iconVersion>` answers with the picture that [`reslope.json`](RESLOPE-JSON.md) names, drawn again by the server as a PNG of 128 × 128 pixels on a transparent ground, at most 64 KB. It checks on each request that the caller can read that version. It answers with 404 for a version without an icon, for a file that is not a usable PNG, SVG, WebP or JPEG of at most 2 MB, and without `v`. `pinnedSites[]` has `iconVersion` too. Versions from before this feature have no icon until the artifact is published again.
 - **Folders:** `GET /api/v1/me/folders` gives `folders`, a list with `id` and `name`, and `assign`, which has the folder id for each slug that is in a folder. A person can file every artifact they can open. It gives nobody access.
 - **Pins:** `PUT` and `DELETE /api/v1/me/pins/<slug>` answer with `pinned`. Repeating one is fine. `PUT` answers 404 if the person cannot open the artifact.
 
@@ -1451,6 +1454,7 @@ Other services, stored pages or browsers hold these, so they stay outside the ve
 - `POST /api/slack/events`
 - `GET, POST /api/thumbnail-render/<slug>`
 - `GET /api/thumbnails/<slug>`
+- `GET /api/icons/<slug>`
 - `GET /v1/access/auth/oauth/callback`
 - `/mcp`, `/oauth/…` and `/.well-known/…`
 

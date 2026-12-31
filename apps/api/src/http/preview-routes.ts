@@ -1,6 +1,7 @@
 import { serveStatic } from "hono/bun";
 import { Hono, type Context } from "hono";
 import { GET as thumbnail } from "@/lib/application/thumbnail";
+import { GET as artifactIcon } from "@/lib/application/artifact-icon";
 import { thumbnailRender } from "@/lib/application/thumbnail-render";
 import { GET as preview } from "@/lib/application/preview-file";
 
@@ -19,6 +20,7 @@ export function previewRoutes(basePath: string) {
   }
 
   app.on(["GET", "POST"], "/api/thumbnail-render/:slug", c => thumbnailRender(c.req.raw, c.req.param("slug")));
+  app.get("/api/icons/:slug", c => artifactIcon(c.req.raw, c.req.param("slug")));
   app.get("/api/thumbnails/:slug", c => thumbnail(c.req.raw, { params: Promise.resolve({ slug: c.req.param("slug") }) }));
 
   const vendor = "/vendor/pdfjs";

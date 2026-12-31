@@ -73,7 +73,7 @@ export function useFeedItemActions({ folders = [], viewer, anonymous }: Pick<Pre
       if (preview.items.length) setMoves(waiting => [...waiting, { slugs: body.slugs, folder, preview }]);
       else {
         await json("/api/v1/me/sharing/move", { method: "POST", body: { ...body, confirmation: preview.confirmation } });
-        actions.flash(!folder ? from ? t("Moved out of {from}", { from: from.name }) : t("Moved out of the folder")
+        actions.flash(!folder ? from ? t("Moved out of {from}", { from: from.name }) : t("Moved out of the collection")
           : from && from.id !== folder.id ? t("Moved from {from} to {name}", { from: from.name, name: folder.name }) : t("Moved to {name}", { name: folder.name }));
         refresh();
       }

@@ -276,7 +276,7 @@ server admin | Check that the server is up and ready | GET /healthz, GET /readyz
 - | App protocol for preparing and reopening an OS shortcut in its reader account | GET /api/v1/artifacts/{slug}/launch, GET /api/v1/launch/{id}/{account} | not an ability | -
 - | Browser session: the web app's own cookie | POST /api/v1/auth/app-session, POST /api/v1/auth/logout, POST /api/v1/me/tokens, GET /api/v1/notifications/{id}, POST /api/v1/artifacts/{slug}/permissions, GET /api/v1/artifacts/{slug}/preview-address | not an ability | -
 - | Runtime: called by a published page itself | POST /api/v1/artifacts/{slug}/data/runtime, POST /api/v1/artifacts/{slug}/data/runtime/publish | not an ability | -
-- | Pictures and files for link previews and pages | GET /api/thumbnail-render/{slug}, POST /api/thumbnail-render/{slug}, GET /vendor/pdfjs/* | not an ability | -
+- | Pictures and files for link previews and pages | GET /api/thumbnail-render/{slug}, POST /api/thumbnail-render/{slug}, GET /api/icons/{slug}, GET /vendor/pdfjs/* | not an ability | -
 - | Called by Slack | POST /api/slack/events | not an ability | -
 - | Documents for agents: the same text as reslope skill | GET /AGENTS.md, GET /llms.txt | not an ability | -
 - | Retired, always answers 410 | POST /api/v1/artifacts/{slug}/claim, DELETE /api/v1/artifacts/{slug}/ownership | not an ability | -

@@ -1682,7 +1682,8 @@ it("switches to another account without signing anybody out, and keeps the page 
   // A person who has signed out in the page gets the screen that says so.
   await pressSignOut();
   await eventually(() => shows("h1"), "Signed out of Reslope");
-  await ask("run", 1, `void location.assign("/api/auth/login?switch_account=1")`);
+  // The page is often still leaving after its sign-out, and then never answers. The next one does.
+  await eventually(() => Promise.race([ask("run", 1, `location.assign("/api/auth/login?switch_account=1"), true`).catch(() => false), pause(1000).then(() => false)]), true);
   await pause(500);
   assert.deepEqual([await shows("h1"), await shows(".menu"), opened.length], ["Signed out of Reslope", null, count]);
 });
@@ -1703,7 +1704,7 @@ it("opens and closes the sidebar from the strip on every screen that has one, an
   // A dialog of the interface with a draft in it, over cards that show their artifacts.
   await ask("run", 1, `{
     document.querySelectorAll("iframe").forEach(frame => { frame.kept = true; frame.addEventListener("load", () => { window.loadedAgain = true; }); });
-    document.querySelector("button[aria-label='New folder']").click();
+    document.querySelector("#feed-templates").click();
   }`);
   await eventually(() => ask("run", 1, `!!document.querySelector("[role=dialog] input, [role=alertdialog] input")`), true);
   await ask("run", 1, `{

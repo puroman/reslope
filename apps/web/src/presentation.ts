@@ -1,5 +1,6 @@
 import type { ArtifactMetadata, BrowserAuthorization, BrowserAccount, BrowserIdentity, BrowserNotificationTarget, BrowserShare } from "@reslope/contracts/browser";
 import type { AnonymousFeedPage, ExplorePage, FeedPage, FeedSite, DirectoryCardDetails, FeedPermissions } from "@reslope/contracts/directory";
+import type { FolderState } from "@reslope/contracts/folders";
 import type { PublicInstance } from "@reslope/contracts/instance";
 import type { Locale } from "./i18n";
 import type { ShortcutIcon } from "./shortcut-icons";
@@ -8,6 +9,25 @@ export type LaunchResult = { state: "checking" | "offline" } | { state: "denied"
   | { state: "ready"; artifact: ArtifactMetadata; readerBinding: string };
 
 export type PageName = "launch" | "administration" | "notification-target" | "account" | "agent-setup" | "agent-reference" | "home" | "authorize" | "activate" | "collection" | "share" | "artifact" | "not-found";
+
+/** A folder. People see it as a collection. */
+export type Collection = { id: string; name: string; count?: number };
+export type PinnedArtifact = Pick<FeedSite, "slug" | "title" | "kind" | "status" | "iconVersion">;
+
+const pinnedArtifact = ({ slug, title, kind, status, iconVersion }: FeedSite): PinnedArtifact => ({ slug, title, kind, status, iconVersion });
+
+/** What the sidebar shows of somebody's library beside every page. */
+export const sidebarOf = ({ pinnedSites = [], scopeCounts, folders, counts }: Pick<FeedPage, "pinnedSites" | "scopeCounts" | "folders" | "counts">) => ({
+  pinned: pinnedSites.map(pinnedArtifact), pinnedTotal: scopeCounts?.pinned,
+  folders: folders.folders.map(({ id, name }) => ({ id, name, count: counts.byId[id] ?? 0 })),
+});
+
+/** The same without accounts, where pins and collections live in this browser. */
+export function localSidebar({ owned, public: open }: AnonymousFeedPage, slugs: string[], { folders, assign }: Pick<FolderState, "folders" | "assign">) {
+  const all = new Map([...open, ...owned].map(site => [site.slug, site])), pinned = slugs.flatMap(slug => all.get(slug) ?? []).map(pinnedArtifact);
+  return { pinned: pinned.slice(0, 12), pinnedTotal: pinned.length,
+    folders: folders.map(({ id, name }) => ({ id, name, count: owned.filter(({ slug }) => assign[slug] === id).length })) };
+}
 
 export type Presentation = {
   viewer?: { identityDigest: string; name: string | null; guest: boolean };
@@ -20,12 +40,19 @@ export type Presentation = {
   })[];
   query: (FeedPage | ExplorePage)["query"];
   total: number;
-  folders?: { id: string; name: string }[];
+  folders?: Collection[];
+  /** What this person pinned, wherever the list on the screen is. The server sends the first ones. */
+  pinned?: PinnedArtifact[];
+  pinnedTotal?: number;
   tagCounts?: FeedPage["tagCounts"];
 };
 
 /** Someone without an account, where publishing needs one. */
 export const isVisitor = (listing?: Presentation) => !listing?.viewer && !listing?.anonymous;
+
+/** Only somebody with an account of their own has templates. */
+export const hasTemplates = (page: Pick<ShellPage, "instance"> | undefined, { viewer }: Pick<Presentation, "viewer">) =>
+  Boolean(viewer && !viewer.guest && page?.instance?.features?.includes("template-library"));
 
 export type ShellPage = {
   locale: Locale;

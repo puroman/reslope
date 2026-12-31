@@ -11,10 +11,10 @@ const file = (id: string) => jsonFile(`recent-${id}.json`);
 function check(value: Partial<Record<keyof Recents, unknown>> | null): Recents {
   const list = (all: unknown): unknown[] => Array.isArray(all) ? all.slice(0, most) : [];
   const fits = (each: unknown): each is Artifact => {
-    const { slug, title, kind, updatedAt, author, page, cover } = (each ?? {}) as Record<keyof Artifact, unknown>;
+    const { slug, title, kind, updatedAt, author, page, cover, icon } = (each ?? {}) as Record<keyof Artifact, unknown>;
     return typeof slug === "string" && /^[\w-]{1,100}$/.test(slug) && typeof title === "string" && ["single", "folder", "document"].includes(kind as string)
       && Number.isFinite(updatedAt) && ["string", "undefined"].includes(typeof author) && typeof page === "string" && /^\/s\/[\w-]+(\?version=[\w.%-]+)?$/.test(page)
-      && (cover === undefined || typeof cover === "string" && /^[\w.-]{1,150}$/.test(cover));
+      && [cover, icon].every(version => version === undefined || typeof version === "string" && /^[\w.-]{1,150}$/.test(version));
   };
   return { opened: list(value?.opened).filter(fits), words: list(value?.words).filter(word => typeof word === "string") };
 }

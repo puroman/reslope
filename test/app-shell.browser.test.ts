@@ -13,10 +13,10 @@ describe.skipIf(!process.env.E2E_CHROME)("The sidebar in the browser", () => {
     page = await (await screen.browser.createBrowserContext()).newPage();
     await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
   });
-  const open = async (width: number, fontSize = 16) => {
+  const open = async (width: number, fontSize = 16, query = "") => {
     await page.setViewport({ width, height: 800 });
     await (await page.createCDPSession()).send("Page.setFontSizes", { fontSizes: { standard: fontSize } });
-    await page.goto(screen.origin);
+    await page.goto(screen.origin + query);
     await page.waitForSelector(TOGGLE);
   };
   const rail = () => page.$eval(RAIL, node => { const { left, right } = node.getBoundingClientRect(); return { left, right, shut: (node as HTMLElement).inert, focus: node.contains(document.activeElement) }; });
@@ -43,8 +43,82 @@ describe.skipIf(!process.env.E2E_CHROME)("The sidebar in the browser", () => {
     await expect.poll(label).toBe("Toggle sidebar");
   });
 
+  const FIELD = '[aria-label="Search artifacts"]';
+  const field = () => page.evaluate(selector => [...document.querySelectorAll<HTMLInputElement>(selector)].map(input => ({
+    place: input.closest("aside") ? "sidebar" : "page", value: input.value, focus: input === document.activeElement, cursor: input.selectionStart, shown: input.checkVisibility() && !input.closest("[inert]"),
+  })), FIELD);
+
+  it("has the search of the phone app on a narrow page: a button in the drawer, and the field over the list", async () => {
+    await open(390, 16, "/?signed-in");
+    await page.waitForSelector('[aria-label="Ann Lee"]');
+    expect(await field()).toEqual([]);
+    await page.click(TOGGLE);
+    await expect.poll(async () => (await rail()).left).toBe(0);
+    expect(await field()).toEqual([]);
+    expect(await page.$$eval(".app-side-tools :is(a, button)", nodes => nodes.map(node => node.getAttribute("aria-label") ?? node.textContent))).toEqual(["Search", "Settings"]);
+    await page.click(".app-side-tools button");
+    expect(await field(), "at once, or a phone shows no keyboard").toEqual([{ place: "page", value: "", focus: true, cursor: 0, shown: true }]);
+    await expect.poll(async () => (await rail()).shut).toBe(true);
+    await page.keyboard.type("report");
+    await page.keyboard.press("Enter");
+    await expect.poll(() => page.evaluate(() => document.activeElement?.className)).toBe("app-scroll");
+    expect(await field()).toMatchObject([{ place: "page", value: "report" }]);
+    await page.keyboard.press("/");
+    await page.keyboard.press("Escape");
+    await expect.poll(field).toMatchObject([{ value: "" }]);
+    await page.keyboard.press("Escape");
+    await expect.poll(field).toEqual([]);
+    await expect.poll(label).toBe("Toggle sidebar");
+  });
+
+  it("keeps the words and the cursor when the window becomes narrow or wide", async () => {
+    await open(1280);
+    await page.keyboard.press("/");
+    await page.keyboard.type("report");
+    await page.keyboard.press("ArrowLeft");
+    for (const [width, place] of [[700, "page"], [1280, "sidebar"], [390, "page"]] as const) {
+      await page.setViewport({ width, height: 800 });
+      await expect.poll(field).toEqual([{ place, value: "report", focus: true, cursor: 5, shown: true }]);
+    }
+    await page.$eval("main .app-scroll", node => (node as HTMLElement).focus());
+    await page.setViewport({ width: 1280, height: 800 });
+    await expect.poll(field).toMatchObject([{ place: "sidebar", value: "report", focus: false }]);
+  });
+
+  it("keeps the field in the sidebar of the desktop app at every width", async () => {
+    await open(700, 16, "/?desktop-app");
+    expect(await field()).toMatchObject([{ place: "sidebar", shown: false }]);
+    await page.keyboard.press("/");
+    await expect.poll(field).toMatchObject([{ place: "sidebar", focus: true, shown: true }]);
+    expect(await page.$(".app-side-tools")).toBeNull();
+    await page.keyboard.type("report");
+    await page.setViewport({ width: 1280, height: 800 });
+    await expect.poll(field).toMatchObject([{ place: "sidebar", value: "report", focus: true }]);
+  });
+
+  it("keeps the keyboard in the field of the desktop app when the window becomes narrow, and opens nothing for anybody else", async () => {
+    await open(1280, 16, "/?desktop-app");
+    const turn = (width: number) => page.setViewport({ width, height: 800 });
+    await page.click(FIELD);
+    await page.keyboard.type("report");
+    await page.keyboard.press("ArrowLeft");
+    for (const width of [700, 1280, 700, 1280]) {
+      await turn(width);
+      await expect.poll(field).toEqual([{ place: "sidebar", value: "report", focus: true, cursor: 5, shown: true }]);
+      await expect.poll(rail).toMatchObject({ left: 0, shut: false });
+      // Only then has the page itself seen the new width.
+      await expect.poll(() => page.$eval("#main", main => (main as HTMLElement).inert)).toBe(width === 700);
+      await page.keyboard.type("s");
+      await page.keyboard.press("Backspace");
+    }
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    await turn(700);
+    await expect.poll(rail).toMatchObject({ shut: true, focus: false });
+    expect(await field()).toMatchObject([{ value: "report", focus: false }]);
+  });
+
   it("shows what was found after Enter, and leaves an empty search with Escape", async () => {
-    await open(700);
+    await open(700, 16, "/?desktop-app");
     const search = async () => { await page.keyboard.press("/"); await expect.poll(label).toBe("Search artifacts"); };
     const shut = () => expect.poll(async () => (await rail()).shut).toBe(true);
     await search();

@@ -4,7 +4,8 @@ import { notifyAuthChange } from "@reslope/ui/account/session-change";
 import { useUi } from "@reslope/ui/runtime";
 import AccountButton from "@reslope/ui/account-button";
 
-export function WorkspaceAccountButton({ account, hasSessionHint, refreshAuth }: {
+export function WorkspaceAccountButton({ account, hasSessionHint, refreshAuth, variant = "avatar" }: {
+  variant?: "avatar" | "more";
   account: BrowserAccount & { loading?: boolean; error?: boolean };
   hasSessionHint?: boolean; refreshAuth?: () => void;
 }) {
@@ -22,7 +23,7 @@ export function WorkspaceAccountButton({ account, hasSessionHint, refreshAuth }:
     if (!result.ok) throw new Error("Sign-out failed");
     notifyAuthChange();
   }
-  return <AccountButton variant="avatar" path={location.pathname} account={account} configured={account.oidcEnabled}
+  return <AccountButton variant={variant} path={location.pathname} account={account} configured={account.oidcEnabled}
           hasSessionHint={hasSessionHint ?? Boolean(account.user)} loginHref={loginHref} refreshAuth={refreshAuth ?? revalidate}
           logoutAuth={logoutAuth}
           Link={Link} />;

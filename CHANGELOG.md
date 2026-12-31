@@ -2,6 +2,35 @@
 
 This file lists the changes people notice in each release: what is new, what is faster, what is fixed and what to do when upgrading. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). While Reslope is below 1.0, a minor version may contain breaking changes, and they always come first. Changes for the next release are in [changelog](changelog).
 
+## 0.5.1 (2026-12-31)
+
+Pin artifacts and collections in the new library sidebar. On desktop, switch accounts from the top of the window and keep typing in Search as you resize it.
+
+### Added
+
+- **An artifact can have its own icon.** Name a PNG, SVG, WebP or JPEG file as `icon` in `reslope.json`. The feed says which artifacts have one, and the server draws it as a small PNG for people who can open the artifact. Artifacts published before this release get theirs when you publish them again. ([details](docs/RESLOPE-JSON.md))
+- **Move from the browser to the desktop app.** Choose "Open in the app" in the artifact menu on macOS or Linux to keep the same account, version and comment.
+- **Start an artifact from a template.** Search by task, inspect a starter and make a private copy. Save your own version for yourself or, as a workspace administrator, publish a separate snapshot for colleagues. The [API](docs/API.md#use-the-template-library), CLI and MCP support the same steps.
+- **TestFlight builds can download compatible fixes in the background.** The app uses them the next time it starts. Changes to native code still need a new build.
+- **Try a report with two versions.** Generate sample HTML files locally, then follow [the example](cli/examples/README.md) to revise a report at the same link in a browser or with the CLI.
+
+### Changed
+
+- **The library has one sidebar on every screen.** Your pinned artifacts are in it with their own icons and open with one press. Below them are All artifacts, Collections, Templates and Notifications. Yours, Shared with you, Recent and Public are under More. On a phone it looks like the sidebar of the phone app, with Search and Settings at the bottom.
+- **Folders are now called collections in the library.** They have a page of their own, where you also create them, and "Pin to sidebar" keeps the ones you open often in the sidebar of this browser. Links to a folder still work.
+- **The desktop app shows whose library is open.** A round mark stands beside the name at the top. Click it, or press Ctrl+Tab, to go to the next account, and hold Shift to go back. The name still opens the list of accounts, with Add server.
+- **The phone library has a sidebar.** Swipe right or tap the server icon to switch accounts, open a pinned artifact or jump to a collection. Swipe across the account to switch and below it to close the sidebar. Collections are the folders you made in the browser. Your phone can keep a shortcut to each one and loads pinned artifacts in the background so they open faster.
+- **Tell pinned artifacts apart in the phone sidebar.** Each one shows the icon from its [`reslope.json`](docs/RESLOPE-JSON.md), or the first letter of its title when there is no icon or the server is older. Update the server to see custom icons.
+- **Share an artifact between agents.** The [setup guide](https://reslope.dev/llms.txt) explains how to connect to your server, find existing files and save edits at the same link.
+- **Explore Reslope before installing it.** Open an example on [reslope.dev](https://reslope.dev/), turn a bike report into a small app and copy the setup link for your agent.
+
+### Fixed
+
+- **Search in the desktop app keeps the keyboard when you make the window narrow.** The sidebar stays open while you type there.
+- Pinned pages on phones now switch to the live page after a tap or scroll. The app keeps your place and offers **Open** if you edited a field in the saved copy.
+- **Comments stay closed when a new version arrives.** If you close the panel while writing, you can open it again to find your draft.
+- **Docker images built from a private checkout now start correctly.** The web and API processes can read their bundled files even when the checkout was created with `umask 077`.
+
 ## 0.5.0 (2026-12-29)
 
 Reslope brings your servers and a library on your own computer into one desktop window. The phone changes below need a separate app build.
