@@ -141,6 +141,25 @@ describe("the version", () => {
 });
 
 describe("the reader", () => {
+  it("without accounts finds the icon of an artifact from this browser and of a public one", async () => {
+    vi.stubEnv("RESLOPE_OIDC_ISSUER", "");
+    vi.stubEnv("RESLOPE_CREATE_POLICY", "open");
+    const publishHere = async (visibility: string, headers: Credentials) => {
+      const body = new FormData();
+      body.set("mode", "folder"); body.set("visibility", visibility);
+      for (const { relpath, bytes } of files(square("red"))) { body.append("files", new File([bytes], relpath.split("/").pop()!)); body.append("paths", relpath); }
+      const answer = await app.request(new Request("https://workspace.example/api/v1/artifacts", { method: "POST", headers: { origin: "https://workspace.example", "x-forwarded-proto": "https", ...headers }, body }));
+      expect(answer.status, await answer.clone().text()).toBeLessThan(300);
+      return { slug: (await answer.json()).slug as string, cookie: answer.headers.get("set-cookie")?.split(";")[0] };
+    };
+    const { slug, cookie } = await publishHere("private", {});
+    const listed = async (headers: Credentials) => (await (await app.request(request("/api/v1/anonymous-feed", headers))).json()).owned.find((site: Site) => site.slug === slug)?.iconVersion;
+    const v = await listed({ cookie: cookie! });
+    expect(await color(await get({ cookie: cookie! }, slug, v))).toEqual(RED);
+    expect(await listed({})).toBeUndefined();
+    await expectNothing(await get({}, slug, v));
+  });
+
   it("needs access at the moment of the request, by cookie or token", async () => {
     const owner = await signIn(), reader = await signIn(), { site, version } = await publish(owner, square("red"));
     const token = await personalToken(owner.id);
