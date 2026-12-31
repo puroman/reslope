@@ -115,6 +115,13 @@ export function createMockReslopeApi(options: MockApiOptions = {}): MockApiContr
     versionNumber: artifacts.find(a => a.slug === n.slug)?.versions.find(v => v.id === n.versionId)?.number ?? 1, shared: false, shareLabel: null, threadId: n.threadId, messageId: n.messageId,
   });
   const templates: MockTemplate[] = clone(INITIAL_TEMPLATES);
+  const findTemplates = (q: string) => {
+    const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
+    return terms.length ? templates.flatMap(t => {
+      const hay = `${t.title} ${t.description} ${t.aliases.join(" ")} ${t.capabilities.join(" ")}`.toLowerCase(), matches = terms.filter(term => hay.includes(term));
+      return matches.length ? [{ ...t, matches }] : [];
+    }) : [...templates];
+  };
 
   let connections = [
     { id: "con_desktop", clientName: "Reslope for macOS", clientHost: "local", scope: "session", connectedAt: Date.now() - 18 * 86_400_000, lastUsedAt: Date.now() - 12 * 60_000 },
@@ -423,7 +430,6 @@ export function createMockReslopeApi(options: MockApiOptions = {}): MockApiContr
       for (const a of [...visibleArtifacts(), ...folders]) for (const tag of a.tags ?? []) tagMap.set(tag, (tagMap.get(tag) ?? 0) + 1);
       const tagCounts = [...tagMap.entries()].sort((a, b) => b[1] - a[1]).map(([tag, count]) => ({ tag, count }));
       const assign = Object.fromEntries(visibleArtifacts().filter(a => a.folderId).map(a => [a.slug, a.folderId!]));
-      const slice = list.slice(page * pageSize, (page + 1) * pageSize);
 
       const activeVisible = visibleArtifacts().filter(a => (!a.retired) && (!a.draft || a.authorId === user.id));
       const pinnedVisible = activeVisible.filter(a => a.pinned);
@@ -444,7 +450,24 @@ export function createMockReslopeApi(options: MockApiOptions = {}): MockApiContr
       const byId = Object.fromEntries(folders.map(f => [f.id, activeVisible.filter(a => a.folderId === f.id).length]));
       const unfiled = activeVisible.filter(a => !a.folderId).length;
 
+      // Collections as entries of the list, and in a search also templates, as docs/API.md describes for `entries`.
+      const wanted = url.searchParams.get("entries"), searching = wanted === "search", whole = scope === "feed" && folder === "all";
+      if (searching && !q) return jsonResponse({ error: "Enter something to search for" }, 400);
+      const collections = !wanted || !whole || (searching && (kind !== "all" || tags.length)) ? [] : folders.flatMap(({ id, name, createdAt }) => {
+        const inside = (searching ? activeVisible : list).filter(a => a.folderId === id).sort((a, b) => b.updatedAt - a.updatedAt), time = inside[0]?.updatedAt ?? createdAt;
+        if (searching ? !name.toLowerCase().includes(q.toLowerCase()) : !inside.length) return [];
+        return [{ title: name, time, entry: { kind: "collection", id, name, count: inside.length, updatedAt: time, previews: inside.slice(0, 3).map(toFeedSite) } }];
+      });
+      const ordered = [
+        ...list.filter(a => searching || !collections.some(({ entry }) => entry.id === a.folderId)).map(a => ({ title: a.title, time: a.updatedAt, artifact: a, entry: { kind: "artifact", slug: a.slug } })),
+        ...collections,
+        ...(searching && whole && kind === "all" && !tags.length ? findTemplates(q).map(template => ({ title: template.title, time: 0, entry: { kind: "template", template, workspaceId: "tnt_studio" } })) : []),
+      ].sort((a, b) => sort === "title" ? a.title.localeCompare(b.title) : b.time - a.time);
+      const shown = ordered.slice(page * pageSize, (page + 1) * pageSize);
+      const slice = wanted ? shown.flatMap(each => "artifact" in each ? [each.artifact] : []) : list.slice(page * pageSize, (page + 1) * pageSize);
+
       return jsonResponse({
+        ...(wanted && { entries: shown.map(({ entry }) => entry) }),
         sites: slice.map(toFeedSite),
         pinnedSites: pinnedVisible.slice(0, 12).map(toFeedSite),
         scopeCounts: {
@@ -455,7 +478,7 @@ export function createMockReslopeApi(options: MockApiOptions = {}): MockApiContr
           public: activeVisible.filter(a => a.visibility === "public").length,
         },
         counts: { byId, unfiled },
-        total: list.length,
+        total: wanted ? ordered.length : list.length,
         query: { page, pageSize, q, sort, kind, tags, scope, folder, sharing: "all", includeDrafts, includeRetired },
         viewer: { userId: user.id, displayName: user.displayName, guest: false },
         folders: { folders: folders.map(f => ({ id: f.id, name: f.name, tags: f.tags, createdAt: f.createdAt })), assign },
@@ -656,18 +679,7 @@ export function createMockReslopeApi(options: MockApiOptions = {}): MockApiContr
       const scope = url.searchParams.get("scope");
       const limit = Math.max(1, Math.min(50, Number(url.searchParams.get("limit") ?? 18) || 18));
       const offset = Math.max(0, Number(url.searchParams.get("offset") ?? 0) || 0);
-      let list = [...templates];
-      if (scope) list = list.filter(t => t.scope === scope);
-      if (q) {
-        const terms = q.split(/\s+/).filter(Boolean);
-        list = list
-          .map(t => {
-            const hay = `${t.title} ${t.description} ${t.aliases.join(" ")} ${t.capabilities.join(" ")}`.toLowerCase();
-            const hits = terms.filter(term => hay.includes(term));
-            return hits.length ? { ...t, matches: hits } : null;
-          })
-          .filter((x): x is MockTemplate => Boolean(x));
-      }
+      const list = findTemplates(q).filter(t => !scope || t.scope === scope);
       return jsonResponse({
         workspaceId: "tnt_studio",
         workspaceName: currentServer().name,
