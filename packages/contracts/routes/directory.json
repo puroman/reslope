@@ -51,7 +51,7 @@
           {
             "name": "q",
             "in": "query",
-            "description": "Case-insensitive literal title search.",
+            "description": "Literal title search. Library search also matches collection names and template tasks.",
             "schema": {
               "type": "string",
               "maxLength": 200
@@ -184,11 +184,12 @@
           {
             "name": "entries",
             "in": "query",
-            "description": "Group matching artifacts by personal collection before counting and paging.",
+            "description": "Use mixed to group artifacts by personal collection, or search with q to find artifacts, collections and templates together.",
             "schema": {
               "type": "string",
               "enum": [
-                "mixed"
+                "mixed",
+                "search"
               ]
             }
           },
@@ -199,6 +200,14 @@
             "schema": {
               "type": "string",
               "maxLength": 8192
+            }
+          },
+          {
+            "name": "x-artifact-tenant",
+            "in": "header",
+            "description": "Select the workspace for template matches in library search.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -276,7 +285,7 @@
             }
           },
           "400": {
-            "description": "Invalid entry cursor.",
+            "description": "Invalid entry cursor or missing search text.",
             "content": {
               "application/json": {
                 "schema": {
@@ -815,7 +824,8 @@
             "entries": {
               "type": "string",
               "enum": [
-                "mixed"
+                "mixed",
+                "search"
               ]
             },
             "cursor": {
@@ -1198,7 +1208,7 @@
             },
             "count": {
               "type": "integer",
-              "minimum": 1
+              "minimum": 0
             },
             "updatedAt": {
               "type": "integer"
@@ -1209,6 +1219,25 @@
               "items": {
                 "$ref": "#/components/schemas/FeedSite"
               }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "template",
+            "workspaceId"
+          ],
+          "properties": {
+            "kind": {
+              "const": "template"
+            },
+            "template": {
+              "$ref": "#/components/schemas/TemplateSummary"
+            },
+            "workspaceId": {
+              "type": "string"
             }
           }
         }
