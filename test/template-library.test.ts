@@ -279,8 +279,97 @@ it("reviews a non-default workspace only for an active owner and pins that works
   const entry = await ok(headers, "", "POST", save);
   expect((await ok(owner.headers)).workspaces).toContainEqual({ workspaceId: "studio", workspaceName: "Studio" });
   expect((await ok(other.headers)).workspaces).not.toContainEqual({ workspaceId: "studio", workspaceName: "Studio" });
-  expect((await send(owner.headers, "/" + entry.id)).status).toBe(404);
+  expect((await send({ ...owner.headers, "x-artifact-tenant": "init" }, "/" + entry.id)).status).toBe(404);
   expect((await ok(headers, "/" + entry.id)).title).toBe(save.title);
+});
+
+const picture = (siteId: string, versionId: string, status = "ready", revision = 0) => rbacQuery(
+  `INSERT INTO site_thumbnails(site_id,version_id,status,preview_revision,updated_at) VALUES($1,$2,$3,$4,1)
+   ON CONFLICT(site_id) DO UPDATE SET version_id=excluded.version_id,status=excluded.status,preview_revision=excluded.preview_revision`,
+  [siteId, versionId, status, revision]);
+const rename = (id: string, name: string) => rbacQuery("UPDATE users SET display_name=$2 WHERE id=$1", [id, name]);
+
+it("gives the author, date and picture of exactly the saved version", async () => {
+  const { owner, other, site, save } = await source();
+  await rename(owner.id, "Pear Grower");
+  await rename(other.id, "Hired Hand");
+  const { createdAt } = (await getVersion(save.versionId))!;
+  const saved = await ok(owner.headers, "", "POST", save), path = "/" + saved.id;
+  const record = { sourceSlug: site.slug, authorName: "Pear Grower", versionCreatedAt: createdAt };
+  const both = async () => [(await ok(owner.headers, "?scope=personal")).templates[0], await ok(owner.headers, path)];
+  expect(saved).toMatchObject(record);
+  await picture(site.id, save.versionId, "failed");
+  for (const item of await both()) {
+    expect(item).toMatchObject(record);
+    expect(item).not.toHaveProperty("thumbnailVersion");
+  }
+  await picture(site.id, save.versionId, "ready", 3);
+  for (const item of await both()) expect(item).toMatchObject({ ...record, thumbnailVersion: save.versionId + ".p3" });
+
+  // The audit log may be pruned. The owner of the artifact stands in for the publisher.
+  await rbacQuery("UPDATE audit_log SET actor_user_id=$2 WHERE site_id=$1", [site.id, other.id]);
+  await rbacQuery("INSERT INTO audit_log(id,site_id,version_id,action,editor_kind,actor_user_id,method,created_at) VALUES('aud_hand',$1,$2,'create','user',$3,'web',1)",
+    [site.id, save.versionId, other.id]);
+  for (const item of await both()) expect(item.authorName).toBe("Hired Hand");
+  await rbacQuery("DELETE FROM audit_log WHERE site_id=$1", [site.id]);
+  for (const item of await both()) expect(item.authorName).toBe("Pear Grower");
+
+  // A newer version has another picture. The template still is the old one.
+  expect((await app.request(request("/api/v1/artifacts/" + site.slug + "/edit?expected_version=" + save.versionId,
+    owner.headers, "POST", { path: "components/chart.js", content: "export const n = 99" }))).status).toBe(200);
+  await picture(site.id, (await getSiteBySlug(site.slug))!.currentVersionId);
+  for (const item of await both()) {
+    expect(item).toMatchObject(record);
+    expect(item).not.toHaveProperty("thumbnailVersion");
+  }
+});
+
+it("leaves built-in templates without an author, date or picture, and they still open by their address", async () => {
+  const { headers } = await signIn();
+  const { templates, workspaceId } = await ok(headers, "?scope=builtin&limit=100");
+  for (const item of [...templates, await ok(headers, "/builtin-crm")])
+    for (const field of ["sourceSlug", "authorName", "versionCreatedAt", "thumbnailVersion"]) expect(item).not.toHaveProperty(field);
+  expect(await ok(headers, "/builtin-crm")).toMatchObject({ workspaceId, previewHtml: expect.any(String) });
+});
+
+it("opens a shared address in whichever workspace has the template, and only for people who may see it", async () => {
+  const { owner, other, save } = await source(), outsider = await signIn();
+  await rename(owner.id, "Pear Grower");
+  await rbacQuery("INSERT INTO tenants(id,name,slug) VALUES('orchard','Orchard','orchard')");
+  await rbacQuery("INSERT INTO tenant_members(user_id,tenant_id) VALUES($1,'orchard'),($2,'orchard')", [owner.id, other.id]);
+  await rbacQuery("UPDATE sites SET tenant_id='orchard' WHERE slug=$1", [save.slug]);
+  await putTenantAdmin(rbacQuery, "orchard", owner.id, true, null);
+  const orchard = { ...owner.headers, "x-artifact-tenant": "orchard" };
+  const shared = await ok(orchard, "", "POST", { ...save, scope: "workspace" });
+  const personal = await ok(orchard, "", "POST", { ...save, requestId: "save-for-me" });
+  const path = "/" + shared.id;
+  const snapshot = (await getSiteBySlug(shared.sourceSlug))!;
+  await picture(snapshot.id, shared.versionId);
+
+  const seen = await ok(other.headers, path);
+  expect(seen).toMatchObject({ workspaceId: "orchard", workspaceName: "Orchard", canManage: false, authorName: "Pear Grower",
+    sourceSlug: shared.sourceSlug, thumbnailVersion: shared.versionId });
+  expect((await ok(other.headers)).workspaceId).toBe("init");
+  const copy = await ok({ ...other.headers, "x-artifact-tenant": seen.workspaceId }, path + "/use", "POST", use);
+  expect((await getSiteBySlug(copy.slug))!.tenantId).toBe("orchard");
+  // Reading finds the workspace. A change has to name it.
+  expect((await send(owner.headers, path, "DELETE")).status).toBe(404);
+
+  const hidden = async (person: Credentials, address: string) => {
+    const reply = await send(person, address), text = await reply.text();
+    expect(reply.status).toBe(404);
+    for (const secret of [save.title, "Pear Grower", "Orchard", shared.sourceSlug, save.slug]) expect(text).not.toContain(secret);
+    return text;
+  };
+  const absent = await hidden(outsider.headers, "/template_absent");
+  expect(await hidden(outsider.headers, path)).toBe(absent);
+  expect(await hidden(other.headers, "/" + personal.id)).toBe(absent);
+  await rbacQuery("DELETE FROM role_bindings WHERE resource_site_id=$1", [snapshot.id]);
+  expect(await hidden(other.headers, path)).toBe(absent);
+  await rbacQuery("DELETE FROM tenant_members WHERE user_id=$1 AND tenant_id='orchard'", [other.id]);
+  expect(await hidden(other.headers, path)).toBe(absent);
+  await rbacQuery("UPDATE tenants SET disabled_at=1 WHERE id='orchard'");
+  expect(await hidden(owner.headers, path)).toBe(absent);
 });
 
 it.each([
