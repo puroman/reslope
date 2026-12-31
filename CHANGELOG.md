@@ -2,6 +2,44 @@
 
 This file lists the changes people notice in each release: what is new, what is faster, what is fixed and what to do when upgrading. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). While Reslope is below 1.0, a minor version may contain breaking changes, and they always come first. Changes for the next release are in [changelog](changelog).
 
+## 0.6.0 (2027-01-01)
+
+Reslope has a calmer look in the browser, on the desktop and on phones. Collections, artifacts and templates share one list and one search, and notifications are an inbox.
+
+### Added
+
+- **Collections have tags, like artifacts.** Set them with "Name and tags" in the menu of a collection, over the API, with `reslope folders tags` or with `reslope_tags`. Filter or search by a tag to find the collection again. Only you see these tags, also when you share the collection. ([details](docs/API.md#rename-a-folder-or-change-its-tags))
+- **A saved template shows its picture, who made it and when, and has an address.** Copy the address to send a template to a colleague. It opens after signing in and in any workspace that both of you belong to. The command line and agents get the same details. ([details](docs/API.md#use-the-template-library))
+- **Open a saved artifact from your [Home Screen](apps/mobile/README.md#open-an-artifact-from-the-home-screen), [desktop](apps/desktop/README.md#open-an-artifact-from-the-desktop) or [browser](apps/web/README.md#install-an-artifact).** Choose the shortcut action in **More** on a library card or in the reader. The shortcut opens the latest version you can read with the same account, even after a rename or move. Removing it leaves the artifact and its pins in place.
+- **Artifacts with a passcode open in the phone app.** Enter the passcode that you were given, and read and comment as with any other artifact. The app asks again after 12 hours, after a restart, or when the passcode has changed.
+- **Administrators can hide built-in templates.** Choose "Hide built-in templates" in the template library or run `reslope admin config set builtinTemplates=off --yes`. Personal and workspace templates and existing copies stay available.
+- **Your own tools can read the library as the apps do.** One request lists collections beside artifacts, only collections, or the results of a search in artifacts, collections and templates. A notification brings the address, version and picture of its artifact. ([library](docs/API.md#show-a-persons-library), [notifications](docs/API.md#the-artifact-of-a-notification))
+
+### Changed
+
+- **The library is one list, as a large grid, a small grid or a table.** Previews lie on the page as sheets, and collections stand among the artifacts as piles that show their newest artifacts. The button at the end of the bar changes the layout, and each view keeps its own.
+- **One search field finds artifacts, collections and templates.** The results come in one list with one count.
+- **Yours, Shared with you, Recent, Public and your tags are filters now.** They are in the menu above the list, also inside a collection. Pin one that you use often to keep it in the sidebar of this browser. Links with filters open as before.
+- **Notifications are an inbox.** Read a message beside the list, with the picture of its artifact, and open the artifact next to it on a wide screen. Opening a message marks it as read, and the arrow keys go through the list. Links to a notification still work. ([details](docs/COMMENTS.md#notifications))
+- **An artifact has one bar above it, in its own color.** Back, the name, Comments, Share and More are always there, and nothing of the artifact is under them. Full screen hides the bar and brings back the floating controls. The sidebar opens over the artifact, and panels let its colors through while their text stays readable.
+- **Templates open as a page of the library** instead of a window over it.
+- **The desktop app has no strip across the top any more.** The sidebar goes up to the top of the window with the server's name in it, and on macOS it is see-through. On Linux and Windows the menu bar is under **All commands** in the menu of the server's name, or F10. ([details](apps/desktop/README.md))
+- **The phone app has the same library, search and inbox as the browser.** Choose one preview in a row, two or a table for each view, and use the same filters. Tap a message to read all of it, and go on to the discussion with **Open in artifact**. ([details](docs/PHONE.md))
+- **An artifact in the phone app has a bar in its own color.** It has the name and the buttons, and **Full screen** hides it until you need it again.
+- **Settings in the phone app say which version you have.** Once an update has been downloaded, **Update ready** restarts the app with it.
+- **reslope.dev shows the app itself.** Try the desktop, web and phone apps on the page with sample artifacts, in light or dark. ([details](website/README.md))
+
+### Fixed
+
+- **A press on Share, Full screen or More works while the artifact is still loading.** Until now a very early press could get lost.
+- **The cover of a collection stays readable on a phone.** A title of two lines no longer squeezes the symbol above it.
+- **A link to the templates no longer draws the page twice.**
+- **Android's menu of a list has the app's own colors.** The chosen layout is gray instead of pink, and the filters have their title.
+
+### Upgrade steps
+
+Back up your database, then update the `api` and `web` images together. The API adds one table for the tags of collections at startup, and no setting changes. An app of this release also works with a 0.5 server, without the parts that need the new one.
+
 ## 0.5.1 (2026-12-31)
 
 Pin artifacts and collections in the new library sidebar. On desktop, switch accounts from the top of the window and keep typing in Search as you resize it.
