@@ -35,13 +35,18 @@ export async function access(request: Request, session: Session | null, sourceSl
   return { request, session, userId: session.userId, workspaceId, workspaceName, canPublishWorkspace };
 }
 
-/** The address of one template works for every member of its workspace, whichever workspace is their default. A named workspace wins. */
+/** The address of one template works for every member of its workspace, whichever workspace is their default. A named workspace wins.
+ * Whoever may not see a saved template gets the same 404 as for one that does not exist, also if their default workspace is closed. */
 export async function accessTemplate(request: Request, session: Session | null, id: string): Promise<Access> {
-  const home = session && !request.headers.has("x-artifact-tenant") && await workspaceOf(session.userId, id);
-  if (!home) return access(request, session);
-  const headers = new Headers(request.headers);
-  headers.set("x-artifact-tenant", home);
-  return access(new Request(request, { headers }), session);
+  if (!session || request.headers.has("x-artifact-tenant") || builtin(id)) return access(request, session);
+  const home = await workspaceOf(session.userId, id), headers = new Headers(request.headers);
+  if (home) headers.set("x-artifact-tenant", home);
+  try {
+    return await access(home ? new Request(request, { headers }) : request, session);
+  } catch (error) {
+    if (error instanceof EditForbiddenError) missing();
+    throw error;
+  }
 }
 
 export async function current(actor: Access) {
