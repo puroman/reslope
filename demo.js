@@ -10,7 +10,7 @@
     if (feedback) feedback.textContent = msg;
   };
 
-  /* 1. Close mobile menu when a link inside is clicked or clicking outside */
+  /* 1. Close mobile menu */
   const navMenu = $("[data-nav-menu]");
   if (navMenu) {
     navMenu.addEventListener("click", (e) => {
@@ -20,26 +20,6 @@
       if (navMenu.open && !navMenu.contains(e.target)) navMenu.open = false;
     });
   }
-
-  /* 1b. Hero slop / apps / slides / dashboards / docs mode cycler (synced with hero preview) */
-  const wordSwapBtn = $("#word-swap");
-  const swapWordEl = $("#swap-word");
-  const heroSlugEl = $("#hero-slug");
-  const heroVerPills = $("#hero-ver-pills");
-  const heroViews = $$("[data-hero-view]");
-  const sideModeBtns = $$("[data-hero-mode]");
-
-  const heroModes = [
-    { id: "slop", text: "slop", tone: "amber", slug: "/s/bikes", showVersions: true, official: true, cmd: "reslope publish bikes.html", caption: "Mode 1 of 5 · Reports & versions — iterate with Codex and Claude" },
-    { id: "apps", text: "apps", tone: "violet", slug: "/s/offsite-poll", showVersions: false, official: false, cmd: "reslope data set votes/{self}", caption: "Mode 2 of 5 · Interactive apps — form state saved in Artifact Data" },
-    { id: "slides", text: "slides", tone: "sky", slug: "/s/q3-deck", showVersions: false, official: true, cmd: "reslope official q3-deck v6", caption: "Mode 3 of 5 · Slide decks — Office & PDF previews with pinned feedback" },
-    { id: "dashboards", text: "dashboards", tone: "teal", slug: "/s/weekly-kpi", showVersions: false, official: false, cmd: "reslope connector run posthog", caption: "Mode 4 of 5 · Live dashboards — scheduled connectors refresh metrics" },
-    { id: "docs", text: "docs", tone: "rose", slug: "/s/pg-runbook", showVersions: false, official: false, cmd: "reslope update pg-runbook --expected v3", caption: "Mode 5 of 5 · Engineering docs — cross-agent handoffs & full-text search" },
-  ];
-
-  let modeIdx = 0;
-  let autoTimer = null;
-  let playing = !reducedMotion;
 
   /* 2. Clipboard copy with graceful fallback */
   const copyDialog = $("#copy-dialog");
@@ -89,7 +69,14 @@
     });
   }
 
-  /* 3. Interactive Hero Workspace Preview (v1 / v2 / v3 + Day Filters + Right Panel Tabs) */
+  /* 3. Synced Hero Headline + 5-Mode Workspace Preview */
+  const wordSwapBtn = $("#word-swap");
+  const swapWordEl = $("#swap-word");
+  const heroSlugEl = $("#hero-slug");
+  const heroVerPills = $("#hero-ver-pills");
+  const heroViews = $$("[data-hero-view]");
+  const sideModeBtns = $$("[data-hero-mode]");
+
   const sheet = $("#artifact-sheet");
   const versionLabel = $("#version");
   const sideVer = $("#side-ver");
@@ -107,13 +94,39 @@
   const cCodex = $("#c-codex");
   const cClaude = $("#c-claude");
 
+  const heroModes = [
+    { id: "slop", text: "slop", tone: "amber", slug: "/s/bikes", showVersions: true, official: true, cmd: "reslope publish bikes.html", caption: "Reports · Comment and revise at the same link" },
+    { id: "apps", text: "apps", tone: "violet", slug: "/s/offsite-poll", showVersions: false, official: false, cmd: "reslope publish poll.html", caption: "Small apps · Save answers right inside Reslope" },
+    { id: "slides", text: "slides", tone: "sky", slug: "/s/q3-deck", showVersions: false, official: true, cmd: "reslope official q3-deck v6", caption: "Slides · Upload PPTX or PDF and pin an official build" },
+    { id: "dashboards", text: "dashboards", tone: "teal", slug: "/s/weekly-numbers", showVersions: false, official: false, cmd: "reslope connectors run stats", caption: "Live data · Numbers refresh automatically on a schedule" },
+    { id: "docs", text: "docs", tone: "rose", slug: "/s/vacuum-runbook", showVersions: false, official: false, cmd: "reslope update runbook --expected v3", caption: "Docs · Start in one agent, continue in another" },
+  ];
+
   const dayStates = {
-    all: { total: "3,360", period: "crossings this week", caption: "Monday through Sunday · Enhanced by Claude" },
-    weekdays: { total: "2,020", period: "weekday crossings", caption: "Monday through Friday · Enhanced by Claude" },
-    weekend: { total: "1,340", period: "weekend crossings", caption: "Saturday and Sunday · Enhanced by Claude" },
+    all: { total: "3,360", period: "crossings this week", caption: "Monday through Sunday · Updated by Claude" },
+    weekdays: { total: "2,020", period: "weekday crossings", caption: "Monday through Friday · Updated by Claude" },
+    weekend: { total: "1,340", period: "weekend crossings", caption: "Saturday and Sunday · Updated by Claude" },
   };
 
+  let modeIdx = 0;
   let currentVersion = 1;
+  let autoTimer = null;
+  let playing = !reducedMotion;
+
+  function updatePlayButton() {
+    if (!storyPlayBtn) return;
+    storyPlayBtn.textContent = playing ? "Pause" : "Play";
+    storyPlayBtn.setAttribute("aria-label", playing ? "Pause walkthrough" : "Play walkthrough");
+  }
+
+  function stopAuto() {
+    playing = false;
+    if (autoTimer) {
+      window.clearInterval(autoTimer);
+      autoTimer = null;
+    }
+    updatePlayButton();
+  }
 
   function applyDayFilter(mode) {
     const state = dayStates[mode] || dayStates.all;
@@ -143,9 +156,8 @@
       sheet.dataset.view = "all";
       totalEl.textContent = "3,360";
       periodEl.textContent = "crossings this week";
-      captionEl.textContent = "Monday through Sunday · Published by Codex";
+      captionEl.textContent = "Monday through Sunday · Saved by Codex";
       dayFilters.hidden = true;
-      storyCaption.textContent = "Step 1 of 3 · Codex publishes v1 privately at /s/bikes";
       composerCmd.textContent = "reslope publish bikes.html";
       cMaya.classList.remove("is-resolved");
       cMayaStatus.textContent = "Open";
@@ -155,9 +167,8 @@
       sheet.dataset.view = "weekend";
       totalEl.textContent = "1,340";
       periodEl.textContent = "weekend crossings";
-      captionEl.textContent = "Saturday and Sunday highlighted · Revised by Codex";
+      captionEl.textContent = "Saturday and Sunday · Updated by Codex";
       dayFilters.hidden = true;
-      storyCaption.textContent = "Step 2 of 3 · Codex answers Maya’s comment and publishes v2";
       composerCmd.textContent = "reslope update bikes --expected v1";
       cMaya.classList.add("is-resolved");
       cMayaStatus.textContent = "Resolved";
@@ -166,7 +177,6 @@
     } else {
       dayFilters.hidden = false;
       applyDayFilter("weekend");
-      storyCaption.textContent = "Step 3 of 3 · Claude adds interactive filters in v3 (Official)";
       composerCmd.textContent = "reslope official bikes v3";
       cMaya.classList.add("is-resolved");
       cMayaStatus.textContent = "Resolved";
@@ -175,21 +185,6 @@
     }
 
     if (fromUser) stopAuto();
-  }
-
-  function updatePlayButton() {
-    if (!storyPlayBtn) return;
-    storyPlayBtn.textContent = playing ? "Pause" : "Play";
-    storyPlayBtn.setAttribute("aria-label", playing ? "Pause walkthrough" : "Play walkthrough");
-  }
-
-  function stopAuto() {
-    playing = false;
-    if (autoTimer) {
-      window.clearInterval(autoTimer);
-      autoTimer = null;
-    }
-    updatePlayButton();
   }
 
   function setHeroMode(indexOrId, fromUser = false, animate = true) {
@@ -252,7 +247,6 @@
   for (const btn of sideModeBtns) {
     btn.addEventListener("click", () => setHeroMode(btn.dataset.heroMode, true, true));
   }
-
   for (const btn of $$("[data-version]")) {
     btn.addEventListener("click", () => {
       setHeroMode("slop", true, false);
@@ -295,102 +289,217 @@
   if (playing) startAuto();
   else updatePlayButton();
 
-  /* 4a. Bento Card 1: Iterate with agents and humans */
+  /* 4. Bento Card 1: Iterate with people and agents */
   const iter = $("[data-iter-demo]");
   if (iter) {
-    const iterStates = {
-      1: { num: "$1.42M", chip: "Initial draft", who: "Codex", act: "published v1", note: "“Initial Q3 margin report saved privately.”" },
-      2: { num: "$1.42M", chip: "EU 31% added", who: "Codex", act: "published v2 · Resolved", note: "“Added EU 31% breakdown and kept the same link.”" },
-      3: { num: "$1.49M", chip: "Official ★", who: "Claude", act: "pinned v3 Official", note: "“Updated forecast figures and pinned for board review.”" },
+    const states = {
+      1: { spot: "Cantina 32", chip: "1 comment", sat: "Open", who: "Codex", act: "saved v1", via: "MCP", state: "Open", resolved: false, verTag: "v1 · draft", claude: false, note: "“Drafted the weekend plan from your notes.”" },
+      2: { spot: "Taberna dos Mercadores", chip: "Updated in v2", sat: "Open", who: "Codex", act: "saved v2", via: "MCP", state: "Resolved", resolved: true, verTag: "v1 → v2", claude: false, note: "“Updated Friday dinner. Same link.”" },
+      3: { spot: "Taberna dos Mercadores", chip: "Official ★", sat: "Booked", who: "Claude", act: "pinned v3 Official", via: "CLI", state: "Resolved", resolved: true, verTag: "v2 → v3", claude: true, note: "“Confirmed Saturday breakfast and pinned v3.”" },
     };
-    const numEl = $("[data-iter-num]", iter);
+    const spotEl = $("[data-iter-spot]", iter);
     const chipEl = $("[data-iter-chip]", iter);
+    const satEl = $("[data-iter-sat]", iter);
     const whoEl = $("[data-iter-who]", iter);
     const actEl = $("[data-iter-act]", iter);
+    const viaEl = $("[data-iter-via]", iter);
+    const stateEl = $("[data-iter-state]", iter);
+    const verTagEl = $("[data-iter-ver-tag]", iter);
+    const avEl = $("[data-iter-av]", iter);
     const noteEl = $("[data-iter-note]", iter);
     const btns = $$("[data-iter-v]", iter);
+
     for (const b of btns) {
       b.addEventListener("click", () => {
-        const st = iterStates[b.dataset.iterV];
+        const st = states[b.dataset.iterV];
         if (!st) return;
         for (const x of btns) x.setAttribute("aria-pressed", String(x === b));
-        numEl.textContent = st.num;
+        spotEl.textContent = st.spot;
         chipEl.textContent = st.chip;
+        satEl.textContent = st.sat;
         whoEl.textContent = st.who;
         actEl.textContent = st.act;
+        if (viaEl) viaEl.textContent = st.via;
+        if (verTagEl) verTagEl.textContent = st.verTag;
+        if (stateEl) {
+          stateEl.textContent = st.state;
+          stateEl.classList.toggle("is-resolved", st.resolved);
+        }
+        if (avEl) avEl.classList.toggle("is-claude", st.claude);
         noteEl.textContent = st.note;
       });
     }
   }
 
-  /* 4a2. Bento Card 2: Agent-first MCP/CLI/HTTP switcher */
+  /* 5. Bento Card 2: Agent Console + /activate OIDC approval */
   const af = $("[data-af-demo]");
   if (af) {
-    const cmds = {
-      mcp: 'reslope_publish("bikes")',
-      cli: "reslope publish ./dist",
-      http: "GET /for-agents.md",
+    const modes = {
+      mcp: {
+        cmd: "claude mcp add reslope https://host/mcp",
+        status: "Open /activate · OAuth PKCE ready",
+      },
+      cli: {
+        cmd: "reslope login --base https://host",
+        status: "Confirm code in browser: K7M4-P9QX",
+      },
+      http: {
+        cmd: "curl https://host/for-agents.md",
+        status: "200 OK · OpenAPI + skill spec ready",
+      },
     };
     const btns = $$("[data-af-mode]", af);
     const out = $("[data-af-cmd]", af);
+    const statusOut = $("[data-af-status]", af);
+    const approveBtn = $("[data-af-approve]", af);
+    const subEl = $("[data-af-sub]", af);
     for (const b of btns) {
       b.addEventListener("click", () => {
+        const m = modes[b.dataset.afMode];
+        if (!m) return;
         for (const x of btns) x.setAttribute("aria-pressed", String(x === b));
-        if (out) out.textContent = cmds[b.dataset.afMode] || "";
+        if (out) out.textContent = m.cmd;
+        if (statusOut) statusOut.textContent = m.status;
+      });
+    }
+    if (approveBtn) {
+      approveBtn.addEventListener("click", () => {
+        const next = approveBtn.getAttribute("aria-pressed") !== "true";
+        approveBtn.setAttribute("aria-pressed", String(next));
+        approveBtn.textContent = next ? "Allowed" : "Allow";
+        if (subEl) subEl.textContent = next ? "Connected · Ready to publish" : "OIDC sign-in · Revoke anytime in Settings";
       });
     }
   }
 
-  /* 4b. Bento Card 3: Interactive Artifact Data mini-poll */
+  /* 6. Bento Card 3: Artifact Data poll + live JSON bar */
   const bPoll = $("[data-bento-poll]");
   if (bPoll) {
     const opts = $$("[data-bp-opt]", bPoll);
     const saved = $("[data-bp-saved]", bPoll);
+    const jsonEl = $("[data-bp-json]", bPoll);
     let activeIdx = 0;
     const renderBP = (bumped) => {
       const counts = opts.map((b, i) => Number(b.dataset.base) + (i === activeIdx ? 1 : 0));
       const total = counts.reduce((s, n) => s + n, 0) || 1;
       opts.forEach((b, i) => {
+        const pct = Math.round((counts[i] / total) * 100);
         b.setAttribute("aria-pressed", String(i === activeIdx));
-        const fill = $(".app-fill", b);
+        const bar = $(".ap-bar", b);
         const val = $("[data-bp-val]", b);
-        if (fill) fill.style.width = `${Math.round((counts[i] / total) * 100)}%`;
+        const pctEl = $("[data-bp-pct]", b);
+        if (bar) bar.style.width = `${pct}%`;
         if (val) val.textContent = String(counts[i]);
+        if (pctEl) pctEl.textContent = `${pct}%`;
       });
-      if (bumped && saved) saved.textContent = "Saved just now";
+      if (jsonEl) {
+        const pick = opts[activeIdx]?.dataset.pick || "ramen";
+        jsonEl.textContent = `db.set("votes/u_8k2", { pick: "${pick}" })`;
+      }
+      if (bumped && saved) {
+        saved.innerHTML = '<i aria-hidden="true"></i>Saved just now';
+      }
     };
     opts.forEach((b, i) => b.addEventListener("click", () => { activeIdx = i; renderBP(true); }));
   }
 
-  /* 4c. Bento Card 5: Live data refresh */
+  /* 7. Bento Card 4: Connectors switches + live count & status */
+  const connBox = $("[data-conn-demo]");
+  if (connBox) {
+    const countEl = $("[data-conn-count]", connBox);
+    const switches = $$(".ios-switch", connBox);
+    const syncConn = () => {
+      let live = 0;
+      for (const sw of switches) {
+        const on = sw.getAttribute("aria-checked") === "true";
+        if (on) live++;
+        const row = sw.closest(".conn-row");
+        const st = row && $(".conn-status", row);
+        if (st) {
+          st.classList.toggle("is-ok", on);
+          st.textContent = on ? (st.dataset.ok || "200 OK") : "Paused";
+        }
+      }
+      if (countEl) countEl.innerHTML = `<i aria-hidden="true"></i>${live} live`;
+    };
+    for (const sw of switches) {
+      sw.addEventListener("click", () => {
+        sw.setAttribute("aria-checked", String(sw.getAttribute("aria-checked") !== "true"));
+        syncConn();
+      });
+    }
+  }
+
+  /* 8. Bento Card 5: Live data refresh + archived snapshots */
   const bLive = $("[data-bento-live]");
   if (bLive) {
     const btn = $("[data-bl-refresh]", bLive);
     const numEl = $("[data-bl-num]", bLive);
     const deltaEl = $("[data-bl-delta]", bLive);
     const timeEl = $("[data-bl-time]", bLive);
-    const areaEl = $("[data-bl-area]", bLive);
+    const badgeEl = $("[data-bl-badge]", bLive);
     const lineEl = $("[data-bl-line]", bLive);
-    const snaps = [
-      { n: "1,428", d: "+18%", p: "M4 76 C44 72, 68 48, 108 52 C148 56, 174 28, 214 32 C240 35, 258 18, 272 14" },
-      { n: "1,472", d: "+21%", p: "M4 72 C44 64, 68 42, 108 44 C148 46, 174 22, 214 24 C240 26, 258 14, 272 10" },
-      { n: "1,519", d: "+24%", p: "M4 68 C44 58, 68 38, 108 36 C148 34, 174 18, 214 18 C240 18, 258 10, 272 8" },
+    const areaEl = $("[data-bl-area]", bLive);
+    const dotEl = $("[data-bl-dot]", bLive);
+    const dotGlowEl = $("[data-bl-dot-glow]", bLive);
+    const snapBtns = $$("[data-bl-snap]", bLive);
+
+    const liveSnaps = [
+      { n: "1,428", d: "+18%", y: 10, path: "M6 52 C32 52 44 36 72 38 C100 40 116 46 144 30 C172 14 190 28 218 20 C242 13 256 14 272 10" },
+      { n: "1,472", d: "+21%", y: 7, path: "M6 52 C32 50 44 34 72 36 C100 38 116 42 144 26 C172 12 190 24 218 16 C242 10 256 10 272 7" },
+      { n: "1,519", d: "+24%", y: 5, path: "M6 50 C32 48 44 32 72 33 C100 34 116 39 144 23 C172 10 190 21 218 13 C242 8 256 7 272 5" },
     ];
-    let idx = 0;
-    if (btn) {
-      btn.addEventListener("click", () => {
-        idx = (idx + 1) % snaps.length;
-        const s = snaps[idx];
+    const archiveSnaps = {
+      yesterday: { n: "1,310", d: "+12%", t: "Archived · Tue 09:00", y: 22, path: "M6 54 C32 54 44 42 72 44 C100 46 116 50 144 38 C172 26 190 36 218 30 C242 24 256 25 272 22" },
+      mon: { n: "1,194", d: "+9%", t: "Archived · Mon 09:00", y: 31, path: "M6 56 C32 56 44 47 72 48 C100 50 116 53 144 44 C172 36 190 42 218 38 C242 33 256 34 272 31" },
+    };
+    let liveIdx = 0;
+
+    const drawSpark = (path, y) => {
+      if (lineEl) lineEl.setAttribute("d", path);
+      if (areaEl) areaEl.setAttribute("d", `${path} L272 64 L6 64 Z`);
+      if (dotEl) dotEl.setAttribute("cy", String(y));
+      if (dotGlowEl) dotGlowEl.setAttribute("cy", String(y));
+    };
+
+    const setSnapUI = (key, timeText) => {
+      for (const b of snapBtns) b.setAttribute("aria-pressed", String(b.dataset.blSnap === key));
+      if (key === "now") {
+        const s = liveSnaps[liveIdx];
         numEl.textContent = s.n;
         deltaEl.textContent = s.d;
-        timeEl.textContent = "Synced just now";
-        if (lineEl) lineEl.setAttribute("d", s.p);
-        if (areaEl) areaEl.setAttribute("d", `${s.p} L272 94 L4 94 Z`);
+        timeEl.textContent = timeText || "Updated 2m ago";
+        if (badgeEl) {
+          badgeEl.classList.remove("is-archived");
+          badgeEl.innerHTML = '<i aria-hidden="true"></i>Live · every 1h';
+        }
+        drawSpark(s.path, s.y);
+      } else {
+        const s = archiveSnaps[key];
+        if (!s) return;
+        numEl.textContent = s.n;
+        deltaEl.textContent = s.d;
+        timeEl.textContent = s.t;
+        if (badgeEl) {
+          badgeEl.classList.add("is-archived");
+          badgeEl.innerHTML = '<i aria-hidden="true"></i>Snapshot';
+        }
+        drawSpark(s.path, s.y);
+      }
+    };
+
+    if (btn) {
+      btn.addEventListener("click", () => {
+        liveIdx = (liveIdx + 1) % liveSnaps.length;
+        setSnapUI("now", "Updated just now");
       });
+    }
+    for (const b of snapBtns) {
+      b.addEventListener("click", () => setSnapUI(b.dataset.blSnap));
     }
   }
 
-  /* 4. Live Full-Text Search Card */
+  /* 9. Bento Card 6: Spotlight full-text search */
   const searchInput = $("#artifact-search");
   const searchCount = $("#search-count");
   const searchNone = $("#search-none");
@@ -435,12 +544,25 @@
     }
     if (searchNone) searchNone.hidden = matches > 0;
     if (searchCount) {
-      searchCount.textContent = matches === 1 ? "1 artifact" : `${matches} artifacts`;
+      searchCount.textContent = matches === 1 ? "1 result" : `${matches} results`;
     }
   }
 
   if (searchInput) {
     searchInput.addEventListener("input", runSearch);
     runSearch();
+  }
+
+  /* 10. Bento Card 7: Interactive Template Picker */
+  const tplBox = $("[data-tpl-demo]");
+  if (tplBox) {
+    const tiles = $$("[data-tpl-item]", tplBox);
+    const cta = $("[data-tpl-cta]", tplBox);
+    for (const tile of tiles) {
+      tile.addEventListener("click", () => {
+        for (const t of tiles) t.setAttribute("aria-pressed", String(t === tile));
+        if (cta) cta.textContent = `Copy · ${tile.dataset.tplItem}`;
+      });
+    }
   }
 })();

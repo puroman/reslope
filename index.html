@@ -5,21 +5,21 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <title>Reslope — Finally, a place for all your slop</title>
-  <meta name="description" content="Finally, a place for all your slop, apps, slides, dashboards, and docs. An open, self-hosted workspace where people and AI agents publish, review, and keep building together.">
+  <meta name="description" content="Agents make pages, charts, and small tools every day. Reslope gives them one link—so you can share them, comment, and ask any agent to revise. Free, open source, and self-hosted.">
   <link rel="canonical" href="https://reslope.dev/">
   <link rel="alternate" type="text/plain" href="https://reslope.dev/llms.txt" title="For agents">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Reslope">
   <meta property="og:url" content="https://reslope.dev/">
   <meta property="og:title" content="Reslope — Finally, a place for all your slop">
-  <meta property="og:description" content="Save reports, slides, and apps from any AI client. Keep files, comments, and version history together on your own server.">
+  <meta property="og:description" content="One link for the pages, slides, and small tools your agents make. Comment together and keep every version on your own server.">
   <meta property="og:image" content="https://reslope.dev/social.png?v=3">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="icon.svg">
-  <link rel="stylesheet" href="style.css?v=7">
-  <script src="demo.js?v=6" defer></script>
+  <link rel="stylesheet" href="style.css?v=9">
+  <script src="demo.js?v=8" defer></script>
 </head>
 <body id="home">
   <a class="skip" href="#main">Skip to content</a>
@@ -31,7 +31,7 @@
         <span>Reslope</span>
       </a>
       <nav class="home-nav-links" aria-label="Main">
-        <a class="home-nav-link is-optional" href="#features">Features</a>
+        <a class="home-nav-link is-optional" href="#features">How it works</a>
         <a class="home-nav-link is-optional" href="#agents">Agents</a>
         <a class="home-nav-link is-optional" href="https://github.com/puroman/reslope">GitHub</a>
         <a class="home-btn home-btn-primary home-btn-sm" href="#start">Self-host</a>
@@ -43,7 +43,7 @@
             </svg>
           </summary>
           <div class="home-menu-panel">
-            <a href="#features">Features</a>
+            <a href="#features">How it works</a>
             <a href="#agents">Agents</a>
             <a href="#start">Self-host</a>
             <a href="https://github.com/puroman/reslope">GitHub</a>
@@ -60,141 +60,114 @@
         <div class="hero-copy">
           <p class="status-pill"><i aria-hidden="true"></i><span>Alpha · In active development</span></p>
           <h1 class="home-h1" id="headline">Finally, a place for all your <button type="button" class="word-swap" id="word-swap" data-tone="amber" aria-label="slop. Click to switch mode"><span class="word-clip"><span id="swap-word">slop</span></span></button></h1>
-          <p class="home-lead">An open, self-hosted workspace where people and AI agents publish, review, and keep building on the same work.</p>
+          <p class="home-lead">Agents make pages, charts, and small tools all day. Reslope gives them a home—one link you can share, comment on, and revise with any agent.</p>
           <div class="hero-actions">
             <button type="button" class="home-btn home-btn-primary" data-copy-agent>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <rect x="9" y="9" width="12" height="12" rx="2"/>
-                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="7" y="7" width="10" height="10" rx="2"/>
+                <path d="M5 13H4.5A1.5 1.5 0 0 1 3 11.5v-7A1.5 1.5 0 0 1 4.5 3h7A1.5 1.5 0 0 1 13 4.5V5"/>
               </svg>
               <span>Copy agent link</span>
             </button>
-            <a class="home-btn home-btn-soft" href="#start">Self-host locally</a>
+            <a class="home-btn home-btn-soft" href="#start">Self-host</a>
           </div>
           <p class="hero-sub">
-            <span>Paste <a id="guide" href="https://reslope.dev/llms.txt">reslope.dev/llms.txt</a> into your agent’s chat</span>
+            <span>Paste <a id="guide" href="https://reslope.dev/llms.txt">reslope.dev/llms.txt</a> into your agent</span>
             <span aria-hidden="true">·</span>
             <span>Free &amp; MIT open source</span>
           </p>
           <span class="sr" id="feedback" role="status" aria-live="polite"></span>
         </div>
 
-        <!-- ATMOSPHERIC STAGE + LIVE INTERACTIVE WORKSPACE -->
+        <!-- PHOTOGRAPHIC SLOPE STAGE + INTERACTIVE MACOS WORKSPACE -->
         <div class="stage" id="demo">
           <div class="stage-art" aria-hidden="true">
-            <svg viewBox="0 0 1440 760" preserveAspectRatio="xMidYMid slice">
-              <defs>
-                <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stop-color="#1b5ec0"/>
-                  <stop offset="38%" stop-color="#4ba0e3"/>
-                  <stop offset="68%" stop-color="#f7d7a8"/>
-                  <stop offset="100%" stop-color="#cbe3a4"/>
-                </linearGradient>
-                <radialGradient id="sun" cx="78%" cy="26%" r="46%">
-                  <stop offset="0%" stop-color="#fff6d1" stop-opacity="0.92"/>
-                  <stop offset="40%" stop-color="#ffd29d" stop-opacity="0.45"/>
-                  <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
-                </radialGradient>
-                <linearGradient id="ridge-far" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0%" stop-color="#6b8fd4" stop-opacity="0.72"/>
-                  <stop offset="100%" stop-color="#c98fb8" stop-opacity="0.62"/>
-                </linearGradient>
-                <linearGradient id="ridge-mid" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0%" stop-color="#3a9470"/>
-                  <stop offset="55%" stop-color="#5cb47b"/>
-                  <stop offset="100%" stop-color="#8cc470"/>
-                </linearGradient>
-                <linearGradient id="ridge-near" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0%" stop-color="#1f6f5c"/>
-                  <stop offset="60%" stop-color="#358f68"/>
-                  <stop offset="100%" stop-color="#58a363"/>
-                </linearGradient>
-              </defs>
-              <rect width="1440" height="760" fill="url(#sky)"/>
-              <rect width="1440" height="760" fill="url(#sun)"/>
-              <path d="M0 430 Q260 355 540 405 T1120 380 T1440 420 L1440 760 L0 760 Z" fill="url(#ridge-far)"/>
-              <path d="M0 525 Q340 440 720 510 T1440 470 L1440 760 L0 760 Z" fill="url(#ridge-mid)" opacity="0.9"/>
-              <path d="M0 625 Q420 550 860 610 T1440 575 L1440 760 L0 760 Z" fill="url(#ridge-near)" opacity="0.94"/>
-              <circle cx="170" cy="665" r="4" fill="#fde047" opacity="0.85"/>
-              <circle cx="245" cy="690" r="3.5" fill="#fb7185" opacity="0.85"/>
-              <circle cx="1190" cy="645" r="4.5" fill="#fde047" opacity="0.85"/>
-              <circle cx="1270" cy="675" r="3.5" fill="#fdba74" opacity="0.85"/>
-              <circle cx="1335" cy="635" r="3" fill="#fffbeb" opacity="0.9"/>
-            </svg>
+            <img src="img/slope-hero.webp" alt="" width="1344" height="756" loading="eager" fetchpriority="high" decoding="async">
           </div>
           <div class="cast" aria-hidden="true"></div>
 
           <div class="stage-inner">
             <div class="win" aria-label="Interactive Reslope workspace preview">
               <div class="win-inner">
-                <!-- Left Frosted Sidebar -->
+                <!-- Left Frosted Glass Sidebar -->
                 <aside class="win-side" aria-label="Workspace navigation">
                   <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
                   <p class="side-group-label">Folders</p>
-                  <div class="side-row is-active">
-                    <svg class="ico ico-amber" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
-                    <span class="name">Weekly reports</span>
+                  <div class="side-row is-static">
+                    <svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 5.75A1.75 1.75 0 0 1 4.25 4h3.1c.46 0 .9.18 1.23.51l.91.91c.33.33.77.51 1.24.51h5.02A1.75 1.75 0 0 1 17.5 7.68v6.57A1.75 1.75 0 0 1 15.75 16H4.25a1.75 1.75 0 0 1-1.75-1.75z"/></svg>
+                    <span class="name">Reports</span>
                     <span class="badge">4</span>
                   </div>
-                  <div class="side-row">
-                    <svg class="ico ico-coral" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
-                    <span class="name">Product decks</span>
+                  <div class="side-row is-static">
+                    <svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 5.75A1.75 1.75 0 0 1 4.25 4h3.1c.46 0 .9.18 1.23.51l.91.91c.33.33.77.51 1.24.51h5.02A1.75 1.75 0 0 1 17.5 7.68v6.57A1.75 1.75 0 0 1 15.75 16H4.25a1.75 1.75 0 0 1-1.75-1.75z"/></svg>
+                    <span class="name">Decks</span>
                     <span class="badge">7</span>
                   </div>
-                  <div class="side-row">
-                    <svg class="ico ico-indigo" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
-                    <span class="name">Team tools</span>
+                  <div class="side-row is-static">
+                    <svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 5.75A1.75 1.75 0 0 1 4.25 4h3.1c.46 0 .9.18 1.23.51l.91.91c.33.33.77.51 1.24.51h5.02A1.75 1.75 0 0 1 17.5 7.68v6.57A1.75 1.75 0 0 1 15.75 16H4.25a1.75 1.75 0 0 1-1.75-1.75z"/></svg>
+                    <span class="name">Tools</span>
                     <span class="badge">3</span>
                   </div>
 
-                  <p class="side-group-label">Artifacts</p>
+                  <p class="side-group-label">Saved work</p>
                   <button type="button" class="side-row is-active" data-hero-mode="slop" aria-pressed="true">
-                    <svg class="ico ico-teal" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2z"/></svg>
+                    <svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 15.5V10m4 5.5V5.5m4 10V8.5m3.5 7H3"/></svg>
                     <span class="name">North Bridge bikes</span>
-                    <span class="badge" id="side-ver">v3</span>
+                    <span class="badge" id="side-ver">v1</span>
                   </button>
                   <button type="button" class="side-row" data-hero-mode="apps" aria-pressed="false">
-                    <svg class="ico ico-indigo" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 12h6M12 9v6"/></svg>
+                    <svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><rect x="3.5" y="3.5" width="13" height="13" rx="3"/><path d="m7.2 10 1.9 1.9 3.7-3.8"/></svg>
                     <span class="name">Offsite poll</span>
                     <span class="badge">App</span>
                   </button>
                   <button type="button" class="side-row" data-hero-mode="slides" aria-pressed="false">
-                    <svg class="ico ico-coral" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+                    <svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><rect x="2.75" y="4" width="14.5" height="9.5" rx="2"/><path d="M7 16.5h6M10 13.5v3"/></svg>
                     <span class="name">Q3 launch deck</span>
                     <span class="badge">v6</span>
                   </button>
                   <button type="button" class="side-row" data-hero-mode="dashboards" aria-pressed="false">
-                    <svg class="ico ico-teal" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18V8m6 10V4m6 14v-6m4 6H2"/></svg>
-                    <span class="name">Weekly KPIs</span>
+                    <svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 13.5 7.5 9l3 3 6.5-6.5M13.5 5.5H17V9"/></svg>
+                    <span class="name">Weekly numbers</span>
                     <span class="badge">Live</span>
                   </button>
                   <button type="button" class="side-row" data-hero-mode="docs" aria-pressed="false">
-                    <svg class="ico ico-amber" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2z"/></svg>
-                    <span class="name">PG runbook</span>
+                    <svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M11.5 3H5.75A1.75 1.75 0 0 0 4 4.75v10.5C4 16.22 4.78 17 5.75 17h8.5c.97 0 1.75-.78 1.75-1.75V7.5L11.5 3z"/><path d="M11.5 3v4.5H16"/></svg>
+                    <span class="name">Vacuum runbook</span>
                     <span class="badge">v4</span>
                   </button>
 
                   <div class="side-agents">
-                    <p class="side-group-label">Connected agents</p>
-                    <div class="side-row"><i class="agent-dot" aria-hidden="true"></i><span class="name">Codex · MCP</span></div>
-                    <div class="side-row"><i class="agent-dot is-coral" aria-hidden="true"></i><span class="name">Claude · CLI</span></div>
+                    <p class="side-group-label">Connected</p>
+                    <div class="side-row is-static"><i class="agent-dot" aria-hidden="true"></i><span class="name">Codex · MCP</span></div>
+                    <div class="side-row is-static"><i class="agent-dot is-warm" aria-hidden="true"></i><span class="name">Claude · CLI</span></div>
                   </div>
                 </aside>
 
                 <!-- Center Sandboxed Reader -->
                 <div class="win-reader">
                   <div class="reader-bar">
-                    <span class="slug-pill"><i class="dot" aria-hidden="true"></i><code id="hero-slug">/s/bikes</code></span>
-                    <div class="ver-pills" id="hero-ver-pills" role="group" aria-label="Report version">
-                      <button type="button" data-version="1" aria-pressed="true">v1</button>
-                      <button type="button" data-version="2" aria-pressed="false">v2</button>
-                      <button type="button" data-version="3" aria-pressed="false">v3</button>
+                    <span class="slug-pill">
+                      <svg class="slug-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect x="3.5" y="7" width="9" height="6.5" rx="1.6"/>
+                        <path d="M5.5 7V5.2a2.5 2.5 0 0 1 5 0V7"/>
+                      </svg>
+                      <code id="hero-slug">/s/bikes</code>
+                    </span>
+                    <div class="reader-bar-right">
+                      <div class="ver-pills" id="hero-ver-pills" role="group" aria-label="Report version">
+                        <button type="button" data-version="1" aria-pressed="true">v1</button>
+                        <button type="button" data-version="2" aria-pressed="false">v2</button>
+                        <button type="button" data-version="3" aria-pressed="false">v3</button>
+                      </div>
+                      <span class="official-tag" id="official-badge" hidden>
+                        <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.2 7.2 2.4 2.4 5.2-5.2"/></svg>
+                        Official
+                      </span>
                     </div>
-                    <span class="official-tag" id="official-badge" hidden>Official</span>
                   </div>
 
                   <div class="reader-canvas">
-                    <!-- Mode 1: slop (North Bridge interactive report) -->
+                    <!-- Mode 1: slop -->
                     <div class="artifact-sheet" id="artifact-sheet" data-hero-view="slop" data-view="all">
                       <div class="sheet-top">
                         <div>
@@ -219,7 +192,7 @@
                       </figure>
 
                       <div class="sheet-foot">
-                        <span id="caption">Monday through Sunday · Published by Codex</span>
+                        <span id="caption">Monday through Sunday · Saved by Codex</span>
                         <div class="day-filters" id="day-filters" role="group" aria-label="Filter days" hidden>
                           <button type="button" data-days="all" aria-pressed="false">All week</button>
                           <button type="button" data-days="weekdays" aria-pressed="false">Weekdays</button>
@@ -228,115 +201,115 @@
                       </div>
                     </div>
 
-                    <!-- Mode 2: apps (Artifact Data interactive poll) -->
-                    <div class="artifact-sheet hero-mode-sheet is-mode-apps" data-hero-view="apps" hidden>
+                    <!-- Mode 2: apps -->
+                    <div class="artifact-sheet" data-hero-view="apps" hidden>
                       <div class="sheet-top">
                         <div>
-                          <p class="sheet-eyebrow is-violet">Artifact Data · votes/{self}</p>
-                          <h2 class="sheet-title">Team offsite destination</h2>
+                          <p class="sheet-eyebrow is-violet">Saved inside Reslope</p>
+                          <h2 class="sheet-title">Team offsite vote</h2>
                         </div>
-                        <span class="mode-pill is-violet">Saved · No backend</span>
+                        <span class="mode-pill is-violet">No backend</span>
                       </div>
                       <div class="hm-poll">
                         <div class="hm-poll-row is-top">
                           <span class="hm-fill" style="width:62%"></span>
-                          <span class="hm-lbl">Lisbon · Coastal retreat</span>
-                          <strong>62% · 15</strong>
+                          <span class="hm-lbl">Lisbon · Coast</span>
+                          <strong>15 votes</strong>
                         </div>
                         <div class="hm-poll-row">
                           <span class="hm-fill is-alt" style="width:38%"></span>
-                          <span class="hm-lbl">Chamonix · Mountain cabin</span>
-                          <strong>38% · 9</strong>
+                          <span class="hm-lbl">Chamonix · Mountains</span>
+                          <strong>9 votes</strong>
                         </div>
                       </div>
                       <div class="sheet-foot">
-                        <span>24 responses saved directly in Reslope · Passcode link active</span>
+                        <span>24 answers saved in Artifact Data · Shared with a passcode</span>
                       </div>
                     </div>
 
-                    <!-- Mode 3: slides (Office & PDF slide deck preview) -->
-                    <div class="artifact-sheet hero-mode-sheet is-mode-slides" data-hero-view="slides" hidden>
+                    <!-- Mode 3: slides -->
+                    <div class="artifact-sheet" data-hero-view="slides" hidden>
                       <div class="sheet-top">
                         <div>
-                          <p class="sheet-eyebrow is-sky">Slide deck · Slide 02 of 14</p>
-                          <h2 class="sheet-title">Q3 Product Launch</h2>
+                          <p class="sheet-eyebrow is-sky">Slide 2 of 14</p>
+                          <h2 class="sheet-title">Q3 launch deck</h2>
                         </div>
                         <span class="mode-pill is-sky">Official v6</span>
                       </div>
                       <div class="hm-slide-frame">
                         <div class="hm-slide-left">
-                          <span class="hm-slide-kicker">ONBOARDING FUNNEL</span>
-                          <strong>+41% activation</strong>
-                          <p>Single-link sharing removed sign-up friction for guest reviewers.</p>
+                          <span class="hm-slide-kicker">ONBOARDING</span>
+                          <strong>+41% finish rate</strong>
+                          <p>Guests open one link without creating an account.</p>
                         </div>
                         <div class="hm-slide-right" aria-hidden="true">
                           <i style="width:100%"></i>
-                          <i style="width:78%"></i>
-                          <i style="width:62%"></i>
+                          <i style="width:76%"></i>
+                          <i style="width:58%"></i>
                           <span class="hm-slide-pin">1</span>
                         </div>
                       </div>
                       <div class="sheet-foot">
-                        <span>Converted from PPTX &amp; PDF · Anchored comment resolved in v6</span>
+                        <span>Uploaded as PPTX · Comments stay beside each slide</span>
                       </div>
                     </div>
 
-                    <!-- Mode 4: dashboards (Scheduled live connectors) -->
-                    <div class="artifact-sheet hero-mode-sheet is-mode-dash" data-hero-view="dashboards" hidden>
+                    <!-- Mode 4: dashboards -->
+                    <div class="artifact-sheet" data-hero-view="dashboards" hidden>
                       <div class="sheet-top">
                         <div>
-                          <p class="sheet-eyebrow is-emerald">Live connector · PostHog every 1h</p>
-                          <h2 class="sheet-title">Weekly growth metrics</h2>
+                          <p class="sheet-eyebrow is-emerald">Connector · Every hour</p>
+                          <h2 class="sheet-title">Weekly numbers</h2>
                         </div>
-                        <span class="mode-pill is-emerald">Synced 2m ago</span>
+                        <span class="mode-pill is-emerald">Updated 2m ago</span>
                       </div>
                       <div class="hm-kpi-grid">
-                        <div class="hm-kpi"><span>Net MRR</span><strong>$149k</strong><em>+19%</em></div>
                         <div class="hm-kpi"><span>Active teams</span><strong>334</strong><em>+22%</em></div>
+                        <div class="hm-kpi"><span>Published pages</span><strong>1,428</strong><em>+18%</em></div>
                       </div>
-                      <svg class="hm-wave" viewBox="0 0 360 74" fill="none" aria-hidden="true">
+                      <svg class="hm-wave" viewBox="0 0 360 70" fill="none" aria-hidden="true">
                         <defs>
                           <linearGradient id="hm-g" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stop-color="#10b981" stop-opacity="0.28"/>
-                            <stop offset="100%" stop-color="#10b981" stop-opacity="0"/>
+                            <stop offset="0%" stop-color="#0d9488" stop-opacity="0.22"/>
+                            <stop offset="100%" stop-color="#0d9488" stop-opacity="0"/>
                           </linearGradient>
                         </defs>
-                        <path d="M6 62 Q72 54 128 38 T248 26 T352 10 L352 72 L6 72 Z" fill="url(#hm-g)"/>
-                        <path d="M6 62 Q72 54 128 38 T248 26 T352 10" stroke="#0d9488" stroke-width="3" stroke-linecap="round"/>
-                        <circle cx="352" cy="10" r="5" fill="#0d9488" stroke="#ffffff" stroke-width="2"/>
+                        <path d="M6 58 Q72 50 128 36 T248 24 T352 10 L352 68 L6 68 Z" fill="url(#hm-g)"/>
+                        <path d="M6 58 Q72 50 128 36 T248 24 T352 10" stroke="#0d9488" stroke-width="2.5" stroke-linecap="round"/>
+                        <circle cx="352" cy="10" r="4.5" fill="#0d9488" stroke="#ffffff" stroke-width="2"/>
                       </svg>
                       <div class="sheet-foot">
-                        <span>Refreshes automatically · Month-end snapshots pinned in history</span>
+                        <span>Refreshes on a schedule · Past snapshots stay archived</span>
                       </div>
                     </div>
 
-                    <!-- Mode 5: docs (Cross-agent engineering runbook) -->
-                    <div class="artifact-sheet hero-mode-sheet is-mode-docs" data-hero-view="docs" hidden>
+                    <!-- Mode 5: docs -->
+                    <div class="artifact-sheet" data-hero-view="docs" hidden>
                       <div class="sheet-top">
                         <div>
-                          <p class="sheet-eyebrow is-rose">Engineering runbook · v4</p>
-                          <h2 class="sheet-title">PostgreSQL autovacuum tuning</h2>
+                          <p class="sheet-eyebrow is-rose">Runbook · Version 4</p>
+                          <h2 class="sheet-title">Postgres vacuum notes</h2>
                         </div>
                         <span class="mode-pill is-rose">Codex → Claude</span>
                       </div>
                       <div class="hm-diff">
-                        <div class="hm-diff-line"><code>  autovacuum_vacuum_scale_factor = 0.02</code></div>
-                        <div class="hm-diff-line is-del"><code>− autovacuum_vacuum_cost_limit = 200   # p99 412ms</code></div>
-                        <div class="hm-diff-line is-add"><code>+ autovacuum_vacuum_cost_limit = 800   # p99 118ms (−71%)</code></div>
+                        <div class="hm-diff-line"><code>  scale_factor = 0.02</code></div>
+                        <div class="hm-diff-line is-del"><code>− cost_limit   = 200   # p99 412ms</code></div>
+                        <div class="hm-diff-line is-add"><code>+ cost_limit   = 800   # p99 118ms</code></div>
                       </div>
                       <div class="sheet-foot">
-                        <span>Indexed in PostgreSQL full-text · Updated with expected_version: v3</span>
+                        <span>Found via full-text search · Revised without the old chat</span>
                       </div>
                     </div>
 
                     <div class="reader-story-bar">
-                      <span id="story-caption">Mode 1 of 5 · Iterate on reports with agents and humans</span>
+                      <span id="story-caption">Reports · Comment and revise at the same link</span>
                       <button type="button" class="story-toggle" id="story-play" aria-label="Pause walkthrough">Pause</button>
                     </div>
                   </div>
                 </div>
 
-                <!-- Right Discussion / Versions / Access Panel -->
+                <!-- Right Panel -->
                 <aside class="win-panel" aria-label="Artifact details">
                   <div class="panel-tabs" role="tablist" aria-label="Details">
                     <button type="button" role="tab" data-panel-tab="comments" aria-selected="true">Comments</button>
@@ -358,43 +331,46 @@
                           <span class="comment-author"><i class="avatar is-codex" aria-hidden="true">C</i>Codex</span>
                           <span class="comment-status">v2</span>
                         </div>
-                        <p class="comment-text">Highlighted Saturday and Sunday — 1,340 weekend crossings at the same link.</p>
+                        <p class="comment-text">Added the weekend total—1,340 crossings—at the same link.</p>
                       </div>
                       <div class="comment-card is-dim" id="c-claude">
                         <div class="comment-meta">
                           <span class="comment-author"><i class="avatar is-claude" aria-hidden="true">A</i>Claude</span>
                           <span class="comment-status">v3 · Official</span>
                         </div>
-                        <p class="comment-text">Added weekday and weekend filters so anyone can slice the chart.</p>
+                        <p class="comment-text">Added weekday and weekend buttons to filter the chart.</p>
                       </div>
                     </div>
 
                     <div class="panel-view" data-panel-view="versions" hidden>
                       <button type="button" class="version-row" data-version-row="3" aria-pressed="false">
                         <strong><span>v3 · Claude</span><span>Official</span></strong>
-                        <span>Added weekday/weekend filter pills</span>
+                        <span>Added weekday and weekend filters</span>
                       </button>
                       <button type="button" class="version-row" data-version-row="2" aria-pressed="false">
-                        <strong><span>v2 · Codex</span><span>Resolved #1</span></strong>
+                        <strong><span>v2 · Codex</span><span>Resolved</span></strong>
                         <span>Highlighted 1,340 weekend crossings</span>
                       </button>
                       <button type="button" class="version-row" data-version-row="1" aria-pressed="true">
-                        <strong><span>v1 · Codex</span><span>Initial</span></strong>
-                        <span>Published weekly bike crossings chart</span>
+                        <strong><span>v1 · Codex</span><span>First upload</span></strong>
+                        <span>Weekly bike crossings chart</span>
                       </button>
                     </div>
 
                     <div class="panel-view" data-panel-view="access" hidden>
-                      <div class="access-row"><strong>Team workspace</strong><span>Can comment</span></div>
-                      <div class="access-row"><strong>Maya Lin</strong><span>Editor</span></div>
-                      <div class="access-row"><strong>Share link /s/bikes</strong><span>Passcode off</span></div>
-                      <div class="access-row"><strong>Codex &amp; Claude</strong><span>Scoped OIDC</span></div>
+                      <div class="access-row"><strong>Team</strong><span>Can comment</span></div>
+                      <div class="access-row"><strong>Maya</strong><span>Editor</span></div>
+                      <div class="access-row"><strong>Link /s/bikes</strong><span>Private</span></div>
+                      <div class="access-row"><strong>Codex &amp; Claude</strong><span>Connected</span></div>
                     </div>
                   </div>
 
                   <div class="panel-composer" aria-hidden="true">
-                    <code id="composer-cmd">reslope publish bikes.html</code>
-                    <span>MCP</span>
+                    <span class="composer-left">
+                      <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m3.2 4.2 3.2 2.8-3.2 2.8M7.5 9.8h3.3"/></svg>
+                      <code id="composer-cmd">reslope publish bikes.html</code>
+                    </span>
+                    <span class="composer-tag">CLI</span>
                   </div>
                 </aside>
               </div>
@@ -404,294 +380,494 @@
       </div>
     </section>
 
-    <!-- BENTO FEATURES -->
+    <!-- HOW IT WORKS — 8 PIXEL-PERFECT DIGITAL APP & CONSOLE MOCKUPS -->
     <section class="home-section" id="features" aria-labelledby="features-heading">
       <div class="home-container">
         <header class="head">
-          <h2 class="home-h2" id="features-heading">More than a file host.</h2>
+          <h2 class="home-h2" id="features-heading">How it works.</h2>
         </header>
 
         <div class="bento">
-          <!-- 1 (span 4): Iterate with agents and humans -->
+          <!-- 1 (span 4): Iterate with people and agents -->
           <article class="card is-wide is-iterate">
             <div class="copy">
-              <h3>Iterate with agents and humans</h3>
-              <p>Leave comments directly on a report, slide, or app. Any teammate or AI agent can read open feedback, publish the next version at the same link, and pin an <a href="https://github.com/puroman/reslope/blob/main/docs/OFFICIAL-VERSIONS.md">official release</a>.</p>
+              <h3>Iterate with people and agents</h3>
+              <p>Leave a comment on any page, slide, or chart. A teammate—or another agent—reads it and saves the next version at the same link. <a href="https://github.com/puroman/reslope/blob/main/docs/OFFICIAL-VERSIONS.md">Official versions</a></p>
             </div>
             <div class="iter-stage" data-iter-demo>
-              <div class="iter-deck" aria-label="Interactive revision stack">
-                <div class="iter-back-sheet is-s2" aria-hidden="true"></div>
-                <div class="iter-back-sheet is-s1" aria-hidden="true"></div>
-                <div class="iter-sheet" data-iter-sheet data-v="2">
-                  <div class="iter-sheet-top">
-                    <span class="iter-url-pill"><i aria-hidden="true"></i><code>/s/q3-brief</code></span>
-                    <div class="iter-pills" role="group" aria-label="Iterate example version">
-                      <button type="button" data-iter-v="1" aria-pressed="false">v1</button>
-                      <button type="button" data-iter-v="2" aria-pressed="true">v2</button>
-                      <button type="button" data-iter-v="3" aria-pressed="false">v3 ★</button>
-                    </div>
-                  </div>
-                  <div class="iter-visual">
-                    <div class="iter-kpi-block">
-                      <span class="iter-kicker">Quarterly margin</span>
-                      <div class="iter-kpi-row">
-                        <strong class="iter-num" data-iter-num>$1.42M</strong>
-                        <span class="iter-chip" data-iter-chip>EU 31% added</span>
-                      </div>
-                    </div>
-                    <svg class="iter-chart" viewBox="0 0 220 72" fill="none" aria-hidden="true">
-                      <defs>
-                        <linearGradient id="iter-grad" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stop-color="#10b981" stop-opacity="0.34"/>
-                          <stop offset="100%" stop-color="#10b981" stop-opacity="0"/>
-                        </linearGradient>
-                      </defs>
-                      <path d="M8 58 Q48 52 78 38 T148 26 T212 10 L212 70 L8 70 Z" fill="url(#iter-grad)"/>
-                      <path d="M8 58 Q48 52 78 38 T148 26 T212 10" stroke="#0d9488" stroke-width="3" stroke-linecap="round"/>
-                      <circle cx="148" cy="26" r="5" fill="#ea580c" stroke="#ffffff" stroke-width="2"/>
-                      <circle cx="212" cy="10" r="5" fill="#0d9488" stroke="#ffffff" stroke-width="2"/>
+              <div class="iter-card">
+                <div class="iter-bar">
+                  <span class="iter-slug">
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M9.5 2.5H4.5A1.5 1.5 0 0 0 3 4v8a1.5 1.5 0 0 0 1.5 1.5h7A1.5 1.5 0 0 0 13 12V6L9.5 2.5z"/>
+                      <path d="M9.5 2.5V6H13"/>
                     </svg>
+                    <code>/s/porto-trip</code>
+                  </span>
+                  <div class="iter-seg" role="group" aria-label="Revision">
+                    <button type="button" data-iter-v="1" aria-pressed="false">v1</button>
+                    <button type="button" data-iter-v="2" aria-pressed="true">v2</button>
+                    <button type="button" data-iter-v="3" aria-pressed="false">v3 Official</button>
                   </div>
+                </div>
+                <div class="iter-doc">
+                  <div class="iter-row">
+                    <span>Fri 14:00</span>
+                    <strong>Ribeira walk</strong>
+                    <em>Confirmed</em>
+                  </div>
+                  <div class="iter-row is-focus">
+                    <span>Fri 20:00</span>
+                    <strong class="iter-spot-wrap">
+                      <span class="iter-pin" aria-hidden="true">1</span>
+                      <span data-iter-spot>Taberna dos Mercadores</span>
+                    </strong>
+                    <em class="is-badge" data-iter-chip>Updated in v2</em>
+                  </div>
+                  <div class="iter-row">
+                    <span>Sat 10:00</span>
+                    <strong>Mercado do Bolhão</strong>
+                    <em data-iter-sat>Open</em>
+                  </div>
+                </div>
+                <div class="iter-foot">
+                  <span data-iter-diff>Same URL · 3 revisions saved</span>
+                  <code data-iter-ver-tag>v1 → v2</code>
                 </div>
               </div>
 
-              <div class="iter-bubbles">
-                <div class="iter-bubble is-human">
-                  <span class="iter-av is-maya" aria-hidden="true">M</span>
-                  <div class="iter-bcopy">
-                    <div class="iter-bhead"><strong>Maya</strong><span>Pinned on chart</span></div>
-                    <p>“Split out EU margin before Monday’s review.”</p>
+              <div class="iter-notes">
+                <div class="iter-note">
+                  <span class="iter-av is-human" aria-hidden="true">M</span>
+                  <div class="iter-note-body">
+                    <div class="iter-who-row">
+                      <p class="iter-who"><strong>Maya</strong> · on v1</p>
+                      <span class="iter-state is-resolved" data-iter-state>Resolved</span>
+                    </div>
+                    <p class="iter-say">“Let’s swap Friday dinner to Taberna dos Mercadores.”</p>
                   </div>
                 </div>
-                <div class="iter-bubble is-agent">
-                  <span class="iter-av is-bot" aria-hidden="true">C</span>
-                  <div class="iter-bcopy">
-                    <div class="iter-bhead"><strong data-iter-who>Codex</strong><span data-iter-act>Published v2 · Resolved</span></div>
-                    <p data-iter-note>“Added EU 31% breakdown and kept the same link.”</p>
+                <div class="iter-note is-agent">
+                  <span class="iter-av is-bot" data-iter-av aria-hidden="true">
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 5.5 3 2.5-3 2.5M8.5 10.5H12"/></svg>
+                  </span>
+                  <div class="iter-note-body">
+                    <div class="iter-who-row">
+                      <p class="iter-who"><strong data-iter-who>Codex</strong> · <span data-iter-act>saved v2</span></p>
+                      <span class="iter-via" data-iter-via>MCP</span>
+                    </div>
+                    <p class="iter-say" data-iter-note>“Updated Friday dinner. Same link.”</p>
                   </div>
                 </div>
               </div>
             </div>
           </article>
 
-          <!-- 2 (span 2): Agent-first CLI, MCP, zero manual setup -->
-          <article class="card is-agent-first" id="agents">
+          <!-- 2 (span 2): Zero setup for agents (Real Console + Browser /activate Approval Popover) -->
+          <article class="card is-agents" id="agents">
             <div class="copy">
-              <h3>Agent-first: CLI, MCP, zero manual setup</h3>
-              <p>Send <a href="https://reslope.dev/llms.txt">llms.txt</a> to your agent and approve sign-in once. Works over <a href="https://github.com/puroman/reslope/blob/main/docs/MCP.md">MCP</a>, the <a href="https://github.com/puroman/reslope/tree/main/cli">CLI</a>, or <a href="https://github.com/puroman/reslope/blob/main/docs/API.md">HTTP</a>.</p>
+              <h3>Zero setup for agents</h3>
+              <p>Paste <a href="https://reslope.dev/llms.txt">llms.txt</a> into Claude, Codex, or any agent. It connects over <a href="https://github.com/puroman/reslope/blob/main/docs/MCP.md">MCP</a> or the <a href="https://github.com/puroman/reslope/tree/main/cli">CLI</a>—you just click Allow.</p>
+            </div>
+            <div class="sketch agent-stack" data-af-demo>
+              <!-- Layer 1: Authentic dark macOS console window -->
+              <div class="agent-term">
+                <div class="agent-term-bar">
+                  <span class="mini-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                  <div class="af-seg" role="group" aria-label="Protocol">
+                    <button type="button" data-af-mode="mcp" aria-pressed="true">
+                      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3v2.5M10 3v2.5M4.5 5.5h7v2.2a3.5 3.5 0 0 1-7 0V5.5ZM8 11.2V13.5"/></svg>
+                      MCP
+                    </button>
+                    <button type="button" data-af-mode="cli" aria-pressed="false">
+                      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 4.8 3.6 3.2L3 11.2M8 11.2h5"/></svg>
+                      CLI
+                    </button>
+                    <button type="button" data-af-mode="http" aria-pressed="false">
+                      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="5.2"/><path d="M2.8 8h10.4M8 2.8c1.5 1.5 1.5 8.9 0 10.4M8 2.8c-1.5 1.5-1.5 8.9 0 10.4"/></svg>
+                      HTTP
+                    </button>
+                  </div>
+                </div>
+                <div class="agent-term-body">
+                  <p class="at-line"><span class="at-prompt">$</span> <code class="af-out" data-af-cmd>claude mcp add reslope https://host/mcp</code></p>
+                  <p class="at-line is-meta"><span class="at-arrow">→</span> <code data-af-status>Open /activate · OAuth PKCE ready</code></p>
+                </div>
+              </div>
+
+              <!-- Layer 2: Overlapping Reslope /activate OIDC approval dialog -->
+              <div class="auth-sheet">
+                <div class="auth-top">
+                  <img src="icon.svg" alt="" width="28" height="28">
+                  <div class="auth-copy">
+                    <strong>Allow Codex to publish as Maya?</strong>
+                    <span data-af-sub>OIDC sign-in · Revoke anytime in Settings</span>
+                  </div>
+                </div>
+                <div class="auth-foot">
+                  <div class="auth-scopes" aria-label="Permissions">
+                    <span>
+                      <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 7.2 2.3 2.3L11 3.8"/></svg>
+                      Read
+                    </span>
+                    <span>
+                      <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 7.2 2.3 2.3L11 3.8"/></svg>
+                      Publish
+                    </span>
+                  </div>
+                  <button type="button" class="auth-approve" data-af-approve aria-pressed="false">Allow</button>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <!-- 3 (span 2): Turn pages into working apps -->
+          <article class="card is-app-card">
+            <div class="copy">
+              <h3>Turn pages into working apps</h3>
+              <p>Save form answers, votes, and notes right inside <a href="https://github.com/puroman/reslope/blob/main/docs/ARTIFACT-DATA.md">Reslope</a>. No database to set up or maintain.</p>
             </div>
             <div class="sketch">
-              <div class="af-console" data-af-demo>
-                <div class="af-prompt">
-                  <span class="af-you">You</span>
-                  <p>Connect to <code>reslope.dev/llms.txt</code> and publish this report</p>
+              <div class="apple-poll" data-bento-poll>
+                <div class="ap-head">
+                  <span class="ap-title">
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <ellipse cx="8" cy="4.2" rx="5" ry="1.9"/>
+                      <path d="M3 4.2v3.8c0 1.05 2.24 1.9 5 1.9s5-.85 5-1.9V4.2M3 8v3.8c0 1.05 2.24 1.9 5 1.9s5-.85 5-1.9V8"/>
+                    </svg>
+                    <strong>Friday lunch</strong>
+                  </span>
+                  <span class="ap-saved" data-bp-saved><i aria-hidden="true"></i>Saved</span>
                 </div>
-                <ol class="af-steps">
-                  <li><i class="af-ok" aria-hidden="true">✓</i><span>Read <code>/for-agents.md</code></span><em>0 config</em></li>
-                  <li><i class="af-ok" aria-hidden="true">✓</i><span>Approved OIDC sign-in</span><em>1 click</em></li>
-                  <li><i class="af-ok is-live" aria-hidden="true">✓</i><span>Live at <code>/s/bikes</code></span><em>Ready</em></li>
-                </ol>
-                <div class="af-foot">
-                  <div class="af-modes" role="group" aria-label="Agent interface">
-                    <button type="button" data-af-mode="mcp" aria-pressed="true">MCP</button>
-                    <button type="button" data-af-mode="cli" aria-pressed="false">CLI</button>
-                    <button type="button" data-af-mode="http" aria-pressed="false">HTTP</button>
-                  </div>
-                  <code class="af-cmd" data-af-cmd>reslope_publish("bikes")</code>
+                <div class="ap-options">
+                  <button type="button" class="ap-row" data-bp-opt="0" data-base="8" data-pick="ramen" aria-pressed="true">
+                    <span class="ap-bar" style="width:50%" aria-hidden="true"></span>
+                    <span class="ap-left"><i class="ap-radio" aria-hidden="true"></i>Ramen down the street</span>
+                    <span class="ap-num"><em data-bp-pct>50%</em><strong data-bp-val>9</strong></span>
+                  </button>
+                  <button type="button" class="ap-row is-alt" data-bp-opt="1" data-base="6" data-pick="tacos" aria-pressed="false">
+                    <span class="ap-bar" style="width:33%" aria-hidden="true"></span>
+                    <span class="ap-left"><i class="ap-radio" aria-hidden="true"></i>Tacos by the park</span>
+                    <span class="ap-num"><em data-bp-pct>33%</em><strong data-bp-val>6</strong></span>
+                  </button>
+                  <button type="button" class="ap-row is-warm" data-bp-opt="2" data-base="3" data-pick="sushi" aria-pressed="false">
+                    <span class="ap-bar" style="width:17%" aria-hidden="true"></span>
+                    <span class="ap-left"><i class="ap-radio" aria-hidden="true"></i>Sushi on 4th Ave</span>
+                    <span class="ap-num"><em data-bp-pct>17%</em><strong data-bp-val>3</strong></span>
+                  </button>
+                </div>
+                <div class="ap-db-bar">
+                  <code data-bp-json>db.set("votes/u_8k2", { pick: "ramen" })</code>
                 </div>
               </div>
             </div>
           </article>
 
-          <!-- 3 (span 2): Turn artifacts into full-featured apps -->
-          <article class="card is-apps">
-            <div class="copy">
-              <h3>Turn artifacts into full-featured apps</h3>
-              <p>Save form responses, votes, and state in <a href="https://github.com/puroman/reslope/blob/main/docs/ARTIFACT-DATA.md">Artifact Data</a>—no extra database or backend to deploy.</p>
-            </div>
-            <div class="sketch">
-              <div class="app-float" data-bento-poll>
-                <div class="app-chrome" aria-hidden="true">
-                  <span class="app-dots"><i></i><i></i><i></i></span>
-                  <code>/s/sprint-vote</code>
-                  <span class="app-saved" data-bp-saved>Saved · No backend</span>
-                </div>
-                <div class="app-body">
-                  <button type="button" class="app-opt is-violet" data-bp-opt="0" data-base="14" aria-pressed="true">
-                    <span class="app-fill" style="width:62%" aria-hidden="true"></span>
-                    <span class="app-opt-txt"><i class="app-check" aria-hidden="true"></i>Offline mobile sync</span>
-                    <strong data-bp-val>15</strong>
-                  </button>
-                  <button type="button" class="app-opt is-teal" data-bp-opt="1" data-base="9" aria-pressed="false">
-                    <span class="app-fill" style="width:38%" aria-hidden="true"></span>
-                    <span class="app-opt-txt"><i class="app-check" aria-hidden="true"></i>Custom Slack digests</span>
-                    <strong data-bp-val>9</strong>
-                  </button>
-                </div>
-              </div>
-            </div>
-          </article>
-
-          <!-- 4 (span 2): Connectors -->
+          <!-- 4 (span 2): Connectors (Real Reslope Live Panel + Authentic Service Brand Icons) -->
           <article class="card is-connectors">
             <div class="copy">
               <h3>Connectors</h3>
-              <p>Pull data from external APIs and services on a schedule with encrypted credentials right on your server. <a href="https://github.com/puroman/reslope/blob/main/docs/LIVE-ARTIFACTS.md">Live artifacts</a></p>
+              <p>Pull JSON from GitHub, Stripe, Linear, or any HTTPS API on a schedule. Keys stay encrypted on your server. <a href="https://github.com/puroman/reslope/blob/main/docs/LIVE-ARTIFACTS.md">Learn more</a></p>
             </div>
-            <div class="sketch" aria-hidden="true">
-              <div class="hub-stage">
-                <svg class="hub-lines" viewBox="0 0 320 200" fill="none">
-                  <path class="hub-wire" d="M62 46 Q116 46 160 100"/>
-                  <path class="hub-wire" d="M258 46 Q204 46 160 100"/>
-                  <path class="hub-wire" d="M62 154 Q116 154 160 100"/>
-                  <path class="hub-wire" d="M258 154 Q204 154 160 100"/>
-                </svg>
-                <div class="hub-node is-tl">
-                  <i class="hub-badge is-blue">PH</i>
-                  <span>PostHog</span>
+            <div class="sketch">
+              <div class="conn-sheet" data-conn-demo>
+                <div class="conn-head">
+                  <span class="conn-head-title">
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M9.5 2 4 8.5h4.2L6.5 14 12 7.5H7.8z"/>
+                    </svg>
+                    Live connectors
+                  </span>
+                  <span class="conn-live-pill" data-conn-count><i aria-hidden="true"></i>2 live</span>
                 </div>
-                <div class="hub-node is-tr">
-                  <i class="hub-badge is-violet">GH</i>
-                  <span>GitHub</span>
+
+                <div class="conn-row">
+                  <span class="conn-ico is-github" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.58 2 12.26c0 4.54 2.87 8.39 6.84 9.75.5.09.68-.22.68-.49 0-.24-.01-.88-.01-1.73-2.78.62-3.37-1.37-3.37-1.37-.45-1.18-1.11-1.49-1.11-1.49-.91-.64.07-.63.07-.63 1 .07 1.53 1.05 1.53 1.05.9 1.57 2.35 1.12 2.92.85.09-.66.35-1.12.63-1.38-2.22-.26-4.56-1.14-4.56-5.06 0-1.12.39-2.03 1.03-2.75-.1-.26-.45-1.3.1-2.71 0 0 .84-.27 2.75 1.05A9.3 9.3 0 0 1 12 6.84c.85 0 1.71.12 2.51.35 1.91-1.32 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.63 1.03 2.75 0 3.93-2.34 4.8-4.57 5.05.36.32.68.94.68 1.9 0 1.37-.01 2.48-.01 2.81 0 .27.18.59.69.49A10.27 10.27 0 0 0 22 12.26C22 6.58 17.52 2 12 2z"/></svg>
+                  </span>
+                  <div class="conn-info">
+                    <strong>GitHub</strong>
+                    <span>every 15m → issues</span>
+                  </div>
+                  <code class="conn-status is-ok" data-ok="200 · 42ms">200 · 42ms</code>
+                  <button type="button" class="ios-switch" role="switch" aria-checked="true" aria-label="Toggle GitHub connector"></button>
                 </div>
-                <div class="hub-center">
-                  <img src="icon.svg" alt="" width="34" height="34">
-                  <span>Encrypted</span>
+
+                <div class="conn-row">
+                  <span class="conn-ico is-stripe" aria-hidden="true">
+                    <svg viewBox="5 2 20 23" fill="currentColor"><path d="M13.98 10.18c0-.84.7-1.16 1.85-1.16 1.66 0 3.76.5 5.42 1.4V5.32A14.4 14.4 0 0 0 15.83 4C11.4 4 8.46 6.32 8.46 10.18c0 6.02 8.28 5.06 8.28 7.66 0 .99-.86 1.31-2.06 1.31-1.79 0-4.08-.74-5.89-1.73v5.17c2 .86 4.02 1.23 5.89 1.23 4.54 0 7.66-2.25 7.66-6.16-.02-6.5-8.36-5.34-8.36-7.48z"/></svg>
+                  </span>
+                  <div class="conn-info">
+                    <strong>Stripe</strong>
+                    <span>every 1h → revenue</span>
+                  </div>
+                  <code class="conn-status is-ok" data-ok="200 · 88ms">200 · 88ms</code>
+                  <button type="button" class="ios-switch" role="switch" aria-checked="true" aria-label="Toggle Stripe connector"></button>
                 </div>
-                <div class="hub-node is-bl">
-                  <i class="hub-badge is-amber">ST</i>
-                  <span>Stripe</span>
+
+                <div class="conn-row">
+                  <span class="conn-ico is-linear" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <circle cx="12" cy="12" r="8.8" fill="#ffffff"/>
+                      <path d="M3.8 5.6 18.4 20.2M2.2 7.6 16.4 21.8M2.2 11.2 12.8 21.8" stroke="#5e6ad2" stroke-width="1.55" stroke-linecap="butt"/>
+                    </svg>
+                  </span>
+                  <div class="conn-info">
+                    <strong>Linear</strong>
+                    <span>every 1h → sprint</span>
+                  </div>
+                  <code class="conn-status" data-ok="200 · 61ms">Paused</code>
+                  <button type="button" class="ios-switch" role="switch" aria-checked="false" aria-label="Toggle Linear connector"></button>
                 </div>
-                <div class="hub-node is-br">
-                  <i class="hub-badge is-teal">{}</i>
-                  <span>JSON API</span>
-                </div>
+
+                <p class="conn-foot">
+                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="7" width="9" height="6.5" rx="1.6"/><path d="M5.5 7V5.2a2.5 2.5 0 0 1 5 0V7"/></svg>
+                  <span>Key •••• 9f4a · Sent only to approved host</span>
+                </p>
               </div>
             </div>
           </article>
 
-          <!-- 5 (span 2): Live data -->
+          <!-- 5 (span 2): Live data (Razor-sharp Deep Emerald Telemetry Widget + Archived Snapshots) -->
           <article class="card is-live">
             <div class="copy">
               <h3>Live data</h3>
-              <p>Dashboards and reports refresh automatically—so every visit shows current numbers while keeping past snapshots intact.</p>
+              <p>Dashboards refresh in the background so every visit shows current numbers—while past snapshots stay archived.</p>
             </div>
             <div class="sketch">
-              <div class="live-stage" data-bento-live>
+              <div class="live-panel" data-bento-live>
                 <div class="live-top">
-                  <span class="live-pill"><i aria-hidden="true"></i><span data-bl-time>Synced 2m ago</span></span>
-                  <button type="button" class="live-btn" data-bl-refresh>Refresh</button>
+                  <span class="live-pill" data-bl-badge><i aria-hidden="true"></i>Live · every 1h</span>
+                  <button type="button" class="live-glass-btn" data-bl-refresh>
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M13.2 8a5.2 5.2 0 1 1-1.35-3.5M13.2 2.8v2.6h-2.6"/>
+                    </svg>
+                    <span>Refresh</span>
+                  </button>
                 </div>
-                <div class="live-num-row">
-                  <strong data-bl-num>1,428</strong>
-                  <span data-bl-delta>+18%</span>
+
+                <div class="live-metric-row">
+                  <div class="live-stat">
+                    <strong data-bl-num>1,428</strong>
+                    <span data-bl-delta>+18%</span>
+                  </div>
+                  <p class="live-sub" data-bl-time>Updated 2m ago</p>
                 </div>
-                <svg class="live-wave" viewBox="0 0 280 96" fill="none" aria-hidden="true">
+
+                <svg class="live-spark" viewBox="0 0 280 68" fill="none" aria-hidden="true">
                   <defs>
-                    <linearGradient id="live-area" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.34"/>
-                      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+                    <linearGradient id="live-area-g" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stop-color="#76ded3" stop-opacity="0.36"/>
+                      <stop offset="100%" stop-color="#76ded3" stop-opacity="0"/>
                     </linearGradient>
                   </defs>
-                  <path data-bl-area d="M4 76 C44 72, 68 48, 108 52 C148 56, 174 28, 214 32 C240 35, 258 18, 272 14 L272 94 L4 94 Z" fill="url(#live-area)"/>
-                  <path data-bl-line d="M4 76 C44 72, 68 48, 108 52 C148 56, 174 28, 214 32 C240 35, 258 18, 272 14" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>
-                  <circle data-bl-dot cx="272" cy="14" r="9" fill="#ffffff" fill-opacity="0.25"/>
-                  <circle data-bl-dot-in cx="272" cy="14" r="4.5" fill="#ffffff"/>
+                  <line x1="0" y1="16" x2="280" y2="16" stroke="rgba(255,255,255,0.08)" stroke-dasharray="2 3"/>
+                  <line x1="0" y1="38" x2="280" y2="38" stroke="rgba(255,255,255,0.08)" stroke-dasharray="2 3"/>
+                  <line x1="0" y1="60" x2="280" y2="60" stroke="rgba(255,255,255,0.06)"/>
+                  <path data-bl-area d="M6 52 C32 52 44 36 72 38 C100 40 116 46 144 30 C172 14 190 28 218 20 C242 13 256 14 272 10 L272 64 L6 64 Z" fill="url(#live-area-g)"/>
+                  <path data-bl-line d="M6 52 C32 52 44 36 72 38 C100 40 116 46 144 30 C172 14 190 28 218 20 C242 13 256 14 272 10" stroke="#76ded3" stroke-width="2.2" stroke-linecap="round"/>
+                  <circle cx="72" cy="38" r="2.2" fill="#76ded3" opacity="0.55"/>
+                  <circle cx="144" cy="30" r="2.2" fill="#76ded3" opacity="0.65"/>
+                  <circle cx="218" cy="20" r="2.2" fill="#76ded3" opacity="0.75"/>
+                  <circle data-bl-dot-glow cx="272" cy="10" r="7" fill="rgba(118,222,211,0.28)"/>
+                  <circle data-bl-dot cx="272" cy="10" r="3.5" fill="#76ded3" stroke="#06221e" stroke-width="1.5"/>
                 </svg>
+
+                <div class="live-snaps" role="group" aria-label="Archived snapshots">
+                  <button type="button" data-bl-snap="now" aria-pressed="true">Now</button>
+                  <button type="button" data-bl-snap="yesterday" aria-pressed="false">Yesterday</button>
+                  <button type="button" data-bl-snap="mon" aria-pressed="false">Mon 12</button>
+                </div>
               </div>
             </div>
           </article>
 
-          <!-- 6 (span 2): Search for humans and agents -->
+          <!-- 6 (span 2): Search for humans and agents (Authentic macOS Command-K Spotlight) -->
           <article class="card is-search">
             <div class="copy">
-              <h3>Search for humans and agents</h3>
-              <p>Pages, PDFs, and slide decks are indexed in PostgreSQL. People search in the browser; agents query the same index via CLI or MCP.</p>
+              <h3>Search for you and your agents</h3>
+              <p>HTML pages, PDFs, and slides are indexed in PostgreSQL. You search in the browser; agents search the same index.</p>
             </div>
             <div class="sketch">
-              <div class="local-search" data-local-search>
-                <div class="search-panel">
-                  <label class="search-query">
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <circle cx="11" cy="11" r="7"/>
-                      <path d="m20 20-3.5-3.5"/>
-                    </svg>
-                    <input type="text" id="artifact-search" value="report" placeholder="Search artifacts" aria-label="Search sample artifacts" autocomplete="off" spellcheck="false">
-                    <em id="search-count" aria-live="polite">3 artifacts</em>
-                  </label>
-                  <ul class="search-hits" id="search-hits">
-                    <li class="is-top" data-title="North Bridge bike report" data-meta="Reports · v3"><span class="hit-icon">R</span><strong>North Bridge bike <mark>report</mark></strong><span class="hit-meta">Reports · v3</span></li>
-                    <li data-title="Q3 revenue report" data-meta="Finance · v5"><span class="hit-icon is-amber">R</span><strong>Q3 revenue <mark>report</mark></strong><span class="hit-meta">Finance · v5</span></li>
-                    <li data-title="Weekly incident report" data-meta="Ops · v2"><span class="hit-icon is-coral">R</span><strong>Weekly incident <mark>report</mark></strong><span class="hit-meta">Ops · v2</span></li>
-                    <li hidden data-title="Launch slide deck" data-meta="Product · v6"><span class="hit-icon is-coral">S</span><strong>Launch slide deck</strong><span class="hit-meta">Product · v6</span></li>
-                    <li hidden data-title="Team lunch poll app" data-meta="Tools · v2"><span class="hit-icon is-violet">A</span><strong>Team lunch poll app</strong><span class="hit-meta">Tools · v2</span></li>
-                    <li hidden data-title="PostgreSQL backup runbook" data-meta="Ops · v4"><span class="hit-icon is-blue">D</span><strong>PostgreSQL backup runbook</strong><span class="hit-meta">Ops · v4</span></li>
-                    <li hidden data-title="Porto travel itinerary" data-meta="Personal · v2"><span class="hit-icon is-amber">P</span><strong>Porto travel itinerary</strong><span class="hit-meta">Personal · v2</span></li>
-                    <li class="none" id="search-none" hidden>No matching artifacts</li>
-                  </ul>
-                </div>
-                <ul class="stack-chips">
-                  <li>⌘K in browser</li>
-                  <li>reslope find</li>
-                  <li>reslope_find</li>
+              <div class="spotlight" data-local-search>
+                <label class="spot-input">
+                  <svg viewBox="0 0 20 20" aria-hidden="true">
+                    <circle cx="9" cy="9" r="5.5"/>
+                    <path d="m16.5 16.5-3.2-3.2"/>
+                  </svg>
+                  <input type="text" id="artifact-search" value="report" placeholder="Search saved work" aria-label="Search sample artifacts" autocomplete="off" spellcheck="false">
+                  <em id="search-count" aria-live="polite">3 results</em>
+                  <kbd class="spot-kbd" aria-hidden="true">⌘K</kbd>
+                </label>
+                <ul class="spot-list" id="search-hits">
+                  <li class="is-top" data-title="North Bridge bike report" data-meta="HTML · v3">
+                    <span class="spot-ico is-teal" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3.5 12.5V8.5m4.5 4V3.5m4.5 9V6.5"/></svg></span>
+                    <strong>North Bridge bike <mark>report</mark></strong>
+                    <span class="spot-meta">HTML · v3</span>
+                  </li>
+                  <li data-title="Q3 revenue report" data-meta="PDF · v5">
+                    <span class="spot-ico is-warm" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.5H4.5A1.5 1.5 0 0 0 3 4v8a1.5 1.5 0 0 0 1.5 1.5h7A1.5 1.5 0 0 0 13 12V6.5L9 2.5z"/><path d="M9 2.5v4h4"/></svg></span>
+                    <strong>Q3 revenue <mark>report</mark></strong>
+                    <span class="spot-meta">PDF · v5</span>
+                  </li>
+                  <li data-title="Weekly incident report" data-meta="MD · v2">
+                    <span class="spot-ico is-coral" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.6 13.4 12a1 1 0 0 1-.86 1.5H3.46A1 1 0 0 1 2.6 12L8 2.6z"/><path d="M8 6.4v2.8M8 11.2h.01"/></svg></span>
+                    <strong>Weekly incident <mark>report</mark></strong>
+                    <span class="spot-meta">MD · v2</span>
+                  </li>
+                  <li hidden data-title="Launch slide deck" data-meta="PPTX · v6">
+                    <span class="spot-ico is-blue" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2.2" y="3" width="11.6" height="7.6" rx="1.5"/><path d="M5.5 13.2h5M8 10.6v2.6"/></svg></span>
+                    <strong>Launch slide deck</strong>
+                    <span class="spot-meta">PPTX · v6</span>
+                  </li>
+                  <li hidden data-title="Team lunch poll app" data-meta="App · v2">
+                    <span class="spot-ico is-violet" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="11" height="11" rx="2.4"/><path d="m5.4 8 1.8 1.8 3.4-3.5"/></svg></span>
+                    <strong>Team lunch poll app</strong>
+                    <span class="spot-meta">App · v2</span>
+                  </li>
+                  <li hidden data-title="Postgres vacuum runbook" data-meta="HTML · v4">
+                    <span class="spot-ico is-teal" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="12" height="10" rx="2"/><path d="m4.8 6.2 2.2 1.8-2.2 1.8M8.5 9.8h2.7"/></svg></span>
+                    <strong>Postgres vacuum runbook</strong>
+                    <span class="spot-meta">HTML · v4</span>
+                  </li>
+                  <li class="none" id="search-none" hidden>No matching work</li>
                 </ul>
+                <div class="spot-foot">
+                  <span>PostgreSQL FTS</span>
+                  <span>Browser · CLI · MCP</span>
+                </div>
               </div>
             </div>
           </article>
 
-          <!-- 7 (span 2): Templates -->
+          <!-- 7 (span 2): Templates (Pixel-perfect Digital Reslope Template Library Mockup) -->
           <article class="card is-templates">
             <div class="copy">
               <h3>Templates</h3>
-              <p>Start from ready-made reports, slide decks, polls, and dashboards—then let your agent fill them in and remix them.</p>
+              <p>Start from a clean report, slide deck, poll, or tracker, then let your agent fill it in with your own data.</p>
             </div>
-            <div class="sketch" aria-hidden="true">
-              <div class="poster-fan">
-                <div class="poster is-p1">
-                  <span class="poster-kicker">REPORT</span>
-                  <strong>Weekly Digest</strong>
-                  <div class="poster-bars"><i style="height:45%"></i><i style="height:75%"></i><i style="height:60%"></i><i style="height:95%"></i></div>
+            <div class="sketch">
+              <div class="tpl-window" data-tpl-demo>
+                <div class="tpl-bar">
+                  <span class="tpl-bar-title">
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="2.2" y="2.2" width="11.6" height="11.6" rx="2"/>
+                      <path d="M2.2 6h11.6M6.5 6v7.8"/>
+                    </svg>
+                    Template library
+                  </span>
+                  <span class="tpl-action" data-tpl-cta>Copy · Report</span>
                 </div>
-                <div class="poster is-p2">
-                  <span class="poster-kicker">SLIDES</span>
-                  <strong>Q3 Launch</strong>
-                  <div class="poster-sun"></div>
-                </div>
-                <div class="poster is-p3">
-                  <span class="poster-kicker">APP</span>
-                  <strong>Team Poll</strong>
-                  <div class="poster-ring"><span>68%</span></div>
+
+                <div class="tpl-grid" role="group" aria-label="Sample templates">
+                  <button type="button" class="tpl-tile" data-tpl-item="Report" aria-pressed="true">
+                    <span class="tpl-thumb is-report" aria-hidden="true">
+                      <span class="tt-kicker"></span>
+                      <span class="tt-bars"><i style="height:48%"></i><i style="height:72%"></i><i style="height:58%"></i><i class="is-hi" style="height:94%"></i></span>
+                    </span>
+                    <span class="tpl-meta"><strong>Weekly report</strong><em>HTML</em></span>
+                  </button>
+
+                  <button type="button" class="tpl-tile" data-tpl-item="Slides" aria-pressed="false">
+                    <span class="tpl-thumb is-slides" aria-hidden="true">
+                      <span class="tt-slide-grid">
+                        <span class="tt-slide-card">
+                          <i></i>
+                          <b></b>
+                        </span>
+                        <span class="tt-slide-box"></span>
+                      </span>
+                    </span>
+                    <span class="tpl-meta"><strong>Launch deck</strong><em>Slides</em></span>
+                  </button>
+
+                  <button type="button" class="tpl-tile" data-tpl-item="Poll" aria-pressed="false">
+                    <span class="tpl-thumb is-poll" aria-hidden="true">
+                      <span class="tt-poll-row"><em class="is-on"></em><span class="tt-bar-row"><i style="width:74%"></i></span></span>
+                      <span class="tt-poll-row"><em></em><span class="tt-bar-row"><i class="is-sec" style="width:46%"></i></span></span>
+                    </span>
+                    <span class="tpl-meta"><strong>Team poll</strong><em>App</em></span>
+                  </button>
+
+                  <button type="button" class="tpl-tile" data-tpl-item="Tracker" aria-pressed="false">
+                    <span class="tpl-thumb is-live" aria-hidden="true">
+                      <span class="tt-list-row"><i></i><b></b></span>
+                      <span class="tt-list-row"><i></i><b class="is-mid"></b></span>
+                      <span class="tt-list-row"><i class="is-wait"></i><b class="is-short"></b></span>
+                    </span>
+                    <span class="tpl-meta"><strong>Live tracker</strong><em>Live</em></span>
+                  </button>
                 </div>
               </div>
             </div>
           </article>
 
-          <!-- 8 (span 2): Apps for all platforms -->
-          <article class="card is-phone">
+          <!-- 8 (span 2): Web, desktop, and phone (Pixel-perfect Vector macOS + Titanium iPhone App Mockups) -->
+          <article class="card is-platforms">
             <div class="copy">
-              <h3>Apps for all platforms</h3>
-              <p>Open any link on the web. <a href="https://github.com/puroman/reslope/tree/main/apps/desktop">Desktop apps</a> for macOS and Linux, plus <a href="https://github.com/puroman/reslope/tree/main/apps/mobile">iOS &amp; Android</a> in preview.</p>
+              <h3>Web, desktop, and phone</h3>
+              <p>Open any link in a browser. <a href="https://github.com/puroman/reslope/tree/main/apps/desktop">Mac &amp; Linux apps</a>, with <a href="https://github.com/puroman/reslope/tree/main/apps/mobile">iOS &amp; Android</a> in preview.</p>
             </div>
-            <div class="sketch" aria-hidden="true">
-              <div class="phone-frame">
-                <div class="phone-screen">
-                  <div class="phone-notch"></div>
-                  <div class="phone-top">
-                    <strong>/s/bikes</strong>
-                    <span>v3 · Official</span>
+            <div class="sketch dev-stage" aria-hidden="true">
+              <!-- Back-right: Pixel-crisp macOS Desktop Window -->
+              <div class="dev-mac">
+                <div class="dev-mac-bar">
+                  <span class="mini-dots"><i></i><i></i><i></i></span>
+                  <span class="dev-url">reslope.app/s/bikes</span>
+                </div>
+                <div class="dev-mac-body">
+                  <div class="dev-mac-side">
+                    <i class="is-on"></i>
+                    <i></i>
+                    <i></i>
+                    <i></i>
                   </div>
-                  <div class="phone-bars">
-                    <i style="height:40%"></i>
-                    <i style="height:52%"></i>
-                    <i style="height:46%"></i>
-                    <i style="height:64%"></i>
-                    <i style="height:56%"></i>
-                    <i class="hi" style="height:94%"></i>
-                    <i class="hi" style="height:78%"></i>
+                  <div class="dev-mac-main">
+                    <div class="dev-mac-top">
+                      <strong>North Bridge</strong>
+                      <span>v3</span>
+                    </div>
+                    <div class="dev-mac-bars">
+                      <i style="height:40%"></i>
+                      <i style="height:54%"></i>
+                      <i style="height:46%"></i>
+                      <i style="height:64%"></i>
+                      <i class="is-hi" style="height:92%"></i>
+                      <i class="is-hi" style="height:78%"></i>
+                    </div>
                   </div>
-                  <div class="phone-comment">
-                    <strong>1,340 weekend crossings</strong> · Maya approved v3
+                </div>
+              </div>
+
+              <!-- Front-left: Pixel-crisp Titanium iPhone Frame -->
+              <div class="dev-phone">
+                <div class="dev-phone-screen">
+                  <div class="dev-status">
+                    <span>9:41</span>
+                    <i class="dev-island"></i>
+                    <span class="dev-bat"><i></i></span>
                   </div>
+                  <div class="dev-phone-nav">
+                    <code>/s/bikes</code>
+                    <span class="dev-phone-tag">Official</span>
+                  </div>
+                  <div class="dev-phone-card">
+                    <span class="dev-phone-lbl">Weekend</span>
+                    <strong>1,340</strong>
+                    <div class="dev-phone-bars">
+                      <i style="height:44%"></i>
+                      <i style="height:58%"></i>
+                      <i style="height:52%"></i>
+                      <i class="is-hi" style="height:96%"></i>
+                      <i class="is-hi" style="height:80%"></i>
+                    </div>
+                  </div>
+                  <div class="dev-phone-tabs">
+                    <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2" width="10" height="10" rx="2"/><path d="M5 5.5h4M5 8.5h2.5"/></svg>
+                    <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2.5 3.5h9a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H6l-2.8 2V10.5h-.7a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1z"/></svg>
+                    <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M7 2.2v6.6M4.5 4.7 7 2.2l2.5 2.5M2.5 9.5v1.8a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1V9.5"/></svg>
+                  </div>
+                  <span class="dev-home-ind"></span>
                 </div>
               </div>
             </div>
@@ -706,12 +882,12 @@
         <div class="selfhost-grid">
           <div class="selfhost-copy">
             <h2 class="home-h2" id="install-heading">Run it on one server.</h2>
-            <p class="home-lead">Start a local stack on Linux with Git, Make, Bun 1.5, Docker 24+, and Docker Compose 2.24+. Includes PostgreSQL, the API, the web app, and Caddy.</p>
-            <p class="selfhost-note"><strong>Keep the trial on loopback.</strong> The example allows anonymous uploads and new artifacts start private. Before exposing Reslope online, set <code>RESLOPE_PUBLIC_URL</code>, enable HTTPS, and configure OpenID Connect (OIDC) for agent sign-in.</p>
+            <p class="home-lead">One command starts PostgreSQL, the API, the web app, and Caddy on Linux. Open port 4300 and drop in your first HTML file.</p>
+            <p class="selfhost-note"><strong>Keep the trial local.</strong> It allows anonymous uploads so you can test right away. Before going online, set <code>RESLOPE_PUBLIC_URL</code>, turn on HTTPS, and connect OpenID Connect (OIDC) for sign-in.</p>
             <div class="selfhost-links">
               <a href="https://github.com/puroman/reslope/blob/main/SELFHOST.md">Single-server guide ↗</a>
               <a href="https://github.com/puroman/reslope/blob/main/DEPLOY.md">Production setup ↗</a>
-              <a href="traffic.html" download="traffic.html">Download sample report ↓</a>
+              <a href="traffic.html" download="traffic.html">Sample report ↓</a>
             </div>
           </div>
 
@@ -721,57 +897,50 @@
                 <span class="term-dots" aria-hidden="true"><i></i><i></i><i></i></span>
                 <span>Terminal · Port 4300</span>
               </div>
-              <button type="button" class="term-copy-btn" id="copy-cmd">Copy commands</button>
+              <button type="button" class="term-copy-btn" id="copy-cmd">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="5.5" y="5.5" width="8" height="8" rx="1.6"/>
+                  <path d="M4 10.5H3.5A1.5 1.5 0 0 1 2 9V3.5A1.5 1.5 0 0 1 3.5 2H9a1.5 1.5 0 0 1 1.5 1.5V4"/>
+                </svg>
+                <span>Copy</span>
+              </button>
             </div>
-            <pre class="term-pre"><code id="commands">git clone https://github.com/puroman/reslope.git &&
-cd reslope &&
-install -m 600 .env.example .env &&
-make doctor && make build && make up</code></pre>
+            <pre class="term-pre"><code id="commands"><span class="tk-line"><span class="tk-cmd">git</span> clone <span class="tk-url">https://github.com/puroman/reslope.git</span> <span class="tk-op">&amp;&amp;</span></span>
+<span class="tk-line"><span class="tk-cmd">cd</span> reslope <span class="tk-op">&amp;&amp;</span></span>
+<span class="tk-line"><span class="tk-cmd">install</span> <span class="tk-flag">-m 600</span> .env.example .env <span class="tk-op">&amp;&amp;</span></span>
+<span class="tk-line"><span class="tk-cmd">make</span> doctor <span class="tk-op">&amp;&amp;</span> <span class="tk-cmd">make</span> build <span class="tk-op">&amp;&amp;</span> <span class="tk-cmd">make</span> up</span></code></pre>
             <div class="bench-strip">
-              <span><strong>Bun 1.5</strong> runtime</span>
-              <span><strong>77 MB</strong> API memory</span>
-              <span><strong>2,930 req/s</strong> artifact details</span>
-              <span><strong>MIT</strong> license</span>
+              <span><i aria-hidden="true"></i>Bun 1.5</span>
+              <span><i aria-hidden="true"></i>PostgreSQL 18</span>
+              <span><i aria-hidden="true"></i>77 MB API RAM</span>
+              <span><i aria-hidden="true"></i>MIT license</span>
             </div>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- CLOSING ATMOSPHERIC CTA -->
+    <!-- CLOSING GOLDEN-HOUR SLOPE BANNER -->
     <section class="closing" aria-labelledby="closing-heading">
       <div class="home-container">
         <div class="closing-box">
-          <div class="closing-art" aria-hidden="true">
-            <svg viewBox="0 0 1252 460" preserveAspectRatio="xMidYMid slice">
-              <defs>
-                <linearGradient id="c-sky" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0%" stop-color="#1d4ed8"/>
-                  <stop offset="48%" stop-color="#1e7a8c"/>
-                  <stop offset="100%" stop-color="#d97757"/>
-                </linearGradient>
-                <radialGradient id="c-glow" cx="72%" cy="18%" r="58%">
-                  <stop offset="0%" stop-color="#fde68a" stop-opacity="0.48"/>
-                  <stop offset="50%" stop-color="#f97316" stop-opacity="0.18"/>
-                  <stop offset="100%" stop-color="#76ded3" stop-opacity="0"/>
-                </radialGradient>
-              </defs>
-              <rect width="1252" height="460" fill="url(#c-sky)"/>
-              <rect width="1252" height="460" fill="url(#c-glow)"/>
-              <path d="M0 320 Q320 250 660 300 T1252 270 L1252 460 L0 460 Z" fill="#1e5c55" opacity="0.56"/>
-              <path d="M0 375 Q410 315 840 365 T1252 335 L1252 460 L0 460 Z" fill="#13423d" opacity="0.72"/>
-            </svg>
-          </div>
+          <img class="closing-bg" src="img/slope-closing.webp" alt="" width="1344" height="756" loading="lazy" decoding="async">
           <div class="closing-inner">
             <h2 class="home-h1" id="closing-heading">Free and open source.</h2>
-            <p class="home-lead">Your work outlives the tool that made it. Keep every file, comment, and version on your own infrastructure—MIT licensed, with zero vendor lock-in.</p>
+            <p class="home-lead">MIT licensed. Keep your files, comments, and history on a server you own—and export everything as a ZIP whenever you want.</p>
             <div class="closing-actions">
-              <button type="button" class="home-btn home-btn-primary" data-copy-agent>Copy agent link</button>
-              <a class="home-btn home-btn-soft" href="https://github.com/puroman/reslope">Source on GitHub</a>
-              <a class="home-btn home-btn-soft" href="https://github.com/puroman/reslope/blob/main/SELFHOST.md">Read docs</a>
+              <button type="button" class="home-btn home-btn-primary" data-copy-agent>
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="7" y="7" width="10" height="10" rx="2"/>
+                  <path d="M5 13H4.5A1.5 1.5 0 0 1 3 11.5v-7A1.5 1.5 0 0 1 4.5 3h7A1.5 1.5 0 0 1 13 4.5V5"/>
+                </svg>
+                <span>Copy agent link</span>
+              </button>
+              <a class="home-btn home-btn-soft" href="https://github.com/puroman/reslope">GitHub</a>
+              <a class="home-btn home-btn-soft" href="https://github.com/puroman/reslope/blob/main/SELFHOST.md">Docs</a>
             </div>
             <p class="closing-small">
-              <a href="https://github.com/puroman/reslope/blob/main/docs/MCP.md">MCP guide</a>
+              <a href="https://github.com/puroman/reslope/blob/main/docs/MCP.md">MCP</a>
               <span aria-hidden="true">·</span>
               <a href="https://github.com/puroman/reslope/tree/main/cli">CLI</a>
               <span aria-hidden="true">·</span>
