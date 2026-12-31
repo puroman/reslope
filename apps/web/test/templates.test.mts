@@ -308,6 +308,8 @@ test("a saved template has a picture, an author, a date and an address that open
   assert.equal(new URL(page.url()).hash, "#templates");
 
   // Somebody else opens the address, and the template is in another of their workspaces.
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(String(error)));
   await page.goto("about:blank");
   await page.goto(api.apiUrl + "/#templates/tpl-away");
   await see("Sales kit");
@@ -320,6 +322,7 @@ test("a saved template has a picture, an author, a date and an address that open
   await page.goto("about:blank");
   await page.goto(api.apiUrl + "/#templates/tpl-gone");
   await see("no longer available");
+  assert.deepEqual([errors, await page.$("#web-state")], [[], null], "the page of the server is taken over, not drawn anew");
 
   // Without a session the address goes through the sign-in.
   const context = browser.defaultBrowserContext();
