@@ -98,12 +98,12 @@ export function findableSitesSql(user: string): string {
 }
 
 export async function readTagCatalog(userId: string | null, limit = 200): Promise<TagCatalog> {
-  // Folders belong to one person, and so do their tags. Those are in the list also when the limit is reached.
+  // Older clients know only tags of artifacts, so those come first. Tags that are only on the person's own folders fill what is left.
   const rows = await rbacQuery(
-    `SELECT * FROM (SELECT tag, SUM(site) AS n, SUM(folder) AS folders, ROW_NUMBER() OVER (ORDER BY COUNT(*) DESC, tag) AS place FROM (
+    `SELECT tag, SUM(site) AS n, SUM(folder) AS folders FROM (
        SELECT st.tag, 1 AS site, 0 AS folder FROM site_tags st JOIN sites s ON s.id=st.site_id WHERE ${findableSitesSql("$1")}
-       UNION ALL SELECT ft.tag, 0, 1 FROM folder_tags ft JOIN folders f ON f.id=ft.folder_id WHERE f.user_id=$1) used GROUP BY tag) ranked
-     WHERE place<=${Math.max(1, Math.min(1000, Math.trunc(limit)))} OR folders>0 ORDER BY place`,
+       UNION ALL SELECT ft.tag, 0, 1 FROM folder_tags ft JOIN folders f ON f.id=ft.folder_id WHERE f.user_id=$1) used
+     GROUP BY tag ORDER BY SUM(site) DESC, tag LIMIT ${Math.max(1, Math.min(1000, Math.trunc(limit)))}`,
     [userId],
   );
   return { groups: await listTagGroups(), tags: rows.map((row) => ({ tag: String(row.tag), count: Number(row.n), ...(Number(row.folders) && { folders: Number(row.folders) }) })) };
