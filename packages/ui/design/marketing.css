@@ -1,0 +1,235 @@
+/* The marketing kit: tokens and parts that only the website may use.
+   It adds to the app's tokens.css and never changes it. All names start with mkt, and only --mkt-* tokens hold a color. */
+
+:root {
+  /* Type */
+  --mkt-type-hero: 600 clamp(24px, 8.2cqi, 68px) / 1.08 var(--font-ui);
+  --mkt-type-title: 600 clamp(32px, 3.5cqi, 48px) / 1.08 var(--font-ui);
+  --mkt-type-card: 600 22px / 1.2 var(--font-ui);
+  --mkt-type-lead: 400 clamp(17px, 1.35cqi, 19px) / 1.5 var(--font-ui);
+  --mkt-type-text: 400 15px / 1.5 var(--font-ui);
+  --mkt-type-action: 550 15px / 1 var(--font-ui);
+  --mkt-type-action-small: 550 14px / 1 var(--font-ui);
+  --mkt-type-code: 500 15px / 1.75 var(--font-mono);
+
+  /* Grounds: a color and the ink that goes on it */
+  --mkt-paper: oklch(100% 0 0);          --mkt-paper-ink: oklch(23% .006 265);
+  --mkt-sky: oklch(95.6% .022 240);      --mkt-sky-ink: oklch(24% .02 255);
+  --mkt-meadow: oklch(96% .03 140);      --mkt-meadow-ink: oklch(24% .02 150);
+  --mkt-sun: oklch(96.4% .032 90);       --mkt-sun-ink: oklch(25% .02 70);
+  --mkt-clay: oklch(95.4% .024 50);      --mkt-clay-ink: oklch(25% .02 40);
+  --mkt-plum: oklch(95.4% .022 315);     --mkt-plum-ink: oklch(25% .025 315);
+  --mkt-night: oklch(25% .05 232);       --mkt-night-ink: oklch(95% .02 195);
+
+  /* The word on a label */
+  --mkt-label-sun: oklch(94% .06 62);      --mkt-label-sun-ink: oklch(44% .13 62);
+  --mkt-label-sky: oklch(94% .06 245);     --mkt-label-sky-ink: oklch(44% .13 245);
+  --mkt-label-meadow: oklch(94% .06 150);  --mkt-label-meadow-ink: oklch(44% .13 150);
+  --mkt-label-clay: oklch(94% .06 38);     --mkt-label-clay-ink: oklch(44% .13 38);
+  --mkt-label-plum: oklch(94% .06 305);    --mkt-label-plum-ink: oklch(44% .13 305);
+
+  /* Painted scenes: what stands behind the picture until it is there, the ink on it, and the shade that keeps the ink readable */
+  --mkt-noon: oklch(80% .07 236);        --mkt-noon-ink: oklch(23% .07 262);
+  --mkt-dawn: oklch(82% .08 350);        --mkt-dawn-ink: oklch(24% .1 300);
+  --mkt-dusk: oklch(38% .1 330);         --mkt-dusk-ink: oklch(99% .012 80);
+  --mkt-dusk-glass: oklch(30% .09 300 / .58);
+  --mkt-dusk-shade: linear-gradient(oklch(26% .1 300 / .62), oklch(28% .1 320 / .42) 45%, transparent 72%);
+  --mkt-midnight: oklch(27% .06 232);    --mkt-midnight-ink: oklch(97% .02 190);
+  --mkt-midnight-glass: oklch(24% .05 232 / .58);
+  --mkt-midnight-shade: linear-gradient(oklch(20% .05 240 / .3), oklch(21% .05 236 / .5) 26%, oklch(21% .05 236 / .5) 55%, transparent 82%);
+
+  /* Terminal and phone, the same in both themes */
+  --mkt-terminal: oklch(20% .03 240);    --mkt-terminal-ink: oklch(95% .015 200);
+  --mkt-terminal-word: oklch(84% .1 184);
+  --mkt-terminal-quiet: oklch(74% .03 220);
+  --mkt-phone: oklch(16% .01 260);
+
+  /* Shape and space */
+  --mkt-radius-panel: 24px;
+  --mkt-radius-pill: 999px;
+  --mkt-gutter: clamp(16px, 3cqi, 40px);
+  --mkt-gap: clamp(12px, 1.6cqi, 22px);
+  --mkt-section: clamp(56px, 7cqi, 104px);
+  --mkt-lift: 0 1px 2px oklch(20% .03 265 / .08), 0 8px 24px -8px oklch(20% .03 265 / .18);
+  --mkt-lift-window: 0 0 0 1px oklch(0% 0 0 / .16), 0 40px 90px -20px oklch(18% .06 265 / .55);
+
+  /* Motion */
+  --mkt-spring: linear(0, .009, .035 2.1%, .141, .281 6.7%, .723 12.9%, .938 16.7%, 1.017, 1.077, 1.121, 1.149 24.3%, 1.159, 1.163, 1.154, 1.129 32.8%, 1.051 39.6%, 1.017 43.1%, .991, .977 51%, .974 53.8%, .975 57.1%, .997 69.8%, 1.003 76.9%, 1.004 83.8%, 1);
+  --mkt-time-press: 380ms;
+  --mkt-time-pop: 900ms;
+  --mkt-time-scene: 1100ms;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --mkt-paper: oklch(16% .004 265);      --mkt-paper-ink: oklch(96% .003 265);
+    --mkt-sky: oklch(25% .03 245);         --mkt-sky-ink: oklch(95% .015 240);
+    --mkt-meadow: oklch(25% .028 150);     --mkt-meadow-ink: oklch(95% .02 140);
+    --mkt-sun: oklch(26% .028 80);         --mkt-sun-ink: oklch(95% .02 90);
+    --mkt-clay: oklch(26% .03 42);         --mkt-clay-ink: oklch(95% .015 50);
+    --mkt-plum: oklch(25% .032 315);       --mkt-plum-ink: oklch(95% .015 315);
+    --mkt-night: oklch(22% .045 232);      --mkt-night-ink: oklch(95% .02 195);
+    --mkt-label-sun: oklch(33% .075 62);     --mkt-label-sun-ink: oklch(89% .1 62);
+    --mkt-label-sky: oklch(33% .075 245);    --mkt-label-sky-ink: oklch(89% .1 245);
+    --mkt-label-meadow: oklch(33% .075 150); --mkt-label-meadow-ink: oklch(89% .1 150);
+    --mkt-label-clay: oklch(33% .075 38);    --mkt-label-clay-ink: oklch(89% .1 38);
+    --mkt-label-plum: oklch(33% .075 305);   --mkt-label-plum-ink: oklch(89% .1 305);
+    --mkt-lift: 0 0 0 1px oklch(100% 0 0 / .07), 0 12px 28px -10px oklch(0% 0 0 / .6);
+  }
+}
+
+/* ---------- Page and grounds ---------- */
+
+.mkt {
+  --ground: var(--mkt-paper);
+  --ink: var(--mkt-paper-ink);
+  container-type: inline-size;
+  overflow-x: clip;
+  background: var(--ground);
+  color: var(--ink);
+  font: var(--mkt-type-text);
+}
+.mkt *, .mkt *::before, .mkt *::after { box-sizing: border-box; }
+.mkt :where(h1, h2, h3, p, figure) { margin: 0; }
+.mkt :where(p) a { color: inherit; text-underline-offset: .14em; }
+.mkt :is(button, a, input, summary):focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+
+.mkt-ground { position: relative; background: var(--ground); color: var(--ink); }
+.mkt-ground[data-ground="paper"] { --ground: var(--mkt-paper); --ink: var(--mkt-paper-ink); }
+.mkt-ground[data-ground="sky"] { --ground: var(--mkt-sky); --ink: var(--mkt-sky-ink); }
+.mkt-ground[data-ground="meadow"] { --ground: var(--mkt-meadow); --ink: var(--mkt-meadow-ink); }
+.mkt-ground[data-ground="sun"] { --ground: var(--mkt-sun); --ink: var(--mkt-sun-ink); }
+.mkt-ground[data-ground="clay"] { --ground: var(--mkt-clay); --ink: var(--mkt-clay-ink); }
+.mkt-ground[data-ground="plum"] { --ground: var(--mkt-plum); --ink: var(--mkt-plum-ink); }
+.mkt-ground[data-ground="night"] { --ground: var(--mkt-night); --ink: var(--mkt-night-ink); }
+
+.mkt-wrap { width: min(100% - var(--mkt-gutter) * 2, 1240px); margin-inline: auto; }
+
+/* ---------- Type ---------- */
+
+.mkt .mkt-hero { font: var(--mkt-type-hero); letter-spacing: -.038em; text-wrap: balance; }
+.mkt .mkt-title { font: var(--mkt-type-title); letter-spacing: -.038em; text-wrap: balance; }
+.mkt .mkt-card-title { font: var(--mkt-type-card); letter-spacing: -.02em; text-wrap: balance; }
+.mkt .mkt-lead { font: var(--mkt-type-lead); text-wrap: pretty; }
+.mkt .mkt-quiet { color: color-mix(in oklab, var(--ink) 80%, var(--ground)); }
+
+/* Each part keeps its own line. */
+.mkt-lines > span { display: block; white-space: nowrap; }
+
+/* One word on a label. */
+.mkt-label {
+  display: inline-block; margin: 0; padding: 0 .18em .04em; border: 0; border-radius: .16em;
+  background: var(--mkt-label-sun); color: var(--mkt-label-sun-ink);
+  font: inherit; letter-spacing: inherit; white-space: nowrap;
+}
+.mkt-label[data-ground="sky"] { background: var(--mkt-label-sky); color: var(--mkt-label-sky-ink); }
+.mkt-label[data-ground="meadow"] { background: var(--mkt-label-meadow); color: var(--mkt-label-meadow-ink); }
+.mkt-label[data-ground="clay"] { background: var(--mkt-label-clay); color: var(--mkt-label-clay-ink); }
+.mkt-label[data-ground="plum"] { background: var(--mkt-label-plum); color: var(--mkt-label-plum-ink); }
+button.mkt-label { cursor: pointer; }
+
+/* ---------- Actions ---------- */
+
+.mkt-pill {
+  display: inline-flex; align-items: center; justify-content: center; gap: 9px;
+  min-height: 46px; padding: 0 22px; border: 0; border-radius: var(--mkt-radius-pill);
+  background: var(--ink); color: var(--ground);
+  font: var(--mkt-type-action); text-decoration: none; cursor: pointer;
+}
+.mkt-pill[data-look="paper"] { background: var(--mkt-paper); color: var(--mkt-paper-ink); box-shadow: var(--mkt-lift); }
+.mkt-pill[data-look="glass"] { background: var(--mkt-glass, color-mix(in oklab, var(--ink) 13%, transparent)); color: inherit; backdrop-filter: blur(14px) saturate(1.4); }
+.mkt-pill[data-size="small"] { min-height: 40px; padding: 0 18px; font: var(--mkt-type-action-small); }
+
+/* A row of choices in one pill. */
+.mkt-choices {
+  --ink: var(--mkt-paper-ink);
+  display: inline-flex; gap: 2px; max-width: 100%; padding: 5px; border-radius: 26px;
+  overflow-x: auto; scrollbar-width: none;
+  background: color-mix(in oklab, var(--mkt-paper) 84%, transparent); color: var(--mkt-paper-ink);
+  backdrop-filter: blur(18px) saturate(1.5);
+}
+.mkt-choices button { min-height: 40px; padding: 0 16px; border: 0; border-radius: var(--mkt-radius-pill); background: none; color: inherit; font: var(--mkt-type-action-small); white-space: nowrap; cursor: pointer; }
+.mkt-choices button[aria-pressed="true"] { background: var(--mkt-paper-ink); color: var(--mkt-paper); }
+@container (max-width: 640px) { .mkt-choices button { padding-inline: 10px; } }
+@container (max-width: 380px) { .mkt-choices button { padding-inline: 7px; letter-spacing: -.02em; } }
+
+/* ---------- Painted scenes ---------- */
+
+.mkt-scene { --ground: var(--mkt-paper); --ink: var(--mkt-noon-ink); position: relative; isolation: isolate; overflow: clip; background: var(--mkt-noon); color: var(--ink); }
+.mkt-scene[data-scene="dawn"] { --ink: var(--mkt-dawn-ink); background: var(--mkt-dawn); }
+.mkt-scene[data-scene="dusk"] { --ink: var(--mkt-dusk-ink); --ground: var(--mkt-dusk); --mkt-glass: var(--mkt-dusk-glass); --shade: var(--mkt-dusk-shade); background: var(--mkt-dusk); }
+.mkt-scene[data-scene="night"] { --ink: var(--mkt-midnight-ink); --ground: var(--mkt-midnight); --mkt-glass: var(--mkt-midnight-glass); --shade: var(--mkt-midnight-shade); background: var(--mkt-midnight); }
+/* In the dark theme the sun is down. */
+@media (prefers-color-scheme: dark) {
+  .mkt-scene[data-dark="dusk"] { --ink: var(--mkt-dusk-ink); --ground: var(--mkt-dusk); --mkt-glass: var(--mkt-dusk-glass); --shade: var(--mkt-dusk-shade); background: var(--mkt-dusk); }
+  .mkt-scene[data-dark="night"] { --ink: var(--mkt-midnight-ink); --ground: var(--mkt-midnight); --mkt-glass: var(--mkt-midnight-glass); --shade: var(--mkt-midnight-shade); background: var(--mkt-midnight); }
+}
+.mkt-scene-sky { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.mkt-scene-sky img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% var(--mkt-horizon, 50%); transition: opacity var(--mkt-time-scene) ease; }
+.mkt-scene-sky [data-waits] img { opacity: 0; }
+.mkt-scene-sky::after { content: ""; position: absolute; inset: 0; background: var(--shade, none); }
+
+/* ---------- The real app ---------- */
+
+/* A picture taken from the running app. Its corners are the app's own. */
+.mkt-shot { position: relative; display: block; overflow: hidden; border-radius: var(--corner); box-shadow: var(--mkt-lift); }
+.mkt-shot img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+
+/* The app in a frame: its picture first, and the app itself after a click. What blurs its background inside a frame
+   can escape a round box around it, so the frame has a clip of its own, and will-change makes it one picture before that. */
+.mkt-app { position: relative; width: 100%; max-width: calc(var(--app-w) * 1px); aspect-ratio: var(--app-w) / var(--app-h); margin-inline: auto; border-radius: var(--corner); }
+/* The picture between the frame and its image hands the corners on. */
+.mkt-app picture { border-radius: inherit; }
+.mkt-app img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; border-radius: inherit; }
+.mkt-app iframe { position: absolute; inset: 0 auto auto 0; display: block; width: calc(var(--app-w) * 1px); height: calc(var(--app-h) * 1px); border: 0; clip-path: inset(0 round calc(var(--app-corner) * 1px)); will-change: opacity; transform: scale(var(--app-scale, 1)); transform-origin: 0 0; }
+.mkt-app[data-state="loading"] iframe { opacity: 0; }
+.mkt-app-start { position: absolute; inset: 0; z-index: 1; display: grid; place-items: end center; width: 100%; padding: 0 0 4%; border: 0; border-radius: inherit; background: none; color: inherit; cursor: pointer; }
+@media (max-width: 720px) { .mkt-wide { display: none; } }
+@media (width > 720px) { .mkt-narrow { display: none; } }
+/* The open sidebar of the desktop app lets the picture behind it through, as the material of macOS does. */
+.mkt-window { box-shadow: var(--mkt-lift-window); }
+.mkt-window::before { content: ""; position: absolute; inset: 0; border-radius: inherit; backdrop-filter: blur(40px) saturate(1.6); }
+.mkt-phone { flex: none; width: 415px; padding: 11px; border-radius: 58px; background: var(--mkt-phone); box-shadow: var(--mkt-lift); }
+
+/* ---------- Panels ---------- */
+
+.mkt-panels { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--mkt-gap); }
+.mkt-panel { grid-column: span 12; display: flex; flex-direction: column; overflow: hidden; padding: clamp(22px, 2.4cqi, 32px); border-radius: var(--mkt-radius-panel); }
+.mkt-panel-words { display: grid; gap: 8px; max-width: 34rem; }
+.mkt-panel-words p { max-width: 30rem; }
+.mkt-panel-art { position: relative; flex: 1; min-height: var(--art, 380px); margin-top: 24px; }
+@container (max-width: 640px) { .mkt-panel-art { min-height: calc(var(--art, 380px) * .8); } }
+@container (min-width: 860px) {
+  .mkt-panel[data-span="4"] { grid-column: span 4; }
+  .mkt-panel[data-span="5"] { grid-column: span 5; }
+  .mkt-panel[data-span="7"] { grid-column: span 7; }
+}
+
+/* ---------- Terminal and field ---------- */
+
+.mkt-terminal { --ground: var(--mkt-terminal); --ink: var(--mkt-terminal-ink); overflow: hidden; border-radius: 22px; background: var(--ground); color: var(--ink); box-shadow: var(--mkt-lift); }
+.mkt-terminal pre { margin: 0; padding: 22px 24px; font: var(--mkt-type-code); white-space: pre-wrap; overflow-wrap: anywhere; }
+.mkt-terminal pre code { font: inherit; }
+.mkt-terminal pre b { font-weight: inherit; color: var(--mkt-terminal-word); }
+.mkt-terminal pre s { text-decoration: none; color: var(--mkt-terminal-quiet); }
+.mkt-terminal > button { float: right; margin: 12px 12px 0 0; background: color-mix(in oklab, var(--ink) 13%, transparent); color: inherit; }
+
+/* ---------- Motion ---------- */
+
+/* Nothing moves by itself: the page answers to a scroll, a pointer or a tap. */
+@media (prefers-reduced-motion: no-preference) {
+  .mkt-pill, .mkt-label { transition: scale var(--mkt-time-press) var(--mkt-spring); }
+  .mkt-pill:active, button.mkt-label:active { scale: .95; }
+  .mkt-label[data-pop] { animation: mkt-pop var(--mkt-time-pop) var(--mkt-spring) backwards; }
+  @media (hover: hover) {
+    .mkt-pill:hover { scale: 1.045; }
+  }
+  @supports (animation-timeline: view()) {
+    .mkt-rise { animation: mkt-rise linear both; animation-timeline: view(); animation-range: entry 0% cover 32%; }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mkt-scene-sky img { transition: none; }
+}
+@keyframes mkt-pop { from { scale: .6; } }
+@keyframes mkt-rise { from { translate: 0 28px; } to { translate: 0 0; } }

@@ -2,21 +2,10 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
-import tailwindcss from "@tailwindcss/vite";
-import { createServer } from "vite";
-import { openChromium } from "../../apps/web/test/chromium.mts";
-import type { AddressInfo } from "node:net";
+import { openGallery } from "./browser.mts";
 
 test("catalogue gallery browser interactions", { timeout: 30_000 }, async t => {
-  const server = await createServer({ configFile: false, plugins: [tailwindcss()], server: { host: "127.0.0.1", port: 0, watch: null, hmr: false } });
-  await server.listen();
-  const browser = await openChromium(t).catch(async error => {
-    await server.close();
-    throw error;
-  });
-  t.after(() => server.close());
-  const address = server.httpServer!.address();
-  const url = `http://127.0.0.1:${(address as AddressInfo).port}/test/design-gallery/`;
+  const { browser, url } = await openGallery(t);
   const out = process.env.DESIGN_SHOTS;
   if (out) await mkdir(out, { recursive: true });
   const page = await browser.newPage();
