@@ -5,7 +5,7 @@ import { getSiteBySlug } from "@/lib/db-sites";
 import { expect, it, vi } from "vitest";
 import type { FeedPage } from "@reslope/contracts/directory";
 import { rbacQuery } from "@/lib/db";
-import { insertFolder, setFolderAssignment } from "@/lib/db-folders";
+import { insertFolder, setFolderAssignment, setFolderTags } from "@/lib/db-folders";
 import { createId } from "@/lib/metadata-model";
 import { readFeed } from "../apps/api/src/directory";
 import { account, publication, request, signIn, workspace, type Credentials } from "./fixtures/administration";
@@ -307,4 +307,68 @@ it("keeps collections private in public discovery, for a guest and when signed o
   expect(result).toMatchObject({ viewer: { guest: true }, total: 1, entries: [{ id, count: 0, previews: [] }] });
   for (const secret of [login.slug, "Private name"]) expect(JSON.stringify(result)).not.toContain(secret);
   expect((await feed({}, "entries=collections")).status).toBe(401);
+});
+
+it.each(["mixed", "collections"])("matches collection and member tags independently with the same group rules in %s", async mode => {
+  const list = mode === "mixed" ? mixed : collections;
+  const { id: ownerId, headers } = await signIn();
+  const first = await publication({ ownerId }), second = await publication({ ownerId });
+  const full = await folder(ownerId, "Reports", first.id, second.id);
+  const empty = await folder(ownerId, "Empty");
+  const other = await publication({ ownerId });
+  const partial = await folder(ownerId, "Partial", other.id);
+  await setFolderTags(full, ["project:north", "type:report", "ready"], 1);
+  await setFolderTags(empty, ["project:south", "type:report", "ready"], 1);
+  await setFolderTags(partial, ["project:south", "type:report"], 1);
+  await rbacQuery("INSERT INTO site_tags(site_id,tag,added_at) VALUES($1,'project:north',1),($1,'type:report',1),($1,'ready',1)", [first.id]);
+  // A folder and its member cannot split the required tags between them.
+  await rbacQuery("INSERT INTO site_tags(site_id,tag,added_at) VALUES($1,'ready',1)", [other.id]);
+  const match = "tag=project:north&tag=project:south&tag=type:report&tag=ready";
+  expect(await list(headers, match)).toMatchObject({ total: 2, sites: [], nextCursor: null, entries: [
+    { id: full, count: 2 }, { id: empty, count: 0, previews: [] },
+  ] });
+  expect((await list(headers, match + "&scope=owned")).entries).toMatchObject([{ id: full, count: 2 }]);
+  expect(await list(headers, match + "&scope=public")).toMatchObject({ total: 0, entries: [] });
+  await setFolderTags(full, [], 2);
+  expect((await list(headers, match)).entries).toMatchObject([{ id: full, count: 1, previews: [{ slug: first.slug }] }, { id: empty }]);
+});
+
+it("pages tag-only matches and searches literal tag fragments without repeating a name match", async () => {
+  const { id: ownerId, headers } = await signIn();
+  const ids = [];
+  for (let i = 0; i < 13; i++) {
+    const id = await folder(ownerId, i === 0 ? "Quartzore_cove" : "Reports");
+    await setFolderTags(id, ["project:quartzore_cove", "quartzore_cove"], 1);
+    ids.push(id);
+  }
+  await setFolderTags(await folder(ownerId, "Other"), ["quartzorexcove"], 1);
+  for (const list of [mixed, collections, search]) {
+    const read = (params: string) => list === search ? search(headers, "QUARTZORE_COV", params) : list(headers, "tag=quartzore_cove&" + params);
+    const first = await read("");
+    expect(first).toMatchObject({ total: 13, sites: [] });
+    expect(first.nextCursor).toBeTruthy();
+    const last = await read("cursor=" + first.nextCursor);
+    expect(last).toMatchObject({ total: 13, nextCursor: null });
+    expect([...first.entries!, ...last.entries!]).toMatchObject(ids.sort().map(id => ({ kind: "collection", id, count: 0 })));
+  }
+});
+
+it("does not expose another person's collection tags through an artifact grant", async () => {
+  const { id: ownerId, headers } = await signIn(), reader = await signIn();
+  const site = await publication({ ownerId });
+  await putUserSiteRole(rbacQuery, site.id, reader.id, "viewer", ownerId);
+  const id = await folder(ownerId, "Confidential", site.id);
+  const saved = await folder(reader.id, "Saved", site.id);
+  expect((await mixed(reader.headers)).entries).toMatchObject([{ count: 1, previews: [{ slug: site.slug }] }]);
+  const pages = () => Promise.all([mixed(reader.headers, "tag=quartzore"), collections(reader.headers, "tag=quartzore"), search(reader.headers, "quartz")]);
+  const before = await pages();
+  await setFolderTags(id, ["quartzore"], 1);
+  expect((await mixed(headers, "tag=quartzore")).entries).toMatchObject([{ id }]);
+  expect(await pages()).toEqual(before);
+  await setFolderTags(saved, ["quartzore"], 1);
+  await putUserSiteRole(rbacQuery, site.id, reader.id, null, ownerId);
+  for (const page of await pages()) {
+    expect(page).toMatchObject({ total: 1, entries: [{ id: saved, count: 0, previews: [] }] });
+    expect(JSON.stringify(page)).not.toContain(site.slug);
+  }
 });

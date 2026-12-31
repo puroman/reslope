@@ -63,6 +63,51 @@ for (const width of [1280, 390]) test(`an artifact opens below a bar, and has th
   await page.waitForSelector(".reader-bar");
 });
 
+/** Opens an artifact, holds its first script back and presses a button of the bar. `repeated` counts the presses that the page then makes by itself. */
+async function pressEarly(t: TestContext, name: string, times = 1) {
+  const { api, page } = await start(t, { bar: true });
+  await page.browserContext().setCookie({ name: "reslope_session", value: "owner", domain: "127.0.0.1" });
+  await page.evaluateOnNewDocument(() => {
+    (window as any).repeated = 0;
+    document.addEventListener("click", event => { if (!event.isTrusted) (window as any).repeated++; }, true);
+  });
+  await page.setRequestInterception(true);
+  let held: HTTPRequest | undefined;
+  page.on("request", request => { if (!held && request.resourceType() === "script" && request.frame() === page.mainFrame()) held = request; else void request.continue(); });
+  const loaded = page.goto(api.apiUrl + "/s/q3").catch(() => null), button = await page.waitForSelector(`.reader-bar button[aria-label^="${name}"]`, { visible: true });
+  const { x, y, width, height } = (await button!.boundingBox())!;
+  for (let press = 0; press < times; press++) await page.mouse.click(x + width / 2, y + height / 2);
+  assert.ok(held, "the script has not come yet");
+  return { api, page, repeated: () => page.evaluate(() => (window as any).repeated as number), async arrive() { await held!.continue(); await loaded; } };
+}
+
+for (const [name, opens] of [["Share", ".unified-share[role=dialog]"], ["More", readerMenu], ["Full screen", ".reader-indicator[data-placed]"]]) test(`a press on ${name} counts before the page's script is there`, async t => {
+  const { page, arrive } = await pressEarly(t, name);
+  assert.equal(await page.$(opens), null);
+  await arrive();
+  await page.waitForSelector(opens, { visible: true });
+});
+
+test("two quick presses before the page's script is there act once", async t => {
+  // A second one would close the menu again.
+  const { page, arrive, repeated } = await pressEarly(t, "More", 2);
+  await arrive();
+  await page.waitForSelector(readerMenu, { visible: true });
+  await page.waitForNetworkIdle();
+  assert.equal(await repeated(), 1);
+  assert.ok(await page.$(readerMenu), "the menu stays open");
+});
+
+test("a press before the page's script is there does not reach another page", async t => {
+  const { api, page, repeated } = await pressEarly(t, "Share");
+  await page.goto(api.apiUrl + "/s/public-a");
+  await page.waitForFunction(() => location.pathname === "/s/public-a" && !document.getElementById("web-state"));
+  // The page answers a press, so an earlier one would have done its work by now.
+  await page.locator('.reader-bar button[aria-label="More"]').click();
+  await page.waitForSelector(readerMenu, { visible: true });
+  assert.deepEqual([await repeated(), await page.$("[role=dialog]")], [0, null]);
+});
+
 test("the sidebar opens over an artifact, for who has a library", async t => {
   const { api, page, open } = await start(t, { bar: true }), button = "[aria-controls=feed-filters]", side = ".reader-sidebar";
   await open("/s/q3", "owner");

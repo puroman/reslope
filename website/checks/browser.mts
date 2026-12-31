@@ -24,7 +24,8 @@ export async function launch() {
 }
 
 export async function openPage(browser: Awaited<ReturnType<typeof launch>>, url: string, { width, height, theme, scale = 1, still = true, errors }: { width: number; height: number; theme: Theme; scale?: number; still?: boolean; /** Gets every error of the page, from its start. */ errors?: Error[] }) {
-  const page = await browser.newPage();
+  // Chrome draws nothing in a tab behind another one, and a press waits for a drawing. In a window of its own a page is never behind.
+  const page = await browser.newPage({ type: "window" });
   page.on("pageerror", error => { errors?.push(error as Error); });
   await page.setViewport({ width, height, deviceScaleFactor: scale });
   await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: theme }, { name: "prefers-reduced-motion", value: still ? "reduce" : "no-preference" }]);

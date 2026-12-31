@@ -1,5 +1,5 @@
 import { afterEntry, entryPage, type TemplateEntry } from "./catalog/entries";
-import { tagChoices, totals, type Plan } from "./catalog/browse";
+import { totals, type Plan } from "./catalog/browse";
 import { config } from "./config";
 import { clockSql, rbacQuery } from "./db";
 import { discoveryStatusSql, lifecycleRankSql } from "./discovery-status";
@@ -81,7 +81,7 @@ function bindings(user: string | null) {
   const args: (string | number | null)[] = [user];
   const bind = (value: string | number) => "$" + args.push(value);
   const tags = (sets: string[][]) => sets.map(set =>
-    ` AND EXISTS (SELECT 1 FROM site_tags t WHERE t.site_id=s.id AND t.tag IN (${set.map(bind).join(",")}))`).join("");
+    `EXISTS (SELECT 1 FROM site_tags t WHERE t.site_id=s.id AND t.tag IN (${set.map(bind).join(",")}))`).join(" AND ");
   return { args, bind, tags };
 }
 
@@ -97,7 +97,7 @@ function templateEntriesSql(bind: (value: string) => string, matches: Map<string
 const topTags = "GROUP BY t.tag ORDER BY COUNT(*) DESC,t.tag LIMIT 500";
 const quantity = (row: Row) => ({ tag: String(row.tag), count: Number(row.n) });
 
-export async function catalogRows(user: string | null, plan: Plan, groups: string[], snapshots: boolean, relationships: boolean, templates: TemplateEntry[]) {
+export async function catalogRows(user: string | null, plan: Plan, snapshots: boolean, relationships: boolean, templates: TemplateEntry[]) {
   const { query, combined, searching, details, destination, sharing } = plan;
   const { scope, q, kind, pageSize } = query;
   const policy = listedSharingSql(clockSql(), true);
@@ -106,12 +106,13 @@ export async function catalogRows(user: string | null, plan: Plan, groups: strin
   const [inventory] = scope === "owned" && searching
     ? await rbacQuery("SELECT COUNT(*) AS n " + base, [user], "directory.owned") : [];
   const restriction = sharing === "all" ? "" : " AND " + (sharing === "private" ? "NOT " : "") + policy.shared;
-  const choices = tagChoices(query.tags ?? [], groups);
+  const { choices } = plan;
   function filtered(tags: string[][]) {
     const params = bindings(user);
     const match = q ? ` LIKE LOWER(${params.bind("%" + q.replace(/[\\%_]/g, "\\$&") + "%")}) ESCAPE '\\'` : "";
     const title = match ? " AND LOWER(s.title)" + match : "";
-    return { ...params, match, sql: base + title + params.tags(tags) };
+    const byTitle = base + title, byTag = params.tags(tags);
+    return { ...params, match, byTitle, byTag, sql: byTitle + (byTag ? " AND " + byTag : "") };
   }
   const tagCounts = combined || scope === "public" ? [] : await choices.counts(async sets => {
     const { args, sql } = filtered(sets);
@@ -119,7 +120,7 @@ export async function catalogRows(user: string | null, plan: Plan, groups: strin
       WHERE t.site_id IN (SELECT s.id ${sql}${restriction}) ${topTags}`, args, "directory.tags");
     return result.map(quantity);
   });
-  const { args, bind, sql, match } = filtered(choices.filters);
+  const { args, bind, sql, match, byTitle, byTag } = filtered(choices.filters);
   const aggregate = `SELECT s.kind, f.folder_id, COUNT(*) AS n
     ${details ? ", SUM(" + flag(policy.shared) + ") AS shared" : ""}
     ${plan.feed ? ", SUM(" + flag("s.owner_id=$1") + ") AS owned" : ""} ${sql} GROUP BY s.kind,f.folder_id`;
@@ -132,13 +133,20 @@ export async function catalogRows(user: string | null, plan: Plan, groups: strin
   if (query.entries && separate) {
     // Group only the viewer's filtered assignments. Public discovery never consults personal filing.
     const onlyCollections = query.entries === "collections";
-    const group = scope !== "public" && (onlyCollections || (query.entries === "mixed" && destination === "all"));
-    const { librarySearch, includeEmpty } = plan;
-    // A name match shows the whole visible collection, independently of the title matches.
-    const source = librarySearch ? base : sql + restriction + filters + (onlyCollections ? " AND f.folder_id IS NOT NULL" : "");
+    const { librarySearch, includeEmpty, group } = plan;
+    const tagged = plan.tagged.map(folder => bind(folder.id)).join(",");
+    // Matching a collection also brings its visible members. Keep all other artifact filters.
+    let members = sql;
+    if (tagged && byTag) {
+      const history = !q && (scope === "feed" || scope === "collab") ? discoveryStatusSql(owner, plan.history) : "";
+      members = `${byTitle} AND ((${byTag}) OR (f.folder_id IN (${tagged})${history}))`;
+    }
+    const source = librarySearch ? base : members + restriction + filters + (onlyCollections ? " AND f.folder_id IS NOT NULL" : "");
     const artifacts = onlyCollections ? "FALSE" : librarySearch ? "LOWER(s.title)" + match : "s.collection_id IS NULL";
+    const direct = tagged ? ` OR d.id IN (${tagged})` : "";
+    const condition = librarySearch ? ` AND (LOWER(d.name)${match}${direct})` : tagged ? ` AND (m.id IS NOT NULL${direct})` : "";
     const collections = librarySearch || includeEmpty
-      ? "FROM folders d LEFT JOIN members m ON m.collection_id=d.id WHERE d.user_id=$1" + (librarySearch ? " AND LOWER(d.name)" + match : "")
+      ? "FROM folders d LEFT JOIN members m ON m.collection_id=d.id WHERE d.user_id=$1" + condition
       : "FROM members m JOIN folders d ON d.id=m.collection_id AND d.user_id=$1";
     const byKey = new Map(templates.map(entry => ["t:" + entry.template.id, entry]));
     const templateRows = templates.length ? templateEntriesSql(bind, byKey) : "";
