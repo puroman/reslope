@@ -1,5 +1,5 @@
 import { ArtifactApiError, type BrowserRequestOptions, type createArtifactClient } from "@reslope/client";
-import { parseDirectoryPageSize, type ExplorePage, type FeedPage } from "@reslope/contracts/directory";
+import { DIRECTORY_PAGE_SIZES, parseDirectoryPageSize, type ExplorePage, type FeedPage } from "@reslope/contracts/directory";
 import { canonicalPreviewPath } from "@reslope/contracts/discussions/preview-path";
 import { parseSkillText } from "@reslope/contracts/skill-text";
 import { browserRandomId } from "@reslope/ui/browser-random-id";
@@ -67,6 +67,9 @@ export type PageLoaderOptions = {
 /** What makes the library a list of something else than all of it, where a collection is no entry. */
 const NARROWING = ["scope", "tab", "folder", "tag", "kind", "sharing", "include_drafts", "include_retired"];
 const isWhole = (params: URLSearchParams) => NARROWING.every(name => ["", "all", "feed"].includes(params.get(name)?.trim() ?? ""));
+
+/** The feature of the server behind each list with entries. */
+const ENTRIES = { mixed: "mixed-feed", search: "library-search", collections: "collection-entries" };
 
 /** In the desktop app a request also waits until the person has a session, which takes a slow server several answers. The app itself says when a server cannot be reached. */
 const timeLimit = import.meta.env.VITE_DESKTOP ? 30_000 : 5000;
@@ -212,15 +215,20 @@ export function createPageLoader({ readLaunch, apiClient, basePath, publicBase, 
         return data<ShellPage>({ page, locale, instance, artifact, previewFile, canonicalUrl, readerBinding: browserRandomId() }, { headers });
       }
       const publicView = (url.searchParams.get("scope") ?? url.searchParams.get("tab")) === "public";
-      // A server that sends more than was asked for must not freeze the browser.
-      const most = parseDirectoryPageSize(url.searchParams.get("pageSize"));
+      let asked = new URLSearchParams(url.searchParams);
+      const grouped = (asked.get("scope") ?? asked.get("tab")) === "collections" && !asked.has("folder");
       // Its tags narrow the collections down, and not what lies in them.
-      const asked = new URLSearchParams(url.searchParams);
-      if (asked.get("scope") === "collections") asked.delete("tag");
+      if (grouped) asked.delete("tag");
       const asking = apiClient.instance(signal).then(instance => { features = instance.features ?? []; return instance; });
       asked.delete("entries");
-      const entries = asked.get("q")?.trim() ? "search" : "mixed";
-      if (isWhole(asked) && (features ?? (await asking).features)?.includes(entries === "search" ? "library-search" : "mixed-feed")) asked.set("entries", entries);
+      const entries = grouped ? "collections" : asked.get("q")?.trim() ? "search" : "mixed";
+      if ((grouped || isWhole(asked)) && (features ?? (await asking).features)?.includes(ENTRIES[entries])) {
+        // The page shows all of them at once, and the largest page of the server holds nearly as many as a person can have.
+        if (grouped) asked = new URLSearchParams({ sort: asked.get("sort") ?? "", pageSize: String(DIRECTORY_PAGE_SIZES.at(-1)) });
+        asked.set("entries", entries);
+      }
+      // A server that sends more than was asked for must not freeze the browser.
+      const most = parseDirectoryPageSize(asked.get("pageSize"));
       const [instance, feed] = await Promise.all([asking,
         apiClient.feed(asked, { ...browser, controls: "cards" })
           .then(page => accountListing(page, most))
