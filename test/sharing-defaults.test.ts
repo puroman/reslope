@@ -663,3 +663,18 @@ it("rejects an issued tenant key until membership resumes", async () => {
   await unavailable(site, b, "membership", false);
   expect(await status()).toBe(200);
 });
+
+it("a shared collection link never adds the owner's filing to another person's mixed feed", async () => {
+  const a = await member(), b = await member();
+  const group = await a.folder("Private classification"), visible = await a.publish("Visible"), hidden = await a.publish("Hidden");
+  await a.file(visible, group);
+  await a.file(hidden, group);
+  await a.apply(group, follow(signedIn));
+  await a.disable(hidden);
+  const token = await a.token(group);
+  expect(await sharingCollection(visitor(), token)).toEqual({ state: "login", items: [] });
+  expect((await sharingCollection(b.request, token)).items.map(item => item.slug)).toEqual([visible.slug]);
+  const page = await readDirectory({ userId: b.id }, { entries: "mixed", scope: "collab", q: "", folder: "all", sort: "updated", page: 0 });
+  expect(page.entries).toContainEqual({ kind: "artifact", slug: visible.slug });
+  for (const secret of [hidden.slug, group, "Private classification"]) expect(JSON.stringify(page)).not.toContain(secret);
+});
