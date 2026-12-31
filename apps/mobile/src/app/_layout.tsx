@@ -5,7 +5,7 @@ import { openBrowserAsync } from "expo-web-browser";
 import { useEffect } from "react";
 import { AppState, Linking, Platform, Share, useColorScheme } from "react-native";
 import { closeLeft, comeBack, fetchFor, loadAccounts, openLibrary, serverRelease, signInTo, signOut, useAccounts } from "@/accounts";
-import { findFile, loadCover, loadIcon, openArtifact, openLinked, previewAddress, readArtifacts, readDetails, readFolders, readVersions, setPinned } from "@/artifacts";
+import { changeFolder, findFile, loadCover, loadIcon, openArtifact, openLinked, previewAddress, readArtifacts, readDetails, readFolders, readPiles, readVersions, search, setPinned } from "@/artifacts";
 import { commentServer } from "@/comments";
 import { checkServer } from "@/connections";
 import { keepIcons, keptCover, keptIcon } from "@/covers";
@@ -32,7 +32,7 @@ import { ShortcutProvider } from "@/parts/shortcut-provider";
 import { listenForActions, ShortcutWakes } from "@/shortcut-wakes";
 import { createShortcut } from "@/shortcuts";
 import { listenForShares, whileSending } from "@/shares";
-import { useColors } from "@/theme";
+import { typeStep, useColors } from "@/theme";
 import { restart, useAppUpdate } from "@/updates";
 import "../global.css";
 
@@ -52,7 +52,7 @@ AppState.addEventListener("change", state => {
 });
 
 const world: Omit<Data, "accounts" | "allowsHttp" | "layout" | "layouts" | "appearance" | "controlsPlace" | "offlineLimit" | "appUpdate"> = {
-  restart, checkServer, signIn: signInTo, signOut, closeLeft, openLibrary, serverRelease, setAllowsHttp, setLayout, setAppearance, setControlsPlace, setOfflineLimit, readArtifacts, readFolders, readNotices, readNoticeTarget, readNotice, hasUnread, openArtifact, openLinked, previewAddress, findFile, readVersions, readDetails, enterPasscode, isUnlocked, commentServer, beginSave, loadFile, arrange, setPinned, keptCover, loadCover, keptIcon, loadIcon, keepIcons, rememberOpened, rememberWord,
+  restart, checkServer, signIn: signInTo, signOut, closeLeft, openLibrary, serverRelease, setAllowsHttp, setLayout, setAppearance, setControlsPlace, setOfflineLimit, readArtifacts, search, readFolders, changeFolder, readPiles, readNotices, readNoticeTarget, readNotice, hasUnread, openArtifact, openLinked, previewAddress, findFile, readVersions, readDetails, enterPasscode, isUnlocked, commentServer, beginSave, loadFile, arrange, setPinned, keptCover, loadCover, keptIcon, loadIcon, keepIcons, rememberOpened, rememberWord,
   recents: recentsOf, collectionPins, filterPins,
   isGone,
   copies: {
@@ -106,7 +106,7 @@ export default function Layout() {
                 // StatusBar above asks the page on top for an iPhone's status bar. While a menu closes, that is the menu, and the bar would keep its color.
                 ios: { headerTransparent: true, headerBackButtonDisplayMode: "minimal", scrollEdgeEffects: { top: "soft" }, statusBarStyle: base.dark ? "light" : "dark" },
                 // Material's title for a small top bar. The navigator's own theme names the medium family.
-                android: { headerTitleStyle: { fontSize: 22, fontFamily: "sans-serif" } },
+                android: { headerTitleStyle: { fontSize: typeStep("sheet-title").fontSize, fontFamily: "sans-serif" } },
               }),
             }}>
               <Stack.Screen name="welcome" options={{ animation: "none" }} />

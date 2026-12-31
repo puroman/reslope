@@ -53,7 +53,7 @@ for (const mount of mounts) {
     assert.equal(await page.$eval(search + ":focus", el => (el as HTMLInputElement).value), title);
     assert.equal(await page.evaluate(() => scrollY), scroll);
     await display.click();
-    await page.locator('::-p-aria([name="List"][role="menuitemradio"])').click();
+    await page.locator('::-p-aria([name="Table"][role="menuitemradio"])').click();
     await page.waitForSelector(".ds-scrim", { hidden: true });
     await page.waitForFunction(sel => document.querySelector(sel)!.getBoundingClientRect().width < 100, {}, row + " .ds-card-cover");
     assert.equal(await page.$(row + " .lib-word"), null);

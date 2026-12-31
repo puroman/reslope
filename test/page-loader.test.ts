@@ -70,6 +70,56 @@ it("loads the library in a page without a secure context", async () => {
   expect(requests.sort()).toEqual(["feed", "feed", "instance", "instance"]);
 });
 
+it("asks for collections among the artifacts only in the whole library of a server that names them", async () => {
+  const site = (slug: string) => ({ slug, title: slug });
+  const page = { sites: [site("plan")], total: 2, query: {}, viewer: { userId: "member", displayName: "Member", guest: false }, permissions: {},
+    folders: { folders: [{ id: "work", name: "Work", createdAt: 1, tags: [] }], assign: { notes: "work" } }, kindCounts: { single: 0, folder: 0, document: 0 }, counts: { all: 2, unfiled: 1, byId: { work: 1 } } };
+  const entries = [{ kind: "collection", id: "work", name: "Work", count: 1, updatedAt: 2, previews: [site("notes")] }, { kind: "artifact", slug: "plan" }];
+  let features: string[] | undefined;
+  const asked: (string | null)[] = [];
+  const { load } = openPage({ instance: () => ({ displayName: "Reslope", features }),
+    feed: (params: URLSearchParams) => { asked.push(params.get("entries")); return params.has("entries") ? { ...page, entries } : page; } });
+  const list = async (path: string) => (await load(path, "home")).data.presentation;
+  expect((await list("/?entries=mixed")).entries, "an older server").toBeUndefined();
+  features = ["mixed-feed"];
+  await list("/"); // It says so now.
+  asked.length = 0;
+  expect((await list("/?sort=title&page=1")).entries).toEqual([
+    { folder: { id: "work", name: "Work", count: 1, tags: [] }, items: [expect.objectContaining({ id: "notes", folderId: "work" })] }, "plan"]);
+  for (const narrowed of ["scope=owned", "scope=public", "scope=collections", "tab=recent", "folder=work", "q=plan&scope=owned", "tag=type:report", "kind=single", "sharing=private", "include_drafts=1"]) await list("/?" + narrowed);
+  expect(asked).toEqual(["mixed", ...Array.from({ length: 10 }, () => null)]);
+  asked.length = 0;
+  await list("/?q=plan"); // This one cannot search for all of them.
+  features = ["mixed-feed", "library-search"];
+  await list("/");
+  await list("/?q=plan");
+  await list("/?q=plan&tag=type:report");
+  expect(asked).toEqual([null, "mixed", "search", null]);
+});
+
+it("asks a server that names it for all collections alone, whatever the address narrows", async () => {
+  const site = (slug: string) => ({ slug, title: slug });
+  const folders = [{ id: "work", name: "Work", createdAt: 1, tags: ["type:report"] }, { id: "ideas", name: "Ideas", createdAt: 2, tags: [] }];
+  const page = { sites: [], total: 2, query: {}, viewer: { userId: "member", displayName: "Member", guest: false }, permissions: {},
+    folders: { folders, assign: { notes: "work" } }, kindCounts: { single: 0, folder: 0, document: 0 }, counts: { all: 1, unfiled: 0, byId: { work: 1 } } };
+  const entries = [{ kind: "collection", id: "work", name: "Work", count: 1, updatedAt: 2, previews: [site("notes")] }, { kind: "collection", id: "ideas", name: "Ideas", count: 0, updatedAt: 1, previews: [] }];
+  let features = ["mixed-feed", "library-search"];
+  const asked: string[] = [];
+  const { load } = openPage({ instance: () => ({ displayName: "Reslope", features }),
+    feed: (params: URLSearchParams) => { asked.push(String(params)); return params.get("entries") === "collections" ? { ...page, entries } : page; } });
+  const list = async (path: string) => (await load(path, "home")).data.presentation;
+  expect((await list("/?scope=collections&tag=type:report")).entries, "an older server").toBeUndefined();
+  features = [...features, "collection-entries"];
+  await list("/"); // It says so now.
+  expect(asked.splice(0)).toEqual(["scope=collections", "entries=mixed"]);
+  for (const path of ["/?scope=collections", "/?tab=collections&tag=type:report&page=2&q=plan&kind=single"]) expect((await list(path)).entries).toEqual([
+    { folder: { id: "work", name: "Work", count: 1, tags: ["type:report"] }, items: [expect.objectContaining({ id: "notes", folderId: "work" })] },
+    { folder: { id: "ideas", name: "Ideas", count: 0, tags: [] }, items: [] }]);
+  await list("/?scope=collections&sort=title");
+  await list("/?scope=collections&folder=work"); // These are artifacts.
+  expect(asked).toEqual(["sort=&pageSize=48&entries=collections", "sort=&pageSize=48&entries=collections", "sort=title&pageSize=48&entries=collections", "scope=collections&folder=work"]);
+});
+
 it("opens an artifact with a reader binding and no cookie of its own", async () => {
   const artifact = vi.fn().mockReturnValue({ slug: "plan" });
   const { load } = openPage({ instance: { displayName: "Reslope" }, artifact });

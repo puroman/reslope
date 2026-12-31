@@ -2,12 +2,12 @@ import type { SiteKind, SiteSummary } from "@/lib/types";
 import { normalizeTag } from "@reslope/contracts/tag-format";
 import type { SitePermissions } from "@/lib/authz";
 import type { FolderState } from "@reslope/contracts/folders";
-import { parseDirectoryPageSize, type DirectoryPageSize } from "@reslope/contracts/directory";
+import { parseDirectoryPageSize, type DirectoryPageSize, type EntryFilters, type FeedEntry } from "@reslope/contracts/directory";
 
 export type DirectoryScope = "feed" | "pinned" | "owned" | "collab" | "public";
 export type DirectoryKindFilter = "all" | SiteKind;
 
-export interface DirectoryQuery {
+export interface DirectoryQuery extends EntryFilters {
   page: number;
   pageSize?: DirectoryPageSize;
   q: string;
@@ -37,7 +37,9 @@ export function parseDirectoryQuery(
   const kind: DirectoryKindFilter =
     rawKind === "single" || rawKind === "folder" || rawKind === "document" ? rawKind : "all";
   const page = Number(params.get("page") ?? 0);
+  const entries = params.get("entries");
   return {
+    ...((entries === "mixed" || entries === "collections" || entries === "search") && { entries, cursor: params.get("cursor") ?? undefined }),
     page: Number.isSafeInteger(page) ? Math.max(0, Math.min(100000, page)) : 0,
     pageSize: parseDirectoryPageSize(params.get("pageSize")),
     q: (params.get("q") ?? "").trim().slice(0, 200),
@@ -56,7 +58,12 @@ export function parseDirectoryQuery(
 
 export type FeedRelationship = "owned" | "shared" | "public";
 
+export type DirectoryEntry = Exclude<FeedEntry, { kind: "collection" }>
+  | Omit<Extract<FeedEntry, { kind: "collection" }>, "previews"> & { previews: string[] };
+
 export interface DirectoryPage {
+  entries?: DirectoryEntry[];
+  nextCursor?: string | null;
   sites: SiteSummary[];
   feedRelationships?: Record<string, FeedRelationship>;
   permissions: Record<string, SitePermissions>;

@@ -2,7 +2,7 @@ import { shortAddress } from "@reslope/connections/check";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Platform, View } from "react-native";
 import type { Copy } from "@/copies";
-import { isUsable, useData, type Folder, type Library as Shown } from "@/data";
+import { isUsable, useData, type Folder, type Library as Shown, type TemplateCard } from "@/data";
 import type { Filter } from "@/filters";
 import { t } from "@/i18n";
 import { Kept } from "@/parts/artifact-card";
@@ -37,6 +37,8 @@ interface Props {
   onSettings: () => void;
   onNotifications: () => void;
   onTemplates?: (slug?: string) => void;
+  /** Opens one that a search has found. */
+  onTemplate: (template: TemplateCard) => void;
   onFolder: (folder: Pick<Folder, "id" | "name">, filter?: Filter) => void;
   /** The page with everything that the phone keeps. */
   onOffline: () => void;
@@ -45,7 +47,7 @@ interface Props {
 }
 
 /** The library that is open: its artifacts, or why they cannot be shown, below the menu with the accounts. */
-export function Library({ library, signedIn, searchFor, initialCollections = false, onAccount, onAddServer, onSettings, onNotifications, onTemplates, onFolder, onOffline, onCopy }: Props) {
+export function Library({ library, signedIn, searchFor, initialCollections = false, onAccount, onAddServer, onSettings, onNotifications, onTemplates, onTemplate, onFolder, onOffline, onCopy }: Props) {
   const { accounts: { libraries, left }, allowsHttp, rememberWord, copies } = useData();
   const drawer = useDrawer(), field = useRef<SearchCommands>(null);
   const [collections, setCollections] = useState(initialCollections);
@@ -104,7 +106,7 @@ export function Library({ library, signedIn, searchFor, initialCollections = fal
       <View className="flex-1">
         <Kept value={kept}>
           <Pane shown={!searching}><Artifacts sidebar={sidebar} quiet={Boolean(said)} onCopy={onCopy} onTags={onTags} /></Pane>
-          {searching && <Pane shown><Search library={library} word={word} quiet={Boolean(said)} onWord={chosen => type(chosen, true)} /></Pane>}
+          {searching && <Pane shown><Search library={library} word={word} quiet={Boolean(said)} onFolder={onFolder} onTemplate={onTemplate} onWord={chosen => type(chosen, true)} /></Pane>}
         </Kept>
         {said ?? (message && !left && <Message text={t("Signed in to {name}", { name })} onDone={() => setMessage(false)} />)}
         <SignedOut />
@@ -121,7 +123,7 @@ export function Library({ library, signedIn, searchFor, initialCollections = fal
       }} hidden={Platform.OS === "android" && usable && searching}
         display={usable && !searching ? display : undefined} buttons={usable ? [
         ...Platform.OS === "android" ? [{ icon: "search", label: t("Search"), onPress: () => setSearching(true) } as const] : [],
-        { icon: bell ? "notifications-new" : "notifications", label: bell ? t("Notifications, unread") : t("Notifications"), onPress: onNotifications },
+        { icon: bell ? "inbox-new" : "inbox", label: bell ? t("Inbox, unread") : t("Inbox"), onPress: onNotifications },
       ] : []} />
       {page}
       {!usable && <SignedOut />}

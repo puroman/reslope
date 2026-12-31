@@ -90,10 +90,10 @@ for (const mount of ["", "/migration"]) {
       assert.equal((await shelf(imported)).assign[movable.slug], folder.id);
 
       step = "rename the imported folder";
-      await openPage(imported, publicUrl + "/?" + new URLSearchParams({ scope: "owned", folder: folder.id }));
+      await openPage(imported, publicUrl + "/?" + new URLSearchParams({ folder: folder.id }));
       await imported.waitForSelector("#feed-results[data-ready]");
       await imported.locator('button[aria-label="Collection actions"]').click();
-      await imported.locator('::-p-aria(Rename[role="menuitem"])').click();
+      await imported.locator('::-p-aria(Name and tags[role="menuitem"])').click();
       const renaming = '[role="dialog"]';
       await imported.locator(renaming + " input").fill("Renamed fixture folder");
       await imported.setRequestInterception(true);
@@ -109,6 +109,36 @@ for (const mount of ["", "/migration"]) {
       await imported.locator('::-p-aria(Save[role="button"])').click();
       await imported.waitForFunction(() => document.querySelector(".app-heading")?.textContent.includes("Renamed fixture folder"));
       assert.equal((await shelf(imported)).folders.find((row: any) => row.id === folder.id).name, "Renamed fixture folder");
+
+      step = "add, change and remove its tags";
+      const tagsNow = async () => (await shelf(imported)).folders.find((row: any) => row.id === folder.id).tags;
+      const retag = async (shown: string, words: string, stored: string[]) => {
+        await imported.locator('button[aria-label="Collection actions"]').click();
+        await imported.locator('::-p-aria(Name and tags[role="menuitem"])').click();
+        const field = '::-p-aria([name="Tags"][role="textbox"])';
+        assert.equal(await (await imported.waitForSelector(field))!.evaluate(input => (input as HTMLInputElement).value), shown);
+        await imported.click(field, { count: 3 });
+        await imported.keyboard.press("Backspace");
+        await imported.keyboard.type(words);
+        await imported.locator('::-p-aria(Save[role="button"])').click();
+        await imported.waitForSelector(renaming, { hidden: true });
+        assert.deepEqual(await tagsNow(), stored);
+      };
+      assert.deepEqual(await tagsNow(), []);
+      await imported.waitForSelector(renaming, { hidden: true });
+      await retag("", "Project:Alpha, type:report", ["project:alpha", "type:report"]);
+      await imported.reload({ waitUntil: "domcontentloaded" });
+      await imported.waitForSelector("#feed-results[data-ready]");
+      await retag("project:alpha, type:report", "project:beta, type:report", ["project:beta", "type:report"]);
+      // The Collections page finds it by its tag, and its owner alone sees it.
+      await openPage(imported, publicUrl + "/?scope=collections&tag=project:beta");
+      await imported.waitForSelector("[data-collection-id]");
+      assert.deepEqual(await imported.$$eval("[data-collection-id]", cards => cards.map(card => (card as HTMLElement).dataset.collectionId)), [folder.id]);
+      assert.ok(!JSON.stringify(await shelf(outsider)).includes("project:beta"));
+      await openPage(imported, publicUrl + "/?" + new URLSearchParams({ folder: folder.id }));
+      await imported.waitForSelector("#feed-results[data-ready]");
+      await retag("project:beta, type:report", "", []);
+
       step = "delete the imported folder";
       await imported.reload({ waitUntil: "domcontentloaded" });
       await imported.waitForSelector("#feed-results[data-ready]");

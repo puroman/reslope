@@ -221,7 +221,8 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     api.refuse(503, ({ path }) => path.endsWith("/comments/permissions"), 100);
     await page.locator("::-p-text(Load more replies)").click();
     await page.waitForSelector(".comment-conversation", { hidden: true });
-    expect(await page.$$eval(".comment-panel [role=alert]", alerts => alerts.length)).toBe(1);
+    // The panel first asks whether the artifact itself is closed, and then says why.
+    await page.waitForFunction(() => document.querySelectorAll(".comment-panel [role=alert]").length === 1);
     await page.waitForFunction(key => sessionStorage.getItem(key)?.includes("On page two"), {}, STORE);
   });
 

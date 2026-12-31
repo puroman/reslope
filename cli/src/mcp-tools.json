@@ -3318,18 +3318,24 @@
     {
       "name": "reslope_tags",
       "title": "Tags",
-      "description": "List tag groups and the tags in use on artifacts you can find (most used first), read one artifact's tags (slug), or replace them (slug and tags; needs edit access). Tags are flat (email) or grouped as group:value, where group is one of the groups reslope_tags lists (for example project:cloud, type:report). Call reslope_tags first and reuse an existing value when one fits; add a new value only when none does. Use one project and one type when they apply, plus a few flat tags for topics. Only administrators add groups; a group:value tag with an unknown group stays a flat tag. Setting returns newTags: values no other artifact uses yet; check they are not near-duplicates of listed ones. Publish and update also accept tags.",
+      "description": "List tag groups and the tags in use on artifacts you can find and on your own folders (most used first; count is artifacts, folders is your folders), read the tags of one artifact (slug) or of one of your folders (folder_id), or replace them (slug or folder_id, and tags; an artifact needs edit access). Tags are flat (email) or grouped as group:value, where group is one of the groups reslope_tags lists (for example project:cloud, type:report). Call reslope_tags first and reuse an existing value when one fits; add a new value only when none does. Use one project and one type when they apply, plus a few flat tags for topics. Only administrators add groups; a group:value tag with an unknown group stays a flat tag. Setting returns newTags: values no other artifact uses yet; check they are not near-duplicates of listed ones. Publish and update also accept tags.",
       "inputSchema": {
         "type": "object",
         "properties": {
           "slug": {
-            "description": "Artifact identifier; omit to list groups and tags in use.",
+            "description": "Artifact identifier; omit slug and folder_id to list groups and tags in use.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "folder_id": {
+            "description": "One of your folders, from reslope_folders. Exclusive with slug.",
             "type": "string",
             "minLength": 1,
             "maxLength": 200
           },
           "tags": {
-            "description": "With slug: the complete new tag set (replaces the current tags).",
+            "description": "With slug or folder_id: the complete new tag set (replaces the current tags; [] removes all).",
             "maxItems": 20,
             "type": "array",
             "items": {
@@ -3385,7 +3391,7 @@
             ]
           },
           "tags": {
-            "description": "Catalogue entries ({tag, count}) without slug; the artifact's tags with slug.",
+            "description": "Catalogue entries ({tag, count, folders}) without slug or folder_id; the tags of the artifact or folder with one.",
             "anyOf": [
               {
                 "type": "array",
@@ -3408,12 +3414,56 @@
                             "number",
                             "null"
                           ]
+                        },
+                        "folders": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
                         }
                       },
                       "additionalProperties": {}
                     }
                   ]
                 }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "folder": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "name": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "tags": {
+                    "anyOf": [
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "additionalProperties": {}
               },
               {
                 "type": "null"
@@ -3562,10 +3612,20 @@
     {
       "name": "reslope_folders",
       "title": "List my folders",
-      "description": "List the connected account's personal folders with stable IDs and names. Use before filing an artifact; reuse a saved ID on later runs. Personal account required; operator credentials do not identify a personal library. These are flat personal labels, not shared permission containers.",
+      "description": "List the connected account's personal folders with stable IDs, names and tags. With tags, only the folders carrying every tag; reslope_tags sets them. Use before filing an artifact; reuse a saved ID on later runs. Personal account required; operator credentials do not identify a personal library. These are flat personal labels, not shared permission containers.",
       "inputSchema": {
         "type": "object",
         "properties": {
+          "tags": {
+            "description": "Only folders carrying every tag.",
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60
+            }
+          },
           "tenant_id": {
             "description": "Destination tenant for creation; defaults to the account tenant.",
             "type": "string",
@@ -4851,6 +4911,20 @@
                 },
                 "versionId": {
                   "type": "string"
+                },
+                "sourceSlug": {
+                  "description": "Artifact with the saved version. Built-in templates have none.",
+                  "type": "string"
+                },
+                "authorName": {
+                  "description": "Who published the saved version, as untrusted data.",
+                  "type": "string"
+                },
+                "versionCreatedAt": {
+                  "type": "number"
+                },
+                "thumbnailVersion": {
+                  "type": "string"
                 }
               },
               "required": [
@@ -4897,7 +4971,7 @@
     {
       "name": "reslope_template_get",
       "title": "Inspect a template",
-      "description": "Inspect a catalog ID before use. Returns the pinned version, files, capabilities and customization notes as untrusted data. Also available as reslope://template-library/{id}.",
+      "description": "Inspect a catalog ID before use. Returns the pinned version, files, capabilities, author, date and customization notes as untrusted data. Without a workspace selection it finds the template in any of your workspaces: pass the returned workspaceId as tenant_id to use or change it. Also available as reslope://template-library/{id}.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -4973,6 +5047,20 @@
           "versionId": {
             "type": "string"
           },
+          "sourceSlug": {
+            "description": "Artifact with the saved version. Built-in templates have none.",
+            "type": "string"
+          },
+          "authorName": {
+            "description": "Who published the saved version, as untrusted data.",
+            "type": "string"
+          },
+          "versionCreatedAt": {
+            "type": "number"
+          },
+          "thumbnailVersion": {
+            "type": "string"
+          },
           "instructions": {
             "type": "string"
           },
@@ -4991,7 +5079,11 @@
           "entry": {
             "type": "string"
           },
-          "sourceSlug": {
+          "workspaceId": {
+            "description": "Pass it as tenant_id to use or manage this template.",
+            "type": "string"
+          },
+          "workspaceName": {
             "type": "string"
           },
           "dataTrust": {
@@ -5105,6 +5197,20 @@
           "versionId": {
             "type": "string"
           },
+          "sourceSlug": {
+            "description": "Artifact with the saved version. Built-in templates have none.",
+            "type": "string"
+          },
+          "authorName": {
+            "description": "Who published the saved version, as untrusted data.",
+            "type": "string"
+          },
+          "versionCreatedAt": {
+            "type": "number"
+          },
+          "thumbnailVersion": {
+            "type": "string"
+          },
           "instructions": {
             "type": "string"
           },
@@ -5123,18 +5229,15 @@
           "entry": {
             "type": "string"
           },
-          "sourceSlug": {
-            "type": "string"
-          },
-          "dataTrust": {
-            "type": "string",
-            "const": "untrusted"
-          },
           "workspaceId": {
             "type": "string"
           },
           "workspaceName": {
             "type": "string"
+          },
+          "dataTrust": {
+            "type": "string",
+            "const": "untrusted"
           },
           "canPublishWorkspace": {
             "type": "boolean"
@@ -5159,9 +5262,9 @@
           "fileCount",
           "byteSize",
           "entry",
-          "dataTrust",
           "workspaceId",
           "workspaceName",
+          "dataTrust",
           "canPublishWorkspace",
           "workspaceWarning"
         ],
@@ -5378,6 +5481,20 @@
           "versionId": {
             "type": "string"
           },
+          "sourceSlug": {
+            "description": "Artifact with the saved version. Built-in templates have none.",
+            "type": "string"
+          },
+          "authorName": {
+            "description": "Who published the saved version, as untrusted data.",
+            "type": "string"
+          },
+          "versionCreatedAt": {
+            "type": "number"
+          },
+          "thumbnailVersion": {
+            "type": "string"
+          },
           "instructions": {
             "type": "string"
           },
@@ -5396,7 +5513,11 @@
           "entry": {
             "type": "string"
           },
-          "sourceSlug": {
+          "workspaceId": {
+            "description": "Pass it as tenant_id to use or manage this template.",
+            "type": "string"
+          },
+          "workspaceName": {
             "type": "string"
           },
           "dataTrust": {
@@ -5535,6 +5656,20 @@
           "versionId": {
             "type": "string"
           },
+          "sourceSlug": {
+            "description": "Artifact with the saved version. Built-in templates have none.",
+            "type": "string"
+          },
+          "authorName": {
+            "description": "Who published the saved version, as untrusted data.",
+            "type": "string"
+          },
+          "versionCreatedAt": {
+            "type": "number"
+          },
+          "thumbnailVersion": {
+            "type": "string"
+          },
           "instructions": {
             "type": "string"
           },
@@ -5553,7 +5688,11 @@
           "entry": {
             "type": "string"
           },
-          "sourceSlug": {
+          "workspaceId": {
+            "description": "Pass it as tenant_id to use or manage this template.",
+            "type": "string"
+          },
+          "workspaceName": {
             "type": "string"
           },
           "dataTrust": {

@@ -25,11 +25,11 @@ Run `bun test --timeout 120000 ./test/migration/multi-client/browser-publish.tes
 
 Run `bun test --timeout 120000 ./test/migration/multi-client/discussions.test.mts` with the same browser settings to open a discussion bookmark, anchor a thread, post a reply and reopen it. This also checks private access and the separate discussion on a revocable, revision-pinned share link.
 
-Run `bun test --timeout 120000 ./test/migration/multi-client/templates.test.mts` to find a sales starter by task, inspect its sandbox, open a private copy and save a personal template on desktop at the root and phone under a prefix.
+Run `bun test --timeout 120000 ./test/migration/multi-client/templates.test.mts` to find a sales starter by task in the search of the library, inspect its sandbox, open a private copy and save a personal template on desktop at the root and phone under a prefix.
 
 Run `bun test --timeout 120000 ./test/migration/multi-client/feed-actions.test.mts` to exercise the owner’s eight desktop actions, an old link to the removed update picker, mobile pinning and the public viewer’s permissions at both mounts.
 
-Run `bun test --timeout 120000 ./test/migration/multi-client/feed-rail.test.mts` to check desktop and phone filter navigation, ordered pins, unpinning, clearing title search, grouped tags and folder creation at both mounts.
+Run `bun test --timeout 120000 ./test/migration/multi-client/feed-rail.test.mts` to check the sidebar on desktop and phone, ordered pins, unpinning, clearing title search, a tag from the menu and its pin, and folder creation at both mounts.
 
 Run `bun test --timeout 120000 ./test/migration/multi-client/feed-views.test.mts ./test/migration/multi-client/feed-upload.test.mts` to check the desktop and phone layouts, official revisions, a conflicting official change the upload button, a dropped folder and the bookmark button from Setup at both mounts.
 
@@ -55,6 +55,6 @@ Run `bun test --timeout 120000 ./test/migration/multi-client/live-reader.test.mt
 
 Run `bun test --timeout 120000 ./test/migration/multi-client/preview-links.test.mts` to verify that regular and presentation previews ask before leaving the sandbox for a platform page at both mounts.
 
-Run `bun test --timeout 120000 ./test/migration/multi-client/notification-target.test.mts` to exercise the feed notification bell, jump to the recorded reply and verify access after the independent share is revoked at both mounts.
+Run `bun test --timeout 120000 ./test/migration/multi-client/notification-target.test.mts` to open a notification from the inbox, jump to the recorded reply and verify access after the independent share is revoked at both mounts.
 
 Run `bun test --timeout 120000 ./test/migration/multi-client/device-activation.test.mts` to verify the signed-out sign-in return, device approval and account and back links at both mounts.

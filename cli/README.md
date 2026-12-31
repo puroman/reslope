@@ -223,6 +223,8 @@ reslope folders list --json
 reslope folders create "Quarterly reports"            # prints the ID
 reslope set FIRST_SLUG SECOND_SLUG --folder fld_EXAMPLE   # both or none
 reslope set --folder none -- YOUR_SLUG
+reslope folders tags fld_EXAMPLE project:cloud reports    # the complete new set; --clear removes all
+reslope folders list --tag project:cloud
 reslope pins add YOUR_SLUG
 ```
 
@@ -239,12 +241,14 @@ Reuse an ID only on that server and account. Folders and pins belong to a person
   `--folder` alone. Into a shared folder, access that you set by hand is replaced. Out of it, what
   followed the folder follows your shared library or your sharing defaults, which can be more open; what you set by hand stays as it is.
 - **`folders create` and `rename`** refuse a name of more than 40 characters, and one you already have, in upper or lower case.
+- **`folders tags`** shows the tags of a folder, or replaces them. They look like those of artifacts, and only you see them. `reslope tags`
+  counts them in `folders`. A server without the feature `folder-tags` is refused (`not_supported`), also for `folders list --tag`.
 - **`folders delete`** asks first; without a terminal it needs `--yes`, and `--dry-run` only shows. The artifacts stay and are
   in no folder then. For a shared folder it also stops the sharing, and shows first what that changes for each artifact.
 - **`folders export`** writes your folders and what is in them as JSON, with `--out FILE` to a new file. `--force` replaces one.
 - **`folders import FILE`** only adds. It matches folders by name and files artifacts that are in no folder yet. A file with a
   mistake, more than 50 folders or more than 500 artifacts is refused before anything is sent. Exit code 5: something is not
-  as the file says; `notFiled` gives each artifact with the reason. `--dry-run` shows this without sending anything.
+  as the file says; `notFiled` gives each artifact with the reason. A new folder also gets its tags, and `tagsNotSaved` names one that did not. `--dry-run` shows this without sending anything.
 - **`pins`** `list`, `add` and `remove` manage what you pinned; the last pinned comes first. Adding one again only moves it to
   the top. `remove` says so if an artifact was not pinned.
 
@@ -1100,6 +1104,8 @@ reslope notifications mark-read --all
   browser. Data that it brought stays. A key stays valid at the other service until you end it there.
 - **`notifications`** works with the everyday sign-in, on a server with the feature `token-notifications`. Listing marks nothing
   as read. `mark-read --all` marks what is there when it looks, so one that arrives meanwhile stays unread.
+  With `--json` a notification has the `slug` and `versionId` to open, on a server with the feature `notification-artifact`. They
+  are missing if you cannot open the artifact at its main address.
 - **Questions:** `tokens revoke`, `apps disconnect` and `connectors disconnect` ask in a terminal. Elsewhere and with `--json`
   they need `--yes`.
 - **A lost answer** is never reported as done, and neither is "not found" (404): look at the list then. Several tokens, apps or

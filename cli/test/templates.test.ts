@@ -9,7 +9,7 @@ function catalog(features = ["template-library"], loseReply = false, retained = 
   const requests: { path: string; method: string; body?: unknown; query: object }[] = [];
   const detail = { id: "library-1", title: "CRM\n\x1b[2J", kind: "single", scope: "personal", description: "Pipeline",
     matches: ["title"], capabilities: ["db"], aliases: ["sales"], instructions: "Change the labels", entry: "index.html", files: ["index.html"],
-    versionId: "v1", byteSize: 90, fileCount: 1, canManage: true, previewHtml: "<html>untrusted</html>" };
+    versionId: "v1", sourceSlug: "sales-board", authorName: "Bob\x1b[2J", versionCreatedAt: 86_400_000, byteSize: 90, fileCount: 1, canManage: true, previewHtml: "<html>untrusted</html>" };
   const workspace = { workspaceName: "Sample", workspaceId: "w1", canPublishWorkspace: false };
   const send = (async (url: string, init: RequestInit) => {
     const { pathname, searchParams } = new URL(url);
@@ -40,11 +40,14 @@ it("searches by task with filters, inspects, and creates a private copy on a pre
   expect(search).toMatchObject({ code: 0, out: expect.stringContaining("library-1") });
   expect(search.out).not.toContain("\x1b");
   expect(search.out).toContain("Sales (w2)");
+  expect(search.out).toMatch(/Saved version by Bob[^\n]*, 1970-01-02T/);
   expect(search.out).toContain("--tenant");
   expect(requests[0]).toMatchObject({ method: "GET", path: "/reports/api/v1/templates", query: { q: "manage sales", scope: "personal", capability: "db", kind: "single", limit: "1", offset: "1" } });
   const show = await command("show", "library-1", "--json");
   expect(JSON.parse(show.out)).toMatchObject({ entry: "index.html", instructions: "Change the labels" });
   expect(show.out).not.toContain("previewHtml");
+  expect(JSON.parse(show.out)).toMatchObject({ sourceSlug: "sales-board", versionCreatedAt: 86_400_000, workspaceId: "w1" });
+  expect((await command("show", "library-1")).out).toContain("Workspace Sample (w1)");
   const use = await command("use", "library-1", "--title", "Accounts", "--request-id", "copy-1234", "--json");
   expect(JSON.parse(use.out)).toMatchObject({ slug: "copy", versionId: "v1" });
   expect(requests.at(-1)).toMatchObject({ path: "/reports/api/v1/templates/library-1/use", method: "POST", body: { title: "Accounts", requestId: "copy-1234" } });

@@ -5,7 +5,7 @@ import type { ComponentPropsWithRef } from "react";
 export type Tone = "neutral" | "success" | "warning" | "danger";
 
 const chipVariants = cva(
-  "ds-chip inline-flex min-h-5 items-center gap-1 rounded-md px-1.5 text-[13px]/[18px] font-normal whitespace-nowrap sm:text-xs",
+  "ds-chip inline-flex min-h-5 items-center gap-1 rounded-md px-1.5 text-note font-normal whitespace-nowrap sm:text-xs",
   {
     variants: {
       tone: {

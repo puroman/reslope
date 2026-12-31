@@ -70,4 +70,10 @@ CREATE TABLE template_requests (
     id: "0008-version-icon",
     sql: "ALTER TABLE versions ADD COLUMN icon TEXT;",
   },
+  {
+    // Tags of a person's own folders, which the pages call collections. Nobody else sees them.
+    id: "0009-folder-tags",
+    sql: `CREATE TABLE IF NOT EXISTS folder_tags (folder_id TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE,
+  tag TEXT NOT NULL, added_at BIGINT NOT NULL, PRIMARY KEY (folder_id, tag));`,
+  },
 ];

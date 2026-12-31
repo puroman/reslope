@@ -1,4 +1,4 @@
-/** A server that keeps tags on collections always sends the list, also an empty one. Without it, nobody is offered to set them. */
+/** A server that keeps tags on collections (`folder-tags`) always sends the list, also an empty one. Without it, nobody is offered to set them. */
 export type Folder = { id: string; name: string; createdAt: number; tags?: string[] };
 export type FolderState = { folders: Folder[]; assign: Record<string, string> };
 
