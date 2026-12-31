@@ -70,11 +70,11 @@ export async function readDirectory(viewer: ListViewer, input: DirectoryQuery, o
   const [saved, groups, tenants] = await Promise.all([personal && user ? listFolders(user) : [], personal ? listTagGroups() : [], peopleTenants(session)]);
   const folders = saved.map(({ id, name, createdAt, tags }) => ({ id, name, createdAt, tags }));
   const tagGroups = groups.map(({ name, label }) => ({ name, label }));
-  const plan = browse(input, folders);
+  const plan = browse(input, folders, groups.map(g => g.name));
   const templates = plan.librarySearch && options.request && viewer.session
     ? await templateEntries(options.request, viewer.session, input.q) : [];
   const relationships = !!options.includeFeedRelationships;
-  const { rows, matched, owned, ...page } = await catalogRows(user, plan, groups.map(g => g.name), !!options.onCardCandidates, relationships, templates);
+  const { rows, matched, owned, ...page } = await catalogRows(user, plan, !!options.onCardCandidates, relationships, templates);
   options.onCardCandidates?.(rows.flatMap(row => row.snapshot_time == null ? [] : [{
     slug: String(row.slug), id: String(row.id), publishedTime: Number(row.published_time), snapshotTime: new Date(row.snapshot_time as string).valueOf(),
   }]));

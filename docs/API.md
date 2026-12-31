@@ -703,7 +703,11 @@ When the instance advertises `mixed-feed`, ask for `GET /api/v1/feed?entries=mix
 Read `entries` in order. An entry with `kind: "artifact"` gives the `slug` of a card in `sites`.
 An entry with `kind: "collection"` gives its `id`, `name`, matching `count`, newest `updatedAt`
 and `previews`, up to three cards in the same format as `sites`, newest first.
-Only the viewer's own collections with matching artifacts appear. A filed artifact appears inside its collection.
+A filed artifact appears inside its collection. Only the viewer's own collections appear.
+In `mixed` and `collections`, a collection matches if its own tags or a visible artifact's tags satisfy the filter.
+Tags in one configured group are alternatives. Each other group and each ungrouped tag must match too.
+A direct collection match includes visible members under the other filters, even if their own tags differ.
+A tag alone can also find an empty collection. Sharing never exposes the owner's collection tags.
 Inside a folder and in Public, entries are individual artifacts. Recent history stays on the device.
 
 The server applies filters before grouping. It orders by newest update or, with `sort=title`, by the first
@@ -721,7 +725,7 @@ The default feed includes collections with no visible artifacts. They have `coun
 time as `updatedAt`. Artifact filters and narrower scopes return only collections with matches. Public returns none.
 
 With the `library-search` feature, `GET /api/v1/feed?entries=search&q=orchard` searches across the library.
-Send nonempty `q` or the server returns 400. Artifact titles and collection names match literal text.
+Send nonempty `q` or the server returns 400. Artifact titles, personal collection names and the viewer's own collection tags match literal text.
 A matching artifact gets its own entry even if its collection also matches. A matching collection has
 the same count and previews as in the library, even when a retired artifact matches the search directly.
 An empty collection uses its creation time.
