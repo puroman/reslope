@@ -1,8 +1,9 @@
-import type { ReaderActionsProps } from "@reslope/ui/comments/reader-actions";
-import type { InPanel } from "../reader-group";
+import type { InPanel } from "../reader-bar";
 
-/** `Reader` in apps/desktop/src/app/calls.ts is the other end. What the app's top panel draws for an open artifact. Codes and numbers only: the panel has its own words, so no page can write there. */
+/** `Reader` in apps/desktop/src/app/calls.ts is the other end. What the app's top panel draws for an open artifact. Besides the name, codes and numbers only: the panel has its own words, so no page can write there. */
 interface ReaderState {
+  /** The name of the artifact, at most 200 characters. */
+  title?: string;
   /** Null for a person who has no comments here. `open` is null until they are counted, and only when `ready` does a press on the button do something. */
   comments: { open: number | null; unread: number; ready: boolean } | null;
   share: boolean;
@@ -15,6 +16,8 @@ interface ReaderState {
   tab: { left: number; width: number; gone?: number } | null;
   /** Goes up each time that the keyboard comes back to the panel. */
   home: number;
+  /** The artifact has the whole window, and the panel goes. The page has the way back to it. */
+  full?: true;
 }
 declare global { interface Window { reslopeReader?: ReaderState | null; } }
 
@@ -24,14 +27,3 @@ export function tell(state: ReaderState | null) {
   window.reslopeReader = state;
   window.dispatchEvent(new Event("reslope:reader"));
 }
-
-type Discussion = Pick<ReaderActionsProps, "comments" | "like">;
-const none: Discussion = {};
-let discussion = none;
-const listeners = new Set<() => void>();
-/** Comments and likes are known deep inside the discussion. The group takes them from here. */
-export const discussions = {
-  get: () => discussion,
-  set(next = none) { discussion = next; for (const changed of listeners) changed(); },
-  subscribe(changed: () => void) { listeners.add(changed); return () => { listeners.delete(changed); }; },
-};

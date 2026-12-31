@@ -41,6 +41,7 @@ export function useReaderCanvas(frameRef: RefObject<HTMLIFrameElement | null>, f
     const before = { root: root.backgroundColor, body: body.backgroundColor, meta: meta?.getAttribute("content") };
     return () => {
       delete document.documentElement.dataset.canvasColor;
+      delete document.documentElement.dataset.canvasTone;
       root.removeProperty("--fs-canvas");
       root.backgroundColor = before.root;
       body.backgroundColor = before.body;
@@ -53,7 +54,10 @@ export function useReaderCanvas(frameRef: RefObject<HTMLIFrameElement | null>, f
     root.style.backgroundColor = document.body.style.backgroundColor = color;
     // The theme writes this one again when it changes.
     root.dataset.canvasColor = color;
+    // The panels over the artifact go along with it.
+    const [r = 255, g = 255, b = 255] = color.startsWith("#") ? [1, 3, 5].map(at => Number.parseInt(color.slice(at, at + 2), 16)) : color.match(/[\d.]+/g)?.map(Number) ?? [];
+    root.dataset.canvasTone = r * .299 + g * .587 + b * .114 < 128 ? "dark" : "light";
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", color);
-  }, [color]);
+  }, [color, resolved]);
   return sendTheme;
 }

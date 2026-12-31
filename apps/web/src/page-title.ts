@@ -10,7 +10,8 @@ export function pageTitle(data: ShellPage, t: Translator): string {
   const shareTitle = (share?.kind === "read" && share.publicCard ? share.title : undefined) ?? t(share?.kind === "gone" ? "This link no longer works" : "Protected content");
   const headings = {
     account: t("Settings"),
-    "notification-target": t("Notifications"),
+    inbox: t("Inbox"),
+    "notification-target": t("Inbox"),
     administration: t("Administration is in the command line"),
     "agent-setup": t("Connect an agent"),
     "agent-reference": t("Full publishing guide"),

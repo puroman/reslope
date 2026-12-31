@@ -2,11 +2,11 @@ import type { Page } from "puppeteer-core";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { openScreen } from "./fixtures/screen";
 
-const TOGGLE = 'header [aria-label="Toggle sidebar"]', RAIL = "#feed-filters";
+const TOGGLE = '.app-toggle [aria-label="Toggle sidebar"]', RAIL = "#feed-filters";
 
 describe.skipIf(!process.env.E2E_CHROME)("The sidebar in the browser", () => {
   let screen: Awaited<ReturnType<typeof openScreen>>, page: Page;
-  beforeAll(async () => { screen = await openScreen("test/fixtures/app-shell.tsx", async (_request, response) => { response.end("{}"); }); }, 60_000);
+  beforeAll(async () => { screen = await openScreen("test/fixtures/app-shell.tsx", async (_request, response) => { response.end('{"hasUnread":true,"items":[],"nextCursor":null}'); }); }, 60_000);
   afterAll(() => screen?.close());
   beforeEach(async () => {
     await page?.close();
@@ -50,7 +50,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The sidebar in the browser", () => {
 
   it("has the search of the phone app on a narrow page: a button in the drawer, and the field over the list", async () => {
     await open(390, 16, "/?signed-in");
-    await page.waitForSelector('[aria-label="Ann Lee"]');
+    await page.waitForSelector('[aria-label="Display"]');
     expect(await field()).toEqual([]);
     await page.click(TOGGLE);
     await expect.poll(async () => (await rail()).left).toBe(0);
@@ -151,18 +151,39 @@ describe.skipIf(!process.env.E2E_CHROME)("The sidebar in the browser", () => {
     await page.setViewport({ ...viewport, hasTouch: true, isMobile: true });
     await (await page.createCDPSession()).send("Page.setFontSizes", { fontSizes: { standard: fontSize } });
     await page.goto(screen.origin + "/?signed-in");
-    await page.waitForSelector('[aria-label="Ann Lee"]');
+    await page.waitForSelector('[aria-label="Display"]');
   };
   it.each([[320, 24], [320, 32], [375, 32], [402, 32]])("keeps the title and every button of the head on a %i px screen with a font of %i px", async (width, fontSize) => {
     await signedIn({ width, height: 800 }, fontSize);
-    const head = await page.$$eval(".app-head h1, .app-head button", nodes => nodes.map(node => { const { left, right, width } = node.getBoundingClientRect(); return { name: node.getAttribute("aria-label") ?? node.textContent, left, right, width }; }));
-    expect(head.map(({ name }) => name)).toEqual(["Toggle sidebar", "Artifacts", "Display", "Upload", "Notifications", "Ann Lee"]);
+    const head = await page.$$eval(".app-toggle button, .app-head h1, .app-head button", nodes => nodes.map(node => { const { left, right, width } = node.getBoundingClientRect(); return { name: node.getAttribute("aria-label") ?? node.textContent, left, right, width }; }));
+    expect(head.map(({ name }) => name)).toEqual(["Toggle sidebar", "Artifacts", "Display", "Upload"]);
+    expect(head[0].right).toBeLessThanOrEqual(head[1].left);
     for (const { name, left, right, width: wide } of head) expect([name, left >= 0, right <= width, wide > 20]).toEqual([name, true, true, true]);
   });
 
-  it.each(["Display", "Ann Lee"])("fits the page to the screen when the phone is turned with the menu of %s open", async name => {
+  it.each([1280, 390])("has the account and the notifications only in the sidebar, %i px wide", async width => {
+    await open(width, 16, "/?signed-in");
+    const head = () => page.$$eval(".app-head button", nodes => nodes.map(node => node.getAttribute("aria-label")));
+    const news = () => page.$eval(TOGGLE, node => node.getAttribute("aria-description"));
+    const buttons = ["Display", "Upload"], wide = width > 1000, place = () => page.$eval(TOGGLE, node => node.getBoundingClientRect().toJSON()), before = await place(), end = (await rail()).right;
+    await expect.poll(async () => (await rail()).shut).toBe(!wide);
+    expect(await head()).toEqual(buttons);
+    if (wide) await page.click(TOGGLE);
+    await expect.poll(async () => (await rail()).shut).toBe(true);
+    expect(await head()).toEqual(buttons);
+    // It stays at the right end of the open sidebar, and at the left end of the bar without one.
+    if (wide) expect([before.right <= end && before.right > end - 24, (await place()).x < 20, (await place()).y]).toEqual([true, true, before.y]);
+    else expect(await place()).toEqual(before);
+    // A closed sidebar says that something in it is unread.
+    await expect.poll(news).toBe("Some unread");
+    await page.click(TOGGLE);
+    await expect.poll(async () => (await rail()).left).toBe(0);
+    expect(await news()).toBeNull();
+  });
+
+  it("fits the page to the screen when the phone is turned with a menu open", async () => {
     await signedIn({ width: 874, height: 402 });
-    await page.locator(`[aria-label="${name}"]`).click();
+    await page.locator('[aria-label="Display"]').click();
     await page.waitForSelector("[role=menu][data-open]");
     await page.setViewport({ width: 402, height: 874, hasTouch: true, isMobile: true });
     await expect.poll(() => page.$eval("[role=menu]", menu => menu.getBoundingClientRect().right <= 402)).toBe(true);

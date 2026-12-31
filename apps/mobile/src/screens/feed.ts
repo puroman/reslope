@@ -12,6 +12,7 @@ export interface Feed<T> {
   partialPins?: boolean;
   /** Without the pinned ones, and each one once. */
   items: T[];
+  tags?: string[];
   /** The page to ask for next, if there are more. */
   next?: number;
   /** It came in more than one page. */
@@ -82,7 +83,7 @@ export function createFeed<T>(read: (page: number, signal: AbortSignal) => Promi
       said = answer;
       known?.();
       extra?.abort();
-      show({ ...((answer.allPins || feed.partialPins) && { partialPins: !!answer.allPins }), next: answer.more ? 1 : undefined, gone: answer.gone, long: false, refreshing: false, problem: undefined, stuck: false, missed: feed.pinned ? feed.missed : 0, round: feed.round + 1 });
+      show({ ...((answer.allPins || feed.partialPins) && { partialPins: !!answer.allPins }), next: answer.more ? 1 : undefined, gone: answer.gone, tags: answer.tags, long: false, refreshing: false, problem: undefined, stuck: false, missed: feed.pinned ? feed.missed : 0, round: feed.round + 1 });
       if (answer.allPins) {
         const stop = extra = new AbortController();
         void answer.allPins(stop.signal).then(pinned => {

@@ -1,6 +1,6 @@
 import type { ComponentProps } from "react";
 import { CollectionView } from "@reslope/ui/collection";
-import { useNotifications } from "@reslope/ui/notifications";
+import { useInboxBadge } from "@reslope/ui/inbox/badge";
 import { useSearchParams } from "react-router";
 import { AccountCluster } from "./app-shell";
 import { LinkGone, NoAccess } from "./browser-pages";
@@ -16,7 +16,7 @@ export function Collection({ token, basename, t, signInEnabled }: {
 }) {
   const [params, navigate] = useSearchParams();
   const { account, refreshAuth } = useWorkspaceAccount(signInEnabled);
-  const notifications = useNotifications(Boolean(account.user));
+  const notifications = useInboxBadge(Boolean(account.user));
   return <CollectionView key={token} token={token} params={params} t={t} Link={RouterLink} SiteLink={ArtifactLink} homeHref="/"
     apiUrl={mountedPath(basename, `/api/v1/collections/${encodeURIComponent(token)}`)}
     accountSlot={<AccountCluster account={account} refreshAuth={refreshAuth} notifications={notifications} />}

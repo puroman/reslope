@@ -3,6 +3,8 @@ import { Banner, Button, Segmented, SettingsItem, SettingsRows } from "../design
 import { PageSection, pageColumn } from "../page-section";
 import { useUi } from "../runtime";
 import NewArtifactAccess, { useNewArtifactAccess } from "../sharing/new-artifact-access";
+import { feedViews, type FeedView } from "../feed/controls";
+import { useUsualView } from "../feed/use-feed-view";
 import { useTheme, type ThemeMode } from "../theme";
 import AppsAndTokens, { useAppsAndTokens } from "./apps-and-tokens";
 import ClaimArtifacts, { useBrowserDrafts } from "./claim-artifacts";
@@ -13,11 +15,14 @@ import { usePackageJobs } from "./use-package-jobs";
 const SECTIONS: Record<string, string> = { sharing: "new-artifacts", tokens: "apps", connections: "apps", uploads: "uploads", claim: "browser" };
 
 function Appearance() {
-  const { t } = useUi(), { mode, setMode } = useTheme();
+  const { t } = useUi(), { mode, setMode } = useTheme(), [view, setView] = useUsualView();
   return <PageSection id="appearance" title={t("Appearance")}>
     <SettingsRows><SettingsItem title={t("Theme")}>
       <Segmented aria-label={t("Theme")} value={mode} onValueChange={value => setMode(value as ThemeMode)}
         options={[{ value: "system", label: t("System") }, { value: "light", label: t("Light") }, { value: "dark", label: t("Dark") }]} />
+    </SettingsItem>
+    <SettingsItem title={t("Default layout")} description={t("For views where you have not chosen one.")}>
+      <Segmented aria-label={t("Default layout")} value={view} onValueChange={value => setView(value as FeedView)} options={feedViews.map(([value, label]) => ({ value, label: t(label) }))} />
     </SettingsItem></SettingsRows>
   </PageSection>;
 }

@@ -37,7 +37,7 @@ export function TemplateCover({ item }: { item: TemplateSummary }) {
   const id = item.scope === "builtin" && Object.hasOwn(shapes, item.id) ? item.id as keyof typeof shapes : undefined;
   const shape = id ? shapes[id] : item.kind === "folder" ? "board" : "report";
   const tone = id ? tones[id] : item.scope === "workspace" ? "text-(--color-avatar-6)" : "text-(--color-avatar-2)";
-  return <svg viewBox="0 0 240 108" aria-hidden="true" className={cn("w-full rounded-lg bg-current/10 dark:bg-current/25", tone)} fill="currentColor">
+  return <svg viewBox="0 0 240 108" aria-hidden="true" className={cn("w-full bg-current/10 dark:bg-current/25", tone)} fill="currentColor">
     <rect x="37" y="16" width="166" height="86" rx="6" opacity=".12" />
     <rect x="37" y="13" width="166" height="86" rx="6" fill="var(--card)" />
     {shape === "deck" ? <>

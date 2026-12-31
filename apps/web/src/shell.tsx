@@ -4,6 +4,7 @@ import { FileX, LockKeyhole, Search, Server } from "lucide-react";
 import { useCallback, useContext, useEffect, useEffectEvent, useMemo } from "react";
 import { useLoaderData, useLocation, useNavigate, useRevalidator } from "react-router";
 import { ArtifactPage } from "./reader";
+import { InboxPage } from "./inbox-page";
 import { LaunchPage } from "./launch-page";
 import { NotificationTargetPage } from "./notification-target";
 import { AuthorizationPage, DeviceActivationPage, MainPasscodePage, ReaderRecoveryPage, SharePage } from "./browser-pages";
@@ -91,6 +92,7 @@ function Screen({ data }: { data: ShellPage }) {
   const collectionToken = collectionParam && /^[A-Za-z0-9_-]{1,200}$/.test(collectionParam) ? collectionParam : null;
   const recovery = data.page === "reader-denied" || data.page === "reader-version-missing" ? data : null;
   const guide = data.page === "agent-setup" || data.page === "agent-reference" ? data : null;
+  const inbox = data.page === "inbox" ? data : null;
   const accountPage = data.page === "account" ? data : null;
   const listing = "presentation" in data ? data.presentation : undefined;
   const landing = data.page === "home" && data.instance?.signInEnabled && !listing && !recent;
@@ -105,7 +107,7 @@ function Screen({ data }: { data: ShellPage }) {
   const artifact = data.page === "artifact" ? data.artifact : data.page === "launch" && data.result.state === "ready" ? data.result.artifact : data.page === "notification-target" ? data.target?.artifact : undefined;
 
   return (
-    <Document data={data}><UiProvider siteName={name} t={t} path={path} locale={data.locale} emailDomains={artifact?.management?.emailDomains ?? data.instance?.signInDomains}><ThemeProvider><LucideProvider><TooltipProvider><ToastRegion><ConfirmProvider>
+    <Document data={data}><UiProvider siteName={name} mark={data.instance?.mark} t={t} path={path} locale={data.locale} emailDomains={artifact?.management?.emailDomains ?? data.instance?.signInDomains}><ThemeProvider><LucideProvider><TooltipProvider><ToastRegion><ConfirmProvider>
       <a className="skip-link" href="#main">{t("Skip to content")}</a>
       <PageProgress />
       <PageToasts />
@@ -113,7 +115,7 @@ function Screen({ data }: { data: ShellPage }) {
       {(error || recovery) && ofArtifact && <BackFromStrip basePath={basePath} />}
       {data.instance?.analytics && <BrowserAnalyticsMount analytics={data.instance.analytics} basePath={basePath} signInEnabled={Boolean(data.instance.signInEnabled)} />}
       <WelcomeNotice />
-      {guide ? <AgentPage data={guide} /> : accountPage ? <AccountPage key={accountPage.account.user?.id ?? "guest"} data={accountPage} />
+      {guide ? <AgentPage data={guide} /> : accountPage ? <AccountPage key={accountPage.account.user?.id ?? "guest"} data={accountPage} /> : inbox ? <InboxPage key={inbox.account.user?.id} data={inbox} />
         : landing ? <AccountLanding instance={data.instance} /> : data.page === "home" ? <FeedWorkspace signInEnabled={Boolean(data.instance?.signInEnabled)} listing={listing}>
         {listing && <Directory key={pathname + search} listing={listing} t={t} />}
       </FeedWorkspace> : data.page === "collection" ? <Collection token={data.token} basename={base} t={t}

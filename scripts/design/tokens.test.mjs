@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { checkTextContrast, generate } from "./tokens.mjs";
+import { checkTextContrast, generate, themes } from "./palette.mjs";
 
 test("emits deterministic stylesheets for the approved palette", () => {
   const { files } = generate();
@@ -64,6 +64,19 @@ test("takes the installation's accent color for the brand and the focus ring onl
   assert.deepEqual(changed, ["ring", "sidebar-ring", "brand"]);
 });
 
+test("lets every theme and any accent through the contrast check", () => {
+  for (const theme of Object.keys(themes)) for (const accent of ["#76ded3", "#1e3a8a", "#facc15", "#dc2626", "#16a34a", "#7c3aed", "#000000", "#ffffff"]) {
+    assert.deepEqual(generate({ accent, theme }).contrastFailures, [], `${theme} ${accent}`);
+  }
+});
+
+test("a theme changes the grays only", () => {
+  const [ours, theirs] = ["neutral", "warm"].map(theme => values(block(generate({ theme }).files["tokens.css"], ":root")));
+  const changed = Object.keys(ours).filter(name => ours[name] !== theirs[name]);
+  assert.ok(changed.includes("background") && changed.includes("foreground"));
+  for (const name of ["card", "brand", "ring", "success", "destructive", "color-avatar-0"]) assert.ok(!changed.includes(name), name);
+});
+
 // `apps/mobile/test/theme.test.mts` compiles this file with Uniwind.
 const native = generate().files["native.css"];
 
@@ -73,7 +86,7 @@ test("gives an iPhone the web's colors and shadows, and Android the same but for
   const [light, dark] = [["light", ":root"], ["dark", 'html[data-theme="dark"]']].map(([mode, selector]) => {
     const tokens = values(block(web, selector));
     const expected = Object.fromEntries(Object.entries(tokens)
-      .filter(([name]) => !/^(chevron|glass|glass-strong)$/.test(name))
+      .filter(([name]) => !/^(chevron|glass|glass-strong|glass-panel)$/.test(name))
       .map(([name, value]) => [/^(color|shadow)-/.test(name) ? name : `color-${name}`, value.replace(/var\(--([\w-]+)\)/g, (_, source) => tokens[source])]));
     const shared = values(block(native, `@variant ${mode}`));
     const [ios, android] = systems.map(system => Object.fromEntries(Object.entries(shared)

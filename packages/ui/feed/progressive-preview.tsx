@@ -17,6 +17,9 @@ const frameClass = cn(
   "opacity-0 transition-opacity duration-(--duration-base) ease-out group-data-[preview-state=ready]/preview:opacity-100",
 );
 
+/* A picture can be transparent, and then the drawn cover must not show through. The ground ends a pixel before the edge, where it would shine around a dark picture. */
+const groundClass = "bg-[linear-gradient(var(--color-preview-light),var(--color-preview-light))] bg-size-[calc(100%-2px)_calc(100%-2px)] bg-center bg-no-repeat";
+
 type State = "cover" | "loading" | "ready";
 
 export default function ProgressivePreview({ site, src }: Preview) {
@@ -37,7 +40,7 @@ function Card({ site, src }: Preview) {
   }
   return <div className={previewClass} data-preview-state={image ? "image" : "cover"}>
     <ArtifactCover site={site} />
-    {image && <img className="pointer-events-none absolute inset-0 size-full max-w-none bg-(--color-preview-light) object-cover object-top select-none" alt="" draggable={false} loading="lazy" decoding="async"
+    {image && <img className={cn(groundClass, "pointer-events-none absolute inset-0 size-full max-w-none object-cover object-top select-none")} alt="" draggable={false} loading="lazy" decoding="async"
       src={path(`/api/thumbnails/${encodeURIComponent(site.slug)}?v=${encodeURIComponent(image)}`)} onError={() => setMissing(true)} />}
   </div>;
 }

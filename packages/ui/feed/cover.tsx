@@ -1,7 +1,7 @@
 import { Folder, Globe, FileText } from "lucide-react";
 import type { CardSite } from "./model";
 
-const coverClass = "artifact-cover box-border flex h-full flex-col items-start justify-between gap-2 overflow-hidden bg-muted p-4 text-(--color-text-secondary) sm:gap-4 sm:p-6";
+const coverClass = "artifact-cover box-border flex h-full flex-col items-start justify-between gap-2 overflow-hidden bg-card p-4 text-(--color-text-secondary) sm:gap-4 sm:p-6";
 
 const symbols = { single: Globe, folder: Folder, document: FileText };
 export default function Cover({ site: { kind, title } }: { site: Pick<CardSite, "kind" | "title"> }) {

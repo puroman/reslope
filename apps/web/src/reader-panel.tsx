@@ -1,10 +1,10 @@
 import { X } from "lucide-react";
 import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
 import { cn } from "@reslope/ui/cn";
-import { Button } from "@reslope/ui/design";
+import { Button, panelSurface } from "@reslope/ui/design";
 
 /* Beside the artifact on a wide screen, a sheet over its lower part on a phone. The sheet stays above the keyboard. */
-const panelClass = cn("reader-data-panel fixed inset-[0_0_0_auto] z-(--layer-popover) flex w-(--reader-data-width) flex-col border-s border-input bg-card text-base/6 text-foreground shadow-(--shadow-md) sm:text-sm/5",
+const panelClass = cn("reader-data-panel fixed inset-[0_0_0_auto] z-(--layer-popover) flex w-(--reader-data-width) flex-col border-s border-border text-base/6 shadow-(--shadow-md) sm:text-sm/5", panelSurface,
   "max-sm:inset-[auto_0_var(--comment-keyboard-inset,0px)] max-sm:h-[min(calc(var(--control-lg)*11),calc(100dvh-var(--comment-keyboard-inset,0px)))] max-sm:w-auto max-sm:rounded-t-2xl max-sm:border");
 const bodyClass = cn("reader-data-body min-h-0 flex-1 overflow-auto overscroll-contain p-4 [scrollbar-gutter:stable]",
   "[&_h3]:m-0 [&_h3]:mb-2 [&_h3]:text-[length:inherit] [&_h3]:font-medium");
@@ -30,7 +30,7 @@ export function ReaderPanel({ title, place = "", closeLabel, close, className, b
     heading.current?.focus({ preventScroll: true });
     if (body.current) body.current.scrollTop = 0;
   }, [place]);
-  return <aside className={cn(panelClass, className)} aria-labelledby={id} onKeyDown={event => {
+  return <aside data-on-canvas className={cn(panelClass, className)} aria-labelledby={id} onKeyDown={event => {
     if (event.key !== "Escape" || event.defaultPrevented || (event.target as HTMLElement).closest('[role="dialog"], [role="alertdialog"]')) return;
     event.preventDefault();
     close();

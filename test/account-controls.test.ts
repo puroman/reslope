@@ -70,57 +70,40 @@ it("reserves the avatar during a check unless home can already offer sign-in", a
   expect(host.querySelector("a,button")).toBeNull();
 });
 
-it("offers a local owner the menu without sign-out or another account", async () => {
+it("offers a local owner the menu without sign-out", async () => {
   await menu({ configured: false, account: { ...member, oidcEnabled: false } });
   expect(host.querySelector("a,button")).toBeNull();
   await menu({ configured: false, account: { ...member, oidcEnabled: false, localOwner: true } });
   await click("Sam");
   expect(entry("Settings").getAttribute("href")).toBe("/account");
-  expect(accountMenu()!.textContent).not.toMatch(/Sign out|Switch account/);
+  expect(accountMenu()!.textContent).not.toContain("Sign out");
 });
 
 it("has the same menu for an administrator, and returns focus on Escape", async () => {
   await menu();
   await click("Sam");
   const lines = () => [...accountMenu()!.querySelectorAll("[role=menuitem]")].map(line => line.textContent);
-  expect(lines()).toEqual(["Settings", "Switch account", "Sign out"]);
+  expect(lines()).toEqual(["Settings", "Sign out"]);
   expect(accountMenu()!.textContent).toContain(user.email);
   await menu({ account: { ...member, isAdmin: true } });
-  expect(lines()).toEqual(["Settings", "Switch account", "Sign out"]);
+  expect(lines()).toEqual(["Settings", "Sign out"]);
   await act(async () => { entry("Settings").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
   expect(document.activeElement).toBe(button("Sam"));
   expect(button("Sam").getAttribute("aria-expanded")).toBe("false");
 });
 
-it.each(["Switch account", "Sign out"])("blocks both actions until %s finishes and permits retry on failure", async action => {
+it("blocks signing out until it finishes and permits retry on failure", async () => {
   let fail!: () => void;
-  const delayed = new Promise<void>((_, reject) => { fail = reject; });
-  const logoutAuth = vi.fn(() => delayed);
-  const loginHref = vi.fn(() => "/team/login?switch_account=1");
-  await menu({ loginHref, logoutAuth });
+  const logoutAuth = vi.fn(() => new Promise<void>((_, reject) => { fail = reject; }));
+  await menu({ logoutAuth });
   await click("Sam");
-  await press(action);
-  if (action === "Switch account") expect(loginHref).toHaveBeenCalledWith(undefined, true);
-  else expect(loginHref).not.toHaveBeenCalled();
-  expect(["Sign out", "Switch account"].every(name => entry(name).ariaDisabled === "true")).toBe(true);
-  await press(action);
+  await press("Sign out");
+  expect(entry("Sign out").ariaDisabled).toBe("true");
+  await press("Sign out");
   expect(logoutAuth).toHaveBeenCalledOnce();
   await act(async () => fail());
   expect(accountMenu()!.querySelector("[role=alert]")?.textContent).toContain("Could not sign out");
-  expect(["Sign out", "Switch account"].some(name => entry(name).ariaDisabled === "true")).toBe(false);
-});
-
-it("signs out before it goes to the login for another account", async () => {
-  let done!: () => void;
-  const logoutAuth = vi.fn(() => new Promise<void>(resolve => { done = resolve; }));
-  await menu({ loginHref: (_returnTo, switching) => switching ? "#login-as-another" : "#login", logoutAuth });
-  await click("Sam");
-  await press("Switch account");
-  expect(logoutAuth).toHaveBeenCalledOnce();
-  expect(window.location.hash).toBe("");
-  await act(async () => done());
-  expect(window.location.hash).toBe("#login-as-another");
-  window.location.hash = "";
+  expect(entry("Sign out").ariaDisabled).not.toBe("true");
 });
 
 type Answer = { status?: number; body: unknown } | "none";

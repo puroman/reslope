@@ -15,10 +15,10 @@ const atButton = (page: Page, name: string) => page.waitForFunction(() => docume
 const shareName = (page: Page) => page.$eval(".reader-share", button => [button.getAttribute("aria-label"), (button as HTMLElement).title, (button as HTMLElement).innerText]);
 const versions = '[aria-label="Versions"] .version-list, [role=dialog] .version-list';
 
-async function start(t: TestContext) {
+async function start(t: TestContext, { bar = false } = {}) {
   const api = await startFixtureApi(t, { readerFixture: true, liveSetup: true });
   api.routeWeb(await startWeb(t, api.apiUrl, { publicUrl: api.apiUrl }));
-  const browser = await openChromium(t);
+  const browser = await openChromium(t, { bar });
   const page = await browser.newPage();
   page.setDefaultTimeout(6000);
   await page.setViewport({ width: 1280, height: 800 });
@@ -28,9 +28,64 @@ async function start(t: TestContext) {
     if (account) await browser.setCookie({ name: "reslope_session", value: account, domain: "127.0.0.1" });
     await page.goto(api.apiUrl + address);
     await page.waitForFunction(() => !document.getElementById("web-state"));
-    await page.waitForSelector(".reader-indicator[data-placed]");
+    await page.waitForSelector(bar ? ".reader-bar" : ".reader-indicator[data-placed]");
   } };
 }
+
+for (const width of [1280, 390]) test(`an artifact opens below a bar, and has the whole screen on demand, at ${width}px`, async t => {
+  const { page, open } = await start(t, { bar: true });
+  await page.setViewport({ width, height: 800 });
+  await open("/s/q3", "owner");
+  const frame = await frameOf(await page.waitForSelector(".fs-frame"));
+  await frame.evaluate(() => { (window as any).kept = true; });
+  const top = () => page.$eval(".fs-frame", node => node.getBoundingClientRect().top), bar = await page.$eval(".reader-bar", node => node.getBoundingClientRect().bottom);
+  const button = (name: string) => page.locator(`button[aria-label="${name}"]`);
+  assert.ok(bar > 40 && bar < 70, `${bar}`);
+  assert.equal(await top(), bar);
+  assert.equal(await page.$(".reader-indicator"), null);
+  await page.keyboard.press("Tab");
+  assert.equal(await page.evaluate(() => {
+    const link = document.activeElement!, { x, y, width, height } = link.getBoundingClientRect();
+    return link.matches(".skip-link") && document.elementFromPoint(x + width / 2, y + height / 2) === link;
+  }), true, "the skip link shows above the bar");
+  await button("Full screen").click();
+  await page.waitForSelector(".reader-indicator[data-placed]");
+  assert.deepEqual([await top(), await page.$(".reader-bar")], [0, null]);
+  await revealReader(page);
+  await button("Exit full screen").click();
+  await page.waitForSelector(".reader-bar");
+  assert.equal(await top(), bar);
+  assert.equal(await frame.evaluate(() => (window as any).kept), true, "the artifact stays as it was");
+  // The next one starts below the bar again.
+  await button("Full screen").click();
+  await page.waitForSelector(".reader-indicator[data-placed]");
+  await page.reload();
+  await page.waitForSelector(".reader-bar");
+});
+
+test("the sidebar opens over an artifact, for who has a library", async t => {
+  const { api, page, open } = await start(t, { bar: true }), button = "[aria-controls=feed-filters]", side = ".reader-sidebar";
+  await open("/s/q3", "owner");
+  const box = () => page.$eval(".fs-frame", node => { const { x, y, width, height } = node.getBoundingClientRect(); return [x, y, width, height]; }), before = await box();
+  const lists = () => api.requests.filter(({ path }) => path.startsWith("/api/v1/feed")).length;
+  assert.deepEqual([await page.$(side), lists()], [null, 0], "nothing is asked for before it opens");
+  await page.click(button);
+  await page.waitForSelector(`${side}:not([inert]) a`);
+  assert.deepEqual(await box(), before, "the artifact keeps its place");
+  assert.equal(await page.$eval(side, node => node.getBoundingClientRect().top), before[1]);
+  await page.keyboard.press("Escape");
+  await page.waitForSelector(`${side}[inert]`);
+  assert.equal(await page.$eval(button, node => node === document.activeElement), true);
+  await page.keyboard.press("/");
+  await page.waitForFunction(() => document.activeElement?.matches(".reader-sidebar input"));
+  await page.mouse.click(900, 500);
+  await page.waitForSelector(`${side}[inert]`);
+  await page.setViewport({ width: 390, height: 800 });
+  assert.equal(await page.$eval(button, node => node.getClientRects().length), 0, "a phone has Back");
+  await page.setViewport({ width: 1280, height: 800 });
+  await open("/s/q3");
+  assert.equal(await page.$(button), null, "a guest has no library here");
+});
 
 for (const width of [1280, 390]) {
   test(`nothing that opens over the artifact moves or reloads it at ${width}px`, async t => {
@@ -556,14 +611,9 @@ test("the reader names a page that the artifact does not have and leads to its s
   await page.waitForSelector(".fs-stage [role=alert]", { hidden: true });
 });
 
-test("the keyboard reaches what lies over the artifact, and Tab stays inside the versions", async t => {
+test("Tab stays inside the versions", async t => {
   const { page, open } = await start(t);
   await open("/s/q3", "owner");
-  await page.keyboard.press("Tab");
-  assert.equal(await page.evaluate(() => {
-    const link = document.activeElement!, { x, y, width, height } = link.getBoundingClientRect();
-    return link.matches(".skip-link") && document.elementFromPoint(x + width / 2, y + height / 2) === link;
-  }), true, "the skip link shows above the artifact");
   await openReaderMore(page);
   await page.locator(readerItem("Versions")).click();
   await page.waitForSelector(".ver-row");
@@ -664,15 +714,17 @@ test("the line stays until the artifact is there, and the dark theme waits for i
   }
 });
 
-test("Back from a notification leads to where the bell was", async t => {
+test("Back from a notification leads to where it was opened", async t => {
   const { api, page, open } = await start(t);
   await open("/s/q3", "member");
+  await page.setViewport({ width: 1280, height: 800 });
   await page.goto(api.apiUrl + "/?scope=owned");
-  await page.locator(".notification-bell").click();
-  await Promise.all([page.waitForNavigation(), page.locator('.notification-row a[href*="/notifications/reply"]').click()]);
+  await page.locator("#feed-inbox").click();
+  await page.locator("[data-message=reply]").click();
+  await Promise.all([page.waitForNavigation(), page.locator('[data-artifact-link][href*="/notifications/reply"]').click()]);
   await page.waitForSelector(".reader-indicator[data-placed]");
   await revealReader(page);
-  await page.waitForFunction(() => document.querySelector("[data-viewer-return]")?.getAttribute("href") === "/?scope=owned");
+  await page.waitForFunction(() => document.querySelector("[data-viewer-return]")?.getAttribute("href") === "/inbox#reply");
 });
 
 test("a notification opens the usual reader with its comment, on the version it was written on", { timeout: 60_000 }, async t => {

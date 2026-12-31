@@ -17,7 +17,7 @@ const example = {
 
 /** From the sidebar, which is a drawer in a narrow window. */
 async function openTemplates(page: Page) {
-  if (await page.$eval("#feed-filters", rail => rail.hasAttribute("inert"))) await page.locator("main [aria-controls=feed-filters]").click();
+  if (await page.$eval("#feed-filters", rail => rail.hasAttribute("inert"))) await page.locator(".app-toggle [aria-controls=feed-filters]").click();
   await page.locator("#feed-templates").click();
 }
 
@@ -111,9 +111,14 @@ for (const phone of [false, true]) test(`template library, private copy and owne
     return reply(own);
   });
   const button = (name: string) => page.locator(`::-p-aria([name="${name}"][role="button"])`);
+  const link = (name: string) => page.locator(`main ::-p-aria([name="${name}"][role="link"])`);
+  const only = async (scope: string) => {
+    await button("Display").click();
+    await page.locator(`::-p-aria([name="${scope}"][role="menuitemradio"])`).click();
+  };
   const see = (text: string) => page.waitForSelector(`::-p-text(${text})`, { visible: true });
   await page.goto(api.apiUrl + "/");
-  await page.waitForSelector(".notification-bell");
+  await page.waitForSelector("#feed-inbox");
   await shot("home");
   await openTemplates(page);
   await see("Sales pipeline");
@@ -125,13 +130,7 @@ for (const phone of [false, true]) test(`template library, private copy and owne
   await shot("workspace-list");
   await page.select(picker, "team");
   await see("Sales pipeline");
-  await page.locator('[role="dialog"] input[type=search]').fill("nonexistent");
-  await see("No templates found");
-  await shot("empty");
-  await page.locator('[role="dialog"] input[type=search]').fill("track sales");
-  await see("Matches sales");
-  await shot("search");
-  await button("Sales pipeline").click();
+  await link("Sales pipeline").click();
   const frame = await page.waitForSelector('iframe[srcdoc]');
   assert.equal(await frame!.evaluate(el => el.getAttribute("sandbox")), "");
   assert.match(await frame!.evaluate(el => el.getAttribute("srcdoc")!), /default-src 'none'/);
@@ -178,10 +177,10 @@ for (const phone of [false, true]) test(`template library, private copy and owne
   assert.equal(await page.$('[role="dialog"] [role="radio"]'), null);
   await page.keyboard.press("Escape");
   await openTemplates(page);
-  await page.locator('::-p-aria([name="Personal"][role="radio"])').click();
-  await page.waitForSelector('button[aria-label="Sales pipeline"]', { hidden: true });
+  await only("Personal");
+  await page.waitForSelector('main a[aria-label="Sales pipeline"]', { hidden: true });
   await shot("personal");
-  await button("Launch plan").click();
+  await link("Launch plan").click();
   await see("Replace the dates.");
   assert.equal(await page.$("iframe[srcdoc]"), null);
   await shot("manage");
@@ -205,9 +204,9 @@ for (const phone of [false, true]) test(`template library, private copy and owne
   await button("Cancel").click();
   await page.waitForSelector('[role="alertdialog"]', { hidden: true });
   assert.equal(removed, false);
-  await button("Back").click();
-  await page.locator('::-p-aria([name="Workspace"][role="radio"])').click();
-  await button("Team launch plan").click();
+  await link("Templates").click();
+  await only("Workspace");
+  await link("Team launch plan").click();
   await button("Remove template").click();
   await see("Workspace access to the snapshot ends");
   await shot("remove-workspace");
@@ -242,6 +241,12 @@ for (const phone of [false, true]) test(`template library, private copy and owne
   await button("Save template").click();
   await page.waitForSelector('::-p-aria([name="Save as template"][role="dialog"])', { hidden: true });
   assert.equal(writes[5].body.scope, "personal");
+  // The search of the library finds templates too.
+  await page.goto(api.apiUrl + "/?q=track+sales");
+  await link("Sales pipeline").click();
+  await page.waitForSelector("iframe[srcdoc]");
+  await page.goBack();
+  await page.waitForFunction(() => location.search === "?q=track+sales" && !document.querySelector("iframe[srcdoc]"));
   assert.deepEqual(errors, []);
 });
 
@@ -311,13 +316,14 @@ test("an installation administrator can hide and restore built-in templates", { 
     return reply({ changed: ["builtinTemplates"] });
   });
   await page.goto(api.apiUrl + "/");
-  await page.waitForSelector(".notification-bell");
+  await page.waitForSelector("#feed-inbox");
   await openTemplates(page);
   const click = (name: string) => page.locator(`::-p-aria([name="${name}"][role="button"])`).click();
-  await click("Hide built-in templates");
+  const choose = async (name: string) => { await click("Display"); await page.locator(`::-p-aria([name="${name}"][role="menuitem"])`).click(); };
+  await choose("Hide built-in templates");
   await click("Hide templates");
   await page.waitForSelector("::-p-text(No templates found)");
-  await click("Show built-in templates");
+  await choose("Show built-in templates");
   await click("Show templates");
   await page.waitForSelector("::-p-text(Sales pipeline)");
 });

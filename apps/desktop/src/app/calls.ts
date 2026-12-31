@@ -32,8 +32,10 @@ export type Sidebar = "open" | "closed" | null;
 /** What the person has chosen in the interface. */
 export type Theme = "system" | "light" | "dark";
 
-/** What the page says about the open artifact, as `ReaderState` in apps/web/src/desktop/reader-panel.ts has it. Codes and numbers only, so no page can write into the strip. */
+/** What the page says about the open artifact, as `ReaderState` in apps/web/src/desktop/reader-panel.ts has it. Besides the name, codes and numbers only, so no page can write into the strip. */
 export interface Reader {
+  /** The name of the artifact. An older server does not say it. */
+  title?: string;
   /** Null for a person who has no comments here. The button works only when they are `ready`. */
   comments: { open: number | null; unread: number; ready: boolean } | null;
   share: boolean;
@@ -47,8 +49,10 @@ export interface Reader {
   tab: { left: number; width: number; gone?: number } | null;
   /** Goes up each time that the page gives the keyboard back. */
   home: number;
+  /** The artifact has the whole window, so the strip goes. The page has the way back. */
+  full?: true;
 }
-export type ReaderAct = "back" | "comments" | "share" | "more";
+export type ReaderAct = "back" | "comments" | "share" | "more" | "full";
 /** The page on the screen is one for an artifact. `at` is another number on each page, `said` is missing until an artifact shows, `silent` says that the page does not answer, and `copies` how the artifact and the one on a server are. */
 export interface Reading { at: number; said?: Reader; silent: boolean; copies?: Word }
 
@@ -64,6 +68,8 @@ export interface State {
   /** With `down`: the error that the server answered with, if it did. */
   status?: number;
   sidebar: Sidebar;
+  /** The library runs to the top of the window. Over an open sidebar the strip is its first two rows, and else the start of the page's own bar. */
+  rail?: "open" | "closed";
   /** The theme of the page on the screen, which the strip and the app's own screens share. */
   theme: Theme;
   /** The background of the artifact on the screen as `#rrggbb`, which the strip takes. Missing if there is none, or if it is not known. */
@@ -169,7 +175,7 @@ const distance = (value: unknown) => Number.isInteger(value) && Math.abs(value a
 
 /** The calls that exist, with a check for each argument. The preload script and the main process both follow this list. */
 export const calls: { [Name in keyof Calls]: ((value: unknown) => boolean)[] } = {
-  state: [], cover: [flag], leave: [value => ["reload", "leave", "quit"].includes(value as string), flag], openLink: [address, id], open: [id], toggleSidebar: [], readerAct: [value => ["back", "comments", "share", "more"].includes(value as string), flag, distance, value => Number.isSafeInteger(value)], moveWindow: [distance, distance, flag], check: [address, flag],
+  state: [], cover: [flag], leave: [value => ["reload", "leave", "quit"].includes(value as string), flag], openLink: [address, id], open: [id], toggleSidebar: [], readerAct: [value => ["back", "comments", "share", "more", "full"].includes(value as string), flag, distance, value => Number.isSafeInteger(value)], moveWindow: [distance, distance, flag], check: [address, flag],
   add: [], remove: [id], retry: [], showLog: [], library: [], restart: [], startWith: [value => value === "no-copy" || value === "put-back"], getVersionBefore: [], showFolder: [], connectAgent: [agent], disconnectAgent: [agent], copyForAgent: [agent], lookByItself: [flag], lookForUpdate: [], getUpdate: [], openAtLogin: [flag], approveLogin: [], signIn: [id], addAccount: [id], signOut: [id], signInAgain: [], openBrowser: [], copyAddress: [], stopSignIn: [],
   move: [value => acts.includes(value as Act), id, id, id, id],
 };

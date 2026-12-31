@@ -84,6 +84,9 @@ for (const width of [320, 390]) {
 
   test(`the reader shows everything whole in WebKit at ${width}px`, { timeout: 90_000 }, t => phone(t, width, "owner", { readerFixture: true, liveSetup: true }, async ({ page, open }) => {
     await open("/s/q3");
+    await page.waitForSelector(".reader-bar");
+    await whole(page, "the bar over the artifact");
+    await page.locator('.reader-bar [aria-label="Full screen"]').tap();
     await page.waitForSelector(".reader-indicator[data-placed]");
     await whole(page, "the closed bar");
     await page.locator(".reader-indicator").tap();

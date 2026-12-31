@@ -61,7 +61,9 @@ export interface CommentWorkspaceProps {
   onPanelDismissedChange?: (dismissed: boolean) => void;
   floating: { reveal: () => void; actionSlot?: HTMLElement | null;
     /** The button that shows the news while the actions are folded into it. It gets the keyboard when the comments close. */
-    indicatorSlot?: HTMLElement | null; home?: RefObject<HTMLElement | null>; compare?: (versions: ReaderVersion[]) => void };
+    indicatorSlot?: HTMLElement | null; home?: RefObject<HTMLElement | null>;
+    /** The reader has a bar, which shows the comments and the heart itself. */
+    bar?: boolean; compare?: (versions: ReaderVersion[]) => void };
   slug: string;
   scope: CommentScope;
   filePath: string;
@@ -370,7 +372,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
   // The controls may be folded into one button, or gone while the panel is open. Only the next frame shows them again.
   const focusTrigger = () => requestAnimationFrame(() => {
     const home = floating.home?.current;
-    (home?.ariaExpanded === "false" ? home : trigger.current?.offsetParent ? trigger.current : workspaceRef.current)?.focus({ preventScroll: true });
+    (floating.bar ? trigger.current ?? home : home?.ariaExpanded === "false" ? home : trigger.current?.offsetParent ? trigger.current : workspaceRef.current)?.focus({ preventScroll: true });
   });
   function focusThread() {
     requestAnimationFrame(() => {
@@ -934,7 +936,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
         attach(files);
       }}>
       {floating.indicatorSlot && createPortal(<ActivityDot items={happened} count={unreadCount} total={unread.hasMore ? null : unread.threads.size + news.length} quiet={showing} />, floating.indicatorSlot)}
-      <ReaderActions slot={floating.actionSlot} folded={Boolean(floating.home)} trigger={trigger} like={engaged ? { ...liking, onPress: like } : undefined}
+      <ReaderActions slot={floating.actionSlot} folded={Boolean(floating.home)} bar={floating.bar} trigger={trigger} like={engaged ? { ...liking, onPress: like } : undefined}
         comments={mayComment || (visible && panel) ? { shown: visible && panel, open: counts?.open ?? null, total, unread: unreadCount, news: unread.threads.size > 0,
           press: () => { floating.reveal(); if (visible && panel) closePanel(); else openPanel(); } } : accessKnown ? null : undefined} />
       {places && visible && <CommentPins places={places} pins={allShown} faint={faint} selectedId={selected?.thread.id} shownVersion={previewVersion} unread={unread.threads}

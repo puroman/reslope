@@ -4,7 +4,7 @@ import test from "node:test";
 import type { Page } from "puppeteer-core";
 import { startDesktop } from "./desktop-app.mts";
 
-const idle = { comments: { open: 0, unread: 0, ready: true }, share: true, more: true, word: null, open: null };
+const idle = { title: "Quarter in review", comments: { open: 0, unread: 0, ready: true }, share: true, more: true, word: null, open: null };
 const one = { ...idle, comments: { open: 1, unread: 0, ready: true } };
 /* The artifact tries to speak as the app does, and tells of a press as every artifact may. */
 const html = `<!doctype html><title>Q</title><h1>Net revenue grew</h1><script>addEventListener("message", ({ data }) => { if (data === "try") {

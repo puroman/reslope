@@ -10,13 +10,14 @@ import { useUi } from "@reslope/ui/runtime";
 import { copyNotice, privateNotice, reviewFile, sharingWarning, useTemplateRead, useTemplateWrite } from "@reslope/ui/templates/model";
 import { fmtBytes } from "@reslope/ui/upload/core/files";
 
-/** Created only when a dialog opens. As with the feed, the current page account signs every write. */
+/** Only for the browser, because the server has no address of its own page. As with the feed, the current page account signs every write. */
+export const templatesClient = (path: (to: string) => string) => createArtifactClient({
+  baseUrl: new URL(path("/"), window.location.origin).href,
+  fetch: (url, init) => pageFetch(String(url), init),
+}).templates;
 export function useTemplates() {
   const { path } = useUi();
-  return useMemo(() => createArtifactClient({
-    baseUrl: new URL(path("/"), window.location.origin).href,
-    fetch: (url, init) => pageFetch(String(url), init),
-  }).templates, [path]);
+  return useMemo(() => templatesClient(path), [path]);
 }
 
 export function Inventory({ item }: { item: TemplateDetail }) {
