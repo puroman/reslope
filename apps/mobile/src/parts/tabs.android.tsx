@@ -10,7 +10,7 @@ export function Tabs({ names, current, onChange }: TabsProps) {
       {names.map((name, index) => (
         <Pressable key={name} accessibilityRole="tab" accessibilityState={{ selected: index === current }} android_ripple={ripple} onPress={() => onChange(index)} className="min-h-12 flex-1 items-center">
           <View className="grow justify-center px-1">
-            <Text className={`py-2 text-[15px]/[20px] font-medium ${index === current ? "text-foreground" : "text-text-secondary"}`}>{name}</Text>
+            <Text className={`py-2 text-md font-medium ${index === current ? "text-foreground" : "text-text-secondary"}`}>{name}</Text>
             {index === current && <View className="absolute inset-x-0 bottom-0 h-[3px] bg-accent-text" />}
           </View>
         </Pressable>

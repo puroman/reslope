@@ -1,4 +1,4 @@
-import { afterEntry, entryPage } from "./catalog/entries";
+import { afterEntry, entryPage, type TemplateEntry } from "./catalog/entries";
 import { tagChoices, totals, type Plan } from "./catalog/browse";
 import { config } from "./config";
 import { clockSql, rbacQuery } from "./db";
@@ -85,10 +85,19 @@ function bindings(user: string | null) {
   return { args, bind, tags };
 }
 
+/** Only sort keys go back to SQL. Template summaries stay with the catalog that authorized them. */
+function templateEntriesSql(bind: (value: string) => string, matches: Map<string, TemplateEntry>) {
+  const parameter = bind(JSON.stringify(Array.from(matches, ([key, { template }]) => ({
+    key, title: template.title, time: "createdAt" in template && typeof template.createdAt === "number" ? template.createdAt : 0,
+  }))));
+  const records = config.dbDriver === "sqlite" ? `json_each(${parameter})` : `jsonb_array_elements(${parameter}::text::jsonb)`;
+  return `UNION ALL SELECT value->>'key',value->>'title',CAST(value->>'time' AS BIGINT),0,NULL,NULL FROM ${records}`;
+}
+
 const topTags = "GROUP BY t.tag ORDER BY COUNT(*) DESC,t.tag LIMIT 500";
 const quantity = (row: Row) => ({ tag: String(row.tag), count: Number(row.n) });
 
-export async function catalogRows(user: string | null, plan: Plan, groups: string[], snapshots: boolean, relationships: boolean) {
+export async function catalogRows(user: string | null, plan: Plan, groups: string[], snapshots: boolean, relationships: boolean, templates: TemplateEntry[]) {
   const { query, combined, searching, details, destination, sharing } = plan;
   const { scope, q, kind, pageSize } = query;
   const policy = listedSharingSql(clockSql(), true);
@@ -100,8 +109,9 @@ export async function catalogRows(user: string | null, plan: Plan, groups: strin
   const choices = tagChoices(query.tags ?? [], groups);
   function filtered(tags: string[][]) {
     const params = bindings(user);
-    const title = q ? ` AND LOWER(s.title) LIKE LOWER(${params.bind("%" + q.replace(/[\\%_]/g, "\\$&") + "%")}) ESCAPE '\\'` : "";
-    return { ...params, sql: base + title + params.tags(tags) };
+    const match = q ? ` LIKE LOWER(${params.bind("%" + q.replace(/[\\%_]/g, "\\$&") + "%")}) ESCAPE '\\'` : "";
+    const title = match ? " AND LOWER(s.title)" + match : "";
+    return { ...params, match, sql: base + title + params.tags(tags) };
   }
   const tagCounts = combined || scope === "public" ? [] : await choices.counts(async sets => {
     const { args, sql } = filtered(sets);
@@ -109,7 +119,7 @@ export async function catalogRows(user: string | null, plan: Plan, groups: strin
       WHERE t.site_id IN (SELECT s.id ${sql}${restriction}) ${topTags}`, args, "directory.tags");
     return result.map(quantity);
   });
-  const { args, bind, sql } = filtered(choices.filters);
+  const { args, bind, sql, match } = filtered(choices.filters);
   const aggregate = `SELECT s.kind, f.folder_id, COUNT(*) AS n
     ${details ? ", SUM(" + flag(policy.shared) + ") AS shared" : ""}
     ${plan.feed ? ", SUM(" + flag("s.owner_id=$1") + ") AS owned" : ""} ${sql} GROUP BY s.kind,f.folder_id`;
@@ -121,8 +131,20 @@ export async function catalogRows(user: string | null, plan: Plan, groups: strin
   if (destination !== "all") filters += " AND " + column + (destination === "unfiled" ? " IS NULL" : "=" + bind(destination));
   if (query.entries && separate) {
     // Group only the viewer's filtered assignments. Public discovery never consults personal filing.
-    const group = scope !== "public" && destination === "all";
-    const folder = group ? "f.folder_id" : "CAST(NULL AS TEXT)";
+    const group = query.entries === "mixed" && scope !== "public" && destination === "all";
+    const { librarySearch } = plan;
+    // A name match shows the whole visible collection, independently of the title matches.
+    const source = librarySearch ? base : sql + restriction + filters;
+    const artifacts = librarySearch ? "LOWER(s.title)" + match : "s.collection_id IS NULL";
+    const collections = librarySearch
+      ? `FROM folders d LEFT JOIN members m ON m.collection_id=d.id WHERE d.user_id=$1 AND LOWER(d.name)${match}`
+      : "FROM members m JOIN folders d ON d.id=m.collection_id AND d.user_id=$1";
+    const byKey = new Map(templates.map(entry => ["t:" + entry.template.id, entry]));
+    const templateRows = templates.length ? templateEntriesSql(bind, byKey) : "";
+    // Direct title matches include history. A collection keeps the same members as in the library.
+    const folder = librarySearch
+      ? `CASE WHEN f.folder_id IS NOT NULL${discoveryStatusSql(owner, plan.history)} THEN f.folder_id END`
+      : group ? "f.folder_id" : "CAST(NULL AS TEXT)";
     const boundary = afterEntry(query);
     const title = query.sort === "title";
     // The cursor carries sort_title verbatim. Bound the key before ordering, even for large HTML titles.
@@ -135,28 +157,29 @@ export async function catalogRows(user: string | null, plan: Plan, groups: strin
       (${bind(title ? boundary.value : -Number(boundary.value))},${bind(boundary.key)})` : "";
     const statement = `WITH visible AS MATERIALIZED (
         SELECT s.id,s.slug,s.title,s.updated_at,f.folder_id,${folder} AS collection_id
-        ${sql}${restriction}${filters}),
+        ${source}),
       members AS (SELECT *,ROW_NUMBER() OVER (PARTITION BY collection_id ORDER BY updated_at DESC,slug) AS picture
         FROM visible WHERE collection_id IS NOT NULL),
       entries AS (
         SELECT 'a:'||slug AS entry_key,title AS entry_title,updated_at AS entry_time,1 AS entry_count,id AS artifact_id,NULL AS collection_id
-          FROM visible WHERE collection_id IS NULL
-        UNION ALL SELECT 'c:'||d.id,d.name,MAX(m.updated_at),COUNT(*),NULL,d.id FROM members m
-          JOIN folders d ON d.id=m.collection_id AND d.user_id=$1 GROUP BY d.id,d.name),
+          FROM visible s WHERE ${artifacts}
+        UNION ALL SELECT 'c:'||d.id,d.name,COALESCE(MAX(m.updated_at),d.created_at),COUNT(m.id),NULL,d.id
+          ${collections} GROUP BY d.id,d.name,d.created_at
+        ${templateRows}),
       named AS (SELECT *,LOWER(SUBSTR(entry_title,1,256)) AS sort_title FROM entries),
       ordered AS (SELECT *,ROW_NUMBER() OVER (ORDER BY ${ordering}) AS position FROM named),
       stats AS (SELECT COUNT(*) AS entry_total FROM entries),
       slice AS (SELECT * FROM ordered ${after} ORDER BY position LIMIT ${limit} OFFSET ${offset}),
       pictures AS (SELECT p.*,COALESCE(p.artifact_id,m.id) AS site_id,m.picture FROM slice p
         LEFT JOIN members m ON m.collection_id=p.collection_id AND m.picture<=3),
-      selected AS (SELECT s.*,v.folder_id FROM sites s JOIN visible v ON v.id=s.id JOIN pictures p ON p.site_id=s.id),
+      selected AS (SELECT s.*,v.folder_id FROM sites s JOIN visible v ON v.id=s.id WHERE s.id IN (SELECT site_id FROM pictures)),
       ${hydrate(plan, policy, snapshots, relationships)}
       SELECT stats.*,p.*,s.* FROM stats LEFT JOIN pictures p ON TRUE LEFT JOIN cards s ON s.id=p.site_id
       ORDER BY p.position,p.picture`;
     const result = await rbacQuery(statement, args, "directory.page");
-    const rows = result.filter(row => row.id != null);
+    const rows = [...new Map(result.filter(row => row.id != null).map(row => [row.id, row])).values()];
     const ownedTotal = scope === "owned" ? Number(inventory?.n ?? separate.matched) : undefined;
-    return { ...separate, tagCounts, rows, ownedTotal, ...entryPage(query, result) };
+    return { ...separate, tagCounts, rows, ownedTotal, ...entryPage(query, result, byKey) };
   }
   const limit = bind(pageSize), start = bind((separate?.query.page ?? query.page) * pageSize);
   const cards = hydrate(plan, policy, snapshots, relationships);

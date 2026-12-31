@@ -4,6 +4,8 @@ import type { PreviewCommentCommand, PreviewCommentEvent, PreviewPlace } from "@
 import { askPage, followPlaces, inRoom, marking, readPage, wayToPage, type Places, type PageAnswer, type PageQuestion } from "../src/page-comments.ts";
 import { at, heading } from "./page-script.ts";
 
+const markLook = { line: "teal", fill: "aqua", corner: 4 };
+
 let posted: PreviewCommentCommand[], answers: PageAnswer[], marks: (PreviewPlace | undefined)[], tapped: boolean, asked: ReturnType<typeof askPage>;
 const ask = (question: PageQuestion) => { asked = askPage(question, { newId: () => crypto.randomUUID(), post: command => { posted.push(command); }, tapped: () => tapped, mark: place => { marks.push(place); }, answer: said => { answers.push(said); } }); };
 const say = (event: object, change: object = {}) => { const { channelId, scope } = posted.at(-1)!; asked.hear([{ protocol: "artifact-comments", schemaVersion: 1, channelId, scope, event, ...change }]); };
@@ -187,7 +189,7 @@ describe("the way to a page that is opened by itself", () => {
   it("gets no answer to what it says, only to what it fetches", () => {
     const { results, run } = page(), way = wayToPage(run);
     way.post({ command: { type: "cancel" } } as PreviewCommentCommand);
-    run(marking());
+    run(marking(markLook));
     way.close();
     assert.deepEqual(results, [undefined, undefined, undefined, undefined]);
   });
@@ -224,13 +226,13 @@ describe("the way to a page that is opened by itself", () => {
 it("marks a place with a part that nobody can tap and that a page which publishes itself leaves out", () => {
   const run = (script: string) => { new Function("document", script)(document); return document.getElementById("reslope-mark"); };
   const place = at("thread").places[0]!;
-  assert.deepEqual([run(marking(place))!.style.top, run(marking({ ...place, y: 90 }))!.style.top], ["40px", "90px"]);
+  assert.deepEqual([run(marking(markLook, place))!.style.top, run(marking(markLook, { ...place, y: 90 }))!.style.top], ["40px", "90px"]);
   const mark = document.getElementById("reslope-mark")!;
   assert.deepEqual([document.querySelectorAll("#reslope-mark").length, mark.style.pointerEvents, { ...mark.dataset }], [1, "none", { artifactCommentOverlay: "true", artifactBootstrap: "" }]);
   // A point has no size of its own.
-  const { left, top, width, height } = run(marking({ ...place, x: 100, y: 90, width: 0, height: 0 }))!.style;
+  const { left, top, width, height } = run(marking(markLook, { ...place, x: 100, y: 90, width: 0, height: 0 }))!.style;
   assert.deepEqual([left, top, width, height], ["86px", "76px", "28px", "28px"]);
-  assert.equal(run(marking()), null);
+  assert.equal(run(marking(markLook)), null);
 });
 
 describe("the places of the pins", () => {

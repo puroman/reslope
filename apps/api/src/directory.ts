@@ -121,7 +121,7 @@ async function signedInFeed(request: Request, mark: (stage: string) => void): Pr
   const scope = parseDirectoryScope(params.get("scope") ?? params.get("tab")) ?? "feed";
   let pendingTimes: Promise<Map<string, number>> | undefined;
   const directory = await readDirectory({ userId: session.userId, session }, parseDirectoryQuery(params, scope), {
-    countOnlyReadablePins: true,
+    request, countOnlyReadablePins: true,
     includeFeedRelationships: true,
     onCardCandidates: cards ? candidates => {
       pendingTimes = cardTimes(request, candidates).catch(() => new Map());

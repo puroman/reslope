@@ -22,6 +22,8 @@ import { apps, base, callback, moveTo } from "./fixtures/oauth-app";
 import daily from "./fixtures/live/posthog-daily.json";
 import { putUserSiteRole } from "./site-role";
 
+const markLook = { line: "teal", fill: "aqua", corner: 4 };
+
 // The page that the phone app ships, the app's side of its bridge and the real API. Only the web view is another one.
 const votes = `<!doctype html><html><head><style>body{margin:0;background:rgb(240, 253, 244)}</style></head><body><h1>Votes</h1><input id="name">
 <a id="out" href="https://news.example.test/a">News</a><a id="other" href="/team/s/other">Other</a><a id="more" href="more.html">More</a><a id="notes" href="notes.txt">Notes</a><a id="dead" href="none.html">Dead</a>
@@ -133,7 +135,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     };
     /** What the app does for a new comment on a place, or to go to one. Gives how it ends. */
     const question = (what: PageQuestion) => {
-      const answers: PageAnswer[] = [], { close, hear } = asking = askPage(what, { newId: randomUUID, post: command => bridge.comments(command), tapped: () => true, mark: place => { void page.evaluate(marking(place, true)); }, answer: said => { answers.push(said); } });
+      const answers: PageAnswer[] = [], { close, hear } = asking = askPage(what, { newId: randomUUID, post: command => bridge.comments(command), tapped: () => true, mark: place => { void page.evaluate(marking(markLook, place, true)); }, answer: said => { answers.push(said); } });
       return { answers, hear, close() { asking = undefined; close(); bridge.comments(null); } };
     };
     /** As `usePins` in the app does it, without its pause. */

@@ -18,8 +18,8 @@ export const FolderRow = memo(function FolderRow({ folder, first, last, onPress,
         className="flex-1 flex-row items-center gap-3 py-2 active:opacity-60 android:py-2.5">
         <View className="size-10 items-center justify-center rounded-lg bg-bg-active android:rounded-xl"><Icon name="collections" size={22} color="text-secondary" /></View>
         <View className="flex-1">
-          <Text numberOfLines={2} className="text-base/[21px] font-medium text-foreground">{name}</Text>
-          <Text className="text-[14px]/[19px] text-muted-foreground">{many}</Text>
+          <Text numberOfLines={2} className="text-base/5.25 font-medium text-foreground">{name}</Text>
+          <Text className="text-sm/4.75 text-muted-foreground">{many}</Text>
         </View>
       </Pressable>
       <PinButton {...{ name, pinned, onPin }} />
@@ -62,8 +62,8 @@ export const FolderCard = memo(function FolderCard({ folder, onPress, pinned, on
           })}
         </View>
         <View className="mt-1 min-h-12 justify-center pr-11">
-          <Text numberOfLines={2} className={`font-medium text-foreground ${half ? "text-[15px]/[20px]" : "text-[17px]/[23px]"}`}>{name}</Text>
-          <Text numberOfLines={1} className="text-[14px]/[20px] text-muted-foreground">{many}</Text>
+          <Text numberOfLines={2} className={`font-medium text-foreground ${half ? "text-md" : "text-lg/5.75"}`}>{name}</Text>
+          <Text numberOfLines={1} className="text-sm text-muted-foreground">{many}</Text>
         </View>
       </Pressable>
       <View className="absolute -right-2 bottom-0"><PinButton {...{ name, pinned, onPin }} /></View>
