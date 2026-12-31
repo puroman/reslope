@@ -26,7 +26,7 @@ export default function MainPasscodeEntry({ action, onSubmit, homeHref, version,
             aria-invalid={Boolean(error)} aria-describedby="passcode-feedback" />
         </Field>
         {version && <Input type="hidden" name="version" value={version} />}
-        <div id="passcode-feedback" className="min-h-5 text-[13px]/[18px] text-destructive sm:text-xs/4">{error && <span role="alert">{t(ERRORS[error] ?? "Incorrect passcode")}</span>}</div>
+        <div id="passcode-feedback" className="min-h-5 text-note text-destructive sm:text-xs/4">{error && <span role="alert">{t(ERRORS[error] ?? "Incorrect passcode")}</span>}</div>
         <Button variant="primary" size="lg" type="submit">{t("Open artifact")}</Button>
       </form>
       <div className="grid w-full gap-2 border-t border-border pt-4">

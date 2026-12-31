@@ -89,8 +89,8 @@ export function CollectionView({ Link, SiteLink, params: address, setParams: set
     <header className={barClass}>
       <Link href={homeHref} className="app-brand inline-flex items-center text-foreground no-underline"><Tile label={t("{siteName} home", { siteName })} /></Link>
       <div className="app-title flex min-w-0 flex-1 items-baseline gap-2 max-sm:flex-col max-sm:gap-0">
-        <h1 className="app-heading m-0 max-w-full truncate text-[17px]/6 font-semibold sm:text-base">{name ?? (result === "error" ? t("Shared folder") : <Skeleton width="8rem" />)}</h1>
-        {data?.owner && <span className="max-w-full truncate text-[13px]/[18px] text-muted-foreground sm:text-xs">{t("Shared by {name}", { name: data.owner })}</span>}
+        <h1 className="app-heading m-0 max-w-full truncate text-title font-semibold sm:text-base">{name ?? (result === "error" ? t("Shared folder") : <Skeleton width="8rem" />)}</h1>
+        {data?.owner && <span className="max-w-full truncate text-note text-muted-foreground sm:text-xs">{t("Shared by {name}", { name: data.owner })}</span>}
       </div>
       {result !== "error" && <div className="w-55 flex-none max-sm:order-1 max-sm:w-full"><SearchField className="h-8 min-h-0 sm:h-7 sm:min-h-0" value={query} disabled={!data} aria-label={search} placeholder={search}
         onChange={e => setParams(collectionParams(params, selected.id, e.target.value), true)} /></div>}

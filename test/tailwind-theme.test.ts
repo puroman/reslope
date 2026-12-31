@@ -24,7 +24,9 @@ describe("cn", () => {
   it("joins conditional classes and lets the later utility win", () => {
     expect(cn("px-2 rounded-lg", false, { hidden: true }, "px-4")).toBe("rounded-lg hidden px-4");
   });
-  it("treats text-2xs as a size, not a color", () => {
-    expect(cn("text-foreground text-sm", "text-2xs")).toBe("text-foreground text-2xs");
+  it.each([["text", ["2xs", "note", "md", "title"]], ["rounded", ["box", "group"]]])("knows the steps of %s that tailwind.css adds", (utility, steps) => {
+    const added = [...read("apps/web/src/tailwind.css").matchAll(utility === "text" ? /--text-([a-z0-9]+): /g : /--radius-([a-z]{3,}): /g)].map(([, step]) => step);
+    expect(added).toEqual(steps);
+    for (const step of steps) expect(cn(`text-foreground ${utility}-sm`, `${utility}-${step}`)).toBe(`text-foreground ${utility}-${step}`);
   });
 });
