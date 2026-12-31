@@ -39,7 +39,7 @@ export function parseDirectoryQuery(
   const page = Number(params.get("page") ?? 0);
   const entries = params.get("entries");
   return {
-    ...((entries === "mixed" || entries === "search") && { entries, cursor: params.get("cursor") ?? undefined }),
+    ...((entries === "mixed" || entries === "collections" || entries === "search") && { entries, cursor: params.get("cursor") ?? undefined }),
     page: Number.isSafeInteger(page) ? Math.max(0, Math.min(100000, page)) : 0,
     pageSize: parseDirectoryPageSize(params.get("pageSize")),
     q: (params.get("q") ?? "").trim().slice(0, 200),
