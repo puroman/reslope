@@ -606,6 +606,15 @@ function aboutCopies({ server, state = "same", move, n, total = 1 }: Word): Chil
   return text && h("span", { class: state !== "not-sent" && state !== "newer-there" && "alert" }, text);
 }
 
+/** Whose library is on the screen. A click goes to the next account, and with Shift to the one before. */
+function roundMark({ here, name, account, shared }: Account) {
+  const list = state.servers, at = list.findIndex(({ current }) => current), beside = (step: number) => list.at((at + step) % list.length)!, alone = list.length < 2;
+  return h("button", { type: "button", class: "tall", id: "account", disabled: alone, "aria-hidden": alone && "true", "aria-label": t("Next account"),
+    title: !alone && t("Next account: {name}", { name: beside(1).title }) + (list.length > 2 ? "\n" + t("With Shift: {name}", { name: beside(-1).title }) : ""),
+    click: event => openServer(beside((event as MouseEvent).shiftKey ? -1 : 1).id) },
+  h("i", { class: "who" }, here ? icon("laptop", 14) : [...shared && account || name][0]?.toUpperCase()));
+}
+
 function strip() {
   const server = current();
   if (screen) {
@@ -618,8 +627,9 @@ function strip() {
   const { reader } = state;
   return h("header", { class: "strip" },
     reader ? readerButton("back", t("Back"), ["chevron-left"]) : button(icon("panel-left", 18), "tall", () => void app.toggleSidebar(), { id: "sidebar", "aria-label": t("Show or hide the sidebar"), title: t("Show or hide the sidebar") + (state.mac ? "  ⌘\\" : "  Ctrl+\\") }),
+    server && roundMark(server),
     h("button", { type: "button", class: "switch", "aria-haspopup": "menu", "aria-expanded": String(menu), click: () => toggleMenu(!menu) },
-    h("b", {}, server?.name ?? t("No server yet")), address, server?.account && server.account !== server.name && h("span", {}, server.account), h("i", { class: "marks" }), icon("chevrons-up-down", 14)),
+    h("b", {}, server?.name ?? t("No server yet")), address, server?.account && server.account !== server.name && h("span", {}, server.account), h("i", { class: "marks" }), icon("ellipsis", 16)),
     ...reader ? [h("i", { class: "tab" }), h("div", { class: "group", role: "group", "aria-label": t("Artifact actions") }, readerButton("comments", t("Comments"), ["message-circle"]), readerButton("share", t("Share"), ["share"], { "aria-haspopup": "dialog" }),
       readerButton("more", t("More"), ["ellipsis", "chevron-down"], { "aria-haspopup": "menu" })), h("span", { class: "about" })] : [],
     (state.updates?.is === "ready" || state.updates?.is === "found") && h("button", { type: "button", class: "btn ghost sm", id: "news", title: t("There is version {version}", { version: state.updates.next }), click: () => {

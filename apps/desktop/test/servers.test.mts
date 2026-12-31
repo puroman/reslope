@@ -25,6 +25,18 @@ it("opens what was added, and switches by place", async () => {
   assert.deepEqual(await names(servers), ["Team*", "Studio"]);
 });
 
+it("goes to the next one in the list and back, past both ends", async () => {
+  const connection = { id: "this-computer", label: "This Mac", baseUrl: "", origin: "", allowInsecureHttp: true, account: {}, createdAt: 0, updatedAt: 0 };
+  const servers = await createServers(nameOf, memoryStores().store, undefined, undefined, { connection, about: "Local library", shown: true });
+  assert.equal(await servers.openBeside(1), null, "There is no other one");
+  await servers.add(found("Team"));
+  await servers.add(found("Studio"));
+  const went = [];
+  for (const step of [1, 1, 1, -1, -1] as const) went.push((await servers.openBeside(step))?.label);
+  assert.deepEqual(went, ["This Mac", "Team", "Studio", "Team", "This Mac"]);
+  assert.deepEqual(await names(servers), ["This Mac*", "Team", "Studio"]);
+});
+
 it("has the library on this computer in the first place, and never as a server", async () => {
   const { store } = memoryStores(), connection = { id: "this-computer", label: "This Mac", baseUrl: "", origin: "", allowInsecureHttp: true, account: {}, createdAt: 0, updatedAt: 0 };
   const open = (shown: boolean) => createServers(nameOf, store, undefined, undefined, { connection, about: "Local library", shown });
