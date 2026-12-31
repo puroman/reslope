@@ -258,7 +258,8 @@ it("says in the library on this computer that nobody else can open an artifact, 
     await pressIn(page, "[role=dialog] button", "Cancel");
     await gone(page);
   }
-  const rows = (page: number) => app.ask<string[]>("run", page, `[...document.querySelectorAll("#feed-filters :is(.ds-nav-item:not([data-pinned-artifact]), .ds-nav-fold)")].map(row => row.innerText.split("\\n")[0].trim())`);
+  // Without the pins and the tags of the test's own library.
+  const rows = (page: number) => app.ask<string[]>("run", page, `[...document.querySelectorAll("#feed-filters :is(.ds-nav-item:not([data-pinned-artifact]), .ds-nav-fold:not([aria-controls=feed-tags]))")].map(row => row.innerText.split("\\n")[0].trim())`);
   /** Opens More first. */
   async function places(page: number) {
     await pressIn(page, ".ds-nav-fold[aria-controls=feed-places]");

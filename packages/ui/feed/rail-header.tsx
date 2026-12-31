@@ -18,6 +18,7 @@ const readCollapsed = () => readLocal(preference) === "1";
 export function useFeedRail({ mobile = false } = {}) {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [searching, setSearching] = useState(false);
+  const [mobileRailOpen, setMobileRailOpen] = useState(false);
   /** The cursor in the field, while the field moves between the sidebar and the page. */
   const typing = useRef<[number | null, number | null] | null>(null);
   /** Changes only below, after the cursor is known. Any other render could come first. */
@@ -57,7 +58,6 @@ export function useFeedRail({ mobile = false } = {}) {
   const stored = useSyncExternalStore(subscribeStore, readCollapsed, no);
   const [fallback, setFallback] = useState<boolean | null>(null);
   const railCollapsed = fallback ?? stored;
-  const [mobileRailOpen, setMobileRailOpen] = useState(false);
   const pendingSearch = useRef<"focus" | "select" | null>(null);
   const toggleRail = useCallback(() => {
     if (readDrawer()) { setMobileRailOpen(open => !open); return; }
