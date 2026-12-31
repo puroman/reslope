@@ -7,7 +7,7 @@ import test from 'node:test';
 import { disposableDatabase, startApi } from "../../../apps/api/test/fixture.mts";
 import { startLocalGateway } from "../../../scripts/migration/local-gateway.mjs";
 import { startWebProcess } from "../../../apps/web/test/fixtures.mts";
-import { openChromium } from "../../../apps/web/test/chromium.mts";
+import { openChromium, openPlace } from "../../../apps/web/test/chromium.mts";
 import { installCli } from "./cli.mts";
 const operatorToken = randomBytes(32).toString('hex');
 for (const mount of ['', '/migration']) test('Anonymous home isolation at ' + (mount || '/'), { timeout: 90000 }, async t => {
@@ -25,8 +25,8 @@ for (const mount of ['', '/migration']) test('Anonymous home isolation at ' + (m
    await first.goto(gate.publicUrl+'/'); await second.goto(gate.publicUrl+'/');
    const r={mount:mount||'/', ownerHas:(await first.content()).includes('Private browser artifact'), strangerHas:(await second.content()).includes('Private browser artifact'),ownerHeading:await first.$eval('main h1',e=>e.textContent),strangerHeading:await second.$eval('main h1',e=>e.textContent)}; console.log(JSON.stringify(r));
    assert.equal(r.strangerHas,false); assert.equal(r.ownerHas,true,'owner home must include browser-owned private artifact');
-   await first.click('.ds-nav-fold[aria-controls=feed-places]'); await first.waitForSelector('#feed-scope-public',{visible:true}); await first.click('#feed-scope-public'); await first.waitForFunction(() => document.querySelector('#feed-results')?.textContent.includes('Public browser artifact')); assert.ok(!(await first.$eval('#feed-results',e=>e.textContent)).includes('Private browser artifact'));
-   await first.click('#feed-scope-owned'); await first.waitForFunction(() => document.querySelector('#feed-results')?.textContent.includes('Private browser artifact'));
+   await openPlace(first,'public'); await first.waitForFunction(() => document.querySelector('#feed-results')?.textContent.includes('Public browser artifact')); assert.ok(!(await first.$eval('#feed-results',e=>e.textContent)).includes('Private browser artifact'));
+   await openPlace(first,'owned'); await first.waitForFunction(() => document.querySelector('#feed-results')?.textContent.includes('Private browser artifact'));
    const search='input[type=search]'; await first.waitForSelector(search,{visible:true}); await first.type(search,'no such artifact'); await first.waitForFunction(() => new URLSearchParams(location.search).get('q') === 'no such artifact' && !!document.querySelector('.ds-empty'));
    await first.click('main button[aria-label="Clear filters"]'); await first.waitForFunction(() => document.querySelector('#feed-results')?.textContent.includes('Private browser artifact'));
    const card = '[data-artifact-id="'+create.slug+'"]';

@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { feedAccounts } from "../../../apps/api/test/feed-fixture.mts";
-import { openPage, settleWelcome, startClientHarness } from "./fixture.mts";
+import { accountName, openAccountMenu, openPage, settleWelcome, signedInAs, startClientHarness } from "./fixture.mts";
 import type { HTTPRequest, Page } from "puppeteer-core";
 import type { FeedAccount } from "../../../apps/api/test/feed-fixture.mts";
 
 const teamSignIn = 'main a[data-sign-in="team"]';
 const signOut = '::-p-aria([name="Sign out"][role="menuitem"])';
-const accountMenu = (name: string) => `button[aria-haspopup="menu"][aria-label="${name}"]`;
 
 async function signIn(page: Page, url: any, account: FeedAccount) {
   await openPage(page, url);
@@ -17,7 +16,7 @@ async function signIn(page: Page, url: any, account: FeedAccount) {
   await page.waitForSelector(actor);
   await Promise.all([page.waitForNavigation({ waitUntil: "domcontentloaded" }), page.click(actor)]);
   await settleWelcome(page);
-  await page.waitForSelector(accountMenu(feedAccounts[account].displayName), { visible: true });
+  await signedInAs(page, feedAccounts[account].displayName);
 }
 
 function me(page: Page, path: string) {
@@ -50,7 +49,7 @@ for (const mount of ["", "/migration"]) {
         } else void request.continue();
       });
       try {
-        await logoutTab.locator(accountMenu(feedAccounts.owner.displayName)).click();
+        await openAccountMenu(logoutTab, feedAccounts.owner.displayName);
         const [response] = await Promise.all([
           logoutTab.waitForResponse(r => r.url() === publicUrl + "/api/v1/auth/logout" && r.request().method() === "POST"),
           logoutTab.locator(signOut).click(),
@@ -72,8 +71,7 @@ for (const mount of ["", "/migration"]) {
 
       await logoutTab.waitForFunction(url => location.href === url, {}, publicUrl + "/");
       await signIn(logoutTab, publicUrl + "/?scope=owned", "collaborator");
-      await owner.waitForFunction(selector => document.querySelector(selector)?.checkVisibility(),
-        { polling: 100 }, accountMenu(feedAccounts.collaborator.displayName));
+      await signedInAs(owner, feedAccounts.collaborator.displayName);
       assert.equal(await owner.$(teamSignIn), null);
       assert.equal(await me(owner, origin), feedAccounts.collaborator.email);
       assert.equal(await owner.$(card), null);
@@ -98,8 +96,8 @@ for (const mount of ["", "/migration"]) {
       if (url.origin === new URL(oidc.issuer).origin && url.pathname === "/authorize") requests.push(url);
     });
     await openPage(page, visited);
-    await page.waitForFunction((url, selector) => location.href === url && document.querySelector(selector)?.checkVisibility(),
-      {}, visited, accountMenu(feedAccounts.owner.displayName));
+    await page.waitForFunction((url, selector, name) => location.href === url && document.querySelector(selector)?.textContent === name,
+      {}, visited, accountName, feedAccounts.owner.displayName);
     assert.equal(await me(page, meUrl), feedAccounts.owner.email);
     assert.equal(oidc.exchanges, 1);
     assert.equal(requests.length, 1);
@@ -107,7 +105,7 @@ for (const mount of ["", "/migration"]) {
     assert.equal(await page.$(".toast[data-notice=welcome]"), null, "An automatic sign-in is not an explicit login");
     assert.equal(page.url(), visited);
 
-    await page.locator(accountMenu(feedAccounts.owner.displayName)).click();
+    await openAccountMenu(page, feedAccounts.owner.displayName);
     const [logout] = await Promise.all([
       page.waitForResponse(r => r.url() === publicUrl + "/api/v1/auth/logout" && r.request().method() === "POST"),
       page.locator(signOut).click(),
