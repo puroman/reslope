@@ -127,6 +127,8 @@ export const sampleData: Omit<Data, "allowsHttp" | "setAllowsHttp" | "openLibrar
   setAppearance() {},
   controlsPlace: { side: "right", height: 0 },
   setControlsPlace() {},
+  appUpdate: { ready: false },
+  restart() {},
   offlineLimit: 1024 ** 3,
   setOfflineLimit() {},
   setPinned: async () => true,
