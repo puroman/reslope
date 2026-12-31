@@ -422,8 +422,8 @@ it("cuts a long name in the strip, and no short one", async () => {
   const small = async () => {
     await app.ask("size", 480, 600);
     await until(async () => (await app.ask<{ now: { width: number } }>("place")).now.width === 480, "The window is not small");
-    // The name is on the sidebar, which is closed at first in a window this small.
-    await until(async () => await app.ask("run", 0, `!document.documentElement.dataset.rail || !!document.querySelector("#sidebar[aria-pressed=false]")`), "The page has not taken the size");
+    // The server can be in front before the strip has drawn anything. The name is on the sidebar, which is closed at first in a window this small.
+    await until(async () => await app.ask("run", 0, `!!document.querySelector("#sidebar[aria-pressed=false]") || !!document.querySelector(".switch") && !document.documentElement.dataset.rail`), "The page has not taken the size");
     await app.ask("run", 0, `document.querySelector("#sidebar[aria-pressed=false]")?.click()`);
     await until(async () => await app.ask("run", 0, `!!document.querySelector(".switch")?.checkVisibility()`), "There is no name");
   };
