@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { runInNewContext } from "node:vm";
 import { createSidebar, scripts } from "../src/sidebar.ts";
 
 const pause = (ms: number) => new Promise(done => setTimeout(done, ms));
@@ -225,4 +226,32 @@ it("tells the page what is on a server, whatever the name of the server is", () 
   new Function("window", "dispatchEvent", scripts.moves(words))(window, (event: Event) => events.push(event.type));
   assert.deepEqual(window.reslopeMoves, { plan: words.plan });
   assert.deepEqual(events, ["reslope:moves"]);
+});
+
+it("gives the keyboard back to a field of the sidebar on macOS, unless something else has it", async () => {
+  /** What the script needs of a page. The sidebar opens and closes with the event. */
+  function page(window: string) {
+    const body = { closest: () => null, matches: () => false }, field = { closest: (where: string) => where === "#feed-filters" ? {} : null, matches: () => true, blur() { document.activeElement = body; }, focus() { document.activeElement = field; } };
+    const root = { dataset: { window, sidebar: "open" } }, document = { documentElement: root, body, activeElement: field as object };
+    const context: Record<string, unknown> = { document, setTimeout, Event, MutationObserver: class { observe() {} disconnect() {} }, requestAnimationFrame: (then: () => void) => setTimeout(then, 1),
+      dispatchEvent: () => { root.dataset.sidebar = root.dataset.sidebar === "open" ? "closed" : "open"; } };
+    context.window = context;
+    return { document, field, body, toggle: () => runInNewContext(scripts.toggle, context) as Promise<string> };
+  }
+  const mac = page("mac");
+  assert.deepEqual([await mac.toggle(), mac.document.activeElement === mac.body], ["closed", true]);
+  assert.deepEqual([await mac.toggle(), mac.document.activeElement === mac.field], ["open", true]);
+  await mac.toggle();
+  const other = mac.document.activeElement = { closest: () => null, matches: () => false };
+  await mac.toggle();
+  assert.equal(mac.document.activeElement, other);
+  // A field that lost the keyboard before the sidebar closed does not get it.
+  await mac.toggle();
+  mac.document.activeElement = mac.body;
+  await mac.toggle();
+  assert.equal(mac.document.activeElement, mac.body);
+  const linux = page("");
+  await linux.toggle();
+  await linux.toggle();
+  assert.equal(linux.document.activeElement, linux.body);
 });
