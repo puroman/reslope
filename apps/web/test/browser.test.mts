@@ -1252,6 +1252,49 @@ test("Ctrl+K puts the cursor in Search, also in a closed sidebar and beside a me
   assert.ok(await page.$(".ds-toast"), "the message was still there");
 });
 
+for (const mixedFeed of [true, false, "named"] as const) {
+  test(`collections lie among the artifacts, ${mixedFeed === true ? "in the pages of the server" : mixedFeed ? "also where the server answers without them" : "grouped in the browser for an older server"}`, { timeout: 60_000 }, async t => {
+    const api = await startFixtureApi(t, { mixedFeed });
+    api.routeWeb(await startWeb(t, api.apiUrl, { publicUrl: api.apiUrl }));
+    const browser = await openChromium(t), page = await browser.newPage();
+    await browser.setCookie({ name: "reslope_session", value: "designer", domain: "127.0.0.1" });
+    await page.setViewport({ width: 1280, height: 900 });
+    const asked = () => new URLSearchParams(api.requests.filter(({ path }) => path === "/api/v1/feed").at(-1)!.search).get("entries");
+    const cards = () => page.$$eval(".lib-item", items => items.map(item => (item as HTMLElement).dataset.collectionId ? "= " + item.querySelector(".ds-card-title")!.textContent + ", " + item.querySelector(".ds-card-meta")!.textContent!.split(" · ")[0] : (item as HTMLElement).dataset.slug));
+    const total = () => page.$eval("[data-result-count]", count => Number((count as HTMLElement).dataset.resultCount));
+
+    await page.goto(api.apiUrl + "/");
+    await page.waitForSelector("#feed-results[data-ready]");
+    const whole = await cards();
+    assert.equal(asked(), mixedFeed ? "mixed" : null, "only a server that names it is asked");
+    assert.equal(whole[0]!.startsWith("= Design reviews, "), true, whole.join());
+    assert.equal(new Set(whole).size, whole.length);
+    if (mixedFeed === true) {
+      assert.equal(await total(), whole.length, "a collection counts as one");
+      assert.equal(await page.$('nav[aria-label="Pagination"]'), null);
+      assert.ok(whole.includes("macros") && whole.includes("extra-11"));
+    } else {
+      assert.ok(await total() > whole.length, "artifacts are counted");
+      assert.ok(await page.$('nav[aria-label="Pagination"]'));
+    }
+    // Its menu and its artifacts are those of the collection.
+    await page.locator('[data-collection-id="launch"] [aria-label="Collection actions"]').click();
+    await page.waitForSelector('::-p-aria([name="Rename"][role="menuitem"])');
+    await page.keyboard.press("Escape");
+    await page.waitForSelector("[role=menu]", { hidden: true });
+    await page.locator('[data-collection-id="launch"] a').click();
+    await page.waitForFunction(() => document.querySelector(".app-heading")?.textContent === "Launch" && document.querySelector('[data-artifact-id="launch"]'));
+    assert.equal(asked(), null, "inside a collection are artifacts alone");
+    await page.goBack();
+    await page.waitForSelector("[data-collection-id]");
+    assert.deepEqual(await cards(), whole);
+    await openPlace(page, "owned");
+    await page.waitForSelector('[data-feed-scope="owned"]');
+    assert.equal(asked(), null, "a filter lists artifacts");
+    assert.equal(await page.$("[data-collection-id]"), null);
+  });
+}
+
 test("what an agent publishes comes into the open library, and moves nothing under a person", { timeout: 60_000 }, async t => {
   const { api, page, at } = await openLibrary(t, "");
   await page.setViewport({ width: 1280, height: 400 });

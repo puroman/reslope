@@ -29,6 +29,9 @@ export function localSidebar({ owned, public: open }: AnonymousFeedPage, slugs: 
     folders: folders.map(({ id, name }) => ({ id, name, count: owned.filter(({ slug }) => assign[slug] === id).length })) };
 }
 
+/** A collection as one entry of a list, with its newest artifacts for the picture. */
+export type Stack = { folder: Collection; items: Presentation["items"] };
+
 export type Presentation = {
   viewer?: { identityDigest: string; name: string | null; guest: boolean };
   anonymous?: AnonymousFeedPage;
@@ -38,7 +41,10 @@ export type Presentation = {
     id: string; folderId?: string; pinned?: boolean; visibility?: FeedSite["visibility"];
     permissions?: Pick<FeedPermissions, "canManageSharing" | "canDelete">;
   })[];
+  /** The page in its order, from a server that counts a collection as one: the id of an item, or a collection. Without it the browser groups the items. */
+  entries?: (string | Stack)[];
   query: (FeedPage | ExplorePage)["query"];
+  /** Of the entries where there are some, otherwise of the artifacts. */
   total: number;
   folders?: Collection[];
   /** What this person pinned, wherever the list on the screen is. The server sends the first ones. */
