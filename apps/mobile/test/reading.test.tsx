@@ -12,8 +12,10 @@ let asked: { which: Which; signal: AbortSignal; answer: (value: string | Unopene
 let reading: ReturnType<typeof createReading>;
 /** Whether the server itself says that the artifact is gone, and how often it was asked. */
 let gone: Promise<boolean> | boolean, looks: number;
+/** Whether a passcode would open it, and how often that was asked. */
+let locked: Promise<boolean> | boolean, locks: number;
 /** What the phone keeps of it. */
-let copy: Awaited<ReturnType<Parameters<typeof createReading>[2]>>;
+let copy: Awaited<ReturnType<Parameters<typeof createReading>[3]>>;
 const later = async () => { for (let n = 0; n < 20; n++) await Promise.resolve(); };
 /** What is asked to renew the page, and for the newest version. */
 const same = { version: "v1", binding: "same" }, newest = { version: undefined };
@@ -28,12 +30,13 @@ beforeEach(() => {
   mock.timers.enable({ apis: ["setTimeout", "Date"], now: start });
   asked = [];
   [gone, looks, copy] = [true, 0, undefined];
+  [locked, locks] = [false, 0];
   reading = createReading((signal, which) => new Promise(resolve => {
     asked.push({ which, signal, answer: async (value, versionId = "v1", life = 30 * minute) => {
       resolve(problems.includes(value) ? { ok: false, reason: value as Unopened } : { ok: true, address: { url: value, versionId, binding: "same", expiresAt: Date.now() + life, uses: value === "first" ? ["db", "preview-frame"] : ["db"] } });
       await later();
     } });
-  }), async () => { looks++; return gone; }, async () => copy);
+  }), async () => { looks++; return gone; }, async () => { locks++; return locked; }, async () => copy);
   void reading.open();
 });
 afterEach(() => {
@@ -221,6 +224,96 @@ describe("the address of an open artifact", () => {
     // Without a second question: this one was for the newest already.
     await answer("missing");
     assert.deepEqual([asked.length, what()], [5, "missing"]);
+  });
+});
+
+describe("an artifact that asks for a passcode", () => {
+  beforeEach(() => { locked = true; });
+
+  it("says so in place of missing, and nothing else of the server is asked about it", async () => {
+    for (const why of ["unreachable", "problem"]) {
+      await answer(why);
+      assert.deepEqual([what(), locks], [why, 0]);
+      void reading.open();
+    }
+    await answer("missing");
+    assert.deepEqual([what(), locks], ["passcode", 1]);
+    locked = false;
+    void reading.open();
+    await answer("missing");
+    assert.deepEqual([what(), locks], ["missing", 2]);
+  });
+
+  it("stays the page that asks when the person comes back, until they open it", async () => {
+    await answer("missing");
+    reading.leave();
+    reading.comeBack();
+    await pass(60 * minute);
+    assert.deepEqual([what(), asked.length, looks], ["passcode", 1, 0]);
+    void reading.open();
+    await answer("first");
+    assert.equal(what(), "first");
+  });
+
+  it("asks again in place of the open page, which goes as soon as the server says that it is gone", async () => {
+    await answer("first");
+    reading.shown();
+    let say!: (asks: boolean) => void;
+    locked = new Promise(done => { say = done; });
+    reading.leave();
+    reading.comeBack();
+    await later();
+    assert.deepEqual([what(), locks], ["loading", 1]);
+    // Another version could be out of reach, and the lost page would stay.
+    assert.equal(await reading.choose("v2"), undefined);
+    say(true);
+    await later();
+    assert.equal(what(), "passcode");
+    await pass(60 * minute);
+    assert.equal(asked.length, 1);
+  });
+
+  it("opens the version of the link, also after the newest was asked for in vain", async () => {
+    reading.stop();
+    asked = [];
+    const linked = createReading(async (signal, which) => { asked.push({ which, signal, answer: async () => {} }); return { ok: false, reason: "missing" }; }, async () => true, async () => true, async () => undefined, "v2");
+    await linked.open();
+    await later();
+    assert.equal(linked.now().problem, "passcode");
+    await linked.open();
+    linked.stop();
+    assert.deepEqual(asked.map(({ which }) => which.version), ["v2", undefined, "v2", undefined]);
+  });
+
+  it("does not lose the version of the link if the person leaves while the newest is asked for", async () => {
+    reading.stop();
+    asked = [];
+    const linked = createReading((signal, which) => new Promise(done => { asked.push({ which, signal, answer: async () => { done({ ok: false, reason: "missing" }); await later(); } }); }), async () => true, async () => true, async () => undefined, "v2");
+    void linked.open();
+    await asked[0]!.answer("missing");
+    linked.leave();
+    linked.comeBack();
+    await later();
+    linked.stop();
+    assert.deepEqual(asked.map(({ which }) => which.version), ["v2", undefined, "v2"]);
+  });
+
+  it("is no late word over a page that has gone, or has been opened again", async () => {
+    let say!: (asks: boolean) => void;
+    locked = new Promise(done => { say = done; });
+    await answer("missing");
+    void reading.open();
+    await answer("first");
+    say(true);
+    await later();
+    assert.equal(what(), "first");
+    locked = new Promise(done => { say = done; });
+    void reading.open();
+    await answer("missing");
+    reading.stop();
+    say(true);
+    await later();
+    assert.equal(what(), "loading");
   });
 });
 
@@ -460,6 +553,17 @@ describe("the copy that the phone keeps", () => {
     assert.equal(reading.now().preview, undefined);
     assert.equal(open(), false);
     assert.equal(what(), "missing");
+  });
+
+  it("gives way to the page for a passcode, a pin that the person has touched too", async () => {
+    locked = true;
+    for (const touched of [false, true]) {
+      void reading.openPinned();
+      await later();
+      if (touched) reading.stay();
+      await answer("missing");
+      assert.deepEqual([what(), open(), reading.now().preview], ["passcode", false, undefined]);
+    }
   });
 
   it("opens if the server gives no page, and never if it says that there is none", async () => {

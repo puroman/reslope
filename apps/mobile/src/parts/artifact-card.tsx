@@ -2,7 +2,7 @@ import { createContext, memo, useContext, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import { ago } from "@/ago";
 import type { Copy } from "@/copies";
-import type { Artifact } from "@/data";
+import { useData, type Artifact } from "@/data";
 import { t } from "@/i18n";
 import { Cover, type CoverProps } from "./cover";
 import { HeldMenu, type HeldMenuProps } from "./held-menu";
@@ -44,10 +44,10 @@ const ground = "ios:-m-2 ios:rounded-3xl ios:bg-background ios:p-2";
 
 /** What a tap does, and the menu. A screen reader gets all of it as one button that has the menu's items as its actions. */
 function Card({ library, artifact, onPress, onPin, onShare, words, dots, className, children }: Omit<Props, "queue" | "round"> & { words: string; dots?: boolean; className: string; children: ReactNode }) {
-  const { pinned, page } = artifact, kept = useContext(Kept), copy = useCopy(artifact), shortcut = useShortcut();
+  const { pinned, page } = artifact, kept = useContext(Kept), copy = useCopy(artifact), shortcut = useShortcut(), { isUnlocked } = useData();
   const items: HeldMenuProps["items"] = [
     pinned ? { id: "pin", title: t("Unpin"), icon: "pin-off" } : { id: "pin", title: t("Pin"), icon: "pin" },
-    ...(copy ? [{ id: "remove", title: t("Remove offline copy"), icon: "offline-off" } as const] : kept?.copies ? [{ id: "keep", title: t("Keep offline"), icon: "offline" } as const] : []),
+    ...(copy ? [{ id: "remove", title: t("Remove offline copy"), icon: "offline-off" } as const] : kept?.copies && !isUnlocked(library, artifact.slug) ? [{ id: "keep", title: t("Keep offline"), icon: "offline" } as const] : []),
     ...(artifact.own && !artifact.inactive && kept?.onTemplate ? [{ id: "template", title: t("Save as template"), icon: "document" } as const] : []),
     ...(shortcut && !artifact.inactive ? [{ id: "shortcut", title: shortcutLabel(), icon: "external" } as const] : []),
     { id: "share", title: t("Share"), icon: "share" },

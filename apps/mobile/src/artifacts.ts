@@ -181,8 +181,13 @@ export function readVersions(library: Library, slug: string, signal: AbortSignal
 
 export async function readDetails(library: Library, slug: string, signal: AbortSignal, version?: string): ReturnType<Data["readDetails"]> {
   const client = createArtifactClient({ baseUrl: library.baseUrl, fetch: fetchFor(library.id) as typeof fetch });
-  const answer = await about(signal, stop => client.artifact(slug, { controls: "reader", version, signal: stop }));
-  if (!answer.ok || version && answer.version.id !== version) return;
+  const answer = await about(signal, stop => client.artifact(slug, { controls: "reader", version, signal: stop }).catch((error: unknown) => {
+    if (error instanceof ArtifactApiError && error.status === 403 && error.code === "main_passcode_required") return { passcode: true as const };
+    throw error;
+  }));
+  if (!answer.ok) return;
+  if ("passcode" in answer) return { passcode: true };
+  if (version && answer.version.id !== version) return;
   const { details, visit } = answer;
   return { audience: details?.audience, card: details && visit && artifact({ ...answer, ...visit, pinned: details.pinned }) };
 }

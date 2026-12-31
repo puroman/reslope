@@ -54,6 +54,15 @@ it("keeps an artifact from its card, which then has a mark and says so to a scre
   assert.ok(document.querySelector("[data-icon='arrow.down.circle.fill']"));
 });
 
+it("offers no copy of an artifact that a passcode has opened, but takes away one that is there", async () => {
+  world.isUnlocked = (library, slug) => library.id === team.id && slug === report.slug;
+  await show({});
+  assert.deepEqual(card()[1].names, ["Pin", "Share"]);
+  have = [{ ...kept("team")[0]!, slug: report.slug }];
+  await act(async () => { tell(); await settled(); });
+  assert.deepEqual(card()[1].names, ["Pin", "Remove offline copy", "Share"]);
+});
+
 it("keeps the version that a tap on the card opens", async () => {
   await show({ official: true, page: "/s/q3-revenue-review?version=v3" });
   await choose("Keep offline");

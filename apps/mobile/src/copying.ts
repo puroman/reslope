@@ -8,6 +8,7 @@ import { connections } from "@/connections";
 import { beginCopy, beginPins, copiesOf, folderOf, isFull, isOutdated, NoRoom, removeCopy, setOutdated } from "@/copies";
 import { keptHeaders, openCopy, type CopyIndex } from "@/copy";
 import { versionOf, type Artifact, type Library, type Unopened } from "@/data";
+import { isUnlocked } from "@/passcodes";
 import { sender } from "@/request";
 import { fileIn } from "@/web-address";
 
@@ -42,11 +43,13 @@ const listOf = (library: Library, slug: string, version: string, signal: AbortSi
 /**
  * Keeps one version of an artifact on the phone, whole or not at all. An earlier copy stays until this one is complete. `stopMaking` ends it at once, and so
  * do signing out and removing the artifact's copy. Refused while one of it is being made. `number` is that version's, if it is known. Of a document it is only
- * the PDF that the server shows, so one without a PDF is refused. Never throws.
+ * the PDF that the server shows, so one without a PDF is refused, and so is what a passcode has opened. Never throws.
  */
 export async function keepOffline(library: Library, { slug, title, kind, cover, number }: Keepable, version?: string, pin?: { updatedAt: number; signal: AbortSignal }): Promise<{ ok: true } | { ok: false; reason: Unopened | "room" | "stopped" }> {
   let copy: ReturnType<typeof beginCopy> | undefined;
   try {
+    // Cards and lists can be older than the unlock. One that is being made then is ended by it.
+    if (isUnlocked(library, slug)) throw new Refused("problem");
     copy = beginCopy(library.id, slug, pin?.signal);
     const { signal } = copy, making = copy;
     const person = await personOf(library.id);

@@ -153,6 +153,8 @@ export const sampleData: Omit<Data, "allowsHttp" | "setAllowsHttp" | "openLibrar
   sendFor: () => async () => { throw new Error("There is no server"); },
   readVersions: async () => ({ ok: true, versions: versions() }),
   readDetails: async () => ({ audience: "tenant" }),
+  enterPasscode: async () => "wrong",
+  isUnlocked: () => false,
   commentServer: () => sampleComments(),
   openInBrowser() {},
   openLink: async () => {},

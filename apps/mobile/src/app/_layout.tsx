@@ -19,6 +19,7 @@ import { collectionPins } from "@/pins";
 import { DrawerHost } from "@/parts/drawer";
 import { clearPictures } from "@/pictures";
 import { arrange, publish } from "@/publishing";
+import { enterPasscode, isUnlocked } from "@/passcodes";
 import { recentsOf, rememberOpened, rememberWord } from "@/recents";
 import { loadFile } from "@/one-file";
 import { beginSave, dropSaves } from "@/saves";
@@ -51,7 +52,7 @@ AppState.addEventListener("change", state => {
 });
 
 const world: Omit<Data, "accounts" | "allowsHttp" | "twoColumns" | "appearance" | "controlsPlace" | "offlineLimit" | "appUpdate"> = {
-  restart, checkServer, signIn: signInTo, signOut, closeLeft, openLibrary, serverRelease, setAllowsHttp, setTwoColumns, setAppearance, setControlsPlace, setOfflineLimit, readArtifacts, readFolders, readNotices, readNoticeTarget, readNotice, hasUnread, openArtifact, openLinked, previewAddress, findFile, readVersions, readDetails, commentServer, beginSave, loadFile, arrange, setPinned, keptCover, loadCover, keptIcon, loadIcon, keepIcons, rememberOpened, rememberWord,
+  restart, checkServer, signIn: signInTo, signOut, closeLeft, openLibrary, serverRelease, setAllowsHttp, setTwoColumns, setAppearance, setControlsPlace, setOfflineLimit, readArtifacts, readFolders, readNotices, readNoticeTarget, readNotice, hasUnread, openArtifact, openLinked, previewAddress, findFile, readVersions, readDetails, enterPasscode, isUnlocked, commentServer, beginSave, loadFile, arrange, setPinned, keptCover, loadCover, keptIcon, loadIcon, keepIcons, rememberOpened, rememberWord,
   recents: recentsOf, collectionPins,
   isGone,
   copies: {

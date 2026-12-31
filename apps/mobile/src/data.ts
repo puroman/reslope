@@ -15,6 +15,7 @@ import type { Person } from "@/comment-answers";
 import type { Copy } from "@/copies";
 import type { OpenCopy } from "@/copy";
 import type { keepOffline } from "@/copying";
+import type { enterPasscode, isUnlocked } from "@/passcodes";
 import type { loadFile } from "@/one-file";
 import type { Picture } from "@/pictures";
 import type { arrange, publish } from "@/publishing";
@@ -339,8 +340,12 @@ export interface Data {
   /** The versions that this person may read, the newest first. Never throws. */
   readVersions(library: Library, slug: string, signal: AbortSignal): Promise<{ ok: true; versions: Version[] } | { ok: false; reason: Unopened }>;
   /** Who can open the artifact, and its card without the picture, or `undefined` if the server does not say it now. With a `version`
-      only if the person can read that one. Leaves no trace of a visit. Never throws. */
-  readDetails(library: Library, slug: string, signal: AbortSignal, version?: string): Promise<{ audience?: Audience; card?: Artifact } | undefined>;
+      only if the person can read that one. `passcode`: the server gives nothing before that is entered. Leaves no trace of a visit. Never throws. */
+  readDetails(library: Library, slug: string, signal: AbortSignal, version?: string): Promise<{ audience?: Audience; card?: Artifact; passcode?: true } | undefined>;
+  /** Opens an artifact with its passcode, for this account and until the app is closed or the server ends it. Never throws. */
+  enterPasscode: typeof enterPasscode;
+  /** Whether a passcode has opened it. The server can ask for it again at any time, so the phone keeps no copy. */
+  isUnlocked: typeof isUnlocked;
   /** Asks nothing by itself. The signal ends what is on its way. */
   commentServer(library: Library, slug: string, signal: AbortSignal): CommentServer;
   /** Opens a page in the phone's own browser. */

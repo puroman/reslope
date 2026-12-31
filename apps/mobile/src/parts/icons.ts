@@ -56,6 +56,7 @@ export const icons = {
   server: Icon.select({ ios: "server.rack", android: import("@expo/material-symbols/dns.xml") }),
   share: Icon.select({ ios: "square.and.arrow.up", android: import("@expo/material-symbols/share.xml") }),
   stopped: Icon.select({ ios: "arrow.triangle.2.circlepath", android: import("@expo/material-symbols/refresh.xml") }),
+  locked: Icon.select({ ios: "lock", android: import("@expo/material-symbols/lock.xml") }),
   unlocked: Icon.select({ ios: "lock.open", android: import("@expo/material-symbols/lock_open.xml") }),
   warning: Icon.select({ ios: "exclamationmark.triangle", android: import("@expo/material-symbols/warning.xml") }),
 };

@@ -107,7 +107,8 @@ it("leaves it to the page to say why there is nothing, and never goes back to th
   world.openInBrowser = () => { did.push("browser"); };
   await draw();
   await come();
-  assert.deepEqual(did, [`open ${id} plan Artifact`]);
+  // Without a title, which the server has not said.
+  assert.deepEqual(did, [`open ${id} plan`]);
 });
 
 describe("the browser over the app on an iPhone", () => {
@@ -369,7 +370,7 @@ describe("a link never covers", () => {
     const first = answer;
     await come(link(`${server}/s/lunch`));
     await act(async () => { first({ card }); answer(); });
-    assert.deepEqual(did, [`open ${id} lunch Artifact`]);
+    assert.deepEqual(did, [`open ${id} lunch`]);
   });
 
   it("its own question", async () => {

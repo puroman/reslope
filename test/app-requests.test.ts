@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ACCOUNT_HEADER } from "@reslope/contracts/features";
 import { rbacQuery } from "@/lib/db";
 import { flushAfterResponseForTests } from "@/lib/deferred-work";
+import { readEntered, whyNotEntered } from "../apps/mobile/src/passcode-answer";
 import { appServers, installApp, installServer, platform, secrets, sent, stack, type Person, type Sent } from "./fixtures/app-servers";
 
 appServers();
@@ -698,6 +699,25 @@ describe("the proof of an entered passcode", () => {
     const changed = await asBen(`/${slug}/main-sharing`, json("PUT", { action: "reset-passcode", expectedRevision: revision }));
     expect([await open(), await enter(changed.passcode), await open()]).toEqual([404, 200, 200]);
     expect(kept.get(id)?.cookie).toMatch(/^(?:__Host-)?reslope_session=[\w-]+$/);
+  });
+
+  it("comes with an answer of the server that the phone's page understands, as every other one", async () => {
+    vi.stubEnv("RESLOPE_MODERATION", "off");
+    const { server, fetch } = await phone(), ben = await server.person("Ben");
+    const asBen = async (path: string, init: RequestInit) => (await server.handle(new Request(server.baseUrl + "/api/v1/artifacts" + path, { ...init, headers: { ...ben.headers, "content-type": "application/json" } }))).json();
+    const { slug } = await asBen("", publication("Dunes")), { passcode } = await asBen(`/${slug}/main-sharing`, json("PUT", { action: "custom", policy: { audience: "passcode", comments: true } }));
+    const says = (code: string, of = slug) => fetch(unlocking(server, of), json("POST", { passcode: code })).then(readEntered).catch(error => whyNotEntered(error, false));
+    expect({ right: await says(passcode), wrong: await says("WRONG1"), empty: await says(" "), gone: await says(passcode, "nowhere") }).toEqual({ right: "open", wrong: "wrong", empty: "problem", gone: "open" });
+    // No guard in front of it answers 403, so without a code it is always the passcode.
+    const past = async (headers: Record<string, string>) => {
+      const reply = await server.handle(new Request(unlocking(server, slug), { ...json("POST", { passcode: "WRONG1" }), headers: { "content-type": "application/json", ...headers } }));
+      return [reply.status, await readEntered(reply)];
+    };
+    expect([await past({}), await past({ origin: "https://elsewhere.example.org", "sec-fetch-site": "cross-site" }), await past({ [ACCOUNT_HEADER]: ben.id }), await past({ [ACCOUNT_HEADER]: ben.id, cookie: "__Host-reslope_session=ended" })])
+      .toEqual([[403, "wrong"], [403, "wrong"], [401, "problem"], [401, "problem"]]);
+    vi.stubEnv("RESLOPE_RATE_LIMIT", "on");
+    vi.stubEnv("RESLOPE_RATE_LIMIT_BURST", "1");
+    expect([await says("WRONG1"), await says(passcode)]).toEqual(["wrong", "slow"]);
   });
 
   it("is taken only from a successful answer to an unlock request, and only under its own name", async () => {

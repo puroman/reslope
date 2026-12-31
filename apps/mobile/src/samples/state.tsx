@@ -78,6 +78,7 @@ const served = "http://127.0.0.1:47811/api/preview/sample/";
 const report = (version?: string, kind?: string) => <ArtifactPage library={team} slug="q3-revenue-review" title="Q3 revenue review" kind={kind} version={version} onCopies={() => {}} onBack={() => {}} onLeave={() => {}} />;
 const artifact = report();
 const unopened = (reason: Unopened) => ({ screen: artifact, data: { previewAddress: async () => ({ ok: false as const, reason }) } });
+const asksPasscode: Partial<Data> = { ...unopened("missing").data, readDetails: async () => ({ passcode: true }) };
 const preview = (url: string, uses?: string[]): Partial<Data> => ({ previewAddress: async (_library, _slug, _signal, { version = "v4" }) => ({ ok: true, address: { url, versionId: version, binding: "sample", expiresAt: Date.now() + 1_800_000, uses } }) });
 
 const copied = `<!doctype html><meta name="viewport" content="width=device-width"><style>:root { color-scheme: light dark; } body { margin: 72px 20px; font: 16px/24px system-ui; }</style>
@@ -187,6 +188,9 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   // A tap on the page does nothing here. The picture waits for the button then.
   "reader-artifact": { screen: artifact, data: preview(served), tap: ["Q3 revenue review", "Show controls, 2 unread"] },
   "reader-missing": unopened("missing"),
+  "reader-passcode": { screen: artifact, data: asksPasscode },
+  "reader-empty": { screen: artifact, data: asksPasscode, tap: ["Open", "Enter the passcode."] },
+  "reader-again": { screen: artifact, data: { ...asksPasscode, isUnlocked: () => true } },
   "reader-unreachable": unopened("unreachable"),
   "reader-problem": unopened("problem"),
   "reader-no-pages": { screen: report(undefined, "document"), data: preview(served, ["downloads"]) },
