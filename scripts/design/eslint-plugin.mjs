@@ -94,9 +94,9 @@ function classLiterals(context, node, visit, seen = new Set()) {
   }
 }
 
-function rule(message, create, options = false) {
+function rule(message, create, option) {
   return {
-    meta: { schema: options ? [{ type: "object", properties: { catalogue: { type: "boolean" } }, additionalProperties: false }] : [],
+    meta: { schema: option ? [{ type: "object", properties: { [option]: { type: "boolean" } }, additionalProperties: false }] : [],
       messages: { invalid: message } },
     create(context) {
       return create(context, node => context.report({ node, messageId: "invalid" }));
@@ -149,7 +149,7 @@ const plugin = {
           }
         }
       },
-    }), true),
+    }), "catalogue"),
     "use-components": rule("Use a design catalogue component instead of this control or ds class.", (context, report) => {
       if (context.options[0]?.catalogue) return {};
       return {
@@ -164,7 +164,7 @@ const plugin = {
           });
         },
       };
-    }, true),
+    }, "catalogue"),
     "no-blocking-dialogs": rule("Use Dialog or useConfirm for user interaction.", (context, report) => ({
       MemberExpression(node) {
         if ((!node.computed || node.property.type === "Literal") && blockingDialogs.has(nameOf(node.property))
@@ -183,8 +183,51 @@ const plugin = {
         }
       },
     })),
+    "no-marketing": rule("The marketing kit is for the website. Use the design catalogue in the apps.", (_context, report) => {
+      const check = (node, value) => { if (/(?:^|[\s"'`.])mkt-[\w-]|--mkt-/.test(value)) report(node); };
+      const source = node => { if (node.source && /(?:^|\/)(?:marketing(?:\.css)?$|website\/)/.test(node.source.value)) report(node); };
+      return {
+        ImportDeclaration: source, ExportNamedDeclaration: source, ExportAllDeclaration: source, ImportExpression: source,
+        Literal(node) { if (typeof node.value === "string") check(node, node.value); },
+        TemplateElement(node) { check(node, node.value.raw); },
+      };
+    }),
+    "no-drawn-app": rule("The website shows the app itself: LiveApp, or a Shot that website/pictures.mts takes. It never draws or imports it.", (context, report) => {
+      const { kit } = context.options[0] ?? {};
+      const source = node => { if (node.source && /^@reslope\/|(?:^|\/)(?:apps|packages)\//.test(node.source.value)) report(node); };
+      return {
+        ImportDeclaration: source, ExportNamedDeclaration: source, ExportAllDeclaration: source, ImportExpression: source,
+        JSXOpeningElement(node) {
+          const name = nameOf(node.name);
+          if (name === "svg" || name === "canvas") report(node);
+          if (kit) return;
+          const src = node.attributes.find(attribute => attribute.type === "JSXAttribute" && nameOf(attribute.name) === "src");
+          if (name === "iframe" || name === "source" || name === "img" && nameOf(src?.value) !== "icon.svg") report(node);
+        },
+        JSXAttribute(node) {
+          if (nameOf(node.name) !== "className") return;
+          classLiterals(context, node.value?.type === "JSXExpressionContainer" ? node.value.expression : node.value, (part, classes) => {
+            if (/(?:^|\s)ds-[\w-]+/.test(classes)) report(part);
+          });
+        },
+      };
+    }, "kit"),
   },
 };
+
+/** The parts of the marketing kit stay on the website. */
+export function appEslint(files) {
+  return { files, plugins: { "design-system": plugin }, rules: { "design-system/no-marketing": "error" } };
+}
+
+/** The website. Its `kit` is the one file that may show pictures and frames. */
+export function websiteEslint(files, { kit = false } = {}) {
+  return {
+    files,
+    plugins: { "design-system": plugin },
+    rules: { "design-system/no-drawn-app": ["error", { kit }], "design-system/no-raw-color": "error", "design-system/icon-props": "error", "design-system/no-blocking-dialogs": "error" },
+  };
+}
 
 export function designEslint(files, { catalogue = false } = {}) {
   return {

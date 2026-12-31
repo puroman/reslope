@@ -5,8 +5,11 @@ import tseslint from "typescript-eslint";
 import { describe, expect, it } from "vitest";
 const require = createRequire(import.meta.url);
 type CssOverride = NonNullable<Config["overrides"]>[number];
-const { designEslint }: { designEslint: (files: string[], options: { catalogue: boolean }) => Linter.Config } =
-  require("../scripts/design/eslint-plugin.mjs");
+const { appEslint, designEslint, websiteEslint }: {
+  appEslint: (files: string[]) => Linter.Config;
+  designEslint: (files: string[], options: { catalogue: boolean }) => Linter.Config;
+  websiteEslint: (files: string[], options?: { kit: boolean }) => Linter.Config;
+} = require("../scripts/design/eslint-plugin.mjs");
 const { tailwindEslint }: { tailwindEslint: (files: string[]) => Linter.Config } = require("../scripts/design/tailwind-lint.mjs");
 const { designStylelint }: { designStylelint: (files: string[]) => CssOverride } = require("../scripts/design/stylelint.mjs");
 const { default: stylelintConfig }: { default: Config & { overrides: CssOverride[] } } = require("../stylelint.config.mjs");
@@ -53,6 +56,41 @@ describe("design ESLint fixtures", () => {
   it("allows catalogue-only controls and the Lucide provider defaults", () => {
     expect(lintJs(`import {LucideProvider as Provider} from "lucide-react";
       <Provider size={16} strokeWidth={1.75}><button className="ds-button" /></Provider>;`, true)).toEqual([]);
+  });
+});
+
+describe("the marketing kit and the apps stay apart", () => {
+  const app = (source: string) => verify(source, appEslint(tsFiles)).map(diagnostic => diagnostic.ruleId);
+  const site = (source: string, kit = false) => verify(source, websiteEslint(tsFiles, { kit })).map(diagnostic => diagnostic.ruleId);
+
+  it.each([
+    'import "@reslope/ui/design/marketing.css";',
+    'import {Panel} from "../../../website/src/kit";',
+    'const later = import("../../website/src/page");',
+    '<div className="card mkt-panel" />',
+    'const look = active ? "mkt-pill" : "";',
+    '<div style={{"--mkt-paper": "none"}} />',
+    'const paint = `var(--mkt-sky) ${size}`;',
+  ])("no app takes it: %s", source => expect(app(source)).toContain("design-system/no-marketing"));
+
+  it("leaves the parts of the apps alone", () =>
+    expect(app('import "@reslope/ui/design/tokens.css"; <div className="unmkt-row" data-kind="marketing">Marketing website</div>')).toEqual([]));
+
+  it.each([
+    'import {Button} from "@reslope/ui/design/button";',
+    'import {Library} from "../../apps/web/src/library";',
+    'export {tokens} from "../../packages/ui/theme";',
+    '<svg viewBox="0 0 1 1" />',
+    '<canvas />',
+    '<iframe src="app/web.html" />',
+    '<img src="img/app-by-hand.webp" alt="" />',
+    '<button className="ds-button" />',
+  ])("the website does not draw the app: %s", source => expect(site(source)).toContain("design-system/no-drawn-app"));
+
+  it("shows the app in the kit alone, and draws it nowhere", () => {
+    expect(site('import {Shot} from "./kit"; <><img src="icon.svg" alt="" /><Shot name="reader" /></>')).toEqual([]);
+    expect(site("<><iframe src={src} /><img src={file} /></>", true)).toEqual([]);
+    expect(site("<svg />", true)).toContain("design-system/no-drawn-app");
   });
 });
 
@@ -133,5 +171,18 @@ describe("design Stylelint fixtures", () => {
     expect(await lintCss(".ds-button { color: red; }", "fixture/area.css")).toContain("selector-class-pattern");
     expect(await lintCss(".btn { color: red; }", "legacy/area.css")).toEqual([]);
     expect(await lintCss(":root { --test: #fff; }", "packages/ui/design/tokens.css")).toEqual([]);
+  });
+
+  it("keeps the marketing kit out of the apps and its colors in tokens", async () => {
+    const app = "apps/web/src/fixture.css", kit = "packages/ui/design/marketing.css", site = "website/src/fixture.css";
+    for (const wrong of ['@import "@reslope/ui/design/marketing.css";', ".mkt-pill { display: flex; }", ".row-a { color: var(--mkt-paper); }", ":root { --mkt-paper: none; }"]) {
+      expect(await lintCss(wrong, app), wrong).toContain("design-system/no-marketing");
+      expect(await lintCss(wrong, kit), wrong).not.toContain("design-system/no-marketing");
+    }
+    for (const file of [kit, site]) {
+      expect(await lintCss(":root { --mkt-sky: oklch(95% .03 240); } .mkt-row { padding: 12px; color: var(--mkt-sky); }", file)).toEqual([]);
+      expect(await lintCss(".mkt-row { background: #fff; }", file)).toContain("design-system/marketing-colors");
+      expect(await lintCss(".ds-button { display: flex; }", file)).toContain("selector-class-pattern");
+    }
   });
 });

@@ -1,0 +1,52 @@
+/* Breaks the built site on purpose, one thing at a time, and expects the check for it to fail and to say why.
+   `bun website/checks/broken.mts`, after `bun website/build.mts` */
+import { spawnSync } from "node:child_process";
+import { appendFileSync, cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { report } from "./browser.mts";
+
+const here = import.meta.dirname, dist = join(here, "../dist");
+type Break = (site: string) => void;
+const change = (file: string, from: string, to: string): Break => site => {
+  const path = join(site, file), text = readFileSync(path, "utf8");
+  if (!text.includes(from)) throw new Error(`${file} has no "${from}"`);
+  writeFileSync(path, text.replaceAll(from, to));
+};
+const style = (css: string): Break => site => appendFileSync(join(site, "site.css"), css);
+const gone = (file: string): Break => site => rmSync(join(site, file));
+const all = (...breaks: Break[]): Break => site => { for (const one of breaks) one(site); };
+
+const PAGE = "../check.mjs";
+const CASES: [what: string, check: string, only: string, says: RegExp, doing: Break][] = [
+  ["a pale text", "contrast.mts", "768 light", /for "Agents make pages/, style(".mkt .mkt-lead{color:#aaa}")],
+  ["a headline that is too large", "headline.mts", "", /a line breaks|leaves the page/, style(".mkt .mkt-hero{font-size:90px}")],
+  ["a picture with square corners", "corners.mts", "1440 light", /picture: the .* is square/, style(".mkt-app,.mkt-app *{border-radius:0!important}")],
+  ["an app with square corners", "corners.mts", "1440 light", /running: the .* is square/, style(".mkt-app iframe{clip-path:none!important;background:#f0f}")],
+  ["a lost address", PAGE, "390 light", /llms\.txt is gone/, gone("llms.txt")],
+  ["a lost anchor", PAGE, "390 light", /#agents is gone/, all(change("index.html", 'id="agents"', ""), change("site.js", "agents", "agent-panel"))],
+  ["another server", PAGE, "390 light", /asks another server/, change("index.html", "</body>", '<img src="https://example.com/pixel.png" alt=""></body>')],
+  ["a heavy first load", PAGE, "390 light", /the first load is/, site => { writeFileSync(join(site, "heavy.js"), "//" + "x".repeat(1024 * 1024)); change("index.html", "</head>", '<script src="heavy.js"></script></head>')(site); }],
+  ["a page that moves sideways", PAGE, "320 dark", /moves sideways/, style(".foot{width:700px!important}")],
+  ["other commands than the guide", PAGE, "390 light", /copies "/, change("site.js", "make doctor", "make doctors")],
+  ["an app without its file", PAGE, "390 light", /an app does not open/, gone("app/web.html")],
+  ["an app that never answers", PAGE, "1440 light", /an app does not open/, change("app/desktop.html", "</head>", "<script>window.stop()</script></head>")],
+  ["a missing picture", PAGE, "390 light", /a picture without a file|not loaded/, gone("img/share-light.webp")],
+  ["an error in the script", PAGE, "390 light", /error on the page/, site => appendFileSync(join(site, "site.js"), ";undefined.broken")],
+];
+
+const wrong: string[] = [];
+for (const [what, check, only, says, doing] of CASES) {
+  const site = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "reslope-broken-"));
+  try {
+    cpSync(dist, site, { recursive: true });
+    doing(site);
+    const { status: code, stdout, stderr } = spawnSync(process.execPath, [join(here, check)], { env: { ...process.env, SITE: site, ONLY: only }, encoding: "utf8" }), said = stdout + stderr;
+    const noticed = code !== 0 && says.test(said);
+    console.log(`${noticed ? "noticed" : "MISSED "} ${what}`);
+    if (!noticed) wrong.push(`${what}: exit ${code}, ${said.trim().slice(0, 400)}`);
+  } catch (error) {
+    wrong.push(`${what}: ${(error as Error).message}`);
+  } finally { rmSync(site, { recursive: true, force: true }); }
+}
+report(`${CASES.length} broken pages`, wrong);
