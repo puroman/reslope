@@ -31,7 +31,7 @@ export const icons = {
   full: Icon.select({ ios: "arrow.up.left.and.arrow.down.right", android: import("@expo/material-symbols/fullscreen.xml") }),
   "full-off": Icon.select({ ios: "arrow.down.right.and.arrow.up.left", android: import("@expo/material-symbols/fullscreen_exit.xml") }),
   history: Icon.select({ ios: "clock.arrow.circlepath", android: import("@expo/material-symbols/history.xml") }),
-  inbox: Icon.select({ ios: "tray", android: import("@expo/material-symbols/inbox.xml") }),
+  inbox: Icon.select({ ios: "tray", android: import("@expo/material-symbols/mail.xml") }),
   "inbox-new": Icon.select({ ios: ios26 ? "tray.badge" : "tray.full", android: import("@expo/material-symbols/mark_email_unread.xml") }),
   kept: Icon.select({ ios: "arrow.down.circle.fill", android: import("@expo/material-symbols/offline_pin.xml") }),
   key: Icon.select({ ios: "key", android: import("@expo/material-symbols/key.xml") }),

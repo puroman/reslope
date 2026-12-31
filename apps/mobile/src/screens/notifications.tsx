@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, Text, useWindowDimensions, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { ago } from "@/ago";
 import { isUsable, nameAmong, useData, type Library } from "@/data";
@@ -73,18 +73,20 @@ function Item({ row: { library, notice, begins }, server, onPress, onRead }: { r
   const { id, read, mentioned, agent, title, shared, createdAt } = notice, author = notice.author ?? t("Participant"), { short, words } = ago(createdAt);
   const did = mentioned ? t("mentioned you") : t("replied"), text = wordsOf(notice, library), link = shared && (shared.name ?? t("Share discussion"));
   const from = [title, link, server].filter(Boolean).join(" · "), color = read ? "text-text-secondary" : "text-foreground";
+  // One line of a large text says too little.
+  const isLarge = useWindowDimensions().fontScale > 1.3, lines = isLarge ? 2 : 1;
   const row = (
     <Pressable accessibilityRole="button" onPress={read ? onPress : undefined} accessibilityActions={read ? [] : [{ name: "read", label: t("Mark as read") }]} onAccessibilityAction={onRead} accessibilityLabel={[!read && t("Unread"), `${author}${agent ? `, ${t("Agent")},` : ""} ${did}`, words, text, from].filter(Boolean).join(", ")} className="flex-row gap-3 bg-background py-3 pr-4 pl-6.5 active:bg-bg-active">
-      {!read && <View className="absolute top-7 left-2 size-2.5 rounded-full bg-brand" />}
+      {!read && <View className="absolute top-7 left-2 size-2.5 rounded-full bg-accent-text" />}
       <Initial name={author} large />
       <View className="flex-1">
-        <View className="flex-row items-baseline gap-2">
-          <Text numberOfLines={1} className={`shrink text-base/[22px] ${read ? "" : "font-semibold"} ${color}`}>{author}</Text>
+        <View className={`flex-row items-baseline gap-x-2 ${isLarge ? "flex-wrap" : ""}`}>
+          <Text numberOfLines={lines} className={`shrink text-base/[22px] ${read ? "" : "font-semibold"} ${color}`}>{author}</Text>
           {agent && <Text className="text-[13px]/[22px] text-text-secondary">{t("Agent")}</Text>}
-          <Text className="ml-auto text-[13px]/[22px] text-text-secondary">{short}</Text>
+          <Text className={`text-[13px]/[22px] text-text-secondary ${isLarge ? "" : "ml-auto"}`}>{short}</Text>
         </View>
-        <Text numberOfLines={1} className={`text-base/[22px] ${read ? "" : "font-medium"} ${color}`}>{text}</Text>
-        <Text numberOfLines={1} className="text-[14px]/[20px] text-text-secondary">{from}</Text>
+        <Text numberOfLines={lines} className={`text-base/[22px] ${read ? "" : "font-medium"} ${color}`}>{text}</Text>
+        <Text numberOfLines={lines} className="text-[14px]/[20px] text-text-secondary">{from}</Text>
       </View>
     </Pressable>
   );

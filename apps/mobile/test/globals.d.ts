@@ -56,7 +56,7 @@ declare const screenReader: { on: boolean; told?: (on: boolean) => void; at?: st
 declare const wayBack: (() => boolean)[];
 declare const keyboard: Record<string, ((event: { endCoordinates: { height: number; screenY: number } }) => void) | undefined>;
 /** How the clock and Android's buttons are drawn now. */
-declare const bars: { clock?: string; buttons?: string; /** Android's sheet has its own. */ sheet?: { clock?: string; buttons?: string }; /** What a full picture asked for in its window. */ picture?: string };
+declare const bars: { clock?: string; /** The options of the last header with a color of its own. */ header?: Record<string, unknown>; buttons?: string; /** Android's sheet has its own. */ sheet?: { clock?: string; buttons?: string }; /** What a full picture asked for in its window. */ picture?: string };
 /** Which way each screen of the app may turn, by its route, and `all` the others. */
 declare const orientations: Record<string, string | undefined>;
 /** Puts other exports in the place of a file's, named as from this folder. */

@@ -9,6 +9,7 @@ import * as androidAlert from "../src/parts/alert.android.tsx";
 import { FullPicture } from "../src/parts/full-picture.tsx";
 import * as iosGroups from "../src/parts/groups.tsx";
 import * as androidGroups from "../src/parts/groups.android.tsx";
+import { Header } from "../src/parts/header.tsx";
 import { HeldMenu } from "../src/parts/held-menu.android.tsx";
 import { HeldMenu as iosHeldMenu } from "../src/parts/held-menu.tsx";
 import * as iosSearch from "../src/parts/search-field.tsx";
@@ -26,6 +27,25 @@ beforeEach(() => { root = createRoot(document.body.appendChild(document.createEl
 afterEach(async () => {
   await act(async () => root.unmount());
   document.body.replaceChildren();
+});
+
+describe("a header in the color of the page below", () => {
+  const { OS } = Platform;
+  afterEach(() => { Platform.OS = OS; });
+
+  it("has glass on an iPhone that is dark over a dark page and light over a light one, whatever the phone has", async () => {
+    Platform.OS = "ios";
+    for (const [color, style] of [["#0a0f1e", "dark"], ["#ffffff", "light"]] as const) {
+      await draw(<Header title="Plan" solid color={color} />);
+      assert.equal(bars.header!.headerUserInterfaceStyle, style, color);
+    }
+  });
+
+  it("has no shadow on Android, which would make a white one grey", async () => {
+    Platform.OS = "android";
+    await draw(<Header title="Plan" solid color="#ffffff" />);
+    assert.equal(bars.header!.headerShadowVisible, false);
+  });
 });
 
 // The same properties have to say and do the same on both systems.
