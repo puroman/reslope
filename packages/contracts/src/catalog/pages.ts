@@ -21,7 +21,8 @@ type Selection = {
 };
 type Location = { folder: string; sharing: SharingFilter; scope: FeedScope };
 export type ExploreFilters = Partial<Omit<Selection, "tags">> & { tags?: readonly string[] };
-export type FeedFilters = ExploreFilters & Partial<Location>;
+export type EntryFilters = { entries?: "mixed"; cursor?: string };
+export type FeedFilters = ExploreFilters & Partial<Location> & EntryFilters;
 
 type Audience = SharingPolicy["audience"];
 export type DirectoryAccess = "link" | "team" | "signed_in" | "passcode" | "public" | "private";
@@ -74,7 +75,12 @@ type Page<Item, Where> = {
 type Permissions = { permissions: Record<string, FeedPermissions> };
 export type ExplorePage = Page<PublicDirectorySite, { scope: "public" }>;
 export type AnonymousFeedPage = Permissions & Record<"owned" | "public", FeedSite[]>;
-export type FeedPage = Page<FeedSite, Location> & Permissions & {
+export type FeedEntry =
+  | { kind: "artifact"; slug: string }
+  | { kind: "collection"; id: string; name: string; count: number; updatedAt: number; previews: FeedSite[] };
+export type FeedPage = Page<FeedSite, Location & EntryFilters> & Permissions & {
+  entries?: FeedEntry[];
+  nextCursor?: string | null;
   viewer: { guest: boolean; displayName: string | null; userId: string };
   cards?: Record<string, DirectoryCardDetails>;
   folders: FolderState;

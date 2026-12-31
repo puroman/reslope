@@ -81,7 +81,7 @@ function authorizationOutcome(data: BrowserAuthorization): BrowserAuthorization 
 }
 
 const exploreKeys = ["page", "pageSize", "q", "sort", "kind"] as const;
-const feedKeys = [...exploreKeys, "scope", "tab", "folder", "sharing"] as const;
+const feedKeys = [...exploreKeys, "scope", "tab", "folder", "sharing", "entries", "cursor"] as const;
 
 function directoryParams(filters: FeedFilters | URLSearchParams, authenticated: boolean): URLSearchParams {
   const keys = authenticated ? feedKeys : exploreKeys;

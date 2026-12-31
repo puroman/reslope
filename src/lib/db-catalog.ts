@@ -1,3 +1,4 @@
+import { afterEntry, entryPage } from "./catalog/entries";
 import { tagChoices, totals, type Plan } from "./catalog/browse";
 import { config } from "./config";
 import { clockSql, rbacQuery } from "./db";
@@ -91,7 +92,7 @@ export async function catalogRows(user: string | null, plan: Plan, groups: strin
   const { query, combined, searching, details, destination, sharing } = plan;
   const { scope, q, kind, pageSize } = query;
   const policy = listedSharingSql(clockSql(), true);
-  const base = `FROM sites s ${sharingJoin} LEFT JOIN folder_assignments f ON f.user_id=$1 AND f.site_id=s.id
+  const base = `FROM sites s ${sharingJoin} LEFT JOIN folder_assignments f ON f.user_id=$1 AND f.site_id=s.id${query.entries && scope === "public" ? " AND FALSE" : ""}
     WHERE ${live} AND (${scopes[scope]})${discoveryStatusSql(owner, plan.status)}`;
   const [inventory] = scope === "owned" && searching
     ? await rbacQuery("SELECT COUNT(*) AS n " + base, [user], "directory.owned") : [];
@@ -118,6 +119,45 @@ export async function catalogRows(user: string | null, plan: Plan, groups: strin
   const column = combined ? "s.folder_id" : "f.folder_id";
   let filters = kind && kind !== "all" ? " AND s.kind=" + bind(kind) : "";
   if (destination !== "all") filters += " AND " + column + (destination === "unfiled" ? " IS NULL" : "=" + bind(destination));
+  if (query.entries && separate) {
+    // Group only the viewer's filtered assignments. Public discovery never consults personal filing.
+    const group = scope !== "public" && destination === "all";
+    const folder = group ? "f.folder_id" : "CAST(NULL AS TEXT)";
+    const boundary = afterEntry(query);
+    const title = query.sort === "title";
+    // The cursor carries sort_title verbatim. Bound the key before ordering, even for large HTML titles.
+    const ordering = title ? "sort_title,entry_key" : "entry_time DESC,entry_key";
+    const limit = bind(pageSize);
+    const start = boundary ? "0" : bind(query.page * pageSize);
+    const offset = boundary ? "0" : `(SELECT CASE WHEN entry_total=0 THEN 0 WHEN entry_total<=${start}
+      THEN ((entry_total-1)/${limit})*${limit} ELSE ${start} END FROM stats)`;
+    const after = boundary ? `WHERE (${title ? "sort_title" : "-entry_time"},entry_key) >
+      (${bind(title ? boundary.value : -Number(boundary.value))},${bind(boundary.key)})` : "";
+    const statement = `WITH visible AS MATERIALIZED (
+        SELECT s.id,s.slug,s.title,s.updated_at,f.folder_id,${folder} AS collection_id
+        ${sql}${restriction}${filters}),
+      members AS (SELECT *,ROW_NUMBER() OVER (PARTITION BY collection_id ORDER BY updated_at DESC,slug) AS picture
+        FROM visible WHERE collection_id IS NOT NULL),
+      entries AS (
+        SELECT 'a:'||slug AS entry_key,title AS entry_title,updated_at AS entry_time,1 AS entry_count,id AS artifact_id,NULL AS collection_id
+          FROM visible WHERE collection_id IS NULL
+        UNION ALL SELECT 'c:'||d.id,d.name,MAX(m.updated_at),COUNT(*),NULL,d.id FROM members m
+          JOIN folders d ON d.id=m.collection_id AND d.user_id=$1 GROUP BY d.id,d.name),
+      named AS (SELECT *,LOWER(SUBSTR(entry_title,1,256)) AS sort_title FROM entries),
+      ordered AS (SELECT *,ROW_NUMBER() OVER (ORDER BY ${ordering}) AS position FROM named),
+      stats AS (SELECT COUNT(*) AS entry_total FROM entries),
+      slice AS (SELECT * FROM ordered ${after} ORDER BY position LIMIT ${limit} OFFSET ${offset}),
+      pictures AS (SELECT p.*,COALESCE(p.artifact_id,m.id) AS site_id,m.picture FROM slice p
+        LEFT JOIN members m ON m.collection_id=p.collection_id AND m.picture<=3),
+      selected AS (SELECT s.*,v.folder_id FROM sites s JOIN visible v ON v.id=s.id JOIN pictures p ON p.site_id=s.id),
+      ${hydrate(plan, policy, snapshots, relationships)}
+      SELECT stats.*,p.*,s.* FROM stats LEFT JOIN pictures p ON TRUE LEFT JOIN cards s ON s.id=p.site_id
+      ORDER BY p.position,p.picture`;
+    const result = await rbacQuery(statement, args, "directory.page");
+    const rows = result.filter(row => row.id != null);
+    const ownedTotal = scope === "owned" ? Number(inventory?.n ?? separate.matched) : undefined;
+    return { ...separate, tagCounts, rows, ownedTotal, ...entryPage(query, result) };
+  }
   const limit = bind(pageSize), start = bind((separate?.query.page ?? query.page) * pageSize);
   const cards = hydrate(plan, policy, snapshots, relationships);
   // On the home feed, reuse one set of visible ids for the counts and the page.

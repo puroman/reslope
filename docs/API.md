@@ -30,6 +30,7 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 | `exact-account` | `PUT /api/v1/tenants/<tenantId>/members` and `POST /api/v1/admin/artifacts/<slug>/owner` take `userId` beside `email`, and refuse if that account has not verified the address |
 | `expected-access` | With `expected_access=<workspace id>:<audience>` in the address, `POST /api/v1/artifacts` and `POST /api/v1/uploads/<versionId>/commit` publish a new artifact only if it goes to that workspace and opens to that audience. For a new version, there and at `POST /api/v1/artifacts/<slug>/versions`, `expected_access=<audience>` names who can open the artifact now. It excludes `visibility`. Otherwise they answer 409 with `access_changed`, and a package that already waits in the background fails with it |
 | `expected-account` | A request to `/api/v1` with the header `Reslope-Account: <account id>` is served for that account or refused |
+| `mixed-feed` | With `entries=mixed`, `GET /api/v1/feed` pages and counts artifacts and collections together and returns up to three visible previews per collection |
 | `new-names` | Answers have new names beside the old ones, such as `artifacts` beside `sites` and `workspaceId` beside `tenantId`, and requests take either. `/api/v1/workspaces` serves what `/api/v1/tenants` does. A server without this name only has the old ones |
 | `preview-address` | `GET /api/v1/artifacts/<slug>/preview-address` gives an address that shows one version without cookies, for a web view in an app |
 | `preview-frame` | In a frame on your app's own page, an HTML page at a `preview-address` answers `artifact:top-space` with `artifact:top-stays`, and goes on under the address in `artifact:preview-address` without a reload. Your page must have the server's public origin. A server without a fixed public address ignores both messages |
@@ -691,6 +692,22 @@ A version that is public and current opens for everyone, so its address does not
 - **Search:** `q` searches titles. Artifacts with an official version come first then, and retired and superseded ones last.
 - **Left out of `feed`:** drafts of other people, and their retired and superseded artifacts unless you search. `include_drafts=1` and `include_retired=1` bring them in.
 - **Cards:** only `controls=cards` adds `cards`, with one entry for each slug in `sites`. An artifact that is only in `pinnedSites` has none.
+
+When the instance advertises `mixed-feed`, ask for `GET /api/v1/feed?entries=mixed&pageSize=12`.
+Read `entries` in order. An entry with `kind: "artifact"` gives the `slug` of a card in `sites`.
+An entry with `kind: "collection"` gives its `id`, `name`, matching `count`, newest `updatedAt`
+and `previews`, up to three cards in the same format as `sites`, newest first.
+Only the viewer's own collections with matching artifacts appear. A filed artifact appears inside its collection.
+Inside a folder and in Public, entries are individual artifacts. Recent history stays on the device.
+
+The server applies filters before grouping. It orders by newest update or, with `sort=title`, by the first
+256 characters of the title or collection name. The entry kind and identifier break ties.
+`total` and `pageSize` count entries. The other counts still describe artifacts.
+Use `page` as before or pass `nextCursor` as `cursor` with the same filters and sort. It takes precedence over `page`.
+A null `nextCursor` ends the list. An invalid cursor returns 400. Omitting `entries` keeps the original answer.
+Each page lists an entry at most once. If the library changes between requests, an entry can move down and appear again.
+When joining pages, drop repeats by kind and identifier (artifact slug or collection ID).
+An entry that moves above the cursor appears after you reload the list.
 
 You can rely on the fields in this table. The answer has more of them for the web app, and those can change in any release. All times are in milliseconds.
 

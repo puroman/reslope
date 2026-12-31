@@ -37,7 +37,7 @@
           {
             "name": "pageSize",
             "in": "query",
-            "description": "Number of artifacts per page. Unsupported values use the default.",
+            "description": "Number of artifacts or entries per page. Unsupported values use the default.",
             "schema": {
               "type": "integer",
               "enum": [
@@ -60,7 +60,7 @@
           {
             "name": "sort",
             "in": "query",
-            "description": "Sort by descending update time or case-insensitive title. Both orders break ties by slug.",
+            "description": "Sort by descending update time or case-insensitive title. Entry pages compare the first 256 title characters and break ties by kind and identifier. Artifact-only pages break ties by slug.",
             "schema": {
               "type": "string",
               "enum": [
@@ -180,6 +180,26 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "entries",
+            "in": "query",
+            "description": "Group matching artifacts by personal collection before counting and paging.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "mixed"
+              ]
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Continue an entry page with its nextCursor and the same filters and sort. Overrides page.",
+            "schema": {
+              "type": "string",
+              "maxLength": 8192
+            }
           }
         ],
         "responses": {
@@ -247,6 +267,16 @@
                 }
               }
             },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DirectoryError"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid entry cursor.",
             "content": {
               "application/json": {
                 "schema": {
@@ -781,6 +811,16 @@
                 "private",
                 "shared"
               ]
+            },
+            "entries": {
+              "type": "string",
+              "enum": [
+                "mixed"
+              ]
+            },
+            "cursor": {
+              "type": "string",
+              "maxLength": 8192
             }
           }
         },
@@ -961,6 +1001,19 @@
           "additionalProperties": {
             "$ref": "#/components/schemas/DirectoryCardDetails"
           }
+        },
+        "entries": {
+          "type": "array",
+          "maxItems": 48,
+          "items": {
+            "$ref": "#/components/schemas/FeedEntry"
+          }
+        },
+        "nextCursor": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       }
     },
@@ -1105,6 +1158,61 @@
           ]
         }
       }
+    },
+    "FeedEntry": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "slug"
+          ],
+          "properties": {
+            "kind": {
+              "const": "artifact"
+            },
+            "slug": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "id",
+            "name",
+            "count",
+            "updatedAt",
+            "previews"
+          ],
+          "properties": {
+            "kind": {
+              "const": "collection"
+            },
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "count": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "updatedAt": {
+              "type": "integer"
+            },
+            "previews": {
+              "type": "array",
+              "maxItems": 3,
+              "items": {
+                "$ref": "#/components/schemas/FeedSite"
+              }
+            }
+          }
+        }
+      ]
     }
   }
 }
