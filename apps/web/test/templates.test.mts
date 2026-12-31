@@ -290,3 +290,34 @@ test("adding a template cannot upload to a server without private insertion", { 
   await page.waitForSelector("::-p-text(guarantee a private upload)", { visible: true });
   assert.equal(await page.$('::-p-aria([name="Upload a file"][role="button"])'), null);
 });
+
+test("an installation administrator can hide and restore built-in templates", { timeout: 60_000 }, async t => {
+  const api = await startFixtureApi(t, { readerFixture: true, templateLibrary: true });
+  api.routeWeb(await startWeb(t, api.apiUrl, { publicUrl: api.apiUrl }));
+  const browser = await openChromium(t);
+  await browser.defaultBrowserContext().setCookie({ name: "reslope_session", value: "admin", domain: "127.0.0.1" });
+  const page = await browser.newPage();
+  page.setDefaultTimeout(8000);
+  let enabled = true;
+  await page.setRequestInterception(true);
+  page.on("request", request => {
+    const path = new URL(request.url()).pathname;
+    const reply = (data: unknown) => request.respond({ contentType: "application/json", body: JSON.stringify(data) });
+    if (path === "/api/v1/templates") return reply({ ...workspace, builtinTemplates: enabled, templates: enabled ? [example] : [], total: Number(enabled) });
+    if (path !== "/api/v1/admin/settings") return request.continue();
+    assert.equal(request.method(), "PUT");
+    assert.deepEqual(JSON.parse(request.postData()!), { values: { builtinTemplates: enabled ? "off" : "on" } });
+    enabled = !enabled;
+    return reply({ changed: ["builtinTemplates"] });
+  });
+  await page.goto(api.apiUrl + "/");
+  await page.waitForSelector(".notification-bell");
+  await openTemplates(page);
+  const click = (name: string) => page.locator(`::-p-aria([name="${name}"][role="button"])`).click();
+  await click("Hide built-in templates");
+  await click("Hide templates");
+  await page.waitForSelector("::-p-text(No templates found)");
+  await click("Show built-in templates");
+  await click("Show templates");
+  await page.waitForSelector("::-p-text(Sales pipeline)");
+});
