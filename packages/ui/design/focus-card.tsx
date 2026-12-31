@@ -28,9 +28,9 @@ export function FocusCard({ title, description, glyph, children, context, titleI
     className="ds-focus-surface box-border grid min-h-[var(--focus-height,100dvh)] grid-cols-[minmax(0,1fr)] place-items-center bg-background px-4 py-8 text-base text-foreground sm:text-sm">
     <div className={focusCardVariants({ size })} data-size={size}>
       {glyph == null ? <Tile size="lg" /> : <span aria-hidden="true"
-        className="box-border grid size-10 place-items-center rounded-[calc(var(--radius)+2px)] border border-border bg-muted text-(--color-text-secondary)">{glyph}</span>}
+        className="box-border grid size-10 place-items-center rounded-box border border-border bg-muted text-(--color-text-secondary)">{glyph}</span>}
       <header className="grid gap-2">
-        {context != null && <span className="text-[13px]/[18px] font-medium text-muted-foreground sm:text-xs">{context}</span>}
+        {context != null && <span className="text-note font-medium text-muted-foreground sm:text-xs">{context}</span>}
         <h1 className="m-0 text-lg/6.5 font-semibold" id={titleId}>{title}</h1>
         {description != null && <p className="m-0 text-(--color-text-secondary) sm:text-sm/5.5">{description}</p>}
       </header>

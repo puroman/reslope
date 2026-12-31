@@ -25,7 +25,7 @@ export function Row({ title, description, stackOnPhone, children, ...props }: Om
   )}>
     {copy && <div className="grid min-w-0 gap-0.5">
       {title != null && <span className={cn("ds-row-title text-base font-medium wrap-anywhere sm:text-sm", loading)}>{title}</span>}
-      {description != null && <span className={cn("ds-row-description text-[13px]/[18px] text-muted-foreground wrap-anywhere sm:text-xs", loading)}>{description}</span>}
+      {description != null && <span className={cn("ds-row-description text-note text-muted-foreground wrap-anywhere sm:text-xs", loading)}>{description}</span>}
     </div>}
     {children != null && <SettingsControls className={cn(!copy && "flex-nowrap justify-start", stackOnPhone ? "max-sm:justify-start" : "max-[15rem]:justify-start")}>{children}</SettingsControls>}
   </div>;

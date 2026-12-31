@@ -9,7 +9,7 @@ import { panelNote } from "./reader-panel";
 import type { useConnectors } from "./use-connectors";
 
 const connectorClass = "reader-live-connector [.reader-live-connector+&]:mt-6 [.reader-live-connector+&]:border-t [.reader-live-connector+&]:border-border [.reader-live-connector+&]:pt-4";
-const small = "text-[13px]/[18px] sm:text-xs/4";
+const small = "text-note sm:text-xs/4";
 const noteClass = cn(panelNote, small);
 const actionsClass = "mt-3 flex flex-wrap gap-2";
 const dotColors = { needs_key: "bg-muted-foreground", testing: "bg-warning", needs_approval: "bg-warning", live: "bg-success", stopped: "bg-destructive" };

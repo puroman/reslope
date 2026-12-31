@@ -2,19 +2,28 @@ import tailwind from "eslint-plugin-better-tailwindcss";
 
 /* Classes without a Tailwind meaning that components carry on purpose, because a stylesheet, a script or a test
    selects them. Add an area here for a new kind of hook. Never add a word that starts a Tailwind class, such as
-   `place` or `overflow`: its typos would pass. Name those hooks in full in the second list. */
-const hookAreas = [
-  "account", "activity", "agent", "app", "artifact", "as", "avatar", "brand", "claim", "command", "comment",
-  "comparison", "connection", "copy", "device", "discussion", "ds", "fork", "fs", "guide", "home", "indicator",
-  "is", "job", "lib", "love", "notifications?", "official", "package", "page", "peek", "presentation",
-  "progressive", "quick", "reader", "scope", "share", "sharing", "skip", "thread", "token", "unified", "upload",
-  "ver", "version", "viewer",
+   `place` or `overflow`: its typos would pass. Name those hooks in full in the second list.
+   test/design-lint.test.ts finds the entries that nothing uses any more. */
+export const hookAreas = [
+  "account", "activity", "agent", "app", "artifact", "avatar", "brand", "claim", "command", "comment", "comparison",
+  "discussion", "ds", "fs", "home", "indicator", "is", "lib", "love", "package", "page", "peek", "progressive",
+  "quick", "reader", "scope", "sharing", "skip", "thread", "token", "unified", "upload", "ver", "version",
 ];
-const hookNames = [
-  "auth-(?:menu|slot)", "container", "data-freshness-label", "inline-upload-feedback", "overflow-menu(?:-scrim)?",
-  "place-(?:card|return)", "prose", "second", "show", "spin", "tag-(?:add-input|panel|trigger)", "toast",
+export const hookNames = [
+  "auth-(?:menu|slot)", "data-freshness-label", "inline-upload-feedback", "place-(?:card|return)", "prose", "show",
+  "spin", "toast",
   // The edges of the comment panel that can be dragged.
   "[nesw]|[ns][ew]",
+];
+
+const paletteColor = "(?:slate|gray|zinc|neutral|stone|mauve|olive|mist|taupe|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\\d+";
+const size = "[^\\]]*\\d(?:px|rem)\\b";
+/* A size in em or `inherit` follows the text around it, and black or white in a shadow is shade: both may stay. */
+const restrict = [
+  { pattern: `(?:^|:)!?(?:bg|text|border(?:-[a-z])?|divide|outline|ring|ring-offset|fill|stroke|accent|caret|decoration|placeholder|shadow|inset-shadow|inset-ring|drop-shadow|text-shadow|from|via|to)-(?:black|white|${paletteColor})(?![\\w-])|--color-${paletteColor}`,
+    message: "Use a color of the design system, not one of Tailwind's own." },
+  { pattern: `(?:^|:)!?(?:(?:text|leading|tracking|rounded(?:-[a-z]{1,2})?)-\\[${size}|text-[^\\s/]+/\\[${size}|\\[(?:font|font-size|line-height|letter-spacing|border(?:-[a-z]+)*-radius):${size})`,
+    message: "Use a text step or a corner of the theme in tailwind.css." },
 ];
 const hooks = [`^(?:${hookAreas.join("|")})(?:-[a-z]+)*$`, `^(?:${hookNames.join("|")})$`];
 
@@ -24,7 +33,7 @@ const classToken = /(?:^|[\s"'`:!])-?(?:[a-z]+(?:-[a-z]+)*-(?:\d+(?:\.\d+)?(?:\/
 const holdsText = new Set(["Literal", "TemplateLiteral", "ArrayExpression", "ObjectExpression", "ConditionalExpression",
   "LogicalExpression", "BinaryExpression", "TSAsExpression", "TSSatisfiesExpression"]);
 
-const rules = Object.fromEntries(["no-unknown-classes", "no-conflicting-classes", "no-duplicate-classes"].map(name => {
+const rules = Object.fromEntries(["no-unknown-classes", "no-conflicting-classes", "no-duplicate-classes", "no-restricted-classes"].map(name => {
   const rule = tailwind.rules[name];
   return [name, { ...rule, create(context) {
     const { VariableDeclarator: checkConstant, ...listeners } = rule.create(context);
@@ -63,6 +72,7 @@ export function tailwindEslint(files, entryPoint = "apps/web/src/tailwind.css") 
       "tailwind/no-unknown-classes": ["error", { ignore: hooks }],
       "tailwind/no-conflicting-classes": "error",
       "tailwind/no-duplicate-classes": "error",
+      "tailwind/no-restricted-classes": ["error", { restrict }],
     },
   };
 }

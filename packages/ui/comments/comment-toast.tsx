@@ -12,7 +12,7 @@ type Notice = { text: string; success: boolean; action?: Action };
 /** A notice with something to press stays longer. */
 const BRIEF = 3000, WITH_ACTION = 8000;
 type Toast = { notice: Notice; setNotice: (problem: string) => void; showSuccess: (text: string, action?: Action) => void };
-const noticeClass = cn("comment-workspace comment-notice fixed left-1/2 z-(--layer-toast) flex w-max max-w-[calc(100vw-var(--space-8))] -translate-x-1/2 items-center gap-3 rounded-[10px] py-2 ps-3 pe-2", bodyText,
+const noticeClass = cn("comment-workspace comment-notice fixed left-1/2 z-(--layer-toast) flex w-max max-w-[calc(100vw-var(--space-8))] -translate-x-1/2 items-center gap-3 rounded-box py-2 ps-3 pe-2", bodyText,
   "bg-foreground text-background [&_button]:outline-background shadow-(--shadow-md) max-sm:top-[calc(var(--space-16)+env(safe-area-inset-top))] sm:bottom-[calc(var(--reader-bottom,0px)+var(--space-5)+env(safe-area-inset-bottom))]",
   "transition-[opacity,scale] duration-(--duration-fast) ease-(--ease-out) starting:scale-98 starting:opacity-0 in-data-leaving:scale-98 in-data-leaving:opacity-0");
 /** The notice is dark on a light page and the other way round, so its buttons take its own color. */
