@@ -12,7 +12,7 @@ export type TemplateSummary = {
   versionId: string;
   /** The artifact that holds the saved version. A built-in template has none, and no picture, author or date either. */
   sourceSlug?: string;
-  /** Who published the saved version. Missing if that is not known any more. */
+  /** Who published the saved version. Missing if they have no name or it is no longer known. */
   authorName?: string;
   /** When the saved version was published. */
   versionCreatedAt?: number;

@@ -48,11 +48,11 @@ const selection = (extra = "") => `SELECT s.*${extra},a.id AS template_id,a.titl
     JOIN sites s ON s.id=a.site_id AND s.tenant_id=a.tenant_id`;
 
 /** Who published the saved version and what it looks like. Readers belong to its workspace, so they see the name used there.
+ * If that person has no name, or the audit log no longer says who it was, nobody is named: never somebody else.
  * One picture is kept per artifact, so a picture of another version is left out. */
 const portrait = `,v.created_at AS version_created_at,
-    COALESCE((SELECT u.display_name FROM audit_log l JOIN users u ON u.id=l.actor_user_id
-      WHERE l.site_id=s.id AND l.version_id=v.id AND l.action IN ('create','edit','rollback','fork') ORDER BY l.created_at,l.id LIMIT 1),
-      (SELECT u.display_name FROM users u WHERE u.id=s.owner_id)) AS author_name,
+    (SELECT u.display_name FROM audit_log l LEFT JOIN users u ON u.id=l.actor_user_id
+      WHERE l.site_id=s.id AND l.version_id=v.id AND l.action IN ('create','edit','rollback','fork') ORDER BY l.created_at,l.id LIMIT 1) AS author_name,
     (SELECT p.version_id || CASE WHEN p.preview_revision>0 THEN '.p' || CAST(p.preview_revision AS TEXT) ELSE '' END
       FROM site_thumbnails p WHERE p.site_id=s.id AND p.version_id=v.id AND p.status='ready') AS thumbnail_version`;
 
