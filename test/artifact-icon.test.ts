@@ -9,6 +9,7 @@ import { createShare } from "@/lib/db-shares";
 import { setMainLink } from "@/lib/main-link";
 import { createSite, forkSite, replaceSiteContent, rollbackTo } from "@/lib/sites";
 import { hashToken } from "@/lib/share";
+import { getStorage } from "@/lib/storage";
 import type { Site } from "@/lib/types";
 import { routes } from "../apps/api/src/http/listener";
 import { configureLogin, personalToken, request, signIn, workspace, type Credentials } from "./fixtures/administration";
@@ -129,6 +130,24 @@ describe("the version", () => {
     await expectNothing(await get(owner.headers, site.slug, "ver_unknown"));
     await expectNothing(await get(owner.headers, site.slug, other.version.id));
     await expectNothing(await get(owner.headers, "unknown", other.version.id));
+  });
+
+  it("is tried again a minute after it could not be drawn, and not at every request", async () => {
+    const owner = await signIn(), { site, version } = await publish(owner, square("red"));
+    const look = vi.spyOn(getStorage("website"), "sizeOf").mockResolvedValueOnce(null);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => { vi.useRealTimers(); look.mockRestore(); });
+    await expectNothing(await get(owner.headers, site.slug, version.id));
+    vi.advanceTimersByTime(50_000);
+    await expectNothing(await get(owner.headers, site.slug, version.id));
+    expect(look).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(10_000);
+    expect(await color(await get(owner.headers, site.slug, version.id))).toEqual(RED);
+    // What was drawn stays.
+    const looks = look.mock.calls.length;
+    vi.advanceTimersByTime(120_000);
+    expect(await color(await get(owner.headers, site.slug, version.id))).toEqual(RED);
+    expect(look).toHaveBeenCalledTimes(looks);
   });
 
   it("does not carry the path of the file, which only readers of the source may see", async () => {
