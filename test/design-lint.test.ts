@@ -7,8 +7,7 @@ const require = createRequire(import.meta.url);
 type CssOverride = NonNullable<Config["overrides"]>[number];
 const { designEslint }: { designEslint: (files: string[], options: { catalogue: boolean }) => Linter.Config } =
   require("../scripts/design/eslint-plugin.mjs");
-const { tailwindEslint, hookAreas, hookNames }: { tailwindEslint: (files: string[], entryPoint?: string) => Linter.Config; hookAreas: string[]; hookNames: string[] } =
-  require("../scripts/design/tailwind-lint.mjs");
+const { tailwindEslint }: { tailwindEslint: (files: string[]) => Linter.Config } = require("../scripts/design/tailwind-lint.mjs");
 const { designStylelint }: { designStylelint: (files: string[]) => CssOverride } = require("../scripts/design/stylelint.mjs");
 const { default: stylelintConfig }: { default: Config & { overrides: CssOverride[] } } = require("../stylelint.config.mjs");
 
@@ -137,11 +136,13 @@ describe("Tailwind class fixtures", () => {
   });
 
   it("allows no hook that nothing uses", async () => {
+    const { tailwindEslint: rulesOf, hookAreas, hookNames }: { tailwindEslint: (files: string[], entryPoint: string) => Linter.Config; hookAreas: string[]; hookNames: string[] } =
+      require("../scripts/design/tailwind-lint.mjs");
     const unknown = new Set<string>();
     for (const [entryPoint, ...files] of [["apps/web/src/tailwind.css", "apps/web/src/**/*.{ts,tsx}", "packages/artifact-host/src/**/*.ts", "packages/ui/**/*.{ts,tsx}"], ["apps/mobile/src/global.css", "apps/mobile/src/**/*.tsx"]] as [string, ...string[]][]) {
       const eslint = new ESLint({ overrideConfigFile: true, allowInlineConfig: false, overrideConfig: [
         { files, languageOptions: { parser: tseslint.parser, parserOptions: { ecmaFeatures: { jsx: true } } } },
-        { ...tailwindEslint(files, entryPoint), rules: { "tailwind/no-unknown-classes": "error" } },
+        { ...rulesOf(files, entryPoint), rules: { "tailwind/no-unknown-classes": "error" } },
       ] });
       for (const { messages } of await eslint.lintFiles(files)) for (const { message } of messages) unknown.add(/(?:detected|classname): "?([^\s"]+)/.exec(message)?.[1] ?? message);
     }
