@@ -372,6 +372,10 @@ export interface Data {
   /** The setting "Allow unencrypted servers". */
   allowsHttp: boolean;
   setAllowsHttp(on: boolean): void;
+  /** The update over the air that runs now, by when it was made, and whether a newer one waits for a restart. */
+  appUpdate: { made?: Date; ready: boolean };
+  /** Starts the app anew, with the update that waits. */
+  restart(): void;
 }
 
 const Context = createContext<Data | null>(null);

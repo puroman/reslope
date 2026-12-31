@@ -103,4 +103,6 @@ This also works without a connection. The server may then still list "Reslope ap
 
 Open **Settings** and tap **Report a problem**. A form opens in your browser, on GitHub, where you need an account. Everyone can read what you write there, so leave out private addresses, names and pictures. Say what you did, what happened, which phone you have, and the version at the end of **Settings**.
 
+If **Settings** starts with **Update ready**, tap it to restart the app with the newer version. Otherwise it comes the next time the app starts.
+
 If you found a security problem, [report it privately](../SECURITY.md).

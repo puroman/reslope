@@ -19,7 +19,9 @@ before generating the iOS project and keep it set through the archive. Check tha
 Without this variable, builds use the embedded bundle and never contact the update service.
 
 The app starts from its last usable bundle while it checks for an update. A download
-takes effect at the next cold start. For an approved JavaScript or asset fix, run
+takes effect at the next cold start, or with **Update ready** in **Settings**. Below, **Settings** shows
+the release, the build and when the running update was made: "Reslope 0.5.0 (16) · Update 31 Dec, 07:35".
+The release is the version in the repository's `package.json`, so an update can bring a newer one. For an approved JavaScript or asset fix, run
 `RESLOPE_TESTFLIGHT=1 bunx eas-cli update --channel testflight --platform ios --environment production --message "Describe the fix"`
 from this folder. Compare the iOS runtime fingerprint with the installed build first.
 A different fingerprint needs a new archive. To withdraw a faulty update, use
