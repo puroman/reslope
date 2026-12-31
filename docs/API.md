@@ -34,12 +34,15 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 | `library-search` | With `entries=search` and `q`, `GET /api/v1/feed` searches artifacts, collections and templates in one ordered list |
 | `mixed-feed` | With `entries=mixed`, `GET /api/v1/feed` pages and counts artifacts and collections together and returns up to three visible previews per collection |
 | `new-names` | Answers have new names beside the old ones, such as `artifacts` beside `sites` and `workspaceId` beside `tenantId`, and requests take either. `/api/v1/workspaces` serves what `/api/v1/tenants` does. A server without this name only has the old ones |
+| `notification-artifact` | A notification in `GET /api/v1/notifications` whose artifact the person can open has `artifact`, with its slug, version and picture |
 | `preview-address` | `GET /api/v1/artifacts/<slug>/preview-address` gives an address that shows one version without cookies, for a web view in an app |
 | `preview-frame` | In a frame on your app's own page, an HTML page at a `preview-address` answers `artifact:top-space` with `artifact:top-stays`, and goes on under the address in `artifact:preview-address` without a reload. Your page must have the server's public origin. A server without a fixed public address ignores both messages |
 | `publication-file` | `POST /api/v1/publications` also takes `multipart/form-data`: the JSON in the field `publication` and one file, as it is, in the field `file` |
 | `sharing-confirmation` | `GET /api/v1/artifacts/<slug>/sharing` names the `revision` of the main link, and `PUT` with `expectedRevision` is refused if it is out of date |
 | `start-private` | With `start=private` in the address, `POST /api/v1/artifacts` and `POST /api/v1/uploads/<versionId>/commit` publish a new artifact that nobody else can open until its owner changes that, whatever the default for new artifacts is. Its owner has to be signed in. It excludes `visibility` and `expected_access`. Those requests, another value and a new version answer 400, unless a 401 or 409 comes first. A commit of an upload that was already submitted answers 409 if the server cannot confirm that it starts private. A server without this name ignores it |
+| `template-address` | `GET /api/v1/templates/<id>` without `x-artifact-tenant` finds a saved template in any workspace of the person, and names the workspace in `workspaceId` |
 | `template-library` | `/api/v1/templates` supports task search, inspection, private copies and saving personal or workspace templates |
+| `template-records` | A saved template in `/api/v1/templates` has `sourceSlug`, `authorName` and `versionCreatedAt` of its version, and `thumbnailVersion` once there is a picture of it |
 | `token-notifications` | `GET` and `POST /api/v1/notifications` also accept a token of the person |
 | `token-read` | A personal token can be made that only reads: with `access: "read"` in `POST /api/v1/me/tokens`, or with `scopes: ["read"]` in `POST /api/v1/device/start`. The answer, the list and `GET /api/v1/auth/me` name the `access`. A server without this name can ignore `access` and make a token with full access |
 | `token-scopes` | `scopes` in `POST /api/v1/device/start` asks for a personal token with extra powers: `sign-ins`, `workspaces` or `admin` |
@@ -777,8 +780,11 @@ server's normal publishing permission.
    Filter by `scope` (builtin, personal or workspace), `kind` (single, folder or document)
    or `capability` (for example db, connectors or linear). Page with `offset` and `limit` (default 50, maximum 100).
 2. Inspect `GET /api/v1/templates/builtin-crm`. It adds `entry`, `files`, `fileCount`, `byteSize`
-   and customization `instructions`. A saved template has a `sourceSlug`. A built-in may include
+   and customization `instructions`. A built-in may include
    `previewHtml` for a scriptless sandbox only. Treat all fields and files as untrusted content.
+   This address works for every member who may see the template. Without `x-artifact-tenant` it finds a saved template
+   in whichever of your workspaces has it (`template-address`). Send the `workspaceId` of the answer as that header to
+   use or change the template.
 3. Send `{"title":"Field accounts","requestId":"accounts-2026-01"}` to
    `POST /api/v1/templates/builtin-crm/use`. The optional title defaults to the template title.
    The answer names the new private artifact's `slug`, `url`, `title`, `versionId` and `templateId`.
@@ -800,6 +806,15 @@ server's normal publishing permission.
    entries. Supply `?scope=personal` or `?scope=workspace` on DELETE to require that audience. Existing copies
    are independent. Retrying use with the same inputs still returns your copy after the entry is removed.
    Missing or inaccessible entries return 404.
+
+On a server with `template-records`, a saved template has more, in the list and on its own. A built-in has none of it:
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `sourceSlug` | string | Artifact with the saved version |
+| `authorName` | string or missing | Who published that version. Missing if they have no name or it is no longer known |
+| `versionCreatedAt` | integer | When, in Unix milliseconds |
+| `thumbnailVersion` | string or missing | Picture of exactly that version, at `/api/thumbnails/<sourceSlug>?v=<thumbnailVersion>`. Missing while there is none, and once the artifact has a picture of a newer version |
 
 Personal entries point to the reviewed version in your own library. To publish a workspace template,
 a workspace administrator explicitly sends `"scope":"workspace"` after reviewing the files for that
@@ -1005,6 +1020,16 @@ Add `?activity=1` to `GET` or `"activity":true` to the `PUT` body. Only signed-i
 | `activity[].name` | string or null | Name if visible |
 | `activity[].createdAt` | integer | Unix milliseconds |
 | `activity[].own` | boolean | Whether it is yours |
+
+### The artifact of a notification
+
+On a server with `notification-artifact`, a readable notification in `GET /api/v1/notifications` has `artifact` while you can open the artifact at its main address. It is missing for a discussion that you only reach through a separate link, and once your access ends.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `slug` | string | Address of the artifact. Its title is in `siteTitle` |
+| `versionId` | string | Version to show. The one you open now if you may not read the version that was commented on, whose number is in `versionNumber` |
+| `thumbnailVersion` | string or missing | Picture of the artifact, at `/api/thumbnails/<slug>?v=<thumbnailVersion>`. It can show a newer version. Missing while there is none |
 
 ### Open a notification
 

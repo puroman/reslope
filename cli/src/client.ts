@@ -275,7 +275,9 @@ export interface ConnectorKey extends Partial<ConnectorStatus> { name: string; h
 /** Without `available`, the discussion cannot be opened any more, and the texts are missing. */
 export type Notification = { id: string; createdAt: number; readAt: number | null } & ({ available: false } | {
   available: true; threadId: string; messageId: string; author: string | null; agent: boolean; mentioned: boolean; excerpt: string;
-  siteTitle: string; versionNumber: number; shared: boolean; shareLabel: string | null });
+  siteTitle: string; versionNumber: number; shared: boolean; shareLabel: string | null;
+  /** From servers with `notification-artifact`, while I can open the artifact at its main address. */
+  artifact?: { slug: string; versionId: string } });
 export interface Me { token?: { id?: string; access?: "full" | "read"; scopes?: string[]; expiresAt?: number | null }; operator?: boolean; isAdmin?: boolean; uploadLimits?: UploadLimits; dataLimits?: DataLimits; user: { id: string; email?: string; displayName?: string; guest?: boolean } | null; oidcEnabled: boolean }
 
 /**

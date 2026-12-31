@@ -18,8 +18,8 @@ function parseCursor(value: string): Cursor {
 function view(row: Notification) {
   const { id, createdAt, readAt, available } = row;
   if (!available) return { id, createdAt, readAt, available };
-  const { mentioned, author, agent, excerpt, siteTitle: title, versionNumber: version, shared, shareLabel: link, threadId, messageId } = row;
-  return { id, createdAt, readAt, available, mentioned, author, agent, excerpt, title, version, shared, link, threadId, messageId };
+  const { mentioned, author, agent, excerpt, siteTitle: title, versionNumber: version, shared, shareLabel: link, threadId, messageId, artifact } = row;
+  return { id, createdAt, readAt, available, mentioned, author, agent, excerpt, title, version, shared, link, threadId, messageId, ...(artifact && { slug: artifact.slug, versionId: artifact.versionId }) };
 }
 function text(row: Notification) {
   const what = !row.available ? [t("the discussion cannot be opened any more")] : [

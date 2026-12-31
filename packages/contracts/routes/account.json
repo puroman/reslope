@@ -11434,6 +11434,27 @@
             "siteTitle": {
               "type": "string"
             },
+            "artifact": {
+              "type": "object",
+              "description": "The artifact, while you can open it at its main address. A server without the feature `notification-artifact` does not send it.",
+              "required": [
+                "slug",
+                "versionId"
+              ],
+              "properties": {
+                "slug": {
+                  "type": "string"
+                },
+                "versionId": {
+                  "type": "string",
+                  "description": "The version that was commented on, or the one you open now if you may not read that."
+                },
+                "thumbnailVersion": {
+                  "type": "string",
+                  "description": "The picture of the artifact, at /api/thumbnails/<slug>?v=<thumbnailVersion>. Missing while there is none."
+                }
+              }
+            },
             "versionNumber": {
               "type": "integer"
             },
