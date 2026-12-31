@@ -287,7 +287,10 @@ globalThis.bars = {};
 const bar = name => ({ style }) => { useEffect(() => { bars[name] = style; }, [style]); return null; };
 mock.module("expo-status-bar", () => ({ StatusBar: bar("clock") }));
 mock.module("expo-navigation-bar", () => ({ NavigationBar: bar("buttons") }));
-mock.module("expo-constants", () => ({ default: { expoConfig: { version: "1.2.3" } } }));
+mock.module("expo-constants", () => ({ default: { expoConfig: { version: "1.2.3" }, platform: { ios: { buildNumber: "16" } } } }));
+/** What the update service says, and how often the app was started anew. */
+globalThis.updates = { currentlyRunning: { isEmbeddedLaunch: true, createdAt: new Date(0) }, isUpdatePending: false, restarts: 0 };
+mock.module("expo-updates", () => ({ useUpdates: () => updates, reloadAsync: async () => { updates.restarts++; throw new Error("Not now"); } }));
 const fade = { duration: () => fade, reduceMotion: () => fade };
 /** Every view whose place can change, so that it is drawn again when a value does. A movement is over at once. */
 const moving = new Set();
