@@ -33,6 +33,8 @@ const CASES: [what: string, check: string, only: string, says: RegExp, doing: Br
   ["other commands than the guide", PAGE, "390 light", /copies "/, change("site.js", "make doctor", "make doctors")],
   ["an app without its file", PAGE, "390 light", /an app does not open/, gone("app/web.html")],
   ["an app that never answers", PAGE, "1440 light", /an app does not open/, change("app/desktop.html", "./desktop.js", "./desktop.css")],
+  ["a Mac with other shortcuts", PAGE, "1440 light", /names the shortcuts of another computer/, change("app/desktop-page.js", "MacIntel", "Win32")],
+  ["a warning in the sample", PAGE, "1440 light", /an account that needs attention/, change("app/desktop.html", '<div id="app">', '<i class="marks"><b class="alert"></b></i><div id="app">')],
   ["a missing picture", PAGE, "390 light", /a picture without a file|not loaded/, gone("img/share-light.webp")],
   ["an error in the script", PAGE, "390 light", /error on the page/, site => appendFileSync(join(site, "site.js"), ";undefined.broken")],
 ];

@@ -229,8 +229,7 @@ export const SERVERS: MockServerAccount[] = [
     baseUrl: "https://artifacts.acme.test",
     account: "sam@acme.test",
     person: "Sam Patel",
-    signedIn: false,
-    expired: true,
+    signedIn: true,
     unreadCount: 0,
   },
 ];

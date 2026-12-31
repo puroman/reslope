@@ -97,6 +97,10 @@ await each(CASES, async ({ width, theme, name }) => {
     await page.$$eval(".hero-choices button", (buttons, label) => buttons.find(button => button.textContent === label).click(), label);
     if (!await until({ run: text => document.body.innerText.includes(text), with: SCREENS[screen] })) say(`${label} does not show in the app`);
   }
+  if (width > 720) {
+    if (!await until({ run: () => Boolean(document.querySelector("#feed-filters")) && document.body.innerText.includes("⌘K") })) say("the Mac window names the shortcuts of another computer");
+    if (await inFrames({ run: () => Boolean(document.querySelector(".marks .alert")) })) say("the sample has an account that needs attention");
+  }
   const other = theme === "dark" ? "light" : "dark";
   await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: other }, { name: "prefers-reduced-motion", value: "reduce" }]);
   await wait(500);

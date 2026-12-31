@@ -1,4 +1,5 @@
 import "../shared/memory-storage";
+import "./on-a-mac";
 import "@reslope/ui/design/tokens.css";
 import "../../../apps/web/src/fonts.css";
 import "../../../apps/desktop/src/app/app.css";
@@ -155,7 +156,7 @@ function makeMoveView(slug: string, forceMode?: "choose" | "both-changed" | "not
       places: [
         { id: "srv_studio", server: "Reslope Studio", account: "maya@studio.test", signedIn: true },
         { id: "srv_origin", server: "Origin Personal", account: "maya@personal.test", signedIn: true },
-        { id: "srv_acme", server: "Acme Engineering", account: "sam@acme.test", signedIn: false },
+        { id: "srv_acme", server: "Acme Engineering", account: "sam@acme.test", signedIn: true },
       ],
       press: { move: "new", seen: "", here: art.versions[0].id },
     };

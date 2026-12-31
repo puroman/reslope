@@ -41,7 +41,6 @@ code { font-family: var(--font-mono); font-size: .92em; }
 .start { display: grid; gap: clamp(32px, 5cqi, 80px); align-items: center; padding-block: 12px; }
 .start > div:first-child { display: grid; gap: 20px; justify-items: start; }
 @container (min-width: 960px) { .start { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); } }
-.plain-link { color: inherit; text-decoration-thickness: .06em; text-underline-offset: .12em; }
 .links, .foot nav { display: flex; flex-wrap: wrap; gap: 6px 18px; }
 
 .end { display: grid; justify-items: center; gap: 18px; padding: clamp(80px, 9cqi, 132px) 20px clamp(110px, 14cqi, 200px); text-align: center; }
@@ -54,12 +53,6 @@ code { font-family: var(--font-mono); font-size: .92em; }
 .copy-by-hand { width: min(100% - 32px, 480px); padding: 24px; border: 0; border-radius: var(--mkt-radius-panel); background: var(--mkt-paper); color: var(--mkt-paper-ink); box-shadow: var(--mkt-lift); }
 .copy-by-hand::backdrop { background: var(--color-scrim); }
 .copy-by-hand textarea { width: 100%; margin-block: 16px; padding: 12px; border: 0; border-radius: 12px; background: var(--mkt-sky); color: var(--mkt-sky-ink); font: var(--mkt-type-code); resize: none; }
-
-.cloud { display: grid; align-content: center; justify-items: center; min-height: 100dvh; padding: 48px 16px; }
-.cloud-card { display: grid; gap: 22px; justify-items: start; width: min(100%, 660px); padding: clamp(28px, 6cqi, 60px); border-radius: var(--mkt-radius-panel); box-shadow: var(--mkt-lift); }
-.cloud-card > div { width: 100%; }
-.cloud-card form { display: grid; gap: 10px; }
-@container (min-width: 620px) { .cloud-card form { grid-template-columns: 1fr auto; } }
 
 /* Where two phones do not fit side by side, one is larger. */
 @container (width < 640px) or (860px <= width < 1340px) {

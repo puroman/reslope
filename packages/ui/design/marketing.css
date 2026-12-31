@@ -214,9 +214,6 @@ button.mkt-label { cursor: pointer; }
 .mkt-terminal pre s { text-decoration: none; color: var(--mkt-terminal-quiet); }
 .mkt-terminal > button { float: right; margin: 12px 12px 0 0; background: color-mix(in oklab, var(--ink) 13%, transparent); color: inherit; }
 
-.mkt-field { min-height: 52px; width: 100%; padding: 0 22px; border: 0; border-radius: var(--mkt-radius-pill); background: color-mix(in oklab, var(--ink) 9%, var(--ground)); color: var(--ink); font: var(--mkt-type-lead); }
-.mkt-field::placeholder { color: color-mix(in oklab, var(--ink) 74%, var(--ground)); opacity: 1; }
-
 /* ---------- Motion ---------- */
 
 /* Nothing moves by itself: the page answers to a scroll, a pointer or a tap. */
