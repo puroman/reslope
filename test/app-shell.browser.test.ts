@@ -96,6 +96,27 @@ describe.skipIf(!process.env.E2E_CHROME)("The sidebar in the browser", () => {
     await expect.poll(field).toMatchObject([{ place: "sidebar", value: "report", focus: true }]);
   });
 
+  it("keeps the keyboard in the field of the desktop app when the window becomes narrow, and opens nothing for anybody else", async () => {
+    await open(1280, 16, "/?desktop-app");
+    const turn = (width: number) => page.setViewport({ width, height: 800 });
+    await page.click(FIELD);
+    await page.keyboard.type("report");
+    await page.keyboard.press("ArrowLeft");
+    for (const width of [700, 1280, 700, 1280]) {
+      await turn(width);
+      await expect.poll(field).toEqual([{ place: "sidebar", value: "report", focus: true, cursor: 5, shown: true }]);
+      await expect.poll(rail).toMatchObject({ left: 0, shut: false });
+      // Only then has the page itself seen the new width.
+      await expect.poll(() => page.$eval("#main", main => (main as HTMLElement).inert)).toBe(width === 700);
+      await page.keyboard.type("s");
+      await page.keyboard.press("Backspace");
+    }
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    await turn(700);
+    await expect.poll(rail).toMatchObject({ shut: true, focus: false });
+    expect(await field()).toMatchObject([{ value: "report", focus: false }]);
+  });
+
   it("shows what was found after Enter, and leaves an empty search with Escape", async () => {
     await open(700, 16, "/?desktop-app");
     const search = async () => { await page.keyboard.press("/"); await expect.poll(label).toBe("Search artifacts"); };
