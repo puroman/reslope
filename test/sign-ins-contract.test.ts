@@ -30,7 +30,7 @@ it("imports once, matches on repeat and leaves the artifact unfiled after deleti
   const editor = await connectApp(id, "maps", "artifacts:write");
   for (const who of [editor.headers, token]) {
     const renamed = await call(who, "PATCH", path, { name: " Trip   maps " });
-    expectFields("Rename a folder", [renamed]);
+    expectFields("Rename a folder or change its tags", [renamed]);
     expect(renamed.ok).toBe(true);
   }
   await call(headers, "PATCH", path, { name: " " }, 400);

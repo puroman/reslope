@@ -71,7 +71,8 @@ Commands:
                                    search pages, reports and documents you can
                                    read
   tags [options] [slug] [tags...]  List tag groups and tags in use; with a slug,
-                                   show or replace that artifact's tags
+                                   show or replace that artifact's tags. For a
+                                   folder use folders tags
   set [options] <slug...>          Change an artifact's title, description,
                                    tags, folder or whether others may copy its
                                    data; creates no version
@@ -1988,30 +1989,33 @@ Organize the connected personal account's library; operator credentials have no
 personal folders
 
 Options:
-  -h, --help                  display help for command
+  -h, --help                     display help for command
 
 Commands:
-  list                        List my flat folder labels with stable IDs and how
-                              many artifacts each has, and whether it is shared;
-                              save an ID for subsequent moves
-  create <name>               Create a folder and print its ID. Refuses a name
-                              you already have, in upper or lower case
-  rename <id> <name>          Rename a folder. What is in it stays
-  delete [options] <id>       Delete a folder, and stop its sharing. The
-                              artifacts in it stay and are in no folder then
-  export [options]            Write my folders and what is in them as JSON, for
-                              folders import. Changes nothing
-  import [options] <file>     Add the folders of a file, and file artifacts that
-                              are in no folder yet. Moves and removes nothing
-  sharing <target>            Show whether a folder or the whole library is
-                              shared, with whom, its link, and how many
-                              artifacts follow it
-  share [options] <target>    Share a folder or the whole library with one link,
-                              or change who can open it. What is in it follows,
-                              also what you add later
-  unshare [options] <target>  Stop sharing a folder or the whole library. Its
-                              link never works again
-  help [command]              display help for command",
+  list [options]                 List my flat folder labels with stable IDs and
+                                 how many artifacts each has, and whether it is
+                                 shared; save an ID for subsequent moves
+  create <name>                  Create a folder and print its ID. Refuses a
+                                 name you already have, in upper or lower case
+  rename <id> <name>             Rename a folder. What is in it stays
+  tags [options] <id> [tags...]  Show or replace the tags of a folder. Only you
+                                 see them
+  delete [options] <id>          Delete a folder, and stop its sharing. The
+                                 artifacts in it stay and are in no folder then
+  export [options]               Write my folders and what is in them as JSON,
+                                 for folders import. Changes nothing
+  import [options] <file>        Add the folders of a file, and file artifacts
+                                 that are in no folder yet. Moves and removes
+                                 nothing
+  sharing <target>               Show whether a folder or the whole library is
+                                 shared, with whom, its link, and how many
+                                 artifacts follow it
+  share [options] <target>       Share a folder or the whole library with one
+                                 link, or change who can open it. What is in it
+                                 follows, also what you add later
+  unshare [options] <target>     Stop sharing a folder or the whole library. Its
+                                 link never works again
+  help [command]                 display help for command",
   "reslope folders create": "Usage: reslope folders create [options] <name>
 
 Create a folder and print its ID. Refuses a name you already have, in upper or
@@ -2056,14 +2060,16 @@ Arguments:
 Options:
   --dry-run   show what would be added, and send nothing
   -h, --help  display help for command
-Folders are matched by name, in upper or lower case; several with the same name become one. An artifact that is in another folder stays there. A file with a mistake, more than 50 folders or more than 500 artifacts is refused with exit code 2. Exit code 5: an artifact or a folder is not as the file says; each is named with the reason.",
+Folders are matched by name, in upper or lower case; several with the same name become one. A new folder gets its tags, and one you already have keeps its own. An artifact that is in another folder stays there. A file with a mistake, more than 50 folders or more than 500 artifacts is refused with exit code 2. Exit code 5: an artifact or a folder is not as the file says; each is named with the reason.",
   "reslope folders list": "Usage: reslope folders list [options]
 
 List my flat folder labels with stable IDs and how many artifacts each has, and
 whether it is shared; save an ID for subsequent moves
 
 Options:
-  -h, --help  display help for command",
+  --tag <tag>  only folders with this tag; repeat it for folders that have every
+               one
+  -h, --help   display help for command",
   "reslope folders rename": "Usage: reslope folders rename [options] <id> <name>
 
 Rename a folder. What is in it stays
@@ -2111,6 +2117,19 @@ Arguments:
 
 Options:
   -h, --help  display help for command",
+  "reslope folders tags": "Usage: reslope folders tags [options] <id> [tags...]
+
+Show or replace the tags of a folder. Only you see them
+
+Arguments:
+  id          folder ID from folders list
+  tags        the complete new set, e.g. project:cloud type:report email
+              (replaces current tags)
+
+Options:
+  --clear     remove all tags from the folder
+  -h, --help  display help for command
+Tags are written as for artifacts, at most 20. Look at the ones in use first: reslope tags.",
   "reslope folders unshare": "Usage: reslope folders unshare [options] <target>
 
 Stop sharing a folder or the whole library. Its link never works again
@@ -2642,7 +2661,7 @@ Options:
   "reslope tags": "Usage: reslope tags [options] [slug] [tags...]
 
 List tag groups and tags in use; with a slug, show or replace that artifact's
-tags
+tags. For a folder use folders tags
 
 Arguments:
   slug        artifact identifier

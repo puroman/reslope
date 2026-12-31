@@ -31,6 +31,7 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 | `exact-account` | `PUT /api/v1/tenants/<tenantId>/members` and `POST /api/v1/admin/artifacts/<slug>/owner` take `userId` beside `email`, and refuse if that account has not verified the address |
 | `expected-access` | With `expected_access=<workspace id>:<audience>` in the address, `POST /api/v1/artifacts` and `POST /api/v1/uploads/<versionId>/commit` publish a new artifact only if it goes to that workspace and opens to that audience. For a new version, there and at `POST /api/v1/artifacts/<slug>/versions`, `expected_access=<audience>` names who can open the artifact now. It excludes `visibility`. Otherwise they answer 409 with `access_changed`, and a package that already waits in the background fails with it |
 | `expected-account` | A request to `/api/v1` with the header `Reslope-Account: <account id>` is served for that account or refused |
+| `folder-tags` | A folder has `tags`, which only its owner sees. `PATCH /api/v1/me/folders/<id>` takes `tags`, `GET /api/v1/me/folders?tag=<tag>` finds the folders that have them, and `GET /api/v1/tags` counts them in `folders`. A server without this name ignores `tags` |
 | `library-search` | With `entries=search` and `q`, `GET /api/v1/feed` searches artifacts, collections and templates in one ordered list |
 | `mixed-feed` | With `entries=mixed`, `GET /api/v1/feed` pages and counts artifacts and collections together and returns up to three visible previews per collection |
 | `new-names` | Answers have new names beside the old ones, such as `artifacts` beside `sites` and `workspaceId` beside `tenantId`, and requests take either. `/api/v1/workspaces` serves what `/api/v1/tenants` does. A server without this name only has the old ones |
@@ -185,15 +186,15 @@ open it but not change it, a change gives `403`. Servers up to 0.3.9 answer some
 | `GET, PATCH, DELETE /api/v1/templates/<id>` | Inspect, edit or remove a template |
 | `POST /api/v1/templates/<id>/use` | Create an independent private copy |
 | `GET /api/v1/search` | Search titles, text and tags |
-| `GET /api/v1/tags` | Tags in use |
+| `GET /api/v1/tags` | Tags in use. `count` is how many artifacts that you can find have the tag, and `folders` how many of your own folders. The list ends after 200 tags: those of artifacts come first, and tags only on folders fill what is left |
 | `GET /api/v1/feed` | [Your library](#show-a-persons-library), page by page: your artifacts and those shared with you, with folders and pins |
 | `GET /api/v1/explore` | [Browse public artifacts](#browse-public-artifacts) |
 | `GET /api/v1/anonymous-feed` | [List artifacts published without an account](#list-artifacts-published-without-an-account) |
 | `GET /api/v1/users/search` | [Find people](#find-people) |
 | `GET /api/v1/me/artifacts` | Your artifacts |
 | `GET, POST /api/v1/me/adopt` | Artifacts published from this browser before you signed in |
-| `GET, POST /api/v1/me/folders` | Your folders |
-| `PATCH /api/v1/me/folders/<id>` | [Rename a folder](#rename-a-folder) |
+| `GET, POST /api/v1/me/folders` | Your folders. `?tag=email` lists only those with that tag |
+| `PATCH /api/v1/me/folders/<id>` | [Rename a folder or change its tags](#rename-a-folder-or-change-its-tags) |
 | `DELETE /api/v1/me/folders/<id>` | [Delete a folder](#delete-a-folder) and keep its artifacts |
 | `POST /api/v1/me/folders/import` | [Import folders](#import-folders) and file artifacts by slug |
 | `PUT /api/v1/me/folders/assignments` | Move an artifact to a folder |
@@ -767,7 +768,7 @@ Treat a value you don't know like a missing one: a later release can add another
 
 - **Picture:** `GET /api/thumbnails/<slug>?v=<thumbnailVersion>` answers with a WebP, PNG or JPEG, or with 404. The server only has the newest picture and sends it for every `v`. The header `X-Thumbnail-Version` says which one it is. If `Cache-Control` has `no-store`, the picture shows shared data: don't save it.
 - **Icon:** `GET /api/icons/<slug>?v=<iconVersion>` answers with the picture that [`reslope.json`](RESLOPE-JSON.md) names, drawn again by the server as a PNG of 128 × 128 pixels on a transparent ground, at most 64 KB. It checks on each request that the caller can read that version. It answers with 404 for a version without an icon, for a file that is not a usable PNG, SVG, WebP or JPEG of at most 2 MB, and without `v`. `pinnedSites[]` has `iconVersion` too. Versions from before this feature have no icon until the artifact is published again.
-- **Folders:** `GET /api/v1/me/folders` gives `folders`, a list with `id` and `name`, and `assign`, which has the folder id for each slug that is in a folder. A person can file every artifact they can open. It gives nobody access.
+- **Folders:** `GET /api/v1/me/folders` gives `folders`, a list with `id`, `name` and `tags`, and `assign`, which has the folder id for each slug that is in a folder. A person can file every artifact they can open. It gives nobody access.
 - **Pins:** `PUT` and `DELETE /api/v1/me/pins/<slug>` answer with `pinned`. Repeating one is fine. `PUT` answers 404 if the person cannot open the artifact.
 
 ## Use the template library
@@ -1096,13 +1097,18 @@ These addresses work on your own account. You can use a browser session for all 
 
 Success gives 200 unless stated otherwise. Times are milliseconds since the Unix epoch. See [errors](#errors-for-folders-and-sign-ins) below.
 
-### Rename a folder
+### Rename a folder or change its tags
 
-Send `PATCH /api/v1/me/folders/<id>` with `{"name":"Trip maps"}`. The server trims the name, turns several spaces in a row into one and keeps the first 40 characters. Repeating the change succeeds. A missing, blank or non-string name gives 400. A folder you don't have gives 404.
+Send `PATCH /api/v1/me/folders/<id>` with `{"name":"Trip maps"}`, `{"tags":["project:atlas","maps"]}` or both. What you leave out stays. The server trims the name, turns several spaces in a row into one and keeps the first 40 characters. Repeating the change succeeds. A blank or non-string name gives 400, and so does a body with neither. A folder you don't have gives 404.
+
+`tags` replaces all tags of the folder, so `[]` removes them. They have the format and limits of an artifact's: at most 20, each up to 48 UTF-16 units, in lower case. An invalid tag gives 400, and nothing changes. Tags of a folder are only for its owner. A shared folder doesn't show them. Look for the feature `folder-tags` first, because an older server ignores `tags`.
 
 | Field | Type | What it says |
 | --- | --- | --- |
-| `ok` | boolean | True when the server saved the name |
+| `ok` | boolean | True when the server saved the change |
+| `folder` | object | The folder as it is now, with `id`, `name`, `createdAt` and `tags`. Missing on an older server |
+
+`GET /api/v1/me/folders?tag=maps` lists the folders that have the tag, with what is in them. Repeat `tag` for folders that have every one.
 
 ### Delete a folder
 
@@ -1119,6 +1125,7 @@ To file `paris` in Maps, send `POST /api/v1/me/folders/import` with `{"folders":
 
 - The server takes the first 50 distinct, nonblank string ids. A missing or blank name becomes `Untitled folder`.
 - Names match without regard to case. The server creates new folders until you have 50. A repeat matches the ones it made.
+- A folder can have `tags`, as in the answer. The server gives them to a folder that it creates, and leaves out invalid ones. A folder you already have keeps its own.
 - The server tries the first 500 assignments with a nonempty slug and an id from those folders. It skips artifacts you cannot open, ones already filed and destinations that are shared or could not be created. Each change is saved separately. You can repeat an interrupted import.
 
 The answer includes all your folders and assignments. The counts cover just this request.
@@ -1129,6 +1136,7 @@ The answer includes all your folders and assignments. The counts cover just this
 | `folders[].id` | string | Its id on this server |
 | `folders[].name` | string | Its name |
 | `folders[].createdAt` | integer | When the server created it |
+| `folders[].tags` | array | Its tags |
 | `assign` | object | Where each filed artifact belongs |
 | `assign.<slug>` | string | The folder id for this artifact |
 | `report` | object | What this import did |

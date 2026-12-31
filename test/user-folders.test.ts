@@ -101,7 +101,7 @@ it("refuses creation past the limit and still allows the owner to file, rename a
   await service.assignUserSite(a.id, slug, first.id);
   await service.assignUserSite(a.id, slug, null);
   expect((await service.getFolderState(a.id)).assign).toEqual({});
-  await service.renameUserFolder(a.id, first.id, "  renamed  ");
+  await service.updateUserFolder(a.id, first.id, { name: "  renamed  " });
   expect((await store.listFolders(a.id)).find(row => row.id === first.id)?.name).toBe("renamed");
   await service.deleteUserFolder(a.id, first.id);
   expect((await store.listFolders(a.id)).map(row => row.id)).not.toContain(first.id);
@@ -115,7 +115,7 @@ it.each(["foreign site", "missing site", "missing folder", "foreign rename", "fo
     "foreign site": () => service.assignUserSite(a.id, theirs, id),
     "missing site": () => service.assignUserSite(a.id, "nope", id),
     "missing folder": () => service.assignUserSite(a.id, mine, "fld_not_mine"),
-    "foreign rename": () => service.renameUserFolder(b.id, id, "hijack"),
+    "foreign rename": () => service.updateUserFolder(b.id, id, { name: "hijack" }),
     "foreign delete": () => service.deleteUserFolder(b.id, id),
   };
   const unfiled = mode === "foreign rename" || mode === "foreign delete";

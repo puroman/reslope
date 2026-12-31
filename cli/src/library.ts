@@ -8,6 +8,7 @@ import type { Folder, FolderState, ReslopeClient } from "./client.js";
 import { changedMeanwhile, impact, linkStops, linksStay, sharingCommands } from "./folder-sharing.js";
 import { jsonText, oneLine, t } from "./i18n.js";
 import { answer, CliError, describe, EXIT, usage } from "./outcome.js";
+import { MAX_TAGS_PER_SITE, normalizeTag } from "./tag-format.js";
 
 /** From packages/contracts/src/catalog/filing.ts and reconcile in src/lib/catalog/filing.ts. The server leaves out what is beyond them, and does not say so. */
 const NAME = 40, FOLDERS = 50, FILED = 500;
@@ -18,6 +19,7 @@ const MOVED = 100;
 const clean = (name: string) => name.trim().replace(/\s+/g, " ");
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 export const folderText = ({ id, name }: Folder) => oneLine(`"${name}" (${id})`);
+const tagged = ({ tags = [] }: Pick<Folder, "tags">) => tags.map(oneLine).join(", ");
 const list = (slugs: string[]) => slugs.map(oneLine).join(", ");
 
 /** Everything I own or work on. Without a limit the server sends it in one answer. */
@@ -72,15 +74,18 @@ function parseFolders(text: string) {
   try { file = JSON.parse(text); } catch { throw wrong([t("The file is not valid JSON.")]); }
   if (file?.v !== 1 || !Array.isArray(file.folders) || !file.assign || typeof file.assign !== "object" || Array.isArray(file.assign))
     throw wrong([t("This is not a file of \"folders export\": it needs \"v\": 1, the list \"folders\" and the object \"assign\".")]);
-  const names = new Map<string, string>(), problems: string[] = [], assigned = Object.entries(file.assign);
+  const names = new Map<string, string>(), tags = new Map<string, string[]>(), problems: string[] = [], assigned = Object.entries(file.assign);
   if (file.folders.length > FOLDERS) problems.push(t("folders: {n} are too many. The server takes at most {max}.", { n: file.folders.length, max: FOLDERS }));
   if (assigned.length > FILED) problems.push(t("assign: {n} artifacts are too many for one file. The server takes at most {max}; split them into several files.", { n: assigned.length, max: FILED }));
   file.folders.forEach((row: Partial<Folder> | null, index) => {
-    const { id, name } = row ?? {}, place = `folders[${index}]`, title = typeof name === "string" ? clean(name) : "";
+    const { id, name, tags: words = [] } = row ?? {}, place = `folders[${index}]`, title = typeof name === "string" ? clean(name) : "";
     if (typeof id !== "string" || !id || id !== id.trim()) return problems.push(t("{place}: it needs an ID without spaces around it.", { place }));
     if (names.has(id)) problems.push(t("{place}: the ID {id} is there twice.", { place, id: oneLine(id) }));
     if (!title || title.length > NAME) problems.push(t("{place}: the name needs 1 to {max} characters.", { place, max: NAME }));
+    const usable = Array.isArray(words) ? words.map(tag => typeof tag === "string" ? normalizeTag(tag) : null) : [null];
+    if (usable.includes(null) || usable.length > MAX_TAGS_PER_SITE) problems.push(t("{place}: tags needs a list of at most {max} valid tags.", { place, max: MAX_TAGS_PER_SITE }));
     names.set(id, title);
+    tags.set(id, usable.filter(tag => tag !== null));
   });
   const rows = assigned.map(([slug, id]) => {
     if (!slug || !names.has(id)) problems.push(t("assign: {slug} is in a folder that the file does not have.", { slug: oneLine(slug) || "\"\"" }));
@@ -89,7 +94,8 @@ function parseFolders(text: string) {
   if (problems.length) throw wrong(problems);
   // Of several with the same name, the server creates the first.
   return { rows, names: [...names.values()].filter((name, index, all) => all.findIndex(other => same(other, name)) === index),
-    content: { v: 1, folders: [...names].map(([id, name]) => ({ id, name })), assign: file.assign as FolderState["assign"] } };
+    tags: (name: string) => tags.get([...names].find(([, other]) => same(other, name))?.[0] ?? "") ?? [],
+    content: { v: 1, folders: [...names].map(([id, name]) => ({ id, name, ...tags.get(id)?.length && { tags: tags.get(id) } })), assign: file.assign as FolderState["assign"] } };
 }
 
 export function filing(session: Session) {
@@ -97,6 +103,12 @@ export function filing(session: Session) {
   const listing = next.bind(null, "folders list"), sure = t("do it without asking");
   const folders = program.command("folders").description(t("Organize the connected personal account's library; operator credentials have no personal folders"));
   const taken = (folder: Folder) => new CliError(t("You already have a folder with this name: {folder}. Nothing was changed.", { folder: folderText(folder) }), EXIT.failed, { code: "folder_exists" });
+  /** Another server would leave the tags out without a word. */
+  async function tagging() {
+    const c = client();
+    if ((await c.features()).includes("folder-tags")) return c;
+    throw new CliError(t("{base} has no tags for folders: its version is too old. Nothing was changed.", { base: c.baseUrl }), EXIT.failed, { code: "not_supported" });
+  }
   function checkName(input: string) {
     const name = clean(input);
     if (!name || name.length > NAME) usage(t("A folder name needs 1 to {max} characters; this one has {n}", { max: NAME, n: name.length }));
@@ -104,12 +116,14 @@ export function filing(session: Session) {
   }
 
   reads(folders.command("list")).description(t("List my flat folder labels with stable IDs and how many artifacts each has, and whether it is shared; save an ID for subsequent moves"))
-    .action(async () => {
-      const c = client(), [state, artifacts, { sharedFolders, allShared }] = await Promise.all([c.listFolders(), mine(c), c.sharingSummary()]), filed = Object.values(state.assign);
-      const rows = state.folders.map(row => ({ ...row, artifactCount: filed.filter(id => id === row.id).length, shared: sharedFolders.includes(row.id) }));
+    .option("--tag <tag>", t("only folders with this tag; repeat it for folders that have every one"), (tag: string, all: string[] = []) => [...all, tag])
+    .action(async ({ tag: words = [] }: { tag?: string[] }) => {
+      const wanted = words.map(tag => normalizeTag(tag) ?? usage(t("Not a valid tag: {tag}", { tag: oneLine(tag) }))), c = words.length ? await tagging() : client();
+      const [state, artifacts, { sharedFolders, allShared }] = await Promise.all([c.listFolders(), mine(c), c.sharingSummary()]), filed = Object.values(state.assign);
+      const rows = state.folders.filter(({ tags = [] }) => wanted.every(tag => tags.includes(tag))).map(row => ({ ...row, artifactCount: filed.filter(id => id === row.id).length, shared: sharedFolders.includes(row.id) }));
       const unfiled = [...artifacts.keys()].filter(slug => !Object.hasOwn(state.assign, slug)).length;
       emit({ scope: "mine", folders: rows, unfiled, libraryShared: allShared }, () => say([t("My folders ({n}):", { n: rows.length }),
-        ...rows.map(row => `${row.id}  ${row.name}  (${count(row.artifactCount, "{n} artifact", "{n} artifacts")}${row.shared ? ", " + t("shared") : ""})`),
+        ...rows.map(row => `${row.id}  ${row.name}  (${count(row.artifactCount, "{n} artifact", "{n} artifacts")}${row.shared ? ", " + t("shared") : ""})${row.tags?.length ? "  " + tagged(row) : ""}`),
         t("In no folder: {n}", { n: unfiled }), ...allShared ? [t("Your whole library is shared.")] : []]));
     });
 
@@ -131,6 +145,19 @@ export function filing(session: Session) {
       if (other) throw taken(other);
       await save(() => c.renameFolder(id, name), { need: ["ok"], ...look(listing()) });
       emit({ folder, changed: true, before }, () => say([t("Renamed the folder {before} to {folder}", { before: folderText(before), folder: folderText(folder) })]));
+    });
+
+  folders.command("tags").description(t("Show or replace the tags of a folder. Only you see them"))
+    .argument("<id>", t("folder ID from folders list")).argument("[tags...]", t("the complete new set, e.g. project:cloud type:report email (replaces current tags)"))
+    .option("--clear", t("remove all tags from the folder"))
+    .addHelpText("after", t("Tags are written as for artifacts, at most 20. Look at the ones in use first: reslope tags."))
+    .action(async (id: string, words: string[], { clear }: { clear?: true }) => {
+      if (clear && words.length) usage("Give tags or --clear, not both");
+      const c = await tagging(), before = find((await c.listFolders()).folders, id), was = before.tags ?? [];
+      const report = (folder: Folder, changed: boolean) => emit({ folder, changed, ...changed && { before } }, () => say([t("Tags of {folder}: {tags}", { folder: folderText(folder), tags: tagged(folder) || t("none") })]));
+      if (!words.length && !clear) return report({ ...before, tags: was }, false);
+      const { folder } = await save(() => c.setFolderTags(id, words), { need: ["folder"], ...look(listing()) });
+      report(folder, String(folder.tags) !== String(was));
     });
 
   folders.command("delete").description(t("Delete a folder, and stop its sharing. The artifacts in it stay and are in no folder then"))
@@ -173,7 +200,7 @@ export function filing(session: Session) {
 
   folders.command("import").description(t("Add the folders of a file, and file artifacts that are in no folder yet. Moves and removes nothing"))
     .argument("<file>", t("file of folders export, or - to read standard input")).option("--dry-run", t("show what would be added, and send nothing"))
-    .addHelpText("after", t("Folders are matched by name, in upper or lower case; several with the same name become one. An artifact that is in another folder stays there. A file with a mistake, more than 50 folders or more than 500 artifacts is refused with exit code 2. Exit code 5: an artifact or a folder is not as the file says; each is named with the reason."))
+    .addHelpText("after", t("Folders are matched by name, in upper or lower case; several with the same name become one. A new folder gets its tags, and one you already have keeps its own. An artifact that is in another folder stays there. A file with a mistake, more than 50 folders or more than 500 artifacts is refused with exit code 2. Exit code 5: an artifact or a folder is not as the file says; each is named with the reason."))
     .action(async (name: string, { dryRun }: { dryRun?: true }) => {
       const file = parseFolders(await source(name).catch((error: Error) => usage(t("Cannot read {name}: {message}", { name, message: error.message }))));
       const c = client(), [before, artifacts] = await Promise.all([c.listFolders(), mine(c)]);
@@ -184,12 +211,12 @@ export function filing(session: Session) {
       if (before.folders.length + missing.length > FOLDERS) throw wrong([t("You have {n} folders and the file adds {more}. The server takes at most {max}, so nothing was sent.", { n: before.folders.length, more: missing.length, max: FOLDERS })]);
       const reasons = (rows: typeof rest, state: Map<string, string>) => rows.map(row => ({ ...row, reason: state.has(row.slug) ? t("it is in the folder {folder}", { folder: `"${state.get(row.slug)}"` })
         : artifacts.has(row.slug) ? t("the server did not file it; its folder may be shared") : t("it is not in your library") }));
-      const report = (result: { changed: boolean; created: string[]; filed: typeof rest; alreadyFiled: number; notFiled: ReturnType<typeof reasons>; notCreated: string[]; notChecked?: string }) =>
+      const report = (result: { changed: boolean; created: string[]; filed: typeof rest; alreadyFiled: number; notFiled: ReturnType<typeof reasons>; notCreated: string[]; tagsNotSaved: string[]; notChecked?: string }) =>
         emit({ ...result, dryRun }, () => say([...dryRun ? [t("Nothing was sent. This would happen:")] : [],
           t("Folders created: {n}", { n: result.created.length }), ...result.created.map(name => "  " + name), t("Artifacts filed: {n}", { n: result.filed.length }), ...result.filed.map(({ slug, folder }) => `  ${slug}  ${folder}`),
-          t("Already filed as in the file: {n}", { n: result.alreadyFiled }), ...result.notCreated.map(name => t("Not created: {name}", { name })),
+          t("Already filed as in the file: {n}", { n: result.alreadyFiled }), ...result.notCreated.map(name => t("Not created: {name}", { name })), ...result.tagsNotSaved.map(name => t("Created without its tags: {name}", { name })),
           ...result.notFiled.map(({ slug, folder, reason }) => t("Not filed: {slug} in {folder}: {reason}", { slug, folder: `"${folder}"`, reason })), ...result.notChecked ? [t("Not checked: {line}", { line: result.notChecked })] : []]));
-      if (dryRun) return report({ changed: missing.length + possible.length > 0, created: missing, filed: possible, alreadyFiled: file.rows.length - rest.length, notCreated: [], notFiled: reasons(rest.filter(row => !possible.includes(row)), was),
+      if (dryRun) return report({ changed: missing.length + possible.length > 0, created: missing, filed: possible, alreadyFiled: file.rows.length - rest.length, notCreated: [], tagsNotSaved: [], notFiled: reasons(rest.filter(row => !possible.includes(row)), was),
         notChecked: t("The server files nothing into a folder that is shared.") });
       let after = before, sent = false;
       if (missing.length || possible.length) {
@@ -201,7 +228,9 @@ export function filing(session: Session) {
       }
       // Every row, because somebody can also move one meanwhile that was filed as in the file.
       const now = places(after), notFiled = reasons(file.rows.filter(row => !fits(now, row)), now), notCreated = file.names.filter(name => !has(after, name));
-      report({ changed: sent, created: missing.filter(name => has(after, name)), filed: rest.filter(row => fits(now, row)), alreadyFiled: file.rows.filter(row => fits(was, row) && fits(now, row)).length, notFiled, notCreated });
+      const tagsNotSaved = missing.filter(name => { const made = after.folders.find(row => same(row.name, name)); return made && !file.tags(name).every(tag => made.tags?.includes(tag)); });
+      report({ changed: sent, created: missing.filter(name => has(after, name)), filed: rest.filter(row => fits(now, row)), alreadyFiled: file.rows.filter(row => fits(was, row) && fits(now, row)).length, notFiled, notCreated, tagsNotSaved });
+      if (tagsNotSaved.length && !notFiled.length && !notCreated.length) throw new CliError(t("Not everything is as the file says. Folders without their tags: {folders}.", { folders: tagsNotSaved.length }), EXIT.partly);
       if (notFiled.length || notCreated.length) throw new CliError(t("Not everything is as the file says. Not filed: {artifacts}. Folders not created: {folders}.", { artifacts: notFiled.length, folders: notCreated.length }), EXIT.partly);
     });
 

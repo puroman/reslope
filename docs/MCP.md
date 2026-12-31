@@ -89,6 +89,8 @@ The server sends each tool's full description and arguments to the client. In sh
 | Work with feedback | `feedback`, `comments_list`, `comment_read`, `comment_context`, `comment_image`, `comment_result`, `comment_status` |
 | Use live data | `data_read`, `data_write`, `connector_status`, `connector_run` |
 
+With `folder_id` in place of `slug`, `tags` shows or replaces the tags of one of your folders, which the pages call collections. `folders` lists them, and with `tags` only the folders that have every one.
+
 Renamed in 0.2.0: `get_site` is now `get_artifact` and `rollback` is now `restore_version`. Calls with the old names stopped working in 0.4.
 
 Related guides: [comments](COMMENTS.md), [official versions](OFFICIAL-VERSIONS.md), [roles](RBAC.md), [artifact data](ARTIFACT-DATA.md) and [live artifacts](LIVE-ARTIFACTS.md).
