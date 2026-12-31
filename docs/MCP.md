@@ -124,6 +124,9 @@ Only files and capability definitions carry over. Live data, credentials, recipi
 With no workspace selected, `reslope_template_source` uses the owned artifact's workspace.
 Pass the returned `workspaceId` as `tenant_id` when saving. Review the source inventory and inspect
 embedded data at that version before confirming a save.
+A saved template also has `sourceSlug`, `authorName`, `versionCreatedAt` and, once there is a picture of that version,
+`thumbnailVersion`. `reslope_template_get` finds a template in any of your workspaces when none is selected. Pass its `workspaceId` as
+`tenant_id` to use or change it.
 Personal templates pin the original version. For `scope:"workspace"`, confirm explicit authorization
 and the workspace returned by `reslope_template_source`. A workspace administrator needs a token with
 the `workspaces` power. The CLI relay uses its ordinary sign-in. For workspace publication with a stored approval use `reslope templates save --scope workspace`.

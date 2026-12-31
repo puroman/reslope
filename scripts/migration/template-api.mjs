@@ -16,10 +16,17 @@ const summary = {
   scope: { enum: ["builtin", "personal", "workspace"] }, kind: { enum: ["single", "folder", "document"] },
   versionId: string, canManage: bool,
 };
+/** Only a saved template has them. */
+const portrait = {
+  sourceSlug: { ...string, description: "The artifact with the saved version." },
+  authorName: { ...string, description: "Who published the saved version. Missing if they have no name or it is no longer known." },
+  versionCreatedAt: { type: "integer", description: "When the saved version was published, in milliseconds since 1970." },
+  thumbnailVersion: { ...string, description: "The picture of this version, at /api/thumbnails/<sourceSlug>?v=<thumbnailVersion>. Missing while there is none." },
+};
 const detail = { ...summary, instructions: string, entry: string, files: strings, fileCount: count, byteSize: count };
 export const templateSchemas = {
-  TemplateSummary: object(summary),
-  TemplateDetail: object({ ...detail, sourceSlug: string, previewHtml: string }, Object.keys(detail)),
+  TemplateSummary: object({ ...summary, ...portrait }, Object.keys(summary)),
+  TemplateDetail: object({ ...detail, ...portrait, previewHtml: string, workspaceId: { ...string, description: "The workspace of this answer. Name it in x-artifact-tenant to use or change the template." }, workspaceName: string }, Object.keys(detail)),
   TemplateSource: object({ ...detail, ...workspace, sourceSlug: string }),
   TemplateList: object({ ...workspace, total: count, workspaces: { type: "array", items: object({ workspaceId: string, workspaceName: string }) }, templates: { type: "array", items: reference("TemplateSummary") } }),
   TemplateCopy: object({ slug: string, title: string, versionId: string, url: string, templateId: string }),

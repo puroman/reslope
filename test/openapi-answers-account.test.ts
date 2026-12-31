@@ -115,7 +115,7 @@ it("answers of notification and people operations match their description", asyn
 
   const path = "notifications";
   const [item] = (await call("GET", path, [], { as })).items;
-  expect(item.available).toBe(true);
+  expect(item).toMatchObject({ available: true, artifact: { slug, versionId } });
   await call("GET", path, [], { as, query: `?unread=1&before=${item.createdAt}&id=${item.id}` });
   expect(await call("GET", path, [], { as, query: "?badge=1" })).toEqual({ hasUnread: true });
   await call("GET", path, [], { as, query: "?page=2", status: 400 });
