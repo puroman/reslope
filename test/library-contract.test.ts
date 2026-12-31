@@ -65,7 +65,7 @@ it("answers with every documented field, with each of its types", async () => {
   const { schemas } = document.components, validator = new AjvJsonSchemaValidator();
   const all = { ...schemas, ArtifactStatus: z.toJSONSchema(artifactStatusSchema, { io: "input" }) };
   const check = validator.getValidator({ ...schemas.FeedPage, components: { schemas: all } } as never);
-  for (const answer of [...answers, await feed(ada, "&entries=mixed"), await feed(ada, "&entries=search&q=crm")]) expect(check(answer)).toMatchObject({ valid: true });
+  for (const answer of [...answers, await feed(ada, "&entries=mixed"), await feed(ada, "&entries=collections"), await feed(ada, "&entries=search&q=crm")]) expect(check(answer)).toMatchObject({ valid: true });
   answers[0].added = answers[0].sites[0].added = answers[0].sites[0].status.added = 1;
   expect(check(answers[0]), "a new field").toMatchObject({ valid: true });
   delete answers[0].total;
