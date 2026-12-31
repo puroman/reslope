@@ -9,11 +9,12 @@ import { router } from "expo-router";
 import { fetchFor } from "@/accounts";
 import { readBytes } from "@/answer";
 import { keepCover, keepIcon, tidyCovers } from "@/covers";
-import { versionOf, type Artifact, type Data, type Folder, type Library, type Page, type Pictured, type Unopened, type Version, type Where } from "@/data";
+import { versionOf, type Artifact, type Data, type Folder, type Hit, type Library, type Page, type Pictured, type Unopened, type Version, type Where } from "@/data";
 import { folderGone } from "@/gone-folders";
 import { t } from "@/i18n";
 import { renewOpened, renewPin } from "@/recents";
 import { sender } from "@/request";
+import { templateCard } from "@/template-card";
 import { fileIn } from "@/web-address";
 
 const pageSize = 24;
@@ -56,6 +57,8 @@ function artifact({ slug, title, kind, relationship, authorName, updatedAt, thum
   };
 }
 
+/** A slug becomes part of an address. */
+const withSlug = ({ slug }: { slug: string }) => /^[\w-]{1,100}$/.test(slug);
 const isOffline = (error: unknown) => error instanceof RequestError && error.failure.reason === "offline";
 
 /** What came of a question to the server, for a list. */
@@ -85,7 +88,7 @@ export async function readArtifacts(library: Library, page: number, signal: Abor
     }
     // The pinned ones come with every answer, but only the whole library has a shelf.
     const whole = !folder && !q && !part && !tags.length;
-    const [pinned, items] = [whole ? pinnedSites : [], sites].map(all => all.filter(({ slug }) => /^[\w-]{1,100}$/.test(slug)).map(site => artifact(site, cards[site.slug])));
+    const [pinned, items] = [whole ? pinnedSites : [], sites].map(all => all.filter(withSlug).map(site => artifact(site, cards[site.slug])));
     renewOpened(library, [...pinned, ...items]);
     const shelf = !page && whole, count = scopeCounts?.pinned;
     const overflow = shelf && (count === undefined ? pinnedSites.length === 12 : count > pinnedSites.length);
@@ -95,7 +98,7 @@ export async function readArtifacts(library: Library, page: number, signal: Abor
         const part = await answer(signal, signal => client.feed({ scope: "pinned", page: index, pageSize }, { controls: "cards", signal }));
         if (!part.ok || part.query.scope !== "pinned" || !part.sites.length) break;
         const before = all.size;
-        for (const site of part.sites) if (/^[\w-]{1,100}$/.test(site.slug)) all.set(site.slug, artifact(site, part.cards?.[site.slug]));
+        for (const site of part.sites) if (withSlug(site)) all.set(site.slug, artifact(site, part.cards?.[site.slug]));
         if ((index + 1) * pageSize >= part.total) return [...all.values()];
         if (index && before === all.size) break;
       }
@@ -103,26 +106,70 @@ export async function readArtifacts(library: Library, page: number, signal: Abor
   });
 }
 
+/** The accounts whose server searches everything at once. A server never takes back what it can do, so only a "no" is asked about again. */
+const searchesAll = new Set<string>();
+
+export async function search(library: Library, q: string, page: number, signal: AbortSignal): Promise<Page<Hit>> {
+  const client = createArtifactClient({ baseUrl: library.baseUrl, fetch: fetchFor(library.id) as typeof fetch });
+  if (!searchesAll.has(library.id)) {
+    const said = await answer(signal, async stop => ({ yes: await client.hasFeature(await client.instance(stop), "library-search", stop) }));
+    if (!said.ok) return said;
+    if (said.yes) searchesAll.add(library.id);
+    else {
+      const old = await readArtifacts(library, page, signal, { q });
+      return old.ok ? { ok: true, pinned: [], more: old.more, items: old.items.map(artifact => ({ kind: "artifact", artifact })) } : old;
+    }
+  }
+  return answer(signal, async stop => {
+    const { sites, cards = {}, entries = [], total } = await client.feed({ scope: "feed", entries: "search", page, pageSize, q }, { controls: "cards", signal: stop });
+    const found = new Map(sites.filter(withSlug).map(site => [site.slug, artifact(site, cards[site.slug])]));
+    renewOpened(library, [...found.values()]);
+    return { pinned: [], more: (page + 1) * pageSize < total, items: entries.flatMap((entry): Hit[] => {
+      if (entry.kind === "artifact") return found.has(entry.slug) ? [{ kind: "artifact", artifact: found.get(entry.slug)! }] : [];
+      if (entry.kind === "template") { const template = templateCard(entry.template, entry.workspaceId); return template ? [{ kind: "template", template }] : []; }
+      if (entry.kind !== "collection") return [];
+      return [{ kind: "collection", folder: { id: entry.id, name: cleanName(entry.name) || t("Untitled collection"), count: entry.count } }];
+    }) };
+  });
+}
+
 export function readFolders(library: Library, signal: AbortSignal): Promise<Page<Folder>> {
   return answer(signal, async stop => {
     const response = await fetchFor(library.id)(`${library.baseUrl}/api/v1/me/folders`, { signal: stop, headers: { accept: "application/json" } });
     const bytes = response.status === 200 ? await readBytes(response, foldersSize) : undefined, text = new TextDecoder().decode(bytes);
-    if (!Array.isArray(JSON.parse(text)?.folders)) throw new Error("These are no folders");
+    const said = JSON.parse(text)?.folders;
+    if (!Array.isArray(said)) throw new Error("These are no folders");
+    /** A server that keeps tags says so with a list, also with an empty one. */
+    const tagged = said.length > 0 && said.every(each => Array.isArray(each?.tags));
     const { folders, assign } = parseFolders(text, t("Untitled collection")), all = Object.values(assign);
-    return { pinned: [], items: folders.map(({ id, name, tags }) => ({ id, tags, name: cleanName(name) || t("Untitled collection"), count: all.filter(each => each === id).length })), more: false };
+    return { pinned: [], items: folders.map(({ id, name, tags = tagged ? [] : undefined }) => ({ id, tags, name: cleanName(name) || t("Untitled collection"), count: all.filter(each => each === id).length })), more: false };
   });
 }
 
+export async function changeFolder(library: Library, id: string, changes: { name?: string; tags?: string[] }): ReturnType<Data["changeFolder"]> {
+  const said = await about(new AbortController().signal, async signal => {
+    const { status } = await fetchFor(library.id)(`${library.baseUrl}/api/v1/me/folders/${encodeURIComponent(id)}`, { method: "PATCH", signal, headers: { "content-type": "application/json" }, body: JSON.stringify(changes) });
+    if (status !== 200) throw new ArtifactApiError(status, "The server did not change it");
+    return {};
+  });
+  return said.ok ? undefined : said.reason;
+}
+
 /** The largest page that a server gives. */
-const mostEntries = 48;
+const mostEntries = 48, mostPages = 2;
 
 export async function readPiles(library: Library, signal: AbortSignal): ReturnType<Data["readPiles"]> {
   const client = createArtifactClient({ baseUrl: library.baseUrl, fetch: fetchFor(library.id) as typeof fetch });
   const said = await answer(signal, async stop => {
     const piles = new Map<string, Artifact[]>();
-    if (!await client.hasFeature(await client.instance(stop), "mixed-feed", stop)) return { piles };
-    const { entries = [] } = await client.feed({ scope: "feed", entries: "mixed", page: 0, pageSize: mostEntries }, { signal: stop });
-    for (const entry of entries) if (entry.kind === "collection") piles.set(entry.id, entry.previews.filter(({ slug }) => /^[\w-]{1,100}$/.test(slug)).slice(0, 3).map(site => artifact(site)));
+    const instance = await client.instance(stop), all = await client.hasFeature(instance, "collection-entries", stop);
+    if (!all && !await client.hasFeature(instance, "mixed-feed", stop)) return { piles };
+    // A person has at most 50 collections. The mixed list can be long, so only its first page counts.
+    for (let page = 0, more = true; more && page < mostPages; page++) {
+      const { entries = [], nextCursor } = await client.feed({ scope: "feed", entries: all ? "collections" : "mixed", page, pageSize: mostEntries }, { signal: stop });
+      for (const entry of entries) if (entry.kind === "collection") piles.set(entry.id, entry.previews.filter(withSlug).slice(0, 3).map(site => artifact(site)));
+      more = all && Boolean(nextCursor);
+    }
     return { piles };
   });
   return said.ok ? said.piles : undefined;

@@ -44,7 +44,7 @@ function Current({ signedIn, searchFor, collections }: { signedIn?: boolean; sea
   const { current } = useData().accounts;
   const [adding, setAdding] = useState(false);
   if (adding) return <SignIn adding={{ onCancel: () => setAdding(false), onSignedIn: () => setAdding(false) }} />;
-  return <Library key={current!.id} library={current!} signedIn={signedIn} searchFor={searchFor} initialCollections={collections} onAddServer={() => setAdding(true)} onAccount={() => {}} onSettings={() => {}} onNotifications={() => {}} onFolder={() => {}} onOffline={() => {}} onCopy={() => {}} />;
+  return <Library key={current!.id} library={current!} signedIn={signedIn} searchFor={searchFor} initialCollections={collections} onAddServer={() => setAdding(true)} onAccount={() => {}} onSettings={() => {}} onNotifications={() => {}} onTemplate={() => {}} onFolder={() => {}} onOffline={() => {}} onCopy={() => {}} />;
 }
 
 /** What opens search: the field of an iPhone, Android's button. */
