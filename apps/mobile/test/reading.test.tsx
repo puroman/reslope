@@ -441,11 +441,11 @@ describe("the copy that the phone keeps", () => {
     assert.equal(reading.now().stopped, false);
   });
 
-  it("takes the preview away when the live page is a different version", async () => {
+  it("checks the preview for edits even when a different version arrives", async () => {
     void reading.openPinned();
     await later();
     await answer("live", "v2");
-    assert.equal(reading.now().preview, undefined);
+    assert.equal(reading.now().preview, kept);
     assert.equal(url(), "live");
   });
 
