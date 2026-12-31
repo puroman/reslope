@@ -55,6 +55,8 @@ declare const screenReader: { on: boolean; told?: (on: boolean) => void; at?: st
 /** What waits for Android's way back. */
 declare const wayBack: (() => boolean)[];
 declare const keyboard: Record<string, ((event: { endCoordinates: { height: number; screenY: number } }) => void) | undefined>;
+/** The last header with a color of its own. */
+declare const header: { options?: Record<string, unknown> };
 /** How the clock and Android's buttons are drawn now. */
 declare const bars: { clock?: string; buttons?: string; /** Android's sheet has its own. */ sheet?: { clock?: string; buttons?: string }; /** What a full picture asked for in its window. */ picture?: string };
 /** Which way each screen of the app may turn, by its route, and `all` the others. */
@@ -69,3 +71,6 @@ declare const readable: () => string;
 declare const finger: Partial<Record<"onBegin" | "onActivate" | "onUpdate" | "onTouchesUp" | "onFinalize", (event: { absoluteX: number; absoluteY: number; changedTouches: { absoluteX: number; absoluteY: number }[] }) => void>> & { minDistance?: number; enabled?: boolean };
 /** Whether the phone has "Reduce Motion", and how many movements the app has begun. */
 declare const stillness: { on: boolean; moves: number; fades: number; short: number };
+
+/** What `expo-updates` says, and how often the app was started anew. */
+declare const updates: { currentlyRunning: { isEmbeddedLaunch: boolean; createdAt?: Date }; isUpdatePending: boolean; restarts: number };

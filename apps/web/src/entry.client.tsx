@@ -8,6 +8,7 @@ import { hydrateRoot } from "react-dom/client";
 import { createBrowserRouter, redirectDocument } from "react-router";
 import { RouterProvider } from "react-router/dom";
 import { DocumentContext, type DocumentState } from "./document";
+import { repeatEarlyPress } from "./early-press";
 import { localeFor } from "./i18n";
 import { keepLibrary } from "./keep-library";
 import { READER_NAVIGATION_HEADER, SHELL_MEDIA_TYPE, type ShellPage } from "./presentation";
@@ -33,12 +34,14 @@ if (marker || mayStartLogin) {
 const standaloneDocument = Object.hasOwn(state.hydration.loaderData ?? {}, "share");
 listenForBackSteps();
 const router = createBrowserRouter(routes(keepLibrary(async (request, page) => {
+  if (page === "launch" && (initial?.page !== "launch" || initial.address !== new URL(request.url).pathname)) return redirectDocument(request.url);
+  if (page === "launch" && state.publicBase !== location.origin + basePath) return { page: "not-found", locale: "en" } satisfies ShellPage;
   if (standaloneDocument || page === "share" || page === "authorize" || page === "activate") return redirectDocument(request.url);
   let errorStatus: number | undefined;
   try {
     const headers = new Headers({ accept: SHELL_MEDIA_TYPE });
-    if (page === "artifact") headers.set(READER_NAVIGATION_HEADER, "1");
-    const response = await fetch(request.url, { headers, signal: request.signal });
+    if (page === "artifact" || page === "launch") headers.set(READER_NAVIGATION_HEADER, "1");
+    const response = await fetch(request.url, { headers, signal: request.signal, ...(page === "launch" && { cache: "no-store", redirect: "error" }) });
     if (!response.ok) errorStatus = response.status;
     if (response.headers.get("content-type") !== SHELL_MEDIA_TYPE) {
       // Another page came instead, such as a sign-in in front of the app.
@@ -48,6 +51,7 @@ const router = createBrowserRouter(routes(keepLibrary(async (request, page) => {
     return await response.json() as ShellPage;
   } catch (error) {
     if (request.signal.aborted) throw error;
+    if (page === "launch" && initial?.page === "launch") return { ...initial, result: { state: "offline" } } satisfies ShellPage;
     return { page: "unavailable", locale: localeFor(document.documentElement.lang) ?? "en", errorStatus } satisfies ShellPage;
   }
 }, () => router)), { basename: state.basename, hydrationData: state.hydration });
@@ -57,3 +61,4 @@ hydrateRoot(document, (
     <RouterProvider router={router} />
   </DocumentContext.Provider>
 ));
+repeatEarlyPress();

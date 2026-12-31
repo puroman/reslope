@@ -12,6 +12,7 @@ import * as tags from "@/lib/application/labels";
 import * as description from "@/lib/application/site-description";
 import * as preview from "@/lib/application/site-preview";
 import * as previewAddress from "@/lib/application/preview-address";
+import { launch } from "@/lib/application/launch";
 import * as sharing from "@/lib/application/sharing";
 import * as operation from "@/lib/application/operation-status";
 import * as uploadJobs from "@/lib/application/upload-jobs";
@@ -159,6 +160,8 @@ export function publicationRoutes(shutdown: AbortSignal) {
     [`${item}/description`]: { GET: bySlug(description.GET), PUT: bySlug(description.PUT) },
     [`${item}/preview`]: { GET: bySlug(preview.GET), PUT: bySlug(preview.PUT), DELETE: bySlug(preview.DELETE) },
     [`${item}/preview-address`]: { GET: bySlug(previewAddress.GET) },
+    [`${item}/launch`]: { GET: c => launch(c.req.raw, { slug: c.req.param().slug }) },
+    "/api/v1/launch/:id/:account": { GET: c => launch(c.req.raw, { id: c.req.param().id, account: c.req.param().account }) },
     [`${item}/sharing`]: { GET: bySlug(sharing.GET), PUT: bySlug(sharing.PUT) },
     "/api/v1/operations/:key": { GET: c => operation.GET(c.req.raw, { params: Promise.resolve({ key: c.req.param().key }) }) },
     "/api/v1/uploads/jobs": { GET: c => uploadJobs.GET(c.req.raw) },

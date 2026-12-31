@@ -7,7 +7,7 @@ import { PageDrop } from "./page-drop";
 import type { PublishActions } from "./publish-actions";
 import { useUpload } from "./use-upload";
 
-const triggerClass = cn("home-upload-trigger flex-none max-sm:w-8 max-sm:border-transparent max-sm:bg-transparent max-sm:px-0 max-sm:text-foreground max-sm:shadow-none",
+const triggerClass = cn("home-upload-trigger flex-none max-sm:w-8 max-sm:border-transparent max-sm:bg-transparent max-sm:px-0 max-sm:text-foreground max-sm:shadow-none max-sm:not-disabled:inset-shadow-none",
   "max-sm:hover:bg-accent max-sm:active:bg-accent");
 
 const UploadContext = createContext<{ busy: boolean; browse: (destination?: "template") => void } | null>(null);

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { runInNewContext } from "node:vm";
 import { createSidebar, scripts } from "../src/sidebar.ts";
 
 const pause = (ms: number) => new Promise(done => setTimeout(done, ms));
@@ -80,17 +81,39 @@ it("takes only a colour that was read from an artifact", async () => {
   const { sidebar, answer } = setup(), colors: unknown[] = [];
   sidebar.watch(true);
   sidebar.page(true);
-  await answer(scripts.read, ",dark,rgb(255, 90, 54)");
+  await answer(scripts.read, ",dark,page,rgb(255, 90, 54)");
   assert.equal(sidebar.color(), "#ff5a36");
   // The white with a "#" is what older servers say for a colour that they do not know.
   for (const next of ["#ffffff", "rgb(255, 255, 255)", "#000000", "rgb(256, 0, 0)", "rgba(1, 2, 3, 0.5)", "rgb(1, 2, 3);--x:url(//a.example)", "red", "", "rgb(0, 9, 16)"]) {
     await answer(scripts.change);
-    await answer(scripts.read, "open,dark," + next);
+    await answer(scripts.read, "open,dark,library," + next);
     colors.push(sidebar.color());
   }
   assert.deepEqual(colors, [undefined, "#ffffff", ...Array(6).fill(undefined), "#000910"]);
   sidebar.page(false);
   assert.equal(sidebar.color(), undefined);
+});
+
+it("knows what the page shows, and keeps that while the page is late", async () => {
+  const { sidebar, answer } = setup(), shown: unknown[] = [];
+  const now = () => [sidebar.kind(), sidebar.drawer(), sidebar.dialog()];
+  sidebar.watch(true);
+  sidebar.page(true);
+  assert.deepEqual(now(), ["", false, false]);
+  await answer(scripts.read, ",light,");
+  for (const next of ["", "page", "library", "library drawer", "library dialog", "library drawer dialog", "LIBRARY", "else"]) {
+    await answer(scripts.change);
+    await answer(scripts.read, "open,light," + next + ",#ffffff");
+    shown.push(now());
+  }
+  assert.deepEqual(shown, [["", false, false], ["page", false, false], ["library", false, false], ["library", true, false], ["library", false, true], ["library", true, true], ["", false, false], ["", false, false]]);
+  await answer(scripts.change);
+  await answer(scripts.read, "open,light,library,");
+  await answer(scripts.change);
+  await pause(90);
+  assert.deepEqual([sidebar.state(), sidebar.kind()], [null, "library"]);
+  sidebar.page(false);
+  assert.equal(sidebar.kind(), "");
 });
 
 it("reads the theme under the name that the interface uses", () => {
@@ -138,14 +161,14 @@ it("asks nothing while another server is on the screen, and never waits twice", 
   assert.deepEqual([states, waiting(scripts.change).length], [["open", "closed"], 1]);
 });
 
-it("asks a page that always answers only a few times a second", async () => {
+it("asks a page that always answers only some times a second", async () => {
   let asked = 0;
   const sidebar = createSidebar(async () => asked++ % 2 ? "open" : "closed", () => {});
   sidebar.watch(true);
   sidebar.page(true);
   await pause(1000);
   sidebar.page(false);
-  assert.ok(asked >= 6 && asked <= 14, String(asked));
+  assert.ok(asked >= 10 && asked <= 24, String(asked));
   const before = asked;
   await pause(300);
   assert.equal(asked, before);
@@ -203,4 +226,32 @@ it("tells the page what is on a server, whatever the name of the server is", () 
   new Function("window", "dispatchEvent", scripts.moves(words))(window, (event: Event) => events.push(event.type));
   assert.deepEqual(window.reslopeMoves, { plan: words.plan });
   assert.deepEqual(events, ["reslope:moves"]);
+});
+
+it("gives the keyboard back to a field of the sidebar on macOS, unless something else has it", async () => {
+  /** What the script needs of a page. The sidebar opens and closes with the event. */
+  function page(window: string) {
+    const body = { closest: () => null, matches: () => false }, field = { closest: (where: string) => where === "#feed-filters" ? {} : null, matches: () => true, blur() { document.activeElement = body; }, focus() { document.activeElement = field; } };
+    const root = { dataset: { window, sidebar: "open" } }, document = { documentElement: root, body, activeElement: field as object };
+    const context: Record<string, unknown> = { document, setTimeout, Event, MutationObserver: class { observe() {} disconnect() {} }, requestAnimationFrame: (then: () => void) => setTimeout(then, 1),
+      dispatchEvent: () => { root.dataset.sidebar = root.dataset.sidebar === "open" ? "closed" : "open"; } };
+    context.window = context;
+    return { document, field, body, toggle: () => runInNewContext(scripts.toggle, context) as Promise<string> };
+  }
+  const mac = page("mac");
+  assert.deepEqual([await mac.toggle(), mac.document.activeElement === mac.body], ["closed", true]);
+  assert.deepEqual([await mac.toggle(), mac.document.activeElement === mac.field], ["open", true]);
+  await mac.toggle();
+  const other = mac.document.activeElement = { closest: () => null, matches: () => false };
+  await mac.toggle();
+  assert.equal(mac.document.activeElement, other);
+  // A field that lost the keyboard before the sidebar closed does not get it.
+  await mac.toggle();
+  mac.document.activeElement = mac.body;
+  await mac.toggle();
+  assert.equal(mac.document.activeElement, mac.body);
+  const linux = page("");
+  await linux.toggle();
+  await linux.toggle();
+  assert.equal(linux.document.activeElement, linux.body);
 });

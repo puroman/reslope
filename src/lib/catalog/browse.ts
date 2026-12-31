@@ -1,11 +1,13 @@
+import { BadRequestError } from "../errors";
 import { DIRECTORY_PAGE_SIZE } from "@reslope/contracts/directory";
 import { splitTag } from "@reslope/contracts/tag-format";
 import type { DirectoryQuery } from "../directory-query";
 
-export function browse(input: DirectoryQuery, folders: { id: string }[]) {
+export function browse(input: DirectoryQuery, folders: { id: string; tags: string[] }[], groups: string[]) {
   const { scope, q, tags = [], folder, pageSize = DIRECTORY_PAGE_SIZE } = input;
   const known = folder === "unfiled" || folders.some(item => item.id === folder);
   const query = { ...input, pageSize, folder: known ? folder : "all" };
+  if (input.entries === "search" && !q) throw new BadRequestError("Library search requires q");
   const searching = !!(q || tags.length);
   const feed = scope === "feed" && !searching;
   const details = scope === "owned" || scope === "feed";
@@ -14,7 +16,18 @@ export function browse(input: DirectoryQuery, folders: { id: string }[]) {
   const history = { includeDrafts: input.includeDrafts, activeOnly: !input.includeRetired, keepOwnedHistory: true };
   const status = { ...history, includeDrafts: inventory || history.includeDrafts, activeOnly: history.activeOnly && !searching && !inventory };
   const destination = scope === "public" ? "all" : query.folder;
-  return { query, status, history, searching, feed, details, sharing, destination, combined: feed && sharing === "all" } as const;
+  const wholeLibrary = scope === "feed" && destination === "all" && (!query.kind || query.kind === "all") && sharing === "all";
+  const librarySearch = input.entries === "search" && wholeLibrary && !tags.length;
+  const group = scope !== "public" && (input.entries === "collections" || (input.entries === "mixed" && destination === "all"));
+  const choices = tagChoices(tags, groups);
+  // Only the viewer's own folders are loaded. Each folder must satisfy the entire filter on its own.
+  const term = q.toLowerCase();
+  const tagged = folders.filter(folder => librarySearch
+    ? folder.tags.some(tag => tag.includes(term))
+    : group && tags.length > 0 && choices.filters.every(set => set.some(tag => folder.tags.includes(tag))));
+  const includeEmpty = wholeLibrary && !q && (tagged.length > 0 || (input.entries === "collections" && !tags.length));
+  return { query, status, history, searching, feed, details, sharing, destination, librarySearch, includeEmpty, group, choices, tagged,
+    combined: !input.entries && feed && sharing === "all" } as const;
 }
 
 export type Plan = ReturnType<typeof browse>;

@@ -17,8 +17,11 @@ const extension = "expo-sharing-extension", reasons = "../plugins/share-extensio
 module.exports = config => {
   config = withAndroidManifest(config, all => {
     const named = (name, more) => ({ $: { "android:name": name, ...more } });
-    all.modResults.manifest.application[0].activity.push({
-      ...named("dev.reslope.sharedfile.ShareActivity", { "android:exported": "true", "android:requireContentUriPermissionFromCaller": "read", "android:theme": "@android:style/Theme.NoDisplay" }),
+    // Prebuild and config introspection may both start from a generated manifest.
+    const app = all.modResults.manifest.application[0], activity = "dev.reslope.sharedfile.ShareActivity";
+    app.activity = (app.activity ?? []).filter(item => item.$["android:name"] !== activity);
+    app.activity.push({
+      ...named(activity, { "android:exported": "true", "android:requireContentUriPermissionFromCaller": "read", "android:theme": "@android:style/Theme.NoDisplay" }),
       "intent-filter": [{ action: [named("android.intent.action.SEND")], category: [named("android.intent.category.DEFAULT")], data: android.map(type => ({ $: { "android:mimeType": type } })) }],
     });
     return all;

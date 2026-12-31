@@ -2,7 +2,15 @@ import { joinTransaction, rbacQuery } from "@/lib/db";
 import { toFolderAssignment, toUserFolder, type FolderAssignment, type UserFolder } from "@/lib/metadata-model";
 
 export async function listFolders(userId: string): Promise<UserFolder[]> {
-  return (await rbacQuery("SELECT * FROM folders WHERE user_id=$1 ORDER BY sort, created_at", [userId])).map(toUserFolder);
+  const rows = await rbacQuery(`SELECT f.*, t.tag FROM folders f LEFT JOIN folder_tags t ON t.folder_id=f.id
+    WHERE f.user_id=$1 ORDER BY f.sort, f.created_at, f.id, t.tag`, [userId]);
+  const folders = new Map<string, UserFolder>();
+  for (const row of rows) {
+    const id = String(row.id), folder = folders.get(id) ?? { ...toUserFolder(row), tags: [] };
+    folders.set(id, folder);
+    if (row.tag != null) folder.tags.push(String(row.tag));
+  }
+  return [...folders.values()];
 }
 
 /** False at the limit. The transaction keeps the count and the next position true until the folder is saved. */
@@ -14,8 +22,20 @@ export async function insertFolder(folder: { id: string; userId: string; name: s
   return saved.length > 0;
 }
 
-export async function renameFolder(id: string, userId: string, name: string, now = Date.now()): Promise<boolean> {
-  return (await rbacQuery("UPDATE folders SET name=$1, updated_at=$2 WHERE id=$3 AND user_id=$4 RETURNING id", [name, now, id, userId])).length > 0;
+/** Without a name it keeps the one it has. The update holds the folder until the transaction ends. Null if this person has no such folder. */
+export async function touchFolder(id: string, userId: string, name: string | undefined, now: number): Promise<Omit<UserFolder, "tags"> | null> {
+  const [row] = await rbacQuery("UPDATE folders SET name=COALESCE($1,name), updated_at=$2 WHERE id=$3 AND user_id=$4 RETURNING *", [name ?? null, now, id, userId]);
+  return row ? toUserFolder(row) : null;
+}
+
+/** The caller has made sure whose folder it is. */
+export async function setFolderTags(folderId: string, tags: readonly string[], now: number): Promise<void> {
+  await rbacQuery("DELETE FROM folder_tags WHERE folder_id=$1", [folderId]);
+  for (const tag of tags) await rbacQuery("INSERT INTO folder_tags(folder_id, tag, added_at) VALUES($1, $2, $3)", [folderId, tag, now]);
+}
+
+export async function listFolderTags(folderId: string): Promise<string[]> {
+  return (await rbacQuery("SELECT tag FROM folder_tags WHERE folder_id=$1 ORDER BY tag", [folderId])).map(row => String(row.tag));
 }
 
 /** False when the site or the user's folder is missing: a failed insert would end the caller's transaction. */

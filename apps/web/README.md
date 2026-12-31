@@ -31,7 +31,9 @@ The listener answers `GET /healthz` at its root, independent of the application 
 
 The runtime entry is `apps/web/server.mjs`. Package it with `apps/web/dist/server/entry.server.js` and the full `apps/web/dist/client/` directory, including its `.vite/manifest.json`. The SSR bundle uses React, React DOM, React Router and marked at runtime. Vite builds the bundles. The build works at any supported mount.
 
-Route `/`, `/me`, `/c/*`, `/for-agents`, `/for-agents/reference`, `/oauth/authorize`, `/activate`, `/s/*`, `/v/*`, and `/_web/assets/*` to web with the configured prefix. Route mounted `/api/*` and `/oauth/decision` to the API on the same public origin. Forward the request's `Accept` header on page routes. Document requests receive HTML, and hydrated React Router requests use `application/vnd.reslope.shell+json` on the same routes. The asset namespace serves hashed browser scripts and styles. Web returns 404 for an unknown shell route and 502 when a required API operation fails.
+Route `/`, `/me`, `/c/*`, `/for-agents`, `/for-agents/reference`, `/oauth/authorize`, `/activate`, `/s/*`, `/v/*`, `/launch/*`, and `/_web/assets/*` to web with the configured prefix. Route mounted `/api/*` and `/oauth/decision` to the API on the same public origin. Forward the request's `Accept` header on page routes. Document requests receive HTML, and hydrated React Router requests use `application/vnd.reslope.shell+json` on the same routes. The asset namespace serves hashed browser scripts and styles. Web returns 404 for an unknown shell route and 502 when a required API operation fails.
+
+Forward the entire `/launch/` prefix to web, including the manifest, shortcut icons and offline worker. Keep the original host and mount path. A shortcut on a retired host will not follow a redirect to a different installation.
 
 ## Interface of the desktop app
 
@@ -49,6 +51,18 @@ The app that shows `index.html` has three things to do.
 - Write the server's mount prefix, such as `/tools`, into `<meta name="reslope-base-path">`. Leave it empty at the root.
 
 `test/migration/desktop/interface.test.mts` in the root folder does the three things above in Chromium against a real API, opens every route and fails on a request that is not for the API or a shipped file. `passcode.test.mts` beside it uses the passcode forms. Both need Docker and a built API. `test/desktop-files.test.mts` is an early warning about analytics and unknown addresses in the files.
+
+## Install an artifact
+
+Sign in, open the menu on an artifact card or **More** in the reader, and choose **Create shortcut**. Check the preview and continue to the launch page. Install from that page so the icon opens the artifact directly.
+
+- On iPhone or iPad, use Safari → Share → Add to Home Screen. Choose **Open as Web App** when available. In Safari on Mac, choose **Add to Dock**.
+- In Chrome or Edge, use **Install** when offered or the browser's install menu. Browser and device policy determine whether you can install the site, create a link or just save a bookmark. A bookmark opens the URL in a browser tab.
+- Each artifact and account has a distinct web app identity on its original server and mount path. The manifest keeps a generic name and includes only bundled artwork. If you opted into a custom name, enter it when the browser lets you rename the shortcut. Some browsers keep the default.
+
+A new standalone app may ask you to sign in separately. Use the account that created the shortcut. If another account is open, access has changed or the device is offline, the launch page asks you to reconnect or retry. It does not cache the artifact. Remove the icon or uninstall the web app to remove the shortcut. The artifact and sidebar pin stay as they were.
+
+See [browser verification steps](test/shortcuts.md) for an isolated test with two artifacts.
 
 ## Browser verification
 

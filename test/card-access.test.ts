@@ -67,13 +67,13 @@ it("says who can open a card, whose it is, when it changed, and one word for its
   };
   const words = (more: object) => caption(more).replace(/^[^>]*>/, "").replace(/<[^>]+>/g, "|").split("|").filter(Boolean);
   expect(caption({}).indexOf("lib-access is-team")).toBeGreaterThan(-1);
-  expect(caption({}).indexOf("lib-access")).toBeLessThan(caption({}).indexOf("You · "));
-  expect(words({})).toEqual(["You · 2 hours ago", "You · 2h"]);
-  expect(words({ relationship: undefined, authorName: "Alice" })[0]).toBe("Alice · 2 hours ago");
+  expect(caption({}).indexOf("lib-access")).toBeLessThan(caption({}).indexOf(">You<"));
+  expect(words({})).toEqual(["You", " · ", "2 hours ago", "2h"]);
+  expect(words({ relationship: undefined, authorName: "Alice" }).slice(0, 3)).toEqual(["Alice", " · ", "2 hours ago"]);
   expect(caption({ access: undefined })).not.toContain("lib-access");
   const status = (more: object) => ({ status: { lifecycle: { state: "active" }, official: null, draft: false, ...more } });
   for (const [more, word] of [[status({}), undefined], [status({ draft: true }), "Draft"], [status({ official: {} }), "Official"], [status({ official: {}, lifecycle: { state: "retired" } }), "Retired"],
-    [status({ lifecycle: { state: "superseded" } }), "Superseded"], [{ takenDownAt: 1 }, "Taken down"]] as const) expect(words(more)[2]).toBe(word);
+    [status({ lifecycle: { state: "superseded" } }), "Superseded"], [{ takenDownAt: 1 }, "Taken down"]] as const) expect(words(more)[4]).toBe(word);
 });
 
 it("gives each feed row its access level", async () => {

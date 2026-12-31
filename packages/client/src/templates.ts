@@ -42,6 +42,12 @@ export function templateClient(
     return read(root + path, "Template request failed", { ...init, headers, method, body: JSON.stringify(body) }, params) as Promise<T>;
   }
   return {
+    async setBuiltinTemplates(enabled: boolean, options: FeedRequestOptions = {}) {
+      const init = protect(options), headers = new Headers(init.headers);
+      headers.set("content-type", "application/json");
+      const body = JSON.stringify({ values: { builtinTemplates: enabled ? "on" : "off" } });
+      await read("api/v1/admin/settings", "Unable to change built-in templates", { ...init, headers, method: "PUT", body });
+    },
     async list(query: TemplateQuery = {}, options?: TemplateOptions) {
       const params = new URLSearchParams();
       for (const key of ["q", "scope", "kind", "capability", "limit", "offset"] as const) {
@@ -60,6 +66,7 @@ export function templateClient(
     async get(id: string, options?: TemplateOptions) {
       const item = detail(await send<TemplateDetail>("/" + segment(id), options));
       if (item.id !== id) throw new Error("Unexpected template");
+      if (item.workspaceId !== undefined && (typeof item.workspaceId !== "string" || !item.workspaceId)) throw new Error("Invalid template workspace");
       return item;
     },
     async source(slug: string, options?: TemplateOptions) {

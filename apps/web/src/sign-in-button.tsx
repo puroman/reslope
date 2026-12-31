@@ -6,14 +6,14 @@ import { useState, type ComponentProps } from "react";
 import { loginPath, mountedPath } from "./paths";
 
 /** Signs in, or signs out and in as `another` account, and comes back to this address. */
-export function SignInButton({ another, basename, t, ...look }: { another: boolean; basename: string; t: Translator }
+export function SignInButton({ another, basename, t, returnTo, ...look }: { another: boolean; basename: string; t: Translator; returnTo?: string }
   & Pick<ComponentProps<typeof Button>, "variant" | "size" | "className">) {
   const { path } = useUi();
   const [status, setStatus] = useState<"idle" | "busy" | "failed">("idle");
   async function signIn(another: boolean) {
     setStatus("busy");
     try {
-      const target = location.pathname + location.search + location.hash;
+      const target = returnTo ?? location.pathname + location.search + location.hash;
       const href = loginPath(target) + (another ? "&switch_account=1" : "");
       if (another) {
         const logout = await fetch(mountedPath(basename, "/api/v1/auth/logout"), { method: "POST", credentials: "same-origin", cache: "no-store" });

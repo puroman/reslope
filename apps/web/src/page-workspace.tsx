@@ -14,8 +14,8 @@ import { AppHead, AppShell } from "./app-shell";
 import { FeedFilters } from "./feed-filters";
 import { hasTemplates, localSidebar, sidebarOf } from "./presentation";
 import { SessionGuard } from "./session-guard";
+import type { Rail } from "./sidebar-controls";
 import { sha256Hex } from "./sha256";
-import { TEMPLATES_MARK } from "./templates";
 import { usePinnedCollections } from "./use-pinned-collections";
 
 /** Folders of an installation without accounts. They live in this browser. */
@@ -30,11 +30,11 @@ export function useLocalFolders() {
 
 const NOTHING: AnonymousFeedPage = { owned: [], public: [], permissions: {} };
 
-/** Settings and the agent guide, beside the same sidebar as the library. None of its places is the current one. */
-export function PageWorkspace({ title, account, instance, children }: { title: string; account: BrowserAccount; instance?: PublicInstance; children: ReactNode }) {
+/** What the sidebar shows beside a page that is not the library. None of its places is the current one. */
+export function usePageSidebar({ account, instance, rail }: { account: BrowserAccount; instance?: PublicInstance; rail: Rail }) {
   const { json } = useUi();
   const navigate = useNavigate();
-  const rail = useFeedRail({ mobile: !import.meta.env.VITE_DESKTOP }), pins = usePins(null), local = useLocalFolders();
+  const pins = usePins(null), local = useLocalFolders();
   const [search, setSearch] = useState("");
   const { user } = account, anonymous = !user && !account.oidcEnabled, visitor = !user && !anonymous;
   const owned = useAccountLookup(user?.id, useCallback(async () => sidebarOf(await json<FeedPage>("/api/v1/feed")), [json]));
@@ -47,16 +47,21 @@ export function PageWorkspace({ title, account, instance, children }: { title: s
     for (const [key, value] of Object.entries(patch)) for (const entry of Array.isArray(value) ? value : [value]) if (entry) query.append(key, entry);
     void navigate("/" + (query.size ? "?" + query : ""));
   }
-
-  const page = <AppShell rail={rail} account={account} hasSessionHint={Boolean(user)}
-    search={<form onSubmit={event => { event.preventDefault(); open({ q: search.trim(), scope: visitor ? "public" : null }); }}>
+  return {
+    viewer,
+    search: <form onSubmit={event => { event.preventDefault(); open({ q: search.trim(), scope: visitor ? "public" : null }); }}>
       <RailSearch value={search} inputRef={rail.searchInputRef} change={setSearch} />
-    </form>}
-    side={<FeedFilters listing={listing} visitor={visitor} collections={collections}
-      openTemplates={hasTemplates({ instance }, { viewer }) ? () => void navigate("/" + TEMPLATES_MARK) : undefined}
-      close={() => rail.setMobileRailOpen(false)} change={open} />}>
-    <AppHead title={title} />
-    <div className={scrollClass}>{children}</div>
+    </form>,
+    side: <FeedFilters listing={listing} visitor={visitor} collections={collections} templates={hasTemplates({ instance }, { viewer })}
+      close={() => rail.setMobileRailOpen(false)} change={open} />,
+  };
+}
+
+/** Settings, the inbox and the agent guide, beside the same sidebar as the library. Without a title the page brings its own head. */
+export function PageWorkspace({ title, account, instance, children }: { title?: string; account: BrowserAccount; instance?: PublicInstance; children: ReactNode }) {
+  const rail = useFeedRail({ mobile: !import.meta.env.VITE_DESKTOP }), { viewer, search, side } = usePageSidebar({ account, instance, rail });
+  const page = <AppShell rail={rail} account={account} hasSessionHint={Boolean(account.user)} search={search} side={side}>
+    {title ? <><AppHead title={title} /><div className={scrollClass}>{children}</div></> : children}
   </AppShell>;
   return viewer ? <SessionGuard feedIdentityDigest={viewer.identityDigest}>{page}</SessionGuard> : page;
 }

@@ -3,10 +3,12 @@ import { BRAND_CARD_SIZE, CARD_IMAGE_SEGMENT, instanceBrand } from "@reslope/con
 import { previewLoadTrackerScript } from "@reslope/ui/comments/preview-load";
 import { createContext, useContext, useSyncExternalStore, type ReactNode } from "react";
 import type { HydrationState } from "react-router";
+import { earlyPressScript } from "./early-press";
 import { translator } from "./i18n";
 import { pageTitle } from "./page-title";
 import type { ShellPage } from "./presentation";
 import { THEME_INIT_SCRIPT, INITIAL_THEME_COLOR } from "@reslope/ui/theme";
+import { iconPath, iconQuery } from "./shortcut-icons";
 import { mountedPath } from "./paths";
 
 export type DocumentState = {
@@ -27,19 +29,22 @@ function safeJson(value: unknown): string {
 const subscribeToHydration = () => () => {};
 
 export function Document({ data, children }: { data: ShellPage; children: ReactNode }) {
-  const reader = data.page === "artifact" || (data.page === "notification-target" && Boolean(data.target)) || (data.page === "share" && data.share.kind === "read");
+  const launch = data.page === "launch" ? data : null;
+  const reader = Boolean(launch) || data.page === "artifact" || (data.page === "notification-target" && Boolean(data.target)) || (data.page === "share" && data.share.kind === "read");
   const state = useContext(DocumentContext);
   const hydrated = useSyncExternalStore(subscribeToHydration, () => true, () => false);
   if (!state) throw new Error("Missing document state");
   const t = translator(data.locale);
   const brand = instanceBrand(data.instance?.displayName);
-  const name = brand.displayName;
+  const name = launch ? "Reslope" : brand.displayName;
   const share = data.page === "share" ? data.share : undefined;
   const publicShare = share?.kind === "read" && share.publicCard ? share : undefined;
   const shareDescription = publicShare ? publicShare.description
     : share?.kind === "gone" ? null : t("For people who have the link.");
   const descriptions = {
+    launch: null,
     account: null,
+    inbox: null,
     "notification-target": null,
     administration: null,
     "agent-setup": t("Give your agent one address, and it publishes its pages as links that you can share and edit."),
@@ -87,15 +92,22 @@ export function Document({ data, children }: { data: ShellPage; children: ReactN
         {(data.page === "authorize" || data.page === "activate" || share?.kind === "passcode") && <meta name="referrer" content="same-origin" />}
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
         {reader && <script dangerouslySetInnerHTML={{ __html: previewLoadTrackerScript }} />}
+        {reader && <script dangerouslySetInnerHTML={{ __html: earlyPressScript }} />}
         <title>{title}</title>
         {/* For an agent that reads the source. People see only what the page says. */}
         {data.errorStatus && <meta name={AGENT_HELP_HEADER.toLowerCase()} content={agentRecovery(state.publicBase, data.errorStatus)} />}
         <meta name="application-name" content={name} />
+        {launch ? <>
+          <link rel="manifest" href={launch.address + "/manifest.webmanifest" + iconQuery(launch.icon)} />
+          <link rel="icon" href={mountedPath(state.basename, iconPath(launch.icon, 192))} sizes="192x192" type="image/png" />
+          <link rel="apple-touch-icon" href={mountedPath(state.basename, iconPath(launch.icon, 192))} />
+        </> : <>
         <link rel="manifest" href={mountedPath(state.basename, "/manifest.webmanifest")} />
         <link rel="icon" href={mountedPath(state.basename, "/favicon.ico")} sizes="any" />
         <link rel="icon" href={mountedPath(state.basename, "/icon.svg")} type="image/svg+xml" />
         <link rel="icon" href={mountedPath(state.basename, "/icon.png")} sizes="256x256" type="image/png" />
         <link rel="apple-touch-icon" href={mountedPath(state.basename, "/apple-icon.png")} sizes="180x180" type="image/png" />
+        </>}
         {description && <meta name="description" content={description} />}
         {data.canonicalUrl && <link rel="canonical" href={data.canonicalUrl} />}
         {data.canonicalUrl && <meta property="og:url" content={data.canonicalUrl} />}

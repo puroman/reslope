@@ -6,6 +6,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { framePage, PREVIEW_SANDBOX_CSP } from "@/lib/viewing/page";
 import { askPage, followPlaces, inRoom, marking, readPage, wayToPage, type PageAnswer, type PageQuestion, type Places } from "../apps/mobile/src/page-comments";
 
+const markLook = { line: "teal", fill: "aqua", corner: 4 };
+
 // An ordinary artifact is opened by itself in the phone's web view. What the app puts into it for a question about its comments runs here in the server's
 // own page, with the server's own script for comments, which has to go on taking words that a script in its window says.
 const artifact = `<!doctype html><html><head><meta name="viewport" content="width=device-width"><script>let parent=1;var innerWidth=3;window.clicks=0</script></head><body style="margin:0"><h1>Title</h1>
@@ -35,8 +37,8 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's questions to a page th
   /** As `useQuestion` in the app does it. The web view gives the app what a script comes to only if that is a text. */
   function ask(question: PageQuestion) {
     const run = (script: string) => { void page.evaluate(script).then(said => { if (typeof said === "string") asked.hear(readPage(said)); }, () => {}); }, way = wayToPage(run);
-    const asked = askPage(question, { newId: randomUUID, post: way.post, tapped: () => true, mark: place => run(marking(place)), answer: said => { answers.push(said); } });
-    return stop = () => { asked.close(); run(marking()); way.close(); };
+    const asked = askPage(question, { newId: randomUUID, post: way.post, tapped: () => true, mark: place => run(marking(markLook, place)), answer: said => { answers.push(said); } });
+    return stop = () => { asked.close(); run(marking(markLook)); way.close(); };
   }
   const slow = { timeout: 5000 };
   const selects = () => page.$eval("html", root => root.hasAttribute("data-artifact-comment-select")), chooses = () => vi.waitFor(async () => { expect(await selects()).toBe(true); }, slow);

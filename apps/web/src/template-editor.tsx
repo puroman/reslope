@@ -10,13 +10,14 @@ import { useUi } from "@reslope/ui/runtime";
 import { copyNotice, privateNotice, reviewFile, sharingWarning, useTemplateRead, useTemplateWrite } from "@reslope/ui/templates/model";
 import { fmtBytes } from "@reslope/ui/upload/core/files";
 
-/** Created only when a dialog opens. As with the feed, the current page account signs every write. */
+/** Only for the browser, because the server has no address of its own page. As with the feed, the current page account signs every write. */
+export const templatesClient = (path: (to: string) => string) => createArtifactClient({
+  baseUrl: new URL(path("/"), window.location.origin).href,
+  fetch: (url, init) => pageFetch(String(url), init),
+}).templates;
 export function useTemplates() {
   const { path } = useUi();
-  return useMemo(() => createArtifactClient({
-    baseUrl: new URL(path("/"), window.location.origin).href,
-    fetch: (url, init) => pageFetch(String(url), init),
-  }).templates, [path]);
+  return useMemo(() => templatesClient(path), [path]);
 }
 
 export function Inventory({ item }: { item: TemplateDetail }) {
@@ -25,7 +26,7 @@ export function Inventory({ item }: { item: TemplateDetail }) {
     <div className="flex items-center gap-2 font-medium">
       <Files aria-hidden="true" />{item.fileCount === 1 ? t("1 file") : t("{count} files", { count: item.fileCount })} · {fmtBytes(item.byteSize)}
     </div>
-    <ul tabIndex={0} className="m-0 grid max-h-32 list-none gap-1 overflow-auto p-0 font-mono text-[13px]/5" aria-label={t("Included files")}>
+    <ul tabIndex={0} className="m-0 grid max-h-32 list-none gap-1 overflow-auto p-0 font-mono text-note/5" aria-label={t("Included files")}>
       {item.files.map(file => {
         const { name, escaped } = reviewFile(file, cleanName);
         return <li key={file}>
@@ -44,7 +45,7 @@ type EditorProps = {
   finalFocus?: RefObject<HTMLElement | null>;
   onSaved?: (message: string) => void;
 } & ({ source: TemplateSource; slug: string; edit?: never } | {
-  edit: TemplateDetail; source?: never; workspaceId: string; changed: (item: TemplateDetail) => void;
+  edit: TemplateDetail; source?: never; workspaceId?: string; changed: (item: TemplateDetail) => void;
 });
 
 export function TemplateEditor(props: EditorProps) {

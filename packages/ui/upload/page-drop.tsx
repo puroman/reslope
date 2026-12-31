@@ -29,7 +29,7 @@ export function PageDrop({ busy, dropped }: { busy: boolean; dropped: (files: Da
     onDrop={event => { hover(false)(event); if (!busy) dropped(event.dataTransfer); }}>
     <div className="page-drop-inner grid justify-items-center gap-1 rounded-2xl border border-border bg-card px-8 py-7 text-(--color-text-secondary) shadow-(--shadow-lg)">
       <UploadCloud className="mb-1 size-6 text-ring" aria-hidden="true" />
-      <b className="text-[17px]/6 font-semibold text-foreground sm:text-base/6">{t("Drop to publish")}</b>
+      <b className="text-title font-semibold text-foreground sm:text-base/6">{t("Drop to publish")}</b>
       <span>{t("HTML · PDF · PPTX · DOCX · folder · ZIP / RAR / 7z / TAR / TAR.GZ / TGZ")}</span>
     </div>
   </div>, document.body);

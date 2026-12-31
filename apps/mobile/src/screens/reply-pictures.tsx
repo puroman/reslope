@@ -4,6 +4,7 @@ import { inOrder, type Upload } from "@reslope/ui/comments/core/images";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { t } from "@/i18n";
+import { fixedColor } from "@/theme";
 import { Icon } from "@/parts/icon";
 import { Picture } from "@/parts/picture";
 import type { createComments } from "@/screens/comments";
@@ -54,18 +55,18 @@ function Tile({ address, busy, again, onAgain, onRemove, onError }: { address?: 
   const isWide = useWindowDimensions().fontScale > 1.3 && again;
   return (
     <View className={`h-22 overflow-hidden rounded-2xl border border-border bg-background android:h-24 ${isWide ? "w-33" : "w-22 android:w-24"}`}>
-      {address && <Picture address={address} resizeMode="cover" onError={onError} style={{ width: "100%", height: "100%", backgroundColor: "#ffffff" }} />}
+      {address && <Picture address={address} resizeMode="cover" onError={onError} style={{ width: "100%", height: "100%", backgroundColor: fixedColor("paper") }} />}
       {again ? (
-        <Pressable accessibilityRole="button" accessibilityLabel={`${t("Picture")}, ${again}`} disabled={!onAgain} onPress={onAgain} className="absolute inset-0 justify-end px-1.5 pb-2 active:opacity-60" style={address ? { backgroundColor: "#0000009e" } : undefined}>
-          <Text maxFontSizeMultiplier={1.4} className={`text-center text-[13px]/[16px] font-semibold ${address ? "text-white" : "text-foreground"}`}>{again}</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel={`${t("Picture")}, ${again}`} disabled={!onAgain} onPress={onAgain} className={`absolute inset-0 justify-end px-1.5 pb-2 active:opacity-60 ${address ? "bg-ink/62" : ""}`}>
+          <Text maxFontSizeMultiplier={1.4} className={`text-center text-xs/4 font-semibold ${address ? "text-paper" : "text-foreground"}`}>{again}</Text>
         </Pressable>
       ) : (
-        <View accessible accessibilityRole="image" accessibilityLabel={busy ? `${t("Picture")}, ${t("Loading…")}` : t("Picture")} className="absolute inset-0 items-center justify-center" style={busy && address ? { backgroundColor: "#00000073" } : undefined}>
-          {busy && <ActivityIndicator colorClassName={address ? "accent-white" : "accent-text-secondary"} />}
+        <View accessible accessibilityRole="image" accessibilityLabel={busy ? `${t("Picture")}, ${t("Loading…")}` : t("Picture")} className={`absolute inset-0 items-center justify-center ${busy && address ? "bg-ink/45" : ""}`}>
+          {busy && <ActivityIndicator colorClassName={address ? "accent-paper" : "accent-text-secondary"} />}
         </View>
       )}
       <Pressable accessibilityRole="button" accessibilityLabel={t("Remove picture")} disabled={!onRemove} onPress={onRemove} className="absolute top-0 right-0 size-11 items-end p-1.5 active:opacity-60 disabled:opacity-40 android:size-12">
-        <View className="size-6 items-center justify-center rounded-full" style={{ backgroundColor: "#000000cc" }}><Icon name="close" size={14} color="on-avatar" /></View>
+        <View className="size-6 items-center justify-center rounded-full bg-ink/80"><Icon name="close" size={14} color="on-avatar" /></View>
       </Pressable>
     </View>
   );

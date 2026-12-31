@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "../cn";
 import { useUi } from "../runtime";
 import { useHandheld } from "../use-phone";
@@ -6,8 +6,8 @@ import ArtifactCover from "./cover";
 import type { CardSite } from "./model";
 import { previewQueue } from "./preview-queue";
 
-/** Without `src` there is no live preview: a missing picture leaves the cover. */
-type Preview = { site: CardSite; src: string };
+/** Without `src` there is no live preview: a missing picture leaves the cover, which is that of an artifact unless the page has its own. */
+type Preview = { site: CardSite; src: string; cover?: ReactNode };
 /* The transparent sheet over the frame keeps the pointer and the wheel on the page, never in the thumbnail. */
 const previewClass = "progressive-preview group/preview relative size-full after:absolute after:inset-0 after:z-(--layer-raised)";
 /* Every thumbnail lays the page out 1280px wide and scales it to fill the box edge to edge.
@@ -17,14 +17,17 @@ const frameClass = cn(
   "opacity-0 transition-opacity duration-(--duration-base) ease-out group-data-[preview-state=ready]/preview:opacity-100",
 );
 
+/* A picture can be transparent, and then the drawn cover must not show through. The ground ends a pixel before the edge, where it would shine around a dark picture. */
+const groundClass = "bg-[linear-gradient(var(--color-preview-light),var(--color-preview-light))] bg-size-[calc(100%-2px)_calc(100%-2px)] bg-center bg-no-repeat";
+
 type State = "cover" | "loading" | "ready";
 
-export default function ProgressivePreview({ site, src }: Preview) {
+export default function ProgressivePreview({ site, src, cover }: Preview) {
   const version = site.takenDownAt ? undefined : site.thumbnailVersion;
-  return <Card key={version} site={site} src={src} />;
+  return <Card key={version} site={site} src={src} cover={cover} />;
 }
 
-function Card({ site, src }: Preview) {
+function Card({ site, src, cover = <ArtifactCover site={site} /> }: Preview) {
   const { path } = useUi();
   const phone = useHandheld();
   const [missing, setMissing] = useState(false);
@@ -36,8 +39,8 @@ function Card({ site, src }: Preview) {
     return <LivePreview key={frame} site={site} src={frame} />;
   }
   return <div className={previewClass} data-preview-state={image ? "image" : "cover"}>
-    <ArtifactCover site={site} />
-    {image && <img className="pointer-events-none absolute inset-0 size-full max-w-none bg-(--color-preview-light) object-cover object-top select-none" alt="" draggable={false} loading="lazy" decoding="async"
+    {cover}
+    {image && <img className={cn(groundClass, "pointer-events-none absolute inset-0 size-full max-w-none object-cover object-top select-none")} alt="" draggable={false} loading="lazy" decoding="async"
       src={path(`/api/thumbnails/${encodeURIComponent(site.slug)}?v=${encodeURIComponent(image)}`)} onError={() => setMissing(true)} />}
   </div>;
 }

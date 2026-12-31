@@ -12,10 +12,9 @@ export function WorkspaceAccountButton({ account, hasSessionHint, refreshAuth, v
   const { path, json, Link } = useUi();
   const location = useLocation();
   const { revalidate } = useRevalidator();
-  const loginHref = (returnTo?: string, switchAccount = false) => {
-    const target = returnTo ?? path(location.pathname + location.search + location.hash);
+  const loginHref = () => {
+    const target = path(location.pathname + location.search + location.hash);
     const query = new URLSearchParams({ return_to: target });
-    if (switchAccount) query.set("switch_account", "1");
     return path("/api/auth/login?" + query);
   };
   async function logoutAuth() {

@@ -6,7 +6,7 @@ import { LogBox, Platform, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Uniwind } from "uniwind";
 import { openCopy } from "@/copy";
-import { DataProvider, useData, type Appearance, type CommentServer, type Data, type Folder, type Library as Shown, type Problem, type Unopened } from "@/data";
+import { DataProvider, useData, type Appearance, type CommentServer, type Data, type Folder, type Library as Shown, type Notice, type Problem, type Unopened } from "@/data";
 import { ArtifactView } from "@/parts/artifact-view";
 import { Button } from "@/parts/button";
 import { addresses, texts, wrongLinks } from "@/samples/comment-links";
@@ -23,6 +23,7 @@ import { FolderPage } from "@/screens/folder";
 import { Library } from "@/screens/library";
 import { License, LicenseList } from "@/screens/licenses";
 import { NewArtifact } from "@/screens/new-artifact";
+import { Mail } from "@/screens/mail";
 import { Notifications } from "@/screens/notifications";
 import { Offline } from "@/screens/offline";
 import { OpenLibrary } from "@/screens/open-library";
@@ -43,7 +44,7 @@ function Current({ signedIn, searchFor, collections }: { signedIn?: boolean; sea
   const { current } = useData().accounts;
   const [adding, setAdding] = useState(false);
   if (adding) return <SignIn adding={{ onCancel: () => setAdding(false), onSignedIn: () => setAdding(false) }} />;
-  return <Library key={current!.id} library={current!} signedIn={signedIn} searchFor={searchFor} initialCollections={collections} onAddServer={() => setAdding(true)} onAccount={() => {}} onSettings={() => {}} onNotifications={() => {}} onFolder={() => {}} onOffline={() => {}} onCopy={() => {}} />;
+  return <Library key={current!.id} library={current!} signedIn={signedIn} searchFor={searchFor} initialCollections={collections} onAddServer={() => setAdding(true)} onAccount={() => {}} onSettings={() => {}} onNotifications={() => {}} onTemplate={() => {}} onFolder={() => {}} onOffline={() => {}} onCopy={() => {}} />;
 }
 
 /** What opens search: the field of an iPhone, Android's button. */
@@ -78,6 +79,7 @@ const served = "http://127.0.0.1:47811/api/preview/sample/";
 const report = (version?: string, kind?: string) => <ArtifactPage library={team} slug="q3-revenue-review" title="Q3 revenue review" kind={kind} version={version} onCopies={() => {}} onBack={() => {}} onLeave={() => {}} />;
 const artifact = report();
 const unopened = (reason: Unopened) => ({ screen: artifact, data: { previewAddress: async () => ({ ok: false as const, reason }) } });
+const asksPasscode: Partial<Data> = { ...unopened("missing").data, readDetails: async () => ({ passcode: true }) };
 const preview = (url: string, uses?: string[]): Partial<Data> => ({ previewAddress: async (_library, _slug, _signal, { version = "v4" }) => ({ ok: true, address: { url, versionId: version, binding: "sample", expiresAt: Date.now() + 1_800_000, uses } }) });
 
 const copied = `<!doctype html><meta name="viewport" content="width=device-width"><style>:root { color-scheme: light dark; } body { margin: 72px 20px; font: 16px/24px system-ui; }</style>
@@ -99,6 +101,7 @@ const none = { copies: { ...sampleData.copies, all: async () => [], count: () =>
 const answer = (reason: "offline" | "refused", more: Partial<Data> = none) => ({ data: { readArtifacts: async () => ({ ok: false as const, reason }), ...more } });
 
 const told = <Notifications onLibrary={() => {}} onOpen={() => {}} />;
+const mail = (of: string, place: number, more?: Partial<Notice>) => <Mail library={team} notice={{ ...notices(of)[place]!, version: 4, ...more }} onOpen={() => {}} />;
 
 const comments = (change: Partial<CommentServer>): Partial<Data> => ({ commentServer: () => ({ ...sampleComments(), ...change }) });
 const begun: Partial<Data> = { commentServer: begunComments };
@@ -141,7 +144,8 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "accounts-add": { screen: <SignIn adding={{ onCancel() {}, onSignedIn() {} }} /> },
   "accounts-insecure": { screen: <Current />, data: { accounts: only({ ...team, insecure: true }) } },
   "settings-main": { screen: <Settings onAccount={() => {}} onAddServer={() => {}} onLicenses={() => {}} />, data: two },
-  "settings-layout": { screen: <Settings onAccount={() => {}} onAddServer={() => {}} onLicenses={() => {}} />, data: two, tap: [Platform.OS === "ios" ? "Large covers" : "Library layout", "Two columns"] },
+  "settings-update": { screen: <Settings onAccount={() => {}} onAddServer={() => {}} onLicenses={() => {}} />, data: { ...two, appUpdate: { made: new Date(2026, 11, 31, 7, 35), ready: true } } },
+  "settings-layout": { screen: <Settings onAccount={() => {}} onAddServer={() => {}} onLicenses={() => {}} />, data: two, tap: [Platform.OS === "ios" ? "Large grid" : "Default layout", "Small grid"] },
   "settings-appearance": { screen: <Settings onAccount={() => {}} onAddServer={() => {}} onLicenses={() => {}} />, data: two, tap: [Platform.OS === "ios" ? "System" : "Appearance", "Dark"] },
   "settings-licenses": { screen: <LicenseList onPart={() => {}} /> },
   "settings-license": { screen: <License name="react-native" /> },
@@ -160,7 +164,7 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "library-gonefolder": { screen: <FolderPage library={team} folder={{ id: "none", name: "Harbour" }} onBack={() => {}} onOffline={() => {}} />, data: { readArtifacts: async () => ({ ok: true, more: false, pinned: [], items: [], gone: true }) } },
   // The menu is opened by holding a card: "Pin" in it fails here.
   "library-pinfailed": { screen: <Current />, data: { setPinned: async () => false } },
-  "library-grid": { screen: <Current />, data: { twoColumns: true } },
+  "library-grid": { screen: <Current />, data: { layout: "small" } },
   "library-empty": { screen: <Current />, data: { readArtifacts: async () => ({ ok: true, more: false, pinned: [], items: [] }) } },
   "library-loading": { screen: <Current />, data: { readArtifacts: () => never } },
   "library-noanswer": { screen: <Current />, ...answer("offline") },
@@ -186,6 +190,9 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   // A tap on the page does nothing here. The picture waits for the button then.
   "reader-artifact": { screen: artifact, data: preview(served), tap: ["Q3 revenue review", "Show controls, 2 unread"] },
   "reader-missing": unopened("missing"),
+  "reader-passcode": { screen: artifact, data: asksPasscode },
+  "reader-empty": { screen: artifact, data: asksPasscode, tap: ["Open", "Enter the passcode."] },
+  "reader-again": { screen: artifact, data: { ...asksPasscode, isUnlocked: () => true } },
   "reader-unreachable": unopened("unreachable"),
   "reader-problem": unopened("problem"),
   "reader-no-pages": { screen: report(undefined, "document"), data: preview(served, ["downloads"]) },
@@ -207,6 +214,9 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "notifications-read": { screen: told, data: { readNotices: async ({ id }) => ({ ok: true, items: notices(id).map(notice => ({ ...notice, read: true })) }) } },
   "notifications-none": { screen: told, data: { readNotices: async () => ({ ok: true, items: [] }) } },
   // These are not in the prototype.
+  "mail": { screen: mail("team", 0, { artifact: { slug: "q3-revenue-review", title: "Q3 revenue review", kind: "single", cover: "v4" } }) },
+  "mail-long": { screen: mail("kinds", 3), data: two },
+  "mail-link": { screen: mail("kinds", 2) },
   "notifications-kinds": { screen: told, data: { ...two, readNotices: async ({ id }) => ({ ok: true, items: id === "team" ? notices("kinds") : [] }) } },
   "notifications-trouble": { screen: told, data: { accounts: { libraries: [team, { ...studio, expired: true }, { ...studio, id: "print", name: "Print room", baseUrl: "https://print.example.test" }, { ...studio, id: "lab", name: "Lab", insecure: true }], current: team }, readNotices: async ({ id }) => id === "print" ? { ok: false, reason: "offline" } : { ok: true, items: notices(id) } } },
   "notifications-noanswer": { screen: told, data: { ...two, readNotices: async () => ({ ok: false, reason: "offline" }) } },
@@ -294,7 +304,8 @@ export function State() {
 /** The settings and the choice of a library last as long as the state is open. It starts with the phone's light or dark, whatever the app itself is set to. */
 function Sample({ data, children }: { data?: Partial<Data>; children: ReactNode }) {
   const [allowsHttp, setAllowsHttp] = useState(data?.allowsHttp ?? false);
-  const [twoColumns, setTwoColumns] = useState(data?.twoColumns ?? false);
+  const [layout, setUsual] = useState(data?.layout ?? sampleData.layout), [layouts, setLayouts] = useState(sampleData.layouts);
+  const setLayout: Data["setLayout"] = (next, view) => view === undefined ? setUsual(next) : setLayouts(before => ({ ...before, [view]: next }));
   const [appearance, setAppearance] = useState<Appearance>("system");
   useEffect(() => Uniwind.setTheme(appearance), [appearance]);
   const [offlineLimit, setOfflineLimit] = useState(sampleData.offlineLimit);
@@ -307,7 +318,7 @@ function Sample({ data, children }: { data?: Partial<Data>; children: ReactNode 
   }, [shortcuts]);
   const openLibrary = (id: string) => setAccounts({ ...accounts, current: accounts.libraries.find(library => library.id === id) });
   const closeLeft = () => setAccounts({ ...accounts, left: undefined });
-  return <DataProvider value={{ ...sampleData, ...data, accounts, openLibrary, closeLeft, collectionPins, allowsHttp, setAllowsHttp, twoColumns, setTwoColumns, appearance, setAppearance, controlsPlace, setControlsPlace, offlineLimit, setOfflineLimit }}>{children}</DataProvider>;
+  return <DataProvider value={{ ...sampleData, ...data, accounts, openLibrary, closeLeft, collectionPins, allowsHttp, setAllowsHttp, layout, layouts, setLayout, appearance, setAppearance, controlsPlace, setControlsPlace, offlineLimit, setOfflineLimit }}>{children}</DataProvider>;
 }
 
 function StateList({ unknown }: { unknown: string }) {

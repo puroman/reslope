@@ -12,6 +12,11 @@ interface Message {
   /** Empty when the message is only an image. */
   excerpt: string;
   siteTitle: string;
+  /**
+   * The artifact, while this person can open it at its main address. `versionId` is the version that was meant, or the one they
+   * open now if they may not read that. The picture is of the artifact and can be newer. A server without `notification-artifact` never sends it.
+   */
+  artifact?: { slug: string; versionId: string; thumbnailVersion?: string };
   versionNumber: number;
   /** Written through a share link, whose label may be missing. */
   shared: boolean;
@@ -19,9 +24,12 @@ interface Message {
 }
 
 export type NotificationItem = Received & ({ available: false } | { available: true } & Message);
+export type ReadableNotification = Extract<NotificationItem, { available: true }>;
 
 /** Newest first. The cursor is null on the last page. */
 export interface NotificationPage {
   items: NotificationItem[];
   nextCursor: { time: number; id: string } | null;
 }
+
+export interface NotificationBadge { hasUnread: boolean }

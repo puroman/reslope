@@ -31,7 +31,11 @@ Object.assign(web.AccessibilityInfo, {
   sendAccessibilityEvent: view => { screenReader.at = view.getAttribute("aria-label"); },
 });
 // The web version drops the hint and the classes.
-const TextInput = ({ accessibilityHint, className, ...props }) => createElement(web.TextInput, { ...props, dataSet: { hint: accessibilityHint, class: className } });
+const TextInput = ({ accessibilityHint, className, onLayout, ...props }) => {
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- As a phone does it: for a new size, not for a new function.
+  useLayoutEffect(() => { onLayout?.({ nativeEvent: { layout: viewSize.named?.[props.accessibilityLabel] ?? viewSize } }); }, [viewSize]);
+  return createElement(web.TextInput, { ...props, dataSet: { hint: accessibilityHint, class: className } });
+};
 /** What the lists on the screen were given, by "list" and "shelf": a test scrolls and pulls with it. */
 globalThis.lists = {};
 // The web version draws nothing without a layout, and jsdom has none.
@@ -86,9 +90,9 @@ const View = ({ onAccessibilityEscape, onLayout, ...props }) => {
   return createElement(web.View, { ...props, dataSet: { class: props.className } });
 };
 /** The wheel stands for a hand that drags. */
-const ScrollView = ({ onContentSizeChange, onScrollBeginDrag, ...props }) => {
+const ScrollView = ({ onContentSizeChange, onScrollBeginDrag, onLayout, ...props }) => {
   // eslint-disable-next-line react-hooks/exhaustive-deps -- As a phone does it: for a new size, not for a new function.
-  useLayoutEffect(() => { onContentSizeChange?.(viewSize.width, viewSize.content ?? 0); }, [viewSize]);
+  useLayoutEffect(() => { onLayout?.({ nativeEvent: { layout: viewSize } }); onContentSizeChange?.(viewSize.width, viewSize.content ?? 0); }, [viewSize]);
   return createElement(web.ScrollView, { ...props, onWheel: onScrollBeginDrag });
 };
 /** It takes Escape for Android's way back, once a fade is over, which jsdom does not draw. */
@@ -244,8 +248,9 @@ const Navigator = ({ screenOptions, children }) => {
   return null;
 };
 mock.module("expo-router", () => ({
+  useIsFocused: () => true,
   Link, DarkTheme: { dark: true, colors: {} }, DefaultTheme: { dark: false, colors: {} }, ThemeProvider: box,
-  Stack: Object.assign(Navigator, { Screen: ({ options: { title, headerLeft, statusBarStyle } }) => { useEffect(() => { if (statusBarStyle) bars.clock = statusBarStyle; }, [statusBarStyle]); return title && createElement(web.Text, { role: "heading" }, headerLeft ? headerLeft({}) : title); }, SearchBar, Toolbar }),
+  Stack: Object.assign(Navigator, { Screen: ({ options }) => { const { title, headerLeft, statusBarStyle } = options; useEffect(() => { if (statusBarStyle) bars.clock = statusBarStyle; if (options.headerStyle) header.options = options; }); return title && createElement(web.Text, { role: "heading" }, headerLeft ? headerLeft({}) : title); }, SearchBar, Toolbar }),
   Redirect: ({ href }) => { useEffect(() => { phone.went.push(`redirect ${href}`); }, [href]); return null; },
   router: Object.fromEntries(["navigate", "push", "dismissTo", "dismissAll", "replace", "back"].map(way => [way, to => { phone.went.push(to === undefined ? way : `${way} ${typeof to === "string" ? to : JSON.stringify(to)}`); }]).concat([["canDismiss", () => true]])),
   // A "leave" event stands for another screen that opens over this one, and "back" for its end.
@@ -284,10 +289,15 @@ mock.module("expo-router/react-navigation", () => ({ useHeaderHeight: () => 0, u
 globalThis.replaceFile = (path, exports) => mock.module(new URL(path, import.meta.url).pathname, () => exports);
 /** How the clock and Android's buttons are drawn now, and both in the window of Android's sheet. */
 globalThis.bars = {};
+/** The options of the last header with a color of its own. */
+globalThis.header = {};
 const bar = name => ({ style }) => { useEffect(() => { bars[name] = style; }, [style]); return null; };
 mock.module("expo-status-bar", () => ({ StatusBar: bar("clock") }));
 mock.module("expo-navigation-bar", () => ({ NavigationBar: bar("buttons") }));
-mock.module("expo-constants", () => ({ default: { expoConfig: { version: "1.2.3" } } }));
+mock.module("expo-constants", () => ({ default: { expoConfig: { version: "1.2.3" }, platform: { ios: { buildNumber: "16" } } } }));
+/** What the update service says, and how often the app was started anew. */
+globalThis.updates = { currentlyRunning: { isEmbeddedLaunch: true, createdAt: new Date(0) }, isUpdatePending: false, restarts: 0 };
+mock.module("expo-updates", () => ({ useUpdates: () => updates, reloadAsync: async () => { updates.restarts++; throw new Error("Not now"); } }));
 const fade = { duration: () => fade, reduceMotion: () => fade };
 /** Every view whose place can change, so that it is drawn again when a value does. A movement is over at once. */
 const moving = new Set();
@@ -316,7 +326,9 @@ mock.module("react-native-gesture-handler/ReanimatedSwipeable", () => ({ default
 /** The theme the app asked for last, and the one that what lies behind the pages was made for. */
 globalThis.theme = { asked: undefined, behind: undefined, dark: false };
 mock.module("expo-system-ui", () => ({ setBackgroundColorAsync: async () => { theme.behind = theme.asked; } }));
-mock.module("uniwind", () => ({ Uniwind: { setTheme: name => { theme.asked = name; } }, useCSSVariable: names => names.map(name => name.replace("--color-", "")) }));
+/** A color is its name here. The two that a system makes its own bars by are real. */
+const variable = name => name.startsWith("--color-") ? { "--color-paper": "#ffffff", "--color-ink": "#000000" }[name] ?? name.replace("--color-", "") : 16;
+mock.module("uniwind", () => ({ Uniwind: { setTheme: name => { theme.asked = name; }, getCSSVariable: variable }, useCSSVariable: names => names.map(variable) }));
 
 /** What the web view was told last. */
 globalThis.webView = { scripts: [] };
@@ -368,7 +380,7 @@ mock.module("@expo/ui/swift-ui/modifiers", () => Object.fromEntries(
 const alert = ({ title, isPresented, onIsPresentedChange, children }) =>
   isPresented && createElement("div", { role: "alertdialog", onClick: () => onIsPresentedChange?.(false) }, title, children);
 const dialog = ({ modifiers = [], onDismissRequest, children }) => createElement("div", { ...Object.assign({}, ...modifiers), role: "alertdialog", onClick: event => { if (event.target === event.currentTarget) onDismissRequest(); } }, children);
-const menuItem = Object.assign(button, { Text: box, SupportingText: box, LeadingIcon: box, SelectedLeadingIcon: () => null });
+const menuItem = Object.assign(button, { Text: box, SupportingText: box, LeadingIcon: box, TrailingIcon: box, SelectedLeadingIcon: () => null });
 /** A plain box, unless a tap does something. */
 const tapped = ({ modifiers = [], children }) => { const { onClick, ...props } = Object.assign({}, ...modifiers); return onClick ? createElement("button", { ...props, onClick }, children) : createElement("div", null, children); };
 /** What Android was asked for last: a snackbar, which `end` finishes, and a sheet that slid away, which takes until `sliding` is done.
@@ -377,7 +389,7 @@ globalThis.androidAsked = {};
 mock.module("@expo/ui/jetpack-compose", () => ({
   Badge: box, BadgedBox: Object.assign(box, { Badge: box }), IconButton: button, FilledIconButton: button, HorizontalFloatingToolbar: box, Spacer: () => null, RNHostView: box, Snackbar: () => null,
   DropdownMenuPopup: ({ expanded, children }) => expanded && createElement("nav", null, children), DropdownMenuGroup: box, DropdownMenuItem: menuItem,
-  SelectableDropdownMenuItem: Object.assign(({ selected, onClick, children }) => createElement("button", { role: "switch", "aria-checked": selected, onClick }, children), menuItem),
+  SelectableDropdownMenuItem: Object.assign(({ selected, onClick, colors, children }) => createElement("button", { role: "switch", "aria-checked": selected, "data-fill": colors?.[selected ? "selectedContainerColor" : "containerColor"], onClick }, children), menuItem),
   // Android's Back goes to the last of them that hears it, or else it closes the sheet.
   BackHandler: ({ enabled, onBack }) => { useEffect(() => { androidAsked.back = enabled ? onBack : undefined; }); return null; },
   ModalBottomSheet: ({ ref, contentColor, navigationBarContentColor = contentColor, onDismissRequest, children }) => {

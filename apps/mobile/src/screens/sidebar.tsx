@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type ComponentRef, type ReactElement
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { tellApart, useData, type Artifact, type Folder, type Library } from "@/data";
+import { sameFilter, type Filter } from "@/filters";
 import { t } from "@/i18n";
 import { Drawer, DrawerCarousel, useDrawer } from "@/parts/drawer";
 import { Identity } from "@/parts/identity";
@@ -10,6 +11,7 @@ import type { IconName } from "@/parts/icons";
 import { coverQueue } from "@/parts/cover-queue";
 import { Menu } from "@/parts/menu";
 import { PinIcon } from "@/parts/pin-icon";
+import { filterIcon, useFilterPins, wholeName } from "@/screens/filters";
 
 /** A tap on the current account opens its details. Swiping to a neighbour leaves the drawer open. */
 function Profiles({ library, all, select, account, add, expired }: {
@@ -38,8 +40,8 @@ function Profiles({ library, all, select, account, add, expired }: {
                 className="min-h-14 flex-row items-center gap-4 py-1 pl-6 pr-2 active:opacity-60">
                 <Identity library={each} />
                 <View className="flex-1 gap-0.5">
-                  <Text numberOfLines={1} className="text-[18px]/[24px] font-semibold text-foreground">{label}</Text>
-                  <Text numberOfLines={1} className="text-[14px]/[19px] text-text-secondary">{detail}</Text>
+                  <Text numberOfLines={1} className="text-place font-semibold text-foreground">{label}</Text>
+                  <Text numberOfLines={1} className="text-sm/4.75 text-text-secondary">{detail}</Text>
                 </View>
               </Pressable>
             );
@@ -63,10 +65,10 @@ function Profiles({ library, all, select, account, add, expired }: {
 
 function Row({ icon, label, pin, selected, unread, onPress }: { icon: IconName | ReactElement; label: string; pin?: boolean; selected?: boolean; unread?: boolean; onPress: () => void }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={unread ? t("Notifications, unread") : label} aria-selected={selected} onPress={onPress}
+    <Pressable accessibilityRole="button" accessibilityLabel={unread ? t("Inbox, unread") : label} aria-selected={selected} onPress={onPress}
       className={`flex-row items-center rounded-2xl px-3 py-2 active:bg-bg-active ${pin ? "min-h-12 gap-3" : "min-h-[52px] gap-4"}`}>
       {typeof icon === "string" ? <Icon name={icon} size={pin ? 21 : 24} color={selected || pin ? "accent-text" : "foreground"} /> : icon}
-      <Text numberOfLines={pin ? 1 : 2} className={`shrink font-medium text-foreground ${pin ? "text-[18px]/[23px]" : "text-[21px]/[26px]"}`}>{label}</Text>
+      <Text numberOfLines={pin ? 1 : 2} maxFontSizeMultiplier={2} className={`shrink font-medium text-foreground ${pin ? "text-place/5.75" : "text-place-lg"}`}>{label}</Text>
       {unread && <View className="-ml-2 size-2 rounded-full bg-accent-text" />}
     </Pressable>
   );
@@ -88,32 +90,39 @@ export interface SidebarProps {
   onSearch: () => void;
   onChoose: (collections: boolean) => void;
   onFolder: (folder: Folder) => void;
+  /** What narrows down the list on the screen. */
+  filter?: Filter;
+  onFilter: (next?: Filter) => void;
+  /** Opens one from the sidebar, wherever it belongs. */
+  onPinned: (filter: Filter) => void;
 }
 
-export function Sidebar({ library, expired, usable, unread, inCollections, searching, onAccount, onAddServer, onSettings, onTemplates, onNotifications, onOffline, onSearch, onChoose, onFolder, pins = [], collections = [] }:
+export function Sidebar({ library, expired, usable, unread, inCollections, searching, onAccount, onAddServer, onSettings, onTemplates, onNotifications, onOffline, onSearch, onChoose, onFolder, filter, onPinned, pins = [], collections = [] }:
   SidebarProps & { pins?: Artifact[]; collections?: Folder[] }) {
   const drawer = useDrawer(), [queue] = useState(coverQueue);
   const { accounts: { libraries }, openLibrary, openArtifact, rememberOpened } = useData();
+  const { pins: filters } = useFilterPins(library), kept = !searching && filters.some(each => sameFilter(each, filter));
   const go = (action: () => void) => () => { drawer?.close(); action(); };
   return <Drawer panel={
     <Panel library={library} all={libraries} select={openLibrary} account={go(onAccount)} add={go(onAddServer)} expired={expired}>
-      {usable && (pins.length > 0 || collections.length > 0) && (
-        <View className="mb-5">
-          <Text accessibilityRole="header" className="mb-2 px-3 text-[15px]/[20px] font-semibold text-foreground">{t("Pinned")}</Text>
+      {usable && <>
+        <Row icon="artifacts" label={t("All artifacts")} selected={!inCollections && !searching && !kept} onPress={go(() => onChoose(false))} />
+        <Row icon="collections" label={t("Collections")} selected={inCollections && !searching && !kept} onPress={go(() => onChoose(true))} />
+        {onTemplates && <Row icon="document" label={t("Templates")} onPress={go(onTemplates)} />}
+        <Row icon="inbox" label={t("Inbox")} unread={unread} onPress={go(onNotifications)} />
+      </>}
+      <Row icon="offline" label={t("Offline")} onPress={go(onOffline)} />
+      {usable && (pins.length > 0 || collections.length > 0 || filters.length > 0) && (
+        <View className="mt-5">
+          <Text accessibilityRole="header" className="mb-2 px-3 text-md font-semibold text-foreground">{t("Pinned")}</Text>
           {pins.map(artifact => <Row key={`a-${artifact.slug}`} icon={<PinIcon key={`${library.id} ${artifact.slug} ${artifact.icon}`} library={library} artifact={artifact} queue={queue} />} label={artifact.title} pin onPress={go(() => {
             rememberOpened(library, artifact);
             openArtifact(artifact, true);
           })} />)}
           {collections.map(folder => <Row key={`c-${folder.id}`} icon="collections" label={folder.name} pin onPress={go(() => onFolder(folder))} />)}
+          {filters.map(each => <Row key={`f-${wholeName(each)}`} icon={filterIcon(each)} label={wholeName(each)} pin selected={!searching && sameFilter(each, filter)} onPress={go(() => onPinned(each))} />)}
         </View>
       )}
-      {usable && <>
-        <Row icon="artifacts" label={t("All artifacts")} selected={!inCollections && !searching} onPress={go(() => onChoose(false))} />
-        <Row icon="collections" label={t("Collections")} selected={inCollections && !searching} onPress={go(() => onChoose(true))} />
-        {onTemplates && <Row icon="document" label={t("Templates")} onPress={go(onTemplates)} />}
-        <Row icon="notifications" label={t("Notifications")} unread={unread} onPress={go(onNotifications)} />
-      </>}
-      <Row icon="offline" label={t("Offline")} onPress={go(onOffline)} />
     </Panel>
   } footer={<Tools onSearch={usable ? go(onSearch) : undefined} onSettings={go(onSettings)} />} />;
 }
@@ -138,7 +147,7 @@ function Tools({ onSearch, onSettings }: { onSearch?: () => void; onSettings: ()
       {onSearch && <Pressable accessibilityRole="button" accessibilityLabel={t("Search")} onPress={onSearch}
         className="min-h-12 shrink flex-row items-center gap-2.5 rounded-full bg-foreground px-5 active:opacity-70">
         <Icon name="search" size={22} color="background" />
-        <Text className="shrink text-[16px] font-semibold text-background">{t("Search")}</Text>
+        <Text className="shrink text-plain-base font-semibold text-background">{t("Search")}</Text>
       </Pressable>}
       <Pressable accessibilityRole="button" accessibilityLabel={t("Settings")} onPress={onSettings} className="ml-auto size-12 items-center justify-center rounded-full bg-card active:opacity-70">
         <Icon name="settings" />

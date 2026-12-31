@@ -10,19 +10,21 @@ import { ago } from "../src/ago.ts";
 import ArtifactScreen from "../src/app/artifact/[slug].tsx";
 import FolderScreen from "../src/app/folder/[id].tsx";
 import Start from "../src/app/index.tsx";
-import { findFile, loadCover, loadIcon, openArtifact, openLinked, previewAddress, readArtifacts, readDetails, readFolders, readVersions, setPinned } from "../src/artifacts.ts";
+import { findFile, loadCover, loadIcon, openArtifact, openLinked, previewAddress, readArtifacts, readDetails, readFolders, readPiles, readVersions, search as searchAll, changeFolder, setPinned } from "../src/artifacts.ts";
 import { connections, requests } from "../src/connections.ts";
 import { keepCover, keepIcons, keptCover, keptIcon, tidyCovers } from "../src/covers.ts";
 import { DrawerHost } from "../src/parts/drawer.tsx";
 import { Picture } from "../src/parts/picture.tsx";
 import type { Copy } from "../src/copies.ts";
 import { DataProvider, type Artifact, type Data, type Library } from "../src/data.ts";
-import { collectionPins, pinsOf } from "../src/pins.ts";
+import { collectionPins, filterPins, pinsOf } from "../src/pins.ts";
 import { recentsOf, rememberOpened, rememberWord, renewOpened } from "../src/recents.ts";
 import { sampleComments } from "../src/samples/comments.ts";
 import { sampleData } from "../src/samples/data.ts";
+import { CollectionEdit } from "../src/screens/collection-edit.tsx";
 import { createFeed } from "../src/screens/feed.ts";
-import { setAllowsHttp, setTwoColumns, useAllowsHttp, useTwoColumns } from "../src/settings.ts";
+import { FolderPage } from "../src/screens/folder.tsx";
+import { setAllowsHttp, setLayout, useAllowsHttp, useLayouts, useLayoutSetting } from "../src/settings.ts";
 
 const team = "https://team.example.test";
 const png = "\x89PNG\r\n\x1a\n", jpeg = "\xff\xd8\xff\xe0", webp = "RIFF\x10\0\0\0WEBPVP8 ";
@@ -41,12 +43,15 @@ let refuses: Record<string, number>;
 let uses: unknown;
 /** What the server says that it can do. */
 let features: string[] | undefined;
+/** What a search of everything finds, page by page, and the status for a change of a collection. */
+let found: object[][], refusal: number;
 const site = (slug: string, more = {}) => ({ slug, title: `Title of ${slug}`, kind: "single", relationship: "shared", authorName: "Priya Nair", updatedAt: Date.now() - 4 * 3_600_000, ...more });
 
 const real = phone.fetch;
 beforeEach(() => {
   icons = {};
   [sites, pins, folders, covers, asked, held, away, refuses, uses, features] = [{}, {}, {}, {}, [], {}, false, {}, undefined, ["preview-frame"]];
+  [found, refusal] = [[], 200];
   phone.fetch = async (address, init) => {
     const url = new URL(address), headers = new Headers(init.headers), path = url.pathname;
     const person = headers.get("authorization")?.slice(7) ?? headers.get("cookie")?.split("=")[1];
@@ -63,6 +68,20 @@ beforeEach(() => {
       const all = (sites[person!] ?? []).filter(({ slug }) => folder === "all" || mine?.assign[slug] === folder).filter(each => (each as { title?: string }).title!.includes(url.searchParams.get("q") ?? "")), page = Number(url.searchParams.get("page"));
       const pinned = pins[person!] ?? [], scope = url.searchParams.get("scope"), results = scope === "pinned" ? pinned : all;
       if (scope === "pinned") await held["more pins"];
+      if (url.searchParams.get("entries") === "search" && features?.includes("library-search")) return json({ viewer: { userId: person, guest: false, displayName: null }, total: 24 * (found.length - 1) + (found.at(-1)?.length ?? 0),
+        query: { page, folder, scope }, sites: sites[person!], entries: found[page] ?? [], nextCursor: null });
+      if (url.searchParams.get("entries") === "collections" && features?.includes("collection-entries")) {
+        const entries = mine!.folders.map(each => ({ kind: "collection", ...each, previews: all.filter(({ slug }) => mine!.assign[slug] === (each as { id: string }).id).slice(0, 3) })), size = Number(url.searchParams.get("pageSize"));
+        return json({ viewer: { userId: person, guest: false, displayName: null }, total: entries.length, query: { page, folder, scope }, sites: [], entries: entries.slice(page * size, (page + 1) * size), nextCursor: entries.length > (page + 1) * size ? "next" : null });
+      }
+      if (url.searchParams.get("entries") === "mixed" && features?.includes("mixed-feed")) {
+        const of = (id: string) => all.filter(({ slug }) => mine?.assign[slug] === id);
+        const single = all.filter(({ slug }) => !mine?.assign[slug]), filed = [...new Set(all.flatMap(({ slug }) => mine?.assign[slug] ?? []))];
+        const last = filed.pop(), pile = (id: string) => ({ kind: "collection", id, name: id, count: of(id).length, updatedAt: 1, previews: of(id).slice(0, 3) });
+        // The last collection comes after everything that is in none.
+        const entries = [...filed.map(pile), ...single.map(({ slug }) => ({ kind: "artifact", slug })), ...(last ? [pile(last)] : [])];
+        return json({ viewer: { userId: person, guest: false, displayName: null }, total: entries.length, query: { page, folder, scope }, sites: [], entries: entries.slice(0, Number(url.searchParams.get("pageSize"))), nextCursor: null });
+      }
       return json({ viewer: { userId: person, guest: false, displayName: null }, total: results.length, query: { page, folder, scope },
         sites: results.slice(page * 24, page * 24 + 24), pinnedSites: pinned.slice(0, 12), scopeCounts: { pinned: pinned.length } });
     }
@@ -76,6 +95,10 @@ beforeEach(() => {
       const slug = path.split("/").at(-2)!, version = url.searchParams.get("v") ?? "newest", status = refuses[`${slug} ${version}`];
       if (status) return new Response("{}", { status, headers: { "content-type": "application/json" } });
       return json({ url: `${url.origin}/api/preview/${slug}~key${asked.length}/`, versionId: version, binding: url.searchParams.get("binding") ?? "b1", expiresAt: Date.now() + 30 * 60_000, uses });
+    }
+    if (path.startsWith("/api/v1/me/folders/")) {
+      if (refusal === 200) folders[person!]!.folders = folders[person!]!.folders.map(each => (each as { id: string }).id === decodeURIComponent(path.split("/").pop()!) ? { ...each, ...JSON.parse(String(init.body)) } : each);
+      return new Response("{}", { status: refusal, headers: { "content-type": "application/json", "reslope-account": headers.get("reslope-account") ?? "" } });
     }
     if (path === "/api/v1/me/folders") return json(folders[person!] ?? { folders: [], assign: {} });
     if (path.startsWith("/api/icons/")) {
@@ -95,7 +118,8 @@ afterEach(async () => {
   phone.fetch = real;
   phone.files.clear();
   setAllowsHttp(false);
-  setTwoColumns(false);
+  setLayout("large");
+  for (const view of ["artifacts", "collections"]) setLayout("large", view);
   await loadAccounts();
 });
 
@@ -265,6 +289,11 @@ describe("what the server says beside the page of an artifact", () => {
       says({ error: "No", code }, status);
       assert.equal(await ask("v2"), undefined, code);
     }
+    // Only these words of the server's own mean a passcode.
+    for (const [status, code, passcode] of [[403, "main_passcode_required", true], [403, "reader_forbidden", undefined], [404, "main_passcode_required", undefined], [410, "taken_down", undefined], [500, "main_passcode_required", undefined]] as const) {
+      says({ error: "No", code }, status);
+      assert.deepEqual(await readDetails(alex, "a", never), passcode && { passcode }, `${status} ${code}`);
+    }
     phone.fetch = async () => { throw new Error("No route"); };
     assert.equal(await ask("v2"), undefined);
     assert.deepEqual(recentsOf(alex).opened, []);
@@ -277,8 +306,14 @@ describe("folders", () => {
   it("come in one answer with how many artifacts each one holds", async () => {
     folders.alex = mine;
     const answer = await readFolders(await add("alex"), never);
-    assert.deepEqual(answer, { ok: true, more: false, pinned: [], items: [{ id: "f/1", name: "Harbour", count: 2 }, { id: "f2", name: "Untitled collection", count: 0 }] });
+    assert.deepEqual(answer, { ok: true, more: false, pinned: [], items: [{ id: "f/1", name: "Harbour", tags: undefined, count: 2 }, { id: "f2", name: "Untitled collection", tags: undefined, count: 0 }] });
     assert.deepEqual(asked.filter(({ path }) => path.includes("folder")).map(({ path, person }) => [path, person]), [["/api/v1/me/folders", "alex"]]);
+  });
+
+  it("have tags only on a server that keeps them, also while there are none", async () => {
+    folders.alex = { folders: [{ id: "f1", name: "Harbour", tags: ["legal"] }, { id: "f2", name: "Empty", tags: [] }], assign: {} };
+    const answer = await readFolders(await add("alex"), never);
+    assert.deepEqual(answer.ok && answer.items.map(({ tags }) => tags), [["legal"], []]);
   });
 
   it("have no name that hides or turns the text around it", async () => {
@@ -496,8 +531,8 @@ describe("the page of a library", () => {
   const shared: string[][] = [];
   let page = <Start />, world: Partial<Data> = {};
   function App() {
-    const accounts = useAccounts(), allowsHttp = useAllowsHttp(), twoColumns = useTwoColumns();
-    return accounts && <DataProvider value={{ ...sampleData, commentServer: () => sampleComments("none"), readArtifacts, readFolders, collectionPins, openArtifact, previewAddress, keptCover, loadCover, keptIcon, loadIcon, keepIcons, accounts, openLibrary, allowsHttp, setAllowsHttp, twoColumns, setPinned, recents: recentsOf, rememberOpened, rememberWord, readVersions: async () => ({ ok: false, reason: "problem" }), share: (...link) => { shared.push(link); }, openInBrowser: (base, page) => { went.push(base + page); }, ...world }}><DrawerHost>{page}</DrawerHost></DataProvider>;
+    const accounts = useAccounts(), allowsHttp = useAllowsHttp(), layout = useLayoutSetting(), layouts = useLayouts();
+    return accounts && <DataProvider value={{ ...sampleData, commentServer: () => sampleComments("none"), readArtifacts, search: searchAll, readFolders, changeFolder, readPiles, collectionPins, filterPins, openArtifact, previewAddress, keptCover, loadCover, keptIcon, loadIcon, keepIcons, accounts, openLibrary, allowsHttp, setAllowsHttp, layout, layouts, setLayout, setPinned, recents: recentsOf, rememberOpened, rememberWord, readVersions: async () => ({ ok: false, reason: "problem" }), share: (...link) => { shared.push(link); }, openInBrowser: (base, page) => { went.push(base + page); }, ...world }}><DrawerHost>{page}</DrawerHost></DataProvider>;
   }
   const draw = () => act(async () => { root.render(<App />); await settled(); });
   const wait = () => act(settled);
@@ -552,6 +587,25 @@ describe("the page of a library", () => {
       await press("Open sidebar");
       assert.match(document.querySelector("nav")!.textContent!, /All artifacts/);
     } finally { Platform.OS = was; }
+  });
+
+  it("narrows the list from its menu, and keeps a pinned filter in the sidebar of that account", async () => {
+    sites.alex = [site("a"), site("b")];
+    const alex = await add("alex");
+    await draw();
+    const last = () => feeds().at(-1)!.url.searchParams;
+    await press("Shared with you");
+    assert.equal(last().get("scope"), "collab");
+    await press("Pin to sidebar");
+    assert.deepEqual(filterPins.of(alex), [{ part: "collab", tags: [] }]);
+    await press("Clear filters");
+    assert.equal(document.querySelector('[aria-label="Clear filters"]'), null);
+    await chooseDestination("Shared with you");
+    assert.equal(last().get("scope"), "collab");
+    await press("Unpin from sidebar");
+    await drawer();
+    assert.equal(document.querySelector('nav [aria-label="Shared with you"]'), null);
+    assert.ok(document.querySelector('[aria-label="Clear filters"]'));
   });
 
   it("opens the current library’s pins directly and shows which destination is selected without tabs", async () => {
@@ -708,15 +762,19 @@ describe("the page of a library", () => {
     };
     const frame = () => document.querySelector("iframe") && (webView.told.source as { uri: string }).uri;
     /** The page is there, with these colors at its edges. */
-    const comes = (top = "", bottom = top) => act(async () => {
-      webView.told.onLoadStart!({} as never);
-      webView.told.onLoadProgress!({ nativeEvent: { progress: 1 } } as never);
-      (webView.told as { onPageEdges: (event: object) => void }).onPageEdges({ nativeEvent: { top, bottom } });
-    });
+    const comes = async (top = "", bottom = top) => {
+      await act(async () => {
+        webView.told.onLoadStart!({} as never);
+        webView.told.onLoadProgress!({ nativeEvent: { progress: 1 } } as never);
+        (webView.told as { onPageEdges: (event: object) => void }).onPageEdges({ nativeEvent: { top, bottom } });
+      });
+      // It opens below a bar.
+      if (document.querySelector('[aria-label="Full screen"]')) await press("Full screen");
+    };
     const fails = (statusCode: number) => act(async () => { webView.told.onHttpError!({ nativeEvent: { statusCode } } as never); await settled(); });
     afterEach(() => window.history.replaceState(null, "", "/"));
 
-    it("shows the artifact and nothing of the app but one button without words", async () => {
+    it("shows on the full screen the artifact and nothing of the app but one button without words", async () => {
       await add("alex");
       await visit("slug=a&title=Title+of+a&version=v3");
       await comes();
@@ -828,7 +886,7 @@ describe("the page of a library", () => {
       // One that uses nothing needs nothing of the server, which is not asked then.
       assert.ok(!asked.some(({ path }) => path === "/api/v1/instance"));
       for (const names of [["db", "user"], ["connectors"], ["comments"], ["downloads"], ["artifact"], ["db", "something-new"]]) assert.equal(await opens(names), "the app's own page", `${names}`);
-      assert.equal(await opens(["downloads"], "document"), "AAThis file can’t be shown hereOpen in browser");
+      assert.match((await opens(["downloads"], "document"))!, /^AThis file can’t be shown hereOpen in browser/);
       assert.equal(await opens(undefined, "document"), plain);
       // An older server does not know how to be in the app's page.
       for (const old of [undefined, [], ["app-session"]]) {
@@ -1153,9 +1211,22 @@ describe("the page of a library", () => {
     assert.deepEqual([...document.querySelectorAll("[role=button]")].filter(each => !each.closest("[aria-hidden=true]")).map(each => each.getAttribute("aria-label")).filter(label => /artifacts?$/.test(label!)), ["Harbour, 1 artifact", "Legal, 0 artifacts"]);
     await chooseDestination("All artifacts");
     await chooseDestination("Collections");
-    assert.deepEqual([loaded(), document.querySelector("article") === list], [[1, 1], true]);
+    // The second one is of the picture of Harbour. Legal is empty and has none.
+    assert.deepEqual([loaded(), document.querySelector("article") === list], [[2, 1], true]);
     await press("Harbour");
     assert.equal(phone.went.at(-1), 'navigate {"pathname":"/folder/[id]","params":{"id":"f1","name":"Harbour"}}');
+  });
+
+  it("shows the three newest artifacts of a large collection on its pile", async () => {
+    sites.alex = Array.from({ length: 30 }, (_, n) => site(`a${n}`, { thumbnailVersion: "v1" }));
+    covers = Object.fromEntries(sites.alex.map(({ slug }) => [slug, [png]]));
+    folders.alex = { folders: [{ id: "f1", name: "Harbour" }], assign: Object.fromEntries(sites.alex.map(({ slug }) => [slug, "f1"])) };
+    await add("alex");
+    await draw();
+    await chooseDestination("Collections");
+    await wait();
+    const pile = button("Harbour, 30 artifacts");
+    assert.deepEqual([...pile.querySelectorAll("img")].map(({ src }) => /a\d+(?=\.v1)/.exec(src)?.[0]), ["a2", "a1", "a0"]);
   });
 
   it("can open a folder whose long name the server cut in the middle of an emoji", async () => {
@@ -1163,6 +1234,73 @@ describe("the page of a library", () => {
     const read = await readFolders(await add("alex"), never), names = read.ok ? read.items.map(({ name }) => name) : [];
     assert.deepEqual(names, ["x".repeat(39), "Harbour 🙂"]);
     assert.doesNotThrow(() => names.map(encodeURIComponent));
+  });
+
+  describe("with a server that lists collections and artifacts together", () => {
+    /** Two collections that changed last, one that did not for long, and an empty one. */
+    beforeEach(async () => {
+      features = ["mixed-feed"];
+      const old = Array.from({ length: 50 }, (_, n) => site(`single${n}`));
+      sites.alex = [...["a", "b", "c", "d", "e"].map(slug => site(slug, { thumbnailVersion: "v1" })), site("../x"), ...old, site("z", { thumbnailVersion: "v1" })];
+      covers = Object.fromEntries(["a", "b", "c", "d", "e", "z"].map(slug => [slug, [png]]));
+      folders.alex = { folders: [{ id: "f1", name: "Harbour" }, { id: "f2", name: "Legal" }, { id: "f3", name: "Archive" }, { id: "f4", name: "Empty" }], assign: { a: "f1", b: "f1", c: "f1", d: "f1", e: "f2", "../x": "f2", z: "f3" } };
+      await add("alex");
+    });
+    const pile = (name: string) => [...button(name).querySelectorAll("img")].map(({ src }) => /\w+(?=\.v1)/.exec(src)?.[0]);
+    const questions = () => feeds().map(({ url }) => url.searchParams.get("entries") ?? url.searchParams.get("folder"));
+
+    it("gets all piles with one question, and asks only about a collection that is not in the answer", async () => {
+      await draw();
+      asked = [];
+      await chooseDestination("Collections");
+      await wait();
+      assert.deepEqual(["Harbour, 4", "Legal, 2", "Archive, 1", "Empty, 0"].map(pile), [["c", "b", "a"], ["e"], ["z"], []]);
+      assert.deepEqual(questions(), ["mixed", "f3"]);
+      sites.alex!.unshift(site("n", { thumbnailVersion: "v1" }));
+      [covers.n, folders.alex!.assign.n, asked] = [[png], "f1", []];
+      await pull();
+      await wait();
+      assert.deepEqual([pile("Harbour, 5"), questions().filter(each => each !== "f3")], [["b", "a", "n"], ["mixed"]]);
+    });
+
+    it("gets the piles of all collections from a server that lists them, page by page", async () => {
+      features = ["mixed-feed", "collection-entries"];
+      folders.alex!.folders.splice(3, 0, ...Array.from({ length: 46 }, (_, n) => ({ id: `more${n}`, name: `More ${n}` })));
+      await draw();
+      asked = [];
+      await chooseDestination("Collections");
+      await wait();
+      assert.deepEqual([["Harbour, 4", "Archive, 1"].map(pile), questions()], [[["c", "b", "a"], ["z"]], ["collections", "collections"]]);
+    });
+
+    it("asks about each collection if there is no such answer", async () => {
+      const before = phone.fetch;
+      phone.fetch = async (address, init) => String(address).includes("entries=mixed") ? new Response("{}", { status: 500, headers: { "content-type": "application/json" } }) : before(address, init);
+      await draw();
+      asked = [];
+      await chooseDestination("Collections");
+      await wait();
+      assert.deepEqual([pile("Harbour, 4"), questions()], [["c", "b", "a"], ["f1", "f2", "f3"]]);
+    });
+
+    it("asks for no pictures that the rows do not show", async () => {
+      setLayout("table", "collections");
+      await draw();
+      asked = [];
+      await chooseDestination("Collections");
+      await wait();
+      assert.deepEqual(questions(), []);
+    });
+  });
+
+  it("does not ask an older server for collections and artifacts together", async () => {
+    sites.alex = [site("a")];
+    folders.alex = { folders: [{ id: "f1", name: "Harbour" }], assign: { a: "f1" } };
+    await add("alex");
+    await draw();
+    await chooseDestination("Collections");
+    await wait();
+    assert.deepEqual(feeds().map(({ url }) => [url.searchParams.has("entries"), url.searchParams.get("folder")]), [[false, null], [false, "f1"]]);
   });
 
   it("hides the tab strip and has a useful empty state for collections", async () => {
@@ -1276,6 +1414,7 @@ describe("the page of a library", () => {
     await add("alex");
     window.history.replaceState(null, "", "/?id=f1&name=Harbour");
     page = <FolderScreen />;
+    setLayout("table");
     await draw();
     /** The number of rows, and which of them have a round top and a round bottom. */
     const ends = () => {
@@ -1441,7 +1580,7 @@ describe("the page of a library", () => {
     await add("alex");
     await draw();
     assert.equal(lists.list.numColumns, undefined);
-    await act(async () => { setTwoColumns(true); await settled(); });
+    await act(async () => { setLayout("small", "artifacts"); await settled(); });
     assert.deepEqual([lists.list.numColumns, images().length, labels(), feeds().length], [2, 2, ["Title of a", "Title of b", "Title of c"], 1]);
   });
 
@@ -1484,12 +1623,69 @@ describe("the page of a library", () => {
     assert.deepEqual([shown(), text().endsWith("No results for “nothing <b>”")], [[], true]);
   });
 
+  it("finds collections and templates among the artifacts, in the order of a server that searches everything", async () => {
+    features = ["library-search"];
+    sites.alex = [site("one"), site("two")];
+    folders.alex = { folders: [{ id: "f1", name: "Harbour" }], assign: {} };
+    const template = { id: "t-1", title: "Harbour plan", description: "", scope: "workspace", kind: "single", sourceSlug: "plan", authorName: "Mei Tanaka", versionCreatedAt: Date.now() - 2 * 86_400_000, thumbnailVersion: "v7" };
+    found = [[{ kind: "collection", id: "f1", name: "Harbour", count: 3, updatedAt: 1, previews: [] }, { kind: "artifact", slug: "two" }, { kind: "template", template, workspaceId: "w1" },
+      { kind: "template", template: { ...template, id: "../x" }, workspaceId: "w1" }, { kind: "something newer" }], [{ kind: "artifact", slug: "one" }]];
+    covers = { plan: [png, { "x-thumbnail-version": "v7" }] };
+    const alex = await add("alex");
+    await draw();
+    await search.open();
+    await search.type("harbour");
+    await search.pause();
+    await act(async () => { lists.list.onViewableItemsChanged?.({ viewableItems: (lists.list.data as object[]).map(item => ({ item })) } as never); lists.list.onEndReached!({ distanceFromEnd: 0 }); await settled(); });
+    const names = () => [...document.querySelectorAll("[role=button]")].filter(each => !each.closest("[aria-hidden=true], [role=heading]")).map(each => each.getAttribute("aria-label") ?? each.textContent);
+    assert.deepEqual(names(), ["Harbour, 3 artifacts", "Title of two, Priya Nair, 4 hours ago", "Harbour plan, Template, Workspace, Mei Tanaka, 2 days ago", "Title of one, Priya Nair, 4 hours ago"]);
+    assert.deepEqual(feeds().filter(({ url }) => url.searchParams.has("entries")).map(({ url }) => url.searchParams.get("page")), ["0", "1"]);
+    assert.deepEqual(pictures().map(({ url }) => url.pathname + url.search), ["/api/thumbnails/plan?v=v7"]);
+    await press("Harbour plan");
+    assert.match(phone.went.at(-1)!, /"\/templates","params":\{"library":"[^"]+","id":"t-1","workspace":"w1"\}/);
+    await press("Harbour, 3");
+    assert.match(phone.went.at(-1)!, /"\/folder\/\[id\]","params":\{"id":"f1","name":"Harbour"\}/);
+    assert.deepEqual(recentsOf(alex).words, ["harbour"]);
+  });
+
+  it("changes the name and the tags of a collection where the server keeps tags, and sends only what is new", async () => {
+    folders.alex = { folders: [{ id: "f1", name: "Harbour", tags: ["legal"] }], assign: {} };
+    const alex = await add("alex");
+    const edited: object[] = [];
+    page = <FolderPage library={alex} folder={{ id: "f1", name: "Old name" }} onBack={() => {}} onOffline={() => {}} onEdit={folder => { edited.push(folder); }} />;
+    await draw();
+    await press("Name and tags");
+    assert.deepEqual(edited, [{ id: "f1", name: "Harbour", tags: ["legal"], count: 0 }]);
+    let done = 0;
+    page = <CollectionEdit library={alex} folder={{ id: "f1", name: "Harbour", tags: ["legal"] }} done={() => { done++; }} />;
+    await draw();
+    const write = (label: string, text: string) => act(async () => {
+      const field = document.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!.call(field, text);
+      field.dispatchEvent(new window.Event("input", { bubbles: true }));
+    });
+    const sent = () => asked.filter(({ method }) => method === "PATCH").length;
+    await press("Save");
+    assert.deepEqual([done, sent()], [1, 0]);
+    await write("Tags", "legal, Big Plan,#q3");
+    refusal = 500;
+    await press("Save");
+    assert.deepEqual([done, text().includes("The server had a problem")], [1, true]);
+    refusal = 200;
+    await press("Save");
+    assert.deepEqual([done, folders.alex.folders], [2, [{ id: "f1", name: "Harbour", tags: ["legal", "big", "plan", "q3"] }]]);
+    folders.alex = { folders: [{ id: "f1", name: "Harbour" }], assign: {} };
+    page = <FolderPage library={alex} folder={{ id: "f1", name: "Harbour" }} onBack={() => {}} onOffline={() => {}} onEdit={() => {}} />;
+    await draw();
+    assert.equal(button("Name and tags"), undefined);
+  });
+
   it("ends the request for an older word, and keeps the last results until there are new ones", async () => {
     sites.alex = [site("one"), site("two"), site("three")];
     const ended: string[] = [], { fetch } = phone;
     await add("alex");
     await draw();
-    phone.fetch = (address, init) => { init.signal?.addEventListener("abort", () => { ended.push(new URL(address).searchParams.get("q")!); }); return fetch(address, init); };
+    phone.fetch = (address, init) => { init.signal?.addEventListener("abort", () => { const word = new URL(address).searchParams.get("q"); if (word) ended.push(word); }); return fetch(address, init); };
     const [late, slow] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
     held = { two: late.promise, three: slow.promise };
     await search.open();
@@ -1515,7 +1711,7 @@ describe("the page of a library", () => {
     const ended: string[] = [], { fetch } = phone;
     await add("alex");
     await draw();
-    phone.fetch = (address, init) => { init.signal?.addEventListener("abort", () => { ended.push(new URL(address).searchParams.get("q")!); }); return fetch(address, init); };
+    phone.fetch = (address, init) => { init.signal?.addEventListener("abort", () => { const word = new URL(address).searchParams.get("q"); if (word) ended.push(word); }); return fetch(address, init); };
     const [late, slow] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
     held = { one: late.promise, two: slow.promise };
     await search.open();

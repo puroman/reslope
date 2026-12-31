@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { openPage, startClientHarness } from "./fixture.mts";
+import { feedAccounts } from "../../../apps/api/test/feed-fixture.mts";
+import { openAccountMenu, openPage, startClientHarness } from "./fixture.mts";
 import type { Page } from "puppeteer-core";
 import type { FeedAccount } from "../../../apps/api/test/feed-fixture.mts";
 
@@ -30,10 +31,10 @@ for (const mount of ["", "/migration"]) {
     await checkPages();
     for (const account of ["collaborator", "owner"] as const) {
       await signIn(page, publicUrl, mount, account);
-      await page.locator(".app-account .account-trigger > button").click();
+      await openAccountMenu(page, feedAccounts[account].displayName);
       await page.waitForSelector(`[role=menu] a[href="${mount}/account"]`, { visible: true });
       assert.deepEqual(await page.$$eval("[role=menu] [role=menuitem]", items => items.map(item => item.textContent!.trim())),
-        ["Settings", "Switch account", "Sign out"], account);
+        ["Settings", "Sign out"], account);
       await checkPages();
     }
     await Promise.all([page.waitForFunction(path => location.pathname.replace(/\/$/, "") === path, {}, mount),

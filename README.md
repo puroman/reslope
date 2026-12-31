@@ -8,7 +8,7 @@ Run it yourself for one person, a family, a team or a company. You don’t need 
 
 ## Try a report offline
 
-Open [the local demo](website/public/index.html) from a checkout, or generate two
+Open [the sample report](website/public/traffic.html) from a checkout, or generate two
 HTML files with [Bun](https://bun.com/docs/installation) 1.5 at the repository root.
 
 ```sh
@@ -99,7 +99,7 @@ See [the benchmarks](docs/BENCHMARKS.md) for the method, the test results and wh
 
 Set the display name with `RESLOPE_INSTANCE_DISPLAY_NAME`. Use `RESLOPE_DEFAULT_VISIBILITY` for new uploads and `RESLOPE_AGENT_POLICY` for deployment-specific agent instructions. [Slack](docs/SLACK.md) reminders and analytics are optional. See [all settings](.env.example).
 
-To change the mark and colors, edit [identity.json](packages/contracts/src/identity.json). With Inter and the development dependencies installed, run `bun scripts/brand-assets.mjs && bun scripts/design/tokens.mjs` and rebuild both images.
+To change the mark and colors, edit [identity.json](packages/contracts/src/identity.json). With Inter and the development dependencies installed, run `bun scripts/brand-assets.mjs && bun scripts/design/tokens.mjs` and rebuild both images. The iPhone and Mac apps have a layered glass icon of their own, which Icon Composer edits. See [its files](apps/mobile/assets/README.md).
 
 ## Contribute
 

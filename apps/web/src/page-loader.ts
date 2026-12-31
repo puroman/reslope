@@ -1,5 +1,5 @@
 import { ArtifactApiError, type BrowserRequestOptions, type createArtifactClient } from "@reslope/client";
-import { parseDirectoryPageSize, type ExplorePage, type FeedPage } from "@reslope/contracts/directory";
+import { DIRECTORY_PAGE_SIZES, parseDirectoryPageSize, type ExplorePage, type FeedPage } from "@reslope/contracts/directory";
 import { canonicalPreviewPath } from "@reslope/contracts/discussions/preview-path";
 import { parseSkillText } from "@reslope/contracts/skill-text";
 import { browserRandomId } from "@reslope/ui/browser-random-id";
@@ -8,6 +8,8 @@ import { data, redirect } from "react-router";
 import { localeFor, URL_LOCALE_COOKIE, type Locale } from "./i18n";
 import { loginPath, mountedPath } from "./paths";
 import { READER_NAVIGATION_HEADER, sidebarOf, type PageName, type Presentation, type ShellPage } from "./presentation";
+import { launchAddress } from "./launch";
+import { launchReader } from "./launch-reader";
 import { sha256Hex } from "./sha256";
 
 /** Gives every heading an address of its own, made from its words. */
@@ -30,16 +32,19 @@ function publicListing({ sites, total, query }: ExplorePage, most: number): Pres
 }
 
 function accountListing(page: FeedPage, most: number): Presentation {
-  const { sites, total, query, viewer, folders, tagCounts, permissions, cards } = page;
+  const { sites, entries, total, query, viewer, folders, tagCounts, permissions, cards } = page;
+  const item = ({ slug, title, kind, pinned, visibility, updatedAt, authorName, access, relationship, thumbnailVersion, status }: FeedPage["sites"][number]) => {
+    const permission = permissions[slug];
+    const card = cards?.[slug];
+    return { id: slug, title, kind, pinned, visibility, updatedAt, authorName, access, relationship, thumbnailVersion, status,
+      versionCount: card?.versionCount, officialVersionId: card?.officialVersionId, takenDownAt: card?.takenDownAt,
+      folderId: folders.assign[slug],
+      permissions: permission && { canManageSharing: permission.canManageSharing, canDelete: permission.canDelete } };
+  };
   return {
-    items: sites.slice(0, most).map(({ slug, title, kind, pinned, visibility, updatedAt, authorName, access, relationship, thumbnailVersion, status }) => {
-      const permission = permissions[slug];
-      const card = cards?.[slug];
-      return { id: slug, title, kind, pinned, visibility, updatedAt, authorName, access, relationship, thumbnailVersion, status,
-        versionCount: card?.versionCount, officialVersionId: card?.officialVersionId, takenDownAt: card?.takenDownAt,
-        folderId: folders.assign[slug],
-        permissions: permission && { canManageSharing: permission.canManageSharing, canDelete: permission.canDelete } };
-    }),
+    items: sites.slice(0, most).map(item),
+    entries: entries?.slice(0, most).map(entry => entry.kind === "artifact" ? entry.slug
+      : entry.kind === "template" ? { template: entry.template, workspaceId: entry.workspaceId } : { folder: { id: entry.id, name: entry.name, count: entry.count, tags: folders.folders.find(({ id }) => id === entry.id)?.tags }, items: entry.previews.map(item) }),
     total,
     query,
     viewer: { identityDigest: sha256Hex(viewer.userId), name: viewer.displayName, guest: viewer.guest },
@@ -49,6 +54,7 @@ function accountListing(page: FeedPage, most: number): Presentation {
 }
 
 export type PageLoaderOptions = {
+  readLaunch?: ReturnType<typeof launchReader>;
   apiClient: ReturnType<typeof createArtifactClient>;
   /** The mount prefix, or an empty string. */
   basePath: string;
@@ -58,12 +64,23 @@ export type PageLoaderOptions = {
   requestLocale: (request: Request) => Locale;
 };
 
+/** What makes the library a list of something else than all of it, where a collection is no entry. */
+const NARROWING = ["scope", "tab", "folder", "tag", "kind", "sharing", "include_drafts", "include_retired"];
+const isWhole = (params: URLSearchParams) => NARROWING.every(name => ["", "all", "feed"].includes(params.get(name)?.trim() ?? ""));
+
+/** The feature of the server behind each list with entries. */
+const ENTRIES = { mixed: "mixed-feed", search: "library-search", collections: "collection-entries" };
+
 /** In the desktop app a request also waits until the person has a session, which takes a slow server several answers. The app itself says when a server cannot be reached. */
 const timeLimit = import.meta.env.VITE_DESKTOP ? 30_000 : 5000;
 
 /** Builds each page's data from the API. Runs in the web server and in a browser page, so it uses nothing from Node.js. */
-export function createPageLoader({ apiClient, basePath, publicBase, requestLocale }: PageLoaderOptions) {
+export function createPageLoader({ readLaunch, apiClient, basePath, publicBase, requestLocale }: PageLoaderOptions) {
   const basename = basePath || "/";
+  const openShortcut = readLaunch ?? (import.meta.env.VITE_DESKTOP && publicBase
+    ? launchReader(apiClient, publicBase.origin + basePath) : undefined);
+  /** What the server could do when it was last asked, so that the library needs not wait for that answer each time. A list without entries is grouped in the browser. */
+  let features: readonly string[] | undefined;
   return async (request: Request, page: PageName, identifier?: string, file?: string) => {
     const url = new URL(request.url);
     const queryLocale = localeFor(url.searchParams.get("lang"));
@@ -80,6 +97,13 @@ export function createPageLoader({ apiClient, basePath, publicBase, requestLocal
       const cookie = request.headers.get("cookie");
       const protocol = request.headers.get("x-forwarded-proto") === "https" ? "https" : "http";
       const browser: BrowserRequestOptions = { signal, ...(cookie ? { credential: { cookie, protocol } } : {}) };
+      if (page === "launch") {
+        const launch = launchAddress(url, basePath);
+        if (!openShortcut || !launch) return data<ShellPage>({ page: "not-found", locale }, { status: 404, headers });
+        const result = import.meta.env.VITE_DESKTOP || request.headers.has(READER_NAVIGATION_HEADER)
+          ? await openShortcut(launch.target, request, browser) : { state: "checking" as const };
+        return data<ShellPage>({ page, locale, address: url.pathname, icon: launch.icon, result, instance: undefined }, { headers });
+      }
       if (page === "notification-target") {
         const id = identifier ?? "";
         const notification = /^[A-Za-z0-9_-]{1,200}$/.test(id) ? await apiClient.notificationTarget(id, browser).catch(error => {
@@ -95,7 +119,7 @@ export function createPageLoader({ apiClient, basePath, publicBase, requestLocal
           ...(artifact && { artifact, readerBinding: browserRandomId() }) } : null;
         return data<ShellPage>({ page, locale, target }, { headers });
       }
-      if (page === "account") {
+      if (page === "account" || page === "inbox") {
         const [account, instance] = await Promise.all([apiClient.browserAccount(browser), apiClient.instance(signal)]);
         return data<ShellPage>({ page, locale, account, instance }, { headers });
       }
@@ -191,10 +215,22 @@ export function createPageLoader({ apiClient, basePath, publicBase, requestLocal
         return data<ShellPage>({ page, locale, instance, artifact, previewFile, canonicalUrl, readerBinding: browserRandomId() }, { headers });
       }
       const publicView = (url.searchParams.get("scope") ?? url.searchParams.get("tab")) === "public";
+      let asked = new URLSearchParams(url.searchParams);
+      const grouped = (asked.get("scope") ?? asked.get("tab")) === "collections" && !asked.has("folder");
+      // Its tags narrow the collections down, and not what lies in them.
+      if (grouped) asked.delete("tag");
+      const asking = apiClient.instance(signal).then(instance => { features = instance.features ?? []; return instance; });
+      asked.delete("entries");
+      const entries = grouped ? "collections" : asked.get("q")?.trim() ? "search" : "mixed";
+      if ((grouped || isWhole(asked)) && (features ?? (await asking).features)?.includes(ENTRIES[entries])) {
+        // The page shows all of them at once, and the largest page of the server holds nearly as many as a person can have.
+        if (grouped) asked = new URLSearchParams({ sort: asked.get("sort") ?? "", pageSize: String(DIRECTORY_PAGE_SIZES.at(-1)) });
+        asked.set("entries", entries);
+      }
       // A server that sends more than was asked for must not freeze the browser.
-      const most = parseDirectoryPageSize(url.searchParams.get("pageSize"));
-      const [instance, feed] = await Promise.all([apiClient.instance(signal),
-        apiClient.feed(url.searchParams, { ...browser, controls: "cards" })
+      const most = parseDirectoryPageSize(asked.get("pageSize"));
+      const [instance, feed] = await Promise.all([asking,
+        apiClient.feed(asked, { ...browser, controls: "cards" })
           .then(page => accountListing(page, most))
           .catch(error => {
             if (error instanceof ArtifactApiError && (error.status === 401 || error.status === 403)) return error.status;

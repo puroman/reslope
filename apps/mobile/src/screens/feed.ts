@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { AppState } from "react-native";
 import type { Page } from "@/data";
+import { useOnReturn } from "@/screens/return";
 
 /** A list this old is brought up to date when the person comes back to the app. */
 const old = 5 * 60_000;
@@ -12,6 +12,7 @@ export interface Feed<T> {
   partialPins?: boolean;
   /** Without the pinned ones, and each one once. */
   items: T[];
+  tags?: string[];
   /** The page to ask for next, if there are more. */
   next?: number;
   /** It came in more than one page. */
@@ -82,7 +83,7 @@ export function createFeed<T>(read: (page: number, signal: AbortSignal) => Promi
       said = answer;
       known?.();
       extra?.abort();
-      show({ ...((answer.allPins || feed.partialPins) && { partialPins: !!answer.allPins }), next: answer.more ? 1 : undefined, gone: answer.gone, long: false, refreshing: false, problem: undefined, stuck: false, missed: feed.pinned ? feed.missed : 0, round: feed.round + 1 });
+      show({ ...((answer.allPins || feed.partialPins) && { partialPins: !!answer.allPins }), next: answer.more ? 1 : undefined, gone: answer.gone, tags: answer.tags, long: false, refreshing: false, problem: undefined, stuck: false, missed: feed.pinned ? feed.missed : 0, round: feed.round + 1 });
       if (answer.allPins) {
         const stop = extra = new AbortController();
         void answer.allPins(stop.signal).then(pinned => {
@@ -147,12 +148,11 @@ export const reloadFeeds = () => { for (const load of open) load(); };
 /** A list for as long as the page is open. Use it below the library's key: another account starts with nothing. */
 export function useFeed<T>(read: (page: number, signal: AbortSignal) => Promise<Page<T>>, idOf: (item: T) => string, changes?: Changes<T>) {
   const [feed] = useState(() => createFeed(read, idOf, changes));
+  useOnReturn(feed.update);
   useEffect(() => {
-    feed.update();
-    const { remove } = AppState.addEventListener("change", state => { if (state === "active") feed.update(); });
     const leave = changes?.subscribe(feed.changed);
     open.add(feed.reload);
-    return () => { remove(); leave?.(); open.delete(feed.reload); feed.stop(); };
+    return () => { leave?.(); open.delete(feed.reload); feed.stop(); };
     // Those of the first time stay: they belong to the same page.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [feed]);

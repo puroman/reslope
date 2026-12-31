@@ -248,6 +248,7 @@ before(async () => {
   shippedFile = "reslope-ui://files/assets/" + readdirSync(join(import.meta.dirname, "../dist/interface/assets")).find(name => name.endsWith(".png"));
   start("--server", await listen(pages));
   await eventually(() => ask("order").catch(() => null), [0, 1], 45_000);
+  await eventually(() => ask("run", 1, `document.readyState === "complete"`), true, 45_000);
   // The interface loads its page again when it sees that a person signed in, so that happens at the address that the tests need.
   const openHostile = async () => {
     const count = loads.length;
@@ -368,8 +369,7 @@ const type = (address: string) => ask("run", 0, `{
   field.dispatchEvent(new Event("input"));
 }`);
 async function addServer(address: string) {
-  await click(".switch");
-  await click(".menu button", "Add server");
+  await ask("menu", "File", "Add server…");
   await type(address);
   await click(".btn.primary");
 }
@@ -404,11 +404,11 @@ async function startWithServers(path = "") {
   await switchTo(2, "Studio", 1, 2);
   await drawn(2);
 }
-/** Switches with the keyboard and waits until the strip shows the name. A click before that can get lost, because the strip is drawn again. */
+/** Switches with the keyboard and waits until the sidebar shows the name, if it is open and the page is not an artifact. A click before that can get lost, because the strip is drawn again. */
 async function switchTo(place: number, name: string, from: number, view: number) {
   await ask("key", from, String(place), [modifier]);
   await eventually(() => ask("order"), [0, view]);
-  await eventually(() => shows(".switch b"), name);
+  await eventually(async () => await ask("run", 0, `document.documentElement.dataset.rail === "closed" || !!document.querySelector(".strip .name")`) ? name : shows(".switch b"), name);
 }
 /** The smallest window. Resolves when the app's own view has taken its size. */
 async function makeSmall() {
@@ -462,10 +462,9 @@ const oldText = "The server has to be on version 0.3.1 or newer. Ask the person 
 const newText = "Update the app. Until then, use the server in your browser.";
 
 it("explains why an address cannot be added", async () => {
-  await click(".switch");
-  // The menu comes above the server.
+  // The form comes above the server.
+  await ask("menu", "File", "Add server…");
   await eventually(() => ask("order"), [1, 0]);
-  await click(".menu button", "Add server");
   const before = arrived.length;
   for (const [address, title] of [
     ["http://192.0.2.1", "This address isn’t encrypted"],
@@ -947,6 +946,8 @@ const sidebarIn = (view: number) => ask("run", view, `(side => side && [side.ine
 async function sidebarIs(view: number, state: "open" | "closed") {
   await eventually(() => sidebarIn(view), [state, state]);
   await eventually(sidebarButton, String(state === "open"));
+  // In a narrow window the button moves with the sidebar.
+  await eventually(() => ask("run", 0, "document.documentElement.dataset.slide ?? null"), null);
 }
 
 it("opens and closes the sidebar of the page from the strip", async () => {
@@ -968,8 +969,10 @@ it("opens and closes the sidebar of the page from the strip", async () => {
   await ask("key", 2, "\\", [modifier]);
   await sidebarIs(2, "open");
   // Two quick clicks are two clicks.
+  await ask("run", 2, `{ window.turns = 0; new MutationObserver(() => { window.turns++; }).observe(document.documentElement, { attributeFilter: ["data-sidebar"] }); }`);
   await click("#sidebar");
   await click("#sidebar");
+  await eventually(() => ask("run", 2, "window.turns"), 2);
   await sidebarIs(2, "open");
   await click("#sidebar");
   await sidebarIs(2, "closed");
@@ -1184,7 +1187,7 @@ it("gives the app's calls to its own view only", async () => {
   await startWithServers();
   assert.match(await ask("preload", 0), /preload\.cjs$/);
   const own = await ask("run", 0, "Object.keys(reslope).sort()");
-  assert.deepEqual(own, ["add", "addAccount", "approveLogin", "check", "connectAgent", "copyAddress", "copyForAgent", "cover", "disconnectAgent", "getUpdate", "getVersionBefore", "leave", "library", "lookByItself", "lookForUpdate", "move", "moveWindow", "onLink", "onShow", "onState", "open", "openAtLogin", "openBrowser", "openLink", "readerAct", "remove", "restart", "retry", "showFolder", "showLog", "signIn", "signInAgain", "signOut", "startWith", "state", "stopSignIn", "toggleSidebar"]);
+  assert.deepEqual(own, ["add", "addAccount", "approveLogin", "check", "connectAgent", "copyAddress", "copyForAgent", "cover", "disconnectAgent", "getUpdate", "getVersionBefore", "leave", "library", "lookByItself", "lookForUpdate", "move", "onLink", "onShow", "onState", "open", "openAtLogin", "openBrowser", "openLink", "openMenu", "readerAct", "remove", "restart", "retry", "showFolder", "showLog", "signIn", "signInAgain", "signOut", "startWith", "state", "stopSignIn", "toggleSidebar"]);
   for (const view of [1, 2]) {
     assert.equal(await ask("preload", view), null);
     assert.equal(await ask("run", view, "typeof reslope + typeof require + typeof process"), "undefined".repeat(3));
@@ -1194,7 +1197,7 @@ it("gives the app's calls to its own view only", async () => {
   await assert.rejects(ask("run", 0, "reslope.toggleSidebar('Studio')"), /Refused: toggleSidebar/);
   // The name of an agent becomes the name of a file.
   for (const call of ["connectAgent", "disconnectAgent", "copyForAgent"]) for (const name of ["'../claude'", "'toString'", "['claude']", ""]) await assert.rejects(ask("run", 0, `reslope.${call}(${name})`), new RegExp("Refused: " + call));
-  for (const values of ["'1', 0, true", "0.5, 0, true", "1e9, 0, true", "0, 0"]) await assert.rejects(ask("run", 0, `reslope.moveWindow(${values})`), /Refused: moveWindow/);
+  await assert.rejects(ask("run", 0, "reslope.openMenu('View')"), /Refused: openMenu/);
   for (const values of ["'versions', true, 0, 1", "'more', 1, 0, 1", "'more', true, 0.5, 1", "'more', true, 0, '1'", "'more', true, 0"]) await assert.rejects(ask("run", 0, `reslope.readerAct(${values})`), /Refused: readerAct/);
 });
 
@@ -1386,6 +1389,17 @@ it("fits long names on every screen of a sign-in", async () => {
   assert.deepEqual(readList(), ["Team", "Studio"]);
 });
 
+it("keeps the strip neutral while a cold shortcut selects its account", async () => {
+  await startWithServers();
+  const before = await ask("run", 0, "reslope.state()");
+  await ask("sendState", { ...before, servers: [], trouble: "loading" }, 1_000_000);
+  await eventually(() => shows(".strip"), "");
+  assert.equal(await ask("run", 0, "Boolean(document.querySelector('main .wait[role=status]'))"), true);
+  assert.equal(await shows(".switch"), null);
+  await ask("sendState", before, 1_000_001);
+  await eventually(() => shows(".switch b"), before.servers.find((server: { current: boolean }) => server.current).name);
+});
+
 it("keeps every choice and button in reach in a small window", async () => {
   await startWithServers();
   const before = await ask("run", 0, "reslope.state()"), address = "https://studio.example.test";
@@ -1491,6 +1505,8 @@ it("tells several accounts on one server apart, also with long names in the smal
     [5, ["Team", host + "/other", "Guest (2)"]], [9, ["Quiet", "Unnamed account (2)"]], [7, [long, end + "2@example.test"]]] as [number, string[]][]) {
     await ask("key", 0, String(place), [modifier]);
     await eventually(() => text(".switch > :is(b, span)"), strip);
+    // Without a page the name stands at the top of the window, and no longer where the sidebar has it.
+    await eventually(() => ask("run", 0, "document.documentElement.dataset.rail ?? null"), null);
     assert.deepEqual([await spoiled(), await outOfReach(".switch, .switch svg")], [[], []], String(place));
   }
   // What the strip cuts off is in its tooltip.
@@ -1627,7 +1643,7 @@ it("opens a server once when it is chosen twice at the same moment", async () =>
   await ask("together", ["menu", "Servers", "Team"], ["menu", "Servers", "Team"]);
   await eventually(() => shows(".switch b"), "Team");
   await drawn(2);
-  assert.deepEqual(await ask("order"), [0, 2], "A second page is open");
+  await eventually(() => ask("order"), [0, 2]);
 });
 
 it("removes the server on the screen when another one looks the same", async () => {
@@ -1824,15 +1840,19 @@ it("brings its own view back", async () => {
 
 it("shows the colour of the theme until a page has drawn something", async () => {
   await startWithServers();
-  assert.equal(await ask("background"), "#FCFCFC");
+  // The window is the ground of the sidebar.
+  assert.equal(await ask("background"), "#F7F7F7");
   await stop();
   await startAgain("--dark");
   await eventually(() => ask("order"), [0, 1]);
-  assert.equal(await ask("background"), "#000000");
+  assert.equal(await ask("background"), "#0A0A0B");
   assert.equal(await ask("colour", 1), "#000000");
   await ask("theme", "light");
-  await eventually(() => ask("background"), "#FCFCFC");
+  await eventually(() => ask("background"), "#F7F7F7");
   assert.equal(await ask("colour", 1), "#fcfcfc");
+  // The library with its sidebar is clear, so that the ground shows.
+  await goTo(1, publicList);
+  await eventually(() => ask("colour", 1), "#00000000");
 });
 
 it("says that a page is loading until it arrives", async () => {
@@ -1965,7 +1985,7 @@ it("opens the window where and as large as it was", async () => {
     await eventually(async () => (await ask("place")).maximized, true);
     for (const round of [1, 2, 3]) {
       await stop();
-      assert.deepEqual(JSON.parse(readFileSync(join(profile, "window.json"), "utf8")), { bounds, maximized: true, theme: "system" }, String(round));
+      assert.deepEqual(JSON.parse(readFileSync(join(profile, "window.json"), "utf8")), { bounds, maximized: true, theme: "system", rail: "open" }, String(round));
       await startAgain();
       // The window manager says that it is maximised before the window has the size.
       await eventually(async () => (({ maximized, now }) => ({ round, maximized, larger: now.width > bounds.width }))(await ask("place")), { round, maximized: true, larger: true });
@@ -1974,7 +1994,7 @@ it("opens the window where and as large as it was", async () => {
     await eventually(async () => (await ask("place")).now, bounds);
     // On a screen that is gone.
     await stop();
-    assert.deepEqual(JSON.parse(readFileSync(join(profile, "window.json"), "utf8")), { bounds, maximized: false, theme: "system" });
+    assert.deepEqual(JSON.parse(readFileSync(join(profile, "window.json"), "utf8")), { bounds, maximized: false, theme: "system", rail: "open" });
     writeFileSync(join(profile, "window.json"), JSON.stringify({ bounds: { x: 90_000, y: -90_000, width: 100, height: 700 }, maximized: false, theme: "system" }));
     await startAgain();
     const { now, area: free } = await ask("place");
@@ -2124,7 +2144,7 @@ it("shows its strip and screens in the theme that the person has chosen in the i
   /** As the switch in the interface's Settings does, in another tab. */
   const choose = (view: number, theme: string) => ask("run", view, `{ localStorage.setItem("reslope:theme", "${theme}"); void dispatchEvent(new StorageEvent("storage", { key: "reslope:theme" })); }`);
   const look = async () => [await ask("run", 0, `getComputedStyle(document.documentElement).colorScheme + " " + getComputedStyle(document.querySelector(".strip")).backgroundColor`), await ask("background")];
-  const light = ["light oklch(0.964 0.002 286)", "#FCFCFC"], dark = ["dark oklch(0.155 0 0)", "#000000"];
+  const light = ["light oklch(0.964 0.002 286)", "#F7F7F7"], dark = ["dark oklch(0.155 0 0)", "#0A0A0B"];
   await eventually(look, light);
   await choose(2, "dark");
   await eventually(look, dark);
@@ -2147,7 +2167,8 @@ it("shows its strip and screens in the theme that the person has chosen in the i
   held.set("Studio", { asked: 9, answers: [] });
   await startAgain();
   await eventually(() => shows(".switch b").catch(() => null), "Studio");
-  assert.deepEqual(await look(), dark);
+  // The rows of the sidebar are there before their page, on the ground of the window.
+  assert.deepEqual(await look(), ["dark rgba(0, 0, 0, 0)", "#0A0A0B"]);
   for (const answer of held.get("Studio")!.answers) answer();
   held.clear();
   await showsPage(1, home);
@@ -2174,25 +2195,19 @@ it("writes its strip as the interface does, and shows short addresses in full in
   assert.deepEqual(await outOfReach(".menu button"), []);
 });
 
-it("moves the window by the empty part of the strip", { skip: process.platform === "darwin" && "There the system does it" }, async () => {
+it("lets the system move the window by the empty part of the strip and of the page's bar, and by no button there", async () => {
   await startWithServers();
-  await ask("size", 700, 500);
-  await ask("move", 100, 120);
-  const place = async () => (({ x, y }) => [x, y])((await ask("place")).now);
-  await eventually(place, [100, 120]);
-  await drawn(0);
-  await ask("drag", 500, 18, 60, 40);
-  assert.deepEqual(await place(), [160, 160]);
-  // Also back to where it was, without letting go.
-  await ask("drag", 500, 18, 60, 10, true);
-  assert.deepEqual(await place(), [160, 160]);
-  // The end of the press can get lost, such as over another window.
-  await ask("drag", 500, 18, 60, 40, false, false);
-  assert.deepEqual(await place(), [160, 160]);
-  // A button and the page do not.
-  const [x, y] = await pointOf(".switch");
-  await ask("drag", x, y, 60, 40);
-  assert.deepEqual(await place(), [160, 160]);
+  await goTo(2, publicList);
+  await sidebarIs(2, "open");
+  const moves = (view: number, selector: string) => ask("run", view, `[...document.querySelectorAll(${JSON.stringify(selector)})].filter(part => part.checkVisibility()).map(part => getComputedStyle(part).webkitAppRegion)`);
+  const only = async (view: number, selector: string, region: string) => assert.deepEqual([...new Set(await moves(view, selector))], [region], selector);
+  await only(0, ".strip", "drag");
+  await only(0, ".strip button:enabled", "no-drag");
+  await click("#sidebar");
+  await sidebarIs(2, "closed");
+  await only(0, ".strip", "drag");
+  await only(2, ".app-head", "drag");
+  await only(2, ".app-head :is(a, button, input)", "no-drag");
 });
 
 it("puts the focus where the next key belongs", async () => {

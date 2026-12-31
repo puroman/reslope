@@ -52,6 +52,18 @@ reslope admin config set defaultVisibility=private createPolicy=login --yes --js
 reslope admin config set defaultVisibility=public --json                                # exit 2, "code": "usage": it needs --yes
 ```
 
+### Built-in templates
+
+Server administrators can choose **Hide built-in templates** or **Show built-in templates** in the web template library. The change applies to every workspace. Personal and workspace templates and existing copies stay available.
+
+```sh
+reslope admin config set builtinTemplates=off --yes
+reslope admin config set builtinTemplates=on --yes
+reslope admin config unset builtinTemplates --yes
+```
+
+Unsetting restores the server default (`RESLOPE_BUILTIN_TEMPLATES`, normally `on`).
+
 ## 3. A workspace and its members
 
 No command makes an account: it exists once its person has signed in. Guests cannot be added to a workspace. When `RESLOPE_ALLOWED_EMAIL_DOMAINS` is set,

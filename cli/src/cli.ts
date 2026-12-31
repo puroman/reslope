@@ -21,7 +21,7 @@ import type { DataFilter, DataPage, DataReadLevel } from "./data-contract.js";
 import { copying, exportWithData, identifier, setDataCopy, transferring } from "./copy-transfer.js";
 import { importData, parseImport, parseJson } from "./data-import.js";
 import { dataWriting, documentArgument } from "./data-write.js";
-import { when } from "./admin-shared.js";
+import { count, when } from "./admin-shared.js";
 import { filteredFind, filterOptions, type Filters } from "./find-filters.js";
 import { commentReading } from "./comments-read.js";
 import { commentWriting } from "./comments-write.js";
@@ -1088,7 +1088,7 @@ function library(s: Session) {
       return browse(flags);
     });
 
-  program.command("tags").description(t("List tag groups and tags in use; with a slug, show or replace that artifact's tags"))
+  program.command("tags").description(t("List tag groups and tags in use; with a slug, show or replace that artifact's tags. For a folder use folders tags"))
     .argument("[slug]", t("artifact identifier"))
     .argument("[tags...]", t("the complete new set, e.g. project:cloud type:report email (replaces current tags)"))
     .option("--clear", t("remove all tags from the artifact"))
@@ -1097,7 +1097,7 @@ function library(s: Session) {
       const write = !!(tags.length || clear), c = client(!!slug && write);
       if (!slug) return emit(await c.tagCatalog(), catalog => {
         out("groups: " + (catalog.groups.map(g => g.name).join(", ") || "none"));
-        for (const entry of catalog.tags) out(String(entry.count).padStart(4) + "  " + entry.tag);
+        for (const entry of catalog.tags) out(String(entry.count).padStart(4) + "  " + entry.tag + (entry.folders ? "  (" + count(entry.folders, "{n} folder of yours", "{n} folders of yours") + ")" : ""));
         if (!catalog.tags.length) out("no tags in use");
       });
       if (!write) return emit(await c.siteTags(slug), r => out(r.tags.join(", ") || "no tags"));

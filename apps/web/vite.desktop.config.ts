@@ -1,3 +1,5 @@
+import sharp from "sharp";
+import { shortcutArtwork, shortcutIcons } from "./src/shortcut-icons.ts";
 import { fileURLToPath } from "node:url";
 import { previewLoadTrackerScript } from "@reslope/ui/comments/preview-load";
 import { THEME_INIT_SCRIPT } from "@reslope/ui/theme";
@@ -16,9 +18,8 @@ const replacements = new Map([
   [at("src/passcode-submit.ts"), desktop + "passcode-submit.ts"],
   [at("src/moves.ts"), desktop + "moves.tsx"],
   [at("src/sidebar-controls.tsx"), desktop + "sidebar-controls.tsx"],
-  [at("src/reader-group.tsx"), desktop + "reader-group.tsx"],
+  [at("src/reader-bar.tsx"), desktop + "reader-bar.tsx"],
   [at("../../packages/ui/comments/draft-storage.ts"), desktop + "draft-storage.ts"],
-  [at("../../packages/ui/comments/reader-actions.tsx"), desktop + "reader-actions.tsx"],
   [at("../../packages/contracts/src/instance.ts"), desktop + "instance.ts"],
   [at("../../packages/ui/reader/new-tabs.ts"), desktop + "new-tabs.ts"],
   [at("../../packages/ui/sharing/only-here.ts"), desktop + "only-here.ts"],
@@ -62,7 +63,15 @@ export default defineConfig({
   base: "./",
   publicDir: false,
   define: { "import.meta.env.VITE_DESKTOP": "true" },
-  plugins: [desktopModules(), tailwindcss()],
+  plugins: [desktopModules(), tailwindcss(), {
+    name: "shortcut-icons",
+    async generateBundle() {
+      for (const icon of shortcutIcons) {
+        const source = await sharp(Buffer.from(shortcutArtwork(icon, 512))).png().toBuffer();
+        this.emitFile({ type: "asset", fileName: "assets/shortcut-" + icon + "-512.png", source });
+      }
+    },
+  }],
   build: {
     license: { fileName: "licenses.json" },
     outDir: at("dist/desktop"),

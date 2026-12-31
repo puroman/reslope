@@ -81,7 +81,7 @@ function authorizationOutcome(data: BrowserAuthorization): BrowserAuthorization 
 }
 
 const exploreKeys = ["page", "pageSize", "q", "sort", "kind"] as const;
-const feedKeys = [...exploreKeys, "scope", "tab", "folder", "sharing"] as const;
+const feedKeys = [...exploreKeys, "scope", "tab", "folder", "sharing", "entries", "cursor"] as const;
 
 function directoryParams(filters: FeedFilters | URLSearchParams, authenticated: boolean): URLSearchParams {
   const keys = authenticated ? feedKeys : exploreKeys;
@@ -195,6 +195,8 @@ export function createArtifactClient(options: { baseUrl: string; fetch?: typeof 
       const analytics = browserAnalytics(data.analytics);
       return {
         displayName: data.displayName,
+        // The path of a drawing and nothing else.
+        ...(typeof data.mark === "string" && /^[\d\s,.a-zA-Z+-]{1,4000}$/.test(data.mark) ? { mark: data.mark } : {}),
         ...serverVersion(data),
         ...(analytics ? { analytics } : {}),
         ...(typeof data.signInEnabled === "boolean" ? { signInEnabled: data.signInEnabled } : {}),
@@ -331,6 +333,7 @@ export function createArtifactClient(options: { baseUrl: string; fetch?: typeof 
           typeof versionId !== "string" || !versionId || typeof data.binding !== "string" || !data.binding ||
           (binding !== undefined && data.binding !== binding) || !Number.isSafeInteger(expiresAt) || expiresAt <= 0) throw new Error("Invalid preview address");
       return { url: opens.href, versionId, binding: data.binding, expiresAt,
+        ...(typeof data.artifactId === "string" && /^[\w-]{1,100}$/.test(data.artifactId) ? { artifactId: data.artifactId } : {}),
         ...usedCapabilities(data.uses) };
     },
 

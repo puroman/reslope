@@ -17,7 +17,7 @@ const example = {
 
 /** From the sidebar, which is a drawer in a narrow window. */
 async function openTemplates(page: Page) {
-  if (await page.$eval("#feed-filters", rail => rail.hasAttribute("inert"))) await page.locator("main [aria-controls=feed-filters]").click();
+  if (await page.$eval("#feed-filters", rail => rail.hasAttribute("inert"))) await page.locator(".app-toggle [aria-controls=feed-filters]").click();
   await page.locator("#feed-templates").click();
 }
 
@@ -111,9 +111,14 @@ for (const phone of [false, true]) test(`template library, private copy and owne
     return reply(own);
   });
   const button = (name: string) => page.locator(`::-p-aria([name="${name}"][role="button"])`);
+  const link = (name: string) => page.locator(`main ::-p-aria([name="${name}"][role="link"])`);
+  const only = async (scope: string) => {
+    await button("Display").click();
+    await page.locator(`::-p-aria([name="${scope}"][role="menuitemradio"])`).click();
+  };
   const see = (text: string) => page.waitForSelector(`::-p-text(${text})`, { visible: true });
   await page.goto(api.apiUrl + "/");
-  await page.waitForSelector(".notification-bell");
+  await page.waitForSelector("#feed-inbox");
   await shot("home");
   await openTemplates(page);
   await see("Sales pipeline");
@@ -125,13 +130,8 @@ for (const phone of [false, true]) test(`template library, private copy and owne
   await shot("workspace-list");
   await page.select(picker, "team");
   await see("Sales pipeline");
-  await page.locator('[role="dialog"] input[type=search]').fill("nonexistent");
-  await see("No templates found");
-  await shot("empty");
-  await page.locator('[role="dialog"] input[type=search]').fill("track sales");
-  await see("Matches sales");
-  await shot("search");
-  await button("Sales pipeline").click();
+  assert.equal(await page.$eval('main a[aria-label="Launch plan"]', link => link.getAttribute("href")), "/#templates", "an older server knows no address of one template");
+  await link("Sales pipeline").click();
   const frame = await page.waitForSelector('iframe[srcdoc]');
   assert.equal(await frame!.evaluate(el => el.getAttribute("sandbox")), "");
   assert.match(await frame!.evaluate(el => el.getAttribute("srcdoc")!), /default-src 'none'/);
@@ -178,10 +178,10 @@ for (const phone of [false, true]) test(`template library, private copy and owne
   assert.equal(await page.$('[role="dialog"] [role="radio"]'), null);
   await page.keyboard.press("Escape");
   await openTemplates(page);
-  await page.locator('::-p-aria([name="Personal"][role="radio"])').click();
-  await page.waitForSelector('button[aria-label="Sales pipeline"]', { hidden: true });
+  await only("Personal");
+  await page.waitForSelector('main a[aria-label="Sales pipeline"]', { hidden: true });
   await shot("personal");
-  await button("Launch plan").click();
+  await link("Launch plan").click();
   await see("Replace the dates.");
   assert.equal(await page.$("iframe[srcdoc]"), null);
   await shot("manage");
@@ -205,9 +205,9 @@ for (const phone of [false, true]) test(`template library, private copy and owne
   await button("Cancel").click();
   await page.waitForSelector('[role="alertdialog"]', { hidden: true });
   assert.equal(removed, false);
-  await button("Back").click();
-  await page.locator('::-p-aria([name="Workspace"][role="radio"])').click();
-  await button("Team launch plan").click();
+  await link("Templates").click();
+  await only("Workspace");
+  await link("Team launch plan").click();
   await button("Remove template").click();
   await see("Workspace access to the snapshot ends");
   await shot("remove-workspace");
@@ -238,11 +238,98 @@ for (const phone of [false, true]) test(`template library, private copy and owne
   assert.equal(uploaded?.search, "?start=private");
   assert.equal(new URL(page.url()).pathname, "/s/q3");
   assert.equal(writes.length, 5, "Uploading alone never saves a template");
+  // On a phone Save stands where Upload was, and for half a second a press there counts as the second one of a double tap.
+  await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 500)));
   await page.locator('[role="dialog"] input[type=checkbox]').click();
   await button("Save template").click();
   await page.waitForSelector('::-p-aria([name="Save as template"][role="dialog"])', { hidden: true });
   assert.equal(writes[5].body.scope, "personal");
+  // The search of the library finds templates too.
+  await page.goto(api.apiUrl + "/?q=track+sales");
+  await link("Sales pipeline").click();
+  await page.waitForSelector("iframe[srcdoc]");
+  await page.goBack();
+  await page.waitForFunction(() => location.search === "?q=track+sales" && !document.querySelector("iframe[srcdoc]"));
   assert.deepEqual(errors, []);
+});
+
+test("a saved template has a picture, an author, a date and an address that opens it from any workspace", { timeout: 60_000 }, async t => {
+  const api = await startFixtureApi(t, { readerFixture: true, templateLibrary: "records" });
+  api.routeWeb(await startWeb(t, api.apiUrl, { publicUrl: api.apiUrl }));
+  const browser = await openChromium(t);
+  const cookie = { name: "reslope_session", value: "member", domain: "127.0.0.1" };
+  await browser.defaultBrowserContext().setCookie(cookie);
+  const page = await browser.newPage();
+  page.setDefaultTimeout(6000);
+  await page.setViewport({ width: 1440, height: 900 });
+  const base = { ...example, scope: "workspace", canManage: true, authorName: "Ada Park", versionCreatedAt: Date.now() - 3 * 86_400_000 };
+  const pictured = { ...base, id: "tpl-pictured", title: "Launch plan", sourceSlug: "q3", thumbnailVersion: "ver-1" };
+  const plain = { ...base, id: "tpl-plain", title: "Field notes", sourceSlug: "notes", authorName: undefined };
+  const away = { ...base, id: "tpl-away", title: "Sales kit", sourceSlug: "kit" };
+  const asked: string[] = [], picture = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+  await page.setRequestInterception(true);
+  page.on("request", request => {
+    const { pathname, search } = new URL(request.url());
+    if (pathname.startsWith("/api/thumbnails/")) { asked.push(pathname + search); return void request.respond({ contentType: "image/png", body: picture }); }
+    if (!pathname.startsWith("/api/v1/templates")) return void request.continue();
+    const id = pathname.slice("/api/v1/templates/".length), tenant = request.headers()["x-artifact-tenant"], method = request.method();
+    asked.push([method, id || "list", tenant ?? "any"].join(" "));
+    const reply = (data: unknown, status = 200) => void request.respond({ status, contentType: "application/json", body: JSON.stringify(data) });
+    if (!id) return reply({ ...workspace, total: 3, templates: [example, pictured, plain] });
+    const found = [example, pictured, plain, away].find(item => id.startsWith(item.id)), home = found === away ? "sales" : "team";
+    // As on the server, a header names the only workspace that is looked in.
+    if (!found || tenant && tenant !== home) return reply({ error: "Not found" }, 404);
+    return reply(method === "PATCH" ? { ...found, ...JSON.parse(request.postData()!), workspaceId: home } : { ...found, workspaceId: home, workspaceName: home });
+  });
+  const see = (text: string) => page.waitForSelector(`main ::-p-text(${text})`, { visible: true });
+  const card = (title: string) => page.$eval(`main .ds-card:has(a[aria-label="${title}"])`, element => ({ href: element.querySelector("a")!.getAttribute("href"),
+    words: element.querySelector(".ds-card-meta")!.textContent, picture: element.querySelector("img")?.getAttribute("src"), drawn: Boolean(element.querySelector("svg[viewBox='0 0 240 108']")) }));
+  await page.goto(api.apiUrl + "/");
+  await openTemplates(page);
+  await see("Launch plan");
+  const launch = await card("Launch plan"), notes = await card("Field notes"), builtin = await card("Sales pipeline");
+  assert.deepEqual([launch.href, launch.picture], ["/#templates/tpl-pictured", "/api/thumbnails/q3?v=ver-1"]);
+  assert.match(launch.words!, /^Workspace · Ada Park · 3 days ago/);
+  assert.deepEqual([notes.picture, notes.drawn], [undefined, true], "a template without a picture keeps the drawing");
+  assert.match(notes.words!, /^Workspace · 3 days ago/, "nobody is named instead");
+  assert.match(builtin.words!, /^Built-in · Track opportunities/);
+
+  await page.locator('main a[aria-label="Launch plan"]').click();
+  const large = "[data-template-picture] img";
+  await page.waitForSelector(large);
+  await see("Workspace · Ada Park · 3 days ago");
+  assert.equal(new URL(page.url()).hash, "#templates/tpl-pictured");
+  assert.equal(await page.$eval(large, image => image.getAttribute("src")), "/api/thumbnails/q3?v=ver-1");
+  assert.equal(asked.findLast(line => line.startsWith("GET")), "GET tpl-pictured team");
+  await page.reload();
+  await page.waitForSelector(large);
+  await page.goBack();
+  await see("Field notes");
+  assert.equal(new URL(page.url()).hash, "#templates");
+
+  // Somebody else opens the address, and the template is in another of their workspaces.
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(String(error)));
+  await page.goto("about:blank");
+  await page.goto(api.apiUrl + "/#templates/tpl-away");
+  await see("Sales kit");
+  assert.equal(asked.findLast(line => line.includes("tpl-away")), "GET tpl-away any");
+  await page.locator('::-p-aria([name="Edit template"][role="button"])').click();
+  await page.locator('input[name="title"]').fill("Sales kit 2");
+  await page.locator('::-p-aria([name="Save changes"][role="button"])').click();
+  await see("Sales kit 2");
+  assert.equal(asked.findLast(line => line.includes("tpl-away")), "PATCH tpl-away sales", "what follows goes to the workspace of the answer");
+  await page.goto("about:blank");
+  await page.goto(api.apiUrl + "/#templates/tpl-gone");
+  await see("no longer available");
+  assert.deepEqual([errors, await page.$("#web-state")], [[], null], "the page of the server is taken over, not drawn anew");
+
+  // Without a session the address goes through the sign-in.
+  const context = browser.defaultBrowserContext();
+  await context.deleteCookie(...await context.cookies());
+  await page.goto("about:blank");
+  await page.goto(api.apiUrl + "/#templates/tpl-away");
+  await page.waitForFunction(() => [...document.querySelectorAll<HTMLAnchorElement>("a[href*='return_to']")].some(link => new URL(link.href).searchParams.get("return_to") === "/#templates/tpl-away"));
 });
 
 test("servers without the feature keep the upload and reader controls unchanged", { timeout: 30_000 }, async t => {
@@ -289,4 +376,36 @@ test("adding a template cannot upload to a server without private insertion", { 
   await page.locator('::-p-aria([name="Add template"][role="button"])').click();
   await page.waitForSelector("::-p-text(guarantee a private upload)", { visible: true });
   assert.equal(await page.$('::-p-aria([name="Upload a file"][role="button"])'), null);
+});
+
+test("an installation administrator can hide and restore built-in templates", { timeout: 60_000 }, async t => {
+  const api = await startFixtureApi(t, { readerFixture: true, templateLibrary: true });
+  api.routeWeb(await startWeb(t, api.apiUrl, { publicUrl: api.apiUrl }));
+  const browser = await openChromium(t);
+  await browser.defaultBrowserContext().setCookie({ name: "reslope_session", value: "admin", domain: "127.0.0.1" });
+  const page = await browser.newPage();
+  page.setDefaultTimeout(8000);
+  let enabled = true;
+  await page.setRequestInterception(true);
+  page.on("request", request => {
+    const path = new URL(request.url()).pathname;
+    const reply = (data: unknown) => request.respond({ contentType: "application/json", body: JSON.stringify(data) });
+    if (path === "/api/v1/templates") return reply({ ...workspace, builtinTemplates: enabled, templates: enabled ? [example] : [], total: Number(enabled) });
+    if (path !== "/api/v1/admin/settings") return request.continue();
+    assert.equal(request.method(), "PUT");
+    assert.deepEqual(JSON.parse(request.postData()!), { values: { builtinTemplates: enabled ? "off" : "on" } });
+    enabled = !enabled;
+    return reply({ changed: ["builtinTemplates"] });
+  });
+  await page.goto(api.apiUrl + "/");
+  await page.waitForSelector("#feed-inbox");
+  await openTemplates(page);
+  const click = (name: string) => page.locator(`::-p-aria([name="${name}"][role="button"])`).click();
+  const choose = async (name: string) => { await click("Display"); await page.locator(`::-p-aria([name="${name}"][role="menuitem"])`).click(); };
+  await choose("Hide built-in templates");
+  await click("Hide templates");
+  await page.waitForSelector("::-p-text(No templates found)");
+  await choose("Show built-in templates");
+  await click("Show templates");
+  await page.waitForSelector("::-p-text(Sales pipeline)");
 });

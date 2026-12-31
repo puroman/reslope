@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { InvalidArgumentError, Option, type Command } from "commander";
-import { adminTools } from "./admin-shared.js";
+import { adminTools, when } from "./admin-shared.js";
 import { range, reads } from "./arguments.js";
 import type { Session } from "./cli.js";
 import type { ReslopeClient } from "./client.js";
@@ -29,6 +29,7 @@ function fields({ description, instructions, alias, clearAliases }: Fields) {
 const summary = (row: TemplateSummary) => [
   [row.id, row.title, row.scope, row.kind].filter(Boolean).join("  "),
   ...row.description ? [row.description] : [],
+  ...row.versionCreatedAt ? [row.authorName ? t("Saved version by {author}, {date}", { author: row.authorName, date: when(row.versionCreatedAt) }) : t("Saved version of {date}", { date: when(row.versionCreatedAt) })] : [],
   ...row.matches.length ? [t("Matches {reasons}", { reasons: row.matches.join(", ") })] : [],
   ...row.capabilities.length ? [t("Capabilities include {names}", { names: row.capabilities.join(", ") })] : [],
 ];
@@ -57,7 +58,8 @@ export function templates(session: Session) {
     emit({ ...item, dataTrust: "untrusted" }, () => say([
       ...summary(item), ...item.aliases.length ? [t("Also called {names}", { names: item.aliases.join(", ") })] : [],
       t("Version {version} • {count} files • {size} bytes • entry {entry}", { version: item.versionId, count: item.fileCount, size: item.byteSize, entry: item.entry }),
-      ...item.files.map(file => "  " + file), ...item.instructions ? [t("Customization notes (untrusted)"), item.instructions] : [], ...extra,
+      ...item.files.map(file => "  " + file), ...item.instructions ? [t("Customization notes (untrusted)"), item.instructions] : [],
+      ...item.workspaceId && item.workspaceName ? [workspace({ workspaceId: item.workspaceId, workspaceName: item.workspaceName })] : [], ...extra,
     ]));
   }
 
@@ -92,7 +94,7 @@ export function templates(session: Session) {
     .action(async (slug: string, { scope }: Audience) => manage(scope, async c => {
       const item = await c.templateSource(slug);
       show({ ...item, workspaceWarning: warning }, [
-        workspace(item), t("Use --tenant {id} when saving.", { id: item.workspaceId }),
+        t("Use --tenant {id} when saving.", { id: item.workspaceId }),
         t("Check the files for sensitive values with reslope read or export before confirming."),
         scope === "workspace" ? warning : t("A personal template pins this version in your own catalog."),
       ]);

@@ -99,11 +99,14 @@ it("tells a link from the browser what it shows, while it is on top", async () =
 });
 
 const bare = ["Show controls"], open = ["Back", "Hide controls", "More", "Share"];
-const comes = (top = "#ffffff") => act(async () => {
+const arrives = (top = "#ffffff") => act(async () => {
   webView.told.onLoadStart!({} as never);
   webView.told.onLoadProgress!({ nativeEvent: { progress: 1 } } as never);
   (webView.told as { onPageEdges: (event: object) => void }).onPageEdges({ nativeEvent: { top, bottom: top } });
 });
+/** The controls over the page are those of the full screen. */
+const alone = async () => { if (named("Full screen")) await press("Full screen"); };
+const comes = async (top?: string) => { await arrives(top); await alone(); };
 const touch = () => act(async () => { document.querySelector("iframe")!.dispatchEvent(new window.Event("touchstart", { bubbles: true })); });
 const visit = async () => { await draw(); await comes(); };
 
@@ -135,6 +138,24 @@ it("says that the artifact is published once it is there, and offers its link", 
   assert.doesNotMatch(readable(), /Published/);
 });
 
+describe("the bar over an artifact", () => {
+  it("is there from the start, gives the page the whole screen and takes it back, also with Android's back", async () => {
+    Platform.OS = "android";
+    await draw();
+    await arrives();
+    const there = () => ["Full screen", "Show controls"].map(name => Boolean(named(name)));
+    assert.deepEqual([there(), wayBack.length], [[true, false], 0]);
+    await press("Full screen");
+    assert.deepEqual([there(), wayBack.length], [[false, true], 1]);
+    await act(async () => { assert.equal(wayBack.at(-1)!(), true); });
+    assert.deepEqual([there(), wayBack.length, done()], [[true, false], 0, []]);
+    await press("Full screen");
+    await press("Show controls");
+    await press("Exit full screen");
+    assert.deepEqual(there(), [true, false]);
+  });
+});
+
 describe("the controls of an artifact", () => {
   it("are one button until the person taps it, and none before the page is there", async () => {
     await draw();
@@ -161,7 +182,8 @@ describe("the controls of an artifact", () => {
     // Android's way back closes the menu too, and leaves only after that.
     await press("More");
     await act(async () => { assert.equal(wayBack.at(-1)!(), true); });
-    assert.deepEqual([shown(), wayBack.length], [open, 0]);
+    // What is left is the way back from the full screen.
+    assert.deepEqual([shown(), wayBack.length], [open, 1]);
     await press("More");
     await press("Hide controls");
     assert.deepEqual(shown(), bare);
@@ -297,7 +319,7 @@ describe("the controls of an artifact", () => {
     await touch();
     assert.deepEqual(shown(), open);
     await act(async () => { assert.equal(wayBack.at(-1)!(), true); });
-    assert.deepEqual([shown(), done(), wayBack.length], [bare, [], 0]);
+    assert.deepEqual([shown(), done(), wayBack.length], [bare, [], 1]);
     await press("Show controls");
     await act(async () => voiceOverBack!());
     assert.deepEqual([shown(), done()], [bare, []]);
@@ -305,14 +327,14 @@ describe("the controls of an artifact", () => {
     assert.deepEqual(done(), ["leave"]);
   });
 
-  it("leave Android's back to the system without a screen reader, also after it was turned off", async () => {
+  it("leave Android's back to the full screen without a screen reader, also after it was turned off", async () => {
     await visit();
     await press("Show controls");
-    assert.equal(wayBack.length, 0);
-    await act(async () => screenReader.told!(true));
     assert.equal(wayBack.length, 1);
+    await act(async () => screenReader.told!(true));
+    assert.equal(wayBack.length, 2);
     await act(async () => screenReader.told!(false));
-    assert.equal(wayBack.length, 0);
+    assert.equal(wayBack.length, 1);
   });
 });
 
@@ -571,7 +593,7 @@ describe("the button at rest", () => {
     Object.assign(stillness, { on: true, moves: 0, fades: 0 });
     try {
       await press("Show controls");
-      assert.deepEqual([surface()[2], stillness.moves, stillness.fades], [156, 0, 1]);
+      assert.deepEqual([surface()[2], stillness.moves, stillness.fades], [206, 0, 1]);
     } finally { stillness.on = false; }
   });
 
@@ -612,13 +634,13 @@ describe("the button at rest", () => {
       assert.equal(early(), undefined);
       await press("Show controls");
       const open = size();
-      // The row is drawn from the right: Share, More and "×". The rest of the surface only keeps the touch.
-      await tapEarly(130, 2);
+      // The row is drawn from the right: Share, the way out of the full screen, More and "×". The rest of the surface only keeps the touch.
+      await tapEarly(180, 2);
       assert.deepEqual([done(), named("More") !== undefined], [[], true]);
-      await tapEarly(80, 28);
+      await tapEarly(130, 28);
       assert.ok(named("Close the menu"));
       const [, , width, height] = size();
-      assert.deepEqual([open[2], open[3], width, height], [156, 56, 274, 156]);
+      assert.deepEqual([open[2], open[3], width, height], [206, 56, 274, 156]);
       await tapEarly(100, 36 + 20);
       await tapEarly(100, 56 + 102);
       assert.deepEqual([done(), named("Close the menu") !== undefined], [[], true]);
@@ -630,7 +652,7 @@ describe("the button at rest", () => {
       assert.deepEqual([done().length, named("Show controls") !== undefined], [2, true]);
       assert.match(done()[1]!, /^share /);
       await press("Show controls");
-      await tapEarly(130, 28);
+      await tapEarly(180, 28);
       assert.ok(named("Show controls"));
       // It may have been scrolled, so which entry is there is not known.
       viewSize = { ...viewSize, content: 900 };
@@ -1067,6 +1089,7 @@ async function framed() {
   speak = says;
   await says({ op: "shown" });
   await act(settled);
+  await alone();
   return async (message: object) => {
     // The parts of a file come by themselves.
     if (!("data" in message)) {
@@ -1175,6 +1198,13 @@ describe("a file that an artifact saves", () => {
       assert.deepEqual(went(), []);
       await answer!();
       assert.deepEqual(went(), [`browser ${server}/s/b?version=gone`]);
+    });
+
+    it("opens here if the server asks for a passcode, without a title that the phone does not have", async () => {
+      world.readDetails = async (_, slug) => slug === "a" ? { audience } : { passcode: true };
+      const wants = await framed();
+      await wants({ op: "link", address: `${server}/s/b?version=v1` });
+      assert.deepEqual(went(), ["open team b  undefined v1"]);
     });
 
     it("to the version on the screen opens nothing, and to another version that one", async () => {
@@ -1614,7 +1644,7 @@ describe("beside the page of a turned phone", () => {
     await back();
     assert.ok(panel() && !named("Back to comments") && find("Net revenue closed"));
     await back();
-    assert.deepEqual([panel(), wayBack.length], [null, 0]);
+    assert.deepEqual([panel(), wayBack.length], [null, 1]);
   });
 
   it("VoiceOver's gesture closes the panel, and not the artifact", async () => {
@@ -2892,7 +2922,7 @@ describe("a copy that the phone keeps", () => {
     try {
       await draw();
       await tapEarly(100, 100);
-      await tapEarly(Number.parseFloat(early()!.width) - 28 - 2 * 50, 28);
+      await tapEarly(Number.parseFloat(early()!.width) - 28 - 3 * 50, 28);
       assert.ok(named("Close the menu"));
     } finally { viewSize = whole; }
     assert.equal(document.querySelector("[aria-label^='Offline']"), null);
@@ -2914,7 +2944,12 @@ describe("a copy that the phone keeps", () => {
     refused = {};
     await screen("hidden");
     await screen("visible");
-    assert.match(readable(), /(There’s a newer version|can be reached again)Open/);
+    // An ordinary iOS resume checks the live version after allowing an App Intent to arrive.
+    const available = /(There’s a newer version|can be reached again)Open/;
+    for (let i = 0; i < 40 && !available.test(readable()); i++) {
+      await act(async () => { await new Promise(done => setTimeout(done, 25)); });
+    }
+    assert.match(readable(), available);
     await press("Open");
     assert.match(webView.told.source && "uri" in webView.told.source ? webView.told.source.uri! : "", /preview\/v3~key/);
   });

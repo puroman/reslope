@@ -1,5 +1,7 @@
-import { accessFromAudience } from "@reslope/contracts/directory";
+import { accessFromAudience, type FeedEntry } from "@reslope/contracts/directory";
 import { canSelectOrganization, type SharingPolicy } from "@reslope/contracts/sharing-policy";
+import { EditForbiddenError } from "./auth";
+import { access, list } from "./template-catalog";
 import { permissionsForRole, resolveViewer } from "./authz";
 import { browse } from "./catalog/browse";
 import { rbacQuery } from "./db";
@@ -16,6 +18,7 @@ import { loadSiteParticipants } from "./user-pins";
 
 export type CardCandidate = { slug: string; id: string; publishedTime: number; snapshotTime: number };
 type Options = {
+  request?: Request;
   onCardCandidates?(batch: CardCandidate[]): void;
   scheduleThumbnailBackfill?: boolean;
   includeFeedRelationships?: boolean;
@@ -49,16 +52,29 @@ async function permissionsForPage(rows: Row[], session: Session | null) {
   return permissions;
 }
 
+/** Use the catalog's version and membership checks, including disabled built-ins.
+ * Only the combined page has a limit. Truncating the template matches first would change its total. */
+async function templateEntries(request: Request, session: Session, q: string) {
+  const actor = await access(request, session).catch(error => {
+    if (!(error instanceof EditForbiddenError)) throw error;
+  });
+  if (!actor) return [];
+  const { templates, workspaceId } = await list(actor, { q, offset: 0, limit: Number.MAX_SAFE_INTEGER });
+  return templates.map((template): Extract<FeedEntry, { kind: "template" }> => ({ kind: "template", workspaceId, template }));
+}
+
 export async function readDirectory(viewer: ListViewer, input: DirectoryQuery, options: Options = {}): Promise<DirectoryPage> {
   const user = viewer.userId ?? null;
   const personal = input.scope !== "public";
   const session = viewer.session ?? (user ? { userId: user } as Session : null);
   const [saved, groups, tenants] = await Promise.all([personal && user ? listFolders(user) : [], personal ? listTagGroups() : [], peopleTenants(session)]);
-  const folders = saved.map(({ id, name, createdAt }) => ({ id, name, createdAt }));
+  const folders = saved.map(({ id, name, createdAt, tags }) => ({ id, name, createdAt, tags }));
   const tagGroups = groups.map(({ name, label }) => ({ name, label }));
-  const plan = browse(input, folders);
+  const plan = browse(input, folders, groups.map(g => g.name));
+  const templates = plan.librarySearch && options.request && viewer.session
+    ? await templateEntries(options.request, viewer.session, input.q) : [];
   const relationships = !!options.includeFeedRelationships;
-  const { rows, matched, owned, ...page } = await catalogRows(user, plan, groups.map(g => g.name), !!options.onCardCandidates, relationships);
+  const { rows, matched, owned, ...page } = await catalogRows(user, plan, !!options.onCardCandidates, relationships, templates);
   options.onCardCandidates?.(rows.flatMap(row => row.snapshot_time == null ? [] : [{
     slug: String(row.slug), id: String(row.id), publishedTime: Number(row.published_time), snapshotTime: new Date(row.snapshot_time as string).valueOf(),
   }]));

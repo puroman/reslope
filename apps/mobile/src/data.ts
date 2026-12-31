@@ -15,6 +15,8 @@ import type { Person } from "@/comment-answers";
 import type { Copy } from "@/copies";
 import type { OpenCopy } from "@/copy";
 import type { keepOffline } from "@/copying";
+import type { createFilterPins, Part } from "@/filters";
+import type { enterPasscode, isUnlocked } from "@/passcodes";
 import type { loadFile } from "@/one-file";
 import type { Picture } from "@/pictures";
 import type { arrange, publish } from "@/publishing";
@@ -136,6 +138,8 @@ export type Pictured = Pick<Artifact, "slug" | "title" | "kind" | "cover">;
     was deleted. */
 export type Page<T> = {
   ok: true; pinned: T[]; items: T[]; more: boolean; gone?: boolean;
+  /** All that this part of the library has. Older servers do not say it. */
+  tags?: string[];
   /** The first shelf is limited. Ask for the rest without delaying the library. */
   allPins?: (signal: AbortSignal) => Promise<T[] | undefined>;
 } | { ok: false; reason: "offline" | "refused" };
@@ -156,6 +160,10 @@ export interface Notice {
   title: string;
   /** It was written through a link that somebody shared. */
   shared?: { name?: string };
+  /** The number of the version that it is about. */
+  version?: number;
+  /** What the picture of the artifact needs. Servers before 0.6 do not say it. */
+  artifact?: Pictured;
 }
 
 /** Where a notice leads: a comment in a thread of an artifact, and the version that it was written about. */
@@ -230,12 +238,38 @@ export interface Folder {
   name: string;
   /** How many artifacts it holds. */
   count: number;
+  /** Only its owner sees them. Without a list the server keeps none. */
+  tags?: string[];
 }
 
-/** Which part of a library: one folder, or what a word finds. */
+/** A template as a list shows it. The titles and names come from other people. */
+export interface TemplateCard {
+  id: string;
+  /** The one that it is asked for with. */
+  workspace: string;
+  title: string;
+  description: string;
+  scope: "builtin" | "personal" | "workspace";
+  /** Who published the version that it was made from, and when. Servers before 0.6 say neither. */
+  author?: string;
+  madeAt?: number;
+  /** What its picture needs. One that comes with the server has none. */
+  picture: Pictured;
+}
+
+/** What a search finds. */
+export type Hit = { kind: "artifact"; artifact: Artifact } | { kind: "collection"; folder: Folder } | { kind: "template"; template: TemplateCard };
+
+/** How a list of the library is laid out: a large picture in a row, two small ones, or rows. */
+export const layouts = ["large", "small", "table"] as const;
+export type Layout = (typeof layouts)[number];
+
+/** Which part of a library: one folder, what a word finds, or what a filter lets through. */
 export interface Where {
   folder?: string;
   q?: string;
+  part?: Exclude<Part, "recent">;
+  tags?: string[];
 }
 
 /** What the person did last in a library, the newest first. */
@@ -264,8 +298,15 @@ export interface Data {
   serverRelease(id: string): Promise<string | undefined>;
   /** One page of the library or of a part of it, the first is 0. Never throws. */
   readArtifacts(library: Library, page: number, signal: AbortSignal, where?: Where): Promise<Page<Artifact>>;
+  /** What a word finds, in the server's order: artifacts, collections and templates. An older server finds only artifacts. Never throws. */
+  search(library: Library, word: string, page: number, signal: AbortSignal): Promise<Page<Hit>>;
   /** All folders of the person in the library, in one page. Never throws. */
   readFolders(library: Library, signal: AbortSignal): Promise<Page<Folder>>;
+  /** Gives a folder another name or other tags. `undefined` if the server has done it, otherwise why not. Never throws. */
+  changeFolder(library: Library, id: string, changes: { name?: string; tags?: string[] }): Promise<Unopened | undefined>;
+  /** The newest artifacts of each folder by its id, up to three. A folder that is missing has to be asked about by itself:
+      older servers name none, or only those that changed last. `undefined` if there was no answer. Never throws. */
+  readPiles(library: Library, signal: AbortSignal): Promise<Map<string, Artifact[]> | undefined>;
   /** What the server tells this person about, the newest first, without what they may no longer open. Never throws. */
   readNotices(library: Library, after: NoticesAfter | undefined, signal: AbortSignal): Promise<{ ok: true; items: Notice[]; next?: NoticesAfter } | { ok: false; reason: "offline" | "refused" }>;
   /** Where one leads. `missing`: the person may not open it any more. Never throws. */
@@ -293,6 +334,8 @@ export interface Data {
   openArtifact(artifact: Artifact, fromPin?: boolean): void;
   /** Collection shortcuts on this phone. Passing a list replaces the account’s earlier one. */
   collectionPins(library: Library, next?: Folder[]): Folder[];
+  /** The filters in the sidebar of this phone. */
+  filterPins: Pick<ReturnType<typeof createFilterPins>, "of" | "set" | "subscribe">;
   /** Opens the artifact that a link in another one names, over that one and with the same account. */
   openLinked(library: Library, artifact: Pick<Artifact, "slug" | "title"> & Partial<Pick<Artifact, "kind">>, version?: string): void;
   /** Asks where the web view can load an artifact from: the newest version, or that one. With the `binding` of an earlier answer the
@@ -339,8 +382,12 @@ export interface Data {
   /** The versions that this person may read, the newest first. Never throws. */
   readVersions(library: Library, slug: string, signal: AbortSignal): Promise<{ ok: true; versions: Version[] } | { ok: false; reason: Unopened }>;
   /** Who can open the artifact, and its card without the picture, or `undefined` if the server does not say it now. With a `version`
-      only if the person can read that one. Leaves no trace of a visit. Never throws. */
-  readDetails(library: Library, slug: string, signal: AbortSignal, version?: string): Promise<{ audience?: Audience; card?: Artifact } | undefined>;
+      only if the person can read that one. `passcode`: the server gives nothing before that is entered. Leaves no trace of a visit. Never throws. */
+  readDetails(library: Library, slug: string, signal: AbortSignal, version?: string): Promise<{ audience?: Audience; card?: Artifact; passcode?: true } | undefined>;
+  /** Opens an artifact with its passcode, for this account and until the app is closed or the server ends it. Never throws. */
+  enterPasscode: typeof enterPasscode;
+  /** Whether a passcode has opened it. The server can ask for it again at any time, so the phone keeps no copy. */
+  isUnlocked: typeof isUnlocked;
   /** Asks nothing by itself. The signal ends what is on its way. */
   commentServer(library: Library, slug: string, signal: AbortSignal): CommentServer;
   /** Opens a page in the phone's own browser. */
@@ -358,9 +405,12 @@ export interface Data {
   arrange: typeof arrange;
   /** Opens the system's sheet to pass on a link. It changes nothing about who can open it. */
   share(title: string, address: string): void;
-  /** The setting "Library layout": two columns with small pictures, and not one with large ones. */
-  twoColumns: boolean;
-  setTwoColumns(on: boolean): void;
+  /** The setting "Default layout", for the views that have none of their own. */
+  layout: Layout;
+  /** What the person has chosen for a view: a collection by its id, or a page. */
+  layouts: Record<string, Layout>;
+  /** Without a view it is the setting. */
+  setLayout(layout: Layout, view?: string): void;
   /** The setting "Appearance". */
   appearance: Appearance;
   setAppearance(appearance: Appearance): void;
@@ -372,6 +422,10 @@ export interface Data {
   /** The setting "Allow unencrypted servers". */
   allowsHttp: boolean;
   setAllowsHttp(on: boolean): void;
+  /** The update over the air that runs now, by when it was made, and whether a newer one waits for a restart. */
+  appUpdate: { made?: Date; ready: boolean };
+  /** Starts the app anew, with the update that waits. */
+  restart(): void;
 }
 
 const Context = createContext<Data | null>(null);

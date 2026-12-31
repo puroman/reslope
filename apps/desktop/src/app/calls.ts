@@ -14,7 +14,7 @@ export type Show = Screen | "agents" | "add-to-send" | "switch-account" | "next-
 /** What would end something unfinished, and with a quit the ids of the servers whose pages hold it. */
 export type Leaving = { what: "reload" | "leave" | "quit"; from: string[] };
 /** A link from the browser: the artifact, its server, and the accounts that can open it. */
-export interface Offer { address: string; server: string; accounts: string[] }
+export interface Offer { address: string; server: string; accounts: string[]; shortcut?: boolean }
 
 /**
  * Why the interface for a server cannot be shown: it is still opening, the server gave no answer, the page's process ended, the person signed out,
@@ -32,8 +32,10 @@ export type Sidebar = "open" | "closed" | null;
 /** What the person has chosen in the interface. */
 export type Theme = "system" | "light" | "dark";
 
-/** What the page says about the open artifact, as `ReaderState` in apps/web/src/desktop/reader-panel.ts has it. Codes and numbers only, so no page can write into the strip. */
+/** What the page says about the open artifact, as `ReaderState` in apps/web/src/desktop/reader-panel.ts has it. Besides the name, codes and numbers only, so no page can write into the strip. */
 export interface Reader {
+  /** The name of the artifact. An older server does not say it. */
+  title?: string;
   /** Null for a person who has no comments here. The button works only when they are `ready`. */
   comments: { open: number | null; unread: number; ready: boolean } | null;
   share: boolean;
@@ -47,8 +49,10 @@ export interface Reader {
   tab: { left: number; width: number; gone?: number } | null;
   /** Goes up each time that the page gives the keyboard back. */
   home: number;
+  /** The artifact has the whole window, so the strip goes. The page has the way back. */
+  full?: true;
 }
-export type ReaderAct = "back" | "comments" | "share" | "more";
+export type ReaderAct = "back" | "comments" | "share" | "more" | "full";
 /** The page on the screen is one for an artifact. `at` is another number on each page, `said` is missing until an artifact shows, `silent` says that the page does not answer, and `copies` how the artifact and the one on a server are. */
 export interface Reading { at: number; said?: Reader; silent: boolean; copies?: Word }
 
@@ -64,6 +68,12 @@ export interface State {
   /** With `down`: the error that the server answered with, if it did. */
   status?: number;
   sidebar: Sidebar;
+  /** The library runs to the top of the window. Over an open sidebar the strip is its first two rows, and else the start of the page's own bar. */
+  rail?: "open" | "closed";
+  /** How large the page of the library is drawn. What stands on its sidebar and in its bar has the same measure. */
+  zoom?: number;
+  /** In a narrow window the sidebar moves over the page and back, and its first two rows with it. */
+  slide?: "in" | "out";
   /** The theme of the page on the screen, which the strip and the app's own screens share. */
   theme: Theme;
   /** The background of the artifact on the screen as `#rrggbb`, which the strip takes. Missing if there is none, or if it is not known. */
@@ -98,8 +108,8 @@ export interface Calls {
   toggleSidebar(): Promise<void>;
   /** Presses a button of the reader: whether it should be open, where the buttons begin in the strip, and `at` of the state that it was drawn for. */
   readerAct(act: ReaderAct, on: boolean, x: number, at: number): Promise<void>;
-  /** Moves the window by this much from where it was at the last call with `start`. Only macOS does that by itself. */
-  moveWindow(x: number, y: number, start: boolean): Promise<void>;
+  /** Opens the menu of the app, which has no bar of its own in the window. Not on macOS, where the system shows it. */
+  openMenu(): Promise<void>;
   /** Asks the address whether it is a Reslope server. Nothing is added yet. */
   check(address: string, allowInsecureHttp: boolean): Promise<{ name: string; signIn: boolean } | { problem: Problem; address: string; release?: string; status?: number }>;
   /** Signs in to the server that the last check found, which adds it. A server without any sign-in is added at once. */
@@ -169,7 +179,7 @@ const distance = (value: unknown) => Number.isInteger(value) && Math.abs(value a
 
 /** The calls that exist, with a check for each argument. The preload script and the main process both follow this list. */
 export const calls: { [Name in keyof Calls]: ((value: unknown) => boolean)[] } = {
-  state: [], cover: [flag], leave: [value => ["reload", "leave", "quit"].includes(value as string), flag], openLink: [address, id], open: [id], toggleSidebar: [], readerAct: [value => ["back", "comments", "share", "more"].includes(value as string), flag, distance, value => Number.isSafeInteger(value)], moveWindow: [distance, distance, flag], check: [address, flag],
+  state: [], cover: [flag], leave: [value => ["reload", "leave", "quit"].includes(value as string), flag], openLink: [address, id], open: [id], toggleSidebar: [], readerAct: [value => ["back", "comments", "share", "more", "full"].includes(value as string), flag, distance, value => Number.isSafeInteger(value)], openMenu: [], check: [address, flag],
   add: [], remove: [id], retry: [], showLog: [], library: [], restart: [], startWith: [value => value === "no-copy" || value === "put-back"], getVersionBefore: [], showFolder: [], connectAgent: [agent], disconnectAgent: [agent], copyForAgent: [agent], lookByItself: [flag], lookForUpdate: [], getUpdate: [], openAtLogin: [flag], approveLogin: [], signIn: [id], addAccount: [id], signOut: [id], signInAgain: [], openBrowser: [], copyAddress: [], stopSignIn: [],
   move: [value => acts.includes(value as Act), id, id, id, id],
 };

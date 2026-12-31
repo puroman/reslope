@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import type { ElementHandle, HTTPRequest } from "puppeteer-core";
-import { frameOf, hideReader, openChromium, openPlace, openReader, openReaderMore, readerItem, readerMenu, revealReader } from "./chromium.mts";
-import { startFixtureApi, startWeb } from "./fixtures.mts";
+import { frameOf, hideReader, chooseFilter, openChromium, openPlace, openReader, openReaderMore, readerItem, readerMenu, revealReader } from "./chromium.mts";
+import { launchTemplate, startFixtureApi, startWeb } from "./fixtures.mts";
 
 test("the Live panel connects and disconnects Google Docs through browser consent", { timeout: 30_000 }, async t => {
   const api = await startFixtureApi(t, { readerFixture: true, liveSetup: true });
@@ -86,11 +86,10 @@ test("keeps the buttons of the bar 44px apart under a finger", { timeout: 30_000
   const page = await browser.newPage();
   await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
   await page.goto(`${api.apiUrl}/?scope=owned&q=a`);
-  await page.waitForSelector(".notification-bell");
   await page.waitForSelector('.app-head [aria-label="Clear filters"]');
   const middles = await page.$$eval(".app-head button, .app-head .account-trigger", nodes => nodes.filter(node => node.checkVisibility())
-    .map(node => { const { left, right } = node.getBoundingClientRect(); return (left + right) / 2; }).filter((middle, index, all) => all.indexOf(middle) === index).slice(1));
-  assert.ok(middles.length >= 4, `${middles}`);
+    .map(node => { const { left, right } = node.getBoundingClientRect(); return (left + right) / 2; }).filter((middle, index, all) => all.indexOf(middle) === index));
+  assert.ok(middles.length >= 3, `${middles}`);
   middles.slice(1).forEach((middle, index) => assert.ok(middle - middles[index]! >= 44, `${middles}`));
 });
 
@@ -113,7 +112,7 @@ test("keeps the file chosen for upload when the bar becomes narrow", { timeout: 
   // Only the desktop app has these two in its own strip, and a mark that it reads.
   assert.deepEqual(await page.evaluate(() => {
     window.dispatchEvent(new Event("reslope:toggle-sidebar"));
-    return [document.querySelectorAll("aside .app-brand, .app-head button[aria-controls=feed-filters]").length, document.documentElement.dataset.sidebar ?? null];
+    return [document.querySelectorAll("aside .app-brand, .app-toggle button[aria-controls=feed-filters]").length, document.documentElement.dataset.sidebar ?? null];
   }), [2, null]);
   await page.waitForSelector('.app-shell[data-rail="closed"]');
   const upload = '.app-head ::-p-aria([name="Upload"][role="button"])';
@@ -138,7 +137,7 @@ test("keeps the file chosen for upload when the bar becomes narrow", { timeout: 
   await page.click(upload);
   await (await phoneChooser).cancel();
   await page.click(".lib-display");
-  await page.locator('::-p-aria([name="List"][role="menuitemradio"])').click();
+  await page.locator('::-p-aria([name="Table"][role="menuitemradio"])').click();
   await page.waitForFunction(() => new URL(location.href).searchParams.get("view") === "list" || localStorage.length > 0);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
 });
@@ -176,10 +175,7 @@ for (const basePath of ["", "/team/artifacts"]) {
     await page.waitForFunction(() => document.documentElement.dataset.theme === (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") && !document.getElementById("web-state"));
     assert.equal(await page.$eval("[data-result-count]", output => (output as HTMLElement).dataset.resultCount), "13");
     const places = () => page.$$eval("#feed-filters [id^=feed-scope]", items => items.map(item => item.textContent));
-    assert.deepEqual(await places(), ["All artifacts13"], "the other places start folded");
-    await page.click(".ds-nav-fold[aria-controls=feed-places]");
-    await page.waitForSelector("#feed-scope-public");
-    assert.deepEqual(await places(), ["All artifacts13", "Yours", "Shared with you", "Recent", "Public"], "only the open place has a count");
+    assert.deepEqual(await places(), ["All artifacts"], "the sidebar has no filter that nobody pinned");
     assert.equal((await page.$$eval("[data-artifact-id]", rows => rows.map(row => (row as HTMLElement).dataset.artifactId))).length, 12);
     await page.evaluate(() => { window.webDocument = "original"; });
     await page.evaluate(() => { localStorage.setItem("reslope:theme", "dark"); });
@@ -216,7 +212,7 @@ for (const basePath of ["", "/team/artifacts"]) {
     assert.equal(await page.$eval("html", html => html.style.colorScheme), "dark");
     await page.click(".app-brand");
     await heading("All artifacts");
-    await page.locator(".account-trigger > button").click();
+    await page.locator('#feed-filters [aria-label="Account"]').click();
     await page.waitForSelector(".auth-menu");
     assert.equal(await page.$(".auth-menu [aria-haspopup=menu]"), null);
 
@@ -253,7 +249,7 @@ for (const basePath of ["", "/team/artifacts"]) {
     await page.click(".lib-display");
     await page.waitForSelector("[role=menuitemradio]");
     assert.deepEqual(await page.$$eval("[role=menuitemradio]", items => items.map(item => [item.textContent, item.ariaChecked])),
-      [["Grid", "true"], ["List", "false"], ["Recently updated", "false"], ["Title A–Z", "true"]]);
+      [["Large grid", "false"], ["Small grid", "true"], ["Table", "false"], ["Recently updated", "false"], ["Title A–Z", "true"]]);
     await page.keyboard.press("Escape");
     await page.goto(base + "/?sort=title&pageSize=24");
     await page.waitForFunction(() => document.querySelectorAll("[data-artifact-id]").length === 13);
@@ -270,16 +266,28 @@ for (const basePath of ["", "/team/artifacts"]) {
     await page.waitForFunction(() => (document.querySelector("[data-result-count]") as HTMLElement)?.dataset.resultCount === "1");
     assert.equal(new URL(page.url()).searchParams.get("scope"), "collab");
     assert.equal(await page.$eval("[data-artifact-id]", row => (row as HTMLElement).dataset.artifactId), "team-13");
-    const tag = "button[title='project:alpha']";
-    assert.equal(await page.$(tag), null, "Tags start closed");
-    await page.click("button[aria-controls=feed-tags]");
-    await page.click(tag);
-    await page.waitForSelector(tag + "[aria-current=true]");
-    assert.equal(new URL(page.url()).search, "?tag=project%3Aalpha", "a tag is a place of its own");
+    await chooseFilter(page, "project:alpha", true);
+    await heading("Shared with you, project:alpha");
+    assert.equal(new URL(page.url()).search, "?scope=collab&tag=project%3Aalpha", "filters add up");
+    const row = "#feed-pins [data-filter]";
+    assert.equal(await page.$(row), null);
+    await page.click('.app-head [aria-label="Pin to sidebar"]');
+    await page.waitForSelector(row + "[aria-current=true]");
+    await page.click('.app-head [aria-label="Clear filters"]');
+    await heading("All artifacts");
+    assert.equal(new URL(page.url()).search, "");
+    await page.click(row);
+    await heading("Shared with you, project:alpha");
+    await page.click('.app-head [aria-label="Unpin from sidebar"]');
+    await page.waitForFunction(row => !document.querySelector(row), {}, row);
+    await chooseFilter(page, "Shared with you");
+    await heading("project:alpha");
+    await page.goto(base + "/?scope=collections&tag=project:alpha");
+    await heading("Collections, project:alpha");
+    assert.equal(await page.$("[data-collection-id]"), null, "the collection of the fixture has no tag");
     await page.goto(base + "/?tag=project:alpha&tag=format:report&kind=single");
     await heading("project:alpha, format:report, filtered");
-    assert.deepEqual(await page.$$eval("#feed-tags button[aria-current=true]", tags => tags.map(item => item.title)), ["format:report", "project:alpha"],
-      "an old address opens, and the closed group shows its tags");
+    assert.equal(await page.$('.app-head [aria-label="Pin to sidebar"]'), null, "an old address opens, and what has no control cannot be kept");
 
     assert.deepEqual(errors, []);
   });
@@ -910,8 +918,9 @@ test("a refused sign-out keeps the session visible and allows retry", async t =>
     assert.equal(request.method(), "POST");
     return request.respond({ contentType: "application/json", body: JSON.stringify({ ok: ++attempts > 1 }) });
   });
+  await page.setViewport({ width: 1280, height: 800 });
   await page.goto(api.apiUrl + "/?scope=public");
-  await page.locator(".account-trigger > button").click();
+  await page.locator('#feed-filters [aria-label="Account"]').click();
   const signOut = page.locator('.auth-menu ::-p-text(Sign out)');
   await signOut.click();
   await page.waitForSelector(".auth-menu [role=alert]");
@@ -979,14 +988,14 @@ test("Recent offers Pin or Unpin only where it knows which", { timeout: 30_000 }
     await page.waitForSelector("[role=menu]", { hidden: true });
     return found;
   };
-  assert.deepEqual(await lines("team-a"), ["Unpin", "Move to collection"]);
-  assert.deepEqual(await lines("public-a"), ["Move to collection"]);
+  assert.deepEqual(await lines("team-a"), ["Create shortcut", "Unpin", "Move to collection"]);
+  assert.deepEqual(await lines("public-a"), ["Create shortcut", "Move to collection"]);
 });
 
 test("filters from an old address are named and can be cleared", { timeout: 30_000 }, async t => {
   const { page, at, origin } = await openLibrary(t, "");
   for (const [search, heading, clean, rest] of [
-    ["?scope=owned&kind=single", "Yours, filtered", "Yours", "?scope=owned"],
+    ["?scope=owned&kind=single", "Yours, filtered", "All artifacts", ""],
     ["?sharing=private", "All artifacts, filtered", "All artifacts", ""],
     ["?include_drafts=1&include_retired=1", "All artifacts, with drafts, with retired", "All artifacts", ""],
     ["?folder=unfiled", "No collection", "All artifacts", ""],
@@ -1012,12 +1021,10 @@ test("a collection has only Pin, Rename and Delete, and Yours has no menu", { ti
 test("a tag keeps a visitor in Public", { timeout: 30_000 }, async t => {
   const { page, at } = await openLibrary(t, "?tag=guide&scope=public", false);
   await at("guide", "?tag=guide&scope=public");
-  await page.click("#feed-tags button[title=guide]");
-  await new Promise(resolve => setTimeout(resolve, 300));
-  await at("guide", "?tag=guide&scope=public");
+  assert.equal(await page.$('.app-head [aria-label="Pin to sidebar"]'), null, "nobody to keep it for");
   // Nor is there more than Public to search.
   await page.type("input[type=search]", "orange");
-  await page.waitForFunction(() => document.querySelector(".ds-empty")?.textContent.includes("Nothing in Public matches “orange”."));
+  await page.waitForFunction(() => document.querySelector(".ds-empty")?.textContent.includes("Nothing in guide matches “orange”."));
   assert.equal(await page.$(".ds-empty button"), null);
 });
 
@@ -1052,8 +1059,9 @@ test("Back returns to the place before, not to each typed letter", { timeout: 30
   await at("Yours", "?scope=owned");
   await page.type("input[type=search]", "team", { delay: 300 });
   await page.waitForFunction(() => location.search === "?scope=owned&q=team");
+  // A filter narrows down what was searched for.
   await openPlace(page, "public");
-  await at("Public", "?scope=public");
+  await at("Results for “team”“team”", "?q=team&scope=public");
   await page.goBack();
   await page.waitForFunction(() => location.search === "?scope=owned&q=team");
   await page.goBack();
@@ -1120,6 +1128,30 @@ test("Back brings the library to where it was, and everything new begins at its 
   await throughReader();
   await at("Yours", "?scope=owned");
   assert.equal(await top(), 60);
+});
+
+test("a collection offers tags only where the server keeps them", { timeout: 60_000 }, async t => {
+  for (const collectionTags of [undefined, [], ["project:alpha"]]) {
+    const { page, at } = await openLibrary(t, "?folder=work", true, { collectionTags }), sent: unknown[] = [];
+    await at("Work", "?folder=work");
+    await page.setRequestInterception(true);
+    page.on("request", request => {
+      if (request.method() !== "PATCH") return void request.continue();
+      sent.push(JSON.parse(request.postData()!));
+      void request.respond({ contentType: "application/json", body: '{"ok":true}' });
+    });
+    await page.click('main button[aria-label="Collection actions"]');
+    await page.locator(`[role=menuitem] ::-p-text(${collectionTags ? "Name and tags" : "Rename"})`).click();
+    await page.waitForSelector("[role=dialog] input");
+    const fields = await page.$$eval("[role=dialog] input", inputs => inputs.map(input => input.value));
+    assert.deepEqual(fields, collectionTags ? ["Work", collectionTags.join(", ")] : ["Work"]);
+    if (collectionTags) await page.locator("[role=dialog] label ::-p-text(Tags)").click();
+    await page.keyboard.press("End");
+    await page.keyboard.type(collectionTags ? ", Team:Design" : " 2");
+    await page.keyboard.press("Enter");
+    await page.waitForSelector("[role=dialog]", { hidden: true });
+    assert.deepEqual(sent, [collectionTags ? { name: "Work", tags: [...collectionTags, "team:design"] } : { name: "Work 2" }]);
+  }
 });
 
 test("the page says that a change was lost with the session, once, and not which", { timeout: 30_000 }, async t => {
@@ -1200,7 +1232,7 @@ test("Ctrl+K puts the cursor in Search, also in a closed sidebar and beside a me
   await page.setViewport({ width: 900, height: 650 });
   await page.goto(api.apiUrl + "/");
   await at("All artifacts", "");
-  await page.locator("main [aria-controls=feed-filters]").click();
+  await page.locator(".app-toggle [aria-controls=feed-filters]").click();
   await page.waitForFunction(() => document.activeElement?.id === "feed-filters", { timeout: 2000 });
 
   await page.setViewport({ width: 1280, height: 800 });
@@ -1219,6 +1251,117 @@ test("Ctrl+K puts the cursor in Search, also in a closed sidebar and beside a me
   assert.equal(await typed("Sal"), "Sal");
   assert.ok(await page.$(".ds-toast"), "the message was still there");
 });
+
+for (const mixedFeed of [true, false, "named"] as const) {
+  test(`collections lie among the artifacts, ${mixedFeed === true ? "in the pages of the server" : mixedFeed ? "also where the server answers without them" : "grouped in the browser for an older server"}`, { timeout: 60_000 }, async t => {
+    const api = await startFixtureApi(t, { mixedFeed });
+    api.routeWeb(await startWeb(t, api.apiUrl, { publicUrl: api.apiUrl }));
+    const browser = await openChromium(t), page = await browser.newPage();
+    await browser.setCookie({ name: "reslope_session", value: "designer", domain: "127.0.0.1" });
+    await page.setViewport({ width: 1280, height: 900 });
+    const asked = () => new URLSearchParams(api.requests.filter(({ path }) => path === "/api/v1/feed").at(-1)!.search).get("entries");
+    const cards = () => page.$$eval(".lib-item", items => items.map(item => (item as HTMLElement).dataset.collectionId ? "= " + item.querySelector(".ds-card-title")!.textContent + ", " + item.querySelector(".ds-card-meta")!.textContent!.split(" · ")[0] : (item as HTMLElement).dataset.slug));
+    const total = () => page.$eval("[data-result-count]", count => Number((count as HTMLElement).dataset.resultCount));
+
+    await page.goto(api.apiUrl + "/");
+    await page.waitForSelector("#feed-results[data-ready]");
+    const whole = await cards();
+    assert.equal(asked(), mixedFeed ? "mixed" : null, "only a server that names it is asked");
+    assert.equal(whole[0]!.startsWith("= Design reviews, "), true, whole.join());
+    assert.equal(new Set(whole).size, whole.length);
+    if (mixedFeed === true) {
+      assert.equal(await total(), whole.length, "a collection counts as one");
+      assert.equal(await page.$('nav[aria-label="Pagination"]'), null);
+      assert.ok(whole.includes("macros") && whole.includes("extra-11"));
+    } else {
+      assert.ok(await total() > whole.length, "artifacts are counted");
+      assert.ok(await page.$('nav[aria-label="Pagination"]'));
+    }
+    // Its menu and its artifacts are those of the collection.
+    await page.locator('[data-collection-id="launch"] [aria-label="Collection actions"]').click();
+    await page.waitForSelector('::-p-aria([name="Rename"][role="menuitem"])');
+    await page.keyboard.press("Escape");
+    await page.waitForSelector("[role=menu]", { hidden: true });
+    await page.locator('[data-collection-id="launch"] a').click();
+    await page.waitForFunction(() => document.querySelector(".app-heading")?.textContent === "Launch" && document.querySelector('[data-artifact-id="launch"]'));
+    assert.equal(asked(), null, "inside a collection are artifacts alone");
+    await page.goBack();
+    await page.waitForSelector("[data-collection-id]");
+    assert.deepEqual(await cards(), whole);
+    await openPlace(page, "owned");
+    await page.waitForSelector('[data-feed-scope="owned"]');
+    assert.equal(asked(), null, "a filter lists artifacts");
+    assert.equal(await page.$("[data-collection-id]"), null);
+  });
+}
+
+for (const collectionEntries of [true, false]) {
+  test(`the Collections page shows all of them, ${collectionEntries ? "with the pictures from one request" : "as before with an older server"}`, { timeout: 60_000 }, async t => {
+    const api = await startFixtureApi(t, { mixedFeed: true, collections: 50, collectionEntries });
+    api.routeWeb(await startWeb(t, api.apiUrl, { publicUrl: api.apiUrl }));
+    const browser = await openChromium(t), page = await browser.newPage();
+    await browser.setCookie({ name: "reslope_session", value: "designer", domain: "127.0.0.1" });
+    await page.setViewport({ width: 1280, height: 900 });
+    await page.goto(api.apiUrl + "/");
+    await page.waitForSelector("#feed-results[data-ready]");
+    const asked = () => api.requests.filter(({ path }) => path === "/api/v1/feed").map(({ search }) => new URLSearchParams(search));
+    const before = asked().length;
+    await page.click("#feed-collections");
+    await page.waitForSelector('[data-feed-scope="collections"]');
+    assert.equal(asked().length, before + 1, "one request, and none for each collection");
+    assert.equal(asked().at(-1)!.get("entries"), collectionEntries ? "collections" : null, "only a server that names it is asked");
+    const shown = await page.$$eval("[data-collection-id]", items => items.map(item => ({ id: (item as HTMLElement).dataset.collectionId!,
+      size: item.querySelector(".ds-card-meta")!.textContent!.split(" · ")[0], picture: Boolean(item.querySelector("img, iframe")) })));
+    assert.equal(shown.length, 50, "also the two that no page of the server has room for");
+    assert.equal(new Set(shown.map(({ id }) => id)).size, 50);
+    assert.equal(await page.$eval("[data-result-count]", count => (count as HTMLElement).dataset.resultCount), "50");
+    assert.equal(await page.$('nav[aria-label="Pagination"]'), null);
+    assert.deepEqual(shown.filter(({ picture }) => picture).map(({ id }) => id).sort(), ["agents", "design", "launch", ...collectionEntries ? ["shelf-0"] : []], "an old artifact gives a picture too");
+    assert.deepEqual(shown.filter(({ id }) => id === "shelf-0" || id === "shelf-46").map(({ size }) => size), ["1 artifact", "0 artifacts"]);
+    // Its menu is that of the collection.
+    await page.locator('[data-collection-id="shelf-0"] [aria-label="Collection actions"]').click();
+    await page.waitForSelector('::-p-aria([name="Rename"][role="menuitem"])');
+    await page.keyboard.press("Escape");
+    await page.setViewport({ width: 390, height: 844 });
+    assert.deepEqual(await page.$$eval(".ds-card-cover .artifact-cover > svg", symbols => symbols.map(symbol => symbol.clientHeight).filter(height => height && height < 20)), [], "no symbol is squeezed under its title");
+  });
+}
+
+for (const librarySearch of [true, false]) {
+  test(`one search finds artifacts, collections and templates, ${librarySearch ? "with one request" : "put together in the browser for an older server"}`, { timeout: 60_000 }, async t => {
+    const api = await startFixtureApi(t, { mixedFeed: librarySearch, librarySearch, templateLibrary: true });
+    api.routeWeb(await startWeb(t, api.apiUrl, { publicUrl: api.apiUrl }));
+    const browser = await openChromium(t), page = await browser.newPage();
+    let templates = 0;
+    await browser.setCookie({ name: "reslope_session", value: "designer", domain: "127.0.0.1" });
+    await page.setViewport({ width: 1280, height: 900 });
+    await page.setRequestInterception(true);
+    page.on("request", request => {
+      if (new URL(request.url()).pathname !== "/api/v1/templates") return void request.continue();
+      templates++;
+      void request.respond({ contentType: "application/json", body: JSON.stringify({ workspaceId: "team", workspaceName: "Product", canPublishWorkspace: true, total: 1, templates: [launchTemplate] }) });
+    });
+    const last = () => new URLSearchParams(api.requests.filter(({ path }) => path === "/api/v1/feed").at(-1)!.search);
+    await page.goto(api.apiUrl + "/");
+    await page.waitForSelector("#feed-results[data-ready]");
+    const field = 'input[aria-label="Search artifacts"]', template = 'main a[aria-label="Launch plan"]';
+    assert.equal((await page.$$("input[type=search]")).length, 1, "one field");
+    await page.type(field, "launch");
+    await page.waitForSelector(template);
+    assert.deepEqual(await page.$$eval("[data-collection-id], [data-artifact-id]", items => items.map(item => (item as HTMLElement).dataset.collectionId ?? (item as HTMLElement).dataset.slug)), ["launch", "launch"], "the collection and the artifact");
+    assert.equal(await page.$eval('[data-collection-id="launch"] .ds-card-title', title => title.textContent), "Launch");
+    assert.equal(await page.$eval("[data-result-count]", count => (count as HTMLElement).dataset.resultCount), "3");
+    assert.equal(templates > 0, !librarySearch, "only an older server is asked for the templates too");
+    assert.deepEqual([last().get("q"), last().get("entries")], ["launch", librarySearch ? "search" : null]);
+    assert.equal(await page.$eval(field, input => input === document.activeElement), true, "the keyboard stays in the field");
+    // A filter narrows the search to artifacts.
+    await openPlace(page, "collab");
+    await page.waitForSelector('[data-feed-scope="collab"]');
+    assert.equal(last().get("entries"), null);
+    assert.equal(await page.$("[data-collection-id]"), null);
+    assert.equal(await page.$(template), null);
+  });
+}
 
 test("what an agent publishes comes into the open library, and moves nothing under a person", { timeout: 60_000 }, async t => {
   const { api, page, at } = await openLibrary(t, "");
@@ -1374,13 +1517,13 @@ test("a part of the library that cannot be loaded leaves the one on the screen",
   await again();
   await at("Public", "?scope=public");
   assert.equal(await page.$(banner), null);
-  assert.equal((await seen()).current, "Public");
+  assert.equal((await seen()).current, "All artifacts");
 
   // Back without a connection, and then with one, ends where it would have ended.
   await page.setOfflineMode(true);
   await page.goBack();
   const stayed = await settled();
-  assert.deepEqual([stayed.heading, stayed.address, stayed.current], ["Public", "?scope=public", "Public"]);
+  assert.deepEqual([stayed.heading, stayed.address, stayed.current], ["Public", "?scope=public", "All artifacts"]);
   // A second failure does not turn the step back into a new one.
   await again();
   await page.waitForNetworkIdle();
@@ -1436,4 +1579,165 @@ test("a part of the library that cannot be loaded leaves the one on the screen",
   await page.setOfflineMode(true);
   await page.evaluate(() => { history.pushState({ idx: 1 }, "", "/"); dispatchEvent(new PopStateEvent("popstate", { state: { idx: 1 } })); });
   await page.waitForFunction(() => document.querySelector("h1")?.textContent === "Could not load this page");
+});
+
+test("private shortcuts open the intended reader, recover without disclosing it and never visit the feed", { timeout: 90_000 }, async t => {
+  const basePath = "/team/docs";
+  const api = await startFixtureApi(t, { readerFixture: true, apiPath: basePath });
+  api.routeWeb(await startWeb(t, api.apiUrl, { publicUrl: api.apiUrl, basePath }));
+  const browser = await openChromium(t);
+  const session = async (actor?: string) => {
+    await browser.deleteCookie(...await browser.cookies());
+    if (actor) await browser.setCookie({ name: "reslope_session", value: actor, domain: "127.0.0.1" });
+  };
+  await session("member");
+  const page = await browser.newPage();
+  page.setDefaultTimeout(10000);
+  await page.setViewport({ width: 1280, height: 800 });
+  await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
+  const shot = async (name: string) => {
+    if (process.env.LAUNCH_SHOTS) await page.screenshot({ path: `${process.env.LAUNCH_SHOTS}/after-${name}.png` });
+  };
+  const launch = api.apiUrl + "/launch/fixture-reader/" + "a".repeat(64);
+  const other = launch.replace("fixture-reader", "fixture-team");
+  const button = (name: string) => page.locator(`::-p-aria([name="${name}"][role="button"])`);
+  const editor = '::-p-aria([name="Create shortcut"][role="dialog"])';
+  const ready = async (title: string) => {
+    const frame = await frameOf(await page.waitForSelector(`iframe[aria-label="Preview of ${title}"]`));
+    await frame.waitForSelector("h1");
+    assert.equal(await page.title(), "Reslope");
+    assert.equal(await page.$(".lib-grid"), null);
+    assert.equal(await page.$eval("iframe", item => item.getAttribute("sandbox")!.includes("allow-same-origin")), false);
+  };
+  await page.goto(api.apiUrl + "/?scope=owned");
+  await button("Actions for Team planning notes").click();
+  await page.waitForSelector(readerItem("Create shortcut"));
+  await shot("library-menu");
+  await page.locator(readerItem("Create shortcut")).click();
+  await page.waitForSelector(editor);
+  await shot("library-default");
+  await button("Cancel").click();
+  assert.equal(api.requests.some(r => r.path.endsWith("/launch")), false);
+  assert.equal(api.requests.some(r => r.method !== "GET" && /pins|sharing/.test(r.path)), false);
+  await page.goto(api.apiUrl + "/s/q3?version=ver-prior");
+  await page.waitForSelector('[data-artifact-version="ver-prior"]');
+  await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+  await openReaderMore(page);
+  await shot("reader-menu");
+  await page.locator(readerItem("Create shortcut")).click();
+  await page.waitForSelector(editor);
+  await page.locator('[role=dialog] input[type=checkbox]').click();
+  await button("Blue graph").click();
+  await page.locator('[role=dialog] input:not([type=checkbox])').fill("My dashboard");
+  await shot("reader-personalized");
+  api.changeLaunch("revoked");
+  await button("Continue").click();
+  await page.waitForSelector("::-p-text(Could not prepare this shortcut)");
+  assert.ok(page.url().endsWith("/s/q3?version=ver-prior"));
+  api.changeLaunch("ready");
+  api.requests.length = 0;
+  await button("Continue").click();
+  await page.waitForSelector('::-p-aria([name="Finish in your browser"][role="dialog"])');
+  await ready("Pricing and plans");
+  await shot("finish");
+  assert.equal(page.url(), launch + "?icon=blue");
+  assert.equal(await page.$eval("[role=dialog] bdi", element => element.textContent), "My dashboard");
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+  const manifest = await page.evaluate(async () => (await fetch(document.querySelector<HTMLLinkElement>('[rel=manifest]')!.href)).json());
+  assert.equal(manifest.name, "Reslope");
+  assert.equal(manifest.start_url, new URL(launch).pathname + "?icon=blue");
+  assert.match(manifest.icons[0].src, /blue-192\.png$/);
+  assert.ok(!JSON.stringify(manifest).includes("My dashboard"));
+  assert.ok(!api.requests.some(r => /dashboard|ver-prior|install/.test(r.path + r.search)));
+  await page.keyboard.press("Escape");
+  await page.waitForSelector("[role=dialog]", { hidden: true });
+  await page.waitForSelector(".reader-indicator[data-placed]");
+  await shot("reader");
+  const devtools = await page.createCDPSession();
+  const checkManifest = async (id: string, startUrl: string) => {
+    const { manifest, errors } = await devtools.send("Page.getAppManifest");
+    assert.deepEqual(errors, []);
+    assert.equal(manifest.id, id);
+    assert.equal(manifest.startUrl, startUrl);
+    assert.ok(manifest.display === "standalone" || manifest.display === "kStandalone", String(manifest.display));
+    const { installabilityErrors } = await devtools.send("Page.getInstallabilityErrors");
+    assert.deepEqual(installabilityErrors, []);
+  };
+  await checkManifest(launch, launch + "?icon=blue");
+  // A slow account check must give sighted readers feedback too, without
+  // showing the previous page, its title or an unverified destination.
+  const pending = Promise.withResolvers<void>();
+  api.changeLaunch("ready", pending.promise);
+  try {
+    await page.goto(other);
+    const status = await page.waitForSelector("::-p-text(Checking access…)", { visible: true });
+    const box = await status?.boundingBox();
+    assert.ok(box && box.width > 1 && box.height > 1, "The access check is invisible");
+    assert.equal(await page.$("iframe"), null);
+    assert.doesNotMatch(await page.content(), /Pricing and plans|Team planning notes|My dashboard/);
+    await shot("checking");
+  } finally {
+    pending.resolve();
+    api.changeLaunch("ready");
+  }
+  await ready("Team planning notes");
+  await checkManifest(other, other);
+  await page.goto(launch);
+  await ready("Pricing and plans");
+  const denied = async () => {
+    await page.waitForSelector("::-p-text(Can’t open this shortcut)");
+    assert.equal(await page.$("iframe"), null);
+    assert.doesNotMatch(await page.content(), /Pricing and plans|My dashboard|Sample Member|Sample Administrator/);
+  };
+  assert.equal(await page.evaluate(() => {
+    window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+    return document.querySelector("iframe") === null;
+  }), true);
+  api.changeLaunch("revoked");
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+  await denied();
+  api.changeLaunch("ready");
+  await button("Try again").click();
+  await ready("Pricing and plans");
+  await session("admin");
+  await page.evaluate(() => window.dispatchEvent(new StorageEvent("storage", { key: "reslope:auth-change" })));
+  await denied();
+  await page.waitForSelector('::-p-aria([name="Switch account"][role="button"])');
+  await shot("wrong-account");
+  await session();
+  await page.reload();
+  await denied();
+  await page.waitForSelector('::-p-aria([name="Sign in"][role="button"])');
+  const login = page.waitForRequest(request => request.url().startsWith(api.apiUrl + "/api/auth/login?"));
+  await button("Sign in").click();
+  assert.equal(new URL((await login).url()).searchParams.get("return_to"), new URL(launch).pathname);
+  await session("member");
+  await page.goto(launch + "?welcome=0");
+  await ready("Pricing and plans");
+  assert.equal(page.url(), launch);
+  for (const state of ["revoked", "mismatch"] as const) {
+    api.changeLaunch(state);
+    await page.goto(launch);
+    await denied();
+  }
+  api.changeLaunch("offline");
+  await page.reload();
+  await page.waitForSelector("::-p-text(Could not connect)");
+  await shot("retry");
+  api.changeLaunch("ready");
+  api.changeReader({ title: "Revised plan" });
+  await button("Try again").click();
+  await ready("Revised plan");
+  const worker = await page.evaluate(async () => (await navigator.serviceWorker.ready).active?.scriptURL);
+  assert.equal(worker, api.apiUrl + "/launch/offline.js");
+  api.changeLaunch("disconnected");
+  const offline = await page.goto(launch);
+  assert.ok(offline && offline.fromServiceWorker());
+  assert.equal(offline.status(), 503);
+  await page.waitForSelector("::-p-text(You’re offline)");
+  assert.equal(await page.$("iframe"), null);
+  api.changeLaunch("ready");
+  await page.locator("::-p-text(Try again)").click();
+  await ready("Revised plan");
+  assert.equal(api.requests.some(r => r.path.endsWith("/feed")), false);
 });

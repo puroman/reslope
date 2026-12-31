@@ -507,8 +507,8 @@ postgres("Personal folders", () => {
   });
   it("refuses a rename from the wrong account", async () => {
     const { b, other, owner } = await shelf();
-    expect(await db.renameFolder(b, other, "hijack", 4)).toBe(false);
-    expect(await db.renameFolder(b, owner, "B2", 4)).toBe(true);
+    expect(await db.touchFolder(b, other, "hijack", 4)).toBeNull();
+    expect(await db.touchFolder(b, owner, "B2", 4)).toMatchObject({ name: "B2" });
     expect((await db.listFolders(owner)).map(row => row.name)).toEqual(["A", "B2"]);
   });
   it("moves a site once, hides it while deleted and allows unfiling after restore", async () => {

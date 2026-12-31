@@ -26,7 +26,7 @@ const retiredRoutes: RouteObject[] = [
   } },
   { id: "sharing-preferences", path: "/me/sharing", caseSensitive: true, loader: toSettings("sharing") },
   { id: "claim", path: "/me/claim", caseSensitive: true, loader: toSettings("claim") },
-  { id: "retired-notifications", path: "/notifications", caseSensitive: true, loader: () => redirect("/", 307) },
+  { id: "retired-notifications", path: "/notifications", caseSensitive: true, loader: () => redirect("/inbox", 307) },
   { id: "retired-publish-from-page", path: "/publish-from-page", caseSensitive: true, loader: () => redirect("/", 307) },
   { id: "retired-editor", path: "/s/:slug/edit", caseSensitive: true, loader: ({ request, params }) => {
     const query = parameters(request), share = query.get("share"), version = query.get("version");
@@ -49,6 +49,7 @@ export function routes(load: Load): RouteObject[] {
     { id: "authorize", path: "/oauth/authorize", caseSensitive: true, loader: loader("authorize"), ...screen },
     { id: "activate", path: "/activate", caseSensitive: true, loader: loader("activate"), ...screen },
     { id: "account", path: "/account", caseSensitive: true, loader: loader("account"), ...screen },
+    { id: "inbox", path: "/inbox", caseSensitive: true, loader: loader("inbox"), ...screen },
     { id: "notification-target", path: "/notifications/:id", caseSensitive: true, ...screen,
       loader: ({ request, params }) => load(request, "notification-target", params.id) },
     { id: "agent-setup", path: "/for-agents", caseSensitive: true, loader: loader("agent-setup"), ...screen },
@@ -61,6 +62,7 @@ export function routes(load: Load): RouteObject[] {
       if (thread && /^[A-Za-z0-9_-]{1,128}$/.test(thread)) query.set("thread", thread);
       return redirect(`/s/${encodeURIComponent(params.slug ?? "")}?${query}`, 307);
     } },
+    { id: "launch", path: "/launch/:id/:account", caseSensitive: true, loader: loader("launch"), ...screen },
     { id: "artifact", path: "/s/:slug/*", caseSensitive: true, loader: ({ request, params }) => {
       return load(request, "artifact", params.slug, params["*"]);
     }, ...screen },

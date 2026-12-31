@@ -1,10 +1,9 @@
 import { useLayoutEffect, useRef, type ReactElement, type ReactNode } from "react";
-import { Clock3, Folder, Search, Shapes, X } from "lucide-react";
+import { Clock3, Folder, Search, Shapes } from "lucide-react";
 import { useLocation, useNavigate, useRevalidator, useRouteLoaderData, useSearchParams } from "react-router";
 import { DIRECTORY_PAGE_SIZE } from "@reslope/contracts/directory";
-import { Banner, Button, ButtonLink, EmptyState, MenuItem, Tooltip, useConfirm } from "@reslope/ui/design";
-import { cn } from "@reslope/ui/cn";
-import { scrollClass } from "@reslope/ui/feed/classes";
+import { Banner, Button, ButtonLink, EmptyState, MenuItem, useConfirm } from "@reslope/ui/design";
+import { canvasClass } from "@reslope/ui/feed/classes";
 import { Pager } from "@reslope/ui/feed/pager";
 import { ResultsSkeleton } from "@reslope/ui/feed/results-skeleton";
 import { useFeedView } from "@reslope/ui/feed/use-feed-view";
@@ -13,12 +12,13 @@ import { DisplayMenu } from "@reslope/ui/feed/view-switch";
 import { useUi } from "@reslope/ui/runtime";
 import { UploadButton } from "@reslope/ui/upload/feed-upload";
 import { AppHead, ResultCount } from "./app-shell";
-import { FILTERS, SCOPES } from "./feed-filters";
 import { useFeedItemActions } from "./feed-item-actions";
 import { FeedResults } from "./feed-results";
+import { FilterActions, filterIn, FilterItems, FILTERS, SCOPES } from "./filters";
 import { FolderControls, PlaceMenu } from "./folder-controls";
 import type { translator } from "./i18n";
-import { hasTemplates, isVisitor, type HomePage, type Presentation } from "./presentation";
+import { hasTemplates, isVisitor, type Collection, type HomePage, type Presentation } from "./presentation";
+import { TemplateCard, useFoundTemplates } from "./templates";
 import { useFreshLibrary } from "./use-fresh-library";
 import { usePinnedCollections } from "./use-pinned-collections";
 
@@ -27,10 +27,13 @@ const scrolled = new Map<string, number>();
 /** The keyboard was at the results, as after a search. The next ones, which are built anew, take it over. */
 let hadKeyboard = false;
 
+/** Each collection and each part of the library keeps its own layout. */
+const viewPlace = (params: URLSearchParams, recent: boolean) => recent ? "recent" : params.get("folder") ?? (params.get("scope") || "feed");
+
 export function Directory({ listing, t, recent }: { listing: Presentation; recent?: RecentShelf; t: ReturnType<typeof translator> }) {
   const { path } = useUi();
   const [params, setParams] = useSearchParams();
-  const { view, setView: keepView } = useFeedView(params.get("view"));
+  const { view, setView: keepView } = useFeedView(viewPlace(params, Boolean(recent)), params.get("view"));
   /** A choice here replaces the one in the address, or a reload would bring that back. */
   function setView(next: typeof view) {
     keepView(next);
@@ -46,7 +49,7 @@ export function Directory({ listing, t, recent }: { listing: Presentation; recen
   useFreshLibrary(scroller, !missed && !recent && !isVisitor(listing));
   const address = pathname + search, back = Boolean(state?.back);
   const itemActions = useFeedItemActions(listing, templates);
-  const { items, total, query, folders, viewer } = listing;
+  const { items, entries, total, query, folders, viewer } = listing;
   const pinnedCollections = usePinnedCollections(listing);
   const place = recent ? "recent" : query.scope;
   const folderId = "folder" in query ? query.folder : "all";
@@ -74,33 +77,52 @@ export function Directory({ listing, t, recent }: { listing: Presentation; recen
     return () => { hadKeyboard = results !== null && results === document.activeElement; };
   }, []);
 
-  function change(patch: Record<string, string>) {
+  function change(patch: Record<string, string | string[]>) {
     const next = new URLSearchParams(params);
     next.delete("page");
-    for (const [name, value] of Object.entries(patch)) if (value) next.set(name, value); else next.delete(name);
+    for (const [name, value] of Object.entries(patch)) {
+      next.delete(name);
+      for (const entry of [value].flat()) if (entry) next.append(name, entry);
+    }
     setParams(next);
   }
   async function clearHistory() {
     if (recent && await confirm({ title: t("Clear your view history? The artifacts themselves stay."), confirmLabel: t("Clear history"), danger: true })) recent.clear();
   }
 
-  const where = folder?.name ?? (place === "feed" ? query.tags.join(", ") : t(SCOPES.find(([scope]) => scope === place)![1]));
+  const visitor = isVisitor(listing);
+  /** For a visitor, Public is the whole library. */
+  const part = place !== "feed" && !(visitor && query.tags.length) && t(SCOPES.find(([scope]) => scope === place)![1]);
+  const where = [folder?.name, part, ...query.tags].filter(Boolean).join(", ");
   const narrowed = Boolean(where) || folderId !== "all" || query.kind !== "all" || ("sharing" in query && query.sharing !== "all");
-  const everywhere = narrowed && !isVisitor(listing) && <Button onClick={() => {
+  const everywhere = narrowed && !visitor && <Button onClick={() => {
     change({ scope: "", folder: "", tag: "", kind: "", sharing: "" });
     // This button goes. The closed sidebar takes no keyboard, and then the page has it.
     document.getElementById("main")?.focus({ preventScroll: true });
     document.querySelector<HTMLInputElement>("aside input, .app-search input")?.focus();
   }}>{t("Search everywhere")}</Button>;
 
+  const controls = (folder: Collection) => <FolderControls key={folder.id} folder={folder} local={!viewer} pins={pinnedCollections} onSaved={() => void revalidate()} onDeleted={() => change({ folder: "" })} />;
   const name = q ? <><span className="max-sm:hidden">{t("Results for “{q}”", { q })}</span><span className="sm:hidden">“{q}”</span></>
-    : folder?.name ?? (folderId === "unfiled" ? t("No collection") : query.tags.join(", ") || t(SCOPES.find(([scope]) => scope === place)![1]));
+    : [folderId === "unfiled" && t("No collection"), where].filter(Boolean).join(", ") || t("All artifacts");
   const heading = hidden.length ? <>{name}{", " + hidden.join(", ")}</> : name;
-  const menu = filtered ? <Tooltip label={t("Clear filters")}>
-    <Button variant="ghost" size="sm" iconOnly aria-label={t("Clear filters")} onClick={() => change({ ...Object.fromEntries(FILTERS.map(filter => [filter, ""])), ...(folderId === "unfiled" && { folder: "" }) })}><X aria-hidden="true" /></Button>
-  </Tooltip> : folder
-    ? <FolderControls key={folderId} folder={folder} local={!viewer} pins={pinnedCollections} onSaved={() => void revalidate()} onDeleted={() => change({ folder: "" })} />
-    : recent && recent.items.length > 0 && <PlaceMenu label={t("View history")}><MenuItem label={t("Clear history")} onClick={() => void clearHistory()} /></PlaceMenu>;
+  const filter = visitor && !query.tags.length ? undefined : filterIn(params);
+  const menu = <>
+    {(filtered || filter) && <FilterActions filter={q || hidden.length ? undefined : filter} pins={pinnedCollections}
+      clear={() => change({ ...Object.fromEntries(FILTERS.map(name => [name, ""])), ...(!visitor && { scope: "", tab: "" }), ...(folderId === "unfiled" && { folder: "" }) })} />}
+    {folder && !filtered && !filter && controls(folder)}
+    {recent && recent.items.length > 0 && <PlaceMenu label={t("View history")}><MenuItem label={t("Clear history")} onClick={() => void clearHistory()} /></PlaceMenu>}
+  </>;
+
+  /** The library shows its collections as stacks. A search there also finds collections and templates, on its first page. */
+  const library = !recent && place === "feed" && folderId === "all" && !hidden.length;
+  /** Without entries from the server, the browser looks for these itself. */
+  const searched = library && !entries && query.page === 0 ? q : "", picked = library && query.page === 0 && query.tags.length > 0;
+  const matching = searched || picked ? folders?.filter(({ name, tags = [] }) => query.tags.every(tag => tags.includes(tag))
+    && [name, ...tags].some(text => text.toLocaleLowerCase().includes(q.toLocaleLowerCase()))) ?? [] : [];
+  const stacks = matching.length ? { folders: matching, actions: controls, group: false } : library && (!filtered || entries) && folders ? { folders, actions: controls, group: true } : undefined;
+  const found = useFoundTemplates(templates && !picked ? searched : "");
+  const shown = total + matching.length + found.templates.length;
 
   function empty(): [icon: ReactElement, title: string, text?: string, action?: ReactNode] {
     const nothing = t("Nothing here yet");
@@ -118,16 +140,18 @@ export function Directory({ listing, t, recent }: { listing: Presentation; recen
   return <>
     {itemActions.dialogs}
     <AppHead title={heading} menu={menu}
-      count={<ResultCount data-feed-scope={place} data-result-count={total}>{total || null}</ResultCount>}
+      count={<ResultCount data-feed-scope={place} data-result-count={shown}>{shown || null}</ResultCount>}
       actions={<>
-        <DisplayMenu view={view} setView={setView} sort={query.sort} setSort={sort => change({ sort })} />
-        {!isVisitor(listing) && <UploadButton />}
+        <DisplayMenu view={view} setView={setView} sort={query.sort} setSort={sort => change({ sort })}><FilterItems parts={!visitor} params={params} tags={listing.tagCounts?.map(({ tag }) => tag) ?? []} change={change} /></DisplayMenu>
+        {!visitor && <UploadButton />}
       </>} />
-    {missed && <div className="px-6 pb-3 max-sm:px-4"><Banner again={() => void navigate({ pathname: "/", search: missed.search }, { replace: missed.stepped })}>
+    {missed && <div className="px-6 py-3 max-sm:px-4"><Banner again={() => void navigate({ pathname: "/", search: missed.search }, { replace: missed.stepped })}>
       {t("Could not load that part of the library.")}</Banner></div>}
-    <div className={cn(scrollClass, "outline-none")} ref={scroller} tabIndex={-1} onScroll={({ currentTarget: { scrollTop } }) => { scrolled.set(key, scrollTop); scrolled.set(address, scrollTop); }}>
-      {recent && !recent.ready ? <ResultsSkeleton />
-        : items.length > 0 ? <FeedResults view={view} items={items} actions={itemActions} removeRecent={recent?.remove} />
+    <div className={canvasClass} ref={scroller} tabIndex={-1} onScroll={({ currentTarget: { scrollTop } }) => { scrolled.set(key, scrollTop); scrolled.set(address, scrollTop); }}>
+      {recent && !recent.ready ? <ResultsSkeleton view={view} />
+        : items.length > 0 || shown > 0 ? <FeedResults view={view} items={items} entries={stacks?.group ? entries : undefined} stacks={stacks} actions={itemActions} removeRecent={recent?.remove}>
+          {found.templates.map(item => <TemplateCard key={item.id} item={item} workspaceId={found.workspaceId} view={view} />)}
+        </FeedResults>
         : <EmptyState icon={icon} title={title} actions={action}>{text}</EmptyState>}
       {(query.page > 0 || pages > 1) && <Pager page={query.page} pages={pages} onPage={page => change({ page: String(page) })} />}
     </div>

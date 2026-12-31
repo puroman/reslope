@@ -11,6 +11,15 @@ bun run --cwd apps/mobile bundle
 
 `bundle` writes the JavaScript for both systems to `apps/mobile/dist`. Expo's command line needs Node.js 22.13 or later, or 24.3 or later.
 
+## Open an artifact from the Home Screen
+
+From the menu on a library card or **More** in the reader, choose **Add to Home Screen**. By default, the shortcut shows **Reslope** and a generic icon. Turn on **Personalize shortcut** to choose another name or icon. These details can remain visible after sign-out.
+
+- **Android.** Tap **Request shortcut**, then confirm in the launcher. A request alone does not place the icon. If the launcher does not support pinning, use [the browser](../web/README.md#install-an-artifact) instead.
+- **iPhone and iPad.** Tap **Prepare shortcut**. In Apple's Shortcuts app, create a shortcut with Reslope's **Open Artifact** action. Choose the entry identified on the confirmation screen. Use the shortcut's details to **Add to Home Screen** and choose its final name and icon there. You can stop before adding it.
+
+A shortcut checks the original account and opens the latest accessible version. If you have signed out, sign back in with that account. When offline, only a matching copy you have already kept on this device can open. Removing a Home Screen icon leaves the artifact, sidebar pin and offline copy alone. To remove the Apple shortcut as well, delete it in Shortcuts.
+
 ## TestFlight updates
 
 Only official iOS builds opt in. In the release shell, export `RESLOPE_TESTFLIGHT=1`
@@ -19,7 +28,9 @@ before generating the iOS project and keep it set through the archive. Check tha
 Without this variable, builds use the embedded bundle and never contact the update service.
 
 The app starts from its last usable bundle while it checks for an update. A download
-takes effect at the next cold start. For an approved JavaScript or asset fix, run
+takes effect at the next cold start, or with **Update ready** in **Settings**. Below, **Settings** shows
+the release, the build and when the running update was made: "Reslope 0.5.0 (16) · Update 31 Dec, 07:35".
+The release is the version in the repository's `package.json`, so an update can bring a newer one. For an approved JavaScript or asset fix, run
 `RESLOPE_TESTFLIGHT=1 bunx eas-cli update --channel testflight --platform ios --environment production --message "Describe the fix"`
 from this folder. Compare the iOS runtime fingerprint with the installed build first.
 A different fingerprint needs a new archive. To withdraw a faulty update, use
@@ -169,9 +180,11 @@ The first page, **All artifacts**, includes unfiled work. Its order matches "All
 
 - **Loading** is the work of [`createFeed`](src/screens/feed.ts), without anything of a screen in it: one request at a time, the next page when the end comes near, each artifact once. If a page does not come, the list stays and says so at that place. When the person comes back after five minutes, the list is loaded again, but only if they are at its top.
 - **Every list** uses the same [`List`](src/screens/list.tsx): the whole library, the folders and the artifacts in one folder. It has what can happen to any of them: loading, nothing there, no answer, an end that does not come. The number beside a folder can be too high if somebody has taken away your access to an artifact in it.
+- **The pile of a collection** shows its three newest artifacts. A server that names `collection-entries` sends those of all collections, 48 in one answer, and one that names only `mixed-feed` those of the collections that changed last. For the others, and with an older server, each card asks by itself.
+- **Name and tags** of a collection are in its menu, in [`src/screens/collection-edit.tsx`](src/screens/collection-edit.tsx), if the server sends the tags of folders. Only what the person changed is sent.
 - **A folder that is gone** shows nothing. The server answers with the whole library then, so the app compares the folder in the answer.
 - **Pins** are in [`src/pins.ts`](src/pins.ts), for each account apart. A list shows the server's answer with the person's changes over it, so a change is there at once and goes away by itself if the server refuses. The page on top then says so, also if the person made the change on another one. A later answer replaces it.
-- **Search** lies over the lists of the library page, in [`src/screens/search.tsx`](src/screens/search.tsx). On an iPhone the field is the system's own, on Android a text field with Material's measures, because the search bar of Compose does not say what a person types. Each word has a list of its own, so an answer never comes below another word.
+- **Search** lies over the lists of the library page, in [`src/screens/search.tsx`](src/screens/search.tsx). On an iPhone the field is the system's own, on Android a text field with Material's measures, because the search bar of Compose does not say what a person types. Each word has a list of its own, so an answer never comes below another word. A server that names `library-search` finds artifacts, collections and templates in one list. An older one finds artifacts only.
 - **What was opened and searched for last** is in one file for each account, through [`src/recents.ts`](src/recents.ts). It has no address of a server. Signing out deletes it.
 - **The menu of a card** is [`HeldMenu`](src/parts/held-menu.tsx). It adds no host to a card: on an iPhone it is the router's link, on Android the menu is only made when somebody opens it. A screen reader gets its items as actions of the card.
 - **What the server answers** becomes an `Artifact` in [`src/artifacts.ts`](src/artifacts.ts), and a screen sees nothing else of it. A slug that cannot be one is left out there.
@@ -179,19 +192,20 @@ The first page, **All artifacts**, includes unfiled work. Its order matches "All
 - **Pictures on the phone** lie in one folder for each account in the system's cache folder, through [`src/covers.ts`](src/covers.ts). Signing out deletes the folder. A picture that shows shared data stays in memory, as the server asks.
 - **Neither system keeps an answer**, because its own cache is shared by all accounts and signing out does not clear it. `sender()` says so with every request.
 
-## Notifications
+## Inbox
 
-[`Notifications`](src/screens/notifications.tsx) is the only page with more than one account in it, so it has no key of an account.
+[`Notifications`](src/screens/notifications.tsx) is the Inbox, and the only page with more than one account in it, so it has no key of an account.
 
 - **One list for each account** is behind it, in [`createInbox`](src/screens/inbox.ts): each is a `createFeed` of its own and asks only its own server. The page shows them together, the newest first.
 - **It ends where the shortest one ends.** An account that has more could still bring something newer than what the others have below that time. So only that account is asked for the next page.
 - **An account that is signed out** takes its rows with it at once, and an answer that is still on its way is dropped.
 - **An account without an answer** gets a line above the list, and so does one that has to sign in again or has an address without encryption. Only if none answers does the page say so itself. A slow server holds the others back for two seconds at most.
 - **What the server says** becomes a `Notice` in [`src/notices.ts`](src/notices.ts). A row that cannot be read, or that the person may not open any more, is left out there. If a page has only such rows, the app looks at up to five more by itself.
-- **A tap** asks the server of that row where the comment is, and only then opens the artifact: with the account of the row, whatever library is open. The last tap counts, and none once the person has left the page or the app. If they may not open the discussion any more, now or later in the artifact, the app says so and the row goes.
-- **It counts as read** once the comment is on the page and the app in front, not with the tap. [`createComments`](src/screens/comments.ts) loads the thread and its replies up to the comment, also after the app was away, and [`marked.ts`](src/screens/marked.ts) tells the list, which does not ask again. A comment that the person has begun in another version is left alone meanwhile.
-- **Marking as read** without opening is a swipe to the right, or an action for a screen reader. "Mark all as read" tells each account the time of its newest unread row in the list, never "now": something newer can have come that the person has not seen. An account that did not hear it keeps its dots, and its line says so.
-- **The bell** has a dot while any account has something unread. [`useBell`](src/screens/bell.ts) asks each when the library comes to the front and then once a minute, and nothing while the app is away.
+- **A tap** opens [the message](src/screens/mail.tsx): all of its text, and its artifact as an attachment at the end. The cover is there only if the server sends one. This page belongs to one account, and closes when that is signed out.
+- **"Open in artifact"** asks the server where the comment is, and only then opens the artifact, with the account of the message, whatever library is open. Nothing opens once the person has left the page or the app. If they may not open the discussion any more, now or later in the artifact, the app says so and the row goes.
+- **It counts as read** when the message opens. If the server does not hear it, the row keeps its dot. In the artifact, [`createComments`](src/screens/comments.ts) loads the thread and its replies up to the comment, also after the app was away, and [`marked.ts`](src/screens/marked.ts) tells the list, which does not ask again. A comment that the person has begun in another version is left alone meanwhile.
+- **Marking as read** without opening is a swipe to the right, the menu of a held row, or an action for a screen reader. "Mark all as read" tells each account the time of its newest unread row in the list, never "now": something newer can have come that the person has not seen. An account that did not hear it keeps its dots, and its line says so.
+- **The button** in the header and the row in the sidebar have a dot while any account has something unread. [`useBell`](src/screens/bell.ts) asks each when the library comes to the front and then once a minute, and nothing while the app is away.
 - **A discussion of a separate link** needs that link, which the app has not got. Its row has the sign for the browser and opens there.
 
 ## A new artifact
@@ -207,15 +221,17 @@ The first page, **All artifacts**, includes unfiled work. Its order matches "All
 
 ## An open artifact
 
-A tap on any card opens [`ArtifactPage`](src/screens/artifact.tsx): the artifact on the whole screen, with one round button of the app over it, which opens to everything else. The system's own way back works too.
+A tap on any card opens [`ArtifactPage`](src/screens/artifact.tsx): the artifact below a bar in its own color, with Comments, Full screen and More. In full screen the bar makes way for one round button, which opens to everything else. The system's own way back works too.
 
 - **The address** of the page is the work of [`createReading`](src/screens/reading.ts), without anything of a screen in it. Whoever has the address can open the artifact for half an hour, so it lives there in memory and nowhere else. The route has the artifact's name, title and version.
 - **It is renewed** two minutes before it ends, and when the person comes back to the app after that. The page stays as it is. Each time they come back, the app also asks whether they may still open the artifact. If not, the page goes. Only [the server's own word](src/access.ts) counts for that: a "not found" of a firewall, a server in trouble or no network change nothing. If the whole session has ended meanwhile, the next link in the page leads to its first page, under a new session.
 - **A page that is missing** is no artifact that is missing. When a link in a page leads nowhere, the app asks for a new address, and the answer says which of the two it is.
+- **An artifact that asks for a passcode** is "not found" for the page's address too. So after each such answer, and only then, the app asks for the artifact itself, and only `main_passcode_required` opens [the page for the passcode](src/screens/passcode.tsx). Everything else stays "This artifact isn't here". Nobody who came with a share link is asked.
+- **The passcode** is in that field and in one request, and nowhere else. [The requests](../../packages/connections/README.md) keep the server's proof in memory, for at most 12 hours. After that, with a new passcode or after a restart of the app, the same page asks again, also in place of an open artifact. The phone keeps no copy of such an artifact.
 - **A newer version** that takes the place of the open one does not reload the page. It comes with the first link that fails.
 - **Below the clock** the page starts on both systems. On an iPhone it scrolls away under the clock, and a page with `viewport-fit=cover` has the whole screen. Android's web view cannot do either, so there every page ends at the clock, and above the three buttons on a phone that has them.
 - **Around the page** is its own color, not the app's. On a turned phone each side has the page's color at that side; if there are several, the one that covers most of it. The clock and Android's buttons are dark or light as that color needs it, whatever the phone has. Android 8 and 9 lay a veil of their own behind the three buttons. The app takes the color from the screen, so it follows while the person scrolls. On Android the page's own color beside a card counts, and a header over the whole width does too.
-- **The controls** are in [`controls.tsx`](src/screens/controls.tsx). The button opens to Comments, Share and More, and More to a menu. A touch of the page puts them away and still reaches the page: the app hears of it on the view around the web view, and puts nothing into the page.
+- **The controls** are in [`controls.tsx`](src/screens/controls.tsx). In full screen the button opens to Comments, Share and More, and More to a menu. A touch of the page puts them away and still reaches the page: the app hears of it on the view around the web view, and puts nothing into the page.
 - **They are one group,** [`ReaderGroup`](src/parts/reader-group.tsx): one surface that changes its shape, from the button to the row and to the menu. The button stays where it is and turns into "×". The version and short news are in it too. Only the way back is apart, at the top left. It comes with the open group, and hears nothing for the first third of a second, because it can appear where the person has just tapped twice.
 - **Where everything is** at each moment comes from [`group-shape.ts`](src/parts/group-shape.ts), from a few numbers between 0 and 1 that move like springs. Both run on the thread that draws, so a page that keeps the app busy does not stop a movement, and a tap in the middle of one turns it round. On an iPhone the glass is one view of SwiftUI that fills the surface: if SwiftUI changes the shape itself, it blurs the buttons away for that time. With "Reduce Motion" nothing moves and what is on the surface fades in.
 - **The group can be dragged** along both sides in each of its shapes. Its place counts for every artifact. The app keeps the button's part of the height, so it is right on another screen too. The group opens to the middle and its menu to the larger half. It makes way for the way back, the keyboard and the comments, and is at its place again after that.
@@ -336,7 +352,7 @@ Other apps can hand Reslope one page, PDF, Office file or archive. [`plugins/sha
 - **Requests** go through [`sender()`](src/request.ts): no cookies of the phone, no redirects, nothing outside the one server.
 - **What the app keeps** is one JSON file each for the servers and the settings, through [`src/files.ts`](src/files.ts). A secret never goes there.
 - **Comments that were not sent yet** are in one file for each account, through [`src/drafts.ts`](src/drafts.ts) and [`src/kept-texts.ts`](src/kept-texts.ts), for a week at most and in the browser's format. The phone's backup can hold them. Signing out deletes the file, and nothing written later brings it back.
-- **Colors, sizes and shadows** come from [`native.css`](../../packages/ui/design/native.css), which `bun scripts/design/tokens.mjs` writes together with the web's tokens. [Uniwind](https://docs.uniwind.dev) turns Tailwind classes into native styles. Light and dark follow the phone unless the person chooses one in Settings: [`src/settings.ts`](src/settings.ts) then sets it for the whole app before the first page, also for what the systems draw. Android hears it from [`modules/night-mode`](modules/night-mode) too: else a phone that turns from one side straight to the other brings its own light or dark back. Before Android 12 it still does.
+- **Colors, sizes and shadows** come from [`native.css`](../../packages/ui/design/native.css), which `bun scripts/design/tokens.mjs` writes together with the web's tokens. A color, a type step or a corner that is typed in stops `bun run lint`, in classes, styles and the systems' own parts: take one from there, or add it in [`palette.mjs`](../../scripts/design/palette.mjs). [`src/theme.ts`](src/theme.ts) gives them to code that takes no class. [Uniwind](https://docs.uniwind.dev) turns Tailwind classes into native styles. Light and dark follow the phone unless the person chooses one in Settings: [`src/settings.ts`](src/settings.ts) then sets it for the whole app before the first page, also for what the systems draw. Android hears it from [`modules/night-mode`](modules/night-mode) too: else a phone that turns from one side straight to the other brings its own light or dark back. Before Android 12 it still does.
 - **System parts** of a page, such as the header, groups of rows, icons, alerts, menus, sheets, short messages and the controls over an artifact, are in [`src/parts`](src/parts). Each has one set of properties for both systems. A part that needs its own Android version has it beside it in `.android.tsx`. A new icon is one line in [`icons.ts`](src/parts/icons.ts), with its name on each system.
 - **Shared code** such as [`packages/connections`](../../packages/connections) is read from its TypeScript source, without a build step.
 - **Text** goes through `t("English")` from [`src/i18n.ts`](src/i18n.ts), the same translator as on the web.

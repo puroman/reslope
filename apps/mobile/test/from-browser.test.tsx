@@ -107,7 +107,8 @@ it("leaves it to the page to say why there is nothing, and never goes back to th
   world.openInBrowser = () => { did.push("browser"); };
   await draw();
   await come();
-  assert.deepEqual(did, [`open ${id} plan Artifact`]);
+  // Without a title, which the server has not said.
+  assert.deepEqual(did, [`open ${id} plan`]);
 });
 
 describe("the browser over the app on an iPhone", () => {
@@ -136,6 +137,20 @@ describe("the browser over the app on an iPhone", () => {
     assert.doesNotMatch(document.body.textContent!, /Open with/);
     await gone();
     assert.match(document.body.textContent!, /Open with/);
+  });
+
+  // An iPhone asks the last system part in the window for the clock's color and the way to turn, and that has to be the page.
+  it("leaves nothing of \"Open with\" in the window before the question and after it", async () => {
+    phone.dismiss = async () => {};
+    await account("maya");
+    await account("leo");
+    await draw();
+    const { innerHTML } = document.querySelector("main:last-of-type")!;
+    assert.equal(innerHTML, "");
+    await come();
+    await press("maya@example.test");
+    await act(() => new Promise(done => setTimeout(done, 1_100)));
+    assert.equal(document.querySelector("main:last-of-type")!.innerHTML, "");
   });
 
   it("stays if the link is dropped, and only the last of two links goes on after it", async () => {
@@ -369,7 +384,7 @@ describe("a link never covers", () => {
     const first = answer;
     await come(link(`${server}/s/lunch`));
     await act(async () => { first({ card }); answer(); });
-    assert.deepEqual(did, [`open ${id} lunch Artifact`]);
+    assert.deepEqual(did, [`open ${id} lunch`]);
   });
 
   it("its own question", async () => {

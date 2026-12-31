@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { checkTextContrast, generate } from "./tokens.mjs";
+import { tint } from "../../apps/desktop/src/app/tint.ts";
+import { checkDesktop, checkPalettes, generate, themes } from "./palette.mjs";
+import { checkWebsite } from "./tokens.mjs";
 
 test("emits deterministic stylesheets for the approved palette", () => {
   const { files } = generate();
@@ -19,16 +21,51 @@ test("emits deterministic stylesheets for the approved palette", () => {
   assert.ok(compact.length < full.length);
 });
 
-test("checks WCAG AA text contrast against the rendered palette", () => {
-  assert.deepEqual(generate().contrastFailures, []);
-  const gray = L => ({ L, C: 0, H: 0 });
-  const names = generate().files["tokens.css"].match(/(?<=--)[\w-]+(?=:)/g).map(name => name.replace(/^color-/, ""));
-  const colors = Object.fromEntries(names.map(name => [name, gray(/foreground|text|^on-|^border-field$|^(sidebar-)?ring$/.test(name) ? 0 : 1)]));
-  colors.success = colors.destructive = gray(0);
-  colors["destructive-foreground"] = gray(1);
-  assert.deepEqual(checkTextContrast({ light: colors }), []);
-  assert.deepEqual(checkTextContrast({ light: { ...colors, "card-foreground": gray(.7) } }),
-    ["light card-foreground on card: 2.67:1 (requires 4.5:1)"]);
+test("rejects weak web text and focus rings", () => {
+  const { files } = generate();
+  const css = files["tokens.css"].replace(/--card-foreground: [^;]+/, "--card-foreground: oklch(70% 0 0)")
+    .replace(/--ring: [^;]+/, "--ring: #ffffff");
+  const failures = checkPalettes({ ...files, "tokens.css": css });
+  assert.ok(failures.includes("Web light card-foreground on card: 2.67:1 (requires 4.5:1)"));
+  assert.ok(failures.includes("Web light ring on card: 1.00:1 (requires 3:1)"));
+});
+
+for (const [name, system] of [["iPhone", "ios"], ["Android", "android"]]) {
+  test(`rejects a weak ${name} pair without changing the other phone`, () => {
+    const { files } = generate();
+    const css = files["native.css"].replace(new RegExp(`(@variant ${system} [^}]*--dark-grouped: )[^;]+`), "$1#ffffff");
+    const failures = checkPalettes({ ...files, "native.css": css });
+    assert.ok(failures.some(line => line.startsWith(`${name} dark foreground on grouped:`)));
+    assert.ok(failures.every(line => line.startsWith(name)));
+  });
+}
+
+test("rejects quiet desktop text that disappears only while pressing a button", () => {
+  assert.deepEqual(checkDesktop(tint), []);
+  const failures = checkDesktop(back => back === "#777777" ? { ...tint(back), press: tint(back).quiet } : tint(back));
+  assert.ok(failures.includes("Desktop #777777 quiet on press: 1.00:1 (requires 4.5:1)"));
+});
+
+const marketing = readFileSync(new URL("../../packages/ui/design/marketing.css", import.meta.url), "utf8");
+
+for (const mode of ["light", "dark"]) {
+  test(`rejects a weak website label in ${mode} mode`, () => {
+    assert.deepEqual(checkWebsite(marketing), []);
+    let index = 0;
+    const weak = marketing.replace(/--mkt-label-sky-ink: [^;]+/g, original =>
+      index++ === (mode === "light" ? 0 : 1) ? "--mkt-label-sky-ink: #888888" : original);
+    const failures = checkWebsite(weak);
+    assert.equal(failures.length, 1);
+    assert.ok(failures[0].startsWith(`Website ${mode} --mkt-label-sky-ink on --mkt-label-sky:`));
+  });
+}
+
+test("checks the terminal text inherited by both website palettes", () => {
+  const weak = marketing.replace(/--mkt-terminal-quiet: [^;]+/, "--mkt-terminal-quiet: #000000");
+  assert.deepEqual(checkWebsite(weak).map(line => line.split(":")[0]), [
+    "Website light --mkt-terminal-quiet on --mkt-terminal",
+    "Website dark --mkt-terminal-quiet on --mkt-terminal",
+  ]);
 });
 
 const block = (css, selector) => css.slice(css.indexOf(selector + " {")).match(/\{([^}]*)\}/)[1];
@@ -64,6 +101,28 @@ test("takes the installation's accent color for the brand and the focus ring onl
   assert.deepEqual(changed, ["ring", "sidebar-ring", "brand"]);
 });
 
+test("lets every theme and any accent through the contrast check", () => {
+  for (const theme of Object.keys(themes)) for (const accent of ["#76ded3", "#1e3a8a", "#facc15", "#dc2626", "#16a34a", "#7c3aed", "#000000", "#ffffff"]) {
+    assert.deepEqual(generate({ accent, theme }).contrastFailures, [], `${theme} ${accent}`);
+  }
+});
+
+test("gives a panel over an artifact its own quiet text, after everything that sets another", () => {
+  const css = generate().files["tokens.css"];
+  for (const tone of ["light", "dark"]) {
+    const rule = `html[data-canvas-tone="${tone}"] [data-on-canvas] {`, quiet = values(css.slice(css.indexOf(rule)).match(/\{([^}]*)\}/)[1]);
+    assert.deepEqual(Object.keys(quiet), ["muted-foreground", "color-text-secondary"]);
+    assert.ok(css.indexOf(rule) > css.lastIndexOf("--color-text-disabled"), tone);
+  }
+});
+
+test("a theme changes the grays only", () => {
+  const [ours, theirs] = ["neutral", "warm"].map(theme => values(block(generate({ theme }).files["tokens.css"], ":root")));
+  const changed = Object.keys(ours).filter(name => ours[name] !== theirs[name]);
+  assert.ok(changed.includes("background") && changed.includes("foreground"));
+  for (const name of ["card", "brand", "ring", "success", "destructive", "color-avatar-0"]) assert.ok(!changed.includes(name), name);
+});
+
 // `apps/mobile/test/theme.test.mts` compiles this file with Uniwind.
 const native = generate().files["native.css"];
 
@@ -73,13 +132,13 @@ test("gives an iPhone the web's colors and shadows, and Android the same but for
   const [light, dark] = [["light", ":root"], ["dark", 'html[data-theme="dark"]']].map(([mode, selector]) => {
     const tokens = values(block(web, selector));
     const expected = Object.fromEntries(Object.entries(tokens)
-      .filter(([name]) => !/^(chevron|glass|glass-strong)$/.test(name))
+      .filter(([name]) => !/^(chevron|glass|glass-strong|glass-panel)$/.test(name))
       .map(([name, value]) => [/^(color|shadow)-/.test(name) ? name : `color-${name}`, value.replace(/var\(--([\w-]+)\)/g, (_, source) => tokens[source])]));
     const shared = values(block(native, `@variant ${mode}`));
     const [ios, android] = systems.map(system => Object.fromEntries(Object.entries(shared)
       .map(([name, value]) => [name, value.replace(/var\(--([\w-]+)\)/, (_, source) => system[source])])));
-    const phoneOnly = Object.fromEntries(["accent-text", "sheet", "grouped", "tone"].map(name => [`color-${name}`, ios[`color-${name}`]]));
-    assert.deepEqual(ios, { ...expected, ...phoneOnly });
+    const phoneOnly = Object.fromEntries(["accent-text", "sheet", "grouped", "tone", "paper", "ink", "on-light", "glass", "mark", "logo", "drawer-near", "drawer-far", "drawer-solid"].map(name => [`color-${name}`, ios[`color-${name}`]]));
+    assert.deepEqual(ios, { ...expected, ...phoneOnly, "shadow-float": ios["shadow-float"] });
     assert.equal(phoneOnly["color-sheet"], expected["color-card"]);
     for (const name of ["background", "muted", "bg-active", "sheet", "grouped", "tone"]) assert.notEqual(android[`color-${name}`], ios[`color-${name}`], `${mode} ${name}`);
     assert.equal(android["color-foreground"], ios["color-foreground"]);
@@ -90,9 +149,11 @@ test("gives an iPhone the web's colors and shadows, and Android the same but for
 });
 
 test("gives native screens the web's radii and phone type", () => {
-  const theme = values(block(native, "@theme"));
+  const theme = values(block(native, "@theme static"));
   const tailwind = readFileSync(new URL("../../apps/web/src/tailwind.css", import.meta.url), "utf8");
   for (const [, step, sign, offset] of tailwind.matchAll(/--radius-(\w+): (?:calc\()?var\(--radius\)(?: ([+-]) (\d+)px\))?;/g)) {
+    // Only the web has the corner of its rows and fields.
+    if (step === "box") continue;
     assert.equal(theme[`radius-${step}`], `${8 + Number((sign ?? "+") + (offset ?? 0))}px`, step);
   }
   assert.equal(theme.spacing, "4px");

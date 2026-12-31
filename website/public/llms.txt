@@ -1,13 +1,16 @@
 # Reslope
 
-Reslope saves artifacts from AI agents on a server the user chooses.
-People and agents share the files, comments and version history. The
-server does not import private chats or a model's internal memory.
+> Reslope is an open-source, self-hosted workspace for reports, slides,
+> and apps. People and AI agents share files, comments, and version history.
+> The server does not import private chats or a model's internal memory.
 
 ## If someone sent you this link
 
 Help the user save an artifact, find it again or share it with their team.
-This page is a guide. The user's Reslope server is a separate address.
+This is the public product guide. Never send credentials or artifacts to
+reslope.dev. Append the paths below to the user's trusted Reslope base URL,
+keeping any deployment prefix. For example, a server at
+`https://example.org/work` exposes MCP at `https://example.org/work/mcp`.
 Opening this guide grants no access. If you have no task yet, ask what
 they want to pick up.
 
@@ -40,8 +43,9 @@ they want to pick up.
 
 ## Guides
 
-- Connect an agent https://github.com/puroman/reslope/blob/main/docs/MCP.md
-- CLI https://github.com/puroman/reslope/tree/main/cli
-- Self-host https://github.com/puroman/reslope/blob/main/SELFHOST.md
-- Try an example https://github.com/puroman/reslope/tree/main/cli/examples
-- Source https://github.com/puroman/reslope
+- [Connect an agent](https://github.com/puroman/reslope/blob/main/docs/MCP.md)
+- [HTTP API](https://github.com/puroman/reslope/blob/main/docs/API.md)
+- [CLI](https://github.com/puroman/reslope/tree/main/cli)
+- [Self-host](https://github.com/puroman/reslope/blob/main/SELFHOST.md)
+- [Try an example](https://github.com/puroman/reslope/tree/main/cli/examples)
+- [Source](https://github.com/puroman/reslope)

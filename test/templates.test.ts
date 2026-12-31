@@ -196,6 +196,9 @@ it("takes an agent with no artifacts from a task to an editable private copy and
   expect(personal).toMatchObject({ scope: "personal", canManage: true, versionId: source.versionId });
   expect((await call(agent, "template_save", { ...save, confirm_files: true })).data.id).toBe(personal.id);
   const saved = { id: personal.id };
+  vi.stubEnv("RESLOPE_BUILTIN_TEMPLATES", "off");
+  expect((await call(agent, "template_search")).data.templates).toMatchObject([saved]);
+  await expect(resource(agent, id)).rejects.toThrow();
   expect((await call(agent, "template_update", { ...saved, aliases: ["orchard"] })).data.aliases).toEqual(["orchard"]);
   expect((await call(agent, "template_search", { query: "orchard", scope: "personal" })).data.templates).toMatchObject([saved]);
   expect(await resource(agent, saved.id)).toMatchObject(saved);

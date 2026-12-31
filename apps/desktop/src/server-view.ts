@@ -6,12 +6,15 @@ import { endPage } from "./end-page";
 import { fromInterface, guardContents, guardSession } from "./guard";
 import { interfacePage, serveFiles } from "./interface";
 import { createReader, type PageReader } from "./reader";
-import { createSidebar, type PageSidebar } from "./sidebar";
+import { createSidebar, scripts, type PageSidebar } from "./sidebar";
 import { destination, isSignOut, mayInterfaceRequest, mayOpenPage, namesAccount, readArtifact, readerSlug, serverOf, wantsSession } from "./rules";
 import { forgetScript } from "./signed-out";
 import { isUnfinished } from "./unfinished";
+import type { Placement } from "./shortcuts/records";
 
 interface Host {
+  initialPage?: string;
+  shortcut(input: unknown, active: () => boolean): Promise<Placement>;
   /** Called with null when the page can be shown. */
   onTrouble(trouble: Trouble | null): void;
   /** The sidebar, the theme, the colour or the reader has changed. */
@@ -58,6 +61,12 @@ export interface ServerView {
   reader: PageReader;
   /** Undefined unless the page is one for an artifact. */
   reading(): Omit<Reading, "copies"> & { slug: string } | undefined;
+  /** Tells the page where the window has put it, and how large it is drawn. Until then it is invisible. False if it knows that already. Resolves when the page has drawn it. */
+  stand(place: "top" | "below", zoom: number): Promise<boolean>;
+  /** Whether this document has heard that. */
+  stands(): boolean;
+  /** The colour behind a page that has drawn nothing yet. Beside a sidebar the window has the ground, so the page is clear there. */
+  ground(color: string): void;
   /** The background of the artifact that the page shows. */
   color(): string | undefined;
   /** The artifact that the page shows. */
@@ -71,7 +80,7 @@ export interface ServerView {
   /** Opens an artifact of this server. */
   show(artifact: string): void;
   /** Opens a page of this server. */
-  open(address: string): void;
+  open(address: string, shortcut?: boolean): void;
   /** After a sign-out: takes away what the person wrote and opened. False if the page did not do it: then it has ended, because it could store the text again. */
   forget(): Promise<boolean>;
   /** Whether there is a page to go to, back with -1 and forward with 1, or one is on its way. */
@@ -96,7 +105,7 @@ let pages = 0;
 const withoutPlace = (address: string) => address.replace(/#.*$/, "");
 
 /** The interface for one server, in its own browser session. It gets the rules of the shell, and no preload script. */
-export function createServerView(isolated: WebPreferences, connection: Connection, partition: string, { onTrouble, onPage, onHome, onAddress, onStep, onDownload, inFront, there, reached, session: personsSession, account, signOut, signIn, askPerson, move, onRead, openHere, agents }: Host): ServerView {
+export function createServerView(isolated: WebPreferences, connection: Connection, partition: string, { onTrouble, onPage, onHome, onAddress, onStep, onDownload, inFront, there, reached, session: personsSession, account, signOut, signIn, askPerson, move, onRead, openHere, agents, initialPage, shortcut }: Host): ServerView {
   const own = session.fromPartition(partition), server = serverOf(connection);
   const scheme = server.origin.slice(0, server.origin.indexOf(":"));
   /** The one page load that the app is about to answer itself, instead of the server. */
@@ -106,7 +115,19 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   // Dialogs of a page would cover the whole window, and a page that loads could take the keyboard, even from behind.
   const view = new WebContentsView({ webPreferences: { ...isolated, session: own, disableDialogs: true, focusOnNavigation: false } });
   const contents = view.webContents;
-  guardContents(contents, server, () => void signInAgain(), askPerson, move, openHere, agents);
+  guardContents(contents, server, () => void signInAgain(), askPerson, move, openHere, agents, () => {
+    // Read only from our bundled top frame. The navigation carries no arguments.
+    const frame = contents.mainFrame;
+    const active = () => !contents.isDestroyed() && frame === contents.mainFrame && inFront() && there();
+    void frame.executeJavaScript("window.reslopeShortcut?.take()").then(async intent => {
+      if (!intent || typeof intent !== "object" || !("id" in intent) || !("input" in intent) ||
+          typeof intent.id !== "string" || !/^[a-f0-9-]{36}$/.test(intent.id)) return;
+      const answer = await shortcut(intent.input, active).catch(() => "failed");
+      if (!contents.isDestroyed() && frame === contents.mainFrame) {
+        await frame.executeJavaScript(`window.reslopeShortcut?.finish(${JSON.stringify(intent.id)}, ${JSON.stringify(answer)})`);
+      }
+    }).catch(() => {});
+  });
   const download = (event: { preventDefault(): void }, _item: unknown, from: unknown) => {
     if (from !== contents || !inFront()) event.preventDefault();
     else onDownload();
@@ -117,10 +138,25 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   contents.on("will-prevent-unload", event => event.preventDefault());
 
   // Asynchronous, so that a page that has just closed is a refusal like any other.
-  const sidebar = createSidebar(async script => contents.mainFrame.executeJavaScript(script), onPage);
-  const reader = createReader(async script => contents.mainFrame.executeJavaScript(script), onPage, onHome);
+  // The end of a page is also news of both, and then nobody can ask the page anything.
+  const says = () => { if (!contents.isDestroyed()) onPage(); };
+  const sidebar = createSidebar(async script => contents.mainFrame.executeJavaScript(script), says);
+  const reader = createReader(async script => contents.mainFrame.executeJavaScript(script), says, onHome);
   /** Another number on each page, and how many pages have begun to load. */
   let at = 0, left = 0, path = "";
+  let stood: { place: "top" | "below"; zoom: number } | null = null, documents = 0, ground = "#00000000";
+  const paint = () => view.setBackgroundColor(stood?.place === "top" ? "#00000000" : ground);
+  async function stand(place: "top" | "below", zoom: number) {
+    if (stood?.place === place && stood.zoom === zoom || contents.isDestroyed()) return false;
+    const mine = documents, before = stood;
+    if (place === "top") view.setBackgroundColor("#00000000");
+    // A page that hangs shows itself after a moment: see base.css of apps/web.
+    await Promise.race([pause(1000), contents.mainFrame.executeJavaScript(scripts.stand(place, zoom)).catch(() => {})]);
+    if (mine !== documents || contents.isDestroyed()) return false;
+    stood = { place, zoom };
+    if (before?.place !== place) paint();
+    return true;
+  }
   const pathOf = (address: string) => address.replace(/[?#].*/s, "");
   /** A page often writes its own address anew, above all while it starts. That makes no other page of it. */
   const isSamePage = (address: string) => pathOf(address) === path;
@@ -279,6 +315,9 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     broken = false;
     at = ++pages;
     path = pathOf(address);
+    documents++;
+    stood = null;
+    paint();
     sidebar.page(false);
     reader.page(false);
     onPage();
@@ -290,6 +329,10 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     if (!isMainFrame || isSamePage(address)) return;
     at = ++pages;
     path = pathOf(address);
+    if (last && readerSlug(address, server) === null) setTimeout(() => {
+      last = undefined;
+      says();
+    }, 500);
     // The colour of an artifact ends with its address.
     onPage();
   });
@@ -345,7 +388,12 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   });
 
   // The promise is of no use: it also fails when the load before this one was stopped.
-  const open = (address: string) => { contents.loadURL(address).catch(() => {}); };
+  const open = (address: string, shortcut = false) => {
+    // A cached reader may belong to a different artifact, or access to it may
+    // have ended. Keep the shell above it until the new page and session agree.
+    if (shortcut) set("loading");
+    contents.loadURL(address).catch(() => {});
+  };
   const home = connection.baseUrl + "/";
   const reload = () => {
     turn++;
@@ -382,15 +430,20 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     }
     return result === "ready";
   }
-  open(home);
+  open(initialPage ?? home);
+  /** The address changes a moment before the page does, and until then the strip stays above the artifact. */
+  let last: ReturnType<ServerView["reading"]>;
   function reading() {
     const slug = readerSlug(contents.getURL(), server);
-    if (slug === null) return;
+    if (slug === null) return sidebar.kind() === "page" ? last : last = undefined;
     const said = reader.state() ?? undefined, zoom = contents.getZoomFactor();
-    return { at, silent: reader.silent(), said: said && { ...said, tab: said.tab && { ...said.tab, left: said.tab.left * zoom, width: said.tab.width * zoom } }, slug };
+    return last = { at, silent: reader.silent(), said: said && { ...said, tab: said.tab && { ...said.tab, left: said.tab.left * zoom, width: said.tab.width * zoom } }, slug };
   }
   const inReader = () => readerSlug(contents.getURL(), server) !== null;
-  return { view, sidebar, reader, reading, color: () => inReader() ? sidebar.color() : undefined, artifact: () => inReader() ? read : undefined, reload, unfinished: unfinishedNow, back, tell: script => {
+  return { view, sidebar, reader, reading, stand, stands: () => !!stood, ground: color => {
+    ground = color;
+    paint();
+  }, color: () => inReader() ? sidebar.color() : undefined, artifact: () => inReader() ? read : undefined, reload, unfinished: unfinishedNow, back, tell: script => {
     if (script === told) return;
     told = script;
     say();

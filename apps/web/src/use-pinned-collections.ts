@@ -12,7 +12,7 @@ function parse(raw: string | null): Record<string, string[]> {
 }
 
 /**
- * The collections an account keeps in the sidebar of this browser. Only their ids are stored, under a digest of the account.
+ * The collections and filters an account keeps in the sidebar of this browser, under a digest of the account. Of a collection only the id is stored, of a filter its address.
  * The names come from the account's own list, so a collection that is gone or belongs to somebody else shows nothing.
  */
 export function usePinnedCollections({ viewer, anonymous, folders = [] }: Partial<Pick<Presentation, "viewer" | "anonymous" | "folders">>) {
@@ -21,9 +21,11 @@ export function usePinnedCollections({ viewer, anonymous, folders = [] }: Partia
   const ids = (owner && Object.hasOwn(all, owner) && all[owner]) || [];
   function toggle(id: string) {
     if (!owner) return;
-    const now = parse(readLocal(KEY)), mine = (Object.hasOwn(now, owner) ? now[owner]! : []).filter(kept => kept === id || folders.some(folder => folder.id === kept));
+    const now = parse(readLocal(KEY)), mine = (Object.hasOwn(now, owner) ? now[owner]! : []).filter(kept => kept === id || kept.startsWith("?") || folders.some(folder => folder.id === kept));
     writeLocal(KEY, JSON.stringify({ ...now, [owner]: mine.includes(id) ? mine.filter(kept => kept !== id) : [...mine, id] }));
   }
-  return { pinned: ids.flatMap(id => folders.find(folder => folder.id === id) ?? []), has: (id: string) => ids.includes(id), toggle };
+  return { pinned: ids.flatMap(id => folders.find(folder => folder.id === id) ?? []), filters: ids.filter(id => id.startsWith("?")),
+    /** Whether there is somebody to keep them for. */
+    mine: Boolean(owner), has: (id: string) => ids.includes(id), toggle };
 }
 export type PinnedCollections = ReturnType<typeof usePinnedCollections>;

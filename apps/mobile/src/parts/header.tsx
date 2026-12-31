@@ -6,12 +6,14 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ScrollToTopGuard } from "react-native-screens/experimental";
 import type { Library } from "@/data";
 import { t } from "@/i18n";
+import { useColors } from "@/theme";
 import { Filled } from "./button";
+import { isDark } from "./contrast";
+import { headerMenu, type HeaderMenu } from "./header-menu";
 import { icons, type IconName } from "./icons";
 import { Icon } from "./icon";
 import { useServerIcon } from "./identity";
 import { Surface } from "./surface";
-import type { MenuItem } from "./menu";
 
 type ButtonIcon = ComponentProps<typeof Stack.Toolbar.Button>["icon"];
 
@@ -25,9 +27,15 @@ interface HeaderProps {
   action?: { label: string; disabled?: boolean; busy?: boolean; part?: number; onPress: () => void };
   /** Something else has its place now. */
   hidden?: boolean;
-  buttons?: { icon: IconName; label: string; onPress: () => void }[];
+  /** The page below has colors of its own, so on an iPhone too it begins under the header and does not shine through it. */
+  solid?: boolean;
+  /** The color of the page below, which the header continues. */
+  color?: string;
+  /** Before the buttons. */
+  display?: HeaderMenu;
+  buttons?: { icon: IconName; label: string; disabled?: boolean; onPress: () => void }[];
   /** What the button with the three dots offers. */
-  more?: Pick<MenuItem, "title" | "icon" | "onPress">[];
+  more?: HeaderMenu["items"];
 }
 
 /** The system toolbar supplies the iPhone's glass, just like the bell on the right. */
@@ -39,7 +47,7 @@ function ServerButton({ library, about, onPress }: NonNullable<HeaderProps["menu
     </Stack.Toolbar>
   );
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={about} onPress={onPress} className="size-11 items-center justify-center active:opacity-60">
+    <Pressable accessibilityRole="button" accessibilityLabel={about} onPress={onPress} className="mr-3 size-11 items-center justify-center active:opacity-60">
       <Surface />
       <Icon name={name} size={23} color={color} />
     </Pressable>
@@ -48,11 +56,11 @@ function ServerButton({ library, about, onPress }: NonNullable<HeaderProps["menu
 
 /** The navigator's own header with the way back, a title and buttons on the right. On an iPhone the page scrolls under
     it. A screen without this has no header. */
-export function Header({ title, menu, onCancel, action: finish, hidden, buttons = [], more = [] }: HeaderProps) {
-  const action = Platform.OS === "ios" ? finish : undefined;
+export function Header({ title, menu, onCancel, action: finish, hidden, solid, color, display, buttons = [], more = [] }: HeaderProps) {
+  const action = Platform.OS === "ios" ? finish : undefined, colors = useColors(), ink = color && colors[isDark(color) ? "paper" : "on-light"];
   return (
     <>
-      <Stack.Screen options={{ headerShown: !hidden, title, ...(menu && {
+      <Stack.Screen options={{ headerShown: !hidden, title, ...(solid && { headerTransparent: false, headerStyle: { backgroundColor: color ?? colors.background }, headerTintColor: ink, headerShadowVisible: Platform.OS === "ios", ...(color && { headerUserInterfaceStyle: isDark(color) ? "dark" as const : "light" as const }) }), ...(menu && {
         headerTitle: menu.hideTitle ? "" : title,
         ...(Platform.OS !== "ios" && { headerLeft: () => <ServerButton {...menu} /> }),
       }) }} />
@@ -74,19 +82,16 @@ export function Header({ title, menu, onCancel, action: finish, hidden, buttons 
                 <Pressable accessibilityRole="button" accessibilityLabel={action.part === undefined ? action.label : t("Publishing… {percent}%", { percent: action.part })} aria-busy={Boolean(action.busy)} disabled={action.disabled || action.busy} onPress={action.onPress}
                   className={`h-11 min-w-16 items-center justify-center overflow-hidden rounded-full bg-primary px-4 active:opacity-80 ${action.part === undefined ? "disabled:opacity-64" : ""}`}>
                   {action.part !== undefined && <Filled part={action.part} />}
-                  <Text allowFontScaling={false} className="text-[17px] font-medium text-primary-foreground">{action.label}</Text>
+                  <Text allowFontScaling={false} className="text-plain-lg font-medium text-primary-foreground">{action.label}</Text>
                 </Pressable>
               </ScrollToTopGuard>
             </Stack.Toolbar.View>
           )}
-          {buttons.map(({ icon, label, onPress }, place) => (
-            <Stack.Toolbar.Button key={place} icon={icons[icon] as ButtonIcon} accessibilityLabel={label} onPress={onPress} />
+          {display && headerMenu(display, ink)}
+          {buttons.map(({ icon, label, disabled, onPress }, place) => (
+            <Stack.Toolbar.Button key={place} icon={icons[icon] as ButtonIcon} tintColor={ink} accessibilityLabel={label} disabled={disabled} onPress={onPress} />
           ))}
-          {more.length > 0 && (
-            <Stack.Toolbar.Menu icon={icons.more as ButtonIcon} accessibilityLabel={t("More")}>
-              {more.map(({ title, icon, onPress }) => <Stack.Toolbar.MenuAction key={title} icon={icon && icons[icon] as ButtonIcon} onPress={onPress}>{title}</Stack.Toolbar.MenuAction>)}
-            </Stack.Toolbar.Menu>
-          )}
+          {headerMenu({ icon: "more", label: t("More"), items: more }, ink)}
         </Stack.Toolbar>
       )}
     </>
