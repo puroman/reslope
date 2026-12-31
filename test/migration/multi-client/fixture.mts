@@ -56,12 +56,30 @@ export async function signedOutContext(browser: Browser, publicUrl: string) {
 }
 
 export async function openPage(page: Page, url: string) {
-  const response = await page.goto(url, { waitUntil: "domcontentloaded" });
+  // After a redirect Puppeteer can report the new page before the answer that brought it; `goto` then returns without one.
+  const answer = page.waitForResponse(r => r.request().isNavigationRequest() && r.frame() === page.mainFrame()
+    && (r.status() < 300 || r.status() >= 400)).catch(() => null);
+  const response = await page.goto(url, { waitUntil: "domcontentloaded" }) ?? await answer;
   assert.equal(response?.status(), 200, new URL(url).pathname);
   return response;
 }
 
-export { hideReader, openReaderMore, readerItem, readerMenu, revealReader } from "../../../apps/web/test/chromium.mts";
+export { chooseFilter, hideReader, openPlace, openReaderMore, readerItem, readerMenu, revealReader } from "../../../apps/web/test/chromium.mts";
+
+/** Who is signed in stands in the first row of the sidebar, and the menu of the account beside it. */
+export const accountName = ".app-brand-account";
+export async function signedInAs(page: Page, name: string) {
+  await page.waitForFunction((row, name) => !document.getElementById("web-state") && document.querySelector(row)?.textContent === name, { polling: 100 }, accountName, name);
+}
+
+export async function openAccountMenu(page: Page, name: string) {
+  await signedInAs(page, name);
+  // A narrow window has the sidebar in a drawer.
+  const closed = '[aria-controls="feed-filters"][aria-expanded="false"]';
+  if (await page.$(closed)) await page.locator(closed).click();
+  await page.locator('#feed-filters ::-p-aria([name="Account"][role="button"])').click();
+  await page.waitForSelector('[role="menu"][data-open]', { visible: true });
+}
 
 export async function settleWelcome(page: Page) {
   await page.waitForSelector(".toast[data-notice=welcome]", { visible: true });

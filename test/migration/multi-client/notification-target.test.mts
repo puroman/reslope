@@ -60,27 +60,28 @@ for (const mount of ["", "/migration"]) {
       }, token);
 
       await openPage(member, publicUrl + "/");
-      await member.locator("button.notification-bell").click();
-      const link = '::-p-aria([name="Notifications"][role="dialog"]) .notification-row > a';
+      const inbox = "#feed-inbox", list = "[data-inbox-list] [data-message]", link = "[data-open] a[data-artifact-link]";
+      await member.waitForSelector(inbox + ' [aria-label="Some unread"]', { visible: true });
+      await member.locator(inbox).click();
       await member.waitForSelector(link, { visible: true });
-      await capture(member, mount, "drawer");
+      assert.equal(new URL(member.url()).pathname, mount + "/inbox");
+      await capture(member, mount, "inbox");
       await member.setViewport({ width: 390, height: 844 });
-      await member.waitForFunction(() => {
-        const box = document.querySelector('[role=dialog]')?.getBoundingClientRect();
+      await member.waitForSelector(link, { hidden: true });
+      await member.waitForFunction(list => {
+        const box = document.querySelector(list)?.getBoundingClientRect();
         return box && box.left >= 0 && box.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth;
-      });
+      }, {}, list);
       await member.setViewport({ width: 1440, height: 960 });
-      await member.waitForSelector("button.notification-bell", { visible: true });
-      await member.keyboard.press("Escape");
-      await member.waitForSelector("button.notification-bell:focus");
-      await member.locator("button.notification-bell").click();
       await member.waitForSelector(link, { visible: true });
+      // Nothing was pressed yet, so the visit of the discussion is what reads it.
+      assert.equal(await member.evaluate(async url => (await (await fetch(url)).json()).hasUnread, publicUrl + "/api/v1/notifications?badge=1"), true);
       const target = new URL(await member.$eval(link, el => el.href));
       assert.ok(target.pathname.startsWith(mount + "/notifications/"));
       const messageId = target.searchParams.get("message");
       assert.equal(messageId, reply.id);
-      const [opened] = await Promise.all([member.waitForNavigation(), member.click(link)]);
-      assert.equal(opened!.status(), 200);
+      await member.click(link);
+      await member.waitForFunction(path => location.pathname === path, {}, target.pathname);
       await member.waitForFunction(({ id, detailText }) => [...document.querySelectorAll(".comment-conversation [data-message-id]")]
         .some(el => (el as HTMLElement).dataset.messageId === id && el.textContent.includes(detailText)), {}, { id: messageId, detailText });
       assert.equal(await member.$eval(".fs-viewer h1", el => el.textContent), title);
@@ -97,6 +98,7 @@ for (const mount of ["", "/migration"]) {
         return response.ok && (await response.json()).hasUnread === false;
       }, { polling: 250 }, publicUrl + "/api/v1/notifications?badge=1");
       await capture(member, mount, "reply");
+      assert.equal((await member.reload())!.status(), 200, "the address opens by itself too");
 
       await openPage(owner, target.href);
       const unavailable = 'main ::-p-aria([name="You cannot open this discussion"][role="heading"])';
