@@ -12,8 +12,8 @@
   --bg-soft: #f5f5f7;
   --bg-elev: #ffffff;
   --fg: #1d1d1f;
-  --fg-muted: #6e6e73;
-  --fg-faint: #86868b;
+  --fg-muted: #646469;
+  --fg-faint: #68686d;
   --line: rgba(0, 0, 0, 0.08);
   --line-strong: rgba(0, 0, 0, 0.16);
   --card-ring: rgba(0, 0, 0, 0.055);
@@ -26,7 +26,7 @@
   --btn-soft-bg: #f5f5f7;
   --btn-soft-fg: #1d1d1f;
   --brand: #76ded3;
-  --brand-ink: #0f766e;
+  --brand-ink: #0b6962;
   --sky: #0071e3;
   --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", system-ui, sans-serif;
   --font-mono: ui-monospace, "SF Mono", "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
@@ -41,7 +41,7 @@
     --bg-elev: #1d1d21;
     --fg: #f5f5f7;
     --fg-muted: #a1a1a8;
-    --fg-faint: #76767e;
+    --fg-faint: #a5a5ae;
     --line: rgba(255, 255, 255, 0.09);
     --line-strong: rgba(255, 255, 255, 0.18);
     --card-ring: rgba(255, 255, 255, 0.08);
@@ -472,11 +472,11 @@ button {
 
 .win {
   --w-ink: #1d1d1f;
-  --w-ink-2: #6e6e73;
+  --w-ink-2: #636369;
   --w-rule: rgba(0, 0, 0, 0.08);
   --w-fill: #f5f5f7;
   --w-page: #ffffff;
-  --w-teal: #0f766e;
+  --w-teal: #09645e;
   --w-teal-bg: #e6f7f5;
   color: var(--w-ink);
   border-radius: 14px;
@@ -744,7 +744,7 @@ button {
 
 .comment-card { padding: 11px 12px; border-radius: 10px; background: var(--w-fill); display: flex; flex-direction: column; gap: 5px; transition: opacity 0.22s; }
 .comment-card.is-resolved { background: #f2fbf9; border: 1px solid rgba(15, 118, 110, 0.16); }
-.comment-card.is-dim { opacity: 0.48; }
+.comment-card.is-dim { opacity: .92; }
 .comment-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
 .comment-author { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--w-ink); }
 .avatar { width: 19px; height: 19px; border-radius: 50%; display: grid; place-items: center; font-size: 10px; font-weight: 700; color: #ffffff; flex: none; }
@@ -807,7 +807,6 @@ button {
   .composer-tag { color: var(--w-ink); }
   .panel-composer, .hm-kpi, .hm-poll-row, .hm-diff { background: var(--w-fill); border-color: var(--w-rule); }
   .comment-card.is-resolved, .version-row[aria-pressed="true"] { background: var(--w-teal-bg); }
-  .comment-card.is-dim { opacity: .68; }
   .comment-text, .hm-diff-line { color: #dcdee5; }
   .avatar.is-codex { background: #585a64; }
   .bike-bar i { background: #6287b3; }
