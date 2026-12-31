@@ -2,7 +2,8 @@ import { AjvJsonSchemaValidator } from "@modelcontextprotocol/sdk/validation/ajv
 import { beforeEach, expect, it } from "vitest";
 import { rbacQuery } from "@/lib/db";
 import { routes } from "../apps/api/src/http/listener";
-import contract from "../packages/contracts/routes/directory.json";
+// @ts-expect-error The generator is a plain script without types.
+import document from "../scripts/migration/openapi.mjs";
 import { artifactStatusSchema } from "@reslope/contracts/artifact-status";
 import { configureLogin, publication, request, signIn, workspace } from "./fixtures/administration";
 import { expectFields, typeOf, values } from "./fixtures/api-contract";
@@ -61,10 +62,10 @@ it("answers with every documented field, with each of its types", async () => {
     for (const value of values(answers[0], field.replace("sites", "pinnedSites").split("."))) expect(types, "pinned " + field).toContain(types[0].startsWith('"') ? JSON.stringify(value) : typeOf(value));
   }
   for (const answer of answers) expect(Object.keys(answer.cards).sort()).toEqual(slugs(answer.sites).sort());
-  const { schemas } = contract, validator = new AjvJsonSchemaValidator();
+  const { schemas } = document.components, validator = new AjvJsonSchemaValidator();
   const all = { ...schemas, ArtifactStatus: z.toJSONSchema(artifactStatusSchema, { io: "input" }) };
   const check = validator.getValidator({ ...schemas.FeedPage, components: { schemas: all } } as never);
-  for (const answer of answers) expect(check(answer)).toMatchObject({ valid: true });
+  for (const answer of [...answers, await feed(ada, "&entries=mixed"), await feed(ada, "&entries=search&q=crm")]) expect(check(answer)).toMatchObject({ valid: true });
   answers[0].added = answers[0].sites[0].added = answers[0].sites[0].status.added = 1;
   expect(check(answers[0]), "a new field").toMatchObject({ valid: true });
   delete answers[0].total;
