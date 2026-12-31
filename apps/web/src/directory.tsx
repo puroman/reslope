@@ -115,11 +115,12 @@ export function Directory({ listing, t, recent }: { listing: Presentation; recen
   </>;
 
   /** The library shows its collections as stacks. A search there also finds collections and templates, on its first page. */
-  const library = !recent && place === "feed" && folderId === "all" && !hidden.length, searched = library && query.page === 0 ? q : "";
-  const picked = library && query.page === 0 && query.tags.length > 0;
+  const library = !recent && place === "feed" && folderId === "all" && !hidden.length;
+  /** Without entries from the server, the browser looks for these itself. */
+  const searched = library && !entries && query.page === 0 ? q : "", picked = library && query.page === 0 && query.tags.length > 0;
   const matching = searched || picked ? folders?.filter(({ name, tags = [] }) => query.tags.every(tag => tags.includes(tag))
     && [name, ...tags].some(text => text.toLocaleLowerCase().includes(q.toLocaleLowerCase()))) ?? [] : [];
-  const stacks = matching.length ? { folders: matching, actions: controls, group: false } : library && !filtered && folders ? { folders, actions: controls, group: true } : undefined;
+  const stacks = matching.length ? { folders: matching, actions: controls, group: false } : library && (!filtered || entries) && folders ? { folders, actions: controls, group: true } : undefined;
   const found = useFoundTemplates(templates && !picked ? searched : "");
   const shown = total + matching.length + found.templates.length;
 

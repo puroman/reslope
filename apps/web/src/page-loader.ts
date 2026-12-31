@@ -43,9 +43,8 @@ function accountListing(page: FeedPage, most: number): Presentation {
   };
   return {
     items: sites.slice(0, most).map(item),
-    // Templates come only with a search.
-    entries: entries?.slice(0, most).flatMap(entry => entry.kind === "template" ? [] : entry.kind === "artifact" ? entry.slug
-      : { folder: { id: entry.id, name: entry.name, count: entry.count, tags: folders.folders.find(({ id }) => id === entry.id)?.tags }, items: entry.previews.map(item) }),
+    entries: entries?.slice(0, most).map(entry => entry.kind === "artifact" ? entry.slug
+      : entry.kind === "template" ? { template: entry.template, workspaceId: entry.workspaceId } : { folder: { id: entry.id, name: entry.name, count: entry.count, tags: folders.folders.find(({ id }) => id === entry.id)?.tags }, items: entry.previews.map(item) }),
     total,
     query,
     viewer: { identityDigest: sha256Hex(viewer.userId), name: viewer.displayName, guest: viewer.guest },
@@ -66,7 +65,7 @@ export type PageLoaderOptions = {
 };
 
 /** What makes the library a list of something else than all of it, where a collection is no entry. */
-const NARROWING = ["scope", "tab", "folder", "q", "tag", "kind", "sharing", "include_drafts", "include_retired"];
+const NARROWING = ["scope", "tab", "folder", "tag", "kind", "sharing", "include_drafts", "include_retired"];
 const isWhole = (params: URLSearchParams) => NARROWING.every(name => ["", "all", "feed"].includes(params.get(name)?.trim() ?? ""));
 
 /** In the desktop app a request also waits until the person has a session, which takes a slow server several answers. The app itself says when a server cannot be reached. */
@@ -220,7 +219,8 @@ export function createPageLoader({ readLaunch, apiClient, basePath, publicBase, 
       if (asked.get("scope") === "collections") asked.delete("tag");
       const asking = apiClient.instance(signal).then(instance => { features = instance.features ?? []; return instance; });
       asked.delete("entries");
-      if (isWhole(asked) && (features ?? (await asking).features)?.includes("mixed-feed")) asked.set("entries", "mixed");
+      const entries = asked.get("q")?.trim() ? "search" : "mixed";
+      if (isWhole(asked) && (features ?? (await asking).features)?.includes(entries === "search" ? "library-search" : "mixed-feed")) asked.set("entries", entries);
       const [instance, feed] = await Promise.all([asking,
         apiClient.feed(asked, { ...browser, controls: "cards" })
           .then(page => accountListing(page, most))
