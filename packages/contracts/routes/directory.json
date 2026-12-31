@@ -60,7 +60,7 @@
           {
             "name": "sort",
             "in": "query",
-            "description": "Sort by descending update time or case-insensitive title. Both orders break ties by slug.",
+            "description": "Sort by descending update time or case-insensitive title. Entry pages compare the first 256 title characters and break ties by kind and identifier. Artifact-only pages break ties by slug.",
             "schema": {
               "type": "string",
               "enum": [
