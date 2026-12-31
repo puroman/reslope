@@ -204,7 +204,8 @@ export type DevicePoll =
   | DeviceApproval;
 export interface DeviceApproval { status: "approved"; token: string; user: { email?: string; id?: string }; access?: "full" | "read"; scopes?: string[]; expiresAt?: number | null }
 
-export interface Folder { id: string; name: string; createdAt: number }
+/** `tags` needs the feature `folder-tags`. */
+export interface Folder { id: string; name: string; createdAt: number; tags?: string[] }
 /** My folders, and the folder of each artifact that is in one. */
 export interface FolderState { folders: Folder[]; assign: Record<string, string> }
 /** `audience` is the server's word, see audience.ts. */
@@ -274,7 +275,9 @@ export interface ConnectorKey extends Partial<ConnectorStatus> { name: string; h
 /** Without `available`, the discussion cannot be opened any more, and the texts are missing. */
 export type Notification = { id: string; createdAt: number; readAt: number | null } & ({ available: false } | {
   available: true; threadId: string; messageId: string; author: string | null; agent: boolean; mentioned: boolean; excerpt: string;
-  siteTitle: string; versionNumber: number; shared: boolean; shareLabel: string | null });
+  siteTitle: string; versionNumber: number; shared: boolean; shareLabel: string | null;
+  /** From servers with `notification-artifact`, while I can open the artifact at its main address. */
+  artifact?: { slug: string; versionId: string } });
 export interface Me { token?: { id?: string; access?: "full" | "read"; scopes?: string[]; expiresAt?: number | null }; operator?: boolean; isAdmin?: boolean; uploadLimits?: UploadLimits; dataLimits?: DataLimits; user: { id: string; email?: string; displayName?: string; guest?: boolean } | null; oidcEnabled: boolean }
 
 /**
@@ -906,6 +909,7 @@ export class ReslopeClient {
   listFolders() { return this.get<FolderState>("/api/v1/me/folders"); }
   createFolder(name: string) { return this.post<{ folder: Folder }>("/api/v1/me/folders", { name }); }
   renameFolder(id: string, name: string) { return this.request<{ ok: boolean }>("PATCH", "/api/v1/me/folders/" + enc(id), { body: { name } }); }
+  setFolderTags(id: string, tags: string[]) { return this.request<{ ok: boolean; folder: Folder }>("PATCH", "/api/v1/me/folders/" + enc(id), { body: { tags } }); }
   deleteFolder(id: string) { return this.request<{ deleted: boolean }>("DELETE", "/api/v1/me/folders/" + enc(id)); }
   importFolders(file: object) { return this.post<FolderState & { report: { foldersCreated: number; sitesFiled: number } }>("/api/v1/me/folders/import", file); }
   /** Files all of them or none. Without the `confirmation` of a preview it only answers with that preview. */
@@ -1104,7 +1108,7 @@ export class ReslopeClient {
   grep(args: GrepRequest & { slug: string }) {
     return this.get<GrepAnswer>(renderRetrievalHttpCall({ op: "grep", args }).path);
   }
-  tagCatalog() { return this.get<{ groups: { name: string; label: string }[]; tags: { tag: string; count: number }[] }>("/api/v1/tags"); }
+  tagCatalog() { return this.get<{ groups: { name: string; label: string }[]; tags: { tag: string; count: number; folders?: number }[] }>("/api/v1/tags"); }
   siteTags(slug: string) { return this.get<{ tags: string[] }>(site(slug) + "/tags"); }
   setSiteTags(slug: string, tags: string[]) { return this.put<{ tags: string[]; newTags: string[] }>(site(slug) + "/tags", { tags }); }
   siteTitle(slug: string, version_id?: string) { return this.get<{ title: string; version: { id: string } }>(site(slug), { view: "metadata", version_id }); }

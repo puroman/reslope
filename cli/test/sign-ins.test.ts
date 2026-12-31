@@ -338,12 +338,13 @@ const message = (n: number, more: object = {}) => ({ id: "ntf_" + n, createdAt: 
 
 it("notifications list goes through the pages with the everyday sign-in", async ({ server }) => {
   const { cli, everyday } = await ann(server, ["sign-ins"]), { state } = server;
-  state.notifications = [message(8, { excerpt: nasty, siteTitle: nasty, author: null }), message(7, { agent: true, excerpt: "" }), message(6, { readAt: 9 }), message(5), { id: "ntf_4", createdAt: 4000, readAt: null, available: false }, message(3), message(2), message(1)];
+  state.notifications = [message(8, { excerpt: nasty, siteTitle: nasty, author: null }), message(7, { agent: true, excerpt: "" }), message(6, { readAt: 9, artifact: { slug: "report", versionId: "ver_2", thumbnailVersion: "ver_3" } }), message(5), { id: "ntf_4", createdAt: 4000, readAt: null, available: false }, message(3), message(2), message(1)];
   const ids = ({ value }: { value: { notifications: { id: string }[] } }) => value.notifications.map(row => row.id.slice(4)).join("");
   const all = await cli("notifications", "list", "--json");
   expect([ids(all as never), all.value.nextCursor]).toEqual(["87654321", null]);
   expect(state.requests.filter(row => row.path.endsWith("/notifications")).every(row => row.auth === "Bearer " + everyday)).toBe(true);
   expect(all.value.notifications[3]).toEqual({ id: "ntf_5", createdAt: 5000, readAt: null, available: true, mentioned: false, author: "Bob", agent: false, excerpt: "Tide 5", title: "Report", version: 2, shared: false, link: null, threadId: "thr_1", messageId: "msg_5" });
+  expect(all.value.notifications[2]).toMatchObject({ title: "Report", slug: "report", versionId: "ver_2" });
   const first = await cli("notifications", "list", "--limit", "4", "--json");
   expect([ids(first as never), first.value.nextCursor]).toEqual(["8765", "5000:ntf_5"]);
   expect(first.err).toMatch(/^Next page: reslope --account=\S+ notifications list --limit 4 --cursor 5000:ntf_5 --json$/);

@@ -14,6 +14,14 @@ export async function membership(userId: string, requested: string | null) {
   return row && { workspaceId: String(row.id), workspaceName: String(row.name), admin: row.role === "admin" };
 }
 
+/** The workspace of a saved template, if this person belongs to it. Whether they may see the template is checked afterwards. */
+export async function workspaceOf(userId: string, id: string) {
+  const [row] = await query(`SELECT a.tenant_id FROM artifact_templates a
+    JOIN authorization_tenant_members m ON m.tenant_id=a.tenant_id AND m.user_id=$1
+    JOIN tenants t ON t.id=a.tenant_id AND t.disabled_at IS NULL WHERE a.id=$2`, [userId, id]);
+  return row ? String(row.tenant_id) : null;
+}
+
 export async function workspaces(userId: string) {
   const rows = await query(`SELECT t.id,t.name FROM authorization_tenant_members m
     JOIN tenants t ON t.id=m.tenant_id AND t.disabled_at IS NULL
@@ -39,6 +47,15 @@ const selection = (extra = "") => `SELECT s.*${extra},a.id AS template_id,a.titl
     a.description,a.aliases,a.instructions,a.binding_id FROM artifact_templates a
     JOIN sites s ON s.id=a.site_id AND s.tenant_id=a.tenant_id`;
 
+/** Who published the saved version and what it looks like. Readers belong to its workspace, so they see the name used there.
+ * If that person has no name, or the audit log no longer says who it was, nobody is named: never somebody else.
+ * One picture is kept per artifact, so a picture of another version is left out. */
+const portrait = `,v.created_at AS version_created_at,
+    (SELECT u.display_name FROM audit_log l LEFT JOIN users u ON u.id=l.actor_user_id
+      WHERE l.site_id=s.id AND l.version_id=v.id AND l.action IN ('create','edit','rollback','fork') ORDER BY l.created_at,l.id LIMIT 1) AS author_name,
+    (SELECT p.version_id || CASE WHEN p.preview_revision>0 THEN '.p' || CAST(p.preview_revision AS TEXT) ELSE '' END
+      FROM site_thumbnails p WHERE p.site_id=s.id AND p.version_id=v.id AND p.status='ready') AS thumbnail_version`;
+
 /** Only deletion may look past lost read access. Do not return the source or metadata to the caller. */
 export async function removable(actor: Audience, id: string) {
   const [row] = await query(`${selection()} WHERE a.id=$1 AND a.tenant_id=$2`, [id, actor.workspaceId]);
@@ -48,7 +65,7 @@ export async function removable(actor: Audience, id: string) {
 }
 
 export async function candidates(actor: Audience, id?: string) {
-  const columns = `,v.capabilities AS declaration,
+  const columns = `${portrait},v.capabilities AS declaration,
     EXISTS (SELECT 1 FROM authorization_site_members sm WHERE sm.site_id=s.id AND sm.user_id=$1 AND sm.subject_type='tenant') AS member_grant`;
   const rows = await query(`${selection(columns)}
     JOIN versions v ON v.site_id=s.id AND v.id=a.version_id
@@ -59,6 +76,11 @@ export async function candidates(actor: Audience, id?: string) {
   [actor.userId, actor.workspaceId, ...(id ? [id] : [])]);
   return rows.map(row => ({
     ...entry(row, actor), memberGrant: Boolean(row.member_grant),
+    portrait: {
+      sourceSlug: String(row.slug), versionCreatedAt: Number(row.version_created_at),
+      ...(String(row.author_name ?? "").trim() && { authorName: String(row.author_name).trim() }),
+      ...(row.thumbnail_version != null && { thumbnailVersion: String(row.thumbnail_version) }),
+    },
     capabilities: JSON.parse(String(row.declaration)) as Version["capabilities"],
   }));
 }

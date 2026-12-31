@@ -1194,7 +1194,7 @@
     "/api/v1/tags": {
       "get": {
         "operationId": "listTags",
-        "summary": "List the tags of the artifacts the caller can find",
+        "summary": "List the tags of the artifacts the caller can find, and of the caller's own folders",
         "security": [
           {},
           {"SessionCookie": []},
@@ -1224,7 +1224,7 @@
                     },
                     "tags": {
                       "type": "array",
-                      "items": {"type": "object", "required": ["tag", "count"], "properties": {"tag": {"type": "string"}, "count": {"type": "integer"}}}
+                      "items": {"type": "object", "required": ["tag", "count"], "properties": {"tag": {"type": "string"}, "count": {"type": "integer", "description": "Artifacts with the tag that the caller can find."}, "folders": {"type": "integer", "description": "The caller's own folders with the tag. Missing if there are none."}}}
                     }
                   }
                 }

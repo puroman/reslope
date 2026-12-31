@@ -4,7 +4,7 @@ import { checkRateLimit } from "@/lib/ratelimit";
 import { assertMutationOrigin } from "@/lib/request-auth";
 import { resolveSession } from "@/lib/session";
 import { manage, save, use } from "@/lib/template-actions";
-import { access, inspect, list, source, type Access } from "@/lib/template-catalog";
+import { access, accessTemplate, inspect, list, source, type Access } from "@/lib/template-catalog";
 import { saveInput, searchInput, updateInput, useInput } from "@/lib/template-library";
 
 type Context = { params: Promise<{ slug: string }> };
@@ -16,7 +16,8 @@ function endpoint(run: (actor: Access, id: string) => Promise<unknown>) {
       await assertPresentedBearerAlive(request, session);
       if (request.method !== "GET") await assertMutationOrigin(request);
       const id = context ? (await context.params).slug : "";
-      return privateJson(await run(await access(request, session, run === source ? id : undefined), id));
+      const actor = run === inspect ? accessTemplate(request, session, id) : access(request, session, run === source ? id : undefined);
+      return privateJson(await run(await actor, id));
     } catch (error) {
       const response = errorResponse(error);
       response.headers.set("cache-control", "private, no-store");

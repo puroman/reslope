@@ -305,7 +305,7 @@ Give `reslope_fork` the new `title`, `tags`, `folder_id` and agreed `visibility`
 `folderError` or `visibilityError` leaves an existing copy. Retry just the failed change.
 
 To file new work, publish first. To move existing work, skip publication. Use `reslope_folders {}` to get
-`scope:"mine"` and `folders` with `id`, `name` and `createdAt`. Match names locally. Resolve duplicates by ID.
+`scope:"mine"` and `folders` with `id`, `name`, `createdAt` and `tags`. Match names locally. Resolve duplicates by ID.
 Reuse IDs only on the same deployment and account. Call `reslope_move` with `slug` and `folder_id` (null for
 Unfiled). Check `ok`, `slug` and `folderId`.
 
@@ -639,6 +639,9 @@ initially Project and Type. Unknown groups remain flat tags. Editors can add val
 Send the **complete** desired list with publish/update, `reslope_tags` with `slug` and `tags`, CLI
 `reslope tags <slug> project:cloud type:report email`, or PUT `{"tags":[…]}` to `/api/v1/artifacts/<slug>/tags`. A
 tags-only update changes only tags. Inspect `newTags` for accidental near-duplicates.
+
+A personal folder can have tags too: use `reslope_tags` with `folder_id` and `tags`, CLI
+`reslope folders tags <folder-id> project:cloud`, or PATCH `{"tags":[…]}` to `/api/v1/me/folders/<folder-id>`. Only its owner sees them.
 
 Finish a new report, prototype or gallery with a visual. Quick uploads can use automatic capture and documents
 use their covers. Prefer one recognizable interaction, the chart that supports the conclusion or a
