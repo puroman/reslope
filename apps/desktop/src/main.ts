@@ -726,7 +726,7 @@ async function start() {
         signIn: () => {
           if (server.view === front()) ownView.show("sign-in");
         },
-        askPerson: what => { if (server.view === front() && id !== here) ownView.show(what === "sign-out" ? { signOut: id } : what); },
+        askPerson: what => { if (server === opened() && id !== here) ownView.show(what === "sign-out" ? { signOut: id } : what); },
         move: artifact => {
           void askMove(id, artifact, () => server.view === front());
         },
