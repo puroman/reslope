@@ -1188,6 +1188,18 @@ describe("the page of a library", () => {
     assert.equal(phone.went.at(-1), 'navigate {"pathname":"/folder/[id]","params":{"id":"f1","name":"Harbour"}}');
   });
 
+  it("shows the three newest artifacts of a large collection on its pile", async () => {
+    sites.alex = Array.from({ length: 30 }, (_, n) => site(`a${n}`, { thumbnailVersion: "v1" }));
+    covers = Object.fromEntries(sites.alex.map(({ slug }) => [slug, [png]]));
+    folders.alex = { folders: [{ id: "f1", name: "Harbour" }], assign: Object.fromEntries(sites.alex.map(({ slug }) => [slug, "f1"])) };
+    await add("alex");
+    await draw();
+    await chooseDestination("Collections");
+    await wait();
+    const pile = button("Harbour, 30 artifacts");
+    assert.deepEqual([...pile.querySelectorAll("img")].map(({ src }) => /a\d+(?=\.v1)/.exec(src)?.[0]), ["a2", "a1", "a0"]);
+  });
+
   it("can open a folder whose long name the server cut in the middle of an emoji", async () => {
     folders.alex = { folders: [{ id: "f1", name: `${"x".repeat(39)}\ud83d` }, { id: "f2", name: "Harbour 🙂" }], assign: {} };
     const read = await readFolders(await add("alex"), never), names = read.ok ? read.items.map(({ name }) => name) : [];

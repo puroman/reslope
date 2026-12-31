@@ -176,6 +176,45 @@ describe("design catalogue", () => {
     expect(element('[role="menuitemradio"][aria-checked="true"]').textContent).toContain("Organization");
   });
 
+  it("piles the sheets of a collection behind its cover, hidden from a screen reader", async () => {
+    await mountGallery();
+    const pile = element('a[href="#collection"]').closest(".ds-card")!, cover = pile.querySelector(".ds-card-cover")!;
+    expect(cover.parentElement!.querySelectorAll('[aria-hidden="true"].absolute')).toHaveLength(2);
+    expect(cover.parentElement!.lastElementChild).toBe(cover);
+    expect(cover.closest('[aria-hidden="true"]')).toBeNull();
+    expect(element('a[href="#artifacts"] .ds-card-cover').parentElement!.matches("a")).toBe(true);
+  });
+
+  it("keeps several filters on at once, also in a menu of its own", async () => {
+    await mountGallery();
+    await act(() => button("Filter menu").click());
+    const yours = element('[role="menuitemcheckbox"]');
+    expect([yours.textContent, yours.getAttribute("aria-checked")]).toEqual(["Yours", "true"]);
+    await act(() => yours.click());
+    expect(element('[role="menuitemcheckbox"]').getAttribute("aria-checked")).toBe("false");
+    const more = element('[role="menuitem"][aria-haspopup="menu"]');
+    expect([more.textContent, more.getAttribute("aria-expanded")]).toEqual(["Tags", "false"]);
+    await act(() => more.click());
+    const tags = () => [...document.querySelectorAll('[role="menu"]')].at(-1)!.querySelectorAll('[role="menuitemcheckbox"]');
+    expect([...tags()].map(tag => [tag.textContent, tag.getAttribute("aria-checked")])).toEqual([["report", "true"], ["project:alpha", "false"]]);
+  });
+
+  it("offers a search field without a frame for the sidebar", async () => {
+    await mountGallery();
+    const [framed, quiet] = ["#gallery-search", '[aria-label="Search the sidebar"]'].map(selector => element(selector).className);
+    expect(quiet).toContain("border-transparent");
+    expect(framed).not.toContain("border-transparent");
+  });
+
+  it("makes a panel over an artifact light or dark as the artifact is", async () => {
+    await mountGallery();
+    const panel = element("[data-on-canvas]");
+    expect(panel.className).toContain("bg-(--glass-panel)");
+    expect(document.documentElement.dataset.canvasTone).toBe("light");
+    await act(() => [...document.querySelectorAll<HTMLElement>('[role="radio"]')].find(radio => radio.textContent === "Dark artifact")!.click());
+    expect(document.documentElement.dataset.canvasTone).toBe("dark");
+  });
+
   it("cancels queued confirmations when their provider unmounts", async () => {
     const outcomes: (boolean | string | null)[] = [];
     function Requests() {

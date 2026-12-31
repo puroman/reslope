@@ -18,9 +18,12 @@ const text = (limit: number) => z.string().nullish().catch(null).transform(said 
 const notice = z.object({
   id, createdAt: time, readAt: time.nullable(), available: z.literal(true), mentioned: yes, agent: yes, shared: yes,
   author: text(60), shareLabel: text(60), excerpt: text(longestExcerpt), siteTitle: text(longestTitle),
-}).transform(({ readAt, author, shareLabel, siteTitle, shared, id, createdAt, mentioned, agent, excerpt }): Notice => ({
+  versionNumber: z.number().int().positive().optional().catch(undefined),
+  artifact: z.object({ slug: z.string().regex(/^[\w-]{1,100}$/), thumbnailVersion: z.string().regex(/^[\w.-]{1,150}$/).optional().catch(undefined) }).optional().catch(undefined),
+}).transform(({ readAt, author, shareLabel, siteTitle, shared, id, createdAt, mentioned, agent, excerpt, versionNumber: version, artifact }): Notice => ({
   id, createdAt, mentioned, agent, excerpt, read: readAt !== null, author: author || undefined, title: siteTitle || t("Untitled"),
-  ...(shared && { shared: { name: shareLabel || undefined } }),
+  ...(shared && { shared: { name: shareLabel || undefined } }), version,
+  ...(artifact && { artifact: { slug: artifact.slug, title: siteTitle, kind: "single", cover: artifact.thumbnailVersion } }),
 }));
 const page = z.object({ items: z.array(z.unknown()), nextCursor: z.object({ time, id }).nullable() });
 
