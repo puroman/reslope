@@ -12,11 +12,13 @@ for (const mount of ["", "/migration"]) {
     await Promise.all([page.waitForNavigation(), page.click('button[name=account][value=owner]')]);
     await settleWelcome(page);
     const button = (name: string) => page.locator(`::-p-aria([name="${name}"][role="button"])`);
-    if (mount) await page.locator("main [aria-controls=feed-filters]").click();
-    await page.locator("#feed-templates").click();
-    await page.locator('[role=dialog] input[type=search]').fill("track sales opportunities");
-    await page.waitForSelector("::-p-text(Matches)", { visible: true });
-    await button("Sales CRM").click();
+    if (mount) {
+      await page.locator(".app-toggle [aria-controls=feed-filters]").click();
+      await page.locator(".app-side-tools button").click();
+    }
+    // The search of the library finds templates too.
+    await page.locator('input[aria-label="Search artifacts"]').fill("track sales opportunities");
+    await page.locator('main ::-p-aria([name="Sales CRM"][role="link"])').click();
     const preview = await page.waitForSelector('iframe[title="Template preview"]');
     assert.equal(await preview!.evaluate(el => el.getAttribute("sandbox")), "");
     await button("Create private copy").click();

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { openPage, settleWelcome, startClientHarness } from "./fixture.mts";
+import { openAccountMenu, openPage, settleWelcome, startClientHarness } from "./fixture.mts";
 
 for (const mount of ["", "/migration"]) {
   test("Signed-out landing and public discovery at " + (mount || "/"), { timeout: 90_000 }, async t => {
@@ -73,12 +73,13 @@ for (const mount of ["", "/migration"]) {
     await settleWelcome(page);
     await page.waitForSelector('[data-feed-scope="owned"]', { visible: true });
     await openPage(page, listing + "&sort=title");
-    await page.locator('::-p-aria([name="Fixture Owner"][role="button"])').click();
+    await openAccountMenu(page, "Fixture Owner");
     await page.waitForSelector('[role="menu"] a[href$="/account"]', { visible: true });
     await page.keyboard.press("Escape");
     assert.equal(await page.$(teamSignIn), null);
     assert.equal(await page.$eval(results, el => (el as HTMLElement).dataset.resultCount), "13");
     await page.type(search, "Owned 13");
+    await page.waitForFunction(selector => (document.querySelector(selector) as HTMLElement)?.dataset.resultCount === "0", {}, results);
     await page.waitForSelector(clearSearch, { visible: true });
     assert.equal(await page.$(".lib-card"), null);
   });
