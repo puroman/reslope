@@ -780,7 +780,7 @@ On a server with `template-records`, a saved template has more, in the list and 
 | Field | Type | What it says |
 | --- | --- | --- |
 | `sourceSlug` | string | Artifact with the saved version |
-| `authorName` | string or missing | Who published that version |
+| `authorName` | string or missing | Who published that version. Missing if they have no name or it is no longer known |
 | `versionCreatedAt` | integer | When, in Unix milliseconds |
 | `thumbnailVersion` | string or missing | Picture of exactly that version, at `/api/thumbnails/<sourceSlug>?v=<thumbnailVersion>`. Missing while there is none, and once the artifact has a picture of a newer version |
 

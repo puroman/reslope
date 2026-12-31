@@ -306,20 +306,25 @@ it("gives the author, date and picture of exactly the saved version", async () =
   await picture(site.id, save.versionId, "ready", 3);
   for (const item of await both()) expect(item).toMatchObject({ ...record, thumbnailVersion: save.versionId + ".p3" });
 
-  // The audit log may be pruned. The owner of the artifact stands in for the publisher.
-  await rbacQuery("UPDATE audit_log SET actor_user_id=$2 WHERE site_id=$1", [site.id, other.id]);
-  await rbacQuery("INSERT INTO audit_log(id,site_id,version_id,action,editor_kind,actor_user_id,method,created_at) VALUES('aud_hand',$1,$2,'create','user',$3,'web',1)",
-    [site.id, save.versionId, other.id]);
-  for (const item of await both()) expect(item.authorName).toBe("Hired Hand");
+  // An editor has published the version. Without a name of their own, nobody else gets the credit.
   await rbacQuery("DELETE FROM audit_log WHERE site_id=$1", [site.id]);
-  for (const item of await both()) expect(item.authorName).toBe("Pear Grower");
+  const publish = (id: string, by: string, at: number) => rbacQuery(
+    "INSERT INTO audit_log(id,site_id,version_id,action,editor_kind,actor_user_id,method,created_at) VALUES($1,$2,$3,'edit','user',$4,'api',$5)", [id, site.id, save.versionId, by, at]);
+  await publish("aud_hand", other.id, 1);
+  await publish("aud_later", owner.id, 2);
+  for (const item of await both()) expect(item.authorName).toBe("Hired Hand");
+  await rbacQuery("UPDATE users SET display_name=NULL WHERE id=$1", [other.id]);
+  for (const item of await both()) expect(item).not.toHaveProperty("authorName");
+  // The audit log may be pruned.
+  await rbacQuery("DELETE FROM audit_log WHERE site_id=$1", [site.id]);
+  for (const item of await both()) expect(item).not.toHaveProperty("authorName");
 
   // A newer version has another picture. The template still is the old one.
   expect((await app.request(request("/api/v1/artifacts/" + site.slug + "/edit?expected_version=" + save.versionId,
     owner.headers, "POST", { path: "components/chart.js", content: "export const n = 99" }))).status).toBe(200);
   await picture(site.id, (await getSiteBySlug(site.slug))!.currentVersionId);
   for (const item of await both()) {
-    expect(item).toMatchObject(record);
+    expect(item).toMatchObject({ sourceSlug: site.slug, versionCreatedAt: createdAt, versionId: save.versionId });
     expect(item).not.toHaveProperty("thumbnailVersion");
   }
 });

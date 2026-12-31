@@ -19,7 +19,7 @@ const summary = {
 /** Only a saved template has them. */
 const portrait = {
   sourceSlug: { ...string, description: "The artifact with the saved version." },
-  authorName: { ...string, description: "Who published the saved version. Missing if that is not known any more." },
+  authorName: { ...string, description: "Who published the saved version. Missing if they have no name or it is no longer known." },
   versionCreatedAt: { type: "integer", description: "When the saved version was published, in milliseconds since 1970." },
   thumbnailVersion: { ...string, description: "The picture of this version, at /api/thumbnails/<sourceSlug>?v=<thumbnailVersion>. Missing while there is none." },
 };
