@@ -9,7 +9,8 @@ import type { FeedView } from "@reslope/ui/feed/view-switch";
 import { useUi } from "@reslope/ui/runtime";
 import { FeedLink, type useFeedItemActions } from "./feed-item-actions";
 import { useMoves } from "./moves";
-import type { Collection, Presentation, Stack } from "./presentation";
+import type { Collection, FoundTemplate, Presentation, Stack } from "./presentation";
+import { TemplateCard } from "./templates";
 
 const subscribeNever = () => () => {};
 
@@ -49,10 +50,11 @@ export function FeedResults({ view, items, entries, stacks, actions, removeRecen
   const moveOf = useMoves();
   const ready = useSyncExternalStore(subscribeNever, () => true, () => false);
   const remove = t("Remove from history");
-  const list: (Item | Stack)[] = entries ? entries.flatMap(entry => typeof entry === "string" ? items.find(({ id }) => id === entry) ?? [] : entry)
+  const list: (Item | Stack | FoundTemplate)[] = entries ? entries.flatMap(entry => typeof entry === "string" ? items.find(({ id }) => id === entry) ?? [] : entry)
     : !stacks ? items : stacks.group ? stacked(items, stacks.folders) : [...stacks.folders.map(folder => stackOf(folder, items)), ...items];
   return <div id="feed-results" className="lib-results" data-ready={ready || undefined}>
     <FeedList view={view}>{list.map(item => {
+      if ("template" in item) return <TemplateCard key={"template " + item.template.id} item={item.template} workspaceId={item.workspaceId} view={view} />;
       if ("folder" in item) return <CollectionStack key={item.folder.id} {...item} view={view} actions={stacks?.actions(item.folder)} />;
       const { id: slug, history } = item;
       const unavailable = history?.unavailable;
