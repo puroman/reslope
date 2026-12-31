@@ -113,6 +113,21 @@ export function readFolders(library: Library, signal: AbortSignal): Promise<Page
   });
 }
 
+/** The largest page that a server gives. */
+const mostEntries = 48;
+
+export async function readPiles(library: Library, signal: AbortSignal): ReturnType<Data["readPiles"]> {
+  const client = createArtifactClient({ baseUrl: library.baseUrl, fetch: fetchFor(library.id) as typeof fetch });
+  const said = await answer(signal, async stop => {
+    const piles = new Map<string, Artifact[]>();
+    if (!await client.hasFeature(await client.instance(stop), "mixed-feed", stop)) return { piles };
+    const { entries = [] } = await client.feed({ scope: "feed", entries: "mixed", page: 0, pageSize: mostEntries }, { signal: stop });
+    for (const entry of entries) if (entry.kind === "collection") piles.set(entry.id, entry.previews.filter(({ slug }) => /^[\w-]{1,100}$/.test(slug)).slice(0, 3).map(site => artifact(site)));
+    return { piles };
+  });
+  return said.ok ? said.piles : undefined;
+}
+
 /** Only what finds the artifact is in the route, never the address of its preview. */
 export function openArtifact(artifact: Artifact, fromPin = artifact.pinned) {
   const { slug, title, kind } = artifact, version = versionOf(artifact);
