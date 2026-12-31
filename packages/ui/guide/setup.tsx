@@ -14,7 +14,7 @@ function CopyBox({ text, label, primary }: { text: string; label: string; primar
   const { t } = useUi();
   const { copy, copied } = useCopy(text);
   return <div className={cn("command grid gap-3.5 rounded-xl border border-border bg-card p-4", primary ? "justify-items-start" : "items-center sm:grid-cols-[minmax(0,1fr)_auto]")}>
-    <code className={cn(code, "sm:text-[13px]/5")}>{text}</code>
+    <code className={cn(code, "sm:text-note/5")}>{text}</code>
     <Button variant={primary ? "primary" : "secondary"} className="justify-self-start" onClick={() => void copy()}><Copy aria-hidden="true" />{copied ? t("Copied") : label}</Button>
     <span role="status" className="sr-only">{copied && t("Copied")}</span>
     {copied === false && <p role="alert" className="m-0 text-destructive">{t("Could not copy. Select the text and copy it yourself.")}</p>}

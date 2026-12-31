@@ -26,7 +26,7 @@ export function Inventory({ item }: { item: TemplateDetail }) {
     <div className="flex items-center gap-2 font-medium">
       <Files aria-hidden="true" />{item.fileCount === 1 ? t("1 file") : t("{count} files", { count: item.fileCount })} · {fmtBytes(item.byteSize)}
     </div>
-    <ul tabIndex={0} className="m-0 grid max-h-32 list-none gap-1 overflow-auto p-0 font-mono text-[13px]/5" aria-label={t("Included files")}>
+    <ul tabIndex={0} className="m-0 grid max-h-32 list-none gap-1 overflow-auto p-0 font-mono text-note/5" aria-label={t("Included files")}>
       {item.files.map(file => {
         const { name, escaped } = reviewFile(file, cleanName);
         return <li key={file}>

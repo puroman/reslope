@@ -10,7 +10,7 @@ export const quietText = cn(smallText, "text-muted-foreground");
 /** 11px, for counts and labels. */
 export const microText = "text-2xs/4 font-medium";
 /** A heading inside the panel or a card. */
-export const headingText = "text-[17px]/6 font-semibold sm:text-base/6";
+export const headingText = "text-title font-semibold sm:text-base/6";
 
 /** What makes a Pressable a plain text or icon button. */
 export const plainButton = "inline-flex items-center justify-center gap-1.5 rounded-lg hover:bg-accent disabled:cursor-default disabled:opacity-64";

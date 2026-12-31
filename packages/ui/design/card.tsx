@@ -85,7 +85,7 @@ export function Card({ title, href, cover, behind, meta, actions, layout = "grid
   return <article className={cn("ds-card group/card relative grid min-w-0", place.card)}>
     {renderLink ? renderLink({ className, children: summary })
       : href != null ? <Link className={className} href={href}>{summary}</Link> : <div className={className}>{summary}</div>}
-    {meta != null && <div className={cn("ds-card-meta flex min-w-0 items-center gap-1.5 text-[13px]/[18px] text-muted-foreground sm:text-xs", caption, place.meta)}>{meta}</div>}
+    {meta != null && <div className={cn("ds-card-meta flex min-w-0 items-center gap-1.5 text-note text-muted-foreground sm:text-xs", caption, place.meta)}>{meta}</div>}
     {actions != null && <div className={cn("ds-card-actions z-1 justify-self-end", place.actions, quietActions)}>{actions}</div>}
   </article>;
 }
