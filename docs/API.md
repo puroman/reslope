@@ -30,6 +30,7 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 | `exact-account` | `PUT /api/v1/tenants/<tenantId>/members` and `POST /api/v1/admin/artifacts/<slug>/owner` take `userId` beside `email`, and refuse if that account has not verified the address |
 | `expected-access` | With `expected_access=<workspace id>:<audience>` in the address, `POST /api/v1/artifacts` and `POST /api/v1/uploads/<versionId>/commit` publish a new artifact only if it goes to that workspace and opens to that audience. For a new version, there and at `POST /api/v1/artifacts/<slug>/versions`, `expected_access=<audience>` names who can open the artifact now. It excludes `visibility`. Otherwise they answer 409 with `access_changed`, and a package that already waits in the background fails with it |
 | `expected-account` | A request to `/api/v1` with the header `Reslope-Account: <account id>` is served for that account or refused |
+| `library-search` | With `entries=search` and `q`, `GET /api/v1/feed` searches artifacts, collections and templates in one ordered list |
 | `mixed-feed` | With `entries=mixed`, `GET /api/v1/feed` pages and counts artifacts and collections together and returns up to three visible previews per collection |
 | `new-names` | Answers have new names beside the old ones, such as `artifacts` beside `sites` and `workspaceId` beside `tenantId`, and requests take either. `/api/v1/workspaces` serves what `/api/v1/tenants` does. A server without this name only has the old ones |
 | `preview-address` | `GET /api/v1/artifacts/<slug>/preview-address` gives an address that shows one version without cookies, for a web view in an app |
@@ -706,8 +707,20 @@ The server applies filters before grouping. It orders by newest update or, with 
 Use `page` as before or pass `nextCursor` as `cursor` with the same filters and sort. It takes precedence over `page`.
 A null `nextCursor` ends the list. An invalid cursor returns 400. Omitting `entries` keeps the original answer.
 Each page lists an entry at most once. If the library changes between requests, an entry can move down and appear again.
-When joining pages, drop repeats by kind and identifier (artifact slug or collection ID).
+When joining pages, drop repeats by kind and identifier (artifact slug, collection ID or template ID).
 An entry that moves above the cursor appears after you reload the list.
+
+With the `library-search` feature, `GET /api/v1/feed?entries=search&q=orchard` searches across the library.
+Send nonempty `q` or the server returns 400. Artifact titles and collection names match literal text.
+A matching artifact gets its own entry even if its collection also matches. A matching collection has
+the same count and previews as in the library, even when a retired artifact matches the search directly.
+An empty collection uses its creation time.
+
+A template match has `kind: "template"`, the `workspaceId` and a `template` summary as in
+[`GET /api/v1/templates`](#use-the-template-library). The same task search and workspace access rules apply.
+Use `X-Artifact-Tenant` to select a workspace. Without access to its templates the other results still appear.
+The same `total`, `page`, `nextCursor` and sort cover all three kinds. Undated templates sort last by default.
+When narrowed to a folder, another scope, tag, kind or sharing filter, search returns matching artifacts only.
 
 You can rely on the fields in this table. The answer has more of them for the web app, and those can change in any release. All times are in milliseconds.
 

@@ -1,3 +1,4 @@
+import { BadRequestError } from "../errors";
 import { DIRECTORY_PAGE_SIZE } from "@reslope/contracts/directory";
 import { splitTag } from "@reslope/contracts/tag-format";
 import type { DirectoryQuery } from "../directory-query";
@@ -6,6 +7,7 @@ export function browse(input: DirectoryQuery, folders: { id: string }[]) {
   const { scope, q, tags = [], folder, pageSize = DIRECTORY_PAGE_SIZE } = input;
   const known = folder === "unfiled" || folders.some(item => item.id === folder);
   const query = { ...input, pageSize, folder: known ? folder : "all" };
+  if (input.entries === "search" && !q) throw new BadRequestError("Library search requires q");
   const searching = !!(q || tags.length);
   const feed = scope === "feed" && !searching;
   const details = scope === "owned" || scope === "feed";
@@ -14,7 +16,9 @@ export function browse(input: DirectoryQuery, folders: { id: string }[]) {
   const history = { includeDrafts: input.includeDrafts, activeOnly: !input.includeRetired, keepOwnedHistory: true };
   const status = { ...history, includeDrafts: inventory || history.includeDrafts, activeOnly: history.activeOnly && !searching && !inventory };
   const destination = scope === "public" ? "all" : query.folder;
-  return { query, status, history, searching, feed, details, sharing, destination, combined: !input.entries && feed && sharing === "all" } as const;
+  const librarySearch = input.entries === "search" && scope === "feed" && destination === "all"
+    && !tags.length && (!query.kind || query.kind === "all") && sharing === "all";
+  return { query, status, history, searching, feed, details, sharing, destination, librarySearch, combined: !input.entries && feed && sharing === "all" } as const;
 }
 
 export type Plan = ReturnType<typeof browse>;

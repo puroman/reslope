@@ -1,3 +1,7 @@
+import { create as save } from "@/lib/application/template-library";
+import { createSite } from "@/lib/sites";
+import { putTenantAdmin } from "@/lib/role-bindings";
+import { getSiteBySlug } from "@/lib/db-sites";
 import { expect, it } from "vitest";
 import type { FeedPage } from "@reslope/contracts/directory";
 import { rbacQuery } from "@/lib/db";
@@ -61,7 +65,7 @@ it.each(["updated", "title"])("groups before paging, breaking ties across all pa
   expect((await feed(headers, "entries=mixed&cursor=broken")).status).toBe(400);
 });
 
-it("can follow a title cursor even when the titles exceed the cursor limit", async () => {
+it.each(["mixed", "search"])("can follow a %s title cursor even when titles exceed the cursor limit", async mode => {
   const { id: ownerId, headers } = await signIn();
   const prefix = "Orchard " + "é".repeat(3500);
   const slugs: string[] = [];
@@ -70,9 +74,10 @@ it("can follow a title cursor even when the titles exceed the cursor limit", asy
   for (const [index, slug] of slugs.sort().entries()) {
     await rbacQuery("UPDATE sites SET title=$1 WHERE slug=$2", [prefix + String.fromCharCode(90 - index), slug]);
   }
-  const first = await mixed(headers, "sort=title");
+  const page = (params: string) => mode === "mixed" ? mixed(headers, params) : search(headers, "Orchard", params);
+  const first = await page("sort=title");
   expect(first.nextCursor).toBeTruthy();
-  const last = await mixed(headers, "sort=title&cursor=" + first.nextCursor);
+  const last = await page("sort=title&cursor=" + first.nextCursor);
   expect([...first.sites, ...last.sites].map(site => site.slug)).toEqual(slugs);
   expect(last.nextCursor).toBeNull();
 });
@@ -130,4 +135,104 @@ it("applies tags before picking the pictures and counts of each collection", asy
     total: 1, entries: [{ kind: "collection", count: 1, previews: [{ slug: first.slug }] }],
   });
   expect(await mixed(headers, "tag=unrelated")).toMatchObject({ total: 0, entries: [] });
+});
+
+const search = async (headers: Credentials, text: string, params = ""): Promise<FeedPage> => {
+  const response = await feed(headers, "entries=search&q=" + encodeURIComponent(text) + "&" + params);
+  expect(response.status).toBe(200);
+  return response.json();
+};
+
+it("orders and counts all three kinds once, even when a preview also matches by title", async () => {
+  const { id: ownerId, headers } = await signIn();
+  const title = "Orchard", match = await publication({ ownerId, title: "Orchard A" });
+  const other = await publication({ ownerId, title: "Another report" });
+  const group = await folder(ownerId, "Orchard B", match.id, other.id);
+  await folder(ownerId, "Orchard D");
+  for (let i = 0; i < 11; i++) await publication({ ownerId, title: "Orchard E" });
+  const template = await saveTemplate({ id: ownerId, headers }, "Orchard C");
+  const first = await search(headers, title, "sort=title&controls=cards");
+  expect(first.total).toBe(15);
+  expect(first.entries).toHaveLength(12);
+  expect(first.entries!.slice(0, 4)).toMatchObject([
+    { kind: "artifact", slug: match.slug },
+    { kind: "collection", id: group, count: 2 },
+    { kind: "template", workspaceId: "init", template: { id: template.id, title: "Orchard C" } },
+    { kind: "collection", name: "Orchard D", count: 0, previews: [] },
+  ]);
+  expect(first.sites).toHaveLength(9);
+  expect(first.cards?.[match.slug]).toBeDefined();
+  const next = await search(headers, title, "sort=title&cursor=" + first.nextCursor);
+  expect(next).toMatchObject({ total: 15, nextCursor: null });
+  expect(next.entries).toHaveLength(3);
+  expect(new Set([...first.sites, ...next.sites].map(item => item.slug)).size).toBe(12);
+  expect(await search(headers, title, "folder=" + group)).toMatchObject({ total: 1, entries: [{ kind: "artifact", slug: match.slug }] });
+  expect(await search(headers, title, "tag=unrelated")).toMatchObject({ total: 0, entries: [] });
+  expect((await feed(headers, "entries=search")).status).toBe(400);
+});
+
+async function saveTemplate({ id, headers }: { id: string; headers: Credentials }, title: string, scope = "personal") {
+  const { site: source } = await createSite({ mode: "paste", html: "<h1>Example</h1>", title: "Source" }, { ownerId: id });
+  const response = await save(request("/api/v1/templates", headers, "POST", {
+    title, scope, slug: source.slug, versionId: source.currentVersionId, confirmFiles: true, requestId: createId("save"),
+  }));
+  expect(response.status).toBe(200);
+  return response.json();
+}
+
+it("searches more than eight templates and never counts a lost workspace grant", async () => {
+  const owner = await signIn(), reader = await signIn();
+  await putTenantAdmin(rbacQuery, "init", owner.id, true, null);
+  const name = "Silviculture";
+  for (let i = 0; i < 12; i++) await saveTemplate(owner, name + " " + i);
+  const shared = await saveTemplate(owner, name + " Shared", "workspace");
+  const first = await search(owner.headers, name);
+  const second = await search(owner.headers, name, "cursor=" + first.nextCursor);
+  const ids = [...first.entries!, ...second.entries!].flatMap(entry => entry.kind === "template" ? [entry.template.id] : []);
+  expect(new Set(ids).size).toBe(13);
+  expect(ids).toHaveLength(13);
+  const forReader = async () => (await search(reader.headers, name)).entries!.filter(entry => entry.kind === "template");
+  expect(await forReader()).toMatchObject([{ template: { id: shared.id, canManage: false } }]);
+  expect((await search({ ...reader.headers, "x-artifact-tenant": "unrelated" }, name)).entries!.some(entry => entry.kind === "template")).toBe(false);
+  const snapshot = await getSiteBySlug(shared.sourceSlug);
+  await rbacQuery("DELETE FROM role_bindings WHERE resource_site_id=$1", [snapshot!.id]);
+  expect(await forReader()).toEqual([]);
+  expect(JSON.stringify(await search(reader.headers, name))).not.toContain(shared.id);
+});
+
+it("matches template tasks, but never includes templates outside library search", async () => {
+  const { headers } = await signIn();
+  const text = "track sales opportunities";
+  expect((await search(headers, text)).entries).toContainEqual(expect.objectContaining({
+    kind: "template", template: expect.objectContaining({ id: "builtin-crm" }),
+  }));
+  expect(await search(headers, text, "scope=public")).toMatchObject({ total: 0, entries: [] });
+  expect((await feed({}, "entries=search&q=crm")).status).toBe(401);
+});
+
+it("uses literal substrings in collection and artifact names", async () => {
+  const { id: ownerId, headers } = await signIn();
+  await folder(ownerId, "Arrived 10%_today");
+  await folder(ownerId, "Another collection");
+  await publication({ ownerId, title: "Count %_" });
+  expect(await search(headers, "%_")).toMatchObject({ total: 2 });
+  expect(await search(headers, "unfindable")).toMatchObject({ total: 0, entries: [], nextCursor: null });
+});
+
+it("uses the same collection count, time and pictures in the library and search", async () => {
+  const { id: ownerId } = await account(), reader = await signIn();
+  const shared = await publication({ ownerId, title: "Visible" });
+  const retired = await publication({ ownerId, title: "Orchard archive" });
+  const draft = await publication({ ownerId, title: "Draft" });
+  for (const site of [shared, retired, draft]) await putUserSiteRole(rbacQuery, site.id, reader.id, "viewer", ownerId);
+  await folder(reader.id, "Orchard", shared.id, retired.id, draft.id);
+  await rbacQuery("UPDATE sites SET lifecycle_state='retired', updated_at=$1 WHERE id=$2", [Date.now() + 1000, retired.id]);
+  await rbacQuery("UPDATE sites SET draft=TRUE WHERE id=$1", [draft.id]);
+  for (const params of ["", "include_retired=1", "include_drafts=1", "include_retired=1&include_drafts=1"]) {
+    const library = await mixed(reader.headers, params);
+    const found = await search(reader.headers, "Orchard", params);
+    expect(found.entries?.filter(entry => entry.kind === "collection")).toEqual(library.entries);
+    // A direct title match still finds the retired artifact.
+    expect(found.entries).toContainEqual({ kind: "artifact", slug: retired.slug });
+  }
 });
