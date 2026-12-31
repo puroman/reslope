@@ -57,8 +57,7 @@ export function FeedFilters({ listing, close, change, place, collections, templa
       <NavButton id="feed-collections" icon={<Folders />} onClick={() => go({ scope: "collections" })} current={!kept && (place === "collections" || inside)}>{t("Collections")}</NavButton>
       {templates && <NavButton id="feed-templates" icon={<LayoutTemplate />} current={place === "templates"} onClick={() => { close(); void navigate("/" + TEMPLATES_MARK); }}>{t("Templates")}</NavButton>}
       {notifications.signedIn && <NavButton id="feed-inbox" icon={<Inbox />} current={pathname === "/inbox"} onClick={() => { close(); void navigate("/inbox"); }}
-        trailing={notifications.waiting ? <span className="min-w-5 text-center text-[13px]/[18px] font-medium text-foreground tabular-nums sm:text-xs" aria-label={t("{count} waiting for you", { count: notifications.waiting })}>{notifications.waiting}</span>
-          : notifications.unread && <Dot label={t("Some unread")} />}>{t("Inbox")}</NavButton>}
+        trailing={notifications.unread && <Dot label={t("Some unread")} />}>{t("Inbox")}</NavButton>}
     </NavGroup>
     {(pinned.length > 0 || collections.pinned.length > 0 || filters.length > 0 || everyPin) && <NavGroup id="feed-pins" heading={t("Pinned")}>
       {pinned.map(({ slug, title, kind, status, iconVersion }) => <NavItem key={slug} data-pinned-artifact={slug} href={artifactReferenceHref(slug, status)}

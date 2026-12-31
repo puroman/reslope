@@ -122,12 +122,12 @@ export function AppShell({ rail, account, hasSessionHint, refreshAuth, side, sea
 }
 
 export function AccountCluster({ account, hasSessionHint, refreshAuth, notifications }: Pick<Shell, "account" | "hasSessionHint" | "refreshAuth"> & { notifications: InboxBadge }) {
-  const { t } = useUi(), news = notifications.waiting > 0 || notifications.unread;
+  const { t } = useUi(), { unread } = notifications;
   return <div className="app-account flex flex-none items-center gap-1 pointer-coarse:gap-[8px] pointer-coarse:[&_.app-inbox]:mx-[8px]">
     {/* The inbox arrives with the account: hold its place so the head never shifts. */}
     <span className="inline-flex data-reserved:min-w-7 pointer-coarse:data-reserved:min-w-11" data-reserved={account.loading || undefined}>
-      {notifications.signedIn && <Tooltip label={t("Inbox")}><ButtonLink component={RouterLink} href="/inbox" variant="ghost" size="sm" iconOnly className="app-inbox relative" aria-label={t(news ? "Inbox, something new" : "Inbox")}>
-        <Inbox aria-hidden="true" />{news && <span className="absolute end-1 top-1 flex"><Dot /></span>}
+      {notifications.signedIn && <Tooltip label={t("Inbox")}><ButtonLink component={RouterLink} href="/inbox" variant="ghost" size="sm" iconOnly className="app-inbox relative" aria-label={t(unread ? "Inbox, some unread" : "Inbox")}>
+        <Inbox aria-hidden="true" />{unread && <span className="absolute end-1 top-1 flex"><Dot /></span>}
       </ButtonLink></Tooltip>}
     </span>
     {/* The desktop app has the account in its own mark, at the start of the bar. */}

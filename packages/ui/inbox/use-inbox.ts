@@ -1,59 +1,77 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { byUrgency, wantsAnswer, type AskAnswer, type NotificationPage, type ReadableNotification } from "@reslope/contracts/notifications";
+import type { NotificationPage, ReadableNotification } from "@reslope/contracts/notifications";
 import { useUi } from "../runtime";
 import { MARKED } from "./badge";
 
-export type Show = "now" | "later" | "done";
-/** What a person does with one that waits: answers it, puts it off, or leaves it as it is. */
-export type Move = AskAnswer | "later" | "done";
+export type Show = "all" | "unread";
 type Cursor = NotificationPage["nextCursor"];
 
-/** The part of the inbox that is on screen. `waiting` is the number in the sidebar: when it changes, somebody has asked something. */
-export function useInbox(show: Show, waiting: number) {
+/** The part of the inbox that is on screen, newest first. `unread` is the sign in the sidebar: when it comes on, there is something new. */
+export function useInbox(show: Show, unread: boolean) {
   const { json } = useUi();
   const [page, setPage] = useState<{ items: ReadableNotification[]; next: Cursor } | null>(null);
-  const [busy, setBusy] = useState(true), [failed, setFailed] = useState<(() => void) | null>(null);
-  /** What was settled here keeps its place as one line, with a way back. */
-  const [moves, setMoves] = useState<Record<string, Move>>({}), [problems, setProblems] = useState<Record<string, true>>({});
+  const [busy, setBusy] = useState(true), [failed, setFailed] = useState<{ text: string; again: () => void } | null>(null);
   const latest = useRef(0);
 
   const read = useCallback(async function read(after: Cursor = null) {
-    const turn = ++latest.current;
+    const turn = ++latest.current, found: ReadableNotification[] = [];
     setBusy(true);
     setFailed(null);
-    const query = new URLSearchParams({ show, ...(after && { before: String(after.time), id: after.id }) });
-    const answer = await json<NotificationPage>(`/api/v1/notifications?${query}`).catch(() => null);
-    if (turn !== latest.current) return;
+    let next = after;
+    // A discussion that this person can no longer open is left out, and a page may hold nothing else.
+    do {
+      const query = new URLSearchParams({ ...(show === "unread" && { unread: "1" }), ...(next && { before: String(next.time), id: next.id }) });
+      const answer = await json<NotificationPage>(`/api/v1/notifications?${query}`).catch(() => null);
+      if (turn !== latest.current) return;
+      if (!answer) {
+        setBusy(false);
+        return setFailed({ text: "Could not load the inbox.", again: () => void read(after) });
+      }
+      found.push(...answer.items.filter(item => item.available));
+      next = answer.nextCursor;
+    } while (!found.length && next);
     setBusy(false);
-    if (!answer) return setFailed(() => () => void read(after));
-    const found = answer.items.filter(item => item.available), there = new Set(found.map(({ id }) => id));
-    setPage(old => ({ next: answer.nextCursor, items: [...(old?.items ?? []).filter(({ id }) => !there.has(id)), ...found] }));
+    setPage(old => {
+      const there = new Set(found.map(({ id }) => id)), kept = old?.items.filter(({ id }) => !there.has(id)) ?? [];
+      if (after) return { items: [...kept, ...found], next };
+      // What came since goes on top. If it does not reach down to the list, the list starts again.
+      return old && kept.length < old.items.length ? { items: [...found, ...kept].sort((a, b) => b.createdAt - a.createdAt), next: old.next } : { items: found, next };
+    });
   }, [json, show]);
-  useEffect(() => { void (async () => { await read(); })(); }, [read, waiting]);
+  useEffect(() => { void (async () => { await read(); })(); }, [read]);
+  const before = useRef(unread);
+  useEffect(() => {
+    const news = unread && !before.current;
+    before.current = unread;
+    if (news) void (async () => { await read(); })();
+  }, [read, unread]);
 
-  const without = <T,>(id: string) => ({ [id]: _, ...rest }: Record<string, T>) => rest;
-  /** Shows it at once, and takes it back if the server does not agree. */
-  async function change(id: string, move: Move | null) {
-    const before = moves[id];
-    const set = (next?: Move) => setMoves(all => next ? { ...all, [id]: next } : without<Move>(id)(all));
-    set(move ?? undefined);
-    setProblems(without<true>(id));
-    const place = `/api/v1/notifications/${encodeURIComponent(id)}/answer`;
-    const done = await (move ? json(place, { method: "POST", body: typeof move === "string" ? { move } : move }) : json(place, { method: "DELETE" })).then(() => true, () => false);
-    if (done) window.dispatchEvent(new Event(MARKED));
-    else { set(before); setProblems(all => ({ ...all, [id]: true })); }
-  }
-  /** Opening one is reading it. */
+  /** Opening one is reading it. It keeps its place, also among the unread ones. */
   const markRead = useCallback((id: string) => {
     setPage(old => old && { ...old, items: old.items.map(item => item.id === id ? { ...item, readAt: item.readAt ?? Date.now() } : item) });
     void json("/api/v1/notifications", { method: "POST", body: { id } }).then(() => window.dispatchEvent(new Event(MARKED)), () => {});
   }, [json]);
+  /** Everything up to the newest one on screen. This device's clock may be wrong, so it has no say. */
+  async function markAllRead() {
+    const through = page?.items[0]?.createdAt;
+    if (through === undefined) return;
+    setBusy(true);
+    setFailed(null);
+    const done = await json("/api/v1/notifications", { method: "POST", body: { through } }).then(() => true, () => false);
+    setBusy(false);
+    if (!done) return setFailed({ text: "Some notifications may not be marked as read.", again: () => void markAllRead() });
+    window.dispatchEvent(new Event(MARKED));
+    setPage(old => {
+      if (!old) return old;
+      const items = old.items.map(item => item.createdAt <= through ? { ...item, readAt: item.readAt ?? Date.now() } : item);
+      return show === "unread" ? { items: items.filter(item => !item.readAt), next: null } : { ...old, items };
+    });
+  }
 
-  const items = page?.items ?? [], newest = (all: ReadableNotification[]) => all.sort((a, b) => b.createdAt - a.createdAt);
-  const asks = items.filter(wantsAnswer), updates = newest(items.filter(item => !wantsAnswer(item)));
+  const items = page?.items ?? [];
   return {
-    busy, failed, moves, problems, change, markRead, loaded: page !== null,
-    groups: show === "now" ? [asks.sort(byUrgency), updates] as const : [[], newest([...items])] as const,
+    items, busy, failed, markRead, loaded: page !== null,
+    markAllRead: page && (page.next || items.some(item => !item.readAt)) ? () => void markAllRead() : undefined,
     more: page?.next ? () => void read(page.next) : undefined,
   };
 }
