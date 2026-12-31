@@ -1,0 +1,101 @@
+import { expect, it } from "vitest";
+import type { FeedPage } from "@reslope/contracts/directory";
+import { rbacQuery } from "@/lib/db";
+import { insertFolder, setFolderAssignment } from "@/lib/db-folders";
+import { createId } from "@/lib/metadata-model";
+import { readFeed } from "../apps/api/src/directory";
+import { account, publication, request, signIn, workspace, type Credentials } from "./fixtures/administration";
+import { putUserSiteRole } from "./site-role";
+
+workspace("directory");
+
+const feed = (headers: Credentials, params = "") => readFeed(request("/api/v1/feed?" + params, headers));
+async function mixed(headers: Credentials, params = ""): Promise<FeedPage> {
+  const response = await feed(headers, "entries=mixed&" + params);
+  expect(response.status).toBe(200);
+  return response.json();
+}
+
+async function folder(userId: string, name: string, ...ids: string[]) {
+  const id = createId("folder");
+  await insertFolder({ id, userId, name, createdAt: 1 }, 50);
+  for (const site of ids) await setFolderAssignment(userId, site, id);
+  return id;
+}
+
+it("keeps the original feed bytes without entries", async () => {
+  const name = createId("user"), { headers, id } = await signIn(name);
+  const body = await (await feed(headers)).text();
+  expect(body).toBe(`{"viewer":{"userId":"${id}","displayName":"${name}","guest":false},"sites":[],"total":0,"query":{"page":0,"pageSize":12,"q":"","sort":"updated","scope":"feed","kind":"all","sharing":"all","folder":"all","tags":[]},"counts":{"all":0,"unfiled":0,"byId":{}},"folders":{"folders":[],"assign":{}},"permissions":{},"kindCounts":{"document":0,"single":0,"folder":0},"sharingCounts":{"all":0,"shared":0,"private":0},"scopeCounts":{"all":0,"owned":0,"shared":0,"pinned":0},"pinnedSites":[],"tagCounts":[],"tagGroups":[{"name":"project","label":"Project"},{"name":"type","label":"Type"}]}`);
+});
+
+it.each(["updated", "title"])("groups before paging, breaking ties across all pages sorted by %s", async sort => {
+  const { id: ownerId, headers } = await signIn();
+  const ids = [];
+  for (let i = 0; i < 30; i++) ids.push((await publication({ ownerId })).id);
+  const first = await folder(ownerId, "Field guide", ...ids.slice(0, 5));
+  const second = await folder(ownerId, "Field guide", ids[5]);
+  await rbacQuery("UPDATE sites SET updated_at=10 WHERE owner_id=$1", [ownerId]);
+  await rbacQuery("UPDATE sites SET updated_at=11 WHERE id=$1", [ids[1]]);
+  const pages: FeedPage[] = [];
+  let cursor = "";
+  do {
+    const page = await mixed(headers, "sort=" + sort + cursor);
+    expect(page.total).toBe(26);
+    expect(page.entries).toHaveLength(pages.length === 2 ? 2 : 12);
+    expect(page.entries).toEqual((await mixed(headers, "sort=" + sort + "&page=" + pages.length)).entries);
+    pages.push(page);
+    cursor = page.nextCursor ? "&cursor=" + page.nextCursor : "";
+  } while (cursor && pages.length < 4);
+  expect(pages).toHaveLength(3);
+  expect(pages.at(-1)?.nextCursor).toBeNull();
+  const entries = pages.flatMap(page => page.entries!);
+  const collections = entries.filter(entry => entry.kind === "collection");
+  expect(collections.map(item => item.id).sort()).toEqual([first, second].sort());
+  expect(pages.flatMap(page => page.sites.map(site => site.slug)).sort()).toEqual(ids.slice(6).sort());
+  const stack = collections.find(entry => entry.id === first)!;
+  if (sort === "updated") expect(entries[0]).toBe(stack);
+  expect(stack).toMatchObject({ name: "Field guide", updatedAt: 11, count: 5 });
+  expect(stack.previews.map(site => site.slug)).toEqual([ids[1], ...[ids[0], ...ids.slice(2, 5)].sort().slice(0, 2)]);
+  expect((await mixed(headers, "folder=" + first)).entries).toHaveLength(5);
+  expect((await feed(headers, "entries=mixed&cursor=broken")).status).toBe(400);
+});
+
+it.each(["viewer", "commenter", "editor", "admin"])("only counts and pictures what a %s can still open", async role => {
+  const { id: ownerId } = await account(), reader = await signIn();
+  const shared = await publication({ ownerId }), hidden = await publication({ ownerId });
+  const mine = await publication({ ownerId: reader.id });
+  await folder(ownerId, "Other person's folder", shared.id, hidden.id);
+  await putUserSiteRole(rbacQuery, shared.id, reader.id, role, ownerId);
+  await putUserSiteRole(rbacQuery, hidden.id, reader.id, role, ownerId);
+  const id = await folder(reader.id, "Reports", shared.id, hidden.id, mine.id);
+  await putUserSiteRole(rbacQuery, hidden.id, reader.id, null, ownerId);
+  const page = await mixed(reader.headers, "scope=collab&controls=cards");
+  expect(page).toMatchObject({ total: 1, sites: [], entries: [{ kind: "collection", id, count: 1, previews: [{ slug: shared.slug }] }] });
+  for (const secret of [hidden.slug, "Other person's folder"]) expect(JSON.stringify(page)).not.toContain(secret);
+  expect((await mixed(reader.headers, "scope=owned")).entries).toMatchObject([{ count: 1, previews: [{ slug: mine.slug }] }]);
+  expect((await mixed(reader.headers)).entries).toMatchObject([{ count: 2 }]);
+  await putUserSiteRole(rbacQuery, shared.id, reader.id, null, ownerId);
+  expect(await mixed(reader.headers, "scope=collab")).toMatchObject({ entries: [], total: 0, nextCursor: null });
+});
+
+it("keeps personal folders out of public discovery and requires a session", async () => {
+  const { id: ownerId, headers } = await signIn();
+  const site = await publication({ ownerId, visibility: "public" });
+  await folder(ownerId, "Personal", site.id);
+  const page = await mixed(headers, "scope=public");
+  expect(page.entries).toEqual([{ kind: "artifact", slug: site.slug }]);
+  expect(JSON.stringify(page)).not.toContain("Personal");
+  expect((await feed({}, "entries=mixed")).status).toBe(401);
+});
+
+it("applies tags before picking the pictures and counts of each collection", async () => {
+  const { id: ownerId, headers } = await signIn();
+  const first = await publication({ ownerId }), second = await publication({ ownerId });
+  await folder(ownerId, "Tagged", first.id, second.id);
+  await rbacQuery("INSERT INTO site_tags(site_id,tag,added_at) VALUES($1,'report',1)", [first.id]);
+  expect(await mixed(headers, "tag=report")).toMatchObject({
+    total: 1, entries: [{ kind: "collection", count: 1, previews: [{ slug: first.slug }] }],
+  });
+  expect(await mixed(headers, "tag=unrelated")).toMatchObject({ total: 0, entries: [] });
+});
