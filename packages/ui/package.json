@@ -14,6 +14,7 @@
     "./page-account": "./page-account.ts",
     "./me-redirect": "./me-redirect.ts",
     "./platform-metadata": "./platform-metadata.ts",
+    "./next-row": "./next-row.ts",
     "./rel-time": "./rel-time.ts",
     "./data-freshness": "./data-freshness.tsx",
     "./sharing/share-model": "./sharing/share-model.ts",

@@ -1012,7 +1012,7 @@ test("a collection has only Pin, Rename and Delete, and Yours has no menu", { ti
   await at("Work", "?folder=work");
   await page.click('main button[aria-label="Collection actions"]');
   await page.waitForSelector("[role=menuitem]");
-  assert.deepEqual(await page.$$eval("[role=menuitem]", items => items.map(item => item.textContent)), ["Pin to sidebar", "Name and tags", "Delete"]);
+  assert.deepEqual(await page.$$eval("[role=menuitem]", items => items.map(item => item.textContent)), ["Pin to sidebar", "Rename", "Delete"]);
   await page.goto(origin + "/?scope=owned");
   await at("Yours", "?scope=owned");
   assert.equal(await page.$('main button[aria-label$=" actions"]'), null);
@@ -1128,6 +1128,30 @@ test("Back brings the library to where it was, and everything new begins at its 
   await throughReader();
   await at("Yours", "?scope=owned");
   assert.equal(await top(), 60);
+});
+
+test("a collection offers tags only where the server keeps them", { timeout: 60_000 }, async t => {
+  for (const collectionTags of [undefined, [], ["project:alpha"]]) {
+    const { page, at } = await openLibrary(t, "?folder=work", true, { collectionTags }), sent: unknown[] = [];
+    await at("Work", "?folder=work");
+    await page.setRequestInterception(true);
+    page.on("request", request => {
+      if (request.method() !== "PATCH") return void request.continue();
+      sent.push(JSON.parse(request.postData()!));
+      void request.respond({ contentType: "application/json", body: '{"ok":true}' });
+    });
+    await page.click('main button[aria-label="Collection actions"]');
+    await page.locator(`[role=menuitem] ::-p-text(${collectionTags ? "Name and tags" : "Rename"})`).click();
+    await page.waitForSelector("[role=dialog] input");
+    const fields = await page.$$eval("[role=dialog] input", inputs => inputs.map(input => input.value));
+    assert.deepEqual(fields, collectionTags ? ["Work", collectionTags.join(", ")] : ["Work"]);
+    if (collectionTags) await page.locator("[role=dialog] label ::-p-text(Tags)").click();
+    await page.keyboard.press("End");
+    await page.keyboard.type(collectionTags ? ", Team:Design" : " 2");
+    await page.keyboard.press("Enter");
+    await page.waitForSelector("[role=dialog]", { hidden: true });
+    assert.deepEqual(sent, [collectionTags ? { name: "Work", tags: [...collectionTags, "team:design"] } : { name: "Work 2" }]);
+  }
 });
 
 test("the page says that a change was lost with the session, once, and not which", { timeout: 30_000 }, async t => {

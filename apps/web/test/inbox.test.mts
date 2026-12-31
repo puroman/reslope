@@ -3,128 +3,165 @@ import test, { type TestContext } from "node:test";
 import { openChromium } from "./chromium.mts";
 import { startFixtureApi, startWeb } from "./fixtures.mts";
 
-const at = Date.now(), message = { available: true, readAt: null, agent: false, mentioned: true, siteTitle: "Field guide", versionNumber: 2, shared: false, shareLabel: null, threadId: "thread", messageId: "message", author: "Ada" };
+const at = Date.now(), message = { available: true, readAt: null as number | null, agent: false, mentioned: true, siteTitle: "Field guide", versionNumber: 2, shared: false, shareLabel: null, threadId: "thread", messageId: "message", author: "Ada" };
 const all = [
-  { ...message, id: "opinion", artifact: { slug: "notes", versionId: "v1" }, createdAt: at - 7_200_000, excerpt: "Does the summary say enough?" },
-  { ...message, id: "colors", artifact: { slug: "guide", versionId: "v1" }, createdAt: at - 60_000, agent: true, author: "Claude", excerpt: "It is for every page.", ask: { question: "Which color?", blocking: true, options: [{ id: "red", label: "Red", detail: "Loud" }, { id: "blue", label: "Blue", suggested: true }] } },
-  { ...message, id: "date", createdAt: at - 3_600_000, excerpt: "", ask: { question: "Send it today?", blocking: false, options: [{ id: "yes", label: "Yes" }, { id: "no", label: "No" }] } },
-  { ...message, id: "news", createdAt: at - 1000, mentioned: false, excerpt: "I updated the notes." },
-  { id: "gone", createdAt: at, readAt: null, available: false },
+  { ...message, id: "newest", createdAt: at - 60_000, agent: true, author: "Claude", artifact: { slug: "guide", versionId: "v1" }, excerpt: "@Sample Member It is for every page." },
+  { ...message, id: "image", createdAt: at - 3_600_000, mentioned: false, excerpt: "" },
+  { id: "gone", createdAt: at - 5_000_000, readAt: null as number | null, available: false },
+  { ...message, id: "opinion", createdAt: at - 7_200_000, artifact: { slug: "notes", versionId: "v1" }, excerpt: "Does the summary say enough?" },
+  { ...message, id: "read", createdAt: at - 9_000_000, readAt: at - 8_000_000, excerpt: "I updated the notes." },
 ];
 
-async function start(t: TestContext, width = 1280) {
+/** Answers as the server does. Two of the messages name their artifact, which an older server leaves out. */
+async function start(t: TestContext, { width = 1280, pageSize = 30 } = {}) {
   const api = await startFixtureApi(t, { readerFixture: true });
   api.routeWeb(await startWeb(t, api.apiUrl, { publicUrl: api.apiUrl }));
-  const browser = await openChromium(t), page = await browser.newPage(), sent: unknown[][] = [], made = new Set<string>();
+  const browser = await openChromium(t), page = await browser.newPage(), sent: unknown[] = [], items = all.map(item => ({ ...item }));
   await browser.defaultBrowserContext().setCookie({ name: "reslope_session", value: "member", domain: "127.0.0.1" });
   await page.setViewport({ width, height: 900 });
   await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
-  const state = { refuse: false };
+  const state = { refuseLists: false, refuseMarks: false };
   await page.setRequestInterception(true);
   page.on("request", request => {
-    const { pathname, searchParams } = new URL(request.url()), id = /\/api\/v1\/notifications\/(\w+)\/answer$/.exec(pathname)?.[1], method = request.method();
+    const { pathname, searchParams: query } = new URL(request.url());
+    if (/^\/api\/preview\/(?:guide|notes)\/$/.test(pathname)) return void request.respond({ contentType: "text/html", body: "<h1>An artifact</h1>" });
+    if (pathname !== "/api/v1/notifications") return void request.continue();
     const reply = (body: object, status = 200) => void request.respond({ status, contentType: "application/json", body: JSON.stringify(body) });
-    if (id) {
-      sent.push([method, id, ...request.postData() ? [JSON.parse(request.postData()!)] : []]);
-      if (state.refuse) return reply({}, 500);
-      made[method === "DELETE" ? "delete" : "add"](id);
+    if (request.method() === "POST") {
+      const body = JSON.parse(request.postData()!) as { id?: string; through?: number };
+      sent.push(body);
+      if (state.refuseMarks) return reply({}, 500);
+      for (const item of items) if (body.id ? item.id === body.id : item.createdAt <= body.through!) item.readAt ??= Date.now();
       return reply({ ok: true });
     }
-    if (pathname !== "/api/v1/notifications" || method !== "GET") return void request.continue();
-    if (searchParams.has("badge")) return reply({ hasUnread: true, waiting: 3 - made.size });
-    reply({ items: all.filter(item => searchParams.get("show") === "now" ? !made.has(item.id) : made.has(item.id)), nextCursor: null });
+    // What it does not know, it refuses.
+    if ([...query.keys()].some(key => !["badge", "unread", "before", "id"].includes(key))) return reply({}, 400);
+    if (query.has("badge")) return reply({ hasUnread: items.some(item => item.available && !item.readAt) });
+    if (state.refuseLists) return reply({}, 500);
+    const older = items.filter(item => (!query.has("unread") || item.available && !item.readAt) && (!query.has("before") || item.createdAt < Number(query.get("before"))));
+    const found = older.slice(0, pageSize), last = found.at(-1);
+    reply({ items: found, nextCursor: last && older.length > pageSize ? { time: last.createdAt, id: last.id } : null });
   });
-  await page.goto(api.apiUrl + "/");
-  if (await page.$eval("#feed-filters", rail => rail.hasAttribute("inert"))) await page.locator(".app-toggle [aria-controls=feed-filters]").click();
-  await page.locator("#feed-inbox").click();
-  await page.waitForSelector("[data-message]");
-  const rows = () => page.$$eval("[data-message]", rows => rows.map(row => row.getAttribute("data-message")));
-  const opens = (id: string | null) => page.waitForFunction(id => (document.querySelector("article[data-open]")?.getAttribute("data-open") ?? null) === id, {}, id);
-  return { page, sent, state, rows, opens };
+  const inbox = async () => {
+    await page.goto(api.apiUrl + "/");
+    if (await page.$eval("#feed-filters", rail => rail.hasAttribute("inert"))) await page.locator(".app-toggle [aria-controls=feed-filters]").click();
+    await page.locator("#feed-inbox").click();
+  };
+  const shows = (...wanted: string[]) => page.waitForFunction(wanted => JSON.stringify([...document.querySelectorAll("[data-message]")].map(row => row.getAttribute("data-message"))) === wanted, {}, JSON.stringify(wanted));
+  const opens = (id: string) => page.waitForFunction(id => document.querySelector("article[data-open]")?.getAttribute("data-open") === id, {}, id);
+  const dots = () => page.$$eval("[data-message]", rows => rows.filter(row => row.querySelector('[aria-label="Unread"], .ds-dot')).map(row => row.getAttribute("data-message")));
+  const press = (name: string, role = "button") => page.locator(`::-p-aria([name="${name}"][role="${role}"])`).click();
+  return { page, sent, items, state, inbox, shows, opens, dots, press };
 }
 
-test("the inbox is a page where the keyboard answers one question after the other", { timeout: 60_000 }, async t => {
-  const { page, sent, rows, opens } = await start(t);
+test("the inbox is a page with the newest message first, and opening one reads it", { timeout: 60_000 }, async t => {
+  const { page, sent, inbox, shows, opens, dots } = await start(t);
+  await inbox();
+  await shows("newest", "image", "opinion", "read");
   assert.equal(new URL(page.url()).pathname, "/inbox");
   assert.equal(await page.$("[role=dialog]"), null);
-  // Whoever has stopped comes first, and then who has waited longest. What only tells something comes last.
-  assert.deepEqual(await rows(), ["colors", "opinion", "date", "news"]);
-  await opens("colors");
-  await page.waitForFunction(() => document.querySelector("#feed-inbox")!.textContent === "Inbox3");
-  await page.keyboard.press("2");
+  // The first one is shown, and stays unread until somebody opens it.
+  await opens("newest");
+  assert.deepEqual(await dots(), ["newest", "image", "opinion"]);
+  assert.deepEqual(sent, []);
+  assert.match(await page.$eval("article", node => node.textContent!), /^.*Claude.*Agent.*Mentioned you.*It is for every page\./);
+  assert.doesNotMatch(await page.$eval("article", node => node.textContent!), /@Sample Member/);
+  await page.locator('[data-message="opinion"]').click();
   await opens("opinion");
-  await page.waitForFunction(() => document.querySelector("#feed-inbox")!.textContent === "Inbox2");
-  // It wants words, so a number does nothing.
-  await page.keyboard.press("1");
-  await page.keyboard.press("r");
-  await page.keyboard.type("Yes, all of it");
-  await page.keyboard.press("Enter");
-  await opens("date");
-  await page.keyboard.press("l");
-  await page.waitForSelector('article[data-open="date"] ::-p-text(Back tomorrow)');
-  assert.deepEqual(sent, [["POST", "colors", { option: "blue" }], ["POST", "opinion", { text: "Yes, all of it" }], ["POST", "date", { move: "later" }]]);
-  // Everything keeps its place in the list, with what was decided.
-  assert.deepEqual(await rows(), ["colors", "opinion", "date", "news"]);
-  await page.keyboard.press("z");
-  await page.waitForSelector('article[data-open="date"] [data-option]');
-  assert.deepEqual(sent.at(-1), ["DELETE", "date"]);
+  await page.waitForFunction(() => location.hash === "#opinion");
+  await page.keyboard.press("k");
+  await opens("image");
+  assert.match(await page.$eval("article", node => node.textContent!), /Replied in a discussion you follow.*Image attachment/);
+  assert.deepEqual(sent, [{ id: "opinion" }, { id: "image" }]);
+  assert.deepEqual(await dots(), ["newest"]);
+  // Without a picture and a version from the server, its artifact opens in its own page.
+  assert.equal(await page.$eval("[data-artifact-link]", link => link.getAttribute("href")), "/notifications/image?message=message&notification=image");
 });
 
-test("a double click answers one question, and words come back when the server refuses them", { timeout: 60_000 }, async t => {
-  const { page, sent, state, opens } = await start(t);
-  const place = await page.$eval("[data-option=red]", option => { const { x, y } = option.getBoundingClientRect(); return [x + 20, y + 20] as const; });
-  await page.mouse.click(...place);
-  await opens("opinion");
-  // The same with choices again under the pointer.
-  await page.locator('[data-message="date"]').click();
-  await page.waitForSelector("[data-option=yes]");
-  const next = await page.$eval("[data-option=yes]", option => { const { x, y } = option.getBoundingClientRect(); return [x + 20, y + 20] as const; });
-  await page.mouse.move(...next);
-  await page.mouse.down({ clickCount: 2 } as object);
-  await page.mouse.up({ clickCount: 2 } as object);
-  await page.locator('[data-message="opinion"]').click();
-  await opens("opinion");
-  assert.deepEqual(sent, [["POST", "colors", { option: "red" }]]);
-  state.refuse = true;
-  await page.type("article textarea", "Not quite");
-  await page.keyboard.press("Enter");
-  await opens("date");
-  await page.waitForSelector('[data-message="opinion"] ::-p-text(Not sent)');
-  await page.locator('[data-message="opinion"]').click();
-  await page.waitForSelector('article[data-open="opinion"] [role=alert]');
-  assert.equal(await page.$eval("article textarea", field => (field as HTMLTextAreaElement).value), "Not quite");
+test("Unread leaves out what was read, and Mark all read empties it", { timeout: 60_000 }, async t => {
+  const { page, sent, state, inbox, shows, dots, press } = await start(t);
+  await inbox();
+  await shows("newest", "image", "opinion", "read");
+  await press("Unread", "radio");
+  await shows("newest", "image", "opinion");
+  await page.waitForSelector("#feed-inbox .ds-dot");
+  state.refuseMarks = true;
+  await press("Mark all read");
+  await page.waitForSelector("[role=alert] ::-p-text(Some notifications may not be marked as read.)");
+  assert.equal((await dots()).length, 3);
+  state.refuseMarks = false;
+  await press("Try again");
+  await page.waitForSelector("::-p-text(No unread notifications)");
+  assert.deepEqual(sent.at(-1), { through: all[0]!.createdAt });
+  await page.waitForSelector("#feed-inbox .ds-dot", { hidden: true });
+  await press("All", "radio");
+  await shows("newest", "image", "opinion", "read");
+  assert.deepEqual(await dots(), []);
+});
+
+test("Load more goes on below, passes what cannot be opened, and repeats a page that failed", { timeout: 60_000 }, async t => {
+  const { page, state, inbox, shows, press } = await start(t, { pageSize: 1 });
+  await inbox();
+  await shows("newest");
+  await press("Load more");
+  await shows("newest", "image");
+  state.refuseLists = true;
+  await press("Load more");
+  await page.waitForSelector("[role=alert] ::-p-text(Could not load the inbox.)");
+  await shows("newest", "image");
+  state.refuseLists = false;
+  await press("Try again");
+  await shows("newest", "image", "opinion");
+  await press("Load more");
+  await shows("newest", "image", "opinion", "read");
+  assert.equal(await page.$("::-p-text(Load more)"), null);
+});
+
+test("what arrives meanwhile goes on top and keeps the rest", { timeout: 60_000 }, async t => {
+  const { page, items, inbox, shows, press } = await start(t, { pageSize: 2 });
+  await inbox();
+  await shows("newest", "image");
+  await press("Load more");
+  await shows("newest", "image", "opinion");
+  await press("Mark all read");
+  await page.waitForSelector("#feed-inbox .ds-dot", { hidden: true });
+  items.unshift({ ...message, id: "later", createdAt: Date.now(), excerpt: "One more thing" });
+  await page.evaluate(() => window.dispatchEvent(new Event("reslope:notifications-read")));
+  await shows("later", "newest", "image", "opinion");
+  await press("Load more");
+  await shows("later", "newest", "image", "opinion", "read");
 });
 
 test("the artifact opens beside the message and changes with it", { timeout: 60_000 }, async t => {
-  const { page, opens } = await start(t, 1440), shows = (slug: string) => page.waitForSelector(`[data-artifact-beside="${slug}"] iframe[src*="/api/preview/${slug}/"]`);
+  const { page, inbox, opens } = await start(t, { width: 1440 }), beside = (slug: string) => page.waitForSelector(`[data-artifact-beside="${slug}"] iframe[src*="/api/preview/${slug}/"]`);
+  await inbox();
+  await opens("newest");
   await page.locator("[data-artifact-link]").click();
-  await shows("guide");
-  // The question can still be answered, and the next one brings its own artifact.
-  await page.keyboard.press("1");
+  await beside("guide");
+  await page.locator('[data-message="opinion"]').click();
   await opens("opinion");
-  await shows("notes");
+  await beside("notes");
   assert.equal(new URL(page.url()).pathname, "/inbox");
-  assert.ok(await page.$("[data-message]:not([hidden])"));
   await page.keyboard.press("o");
   await page.waitForSelector("[data-artifact-beside]", { hidden: true });
   await page.setViewport({ width: 1100, height: 900 });
   await page.keyboard.press("o");
-  await shows("notes");
+  await beside("notes");
   await page.waitForSelector("[data-message]", { hidden: true });
   await page.keyboard.press("o");
   await page.waitForSelector("[data-message]", { visible: true });
 });
 
 test("on a phone the message takes the place of the list, and Back returns to it", { timeout: 60_000 }, async t => {
-  const { page, opens } = await start(t, 390);
+  const { page, inbox, shows, opens } = await start(t, { width: 390 });
+  await inbox();
+  await shows("newest", "image", "opinion", "read");
   assert.equal(await page.$("article"), null);
-  await page.locator('[data-message="colors"]').click();
-  await opens("colors");
+  await page.locator('[data-message="opinion"]').click();
+  await opens("opinion");
   assert.equal(await page.$("[data-message]"), null);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-  await page.locator("[data-option=blue]").click();
-  await opens("opinion");
   await page.goBack();
-  await page.waitForSelector("[data-message]");
+  await shows("newest", "image", "opinion", "read");
   assert.equal(await page.$("article"), null);
 });
