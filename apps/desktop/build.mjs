@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const at = path => join(import.meta.dirname, path);
-const icons = ["arrow-left", "check", "chevron-down", "chevron-left", "chevron-right", "circle", "circle-alert", "circle-arrow-up", "circle-check", "circle-x", "cloud-off", "copy", "ellipsis", "globe",
+const icons = ["arrow-left", "check", "chevron-down", "chevron-left", "chevron-right", "chevrons-up-down", "circle", "circle-alert", "circle-arrow-up", "circle-check", "circle-x", "cloud-off", "copy", "ellipsis", "globe",
   "info", "key-round", "laptop", "loader-circle", "lock", "lock-open", "log-out", "message-circle", "monitor", "panel-left", "plus", "rotate-ccw-clock", "server", "settings", "share", "trash", "triangle-alert", "user-plus", "user-round-check", "users", "x"];
 
 /** Bundles the main process, which Electron runs with its own Node.js, and the app's own view with its preload script. Adds the web interface. */
