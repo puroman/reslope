@@ -250,7 +250,7 @@ const Navigator = ({ screenOptions, children }) => {
 mock.module("expo-router", () => ({
   useIsFocused: () => true,
   Link, DarkTheme: { dark: true, colors: {} }, DefaultTheme: { dark: false, colors: {} }, ThemeProvider: box,
-  Stack: Object.assign(Navigator, { Screen: ({ options }) => { const { title, headerLeft, statusBarStyle } = options; useEffect(() => { if (statusBarStyle) bars.clock = statusBarStyle; if (options.headerStyle) bars.header = options; }); return title && createElement(web.Text, { role: "heading" }, headerLeft ? headerLeft({}) : title); }, SearchBar, Toolbar }),
+  Stack: Object.assign(Navigator, { Screen: ({ options }) => { const { title, headerLeft, statusBarStyle } = options; useEffect(() => { if (statusBarStyle) bars.clock = statusBarStyle; if (options.headerStyle) header.options = options; }); return title && createElement(web.Text, { role: "heading" }, headerLeft ? headerLeft({}) : title); }, SearchBar, Toolbar }),
   Redirect: ({ href }) => { useEffect(() => { phone.went.push(`redirect ${href}`); }, [href]); return null; },
   router: Object.fromEntries(["navigate", "push", "dismissTo", "dismissAll", "replace", "back"].map(way => [way, to => { phone.went.push(to === undefined ? way : `${way} ${typeof to === "string" ? to : JSON.stringify(to)}`); }]).concat([["canDismiss", () => true]])),
   // A "leave" event stands for another screen that opens over this one, and "back" for its end.
@@ -289,6 +289,8 @@ mock.module("expo-router/react-navigation", () => ({ useHeaderHeight: () => 0, u
 globalThis.replaceFile = (path, exports) => mock.module(new URL(path, import.meta.url).pathname, () => exports);
 /** How the clock and Android's buttons are drawn now, and both in the window of Android's sheet. */
 globalThis.bars = {};
+/** The options of the last header with a color of its own. */
+globalThis.header = {};
 const bar = name => ({ style }) => { useEffect(() => { bars[name] = style; }, [style]); return null; };
 mock.module("expo-status-bar", () => ({ StatusBar: bar("clock") }));
 mock.module("expo-navigation-bar", () => ({ NavigationBar: bar("buttons") }));
