@@ -22,7 +22,6 @@ pictures of the last build.
 - [pictures.mts](pictures.mts): takes every picture of the app from those frames, light and dark. It needs a font with emoji in color.
 - [public](public): files that go out as they are. Agents read [llms.txt](public/llms.txt).
 - [scenes](scenes): the painted slopes, and the script that painted them.
-- [cloud](cloud): the page of the Cloud waitlist, with a small server of its own.
 
 ## Rules
 
@@ -46,13 +45,3 @@ pictures of the last build.
 
 They run at 320, 390, 768, 1024 and 1440 pixels, light and dark. `ONLY="390 dark"` leaves one of them, `SITE` takes
 another folder, and `CAPTURES` puts pictures of the whole page into a folder.
-
-## The Cloud waitlist
-
-`bun website/build.mts` also makes `website/cloud/dist`. Create the table with [schema.sql](cloud/schema.sql), set
-`WAITLIST_DATABASE_URL` and run `bun website/cloud/server.mjs`. It listens on 127.0.0.1, on `PORT` or 4310, behind
-your own web server. Set `WAITLIST_TEST_DATABASE_URL` to an empty database to run its check:
-
-```sh
-bun website/cloud/check.integration.mjs
-```

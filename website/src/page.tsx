@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowRight } from "lucide-react";
-import { AGENT_LINK, AGENTS, CLOUD, doc, folder, HOST, MODES, REPOSITORY, type Mode } from "./content";
+import { AGENT_LINK, AGENTS, doc, folder, HOST, MODES, REPOSITORY, type Mode } from "./content";
 import { AppWindow, Choices, CopyPill, LabelWord, LivePhone, Panel, PillLink, Scene, Shot, Terminal } from "./kit";
 
 type Blocked = (text: string) => void;
@@ -67,10 +66,9 @@ function Features({ onBlocked }: { onBlocked: Blocked }) {
 function Start({ onBlocked }: { onBlocked: Blocked }) {
   return <section id="start" className="mkt-wrap start" aria-labelledby="start-title">
     <div>
-      <h2 id="start-title" className="mkt-title">Self-host on your server or <a className="plain-link" href={CLOUD}>in the cloud</a></h2>
-      <p className="mkt-lead mkt-quiet">One command starts PostgreSQL, the API, the web app and Caddy on Linux. Open port 4300 and drop in your first HTML file. Or join the waitlist, and we will run it for you.</p>
+      <h2 id="start-title" className="mkt-title">Self-host on your server</h2>
+      <p className="mkt-lead mkt-quiet">One command starts PostgreSQL, the API, the web app and Caddy on Linux. Open port 4300 and drop in your first HTML file.</p>
       <p className="mkt-quiet"><b>Keep the trial local.</b> It allows anonymous uploads so you can test right away. Before going online, set <code>RESLOPE_PUBLIC_URL</code>, turn on HTTPS and connect OpenID Connect (OIDC) for sign-in.</p>
-      <PillLink look="glass" href={CLOUD}>Join the Cloud waitlist <ArrowRight size={16} /></PillLink>
       <p className="links mkt-quiet"><a href={doc("SELFHOST.md")}>Single-server guide</a><a href={doc("DEPLOY.md")}>Production setup</a><a href="traffic.html" download="traffic.html">Sample report</a></p>
     </div>
     <Terminal label="Self-hosting commands" copy={HOST} onBlocked={onBlocked}>{HOST.split("\n").map((line, at): ReactNode => {
@@ -87,7 +85,7 @@ function End({ onBlocked }: { onBlocked: Blocked }) {
       <p className="mkt-lead">MIT licensed. Your files, comments and history stay on a server you control, and you can export everything as a ZIP.</p>
       <div className="actions">
         <CopyPill text={AGENT_LINK} onBlocked={onBlocked}>Copy agent link</CopyPill>
-        <PillLink look="glass" href={CLOUD}>Join the Cloud waitlist</PillLink>
+        <PillLink look="glass" href={REPOSITORY}>GitHub</PillLink>
       </div>
     </Scene>
   </div>;
@@ -113,7 +111,6 @@ export function Home() {
       <a className="brand" href="#home"><Brand /></a>
       <a className="wide" href="#features">How it works</a>
       <a className="wide" href="#agents">Agents</a>
-      <a className="wide" href={CLOUD}>Cloud</a>
       <a className="wide" href={REPOSITORY}>GitHub</a>
       <PillLink size="small" href="#start">Self-host</PillLink>
     </nav></header>
@@ -139,17 +136,4 @@ export function Home() {
     </footer>
     {blocked && <CopyByHand text={blocked} onClose={() => setBlocked(undefined)} />}
   </div>;
-}
-
-/** The page of the waitlist. Its server puts the form or its answer where `signup` stands. */
-export function Cloud({ signup }: { signup: string }) {
-  return <div className="mkt"><Scene name="dawn" horizon="40%" first className="cloud">
-    <main className="mkt-ground cloud-card" data-ground="paper">
-      <a className="brand" href="https://reslope.dev/"><Brand /></a>
-      <h1 className="mkt-title">We’ll run <LabelWord ground="plum">the server</LabelWord></h1>
-      <p className="mkt-lead mkt-quiet">Reslope Cloud is coming soon. Share pages, slides and apps with your team, and leave setup, certificates, backups and updates to us.</p>
-      <div dangerouslySetInnerHTML={{ __html: signup }} />
-      <p className="mkt-quiet">Want it today? <a href={doc("SELFHOST.md")}>Self-host it for free</a></p>
-    </main>
-  </Scene></div>;
 }

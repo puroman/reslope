@@ -28,8 +28,6 @@ export const HOST = [
 ].join("\n");
 
 export const AGENT_LINK = "https://reslope.dev/llms.txt";
-/** The waitlist has a server of its own, because this site is only files. See website/cloud. */
-export const CLOUD = "https://reslope.space/";
 export const REPOSITORY = "https://github.com/puroman/reslope";
 export const doc = (path: string) => `${REPOSITORY}/blob/main/${path}`;
 export const folder = (path: string) => `${REPOSITORY}/tree/main/${path}`;

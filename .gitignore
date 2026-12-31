@@ -27,4 +27,3 @@ tsconfig.tsbuildinfo
 # Made by website/build.mts.
 /website/dist/
 /website/dist.pictures/
-/website/cloud/dist/

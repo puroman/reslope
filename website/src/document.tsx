@@ -1,5 +1,5 @@
 import { renderToString } from "react-dom/server";
-import { Cloud, Home } from "./page";
+import { Home } from "./page";
 import { AGENT_LINK, REPOSITORY } from "./content";
 
 /* The files around the page. The page itself is in the HTML, so that it can be read without scripts and by search engines. */
@@ -17,18 +17,16 @@ const FACTS = {
   ],
 };
 
-const head = (styles: string) => `<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light dark">
-<link rel="icon" href="icon.svg">
-<style>@font-face{font-family:Inter;font-weight:100 900;font-display:swap;src:url(inter.woff2) format("woff2")}</style>
-<link rel="stylesheet" href="${styles}">`;
-
 /** `styles` and `script` are the names of the files, with a mark of what is in them. */
 export const homePage = ({ styles, script }: { styles: string; script: string }) => `<!doctype html>
 <html lang="en">
 <head>
-${head(styles)}
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="icon.svg">
+<style>@font-face{font-family:Inter;font-weight:100 900;font-display:swap;src:url(inter.woff2) format("woff2")}</style>
+<link rel="stylesheet" href="${styles}">
 <title>${TITLE}</title>
 <meta name="description" content="Share reports, slides, and apps made by AI agents. Collect feedback and keep every version at one link on your own server. Free and open source.">
 <link rel="canonical" href="https://reslope.dev/">
@@ -48,17 +46,5 @@ ${head(styles)}
 <script defer src="${script}"></script>
 </head>
 <body><div id="root">${renderToString(<Home />)}</div></body>
-</html>
-`;
-
-/** What the server of the waitlist replaces with the form or its answer. */
-export const SIGNUP = "<!--signup-->";
-export const cloudPage = (styles: string) => `<!doctype html>
-<html lang="en">
-<head>
-${head(styles)}
-<title>Reslope Cloud · Join the waitlist</title>
-</head>
-<body>${renderToString(<Cloud signup={SIGNUP} />)}</body>
 </html>
 `;
