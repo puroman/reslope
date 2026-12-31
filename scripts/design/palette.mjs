@@ -265,19 +265,62 @@ const edgePairs = [
   ["ring", "background"], ["ring", "card"], ["ring", "popover"], ["ring", "muted"], ["ring", "accent"], ["sidebar-ring", "sidebar"],
 ];
 
-export function checkTextContrast(modes, text = textPairs) {
+const avatarPairs = avatarTones.map((_, tone) => ["on-avatar", "avatar-" + tone]);
+
+// Measure the emitted CSS. Hex colors are exact sRGB, OKLCH has already been rounded by formatColor.
+function readColor(value, name) {
+  if (/^#[0-9a-f]{6}$/i.test(value)) return hexToOklch(value);
+  const channels = /^oklch\(([\d.]+)% ([\d.]+) ([\d.]+)\)$/.exec(value);
+  if (!channels || !channels.slice(1).every(n => Number.isFinite(Number(n)))) throw new Error(`Expected an opaque color for ${name}, got ${value}`);
+  return { L: Number(channels[1]) / 100, C: Number(channels[2]), H: Number(channels[3]) };
+}
+
+export function checkPairs(label, colors, pairs, required = 4.5) {
   const failures = [];
-  for (const [tone, hex] of avatarTones.entries()) {
-    const ratio = contrastRatio(rounded(onAvatar), rounded(hexToOklch(hex)));
-    if (ratio < 4.5) failures.push(`--color-on-avatar on --color-avatar-${tone}: ${ratio.toFixed(2)}:1 (requires 4.5:1)`);
+  for (const [color, surface] of pairs) {
+    const ratio = contrastRatio(readColor(colors[color], color), readColor(colors[surface], surface));
+    if (ratio < required) failures.push(`${label} ${color} on ${surface}: ${ratio.toFixed(2)}:1 (requires ${required}:1)`);
   }
-  for (const [mode, colors] of Object.entries(modes)) {
-    for (const [pairs, required] of [[text, 4.5], [edgePairs, 3]]) for (const [color, surface] of pairs) {
-      const ratio = contrastRatio(rounded(colors[color]), rounded(colors[surface]));
-      if (ratio < required) failures.push(`${mode} ${color} on ${surface}: ${ratio.toFixed(2)}:1 (requires ${required}:1)`);
+  return failures;
+}
+
+// Resolve the system-specific variables the way the two phone themes consume them.
+export function checkPalettes(files) {
+  const block = (css, selector) => {
+    const start = css.indexOf(selector + " {");
+    if (start < 0) throw new Error(`Missing palette for ${selector}`);
+    return declared(css.slice(start, css.indexOf("}", start)));
+  };
+  const native = files["native.css"];
+  const failures = [];
+  for (const mode of ["light", "dark"]) {
+    const web = block(files["tokens.css"], mode === "light" ? ":root" : 'html[data-theme="dark"]');
+    const shared = block(native, "@variant " + mode);
+    for (const [surface, system] of [["Web"], ["iPhone", "ios"], ["Android", "android"]]) {
+      const overrides = system ? block(native, "@variant " + system) : {};
+      const colors = Object.fromEntries(Object.entries(system ? shared : web).map(([name, value]) =>
+        [name.replace(/^color-/, ""), value.replace(/^var\(--([\w-]+)\)$/, (_, key) => overrides[key])]));
+      const label = surface + " " + mode;
+      failures.push(...checkPairs(label, colors, [...textPairs, ...avatarPairs, ...(system ? phonePairs : [])]),
+        ...checkPairs(label, colors, edgePairs, 3));
     }
   }
   return failures;
+}
+
+/** The desktop strip can sit on any artifact color. Sample the same RGB cube as its own test, plus every gray. */
+export function checkDesktop(tint) {
+  const text = ["text", "quiet"].flatMap(role => ["back", "hover", "press"].map(state => [role, state]));
+  const hex = n => n.toString(16).padStart(2, "0");
+  const samples = new Set(Array.from({ length: 256 }, (_, n) => "#" + hex(n).repeat(3)));
+  for (let r = 0; r <= 255; r += 15) for (let g = 0; g <= 255; g += 15) for (let b = 0; b <= 255; b += 15) {
+    samples.add("#" + hex(r) + hex(g) + hex(b));
+  }
+  for (const back of samples) {
+    const failures = checkPairs("Desktop " + back, tint(back), text);
+    if (failures.length) return failures;
+  }
+  return [];
 }
 
 /** The quiet text of the panels, on the backdrop that is worst for it. */
@@ -446,14 +489,11 @@ export function generate({ accent = inputs.accent, theme: themed = inputs.theme 
   const compact = css.slice(header.length);
   const min = header + compact.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ")
     .replace(/\s*([{};:,])\s*/g, "$1").trim() + "\n";
+  const files = { "tokens.css": css, "tokens.min.css": min, "native.css": renderNative(modes, themed) };
   return {
-    files: { "tokens.css": css, "tokens.min.css": min, "native.css": renderNative(modes, themed) },
+    files,
     /** The part of `tokens.css` that depends on the choice. */
     colors,
-    contrastFailures: checkTextContrast(Object.fromEntries(["light", "dark"].flatMap(mode => {
-      const colors = { ...modes[mode], ...tinted({ ...steps[mode], ...phoneColors(modes)[mode] }, themed) };
-      const android = tinted(Object.fromEntries(Object.entries(androidColors[mode]).map(([name, hex]) => [name, hexToOklch(hex)])), themed);
-      return [[mode, colors], [`Android ${mode}`, { ...colors, ...android }]];
-    })), [...textPairs, ...phonePairs]).concat(checkPanels(modes, themed)),
+    contrastFailures: checkPalettes(files).concat(checkPanels(modes, themed)),
   };
 }
