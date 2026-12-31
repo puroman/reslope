@@ -88,7 +88,7 @@ for (const mount of mounts) {
     const menu = await openActions();
     assert.equal(page.url(), feed, "Actions stays on the feed");
     const labels = (el: any) => Array.from(el.querySelectorAll('[role=menuitem]')).filter((item: any) => item.checkVisibility()).map((item: any) => item.textContent.trim());
-    assert.deepEqual(await page.$eval(menu, labels), ["Share", "Pin", "Save as template", "Delete"], "Move to folder waits for the first folder");
+    assert.deepEqual(await page.$eval(menu, labels), ["Share", "Pin", "Save as template", "Delete"], "Move to collection waits for the first collection");
     await page.keyboard.press("Escape");
     await page.waitForSelector(trigger + "[aria-expanded=false]:focus");
     await page.locator(link).click();
@@ -136,7 +136,7 @@ for (const mount of mounts) {
     await page.keyboard.press("Enter");
     await page.waitForFunction(name => document.activeElement?.textContent === name, {}, title);
     assert.deepEqual(await page.$$eval(keyboardMenu + " [role=menuitemradio]", items => items.map(item => [item.textContent, item.ariaChecked])),
-      [[title, "false"], ["No folder", "true"]], "the folders take the place of the actions");
+      [[title, "false"], ["No collection", "true"]], "the folders take the place of the actions");
     const [preview] = await Promise.all([
       page.waitForResponse(r => r.request().method() === "POST" && new URL(r.url()).pathname === mount + "/api/v1/me/sharing/move"),
       page.keyboard.press("Enter"),

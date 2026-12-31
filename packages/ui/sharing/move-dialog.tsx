@@ -31,9 +31,9 @@ export default function MoveSharingDialog({ slugs, folder: chosen, initialPrevie
     onClose();
   }
   return <SharingDialog title={t("Move and change who has access?")} confirmLabel={t(preview.items.length ? "Move and update" : "Confirm move")} onClose={onClose} onSubmit={move}>
-    <p className="scope-object m-0">{folder ? t("Move to {name}", { name: folder.name }) : t("Move out of the folder")}</p>
+    <p className="scope-object m-0">{folder ? t("Move to {name}", { name: folder.name }) : t("Move out of the collection")}</p>
     <ImpactPreview preview={preview} />
-    {preview.items.some(({ source }) => source === "folder") && <Banner icon={<Info size={16} />}>{t("They will be shared like the folder.")}</Banner>}
-    <p className={hint}>{t("Outside the folder, wider sharing rules count before your own defaults. Separate links stay as they are.")}</p>
+    {preview.items.some(({ source }) => source === "folder") && <Banner icon={<Info size={16} />}>{t("They will be shared like the collection.")}</Banner>}
+    <p className={hint}>{t("Outside the collection, wider sharing rules count before your own defaults. Separate links stay as they are.")}</p>
   </SharingDialog>;
 }
