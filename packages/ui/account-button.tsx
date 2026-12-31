@@ -76,7 +76,7 @@ export default function AccountButton({ account, variant, configured, path, hasS
   const { email } = user, pending = exit === "pending";
   const control = <Menu align="end" className="auth-menu w-60 sm:w-50" open={open} onOpenChange={setOpen} trigger={avatar
     ? <Pressable title={email ?? undefined} aria-label={name}
-      className={cn("avatar", touchArea, picture, "relative grid place-items-center bg-(--color-bg-active) text-[13px]/[18px] font-medium text-foreground sm:text-xs/4")}>
+      className={cn("avatar", touchArea, picture, "relative grid place-items-center bg-(--color-bg-active) text-note font-medium text-foreground sm:text-xs/4")}>
       <UserAvatar src={user.avatarUrl} name={name} />
     </Pressable>
     : variant === "more" ? <Button variant="ghost" iconOnly aria-label={t("Account")}><Ellipsis aria-hidden="true" /></Button>

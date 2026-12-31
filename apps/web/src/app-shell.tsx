@@ -145,7 +145,7 @@ export function AppHead({ title, count, menu, actions }: { title: ReactNode; cou
   return <header className={cn(headClass, "flex min-h-(--head) flex-none flex-wrap items-center gap-1 px-6 py-1 max-sm:px-2", headStart, import.meta.env.VITE_DESKTOP && !rail.expanded && "ps-(--window-start) max-sm:ps-(--window-start)")}>
     {/* Large text leaves no room for the title, and the buttons go below it. */}
     <div className="flex min-w-0 flex-[1_1_5.5rem] items-center gap-1">
-      <h1 className="app-heading m-0 truncate text-[17px]/6 font-semibold focus-visible:outline-none sm:text-base" tabIndex={-1}>{title}</h1>
+      <h1 className="app-heading m-0 truncate text-title font-semibold focus-visible:outline-none sm:text-base" tabIndex={-1}>{title}</h1>
       {count}
       {menu && <span className={cn("contents", apart)}>{menu}</span>}
     </div>
