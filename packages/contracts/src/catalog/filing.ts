@@ -1,3 +1,4 @@
+/** `tags` have the format and limits of an artifact's. A server without the feature `folder-tags` leaves them out. */
 export type Folder = { id: string; name: string; createdAt: number; tags?: string[] };
 export type FolderState = { folders: Folder[]; assign: Record<string, string> };
 
