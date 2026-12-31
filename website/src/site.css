@@ -8,7 +8,7 @@ body { margin: 0; }
 [id] { scroll-margin-top: 88px; }
 code { font-family: var(--font-mono); font-size: .92em; }
 
-.skip { position: absolute; left: 12px; top: -80px; z-index: 30; padding: 12px 18px; border-radius: 12px; background: var(--ink); color: var(--ground); }
+.skip { position: absolute; left: 12px; top: -80px; z-index: 30; padding: 12px 18px; border-radius: 12px; background: var(--on-ground); color: var(--ground); }
 .skip:focus { top: 12px; }
 
 .bar { position: sticky; top: 0; z-index: 20; background: color-mix(in oklab, var(--mkt-paper) 84%, transparent); backdrop-filter: blur(18px) saturate(1.5); }
