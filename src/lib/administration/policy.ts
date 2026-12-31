@@ -38,6 +38,7 @@ export function definitions(read: (env: string) => string | undefined, warn: (en
     anonymousSites: choice("RESLOPE_ANONYMOUS_SITES", ["full", "read-only"], "full"),
     defaultVisibility: choice("RESLOPE_DEFAULT_VISIBILITY", ["public", "unlisted", "private"], "private"),
     defaultViewerAccess: choice("RESLOPE_DEFAULT_VIEWER_ACCESS", ["edit", "view"], "edit"),
+    builtinTemplates: choice("RESLOPE_BUILTIN_TEMPLATES", ["on", "off"], "on"),
     defaultComments: choice("RESLOPE_DEFAULT_COMMENTS", ["on", "off"], "on"),
     anonSiteTtlDays: count("RESLOPE_ANON_SITE_TTL_DAYS"),
     notificationRetentionDays: count("RESLOPE_NOTIFICATION_RETENTION_DAYS", 3650, 1, 90, "number"),

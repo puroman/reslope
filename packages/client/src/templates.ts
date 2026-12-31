@@ -42,6 +42,12 @@ export function templateClient(
     return read(root + path, "Template request failed", { ...init, headers, method, body: JSON.stringify(body) }, params) as Promise<T>;
   }
   return {
+    async setBuiltinTemplates(enabled: boolean, options: FeedRequestOptions = {}) {
+      const init = protect(options), headers = new Headers(init.headers);
+      headers.set("content-type", "application/json");
+      const body = JSON.stringify({ values: { builtinTemplates: enabled ? "on" : "off" } });
+      await read("api/v1/admin/settings", "Unable to change built-in templates", { ...init, headers, method: "PUT", body });
+    },
     async list(query: TemplateQuery = {}, options?: TemplateOptions) {
       const params = new URLSearchParams();
       for (const key of ["q", "scope", "kind", "capability", "limit", "offset"] as const) {

@@ -18,7 +18,7 @@ const previewPolicy = `<!doctype html><meta http-equiv="Content-Security-Policy"
 /** Opened from the sidebar, also of another page, which comes here with this mark in the address. */
 export const TEMPLATES_MARK = "#templates";
 
-export function TemplateLibrary({ close, privateUpload }: { close: () => void; privateUpload: boolean }) {
+export function TemplateLibrary({ close, privateUpload, isAdmin }: { isAdmin: boolean; close: () => void; privateUpload: boolean }) {
   const { t } = useUi(), upload = useFeedUpload(), api = useTemplates();
   const [query, setQuery] = useState(""), [scope, setScope] = useState<TemplateScope>(), [page, setPage] = useState(0);
   const [workspaceId, setWorkspaceId] = useState<string>();
@@ -29,6 +29,19 @@ export function TemplateLibrary({ close, privateUpload }: { close: () => void; p
   const q = query.trim();
   const { value, problem, refresh } = useTemplateRead(useCallback((signal: AbortSignal) =>
     api.list({ q: q || undefined, scope, limit: pageSize, offset: page * pageSize }, { signal, workspaceId }), [api, q, scope, page, workspaceId]), q ? 220 : 0);
+  const write = useTemplateWrite(browserRandomId), { confirm } = useConfirm();
+  async function changeBuiltins(enabled: boolean) {
+    if (!await confirm({
+      title: enabled ? t("Show built-in templates in every workspace?") : t("Hide built-in templates in every workspace?"),
+      description: t("This changes the template library for everyone on this server. Saved templates and existing copies stay available."),
+      confirmLabel: enabled ? t("Show templates") : t("Hide templates"),
+    })) return;
+    await write.run(enabled, (_, signal) => api.setBuiltinTemplates(enabled, { signal }), () => {
+      setPage(0);
+      setScope(undefined);
+      refresh();
+    });
+  }
   function clear() { setPage(0); setQuery(""); setScope(undefined); search.current?.focus(); }
   return <Dialog open size="expanded" title={t("Start with a template")} initialFocus={interaction => interaction === "touch" ? false : search.current}
     onOpenChange={next => { if (!next) close(); }} className="h-[min(47rem,100%)] [&>div]:min-h-0 [&>div]:flex-1 [&>div]:grid-rows-[auto_minmax(0,1fr)]">
@@ -40,18 +53,23 @@ export function TemplateLibrary({ close, privateUpload }: { close: () => void; p
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Segmented aria-label={t("Template scope")} value={scope ?? ""} options={[{ label: t("All"), value: "" },
-          ...Object.entries(scopes).map(([value, label]) => ({ label: t(label), value }))]}
+          ...Object.entries(scopes).filter(([key]) => key !== "builtin" || scope === "builtin" || value?.builtinTemplates !== false).map(([value, label]) => ({ label: t(label), value }))]}
           onValueChange={next => { setPage(0); setScope(next as TemplateScope || undefined); }} />
         {value?.workspaces && value.workspaces.length > 1 && <Select variant="ghost" aria-label={t("Choose workspace")}
           className="max-w-48" value={value.workspaceId} onChange={event => { setWorkspaceId(event.target.value); setPage(0); }}>
           {value.workspaces.map(each => <option key={each.workspaceId} value={each.workspaceId}>{cleanName(each.workspaceName) || each.workspaceId}</option>)}
         </Select>}
+        {isAdmin && typeof value?.builtinTemplates === "boolean" &&
+          <Button size="sm" variant="ghost" disabled={write.busy} onClick={() => changeBuiltins(!value.builtinTemplates)}>
+            {value.builtinTemplates ? t("Hide built-in templates") : t("Show built-in templates")}
+          </Button>}
         <span role="status" className="ms-auto truncate text-sm text-(--color-text-secondary) max-sm:sr-only">
           {value && (value.total === 1 ? t("1 template") : t("{count} templates", { count: value.total }))}
         </span>
       </div>
     </div>
     <div key={JSON.stringify([scope, q, page])} className="-mx-1 overflow-auto overscroll-contain px-1 py-1">
+      {write.problem && <Banner>{t(write.problem)}</Banner>}
       {removed && <div className="mb-3">
         <Banner title={t("Template removed")} tone={removed.grantRetained ? "warning" : "success"} announce="polite"
           actions={<Button size="sm" variant="ghost" onClick={() => setRemoved(undefined)}>{t("Dismiss")}</Button>}>
