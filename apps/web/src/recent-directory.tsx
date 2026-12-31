@@ -25,7 +25,7 @@ export function recentListing(shelf: RecentShelf, params: URLSearchParams, local
   const total = matching.length;
   const pageSize = parseDirectoryPageSize(params.get("pageSize"));
   const page = Math.min(Math.max(0, Math.ceil(total / pageSize) - 1), Math.max(0, Number.parseInt(params.get("page") ?? "0", 10) || 0));
-  return { viewer: listing?.viewer, anonymous: listing?.anonymous, folders: listing?.folders, tagCounts: listing?.tagCounts,
+  return { viewer: listing?.viewer, anonymous: listing?.anonymous, folders: listing?.folders, pinned: listing?.pinned, pinnedTotal: listing?.pinnedTotal, tagCounts: listing?.tagCounts,
     query: { scope: "feed", folder: "all", sharing: "all", kind, sort, page, pageSize, q, tags: [] }, total,
     items: matching.slice(page * pageSize, (page + 1) * pageSize).map(({summary, href, preview, unavailable}) => {
       const current = live.get(summary.slug);

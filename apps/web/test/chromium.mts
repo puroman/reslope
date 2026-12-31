@@ -67,3 +67,12 @@ export async function hideReader(page: Page) {
   await page.keyboard.press("Escape");
   await page.waitForSelector(restingReader, { visible: true });
 }
+
+/** Opens a place of the library. Those that are not for every day are in the sidebar under "More", which starts closed. */
+export async function openPlace(page: Page, place: "owned" | "collab" | "recent" | "public") {
+  const row = "#feed-scope-" + place, more = ".ds-nav-fold[aria-controls=feed-places]";
+  await page.waitForSelector(`${row}, ${more}`);
+  await page.evaluate((row, more) => { if (!document.querySelector(row)) document.querySelector<HTMLElement>(more)!.click(); }, row, more);
+  await page.waitForSelector(row);
+  await page.$eval(row, button => (button as HTMLElement).click());
+}

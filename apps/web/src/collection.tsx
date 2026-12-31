@@ -1,5 +1,6 @@
 import type { ComponentProps } from "react";
 import { CollectionView } from "@reslope/ui/collection";
+import { useNotifications } from "@reslope/ui/notifications";
 import { useSearchParams } from "react-router";
 import { AccountCluster } from "./app-shell";
 import { LinkGone, NoAccess } from "./browser-pages";
@@ -15,9 +16,10 @@ export function Collection({ token, basename, t, signInEnabled }: {
 }) {
   const [params, navigate] = useSearchParams();
   const { account, refreshAuth } = useWorkspaceAccount(signInEnabled);
+  const notifications = useNotifications(Boolean(account.user));
   return <CollectionView key={token} token={token} params={params} t={t} Link={RouterLink} SiteLink={ArtifactLink} homeHref="/"
     apiUrl={mountedPath(basename, `/api/v1/collections/${encodeURIComponent(token)}`)}
-    accountSlot={<AccountCluster account={account} refreshAuth={refreshAuth} />}
+    accountSlot={<AccountCluster account={account} refreshAuth={refreshAuth} notifications={notifications} />}
     /* An empty folder is only shown to somebody who is signed in, also when the account cannot be read. */
     closed={state => state === "unavailable" ? <LinkGone t={t} />
       : !account.loading && <NoAccess title={t("Nothing here that you can open")} opens={t("Sign in with your account to open this folder.")}
