@@ -253,11 +253,31 @@ The `.deb` is for Debian 12, Ubuntu 22.04 and newer releases: `sudo apt install 
 **Settings** shows the version of the app, and has a button to look for a newer one and a switch to let the app do that by itself, at its start and once a day. A packed app has this. Whether the switch is on before a person has touched it is one line, `looksByItself` in `src/updates.ts`, and it is on. The answer of the person is in `updates.json` in the data folder.
 
 - **What it asks.** `releases.json` of the newest release on GitHub. The request has no cookie, says only "Reslope", and has nothing about the person, the computer or their servers. GitHub sees the internet address, as with every request. For the download, macOS itself asks for the list once more and gets the file. It adds the versions of the app and of the system, and the language, and it keeps the cookies that GitHub sets and sends them again at the next download. The app cannot turn that off.
-- **On macOS** the app downloads a newer version from there, and "Update" appears at the top of the window. "Restart to update" in Settings installs it and opens the app again, and quitting installs it too, also when the switch is off and the person has only pressed "Look now". The app stops the library first, so the new version finds a database that was closed well, and [copies that](#running-a-library-on-this-computer) before it opens it. Electron's `autoUpdater` replaces the app. It takes only an app with a signature of the same developer, so the app does not compare a SHA-256 of its own, which would come from the same place as the file. An app that you packed yourself has no such signature, so it cannot replace itself. After a download that failed, Settings also opens the page of that version, and the app tries it again only at its next start or when the person looks.
+- **On macOS** the app downloads a newer version from there, and "Update" appears at the top of the window. "Restart to update" in Settings installs it and opens the app again, and quitting installs it too, also when the switch is off and the person has only pressed "Look now". The app stops the library first, so the new version finds a database that was closed well, and [copies that](#running-a-library-on-this-computer) before it opens it. Electron's `autoUpdater` replaces the app. It takes only an app with a signature of the same developer, so the app does not compare a SHA-256 of its own, which would come from the same place as the file. An ordinary local build has no matching developer signature and cannot install the published update. After a download that failed, Settings also opens the page of that version, and the app tries it again only at its next start or when the person looks.
 - **Outside the Applications folder, and on Linux,** the app only says that there is a newer version, and opens its page in the browser.
 - **An older version** in the list is no update, so a release that is taken back changes nothing for those who have it. macOS also refuses an app that is older than the one it would replace, whatever the list says.
 
 To try it from the source, name a list of your own: `bun run --cwd apps/desktop dev --versions=http://127.0.0.1:8000/releases.json`. `package/release.mjs` shows what is in it.
+
+**Every release after the first one with the desktop app needs all the desktop files and `releases.json`**, even when only the server changed. Installed apps look in the latest release only. Without the list they find no update.
+
+#### Try an installed update on a Mac
+
+On an idle Apple silicon Mac with a signed-in desktop session and over 12 GB free, run these from the repository root after [installing dependencies](../../CONTRIBUTING.md#try-a-change-locally):
+
+```sh
+bun run --cwd apps/api build
+bun apps/desktop/parts/pack.mjs
+bun apps/desktop/test/mac/updates.mts
+```
+
+The test packs two versions of this checkout under a new name and bundle identifier. It puts the first in its own folder under `~/Applications`. Both use the same throwaway data folder, a loopback feed and an ad-hoc signature with an explicit identifier requirement. They use a synthetic sign-in and a substitute for the keychain. The runner removes the apps, data and updater cache when it finishes.
+
+On macOS 27.2.1, Electron’s `autoUpdater` downloaded 1.0.1 and replaced 1.0.0 both ways. **Restart to update** reopened the installed app automatically. After a normal quit, the next launch opened 1.0.1. Both times the library stopped cleanly, copied its database before opening and removed the copy afterward. The saved artifact and sign-in data survived.
+
+The app and library opened with a missing list (404) or an offline feed. The same version and an older one triggered no download. Turning checks off stopped requests, and a copy outside Applications only announced the newer version. A truncated ZIP and a signed app with a different signing identifier both left the installed version intact.
+
+This does not prove an update between two published Developer ID releases, notarisation, delivery through GitHub or access to the system keychain.
 
 ### For a release
 
@@ -369,7 +389,7 @@ bun run --cwd apps/desktop test:local
 
 ### All that needs macOS
 
-`test/mac/run.sh` runs everything that only a Mac can show, for one that nobody works at: the window tests, the library, the packed app, 30 quits and another libvips. It needs the PostgreSQL of the section above, 12 GB of free space and `bun` on the `PATH`. It does not start, or stops before the next part, while Xcode, Swift or an Android emulator works there. The first three parts need an unlocked screen. With `gui` it needs a clone on the disk of the system, not a worktree with its git data on another one. The app has no Dock icon and never takes the focus, and the run stops if it does.
+Run the [installed update test](#try-an-installed-update-on-a-mac) separately. `test/mac/run.sh` runs the other Mac checks, for one that nobody works at: the window tests, the library, the packed app, 30 quits and another libvips. It needs the PostgreSQL of the section above, 12 GB of free space and `bun` on the `PATH`. It does not start, or stops before the next part, while Xcode, Swift or an Android emulator works there. The first three parts need an unlocked screen. With `gui` it needs a clone on the disk of the system, not a worktree with its git data on another one. The app has no Dock icon and never takes the focus, and the run stops if it does.
 
 ```sh
 apps/desktop/test/mac/run.sh          # All parts, or `from 5`
