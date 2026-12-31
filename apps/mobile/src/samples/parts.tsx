@@ -12,7 +12,7 @@ export function HeaderAndIcons() {
     <>
       <Header title="Header and icons" buttons={[
         { icon: "search", label: "Search", onPress: () => setLast("Search") },
-        { icon: "notifications", label: "Notifications", onPress: () => setLast("Notifications") },
+        { icon: "inbox", label: "Inbox", onPress: () => setLast("Notifications") },
       ]} />
       <GroupedPage top={(
         <View className="flex-row flex-wrap justify-center gap-6">
