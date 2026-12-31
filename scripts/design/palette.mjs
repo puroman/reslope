@@ -275,7 +275,7 @@ function readColor(value, name) {
   return { L: Number(channels[1]) / 100, C: Number(channels[2]), H: Number(channels[3]) };
 }
 
-function checkPairs(label, colors, pairs, required = 4.5) {
+export function checkPairs(label, colors, pairs, required = 4.5) {
   const failures = [];
   for (const [color, surface] of pairs) {
     const ratio = contrastRatio(readColor(colors[color], color), readColor(colors[surface], surface));
