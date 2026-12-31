@@ -21,7 +21,7 @@ type Selection = {
 };
 type Location = { folder: string; sharing: SharingFilter; scope: FeedScope };
 export type ExploreFilters = Partial<Omit<Selection, "tags">> & { tags?: readonly string[] };
-export type EntryFilters = { entries?: "mixed" | "search"; cursor?: string };
+export type EntryFilters = { entries?: "mixed" | "collections" | "search"; cursor?: string };
 export type FeedFilters = ExploreFilters & Partial<Location> & EntryFilters;
 
 type Audience = SharingPolicy["audience"];
