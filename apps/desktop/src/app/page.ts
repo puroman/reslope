@@ -55,7 +55,7 @@ const refresh = async () => take(await app.state());
 
 const current = () => state.servers.find(server => server.current);
 const signingIn = () => form.starting ?? state.signingIn;
-const showing = () => screen ?? (!current() ? "welcome" : state.trouble);
+const showing = () => screen ?? state.trouble ?? (current() ? null : "welcome");
 
 /** The question about the link has no screen of its own. */
 const linkAsks = () => !screen && link;
@@ -245,7 +245,7 @@ function addScreen() {
   const { address, problem, checking } = form;
   const insecure = problem === "insecure";
   const input = h("input", { id: "address", value: address, placeholder: "team.example.test", autocomplete: "off", spellcheck: "false",
-    readonly: checking, "aria-invalid": problem && "true", "aria-describedby": problem && "wrong", "data-first": !link, input: () => changed() }) as HTMLInputElement;
+    readonly: checking || !!link?.shortcut, "aria-invalid": problem && "true", "aria-describedby": problem && "wrong", "data-first": !link, input: () => changed() }) as HTMLInputElement;
   const allow = h("input", { id: "allow", type: "checkbox", change: () => { send.disabled = !allow.checked; } }) as HTMLInputElement;
   const send = h("button", { class: "btn primary", disabled: insecure || checking || problem === "busy" && !!wait(), "data-wait": problem === "busy", "data-early": !!link }, checking && icon("loader-circle", 16, "spin"),
     checking ? t("Checking…") : problem && !insecure ? t("Try again") : t("Continue")) as HTMLButtonElement;
@@ -259,7 +259,7 @@ function addScreen() {
     send.disabled = false;
     send.textContent = t("Continue");
   }
-  return card(h("h1", { ...link && onTitle }, t("Add a server")), h("p", {}, link ? t("A link in your browser leads to {address}. Continue only if you know this server.", { address: link.server }) : (toSend ? t("To send an artifact, add a server first.") + " " : "") + t("Enter the address you use for Reslope in the browser.")),
+  return card(h("h1", { ...link && onTitle }, t("Add a server")), h("p", {}, link?.shortcut ? t("Reconnect the original account on {address} to open this shortcut. Continue only if you know this server.", { address: link.server }) : link ? t("A link in your browser leads to {address}. Continue only if you know this server.", { address: link.server }) : (toSend ? t("To send an artifact, add a server first.") + " " : "") + t("Enter the address you use for Reslope in the browser.")),
     h("form", { class: "card", submit: event => {
       event.preventDefault();
       if (link && Date.now() < tooEarly) return;
@@ -279,7 +279,8 @@ function reason(step: Exclude<Step, "starting" | "waiting" | "finishing" | "done
       t("{address} said the request was declined or timed out.", { address }) + added);
     case "timed-out": return say("circle-x", "danger", t("Sign-in took too long"), t("Your browser didn’t come back within ten minutes.") + added);
     case "wrong-account": return say("user-round-check", "warn", t("You signed in as {account}", { account }),
-      t("This sign-in is for {expected} on {name}. In the browser, choose Switch account and sign in as that one.", { name, expected: expected ?? "" }));
+      link?.shortcut ? t("Use the account that created this shortcut. Choose Switch account in your browser and sign in again.")
+        : t("This sign-in is for {expected} on {name}. In the browser, choose Switch account and sign in as that one.", { name, expected: expected ?? "" }));
     case "already-signed-in": return there?.ended
       ? say("key-round", "warn", t("Your sign-in as {account} has ended", { account }), t("This account on {name} is already in the app. Sign in to it again, or choose another one in the browser.", { name }))
       : say("user-round-check", "warn", t("You’re already signed in as {account}", { account }), t("This account on {name} is already in the app. In the browser, choose Switch account and sign in as the other one.", { name }));
@@ -338,7 +339,8 @@ function signInScreen() {
   if (step === "starting" || step === "waiting") {
     const open = step === "waiting";
     return card(glyph("globe"), h("h1", { ...!open && onTitle }, another ? t("Add another account on {name}", { name }) : open ? t("Finish signing in with your browser") : t("Preparing sign-in")),
-      h("p", {}, another ? t("Sign in as the other account in your browser and approve full access for Reslope. Then you return here.")
+      h("p", {}, link?.shortcut ? t("Sign in with the account that created this shortcut. Reslope will check your access before opening it.")
+        : another ? t("Sign in as the other account in your browser and approve full access for Reslope. Then you return here.")
         : expected ? t("Sign in to {name} as {expected} and approve full access for Reslope. Then you return here.", { name, expected })
         : open ? t("We opened {address} in your browser. Sign in there and approve full access for Reslope. Then you return here.", { address })
         : t("Your browser opens {address}. Sign in there and approve full access for Reslope. Then you return here.", { address })),
@@ -617,6 +619,7 @@ function roundMark({ here, name, account, shared }: Account) {
 
 function strip() {
   const server = current();
+  if (!server && state.trouble === "loading") return h("header", { class: "strip" });
   if (screen) {
     return h("header", { class: "strip" }, h("button", { type: "button", class: "back", click: () => go(null) }, icon("arrow-left", 14),
       h("span", {}, !server ? t("Back") : server.here ? t("Back to the library") : t("Back to {name}", { name: server.name }))));
@@ -728,7 +731,15 @@ function leavingDialog() {
     draw();
     if (screen) focusFirst();
   };
-  const { what, from } = leaving!, [title, loses, go] = {
+  const { what, from } = leaving!;
+  // A shortcut can replace a page behind the visible reader. Name the
+  // affected account without disclosing anything about its unfinished page.
+  const other = what === "leave" && state.servers.find(server => !server.current && from.includes(server.id));
+  const [title, loses, go] = other ? [
+    t("Discard unfinished work?"),
+    t("Opening the shortcut will discard an unfinished edit or upload in {account}.", { account: other.title }),
+    t("Discard and open"),
+  ] : {
     leave: [t("Leave this page?"), t("Something on it is not finished, such as a title or an upload. It is lost when you leave."), t("Leave")],
     reload: [t("Reload this page?"), t("Something on it is not finished, such as a title or an upload. It is lost when the page reloads."), t("Reload")],
     quit: [t("Quit Reslope?"), t("Something is not finished, such as a title or an upload. It is lost when the app quits."), t("Quit")],

@@ -414,6 +414,19 @@ describe("the comments of the artifact on the screen", () => {
   beforeEach(() => { [asked, timers, time, fails] = [[], [], Date.now(), {}]; });
   afterEach(() => { leave(); show("visible"); });
 
+  it("does not poll a covered reader when another shortcut activates the app", async () => {
+    open();
+    await pass(0);
+    show("hidden");
+    comments.focus(false);
+    show("visible");
+    assert.deepEqual([await pass(180), timers], ["", []]);
+    comments.focus(true);
+    assert.equal(await pass(0), "unread");
+    comments.focus(false);
+    assert.deepEqual([await pass(180), timers], ["", []]);
+  });
+
   it("say what is unread, once a minute, and nothing of the lists before somebody looks", async () => {
     open();
     assert.equal(await pass(0), "who access unread");

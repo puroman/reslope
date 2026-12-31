@@ -1,3 +1,4 @@
+import { shortcutLabel, useShortcut } from "@/parts/shortcut-provider";
 import type { CheckPin, Offset } from "@/pin-handoff";
 import type { CommentComposerTarget, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
 import type { Draft } from "@reslope/ui/comments/core/drafts";
@@ -54,6 +55,8 @@ interface Props {
   kind?: string;
   /** Without it the newest one opens. */
   version?: string;
+  /** A launcher opens only this immutable artifact, including on retries and offline. */
+  shortcut?: { siteId: string; versionId: string };
   /** The comment that the person came for. The comments open there. */
   goal?: Goal;
   /** The server did not answer a moment ago, so what the phone keeps opens first. */
@@ -93,15 +96,24 @@ const inFront = (signal?: AbortSignal) => new Promise<void>(done => {
 });
 
 /** One artifact on the whole screen, with nothing of the app around it and one button over it. */
-export function ArtifactPage({ library, slug, title, kind, version, goal, copyFirst, pin, published, onCopies, onBack, onLeave }: Props) {
+export function ArtifactPage({ library, slug, title, kind, version, goal, shortcut, copyFirst, pin, published, onCopies, onBack, onLeave }: Props) {
   const { previewAddress, findFile, isGone, commentServer, sendFor, beginSave, loadFile, openInBrowser, openLink, openLinked, readDetails, share, recents, copies } = useData(), [colors, setColors] = useState<Edges>();
-  const { address, kept, preview, online, version: chosen, moved, shown, stopped, problem, reading } = useReading((signal, which) => previewAddress(library, slug, signal, which), async (signal, shown) => {
+  const offer = useShortcut();
+  const { address, kept, preview, online, version: chosen, moved, shown, stopped, problem, reading } = useReading(async (signal, which) => {
+    const answer = await previewAddress(library, slug, signal, which);
+    if (answer.ok && shortcut && (answer.address.artifactId !== shortcut.siteId || which.version && answer.address.versionId !== which.version)) {
+      return { ok: false, reason: "missing" };
+    }
+    return answer;
+  }, async (signal, shown) => {
     const link = shown ? goal?.link : undefined;
     // It may only show a newer version now.
     return await isGone(library, slug, signal, link && shown) && !(link && await goesOn(commentServer(library, slug, signal), link, shown!));
-  }, async fromPin => {
-    const copy = fromPin ? (await copies.pins(library).catch(() => [])).find(each => each.slug === slug && each.pin?.updatedAt === pin && each.pin?.version === version)
+  }, async why => {
+    if (shortcut && why !== "unreachable") return;
+    const copy = why === "pin" ? (await copies.pins(library).catch(() => [])).find(each => each.slug === slug && each.pin?.updatedAt === pin && each.pin?.version === version)
       : await copies.find(library, slug).catch(() => undefined);
+    if (shortcut && copy && (copy.siteId ? copy.siteId !== shortcut.siteId : copy.version !== shortcut.versionId)) return;
     const view = copy && copies.open(copy);
     return view && { copy, view };
   }, version, copyFirst, pin !== undefined);
@@ -384,6 +396,7 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
       : size !== undefined ? [{ title: t("Keeping offline…"), icon: "offline", disabled: true, onPress() {} }]
         : copy?.version === address.versionId ? [{ title: t("Remove offline copy"), icon: "offline-off", onPress: () => remove(copy) }]
           : [{ title: t("Keep offline"), subtitle: copy?.number === undefined ? undefined : t("Your copy is v{n}", { n: copy.number }), icon: "offline", onPress: () => void keep(address.versionId, known?.number, known && !known.current) }];
+  if (offer && address && !guest) keeping.push({ title: shortcutLabel(), icon: "external", onPress: () => offer({ library, slug, title, siteId: address.artifactId }) });
   const making = useMaking(size, () => copies.stop(library.id, slug)), loading = useMaking(asking?.got, endLoad, t("Downloading…")), going = useMaking(leads && 0, endAsk, t("Loading…")), covered = list || talk, panel = side && covered ? beside : undefined;
   // A phone that is turned back has its new size at once, and the app hears of that and of the room beside the notch or a panel later, one by one. The page never gets that
   // narrow: an upright iPhone has no room at its sides. A narrow Android window can have the buttons there.
@@ -396,8 +409,12 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, copyFi
     return (
       <View className="flex-1 bg-background" style={{ paddingLeft: insets.left, paddingRight: insets.right }}>
         <Bars />
-        <Header title={problem === "missing" ? "" : title} />
-        <Unopened problem={problem} library={library} onBack={onBack} onOpen={() => void reading.open()} />
+        <Header title={shortcut || problem === "missing" ? "" : title} />
+        {shortcut && problem === "missing"
+          ? <Centered icon="missing" title={t("Can’t open shortcut")} text={t("This artifact may have been removed or your access may have changed.")}>
+            <Button label={t("Back to library")} onPress={onBack} />
+          </Centered>
+          : <Unopened problem={problem} library={library} onBack={onBack} onOpen={() => void reading.open()} />}
         {ended && <Left comments={comments} />}
       </View>
     );

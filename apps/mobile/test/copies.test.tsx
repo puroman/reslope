@@ -3,6 +3,10 @@ import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { Platform } from "react-native";
 import { accountsNow, comeBack, loadAccounts, signInTo, signOut } from "../src/accounts.ts";
 import { dropUnnamedSecrets, connections, requests, signIn } from "../src/connections.ts";
+import { createHash } from "node:crypto";
+import { launchIdentity, lookupPath, ticketPath } from "@reslope/contracts/launch";
+import { placement } from "../src/native-shortcut.ts";
+import { createShortcut, openShortcut, type Choice, type Placement } from "../src/shortcuts.ts";
 import { copiesOf, countCopies, folderOf, isOutdated, makingOf, removeCopy, stopMaking, subscribeCopies, tidyCopies, usedByCopies } from "../src/copies.ts";
 import { openCopy } from "../src/copy.ts";
 import { cachePins, checkCopies, copiesFor, isGone, keepOffline, pinnedCopies } from "../src/copying.ts";
@@ -100,10 +104,177 @@ afterEach(async () => {
   phone.stuck = phone.ends = phone.unreadable = phone.full = undefined;
   phone.space = undefined;
   for (const { id } of await connections.list()) { await requests.signOut(id); await connections.remove(id); }
+  for (const name of phone.files.keys()) if (name.startsWith("documents/shortcut-")) phone.files.delete(name);
   for (const name of disk()) phone.files.delete(name);
   await loadAccounts();
   mock.timers.reset();
   phone.fetch = real;
+});
+
+describe("launching an artifact", () => {
+  let reply: ((path: string) => Response | undefined) | undefined;
+  const target = (id = "site1", owner = "alex") => ({
+    id, account: createHash("sha256").update(launchIdentity(owner, id)).digest("hex"), slug: report.slug, versionId: "v1",
+  });
+  const privateChoice = { title: "Private name", icon: "green", personalized: false } as const;
+  const requested: [string, Choice][] = [], disabled: string[] = [];
+  const launcher: Placement = {
+    supported: async () => true,
+    request: async (key, choice) => { requested.push([key, choice]); return "requested"; },
+    disable: async key => { disabled.push(key); },
+  };
+  const save = (choice: Choice = privateChoice, native = launcher, signal = never()) =>
+    createShortcut(native, { ...report, library: library() }, choice, signal);
+  const read = (key = requested[0]![0]) => openShortcut(launcher, key, never());
+  beforeEach(() => {
+    disabled.length = requested.length = 0;
+    reply = () => json(target());
+    // Keep the real session exchange and account guard in the path, including after a reconnect.
+    instead = (path, init) => {
+      if (path !== ticketPath(report.slug) && !path.startsWith("/api/v1/launch/")) return;
+      const response = reply?.(path);
+      response?.headers.set("reslope-account", new Headers(init.headers).get("reslope-account") ?? "");
+      return response;
+    };
+  });
+
+  it("gives the OS only an opaque key and opted-in metadata, and resolves each latest version on its own account", async () => {
+    assert.equal(await save(), "requested");
+    reply = path => path === ticketPath(report.slug) ? json(target("site2")) : undefined;
+    assert.equal(await save({ ...privateChoice, personalized: true }), "requested");
+    const [[one, choice], [two, other]] = [requested[0]!, requested[1]!];
+    assert.deepEqual(choice, { title: "Reslope", icon: "reslope", personalized: false });
+    assert.deepEqual(other, { ...privateChoice, personalized: true });
+    assert.notEqual(one, two);
+    assert.match(one, /^[a-f0-9]{32}$/);
+    const record = JSON.parse(String(phone.files.get("documents/shortcut-" + one + ".json")));
+    assert.deepEqual(record, { id: "site1", server: baseUrl, account: target().account, versionId: "v1" });
+    const original = library().id;
+    await add("sam");
+    asked.length = 0;
+    reply = path => {
+      const info = path === lookupPath(target()) ? target() : target("site2");
+      return json({ ...info, slug: "moved-" + info.id, title: "Renamed", kind: "folder", versionId: "v2" });
+    };
+    for (const key of [one, two, one]) {
+      const result = await read(key);
+      assert.equal(result.state, "read");
+      assert.equal(result.library.id, original);
+      assert.equal(result.slug, key === one ? "moved-site1" : "moved-site2");
+      assert.equal(result.versionId, "v2");
+      assert.equal(result.title, "Renamed");
+    }
+    assert.ok(asked.every(({ path }) => !path.includes("feed")));
+    assert.ok(asked.filter(({ path }) => path.startsWith("/api/v1/launch/")).every(({ headers }) => headers.get("reslope-account") === "alex"));
+  });
+
+  it("rejects forged identifiers, the wrong subject, a mismatched artifact and a different instance", async () => {
+    for (const key of ["../servers", "a".repeat(32), "b".repeat(33)]) assert.equal((await read(key)).state, "invalid");
+    reply = () => json(target("site1", "sam"));
+    await assert.rejects(save());
+    assert.equal(requested.length, 0);
+    reply = () => json(target());
+    await save();
+    reply = () => json(target("site2"));
+    assert.equal((await read()).state, "retry");
+    const path = "documents/shortcut-" + requested[0]![0] + ".json";
+    phone.files.set(path, JSON.stringify({ ...target(), server: baseUrl + "/other" }));
+    const count = asked.length;
+    assert.equal((await read()).state, "sign-in");
+    assert.equal(asked.length, count);
+  });
+
+  it("clears only the signed-out person's picker labels, without losing the sign-in route", async () => {
+    const hidden: string[][] = [];
+    placement.hideNames = async keys => { hidden.push(keys); };
+    try {
+      await save({ ...privateChoice, personalized: true });
+      const one = requested[0]![0];
+      // Another person's copy on this server and a second mount with the same subject both stay intact.
+      for (const [key, server, subject] of [["1", baseUrl, "sam"], ["2", baseUrl + "/other", "alex"]] as const) {
+        phone.files.set("documents/shortcut-" + key.repeat(32) + ".json", JSON.stringify({ ...target("site1", subject), server }));
+      }
+      assert.equal(await signOut(library().id), true);
+      assert.deepEqual(hidden, [[one]]);
+      assert.equal((await read(one)).state, "sign-in");
+      await add("alex");
+      assert.equal((await read(one)).state, "read");
+    } finally { delete placement.hideNames; }
+  });
+
+  it("resumes only for the original person after account removal and sign-in with a new local id", async () => {
+    await save();
+    const id = library().id;
+    await requests.signOut(id);
+    await connections.remove(id);
+    await add("sam");
+    const count = asked.length;
+    assert.deepEqual(await read(), { state: "sign-in", server: baseUrl });
+    assert.equal(asked.length, count);
+    const fresh = await add("alex");
+    assert.notEqual(fresh, id);
+    const launch = await read();
+    assert.equal(launch.state, "read");
+    assert.equal(launch.library.id, fresh);
+  });
+
+  it("keeps nothing when unsupported, cancelled or failed before placement", async () => {
+    assert.equal(await save(privateChoice, { ...launcher, supported: async () => false }), "unsupported");
+    assert.equal(await save(privateChoice, { ...launcher, request: async () => "unsupported" }), "unsupported");
+    await assert.rejects(save(privateChoice, { ...launcher, request: async () => { throw new Error("Failed"); } }));
+    const end = new AbortController();
+    end.abort();
+    await assert.rejects(save(privateChoice, launcher, end.signal));
+    assert.equal(requested.length, 0);
+    assert.ok(![...phone.files.keys()].some(name => name.startsWith("documents/shortcut-")));
+  });
+
+  it("uses a kept copy when the shortcut lookup stalls, but never on cancellation", async () => {
+    await save();
+    assert.deepEqual(await keepOffline(library(), report), { ok: true });
+    const now = Date.now();
+    mock.timers.reset();
+    mock.timers.enable({ apis: ["Date", "setTimeout"], now });
+    for (const cancel of [true, false]) {
+      const controller = new AbortController(), waiting = Promise.withResolvers<void>();
+      instead = (path, { signal }) => {
+        if (path !== lookupPath(target())) return;
+        waiting.resolve();
+        return new Promise<Response>((_, reject) => signal!.addEventListener("abort", () => reject(signal!.reason), { once: true }));
+      };
+      const pending = openShortcut(launcher, requested[0]![0], controller.signal);
+      await waiting.promise;
+      if (cancel) controller.abort();
+      else mock.timers.tick(12_000);
+      const result = await pending;
+      if (cancel) assert.equal(result.state, "retry");
+      else {
+        assert.equal(result.state, "read");
+        assert.ok(result.copyFirst);
+      }
+    }
+  });
+
+  it("opens only the authorized offline copy and rejects it after a server refusal or malformed answer", async () => {
+    await save();
+    await save();
+    const offline = () => { throw new TypeError("Network request failed"); };
+    reply = offline;
+    assert.equal((await read()).state, "retry");
+    assert.deepEqual(await keepOffline(library(), report), { ok: true });
+    reply = offline;
+    const result = await read();
+    assert.equal(result.state, "read");
+    assert.ok(result.copyFirst);
+    reply = () => json({ ...target(), account: "wrong" });
+    assert.equal((await read()).state, "retry");
+    reply = () => json({}, 404);
+    assert.equal((await read()).state, "missing");
+    assert.deepEqual(new Set(disabled), new Set(requested.map(([key]) => key)));
+    reply = offline;
+    assert.equal((await read()).state, "retry");
+    assert.equal((await read(requested[1]![0])).state, "retry");
+  });
 });
 
 describe("keeping a copy", () => {

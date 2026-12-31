@@ -40,6 +40,15 @@ test("the fonts, the lazy scripts and the licences are shipped", () => {
   assert.ok(names.includes("THIRD-PARTY.txt"));
 });
 
+test("the shortcut icons are local 512px PNGs", () => {
+  for (const icon of ["reslope", "blue", "green"]) {
+    const png = readFileSync(output + "assets/shortcut-" + icon + "-512.png");
+    assert.equal(png.toString("ascii", 1, 4), "PNG");
+    assert.equal(png.readUInt32BE(16), 512);
+    assert.equal(png.readUInt32BE(20), 512);
+  }
+});
+
 test("no module of the build belongs to analytics", async () => {
   const modules: string[] = [];
   await build({

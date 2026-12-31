@@ -24,6 +24,7 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 | `app-session` | `POST /api/v1/auth/app-session` opens a web session for the built-in client `reslope-app`, which signs in through the browser and returns to `127.0.0.1` or `[::1]` |
 | `app-sign-in-phone` | Sign-in for `reslope-app` may also return to exactly `dev.reslope.app:/signed-in` |
 | `artifact-icons` | An artifact in `GET /api/v1/feed` whose `reslope.json` names an icon has `iconVersion`, and `GET /api/icons/<slug>?v=<iconVersion>` gives the picture as a PNG |
+| `artifact-launch` | `GET /api/v1/artifacts/<slug>/launch` identifies a shortcut for the current account. Opening it checks access again |
 | `comments-overview` | `GET /api/v1/artifacts/<slug>/comments/overview` gives the totals of the open threads, and where the 300 most recently updated ones are. `versionId` is required |
 | `comments-unique-quote` | With `uniqueQuote: true`, `POST /api/v1/artifacts/<slug>/comments` starts a thread only if the web page has the words in `anchor.quote.exact` exactly once. Otherwise it answers 422 with `quote_not_found` or `quote_not_unique` |
 | `exact-account` | `PUT /api/v1/tenants/<tenantId>/members` and `POST /api/v1/admin/artifacts/<slug>/owner` take `userId` beside `email`, and refuse if that account has not verified the address |
@@ -161,6 +162,8 @@ A request that a limit refuses gets `429`. `Retry-After` is the number of second
 | `GET, PUT /api/v1/artifacts/<slug>/description` | Its description |
 | `GET, PUT, DELETE /api/v1/artifacts/<slug>/preview` | Its picture in lists |
 | `GET /api/v1/artifacts/<slug>/preview-address` | [Show a version in an app](#show-a-version-in-an-app) |
+| `GET /api/v1/artifacts/<slug>/launch` | [Prepare a personal shortcut](#open-a-personal-shortcut) |
+| `GET /api/v1/launch/<id>/<account>` | [Resolve a personal shortcut](#open-a-personal-shortcut) |
 | `POST /api/v1/artifacts/<slug>/ownership` | Give it to another owner |
 | `GET /api/v1/operations/<key>` | The result of a write sent with `Idempotency-Key` |
 
@@ -589,12 +592,26 @@ Find unused files. Send `{"task":"reconcile","dryRun":true}` to count them or `d
 | `orphanContentObjects` | integer or missing | Unused shared objects on stores that count them |
 | `errors` | integer | Failed removals |
 
+## Open a personal shortcut
+
+When the instance lists `artifact-launch`, request `GET /api/v1/artifacts/<slug>/launch` as a signed-in reader.
+It returns `{ id, account, slug, versionId }`. Save the instance address including its mount path, the immutable
+artifact `id` and the opaque `account` value. These values grant no access. Never save a credential, preview address
+or share key with a shortcut. Use a generic label and icon unless the person chooses otherwise.
+
+On every open, request `GET /api/v1/launch/<id>/<account>` on that instance as the original account.
+The same fields give the current slug and readable version. Open it with that session in the normal reader.
+Discard earlier answers. A 401 calls for sign-in. A 404 can mean the wrong account, a removed item or lost access.
+Offer to reconnect without revealing details. Neither endpoint accepts a share key or version query.
+An ordinary link that specifies a version still opens that revision.
+
 ## Show a version in an app
 
 A web view in an app has no session cookie. `GET /api/v1/artifacts/<slug>/preview-address` gives it an address that works without one, for one version and its files. Send the person's [web session](APP-SIGN-IN.md) as the cookie. `v` picks a version; without it you get the one the person would see.
 
 ```json
 {
+  "artifactId": "site_…",
   "url": "https://your-server/api/preview/q3~v3.…/",
   "versionId": "ver_…",
   "binding": "5f0c1c1e-…",
@@ -602,6 +619,9 @@ A web view in an app has no session cookie. `GET /api/v1/artifacts/<slug>/previe
   "uses": ["db", "downloads"]
 }
 ```
+
+A shortcut reader must check that `artifactId` matches the artifact it resolved before loading the address.
+Older servers omit this field. Ordinary links still work on those servers.
 
 `uses` names the [capabilities](ARTIFACT-RUNTIME.md#ask-for-a-capability) that the version declares: `db`, `user`, `comments`, `downloads`, `artifact` (also for `self`) and `connectors`, or `[]` for none. They need the reader around the page, so they do not work at this address. If there is a name your app cannot handle, or does not know, open the artifact in the browser. You get names only, never rules, scopes or connectors. A server before 0.3.9 leaves the field out.
 

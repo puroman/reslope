@@ -1,0 +1,174 @@
+{
+  "paths": {
+    "/api/v1/artifacts/{slug}/launch": {
+      "get": {
+        "operationId": "prepareArtifactShortcut",
+        "summary": "Bind a personal shortcut to the current account and artifact",
+        "description": "Requires an authenticated reader. A share key, edit token or version parameter cannot be used. Keep the server base URL with the artifact ID and account discriminator. Never store the session in a shortcut.",
+        "security": [
+          {
+            "UserBearer": []
+          },
+          {
+            "SessionCookie": []
+          },
+          {
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,100}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current authorized target. Do not cache.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShortcutTarget"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in to open this shortcut."
+          },
+          "404": {
+            "description": "Unavailable for this account."
+          },
+          "429": {
+            "description": "Too many requests."
+          }
+        }
+      }
+    },
+    "/api/v1/launch/{id}/{account}": {
+      "get": {
+        "operationId": "resolveArtifactShortcut",
+        "summary": "Look up the latest accessible version for a saved shortcut",
+        "description": "Requires an authenticated reader. A share key, edit token or version parameter cannot be used. Keep the server base URL with the artifact ID and account discriminator. Never store the session in a shortcut.",
+        "security": [
+          {
+            "UserBearer": []
+          },
+          {
+            "SessionCookie": []
+          },
+          {
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,100}$"
+            }
+          },
+          {
+            "name": "account",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$",
+              "description": "Account discriminator for this artifact. It grants no access."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current authorized target. Do not cache.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShortcutDestination"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in to open this shortcut."
+          },
+          "404": {
+            "description": "Unavailable for this account."
+          },
+          "429": {
+            "description": "Too many requests."
+          }
+        }
+      }
+    }
+  },
+  "schemas": {
+    "ShortcutTarget": {
+      "type": "object",
+      "required": [
+        "id",
+        "account",
+        "slug",
+        "versionId"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_-]{1,100}$"
+        },
+        "account": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "Account discriminator for this artifact. It grants no access."
+        },
+        "slug": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_-]{1,100}$"
+        },
+        "versionId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_-]{1,100}$"
+        }
+      }
+    },
+    "ShortcutDestination": {
+      "allOf": [
+        {
+          "$ref": "#/components/schemas/ShortcutTarget"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

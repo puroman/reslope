@@ -1,7 +1,7 @@
 /** Every kind of artifact opens inside the app, from wherever a person opens it. With two real servers that the person is signed in to. */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { after, afterEach, before, beforeEach, it } from "node:test";
@@ -229,6 +229,179 @@ it("has only the way back and the comments in the strip for a person who has the
 });
 
 const linkTo = (address: string, account = "") => "dev.reslope.desktop:/open?" + new URLSearchParams({ url: address, account });
+
+it("creates shortcuts only from the trusted interface and explains unsupported builds", async () => {
+  const { slug } = await publish(acme, "Calendar");
+  await go(acme, "/s/" + slug);
+  const action = process.platform === "darwin" ? "Create Finder shortcut"
+    : process.platform === "win32" ? "Create desktop shortcut" : "Create app shortcut";
+  const tickets = () => acme.server.calls.filter(call => call.path.endsWith("/" + slug + "/launch"));
+  await strips(...all);
+  await inStrip("more");
+  await choose(acme, action);
+  await click(acme.view, button("Cancel"));
+  assert.equal(tickets().length, 0);
+  await idle();
+  await inStrip("more");
+  await choose(acme, action);
+  await click(acme.view, button(action));
+  await until(() => run(acme.view, '/This installation cannot create shortcuts.*browser.*Create shortcut.*bookmark/.test(document.body.innerText)'), "No browser fallback");
+  assert.deepEqual(tickets().map(call => call.status), [200]);
+  assert.deepEqual(readdirSync(join(profile, "shortcuts")), []);
+  assert.deepEqual(opened, []);
+});
+
+/** Only the system handoff is supplied by the harness. Real accounts, site ids, sessions and iframe. */
+async function makeShortcut(at: Place, title: string) {
+  mkdirSync(join(profile, "shortcuts"), { mode: 0o700, recursive: true });
+  const { slug } = await publish(at, title);
+  const { id, account } = await at.ask("/artifacts/" + slug + "/launch");
+  const key = crypto.randomUUID().replaceAll("-", "");
+  const keyFile = join(profile, "shortcuts", key + ".json");
+  writeFileSync(keyFile, JSON.stringify({ id, account, server: at.server.address }), { mode: 0o600 });
+  return { slug, path: "/launch/" + id + "/" + account, keyFile, launch: "dev.reslope.desktop:/launch/" + key };
+}
+
+async function typeNewTitle(at: Place) {
+  await press("More");
+  await choose(at, "Rename");
+  await until(() => run(at.view, `document.activeElement?.matches(".reader-title-input")`), "There is no field for the title");
+  await run(at.view, `document.activeElement.select(); void document.execCommand("insertText", false, "New title")`);
+  await until(() => run(at.view, `document.activeElement.value === "New title"`), "The title is not typed");
+}
+
+it("names the account with unfinished work before a shortcut can replace its page", async () => {
+  const next = await makeShortcut(acme, "Next week");
+  const draft = "/s/" + (await publish(acme, "Work in progress")).slug;
+  await go(acme, draft);
+  await typeNewTitle(acme);
+  const visible = "/s/" + (await publish(north, "Trip")).slug;
+  await go(north, visible);
+  acme.server.calls.length = 0;
+  await app.ask("link", next.launch);
+  await until(() => run(0, '!!document.querySelector("[role=alertdialog]")'), "No warning");
+  const message = await run<string>(0, 'document.querySelector("[role=alertdialog]").innerText');
+  assert.ok(message.includes(new URL(acme.server.address).host));
+  assert.ok(!message.includes(new URL(north.server.address).host));
+  await press("Cancel");
+  await showsIn(north, visible, "Trip");
+  assert.equal(await app.ask("address", acme.view), acme.server.address + draft);
+  assert.equal(await run(acme.view, 'document.querySelector(".reader-title-input").value'), "New title");
+  assert.equal(acme.server.calls.some(call => call.path.includes("/launch/")), false);
+  await app.ask("link", next.launch);
+  await press("Discard and open");
+  await showsIn(acme, next.path, "Next week");
+});
+
+it("reconnects a missing shortcut account even with another one signed in on the same server", async () => {
+  const other = { ...acme, ...await personAt(acme.server, "collaborator") };
+  const next = await makeShortcut(other, "Field trip");
+  await go(north, "/");
+  const before = opened.length;
+  acme.server.calls.length = 0;
+  await app.ask("link", next.launch);
+  await says("Reconnect the original account");
+  await until(() => run(0, '!!document.querySelector("[data-early]:not([aria-disabled])")'), "The link stays disabled");
+  await press("Continue");
+  await until(() => opened.length > before, "The app did not ask for the original account");
+  // Switching the browser's account ends that browser's previous session.
+  // Keep the sessions that publish the fixtures independent.
+  const browser = acme.server.browser("owner");
+  assert.equal((await fetch(await browser.approve(opened.at(-1)!))).status, 200);
+  await says("Use the account that created this shortcut");
+  assert.ok(!acme.server.calls.some(call => call.path.endsWith("/feed") || call.path.startsWith("/api/preview/")));
+  const wrong = opened.length;
+  await press("Try again");
+  await until(() => opened.length > wrong, "The app did not let the person try again");
+  assert.equal((await fetch(await acme.server.browser("collaborator").approve(opened.at(-1)!))).status, 200);
+  await press("Open Reslope");
+  await until(async () => ![0, acme.view, north.view].includes(await front()), "The shortcut did not open in its own account");
+  assert.deepEqual(opened.map(url => new URL(url).origin), [acme.server.address, acme.server.address]);
+  opened = [];
+  other.view = await front();
+  await showsIn(other, next.path, "Field trip");
+  assert.ok(!acme.server.calls.some(call => call.path.endsWith("/feed")));
+});
+
+it("keeps an authenticated shortcut frame on first display and removes it when hidden", async () => {
+  const report = await makeShortcut(acme, "Weekly report");
+  await app.ask("link", report.launch);
+  await showsIn(acme, report.path, "Weekly report");
+  // A desktop view can finish loading behind the shell. Its first visibility
+  // event is then a reveal, with no corresponding background transition.
+  const visible = (value: boolean) => run<boolean>(acme.view, `{
+    Object.defineProperty(document, "hidden", { configurable: true, value: ${!value} });
+    document.dispatchEvent(new Event("visibilitychange"));
+    !!document.querySelector(".fs-viewer iframe");
+  }`);
+  await run(acme.view, 'document.querySelector(".fs-viewer iframe").dataset.first = "yes"');
+  acme.server.calls.length = 0;
+  assert.equal(await visible(true), true);
+  await until(() => acme.server.calls.filter(call => call.path === "/api/v1" + report.path && call.status === 200).length >= 2,
+    "The shortcut did not check access on first display");
+  await showsIn(acme, report.path, "Weekly report");
+  assert.ok(await run(acme.view, '!!document.querySelector("iframe[data-first]")'));
+  assert.equal(await visible(false), false);
+  assert.equal(await visible(true), false);
+  await showsIn(acme, report.path, "Weekly report");
+  assert.ok(await run(acme.view, '!!document.querySelector(".fs-viewer iframe:not([data-first])")'));
+  assert.equal(await visible(false), false);
+  await acme.ask("/artifacts/" + report.slug, { method: "DELETE" });
+  acme.server.calls.length = 0;
+  assert.equal(await visible(true), false);
+  await until(() => run(acme.view, 'document.body.innerText.includes("Can’t open this shortcut")'), "The revoked shortcut reappeared");
+  assert.equal(await run(acme.view, '!!document.querySelector("iframe") || document.body.innerText.includes("Weekly report")'), false);
+  assert.ok(!acme.server.calls.some(call => call.path.startsWith("/api/preview/")));
+  await run(acme.view, 'delete document.hidden');
+});
+
+it("opens the original account and reader directly from two warm and cold shortcuts", async () => {
+  const one = await makeShortcut(acme, "Weekly report"), two = await makeShortcut(north, "Flight plan");
+  await app.ask("link", one.launch);
+  await showsIn(acme, one.path, "Weekly report");
+  await app.ask("link", two.launch);
+  await showsIn(north, two.path, "Flight plan");
+  // Last used library is North. Starting from the other shortcut must not load it.
+  acme.server.calls.length = north.server.calls.length = 0;
+  await restart(false, one.launch);
+  await until(async () => (await front()) !== 0, "No reader on cold start");
+  acme.view = await front();
+  await showsIn(acme, one.path, "Weekly report");
+  assert.equal([...acme.server.calls, ...north.server.calls].some(call => call.path.endsWith("/feed")), false);
+  const transitions: number[][] = [];
+  app.on("message", (message: { shortcutViews?: number[] }) => {
+    if (message.shortcutViews) transitions.push(message.shortcutViews);
+  });
+  // Once the old reader disappears its account and actions should disappear too.
+  const watchSwitch = () => run(0, `{
+    window.sawNeutral = false;
+    const watch = new MutationObserver(() => {
+      if (document.querySelector(".strip:empty") && document.querySelector("main .wait")) {
+        window.sawNeutral = true;
+        watch.disconnect();
+      }
+    });
+    watch.observe(document.body, { childList: true, subtree: true });
+  }`);
+  await watchSwitch();
+  await app.ask("link", two.launch);
+  await until(async () => (await front()) !== 0 && (await front()) !== acme.view, "Did not switch libraries");
+  north.view = await front();
+  await showsIn(north, two.path, "Flight plan");
+  assert.equal(await run(0, "window.sawNeutral"), true);
+  // A cached view can already contain another private reader when it comes to the front.
+  const another = await makeShortcut(acme, "Next week");
+  await watchSwitch();
+  await app.ask("link", another.launch);
+  await showsIn(acme, another.path, "Next week");
+  assert.equal(await run(0, "window.sawNeutral"), true);
+  // Until the shell (0) draws the full waiting screen the outgoing account
+  // stays paired with its reader. The incoming page must never be underneath.
+  assert.deepEqual(transitions, [[acme.view, 0], [north.view, 0]]);
+  assert.equal([...acme.server.calls, ...north.server.calls].some(call => call.path.endsWith("/feed")), false);
+  rmSync(one.keyFile);
+  assert.equal((await acme.ask("/artifacts/" + one.slug + "?view=metadata&controls=reader")).discussion.siteId, one.path.split("/")[2]);
+});
 const says = (words: string) => until(async () => (await run<string>(0, "document.body.innerText")).replace(/\s+/g, " ").includes(words), `The app does not say “${words}”`);
 /** Starts the app again, with the same data or without any. */
 async function restart(fresh: boolean, ...words: string[]) {
@@ -463,11 +636,7 @@ it("keeps a title that is being typed when a link on another server leads there"
   const { slug } = await publish(acme, "Old title"), other = `${acme.server.address}/s/${(await publish(acme, "Linked")).slug}`;
   const { slug: from } = await publish(north, "Has a link", `<p><a id="far" href="${other}">far</a></p>`);
   await go(acme, "/s/" + slug);
-  await press("More");
-  await choose(acme, "Rename");
-  await until(() => run(acme.view, `document.activeElement?.matches(".reader-title-input")`), "There is no field for the title");
-  await run(acme.view, `document.activeElement.select(); void document.execCommand("insertText", false, "New title")`);
-  await until(() => run(acme.view, `document.activeElement.value === "New title"`), "The title is not typed");
+  await typeNewTitle(acme);
   await go(north, "/s/" + from);
   await click(north.view, `document.querySelector("#far")`, true);
   await click(north.view, button("Open link"));

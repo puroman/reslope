@@ -15,6 +15,8 @@ const spare = 200 * 1024 ** 2;
 
 const about = z.strictObject({
   slug: z.string().regex(/^[\w-]{1,100}$/), title: z.string(), version: z.string().min(1),
+  /** The artifact that the server authorized, if it supplied an id. */
+  siteId: z.string().regex(/^[\w-]{1,100}$/).optional(),
   /** Of that version, if the app knew it. */
   number: z.int().optional(),
   /** What the original uses of its server. A copy gets nothing of it. */

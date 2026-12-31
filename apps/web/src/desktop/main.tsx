@@ -11,6 +11,8 @@ import { keepLibrary } from "../keep-library";
 import { createPageLoader } from "../page-loader";
 import { READER_NAVIGATION_HEADER, type PageName } from "../presentation";
 import { routes } from "../routes";
+import { ShortcutProvider } from "../shortcut-editor";
+import { createShortcut } from "./create-shortcut";
 import { DocumentContext } from "./document";
 import { Loading } from "./loading";
 import { onlyHere } from "./only-here";
@@ -56,8 +58,11 @@ if (onlyHere()) document.addEventListener("click", event => {
 }, true);
 
 listenForBackSteps();
+const platform = navigator.platform.startsWith("Mac") ? "darwin" : navigator.platform.startsWith("Win") ? "win32" : "linux";
 createRoot(document.getElementById("app")!).render(
   <DocumentContext.Provider value={{ basename: basePath || "/", publicBase }}>
-    <RouterProvider router={router} />
+    <ShortcutProvider platform={platform} create={createShortcut(publicBase)}>
+      <RouterProvider router={router} />
+    </ShortcutProvider>
   </DocumentContext.Provider>,
 );

@@ -19,6 +19,7 @@
     "./templates": "./src/templates.ts",
     "./names": "./src/names.ts",
     "./instance": "./src/instance.ts",
+    "./launch": "./src/launch.ts",
     "./directory": "./src/catalog/pages.ts",
     "./folders": "./src/catalog/filing.ts",
     "./admin": "./src/admin.ts",
