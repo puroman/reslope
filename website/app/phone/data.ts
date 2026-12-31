@@ -1,9 +1,10 @@
 import { useMemo, useReducer, useRef, useState } from "react";
 import type { Copy } from "../../../apps/mobile/src/copies";
-import type { Appearance, Artifact, CommentServer, Data, Folder, Layout, Library, Notice, NoticeTarget, Place, Recents, Version } from "../../../apps/mobile/src/data";
+import type { Appearance, Artifact, CommentServer, Data, Folder, Hit, Layout, Library, Notice, NoticeTarget, Place, Recents, Version } from "../../../apps/mobile/src/data";
 import type { Filter } from "../../../apps/mobile/src/filters";
+import { templateCard } from "../../../apps/mobile/src/template-card";
 import { router } from "./shims/expo-router";
-import { INITIAL_ARTIFACTS, INITIAL_FOLDERS, INITIAL_NOTIFICATIONS, INITIAL_THREADS, SERVERS, USERS, type MockArtifact, type MockCommentThread } from "../shared/fixtures";
+import { INITIAL_ARTIFACTS, INITIAL_FOLDERS, INITIAL_NOTIFICATIONS, INITIAL_TEMPLATES, INITIAL_THREADS, SERVERS, USERS, type MockArtifact, type MockCommentThread } from "../shared/fixtures";
 import { createMockReslopeApi } from "../shared/mock-api";
 import type { CommentOverview, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
 
@@ -197,6 +198,27 @@ export function useMockMobileData(initialTheme: "light" | "dark") {
       const items = list.map(toMobileArtifact);
       const pinned = where?.folder || where?.q || part || tags.length ? [] : items.filter(a => a.pinned);
       return { ok: true, pinned, items, more: false, tags: all };
+    },
+    search: async (library, word) => {
+      const wanted = word.trim().toLowerCase(), all = s.artifacts.filter(a => a.serverIds.includes(library.id));
+      const found: { time: number; hit: Hit }[] = [
+        ...all.filter(a => (a.title + " " + a.description + " " + a.tags.join(" ")).toLowerCase().includes(wanted)).map(a => ({ time: a.updatedAt, hit: { kind: "artifact" as const, artifact: toMobileArtifact(a) } })),
+        ...s.folders.filter(f => f.name.toLowerCase().includes(wanted)).map(({ id, name, tags, createdAt }) => {
+          const inside = all.filter(a => a.folderId === id);
+          return { time: Math.max(createdAt, ...inside.map(a => a.updatedAt)), hit: { kind: "collection" as const, folder: { id, name, tags, count: inside.length } } };
+        }),
+        ...INITIAL_TEMPLATES.flatMap(item => {
+          const template = `${item.title} ${item.description}`.toLowerCase().includes(wanted) && templateCard(item, "tnt_studio");
+          return template ? [{ time: 0, hit: { kind: "template" as const, template } }] : [];
+        }),
+      ];
+      return { ok: true, pinned: [], more: false, items: found.sort((a, b) => b.time - a.time).map(({ hit }) => hit) };
+    },
+    changeFolder: async (_library, id, changes) => {
+      if (!s.folders.some(f => f.id === id)) return "missing";
+      s.folders = s.folders.map(f => f.id === id ? { ...f, ...changes } : f);
+      bump();
+      return undefined;
     },
     readFolders: async (library) => {
       const arts = s.artifacts.filter(a => a.serverIds.includes(library.id));
