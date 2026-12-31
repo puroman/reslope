@@ -184,11 +184,12 @@
           {
             "name": "entries",
             "in": "query",
-            "description": "Use mixed to group artifacts by personal collection, or search with q to find artifacts, collections and templates together.",
+            "description": "Use mixed to group artifacts by personal collection, collections for personal collections alone (including empty ones in the unfiltered feed), or search with q to find artifacts, collections and templates together.",
             "schema": {
               "type": "string",
               "enum": [
                 "mixed",
+                "collections",
                 "search"
               ]
             }
@@ -825,6 +826,7 @@
               "type": "string",
               "enum": [
                 "mixed",
+                "collections",
                 "search"
               ]
             },

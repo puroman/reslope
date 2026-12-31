@@ -2,7 +2,7 @@ import { create as save } from "@/lib/application/template-library";
 import { createSite } from "@/lib/sites";
 import { putTenantAdmin } from "@/lib/role-bindings";
 import { getSiteBySlug } from "@/lib/db-sites";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import type { FeedPage } from "@reslope/contracts/directory";
 import { rbacQuery } from "@/lib/db";
 import { insertFolder, setFolderAssignment } from "@/lib/db-folders";
@@ -135,6 +135,11 @@ it("applies tags before picking the pictures and counts of each collection", asy
     total: 1, entries: [{ kind: "collection", count: 1, previews: [{ slug: first.slug }] }],
   });
   expect(await mixed(headers, "tag=unrelated")).toMatchObject({ total: 0, entries: [] });
+  await folder(ownerId, "Empty");
+  expect(await collections(headers, "tag=report")).toMatchObject({
+    total: 1, entries: [{ kind: "collection", count: 1, previews: [{ slug: first.slug }] }],
+  });
+  expect(await collections(headers, "tag=unrelated")).toMatchObject({ total: 0, entries: [] });
 });
 
 const search = async (headers: Credentials, text: string, params = ""): Promise<FeedPage> => {
@@ -235,4 +240,71 @@ it("uses the same collection count, time and pictures in the library and search"
     // A direct title match still finds the retired artifact.
     expect(found.entries).toContainEqual({ kind: "artifact", slug: retired.slug });
   }
+});
+
+async function collections(headers: Credentials, params = ""): Promise<FeedPage> {
+  const response = await feed(headers, "entries=collections&" + params);
+  expect(response.status).toBe(200);
+  return response.json();
+}
+
+it.each(["updated", "title"])("pages only collections by %s, including empty ones and covers beyond the artifact page", async sort => {
+  const { id: ownerId, headers } = await signIn();
+  const ids = [];
+  const members = [];
+  for (let i = 0; i < 5; i++) {
+    const site = await publication({ ownerId });
+    members.push(site);
+    await rbacQuery("UPDATE sites SET updated_at=$1 WHERE id=$2", [i + 2, site.id]);
+  }
+  const full = await folder(ownerId, "A", ...members.map(site => site.id));
+  for (let i = 0; i < 13; i++) ids.push(await folder(ownerId, "Empty"));
+  for (let i = 0; i < 13; i++) await publication({ ownerId });
+  const first = await collections(headers, "sort=" + sort);
+  expect(first).toMatchObject({ query: { entries: "collections" }, total: 14, sites: [] });
+  expect(first.entries).toHaveLength(12);
+  expect(first.entries![0]).toMatchObject({
+    kind: "collection", id: full, name: "A", count: 5, updatedAt: 6,
+    previews: members.slice(-3).reverse().map(({ slug }) => ({ slug })),
+  });
+  expect(first.nextCursor).toBeTruthy();
+  const second = await collections(headers, "sort=" + sort + "&cursor=" + first.nextCursor);
+  expect(second).toMatchObject({ total: 14, sites: [], nextCursor: null });
+  expect(second.entries).toEqual((await collections(headers, "sort=" + sort + "&page=1")).entries);
+  expect([...first.entries!.slice(1), ...second.entries!]).toEqual(ids.sort().map(id =>
+    ({ kind: "collection", id, name: "Empty", count: 0, updatedAt: 1, previews: [] })));
+  expect((await feed(headers, "entries=collections&cursor=broken")).status).toBe(400);
+});
+
+it.each(["viewer", "commenter", "editor", "admin"])("removes revoked %s covers without exposing the previous count or time", async role => {
+  const { id: ownerId } = await account(), reader = await signIn();
+  const site = await publication({ ownerId });
+  await folder(ownerId, "Other person's collection", site.id);
+  await putUserSiteRole(rbacQuery, site.id, reader.id, role, ownerId);
+  const id = await folder(reader.id, "Saved", site.id);
+  expect(await collections(reader.headers)).toMatchObject({ total: 1, entries: [{ id, count: 1, previews: [{ slug: site.slug }] }] });
+  await putUserSiteRole(rbacQuery, site.id, reader.id, null, ownerId);
+  const page = await collections(reader.headers, "controls=cards");
+  expect(page).toMatchObject({ total: 1, sites: [], entries: [{ id, updatedAt: 1, count: 0, previews: [] }] });
+  for (const secret of [site.slug, "Other person's collection"]) expect(JSON.stringify(page)).not.toContain(secret);
+  expect(await collections(reader.headers, "scope=collab")).toMatchObject({ total: 0, entries: [] });
+});
+
+it("keeps collections private in public discovery, for a guest and when signed out", async () => {
+  const { id: ownerId, headers } = await signIn(), guest = await signIn();
+  const site = await publication({ ownerId, visibility: "public" });
+  await folder(ownerId, "Private name", site.id);
+  const page = await collections(headers, "scope=public");
+  expect(page).toMatchObject({ total: 0, sites: [], entries: [] });
+  expect(JSON.stringify(page)).not.toContain("Private name");
+  const login = await publication({ ownerId });
+  await rbacQuery("INSERT INTO site_sharing_state(site_id,owner_id,audience,comments,source,updated_at) VALUES($1,$2,'login',1,'manual',1)", [login.id, ownerId]);
+  const id = await folder(guest.id, "Mine", login.id);
+  expect((await collections(guest.headers)).entries).toMatchObject([{ id, count: 1 }]);
+  vi.stubEnv("RESLOPE_ALLOWED_EMAIL_DOMAINS", "work.example");
+  vi.stubEnv("RESLOPE_GUEST_SIGN_IN", "1");
+  const result = await collections(guest.headers);
+  expect(result).toMatchObject({ viewer: { guest: true }, total: 1, entries: [{ id, count: 0, previews: [] }] });
+  for (const secret of [login.slug, "Private name"]) expect(JSON.stringify(result)).not.toContain(secret);
+  expect((await feed({}, "entries=collections")).status).toBe(401);
 });
