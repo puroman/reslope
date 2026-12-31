@@ -51,6 +51,8 @@ svg { flex: none; display: block; }
 /* The round mark is no button while there is nowhere else to go. */
 #account { width: 36px; }
 #account:disabled { opacity: 1; }
+/* Above an artifact its buttons and words need the room of a small window. */
+@media (max-width: 560px) { .strip:has(.group) #account { display: none; } }
 [data-tint] .strip .who { background: var(--tint-text); color: var(--tint-back); }
 .switch, .back { display: flex; align-items: center; gap: 8px; min-width: 0; height: 28px; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; white-space: nowrap; }
 :is(.switch, .back):hover { background: var(--row-hover); }
