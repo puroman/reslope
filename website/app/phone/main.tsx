@@ -9,6 +9,7 @@ import { ShortcutProvider } from "../../../apps/mobile/src/parts/shortcut-provid
 import { Library } from "../../../apps/mobile/src/screens/library";
 import { ArtifactPage } from "../../../apps/mobile/src/screens/artifact";
 import { FolderPage } from "../../../apps/mobile/src/screens/folder";
+import { Mail } from "../../../apps/mobile/src/screens/mail";
 import { Notifications } from "../../../apps/mobile/src/screens/notifications";
 import { Offline } from "../../../apps/mobile/src/screens/offline";
 import { Settings } from "../../../apps/mobile/src/screens/settings";
@@ -271,7 +272,17 @@ function MobileApp() {
       return (
         <Notifications
           onLibrary={id => { data.openLibrary(id); router.dismissTo("/"); }}
-          onOpen={(_lib, _notice, target) => router.push({
+          onOpen={({ library, notice }) => router.push({ pathname: "/mail", params: { library: library.id, notice: JSON.stringify(notice) } })}
+        />
+      );
+    }
+    if (p === "/mail") {
+      return (
+        <Mail
+          key={top.params.notice}
+          library={data.accounts.libraries.find(l => l.id === top.params.library) ?? current}
+          notice={JSON.parse(top.params.notice ?? "{}")}
+          onOpen={target => router.push({
             pathname: "/artifact/[slug]",
             params: { slug: target.slug, title: target.title, version: target.version, thread: target.thread, message: target.message },
           })}
