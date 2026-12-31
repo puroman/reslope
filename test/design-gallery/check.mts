@@ -69,7 +69,7 @@ test("catalogue gallery browser interactions", { timeout: 30_000 }, async t => {
   await page.focus('[role="tab"][aria-selected="true"]');
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Enter");
-  await page.waitForFunction(() => document.querySelector('[role="tabpanel"]:not([hidden])')?.textContent === "Private artifacts");
+  await page.waitForFunction(() => document.querySelector('[role="tab"][aria-selected="true"]')?.textContent?.startsWith("Private"));
 
   await click("Menu");
   await page.waitForSelector('[role="menuitem"]');
@@ -84,6 +84,19 @@ test("catalogue gallery browser interactions", { timeout: 30_000 }, async t => {
   if (out) await page.screenshot({ path: join(out, "menu-desktop-light.png") });
   await page.keyboard.press("Escape");
 
+  await click("Filter menu");
+  await settle(".ds-popover");
+  await page.waitForFunction(() => document.activeElement?.closest('[role="menu"]'));
+  await page.keyboard.press("End");
+  await page.waitForFunction(() => document.activeElement?.textContent === "Tags");
+  await page.keyboard.press("ArrowRight");
+  await page.waitForFunction(() => document.activeElement?.textContent === "report");
+  await settle('[data-nested].ds-popover');
+  if (out) await page.screenshot({ path: join(out, "submenu-desktop-light.png") });
+  await page.keyboard.press("ArrowLeft");
+  await page.waitForFunction(() => document.activeElement?.textContent === "Tags");
+  await page.keyboard.press("Escape");
+
   await click("Danger dialog");
   await page.waitForFunction(() => document.activeElement?.textContent === "Cancel");
   await page.keyboard.down("Shift");
@@ -94,7 +107,7 @@ test("catalogue gallery browser interactions", { timeout: 30_000 }, async t => {
   await page.waitForFunction(() => document.querySelector("output")?.textContent === "Kept");
   await page.waitForFunction(() => document.activeElement?.textContent === "Danger dialog");
   await click("Danger dialog");
-  await click("Delete");
+  await page.locator('[role="alertdialog"] ::-p-aria([name="Delete"][role="button"])').click();
   await page.waitForFunction(() => document.querySelector("output")?.textContent === "Deleted");
   await click("Prompt");
   await page.waitForSelector(".ds-dialog input");

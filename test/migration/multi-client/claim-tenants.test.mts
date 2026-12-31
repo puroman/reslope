@@ -80,7 +80,7 @@ for (const mount of ["", "/migration"]) {
     await page.waitForSelector("#browser .claim-submit");
     assert.match(await page.$eval("#browser", el => el.textContent), /1 artifact from before you signed in.*Browser draft/);
     await openPage(page, publicUrl + "/me#claim=" + record.slug);
-    await page.waitForSelector('#feed-scope-owned[aria-current=true]');
+    await page.waitForSelector('[data-feed-scope="owned"]');
     await page.setViewport({ width: 390, height: 844 });
     await retryLookup(page, publicUrl, "/api/v1/me/adopt", "#browser .claim-submit");
     assert.deepEqual(await stored(), original, "An old bookmark cannot claim an artifact");

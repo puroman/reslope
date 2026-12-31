@@ -32,7 +32,7 @@ import { ShortcutProvider } from "@/parts/shortcut-provider";
 import { listenForActions, ShortcutWakes } from "@/shortcut-wakes";
 import { createShortcut } from "@/shortcuts";
 import { listenForShares, whileSending } from "@/shares";
-import { useColors } from "@/theme";
+import { typeStep, useColors } from "@/theme";
 import { restart, useAppUpdate } from "@/updates";
 import "../global.css";
 
@@ -106,7 +106,7 @@ export default function Layout() {
                 // StatusBar above asks the page on top for an iPhone's status bar. While a menu closes, that is the menu, and the bar would keep its color.
                 ios: { headerTransparent: true, headerBackButtonDisplayMode: "minimal", scrollEdgeEffects: { top: "soft" }, statusBarStyle: base.dark ? "light" : "dark" },
                 // Material's title for a small top bar. The navigator's own theme names the medium family.
-                android: { headerTitleStyle: { fontSize: 22, fontFamily: "sans-serif" } },
+                android: { headerTitleStyle: { fontSize: typeStep("sheet-title").fontSize, fontFamily: "sans-serif" } },
               }),
             }}>
               <Stack.Screen name="welcome" options={{ animation: "none" }} />
