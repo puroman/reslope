@@ -6,7 +6,7 @@ import { isPackageInternal, PACKAGE_ORIGINAL, packageTitle, type PackageMeta } f
 import { RETRIEVAL_LIMITS, type PatchAnswer } from "@reslope/contracts/retrieval";
 import { anonIdFromRequest, ensureAnonId } from "@/lib/anon";
 import { appBasePath, appPath } from "@/lib/app-path";
-import { declaredCapabilities, readArtifactFile } from "@/lib/artifact-file";
+import { versionDeclares } from "@/lib/artifact-file";
 import { auditRow, type AuditContext } from "@/lib/audit";
 import { limits } from "@/lib/config";
 import { applyDocumentConversion } from "@/lib/convert";
@@ -15,6 +15,7 @@ import { rbacTransaction } from "@/lib/db";
 import { invalidateContentMetadata } from "@/lib/db-content-index";
 import {
   claimSiteAudited, getSite, getSiteBySlug, getVersion, listSiteSummaries, listVersions as versionsOf,
+  versionIcon,
 } from "@/lib/db-sites";
 import { documentTitleOf } from "@/lib/documents/formats";
 import { buildDocumentWrapperFiles } from "@/lib/documents/pages";
@@ -243,8 +244,8 @@ export async function commitUploadedVersion(request: Request, input: UploadCommi
   const fileCount = packageMeta?.files.length ?? stored;
   if (!fileCount && !packageMeta?.directories.length) throw new Error("No files were written");
   if (!packageMeta) assertProjectSize(byteSize, limits.maxBytes);
-  const about = await readArtifactFile(storage, siteId, versionId), capabilities = declaredCapabilities(about, input.capabilities);
-  const version = { entry, packageMeta, fileCount, byteSize, source: "upload", official, capabilities } as const;
+  const { name, declared } = await versionDeclares(storage, siteId, versionId, input.capabilities);
+  const version = { entry, packageMeta, fileCount, byteSize, source: "upload", official, ...declared } as const;
   const hints = { uploads: files };
 
   if (targetSlug) {
@@ -266,7 +267,7 @@ export async function commitUploadedVersion(request: Request, input: UploadCommi
   const published = await publishSite(siteId, versionId, {
     hints,
     stage: async () => ({
-      site: await newSiteRow(siteId, owner, { draft, title: uploadTitle(input, about?.name), kind, visibility: policy.defaultVisibility }),
+      site: await newSiteRow(siteId, owner, { draft, title: uploadTitle(input, name), kind, visibility: policy.defaultVisibility }),
       version: { ...version, id: versionId, siteId },
       audit: ctx && auditRow(ctx, siteId, versionId, "create"),
     }),
@@ -288,10 +289,10 @@ export async function createSite(input: UploadInput, owner: Owner = {}, ctx?: Au
     staged: stagedTree(storage, siteId, versionId),
     stage: async () => {
       const size = await storage.writeVersionFiles(siteId, versionId, files);
-      const about = await readArtifactFile(storage, siteId, versionId), capabilities = declaredCapabilities(about, input.capabilities);
+      const { name, declared } = await versionDeclares(storage, siteId, versionId, input.capabilities);
       return {
-        site: await newSiteRow(siteId, owner, { draft, title: input.title?.trim() || about?.name || title, kind, visibility: policy.defaultVisibility }),
-        version: { id: versionId, siteId, entry, ...size, source: "upload", official, capabilities },
+        site: await newSiteRow(siteId, owner, { draft, title: input.title?.trim() || name || title, kind, visibility: policy.defaultVisibility }),
+        version: { id: versionId, siteId, entry, ...size, source: "upload", official, ...declared },
         audit: ctx && auditRow(ctx, siteId, versionId, "create"),
       };
     },
@@ -307,7 +308,7 @@ async function publishReplacement(
   const storage = getPublisher();
   const stage = async (versionId: string) => ({
     entry, ...await storage.writeVersionFiles(site.id, versionId, files), source, official,
-    capabilities: declaredCapabilities(await readArtifactFile(storage, site.id, versionId), capabilities),
+    ...(await versionDeclares(storage, site.id, versionId, capabilities)).declared,
   });
   return publishVersion(site, { ctx, stage }, expectedVersionId);
 }
@@ -453,7 +454,7 @@ export async function editSite(
   };
   const stage = async (versionId: string) => ({
     ...await writeEdit(versionId),
-    capabilities: declaredCapabilities(await readArtifactFile(storage, site.id, versionId), edit.capabilities),
+    ...(await versionDeclares(storage, site.id, versionId, edit.capabilities)).declared,
   });
   const hints = { copy: { siteId: site.id, versionId: base.id }, changed: changes.map(({ path }) => path) };
   const result = await publishVersion(site, { stage, storage, ctx, hints, patchLocations }, expectedVersionId);
@@ -480,7 +481,7 @@ export async function forkSite(
   if (prepareData && !ctx?.authorizationRequest) throw new Error("Copying data requires source authorization");
 
   const siteId = createId("site"), versionId = createId("ver");
-  const { packageMeta, entry, capabilities } = original;
+  const { packageMeta, entry, capabilities } = original, icon = await versionIcon(original.id);
   const storage = publisherFor(packageMeta), tree = stagedTree(storage, siteId, versionId);
   let forkData: StagedForkData | undefined;
   return publishSite(siteId, versionId, {
@@ -495,7 +496,7 @@ export async function forkSite(
       return {
         site: await newSiteRow(siteId, owner, { title: title ?? `${source.title} (copy)`, kind: source.kind, visibility }),
         version: {
-          id: versionId, siteId, entry, packageMeta, capabilities, source: "fork",
+          id: versionId, siteId, entry, packageMeta, capabilities, icon, source: "fork",
           byteSize: copied.byteSize, fileCount: packageMeta ? original.fileCount : copied.fileCount,
         },
         audit: ctx && {
@@ -514,7 +515,7 @@ export async function rollbackTo(slug: string, versionId: string, ctx?: AuditCon
   const target = site && await versionOf(site, versionId);
   if (!target) return null;
   await assertRoom(site, target.byteSize);
-  const { entry, packageMeta, capabilities } = target;
+  const { entry, packageMeta, capabilities } = target, icon = await versionIcon(target.id);
   const storage = publisherFor(packageMeta);
   return publishVersion(site, {
     storage, ctx, action: "rollback", hints: { copy: { siteId: site.id, versionId: target.id } },
@@ -523,7 +524,7 @@ export async function rollbackTo(slug: string, versionId: string, ctx?: AuditCon
       const copied = await storage.measureVersion(site.id, copyId);
       await assertRoom(site, copied.byteSize);
       return {
-        entry, packageMeta, capabilities, source: "rollback",
+        entry, packageMeta, capabilities, icon, source: "rollback",
         byteSize: copied.byteSize, fileCount: packageMeta ? target.fileCount : copied.fileCount,
       };
     },

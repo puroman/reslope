@@ -27,7 +27,9 @@ const summary = `s.*, v.entry, u.display_name AS owner_display_name, u.public_di
   (SELECT COUNT(*) FROM versions WHERE site_id=s.id) AS version_count,
   (SELECT description FROM site_details WHERE site_id=s.id) AS description,
   (SELECT version_id || CASE WHEN preview_revision>0 THEN '.p' || CAST(preview_revision AS TEXT) ELSE '' END
-    FROM site_thumbnails WHERE status='ready' AND site_id=s.id) AS thumbnail_version`;
+    FROM site_thumbnails WHERE status='ready' AND site_id=s.id) AS thumbnail_version,
+  CASE WHEN v.icon IS NOT NULL THEN v.id END AS icon_version,
+  (SELECT id FROM versions WHERE id=s.official_version_id AND icon IS NOT NULL) AS official_icon_version`;
 const authors = "LEFT JOIN users u ON u.id=s.owner_id LEFT JOIN versions v ON v.id=s.current_version_id";
 const views = `(SELECT COUNT(*) FROM site_views WHERE site_id=s.id) + (SELECT COUNT(*) FROM share_views WHERE site_id=s.id)
   + COALESCE((SELECT opens FROM archived_view_counts WHERE site_id=s.id),0)`;

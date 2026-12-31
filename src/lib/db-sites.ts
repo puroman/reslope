@@ -41,6 +41,12 @@ export async function getCurrentVersion(slug: string): Promise<Version | null> {
   return site?.currentVersionId && !site.deletedAt ? getVersion(site.currentVersionId) : null;
 }
 
+/** The path of the picture that `reslope.json` names. It is a file name, and so part of the source: a version does not carry it. */
+export async function versionIcon(id: string): Promise<string | undefined> {
+  const [row] = await rbacQuery("SELECT icon FROM versions WHERE id=$1", [id]);
+  return row?.icon ? String(row.icon) : undefined;
+}
+
 export async function listVersions(siteId: string): Promise<Version[]> {
   return (await rbacQuery(`SELECT * FROM versions WHERE site_id=$1 ORDER BY ${inserted()} DESC`, [siteId])).map(toVersion);
 }

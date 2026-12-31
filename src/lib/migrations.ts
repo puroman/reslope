@@ -65,4 +65,9 @@ CREATE TABLE template_requests (
   request_id TEXT NOT NULL, fingerprint TEXT NOT NULL, template_id TEXT NOT NULL, site_id TEXT,
   version_id TEXT NOT NULL, PRIMARY KEY(tenant_id,user_id,request_id));`,
   },
+  {
+    // The path of the picture that `reslope.json` names. Versions from before do not name one.
+    id: "0008-version-icon",
+    sql: "ALTER TABLE versions ADD COLUMN icon TEXT;",
+  },
 ];
