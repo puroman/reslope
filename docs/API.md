@@ -31,6 +31,7 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 | `expected-access` | With `expected_access=<workspace id>:<audience>` in the address, `POST /api/v1/artifacts` and `POST /api/v1/uploads/<versionId>/commit` publish a new artifact only if it goes to that workspace and opens to that audience. For a new version, there and at `POST /api/v1/artifacts/<slug>/versions`, `expected_access=<audience>` names who can open the artifact now. It excludes `visibility`. Otherwise they answer 409 with `access_changed`, and a package that already waits in the background fails with it |
 | `expected-account` | A request to `/api/v1` with the header `Reslope-Account: <account id>` is served for that account or refused |
 | `new-names` | Answers have new names beside the old ones, such as `artifacts` beside `sites` and `workspaceId` beside `tenantId`, and requests take either. `/api/v1/workspaces` serves what `/api/v1/tenants` does. A server without this name only has the old ones |
+| `notification-artifact` | A notification in `GET /api/v1/notifications` whose artifact the person can open has `artifact`, with its slug, version and picture |
 | `preview-address` | `GET /api/v1/artifacts/<slug>/preview-address` gives an address that shows one version without cookies, for a web view in an app |
 | `preview-frame` | In a frame on your app's own page, an HTML page at a `preview-address` answers `artifact:top-space` with `artifact:top-stays`, and goes on under the address in `artifact:preview-address` without a reload. Your page must have the server's public origin. A server without a fixed public address ignores both messages |
 | `publication-file` | `POST /api/v1/publications` also takes `multipart/form-data`: the JSON in the field `publication` and one file, as it is, in the field `file` |
@@ -974,6 +975,16 @@ Add `?activity=1` to `GET` or `"activity":true` to the `PUT` body. Only signed-i
 | `activity[].name` | string or null | Name if visible |
 | `activity[].createdAt` | integer | Unix milliseconds |
 | `activity[].own` | boolean | Whether it is yours |
+
+### The artifact of a notification
+
+On a server with `notification-artifact`, a readable notification in `GET /api/v1/notifications` has `artifact` while you can open the artifact at its main address. It is missing for a discussion that you only reach through a separate link, and once your access ends.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `slug` | string | Address of the artifact. Its title is in `siteTitle` |
+| `versionId` | string | Version to show. The one you open now if you may not read the version that was commented on, whose number is in `versionNumber` |
+| `thumbnailVersion` | string or missing | Picture of the artifact, at `/api/thumbnails/<slug>?v=<thumbnailVersion>`. It can show a newer version. Missing while there is none |
 
 ### Open a notification
 
