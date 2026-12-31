@@ -18,7 +18,7 @@ export function move({ slug, folderId }: { slug?: unknown; folderId?: unknown })
 }
 
 type ImportTarget = {
-  create(name: string, limit: number): Promise<string | null>;
+  create(name: string, limit: number, tags: string[]): Promise<string | null>;
   filed(): Promise<Set<string>>;
   file(slug: string, folder: string): Promise<boolean>;
 };
@@ -32,7 +32,7 @@ export async function reconcile(local: FolderState, saved: Folder[], target: Imp
     if (!title) continue;
     const key = title.toLowerCase();
     const existing = names.get(key);
-    const destination = existing || await target.create(title, MAX_FOLDERS);
+    const destination = existing || await target.create(title, MAX_FOLDERS, item.tags ?? []);
     if (!destination) continue;
     if (existing) foldersMatched++;
     else foldersCreated++;

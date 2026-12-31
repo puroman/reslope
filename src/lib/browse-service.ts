@@ -54,7 +54,7 @@ export async function readDirectory(viewer: ListViewer, input: DirectoryQuery, o
   const personal = input.scope !== "public";
   const session = viewer.session ?? (user ? { userId: user } as Session : null);
   const [saved, groups, tenants] = await Promise.all([personal && user ? listFolders(user) : [], personal ? listTagGroups() : [], peopleTenants(session)]);
-  const folders = saved.map(({ id, name, createdAt }) => ({ id, name, createdAt }));
+  const folders = saved.map(({ id, name, createdAt, tags }) => ({ id, name, createdAt, tags }));
   const tagGroups = groups.map(({ name, label }) => ({ name, label }));
   const plan = browse(input, folders);
   const relationships = !!options.includeFeedRelationships;

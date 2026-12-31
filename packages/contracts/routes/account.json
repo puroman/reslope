@@ -6482,7 +6482,7 @@
     "/api/v1/me/folders/{id}": {
       "patch": {
         "operationId": "updateFolder",
-        "summary": "Rename a folder",
+        "summary": "Rename a folder or replace its tags",
         "security": [
           {
             "SessionCookie": []
@@ -6502,7 +6502,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Folder renamed.",
+            "description": "Folder changed.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6513,6 +6513,9 @@
                   "properties": {
                     "ok": {
                       "const": true
+                    },
+                    "folder": {
+                      "$ref": "#/components/schemas/AccountFolder"
                     }
                   }
                 }
@@ -6520,7 +6523,7 @@
             }
           },
           "400": {
-            "description": "No name.",
+            "description": "Neither a name nor tags, a blank name, an invalid tag or more than 20 tags. Nothing changes.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6587,15 +6590,33 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": [
-                  "name"
-                ],
                 "properties": {
                   "name": {
                     "type": "string",
                     "description": "Surrounding spaces are removed, runs of spaces become one and only the first 40 characters are kept. It must not end up empty."
+                  },
+                  "tags": {
+                    "type": "array",
+                    "maxItems": 100,
+                    "items": {
+                      "type": "string",
+                      "maxLength": 200
+                    },
+                    "description": "All tags the folder has from now on, at most 20 different ones. They are written as an artifact's tags are. An empty list removes them all. Without `tags` they stay."
                   }
-                }
+                },
+                "anyOf": [
+                  {
+                    "required": [
+                      "name"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "tags"
+                    ]
+                  }
+                ]
               }
             }
           }
@@ -6849,6 +6870,13 @@
                         "createdAt": {
                           "type": "integer",
                           "description": "Not used: a new folder gets the time of the import."
+                        },
+                        "tags": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "Tags for the folder if this import creates it. Invalid ones and those after the first 20 are left out."
                         }
                       }
                     },
@@ -9830,6 +9858,16 @@
               }
             }
           },
+          "400": {
+            "description": "An invalid tag, or more than 20.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Not signed in. Also a token or session that has ended, or another account than the request names.",
             "content": {
@@ -9850,7 +9888,22 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "in": "query",
+            "name": "tag",
+            "description": "Only folders that have this tag, and what is in them. Repeat it for folders that have every one, up to 20.",
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        ]
       },
       "post": {
         "operationId": "createFolders",
@@ -10900,6 +10953,13 @@
         "createdAt": {
           "type": "integer",
           "description": "Milliseconds since 1970."
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "In alphabetical order. Only you see them. A server without the feature `folder-tags` leaves them out."
         }
       }
     },

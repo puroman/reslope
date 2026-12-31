@@ -8,17 +8,18 @@ import { publicDiscoverySql, teamReadableSql } from "@/lib/sharing-sql";
 import { MAX_TAGS_PER_SITE, normalizeGroupName, normalizeTag } from "@reslope/contracts/tag-format";
 
 export interface TagGroup { name: string; label: string; position: number }
-export interface TagCount { tag: string; count: number }
+/** `count` is of artifacts. `folders` is how many of the person's own folders have the tag, and missing if none has. */
+export interface TagCount { tag: string; count: number; folders?: number }
 export interface TagCatalog { groups: TagGroup[]; tags: TagCount[] }
 
-export function normalizeTags(input: readonly unknown[]): string[] {
+export function normalizeTags(input: readonly unknown[], thing: "artifact" | "folder" = "artifact"): string[] {
   const tags = [...new Set(input.map((raw) => {
     if (typeof raw !== "string") throw new BadRequestError("Tags must be strings");
     const tag = normalizeTag(raw);
     if (!tag) throw new BadRequestError(`Invalid tag: ${JSON.stringify(raw).slice(0, 60)}`);
     return tag;
   }))];
-  if (tags.length > MAX_TAGS_PER_SITE) throw new BadRequestError(`At most ${MAX_TAGS_PER_SITE} tags per artifact`);
+  if (tags.length > MAX_TAGS_PER_SITE) throw new BadRequestError(`At most ${MAX_TAGS_PER_SITE} tags per ${thing}`);
   return tags;
 }
 
@@ -97,11 +98,13 @@ export function findableSitesSql(user: string): string {
 }
 
 export async function readTagCatalog(userId: string | null, limit = 200): Promise<TagCatalog> {
+  // Folders belong to one person, and so do their tags. Those are in the list also when the limit is reached.
   const rows = await rbacQuery(
-    `SELECT st.tag, COUNT(*) AS n FROM site_tags st JOIN sites s ON s.id=st.site_id
-     WHERE ${findableSitesSql("$1")} GROUP BY st.tag ORDER BY COUNT(*) DESC, st.tag
-     LIMIT ${Math.max(1, Math.min(1000, Math.trunc(limit)))}`,
+    `SELECT * FROM (SELECT tag, SUM(site) AS n, SUM(folder) AS folders, ROW_NUMBER() OVER (ORDER BY COUNT(*) DESC, tag) AS place FROM (
+       SELECT st.tag, 1 AS site, 0 AS folder FROM site_tags st JOIN sites s ON s.id=st.site_id WHERE ${findableSitesSql("$1")}
+       UNION ALL SELECT ft.tag, 0, 1 FROM folder_tags ft JOIN folders f ON f.id=ft.folder_id WHERE f.user_id=$1) used GROUP BY tag) ranked
+     WHERE place<=${Math.max(1, Math.min(1000, Math.trunc(limit)))} OR folders>0 ORDER BY place`,
     [userId],
   );
-  return { groups: await listTagGroups(), tags: rows.map((row) => ({ tag: String(row.tag), count: Number(row.n) })) };
+  return { groups: await listTagGroups(), tags: rows.map((row) => ({ tag: String(row.tag), count: Number(row.n), ...(Number(row.folders) && { folders: Number(row.folders) }) })) };
 }

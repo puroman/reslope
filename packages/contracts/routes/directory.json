@@ -835,6 +835,12 @@
                   "createdAt": {
                     "type": "integer",
                     "description": "Unix time in milliseconds."
+                  },
+                  "tags": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
                   }
                 }
               }
