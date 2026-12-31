@@ -5,6 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { accountsNow, loadAccounts, openLibrary, signOut, useAccounts } from "../src/accounts.ts";
 import ArtifactScreen from "../src/app/artifact/[slug].tsx";
 import Start from "../src/app/index.tsx";
+import MailPage from "../src/app/mail.tsx";
 import NotificationsPage from "../src/app/notifications.tsx";
 import { connections, requests } from "../src/connections.ts";
 import { DataProvider, type CommentServer, type Data, type Library, type Notice } from "../src/data.ts";
@@ -116,6 +117,16 @@ describe("the notifications", () => {
   const text = () => document.body.textContent!;
   const rows = () => [...document.querySelectorAll("article [aria-label]")].map(each => each.getAttribute("aria-label")).filter(label => label!.includes(", "));
   const press = (name: string) => act(async () => { [...document.querySelectorAll<HTMLElement>("[role=button], button")].find(each => (each.getAttribute("aria-label") ?? each.textContent!).includes(name))!.click(); await settled(); });
+  /** Taps a row, and opens what that leads to over the list. */
+  async function mail(name: string) {
+    await press(name);
+    const { pathname, params } = JSON.parse(phone.went.pop()!.replace("navigate ", ""));
+    assert.equal(pathname, "/mail");
+    window.history.replaceState(null, "", `/?${new URLSearchParams(params)}`);
+    page = <><NotificationsPage /><MailPage key={params.notice} /></>;
+    await draw();
+  }
+  const go = () => press("Open in artifact");
   async function add(name: string, scheme = "https") {
     const { id } = await connections.add({ baseUrl: `${scheme}://${name}.example.test`, allowInsecureHttp: scheme === "http", label: name, account: { subject: name, email: `${name}@example.test` } }, { accessToken: name, refreshToken: name });
     await act(async () => { await loadAccounts(); openLibrary(id); });
@@ -153,6 +164,7 @@ describe("the notifications", () => {
   afterEach(async () => {
     await act(async () => root.unmount());
     document.body.replaceChildren();
+    window.history.replaceState(null, "", "/");
     for (const { id } of await connections.list()) {
       await requests.signOut(id);
       await connections.remove(id);
@@ -171,7 +183,7 @@ describe("the notifications", () => {
       "Priya Nair, Agent, replied, 2 days ago, Image attachment, Q3 revenue review",
       "Unread, Participant replied, 3 days ago, Text of c, Q3 revenue review · Northwind legal",
     ]);
-    assert.deepEqual([...document.querySelectorAll("[role=heading]")].map(each => each.textContent), ["Notifications", "Today", "Earlier"]);
+    assert.deepEqual([...document.querySelectorAll("[role=heading]")].map(each => each.textContent), ["Inbox", "Today", "Earlier"]);
   });
 
   it("leaves out what cannot be opened or read, and lets no text turn or hide what is around it", async () => {
@@ -255,24 +267,55 @@ describe("the notifications", () => {
     const { id } = await add("studio");
     await add("team");
     await draw();
+    await mail("Text of a");
     asked = [];
-    await press("Text of a");
+    await go();
     assert.deepEqual([asked, phone.went], [["studio studio a"], [`navigate ${JSON.stringify({ pathname: "/artifact/[slug]", params: { slug: "q3", title: "Q3 revenue review", version: "v2", thread: "t1", message: "m1", library: id, notice: "a" } })}`]]);
     assert.equal(accountsNow()!.current!.name, "team");
-    assert.match(rows()[0]!, /^Unread/);
+  });
+
+  it("opens the whole message, which reads it, with its artifact at the end", async () => {
+    const artifact = { slug: "q3", versionId: "v2", thumbnailVersion: "v2.p1" };
+    says = { team: all(item("a", { excerpt: "@team@example.test Text of a", mentioned: true, versionNumber: 2, artifact }), item("b", { artifact: { slug: "../q3" }, versionNumber: "2" })), marks: 503 };
+    const library = await add("team"), answer = await readNotices(library, undefined, new AbortController().signal);
+    assert.deepEqual(answer.ok && answer.items.map(({ version, artifact }) => [version, artifact]), [[2, { slug: "q3", title: "Q3 revenue review", kind: "single", cover: "v2.p1" }], [undefined, undefined]]);
+    await draw();
+    asked = [];
+    await mail("Text of a");
+    assert.deepEqual([asked, unreadOnes()], [['team team {"id":"a"}'], ["Text of a", "Text of b"]]);
+    for (const part of ["Mentioned you · 2 hours ago", "Text of a", "Version 2"]) assert.ok(text().includes(part), part);
+    assert.ok(!text().includes("@team"));
+    says.marks = 200;
+    await mail("Text of b");
+    assert.deepEqual([unreadOnes(), text().includes("Replied in a discussion you follow")], [["Text of a"], true]);
+    // What was read already is not marked again.
+    asked = [];
+    await mail("Text of b");
+    assert.deepEqual(asked, []);
+  });
+
+  it("closes the message when its account is signed out", async () => {
+    says.team = all(item("a"));
+    const { id } = await add("team");
+    await add("studio");
+    await draw();
+    await mail("Text of a");
+    await act(async () => { await signOut(id); await settled(); });
+    assert.deepEqual([phone.went, text().includes("Text of a")], [["dismissTo /notifications"], false]);
   });
 
   it("goes nowhere with an answer that is none", async () => {
     says.team = all(item("a"));
     await add("team");
     await draw();
+    await mail("Text of a");
     for (const wrong of [target({ slug: "../q3" }), target({ threadId: "" }), target({ scope: { versionId: "v2" } }), { slug: "q3" }, 500]) {
       leads.a = wrong;
-      await press("Text of a");
+      await go();
       assert.match(text(), /The server had a problem/);
     }
     delete leads.a;
-    await press("Text of a");
+    await go();
     assert.match(text(), /No answer from team/);
     assert.deepEqual([phone.went, rows().length], [[], 1]);
   });
@@ -282,7 +325,8 @@ describe("the notifications", () => {
     leads.a = 404;
     await add("team");
     await draw();
-    await press("Text of a");
+    await mail("Text of a");
+    await go();
     assert.match(text(), /You can’t open this discussion any more/);
     assert.deepEqual([rows().length, text().includes("Text of b"), phone.went], [1, true, []]);
     // The next list of the server says what there is.
@@ -290,29 +334,14 @@ describe("the notifications", () => {
     assert.equal(rows().length, 2);
   });
 
-  it("follows only the last tap, and none after the page was left", async () => {
-    const late: ((said: unknown) => void)[] = [];
-    leads = { a: new Promise(done => { late.push(done); }), b: target({ slug: "b" }), c: new Promise(done => { late.push(done); }) };
-    says.team = all(item("a"), item("b"), item("c"));
-    await add("team");
-    await draw();
-    await press("Text of a");
-    await press("Text of b");
-    await act(async () => { late[0]!(target()); await settled(); });
-    assert.deepEqual([phone.went.length, phone.went[0]!.includes('"slug":"b"'), text().includes("No answer")], [1, true, false]);
-    await press("Text of c");
-    await act(async () => root.render(null));
-    await act(async () => { late[1]!(target()); await settled(); });
-    assert.equal(phone.went.length, 1);
-  });
-
   for (const how of ["the app goes away", "another page opens"]) it(`opens nothing by itself later if ${how} meanwhile`, async () => {
-    const late = Promise.withResolvers<unknown>(), busy = () => document.querySelector("article [role=progressbar]");
+    const late = Promise.withResolvers<unknown>(), busy = () => document.querySelector("[role=progressbar]");
     leads.a = late.promise;
     says.team = all(item("a"));
     await add("team");
     await draw();
-    await press("Text of a");
+    await mail("Text of a");
+    await go();
     assert.ok(busy());
     const turn = (value: string) => act(async () => { Object.defineProperty(document, "visibilityState", { value, configurable: true }); document.dispatchEvent(new window.Event("visibilitychange")); await settled(); });
     if (how === "the app goes away") await turn("hidden");
@@ -331,7 +360,8 @@ describe("the notifications", () => {
     leads.a = link();
     const { id } = await add("team");
     await draw();
-    await press("Text of a");
+    await mail("Text of a");
+    await go();
     assert.deepEqual([went, phone.went], [[], [`navigate ${JSON.stringify({ pathname: "/artifact/[slug]", params: { slug: "q3", title: "Q3 revenue review", version: "v2", thread: "t1", message: "m1", library: id, notice: "a", link: "x1", site: "s", file: "index.html", name: "Northwind legal" } })}`]]);
   });
 
@@ -354,10 +384,11 @@ describe("the notifications", () => {
     leads.a = target({ scope: { siteId: "s", versionId: "v2", entry: { kind: "room", roomId: "x1" } } });
     await add("team");
     await draw();
-    await press("Text of a");
+    await mail("Text of a");
+    await go();
     assert.deepEqual([went, phone.went], [["https://team.example.test/notifications/a"], []]);
     leads.a = 404;
-    await press("Text of a");
+    await go();
     assert.deepEqual([went.length, phone.went, rows().length], [1, [], 0]);
     assert.match(text(), /You can’t open this discussion any more/);
   });
@@ -431,10 +462,11 @@ describe("the notifications", () => {
     const library = await add("team");
     await draw();
     const marks = readNotice(library, { id: "a" });
-    await press("Text of a");
+    await mail("Text of a");
+    await go();
     late.resolve(200);
     await act(async () => { assert.equal(await marks, true); });
-    assert.deepEqual([rows().length, text().includes("Text of a")], [1, false]);
+    assert.deepEqual(rows().map(row => row!.includes("Text of b")), [true]);
   });
 
   it("takes the row away also if the thread is gone once the artifact is open", async () => {
@@ -482,18 +514,18 @@ describe("the notifications", () => {
     page = <Start />;
     await add("team");
     await draw();
-    await press("Notifications");
+    await press("Inbox");
     assert.deepEqual(phone.went, ["navigate /notifications"]);
     await add("lab", "http");
     await draw();
-    assert.equal(document.querySelector("[aria-label=Notifications]"), null);
+    assert.equal(document.querySelector("[aria-label=Inbox]"), null);
   });
 
   it("has a dot on the bell while any account has something unread, and asks each once a minute", async () => {
     const { setInterval, clearInterval } = globalThis, turns = new Map<number, () => void>();
     globalThis.setInterval = ((run: () => void, ms: number) => ms === 60_000 ? turns.set(1, run) && 1 : setInterval(run, ms)) as typeof setInterval;
     globalThis.clearInterval = ((id: number) => { if (!turns.delete(id)) clearInterval(id); }) as typeof clearInterval;
-    const minute = () => act(async () => { turns.get(1)!(); await settled(); }), bell = () => document.querySelector("[aria-label^=Notifications]")!.getAttribute("aria-label");
+    const minute = () => act(async () => { turns.get(1)!(); await settled(); }), bell = () => document.querySelector("[aria-label^=Inbox]")!.getAttribute("aria-label");
     const show = (value: string) => { Object.defineProperty(document, "visibilityState", { value, configurable: true }); document.dispatchEvent(new window.Event("visibilitychange")); };
     try {
       page = <Start />;
@@ -502,26 +534,26 @@ describe("the notifications", () => {
       await add("studio");
       await add("team");
       await draw();
-      assert.deepEqual([asked.sort(), bell()], [["studio studio?badge=1", "team team?badge=1"], "Notifications, unread"]);
+      assert.deepEqual([asked.sort(), bell()], [["studio studio?badge=1", "team team?badge=1"], "Inbox, unread"]);
       says.studio = 503;
       await minute();
-      assert.equal(bell(), "Notifications, unread");
+      assert.equal(bell(), "Inbox, unread");
       for (const studio of [false, "yes"]) {
         says = { team: false, studio };
         await minute();
-        assert.equal(bell(), "Notifications");
+        assert.equal(bell(), "Inbox");
       }
       asked = [];
       await act(async () => { show("hidden"); turns.get(1)!(); await settled(); });
       assert.deepEqual(asked, []);
       says.studio = true;
       await act(async () => { show("visible"); await settled(); });
-      assert.deepEqual([asked.length, bell()], [2, "Notifications, unread"]);
+      assert.deepEqual([asked.length, bell()], [2, "Inbox, unread"]);
       says = { team: false, studio: false, lab: true };
       await act(async () => { setAllowsHttp(true); await settled(); });
-      assert.equal(bell(), "Notifications, unread");
+      assert.equal(bell(), "Inbox, unread");
       await act(async () => { setAllowsHttp(false); await settled(); });
-      assert.equal(bell(), "Notifications");
+      assert.equal(bell(), "Inbox");
       await act(async () => { window.dispatchEvent(new window.Event("leave")); });
       assert.equal(turns.size, 0);
     } finally { show("visible"); setAllowsHttp(false); Object.assign(globalThis, { setInterval, clearInterval }); }

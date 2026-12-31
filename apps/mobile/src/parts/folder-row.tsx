@@ -46,7 +46,7 @@ export const FolderCard = memo(function FolderCard({ folder, onPress, pinned, on
   useEffect(() => {
     if (!count) return;
     const stop = new AbortController();
-    void readArtifacts(library, 1, stop.signal, { folder: id }).then(answer => { if (answer.ok && !stop.signal.aborted) setNewest(answer.items.slice(0, 3)); }, () => {});
+    void readArtifacts(library, 0, stop.signal, { folder: id }).then(answer => { if (answer.ok && !stop.signal.aborted) setNewest(answer.items.slice(0, 3)); }, () => {});
     return () => stop.abort();
   }, [readArtifacts, library, id, count, round]);
   return (
