@@ -23,7 +23,7 @@ export function AccountPage({ data }: { data: Extract<ShellPage, { page: "accoun
   const { revalidate } = useRevalidator();
   const { account } = data;
   if (!account.user && account.oidcEnabled) return <AccountLanding instance={data.instance} />;
-  return <PageWorkspace title={t("Settings")} account={account}>
+  return <PageWorkspace title={t("Settings")} account={account} instance={data.instance}>
     <Settings account={account} requested={new URLSearchParams(search).get("tab")} onClaimed={() => void revalidate()} />
   </PageWorkspace>;
 }

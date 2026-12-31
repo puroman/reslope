@@ -31,21 +31,21 @@ export default function DeleteFolderDialog({ folderId, onClose, onDeleted }: { f
     catch (error) {
       if (!refusedWith(error, 409)) throw error;
       show(await load());
-      throw new Error(t("Something changed in the meantime. Check again before you delete the folder."));
+      throw new Error(t("Something changed in the meantime. Check again before you delete the collection."));
     }
     onDeleted();
     onClose();
   }
-  return <SharingDialog danger title={t("Delete folder?")} confirmLabel={t("Delete folder")} disabled={!shown} onClose={onClose} onSubmit={remove}>
+  return <SharingDialog danger title={t("Delete collection?")} confirmLabel={t("Delete collection")} disabled={!shown} onClose={onClose} onSubmit={remove}>
     {failure ? refusedWith(failure, 401, 403, 404) ? <Banner tone="danger" announce="assertive">{t(failureText(failure))}</Banner>
-      : <Banner again={() => { fail(undefined); retry(attempt + 1); }}>{t("Could not load the folder.")}</Banner> : !shown && <Waiting rows={1} />}
+      : <Banner again={() => { fail(undefined); retry(attempt + 1); }}>{t("Could not load the collection.")}</Banner> : !shown && <Waiting rows={1} />}
     {shown && <>
       <p className="scope-object m-0 flex items-center gap-2 font-medium"><Folder aria-hidden="true" size={16} className="flex-none" /><span className="min-w-0 wrap-anywhere">{shown.name}</span></p>
-      <p className={hint}>{t("The artifacts are not deleted. They stay in your library, in no folder.")}</p>
+      <p className={hint}>{t("The artifacts are not deleted. They stay in your library, in no collection.")}</p>
       {shown.preview.scope.enabled && <>
         <ImpactPreview preview={shown.preview} />
         <Banner icon={<TriangleAlert size={16} />} tone="warning">
-          {t("The folder link stops working for good.")} {t("Others may still be able to open the artifacts.")}
+          {t("The collection link stops working for good.")} {t("Others may still be able to open the artifacts.")}
         </Banner>
       </>}
     </>}

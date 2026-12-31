@@ -47,21 +47,33 @@ function useUnread(signedIn: boolean) {
   return unread;
 }
 
-export default function NotificationBell({ signedIn }: { signedIn: boolean }) {
-  const { t } = useUi();
+/** One inbox for everything on the page that opens it. */
+export function useNotifications(signedIn: boolean) {
   const unread = useUnread(signedIn);
-  const bell = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
+  const opener = useRef<Element | null>(null);
+  return { signedIn, unread: signedIn && unread, open, setOpen, opener, show: () => { opener.current = document.activeElement; setOpen(true); } };
+}
+export type Notifications = ReturnType<typeof useNotifications>;
+
+export default function NotificationBell({ signedIn, unread, open, setOpen, opener, show }: Notifications) {
+  const { t } = useUi();
+  const bell = useRef<HTMLButtonElement>(null);
   if (!signedIn) return null;
+  /** A closed sidebar cannot take the keyboard back. */
+  const back = () => {
+    const from = opener.current;
+    return from instanceof HTMLElement && from !== document.body && from.isConnected && !from.closest("[inert]") ? from : bell.current;
+  };
   return <>
     <Tooltip label={t("Notifications")}>
-      <Button ref={bell} className="notification-bell relative flex-none" variant="ghost" iconOnly aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}
+      <Button ref={bell} className="notification-bell relative flex-none" variant="ghost" iconOnly aria-haspopup="dialog" aria-expanded={open} onClick={show}
         aria-label={t(unread ? "Notifications, some unread" : "Notifications")}>
         <Bell size={20} aria-hidden="true" />
         {unread && <span className="notification-badge absolute top-1 right-1 flex"><Dot /></span>}
       </Button>
     </Tooltip>
-    <Dialog title={t("Notifications")} size="drawer" finalFocus={bell} open={open} onOpenChange={setOpen}>{open && <NotificationList />}</Dialog>
+    <Dialog title={t("Notifications")} size="drawer" finalFocus={back} open={open} onOpenChange={setOpen}>{open && <NotificationList />}</Dialog>
   </>;
 }
 

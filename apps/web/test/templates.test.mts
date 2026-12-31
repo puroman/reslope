@@ -3,6 +3,7 @@ import test from "node:test";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import type { Page } from "puppeteer-core";
 import { createArtifactClient } from "@reslope/client";
 import { openChromium, openReaderMore, readerItem } from "./chromium.mts";
 import { startFixtureApi, startWeb } from "./fixtures.mts";
@@ -13,6 +14,12 @@ const example = {
   kind: "single", aliases: ["pipeline"], capabilities: ["filters"], matches: [], canManage: false, versionId: "v1",
   instructions: "Replace the sample accounts with your own.", files: ["index.html"], entry: "index.html", fileCount: 1, byteSize: 4096,
 };
+
+/** From the sidebar, which is a drawer in a narrow window. */
+async function openTemplates(page: Page) {
+  if (await page.$eval("#feed-filters", rail => rail.hasAttribute("inert"))) await page.locator("main [aria-controls=feed-filters]").click();
+  await page.locator("#feed-templates").click();
+}
 
 test("the template client keeps the prefix, account, workspace and search filters and rejects unsafe targets", async () => {
   let target = "", sent: RequestInit = {};
@@ -108,7 +115,7 @@ for (const phone of [false, true]) test(`template library, private copy and owne
   await page.goto(api.apiUrl + "/");
   await page.waitForSelector(".notification-bell");
   await shot("home");
-  await button("Templates").click();
+  await openTemplates(page);
   await see("Sales pipeline");
   await shot("library");
   const picker = 'select[aria-label="Choose workspace"]';
@@ -170,7 +177,7 @@ for (const phone of [false, true]) test(`template library, private copy and owne
   await see("data/sales.csv");
   assert.equal(await page.$('[role="dialog"] [role="radio"]'), null);
   await page.keyboard.press("Escape");
-  await button("Templates").click();
+  await openTemplates(page);
   await page.locator('::-p-aria([name="Personal"][role="radio"])').click();
   await page.waitForSelector('button[aria-label="Sales pipeline"]', { hidden: true });
   await shot("personal");
@@ -247,7 +254,7 @@ test("servers without the feature keep the upload and reader controls unchanged"
   page.setDefaultTimeout(6000);
   await page.goto(api.apiUrl + "/");
   await page.waitForSelector(".home-upload-trigger");
-  assert.doesNotMatch(await page.$eval(".app-head", el => el.textContent), /Templates/);
+  assert.equal(await page.$("#feed-templates"), null);
   await page.goto(api.apiUrl + "/s/q3");
   await openReaderMore(page);
   assert.doesNotMatch(await page.$eval('[role="menu"]', el => el.textContent), /Save as template/);
@@ -278,7 +285,7 @@ test("adding a template cannot upload to a server without private insertion", { 
     ? request.respond({ contentType: "application/json", body: JSON.stringify({ ...workspace, templates: [], total: 0 }) })
     : request.continue());
   await page.goto(api.apiUrl + "/");
-  await page.locator('::-p-aria([name="Templates"][role="button"])').click();
+  await openTemplates(page);
   await page.locator('::-p-aria([name="Add template"][role="button"])').click();
   await page.waitForSelector("::-p-text(guarantee a private upload)", { visible: true });
   assert.equal(await page.$('::-p-aria([name="Upload a file"][role="button"])'), null);
