@@ -701,15 +701,20 @@ and `previews`, up to three cards in the same format as `sites`, newest first.
 Only the viewer's own collections with matching artifacts appear. A filed artifact appears inside its collection.
 Inside a folder and in Public, entries are individual artifacts. Recent history stays on the device.
 
-The server applies filters before grouping. It orders by newest update or, with `sort=title`, by title or collection name.
-A stable key breaks ties. `total` and `pageSize` count entries. The other counts still describe artifacts.
+The server applies filters before grouping. It orders by newest update or, with `sort=title`, by the first
+256 characters of the title or collection name. The entry kind and identifier break ties.
+`total` and `pageSize` count entries. The other counts still describe artifacts.
 Use `page` as before or pass `nextCursor` as `cursor` with the same filters and sort. It takes precedence over `page`.
 A null `nextCursor` ends the list. An invalid cursor returns 400. Omitting `entries` keeps the original answer.
+Each page lists an entry at most once. If the library changes between requests, an entry can move down and appear again.
+When joining pages, drop repeats by kind and identifier (artifact slug, collection ID or template ID).
+An entry that moves above the cursor appears after you reload the list.
 
 With the `library-search` feature, `GET /api/v1/feed?entries=search&q=orchard` searches across the library.
 Send nonempty `q` or the server returns 400. Artifact titles and collection names match literal text.
-A matching artifact gets its own entry even if its collection also matches. A matching collection shows
-its visible contents, including artifacts whose titles did not match. An empty collection uses its creation time.
+A matching artifact gets its own entry even if its collection also matches. A matching collection has
+the same count and previews as in the library, even when a retired artifact matches the search directly.
+An empty collection uses its creation time.
 
 A template match has `kind: "template"`, the `workspaceId` and a `template` summary as in
 [`GET /api/v1/templates`](#use-the-template-library). The same task search and workspace access rules apply.

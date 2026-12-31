@@ -141,9 +141,13 @@ export async function catalogRows(user: string | null, plan: Plan, groups: strin
       : "FROM members m JOIN folders d ON d.id=m.collection_id AND d.user_id=$1";
     const byKey = new Map(templates.map(entry => ["t:" + entry.template.id, entry]));
     const templateRows = templates.length ? templateEntriesSql(bind, byKey) : "";
-    const folder = group || librarySearch ? "f.folder_id" : "CAST(NULL AS TEXT)";
+    // Direct title matches include history. A collection keeps the same members as in the library.
+    const folder = librarySearch
+      ? `CASE WHEN f.folder_id IS NOT NULL${discoveryStatusSql(owner, plan.history)} THEN f.folder_id END`
+      : group ? "f.folder_id" : "CAST(NULL AS TEXT)";
     const boundary = afterEntry(query);
     const title = query.sort === "title";
+    // The cursor carries sort_title verbatim. Bound the key before ordering, even for large HTML titles.
     const ordering = title ? "sort_title,entry_key" : "entry_time DESC,entry_key";
     const limit = bind(pageSize);
     const start = boundary ? "0" : bind(query.page * pageSize);
@@ -162,7 +166,7 @@ export async function catalogRows(user: string | null, plan: Plan, groups: strin
         UNION ALL SELECT 'c:'||d.id,d.name,COALESCE(MAX(m.updated_at),d.created_at),COUNT(m.id),NULL,d.id
           ${collections} GROUP BY d.id,d.name,d.created_at
         ${templateRows}),
-      named AS (SELECT *,LOWER(entry_title) AS sort_title FROM entries),
+      named AS (SELECT *,LOWER(SUBSTR(entry_title,1,256)) AS sort_title FROM entries),
       ordered AS (SELECT *,ROW_NUMBER() OVER (ORDER BY ${ordering}) AS position FROM named),
       stats AS (SELECT COUNT(*) AS entry_total FROM entries),
       slice AS (SELECT * FROM ordered ${after} ORDER BY position LIMIT ${limit} OFFSET ${offset}),

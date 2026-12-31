@@ -65,6 +65,39 @@ it.each(["updated", "title"])("groups before paging, breaking ties across all pa
   expect((await feed(headers, "entries=mixed&cursor=broken")).status).toBe(400);
 });
 
+it.each(["mixed", "search"])("can follow a %s title cursor even when titles exceed the cursor limit", async mode => {
+  const { id: ownerId, headers } = await signIn();
+  const prefix = "Orchard " + "é".repeat(3500);
+  const slugs: string[] = [];
+  for (let i = 0; i < 13; i++) slugs.push((await publication({ ownerId, title: prefix })).slug);
+  // Text past the common prefix would order the page in reverse.
+  for (const [index, slug] of slugs.sort().entries()) {
+    await rbacQuery("UPDATE sites SET title=$1 WHERE slug=$2", [prefix + String.fromCharCode(90 - index), slug]);
+  }
+  const page = (params: string) => mode === "mixed" ? mixed(headers, params) : search(headers, "Orchard", params);
+  const first = await page("sort=title");
+  expect(first.nextCursor).toBeTruthy();
+  const last = await page("sort=title&cursor=" + first.nextCursor);
+  expect([...first.sites, ...last.sites].map(site => site.slug)).toEqual(slugs);
+  expect(last.nextCursor).toBeNull();
+});
+
+it("lists a collection at most once per response as its newest member loses access", async () => {
+  const { id: ownerId } = await account(), reader = await signIn();
+  const shared = await publication({ ownerId }), mine = await publication({ ownerId: reader.id });
+  await putUserSiteRole(rbacQuery, shared.id, reader.id, "viewer", ownerId);
+  const id = await folder(reader.id, "Reports", shared.id, mine.id);
+  await rbacQuery("UPDATE sites SET updated_at=1 WHERE id=$1", [mine.id]);
+  for (let i = 0; i < 15; i++) await publication({ ownerId: reader.id });
+  await rbacQuery("UPDATE sites SET updated_at=$1 WHERE id=$2", [Date.now() + 1000, shared.id]);
+  const first = await mixed(reader.headers);
+  expect(first.entries!.filter(entry => entry.kind === "collection")).toMatchObject([{ id, count: 2 }]);
+  await putUserSiteRole(rbacQuery, shared.id, reader.id, null, ownerId);
+  const next = await mixed(reader.headers, "cursor=" + first.nextCursor);
+  expect(next.entries!.filter(entry => entry.kind === "collection")).toMatchObject([{ id, count: 1, previews: [{ slug: mine.slug }] }]);
+  expect(JSON.stringify(next)).not.toContain(shared.slug);
+});
+
 it.each(["viewer", "commenter", "editor", "admin"])("only counts and pictures what a %s can still open", async role => {
   const { id: ownerId } = await account(), reader = await signIn();
   const shared = await publication({ ownerId }), hidden = await publication({ ownerId });
@@ -184,4 +217,22 @@ it("uses literal substrings in collection and artifact names", async () => {
   await publication({ ownerId, title: "Count %_" });
   expect(await search(headers, "%_")).toMatchObject({ total: 2 });
   expect(await search(headers, "unfindable")).toMatchObject({ total: 0, entries: [], nextCursor: null });
+});
+
+it("uses the same collection count, time and pictures in the library and search", async () => {
+  const { id: ownerId } = await account(), reader = await signIn();
+  const shared = await publication({ ownerId, title: "Visible" });
+  const retired = await publication({ ownerId, title: "Orchard archive" });
+  const draft = await publication({ ownerId, title: "Draft" });
+  for (const site of [shared, retired, draft]) await putUserSiteRole(rbacQuery, site.id, reader.id, "viewer", ownerId);
+  await folder(reader.id, "Orchard", shared.id, retired.id, draft.id);
+  await rbacQuery("UPDATE sites SET lifecycle_state='retired', updated_at=$1 WHERE id=$2", [Date.now() + 1000, retired.id]);
+  await rbacQuery("UPDATE sites SET draft=TRUE WHERE id=$1", [draft.id]);
+  for (const params of ["", "include_retired=1", "include_drafts=1", "include_retired=1&include_drafts=1"]) {
+    const library = await mixed(reader.headers, params);
+    const found = await search(reader.headers, "Orchard", params);
+    expect(found.entries?.filter(entry => entry.kind === "collection")).toEqual(library.entries);
+    // A direct title match still finds the retired artifact.
+    expect(found.entries).toContainEqual({ kind: "artifact", slug: retired.slug });
+  }
 });
