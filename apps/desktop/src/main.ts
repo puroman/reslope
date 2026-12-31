@@ -26,7 +26,7 @@ import { read } from "./read";
 import { isArtifact, mayRequest, partition, serverOf } from "./rules";
 import { secretFiles } from "./secrets";
 import { scripts } from "./sidebar";
-import { createStage, strip } from "./stage";
+import { createStage, lights, showLights, strip } from "./stage";
 import { createServerView, type ServerView, type SessionState } from "./server-view";
 import { checkServer, shortAddress, type Found } from "./servers/check";
 import { createServers, serverTitle, type Entry } from "./servers/list";
@@ -185,7 +185,7 @@ async function start() {
     ...place, show: !atLogin,
     minWidth: smallest.width, minHeight: smallest.height, title: "Reslope", backgroundColor: ground(theme), titleBarStyle: "hidden",
     // The window has no bar of its own. Its buttons stand in the first 44 pixels, on the left on macOS and else where the system has them.
-    ...mac ? { trafficLightPosition: { x: 14, y: 16 }, vibrancy: "sidebar", visualEffectState: "followWindow" } as const : { titleBarOverlay: buttons() },
+    ...mac ? { trafficLightPosition: lights, vibrancy: "sidebar", visualEffectState: "followWindow" } as const : { titleBarOverlay: buttons() },
   });
   const ownView = createAppView(isolated, {
     state,
@@ -619,7 +619,8 @@ async function start() {
       void state().then(ownView.sendState);
     },
     // Elsewhere the system has no way to hide them that leaves the window its other ways to close.
-    alone: mac ? on => window.setWindowButtonVisibility(!on) : undefined,
+    alone: mac ? on => showLights(window, !on) : undefined,
+    clear: mac,
   }, before.rail ?? "open");
 
   /** Puts the current server above the app's own view, or below it while a menu or a screen is open. */
