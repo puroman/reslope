@@ -892,4 +892,6 @@ export const ALL_FEATURES = [
   "start-private",
   "artifact-icons",
   "shared-folders",
+  "mixed-feed",
+  "library-search",
 ] as const;
