@@ -1216,6 +1216,8 @@ it("does not sign in where the sign-in would be stored as plain text", async () 
   await start("--no-keychain");
   mkdirSync(join(blocked, "in the way"), { recursive: true });
   await ask("menu", "Servers", "Two");
+  // Else the switch that still goes on closes the form.
+  await eventually(async () => (await ask("run", 0, "reslope.state()")).servers.find((entry: { current: boolean }) => entry.current)?.name, "Two");
   await pause(500);
   faults.length = 0;
   rmSync(blocked, { recursive: true });

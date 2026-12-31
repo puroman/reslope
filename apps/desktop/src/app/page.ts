@@ -866,6 +866,30 @@ function markNews(within: ParentNode) {
 /** Says how the library's start goes. It always stays in place, because a screen reader reads only what changes in an element that it knows. */
 const said = h("div", { class: "said", role: "status" });
 document.body.append(said);
+/** Changes only what is another one in the bar of an artifact. The button of the sidebar comes a moment after the others, and must not take a press from them that has just begun. */
+function renewBar(bar: Element, next: Element) {
+  bar.toggleAttribute("inert", next.hasAttribute("inert"));
+  let at = bar.firstElementChild;
+  for (const part of [...next.children]) {
+    let same = at;
+    while (same && !same.isEqualNode(part)) same = same.nextElementSibling;
+    if (!same) {
+      bar.insertBefore(part, at);
+      continue;
+    }
+    while (at !== same) {
+      const gone = at!;
+      at = gone.nextElementSibling;
+      gone.remove();
+    }
+    at = same.nextElementSibling;
+  }
+  while (at) {
+    const gone = at;
+    at = gone.nextElementSibling;
+    gone.remove();
+  }
+}
 let covered = false, drawn: ReturnType<typeof showing> = null, drawnStep: string | undefined, drawnHere: string | undefined;
 /** Parts that look the same stay in place, so that a message from the main process does not take a click or the focus away. */
 function draw() {
@@ -906,6 +930,7 @@ function draw() {
   const old = [...document.body.children].filter(part => part !== said);
   for (const [index, part] of parts.entries()) {
     if (!old[index]) said.before(part);
+    else if (index === 0 && old[0].querySelector(".group") && part.querySelector(".group")) renewBar(old[0], part);
     else if (!old[index].isEqualNode(part)) old[index].replaceWith(part);
   }
   for (const left of old.slice(parts.length)) left.remove();
