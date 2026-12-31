@@ -15,6 +15,8 @@ type PreviewAddress = Extract<Answer, { ok: true }>["address"];
 type Ask = (signal: AbortSignal, which: { version?: string; binding?: string }) => Promise<Answer>;
 /** Asks whether the artifact is gone for this person, who still has the version open that they came for, or another one, or a copy. */
 type Gone = (signal: AbortSignal, version?: string) => Promise<boolean>;
+/** Asks whether a passcode would open the artifact that the server has just called missing. Nothing for a person who came with a share link. */
+type Locked = ((signal: AbortSignal) => Promise<boolean>) | undefined;
 /** What the phone keeps of the artifact, if that opens. */
 type Kept = (why: Unopened | "pin") => Promise<{ copy: Copy; view: OpenCopy } | undefined>;
 
@@ -35,12 +37,13 @@ export interface Reading {
   shown: boolean;
   /** The system ended the page, which says so itself. */
   stopped: boolean;
-  /** Why there is no page. `deadlink`: one is there, but not the one that a link in it leads to. `copy`: the phone cannot show what it keeps. */
-  problem?: Unopened | "deadlink" | "copy";
+  /** Why there is no page. `deadlink`: one is there, but not the one that a link in it leads to. `copy`: the phone cannot show what it keeps.
+      `passcode`: the server asks for one. */
+  problem?: Unopened | "deadlink" | "copy" | "passcode";
 }
 
 /** Keeps one artifact open: its address, for as long as the person reads, and what became of the page. The address is only here, in memory. */
-export function createReading(ask: Ask, gone: Gone, findCopy: Kept, version?: string) {
+export function createReading(ask: Ask, gone: Gone, locked: Locked, findCopy: Kept, version?: string) {
   const nothing: Reading = { shown: false, stopped: false };
   let reading = nothing;
   let running: AbortController | undefined;
@@ -81,8 +84,10 @@ export function createReading(ask: Ask, gone: Gone, findCopy: Kept, version?: st
   async function wanted() {
     const answer = await question({ version });
     if (!version || !answer || answer.ok || answer.reason !== "missing") return answer;
-    version = undefined;
-    return question({});
+    const newest = await question({});
+    // Until then it stays the wanted one: a passcode may open it later.
+    if (newest?.ok) version = undefined;
+    return newest;
   }
 
   function wait(time: number) {
@@ -103,6 +108,15 @@ export function createReading(ask: Ask, gone: Gone, findCopy: Kept, version?: st
     halt();
     renewAt = Infinity;
     set({ ...nothing, problem });
+  }
+
+  /** There is no page any more. The server says "not found" also of an artifact that a passcode opens. */
+  async function refuse() {
+    if (!locked) return fail("missing");
+    halt();
+    set(nothing);
+    const mine = running = new AbortController(), asks = await locked(mine.signal);
+    if (mine === running) fail(asks ? "passcode" : "missing");
   }
 
   /** The server gives no page, so the copy opens if there is one. */
@@ -144,7 +158,7 @@ export function createReading(ask: Ask, gone: Gone, findCopy: Kept, version?: st
 
   function begin(answer: Answer) {
     if (!answer.ok) {
-      if (answer.reason === "missing") return fail("missing");
+      if (answer.reason === "missing") return void refuse();
       if (reading.preview) return stay();
       if (reading.kept) return wait(minute);
       return void fallBack(answer.reason);
@@ -159,7 +173,7 @@ export function createReading(ask: Ask, gone: Gone, findCopy: Kept, version?: st
   /** Takes the page away if the artifact is gone. Anything on the way can say "not found", so only the server's own word counts. */
   async function look() {
     const { address, kept } = reading;
-    if ((address || kept) && await gone(end.signal, moved ? undefined : address?.versionId) && reading.address === address && reading.kept === kept) fail("missing");
+    if ((address || kept) && await gone(end.signal, moved ? undefined : address?.versionId) && reading.address === address && reading.kept === kept) return refuse();
   }
 
   /** With a copy open: whether the server is there again. The person goes on with the copy until they want the server's page. */
@@ -261,8 +275,8 @@ export function createReading(ask: Ask, gone: Gone, findCopy: Kept, version?: st
 }
 
 /** An artifact for as long as its page is on the screen. */
-export function useReading(ask: Ask, gone: Gone, findCopy: Kept, version?: string, copyFirst?: boolean, fromPin?: boolean) {
-  const [reading] = useState(() => createReading(ask, gone, findCopy, version));
+export function useReading(ask: Ask, gone: Gone, locked: Locked, findCopy: Kept, version?: string, copyFirst?: boolean, fromPin?: boolean) {
+  const [reading] = useState(() => createReading(ask, gone, locked, findCopy, version));
   useOnReturn(reading.comeBack);
   useEffect(() => {
     void (copyFirst ? reading.openCopy() : fromPin ? reading.openPinned() : reading.open());

@@ -265,6 +265,11 @@ describe("what the server says beside the page of an artifact", () => {
       says({ error: "No", code }, status);
       assert.equal(await ask("v2"), undefined, code);
     }
+    // Only these words of the server's own mean a passcode.
+    for (const [status, code, passcode] of [[403, "main_passcode_required", true], [403, "reader_forbidden", undefined], [404, "main_passcode_required", undefined], [410, "taken_down", undefined], [500, "main_passcode_required", undefined]] as const) {
+      says({ error: "No", code }, status);
+      assert.deepEqual(await readDetails(alex, "a", never), passcode && { passcode }, `${status} ${code}`);
+    }
     phone.fetch = async () => { throw new Error("No route"); };
     assert.equal(await ask("v2"), undefined);
     assert.deepEqual(recentsOf(alex).opened, []);

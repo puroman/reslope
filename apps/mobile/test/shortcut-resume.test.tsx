@@ -16,7 +16,7 @@ for (const wake of ["already covered", "shortcut first", "activation first", "or
     function Before() {
       // A pending offline retry makes any unnecessary request observable immediately.
       useFeed<{ id: string }>(async () => { lists++; return { ok: false, reason: "offline" }; }, entry => entry.id);
-      useReading(async () => { pages++; return { ok: false, reason: "unreachable" }; }, async () => false, async () => undefined);
+      useReading(async () => { pages++; return { ok: false, reason: "unreachable" }; }, async () => false, undefined, async () => undefined);
       return null;
     }
     const visibility = (value: string) => {

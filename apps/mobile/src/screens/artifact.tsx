@@ -43,6 +43,7 @@ import { useLike } from "@/screens/likes";
 import { NoRoom, useKept, useMaking } from "@/screens/keeping";
 import { bytesText } from "@/size";
 import { marksOf, PagePins, Shared, usePins } from "@/screens/page-pins";
+import { Passcode } from "@/screens/passcode";
 import { useReading, type Reading } from "@/screens/reading";
 import { offlineTag, tagOf, useVersions, Versions, whoOpens } from "@/screens/versions";
 import { artifactAt } from "@/web-address";
@@ -50,6 +51,7 @@ import { artifactAt } from "@/web-address";
 interface Props {
   library: Library;
   slug: string;
+  /** Empty if the phone does not know it. */
   title: string;
   /** As the server names it: `document` for a file that it turns into pages. */
   kind?: string;
@@ -96,9 +98,13 @@ const inFront = (signal?: AbortSignal) => new Promise<void>(done => {
 });
 
 /** One artifact on the whole screen, with nothing of the app around it and one button over it. */
-export function ArtifactPage({ library, slug, title, kind, version, goal, shortcut, copyFirst, pin, published, onCopies, onBack, onLeave }: Props) {
-  const { previewAddress, findFile, isGone, commentServer, sendFor, beginSave, loadFile, openInBrowser, openLink, openLinked, readDetails, share, recents, copies } = useData(), [colors, setColors] = useState<Edges>();
+export function ArtifactPage({ library, slug, title: given, kind, version, goal, shortcut, copyFirst, pin, published, onCopies, onBack, onLeave }: Props) {
+  const { previewAddress, findFile, isGone, commentServer, sendFor, beginSave, loadFile, openInBrowser, openLink, openLinked, readDetails, isUnlocked, share, recents, copies } = useData(), [colors, setColors] = useState<Edges>();
   const offer = useShortcut();
+  // A notification does not say what it is, and a link not even its title.
+  const card = recents(library).opened.find(each => each.slug === slug), knownTitle = given || card?.title, title = knownTitle ?? t("Artifact"), form = kind ?? card?.kind;
+  // A shortcut leads to one artifact only, and at its address there may be another one now.
+  const locked = goal?.link || shortcut ? undefined : async (signal: AbortSignal) => (await readDetails(library, slug, signal))?.passcode === true;
   const { address, kept, preview, online, version: chosen, moved, shown, stopped, problem, reading } = useReading(async (signal, which) => {
     const answer = await previewAddress(library, slug, signal, which);
     if (answer.ok && shortcut && (answer.address.artifactId !== shortcut.siteId || which.version && answer.address.versionId !== which.version)) {
@@ -109,7 +115,7 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, shortc
     const link = shown ? goal?.link : undefined;
     // It may only show a newer version now.
     return await isGone(library, slug, signal, link && shown) && !(link && await goesOn(commentServer(library, slug, signal), link, shown!));
-  }, async why => {
+  }, locked, async why => {
     if (shortcut && why !== "unreachable") return;
     const copy = why === "pin" ? (await copies.pins(library).catch(() => [])).find(each => each.slug === slug && each.pin?.updatedAt === pin && each.pin?.version === version)
       : await copies.find(library, slug).catch(() => undefined);
@@ -145,7 +151,7 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, shortc
   const refused = useSyncExternalStore(comments.subscribe, () => link !== undefined && comments.now().canRead === false);
   useEffect(() => { if (refused) void reading.look(); }, [refused, reading]);
   // Its copy may have to go too, which only the server's own word about the whole artifact decides.
-  const left = problem === "missing" && Boolean(copy || pin !== undefined);
+  const left = (problem === "missing" || problem === "passcode") && Boolean(copy || pin !== undefined);
   useEffect(() => { if (left) void isGone(library, slug, new AbortController().signal); }, [left, isGone, library, slug]);
   /** The server has just refused what it lets everybody do who may open the artifact by themselves. A link can still show the page. */
   const checkAccess = () => { recheck(); void reading.look(); };
@@ -171,7 +177,7 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, shortc
   // The plain link always opens the newest version, whatever that is by then. An older or the official one has its own.
   const named = (doubt || (known ? !known.current || known.official : chosen)) && address?.versionId, page = `/s/${encodeURIComponent(slug)}${named ? `?version=${encodeURIComponent(named)}` : ""}`;
   // The server offers a document as a download only if it could not make pages of it.
-  const uses = kept?.copy.uses ?? address?.uses ?? [], unreadable = kind === "document" && uses.includes("downloads"), edges = seen && !unreadable ? colors : undefined;
+  const uses = kept?.copy.uses ?? address?.uses ?? [], unreadable = form === "document" && uses.includes("downloads"), edges = seen && !unreadable ? colors : undefined;
   // Without the app's page around it an artifact gets nothing that it uses. It is then a page like any other.
   const framed = !unable && uses.length > 0 && !uses.includes("preview-frame");
   const shared = address && framed ? { baseUrl: library.baseUrl, slug, binding: address.binding, send: sendFor(library), onUnable: () => setUnable(true) } : undefined;
@@ -225,10 +231,10 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, shortc
     const details = await readDetails(library, to.slug, signal, to.version);
     if (signal.aborted) return;
     endAsk();
-    // The browser has a way on: a passcode, another account, or a word about the version.
-    if (!details?.card) return openLink(link);
+    // The browser has a way on: another account, or a word about the version.
+    if (!details?.card && !details?.passcode) return openLink(link);
     closeTalk();
-    openLinked(library, details.card, to.version);
+    openLinked(library, details.card ?? { slug: to.slug, title: "" }, to.version);
   };
   /** Beside the place if the comments are open, and over the page if not. */
   const tell = ({ thread: { id } }: CommentThreadDetail, text: string, action?: MessageProps["action"]) => talk ? setMissed({ thread: id, text, action }) : say(text);
@@ -378,8 +384,6 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, shortc
     }
     finishShowing();
   };
-  // A notification does not say it.
-  const card = recents(library).opened.find(each => each.slug === slug), form = kind ?? card?.kind;
   const keep = async (id: string, number?: number, older?: boolean) => {
     const done = await copies.keep(library, { slug, title, kind: form as "single", cover: card?.cover, number }, id);
     if (done.ok) say(older && number !== undefined ? t("Version {n} kept offline", { n: number }) : t("Kept offline"));
@@ -395,7 +399,7 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, shortc
     : !address || guest || copy === undefined || !form || unreadable ? []
       : size !== undefined ? [{ title: t("Keeping offline…"), icon: "offline", disabled: true, onPress() {} }]
         : copy?.version === address.versionId ? [{ title: t("Remove offline copy"), icon: "offline-off", onPress: () => remove(copy) }]
-          : [{ title: t("Keep offline"), subtitle: copy?.number === undefined ? undefined : t("Your copy is v{n}", { n: copy.number }), icon: "offline", onPress: () => void keep(address.versionId, known?.number, known && !known.current) }];
+          : isUnlocked(library, slug) ? [] : [{ title: t("Keep offline"), subtitle: copy?.number === undefined ? undefined : t("Your copy is v{n}", { n: copy.number }), icon: "offline", onPress: () => void keep(address.versionId, known?.number, known && !known.current) }];
   if (offer && address && !guest) keeping.push({ title: shortcutLabel(), icon: "external", onPress: () => offer({ library, slug, title, siteId: address.artifactId }) });
   const making = useMaking(size, () => copies.stop(library.id, slug)), loading = useMaking(asking?.got, endLoad, t("Downloading…")), going = useMaking(leads && 0, endAsk, t("Loading…")), covered = list || talk, panel = side && covered ? beside : undefined;
   // A phone that is turned back has its new size at once, and the app hears of that and of the room beside the notch or a panel later, one by one. The page never gets that
@@ -409,12 +413,12 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, shortc
     return (
       <View className="flex-1 bg-background" style={{ paddingLeft: insets.left, paddingRight: insets.right }}>
         <Bars />
-        <Header title={shortcut || problem === "missing" ? "" : title} />
+        <Header title={shortcut || problem === "missing" ? "" : problem === "passcode" ? knownTitle ?? t("This artifact") : title} />
         {shortcut && problem === "missing"
           ? <Centered icon="missing" title={t("Can’t open shortcut")} text={t("This artifact may have been removed or your access may have changed.")}>
             <Button label={t("Back to library")} onPress={onBack} />
           </Centered>
-          : <Unopened problem={problem} library={library} onBack={onBack} onOpen={() => void reading.open()} />}
+          : problem === "passcode" ? <Passcode library={library} slug={slug} onOpen={() => void reading.open()} /> : <Unopened problem={problem} library={library} onBack={onBack} onOpen={() => void reading.open()} />}
         {ended && <Left comments={comments} />}
       </View>
     );
@@ -507,7 +511,7 @@ function Screen({ edges, panel, onEscape, children }: { edges?: Edges; panel?: n
   );
 }
 
-function Unopened({ problem, library: { name, email, person }, onBack, onOpen }: { problem: NonNullable<Reading["problem"]>; library: Library; onBack: () => void; onOpen: () => void }) {
+function Unopened({ problem, library: { name, email, person }, onBack, onOpen }: { problem: Exclude<Reading["problem"], undefined | "passcode">; library: Library; onBack: () => void; onOpen: () => void }) {
   switch (problem) {
     case "missing": return <Centered icon="missing" title={t("This artifact isn’t here")} text={t("It was deleted, or it isn’t shared with {email}.", { email: email || person })}><Button label={t("Back to the library")} onPress={onBack} /></Centered>;
     case "deadlink": return <Centered icon="missing" title={t("This page isn’t here")} text={t("A link in this artifact leads to a page that doesn’t exist.")}><Button label={t("Go to the first page")} onPress={onOpen} /></Centered>;

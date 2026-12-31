@@ -36,7 +36,7 @@ export function FromBrowser() {
     if (!isUsable(library, allowsHttp)) return start(id);
     if (isOnTop(id, slug, version)) return;
     // The page itself says why, if the server refuses or does not answer.
-    openLinked(library, card ?? { slug, title: t("Artifact") }, version);
+    openLinked(library, card ?? { slug, title: "" }, version);
   });
   useEffect(() => { if (answer) show(answer); }, [answer]);
   const choose = useEffectEvent(async (link: Link, ids: string[]) => {

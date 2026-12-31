@@ -1177,6 +1177,13 @@ describe("a file that an artifact saves", () => {
       assert.deepEqual(went(), [`browser ${server}/s/b?version=gone`]);
     });
 
+    it("opens here if the server asks for a passcode, without a title that the phone does not have", async () => {
+      world.readDetails = async (_, slug) => slug === "a" ? { audience } : { passcode: true };
+      const wants = await framed();
+      await wants({ op: "link", address: `${server}/s/b?version=v1` });
+      assert.deepEqual(went(), ["open team b  undefined v1"]);
+    });
+
     it("to the version on the screen opens nothing, and to another version that one", async () => {
       const wants = await framed(), link = (query = "") => wants({ op: "link", address: `${server}/s/a${query}` });
       await link("?version=v3");
