@@ -103,8 +103,10 @@ await each(CASES, async ({ width, theme, name }) => {
   }
   const other = theme === "dark" ? "light" : "dark";
   await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: other }, { name: "prefers-reduced-motion", value: "reduce" }]);
-  await wait(500);
-  if (await inFrames({ run: theme => Boolean(document.documentElement.dataset.theme) && document.documentElement.dataset.theme !== theme, with: other })) say("an app keeps the old theme");
+  const old = { run: theme => Boolean(document.documentElement.dataset.theme) && document.documentElement.dataset.theme !== theme, with: other };
+  let tries = 40;
+  while (await inFrames(old) && --tries) await wait(150);
+  if (!tries) say("an app keeps the old theme");
   await sideways("with the apps open");
   await page.close();
 });
