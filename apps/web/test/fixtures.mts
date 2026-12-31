@@ -193,7 +193,7 @@ async function requestJson(request: IncomingMessage) {
   return JSON.parse(Buffer.concat(chunks).toString());
 }
 
-export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath = "", signInEnabled = true, signInProvider, folderPreview = false, readerFixture = false, templateLibrary = false, liveSetup = false, focusSurfaces = false, port = 0 }: { apiPath?: string; signInEnabled?: boolean; signInProvider?: "google"; folderPreview?: boolean; readerFixture?: boolean; templateLibrary?: boolean | "existing"; liveSetup?: boolean; focusSurfaces?: boolean; port?: number } = {}) {
+export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath = "", signInEnabled = true, signInProvider, folderPreview = false, readerFixture = false, templateLibrary = false, liveSetup = false, focusSurfaces = false, collectionTags, port = 0 }: { apiPath?: string; signInEnabled?: boolean; signInProvider?: "google"; folderPreview?: boolean; readerFixture?: boolean; templateLibrary?: boolean | "existing"; liveSetup?: boolean; focusSurfaces?: boolean; /** Those of the collection. Without them the server is one that has none. */ collectionTags?: string[]; port?: number } = {}) {
   let status = 200;
   let displayName = "Sample Workspace";
   const requests: RecordedRequest[] = [];
@@ -688,7 +688,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
           sharing: url.searchParams.get("sharing") ?? "all",
         },
         viewer: { userId: guest ? "synthetic-private-guest-id" : actor === "admin" ? "synthetic-private-admin-id" : "synthetic-private-user-id", displayName: guest ? null : "Sample Member", guest },
-        folders: { folders: [{ id: "work", name: "Work", createdAt: 1 }], assign: {} },
+        folders: { folders: [{ id: "work", name: "Work", createdAt: 1, tags: collectionTags }], assign: {} },
         counts: { all: listing.total, unfiled: listing.total, byId: {} },
         permissions: focusSurfaces ? Object.fromEntries(listing.sites.map(site => [site.slug,
           { canManageSharing: true, canEditContent: true, canReadSource: true, canDelete: true }])) : {},
