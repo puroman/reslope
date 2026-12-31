@@ -1,5 +1,5 @@
 import { Directory, File, Paths } from "expo-file-system";
-import type { Library, Pictured } from "@/data";
+import type { Artifact, Library, Pictured } from "@/data";
 
 // Covers are pictures of other people's pages. Only `src/parts/picture.tsx` ever shows one. They lie in the system's cache, one
 // folder for each account, where the phone can delete them when it needs the space.
@@ -25,6 +25,19 @@ export function keepCover({ id }: Library, artifact: Pictured, bytes: Uint8Array
     part.moveSync(file, { overwrite: true });
     return file.uri;
   } catch { return undefined; }
+}
+
+/** Icons lie beside the covers and go with them. No slug has a `~`, so neither takes the other's place. */
+const iconOf = ({ slug, title, kind, icon }: Artifact): Pictured => ({ slug: `~${slug}`, title, kind, cover: icon });
+export const keptIcon = (library: Library, artifact: Artifact) => keptCover(library, iconOf(artifact));
+export const keepIcon = (library: Library, artifact: Artifact, bytes: Uint8Array) => keepCover(library, iconOf(artifact), bytes);
+
+/** What is unpinned, has a new version or may not be opened any more is not in this list, so its icon goes. */
+export function keepIcons({ id }: Library, pinned: Artifact[]) {
+  const stay = new Set(pinned.map(artifact => `~${artifact.slug}.${artifact.icon}`));
+  try {
+    if (folder(id).exists) for (const each of folder(id).list()) if (each.name.startsWith("~") && !stay.has(each.name)) each.delete();
+  } catch { /* The next list tries again. */ }
 }
 
 /** Nothing of an account stays when it leaves the phone. */

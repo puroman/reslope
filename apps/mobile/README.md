@@ -1,6 +1,6 @@
 # Reslope phone app
 
-The start of an app for iPhone and Android, built on Expo and React Native. It asks for the address of your server, says whether the app can use it, and signs you in with the phone's browser. You can add more servers and accounts and switch between them. It shows your artifacts with their pictures and opens every one on the whole screen. The browser opens only when you ask for it. It runs in an iOS simulator and an Android emulator. There is no build for a phone yet. [The help page](../../docs/PHONE.md) is for people who use it.
+The start of an app for iPhone and Android, built on Expo and React Native. It asks for the address of your server, says whether the app can use it, and signs you in with the phone's browser. You can add more servers and accounts and switch between them. It shows your artifacts with their pictures and opens every one on the whole screen. The browser opens only when you ask for it. It runs in an iOS simulator and an Android emulator. [The help page](../../docs/PHONE.md) is for people who use it.
 
 From the repository root, with Bun 1.5:
 
@@ -10,6 +10,21 @@ bun run --cwd apps/mobile bundle
 ```
 
 `bundle` writes the JavaScript for both systems to `apps/mobile/dist`. Expo's command line needs Node.js 22.13 or later, or 24.3 or later.
+
+## TestFlight updates
+
+Only official iOS builds opt in. In the release shell, export `RESLOPE_TESTFLIGHT=1`
+before generating the iOS project and keep it set through the archive. Check that
+`ios/Reslope/Supporting/Expo.plist` enables updates on the `testflight` channel.
+Without this variable, builds use the embedded bundle and never contact the update service.
+
+The app starts from its last usable bundle while it checks for an update. A download
+takes effect at the next cold start. For an approved JavaScript or asset fix, run
+`RESLOPE_TESTFLIGHT=1 bunx eas-cli update --channel testflight --platform ios --environment production --message "Describe the fix"`
+from this folder. Compare the iOS runtime fingerprint with the installed build first.
+A different fingerprint needs a new archive. To withdraw a faulty update, use
+`bunx eas-cli update:rollback` with the same variable set and select the affected
+channel and runtime.
 
 ## Run it on a simulator or an emulator
 
@@ -149,7 +164,7 @@ A library is one account on one server. [`src/accounts.ts`](src/accounts.ts) kee
 
 The first page, **All artifacts**, includes unfiled work. Its order matches "All" in the browser, with pins above. In the app a **collection** is a folder on the server. The folder API and links stay the same.
 
-- **[The sidebar](src/screens/sidebar.tsx)** opens over the library with a swipe or a tap on the current server icon. The menu next to the account lists every connection and offers the same **Add server** action as Settings. The [native drawer](modules/blur-drawer) belongs to [the stack](src/parts/drawer.tsx). Only the focused library can open it. Switching accounts keeps it open and replaces its contents. The reader keeps its own gestures.
+- **[The sidebar](src/screens/sidebar.tsx)** opens over the library with a swipe or a tap on the current server icon. The menu next to the account lists every connection and offers the same **Add server** action as Settings. The [native drawer](modules/blur-drawer) belongs to [the stack](src/parts/drawer.tsx). Only the focused library can open it. Switching accounts keeps it open and replaces its contents. A pinned artifact has [its own icon](src/parts/pin-icon.tsx), which the server draws as a PNG and the phone keeps for that account, artifact and version, or the first letter of its title. The reader keeps its own gestures.
 - **A collection pin** saves a shortcut on the phone for that account. The next successful list refreshes names and drops deleted collections. Signing out removes these shortcuts. Artifact pins come from the server. If the shelf is incomplete, the app asks for the other pages of pins without delaying the library.
 
 - **Loading** is the work of [`createFeed`](src/screens/feed.ts), without anything of a screen in it: one request at a time, the next page when the end comes near, each artifact once. If a page does not come, the list stays and says so at that place. When the person comes back after five minutes, the list is loaded again, but only if they are at its top.

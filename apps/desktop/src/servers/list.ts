@@ -87,6 +87,12 @@ export async function createServers(nameOf: (account: Account) => string | undef
       return connection ? open(connection.id) : null;
     },
 
+    /** Opens the next one in the list, or the one before it. After the last one comes the first. */
+    openBeside: async (step: 1 | -1) => {
+      const list = [...here ? [here.connection] : [], ...await connections()], at = list.findIndex(({ id }) => id === currentId);
+      return at < 0 || list.length < 2 ? null : open(list.at((at + step) % list.length)!.id);
+    },
+
     /** Keeps a server and opens it. */
     add: async ({ baseUrl, allowInsecureHttp, name }: Found) =>
       settle((await keptAt(baseUrl))[0] ?? await kept.add({ baseUrl, allowInsecureHttp, label: name })),

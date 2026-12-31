@@ -877,9 +877,9 @@ async function start() {
     await servers.forget(id);
   }
 
-  function go(place: number) {
+  function go(opening: Promise<Connection | null>) {
     if (hidden) toFront();
-    void servers.openAt(place).then(connection => {
+    void opening.then(connection => {
       if (!connection) return;
       // First, so that it cannot close a menu that is opened after the switch.
       ownView.show(null);
@@ -894,8 +894,12 @@ async function start() {
       event.preventDefault();
       return nextPart(inOwnView);
     }
+    if (key === "Tab" && control && !meta) {
+      event.preventDefault();
+      return go(servers.openBeside(shift ? -1 : 1));
+    }
     if (shift || meta !== mac || control === mac) return;
-    if (/^[1-9]$/.test(key)) go(Number(key));
+    if (/^[1-9]$/.test(key)) go(servers.openAt(Number(key)));
     else if (key === ",") ownView.show("servers");
     else return;
     event.preventDefault();
@@ -987,9 +991,10 @@ async function start() {
     // Without the role, with which macOS would quit past the question.
     const quit: MenuItemConstructorOptions = { label: mac ? t("Quit Reslope") : t("Quit"), accelerator: "CmdOrCtrl+Q", click: () => void askQuit() };
     const appMenu: MenuItemConstructorOptions = { role: "appMenu", submenu: [{ role: "about" }, line, settings, line, { role: "hide" }, { role: "hideOthers" }, { role: "unhide" }, line, quit] };
-    const servers: MenuItemConstructorOptions = { label: t("Servers"), submenu: entries.map(({ title, current }, index) => ({
-      label: title, type: "checkbox", checked: current, click: () => go(index + 1), ...(index < 9 && { accelerator: `CmdOrCtrl+${index + 1}`, registerAccelerator: false }),
-    })) };
+    const beside = (label: string, accelerator: string, step: 1 | -1): MenuItemConstructorOptions => ({ label, accelerator, registerAccelerator: false, click: () => go(servers.openBeside(step)) });
+    const accounts: MenuItemConstructorOptions = { label: t("Servers"), submenu: [...entries.map(({ title, current }, index): MenuItemConstructorOptions => ({
+      label: title, type: "checkbox", checked: current, click: () => go(servers.openAt(index + 1)), ...(index < 9 && { accelerator: `CmdOrCtrl+${index + 1}`, registerAccelerator: false }),
+    })), ...entries.length > 1 ? [line, beside(t("Next account"), "Ctrl+Tab", 1), beside(t("Previous account"), "Ctrl+Shift+Tab", -1)] : []] };
     Menu.setApplicationMenu(Menu.buildFromTemplate([
       ...mac ? [appMenu] : [],
       { role: "fileMenu", submenu: mac ? [add, line, close] : [add, line, settings, line, close, quit] },
@@ -1012,7 +1017,7 @@ async function start() {
         { role: "togglefullscreen" },
         page(t("Developer tools"), mac ? "Alt+Cmd+I" : "Ctrl+Shift+I", ({ view }) => view.webContents.toggleDevTools()),
       ] },
-      ...entries.length ? [servers] : [],
+      ...entries.length ? [accounts] : [],
       // Zoom works only on macOS. Elsewhere the frame of the window has a button for it.
       mac ? { role: "windowMenu" } : { role: "windowMenu", submenu: [{ role: "minimize" }] },
       { role: "help", submenu: [{ label: t("Documentation"), click: () => { void shell.openExternal(documentation); } }] },
