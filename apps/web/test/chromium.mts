@@ -10,7 +10,8 @@ export function goFull() {
   if ("goesFull" in window) return;
   const seen = new WeakSet<Element>();
   const look = Object.assign(window, { goesFull: () => {
-    const button = !document.getElementById("web-state") && !document.querySelector("[role=dialog]") && document.querySelector<HTMLElement>('.reader-bar [aria-label="Full screen"]');
+    // A page that still arrives can have its bar before its state, and nothing hears a press on it yet.
+    const button = document.readyState !== "loading" && !document.getElementById("web-state") && !document.querySelector("[role=dialog]") && document.querySelector<HTMLElement>('.reader-bar [aria-label="Full screen"]');
     if (button && !seen.has(button)) { seen.add(button); button.click(); }
   } }).goesFull;
   new MutationObserver(look).observe(document, { childList: true, subtree: true });
