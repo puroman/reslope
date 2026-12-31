@@ -40,12 +40,13 @@ export type VersionInfo = Version & { current: boolean; official?: boolean; numb
 
 export interface SiteParticipant extends Pick<DirectoryParticipant, "name" | "role" | "avatarUrl"> { id: string }
 export interface SiteSummary extends Pick<Site, "slug" | "title" | "kind" | "createdAt" | "updatedAt">,
-  Partial<Pick<FeedSite, "authorName" | "pinned" | "tags" | "thumbnailVersion" | "description" | "visibility" | "access">>,
+  Partial<Pick<FeedSite, "authorName" | "pinned" | "tags" | "thumbnailVersion" | "iconVersion" | "description" | "visibility" | "access">>,
   Pick<DirectoryCardDetails, "versionCount" | "officialVersionNumber" | "officialVersionId" | "takenDownAt"> {
   entry: string;
   participants?: SiteParticipant[];
   relationship?: "owned" | "shared";
   totalViews?: number;
+  officialIconVersion?: string;
   sharingStatus?: { shared: boolean; audience: SharingPolicy["audience"]; members: boolean; links: boolean };
 }
 export interface SiteViewStats { opens: number; uniqueViewers: number; lastViewedAt: number | null }

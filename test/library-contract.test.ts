@@ -36,6 +36,7 @@ async function library() {
   await rbacQuery("UPDATE sites SET kind='folder' WHERE id=$1", [latest.id]);
   await rbacQuery("UPDATE sites SET kind='document' WHERE id=$1", [draft.id]);
   await rbacQuery("INSERT INTO site_thumbnails(site_id,version_id,status,updated_at) VALUES($1,$2,'ready',1)", [official.id, official.version]);
+  await rbacQuery("UPDATE versions SET icon='icon.svg' WHERE id=$1", [official.version]);
   await read(ada, `/api/v1/artifacts/${official.slug}/official`, "PUT", { versionId: official.version });
   const lifecycle = (slug: string, change: object) => read(ada, `/api/v1/artifacts/${slug}/lifecycle`, "PUT", { expectedRevision: 0, ...change });
   await lifecycle(draft.slug, { state: "active", draft: true });
