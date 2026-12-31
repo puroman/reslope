@@ -63,6 +63,22 @@ for (const width of [1280, 390]) test(`an artifact opens below a bar, and has th
   await page.waitForSelector(".reader-bar");
 });
 
+for (const [name, opens] of [["Share", ".unified-share[role=dialog]"], ["More", readerMenu], ["Full screen", ".reader-indicator[data-placed]"]]) test(`a press on ${name} counts before the page's script is there`, async t => {
+  const { api, page } = await start(t, { bar: true });
+  await page.browserContext().setCookie({ name: "reslope_session", value: "owner", domain: "127.0.0.1" });
+  await page.setRequestInterception(true);
+  let held: HTTPRequest | undefined;
+  page.on("request", request => { if (!held && request.resourceType() === "script" && request.frame() === page.mainFrame()) held = request; else void request.continue(); });
+  const loaded = page.goto(api.apiUrl + "/s/q3"), button = await page.waitForSelector(`.reader-bar button[aria-label^="${name}"]`, { visible: true });
+  const { x, y, width, height } = (await button!.boundingBox())!;
+  await page.mouse.click(x + width / 2, y + height / 2);
+  assert.ok(held, "the script has not come yet");
+  assert.equal(await page.$(opens), null);
+  await held.continue();
+  await loaded;
+  await page.waitForSelector(opens, { visible: true });
+});
+
 test("the sidebar opens over an artifact, for who has a library", async t => {
   const { api, page, open } = await start(t, { bar: true }), button = "[aria-controls=feed-filters]", side = ".reader-sidebar";
   await open("/s/q3", "owner");
