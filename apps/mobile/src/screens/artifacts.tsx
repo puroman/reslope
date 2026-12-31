@@ -51,7 +51,7 @@ function useCards(library: Library, where: Where = {}) {
 
 /** Both destinations keep their scroll position. Collections load on the first visit, or to check existing shortcuts. */
 export function Artifacts({ sidebar, quiet, onCopy }: { sidebar: SidebarProps; quiet?: boolean; onCopy: (copy: Copy) => void }) {
-  const { library, inCollections, onFolder } = sidebar, { copies, collectionPins } = useData();
+  const { library, inCollections, onFolder } = sidebar, { copies, collectionPins, keepIcons } = useData();
   const { feed, lookAtList, lookAtShelf, card } = useCards(library);
   const [collections, setCollections] = useState(() => collectionPins(library));
   const [visited, setVisited] = useState(collections.length > 0);
@@ -62,6 +62,7 @@ export function Artifacts({ sidebar, quiet, onCopy }: { sidebar: SidebarProps; q
   useEffect(() => {
     if (feed.pinned) {
       if (feed.partialPins || pinsOf(library.id).wishes().some(wish => wish.running)) return;
+      keepIcons(library, feed.pinned);
       // The next page creates another array. Only a refresh or different pins should restart the downloads.
       const key = JSON.stringify([library.id, feed.round, feed.pinned.map(({ slug, title, updatedAt, page }) => [slug, title, updatedAt, page])]);
       if (key === prepared.current) return;
@@ -77,7 +78,7 @@ export function Artifacts({ sidebar, quiet, onCopy }: { sidebar: SidebarProps; q
       })));
     }).catch(() => {});
     return () => { here = false; };
-  }, [library, copies, feed.pinned, feed.partialPins, feed.round]);
+  }, [library, copies, keepIcons, feed.pinned, feed.partialPins, feed.round]);
   const pinned = feed.pinned ?? local;
   return (
     <>
