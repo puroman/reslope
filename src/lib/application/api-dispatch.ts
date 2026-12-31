@@ -20,6 +20,7 @@ function routes({ slug, versionId, file, threadId, shareId, key, name }: Require
     visibility_set: async () => ["PUT", `${item}/sharing`, (await import("./sharing")).PUT] as const,
     public_list: async () => ["GET", "/api/v1/artifacts", (await import("./site-collection")).GET] as const,
     folders: async () => ["GET", "/api/v1/me/folders", (await import("./account/filing")).GET] as const,
+    folder_update: async () => ["PATCH", `/api/v1/me/folders/${encodeURIComponent(key)}`, (await import("./account/filing")).PATCH] as const,
     move: async () => ["PUT", "/api/v1/me/folders/assignments", (await import("./account/filing")).PUT] as const,
     comments_list: async () => ["GET", `${item}/comments/agent-list`, (await import("./discussions/routes")).agentList.GET] as const,
     comment_read: async () => ["GET", thread, (await import("./discussions/routes")).thread.GET] as const,
@@ -122,7 +123,7 @@ export async function callApi(source: Request, op: Operation, args: Arguments = 
   const body = payload instanceof FormData ? await new Response(payload).blob() : payload;
   const request = apiRequest(source, route, method, body, options);
   if (payload instanceof FormData && body instanceof Blob) request.headers.set("content-length", String(body.size));
-  const response = await handle(request, { params: Promise.resolve({ ...params, relpath: file.split("/") }) });
+  const response = await handle(request, { params: Promise.resolve({ ...params, id: key, relpath: file.split("/") }) });
   const result = await response.json();
   if (!response.ok) throw new ApplicationResponseError(response.status, result, Number(response.headers.get("retry-after")) || undefined);
   options?.observe?.(response);

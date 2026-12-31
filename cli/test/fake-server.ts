@@ -161,7 +161,7 @@ export class Library {
   jobs = new Map<string, Job>();
   /** Why the server gives up on the next archive, and whether it would try again. */
   nextFailure?: { error: string; retryable: boolean };
-  features = ["template-library", "admin-download", "admin-versions", "workspace-artifacts", "admin-sharing", "sharing-confirmation", "upload-cancel", "upload-list", "comments-unique-quote", "token-scopes", "token-sign-out", "token-notifications"];
+  features = ["folder-tags", "template-library", "admin-download", "admin-versions", "workspace-artifacts", "admin-sharing", "sharing-confirmation", "upload-cancel", "upload-list", "comments-unique-quote", "token-scopes", "token-sign-out", "token-notifications"];
   apps: AppRow[] = [];
   /** Newest first. */
   notifications: Notification[] = [];
@@ -1196,8 +1196,9 @@ export class Library {
     const input = async () => request.json();
     const name = (value: string) => value.trim().replace(/\s+/g, " ").slice(0, 40) || fail(400, "A folder name cannot be empty");
     const known = (folderId: string) => folders.find(row => row.id === folderId) ?? fail(404, "Folder not found");
-    const add = (title: string) => {
-      const folder = { id: this.key("fld_"), name: title, createdAt: 1 };
+    const withTags = this.features.includes("folder-tags");
+    const add = (title: string, tags: string[] = []) => {
+      const folder: Folder = { id: this.key("fld_"), name: title, createdAt: 1, ...withTags && { tags } };
       if (folders.length < 50) folders.push(folder);
       return folders.includes(folder) ? folder : undefined;
     };
@@ -1215,7 +1216,7 @@ export class Library {
         if (id !== "import") return json({ folder: add(name((await input()).name)) ?? fail(400, "At most 50 folders") }, 201);
         const file = await input(), places = new Map<string, string>(), report = { foldersCreated: 0, sitesFiled: 0 };
         for (const row of file.folders) {
-          const old = folders.find(folder => folder.name.toLowerCase() === row.name.toLowerCase()), folder = old ?? add(name(row.name));
+          const old = folders.find(folder => folder.name.toLowerCase() === row.name.toLowerCase()), folder = old ?? add(name(row.name), row.tags);
           if (folder) places.set(row.id, folder.id);
           if (folder && !old) report.foldersCreated++;
         }
@@ -1234,7 +1235,12 @@ export class Library {
         if (folderId === null) delete assign[slug]; else assign[slug] = known(folderId).id;
         return json({ ok: true, slug, folderId });
       }
-      case "PATCH folders": known(id).name = name((await input()).name); return json({ ok: true });
+      case "PATCH folders": {
+        const row = known(id), body = await input();
+        if (body.name !== undefined || !withTags) row.name = name(body.name ?? "");
+        if (withTags && body.tags) row.tags = [...new Set<string>(body.tags)].sort();
+        return json({ ok: true, ...withTags && { folder: row } });
+      }
       case "DELETE folders":
         known(id);
         if (this.scopes.get(id)?.enabled) fail(409, "Review sharing changes before moving or deleting this folder");

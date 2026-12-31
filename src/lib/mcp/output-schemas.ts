@@ -92,7 +92,8 @@ export const outputSchemas: Record<string, z.ZodType<Record<string, unknown>>> =
   reslope_get_visibility: loose({ visibility: text, access, mainAudience: text, audienceLabel: text, url: text, viewerAccess: loose({ choice: text, effective: text, inherited: text, source: text }) }),
   reslope_tags: loose({
     groups: z.array(loose({ name: text, label: text })).nullish(),
-    tags: z.array(z.union([z.string(), loose({ tag: text, count: num })])).nullish().describe("Catalogue entries ({tag, count}) without slug; the artifact's tags with slug."),
+    tags: z.array(z.union([z.string(), loose({ tag: text, count: num, folders: num })])).nullish().describe("Catalogue entries ({tag, count, folders}) without slug or folder_id; the tags of the artifact or folder with one."),
+    folder: loose({ id: text, name: text, tags: strings }).nullish(),
     newTags: strings,
   }),
   reslope_comments_list: loose({ dataTrust: text, slug: text, scope: z.looseObject({}).nullish(), items: z.array(thread).nullish(), nextCursor: text, hasMore: flag, total: num }),
