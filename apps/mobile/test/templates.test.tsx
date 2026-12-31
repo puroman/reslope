@@ -14,6 +14,7 @@ const item = { id: "t-1", title: "Project plan", description: "Track tasks.", in
   kind: "single", aliases: [], matches: [], capabilities: [], canManage: true, versionId: "v1", files: ["index.html", "tasks.csv", "costs\u202ecsv.exe", "\u200b"], entry: "index.html", byteSize: 1024, fileCount: 4,
   previewHtml: "<p>Never render this</p>" };
 const workspace = { workspaceName: "Team", workspaceId: "space", canPublishWorkspace: true };
+let asksFor: string[], shared: string[];
 let root: Root, writes: { method?: string; body: Record<string, unknown>; workspace: string | null }[], features: string[];
 const sendFor: Data["sendFor"] = library => async (address, init) => {
   assert.equal(library.id, team.id);
@@ -35,7 +36,7 @@ const sendFor: Data["sendFor"] = library => async (address, init) => {
 };
 const draw = async (params: string, current = team) => {
   window.history.replaceState(null, "", "?library=team&" + params);
-  await act(async () => root.render(<DataProvider value={{ ...sampleData, sendFor, accounts: { current, libraries: [team, studio] }, allowsHttp: false, setAllowsHttp() {}, openLibrary() {} }}>
+  await act(async () => root.render(<DataProvider value={{ ...sampleData, sendFor, share: (title, address) => void shared.push(title, address), loadCover: async (_, { slug, cover }) => { asksFor.push(`${slug} ${cover}`); return undefined; }, accounts: { current, libraries: [team, studio] }, allowsHttp: false, setAllowsHttp() {}, openLibrary() {} }}>
     {params === "home" ? <DrawerHost><Start /></DrawerHost> : params.includes("id=finance") ? <Folder /> : <Templates />}
   </DataProvider>));
   await act(() => new Promise(resolve => setTimeout(resolve, 25)));
@@ -43,7 +44,7 @@ const draw = async (params: string, current = team) => {
 const find = (name: string) => [...document.querySelectorAll<HTMLElement>("button, [role=button], [role=tab]")].find(el => (el.getAttribute("aria-label") ?? el.textContent) === name);
 const tap = (name: string) => press(() => find(name));
 beforeEach(() => {
-  features = ["template-library"]; writes = [];
+  features = ["template-library"]; writes = []; asksFor = []; shared = [];
   root = createRoot(document.body.appendChild(document.createElement("main")));
 });
 afterEach(async () => { await act(async () => root.unmount()); document.body.replaceChildren(); });
@@ -73,6 +74,35 @@ it("offers templates on supported servers and only saves the owner's artifacts",
   await act(async () => root.render(null));
   await draw("home");
   assert.ok(!Object.values(cardActions).some(actions => actions.names.includes("Save as template")));
+});
+
+it("shows who made a template, when and its picture, in the list and on its page", async () => {
+  Object.assign(item, { sourceSlug: "plan", authorName: "Mei Tanaka", versionCreatedAt: Date.now() - 2 * 86_400_000, thumbnailVersion: "v7" });
+  try {
+    await draw("");
+    assert.match(readable(), /Personal · Mei Tanaka · 2d/);
+    await draw("id=t-1&workspace=space");
+    assert.match(readable(), /Personal · Mei Tanaka · 2d/);
+    assert.deepEqual(asksFor, ["plan v7", "plan v7"]);
+  } finally { for (const name of ["sourceSlug", "authorName", "versionCreatedAt", "thumbnailVersion"]) delete (item as Record<string, unknown>)[name]; }
+});
+
+it("shares the address of a template that others can open, if the server has one", async () => {
+  await draw("id=t-2&workspace=space");
+  assert.ok(!find("Share"));
+  features.push("template-address");
+  await act(async () => root.render(null));
+  await draw("id=t-1&workspace=space");
+  assert.ok(!find("Share"));
+  await draw("id=t-2&workspace=space");
+  await tap("Share");
+  assert.deepEqual(shared, ["Project plan", `${team.baseUrl}/#templates/t-2`]);
+});
+
+it("opens a template by its id alone, and stays in the workspace that the server names", async () => {
+  await draw("id=t-1");
+  await tap("Create private copy");
+  assert.equal(writes[0]!.workspace, "space");
 });
 
 it("opens a new private artifact in the same account and reuses the id on retry", async () => {

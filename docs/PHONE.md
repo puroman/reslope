@@ -26,8 +26,9 @@ To switch, swipe the name at the top of the sidebar or tap the dots below it. Sw
 - **All artifacts** opens first. It includes artifacts outside collections and shows your pins at the top.
 - **Collections** are the folders you made in the browser. An artifact can be in one collection and have several tags. For example, put a report in **Finance** and tag it **quarterly** to find it alongside quarterly reports in other collections.
 - Tap the pin beside a collection to add it to this account’s sidebar on this phone. Tap it again to remove the shortcut. The collection and its contents stay where they are.
-- On servers that support templates, open **Templates** in the sidebar to make a private copy. To reuse an artifact you own, touch and hold it and choose **Save as template**.
-- **Search** looks while you type. Before you type, it offers what you opened and searched for last on this phone.
+- To rename a collection or change its tags, open it, tap the three dots and choose **Name and tags**. The server must support tags on collections.
+- On servers that support templates, open **Templates** in the sidebar to make a private copy. To reuse an artifact you own, touch and hold it and choose **Save as template**. **Share** on the page of a built-in or workspace template sends its address, if the server supports that.
+- **Search** looks while you type. It finds artifacts, collections and templates in one list. On an older server it finds artifacts only. Before you type, it offers what you opened and searched for last on this phone.
 - Touch and hold an artifact and choose **Pin** to open it directly from the sidebar. Artifact pins also appear in your browser.
 - The button with the sliders shows a list as **Large grid**, **Small grid** or **Table**. Each list keeps its own choice. **Library layout** in **Settings** is for the lists where you chose none, and **Appearance** below it sets light or dark.
 - The same button filters all artifacts: **Yours**, **Shared with you**, **Recent**, **Public** and **Tags**. Several filters work together. Pin a set that you need often, and it is in the sidebar on this phone.

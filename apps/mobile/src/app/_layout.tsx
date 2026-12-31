@@ -5,7 +5,7 @@ import { openBrowserAsync } from "expo-web-browser";
 import { useEffect } from "react";
 import { AppState, Linking, Platform, Share, useColorScheme } from "react-native";
 import { closeLeft, comeBack, fetchFor, loadAccounts, openLibrary, serverRelease, signInTo, signOut, useAccounts } from "@/accounts";
-import { findFile, loadCover, loadIcon, openArtifact, openLinked, previewAddress, readArtifacts, readDetails, readFolders, readPiles, readVersions, setPinned } from "@/artifacts";
+import { changeFolder, findFile, loadCover, loadIcon, openArtifact, openLinked, previewAddress, readArtifacts, readDetails, readFolders, readPiles, readVersions, search, setPinned } from "@/artifacts";
 import { commentServer } from "@/comments";
 import { checkServer } from "@/connections";
 import { keepIcons, keptCover, keptIcon } from "@/covers";
@@ -52,7 +52,7 @@ AppState.addEventListener("change", state => {
 });
 
 const world: Omit<Data, "accounts" | "allowsHttp" | "layout" | "layouts" | "appearance" | "controlsPlace" | "offlineLimit" | "appUpdate"> = {
-  restart, checkServer, signIn: signInTo, signOut, closeLeft, openLibrary, serverRelease, setAllowsHttp, setLayout, setAppearance, setControlsPlace, setOfflineLimit, readArtifacts, readFolders, readPiles, readNotices, readNoticeTarget, readNotice, hasUnread, openArtifact, openLinked, previewAddress, findFile, readVersions, readDetails, enterPasscode, isUnlocked, commentServer, beginSave, loadFile, arrange, setPinned, keptCover, loadCover, keptIcon, loadIcon, keepIcons, rememberOpened, rememberWord,
+  restart, checkServer, signIn: signInTo, signOut, closeLeft, openLibrary, serverRelease, setAllowsHttp, setLayout, setAppearance, setControlsPlace, setOfflineLimit, readArtifacts, search, readFolders, changeFolder, readPiles, readNotices, readNoticeTarget, readNotice, hasUnread, openArtifact, openLinked, previewAddress, findFile, readVersions, readDetails, enterPasscode, isUnlocked, commentServer, beginSave, loadFile, arrange, setPinned, keptCover, loadCover, keptIcon, loadIcon, keepIcons, rememberOpened, rememberWord,
   recents: recentsOf, collectionPins, filterPins,
   isGone,
   copies: {

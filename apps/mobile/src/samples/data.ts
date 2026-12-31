@@ -118,6 +118,11 @@ export const sampleData: Omit<Data, "allowsHttp" | "setAllowsHttp" | "openLibrar
   readAccounts() {},
   serverRelease: async id => servers[id as keyof typeof servers]?.version,
   readArtifacts: async ({ id }, _page, _signal, where) => ({ ok: true, more: false, tags: Object.keys(tagged), ...(where?.folder || where?.q || where?.part || where?.tags?.length ? { pinned: [], items: part(id, where) } : library(id)) }),
+  search: async ({ id }, word) => {
+    const folder = Object.keys(folders).find(name => name.toLowerCase().includes(word.toLowerCase()));
+    return { ok: true, more: false, pinned: [], items: [...folder ? [{ kind: "collection" as const, folder: { id: folder.toLowerCase(), name: folder, count: folders[folder]!.length } }] : [], ...part(id, { q: word }).map(artifact => ({ kind: "artifact" as const, artifact }))] };
+  },
+  changeFolder: async () => undefined,
   readFolders: async () => ({ ok: true, more: false, pinned: [], items: Object.entries(folders).map(([name, { length }]) => ({ id: name.toLowerCase(), name, count: length })) }),
   readPiles: async () => new Map(),
   readNotices: async ({ id }) => ({ ok: true, items: notices(id) }),
