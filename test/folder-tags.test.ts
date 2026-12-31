@@ -154,8 +154,7 @@ it("an import gives tags to a new folder only", async () => {
 
 it("adds the table of folder tags again without harm", async () => {
   const as = await member(), { sql } = MIGRATIONS.find(({ id }) => id.endsWith("-folder-tags"))!;
-  await folder(as, "Maps", ["mine"]);
+  const id = await folder(as, "Maps", ["mine"]);
   await rbacQuery(sql as string);
-  // Every test of a run on PostgreSQL shares one database, so artifacts of others can be listed too.
-  expect(await listed(as)).toContainEqual({ tag: "mine", count: 0, folders: 1 });
+  expect((await call("GET", folders, [], { as })).folders).toMatchObject([{ id, tags: ["mine"] }]);
 });
