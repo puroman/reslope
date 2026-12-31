@@ -28,9 +28,9 @@ export function SidebarBrand({ rail, account }: { rail: Rail; account: BrowserAc
 }
 
 /** While the sidebar is closed, a dot here says that something in it is unread. */
-export function SidebarToggle({ rail, notifications: { unread, waiting } }: { rail: Rail; notifications: InboxBadge }) {
+export function SidebarToggle({ rail, notifications: { unread } }: { rail: Rail; notifications: InboxBadge }) {
   const { t } = useUi();
-  const label = t("Toggle sidebar"), news = (unread || waiting > 0) && !rail.expanded;
+  const label = t("Toggle sidebar"), news = unread && !rail.expanded;
   return <Tooltip label={label} shortcut={useShortcut("\\")}>
     <Button className="relative" variant="ghost" size="sm" iconOnly aria-label={label} aria-description={news ? t("Some unread") : undefined}
       aria-expanded={rail.expanded} aria-controls="feed-filters" onClick={rail.toggleRail}>

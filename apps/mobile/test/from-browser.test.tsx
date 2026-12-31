@@ -139,6 +139,20 @@ describe("the browser over the app on an iPhone", () => {
     assert.match(document.body.textContent!, /Open with/);
   });
 
+  // An iPhone asks the last system part in the window for the clock's color and the way to turn, and that has to be the page.
+  it("leaves nothing of \"Open with\" in the window before the question and after it", async () => {
+    phone.dismiss = async () => {};
+    await account("maya");
+    await account("leo");
+    await draw();
+    const { innerHTML } = document.querySelector("main:last-of-type")!;
+    assert.equal(innerHTML, "");
+    await come();
+    await press("maya@example.test");
+    await act(() => new Promise(done => setTimeout(done, 1_100)));
+    assert.equal(document.querySelector("main:last-of-type")!.innerHTML, "");
+  });
+
   it("stays if the link is dropped, and only the last of two links goes on after it", async () => {
     const id = await account("maya");
     await draw(<Sheet open onClose={() => {}} title="Comments"><></></Sheet>);

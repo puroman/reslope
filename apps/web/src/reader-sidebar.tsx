@@ -22,7 +22,7 @@ export function ReaderSidebar(props: Props) {
   // Until somebody opens it, nothing asks the server for the library.
   if (rail.expanded && !asked) setAsked(true);
   return <>
-    <span className="contents max-sm:hidden"><SidebarToggle rail={rail} notifications={{ signedIn: false, unread: false, waiting: 0 }} /></span>
+    <span className="contents max-sm:hidden"><SidebarToggle rail={rail} notifications={{ signedIn: false, unread: false }} /></span>
     {/* The desktop app has the button in its own bar. The sidebar itself takes this over. */}
     {import.meta.env.VITE_DESKTOP && !asked && <SidebarBrand rail={rail} account={{ user: null, isAdmin: false, oidcEnabled: false }} />}
     {asked && props.over.current && createPortal(<Library {...props} rail={rail} />, props.over.current)}
