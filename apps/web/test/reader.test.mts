@@ -100,10 +100,11 @@ test("two quick presses before the page's script is there act once", async t => 
 
 test("a press before the page's script is there does not reach another page", async t => {
   const { api, page, repeated } = await pressEarly(t, "Share");
-  await page.goto(api.apiUrl + "/s/q4");
-  await page.waitForFunction(() => location.pathname === "/s/q4" && !document.getElementById("web-state"));
-  await page.waitForSelector(".reader-bar .reader-share");
-  await page.waitForNetworkIdle();
+  await page.goto(api.apiUrl + "/s/public-a");
+  await page.waitForFunction(() => location.pathname === "/s/public-a" && !document.getElementById("web-state"));
+  // The page answers a press, so an earlier one would have done its work by now.
+  await page.locator('.reader-bar button[aria-label="More"]').click();
+  await page.waitForSelector(readerMenu, { visible: true });
   assert.deepEqual([await repeated(), await page.$("[role=dialog]")], [0, null]);
 });
 
