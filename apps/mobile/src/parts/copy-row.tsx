@@ -21,9 +21,9 @@ export function CopyRow({ library, copy, queue, note, ...press }: Props) {
     <Pressable accessibilityRole="button" accessibilityLabel={[title, number !== undefined && t("Version {n}", { n: number }), takes, note].filter(Boolean).join(", ")} {...press}>
       <View className="w-18"><Cover library={library} artifact={copy} queue={queue} round={0} small="row" /></View>
       <View className="flex-1">
-        <Text numberOfLines={2} className="text-base/[21px] font-medium text-foreground">{title}</Text>
-        <Text className="mt-0.5 text-[14px]/[20px] text-muted-foreground">{number === undefined ? takes : `v${number} · ${takes}`}</Text>
-        {note && <Text className="text-[14px]/[20px] text-warning-foreground">{note}</Text>}
+        <Text numberOfLines={2} className="text-base/5.25 font-medium text-foreground">{title}</Text>
+        <Text className="mt-0.5 text-sm text-muted-foreground">{number === undefined ? takes : `v${number} · ${takes}`}</Text>
+        {note && <Text className="text-sm text-warning-foreground">{note}</Text>}
       </View>
     </Pressable>
   );

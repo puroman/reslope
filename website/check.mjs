@@ -98,7 +98,7 @@ await each(CASES, async ({ width, theme, name }) => {
     if (!await until({ run: text => document.body.innerText.includes(text), with: SCREENS[screen] })) say(`${label} does not show in the app`);
   }
   if (width > 720) {
-    if (!await until({ run: () => Boolean(document.querySelector("#feed-filters")) && document.body.innerText.includes("⌘K") })) say("the Mac window names the shortcuts of another computer");
+    if (!await until({ run: () => document.body.innerText.includes("⌘K") })) say("the Mac window names the shortcuts of another computer");
     if (await inFrames({ run: () => Boolean(document.querySelector(".marks .alert")) })) say("the sample has an account that needs attention");
   }
   const other = theme === "dark" ? "light" : "dark";

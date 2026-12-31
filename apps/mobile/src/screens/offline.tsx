@@ -50,11 +50,11 @@ export function Offline({ onOpen }: { onOpen: (library: Library, copy: Copy) => 
         <ScrollView className="flex-1 bg-grouped" contentInsetAdjustmentBehavior="automatic" contentContainerClassName="gap-5.5" contentContainerStyle={{ paddingTop: space.top + 8, paddingBottom: space.bottom + 24 }}>
           {groups?.map(({ library, copies }) => (
             <View key={library.id}>
-              {libraries.length > 1 && <Text accessibilityRole="header" className="px-8 pb-2 text-[14px]/[20px] text-muted-foreground android:font-medium android:text-accent-text">{nameAmong(library, libraries)}</Text>}
+              {libraries.length > 1 && <Text accessibilityRole="header" className="px-8 pb-2 text-sm text-muted-foreground android:font-medium android:text-accent-text">{nameAmong(library, libraries)}</Text>}
               <Group library={library} copies={copies} onOpen={onOpen} onRemove={remove} say={say} />
             </View>
           ))}
-          {groups && <Text className="px-8 text-[14px]/[20px] text-muted-foreground">{t("{used} of {limit} used", { used: bytesText(copies.used() - (gone?.size ?? 0)), limit: bytesText(offlineLimit) })}</Text>}
+          {groups && <Text className="px-8 text-sm text-muted-foreground">{t("{used} of {limit} used", { used: bytesText(copies.used() - (gone?.size ?? 0)), limit: bytesText(offlineLimit) })}</Text>}
         </ScrollView>
       )}
       {said && <Message key={said.key} text={said.text} action={said.action} onDone={() => { setSaid(undefined); finish(); }} />}
@@ -72,7 +72,7 @@ interface GroupProps {
 
 function Group({ copies, ...props }: GroupProps) {
   return (
-    <View className="mx-4 overflow-hidden ios:rounded-[26px] ios:bg-card">
+    <View className="mx-4 overflow-hidden ios:rounded-panel ios:bg-card">
       {copies.map((copy, index) => (
         <View key={copy.slug}>
           {index > 0 && <View className="ios:ml-25"><RowGap /></View>}
@@ -102,12 +102,12 @@ function Item({ library, copy, ends: { first, last }, onOpen, onRemove, say }: O
       accessibilityActions={[{ name: "remove", label: removing }]} onAccessibilityAction={remove} className={`flex-row items-center gap-3 py-3 pl-4 active:bg-bg-active android:pr-12 ${below ? "ios:pr-4" : "flex-1 pr-3"}`} />
   );
   const block = (
-    <View className={`overflow-hidden bg-card ${below ? "" : "flex-row items-center"} android:rounded-[4px] ${first ? "android:rounded-t-[20px]" : ""} ${last ? "android:rounded-b-[20px]" : ""}`}>
+    <View className={`overflow-hidden bg-card ${below ? "" : "flex-row items-center"} android:rounded-sm ${first ? "android:rounded-t-group" : ""} ${last ? "android:rounded-b-group" : ""}`}>
       {Platform.OS === "ios" ? row : <HeldMenu address={library.baseUrl} onPress={() => onOpen(library, copy)} items={[{ id: "remove", title: removing, icon: "offline-off" }]} onItem={remove} dots="row">{row}</HeldMenu>}
       {old && (
         <Pressable accessibilityRole="button" accessibilityLabel={`${updating ? t("Updating…") : t("Update")}, ${copy.title}`} aria-busy={updating} disabled={updating} onPress={() => void update()}
           className={`min-h-10 items-center justify-center rounded-full bg-bg-active px-4.5 py-2 active:opacity-60 ${below ? "mb-3 ml-25 self-start" : "mr-3.5"}`}>
-          <Text className="text-[15px]/[20px] font-medium text-foreground">{updating ? t("Updating…") : t("Update")}</Text>
+          <Text className="text-md font-medium text-foreground">{updating ? t("Updating…") : t("Update")}</Text>
         </Pressable>
       )}
     </View>

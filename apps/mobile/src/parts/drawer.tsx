@@ -1,9 +1,9 @@
 import { requireNativeView } from "expo";
 import { useIsFocused } from "expo-router";
-import { useTheme } from "expo-router/react-navigation";
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 import { BackHandler, Platform, StyleSheet, useWindowDimensions, View, type NativeSyntheticEvent, type ViewProps } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useColors } from "@/theme";
 
 type State = { open: boolean; eventCount: number };
 const NativeDrawer = requireNativeView<ViewProps & State & {
@@ -35,7 +35,7 @@ export function DrawerHost({ children }: { children: ReactNode }) {
   const actions = useMemo(() => ({
     put, show: () => set(last => ({ ...last, open: true })), close: () => set(last => ({ ...last, open: false })),
   }), []);
-  const { dark } = useTheme(), { bottom } = useSafeAreaInsets(), { width } = useWindowDimensions();
+  const colors = useColors(), { bottom } = useSafeAreaInsets(), { width } = useWindowDimensions();
   const active = !!content;
   const solid = Platform.OS === "android" && Platform.Version < 31;
   useEffect(() => {
@@ -49,7 +49,7 @@ export function DrawerHost({ children }: { children: ReactNode }) {
       <NativeDrawer style={{ flex: 1 }} gestureEnabled={active} open={open && active} eventCount={eventCount}
         onNativeStateChange={({ nativeEvent }) => set({ open: nativeEvent.open, eventCount: nativeEvent.eventCount })}
         blurRadius={24} blurFalloff={0.3} bottomFade={bottom + 94}
-        tintNear={dark ? "#101112d9" : "#dcdedec9"} tintFar={solid ? dark ? "#131415ef" : "#f5f6f6ef" : dark ? "#090a0b87" : "#f9fbfb70"}>
+        tintNear={colors["drawer-near"]} tintFar={colors[solid ? "drawer-solid" : "drawer-far"]}>
         <View style={StyleSheet.absoluteFill} collapsable={false} aria-hidden={open && active}>{children}</View>
         <Panel style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: width < 360 ? "93%" : "87%" }}>{content?.panel}</Panel>
         <Footer style={StyleSheet.absoluteFill} pointerEvents="box-none">{content?.footer}</Footer>
