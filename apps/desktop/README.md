@@ -36,14 +36,14 @@ The first start downloads Electron. Then choose **Add a server** and enter the a
 
 - **Adding.** The app reads `/api/v1/instance` before it adds anything. It waits 10 seconds at most, reads 64 KB at most, sends no cookies and follows no redirects. The server must run Reslope 0.3.1 or newer, because older ones cannot sign in an app. If the server or the app is too old for the other, the app says which one and what to do. For plain `http:` to another computer the app asks you first, and until you agree it sends nothing.
 - **Signing in.** The app opens your browser. Sign in there and approve the app, and it shows the server as you. You stay signed in between starts. If the server ends your sign-in, the app asks you to sign in again. A server without any sign-in opens at once, and the app says that sign-in isn't set up there if you want to add an account.
-- **Several accounts on one server.** Open **Settings** in the menu at the top and press **Add account** next to the server. Your browser lets you choose the other account. If you choose one that the app already has, it says so and adds nothing. **Switch account** in the menu under your picture does the same, or opens the menu at the top if the app has more accounts on this server. It signs nobody out. Settings lists each server once with its accounts, and says which are signed in.
-- **Switching.** The strip at the top says which server you are in, and as whom. Click the name for the list of accounts, or press Cmd+1 to Cmd+9 (Ctrl on Linux and Windows). A click on the round mark, or Ctrl+Tab, goes to the next account. With Shift both go back. The page you leave stays open and is not loaded again.
-- **The window.** It opens where and as large as it was, or on a screen that is there. The strip at the top moves it. On Linux with Wayland only the title bar does, because Wayland lets no program place its own window.
+- **Several accounts on one server.** Open **Settings** in the menu of the server's name and press **Add account** next to the server. Your browser lets you choose the other account. If you choose one that the app already has, it says so and adds nothing. **Switch account** in the menu under your picture does the same, or opens that menu if the app has more accounts on this server. It signs nobody out. Settings lists each server once with its accounts, and says which are signed in.
+- **Switching.** The top of the sidebar says which server you are in, and as whom. Click the name for the list of accounts, or press Cmd+1 to Cmd+9 (Ctrl on Linux and Windows). A click on the round mark, or Ctrl+Tab, goes to the next account. With Shift both go back. The page you leave stays open and is not loaded again.
+- **The window.** It opens where and as large as it was, or on a screen that is there. It has no title bar. The empty parts of the first row move it, over the sidebar, the page and an artifact. On Linux and Windows the menu bar is under **All commands** in the menu of the server's name, or F10.
 - **The menu bar** has Back and Forward (Cmd+[ and Cmd+], elsewhere Alt+Left and Alt+Right), which stay on the pages of the server, and **Open in browser** for the page on the screen. They and the zoom are off while a menu or a screen of the app is above the page.
-- **With the keyboard.** F6 goes from the page to the strip and back.
-- **The theme** that you choose in the interface also holds for the strip and the app's own screens.
-- **The sidebar.** The button in the strip opens and closes it, like Cmd+\ (Ctrl+\). It is off where there is no sidebar.
-- **An open artifact.** The strip then has Back, Comments, Share and More, and says if this is an older version, or if the copy on this computer differs from the one on a server. Back also works when the page hangs.
+- **With the keyboard.** F6 goes from the page to the app's own buttons at the top and back.
+- **The theme** that you choose in the interface also holds for the top of the window and the app's own screens. On macOS the sidebar is see-through.
+- **The sidebar.** It goes up to the top of the window, with the server in its first rows. The button there opens and closes it, like Cmd+\ (Ctrl+\). Without the sidebar the button stands at the start of the page's bar, with a dot when something waits.
+- **An open artifact.** It has one bar in its own color, with Back, its name, Comments, Share, Full screen and More. The bar says if this is an older version, or if the copy on this computer differs from the one on a server. Back also works when the page hangs.
 - **When there is no page.** The app says that the page is loading, that the server can't be reached, that the page stopped working, or that the server or the app has become too old for the other, and offers to try again. Then it asks the server first. The page you had open comes back as you left it, and loads only if it never arrived or has stopped working. A server can't be reached when it gives no good answer at `/api/v1/instance`, which the app asks each time it opens a page.
 - **What is new elsewhere.** A dot beside the server's name says that another account has unread mentions or replies, and a triangle that one needs you to sign in. The menu says it for each account, and the tooltip of the name for the others.
 - **Signing out and removing.** Both are in **Settings**, for each account. After you sign out, the account stays in the menu, so you can sign in again. Removing it also ends your sign-in on the server and deletes what the app stored for it on this computer, and the server leaves the app with its last account. If the server can't be reached, the app forgets its tokens, and the server's own list of connected applications keeps the entry until it runs out.
@@ -79,12 +79,12 @@ The window holds several separate pages, which Electron calls views:
 
 | | The app's own view | A server's view, one for each |
 | --- | --- | --- |
-| **Shows** | The strip at the top, the menu, “Add a server” and Settings | The interface for that server, below the strip |
+| **Shows** | The first two rows of the sidebar, or the button in their place, the bar over an artifact, the menu, “Add a server” and Settings | The interface for that server: the library in the whole window, and an artifact below its bar |
 | **Loads** | Five files that ship with the app, and nothing else. It never leaves them | The interface from files that ship with the app, and data and previews from the server |
 | **Preload script** | One. It offers the few calls listed in [`src/app/calls.ts`](src/app/calls.ts) | None |
 | **Session** | Its own, in memory | One for each connection |
 
-Both kinds run in Chromium's sandbox without Node.js. The main process answers the calls only for the app's own view, and checks the sender and every argument. A server's view has no way to call the app or to draw over the strip. Before a reload or a quit the main process runs one fixed script in the interface's own frame, which asks whether something there is unfinished and takes only yes or no ([`src/unfinished.ts`](src/unfinished.ts)). For the sidebar button it runs three more there ([`src/sidebar.ts`](src/sidebar.ts)): they read whether the sidebar is open and which theme you have chosen, wait for a change, and toggle the sidebar. Of the answers the app takes only the words it knows. An uploaded page has a frame of another origin, so it can neither change nor see any of it. The app shows names from servers as plain text, without control characters, and next to the address.
+Both kinds run in Chromium's sandbox without Node.js. The main process answers the calls only for the app's own view, and checks the sender and every argument. A server's view has no way to call the app. The app's view lies in front of it, only as large as what it shows. Two processes never draw at the same moment, so [`src/stage.ts`](src/stage.ts) changes each part only behind another one that is finished. On macOS the sidebar is see-through, so there the app's rows leave just before it closes and come just after it has opened. The page can ask to be in front with a dialog, which darkens the whole window, and with **Full screen**. Before a reload or a quit the main process runs one fixed script in the interface's own frame, which asks whether something there is unfinished and takes only yes or no ([`src/unfinished.ts`](src/unfinished.ts)). For the sidebar button it runs three more there ([`src/sidebar.ts`](src/sidebar.ts)): they read what the page shows, whether the sidebar is open and which theme you have chosen, wait for a change, and toggle the sidebar. Of the answers the app takes only the words it knows. An uploaded page has a frame of another origin, so it can neither change nor see any of it. The app shows names from servers as plain text, without control characters, and next to the address.
 
 ## Where the interface comes from
 
@@ -136,7 +136,7 @@ The rules are in [`src/rules.ts`](src/rules.ts), and [`src/guard.ts`](src/guard.
 
 - **"Switch account" on a page that you may not open.** It signs you out first, as in the browser. The one in the menu under your picture does not.
 - **Links to other sites from a touch screen.** Only a mouse and the keyboard count as a click.
-- **Full-screen presentations.** Play shows one page at a time inside the app window. The top bar stays visible, including your account name. For a document on a server, you can use Play in a browser to hide the bar.
+- **Full-screen presentations.** Play shows one page at a time inside the app window. The top bar stays visible. For a document on a server, you can use Play in a browser to hide the bar.
 
 ## Known limits
 
@@ -171,7 +171,7 @@ xvfb-run -a -s "-screen 0 1600x1000x24" bun apps/desktop/test/tour.mts /tmp/resl
 
 On macOS leave out `xvfb-run` and its options. To take only part of the tour, add one or more name prefixes after the directory, such as `add- sign-` or `move-`. Use separate output directories and one Electron run at a time on the same machine.
 
-Open `index.html` for the sheets and original PNGs. Each name gives the state, theme, window size and zoom percentage. Sizes include the space for the Linux menu bar, which the pictures omit. The tour signs in twice and times switching accounts. It then sends each state to the app’s own view over the test hooks so that brief messages stay up for a picture. The page behind the strip is a test account’s library. The 200% pictures use Electron zoom. A Mac setting drawn on Linux shows the wording and layout only.
+Open `index.html` for the sheets and original PNGs. Each name gives the state, theme, window size and zoom percentage. Sizes include the space for the Linux menu bar, which the pictures omit. The tour signs in twice and times switching accounts. It then sends each state to the app’s own view over the test hooks so that brief messages stay up for a picture. The page behind them is a test account’s library. The 200% pictures use Electron zoom. A Mac setting drawn on Linux shows the wording and layout only.
 
 `measurements.json` gives the startup and switching times in milliseconds, layout shifts and overflow. The largest window at 100% and the smallest at 200% also record Tab order, accessible names and roles, and whether each focused control has a visible outline in the light theme.
 
@@ -402,6 +402,8 @@ bun run --cwd apps/desktop test:local
 ### All that needs macOS
 
 Run the [installed update test](#try-an-installed-update-on-a-mac) separately. `test/mac/run.sh` runs the other Mac checks, for one that nobody works at: the window tests, the library, the packed app, 30 quits and another libvips. It needs the PostgreSQL of the section above, 12 GB of free space and `bun` on the `PATH`. It does not start, or stops before the next part, while Xcode, Swift or an Android emulator works there. The first three parts need an unlocked screen. With `gui` it needs a clone on the disk of the system, not a worktree with its git data on another one. The app has no Dock icon and never takes the focus, and the run stops if it does.
+
+`test/mac/window.mts <folder>` is for a person: it takes pictures and a film of the window, whose material and round buttons only macOS draws, and says what to look at and what to try by hand. There the app does come to the front.
 
 ```sh
 apps/desktop/test/mac/run.sh          # All parts, or `from 5`

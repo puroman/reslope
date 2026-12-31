@@ -8,10 +8,12 @@ contextBridge.exposeInMainWorld("reslope", {
     ipcRenderer.on("state", (_event, state, beforeSwitch?: number) => {
       listener(state);
       // The server views and this strip paint independently. Acknowledge a
-      // shortcut switch only after the neutral strip has had a frame to draw.
-      if (beforeSwitch !== undefined) requestAnimationFrame(() => requestAnimationFrame(() => {
-        ipcRenderer.send("strip-ready", beforeSwitch);
-      }));
+      // change only after the strip has had a frame to draw. The window needs
+      // its size where the strip lies on the page.
+      if (beforeSwitch !== undefined) requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => {
+        const { right = 0, bottom = 0 } = document.querySelector(".strip")?.getBoundingClientRect() ?? {};
+        ipcRenderer.send("strip-ready", beforeSwitch, Math.ceil(right), Math.ceil(bottom));
+      })));
     });
   },
   onLink: (listener: (link: unknown) => void) => { ipcRenderer.on("link", (_event, link) => listener(link)); },

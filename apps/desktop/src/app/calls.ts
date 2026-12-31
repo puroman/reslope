@@ -70,6 +70,10 @@ export interface State {
   sidebar: Sidebar;
   /** The library runs to the top of the window. Over an open sidebar the strip is its first two rows, and else the start of the page's own bar. */
   rail?: "open" | "closed";
+  /** How large the page of the library is drawn. What stands on its sidebar and in its bar has the same measure. */
+  zoom?: number;
+  /** In a narrow window the sidebar moves over the page and back, and its first two rows with it. */
+  slide?: "in" | "out";
   /** The theme of the page on the screen, which the strip and the app's own screens share. */
   theme: Theme;
   /** The background of the artifact on the screen as `#rrggbb`, which the strip takes. Missing if there is none, or if it is not known. */
@@ -104,8 +108,8 @@ export interface Calls {
   toggleSidebar(): Promise<void>;
   /** Presses a button of the reader: whether it should be open, where the buttons begin in the strip, and `at` of the state that it was drawn for. */
   readerAct(act: ReaderAct, on: boolean, x: number, at: number): Promise<void>;
-  /** Moves the window by this much from where it was at the last call with `start`. Only macOS does that by itself. */
-  moveWindow(x: number, y: number, start: boolean): Promise<void>;
+  /** Opens the menu of the app, which has no bar of its own in the window. Not on macOS, where the system shows it. */
+  openMenu(): Promise<void>;
   /** Asks the address whether it is a Reslope server. Nothing is added yet. */
   check(address: string, allowInsecureHttp: boolean): Promise<{ name: string; signIn: boolean } | { problem: Problem; address: string; release?: string; status?: number }>;
   /** Signs in to the server that the last check found, which adds it. A server without any sign-in is added at once. */
@@ -175,7 +179,7 @@ const distance = (value: unknown) => Number.isInteger(value) && Math.abs(value a
 
 /** The calls that exist, with a check for each argument. The preload script and the main process both follow this list. */
 export const calls: { [Name in keyof Calls]: ((value: unknown) => boolean)[] } = {
-  state: [], cover: [flag], leave: [value => ["reload", "leave", "quit"].includes(value as string), flag], openLink: [address, id], open: [id], toggleSidebar: [], readerAct: [value => ["back", "comments", "share", "more", "full"].includes(value as string), flag, distance, value => Number.isSafeInteger(value)], moveWindow: [distance, distance, flag], check: [address, flag],
+  state: [], cover: [flag], leave: [value => ["reload", "leave", "quit"].includes(value as string), flag], openLink: [address, id], open: [id], toggleSidebar: [], readerAct: [value => ["back", "comments", "share", "more", "full"].includes(value as string), flag, distance, value => Number.isSafeInteger(value)], openMenu: [], check: [address, flag],
   add: [], remove: [id], retry: [], showLog: [], library: [], restart: [], startWith: [value => value === "no-copy" || value === "put-back"], getVersionBefore: [], showFolder: [], connectAgent: [agent], disconnectAgent: [agent], copyForAgent: [agent], lookByItself: [flag], lookForUpdate: [], getUpdate: [], openAtLogin: [flag], approveLogin: [], signIn: [id], addAccount: [id], signOut: [id], signInAgain: [], openBrowser: [], copyAddress: [], stopSignIn: [],
   move: [value => acts.includes(value as Act), id, id, id, id],
 };
