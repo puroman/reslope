@@ -20,7 +20,7 @@
     "./names": "./src/names.ts",
     "./instance": "./src/instance.ts",
     "./launch": "./src/launch.ts",
-    "./directory": "./src/catalog/pages.ts",
+    "./directory": "./src/directory.ts",
     "./folders": "./src/catalog/filing.ts",
     "./admin": "./src/admin.ts",
     "./preview-canvas": "./src/preview-canvas.ts",

@@ -243,6 +243,10 @@ const steps = {
   },
 };
 
+/** A panel over an artifact: how much of it is its own surface, and its one quiet text color. Whatever is behind the panel, black and white
+    too, that text reaches WCAG AA on it. The artifact lends its color through the rest. */
+const panels = { light: { own: .66, quiet: { ...zinc[600], L: .33 } }, dark: { own: .68, quiet: { ...zinc[300], L: .93 } } };
+
 /** [text, surface] pairs that must reach WCAG AA. */
 const textPairs = [
   ["foreground", "background"], ["card-foreground", "card"], ["popover-foreground", "popover"],
@@ -276,6 +280,19 @@ export function checkTextContrast(modes, text = textPairs) {
   return failures;
 }
 
+/** The quiet text of the panels, on the backdrop that is worst for it. */
+function checkPanels(modes, themed) {
+  return Object.keys(panels).flatMap(mode => {
+    const { own, quiet } = tinted(panels[mode], themed);
+    const encode = channel => channel <= .0031308 ? channel * 12.92 : 1.055 * channel ** (1 / 2.4) - .055;
+    const decode = channel => channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4;
+    const luminance = ([r, g, b]) => .2126 * r + .7152 * g + .0722 * b, text = relativeLuminance(rounded(quiet));
+    const surface = luminance(oklchToLinear(modes[mode].card).map(channel => decode(encode(channel) * own + (mode === "dark" ? 1 - own : 0))));
+    const ratio = (Math.max(text, surface) + .05) / (Math.min(text, surface) + .05);
+    return ratio < 4.5 ? [`${mode} quiet text on a panel over an artifact: ${ratio.toFixed(2)}:1 (requires 4.5:1)`] : [];
+  });
+}
+
 function colorDeclarations(colors, mode, extra) {
   const light = mode === "light";
   const statusOpacity = light ? 12 : 18;
@@ -303,7 +320,7 @@ function effectDeclarations(mode) {
     `--glass: color-mix(in oklch, var(--card) ${light ? 76 : 86}%, transparent);`,
     `--glass-strong: color-mix(in oklch, var(--card) ${light ? 92 : 95}%, transparent);`,
     // Only over an artifact of the same tone, or text on it could not be read.
-    `--glass-panel: color-mix(in srgb, color-mix(in srgb, var(--reader-canvas, var(--card)), var(--card)) ${light ? 55 : 45}%, transparent);`,
+    `--glass-panel: color-mix(in srgb, var(--card) ${panels[mode].own * 100}%, transparent);`,
   ];
 }
 
@@ -319,15 +336,24 @@ function renderColors(modes, themed) {
   const dark = declarations("dark");
   // A panel over an artifact is light or dark as the artifact is, whatever the theme.
   const over = tone => `html[data-canvas-tone="${tone}"] [data-on-canvas]`;
+  const quiet = mode => { const color = formatColor(tinted(panels[mode], themed).quiet); return `${over(mode)} { --muted-foreground: ${color}; --color-text-secondary: ${color}; }\n`; };
   return `${over("light")}, :root {\n  ${light.join("\n  ")}\n}\n` +
     `${over("dark")}, html[data-theme="dark"] {\n  ${dark.join("\n  ")}\n}\n` +
-    `@media (prefers-color-scheme: dark) {\n  html:not([data-theme]) {\n    ${dark.join("\n    ")}\n  }\n}\n`;
+    `@media (prefers-color-scheme: dark) {\n  html:not([data-theme]) {\n    ${dark.join("\n    ")}\n  }\n}\n` +
+    quiet("light") + quiet("dark");
 }
 
-/** Tailwind's text steps by web role, at the web's phone sizes. The steps left out (sm, xl) keep Tailwind's
-    size, as they do on the web. */
+/** Tailwind's text steps by web role, at the web's phone sizes. */
 const nativeText = { "2xs": "micro", xs: "small", base: "body", lg: "title-3", "2xl": "title-1", "3xl": "console-title" };
+/** The steps that only the phone apps have: size and line. A class can take another line from the 4px grid, as in `text-md/5.25`.
+    `plain` leaves the line to the system: for a field, and for one line in a box of its own. */
+const phoneText = {
+  "3xs": [10, 13], letter: [12, 16], sm: [14, 20], md: [15, 20], place: [18, 24], xl: [20, 28], "place-lg": [21, 26], "sheet-title": [22, 28],
+  emoji: [27, 34], hero: [28, 34], initials: [9], "plain-xs": [13], "plain-base": [16], "plain-lg": [17],
+};
 const nativeRadii = { sm: -4, md: -2, lg: 0, xl: 4, "2xl": 8 };
+/** The corners that only the phone apps have, by what they are on. */
+const phoneRadii = { file: 10, logo: 13, field: 14, note: 18, group: 20, "3xl": 24, bubble: 25, panel: 26, bar: 28 };
 /** React Native takes one family, not a list. These are the names of each system's own fonts. Android has none for sans:
     there React Native draws a named family in regular or bold only, and text without a family is Roboto in every weight. */
 const nativeFonts = { ios: { sans: "system-ui", mono: "ui-monospace" }, android: { mono: "monospace" } };
@@ -337,6 +363,16 @@ const phoneColors = modes => ({
   light: { "accent-text": { L: .48, C: Math.min(.12, modes.light.brand.C * .86), H: modes.light.brand.H }, sheet: modes.light.card, grouped: hexToOklch("#f2f2f6"), tone: modes.light.popover },
   dark: { "accent-text": modes.dark.brand, sheet: modes.dark.card, grouped: modes.dark.muted, tone: modes.dark.popover },
 });
+/** Colors that nobody reads text by a theme on: the white behind a page's picture and what is drawn over one, the app's own mark, the glass over
+    a dark page, the drawer's two ends, and the mark around a place in an artifact, which has no dark mode. */
+const phoneFixed = modes => {
+  const both = { paper: white, ink: black, "on-light": zinc[900], glass: { ...hexToOklch("#1c1c1e"), A: .702 }, mark: modes.light.ring };
+  const ends = (near, far, solid) => Object.fromEntries(Object.entries({ near, far, solid }).map(([name, [hex, A]]) => [`drawer-${name}`, { ...hexToOklch(hex), A }]));
+  return {
+    light: { ...both, logo: zinc[900], ...ends(["#dcdede", .788], ["#f9fbfb", .439], ["#f5f6f6", .937]) },
+    dark: { ...both, logo: zinc[800], ...ends(["#101112", .851], ["#090a0b", .529], ["#131415", .937]) },
+  };
+};
 /** Android's own surfaces. The quietest text is a little stronger here, to reach WCAG AA on them. */
 const androidColors = {
   light: { background: "#f7f9fa", card: "#ffffff", popover: "#ffffff", muted: "#ebeff1", "bg-active": "#e1e6e8", sheet: "#f1f4f5", grouped: "#f7f9fa", tone: "#e8ebec", "text-disabled": "#6b6b74" },
@@ -360,7 +396,7 @@ const declared = css => Object.fromEntries([...css.matchAll(/--([\w-]+):\s*([^;]
     So each system names its own colors for both modes, and the modes refer to those names. */
 function renderNative(modes, themed) {
   const tokens = declared(type + scales + phone);
-  const shadows = ["xs", "sm", "md", "lg"].map(step => `shadow-${step}`);
+  const shadows = ["xs", "sm", "md", "lg", "float"].map(step => `shadow-${step}`);
   const base = [
     "--font-sans: initial;",
     `--spacing: ${tokens["space-1"]};`,
@@ -368,17 +404,21 @@ function renderNative(modes, themed) {
       const [, size, lineHeight] = tokens[`type-${role}`].match(/(\d+px)\/(\d+px)/);
       return [`--text-${step}: ${size};`, `--text-${step}--line-height: ${lineHeight};`];
     }),
+    ...Object.entries(phoneText).flatMap(([step, [size, line]]) => [`--text-${step}: ${size}px;`, ...(line ? [`--text-${step}--line-height: ${line}px;`] : [])]),
+    "--tracking-hero: -0.56px;",
     ...Object.entries(nativeRadii).map(([step, offset]) => `--radius-${step}: ${parseInt(tokens.radius, 10) + offset}px;`),
+    ...Object.entries(phoneRadii).map(([step, radius]) => `--radius-${step}: ${radius}px;`),
   ];
   const variants = Object.entries(nativeFonts).map(([system, fonts]) =>
     [system, Object.entries(fonts).map(([name, family]) => `--font-${name}: "${family}";`)]);
   const [[, ios], [, android]] = variants;
   for (const mode of ["light", "dark"]) {
     const colors = declared(colorDeclarations(modes[mode], mode, tinted(steps[mode], themed)).join("\n"));
-    const effects = declared(effectDeclarations(mode).join("\n"));
+    // Around what floats over an artifact on Android.
+    const effects = { ...declared(effectDeclarations(mode).join("\n")), "shadow-float": "0 1px 4px oklch(0% 0 0 / 0.3)" };
     const literals = Object.fromEntries(Object.entries(colors).map(([name, value]) =>
       [name.replace(/^color-/, ""), value.replace(/var\(--([\w-]+)\)/g, (_, source) => colors[source])]));
-    for (const [name, color] of Object.entries(tinted(phoneColors(modes)[mode], themed))) literals[name] = formatColor(color);
+    for (const [name, color] of Object.entries(tinted({ ...phoneColors(modes)[mode], ...phoneFixed(modes)[mode] }, themed))) literals[name] = formatColor(color);
     for (const [name, color] of Object.entries(androidOf(mode, themed))) {
       ios.push(`--${mode}-${name}: ${literals[name]};`);
       android.push(`--${mode}-${name}: ${color};`);
@@ -389,7 +429,8 @@ function renderNative(modes, themed) {
       ...shadows.map(name => `--${name}: ${effects[name]};`),
     ]]);
   }
-  return `${header}@theme {\n  ${base.join("\n  ")}\n}\n\n` +
+  // The app also reads steps that no class names, for the systems' own parts.
+  return `${header}@theme static {\n  ${base.join("\n  ")}\n}\n\n` +
     "/* Tailwind copies a shadow's value into its class. This keeps the reference, so the class follows light and dark. */\n" +
     `@theme inline reference {\n  ${shadows.map(name => `--${name}: var(--${name});`).join("\n  ")}\n}\n\n` +
     `@layer theme {\n  :root {\n${variants.map(([name, lines]) => `    @variant ${name} {\n      ${lines.join("\n      ")}\n    }\n`).join("\n")}  }\n}\n\n` +
@@ -413,6 +454,6 @@ export function generate({ accent = inputs.accent, theme: themed = inputs.theme 
       const colors = { ...modes[mode], ...tinted({ ...steps[mode], ...phoneColors(modes)[mode] }, themed) };
       const android = tinted(Object.fromEntries(Object.entries(androidColors[mode]).map(([name, hex]) => [name, hexToOklch(hex)])), themed);
       return [[mode, colors], [`Android ${mode}`, { ...colors, ...android }]];
-    })), [...textPairs, ...phonePairs]),
+    })), [...textPairs, ...phonePairs]).concat(checkPanels(modes, themed)),
   };
 }

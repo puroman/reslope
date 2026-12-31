@@ -3,7 +3,7 @@ import { useCallback, useState } from "react";
 import { isUsable, useData } from "@/data";
 import { ArtifactPage } from "@/screens/artifact";
 import { markNotice } from "@/screens/marked";
-import { noticePage } from "@/screens/notifications";
+import { noticePage } from "@/screens/mail";
 
 export default function Artifact() {
   const { slug, title, kind, version, library: id, notice, thread, message, copy, pin, published, link, site, file, name } = useLocalSearchParams<{ slug: string; title: string; kind?: string; version?: string; library?: string; notice?: string; thread?: string; message?: string; copy?: string; pin?: string; published?: string; link?: string; site?: string; file?: string; name?: string }>();

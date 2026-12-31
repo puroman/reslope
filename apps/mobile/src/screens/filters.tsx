@@ -3,7 +3,7 @@ import { Pressable, Text, View } from "react-native";
 import { useData, type Library } from "@/data";
 import { filterOf, parts, sameFilter, type Filter, type Part } from "@/filters";
 import { t } from "@/i18n";
-import type { HeaderMenu } from "@/parts/header";
+import type { HeaderMenu } from "@/parts/header-menu";
 import { Icon } from "@/parts/icon";
 import type { IconName } from "@/parts/icons";
 import { useLayoutMenu } from "@/parts/layout-menu";
@@ -53,7 +53,7 @@ export function FilterLine({ library, filter, onFilter }: Place & { library: Lib
   const { pins, save } = useFilterPins(library), pinned = pins.some(pin => sameFilter(pin, filter));
   return (
     <View className="-my-2 flex-row items-center">
-      <Text accessibilityRole="header" numberOfLines={1} className="mr-1 shrink text-[17px]/[22px] font-semibold text-foreground">{filterName(filter)}</Text>
+      <Text accessibilityRole="header" numberOfLines={1} className="mr-1 shrink text-lg/5.5 font-semibold text-foreground">{filterName(filter)}</Text>
       <Tool icon={pinned ? "pin-off" : "pin"} label={pinned ? t("Unpin from sidebar") : t("Pin to sidebar")} onPress={() => save(pinned ? pins.filter(pin => !sameFilter(pin, filter)) : [...pins, filter])} />
       <Tool icon="close" label={t("Clear filters")} onPress={() => onFilter()} />
     </View>

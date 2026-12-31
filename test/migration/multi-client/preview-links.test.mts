@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 import test from "node:test";
-import { mountPath, openPage, startClientHarness } from "./fixture.mts";
+import { mountPath, openPage, signedInAs, startClientHarness } from "./fixture.mts";
 
 const mounts = process.env.RESLOPE_MULTI_CLIENT_URL ? [mountPath(process.env.RESLOPE_MULTI_CLIENT_URL)] : ["", "/migration"];
 for (const mount of mounts) {
@@ -59,7 +59,7 @@ for (const mount of mounts) {
       await Promise.all([page.waitForNavigation(), page.locator(dialog + ' ::-p-aria([name="Continue"][role="button"])').click()]);
       assert.equal(page.url(), publicUrl + (mount ? "" : "/") + "?scope=public");
       await page.waitForSelector('::-p-aria([name="Public"][role="heading"])', { visible: true });
-      await page.waitForSelector('::-p-aria([name="Fixture Owner"][role="button"])', { visible: true });
+      await signedInAs(page, "Fixture Owner");
     }
   });
 }

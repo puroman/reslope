@@ -88,7 +88,7 @@ for (const mount of mounts) {
     const menu = await openActions();
     assert.equal(page.url(), feed, "Actions stays on the feed");
     const labels = (el: any) => Array.from(el.querySelectorAll('[role=menuitem]')).filter((item: any) => item.checkVisibility()).map((item: any) => item.textContent.trim());
-    assert.deepEqual(await page.$eval(menu, labels), ["Share", "Pin", "Save as template", "Delete"], "Move to collection waits for the first collection");
+    assert.deepEqual(await page.$eval(menu, labels), ["Create shortcut", "Share", "Pin", "Save as template", "Delete"], "Move to collection waits for the first collection");
     await page.keyboard.press("Escape");
     await page.waitForSelector(trigger + "[aria-expanded=false]:focus");
     await page.locator(link).click();
@@ -131,7 +131,7 @@ for (const mount of mounts) {
     await page.waitForSelector(trigger + "[aria-expanded=false]:focus");
     await page.keyboard.press("ArrowDown");
     const keyboardMenu = await expandedMenu(page, trigger);
-    await page.waitForFunction(() => document.activeElement?.textContent === "Share");
+    await page.waitForFunction(() => document.activeElement?.textContent === "Create shortcut");
     await page.keyboard.press("m");
     await page.keyboard.press("Enter");
     await page.waitForFunction(name => document.activeElement?.textContent === name, {}, title);
@@ -171,7 +171,7 @@ for (const mount of mounts) {
     await signIn(member, publicUrl, mount, "team");
     await openPage(member, publicUrl + "/?" + new URLSearchParams({ scope: "public", q: title }));
     const visible = await member.$eval(await openActions(member), labels);
-    assert.deepEqual(visible, ["Pin"], "someone who only reads can pin");
+    assert.deepEqual(visible, ["Create shortcut", "Pin"], "someone who only reads can pin");
     await other.close();
     await page.bringToFront();
     await action("Delete");

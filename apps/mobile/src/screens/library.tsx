@@ -121,7 +121,7 @@ export function Library({ library, signedIn, searchFor, initialCollections = fal
       }} hidden={Platform.OS === "android" && usable && searching}
         display={usable && !searching ? display : undefined} buttons={usable ? [
         ...Platform.OS === "android" ? [{ icon: "search", label: t("Search"), onPress: () => setSearching(true) } as const] : [],
-        { icon: bell ? "notifications-new" : "notifications", label: bell ? t("Notifications, unread") : t("Notifications"), onPress: onNotifications },
+        { icon: bell ? "inbox-new" : "inbox", label: bell ? t("Inbox, unread") : t("Inbox"), onPress: onNotifications },
       ] : []} />
       {page}
       {!usable && <SignedOut />}
