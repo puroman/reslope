@@ -281,6 +281,9 @@ export interface Data {
   readArtifacts(library: Library, page: number, signal: AbortSignal, where?: Where): Promise<Page<Artifact>>;
   /** All folders of the person in the library, in one page. Never throws. */
   readFolders(library: Library, signal: AbortSignal): Promise<Page<Folder>>;
+  /** The newest artifacts of each folder by its id, up to three, in one answer. A folder that is missing has to be asked about by itself:
+      older servers name none, newer ones those that changed last. `undefined` if there was no answer. Never throws. */
+  readPiles(library: Library, signal: AbortSignal): Promise<Map<string, Artifact[]> | undefined>;
   /** What the server tells this person about, the newest first, without what they may no longer open. Never throws. */
   readNotices(library: Library, after: NoticesAfter | undefined, signal: AbortSignal): Promise<{ ok: true; items: Notice[]; next?: NoticesAfter } | { ok: false; reason: "offline" | "refused" }>;
   /** Where one leads. `missing`: the person may not open it any more. Never throws. */
