@@ -7,7 +7,8 @@ const require = createRequire(import.meta.url);
 type CssOverride = NonNullable<Config["overrides"]>[number];
 const { designEslint }: { designEslint: (files: string[], options: { catalogue: boolean }) => Linter.Config } =
   require("../scripts/design/eslint-plugin.mjs");
-const { tailwindEslint }: { tailwindEslint: (files: string[]) => Linter.Config } = require("../scripts/design/tailwind-lint.mjs");
+const { tailwindEslint, hookAreas, hookNames }: { tailwindEslint: (files: string[], entryPoint?: string) => Linter.Config; hookAreas: string[]; hookNames: string[] } =
+  require("../scripts/design/tailwind-lint.mjs");
 const { designStylelint }: { designStylelint: (files: string[]) => CssOverride } = require("../scripts/design/stylelint.mjs");
 const { default: stylelintConfig }: { default: Config & { overrides: CssOverride[] } } = require("../stylelint.config.mjs");
 
@@ -115,6 +116,38 @@ describe("Tailwind class fixtures", () => {
     expect(lintClasses('<div className="place-itms-center overflow-hiden btn" />')).toEqual(
       ["place-itms-center", "overflow-hiden", "btn"].map(name => `no-unknown-classes: ${name}`));
   });
+
+  it.each([
+    ["a color of Tailwind's own", "Use a color", "bg-foreground text-(--color-text-secondary) hover:bg-ring/50 border-transparent fill-current",
+      ["bg-zinc-900", "sm:hover:text-white", "[&_a]:border-t-red-500", "after:bg-black/40", "from-sky-50", "!text-teal-700", "shadow-[0_0_2px_--theme(--color-zinc-500)]"]],
+    ["a typed-in size", "Use a text step", "text-note/5 sm:text-xs/4 [&_h3]:text-md [&_b]:text-(length:--size) rounded-box",
+      ["text-[13px]", "sm:text-[15px]/[22px]", "text-xs/[18px]", "[&_h3]:text-[1.1rem]", "rounded-[10px]", "rounded-t-[calc(var(--radius)+2px)]", "leading-[18px]", "tracking-[.5px]", "[font-size:13px]"]],
+  ])("stops %s in a class", (_, message, valid, invalid) => {
+    expect(lintClasses(`<div className="${valid}" />`)).toEqual([]);
+    for (const name of invalid) {
+      const source = `<div className="${name}" />`, found = verify(source, tailwindEslint(tsFiles)).filter(({ ruleId }) => ruleId === "tailwind/no-restricted-classes");
+      expect(found.map(({ message: said }) => said.startsWith(message)), name).toEqual([true]);
+    }
+  });
+
+  it("leaves a size that follows its text, and the shade of a shadow, alone", () => {
+    expect(lintClasses('<div className="text-[length:inherit] rounded-[inherit]" />')).toEqual([]);
+    expect(lintClasses('<code className="text-[0.875em]" />')).toEqual([]);
+    expect(lintClasses('<div className="inset-shadow-[0_1px_--theme(--color-black/4%)]" />')).toEqual([]);
+  });
+
+  it("allows no hook that nothing uses", async () => {
+    const unknown = new Set<string>();
+    for (const [entryPoint, ...files] of [["apps/web/src/tailwind.css", "apps/web/src/**/*.{ts,tsx}", "packages/artifact-host/src/**/*.ts", "packages/ui/**/*.{ts,tsx}"], ["apps/mobile/src/global.css", "apps/mobile/src/**/*.tsx"]] as [string, ...string[]][]) {
+      const eslint = new ESLint({ overrideConfigFile: true, allowInlineConfig: false, overrideConfig: [
+        { files, languageOptions: { parser: tseslint.parser, parserOptions: { ecmaFeatures: { jsx: true } } } },
+        { ...tailwindEslint(files, entryPoint), rules: { "tailwind/no-unknown-classes": "error" } },
+      ] });
+      for (const { messages } of await eslint.lintFiles(files)) for (const { message } of messages) unknown.add(/(?:detected|classname): "?([^\s"]+)/.exec(message)?.[1] ?? message);
+    }
+    const unused = (entries: string[], rest = "") => entries.filter(entry => ![...unknown].some(name => new RegExp(`^(?:${entry})${rest}$`).test(name)));
+    expect([...unused(hookAreas, "(?:-[a-z]+)*"), ...unused(hookNames)]).toEqual([]);
+  }, 30_000);
 
   it("leaves class order, line breaks and text that is not a class alone", () => {
     expect(lintClasses('<div className="sm:p-2   flex\n  p-1 absolute" />')).toEqual([]);

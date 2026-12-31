@@ -11,7 +11,7 @@ import { bodyText, microText } from "./classes";
 import type { ActivityVersion } from "./use-activity";
 
 /* News carries a dot at the end of its line. */
-const rowClass = cn("activity-row group/row relative -mx-2 flex min-h-8 w-[calc(100%+var(--space-4))] items-baseline gap-2.5 rounded-[10px] p-2 text-left", bodyText,
+const rowClass = cn("activity-row group/row relative -mx-2 flex min-h-8 w-[calc(100%+var(--space-4))] items-baseline gap-2.5 rounded-box p-2 text-left", bodyText,
   "data-new:pe-5 data-new:after:absolute data-new:after:top-4 data-new:after:right-2 data-new:after:size-1.5 data-new:after:rounded-full data-new:after:bg-ring data-new:after:content-['']");
 /** The icon stands where other rows have a picture. */
 const iconClass = "w-8 flex-none self-center sm:w-7";

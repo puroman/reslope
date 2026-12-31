@@ -63,7 +63,7 @@ function destination(kind: Consent["returnKind"], host: string, t: Translator) {
 
 /** Two accounts can have the same name. */
 function Email({ accountEmail, accountLabel }: Consent) {
-  return accountEmail && accountEmail !== accountLabel && <span className="mt-1 block text-[13px]/[18px] wrap-anywhere text-muted-foreground">{accountEmail}</span>;
+  return accountEmail && accountEmail !== accountLabel && <span className="mt-1 block text-note wrap-anywhere text-muted-foreground">{accountEmail}</span>;
 }
 
 /** Reslope's own app asks for everything. The server gives "session" to its identity alone, but any program on the device can use that identity. */

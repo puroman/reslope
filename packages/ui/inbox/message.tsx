@@ -52,7 +52,7 @@ export function InboxMessage({ item, me, href, Link, beside }: {
       </div>
       <time className={cn(quiet, "flex-none self-start pt-0.5")} dateTime={new Date(createdAt).toISOString()}>{relTime(createdAt, t, locale)}</time>
     </header>
-    <p className="m-0 text-[17px]/6.5 whitespace-pre-line wrap-anywhere sm:text-base/6">{wordsOf(item, me) || t("Image attachment")}</p>
+    <p className="m-0 text-title/6.5 whitespace-pre-line wrap-anywhere sm:text-base/6">{wordsOf(item, me) || t("Image attachment")}</p>
     <Link href={href} data-artifact-link aria-expanded={beside?.shown} onClick={event => {
       if (!beside || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
