@@ -61,6 +61,38 @@ it.each(["updated", "title"])("groups before paging, breaking ties across all pa
   expect((await feed(headers, "entries=mixed&cursor=broken")).status).toBe(400);
 });
 
+it("can follow a title cursor even when the titles exceed the cursor limit", async () => {
+  const { id: ownerId, headers } = await signIn();
+  const prefix = "Orchard " + "é".repeat(3500);
+  const slugs: string[] = [];
+  for (let i = 0; i < 13; i++) slugs.push((await publication({ ownerId, title: prefix })).slug);
+  // Text past the common prefix would order the page in reverse.
+  for (const [index, slug] of slugs.sort().entries()) {
+    await rbacQuery("UPDATE sites SET title=$1 WHERE slug=$2", [prefix + String.fromCharCode(90 - index), slug]);
+  }
+  const first = await mixed(headers, "sort=title");
+  expect(first.nextCursor).toBeTruthy();
+  const last = await mixed(headers, "sort=title&cursor=" + first.nextCursor);
+  expect([...first.sites, ...last.sites].map(site => site.slug)).toEqual(slugs);
+  expect(last.nextCursor).toBeNull();
+});
+
+it("lists a collection at most once per response as its newest member loses access", async () => {
+  const { id: ownerId } = await account(), reader = await signIn();
+  const shared = await publication({ ownerId }), mine = await publication({ ownerId: reader.id });
+  await putUserSiteRole(rbacQuery, shared.id, reader.id, "viewer", ownerId);
+  const id = await folder(reader.id, "Reports", shared.id, mine.id);
+  await rbacQuery("UPDATE sites SET updated_at=1 WHERE id=$1", [mine.id]);
+  for (let i = 0; i < 15; i++) await publication({ ownerId: reader.id });
+  await rbacQuery("UPDATE sites SET updated_at=$1 WHERE id=$2", [Date.now() + 1000, shared.id]);
+  const first = await mixed(reader.headers);
+  expect(first.entries!.filter(entry => entry.kind === "collection")).toMatchObject([{ id, count: 2 }]);
+  await putUserSiteRole(rbacQuery, shared.id, reader.id, null, ownerId);
+  const next = await mixed(reader.headers, "cursor=" + first.nextCursor);
+  expect(next.entries!.filter(entry => entry.kind === "collection")).toMatchObject([{ id, count: 1, previews: [{ slug: mine.slug }] }]);
+  expect(JSON.stringify(next)).not.toContain(shared.slug);
+});
+
 it.each(["viewer", "commenter", "editor", "admin"])("only counts and pictures what a %s can still open", async role => {
   const { id: ownerId } = await account(), reader = await signIn();
   const shared = await publication({ ownerId }), hidden = await publication({ ownerId });

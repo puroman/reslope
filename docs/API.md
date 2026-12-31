@@ -700,10 +700,14 @@ and `previews`, up to three cards in the same format as `sites`, newest first.
 Only the viewer's own collections with matching artifacts appear. A filed artifact appears inside its collection.
 Inside a folder and in Public, entries are individual artifacts. Recent history stays on the device.
 
-The server applies filters before grouping. It orders by newest update or, with `sort=title`, by title or collection name.
-A stable key breaks ties. `total` and `pageSize` count entries. The other counts still describe artifacts.
+The server applies filters before grouping. It orders by newest update or, with `sort=title`, by the first
+256 characters of the title or collection name. The entry kind and identifier break ties.
+`total` and `pageSize` count entries. The other counts still describe artifacts.
 Use `page` as before or pass `nextCursor` as `cursor` with the same filters and sort. It takes precedence over `page`.
 A null `nextCursor` ends the list. An invalid cursor returns 400. Omitting `entries` keeps the original answer.
+Each page lists an entry at most once. If the library changes between requests, an entry can move down and appear again.
+When joining pages, drop repeats by kind and identifier (artifact slug or collection ID).
+An entry that moves above the cursor appears after you reload the list.
 
 You can rely on the fields in this table. The answer has more of them for the web app, and those can change in any release. All times are in milliseconds.
 
