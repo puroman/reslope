@@ -57,7 +57,7 @@ If you may only read the comments, the app says so in the place of the field. If
 
 ## Read without a connection
 
-The phone loads pinned artifacts in the background when it can reach the server and has room. Tap a pin in the sidebar or the library to see its saved page while the live page loads. If you start using the saved page, it stays open. Unpinning frees its space and leaves any version you chose to keep offline.
+The phone loads pinned artifacts in the background when it can reach the server and has room. Tap a pin in the sidebar or the library to see its saved page while the live page loads. The live page opens automatically at your scroll position. If you edit a field in the saved page, it stays open until you choose **Open**. Your edits do not transfer to the live page. Unpinning frees its space and leaves any version you chose to keep offline.
 
 Open an artifact, tap the round button, then **More** and **Keep offline**. The phone keeps the version that you are looking at. In the library, hold an artifact, or tap its three dots on Android, for the same without opening it. A small round mark shows what is on the phone. Without a connection, or if your server is down, the artifact then opens from the phone, and the button says **Offline** with the version. Comments, sharing and other versions need the server, and so does live data. When the server is back, a message offers its page.
 
