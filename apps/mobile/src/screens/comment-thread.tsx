@@ -98,7 +98,7 @@ export function Thread({ row: { thread, messages: { items, nextCursor }, permiss
       <SheetScroll ref={scroll} footer={footer} onContentSizeChange={(_, high) => kept.onHeight(thread.id, high, scroll.current)} onScrollBeginDrag={() => { aim.current = undefined; kept.release(thread.id); }} onScroll={event => { onScroll(event); onMove(event); kept.onScroll(thread.id, event); }} scrollEventThrottle={100}>
         {spot && (onGo ? <Pressable accessibilityRole="button" accessibilityLabel={t("Show this part: {part}", { part: spot })} onPress={onGo} className="min-h-12 justify-center px-5 active:opacity-60"><Spot>{spot}</Spot></Pressable>
           : <View className="px-5 pt-1 pb-2"><Spot>{spot}</Spot></View>)}
-        {missed && <Text className="px-5 pb-2 text-[13px]/[18px] text-text-secondary">{missed.text}</Text>}
+        {missed && <Text className="px-5 pb-2 text-xs text-text-secondary">{missed.text}</Text>}
         {missed?.action && <Pressable accessibilityRole="button" onPress={missed.action.onPress} className="min-h-12 justify-center px-5 active:opacity-60"><Text className="text-base font-medium text-foreground">{missed.action.label}</Text></Pressable>}
         {/* All emoji and the question close the keyboard first: an iPhone leaves it over that list, and after the question over the page, until a tap there. */}
         {items.map(message => <Message key={message.id} message={message} reader={access?.userId} load={load} held={held} onOpen={({ id, width, height }, address, label) => setFull({ id, address, label, size: { width, height } })} onLink={address => { setAway(true); void behind(leads(address)).finally(() => setAway(false)); }} isGoal={message.id === goal?.message} isEdited={message.id === editing} may={permissions.messages[message.id]} reacting={reacting?.message === message.id ? reacting : undefined} onReact={permissions.canReply ? onReact : undefined} onAll={() => { Keyboard.dismiss(); setChoice(now => ({ id: message.id, open: true, time: (now?.time ?? 0) + 1 })); }} onEdit={onEdit} onDelete={() => { Keyboard.dismiss(); setAsked({ message, open: true }); }} onLayout={event => { onThing(message.id)(event); places.current.set(message.id, event.nativeEvent.layout.y); if (message.id === goal?.message) goGoal(event.nativeEvent.layout.y); if (message.id === editing && aim.current?.to !== undefined) goEdited(event.nativeEvent.layout.y); }} />)}
@@ -111,7 +111,7 @@ export function Thread({ row: { thread, messages: { items, nextCursor }, permiss
         {resolution.status === "resolved" && (
           <View accessible className="flex-row items-center gap-2 px-5 pt-3 pb-6">
             <Icon name="check" size={20} color="success" />
-            <Text className="shrink text-[15px]/[20px] text-success">
+            <Text className="shrink text-md text-success">
               {resolution.resolvedBy === access?.userId ? t("Resolved by you") : t("Resolved by {name}", { name: resolution.resolvedByDisplayName || t("Participant") })}{` · ${ago(resolution.resolvedAt).short}`}
             </Text>
           </View>
@@ -153,7 +153,7 @@ function Message({ message, reader, load, held, isGoal, isEdited, may, reacting,
       <Beside {...author}>
         <View accessible accessibilityLabel={[author.spoken, words, isEditedBefore && t("edited")].filter(Boolean).join(", ")} aria-selected={isMarked || undefined} className={items.length + signs.length ? "pr-10" : ""}><Author {...author} when={short} edited={isEditedBefore} /></View>
         {plainText(content) !== "" && (
-          <Text className={`text-[15px]/[21px] ${content.state === "visible" ? "text-foreground" : "text-text-secondary"}`}>
+          <Text className={`text-md/5.25 ${content.state === "visible" ? "text-foreground" : "text-text-secondary"}`}>
             {content.state === "visible" ? <CommentText content={content} onLink={onLink} /> : plainText(content)}
           </Text>
         )}
@@ -163,7 +163,7 @@ function Message({ message, reader, load, held, isGoal, isEdited, may, reacting,
             {reactions.map(({ emoji, count, reacted }) => (
               <Pressable key={emoji} accessibilityRole="button" accessibilityLabel={`${emoji}: ${countText(t, count, "{n} reaction", "{n} reactions")}`} aria-selected={reacted} disabled={!onReact} hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }} onPress={() => react(emoji)}
                 className={`min-h-8 flex-row items-center gap-1.5 rounded-full border px-3 active:opacity-60 ${reacted ? "border-ring bg-accent-subtle" : "border-border"}`}>
-                <Text numberOfLines={1} className="shrink text-[15px]/[20px] text-foreground">{emoji}</Text><Text className="text-[15px]/[20px] text-foreground tabular-nums">{count}</Text>
+                <Text numberOfLines={1} className="shrink text-md text-foreground">{emoji}</Text><Text className="text-md text-foreground tabular-nums">{count}</Text>
               </Pressable>
             ))}
           </View>

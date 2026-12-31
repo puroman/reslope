@@ -50,12 +50,12 @@ export function Passcode({ library, slug, onOpen }: { library: Library; slug: st
     <View className="flex-1" style={{ paddingBottom: keyboard && keyboard + (Platform.OS === "ios" ? 0 : bottom) }}>
       <Centered icon="locked" title={t("This artifact asks for a passcode")} text={again ? t("Enter the passcode again. The person who shared this artifact can give you the current one.") : t("The person who shared this artifact can give you the passcode.")}
         reveal={keyboard ? "children" : problem && "end"} field={field}>
-        <Text className="text-[15px]/[20px] font-medium text-foreground">{t("Passcode")}</Text>
+        <Text className="text-md font-medium text-foreground">{t("Passcode")}</Text>
         <TextInput
           accessibilityLabel={t("Passcode")}
           // React Native has no way to mark a field as wrong, so a screen reader hears why.
           accessibilityHint={problem ? words(problem) : t("Capital and small letters are the same.")}
-          className={`rounded-[14px] border bg-card px-3.5 text-[16px] text-foreground focus:border-2 focus:px-[13px] ios:min-h-12 android:min-h-14 android:rounded-lg android:bg-transparent ${wrong ? "border-destructive" : "border-border-field focus:border-ring"}`}
+          className={`rounded-field border bg-card px-3.5 text-plain-base text-foreground focus:border-2 focus:px-[13px] ios:min-h-12 android:min-h-14 android:rounded-lg android:bg-transparent ${wrong ? "border-destructive" : "border-border-field focus:border-ring"}`}
           cursorColorClassName="accent-ring"
           selectionColorClassName="accent-ring android:accent-accent-subtle"
           selectionHandleColorClassName="accent-ring"
@@ -74,8 +74,8 @@ export function Passcode({ library, slug, onOpen }: { library: Library; slug: st
           onChangeText={text => { setTyped(text); setProblem(undefined); }}
           onSubmitEditing={submit}
         />
-        <Text className="text-[15px]/[20px] text-text-secondary">{t("Capital and small letters are the same.")}</Text>
-        {problem && <View className="flex-row gap-1.5"><Icon name="problem" size={20} color="destructive" /><Text className="shrink text-[15px]/[20px] text-destructive">{words(problem)}</Text></View>}
+        <Text className="text-md text-text-secondary">{t("Capital and small letters are the same.")}</Text>
+        {problem && <View className="flex-row gap-1.5"><Icon name="problem" size={20} color="destructive" /><Text className="shrink text-md text-destructive">{words(problem)}</Text></View>}
         <View className="mt-2"><Button label={asking ? t("Checking…") : t("Open")} busy={asking} onPress={submit} /></View>
       </Centered>
     </View>

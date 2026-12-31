@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Page } from "puppeteer-core";
-import { openChromium } from "./chromium.mts";
+import { openChromium, readerItem } from "./chromium.mts";
 import { startFixtureApi, startWeb } from "./fixtures.mts";
 
 type Line = { text: string; box: number[]; ink: number[]; large: boolean };
@@ -53,19 +53,26 @@ async function weak(page: Page, place: string) {
 /** Wide stripes, so that the blur does not mix them, on the color that the artifact reports. */
 const striped = (canvas: string, stripes: string[]) => `<script>parent.postMessage({ __artifactCanvas: "${canvas}" }, "*")</script>
   <style>html{height:100%;background:repeating-linear-gradient(100deg,${stripes.map((color, at) => `${color} ${at * 90}px ${(at + 1) * 90}px`).join(",")})}</style>`;
+/** One service that waits for its key and one that failed, for the owner. */
+const connectors = JSON.stringify({ declarationHash: "a".repeat(64), connectors: ["needs_key", "live"].map(state => ({
+  name: state === "live" ? "sales" : "notes", state, host: "docs.googleapis.com", hint: null, lastResult: state === "live" ? "failed" : null, lastRunAt: state === "live" ? 1_750_000_000_000 : null, stoppedReason: null,
+  addedAt: state === "live" ? 1_750_000_000_000 : null, declaration: { type: "google_docs", every: "1h", requests: { notes: { documentId: "1privateDoc", into: "live/notes" } } },
+})) });
 const strong = ["#000", "#fff", "#e11d48", "#1d4ed8", "#facc15", "#16a34a"];
 
-for (const [name, canvas] of [["light", "rgb(255, 255, 255)"], ["dark", "rgb(9, 9, 11)"], ["yellow", "rgb(250, 204, 21)"], ["blue", "rgb(29, 78, 216)"]] as const) {
-  test(`text on every panel over a ${name} artifact with strong colors reaches 4.5:1`, { timeout: 120_000 }, async t => {
+for (const [name, canvas] of [["light", "rgb(255, 255, 255)"], ["dark", "rgb(9, 9, 11)"], ["yellow", "rgb(250, 204, 21)"], ["blue", "rgb(29, 78, 216)"]] as const) for (const theme of ["light", "dark"]) {
+  test(`text on every panel over a ${name} artifact with strong colors reaches 4.5:1 in the ${theme} theme`, { timeout: 120_000 }, async t => {
     const api = await startFixtureApi(t, { readerFixture: true, liveSetup: true });
     api.routeWeb(await startWeb(t, api.apiUrl, { publicUrl: api.apiUrl }));
     api.changePreview(() => ({ body: striped(canvas, strong) }));
     const browser = await openChromium(t, { bar: true }), page = await browser.newPage(), found: string[] = [];
     await browser.setCookie({ name: "reslope_session", value: "owner", domain: "127.0.0.1" });
-    await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
+    await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }, { name: "prefers-color-scheme", value: theme }]);
+    await page.setRequestInterception(true);
+    page.on("request", request => void (new URL(request.url()).pathname === "/api/v1/artifacts/q3/connectors" ? request.respond({ contentType: "application/json", body: connectors }) : request.continue()));
     const look = async (what: string, place: string) => {
       await new Promise(resolve => setTimeout(resolve, 400));
-      if (process.env.CONTRAST_PICTURES) await page.screenshot({ path: `${process.env.CONTRAST_PICTURES}/${name}-${what.replaceAll(" ", "-")}.png` as `${string}.png` });
+      if (process.env.CONTRAST_PICTURES) await page.screenshot({ path: `${process.env.CONTRAST_PICTURES}/${name}-${theme}-${what.replaceAll(" ", "-")}.png` as `${string}.png` });
       found.push(...(await weak(page, place)).map(line => `${what}: ${line}`));
     };
     for (const width of [1280, 390]) {
@@ -76,6 +83,16 @@ for (const [name, canvas] of [["light", "rgb(255, 255, 255)"], ["dark", "rgb(9, 
       await page.locator('.reader-bar [aria-label^="Comments"], .reader-bar [aria-label*="comment"]').click();
       await page.waitForSelector(".activity-panel [data-thread-id], .activity-panel li");
       await look(`comments ${width}`, ".activity-panel");
+      await page.goto(api.apiUrl + "/s/q3");
+      await page.locator('.reader-bar [aria-label="More"]').click();
+      await page.locator(readerItem("Versions")).click();
+      const versions = '[role=dialog]:has(.version-list li, .version-list button)';
+      await page.waitForSelector(versions, { visible: true });
+      await look(`versions ${width}`, versions);
+      await page.goto(api.apiUrl + "/s/q3?panel=live");
+      await page.waitForFunction(color => document.documentElement.dataset.canvasColor === color, {}, canvas);
+      await page.waitForSelector(".reader-live-panel ::-p-text(1privateDoc)");
+      await look(`live data ${width}`, ".reader-live-panel");
       if (width < 1000) continue;
       await page.goto(api.apiUrl + "/s/q3");
       await page.locator("[aria-controls=feed-filters]").click();

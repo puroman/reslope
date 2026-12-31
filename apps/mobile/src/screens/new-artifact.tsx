@@ -92,11 +92,11 @@ export function NewArtifact({ file, initial = {}, onCancel, onPublished }: Props
     <View className="flex-1 bg-grouped" style={{ paddingTop: top }}>
       <Header title={t("New artifact")} onCancel={onCancel} action={action} />
       <View className="flex-row items-center gap-3.5 px-4 pt-1.5 android:pb-2.5">
-        <View className="size-14 items-center justify-center rounded-[14px] bg-bg-active android:rounded-[10px]"><Icon name="document" size={26} color="text-secondary" /></View>
+        <View className="size-14 items-center justify-center rounded-field bg-bg-active android:rounded-file"><Icon name="document" size={26} color="text-secondary" /></View>
         <View className="flex-1 gap-1">
           <TextInput
             accessibilityLabel={t("Title")}
-            className="rounded-[14px] border border-border-field bg-card px-3.5 text-[16px] text-foreground focus:border-2 focus:border-ring focus:px-[13px] ios:min-h-11.5 android:min-h-13 android:rounded-lg android:bg-transparent"
+            className="rounded-field border border-border-field bg-card px-3.5 text-plain-base text-foreground focus:border-2 focus:border-ring focus:px-[13px] ios:min-h-11.5 android:min-h-13 android:rounded-lg android:bg-transparent"
             placeholder={name}
             placeholderTextColorClassName="accent-muted-foreground"
             cursorColorClassName="accent-ring"
@@ -108,7 +108,7 @@ export function NewArtifact({ file, initial = {}, onCancel, onPublished }: Props
             value={title}
             onChangeText={setTitle}
           />
-          <Text className="pl-3.5 text-[13px]/[18px] text-muted-foreground">{[ending.toUpperCase(), bytesText(file.size)].filter(Boolean).join(" · ")}</Text>
+          <Text className="pl-3.5 text-xs text-muted-foreground">{[ending.toUpperCase(), bytesText(file.size)].filter(Boolean).join(" · ")}</Text>
         </View>
       </View>
       {problem && (
@@ -116,7 +116,7 @@ export function NewArtifact({ file, initial = {}, onCancel, onPublished }: Props
         <ScrollView className="max-h-1/2 shrink-0 grow-0" alwaysBounceVertical={false}>
           <View className="flex-row items-center gap-2 px-5 pt-4 android:pb-2" accessible accessibilityRole="alert">
             <Icon name="problem" size={20} color="destructive" />
-            <Text className="shrink text-[15px]/[20px] text-destructive">{problem}</Text>
+            <Text className="shrink text-md text-destructive">{problem}</Text>
           </View>
         </ScrollView>
       )}

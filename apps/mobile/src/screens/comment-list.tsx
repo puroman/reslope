@@ -122,9 +122,9 @@ export function Comments({ library: { name }, comments, open, onClose, goal, onP
   const isTall = typed.typing || ios && since.turned && isWriting;
   const field = thread ? from && composer && (isOpen || changed || writes) && (thread.permissions.canReply || writes) && <ReplyField key={thread.thread.id} comments={comments} composer={composer} thread={thread} may={thread.permissions.canReply} feed={from} gone={!there} older={Boolean(link && onward) && thread.space.versionId === comments.version} to={to} {...typed} />
     : shown && feed && (fresh && (mayBegin || begins || onward) ? <ReplyField key="new" comments={comments} composer={fresh} may={mayBegin} feed={feed} onPick={onPick} onward={onward} focus={focus && !since.turned} to={to} {...typed} />
-      : list.access?.canCreate === false && <Text className="px-5 py-4 text-center text-[15px]/[20px] text-text-secondary">{t("You can read these comments, but not write one.")}</Text>);
+      : list.access?.canCreate === false && <Text className="px-5 py-4 text-center text-md text-text-secondary">{t("You can read these comments, but not write one.")}</Text>);
   // Whoever writes sees all the time who will read it.
-  const footer = to && (thread || shown) ? <><Text numberOfLines={2} className="px-5 pt-2 text-[13px]/[18px] font-medium text-text-secondary">{to}</Text>{field}</> : field;
+  const footer = to && (thread || shown) ? <><Text numberOfLines={2} className="px-5 pt-2 text-xs font-medium text-text-secondary">{to}</Text>{field}</> : field;
   return (
     <SideSheet side={side} open={open} onClose={onClose} title={t("Comments")} count={count || undefined} resizable={isTall ? "full" : height} scroll={scroll} scrolled={{ onScroll: event => places.onScroll("list", event), onScrollBeginDrag: () => places.release("list"), onContentSizeChange: (_, high) => places.onHeight("list", high, scroll.current) }} testID={testID} over={thread && from ? {
       ...(aim && onLeave ? { back: t("Back"), onBack: onLeave } : { back: t("Back to comments"), onBack: () => comments.choose(from, null) }),
@@ -140,7 +140,7 @@ export function Comments({ library: { name }, comments, open, onClose, goal, onP
         : !feed || !list || !shown ? <Missing name={name} problem={canRead ? list?.problem?.cause : problem} again={canRead && feed ? feed.refresh : comments.again} />
           : (
             <View className="pb-6">
-              {link && <Text className="px-5 pt-1 pb-2 text-[15px]/[21px] text-text-secondary">{t("This link has its own comments. Readers of other links do not see them.")}</Text>}
+              {link && <Text className="px-5 pt-1 pb-2 text-md/5.25 text-text-secondary">{t("This link has its own comments. Readers of other links do not see them.")}</Text>}
               {waiting.length > 0 && <Drafts comments={comments} drafts={waiting} onVisit={onVisit} />}
               {list.arrived > 0 && list.rows.length > 0 && (
                 <Pressable accessibilityRole="button" onPress={() => void feed.refresh()} className="min-h-12 items-center justify-center px-5 active:opacity-60">
@@ -154,7 +154,7 @@ export function Comments({ library: { name }, comments, open, onClose, goal, onP
               )}
               {withResolved && resolved && !isBare(old) && (
                 <>
-                  <Text accessibilityRole="header" className="px-5 pt-5 pb-2 text-[13px]/[18px] font-medium text-text-secondary">{t("Resolved")}</Text>
+                  <Text accessibilityRole="header" className="px-5 pt-5 pb-2 text-xs font-medium text-text-secondary">{t("Resolved")}</Text>
                   <Rows feed={resolved} status="resolved" onChoose={comments.choose} />
                 </>
               )}
@@ -168,8 +168,8 @@ export function Comments({ library: { name }, comments, open, onClose, goal, onP
 function Notice({ icon, problem, title, text, children }: { icon: IconName; problem?: boolean; title: string; text?: string; children?: ReactNode }) {
   return (
     <View className="items-center px-7 pt-10 pb-6">
-      <View className={`size-13 items-center justify-center rounded-[14px] ${problem ? "bg-danger-subtle" : "bg-bg-active"}`}><Icon name={icon} color={problem ? "destructive" : "foreground"} /></View>
-      <Text accessibilityRole="header" className="mt-4 text-center text-[20px]/[27px] font-semibold text-foreground">{title}</Text>
+      <View className={`size-13 items-center justify-center rounded-field ${problem ? "bg-danger-subtle" : "bg-bg-active"}`}><Icon name={icon} color={problem ? "destructive" : "foreground"} /></View>
+      <Text accessibilityRole="header" className="mt-4 text-center text-xl/6.75 font-semibold text-foreground">{title}</Text>
       {text && <Text className="mt-2.5 text-center text-base text-text-secondary">{text}</Text>}
       {children && <View className="mt-6 self-stretch">{children}</View>}
     </View>
@@ -217,8 +217,8 @@ function Row({ row, reader, unread = false, onPress, onPlace }: { row: CommentTh
       <Beside {...author}>
         <Author {...author} when={short} unread={unread} />
         {spot && <Spot>{spot}</Spot>}
-        {text !== "" && <Text numberOfLines={4} className={`text-[15px]/[21px] ${first!.content.state === "visible" ? "text-foreground" : "text-text-secondary"}`}>{first!.content.state === "visible" ? <CommentText content={first!.content} /> : text}</Text>}
-        {notes !== "" && <Text className="text-[13px]/[18px] text-text-secondary">{notes}</Text>}
+        {text !== "" && <Text numberOfLines={4} className={`text-md/5.25 ${first!.content.state === "visible" ? "text-foreground" : "text-text-secondary"}`}>{first!.content.state === "visible" ? <CommentText content={first!.content} /> : text}</Text>}
+        {notes !== "" && <Text className="text-xs text-text-secondary">{notes}</Text>}
       </Beside>
     </Pressable>
   );

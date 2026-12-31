@@ -1,7 +1,7 @@
 import { defineConfig, globalIgnores } from "eslint/config";
 import reactHooks from "eslint-plugin-react-hooks";
 import tseslint from "typescript-eslint";
-import { appEslint, designEslint, websiteEslint } from "./scripts/design/eslint-plugin.mjs";
+import { appEslint, designEslint, nativeDesignEslint, websiteEslint } from "./scripts/design/eslint-plugin.mjs";
 import { tailwindEslint } from "./scripts/design/tailwind-lint.mjs";
 
 export default defineConfig([
@@ -13,6 +13,7 @@ export default defineConfig([
   websiteEslint(["website/src/!(kit).{ts,tsx}"]),
   websiteEslint(["website/src/kit.tsx"], { kit: true }),
   tailwindEslint(["apps/web/src/**/*.{ts,tsx}", "packages/artifact-host/src/**/*.ts", "packages/ui/**/*.{ts,tsx}"]),
+  nativeDesignEslint(["apps/mobile/src/**/*.{ts,tsx}"]),
   tailwindEslint(["apps/mobile/src/**/*.tsx"], "apps/mobile/src/global.css"),
   {
     files: ["**/*.{ts,tsx,mts}"],
