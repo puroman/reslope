@@ -87,6 +87,7 @@ export const meanings: Record<string, Meaning> = {
     value === "edit" ? t("Signed-in people, except guests, can edit what they can open through its main link.") : t("People who can open an artifact only through its main link can no longer edit it."),
     t("This includes existing artifacts, unless the artifact or its workspace says otherwise. It does not count for artifacts without an owner."),
   ],
+  builtinTemplates: ({ value }) => [value === "off" ? t("Hide built-in templates in every workspace. Saved templates and existing copies stay available.") : t("Show built-in templates in every workspace.")],
   defaultComments: () => [t("Counts for new artifacts of people with an account, unless the workspace or the person says otherwise. It does not count for artifacts published without an account.")],
   anonSiteTtlDays: ({ value }) => value === 0 ? [t("Artifacts without an owner are no longer deleted because of their age.")] : [
     t("Deletes artifacts that were published without an account, that nobody took over and nobody changed for {n} days, also those that exist today.", { n: value }),
