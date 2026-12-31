@@ -26,7 +26,7 @@ const draw = (page: ReactElement) => act(async () => {
 });
 const show = (...artifacts: Partial<Artifact>[]) => {
   world.readArtifacts = async () => ({ ok: true, more: false, pinned: [], items: artifacts.map(each => ({ ...report, pinned: false, ...each })) });
-  return draw(<Library library={team} onAccount={() => {}} onSettings={() => {}} onNotifications={() => {}} onFolder={() => {}} onOffline={() => { did.push("offline"); }} onCopy={() => {}} />);
+  return draw(<Library library={team} onAddServer={() => {}} onAccount={() => {}} onSettings={() => {}} onNotifications={() => {}} onFolder={() => {}} onOffline={() => { did.push("offline"); }} onCopy={() => {}} />);
 };
 const text = () => document.body.textContent!, card = () => Object.entries(cardActions).find(([name]) => name.startsWith(report.title))!;
 const choose = (item: string) => act(async () => { card()[1].choose(item); await settled(); });

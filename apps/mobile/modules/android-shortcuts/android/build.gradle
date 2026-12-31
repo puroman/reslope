@@ -1,0 +1,16 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'dev.reslope'
+version = '1.0.0'
+
+android {
+  namespace "dev.reslope.shortcuts"
+}
+
+dependencies {
+  implementation "androidx.core:core:1.17.0"
+  testImplementation "junit:junit:4.13.2"
+}

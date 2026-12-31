@@ -4,6 +4,7 @@ import type { ShellPage } from "./presentation";
 
 /** The title of the browser tab or the window. */
 export function pageTitle(data: ShellPage, t: Translator): string {
+  if (data.page === "launch") return "Reslope";
   const name = instanceBrand(data.instance?.displayName).displayName;
   const share = data.page === "share" ? data.share : undefined;
   const shareTitle = (share?.kind === "read" && share.publicCard ? share.title : undefined) ?? t(share?.kind === "gone" ? "This link no longer works" : "Protected content");

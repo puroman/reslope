@@ -97,6 +97,9 @@ export const menuClass = "[&_[role=menuitem]]:min-h-11 [&_[role=menuitem]]:gap-3
 /** How Versions stands at the group. */
 export const popup = { side: "top", align: "end", sideOffset: 8 } as const;
 
+/** Whether Play puts the comments and all of the reader but Back out of use. In the browser it covers them, or they stay as they are. */
+export const aloneInPlay: boolean = false;
+
 /** What the desktop app's top panel shows and does in the place of this group (`desktop/reader-group.tsx`). A page in the browser has no use for it. */
 export interface InPanel {
   word: "older" | "draft" | "retired" | null;

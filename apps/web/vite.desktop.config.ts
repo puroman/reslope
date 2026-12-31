@@ -1,3 +1,5 @@
+import sharp from "sharp";
+import { shortcutArtwork, shortcutIcons } from "./src/shortcut-icons.ts";
 import { fileURLToPath } from "node:url";
 import { previewLoadTrackerScript } from "@reslope/ui/comments/preview-load";
 import { THEME_INIT_SCRIPT } from "@reslope/ui/theme";
@@ -62,7 +64,15 @@ export default defineConfig({
   base: "./",
   publicDir: false,
   define: { "import.meta.env.VITE_DESKTOP": "true" },
-  plugins: [desktopModules(), tailwindcss()],
+  plugins: [desktopModules(), tailwindcss(), {
+    name: "shortcut-icons",
+    async generateBundle() {
+      for (const icon of shortcutIcons) {
+        const source = await sharp(Buffer.from(shortcutArtwork(icon, 512))).png().toBuffer();
+        this.emitFile({ type: "asset", fileName: "assets/shortcut-" + icon + "-512.png", source });
+      }
+    },
+  }],
   build: {
     license: { fileName: "licenses.json" },
     outDir: at("dist/desktop"),

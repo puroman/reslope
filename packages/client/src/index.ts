@@ -1,3 +1,5 @@
+import { templateClient } from "./templates";
+export type { TemplateChanges, TemplateOptions, TemplateQuery, TemplateSource } from "./templates";
 import { artifactStatusSchema } from "@reslope/contracts/artifact-status";
 import { sharingAudiences } from "@reslope/contracts/sharing-policy";
 import type { ArtifactMetadata, BrowserAuthorization, BrowserAccount, BrowserIdentity, BrowserNotificationTarget, BrowserShare, PreviewAddress } from "@reslope/contracts/browser";
@@ -174,6 +176,7 @@ export function createArtifactClient(options: { baseUrl: string; fetch?: typeof 
   return {
     /** Whether the server can do something. Asks a server without a list once, without credentials. */
     hasFeature,
+    templates: templateClient(read, protectedRead),
 
     /**
      * Whether an app on this device can sign in here. Ask before opening a browser: a server that is too old shows an error there
@@ -328,6 +331,7 @@ export function createArtifactClient(options: { baseUrl: string; fetch?: typeof 
           typeof versionId !== "string" || !versionId || typeof data.binding !== "string" || !data.binding ||
           (binding !== undefined && data.binding !== binding) || !Number.isSafeInteger(expiresAt) || expiresAt <= 0) throw new Error("Invalid preview address");
       return { url: opens.href, versionId, binding: data.binding, expiresAt,
+        ...(typeof data.artifactId === "string" && /^[\w-]{1,100}$/.test(data.artifactId) ? { artifactId: data.artifactId } : {}),
         ...usedCapabilities(data.uses) };
     },
 
@@ -356,6 +360,7 @@ export function createArtifactClient(options: { baseUrl: string; fetch?: typeof 
         ...(typeof rights.canReadAudit === "boolean" && { canReadAudit: rights.canReadAudit }),
         ...(typeof rights.canManageLifecycle === "boolean" && { canManageLifecycle: rights.canManageLifecycle }),
         ...(typeof rights.canRename === "boolean" && { canRename: rights.canRename }),
+        ...(typeof rights.canSaveTemplate === "boolean" && { canSaveTemplate: rights.canSaveTemplate }),
         ...(typeof rights.canDelete === "boolean" && { canDelete: rights.canDelete }),
         ...(typeof rights.needsLogin === "boolean" && { needsLogin: rights.needsLogin }),
       };

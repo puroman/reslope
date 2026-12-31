@@ -92,7 +92,7 @@ for (const mount of ["", "/migration"]) {
       step = "rename the imported folder";
       await openPage(imported, publicUrl + "/?" + new URLSearchParams({ scope: "owned", folder: folder.id }));
       await imported.waitForSelector("#feed-results[data-ready]");
-      await imported.locator('button[aria-label="Folder actions"]').click();
+      await imported.locator('button[aria-label="Collection actions"]').click();
       await imported.locator('::-p-aria(Rename[role="menuitem"])').click();
       const renaming = '[role="dialog"]';
       await imported.locator(renaming + " input").fill("Renamed fixture folder");
@@ -113,7 +113,7 @@ for (const mount of ["", "/migration"]) {
       await imported.reload({ waitUntil: "domcontentloaded" });
       await imported.waitForSelector("#feed-results[data-ready]");
       await imported.waitForSelector(row);
-      await imported.locator('button[aria-label="Folder actions"]').click();
+      await imported.locator('button[aria-label="Collection actions"]').click();
       await imported.locator('::-p-aria(Delete[role="menuitem"])').click();
       const deletion = '[role="dialog"]:has(.scope-object)';
       await imported.locator(deletion + " button[type=submit]:not([disabled])").click();

@@ -1,4 +1,4 @@
 export interface PublishActions {
   write: typeof fetch;
-  published: (slug: string) => void;
+  published: (slug: string, asTemplate?: boolean) => void;
 }

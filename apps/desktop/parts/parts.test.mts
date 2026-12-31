@@ -124,6 +124,12 @@ it("runs the server with nothing but the folder", async () => {
     assert.match(await (await ask("/")).text(), /Tide table/);
     await ask("/s/" + page.slug);
 
+    // The server draws the icon of an artifact with the parts of sharp in the folder.
+    const drawn = await post("/api/v1/artifacts", { mode: "folder", title: "Harbour", files: [{ path: "index.html", content: "<h1>Harbour</h1>" }, { path: "reslope.json", content: `{"icon":"icon.svg"}` },
+      { path: "icon.svg", content: `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="red"/></svg>` }] });
+    const icon = sharp(await (await ask(`/api/icons/${drawn.slug}?v=${drawn.versionId}`)).arrayBuffer());
+    assert.deepEqual([(await icon.metadata()).width, [...(await icon.raw().toBuffer()).subarray(0, 3)]], [128, [255, 0, 0]]);
+
     // A ZIP goes through the archive reader, in a process of its own.
     const { versionId } = await post("/api/v1/uploads", { title: "Harbour", package: { source: "archive", name: "harbour.zip" } }, 201);
     await ask(`/api/v1/uploads/${versionId}/files/original`, 200, { method: "PUT", body: zipSync({ "index.html": Buffer.from("<h1>Harbour lights</h1>"), "a/b.txt": Buffer.from("b") }) });

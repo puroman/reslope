@@ -89,6 +89,18 @@ describe("the page that asks for a passcode", () => {
     assert.deepEqual([field(), did.includes("details")], [null, false]);
   });
 
+  it("is not for a shortcut, which leads to one artifact only", async () => {
+    await draw({ title: "Boat plan", shortcut: { siteId: "s", versionId: "v4" } });
+    assert.ok(text().includes("Can’t open shortcut"));
+    assert.deepEqual([field(), did.includes("details")], [null, false]);
+  });
+
+  it("takes away the copy that the sidebar made of a pin", async () => {
+    await draw({ pin: 1 });
+    assert.ok(text().includes(asking));
+    assert.ok(did.includes("gone"));
+  });
+
   it("takes away the copy that the phone keeps", async () => {
     let removed = 0;
     const copy = { name: "one", slug: "a", version: "v4", number: 4, account: team.id } as Copy;

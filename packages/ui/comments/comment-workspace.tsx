@@ -57,6 +57,8 @@ export type ShortcutsRef = RefObject<((key: PreviewKey) => void) | null>;
 
 export interface CommentWorkspaceProps {
   visible?: boolean;
+  panelDismissed?: boolean;
+  onPanelDismissedChange?: (dismissed: boolean) => void;
   floating: { reveal: () => void; actionSlot?: HTMLElement | null;
     /** The button that shows the news while the actions are folded into it. It gets the keyboard when the comments close. */
     indicatorSlot?: HTMLElement | null; home?: RefObject<HTMLElement | null>; compare?: (versions: ReaderVersion[]) => void };
@@ -336,8 +338,8 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     return () => watching.abort();
   }, [overviewAllowed, endpoint, slug, open, composing]);
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).has("comments")) queueMicrotask(() => setOpen(true));
-  }, []);
+    if (!props.panelDismissed && new URLSearchParams(window.location.search).has("comments")) queueMicrotask(() => setOpen(true));
+  }, [props.panelDismissed]);
   // Without this, somebody who may read the page but not its comments only sees that the button is missing.
   const shutOut = visible && viewerUserId !== null && scope.entry.kind === "main" && access !== null && !access.canRead;
   useEffect(() => {
@@ -497,9 +499,11 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     const firstLook = writing.drafts === null, carried = takeUnderway(scope.siteId);
     const params = new URLSearchParams(window.location.search), named = params.get("draft");
     const thread = new URLSearchParams(window.location.hash.slice(1)).get("comment") || params.get("thread");
-    const resuming = composer.restore(draft => mayOffer(draft) && (!(named ?? carried) || draftKey(draft) === (named ?? carried)) && (!thread || draft.threadId === thread)
+    // Always list the drafts. After a deliberate close only an explicit request can bring one back.
+    const automatic = !props.panelDismissed || !!(named || carried || thread);
+    const resuming = composer.restore(draft => automatic && mayOffer(draft) && (!(named ?? carried) || draftKey(draft) === (named ?? carried)) && (!thread || draft.threadId === thread)
       && opensHere(draft.scope, scope, overviewAllowed) && (draft.kind !== "create" || draft.scope.versionId === scope.versionId), source, viewerUserId);
-    if (firstLook && composer.getState().drafts?.some(mayOffer)) setOpen(true);
+    if (firstLook && automatic && composer.getState().drafts?.some(mayOffer)) setOpen(true);
     const resumed = await resuming;
     if (!resumed) {
       const left = composer.getState().drafts?.find(draft => draftKey(draft) === carried);
@@ -706,10 +710,12 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     if (inside) closeThread(); else focusTrigger();
     if (target?.kind === "create" && !pinned) composer.leave();
     dismissInitial();
+    props.onPanelDismissedChange?.(true);
     setOpen(false);
   }
   function openPanel() {
     if ((pinned || selecting) && crowded()) cancel();
+    props.onPanelDismissedChange?.(false);
     setOpen(true);
   }
   /** Something stands over the page. In a sheet that includes the list, a new comment and the choice of its place. */

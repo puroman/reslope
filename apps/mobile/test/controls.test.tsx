@@ -1849,6 +1849,26 @@ describe("beside the page of a turned phone", () => {
     assert.deepEqual([low(), page()[1]], ["217px", "217px"]);
   });
 
+  it("on Android its heading makes room for the whole field while the keyboard is there", async () => {
+    // What the heading has more than the height of its buttons.
+    const free = () => named("Close")!.parentElement!.dataset.class!.split(" ").filter(name => /^(p[tby]|min-h)-/.test(name));
+    const keys = (on: boolean) => act(async () => {
+      if (on) for (const name of ["keyboardWillShow", "keyboardDidShow"]) keyboard[name]?.({ endCoordinates: { height: 196, screenY: 176 } });
+      else for (const name of ["keyboardWillHide", "keyboardDidHide"]) keyboard[name]?.({ endCoordinates: { height: 0, screenY: 393 } });
+    });
+    for (const [system, tight] of [["ios", ["min-h-14", "pt-2", "pb-1"]], ["android", []]] as const) {
+      Platform.OS = system;
+      await act(async () => root.render(null));
+      await visit();
+      await comments();
+      assert.deepEqual(free(), ["min-h-14", "pt-2", "pb-1"]);
+      await keys(true);
+      assert.deepEqual(free(), tight, system);
+      await keys(false);
+      assert.deepEqual(free(), ["min-h-14", "pt-2", "pb-1"]);
+    }
+  });
+
   it("the sheet stays under a question until that has its answer", async () => {
     await turn(upright);
     await comments();
@@ -2802,6 +2822,7 @@ describe("a copy that the phone keeps", () => {
   beforeEach(() => {
     [copy, making, fails, kind] = [undefined, undefined, false, "folder"];
     world = { copies: {
+      ...sampleData.copies,
       subscribe: listener => { heard.add(listener); return () => { heard.delete(listener); }; }, turn: () => turn, find: async () => copy, all: async () => copy ? [copy] : [], count: () => Number(copy !== undefined), used: () => 616 * 1024 ** 2, outdated: () => false, making: () => making,
       open: ({ name }) => ({ folder: name, server: team.baseUrl, path: "/index.html", kept: "{}" }),
       keep: (_, { slug, number }, version) => { did.push(`keep ${slug} ${version} ${number}`); making = 0; tell(); return new Promise(done => { answer = async is => { making = undefined; if (is.ok) copy = of(version!, number); done(is); tell(); await settled(); }; }); },
@@ -2900,7 +2921,12 @@ describe("a copy that the phone keeps", () => {
     refused = {};
     await screen("hidden");
     await screen("visible");
-    assert.match(readable(), /(There’s a newer version|can be reached again)Open/);
+    // An ordinary iOS resume checks the live version after allowing an App Intent to arrive.
+    const available = /(There’s a newer version|can be reached again)Open/;
+    for (let i = 0; i < 40 && !available.test(readable()); i++) {
+      await act(async () => { await new Promise(done => setTimeout(done, 25)); });
+    }
+    assert.match(readable(), available);
     await press("Open");
     assert.match(webView.told.source && "uri" in webView.told.source ? webView.told.source.uri! : "", /preview\/v3~key/);
   });

@@ -6,12 +6,13 @@ import { LogBox, Platform, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Uniwind } from "uniwind";
 import { openCopy } from "@/copy";
-import { DataProvider, useData, type Appearance, type CommentServer, type Data, type Library as Shown, type Problem, type Unopened } from "@/data";
+import { DataProvider, useData, type Appearance, type CommentServer, type Data, type Folder, type Library as Shown, type Problem, type Unopened } from "@/data";
 import { ArtifactView } from "@/parts/artifact-view";
 import { Button } from "@/parts/button";
 import { addresses, texts, wrongLinks } from "@/samples/comment-links";
 import { library, notices, sampleData, servers, studio, team } from "@/samples/data";
 import { begunComments, lostPicture, sampleComments, samplePicture } from "@/samples/comments";
+import { TemplateSample } from "@/samples/templates";
 import { Hostile } from "@/samples/hostile";
 import { useMarker } from "@/samples/marker";
 import { AllEmoji, Reader } from "@/samples/over";
@@ -38,9 +39,11 @@ const refused = (problem: Problem["problem"], address: string) => <OpenLibrary i
 const waiting = (reason: "closed" | "declined" | "offline") => <SignInWaiting address={servers.team.host} problem={{ ok: false, reason }} onOpen={() => {}} onCancel={() => {}} />;
 
 /** The library that is open, as the first page shows it. */
-function Current({ signedIn, searchFor }: { signedIn?: boolean; searchFor?: string }) {
+function Current({ signedIn, searchFor, collections }: { signedIn?: boolean; searchFor?: string; collections?: boolean }) {
   const { current } = useData().accounts;
-  return <Library key={current!.id} library={current!} signedIn={signedIn} searchFor={searchFor} onAccount={() => {}} onSettings={() => {}} onNotifications={() => {}} onFolder={() => {}} onOffline={() => {}} onCopy={() => {}} />;
+  const [adding, setAdding] = useState(false);
+  if (adding) return <SignIn adding={{ onCancel: () => setAdding(false), onSignedIn: () => setAdding(false) }} />;
+  return <Library key={current!.id} library={current!} signedIn={signedIn} searchFor={searchFor} initialCollections={collections} onAddServer={() => setAdding(true)} onAccount={() => {}} onSettings={() => {}} onNotifications={() => {}} onFolder={() => {}} onOffline={() => {}} onCopy={() => {}} />;
 }
 
 /** What opens search: the field of an iPhone, Android's button. */
@@ -110,6 +113,12 @@ const file = publishing();
 
 /** The states of the approved prototype that the app can show, by the prototype's names. */
 export const states: Record<string, { screen: ReactElement; data?: Partial<Data>; tap?: [button: string, item: string] }> = {
+  "templates": { screen: <TemplateSample /> },
+  "template-detail": { screen: <TemplateSample initial="builtin-crm" /> },
+  "template-save": { screen: <TemplateSample initial="save" /> },
+  "template-workspace": { screen: <TemplateSample initial="save" />, tap: ["Workspace", "New artifact for Team"] },
+  "template-edit": { screen: <TemplateSample initial="plan" />, tap: ["Edit template", "Save changes"] },
+  "template-remove": { screen: <TemplateSample initial="plan" />, tap: ["Remove template", "Cancel"] },
   "first-address": { screen: <OpenLibrary /> },
   "first-typing": { screen: <OpenLibrary initialAddress={servers.team.host} /> },
   "first-unreachable": { screen: refused("unreachable", "down.example.test") },
@@ -127,12 +136,13 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "first-declined": { screen: waiting("declined") },
   "first-no-answer": { screen: waiting("offline") },
   "first-done": { screen: <Current signedIn /> },
-  "accounts-one": { screen: <Current />, tap: ["Team, alex@example.test. Account and settings", "Settings"] },
-  "accounts-two": { screen: <Current />, data: two, tap: ["Team, alex@example.test. Switch server", "Settings"] },
+  "accounts-one": { screen: <Current />, tap: ["Open sidebar. Team, alex@example.test", "Settings"] },
+  "accounts-two": { screen: <Current />, data: two, tap: ["Open sidebar. Team, alex@example.test", "Settings"] },
   "accounts-long": { screen: <Current />, data: long },
   "accounts-add": { screen: <SignIn adding={{ onCancel() {}, onSignedIn() {} }} /> },
   "accounts-insecure": { screen: <Current />, data: { accounts: only({ ...team, insecure: true }) } },
   "settings-main": { screen: <Settings onAccount={() => {}} onAddServer={() => {}} onLicenses={() => {}} />, data: two },
+  "settings-update": { screen: <Settings onAccount={() => {}} onAddServer={() => {}} onLicenses={() => {}} />, data: { ...two, appUpdate: { made: new Date(2026, 11, 31, 7, 35), ready: true } } },
   "settings-layout": { screen: <Settings onAccount={() => {}} onAddServer={() => {}} onLicenses={() => {}} />, data: two, tap: [Platform.OS === "ios" ? "Large covers" : "Library layout", "Two columns"] },
   "settings-appearance": { screen: <Settings onAccount={() => {}} onAddServer={() => {}} onLicenses={() => {}} />, data: two, tap: [Platform.OS === "ios" ? "System" : "Appearance", "Dark"] },
   "settings-licenses": { screen: <LicenseList onPart={() => {}} /> },
@@ -140,14 +150,14 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "settings-account": { screen: <Account library={team} onSignedOut={() => {}} /> },
   "accounts-signout": { screen: <Account library={team} onSignedOut={() => {}} />, tap: ["Sign out", "Cancel"] },
   "accounts-expired": { screen: <Current />, data: expired },
-  "accounts-expiredmenu": { screen: <Current />, data: expired, tap: ["Team, alex@example.test. Account and settings. Your session has expired.", "Settings"] },
+  "accounts-expiredmenu": { screen: <Current />, data: expired, tap: ["Open sidebar. Team, alex@example.test. Your session has expired.", "Settings"] },
   // These are not in the prototype.
   "accounts-left": { screen: <Current />, data: { accounts: { ...only(studio), left: { name: "Team", baseUrl: team.baseUrl, confirmed: true } } } },
   "accounts-unconfirmed": { screen: <Leaving />, tap: ["Sign out", "Open in browser"], data: { accounts: { ...only(studio), left: { name: "Team", baseUrl: team.baseUrl, confirmed: false } } } },
   "accounts-unreadable": { screen: <Unreadable />, data: { accounts: { libraries: [], unreadable: "now" } } },
   "accounts-newer": { screen: <Unreadable />, data: { accounts: { libraries: [], unreadable: "newer" } } },
   "library-feed": { screen: <Current /> },
-  "library-nofolders": { screen: <Current />, data: { readFolders: async () => ({ ok: true, more: false, pinned: [], items: [] }) }, tap: ["Folders", "No folders yet"] },
+  "library-nofolders": { screen: <Current collections />, data: { readFolders: async () => ({ ok: true, more: false, pinned: [], items: [] }) } },
   "library-emptyfolder": { screen: <FolderPage library={team} folder={{ id: "none", name: "Harbour" }} onBack={() => {}} onOffline={() => {}} /> },
   "library-gonefolder": { screen: <FolderPage library={team} folder={{ id: "none", name: "Harbour" }} onBack={() => {}} onOffline={() => {}} />, data: { readArtifacts: async () => ({ ok: true, more: false, pinned: [], items: [], gone: true }) } },
   // The menu is opened by holding a card: "Pin" in it fails here.
@@ -158,7 +168,7 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "library-noanswer": { screen: <Current />, ...answer("offline") },
   "library-problem": { screen: <Current />, ...answer("refused") },
   "library-folder": { screen: <FolderPage library={team} folder={{ id: "harbour", name: "Harbour" }} onBack={() => {}} onOffline={() => {}} /> },
-  "library-folders": { screen: <Current />, tap: ["Folders", "Finance, 1 artifact"] },
+  "library-folders": { screen: <Current collections /> },
   "library-search": { screen: <Current />, tap: [search, "Recently opened"] },
   "library-results": { screen: <Current searchFor="northwind" />, tap: [search, "Customer interview notes, Lena Fischer, 9 days ago"] },
   "library-none": { screen: <Current searchFor="inventory" />, tap: [search, "No results for “inventory”"] },
@@ -208,7 +218,7 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "share-file": { screen: file },
   "share-two": { screen: file, data: two },
   "share-server": { screen: file, data: two, tap: ["Team", "Studio"] },
-  "share-folder": { screen: file, tap: [Platform.OS === "ios" ? "No folder" : "Folder", "Finance"] },
+  "share-folder": { screen: file, tap: [Platform.OS === "ios" ? "No collection" : "Collection", "Finance"] },
   "share-access": { screen: file, tap: [Platform.OS === "ios" ? "Private" : "Who can open it", "Anyone with the link"] },
   "share-progress": { screen: publishing({ busy: true, part: .62 }) },
   "share-failed": { screen: publishing({ problem: "The connection was lost. Nothing was published." }) },
@@ -216,7 +226,7 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "share-sending": { screen: publishing({ busy: true }) },
   "share-unsure": { screen: publishing({ problem: "It is not clear whether the upload arrived. Try again to check.", unsure: true }) },
   "share-closed": { screen: publishing({ problem: "Published, but the access wasn’t changed, and only you can open it. Tap “Try again” to repeat only this step.", slug: "agreement" }), data: two },
-  "share-nofolder": { screen: publishing({ problem: "Published, but it isn’t in the folder yet, and only you can open it. Tap “Try again” to do only the rest.", slug: "agreement" }) },
+  "share-nofolder": { screen: publishing({ problem: "Published, but it isn’t in the collection yet, and only you can open it. Tap “Try again” to do only the rest.", slug: "agreement" }) },
   "share-expired": { screen: file, data: expired },
   "share-insecure": { screen: file, data: { accounts: only({ ...team, insecure: true }) } },
   "share-nofolders": { screen: file, data: { readFolders: async () => ({ ok: false, reason: "offline" }) } },
@@ -295,9 +305,14 @@ function Sample({ data, children }: { data?: Partial<Data>; children: ReactNode 
   const [offlineLimit, setOfflineLimit] = useState(sampleData.offlineLimit);
   const [controlsPlace, setControlsPlace] = useState(sampleData.controlsPlace);
   const [accounts, setAccounts] = useState(data?.accounts ?? sampleData.accounts);
+  const [shortcuts] = useState(() => new Map<string, Folder[]>());
+  const collectionPins = useCallback<Data["collectionPins"]>(({ id }, next) => {
+    if (next) shortcuts.set(id, next);
+    return shortcuts.get(id) ?? [];
+  }, [shortcuts]);
   const openLibrary = (id: string) => setAccounts({ ...accounts, current: accounts.libraries.find(library => library.id === id) });
   const closeLeft = () => setAccounts({ ...accounts, left: undefined });
-  return <DataProvider value={{ ...sampleData, ...data, accounts, openLibrary, closeLeft, allowsHttp, setAllowsHttp, twoColumns, setTwoColumns, appearance, setAppearance, controlsPlace, setControlsPlace, offlineLimit, setOfflineLimit }}>{children}</DataProvider>;
+  return <DataProvider value={{ ...sampleData, ...data, accounts, openLibrary, closeLeft, collectionPins, allowsHttp, setAllowsHttp, twoColumns, setTwoColumns, appearance, setAppearance, controlsPlace, setControlsPlace, offlineLimit, setOfflineLimit }}>{children}</DataProvider>;
 }
 
 function StateList({ unknown }: { unknown: string }) {

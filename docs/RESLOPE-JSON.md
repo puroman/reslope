@@ -16,7 +16,7 @@ A simple page doesn't need it.
 | Field | What it does |
 | --- | --- |
 | `name` | The title of a new artifact, up to 120 characters. A title you give when publishing wins. Later versions don't rename the artifact. |
-| `icon` | The path of a PNG, SVG, WebP or JPEG file in the folder. Checked, but not shown anywhere yet. |
+| `icon` | The path of a PNG, SVG, WebP or JPEG file in the folder. At most 2 MB, best square. The library shows it beside a pinned artifact. A file that cannot be drawn gives no icon. |
 | `capabilities` | The [capabilities](ARTIFACT-RUNTIME.md#ask-for-a-capability) of this version, in the same format as in a request |
 | `hosts` | Host names the page contacts, up to 50. A note for readers of the file: Reslope neither blocks other hosts nor shows the list yet. |
 

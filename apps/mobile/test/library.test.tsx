@@ -10,13 +10,14 @@ import { ago } from "../src/ago.ts";
 import ArtifactScreen from "../src/app/artifact/[slug].tsx";
 import FolderScreen from "../src/app/folder/[id].tsx";
 import Start from "../src/app/index.tsx";
-import { findFile, loadCover, openArtifact, openLinked, previewAddress, readArtifacts, readDetails, readFolders, readVersions, setPinned } from "../src/artifacts.ts";
+import { findFile, loadCover, loadIcon, openArtifact, openLinked, previewAddress, readArtifacts, readDetails, readFolders, readVersions, setPinned } from "../src/artifacts.ts";
 import { connections, requests } from "../src/connections.ts";
-import { keepCover, keptCover, tidyCovers } from "../src/covers.ts";
+import { keepCover, keepIcons, keptCover, keptIcon, tidyCovers } from "../src/covers.ts";
+import { DrawerHost } from "../src/parts/drawer.tsx";
 import { Picture } from "../src/parts/picture.tsx";
 import type { Copy } from "../src/copies.ts";
 import { DataProvider, type Artifact, type Data, type Library } from "../src/data.ts";
-import { pinsOf } from "../src/pins.ts";
+import { collectionPins, pinsOf } from "../src/pins.ts";
 import { recentsOf, rememberOpened, rememberWord, renewOpened } from "../src/recents.ts";
 import { sampleComments } from "../src/samples/comments.ts";
 import { sampleData } from "../src/samples/data.ts";
@@ -29,6 +30,8 @@ const bytes = (text: string) => Uint8Array.from(text, letter => letter.charCodeA
 
 /** What the server has for each person, and the pictures by slug. */
 let sites: Record<string, { slug: string }[]>, pins: Record<string, object[]>, folders: Record<string, { folders: object[]; assign: Record<string, string> }>, covers: Record<string, [body: string, headers?: Record<string, string>]>;
+/** The icons by person, slug and version. */
+let icons: Record<string, string>;
 let asked: { path: string; method?: string; person?: string; url: URL; headers: Headers }[];
 /** Holds back the answers for these paths. `away`: the server does not answer. */
 let held: Record<string, Promise<void>>, away: boolean;
@@ -42,6 +45,7 @@ const site = (slug: string, more = {}) => ({ slug, title: `Title of ${slug}`, ki
 
 const real = phone.fetch;
 beforeEach(() => {
+  icons = {};
   [sites, pins, folders, covers, asked, held, away, refuses, uses, features] = [{}, {}, {}, {}, [], {}, false, {}, undefined, ["preview-frame"]];
   phone.fetch = async (address, init) => {
     const url = new URL(address), headers = new Headers(init.headers), path = url.pathname;
@@ -57,7 +61,10 @@ beforeEach(() => {
     if (path === "/api/v1/feed") {
       const mine = folders[person!], folder = mine?.folders.some(each => "id" in each && each.id === url.searchParams.get("folder")) ? url.searchParams.get("folder")! : "all";
       const all = (sites[person!] ?? []).filter(({ slug }) => folder === "all" || mine?.assign[slug] === folder).filter(each => (each as { title?: string }).title!.includes(url.searchParams.get("q") ?? "")), page = Number(url.searchParams.get("page"));
-      return json({ viewer: { userId: person, guest: false, displayName: null }, total: all.length, query: { page, folder }, sites: all.slice(page * 24, page * 24 + 24), pinnedSites: pins[person!] });
+      const pinned = pins[person!] ?? [], scope = url.searchParams.get("scope"), results = scope === "pinned" ? pinned : all;
+      if (scope === "pinned") await held["more pins"];
+      return json({ viewer: { userId: person, guest: false, displayName: null }, total: results.length, query: { page, folder, scope },
+        sites: results.slice(page * 24, page * 24 + 24), pinnedSites: pinned.slice(0, 12), scopeCounts: { pinned: pinned.length } });
     }
     if (path.startsWith("/api/v1/me/pins/")) {
       const slug = path.split("/").pop()!, mine = pins[person!] ??= [], artifact = sites[person!]?.find(each => each.slug === slug);
@@ -71,6 +78,10 @@ beforeEach(() => {
       return json({ url: `${url.origin}/api/preview/${slug}~key${asked.length}/`, versionId: version, binding: url.searchParams.get("binding") ?? "b1", expiresAt: Date.now() + 30 * 60_000, uses });
     }
     if (path === "/api/v1/me/folders") return json(folders[person!] ?? { folders: [], assign: {} });
+    if (path.startsWith("/api/icons/")) {
+      const version = url.searchParams.get("v")!, body = icons[`${person} ${path.split("/").pop()} ${version}`];
+      return body === undefined ? new Response(null, { status: 404, headers: { "cache-control": "no-store" } }) : new Response(bytes(body), { headers: { "content-type": "image/png", "x-icon-version": version } });
+    }
     const [body, more] = covers[path.split("/").pop()!] ?? [];
     return body === undefined ? new Response(null, { status: 404 }) : new Response(bytes(body), { headers: { "content-type": "image/png", ...more } });
   };
@@ -271,14 +282,14 @@ describe("folders", () => {
   it("come in one answer with how many artifacts each one holds", async () => {
     folders.alex = mine;
     const answer = await readFolders(await add("alex"), never);
-    assert.deepEqual(answer, { ok: true, more: false, pinned: [], items: [{ id: "f/1", name: "Harbour", count: 2 }, { id: "f2", name: "Untitled folder", count: 0 }] });
+    assert.deepEqual(answer, { ok: true, more: false, pinned: [], items: [{ id: "f/1", name: "Harbour", count: 2 }, { id: "f2", name: "Untitled collection", count: 0 }] });
     assert.deepEqual(asked.filter(({ path }) => path.includes("folder")).map(({ path, person }) => [path, person]), [["/api/v1/me/folders", "alex"]]);
   });
 
   it("have no name that hides or turns the text around it", async () => {
     folders.alex = { folders: ["Har\u202e\nbour", "\u200b\u3164"].map((name, n) => ({ id: `f${n}`, name })), assign: {} };
     const answer = await readFolders(await add("alex"), never);
-    assert.deepEqual(answer.ok && answer.items.map(({ name }) => name), ["Har bour", "Untitled folder"]);
+    assert.deepEqual(answer.ok && answer.items.map(({ name }) => name), ["Har bour", "Untitled collection"]);
   });
 
   it("are not taken for none if the server says something else", async () => {
@@ -411,6 +422,65 @@ describe("a cover", () => {
   });
 });
 
+describe("an artifact's own icon", () => {
+  const own = (slug: string, icon?: string) => ({ ...art(slug), icon }), names = () => kept().map(name => name.split("/").at(-1));
+
+  it("is named by the list, and only by a version that can be a file's name", async () => {
+    sites.alex = [site("a", { iconVersion: "v1.i2" }), site("b"), site("c", { iconVersion: "../../secret" }), site("d", { iconVersion: "" })];
+    const page = await readArtifacts(await add("alex"), 0, never);
+    assert.deepEqual(page.ok && page.items.map(({ icon }) => icon), ["v1.i2", undefined, undefined, undefined]);
+  });
+
+  it("belongs to one account, artifact and version, beside the cover", async () => {
+    const alex = await add("alex"), sam = await add("sam"), studio = await add("alex", "https://studio.example.test");
+    icons = { "alex a v1": png + "alex", "sam a v1": png + "sam", "alex a v2": png + "newer" };
+    covers = { a: [png] };
+    await loadCover(alex, art("a"), never);
+    const [first, other, newer] = [await loadIcon(alex, own("a", "v1"), never), await loadIcon(sam, own("a", "v1"), never), await loadIcon(alex, own("a", "v2"), never)];
+    assert.deepEqual([first, other, newer], [`file:///cache/covers/${alex.id}/~a.v1`, `file:///cache/covers/${sam.id}/~a.v1`, `file:///cache/covers/${alex.id}/~a.v2`]);
+    assert.deepEqual([keptIcon(studio, own("a", "v1")), keptIcon(alex, own("a", "v3")), keptIcon(alex, own("a"))], [undefined, undefined, undefined]);
+    assert.deepEqual(asked.filter(({ path }) => path.startsWith("/api/icons/")).map(({ person, url }) => [person, url.origin, url.pathname + url.search]),
+      [["alex", team, "/api/icons/a?v=v1"], ["sam", team, "/api/icons/a?v=v1"], ["alex", team, "/api/icons/a?v=v2"]]);
+    await signOut(alex.id);
+    assert.deepEqual(kept(), [`cache/covers/${sam.id}/~a.v1`]);
+  });
+
+  it("is a small PNG of the version asked for and nothing else", async () => {
+    const alex = await add("alex"), { fetch } = phone;
+    icons = { "alex svg v1": "<svg onload=alert(1)>", "alex jpeg v1": jpeg, "alex big v1": png + "x".repeat(64 * 1024), "alex other v1": png };
+    phone.fetch = async (address, init) => {
+      const response = await fetch(address, init);
+      if (address.includes("/icons/other")) response.headers.set("x-icon-version", "v2");
+      return response;
+    };
+    for (const slug of ["svg", "jpeg", "big", "other", "missing"]) assert.equal(await loadIcon(alex, own(slug, "v1"), never), undefined, slug);
+    assert.deepEqual(kept(), []);
+  });
+
+  it("is not asked for without a version, and once only if the server has none", async () => {
+    const alex = await add("alex");
+    const count = () => asked.filter(({ path }) => path.startsWith("/api/icons/")).length;
+    for (const icon of [undefined, "v1", "v1"]) assert.equal(await loadIcon(alex, own("none", icon), never), undefined);
+    assert.equal(count(), 1);
+    away = true;
+    icons = { "alex later v1": png };
+    await assert.rejects(loadIcon(alex, own("later", "v1"), never));
+    away = false;
+    assert.ok(await loadIcon(alex, own("later", "v1"), never));
+  });
+
+  it("goes when its artifact leaves the pins or has another version, and covers stay", async () => {
+    const alex = await add("alex"), sam = await add("sam");
+    icons = { "alex a v1": png, "alex b v1": png, "alex c v1": png, "sam a v1": png };
+    covers = { a: [png] };
+    await loadCover(alex, art("a"), never);
+    for (const slug of "abc") await loadIcon(alex, own(slug, "v1"), never);
+    await loadIcon(sam, own("a", "v1"), never);
+    keepIcons(alex, [own("a", "v1"), own("b", "v2")]);
+    assert.deepEqual(names().sort(), ["a.v1", "~a.v1", "~a.v1"]);
+  });
+});
+
 describe("what both systems keep of an answer", () => {
   it("is nothing, because their cache belongs to all accounts together", async () => {
     await readArtifacts(await add("alex"), 0, never);
@@ -432,17 +502,22 @@ describe("the page of a library", () => {
   let page = <Start />, world: Partial<Data> = {};
   function App() {
     const accounts = useAccounts(), allowsHttp = useAllowsHttp(), twoColumns = useTwoColumns();
-    return accounts && <DataProvider value={{ ...sampleData, commentServer: () => sampleComments("none"), readArtifacts, readFolders, openArtifact, previewAddress, keptCover, loadCover, accounts, openLibrary, allowsHttp, setAllowsHttp, twoColumns, setPinned, recents: recentsOf, rememberOpened, rememberWord, readVersions: async () => ({ ok: false, reason: "problem" }), share: (...link) => { shared.push(link); }, openInBrowser: (base, page) => { went.push(base + page); }, ...world }}>{page}</DataProvider>;
+    return accounts && <DataProvider value={{ ...sampleData, commentServer: () => sampleComments("none"), readArtifacts, readFolders, collectionPins, openArtifact, previewAddress, keptCover, loadCover, keptIcon, loadIcon, keepIcons, accounts, openLibrary, allowsHttp, setAllowsHttp, twoColumns, setPinned, recents: recentsOf, rememberOpened, rememberWord, readVersions: async () => ({ ok: false, reason: "problem" }), share: (...link) => { shared.push(link); }, openInBrowser: (base, page) => { went.push(base + page); }, ...world }}><DrawerHost>{page}</DrawerHost></DataProvider>;
   }
   const draw = () => act(async () => { root.render(<App />); await settled(); });
   const wait = () => act(settled);
   const text = readable;
-  const button = (name: string) => [...document.querySelectorAll<HTMLElement>("[role=button]")].find(each => (each.getAttribute("aria-label") ?? each.textContent!).includes(name))!;
+  const button = (name: string) => [...document.querySelectorAll<HTMLElement>("button, [role=button]")].find(each => (each.getAttribute("aria-label") ?? each.textContent!).includes(name))!;
   const press = (name: string) => act(async () => { button(name).click(); await settled(); });
   const images = () => [...document.querySelectorAll("img")].map(({ src }) => src);
   const pull = () => act(async () => { lists.list.refreshControl!.props.onRefresh!(); await settled(); });
 
-  const tab = (name: string) => act(async () => { document.querySelectorAll<HTMLElement>("[role=tab]").forEach(each => { if (each.textContent === name && !each.closest("[aria-hidden=true]")) each.click(); }); await settled(); });
+  const drawer = () => act(async () => { window.dispatchEvent(new window.CustomEvent("drawer", { detail: true })); await settled(); });
+  const chooseDestination = async (name: string) => {
+    await drawer();
+    const target = [...document.querySelectorAll<HTMLElement>("nav [role=button]")].find(each => each.getAttribute("aria-label") === name)!;
+    await act(async () => { target.click(); await settled(); });
+  };
 
   beforeEach(() => {
     page = <Start />;
@@ -468,6 +543,157 @@ describe("the page of a library", () => {
     await press("Title of c");
     assert.equal(phone.went.at(-1), 'navigate {"pathname":"/artifact/[slug]","params":{"slug":"c","title":"Title of c","kind":"single"}}');
     assert.deepEqual(went, []);
+  });
+
+  it("opens the sidebar from the server symbol alone in the iPhone toolbar", async () => {
+    const was = Platform.OS;
+    Platform.OS = "ios";
+    try {
+      await add("alex");
+      await draw();
+      const control = document.querySelector('button[aria-label^="Open sidebar"]')!;
+      assert.equal(control.getAttribute("data-icon"), "square.stack.3d.up");
+      assert.equal(control.textContent, "");
+      await press("Open sidebar");
+      assert.match(document.querySelector("nav")!.textContent!, /All artifacts/);
+    } finally { Platform.OS = was; }
+  });
+
+  it("opens the current library’s pins directly and shows which destination is selected without tabs", async () => {
+    sites.alex = [site("a"), site("b")];
+    pins.alex = [site("a", { pinned: true })];
+    await add("alex");
+    await draw();
+    const inside = (name: string) => [...document.querySelectorAll<HTMLElement>("nav [role=button]")].find(each => (each.getAttribute("aria-label") ?? each.textContent!) === name);
+    const choose = async (name: string) => act(async () => { inside(name)!.click(); await settled(); });
+    assert.equal(document.querySelector("[role=tab]"), null);
+    assert.equal(inside("Title of a"), undefined);
+    await press("Title of a");
+    assert.match(phone.went.at(-1)!, /artifact.*"slug":"a".*"pin":/);
+    await press("Open sidebar");
+    assert.equal(inside("All artifacts")!.getAttribute("aria-selected"), "true");
+    await choose("Collections");
+    assert.equal(document.querySelector("nav"), null);
+    await press("Open sidebar");
+    assert.equal(inside("Collections")!.getAttribute("aria-selected"), "true");
+    await choose("Title of a");
+    assert.equal(document.querySelector("nav"), null);
+    assert.match(phone.went.at(-1)!, /artifact.*"slug":"a".*"pin":/);
+    assert.equal(recentsOf(accountsNow()!.current!).opened[0]?.slug, "a");
+    await press("Open sidebar");
+    await act(async () => { window.dispatchEvent(new window.Event("leave")); });
+    assert.equal(document.querySelector("nav"), null);
+  });
+
+  describe("the pins in the sidebar", () => {
+    const row = (name: string) => [...document.querySelectorAll<HTMLElement>("nav [role=button]")].find(each => each.getAttribute("aria-label") === name)!;
+    const picture = (name: string) => row(name).querySelector("img")?.getAttribute("src") ?? undefined;
+    /** What stands before the title. */
+    const mark = (name: string) => row(name).textContent!.slice(0, -name.length);
+    const asks = () => asked.filter(({ path }) => path.startsWith("/api/icons/")).map(({ person, path, url }) => `${person} ${path.split("/").pop()} ${url.searchParams.get("v")}`);
+    const pin = (slug: string, more = {}) => site(slug, { pinned: true, ...more });
+    const reopen = async () => { await act(async () => { window.dispatchEvent(new window.Event("leave")); }); await press("Open sidebar"); };
+
+    it("have their own icons, or the first letter of the title", async () => {
+      pins.alex = [pin("board", { title: "Project board", iconVersion: "v1" }), pin("old", { title: "été 2026" }), pin("broken", { title: "7 ideas", iconVersion: "v1" }), pin("signs", { title: "→ Next" })];
+      icons = { "alex board v1": png };
+      const alex = await add("alex");
+      await draw();
+      assert.deepEqual(asks(), []);
+      await press("Open sidebar");
+      assert.equal(picture("Project board"), `file:///cache/covers/${alex.id}/~board.v1`);
+      assert.deepEqual(["Project board", "été 2026", "7 ideas"].map(mark), ["", "É", "7"]);
+      assert.equal(picture("→ Next"), undefined);
+      assert.doesNotMatch(mark("→ Next"), /→/);
+      await reopen();
+      assert.deepEqual(asks(), ["alex board v1", "alex broken v1"]);
+    });
+
+    it("never show the icon of another account or of an earlier version", async () => {
+      [pins.alex, pins.sam] = [[pin("a", { iconVersion: "v1" })], [pin("a", { iconVersion: "v1" })]];
+      icons = { "alex a v1": png, "alex a v2": png };
+      const sam = await add("sam"), alex = await add("alex");
+      await draw();
+      await press("Open sidebar");
+      assert.equal(picture("Title of a"), `file:///cache/covers/${alex.id}/~a.v1`);
+      const late = Promise.withResolvers<void>();
+      held["sam /api/icons/a"] = late.promise;
+      await act(async () => { openLibrary(sam.id); await settled(); });
+      assert.deepEqual([picture("Title of a"), mark("Title of a")], [undefined, "T"]);
+      await act(async () => { openLibrary(alex.id); late.resolve(); await settled(); });
+      assert.equal(picture("Title of a"), `file:///cache/covers/${alex.id}/~a.v1`);
+      pins.alex = [pin("a", { iconVersion: "v2" })];
+      held["alex /api/icons/a"] = new Promise(() => {});
+      await pull();
+      assert.deepEqual([picture("Title of a"), kept()], [undefined, []]);
+    });
+
+    it("keep their icons while the server cannot be reached", async () => {
+      icons = { "alex a v1": png, "alex b v1": png };
+      const alex = await add("alex");
+      for (const slug of ["a", "b"]) await loadIcon(alex, { ...art(slug), icon: "v1" }, never);
+      const copy = (slug: string, version: string): Copy => ({ account: alex.id, name: slug, slug, title: "Title of " + slug, kind: "folder", version, uses: [], person: "alex", size: 10, keptAt: 0, pin: { updatedAt: 1 } });
+      world = { copies: { ...sampleData.copies, pins: async () => [copy("a", "v1"), copy("b", "v2")] } };
+      [away, asked.length] = [true, 0];
+      await draw();
+      await press("Open sidebar");
+      assert.equal(picture("Title of a"), `file:///cache/covers/${alex.id}/~a.v1`);
+      assert.deepEqual([picture("Title of b"), mark("Title of b"), asks()], [undefined, "T", []]);
+    });
+
+    it("leave no icon behind when the person may not open the artifact any more", async () => {
+      pins.alex = [pin("a", { iconVersion: "v1" })];
+      icons = { "alex a v1": png };
+      await add("alex");
+      await draw();
+      await press("Open sidebar");
+      assert.equal(kept().length, 1);
+      pins.alex = [];
+      await pull();
+      assert.deepEqual([row("Title of a"), kept()], [undefined, []]);
+    });
+
+    it("show the letter if the phone cannot draw the picture", async () => {
+      pins.alex = [pin("a", { iconVersion: "v1" })];
+      icons = { "alex a v1": png };
+      await add("alex");
+      await draw();
+      await press("Open sidebar");
+      await act(async () => { row("Title of a").querySelector("img")!.dispatchEvent(new window.Event("error")); await settled(); });
+      assert.deepEqual([picture("Title of a"), mark("Title of a")], [undefined, "T"]);
+    });
+  });
+
+  it("opens the shelf immediately and prepares every pin, including those past the first twelve", async () => {
+    pins.alex = Array.from({ length: 27 }, (_, n) => site("p" + n, { pinned: true }));
+    const more = Promise.withResolvers<void>(), prepared: string[][] = [];
+    held["more pins"] = more.promise;
+    world = { copies: { ...sampleData.copies, async prepare(_, pins) { prepared.push(pins.map(each => each.slug)); } } };
+    await add("alex");
+    await draw();
+    await press("Open sidebar");
+    const names = () => [...document.querySelectorAll("nav [role=button]")].map(each => each.getAttribute("aria-label")).filter(name => name?.startsWith("Title of p"));
+    assert.equal(names().length, 12);
+    assert.deepEqual(prepared, []);
+    await act(async () => { more.resolve(); await settled(); });
+    assert.deepEqual(names(), Array.from({ length: 27 }, (_, n) => "Title of p" + n));
+    assert.deepEqual(prepared.at(-1), Array.from({ length: 27 }, (_, n) => "p" + n));
+    assert.deepEqual(feeds().map(({ url }) => url.searchParams.get("scope")), ["feed", "pinned", "pinned"]);
+  });
+
+  it("keeps preparing the same pins through pagination and tries them again on refresh", async () => {
+    pins.alex = [site("p", { pinned: true })];
+    sites.alex = Array.from({ length: 30 }, (_, n) => site("a" + n));
+    let runs = 0;
+    world = { copies: { ...sampleData.copies, async prepare() { runs++; } } };
+    await add("alex");
+    await draw();
+    assert.equal(runs, 1);
+    await act(async () => { lists.list.onEndReached!({ distanceFromEnd: 0 }); await settled(); });
+    assert.match(text(), /Title of a29/);
+    assert.equal(runs, 1);
+    await pull();
+    assert.equal(runs, 2);
   });
 
   it("opens a document like every other artifact", async () => {
@@ -520,6 +746,16 @@ describe("the page of a library", () => {
       await visit("slug=a&title=A&version=v3");
       assert.ok(frame());
       assert.deepEqual(addresses(), ["alex a?v=v3", "alex a"]);
+    });
+
+    it("checks for removal of a refused pin even without a manual download", async () => {
+      const checked: string[] = [];
+      world = { async isGone(_, slug) { checked.push(slug); return true; } };
+      await add("alex");
+      refuses = { "a newest": 404 };
+      await visit("slug=a&title=A&pin=12");
+      assert.match(text(), /This artifact isn’t here/);
+      assert.deepEqual(checked, ["a"]);
     });
 
     it("says that it is not here, without its title, and leads back", async () => {
@@ -885,17 +1121,43 @@ describe("the page of a library", () => {
     assert.doesNotMatch(text(), /didn’t load/);
   });
 
-  it("has the folders beside the list, loads them when somebody looks, and leaves both where they were", async () => {
+  it("remembers a pinned collection per account, opens it in one tap, and follows a rename or deletion", async () => {
+    const costs = { id: "c", name: "Costs" };
+    folders.alex = { folders: [costs], assign: {} };
+    const sam = await add("sam"), alex = await add("alex");
+    await draw();
+    await chooseDestination("Collections");
+    await press("Pin Costs to sidebar");
+    assert.deepEqual(collectionPins(alex).map(each => each.id), ["c"]);
+    await chooseDestination("Costs");
+    assert.equal(phone.went.at(-1), 'navigate {"pathname":"/folder/[id]","params":{"id":"c","name":"Costs"}}');
+    await act(async () => { openLibrary(sam.id); await settled(); });
+    await drawer();
+    assert.doesNotMatch(document.querySelector("nav")!.textContent!, /Costs/);
+    costs.name = "Budget";
+    await act(async () => { openLibrary(alex.id); await settled(); });
+    assert.equal(collectionPins(alex)[0]?.name, "Budget");
+    await chooseDestination("Collections");
+    await press("Unpin Budget from sidebar");
+    assert.deepEqual(collectionPins(alex), []);
+    await press("Pin Budget to sidebar");
+    folders.alex.folders = [];
+    await act(async () => { openLibrary(sam.id); await settled(); });
+    await act(async () => { openLibrary(alex.id); await settled(); });
+    assert.deepEqual(collectionPins(alex), []);
+  });
+
+  it("loads collections on the first visit and leaves both lists where they were", async () => {
     sites.alex = [site("a"), site("b")];
     folders.alex = { folders: [{ id: "f1", name: "Harbour" }, { id: "f2", name: "Legal" }], assign: { a: "f1" } };
     await add("alex");
     await draw();
     const list = document.querySelector("article"), loaded = () => [feeds().length, asked.filter(({ path }) => path.includes("folders")).length];
     assert.deepEqual(loaded(), [1, 0]);
-    await tab("Folders");
-    assert.deepEqual([...document.querySelectorAll("[role=button]")].filter(each => !each.closest("[aria-hidden=true]")).map(each => each.getAttribute("aria-label")), ["Harbour, 1 artifact", "Legal, 0 artifacts"]);
-    await tab("All");
-    await tab("Folders");
+    await chooseDestination("Collections");
+    assert.deepEqual([...document.querySelectorAll("[role=button]")].filter(each => !each.closest("[aria-hidden=true]")).map(each => each.getAttribute("aria-label")).filter(label => /artifacts?$/.test(label!)), ["Harbour, 1 artifact", "Legal, 0 artifacts"]);
+    await chooseDestination("All artifacts");
+    await chooseDestination("Collections");
     assert.deepEqual([loaded(), document.querySelector("article") === list], [[1, 1], true]);
     await press("Harbour");
     assert.equal(phone.went.at(-1), 'navigate {"pathname":"/folder/[id]","params":{"id":"f1","name":"Harbour"}}');
@@ -908,7 +1170,7 @@ describe("the page of a library", () => {
     assert.doesNotThrow(() => names.map(encodeURIComponent));
   });
 
-  it("offers no folders without an artifact, and says in one line that there are none", async () => {
+  it("hides the tab strip and has a useful empty state for collections", async () => {
     await add("alex");
     await draw();
     assert.equal(document.querySelector("[role=tab]"), null);
@@ -916,8 +1178,8 @@ describe("the page of a library", () => {
     await act(async () => root.unmount());
     root = createRoot(document.querySelector("main")!);
     await draw();
-    await tab("Folders");
-    assert.match(text(), /No folders yetYou can create them at team\.example\.test$/);
+    await chooseDestination("Collections");
+    assert.match(text(), /No collections yetYou can create them at team\.example\.test$/);
   });
 
   for (const system of ["ios", "android"] as const) it(`leaves a way back to the list if the folders do not come, on ${system}`, async t => {
@@ -926,9 +1188,9 @@ describe("the page of a library", () => {
     await add("alex");
     await draw();
     away = true;
-    await tab("Folders");
+    await chooseDestination("Collections");
     assert.match(text(), /Team can’t be reached/);
-    await tab("All");
+    await chooseDestination("All artifacts");
     assert.equal(button("Title of a").closest("[aria-hidden=true]"), null);
   });
 
@@ -939,10 +1201,10 @@ describe("the page of a library", () => {
     held = { "alex /api/v1/me/folders": late.promise };
     openLibrary(alex.id);
     await draw();
-    await tab("Folders");
+    await chooseDestination("Collections");
     await act(async () => { openLibrary(sam.id); await settled(); });
     late.resolve();
-    await tab("Folders");
+    await chooseDestination("Collections");
     assert.match(text(), /Only for Sam/);
     assert.doesNotMatch(text(), /Only for Alex/);
   });
@@ -959,7 +1221,7 @@ describe("the page of a library", () => {
     assert.equal(document.querySelector("[role=heading]")!.textContent, "Harbour");
     folders.alex.assign = {};
     await pull();
-    assert.match(text(), /This folder is emptyYou can add artifacts to it at team\.example\.test$/);
+    assert.match(text(), /This collection is emptyYou can add artifacts to it at team\.example\.test$/);
     phone.went.length = 0;
     await act(async () => { openLibrary(sam.id); await settled(); });
     assert.deepEqual([phone.went, text()], [["dismissTo /"], ""]);
@@ -973,13 +1235,13 @@ describe("the page of a library", () => {
     await add("alex");
     window.history.replaceState(null, "", "/?id=f1&name=Harbour");
     await draw();
-    await tab("Folders");
+    await chooseDestination("Collections");
     folders.alex = { folders: [legal], assign: {} };
     const rows = () => [...document.querySelectorAll("[role=button]")].map(each => each.getAttribute("aria-label")).filter(name => /artifacts?$/.test(name!));
     assert.deepEqual(rows(), ["Harbour, 1 artifact", "Legal, 0 artifacts"]);
     page = <><Start /><FolderScreen /></>;
     await draw();
-    assert.match(text(), /“Harbour” was deletedIts artifacts are still in your library, under All\.Back to the library$/);
+    assert.match(text(), /“Harbour” was deletedIts artifacts are still in your library, under All artifacts\.Back to the library$/);
     assert.deepEqual(rows(), ["Legal, 0 artifacts"]);
     phone.went.length = 0;
     await press("Back to the library");
@@ -1125,7 +1387,7 @@ describe("the page of a library", () => {
     AccessibilityInfo.announceForAccessibility = words => { spoken.push(words); };
     try {
       await choose("Title of a", "Pin");
-      for (const name of ["Folders", "All", "Folders"]) await tab(name);
+      for (const name of ["Collections", "All artifacts", "Collections"]) await chooseDestination(name);
     } finally { AccessibilityInfo.announceForAccessibility = announceForAccessibility; }
     const said = [...document.querySelectorAll("*")].filter(each => !each.children.length && each.textContent!.startsWith("Couldn’t pin"));
     assert.deepEqual([said.map(each => each.closest("[aria-hidden=true]")), spoken], [[null], ["Couldn’t pin “Title of a”"]]);
@@ -1208,7 +1470,7 @@ describe("the page of a library", () => {
   };
   const words = () => feeds().map(({ url }) => url.searchParams.get("q")).filter(q => q !== null);
   /** The names on the buttons that a person can reach. */
-  const shown = () => [...document.querySelectorAll("[role=button]")].filter(each => !each.closest("[aria-hidden=true]")).map(each => (each.getAttribute("aria-label") ?? each.textContent!).split(",")[0]);
+  const shown = () => [...document.querySelectorAll("[role=button]")].filter(each => !each.closest("[aria-hidden=true], [role=heading]")).map(each => (each.getAttribute("aria-label") ?? each.textContent!).split(",")[0]);
 
   it("searches for what the person has typed after a short pause, with one request", async () => {
     sites.alex = [site("one"), site("two", { pinned: true })];
@@ -1352,7 +1614,7 @@ describe("the page of a library", () => {
     }
     await search.type("thr");
     await search.pause();
-    await act(async () => { [...document.querySelectorAll<HTMLElement>("[role=button]")].find(each => !each.closest("[aria-hidden=true]"))!.click(); await settled(); });
+    await act(async () => { [...document.querySelectorAll<HTMLElement>("[role=button]")].find(each => !each.closest("[aria-hidden=true], [role=heading]"))!.click(); await settled(); });
     await search.type("");
     assert.deepEqual(shown(), ["Title of three", "Title of four", "Title of two", "thr", "ONE", "zero"]);
     assert.match(text(), /Recently opened.*Recent searches/);

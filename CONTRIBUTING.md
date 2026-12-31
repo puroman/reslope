@@ -4,6 +4,23 @@ Start with a person who needs help. Could an account, share, export or published
 already solve their problem? Keep a PR to one topic and send unrelated refactors separately.
 You are responsible for the result and the checks, including work done with a coding agent.
 
+## Start with a small contribution
+
+- **Reproduce a bug.** Search [existing issues](https://github.com/puroman/reslope/issues)
+  first. Report what you expected, the version and the smallest steps that fail.
+  Use synthetic data. Keep tokens, private links and personal files out of reports.
+  Follow [the private reporting instructions](SECURITY.md#reporting-a-vulnerability) for security issues.
+- **Improve an example.** Run [the two-version report](cli/examples/README.md) in a
+  clean directory. If you find a missing step, fix it and check the instructions again.
+  Run `bun run check:readme` for documentation links. The [developer site](website/README.md)
+  has its own browser check.
+- **Propose a feature.** For a large change, describe the task, current workaround
+  and expected outcome in an issue first so maintainers can discuss the scope.
+  Explain how the change works for a person and their agent.
+
+Follow the [code of conduct](CODE_OF_CONDUCT.md). When you open a PR, include
+a short way to verify the result, which checks ran and any limits you found.
+
 ## Design for people and agents
 
 - Give browser actions an equivalent over HTTP or MCP with useful errors and safe retries.

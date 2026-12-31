@@ -13,6 +13,11 @@ import { dropPictures } from "@/pictures";
 import { dropPins } from "@/pins";
 import { allowRecents, dropRecents } from "@/recents";
 import { uploads } from "@/sending";
+import { placement } from "@/native-shortcut";
+import { hideShortcutNames } from "@/shortcut-records";
+
+// Cleanup of OS labels must never keep a session alive when the person signs out.
+const clearLabels = (id: string) => hideShortcutNames(id, placement.hideNames).catch(() => {});
 
 const day = 86_400_000;
 
@@ -48,6 +53,7 @@ export async function loadAccounts() {
   // A new phone gets the list from the old one's backup, but not the secrets. If they are there and cannot be read now, nothing has ended.
   const expired = await Promise.all(all.map(({ id }) => connections.readTokens(id).then(tokens => !tokens, () => false)));
   const libraries = all.map((connection, index) => library(connection, expired[index]));
+  for (const account of libraries) if (account.expired) void clearLabels(account.id);
   show({ libraries, current: libraries.find(({ id }) => id === last?.id) });
   void keepAlive();
   greet();
@@ -57,6 +63,7 @@ export async function loadAccounts() {
 /** Nobody is signed in to this one any more. If the person has signed in again meanwhile, another object has taken its place. */
 function expire(ended?: Library) {
   if (!ended || ended.expired || leaving.has(ended.id) || !accounts?.libraries.includes(ended)) return;
+  void clearLabels(ended.id);
   const { libraries, current } = accounts, expired = { ...ended, expired: true };
   show({ ...accounts, libraries: libraries.map(each => each === ended ? expired : each), current: current === ended ? expired : current });
 }
@@ -111,7 +118,9 @@ export function openLibrary(id: string) {
 async function forget(id: string) {
   // First, as the server can take its time. From the next line on nothing more is kept for this account.
   dropCopies(id);
+  const hiding = clearLabels(id);
   const ended = await requests.signOut(id);
+  await hiding;
   if (!ended.ok) throw new Error("The phone could not delete the secrets");
   try {
     dropCovers(id);

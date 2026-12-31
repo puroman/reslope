@@ -1,14 +1,17 @@
+import { ShortcutEditor, useShortcutLabel } from "./shortcut-editor";
+import { SaveTemplate } from "./template-editor";
+import type { ShellPage } from "./presentation";
 import { Banner, Button, ButtonLink, ConfirmProvider, Dialog, InlineMenu, LucideProvider, MenuItem, MenuLinkItem, NativeDialog, Popover, PopoverClose, Separator, useToast } from "@reslope/ui/design";
 import { cn } from "@reslope/ui/cn";
 import "@reslope/ui/reader/reader.css";
 import "./floating-reader.css";
 import { ReaderLivePanel } from "./reader-live-panel";
-import { menuClass, popup, ReaderGroup } from "./reader-group";
+import { aloneInPlay, menuClass, popup, ReaderGroup } from "./reader-group";
 import { coverClass, stageWrapClass, viewerClass } from "./reader-frame";
 import { cloneElement, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type AnchorHTMLAttributes, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
-import { Link, useLocation, useNavigate, useRevalidator } from "react-router";
-import { ArrowLeft, ArrowRight, ChevronDown, Download, Ellipsis, History, Link2, Pencil, Pin, PinOff, Radio, Share, Trash2, X } from "lucide-react";
+import { Link, useLoaderData, useLocation, useNavigate, useNavigationType, useRevalidator } from "react-router";
+import { ArrowLeft, ArrowRight, ChevronDown, Download, Ellipsis, History, LayoutTemplate, Link2, Pencil, Pin, PinOff, Radio, Share, SquareArrowOutUpRight, Trash2, X } from "lucide-react";
 import SiteDeleteDialog from "@reslope/ui/reader/site-delete-action";
 import { useUpload } from "@reslope/ui/upload/use-upload";
 import { PREVIEW_INTERACTION_EVENT, PREVIEW_SCROLL_EVENT, type ArtifactMetadata, type ReaderVersion } from "@reslope/contracts/browser";
@@ -73,7 +76,7 @@ function comingAt(event: Event) {
   return menu && holds(menu) ? [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(holds) ?? menu : undefined;
 }
 
-type Surface = "menu" | "versions" | "rename" | "download" | "delete";
+type Surface = "shortcut" | "template" | "menu" | "versions" | "rename" | "download" | "delete";
 
 export function ArtifactPage(props: ArtifactPageProps) {
   return <LucideProvider><ConfirmProvider><ArtifactReader {...props} /></ConfirmProvider></LucideProvider>;
@@ -133,7 +136,11 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   /** The button has grown to its row of actions. */
   const [open, setOpen] = useState(false);
   /** The one thing that the menu opened, or the menu itself. */
-  const [surface, changeSurface] = useState<Surface>();
+  const page = useLoaderData<ShellPage>();
+  const canSaveTemplate = page.instance?.features?.includes("template-library") && permissions?.canSaveTemplate
+    && !shareToken && !opened?.byLink && !closed;
+  const arriving = useNavigationType() === "PUSH";
+  const [surface, changeSurface] = useState<Surface | undefined>(canSaveTemplate && arriving && location.state?.asTemplate ? "template" : undefined);
   /** While a version is being restored, its list stays and nothing leads away: the answer belongs there. */
   const restoring = useRef(false);
   const setSurface = useCallback<typeof changeSurface>(next => { if (!restoring.current) changeSurface(next); }, []);
@@ -167,11 +174,12 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   const viewerRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);
   const discussion = artifact.discussion;
+  const shortcutLabel = useShortcutLabel();
   const details = shareToken ? undefined : artifact.details;
   const pins = usePins(shareToken ? null : discussion?.userId ?? null, details?.pinned ? [slug] : undefined);
   const pinned = pins.isPinned(slug);
   const audienceText = useAudienceText();
-  const [message, setMessage] = useState(""), toast = useToast();
+  const [message, setMessage] = useState(arriving && location.state?.templateCopy ? t("Private copy created") : ""), toast = useToast();
   const togglePin = async () => {
     if (await pins.toggle(slug) === pinned) setMessage(t(pinned ? "Could not unpin. Try again." : "Could not pin. Try again."));
     else setMessage(t(pinned ? "Unpinned" : "Pinned"));
@@ -228,18 +236,19 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   const frameKey = JSON.stringify([slug, selectedVersion, shareToken, shareMode, discussion?.userId, previewFile, frameGeneration, binding]);
   const src = previewLocationTarget(
     path(previewTarget(slug, selectedVersion, previewFile ?? "", shareToken, binding)) +
-      (gallery ? "&__artifact_gallery=1" : ""), opened ? "" : location.search, "", // a notification's address is not the artifact's business
+      (gallery ? "&__artifact_gallery=1" : ""), opened || page.page === "launch" ? "" : location.search, "", // a notification's address is not the artifact's business
   );
   const arrival = usePreviewArrival(frameRef, frameKey, src, previewFile);
   const lost = arrival === "missing" || arrival === "failed" ? arrival : undefined;
   const sendPreviewTheme = useReaderCanvas(frameRef, frameKey, arrival === "silent" ? isPage(previewFile) ? "page" : "file" : undefined);
   useArtifactOnItsWay(!arrival);
-  /** The frame in which the document viewer shows one page at a time, as high as the frame. Any page can say so, which is harmless: it only gets a lower frame itself, until the next page loads. */
+  /** The frame in which the document viewer shows one page at a time, as high as the frame. Any page can say so, which is harmless: it only gets a lower frame itself, and in the app no comments and no buttons beside it but Back, until the next page loads. */
   const [slideshow, setSlideshow] = useState<string>();
   useFrameMessage(frameRef, data => {
     const { event, detail } = (data.artifactDocViewer ?? {}) as { event?: unknown; detail?: unknown };
     if (event === "slideshow") setSlideshow(detail === "enter" ? frameKey : undefined);
   });
+  const alone = aloneInPlay && slideshow === frameKey;
   const fragmentBridge = useRef<ReturnType<typeof bindPreviewLocation>>(null);
   useLayoutEffect(() => {
     const frame = frameRef.current;
@@ -268,7 +277,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     return () => { stop?.(); setDataTime(undefined); };
   }, [controls, sharesData, frameKey, servesComposer, confirmDownload, dataRequest]);
   const freshness = controls && dataTime?.frame === frameKey &&
-    <DataFreshness className={cn("reader-data-freshness inline-flex flex-wrap items-baseline gap-x-2", noteClass)} updatedAt={dataTime.time} />;
+    <DataFreshness className={cn("reader-data-freshness inline-flex basis-full flex-wrap items-baseline gap-x-2", noteClass)} updatedAt={dataTime.time} />;
   const route = shareToken ? `/v/${encodeURIComponent(shareToken)}` : `/s/${encodeURIComponent(slug)}`;
   const preview = <iframe key={frameKey} className={cn("fs-frame", closed && "invisible")} ref={frameRef} aria-label={t("Preview of {artifact}", { artifact: title })} data-preview-src={src}
     onLoad={() => { sendPreviewTheme(); setSlideshow(undefined); }} referrerPolicy="no-referrer" allow="fullscreen" sandbox={artifact.kind === "folder"
@@ -359,9 +368,9 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   /** What closes late takes only itself away, not what the reader opened since. */
   const show = (name: Surface) => (open: boolean) => setSurface(now => open ? name : now === name ? undefined : now);
   const menu = <>
-    {(level || freshness || Boolean(details?.participants?.length)) && <div role="presentation" className="reader-access grid gap-2 px-3 pt-2 pb-1.5">
+    {(level || freshness || Boolean(details?.participants?.length)) && <div role="presentation" className="reader-access flex flex-wrap items-center justify-between gap-2 px-3 pt-2 pb-1.5">
       {level && <span className="flex items-center gap-3 text-base/6 [&>svg]:size-5 [&>svg]:flex-none [&>svg]:text-muted-foreground"><AccessIcon aria-hidden="true" />{level}</span>}
-      <ReaderPeople className="justify-self-start" participants={details?.participants} max={5} />
+      <ReaderPeople participants={details?.participants} max={5} />
       {freshness}
     </div>}
     {(level || freshness) && <Separator />}
@@ -370,8 +379,10 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     {directoryAction}
     {!shareToken && !opened?.byLink && <>
       <MenuItem label={t(pinned ? "Unpin" : "Pin")} icon={pinned ? <PinOff size={16} /> : <Pin size={16} />} disabled={pins.pending.has(slug)} onClick={() => { fold(); setSurface(undefined); void togglePin(); }} />
+      {shortcutLabel && discussion?.userId && <MenuItem label={shortcutLabel} icon={<SquareArrowOutUpRight size={16} />} onClick={pick("shortcut")} />}
       {discussion?.userId && <OpenInApp slug={slug} version={rememberedVersion} account={discussion.userId} />}
       <MenuItem label={t("Download")} icon={<Download size={16} />} onClick={pick("download")} />
+      {canSaveTemplate && <MenuItem label={t("Save as template")} icon={<LayoutTemplate size={16} />} onClick={pick("template")} />}
       {permissions?.canRename && <MenuItem label={t("Rename")} icon={<Pencil size={16} />} onClick={pick("rename")} />}
       {permissions?.canDelete && <MenuItem label={t("Delete")} tone="danger" icon={<Trash2 size={16} />} onClick={pick("delete")} />}
     </>}
@@ -421,6 +432,8 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
         </div>}
       </div>
     </div>
+    {surface === "shortcut" && discussion?.userId && <ShortcutEditor slug={slug} viewer={{ userId: discussion.userId, siteId: discussion.siteId }} close={closeSurface} finalFocus={toggle} />}
+    {surface === "template" && canSaveTemplate && <SaveTemplate slug={slug} onSaved={setMessage} close={closeSurface} finalFocus={toggle} />}
     {surface === "rename" && <RenameDialog slug={slug} title={title} onSaved={() => { refresh(); setMessage(t("Renamed")); }} onClose={closeSurface} finalFocus={toggle} />}
     {surface === "delete" && <SiteDeleteDialog slug={slug} title={title} onClose={closeSurface} onDeleted={() => {
       const listing = lastListing(basePath);
@@ -454,7 +467,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
         {wayOut && <VersionLink className="reader-way-out flex min-h-11 max-w-full min-w-0 items-center underline underline-offset-3" href={wayOut.href} title={wayOut.label} onClick={follow}><span className="truncate">{wayOut.label}</span></VersionLink>}
         {!wayOut && move?.word && <Button variant="ghost" size="sm" className="-me-3 min-h-11 px-3 text-[length:inherit] underline underline-offset-3" onClick={move.open}>{move.word.next}</Button>}
       </>}
-      panel={{ word: older ? "older" : status?.draft ? "draft" : word ? "retired" : null, open: sharing ? "share" : covered || comparison ? "dialog" : surface ? "more" : null, menu: surface === "menu",
+      panel={{ word: older ? "older" : status?.draft ? "draft" : word ? "retired" : null, open: sharing ? "share" : covered || comparison || alone ? "dialog" : surface ? "more" : null, menu: surface === "menu",
         comments: Boolean(discussion), shares: !closed && !opened?.byLink, menus: !closed && menus, saving: savingShare,
         first: !closed && wayOut && <MenuLinkItem closeOnClick label={wayOut.label} icon={<ArrowRight size={16} />} render={<VersionLink href={wayOut.href} />} onClick={follow} />,
         share: on => { if (on) share(); else setSharing(null); },
@@ -495,8 +508,8 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
       anchor={sharing} independent={independentShare} refresh={refresh} onSaving={now => { savingShare.current = now; }} onClose={() => setSharing(null)} />}
     {discussion && <CommentSession.Provider value={{ auth: { loading: false, oidcEnabled: discussion.oidcEnabled,
       user: discussion.userId ? { id: discussion.userId } : null }, replaceBrowserUrl: replaceUrl }}>
-      <CommentWorkspace key={JSON.stringify([discussion.siteId, version.id, discussion.shareId, discussion.userId])}
-        visible={!livePanel && controls && !sharing}
+      <CommentWorkspace key={JSON.stringify([discussion.siteId, discussion.shareId, discussion.userId])}
+        visible={!livePanel && controls && !sharing && !alone}
         floating={{ reveal, actionSlot, indicatorSlot, home: toggle, compare: setComparison }}
         slug={slug} scope={{ siteId: discussion.siteId, versionId: version.id,
           entry: discussion.shareId ? { kind: "share", shareId: discussion.shareId } : { kind: "main" } }}

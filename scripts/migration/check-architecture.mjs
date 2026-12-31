@@ -19,7 +19,7 @@ const owners = {
   cli: [],
 };
 /** The phone app draws its own screens, so it takes only the rules behind them from the web interface. */
-const phoneParts = ["packages/ui/comments/core", "packages/ui/upload/core"];
+const phoneParts = ["packages/ui/templates/model.ts", "packages/ui/comments/core", "packages/ui/upload/core"];
 const roots = Object.keys(owners);
 const { workspaces } = JSON.parse(readFileSync("package.json", "utf8"));
 for (const file of globSync(workspaces.map(pattern => pattern + "/package.json"))) {
@@ -28,6 +28,8 @@ for (const file of globSync(workspaces.map(pattern => pattern + "/package.json")
 const inside = (file, directory) => file === directory || file.startsWith(directory + "/");
 /** Cores that receive storage, the database and the clients from their caller, with the few files they may import. */
 const guarded = { "src/lib/publishing": [], "src/lib/uploads": ["src/lib/errors.ts"], "src/lib/archives": ["src/lib/errors.ts", "node:buffer", "node:zlib"],
+  "src/lib/template-library": ["@reslope/contracts/templates", "@reslope/contracts/capabilities", "src/lib/errors.ts", "zod"],
+  "packages/ui/templates/model.ts": ["react", "@reslope/contracts/templates"],
   "src/lib/editing": ["src/lib/errors.ts"],
   "src/lib/reading": ["src/lib/errors.ts", "src/lib/retrieval/read.ts", "@reslope/contracts/retrieval", "@reslope/contracts/package-contract"],
   "src/lib/retrieval/read.ts": ["node:crypto"], "src/lib/retrieval/tokens.ts": ["src/lib/metadata-model.ts"],
@@ -36,7 +38,8 @@ const guarded = { "src/lib/publishing": [], "src/lib/uploads": ["src/lib/errors.
   "src/lib/packages": ["src/lib/archives/tree.ts", "src/lib/archives/zip.ts", "src/lib/errors.ts", "src/lib/metadata-model.ts", "src/lib/rbac-store.ts",
     "src/lib/viewing/package-directory.ts", "@reslope/contracts/package-contract", "@reslope/contracts/package-job"],
   "src/lib/errors.ts": [], "packages/contracts/src/portable": [],
-  "packages/connections/src": [], "apps/desktop/src/rules.ts": ["@reslope/connections"],
+  "packages/connections/src": [], "apps/desktop/src/rules.ts": ["@reslope/connections", "@reslope/contracts/launch"],
+  "packages/contracts/src/launch.ts": [],
   "apps/desktop/src/servers": ["@reslope/connections", "@reslope/connections/check"],
   "apps/desktop/src/agents": ["apps/desktop/src/store.ts", "node:fs/promises", "node:path"],
   "apps/desktop/src/links": ["apps/desktop/src/store.ts", "node:crypto", "node:fs/promises", "node:path", "node:timers/promises", "fflate",
@@ -148,9 +151,9 @@ function violation(importer, specifier) {
   }
   if (to === from) return;
   if (core === "apps/desktop/src/links" && guarded[core].includes(specifier)) return;
-  // The rest of the desktop app only takes language helpers from the contracts.
-  if (from === "apps/desktop" && specifier === "@reslope/contracts/i18n") return;
-  if (from === "apps/mobile" && to === "packages/ui" && !phoneParts.some(part => target && inside(target, part))) return "the phone app takes only the comment and upload cores of packages/ui";
+  // The shell shares only the language helpers and the I/O-free launch address parser with the other readers.
+  if (from === "apps/desktop" && (specifier === "@reslope/contracts/i18n" || specifier === "@reslope/contracts/launch")) return;
+  if (from === "apps/mobile" && to === "packages/ui" && !phoneParts.some(part => target && inside(target, part))) return "the phone app takes only portable comment, template and upload logic from packages/ui";
   if (to && !owners[from].includes(to)) return `${from} cannot depend on ${to}`;
   if (to && !named) return "cross-workspace imports must use a package export";
   if (target && !to && !inside(target, "node_modules")) {
@@ -256,6 +259,10 @@ for (const [file, source] of [
   ["src/lib/requests/probe.ts", 'import("../api-http")'],
   ["src/lib/requests/probe.ts", 'export const read = (r: Request) => r.url'],
   ["src/lib/requests/probe.ts", 'export const host = process.env.HOST'],
+  ["src/lib/template-library/probe.ts", 'import "@/lib/db"'],
+  ["src/lib/template-library/probe.ts", 'import "@/lib/api-http"'],
+  ["packages/ui/templates/model.ts", 'import "react-dom"'],
+  ["apps/mobile/src/probe.ts", 'import "@reslope/ui/runtime"'],
   ["src/lib/retrieval/probe.ts", 'import "../api-http/body"'],
   ["packages/contracts/src/catalog/probe.ts", 'import { z } from "zod"'],
   ["src/lib/retrieval/extract/probe.ts", 'import { getStorage } from "@/lib/storage"'],

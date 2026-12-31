@@ -1,5 +1,5 @@
 import type { BrowserAccount } from "@reslope/contracts/browser";
-import { ChevronDown, LogIn, LogOut, Repeat, Settings, User2 } from "lucide-react";
+import { ChevronDown, Ellipsis, LogIn, LogOut, Repeat, Settings, User2 } from "lucide-react";
 import { useState } from "react";
 import { errorText } from "./account/classes";
 import { signOut, switchAccount } from "./account/switch-account";
@@ -15,7 +15,8 @@ import UserAvatar from "./user-avatar";
 export type AccountLink = UiLink;
 type Props = {
   account: BrowserAccount & { loading?: boolean; error?: boolean };
-  variant?: "avatar" | "button";
+  /** "more" is the "…" beside a name that is already on the screen. */
+  variant?: "avatar" | "button" | "more";
   path: string;
   configured: boolean;
   hasSessionHint: boolean;
@@ -49,6 +50,7 @@ export default function AccountButton({ account, variant, configured, path, hasS
     return avatar ? <span className={slot}>{link}</span> : link;
   }
 
+  if (variant === "more" && !user) return null;
   if (loading) {
     if (!avatar) return null;
     if (configured && path === "/" && !hasSessionHint) return signIn();
@@ -78,6 +80,7 @@ export default function AccountButton({ account, variant, configured, path, hasS
       className={cn("avatar", touchArea, picture, "relative grid place-items-center bg-(--color-bg-active) text-[13px]/[18px] font-medium text-foreground sm:text-xs/4")}>
       <UserAvatar src={user.avatarUrl} name={name} />
     </Pressable>
+    : variant === "more" ? <Button variant="ghost" iconOnly aria-label={t("Account")}><Ellipsis aria-hidden="true" /></Button>
     : <Button title={email ?? undefined}><User2 size={14} /> {name} <ChevronDown aria-hidden="true" size={14} /></Button>}>
     <div className="px-2 py-1.5">
       <p className="m-0 truncate font-medium" title={name}>{name}</p>
@@ -92,6 +95,7 @@ export default function AccountButton({ account, variant, configured, path, hasS
         onClick={() => signOut({ leave: another => void leave(another), close: () => setOpen(false), path: mounted })} />
     </>}
   </Menu>;
+  if (variant === "more") return control;
   const placed = <span className="account-trigger inline-flex items-center">{control}</span>;
   return avatar ? <span className={cn(slot, pictureSlot)}>{placed}</span> : placed;
 }

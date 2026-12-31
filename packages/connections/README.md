@@ -111,6 +111,10 @@ in the program throw, such as an invalid server address in `start`.
   signed in here already, `finish` answers `already-signed-in` and their connection keeps
   working. The same address then takes another account. An account that you signed out
   of but kept in the list is signed in again, with `added: false`.
+- **`acceptAccount`** in `start` can restrict a new connection to the account
+  that created a shortcut. If the verified account fails the check, `finish`
+  returns `wrong-account` and revokes the new approval. Existing connections
+  keep their tokens. The person can try the original account again.
 - **`finish`** renews the connection if the person already has one on this server.
   It first ends the earlier approval and its session, so call `openSession` next. If
   the server does not confirm that, nothing changes here: open the address again.

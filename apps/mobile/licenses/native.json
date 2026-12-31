@@ -7,12 +7,15 @@
     "expo-asset": "58.0.21",
     "expo-constants": "58.0.16",
     "expo-crypto": "58.0.9",
+    "expo-eas-client": "58.0.2",
     "expo-file-system": "58.0.18",
     "expo-font": "58.0.12",
     "expo-glass-effect": "58.0.6",
     "expo-intent-launcher": "58.0.3",
+    "expo-json-utils": "58.0.1",
     "expo-keep-awake": "58.0.4",
     "expo-linking": "58.0.18",
+    "expo-manifests": "58.0.1",
     "expo-modules-core": "58.2.4",
     "expo-modules-jsi": "58.0.24",
     "expo-navigation-bar": "58.0.4",
@@ -21,7 +24,10 @@
     "expo-sharing": "58.0.25",
     "expo-splash-screen": "58.0.16",
     "expo-status-bar": "58.0.6",
+    "expo-structured-headers": "58.0.1",
     "expo-system-ui": "58.0.7",
+    "expo-updates": "58.0.25",
+    "expo-updates-interface": "58.0.1",
     "expo-web-browser": "58.1.0",
     "react-native": "0.88.2",
     "react-native-gesture-handler": "3.3.0",
@@ -51,6 +57,13 @@
       "license": "MIT",
       "texts": [
         "Hermes"
+      ]
+    },
+    {
+      "name": "ReachabilitySwift",
+      "license": "MIT",
+      "texts": [
+        "ReachabilitySwift"
       ]
     },
     {

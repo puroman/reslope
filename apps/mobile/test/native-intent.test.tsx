@@ -2,6 +2,16 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
 import { redirectSystemPath } from "../src/app/+native-intent.ts";
 
+it("routes only a local shortcut key and checks a repeated launch anew", () => {
+  const key = "a01c".repeat(8), path = "dev.reslope.app:/launch/" + key;
+  const first = redirectSystemPath({ path, initial: true });
+  const second = redirectSystemPath({ path, initial: false });
+  for (const route of [first, second]) assert.match(route!, new RegExp("^/launch/" + key + "\\?turn=[0-9]+$"));
+  assert.notEqual(first, second);
+  for (const wrong of [path + "?next=a", path + "#x", path.slice(0, -1), path + "/", path.replace(":/", "://"),
+    path.replace(key, key.toUpperCase()), "https://test.invalid/launch/" + key, "/launch/" + key, path.replace("/launch/", "/signed-in/../launch/")]) opensNothing(wrong);
+});
+
 const sample = "dev.reslope.app:/state/first-typing";
 beforeEach(() => { (globalThis as any).__DEV__ = true; });
 afterEach(() => { delete (globalThis as any).__DEV__; });

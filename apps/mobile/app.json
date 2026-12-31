@@ -3,15 +3,16 @@
     "name": "Reslope",
     "slug": "reslope",
     "scheme": "dev.reslope.app",
-    "version": "0.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "platforms": ["ios", "android"],
     "icon": "./assets/icon.png",
     "ios": {
       "bundleIdentifier": "dev.reslope.app",
+      "supportsTablet": true,
       "infoPlist": {
         "UISupportedInterfaceOrientations": ["UIInterfaceOrientationPortrait", "UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight"],
+        "UISupportedInterfaceOrientations~ipad": ["UIInterfaceOrientationPortrait", "UIInterfaceOrientationPortraitUpsideDown", "UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight"],
         "NSAppTransportSecurity": { "NSAllowsArbitraryLoads": true },
         "NSLocalNetworkUsageDescription": "Reslope needs this to open a server on your own network."
       },
@@ -41,6 +42,7 @@
     "plugins": [
       "./plugins/cleartext.cjs",
       "./plugins/pdf-process.cjs",
+      "./modules/apple-shortcuts/app.plugin.cjs",
       "./plugins/share.cjs",
       "expo-router",
       ["expo-secure-store", { "faceIDPermission": false }],

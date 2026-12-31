@@ -18,8 +18,9 @@ import { useFeedItemActions } from "./feed-item-actions";
 import { FeedResults } from "./feed-results";
 import { FolderControls, PlaceMenu } from "./folder-controls";
 import type { translator } from "./i18n";
-import { isVisitor, type HomePage, type Presentation } from "./presentation";
+import { hasTemplates, isVisitor, type HomePage, type Presentation } from "./presentation";
 import { useFreshLibrary } from "./use-fresh-library";
+import { usePinnedCollections } from "./use-pinned-collections";
 
 /** How far each entry of the history was scrolled, and each address when it was last open, for the ways back to them. */
 const scrolled = new Map<string, number>();
@@ -39,12 +40,14 @@ export function Directory({ listing, t, recent }: { listing: Presentation; recen
   const { revalidate } = useRevalidator();
   const navigate = useNavigate();
   const { key, pathname, search, state } = useLocation();
-  const missed = useRouteLoaderData<HomePage>("home")?.missed;
+  const home = useRouteLoaderData<HomePage>("home"), missed = home?.missed;
+  const templates = hasTemplates(home, listing);
   const scroller = useRef<HTMLDivElement>(null);
   useFreshLibrary(scroller, !missed && !recent && !isVisitor(listing));
   const address = pathname + search, back = Boolean(state?.back);
-  const itemActions = useFeedItemActions(listing);
+  const itemActions = useFeedItemActions(listing, templates);
   const { items, total, query, folders, viewer } = listing;
+  const pinnedCollections = usePinnedCollections(listing);
   const place = recent ? "recent" : query.scope;
   const folderId = "folder" in query ? query.folder : "all";
   const folder = folders?.find(({ id }) => id === folderId);
@@ -87,23 +90,23 @@ export function Directory({ listing, t, recent }: { listing: Presentation; recen
     change({ scope: "", folder: "", tag: "", kind: "", sharing: "" });
     // This button goes. The closed sidebar takes no keyboard, and then the page has it.
     document.getElementById("main")?.focus({ preventScroll: true });
-    document.getElementById("feed-filters")?.querySelector("input")?.focus();
+    document.querySelector<HTMLInputElement>("aside input, .app-search input")?.focus();
   }}>{t("Search everywhere")}</Button>;
 
   const name = q ? <><span className="max-sm:hidden">{t("Results for “{q}”", { q })}</span><span className="sm:hidden">“{q}”</span></>
-    : folder?.name ?? (folderId === "unfiled" ? t("No folder") : query.tags.join(", ") || t(SCOPES.find(([scope]) => scope === place)![1]));
+    : folder?.name ?? (folderId === "unfiled" ? t("No collection") : query.tags.join(", ") || t(SCOPES.find(([scope]) => scope === place)![1]));
   const heading = hidden.length ? <>{name}{", " + hidden.join(", ")}</> : name;
   const menu = filtered ? <Tooltip label={t("Clear filters")}>
     <Button variant="ghost" size="sm" iconOnly aria-label={t("Clear filters")} onClick={() => change({ ...Object.fromEntries(FILTERS.map(filter => [filter, ""])), ...(folderId === "unfiled" && { folder: "" }) })}><X aria-hidden="true" /></Button>
   </Tooltip> : folder
-    ? <FolderControls key={folderId} folder={folder} local={!viewer} onSaved={() => void revalidate()} onDeleted={() => change({ folder: "" })} />
+    ? <FolderControls key={folderId} folder={folder} local={!viewer} pins={pinnedCollections} onSaved={() => void revalidate()} onDeleted={() => change({ folder: "" })} />
     : recent && recent.items.length > 0 && <PlaceMenu label={t("View history")}><MenuItem label={t("Clear history")} onClick={() => void clearHistory()} /></PlaceMenu>;
 
   function empty(): [icon: ReactElement, title: string, text?: string, action?: ReactNode] {
     const nothing = t("Nothing here yet");
     if (q) return [<Search key="icon" />, t("Nothing found"), where ? t("Nothing in {place} matches “{q}”.", { place: where, q }) : t("No artifact matches “{q}”.", { q }), everywhere];
     if (filtered) return [<Search key="icon" />, t("Nothing found"), t("No artifact matches these filters.")];
-    if (folder) return [<Folder key="icon" />, t("This folder is empty"), t("Move an artifact here from its “…” menu.")];
+    if (folder) return [<Folder key="icon" />, t("This collection is empty"), t("Move an artifact here from its “…” menu.")];
     if (recent) return [<Clock3 key="icon" />, nothing, t("Artifacts you open in this browser appear here.")];
     if (place === "pinned") return [<Shapes key="icon" />, nothing, t("Pin an artifact to find it here.")];
     if (place === "collab") return [<Shapes key="icon" />, nothing, t("Artifacts that people share with you appear here.")];

@@ -2079,6 +2079,33 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     expect(await done({ token: "not-a-token" }, "server", "info", "--check")).toMatchObject({ version: release, features: expect.arrayContaining(["exact-account"]), checks: { up: { result: "ok" }, ready: { result: "ok" } } });
   });
 
+  it("template commands make a private copy, pin a reviewed version and keep the copies after removal", async () => {
+    const run = (...args: string[]) => done("owner", "templates", ...args);
+    const first = (await run("search", "track", "sales", "opportunities")).templates[0];
+    expect(first).toMatchObject({ id: "builtin-crm", scope: "builtin" });
+    expect(await run("show", first.id)).toMatchObject({ entry: "index.html", versionId: first.versionId });
+    const use = ["use", first.id, "--title", "Customer accounts", "--request-id", crypto.randomUUID()];
+    const copy = await run(...use);
+    expect(await run(...use)).toEqual(copy);
+    expect(await done("owner", "access", "show", copy.slug)).toMatchObject({ artifacts: [{ audience: "private" }] });
+    expect((await get("team", "/api/v1/artifacts/" + copy.slug)).status).toBe(404);
+    const source = await run("source", copy.slug);
+    expect(source).toMatchObject({ versionId: copy.versionId, files: ["index.html"] });
+    const save = ["save", copy.slug, "--title", "Account follow-up", "--version-id", source.versionId, "--confirm-files", "--request-id", crypto.randomUUID()];
+    const saved = await run(...save);
+    expect(saved).toMatchObject({ scope: "personal", versionId: source.versionId });
+    expect((await run(...save)).id).toBe(saved.id);
+    expect((await get("team", "/api/v1/templates/" + saved.id)).status).toBe(404);
+    const title = "Account renewal checklist";
+    expect(await run("update", saved.id, "--title", title)).toMatchObject({ title, versionId: source.versionId });
+    expect((await run("search", title, "--scope", "personal")).templates[0]).toMatchObject({ id: saved.id });
+    const again = await run("use", saved.id);
+    expect(again.slug).not.toBe(copy.slug);
+    expect(await run("delete", saved.id, "--yes")).toMatchObject({ ok: true });
+    expect((await run("search", title, "--scope", "personal")).templates).toEqual([]);
+    for (const item of [copy, again]) expect(await done("owner", "info", item.slug)).toMatchObject({ currentVersionId: item.versionId });
+  });
+
   it("a token that only reads", async () => {
     const readerOf = async (account: FeedAccount): Promise<Caller> => {
       const made = await fetch(server!.base + "/api/v1/me/tokens", { method: "POST", headers: { ...await cookie(account), "content-type": "application/json", origin: "http://cli.example.test" }, body: JSON.stringify({ name: "Reader", access: "read" }) });
@@ -2114,8 +2141,14 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     await done(reader, "pull", slug, copy);
     writeFileSync(join(copy, "index.html"), "<!doctype html><title>Tide</title><p>Changed</p>");
     const state = async () => ({ info: await mine("info", slug, "--shares"), live: await mine("data", "ls", live), access: await mine("access", "people", slug), threads: await mine("comments", "list", slug), folders: await mine("folders", "list"), find: await mine("find"), uploads: await mine("uploads", "list"), defaults: await mine("defaults", "show"), pins: await mine("pins", "list"), news: await mine("notifications", "list") });
+    const saveTemplate = [slug, "--title", "Personal tide", "--version-id", version, "--confirm-files"];
+    const template = await mine("templates", "save", ...saveTemplate);
+    expect(await done(reader, "templates", "show", template.id)).toMatchObject({ versionId: version });
+    expect(await done(reader, "templates", "source", slug)).toMatchObject({ versionId: version });
     const was = await state(), rows = json("rows.json", [{ id: "2", n: 1 }]);
     const refused: Record<string, string[][]> = {
+      "templates use": [[template.id]], "templates save": [saveTemplate],
+      "templates update": [[template.id, "--title", "X"]], "templates delete": [[template.id, "--yes"]],
       publish: [[page]], update: [[slug, page, "--expected-version", version]], fork: [[slug]], delete: [[slug], [slug, other, "--yes"]], transfer: [[slug, "--to", member, "--yes"]],
       edit: [[slug, "index.html", "--old", "Tide", "--new", "X", "--expected-version", version], [slug, page, "--file", "index.html", "--expected-version", version]],
       set: [[slug, "--title", "X"], [slug, "--folder", "none"]], tags: [[slug, "email"]], preview: [[slug, "--auto"]], "lifecycle set": [[slug, "retired"]], "versions restore": [[slug, version]], "versions official": [[slug, version]],
@@ -2139,6 +2172,8 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     }
     expect(wrong).toEqual([]);
     expect(await state()).toEqual(was);
+    expect(await mine("templates", "show", template.id)).toMatchObject({ title: template.title, versionId: version });
+    await mine("templates", "delete", template.id, "--yes");
     // Whoever may not see who can open it, may not with any token.
     const seen = await reslope("team", "access", slug);
     expect(seen).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining('"forbidden"') });
