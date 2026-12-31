@@ -13,6 +13,7 @@ export const serverFeatures = {
   "app-sign-in-phone": "Sign-in for `reslope-app` may also return to exactly `dev.reslope.app:/signed-in`",
   "artifact-icons": "An artifact in `GET /api/v1/feed` whose `reslope.json` names an icon has `iconVersion`, and `GET /api/icons/<slug>?v=<iconVersion>` gives the picture as a PNG",
   "artifact-launch": "`GET /api/v1/artifacts/<slug>/launch` identifies a shortcut for the current account. Opening it checks access again",
+  "collection-entries": "With `entries=collections`, `GET /api/v1/feed` pages personal collections, including empty ones, with up to three visible previews each",
   "comments-overview": "`GET /api/v1/artifacts/<slug>/comments/overview` gives the totals of the open threads, and where the 300 most recently updated ones are. `versionId` is required",
   "comments-unique-quote": "With `uniqueQuote: true`, `POST /api/v1/artifacts/<slug>/comments` starts a thread only if the web page has the words in `anchor.quote.exact` exactly once. Otherwise it answers 422 with `quote_not_found` or `quote_not_unique`",
   "exact-account": "`PUT /api/v1/tenants/<tenantId>/members` and `POST /api/v1/admin/artifacts/<slug>/owner` take `userId` beside `email`, and refuse if that account has not verified the address",

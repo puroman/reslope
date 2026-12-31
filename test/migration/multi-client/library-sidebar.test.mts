@@ -95,6 +95,10 @@ for (const mount of mounts) {
       await ann.waitForSelector("[data-collection-id]");
       assert.deepEqual((await ann.$$eval("[data-collection-id]", cards => cards.map(card => [".ds-card-title", ".ds-card-meta"].map(part => card.querySelector(part)!.textContent!.split(" · ")[0]).join(": ")))).sort(),
         ["Customer interviews: 0 artifacts", "Fixture folder: 1 artifact", "Quarterly reviews: 1 artifact"]);
+      const sent = await ann.evaluate(async address => (await (await fetch(address)).json()).entries.map(({ id }: { id: string }) => id), mount + "/api/v1/feed?entries=collections");
+      const inOrder = await ann.$$eval("[data-collection-id]", cards => cards.map(card => (card as HTMLElement).dataset.collectionId));
+      assert.deepEqual(inOrder, sent, "in the order of the server");
+      assert.notDeepEqual(inOrder, (await ann.evaluate(async address => (await (await fetch(address)).json()).folders.folders.map(({ id }: { id: string }) => id), mount + "/api/v1/feed")), "which is not that of an older one");
       await ann.click(`[data-collection-id="${folder.id}"] button[aria-label="Collection actions"]`);
       await ann.locator('::-p-aria([name="Pin to sidebar"][role="menuitem"])').click();
       const row = `#feed-pins [data-folder-id="${folder.id}"]`;
