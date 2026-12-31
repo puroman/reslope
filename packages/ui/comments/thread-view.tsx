@@ -14,7 +14,7 @@ import { useLocale, useT } from "./locale";
 import { commentAnchorLabel, commentAnchorSource, editedAfterReply, timeAgo } from "./presentation";
 import { ReactionPicker, Reactions } from "./reactions";
 
-const passageClass = cn("thread-passage m-0 block max-w-full border-l-2 border-ring px-2 text-left text-(--color-text-secondary) max-sm:text-[13px]/[18px] sm:text-xs/4");
+const passageClass = cn("thread-passage m-0 block max-w-full border-l-2 border-ring px-2 text-left text-(--color-text-secondary) max-sm:text-note sm:text-xs/4");
 /* They show with the pointer or the keyboard on them, and stay while one of their menus is open. */
 const toolsClass = cn("absolute top-0 right-0 flex rounded-lg bg-(--glass-strong) pointer-coarse:gap-3",
   "[@media(hover:hover)]:[&:not(:hover>*,:focus-within,:has([open],[aria-expanded=true]))]:opacity-0");
@@ -88,7 +88,7 @@ export function ThreadView({ detail, unreadReplies, elsewhere, userId, busy, end
       {actions.openOriginal && <Pressable className={inlineLink} onClick={actions.openOriginal}>{t("Open version {n}", { n: number })}</Pressable>}
     </div>}
     {notices}
-    {answer && !resolved && <div className="mt-3 grid gap-2 rounded-[10px] bg-(--color-success-subtle) px-3 py-2">
+    {answer && !resolved && <div className="mt-3 grid gap-2 rounded-box bg-(--color-success-subtle) px-3 py-2">
       <p className="m-0 flex items-center gap-1.5 text-(--color-text-secondary)"><CircleCheck size={16} className="flex-none text-success" /><b className="font-medium text-success">{answered}</b>
         {answer.resultAssociation?.actorKind === "agent" && <span>{t("Agent")}</span>}</p>
       <div className="flex flex-wrap gap-2">
@@ -167,7 +167,7 @@ export function DeleteConfirm({ busy, onDelete, onCancel }: { busy: boolean; onD
   const t = useT();
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => { box.current?.querySelector<HTMLElement>("button:last-child")?.focus(); }, []);
-  return <div ref={box} className={cn("comment-delete-confirm mt-3 flex flex-wrap items-center gap-2 rounded-[10px] bg-accent p-3", bodyText)} role="alertdialog" aria-labelledby="comment-delete-question"
+  return <div ref={box} className={cn("comment-delete-confirm mt-3 flex flex-wrap items-center gap-2 rounded-box bg-accent p-3", bodyText)} role="alertdialog" aria-labelledby="comment-delete-question"
     onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onCancel(); } }}>
     <p id="comment-delete-question" className="m-0 basis-full">{t("Delete this comment? The replies stay.")}</p>
     <Button variant="danger" size="sm" aria-disabled={busy || undefined} onClick={() => { if (!busy) onDelete(); }}>{t("Delete")}</Button>

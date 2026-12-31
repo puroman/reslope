@@ -22,7 +22,7 @@ export function ReaderLivePanel({ slug, title, viewerId, initialGoogleResult, in
     window.history.replaceState(window.history.state, "", url);
   }, [returned]);
   return <ReaderPanel className="reader-live-panel [&_h2]:flex-none" title={<>{t("Live")} <Chip>{t("Beta")}</Chip></>} closeLabel={t("Close Live")} close={close}
-    after={<span className="min-w-0 flex-1 truncate text-end text-[13px]/[18px] text-(--color-text-secondary) sm:text-xs/4" title={title}>{title}</span>}>
+    after={<span className="min-w-0 flex-1 truncate text-end text-note text-(--color-text-secondary) sm:text-xs/4" title={title}>{title}</span>}>
     {authorizationNotes(results).map(({ tone, text }) => <Banner key={text} tone={tone} announce={tone === "danger" ? "assertive" : "polite"}>{t(text)}</Banner>)}
     {value?.connectors.map(connector => <Connector key={connector.name} connector={connector} declarationHash={value.declarationHash} viewerId={viewerId}
       busy={busy} setBusy={setBusy} load={load} send={send} onConnect={() => setResults({ google: null, linear: null })} onLater={close} />)}

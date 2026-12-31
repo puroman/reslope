@@ -16,6 +16,6 @@ export default function ReaderPeople({ participants = [], max = 3, className }: 
       const identity = "id" in person ? { participantId: person.id } : { tone: person.tone };
       return <Avatar key={identity.participantId ?? index} {...identity} name={person.name} src={person.avatarUrl} className="border-2 border-card" size="lg" decorative />;
     })}
-    {more > 0 && <span className="ps-3 text-[13px]/[18px] font-medium text-(--color-text-secondary) tabular-nums sm:text-xs/4">+{more}</span>}
+    {more > 0 && <span className="ps-3 text-note font-medium text-(--color-text-secondary) tabular-nums sm:text-xs/4">+{more}</span>}
   </span>;
 }

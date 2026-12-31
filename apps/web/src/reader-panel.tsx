@@ -38,7 +38,7 @@ export function ReaderPanel({ title, place = "", closeLabel, close, className, b
     <header className="flex flex-none items-center gap-1 border-b border-border py-2 ps-4 pe-2">
       {before}
       {/* Focused by script on open so that screen readers announce the panel; it is not a control. */}
-      <h2 id={id} ref={heading} tabIndex={-1} className="m-0 min-w-0 flex-1 truncate text-[17px]/6 font-semibold outline-none sm:text-base/6">{title}</h2>
+      <h2 id={id} ref={heading} tabIndex={-1} className="m-0 min-w-0 flex-1 truncate text-title font-semibold outline-none sm:text-base/6">{title}</h2>
       {after}
       <Button variant="ghost" size="sm" iconOnly aria-label={closeLabel} onClick={close}><X size={20} aria-hidden="true" /></Button>
     </header>

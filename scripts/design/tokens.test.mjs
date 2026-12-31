@@ -115,6 +115,8 @@ test("gives native screens the web's radii and phone type", () => {
   const theme = values(block(native, "@theme static"));
   const tailwind = readFileSync(new URL("../../apps/web/src/tailwind.css", import.meta.url), "utf8");
   for (const [, step, sign, offset] of tailwind.matchAll(/--radius-(\w+): (?:calc\()?var\(--radius\)(?: ([+-]) (\d+)px\))?;/g)) {
+    // Only the web has the corner of its rows and fields.
+    if (step === "box") continue;
     assert.equal(theme[`radius-${step}`], `${8 + Number((sign ?? "+") + (offset ?? 0))}px`, step);
   }
   assert.equal(theme.spacing, "4px");

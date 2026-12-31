@@ -6,7 +6,7 @@ import { Button } from "./button";
 import type { Tone } from "./chip";
 
 const bannerVariants = cva(
-  "ds-banner flex flex-wrap items-start gap-3 rounded-[calc(var(--radius)+2px)] border border-border px-4 py-3 text-start text-base text-(--color-text-secondary) sm:text-sm",
+  "ds-banner flex flex-wrap items-start gap-3 rounded-box border border-border px-4 py-3 text-start text-base text-(--color-text-secondary) sm:text-sm",
   {
     variants: {
       tone: {
