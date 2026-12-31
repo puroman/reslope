@@ -2,15 +2,14 @@ import { useEffect, useState } from "react";
 import type { NotificationBadge } from "@reslope/contracts/notifications";
 import { useUi } from "../runtime";
 
-/** Sent on the window whenever something was read or answered, also by the discussion view. */
+/** Sent on the window whenever something was marked as read, also by the discussion view. */
 export const MARKED = "reslope:notifications-read";
 const CHECK_EVERY_MS = 60_000;
-const nothing: NotificationBadge = { hasUnread: false };
 
-/** Asks once a minute what is new. A failed check says nothing and waits for the next one. */
+/** Asks once a minute whether anything is unread. A failed check says nothing and waits for the next one. */
 export function useInboxBadge(signedIn: boolean) {
   const { json } = useUi();
-  const [badge, setBadge] = useState(nothing);
+  const [unread, setUnread] = useState(false);
   useEffect(() => {
     if (!signedIn) return;
     let latest = 0, asking = false;
@@ -21,7 +20,7 @@ export function useInboxBadge(signedIn: boolean) {
       const answer = await json<NotificationBadge>("/api/v1/notifications?badge=1").catch(() => null);
       if (turn !== latest) return; // asked again since, so this answer may be out of date
       asking = false;
-      if (answer) setBadge(answer);
+      if (answer) setUnread(answer.hasUnread);
     };
     void ask();
     const timer = window.setInterval(() => { if (!asking) void ask(); }, CHECK_EVERY_MS);
@@ -32,7 +31,6 @@ export function useInboxBadge(signedIn: boolean) {
       window.removeEventListener(MARKED, ask);
     };
   }, [signedIn, json]);
-  const { hasUnread: unread, waiting = 0 } = signedIn ? badge : nothing;
-  return { signedIn, unread, waiting };
+  return { signedIn, unread: signedIn && unread };
 }
 export type InboxBadge = ReturnType<typeof useInboxBadge>;
