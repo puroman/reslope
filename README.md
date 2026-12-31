@@ -8,7 +8,7 @@ Run it yourself for one person, a family, a team or a company. You don’t need 
 
 ## Try a report offline
 
-Open [the local demo](website/public/index.html) from a checkout, or generate two
+Open [the sample report](website/public/traffic.html) from a checkout, or generate two
 HTML files with [Bun](https://bun.com/docs/installation) 1.5 at the repository root.
 
 ```sh
