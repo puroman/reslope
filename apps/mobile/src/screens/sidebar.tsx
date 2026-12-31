@@ -40,8 +40,8 @@ function Profiles({ library, all, select, account, add, expired }: {
                 className="min-h-14 flex-row items-center gap-4 py-1 pl-6 pr-2 active:opacity-60">
                 <Identity library={each} />
                 <View className="flex-1 gap-0.5">
-                  <Text numberOfLines={1} className="text-[18px]/[24px] font-semibold text-foreground">{label}</Text>
-                  <Text numberOfLines={1} className="text-[14px]/[19px] text-text-secondary">{detail}</Text>
+                  <Text numberOfLines={1} className="text-place font-semibold text-foreground">{label}</Text>
+                  <Text numberOfLines={1} className="text-sm/4.75 text-text-secondary">{detail}</Text>
                 </View>
               </Pressable>
             );
@@ -68,7 +68,7 @@ function Row({ icon, label, pin, selected, unread, onPress }: { icon: IconName |
     <Pressable accessibilityRole="button" accessibilityLabel={unread ? t("Inbox, unread") : label} aria-selected={selected} onPress={onPress}
       className={`flex-row items-center rounded-2xl px-3 py-2 active:bg-bg-active ${pin ? "min-h-12 gap-3" : "min-h-[52px] gap-4"}`}>
       {typeof icon === "string" ? <Icon name={icon} size={pin ? 21 : 24} color={selected || pin ? "accent-text" : "foreground"} /> : icon}
-      <Text numberOfLines={pin ? 1 : 2} maxFontSizeMultiplier={2} className={`shrink font-medium text-foreground ${pin ? "text-[18px]/[23px]" : "text-[21px]/[26px]"}`}>{label}</Text>
+      <Text numberOfLines={pin ? 1 : 2} maxFontSizeMultiplier={2} className={`shrink font-medium text-foreground ${pin ? "text-place/5.75" : "text-place-lg"}`}>{label}</Text>
       {unread && <View className="-ml-2 size-2 rounded-full bg-accent-text" />}
     </Pressable>
   );
@@ -114,7 +114,7 @@ export function Sidebar({ library, expired, usable, unread, inCollections, searc
       <Row icon="offline" label={t("Offline")} onPress={go(onOffline)} />
       {usable && (pins.length > 0 || collections.length > 0 || filters.length > 0) && (
         <View className="mt-5">
-          <Text accessibilityRole="header" className="mb-2 px-3 text-[15px]/[20px] font-semibold text-foreground">{t("Pinned")}</Text>
+          <Text accessibilityRole="header" className="mb-2 px-3 text-md font-semibold text-foreground">{t("Pinned")}</Text>
           {pins.map(artifact => <Row key={`a-${artifact.slug}`} icon={<PinIcon key={`${library.id} ${artifact.slug} ${artifact.icon}`} library={library} artifact={artifact} queue={queue} />} label={artifact.title} pin onPress={go(() => {
             rememberOpened(library, artifact);
             openArtifact(artifact, true);
@@ -147,7 +147,7 @@ function Tools({ onSearch, onSettings }: { onSearch?: () => void; onSettings: ()
       {onSearch && <Pressable accessibilityRole="button" accessibilityLabel={t("Search")} onPress={onSearch}
         className="min-h-12 shrink flex-row items-center gap-2.5 rounded-full bg-foreground px-5 active:opacity-70">
         <Icon name="search" size={22} color="background" />
-        <Text className="shrink text-[16px] font-semibold text-background">{t("Search")}</Text>
+        <Text className="shrink text-plain-base font-semibold text-background">{t("Search")}</Text>
       </Pressable>}
       <Pressable accessibilityRole="button" accessibilityLabel={t("Settings")} onPress={onSettings} className="ml-auto size-12 items-center justify-center rounded-full bg-card active:opacity-70">
         <Icon name="settings" />

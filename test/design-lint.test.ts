@@ -1,5 +1,5 @@
 import { createRequire } from "node:module";
-import { Linter } from "eslint";
+import { ESLint, Linter } from "eslint";
 import stylelint, { type Config } from "stylelint";
 import tseslint from "typescript-eslint";
 import { describe, expect, it } from "vitest";
@@ -53,6 +53,33 @@ describe("design ESLint fixtures", () => {
   it("allows catalogue-only controls and the Lucide provider defaults", () => {
     expect(lintJs(`import {LucideProvider as Provider} from "lucide-react";
       <Provider size={16} strokeWidth={1.75}><button className="ds-button" /></Provider>;`, true)).toEqual([]);
+  });
+});
+
+describe("the phone apps under the design rules", () => {
+  const eslint = new ESLint();
+  /** With the repository's own configuration, as a file of the app would be. */
+  const lintApp = async (source: string, file: string) => (await eslint.lintText(source, { filePath: `apps/mobile/src/${file}` }))
+    .flatMap(({ messages }) => messages.map(({ ruleId }) => ruleId?.replace("design-system/", "")));
+
+  it.each([
+    ["no-raw-color", "const look = { backgroundColor: colors.card };", 'const look = { backgroundColor: "#ffffff" };'],
+    ["no-raw-color", 'const look = { color: fixedColor("paper") };', 'const look = { color: dark ? "white" : colors.foreground };'],
+    ["no-raw-size", 'const look = { ...typeStep("base"), width: 16 };', "const look = { fontSize: 16 };"],
+    ["no-raw-size", "const look = { borderRadius: size / 2 };", "const round = 26; const look = { borderRadius: wide ? round : 0 };"],
+    ["no-raw-size", 'font({ size: typeStep("lg").fontSize });', "font({ size: 17 });"],
+    ["no-raw-size", 'const css = `border-radius:${corner("sm")}px`;', 'const css = `left:${x}px;border-radius:4px 4px 0 0`;'],
+    ["no-raw-class", 'const row = "text-md/5.25 rounded-group bg-ink/62 android:mx-4";', 'const row = "m-0 text-[15px]/[21px]";'],
+    ["no-raw-class", 'const row = "border-2 border-avatar-2 size-[22px]";', 'const row = "m-0 android:rounded-t-[20px]";'],
+    ["no-raw-class", 'const row = "text-text-secondary";', 'const row = "m-0 text-base/[21px]";'],
+    ["no-raw-class", 'const row = "bg-tone";', 'const row = `m-0 ${open ? "dark:bg-[#27272a]" : ""}`;'],
+    ["no-raw-class", 'const row = "bg-paper/50";', 'const row = "m-0 bg-white/50";'],
+    ["no-raw-class", 'const row = "border-border";', 'const row = "m-0 border-red-500";'],
+  ])("%s lets a design token through and stops a typed-in value, in .ts and .tsx", async (rule, valid, invalid) => {
+    for (const file of ["probe.ts", "parts/probe.tsx", "parts/probe.android.tsx"]) {
+      expect(await lintApp(valid, file), file).toEqual([]);
+      expect(await lintApp(invalid, file), file).toContain(rule);
+    }
   });
 });
 

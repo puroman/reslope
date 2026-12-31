@@ -1,8 +1,8 @@
-import { useCSSVariable } from "uniwind";
+import { Uniwind, useCSSVariable } from "uniwind";
 
 const names = ["background", "foreground", "card", "primary", "primary-foreground", "muted-foreground", "border", "bg-active",
   "text-secondary", "accent-text", "success", "warning-foreground", "destructive", "destructive-foreground", "grouped", "tone", "sheet",
-  "tooltip", "on-tooltip", "avatar-0", "avatar-1", "avatar-2", "avatar-3", "avatar-4", "avatar-5", "avatar-6", "avatar-7", "on-avatar"] as const;
+  "tooltip", "on-tooltip", "avatar-0", "avatar-1", "avatar-2", "avatar-3", "avatar-4", "avatar-5", "avatar-6", "avatar-7", "on-avatar", "paper", "ink", "on-light", "glass", "drawer-near", "drawer-far", "drawer-solid"] as const;
 
 export type Colors = Record<(typeof names)[number], string>;
 
@@ -12,3 +12,15 @@ export function useColors(): Colors {
   const values = useCSSVariable(names.map(name => `--color-${name}`));
   return Object.fromEntries(names.map((name, index) => [name, values[index]])) as Colors;
 }
+
+/** A color that is the same in light and dark, for what is no component or draws on a page. */
+export const fixedColor = (name: "paper" | "ink" | "mark" | "brand") => String(Uniwind.getCSSVariable(`--color-${name}`));
+
+/** A type step of `native.css` for a system's own part. There a text takes no style from the part around it. Ask while something is drawn:
+    before that the styles are not there. */
+export const typeStep = (step: "2xs" | "sm" | "md" | "base" | "lg" | "xl" | "sheet-title") => {
+  const [fontSize, lineHeight] = ["", "--line-height"].map(end => Number(Uniwind.getCSSVariable(`--text-${step}${end}`))) as [number, number];
+  return { fontSize, lineHeight };
+};
+
+export const corner = (name: "sm" | "lg" | "panel") => Number(Uniwind.getCSSVariable(`--radius-${name}`));

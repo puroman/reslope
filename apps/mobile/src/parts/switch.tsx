@@ -28,7 +28,7 @@ export function SwitchRow({ title, subtitle, on, onChange, modifiers = [] }: Swi
 /** One setting on a card of its own, on a page of React Native views. */
 export function SwitchCard(props: SwitchProps) {
   return (
-    <View className="rounded-[18px] bg-grouped px-4 py-3">
+    <View className="rounded-note bg-grouped px-4 py-3">
       <Host matchContents={{ vertical: true }}><SwitchRow {...props} /></Host>
     </View>
   );

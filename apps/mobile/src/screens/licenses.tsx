@@ -17,8 +17,8 @@ export function LicenseList({ onPart }: { onPart: (name: string) => void }) {
         renderItem={({ item: { name, license }, index }) => (
           <Pressable accessibilityRole="button" accessibilityLabel={`${name}, ${license}`} onPress={() => onPart(name)} className={`${rowClass(endsOf(index, parts.length))} py-2 android:py-2.5`}>
             <View className="flex-1">
-              <Text className="text-base/[21px] font-medium text-foreground">{name}</Text>
-              <Text className="text-[14px]/[19px] text-muted-foreground">{license}</Text>
+              <Text className="text-base/5.25 font-medium text-foreground">{name}</Text>
+              <Text className="text-sm/4.75 text-muted-foreground">{license}</Text>
             </View>
             {Platform.OS === "ios" && <Icon name="forward" size={16} color="muted-foreground" />}
           </Pressable>
@@ -41,7 +41,7 @@ export function License({ name }: { name: string }) {
       <Header title={name} />
       <ScrollView className="flex-1" contentContainerClassName="gap-3.5 px-4" contentContainerStyle={{ paddingTop: space.top + 8, paddingBottom: space.bottom + 24 }} contentInsetAdjustmentBehavior="automatic">
         {/* In paragraphs: with large text a whole license would be one view of many screens, which a phone may not draw. */}
-        {paragraphs.map((paragraph, index) => <Text key={index} selectable className="text-[15px]/[22px] text-text-secondary">{paragraph}</Text>)}
+        {paragraphs.map((paragraph, index) => <Text key={index} selectable className="text-md/5.5 text-text-secondary">{paragraph}</Text>)}
       </ScrollView>
     </View>
   );
