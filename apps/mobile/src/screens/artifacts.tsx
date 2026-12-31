@@ -140,7 +140,7 @@ function Arranged({ layout, card, ...props }: Pick<ListProps<Artifact>, "library
 function Folders({ library, quiet, onFolder, pins, save, filters, saveFilters, filter, onFilter, onTags }: Pick<SidebarProps, "library" | "onFolder" | "filter" | "onFilter"> & Pick<Parameters<typeof Artifacts>[0], "quiet" | "onTags"> & {
   pins: Folder[]; save: (pins: Folder[]) => void; filters: Filter[]; saveFilters: (pins: Filter[]) => void;
 }) {
-  const { readFolders } = useData(), layout = useLayout("collections"), { cell, list: { key, ...list } } = useArranged(layout), [queue] = useState(coverQueue);
+  const { readFolders, readPiles } = useData(), layout = useLayout("collections"), { cell, list: { key, ...list } } = useArranged(layout), [queue] = useState(coverQueue);
   const feed = useFeed((_, signal) => readFolders(library, signal), idOf, withoutGone);
   useEffect(() => {
     // Only a complete answer can rename or remove a pin. A connection failure leaves it alone.
@@ -155,12 +155,20 @@ function Folders({ library, quiet, onFolder, pins, save, filters, saveFilters, f
     if (kept.length !== filters.length || kept.some((each, i) => each !== filters[i])) saveFilters(kept);
   }, [feed.items, feed.pinned, pins, save, filters, saveFilters]);
   useEffect(() => { if (feed.pinned) onTags("collections", feed.items.flatMap(({ tags = [] }) => tags)); }, [feed.items, feed.pinned, onTags]);
+  // Rows have no pictures. The old piles stay until the new ones are there.
+  const [piles, setPiles] = useState<Map<string, Artifact[]>>(), pictured = layout !== "table" && feed.items.some(({ count }) => count);
+  useEffect(() => {
+    if (!pictured) return;
+    const stop = new AbortController();
+    void readPiles(library, stop.signal).then(next => { if (!stop.signal.aborted) setPiles(old => next ?? old ?? new Map()); });
+    return () => stop.abort();
+  }, [readPiles, library, pictured, feed.round]);
   const shown = filter ? { ...feed, items: feed.items.filter(({ tags = [] }) => filter.tags.every(tag => tags.includes(tag))) } : feed;
   return <List key={key} {...list} library={library} feed={shown} quiet={quiet} keyExtractor={idOf} tabs={filter && <FilterLine library={library} filter={filter} onFilter={onFilter} />} empty={filter ? { title: t("Nothing found"), text: t("No collection has these tags.") } : { title: t("No collections yet"), text: t("You can create them at {host}", { host: hostOf(library) }) }}
     item={(folder, ends) => {
       const pinned = pins.some(each => each.id === folder.id);
       const what = { folder, onPress: onFolder, pinned, onPin: () => save(pinned ? pins.filter(each => each.id !== folder.id) : [folder, ...pins]) };
-      return layout === "table" ? <FolderRow {...what} {...ends} /> : <View style={cell}><FolderCard {...what} half={!!cell} library={library} queue={queue} round={feed.round} /></View>;
+      return layout === "table" ? <FolderRow {...what} {...ends} /> : <View style={cell}><FolderCard {...what} half={!!cell} library={library} queue={queue} round={feed.round} pile={piles?.get(folder.id)} waits={!piles} /></View>;
     }} />;
 }
 
