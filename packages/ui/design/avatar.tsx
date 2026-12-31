@@ -3,7 +3,7 @@ import { cn } from "@reslope/ui/cn";
 import { cva } from "class-variance-authority";
 import UserAvatar from "../user-avatar";
 
-const tones = [
+export const avatarTones = [
   "bg-(--color-avatar-0)", "bg-(--color-avatar-1)", "bg-(--color-avatar-2)", "bg-(--color-avatar-3)",
   "bg-(--color-avatar-4)", "bg-(--color-avatar-5)", "bg-(--color-avatar-6)", "bg-(--color-avatar-7)",
 ];
@@ -37,7 +37,7 @@ export function Avatar({ name, src, participantId, tone, neutral = false, size =
   className?: string;
 }) {
   const color = neutral ? undefined : tone ?? participantTone(participantId ?? name);
-  return <span className={cn(avatarVariants({ size, neutral }), color !== undefined && (tones[color] ?? tones[0]), className)}
+  return <span className={cn(avatarVariants({ size, neutral }), color !== undefined && (avatarTones[color] ?? avatarTones[0]), className)}
     data-size={size} data-tone={color} data-neutral={neutral || undefined}
     role={decorative ? undefined : "img"} aria-label={decorative ? undefined : name} aria-hidden={decorative || undefined}>
     <UserAvatar name={name} src={src} />
