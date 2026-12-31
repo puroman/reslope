@@ -315,11 +315,14 @@ it.each(["mixed", "collections"])("matches collection and member tags independen
   const first = await publication({ ownerId }), second = await publication({ ownerId });
   const full = await folder(ownerId, "Reports", first.id, second.id);
   const empty = await folder(ownerId, "Empty");
-  const partial = await folder(ownerId, "Partial", (await publication({ ownerId })).id);
+  const other = await publication({ ownerId });
+  const partial = await folder(ownerId, "Partial", other.id);
   await setFolderTags(full, ["project:north", "type:report", "ready"], 1);
   await setFolderTags(empty, ["project:south", "type:report", "ready"], 1);
   await setFolderTags(partial, ["project:south", "type:report"], 1);
   await rbacQuery("INSERT INTO site_tags(site_id,tag,added_at) VALUES($1,'project:north',1),($1,'type:report',1),($1,'ready',1)", [first.id]);
+  // A folder and its member cannot split the required tags between them.
+  await rbacQuery("INSERT INTO site_tags(site_id,tag,added_at) VALUES($1,'ready',1)", [other.id]);
   const match = "tag=project:north&tag=project:south&tag=type:report&tag=ready";
   expect(await list(headers, match)).toMatchObject({ total: 2, sites: [], nextCursor: null, entries: [
     { id: full, count: 2 }, { id: empty, count: 0, previews: [] },
@@ -334,13 +337,13 @@ it("pages tag-only matches and searches literal tag fragments without repeating 
   const { id: ownerId, headers } = await signIn();
   const ids = [];
   for (let i = 0; i < 13; i++) {
-    const id = await folder(ownerId, i === 0 ? "Map_bay" : "Reports");
-    await setFolderTags(id, ["project:map_bay", "map_bay"], 1);
+    const id = await folder(ownerId, i === 0 ? "Quartzore_cove" : "Reports");
+    await setFolderTags(id, ["project:quartzore_cove", "quartzore_cove"], 1);
     ids.push(id);
   }
-  await setFolderTags(await folder(ownerId, "Other"), ["mapxbay"], 1);
+  await setFolderTags(await folder(ownerId, "Other"), ["quartzorexcove"], 1);
   for (const list of [mixed, collections, search]) {
-    const read = (params: string) => list === search ? search(headers, "MAP_BA", params) : list(headers, "tag=map_bay&" + params);
+    const read = (params: string) => list === search ? search(headers, "QUARTZORE_COV", params) : list(headers, "tag=quartzore_cove&" + params);
     const first = await read("");
     expect(first).toMatchObject({ total: 13, sites: [] });
     expect(first.nextCursor).toBeTruthy();
