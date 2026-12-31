@@ -229,7 +229,7 @@ const bridge: Bridge = {
   async readerAct(act: ReaderAct, on: boolean, x: number) {
     sendToContent({ cmd: "reader-act", act, on, x });
   },
-  async moveWindow() {},
+  async openMenu() {},
   async check(address, allowInsecureHttp) {
     const clean = address.trim().replace(/^https?:\/\//, "").replace(/\/+$/, "");
     if (!clean || !clean.includes(".")) return { problem: "invalid", address };
