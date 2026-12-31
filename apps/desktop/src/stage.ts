@@ -3,6 +3,14 @@ import type { BaseWindow, WebContentsView } from "electron";
 import type { State } from "./app/calls";
 import type { ServerView } from "./server-view";
 
+/** Where the first of the round buttons of macOS stands, so that all three are in the middle of the strip. */
+export const lights = { x: 14, y: 16 };
+/** Shows or hides them. When they come back, macOS puts them where a window with a title bar has them. */
+export function showLights(window: Pick<BaseWindow, "setWindowButtonVisibility" | "setWindowButtonPosition">, on: boolean) {
+  window.setWindowButtonVisibility(on);
+  if (on) window.setWindowButtonPosition(lights);
+}
+
 /** The height of the app's strip, also as the first row over the sidebar. The strip in app.css has the same. */
 export const strip = 44;
 /**
@@ -26,13 +34,15 @@ interface Host {
   ready(): void;
   /** An artifact has the window for itself, or not any more. */
   alone?(on: boolean): void;
+  /** On macOS the page is see-through where its sidebar is, so the strip cannot change behind it. It stays in front and has its rows only while the sidebar is open. */
+  clear?: boolean;
 }
 
 /**
  * Two processes draw the window, and nothing makes them draw at the same moment. So each change of the form happens behind something that is
- * finished: the page goes above the strip, the strip takes its new form there, and only then what is new comes to the front.
+ * finished: the page goes above the strip, the strip takes its new form there, and only then what is new comes to the front. With `clear` a press on the sidebar button goes another way.
  */
-export function createStage({ window, own, page, front, views, state, ready, alone }: Host, first: Form) {
+export function createStage({ window, own, page, front, views, state, ready, alone, clear }: Host, first: Form) {
   let form = first, low = form === "below", raised = false, slide: State["slide"], size: Size | null = null, isAlone = false;
   /** A question to a page that another one takes the place of never gets an answer, and the window must not wait for that. */
   const soon = <T,>(answer: Promise<T>) => Promise.race([answer, pause(1000, undefined)]);
@@ -57,9 +67,9 @@ export function createStage({ window, own, page, front, views, state, ready, alo
     if (now !== isAlone) alone?.(isAlone = now);
   }
 
+  const sizeOf = (form: Form, zoom = zoomOf()): Size => ({ width: Math.ceil((form === "open" ? 243 : clear ? 124 : 112) * zoom), height: Math.ceil((form === "open" ? 84 : strip) * zoom) });
   async function draw() {
-    const zoom = zoomOf();
-    size = await own.paint(await state(), 300) ?? { width: Math.ceil((form === "open" ? 243 : 112) * zoom), height: Math.ceil((form === "open" ? 84 : strip) * zoom) };
+    size = await own.paint(await state(), 300) ?? sizeOf(form);
   }
 
   /** What the page asks for. While it has not said it, everything stays. */
@@ -94,7 +104,7 @@ export function createStage({ window, own, page, front, views, state, ready, alo
       // The sidebar comes over the page and goes again, and its first two rows move with it.
       form = "open";
       slide = to === "open" ? "in" : "out";
-      size = { width: Math.ceil(243 * zoom), height: Math.ceil(84 * zoom) };
+      size = sizeOf("open", zoom);
       layout();
       await own.paint(await state(), 300);
       // As long as `--duration-slow`, in which the sidebar moves.
@@ -148,6 +158,26 @@ export function createStage({ window, own, page, front, views, state, ready, alo
       if (!at || at !== page()) return;
       if (!rail() || !at.stands() || front() !== at.view || await soon(at.sidebar.narrow())) return soon(at.sidebar.toggle());
       const to = form === "open" ? "closed" : "open";
+      if (clear && !raised) {
+        if (to === "open") {
+          // The room for the rows is there before they are.
+          size = sizeOf(to);
+          layout();
+          await soon(at.sidebar.toggle());
+          if (at !== page()) return;
+        }
+        form = to;
+        await draw();
+        layout();
+        if (to === "closed") await soon(at.sidebar.toggle());
+        if (at !== page()) return;
+        if ((at.sidebar.state() ?? form) !== form) {
+          form = at.sidebar.state()!;
+          await draw();
+        }
+        raised = at.sidebar.dialog();
+        return layout();
+      }
       raised = true;
       layout();
       // The rows of the server are ready under the page before its sidebar opens.
