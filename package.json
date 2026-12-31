@@ -12,7 +12,7 @@
     "start": "make up",
     "prelint": "bun run --cwd apps/mobile types",
     "lint": "bun lint --threads=4 . && bun run lint:css",
-    "typecheck": "bun node_modules/typescript-compiler/bin/tsc --noEmit && bun node_modules/typescript-compiler/bin/tsc --noEmit -p tsconfig.tests.json",
+    "typecheck": "bun node_modules/typescript-compiler/bin/tsc --noEmit && bun node_modules/typescript-compiler/bin/tsc --noEmit -p tsconfig.tests.json && bun node_modules/typescript-compiler/bin/tsc -p website",
     "test": "bun --bun vitest run",
     "test:runtime:browser": "bun test/migration/multi-client/artifact-runtime-conformance.mts",
     "test:clients": "sh test/migration/multi-client/run.sh",
@@ -37,7 +37,9 @@
     "check:architecture": "bun scripts/migration/check-architecture.mjs",
     "generate:openapi": "bun scripts/migration/openapi.mjs",
     "predev": "bun run build:archive && bun run build",
-    "lint:css": "bun --bun stylelint \"{apps,packages}/**/*.css\""
+    "website": "bun website/build.mts",
+    "check:website": "bun website/check.mjs && bun website/checks/contrast.mts && bun website/checks/headline.mts && bun website/checks/corners.mts && bun website/checks/broken.mts",
+    "lint:css": "bun --bun stylelint \"{apps,packages}/**/*.css\" \"website/src/*.css\""
   },
   "dependencies": {
     "@reslope/ui": "0.0.0",
