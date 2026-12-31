@@ -141,7 +141,10 @@ export async function catalogRows(user: string | null, plan: Plan, groups: strin
       : "FROM members m JOIN folders d ON d.id=m.collection_id AND d.user_id=$1";
     const byKey = new Map(templates.map(entry => ["t:" + entry.template.id, entry]));
     const templateRows = templates.length ? templateEntriesSql(bind, byKey) : "";
-    const folder = group || librarySearch ? "f.folder_id" : "CAST(NULL AS TEXT)";
+    // Direct title matches include history. A collection keeps the same members as in the library.
+    const folder = librarySearch
+      ? `CASE WHEN f.folder_id IS NOT NULL${discoveryStatusSql(owner, plan.history)} THEN f.folder_id END`
+      : group ? "f.folder_id" : "CAST(NULL AS TEXT)";
     const boundary = afterEntry(query);
     const title = query.sort === "title";
     // The cursor carries sort_title verbatim. Bound the key before ordering, even for large HTML titles.
