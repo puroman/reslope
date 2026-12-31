@@ -598,10 +598,12 @@ async function start() {
   /** While the library on this computer does not run, the app's own view is above its page, which stays as it is. */
   const troubleOf = (id: string) => id === here && !hereRuns() ? "here" : troubles.get(id);
   const onScreen = () => [...views.values()].find(({ view }) => view === shown);
-  /** The app's own view says why there is no page to show. */
+  /** The page that the person is in: the app has nothing to say about it, and nothing of its own above it. */
+  const opened = () => covered || clearingStrip?.turn === shortcutTurn ? undefined : [...views].find(([id, { view }]) => view === shown && !troubleOf(id))?.[1];
+  /** The app's own view says why there is no page to show, and waits there until a page stands in its place. */
   const front = () => {
-    const page = [...views].find(([id, { view, stands }]) => view === shown && !troubleOf(id) && stands())?.[1].view;
-    return covered || clearingStrip?.turn === shortcutTurn || !page ? ownView.view : page;
+    const page = opened();
+    return page?.stands() ? page.view : ownView.view;
   };
 
   /** The view that had the keyboard last. */
@@ -1144,7 +1146,6 @@ async function start() {
     };
     const settings: MenuItemConstructorOptions = { label: t("Settings…"), accelerator: "CmdOrCtrl+,", registerAccelerator: false, click: open("servers") };
     /** Not while a menu or a screen of the app is above the page. "Reload page" also works while the app says what is wrong with the page. */
-    const inFront = () => front() === shown;
     pageItems = [];
     const page = (label: string, accelerator: string | undefined, act: (server: ServerView) => void, able = () => !!shown): MenuItemConstructorOptions => {
       const can = () => !hidden && able();
@@ -1158,7 +1159,7 @@ async function start() {
       webContents.setZoomLevel(step && webContents.getZoomLevel() + step);
       stage.follow();
     };
-    const can = (by: number) => () => inFront() && canStep(onScreen(), by);
+    const can = (by: number) => () => canStep(opened(), by);
     const close: MenuItemConstructorOptions = { role: "close", label: t("Close window"), accelerator: "CmdOrCtrl+W" }, line: MenuItemConstructorOptions = { type: "separator" };
     const add: MenuItemConstructorOptions = { label: t("Add server…"), click: open("add") };
     // Without the role, with which macOS would quit past the question.
@@ -1181,11 +1182,11 @@ async function start() {
           const address = server.address();
           if (address) void shell.openExternal(address);
           // The browser has no session in the library on this computer.
-        }, () => inFront() && !onHere && !!onScreen()?.address()),
+        }, () => !!opened() && !onHere && !!onScreen()?.address()),
         line,
-        page(t("Actual size"), "CmdOrCtrl+0", zoom(0), inFront),
-        page(t("Zoom in"), "CmdOrCtrl+Plus", zoom(0.5), inFront),
-        page(t("Zoom out"), "CmdOrCtrl+-", zoom(-0.5), inFront),
+        page(t("Actual size"), "CmdOrCtrl+0", zoom(0), () => !!opened()),
+        page(t("Zoom in"), "CmdOrCtrl+Plus", zoom(0.5), () => !!opened()),
+        page(t("Zoom out"), "CmdOrCtrl+-", zoom(-0.5), () => !!opened()),
         line,
         { role: "togglefullscreen" },
         page(t("Developer tools"), mac ? "Alt+Cmd+I" : "Ctrl+Shift+I", ({ view }) => view.webContents.toggleDevTools()),

@@ -138,8 +138,10 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   contents.on("will-prevent-unload", event => event.preventDefault());
 
   // Asynchronous, so that a page that has just closed is a refusal like any other.
-  const sidebar = createSidebar(async script => contents.mainFrame.executeJavaScript(script), onPage);
-  const reader = createReader(async script => contents.mainFrame.executeJavaScript(script), onPage, onHome);
+  // The end of a page is also news of both, and then nobody can ask the page anything.
+  const says = () => { if (!contents.isDestroyed()) onPage(); };
+  const sidebar = createSidebar(async script => contents.mainFrame.executeJavaScript(script), says);
+  const reader = createReader(async script => contents.mainFrame.executeJavaScript(script), says, onHome);
   /** Another number on each page, and how many pages have begun to load. */
   let at = 0, left = 0, path = "";
   let stood: { place: "top" | "below"; zoom: number } | null = null, documents = 0, ground = "#00000000";
@@ -329,7 +331,7 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     path = pathOf(address);
     if (last && readerSlug(address, server) === null) setTimeout(() => {
       last = undefined;
-      onPage();
+      says();
     }, 500);
     // The colour of an artifact ends with its address.
     onPage();

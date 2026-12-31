@@ -3,12 +3,12 @@
 html[data-window]:has(.app-shell), html[data-window]:has(.app-shell) body { background: transparent; }
 html[data-window="mac"]:has(.app-shell) { background: color-mix(in oklch, var(--muted) 86%, transparent); }
 /* The room in the bar of the page for what the window has there: its buttons and the one of the sidebar. Windows and Linux say where theirs are, and on macOS they keep their size at every zoom. */
-html[data-window] { --window-start: calc(env(titlebar-area-x, 0px) + 50px); --window-end: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw)); }
+html[data-window] { --window-wait: 400ms; --window-start: calc(env(titlebar-area-x, 0px) + 50px); --window-end: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw)); }
 html[data-window="mac"] { --window-start: calc(68px / var(--window-zoom, 1) + 50px); --window-end: 0px; }
-html[data-window] .app-head { padding-inline-end: calc(var(--window-end) + 1rem); -webkit-app-region: drag; }
-html[data-window] :is(.app-head :is(a, button, input, select, [role="button"]), dialog, [popover], [role="dialog"], [role="menu"], [role="listbox"]) { -webkit-app-region: no-drag; }
+html[data-window] .app-head { padding-inline-end: calc(var(--window-end) + var(--space-4)); -webkit-app-region: drag; }
+:where(html[data-window]) :where(.app-head :is(a, button, input, select, [role="button"]), dialog, [popover], [role="dialog"], [role="menu"], [role="listbox"]) { -webkit-app-region: no-drag; }
 /* The library begins at the top of the window, and everything else below the app's strip. The app says in `data-place` where the page stands now. A page that comes before its place waits a moment for it, unseen. */
-html[data-window]:not([data-place="top"]) .app-shell, html[data-window]:not([data-place="below"]) .fs-viewer { animation: window-place 0s .4s backwards; }
+:where(html[data-window]:not([data-place="top"])) .app-shell, :where(html[data-window]:not([data-place="below"])) .fs-viewer { animation: window-place 0s var(--window-wait) backwards; }
 @keyframes window-place { from { opacity: 0; } }
 /* A quiet grid of dots under the lists of the library, which moves with what lies on it. It goes on up to the edges of the sheets and under the captions, whose letters alone keep it off. */
 .lib-canvas { --dots: radial-gradient(circle, color-mix(in oklch, var(--foreground) 15%, transparent) .75px, transparent 1.25px); --clear: 0 0 3px var(--background); --caption-halo: var(--clear), var(--clear), var(--clear), var(--clear), var(--clear), var(--clear); background-image: var(--dots); background-position: 4px 0; background-size: 20px 20px; background-attachment: local; }

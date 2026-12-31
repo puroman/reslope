@@ -6,8 +6,8 @@ import { join } from "node:path";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { app, autoUpdater, BaseWindow, clipboard, dialog, Menu, nativeTheme, safeStorage, screen, session, shell, WebContentsView } from "electron";
 
-// macOS then never brings this app in front of what the person at this computer does, also when Electron itself asks for it with a new window.
-app.setActivationPolicy?.("prohibited");
+// macOS then never brings this app in front of what the person at this computer does, also when Electron itself asks for it with a new window. Only mac/window.mts wants that.
+if (!process.argv.includes("--in-front")) app.setActivationPolicy?.("prohibited");
 // Not the theme of the computer, so that colours are the same everywhere.
 nativeTheme.themeSource = process.argv.includes("--dark") ? "dark" : "light";
 
@@ -29,7 +29,11 @@ app.on("web-contents-created", (_event, contents) => {
   });
   contents.on("console-message", ({ message }) => { if (message.startsWith(copies)) process.send({ copied: message.slice(copies.length) }); });
 });
-app.focus = () => note("to the front");
+const focus = app.focus.bind(app);
+app.focus = options => {
+  note("to the front");
+  if (process.argv.includes("--in-front")) focus(options);
+};
 app.relaunch = ({ args }) => note("starts again", { args });
 const { show } = BaseWindow.prototype;
 BaseWindow.prototype.show = function () {
@@ -197,7 +201,8 @@ app.on("web-contents-created", (_event, contents) => {
   // At this point the shell has painted its neutral state. The main process
   // has yet to swap out the reader behind it.
   if (!view) contents.ipc.on("strip-ready", () => {
-    process.send({ shortcutViews: actions.order() });
+    // The app can have closed its window meanwhile.
+    if (BaseWindow.getAllWindows().length) process.send({ shortcutViews: actions.order() });
   });
   sessions.push(contents.session);
   contents.on("render-process-gone", () => {
@@ -394,19 +399,6 @@ const actions = {
     return { now, maximized: window.isMaximized(), area: screen.getDisplayMatching(now).workArea };
   },
   maximize: on => BaseWindow.getAllWindows()[0][on ? "maximize" : "unmaximize"](),
-  /** Presses a point of the app's own view, moves the mouse from there, with `back` also to where it was, and lets go. The window can move below the mouse meanwhile. If the button is not `held`, the end of the press got lost. */
-  async drag(x, y, byX, byY, back, held = true) {
-    const input = views[0].debugger, send = (type, x, y) => input.sendCommand("Input.dispatchMouseEvent", { type, x, y, clickCount: 1, ...(held || type !== "mouseMoved" ? { button: "left", buttons: 1 } : { button: "none", buttons: 0 }) });
-    if (!input.isAttached()) input.attach();
-    await send("mousePressed", x, y);
-    await send("mouseMoved", x + byX, y + byY);
-    await new Promise(done => setTimeout(done, 300));
-    if (back) {
-      await send("mouseMoved", x - byX, y - byY);
-      await new Promise(done => setTimeout(done, 300));
-    }
-    await send("mouseReleased", x, y);
-  },
   zoomTo: (view, factor) => views[view].setZoomFactor(factor),
   zoom: view => views[view].getZoomLevel(),
   /** Whether the window is there for the person. */
@@ -441,6 +433,8 @@ const actions = {
     const order = contentView.children.filter(view => view.webContents && view.getVisible()).map(view => ({ view: views.indexOf(view.webContents), small: view.getBounds().width < width || view.getBounds().height < height }));
     return [...order.filter(({ view, small }) => !view && small), ...order.filter(({ view, small }) => view || !small)].map(({ view }) => view);
   },
+  /** The number that macOS gives the window. */
+  number: () => BaseWindow.getAllWindows()[0].getMediaSourceId().split(":")[1],
   /** Where each view is, from back to front. */
   places: () => BaseWindow.getAllWindows()[0].contentView.children.filter(view => view.webContents && view.getVisible()).map(view => ({ view: views.indexOf(view.webContents), ...view.getBounds() })),
 };
