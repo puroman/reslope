@@ -237,6 +237,8 @@ for (const phone of [false, true]) test(`template library, private copy and owne
   assert.equal(uploaded?.search, "?start=private");
   assert.equal(new URL(page.url()).pathname, "/s/q3");
   assert.equal(writes.length, 5, "Uploading alone never saves a template");
+  // On a phone Save stands where Upload was, and for half a second a press there counts as the second one of a double tap.
+  await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 500)));
   await page.locator('[role="dialog"] input[type=checkbox]').click();
   await button("Save template").click();
   await page.waitForSelector('::-p-aria([name="Save as template"][role="dialog"])', { hidden: true });
