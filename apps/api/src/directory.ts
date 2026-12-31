@@ -121,7 +121,7 @@ async function signedInFeed(request: Request, mark: (stage: string) => void): Pr
   const scope = parseDirectoryScope(params.get("scope") ?? params.get("tab")) ?? "feed";
   let pendingTimes: Promise<Map<string, number>> | undefined;
   const directory = await readDirectory({ userId: session.userId, session }, parseDirectoryQuery(params, scope), {
-    countOnlyReadablePins: true,
+    request, countOnlyReadablePins: true,
     includeFeedRelationships: true,
     onCardCandidates: cards ? candidates => {
       pendingTimes = cardTimes(request, candidates).catch(() => new Map());
@@ -138,15 +138,22 @@ async function signedInFeed(request: Request, mark: (stage: string) => void): Pr
     const dataUpdatedAt = dataTimes?.get(site.slug);
     return { ...feedSite(site, directory.feedRelationships?.[site.slug], statuses.get(site.slug)), ...(dataUpdatedAt !== undefined && { dataUpdatedAt }) };
   };
+  const bySlug = new Map(directory.entries && directory.sites.map(site => [site.slug, site]));
+  const listed = directory.entries?.flatMap(entry => entry.kind === "artifact" ? [bySlug.get(entry.slug)!] : []) ?? directory.sites;
   const page: FeedPage = {
-    ...(cards ? { cards: Object.fromEntries(directory.sites.map(site => [site.slug, {
+    ...(directory.entries && {
+      entries: directory.entries.map(entry => entry.kind === "collection"
+        ? { ...entry, previews: entry.previews.map(slug => siteForViewer(bySlug.get(slug)!)) } : entry),
+      nextCursor: directory.nextCursor,
+    }),
+    ...(cards ? { cards: Object.fromEntries(listed.map(site => [site.slug, {
       audience: site.sharingStatus?.audience,
       participants: (site.participants ?? []).map(({ id, name, role, avatarUrl }) => ({ name, role, avatarUrl, tone: participantTone(id) })),
       versionCount: site.versionCount, officialVersionId: site.officialVersionId, officialVersionNumber: site.officialVersionNumber,
       takenDownAt: site.takenDownAt,
     }])) } : {}),
     viewer: { userId: user.id, displayName: user.displayName, guest: session.guest ?? false },
-    sites: directory.sites.map(siteForViewer),
+    sites: listed.map(siteForViewer),
     total: directory.total,
     query: { ...query, kind: query.kind ?? "all", sharing: query.sharing ?? "all", tags: query.tags ?? [] },
     counts: directory.counts,
@@ -174,7 +181,9 @@ export async function readFeed(request: Request): Promise<Response> {
 
 export async function readExplore(request: Request): Promise<Response> {
   try {
-    const directory = await readDirectory({}, parseDirectoryQuery(new URL(request.url).searchParams, "public"), {
+    const params = new URL(request.url).searchParams;
+    params.delete("entries");
+    const directory = await readDirectory({}, parseDirectoryQuery(params, "public"), {
       scheduleThumbnailBackfill: false,
     });
     const { page, pageSize, q, sort, kind, tags } = directory.query;
