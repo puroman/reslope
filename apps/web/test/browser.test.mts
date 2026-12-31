@@ -979,8 +979,8 @@ test("Recent offers Pin or Unpin only where it knows which", { timeout: 30_000 }
     await page.waitForSelector("[role=menu]", { hidden: true });
     return found;
   };
-  assert.deepEqual(await lines("team-a"), ["Unpin", "Move to collection"]);
-  assert.deepEqual(await lines("public-a"), ["Move to collection"]);
+  assert.deepEqual(await lines("team-a"), ["Create shortcut", "Unpin", "Move to collection"]);
+  assert.deepEqual(await lines("public-a"), ["Create shortcut", "Move to collection"]);
 });
 
 test("filters from an old address are named and can be cleared", { timeout: 30_000 }, async t => {
@@ -1436,4 +1436,165 @@ test("a part of the library that cannot be loaded leaves the one on the screen",
   await page.setOfflineMode(true);
   await page.evaluate(() => { history.pushState({ idx: 1 }, "", "/"); dispatchEvent(new PopStateEvent("popstate", { state: { idx: 1 } })); });
   await page.waitForFunction(() => document.querySelector("h1")?.textContent === "Could not load this page");
+});
+
+test("private shortcuts open the intended reader, recover without disclosing it and never visit the feed", { timeout: 90_000 }, async t => {
+  const basePath = "/team/docs";
+  const api = await startFixtureApi(t, { readerFixture: true, apiPath: basePath });
+  api.routeWeb(await startWeb(t, api.apiUrl, { publicUrl: api.apiUrl, basePath }));
+  const browser = await openChromium(t);
+  const session = async (actor?: string) => {
+    await browser.deleteCookie(...await browser.cookies());
+    if (actor) await browser.setCookie({ name: "reslope_session", value: actor, domain: "127.0.0.1" });
+  };
+  await session("member");
+  const page = await browser.newPage();
+  page.setDefaultTimeout(10000);
+  await page.setViewport({ width: 1280, height: 800 });
+  await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
+  const shot = async (name: string) => {
+    if (process.env.LAUNCH_SHOTS) await page.screenshot({ path: `${process.env.LAUNCH_SHOTS}/after-${name}.png` });
+  };
+  const launch = api.apiUrl + "/launch/fixture-reader/" + "a".repeat(64);
+  const other = launch.replace("fixture-reader", "fixture-team");
+  const button = (name: string) => page.locator(`::-p-aria([name="${name}"][role="button"])`);
+  const editor = '::-p-aria([name="Create shortcut"][role="dialog"])';
+  const ready = async (title: string) => {
+    const frame = await frameOf(await page.waitForSelector(`iframe[aria-label="Preview of ${title}"]`));
+    await frame.waitForSelector("h1");
+    assert.equal(await page.title(), "Reslope");
+    assert.equal(await page.$(".lib-grid"), null);
+    assert.equal(await page.$eval("iframe", item => item.getAttribute("sandbox")!.includes("allow-same-origin")), false);
+  };
+  await page.goto(api.apiUrl + "/?scope=owned");
+  await button("Actions for Team planning notes").click();
+  await page.waitForSelector(readerItem("Create shortcut"));
+  await shot("library-menu");
+  await page.locator(readerItem("Create shortcut")).click();
+  await page.waitForSelector(editor);
+  await shot("library-default");
+  await button("Cancel").click();
+  assert.equal(api.requests.some(r => r.path.endsWith("/launch")), false);
+  assert.equal(api.requests.some(r => r.method !== "GET" && /pins|sharing/.test(r.path)), false);
+  await page.goto(api.apiUrl + "/s/q3?version=ver-prior");
+  await page.waitForSelector('[data-artifact-version="ver-prior"]');
+  await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+  await openReaderMore(page);
+  await shot("reader-menu");
+  await page.locator(readerItem("Create shortcut")).click();
+  await page.waitForSelector(editor);
+  await page.locator('[role=dialog] input[type=checkbox]').click();
+  await button("Blue graph").click();
+  await page.locator('[role=dialog] input:not([type=checkbox])').fill("My dashboard");
+  await shot("reader-personalized");
+  api.changeLaunch("revoked");
+  await button("Continue").click();
+  await page.waitForSelector("::-p-text(Could not prepare this shortcut)");
+  assert.ok(page.url().endsWith("/s/q3?version=ver-prior"));
+  api.changeLaunch("ready");
+  api.requests.length = 0;
+  await button("Continue").click();
+  await page.waitForSelector('::-p-aria([name="Finish in your browser"][role="dialog"])');
+  await ready("Pricing and plans");
+  await shot("finish");
+  assert.equal(page.url(), launch + "?icon=blue");
+  assert.equal(await page.$eval("[role=dialog] bdi", element => element.textContent), "My dashboard");
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+  const manifest = await page.evaluate(async () => (await fetch(document.querySelector<HTMLLinkElement>('[rel=manifest]')!.href)).json());
+  assert.equal(manifest.name, "Reslope");
+  assert.equal(manifest.start_url, new URL(launch).pathname + "?icon=blue");
+  assert.match(manifest.icons[0].src, /blue-192\.png$/);
+  assert.ok(!JSON.stringify(manifest).includes("My dashboard"));
+  assert.ok(!api.requests.some(r => /dashboard|ver-prior|install/.test(r.path + r.search)));
+  await page.keyboard.press("Escape");
+  await page.waitForSelector("[role=dialog]", { hidden: true });
+  await page.waitForSelector(".reader-indicator[data-placed]");
+  await shot("reader");
+  const devtools = await page.createCDPSession();
+  const checkManifest = async (id: string, startUrl: string) => {
+    const { manifest, errors } = await devtools.send("Page.getAppManifest");
+    assert.deepEqual(errors, []);
+    assert.equal(manifest.id, id);
+    assert.equal(manifest.startUrl, startUrl);
+    assert.ok(manifest.display === "standalone" || manifest.display === "kStandalone", String(manifest.display));
+    const { installabilityErrors } = await devtools.send("Page.getInstallabilityErrors");
+    assert.deepEqual(installabilityErrors, []);
+  };
+  await checkManifest(launch, launch + "?icon=blue");
+  // A slow account check must give sighted readers feedback too, without
+  // showing the previous page, its title or an unverified destination.
+  const pending = Promise.withResolvers<void>();
+  api.changeLaunch("ready", pending.promise);
+  try {
+    await page.goto(other);
+    const status = await page.waitForSelector("::-p-text(Checking access…)", { visible: true });
+    const box = await status?.boundingBox();
+    assert.ok(box && box.width > 1 && box.height > 1, "The access check is invisible");
+    assert.equal(await page.$("iframe"), null);
+    assert.doesNotMatch(await page.content(), /Pricing and plans|Team planning notes|My dashboard/);
+    await shot("checking");
+  } finally {
+    pending.resolve();
+    api.changeLaunch("ready");
+  }
+  await ready("Team planning notes");
+  await checkManifest(other, other);
+  await page.goto(launch);
+  await ready("Pricing and plans");
+  const denied = async () => {
+    await page.waitForSelector("::-p-text(Can’t open this shortcut)");
+    assert.equal(await page.$("iframe"), null);
+    assert.doesNotMatch(await page.content(), /Pricing and plans|My dashboard|Sample Member|Sample Administrator/);
+  };
+  assert.equal(await page.evaluate(() => {
+    window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+    return document.querySelector("iframe") === null;
+  }), true);
+  api.changeLaunch("revoked");
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+  await denied();
+  api.changeLaunch("ready");
+  await button("Try again").click();
+  await ready("Pricing and plans");
+  await session("admin");
+  await page.evaluate(() => window.dispatchEvent(new StorageEvent("storage", { key: "reslope:auth-change" })));
+  await denied();
+  await page.waitForSelector('::-p-aria([name="Switch account"][role="button"])');
+  await shot("wrong-account");
+  await session();
+  await page.reload();
+  await denied();
+  await page.waitForSelector('::-p-aria([name="Sign in"][role="button"])');
+  const login = page.waitForRequest(request => request.url().startsWith(api.apiUrl + "/api/auth/login?"));
+  await button("Sign in").click();
+  assert.equal(new URL((await login).url()).searchParams.get("return_to"), new URL(launch).pathname);
+  await session("member");
+  await page.goto(launch + "?welcome=0");
+  await ready("Pricing and plans");
+  assert.equal(page.url(), launch);
+  for (const state of ["revoked", "mismatch"] as const) {
+    api.changeLaunch(state);
+    await page.goto(launch);
+    await denied();
+  }
+  api.changeLaunch("offline");
+  await page.reload();
+  await page.waitForSelector("::-p-text(Could not connect)");
+  await shot("retry");
+  api.changeLaunch("ready");
+  api.changeReader({ title: "Revised plan" });
+  await button("Try again").click();
+  await ready("Revised plan");
+  const worker = await page.evaluate(async () => (await navigator.serviceWorker.ready).active?.scriptURL);
+  assert.equal(worker, api.apiUrl + "/launch/offline.js");
+  api.changeLaunch("disconnected");
+  const offline = await page.goto(launch);
+  assert.ok(offline && offline.fromServiceWorker());
+  assert.equal(offline.status(), 503);
+  await page.waitForSelector("::-p-text(You’re offline)");
+  assert.equal(await page.$("iframe"), null);
+  api.changeLaunch("ready");
+  await page.locator("::-p-text(Try again)").click();
+  await ready("Revised plan");
+  assert.equal(api.requests.some(r => r.path.endsWith("/feed")), false);
 });

@@ -3,8 +3,12 @@ import type { AnonymousFeedPage, ExplorePage, FeedPage, FeedSite, DirectoryCardD
 import type { FolderState } from "@reslope/contracts/folders";
 import type { PublicInstance } from "@reslope/contracts/instance";
 import type { Locale } from "./i18n";
+import type { ShortcutIcon } from "./shortcut-icons";
 
-export type PageName = "administration" | "notification-target" | "account" | "agent-setup" | "agent-reference" | "home" | "authorize" | "activate" | "collection" | "share" | "artifact" | "not-found";
+export type LaunchResult = { state: "checking" | "offline" } | { state: "denied"; signedIn: boolean; canSignIn: boolean }
+  | { state: "ready"; artifact: ArtifactMetadata; readerBinding: string };
+
+export type PageName = "launch" | "administration" | "notification-target" | "account" | "agent-setup" | "agent-reference" | "home" | "authorize" | "activate" | "collection" | "share" | "artifact" | "not-found";
 
 /** A folder. People see it as a collection. */
 export type Collection = { id: string; name: string; count?: number };
@@ -59,6 +63,7 @@ export type ShellPage = {
 } & (
   /** `missed` is the part of the library that could not be loaded while this one was on the screen. */
   | { page: "home"; presentation?: Presentation; missed?: { search: string; stepped: boolean } }
+  | { page: "launch"; address: string; icon: ShortcutIcon; result: LaunchResult }
   | { page: "account"; account: BrowserAccount }
   | { page: "notification-target"; target: (BrowserNotificationTarget & { notificationId: string; userId: string; oidcEnabled: boolean;
     /** As the reader gets it. Without it this person may read the discussion and its version, which came with a link, but not the artifact itself. */

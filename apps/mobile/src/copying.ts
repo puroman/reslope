@@ -125,7 +125,7 @@ export async function keepOffline(library: Library, { slug, title, kind, cover, 
     }));
     // Somebody else may have signed in to this server meanwhile. Nothing comes between this and the last step.
     if (await personOf(library.id) !== person || signal.aborted) throw new Refused("problem");
-    copy.keep({ form: 1, server: library.baseUrl, roots, start, files }, { title, kind, cover, version: versionId, number, uses: uses ?? [], person, pin: pin && { updatedAt: pin.updatedAt, version } });
+    copy.keep({ form: 1, server: library.baseUrl, roots, start, files }, { title, kind, cover, siteId: address?.artifactId, version: versionId, number, uses: uses ?? [], person, pin: pin && { updatedAt: pin.updatedAt, version } });
     return { ok: true };
   } catch (error) {
     if (copy?.signal.aborted) return { ok: false, reason: "stopped" };

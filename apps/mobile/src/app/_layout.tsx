@@ -26,6 +26,10 @@ import { reloadFeeds } from "@/screens/feed";
 import { FromBrowser } from "@/screens/from-browser";
 import { Refused } from "@/screens/from-other-apps";
 import { setAllowsHttp, setAppearance, setControlsPlace, setOfflineLimit, setTwoColumns, useAllowsHttp, useAppearance, useControlsPlace, useOfflineLimit, useTwoColumns } from "@/settings";
+import { placement } from "@/native-shortcut";
+import { ShortcutProvider } from "@/parts/shortcut-provider";
+import { listenForActions, ShortcutWakes } from "@/shortcut-wakes";
+import { createShortcut } from "@/shortcuts";
 import { listenForShares, whileSending } from "@/shares";
 import { useColors } from "@/theme";
 import { restart, useAppUpdate } from "@/updates";
@@ -39,6 +43,7 @@ void loadAccounts().then(checkCopies);
 dropSaves();
 clearPictures();
 listenForShares();
+listenForActions();
 AppState.addEventListener("change", state => {
   if (state !== "active") return;
   comeBack();
@@ -89,32 +94,36 @@ export default function Layout() {
       <StatusBar style={bars} />
       <NavigationBar style={bars} />
       <DataProvider value={{ ...world, accounts, allowsHttp, twoColumns, appearance, controlsPlace, offlineLimit, appUpdate }}>
-        <DrawerHost>
-        <Stack screenOptions={{
-          headerShown: false,
-          orientation: "portrait_up",
-          headerTintColor: colors.foreground,
-          headerShadowVisible: false,
-          ...Platform.select({
-            // StatusBar above asks the page on top for an iPhone's status bar. While a menu closes, that is the menu, and the bar would keep its color.
-            ios: { headerTransparent: true, headerBackButtonDisplayMode: "minimal", scrollEdgeEffects: { top: "soft" }, statusBarStyle: base.dark ? "light" : "dark" },
-            // Material's title for a small top bar. The navigator's own theme names the medium family.
-            android: { headerTitleStyle: { fontSize: 22, fontFamily: "sans-serif" } },
-          }),
-        }}>
-          <Stack.Screen name="welcome" options={{ animation: "none" }} />
-          {/* An iPhone goes back with a swipe anywhere. An artifact can have its own use for that, so here only the edge counts.
-              Only an artifact turns with the phone, unless the person has locked that. */}
-          <Stack.Screen name="artifact/[slug]" options={{ fullScreenGestureEnabled: false, orientation: "default" }} />
-          {/* There a swipe over a row marks it as read. */}
-          <Stack.Screen name="notifications" options={{ fullScreenGestureEnabled: false }} />
-          {/* There a swipe over a row shows what removes it. */}
-          <Stack.Screen name="offline" options={{ fullScreenGestureEnabled: false }} />
-          {/* On an iPhone a page that covers the others keeps the title that it opens with. */}
-          <Stack.Screen name="add-server" options={{ presentation: "fullScreenModal", headerShown: true, title: t("Add server") }} />
-        </Stack>
-        </DrawerHost>
-        <FromBrowser />
+        <ShortcutProvider submit={(source, choice, signal) => createShortcut(placement, source, choice, signal)}>
+          <DrawerHost>
+            <Stack screenOptions={{
+              headerShown: false,
+              orientation: "portrait_up",
+              headerTintColor: colors.foreground,
+              headerShadowVisible: false,
+              ...Platform.select({
+                // StatusBar above asks the page on top for an iPhone's status bar. While a menu closes, that is the menu, and the bar would keep its color.
+                ios: { headerTransparent: true, headerBackButtonDisplayMode: "minimal", scrollEdgeEffects: { top: "soft" }, statusBarStyle: base.dark ? "light" : "dark" },
+                // Material's title for a small top bar. The navigator's own theme names the medium family.
+                android: { headerTitleStyle: { fontSize: 22, fontFamily: "sans-serif" } },
+              }),
+            }}>
+              <Stack.Screen name="welcome" options={{ animation: "none" }} />
+              {/* An iPhone goes back with a swipe anywhere. An artifact can have its own use for that, so here only the edge counts.
+                  Only an artifact turns with the phone, unless the person has locked that. */}
+              <Stack.Screen name="artifact/[slug]" options={{ fullScreenGestureEnabled: false, orientation: "default" }} />
+              <Stack.Screen name="launch/[key]" options={{ fullScreenGestureEnabled: false, orientation: "default", animation: "none" }} />
+              {/* There a swipe over a row marks it as read. */}
+              <Stack.Screen name="notifications" options={{ fullScreenGestureEnabled: false }} />
+              {/* There a swipe over a row shows what removes it. */}
+              <Stack.Screen name="offline" options={{ fullScreenGestureEnabled: false }} />
+              {/* On an iPhone a page that covers the others keeps the title that it opens with. */}
+              <Stack.Screen name="add-server" options={{ presentation: "fullScreenModal", headerShown: true, title: t("Add server") }} />
+            </Stack>
+          </DrawerHost>
+          <FromBrowser />
+          <ShortcutWakes />
+        </ShortcutProvider>
         <Refused />
       </DataProvider>
     </ThemeProvider>

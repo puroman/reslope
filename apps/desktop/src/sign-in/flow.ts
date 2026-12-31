@@ -2,7 +2,16 @@ import type { Account, Connection } from "@reslope/connections";
 import type { AppSession, Attempt, Failure, Outcome, Reason, SignIn } from "@reslope/connections/sign-in";
 
 /** The server to sign in to. With a connection, `expected` is the person who has to sign in to it again. `another` is for a person who is not signed in there yet. */
-export interface Target { baseUrl: string; allowInsecureHttp: boolean; name: string; address: string; connectionId?: string; expected?: string; another?: boolean }
+export interface Target {
+  baseUrl: string;
+  allowInsecureHttp: boolean;
+  name: string;
+  address: string;
+  connectionId?: string;
+  expected?: string;
+  another?: boolean;
+  acceptAccount?: (account: Account) => boolean;
+}
 
 /** Where a sign-in is, or how it ended. `finishing` is after the browser came back, `timed-out` when it did not in time, `off` a server without any sign-in, `too-new` one that needs a newer app, and `unsaved` that the list of servers could not be written. */
 export type Step = "starting" | "waiting" | "finishing" | "timed-out" | "done" | "off" | "too-new" | "unsaved" | Exclude<Reason, "invalid-return" | "signed-out">;
@@ -144,7 +153,10 @@ export function createSignInFlow(host: Host) {
       attempt?.cancel();
     };
     try {
-      attempt = await host.signIn.start({ baseUrl, allowInsecureHttp, redirectUri: listener.address, connectionId, chooseAccount, onlyNew: another });
+      attempt = await host.signIn.start({
+        baseUrl, allowInsecureHttp, redirectUri: listener.address, connectionId, chooseAccount,
+        onlyNew: another, acceptAccount: target.acceptAccount,
+      });
     } catch (error) {
       mine.close();
       throw error;

@@ -38,7 +38,8 @@ const guarded = { "src/lib/publishing": [], "src/lib/uploads": ["src/lib/errors.
   "src/lib/packages": ["src/lib/archives/tree.ts", "src/lib/archives/zip.ts", "src/lib/errors.ts", "src/lib/metadata-model.ts", "src/lib/rbac-store.ts",
     "src/lib/viewing/package-directory.ts", "@reslope/contracts/package-contract", "@reslope/contracts/package-job"],
   "src/lib/errors.ts": [], "packages/contracts/src/portable": [],
-  "packages/connections/src": [], "apps/desktop/src/rules.ts": ["@reslope/connections"],
+  "packages/connections/src": [], "apps/desktop/src/rules.ts": ["@reslope/connections", "@reslope/contracts/launch"],
+  "packages/contracts/src/launch.ts": [],
   "apps/desktop/src/servers": ["@reslope/connections", "@reslope/connections/check"],
   "apps/desktop/src/agents": ["apps/desktop/src/store.ts", "node:fs/promises", "node:path"],
   "apps/desktop/src/links": ["apps/desktop/src/store.ts", "node:crypto", "node:fs/promises", "node:path", "node:timers/promises", "fflate",
@@ -150,8 +151,8 @@ function violation(importer, specifier) {
   }
   if (to === from) return;
   if (core === "apps/desktop/src/links" && guarded[core].includes(specifier)) return;
-  // The rest of the desktop app only takes language helpers from the contracts.
-  if (from === "apps/desktop" && specifier === "@reslope/contracts/i18n") return;
+  // The shell shares only the language helpers and the I/O-free launch address parser with the other readers.
+  if (from === "apps/desktop" && (specifier === "@reslope/contracts/i18n" || specifier === "@reslope/contracts/launch")) return;
   if (from === "apps/mobile" && to === "packages/ui" && !phoneParts.some(part => target && inside(target, part))) return "the phone app takes only portable comment, template and upload logic from packages/ui";
   if (to && !owners[from].includes(to)) return `${from} cannot depend on ${to}`;
   if (to && !named) return "cross-workspace imports must use a package export";

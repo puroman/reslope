@@ -58,6 +58,9 @@ export async function metadataResponse(
   } else if (path === "/manifest.webmanifest") {
     type = "application/manifest+json";
     body = JSON.stringify(platformManifest(basePath, displayName));
+  } else if (/^\/launch\/icons\/(reslope|green|blue)-(192|512)\.png$/.test(path)) {
+    type = "image/png";
+    body = await readFile(new URL(platformAssets.directory + path, clientDir));
   } else if (Object.hasOwn(platformAssets.files, path)) {
     type = platformAssets.files[path as keyof typeof platformAssets.files].type;
     body = await readFile(new URL(platformAssets.directory + path, clientDir));

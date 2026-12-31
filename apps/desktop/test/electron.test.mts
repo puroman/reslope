@@ -1386,6 +1386,17 @@ it("fits long names on every screen of a sign-in", async () => {
   assert.deepEqual(readList(), ["Team", "Studio"]);
 });
 
+it("keeps the strip neutral while a cold shortcut selects its account", async () => {
+  await startWithServers();
+  const before = await ask("run", 0, "reslope.state()");
+  await ask("sendState", { ...before, servers: [], trouble: "loading" }, 1_000_000);
+  await eventually(() => shows(".strip"), "");
+  assert.equal(await ask("run", 0, "Boolean(document.querySelector('main .wait[role=status]'))"), true);
+  assert.equal(await shows(".switch"), null);
+  await ask("sendState", before, 1_000_001);
+  await eventually(() => shows(".switch b"), before.servers.find((server: { current: boolean }) => server.current).name);
+});
+
 it("keeps every choice and button in reach in a small window", async () => {
   await startWithServers();
   const before = await ask("run", 0, "reslope.state()"), address = "https://studio.example.test";

@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { AppState } from "react-native";
 import type { Page } from "@/data";
+import { useOnReturn } from "@/screens/return";
 
 /** A list this old is brought up to date when the person comes back to the app. */
 const old = 5 * 60_000;
@@ -147,12 +147,11 @@ export const reloadFeeds = () => { for (const load of open) load(); };
 /** A list for as long as the page is open. Use it below the library's key: another account starts with nothing. */
 export function useFeed<T>(read: (page: number, signal: AbortSignal) => Promise<Page<T>>, idOf: (item: T) => string, changes?: Changes<T>) {
   const [feed] = useState(() => createFeed(read, idOf, changes));
+  useOnReturn(feed.update);
   useEffect(() => {
-    feed.update();
-    const { remove } = AppState.addEventListener("change", state => { if (state === "active") feed.update(); });
     const leave = changes?.subscribe(feed.changed);
     open.add(feed.reload);
-    return () => { remove(); leave?.(); open.delete(feed.reload); feed.stop(); };
+    return () => { leave?.(); open.delete(feed.reload); feed.stop(); };
     // Those of the first time stay: they belong to the same page.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [feed]);

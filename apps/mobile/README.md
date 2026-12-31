@@ -11,6 +11,15 @@ bun run --cwd apps/mobile bundle
 
 `bundle` writes the JavaScript for both systems to `apps/mobile/dist`. Expo's command line needs Node.js 22.13 or later, or 24.3 or later.
 
+## Open an artifact from the Home Screen
+
+From the menu on a library card or **More** in the reader, choose **Add to Home Screen**. By default, the shortcut shows **Reslope** and a generic icon. Turn on **Personalize shortcut** to choose another name or icon. These details can remain visible after sign-out.
+
+- **Android.** Tap **Request shortcut**, then confirm in the launcher. A request alone does not place the icon. If the launcher does not support pinning, use [the browser](../web/README.md#install-an-artifact) instead.
+- **iPhone and iPad.** Tap **Prepare shortcut**. In Apple's Shortcuts app, create a shortcut with Reslope's **Open Artifact** action. Choose the entry identified on the confirmation screen. Use the shortcut's details to **Add to Home Screen** and choose its final name and icon there. You can stop before adding it.
+
+A shortcut checks the original account and opens the latest accessible version. If you have signed out, sign back in with that account. When offline, only a matching copy you have already kept on this device can open. Removing a Home Screen icon leaves the artifact, sidebar pin and offline copy alone. To remove the Apple shortcut as well, delete it in Shortcuts.
+
 ## TestFlight updates
 
 Only official iOS builds opt in. In the release shell, export `RESLOPE_TESTFLIGHT=1`

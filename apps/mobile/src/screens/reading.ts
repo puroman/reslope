@@ -3,6 +3,7 @@ import { AppState } from "react-native";
 import type { Copy } from "@/copies";
 import type { OpenCopy } from "@/copy";
 import type { Data, Unopened } from "@/data";
+import { useOnReturn } from "@/screens/return";
 
 const minute = 60_000;
 /** An address lives this long, or shorter if the session ends. It is renewed a little before that, but never at once. */
@@ -15,7 +16,7 @@ type Ask = (signal: AbortSignal, which: { version?: string; binding?: string }) 
 /** Asks whether the artifact is gone for this person, who still has the version open that they came for, or another one, or a copy. */
 type Gone = (signal: AbortSignal, version?: string) => Promise<boolean>;
 /** What the phone keeps of the artifact, if that opens. */
-type Kept = (pin?: boolean) => Promise<{ copy: Copy; view: OpenCopy } | undefined>;
+type Kept = (why: Unopened | "pin") => Promise<{ copy: Copy; view: OpenCopy } | undefined>;
 
 export interface Reading {
   /** Where the page loads from. A renewed one leaves the page as it is. */
@@ -107,7 +108,7 @@ export function createReading(ask: Ask, gone: Gone, findCopy: Kept, version?: st
   /** The server gives no page, so the copy opens if there is one. */
   async function fallBack(why: Unopened, askAfter = minute) {
     halt();
-    const mine = running = new AbortController(), kept = await findCopy();
+    const mine = running = new AbortController(), kept = await findCopy(why);
     if (mine !== running) return;
     running = undefined;
     if (!kept) return fail(why);
@@ -127,7 +128,7 @@ export function createReading(ask: Ask, gone: Gone, findCopy: Kept, version?: st
   async function openPinned() {
     halt();
     set(nothing);
-    const mine = running = new AbortController(), preview = await findCopy(true);
+    const mine = running = new AbortController(), preview = await findCopy("pin");
     if (mine !== running) return;
     if (preview && (!version || preview.copy.version === version)) set({ ...nothing, preview });
     const answer = await wanted();
@@ -262,11 +263,11 @@ export function createReading(ask: Ask, gone: Gone, findCopy: Kept, version?: st
 /** An artifact for as long as its page is on the screen. */
 export function useReading(ask: Ask, gone: Gone, findCopy: Kept, version?: string, copyFirst?: boolean, fromPin?: boolean) {
   const [reading] = useState(() => createReading(ask, gone, findCopy, version));
+  useOnReturn(reading.comeBack);
   useEffect(() => {
     void (copyFirst ? reading.openCopy() : fromPin ? reading.openPinned() : reading.open());
     const { remove } = AppState.addEventListener("change", state => {
       if (state === "background") reading.leave();
-      if (state === "active") reading.comeBack();
     });
     return () => { remove(); reading.stop(); };
     // Only the first time.

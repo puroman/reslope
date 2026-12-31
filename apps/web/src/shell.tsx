@@ -4,6 +4,7 @@ import { FileX, LockKeyhole, Search, Server } from "lucide-react";
 import { useCallback, useContext, useEffect, useEffectEvent, useMemo } from "react";
 import { useLoaderData, useLocation, useNavigate, useRevalidator } from "react-router";
 import { ArtifactPage } from "./reader";
+import { LaunchPage } from "./launch-page";
 import { NotificationTargetPage } from "./notification-target";
 import { AuthorizationPage, DeviceActivationPage, MainPasscodePage, ReaderRecoveryPage, SharePage } from "./browser-pages";
 import { FeedWorkspace } from "./publish-workspace";
@@ -101,7 +102,7 @@ function Screen({ data }: { data: ShellPage }) {
     unavailable: { title: t("Could not load this page"), description: undefined },
   };
   const error = Object.hasOwn(errors, data.page) ? errors[data.page as keyof typeof errors] : undefined;
-  const artifact = data.page === "artifact" ? data.artifact : data.page === "notification-target" ? data.target?.artifact : undefined;
+  const artifact = data.page === "artifact" ? data.artifact : data.page === "launch" && data.result.state === "ready" ? data.result.artifact : data.page === "notification-target" ? data.target?.artifact : undefined;
 
   return (
     <Document data={data}><UiProvider siteName={name} t={t} path={path} locale={data.locale} emailDomains={artifact?.management?.emailDomains ?? data.instance?.signInDomains}><ThemeProvider><LucideProvider><TooltipProvider><ToastRegion><ConfirmProvider>
@@ -118,6 +119,7 @@ function Screen({ data }: { data: ShellPage }) {
       </FeedWorkspace> : data.page === "collection" ? <Collection token={data.token} basename={base} t={t}
         signInEnabled={Boolean(data.instance?.signInEnabled)} /> : data.page === "main-passcode" ? <MainPasscodePage page={data} basename={base} t={t} />
         : recovery ? <ReaderRecoveryPage page={recovery} basename={base} t={t} /> : <main id="main" tabIndex={-1}>
+        {data.page === "launch" && <LaunchPage key={data.address} page={data} basename={base} />}
         {data.page === "activate" && <>
           <AccountWatch signInEnabled={data.identity.oidcEnabled} madeFor={data.identityDigest} />
           <DeviceActivationPage key={data.code} identity={data.identity} initialCode={data.code} basename={base} t={t} />

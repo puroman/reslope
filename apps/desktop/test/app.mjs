@@ -194,6 +194,11 @@ app.on("web-contents-created", (_event, contents) => {
     for (const values of later) send.apply(contents, values);
   };
   const view = views.push(contents) - 1;
+  // At this point the shell has painted its neutral state. The main process
+  // has yet to swap out the reader behind it.
+  if (!view) contents.ipc.on("strip-ready", () => {
+    process.send({ shortcutViews: actions.order() });
+  });
   sessions.push(contents.session);
   contents.on("render-process-gone", () => {
     ended.add(sessions[view]);
@@ -431,7 +436,7 @@ const actions = {
   windows: () => BaseWindow.getAllWindows().length,
   closed: view => views[view].isDestroyed(),
   /** The views from back to front, without hidden ones. */
-  order: () => BaseWindow.getAllWindows()[0].contentView.children.filter(view => view.getVisible()).map(view => views.indexOf(view.webContents)),
+  order: () => BaseWindow.getAllWindows()[0].contentView.children.filter(view => view.webContents && view.getVisible()).map(view => views.indexOf(view.webContents)),
 };
 process.on("message", async ([id, action, ...values]) => {
   try { process.send({ id, result: await actions[action](...values) }); } catch (error) { process.send({ id, error: String(error) }); }

@@ -62,6 +62,8 @@ export interface Start {
   chooseAccount?: boolean;
   /** Refuse a person who is signed in here already, instead of renewing their connection. */
   onlyNew?: boolean;
+  /** Check a device-local account binding before saving tokens or changing an existing connection. */
+  acceptAccount?: (account: Account) => boolean;
 }
 
 export interface Attempt {
@@ -227,7 +229,7 @@ export function createSignIn({ connections, platform }: { connections: ReturnTyp
     return connection && subject && tokens ? { connection, subject, tokens } : null;
   }
 
-  async function start({ baseUrl: address, allowInsecureHttp, redirectUri, connectionId, label, chooseAccount, onlyNew }: Start): Promise<Attempt> {
+  async function start({ baseUrl: address, allowInsecureHttp, redirectUri, connectionId, label, chooseAccount, onlyNew, acceptAccount }: Start): Promise<Attempt> {
     const { baseUrl, origin } = server(address, allowInsecureHttp);
     const verifier = base64url(platform.randomBytes(32)), state = base64url(platform.randomBytes(32));
     const challenge = base64url(await platform.sha256(Uint8Array.from(verifier, letter => letter.charCodeAt(0))));
@@ -256,7 +258,9 @@ export function createSignIn({ connections, platform }: { connections: ReturnTyp
       const wanted = rows.find(row => row.id === connectionId);
       if (connectionId !== undefined && !wanted) return failed("signed-out");
       const { subject, email } = wanted?.account ?? {};
-      if (subject ? subject !== account.subject : email && email !== account.email) return { ok: false, reason: "wrong-account", account: readable(account) };
+      if ((subject ? subject !== account.subject : email && email !== account.email) || (acceptAccount && !acceptAccount(account))) {
+        return { ok: false, reason: "wrong-account", account: readable(account) };
+      }
       // A connection without a person takes the first one who signs in, unless that person has one already.
       const known = subject ? wanted : rows.find(row => row.account.subject === account.subject) ?? wanted;
       if (!known) {
