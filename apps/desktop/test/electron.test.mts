@@ -174,11 +174,14 @@ let inUpload = "";
 const open = new Set<string>();
 /** What servers of another age say about themselves. */
 const ages = new Map<string, object>([["old", {}], ["dated", { release: "0.2.4" }], ["future", { apiVersions: ["2"], release: "9.0.0", features: ["app-session"] }]]);
+/** A picture of one pixel. */
+const dot = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
 const installations = createServer((request, response) => {
   apiCalls.push(request.url!);
   const path = pathOf(request), at = path.indexOf("/api/"), [, place] = path.split("/");
   if (at < 0) return response.writeHead(503, { "content-type": "text/html" }).end(stray(path));
   if (path.startsWith("/api/preview/", at)) return sendUpload(response, "<!doctype html><title>Upload</title>" + inUpload);
+  if (path.startsWith("/api/icons/", at)) return void response.writeHead(200, { "content-type": "image/png" }).end(Buffer.from(dot, "base64"));
   if (path.slice(at) !== "/api/v1/instance") {
     const answer = () => sendJson(response, answerApi(place, ["guide"], path.slice(at)));
     return void (slow ? slow.push(answer) : answer());
@@ -1581,6 +1584,14 @@ it("cuts a name in the strip only when there is no room, and shares the room the
   const both = await parts(long, longMail);
   assert.deepEqual(both.map(([cut]) => cut), [true, true]);
   assert.ok(Math.abs(both[0][1] - both[1][1]) < 1, JSON.stringify(both));
+});
+
+it("lets a page load the icons of its own server only, also when that has a path", async () => {
+  await startWithServers();
+  const load = (path: string) => ask("run", 2, `new Promise(done => { const icon = new Image(); icon.onload = () => done(icon.naturalWidth); icon.onerror = () => done("nothing"); icon.src = ${JSON.stringify(path)}; })`);
+  const asked = apiCalls.length;
+  assert.deepEqual([await load("/Studio/api/icons/guide?v=ver-1"), await load("/Team/api/icons/guide?v=ver-1"), await load("/api/icons/guide?v=ver-1")], [1, "nothing", "nothing"]);
+  assert.deepEqual(apiCalls.slice(asked).filter(address => address.includes("/api/icons/")), ["/Studio/api/icons/guide?v=ver-1"]);
 });
 
 it("goes to the next account and back with the keys and with the round mark", async () => {

@@ -288,16 +288,19 @@ it("shows its window again with the artifact when a link comes while the window 
 /** Adds a second account on the first server, whose page is then in front. */
 async function addColleague() {
   const second = await personAt(acme.server, "collaborator"), { user } = await second.ask("/auth/me");
+  return { ...second, user, view: await addAccount(second.person) };
+}
+async function addAccount(person: Place["person"]) {
+  const before = [0, acme.view, north.view, await front()];
   await app.ask("show", "servers");
   const add = `document.querySelector('[aria-label="Add account on ${new URL(acme.server.address).host}"]')`;
   await until(() => run(0, `!!${add}`), "Settings has no button for another account");
   await run(0, `void ${add}.click()`);
   await until(() => opened.length, "The browser does not open");
-  assert.equal((await fetch(await second.person.approve(opened.at(-1)!))).status, 200);
+  assert.equal((await fetch(await person.approve(opened.at(-1)!))).status, 200);
   await press("Open Reslope");
-  await until(async () => ![acme.view, north.view].includes(await front()) && await front(), "The second account is not there");
-  const view = await front();
-  return { ...second, user, view };
+  await until(async () => !before.includes(await front()), "The second account is not there");
+  return front();
 }
 
 it("asks which account opens the link, and takes the one that the page names", async () => {
@@ -1568,4 +1571,334 @@ it("gives a comment back to the same person after the session has ended, and nev
   await app.ask("load", other.view, acme.server.address + "/");
   await until(() => run(other.view, `!!document.querySelector("#feed-results")`).catch(() => false), "The library does not open");
   assert.equal(await visit(), "");
+});
+
+const drawing = (color: string) => `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="${color}"/></svg>`;
+const publishDrawn = (at: Place, title: string, color: string): Promise<{ slug: string; versionId: string }> => at.ask("/artifacts", json({ mode: "folder", title, files: [
+  { path: "index.html", content: `<title>${title}</title><h1>${title}</h1>` }, { path: "icon.svg", content: drawing(color) }, { path: "reslope.json", content: JSON.stringify({ icon: "icon.svg" }) }] }));
+/** What a page of the interface gets to see at this address: the size of the picture and the colour in its middle, or nothing. */
+const picture = async (view: number, { slug, versionId }: { slug: string; versionId: string }) => {
+  let seen: string | false = false;
+  // A page that goes away meanwhile never answers.
+  await until(async () => (seen = await Promise.race([look(view, slug, versionId).catch(() => false as const), pause(1500, false as const)])), "The page does not say what it sees", 15_000);
+  return seen;
+};
+const look = (view: number, slug: string, versionId: string) => run<string>(view, `new Promise(done => {
+  const image = new Image();
+  image.onerror = () => done("nothing");
+  image.onload = () => {
+    const canvas = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }), paper = canvas.getContext("2d");
+    paper.drawImage(image, 64, 64, 1, 1, 0, 0, 1, 1);
+    done(image.naturalWidth + " " + paper.getImageData(0, 0, 1, 1).data.join());
+  };
+  image.src = "/api/icons/${slug}?v=${versionId}";
+})`);
+const red = "128 255,0,0,255", blue = "128 0,0,255,255";
+const askedFor = ({ server }: Pick<Place, "server">, { slug }: { slug: string }) => server.calls.filter(({ path }) => path === "/api/icons/" + slug).map(({ status }) => status);
+
+it("draws the icon of an artifact, and keeps the two servers apart", async () => {
+  const [mine, theirs] = [await publishDrawn(acme, "Drawn", "red"), await publishDrawn(north, "Drawn", "blue")];
+  await go(acme, "/");
+  await go(north, "/");
+  assert.deepEqual([await picture(acme.view, mine), await picture(north.view, theirs)], [red, blue]);
+  // Neither server knows the artifact of the other one, and nothing from one comes out of what the app keeps for the other.
+  assert.deepEqual([await picture(north.view, mine), await picture(acme.view, theirs)], ["nothing", "nothing"]);
+  assert.deepEqual([askedFor(acme, mine), askedFor(north, mine)], [[200], [404]]);
+});
+
+it("asks again for an icon with each account and after a sign-out, and takes nothing from what another sign-in has left", async () => {
+  const icon = await publishDrawn(acme, "Drawn", "red");
+  await acme.ask(`/artifacts/${icon.slug}/main-sharing`, json({ action: "custom", policy: { audience: "login", comments: true } }, "PUT"));
+  await go(acme, "/");
+  assert.deepEqual([await picture(acme.view, icon), await picture(acme.view, icon), askedFor(acme, icon)], [red, red, [200]]);
+  const colleague = await addColleague();
+  assert.deepEqual([await picture(colleague.view, icon), askedFor(acme, icon)], [red, [200, 200]]);
+  await go(acme, "/");
+  await signOutInPage();
+  await until(question, "The app does not ask");
+  await press("Sign out");
+  await until(() => run(0, `document.body.innerText.includes("Signed out of")`), "It does not sign out");
+  await acme.ask("/artifacts/" + icon.slug, { method: "DELETE" });
+  await signInAgain(acme);
+  await go(acme, "/");
+  assert.deepEqual([await picture(acme.view, icon), askedFor(acme, icon)], ["nothing", [200, 200, 404]]);
+});
+
+const PINNED = "reslope:pinned-folders";
+/** The pinned part of a sidebar as a person sees it: each row with the colour of its icon, or its letter. */
+const pinnedIn = (view: number) => run<string[]>(view, `[...document.querySelectorAll("#feed-pins .ds-nav-item")].map(row => {
+  const image = row.querySelector("img"), paper = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d");
+  if (image?.naturalWidth) paper.drawImage(image, image.naturalWidth / 2, image.naturalHeight / 2, 1, 1, 0, 0, 1, 1);
+  const color = [...paper.getImageData(0, 0, 1, 1).data].slice(0, 3).join();
+  return row.textContent.slice(row.querySelector(".artifact-icon")?.textContent.length ?? 0).trim() + ": " + (image ? color : row.querySelector("[data-fallback]")?.innerText.trim() ?? "collection");
+})`).catch(() => ["no answer"]);
+async function pins(view: number, ...wanted: string[]) {
+  let seen: string[] = [];
+  await until(async () => String(seen = await pinnedIn(view)) === String(wanted), `The sidebar does not have [${wanted}]`, 15_000).catch(error => { throw new Error(`It has [${seen}]. ${error.message}`); });
+}
+/** The people of the test server have pins from the start. */
+const noPins = async (...people: Pick<Place, "ask">[]) => {
+  for (const { ask } of people) for (const { slug } of (await ask("/feed")).pinnedSites) await ask("/me/pins/" + slug, { method: "DELETE" });
+};
+const pin = ({ ask }: Pick<Place, "ask">, { slug }: { slug: string }) => ask("/me/pins/" + slug, { method: "PUT" });
+/** Loads a page of the first server without a script in the page before it, which might never answer. */
+const load = (view: number, path: string) => app.ask("load", view, acme.server.address + path);
+/** Makes a collection, and pins it with its menu. */
+async function pinCollection(at: Pick<Place, "ask" | "view">, name: string) {
+  await at.ask("/me/folders", json({ name }));
+  await load(at.view, "/?scope=collections");
+  const row = `[...document.querySelectorAll("[data-collection-id]")].find(row => row.innerText.includes(${JSON.stringify(name)}))`;
+  await click(at.view, row + `?.querySelector("button")`);
+  await click(at.view, `[...document.querySelectorAll("[role=menuitem]")].find(item => item.innerText.trim() === "Pin to sidebar")`);
+  await until(() => run(at.view, `document.querySelector("#feed-pins")?.innerText.includes(${JSON.stringify(name)})`), "The collection is not in the sidebar");
+}
+const pinnedIds = (view: number) => run<string | null>(view, `localStorage.getItem("${PINNED}")`);
+
+it("has the pins of each server beside its own library, also for artifacts with the same address there", async () => {
+  const [mine, theirs] = [await publishDrawn(acme, "Red here", "red"), await publishDrawn(north, "Blue there", "blue")];
+  await noPins(acme, north);
+  await Promise.all([pin(acme, mine), pin(north, theirs)]);
+  // A server chooses the address itself, so the other one answers for an artifact with the address of the first.
+  const same = (value: unknown) => JSON.parse(JSON.stringify(value).replaceAll(theirs.slug, mine.slug)), feed = same(await north.ask("/feed"));
+  const icon = Buffer.from(await (await fetch(`${north.server.address}/api/icons/${theirs.slug}?v=${theirs.versionId}`, { headers: { cookie: "reslope_session=" + north.person.session() } })).arrayBuffer());
+  assert.ok(icon.length > 60);
+  north.server.answerInstead((path, response) => {
+    if (path === "/api/v1/feed") return !!response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(feed));
+    return path === "/api/icons/" + mine.slug && !!response.writeHead(200, { "content-type": "image/png", "cache-control": "private, max-age=31536000, immutable" }).end(icon);
+  });
+  await go(acme, "/");
+  await pinCollection(acme, "Only on Acme");
+  await go(north, "/");
+  await pins(north.view, "Blue there: 0,0,255");
+  assert.equal(await pinnedIds(north.view), null);
+  await go(acme, "/");
+  await pins(acme.view, "Red here: 255,0,0", "Only on Acme: collection");
+  for (const [at, title] of [[acme, "Red here"], [north, ""]] as const) {
+    await inMenu(at);
+    await until(async () => await front() === at.view, "The server is not in front");
+    const before = at.server.calls.length;
+    await click(at.view, `document.querySelector("[data-pinned-artifact]")`);
+    await until(async () => await app.ask("address", at.view) === `${at.server.address}/s/${mine.slug}`, "The pin does not open its own artifact");
+    if (title) await showsIn(at, "/s/" + mine.slug, title);
+    await until(() => at.server.calls.slice(before).some(({ path }) => path === "/api/v1/artifacts/" + mine.slug), "The page does not ask its own server");
+  }
+  north.server.answerInstead(null);
+  assert.deepEqual(opened, []);
+});
+
+it("shows nothing of the account before, also when its page is still waiting for an answer", async () => {
+  const [mine, theirs] = [await publishDrawn(acme, "Of the owner", "red"), await publishDrawn(north, "On the other server", "blue")];
+  await noPins(acme, north);
+  await Promise.all([pin(acme, mine), pin(north, theirs)]);
+  await go(acme, "/");
+  await pinCollection(acme, "Secret plans");
+  await pins(acme.view, "Of the owner: 255,0,0", "Secret plans: collection");
+  assert.match((await pinnedIds(acme.view))!, /^\{"[0-9a-f]{64}":\["[^"]+"\]\}$/, "More than ids is stored");
+  await go(north, "/");
+  await pins(north.view, "On the other server: 0,0,255");
+
+  // A switch, while the first page still loads.
+  acme.server.delay("/api/v1/feed", 2500);
+  await inMenu(acme);
+  await load(acme.view, "/?scope=owned");
+  await inMenu(north);
+  for (let n = 0; n < 12; n++) {
+    assert.deepEqual([await front(), await pinnedIn(north.view)], [north.view, ["On the other server: 0,0,255"]]);
+    await pause(300);
+  }
+  // A sign-out, while it loads again.
+  await inMenu(acme);
+  await load(acme.view, "/");
+  await pause(300);
+  await signOutInSettings();
+  await app.ask("show", null);
+  await inMenu(acme);
+  await says("Signed out of");
+  await pause(3000);
+  assert.doesNotMatch(await run<string>(0, "document.body.innerText"), /Of the owner|Secret plans/);
+  acme.server.delay(null);
+
+  // The same person has the pins of the server again, and no collection from before.
+  await signInAgain(acme);
+  await go(acme, "/");
+  await pins(acme.view, "Of the owner: 255,0,0");
+  assert.equal(await pinnedIds(acme.view), null);
+});
+
+it("keeps pinned collections for the same person when the session has ended", async () => {
+  await noPins(acme);
+  await go(acme, "/");
+  await pinCollection(acme, "Kept");
+  for (const { id } of await acme.person.connections()) await acme.person.disconnect(id);
+  await load(acme.view, "/");
+  await says("again");
+  await signInAgain(acme);
+  await go(acme, "/");
+  await pins(acme.view, "Kept: collection");
+});
+
+it("gives pinned collections to no other account, and to nobody after the account was removed", async () => {
+  await go(acme, "/");
+  await pinCollection(acme, "Mine alone");
+  // Another account on the same server has neither the ids nor the names.
+  const colleague = await addColleague();
+  await until(() => run(colleague.view, `!!document.querySelector("#feed-collections")`).catch(() => false), "The library does not open");
+  assert.deepEqual([(await pinnedIn(colleague.view)).filter(row => row.includes("Mine")), await pinnedIds(colleague.view)], [[], null]);
+
+  await app.ask("show", "servers");
+  const { user } = await acme.ask("/auth/me"), host = new URL(acme.server.address).host;
+  const remove = `[...document.querySelectorAll("[aria-label^='Remove ']")].find(button => button.ariaLabel.includes(${JSON.stringify(user.email)}) && button.closest("section").innerText.includes("${host}"))`;
+  await until(() => run(0, `!!(${remove})`), "Settings does not offer to remove the account");
+  await run(0, `void ${remove}.click()`);
+  await press("Remove");
+  await until(() => run(0, `!(${remove})`), "The account is still there");
+  await app.ask("show", null);
+  opened = [];
+  // With a browser of its own: a new sign-in ends the session that these tests use.
+  const again = await addAccount((await personAt(acme.server, "owner")).person);
+  await until(() => run(again, `!!document.querySelector("#feed-collections")`).catch(() => false), "The library does not open");
+  assert.deepEqual([(await pinnedIn(again)).filter(row => row.includes("Mine")), await pinnedIds(again)], [[], null]);
+});
+
+it("takes a pin and its icon away when the access has ended", async () => {
+  const shared = await publishDrawn(acme, "Shared for now", "red"), change = (policy: object) => acme.ask(`/artifacts/${shared.slug}/main-sharing`, json({ action: "custom", policy }, "PUT"));
+  await change({ audience: "login", comments: true });
+  // With a session of its own, because adding the account ended the one that it began with.
+  const { view } = await addColleague(), colleague = { ...await personAt(acme.server, "collaborator"), view };
+  await noPins(colleague);
+  await pin(colleague, shared);
+  await load(colleague.view, "/");
+  await pins(colleague.view, "Shared for now: 255,0,0");
+  await change({ audience: "private", comments: true });
+  await run(colleague.view, `void dispatchEvent(new Event("reslope:library-changed"))`);
+  await pins(colleague.view);
+  for (const path of ["/account", "/?scope=pinned", "/"]) {
+    await load(colleague.view, path);
+    await pause(700);
+    await until(() => run(colleague.view, `!!document.querySelector("#feed-collections")`).catch(() => false), "The page does not open: " + path);
+    assert.deepEqual([await run(colleague.view, `document.querySelectorAll("img[src*='${shared.slug}']").length`), await run(colleague.view, `document.body.innerText.includes("Shared for now")`)], [0, false], path);
+  }
+});
+
+it("shows letters for a server that knows no icons, and asks it for none", async () => {
+  const drawn = await publishDrawn(acme, "Zebra", "red");
+  await noPins(acme);
+  await pin(acme, drawn);
+  const without = (value: unknown) => JSON.stringify(value, (key, part) => key === "iconVersion" ? undefined : key === "features" ? part.filter((name: string) => name !== "template-library") : part);
+  const [feed, instance] = await Promise.all(["/feed", "/instance"].map(path => acme.ask(path)));
+  acme.server.answerInstead((path, response) => {
+    const old = { "/api/v1/feed": feed, "/api/v1/instance": instance }[path];
+    return !!old && !!response.writeHead(200, { "content-type": "application/json" }).end(without(old));
+  });
+  await restart(false);
+  await inMenu(acme);
+  await until(async () => (await app.ask<string>("address", await front())).startsWith(acme.server.address), "The server is not there");
+  const view = await front(), before = acme.server.calls.length;
+  await load(view, "/");
+  await pins(view, "Zebra: Z");
+  await pause(500);
+  acme.server.answerInstead(null);
+  assert.deepEqual(acme.server.calls.slice(before).filter(({ path }) => path.startsWith("/api/icons")), []);
+  assert.deepEqual([await run(view, `!!document.querySelector("#feed-templates")`), await run(view, `!!document.querySelector("#feed-notifications")`)], [false, true]);
+});
+
+it("starts without a server and shows none of its pins until it answers", async () => {
+  const drawn = await publishDrawn(acme, "Not without the server", "red");
+  await noPins(acme);
+  await pin(acme, drawn);
+  await go(acme, "/");
+  await pins(acme.view, "Not without the server: 255,0,0");
+  await acme.server.reachable(false);
+  await restart(false);
+  await until(async () => /offline|reach|connect/i.test(await run<string>(0, "document.body.innerText")), "The app does not say it");
+  assert.doesNotMatch(await run<string>(0, "document.body.innerText"), /Not without the server/);
+  await acme.server.reachable(true);
+  await until(async () => (await app.ask<string>("address", await front())).startsWith(acme.server.address), "The page does not come back", 40_000);
+  await pins(await front(), "Not without the server: 255,0,0");
+});
+
+it("opens each place of the sidebar inside the app", async () => {
+  await go(acme, "/");
+  const title = (words: string) => until(() => run(acme.view, `document.querySelector("#main h1")?.innerText.startsWith(${JSON.stringify(words)})`).catch(() => false), "The page is not " + words);
+  const row = (id: string) => click(acme.view, `document.querySelector("#${id}")`), at = async (path: string) => assert.equal(await app.ask("address", acme.view), acme.server.address + path);
+  await row("feed-collections");
+  await title("Collections");
+  await at("/?scope=collections");
+  await row("feed-scope-feed");
+  await title("All artifacts");
+  await at("/");
+  await run(acme.view, `void document.querySelector(".ds-nav-fold[aria-controls=feed-places]").click()`);
+  for (const [id, words] of [["owned", "Yours"], ["collab", "Shared with you"], ["recent", "Recent"], ["public", "Public"]]) {
+    await row("feed-scope-" + id);
+    await title(words);
+    await at("/?scope=" + id);
+  }
+  for (const [id, words] of [["feed-templates", "Start with a template"], ["feed-notifications", "Notifications"]]) {
+    await row(id);
+    await until(() => run(acme.view, `document.querySelector("[role=dialog]")?.innerText.includes(${JSON.stringify(words)})`), words + " does not open");
+    await pause(400);
+    await app.ask("key", acme.view, "Escape", []);
+    await sees(acme, "[role=dialog]", false);
+  }
+  await click(acme.view, `document.querySelector("#feed-filters a[href='/account']")`);
+  await title("Settings");
+  await at("/account");
+  // From another page.
+  await row("feed-templates");
+  await until(() => run(acme.view, `document.querySelector("[role=dialog]")?.innerText.includes("Start with a template")`).catch(() => false), "The templates do not open from Settings");
+  assert.deepEqual([opened, acme.server.strays, await run(acme.view, `document.querySelectorAll(".app-brand, [aria-controls=feed-filters]").length`)], [[], [], 0]);
+});
+
+it("keeps the field for a search near the top of the sidebar in every window, with its shortcut, the text and the keyboard", async () => {
+  await go(acme, "/");
+  const field = `document.querySelector("#feed-filters input[aria-label='Search artifacts']")`, modifier = process.platform === "darwin" ? "meta" : "control";
+  const only = async () => assert.deepEqual(await run(acme.view, `[document.querySelectorAll("input[aria-label='Search artifacts']").length, [...document.querySelectorAll("button")].filter(({ innerText, ariaLabel }) => /^Search/.test(ariaLabel ?? innerText.trim())).length, document.querySelectorAll(".app-side-tools, .app-search, .app-brand, [aria-controls=feed-filters], #feed-filters [aria-label=Account]").length]`), [1, 0, 0]);
+  const top = () => run<number | null>(acme.view, `(field => field?.closest("[inert]") ? null : Math.round(field.getBoundingClientRect().top))(${field})`);
+  const typed = () => run<[string, boolean, number, number]>(acme.view, `(field => [field.value, document.activeElement === field, field.selectionStart, field.selectionEnd])(${field})`);
+  const sidebar = (open: boolean) => until(() => run(acme.view, `document.querySelector("#feed-filters").inert === ${!open}`), `The sidebar is not ${open ? "open" : "closed"}`);
+  const find = async () => { await app.ask("focus", acme.view); await app.ask("key", acme.view, "K", [modifier]); };
+  const inField = () => until(async () => (await typed())[1], "The field does not have the keyboard");
+  for (const [width, height] of [[1200, 800], [900, 520], [480, 360]]) {
+    await app.ask("size", width, height);
+    await until(() => run(acme.view, `Math.abs(innerWidth - ${width}) < 40`), "The page does not have the size");
+    await only();
+    for (const open of [true, false]) {
+      if (await run(acme.view, `document.querySelector("#feed-filters").inert`) === open) await inStrip("sidebar");
+      await sidebar(open);
+      await run(acme.view, "document.activeElement.blur()");
+      await find();
+      await sidebar(true);
+      await inField();
+      await until(async () => { const y = await top(); return y !== null && y >= 0 && y < 40; }, "The field is not near the top");
+      await only();
+      await app.ask("key", acme.view, "Escape", []);
+    }
+  }
+
+  // Text and the keyboard's place, from narrow to wide and back.
+  await find();
+  await sidebar(true);
+  await inField();
+  await run(acme.view, `void document.execCommand("insertText", false, "harbor lights")`);
+  await until(async () => new URL(await app.ask<string>("address", acme.view)).search === "?q=harbor+lights", "It does not search");
+  await run(acme.view, `${field}.setSelectionRange(3, 6)`);
+  const was = await typed(), resize = async (width: number) => {
+    await app.ask("size", width, 700);
+    await until(() => run(acme.view, `Math.abs(innerWidth - ${width}) < 40`), "The page does not have the size");
+    await pause(500);
+  };
+  assert.deepEqual(was, ["harbor lights", true, 3, 6]);
+  await resize(1200);
+  assert.deepEqual(await typed(), was);
+  for (const width of [480, 1200]) {
+    await resize(width);
+    await sidebar(true);
+    assert.deepEqual(await typed(), was);
+  }
+  // It closes for a person who is not typing.
+  await run(acme.view, "document.activeElement.blur()");
+  await resize(480);
+  await sidebar(false);
+  assert.equal((await typed())[0], "harbor lights");
+  await only();
 });

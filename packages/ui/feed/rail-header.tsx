@@ -29,14 +29,14 @@ export function useFeedRail({ mobile = false } = {}) {
     const remember = (input: HTMLInputElement) => { typing.current = [input.selectionStart, input.selectionEnd]; };
     /** The browser may take the focus from the hidden sidebar before it says that the width changed. */
     const left = ({ target }: FocusEvent) => {
-      if (mobile && target instanceof HTMLInputElement && target === searchInputRef.current && query.matches !== width.current) remember(target);
+      if (target instanceof HTMLInputElement && target === searchInputRef.current && query.matches !== width.current) remember(target);
     };
     const turned = () => {
       const input = searchInputRef.current;
-      if (mobile && input) {
-        if (input === document.activeElement) remember(input);
-        setSearching(typing.current !== null || input.value !== "");
-      }
+      if (input && input === document.activeElement) remember(input);
+      if (mobile) setSearching(typing.current !== null || Boolean(input?.value));
+      // Here the field stays in the sidebar, which would close over somebody who types.
+      else if (query.matches) flushSync(() => setMobileRailOpen(typing.current !== null));
       width.current = query.matches;
       notify();
     };
@@ -53,7 +53,7 @@ export function useFeedRail({ mobile = false } = {}) {
     searchInputRef.current?.focus();
     searchInputRef.current?.setSelectionRange(...typing.current);
     typing.current = null;
-  }, [phone]);
+  }, [narrow]);
   const stored = useSyncExternalStore(subscribeStore, readCollapsed, no);
   const [fallback, setFallback] = useState<boolean | null>(null);
   const railCollapsed = fallback ?? stored;
@@ -97,7 +97,7 @@ export function useFeedRail({ mobile = false } = {}) {
   useEffect(() => {
     if (!drawer) return;
     const rail = document.getElementById("feed-filters");
-    if (!pendingSearch.current) rail?.focus();
+    if (!pendingSearch.current && !rail?.contains(document.activeElement)) rail?.focus();
     return () => {
       const now = document.activeElement, results = toResults.current && document.querySelector<HTMLElement>("#main .app-scroll");
       toResults.current = false;
