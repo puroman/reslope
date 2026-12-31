@@ -1,3 +1,5 @@
+import stylelint from "stylelint";
+
 const space = "/^(?:gap|row-gap|column-gap|padding|margin)(?:-|$)/";
 const motion = "/^(?:transition|animation)-(?:duration|delay|timing-function)$/";
 const typography = "/^(?:font(?:-(?!variant-numeric$)[a-z-]+)?|line-height|letter-spacing)$/";
@@ -19,7 +21,37 @@ const structuralValues = [
   "/^(?:calc|env|color-mix|linear-gradient)\\(.*(?:var\\(--|safe-area-inset-).+\\)$/",
 ];
 
-export const designStylelintPlugins = ["stylelint-declaration-strict-value"];
+const MARKETING = "design-system/no-marketing", COLORS = "design-system/marketing-colors";
+const color = /#[\da-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(/i;
+const say = message => ({ rejected: message });
+
+/** A rule that looks at every node of the file. `wrong` says whether a node breaks it. */
+function rule(name, message, wrong) {
+  const messages = stylelint.utils.ruleMessages(name, say(message));
+  const check = enabled => (root, result) => {
+    if (enabled) root.walk(node => { if (wrong(node)) stylelint.utils.report({ ruleName: name, result, node, message: messages.rejected }); });
+  };
+  return stylelint.createPlugin(name, Object.assign(check, { ruleName: name, messages }));
+}
+
+export const designStylelintPlugins = [
+  "stylelint-declaration-strict-value",
+  rule(MARKETING, "The marketing kit is for the website. Use the tokens and components of the apps.", node =>
+    node.type === "atrule" && node.name === "import" && /marketing\.css|website\//.test(node.params)
+    || node.type === "rule" && /\.mkt\b/.test(node.selector)
+    || node.type === "decl" && /--mkt-/.test(node.prop + node.value)),
+  rule(COLORS, "A color of the website belongs in a --mkt- token of packages/ui/design/marketing.css.", node =>
+    node.type === "decl" && !node.prop.startsWith("--mkt-") && color.test(node.value)),
+];
+
+/** No app may use the marketing kit. */
+export const appStylelint = files => ({ files, rules: { [MARKETING]: true } });
+
+/** The marketing kit and the website: colors only in tokens, and nothing that looks like a component of the apps. */
+export const marketingStylelint = files => ({
+  files,
+  rules: { [COLORS]: true, "color-named": "never", "selector-class-pattern": "^(?!ds-)[a-z][a-z0-9]*(?:-[a-z0-9]+)*$", "no-duplicate-selectors": true },
+});
 
 export function designStylelint(files) {
   return {
