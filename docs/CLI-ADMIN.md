@@ -171,3 +171,15 @@ reslope logout --powers --json                                                  
 | Keep what was made in a browser without an account | Nothing: only that browser can do it, after signing in |
 | Look at an artifact, or edit it by clicking | `reslope open SLUG --print` gives the address |
 | Settings of one browser: theme, grid or list, recently viewed, unsent drafts | Nothing: they are stored only in that browser |
+
+## Built-in templates
+
+Server administrators can choose **Hide built-in templates** or **Show built-in templates** in the web template library. The change applies to every workspace. Personal and workspace templates and existing copies stay available.
+
+```sh
+reslope admin config set builtinTemplates=off --yes
+reslope admin config set builtinTemplates=on --yes
+reslope admin config unset builtinTemplates --yes
+```
+
+Unsetting restores the server default (`RESLOPE_BUILTIN_TEMPLATES`, normally `on`).

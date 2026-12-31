@@ -9,6 +9,7 @@ import { SourceChangedError } from "@/lib/errors";
 import { publicationPolicy } from "@/lib/publication-policy";
 import { isTokenSession } from "@/lib/publish-token";
 import { readAccess, readableForkVersion } from "@/lib/share";
+import { setting } from "@/lib/settings";
 import { getSiteView } from "@/lib/sites";
 import { getStorage, safeRelativePath } from "@/lib/storage";
 import { capabilityNames, searchTemplates, type Audience, type Search } from "@/lib/template-library";
@@ -64,7 +65,7 @@ const builtins = starters.map(starter => {
   return { starter, summary, detail };
 });
 
-export const builtin = (id: string) => builtins.find(b => b.summary.id === id);
+export const builtin = (id: string) => setting("builtinTemplates") === "on" ? builtins.find(b => b.summary.id === id) : undefined;
 
 async function readable(actor: Access, site: Site, versionId: string) {
   if (site.tenantId !== actor.workspaceId || site.deletedAt || site.takenDownAt || site.draft || site.lifecycleState !== "active") return false;
@@ -113,14 +114,15 @@ export async function saved(actor: Access, id: string) {
 }
 
 export async function list(actor: Access, filter: Search): Promise<TemplateList> {
-  const summaries = builtins.map(b => b.summary);
+  const builtinTemplates = setting("builtinTemplates") === "on";
+  const summaries = builtinTemplates ? builtins.map(b => b.summary) : [];
   if (filter.scope !== "builtin") {
     for (const entry of await candidates(actor)) {
       if (filter.scope && filter.scope !== entry.metadata.scope) continue;
       if (await listed(actor, entry)) summaries.push(summaryOf(entry));
     }
   }
-  return { ...info(actor), workspaces: await workspaces(actor.userId), ...searchTemplates(summaries, filter) };
+  return { ...info(actor), builtinTemplates, workspaces: await workspaces(actor.userId), ...searchTemplates(summaries, filter) };
 }
 
 export async function manifest(site: Site, version: Version) {

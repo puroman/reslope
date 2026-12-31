@@ -139,7 +139,7 @@ export function FeedWorkspace({ children, signInEnabled, listing }: {
       collections={pinnedCollections} openTemplates={hasTemplates(home, navigationListing) ? () => setTemplates(true) : undefined}
       change={patch => { clearTimeout(timer.current); setDraft(""); change(patch); }} />}>
     {content}
-    {(templates || asked) && hasTemplates(home, navigationListing) && <TemplateLibrary privateUpload={Boolean(home?.instance?.features?.includes("start-private"))} close={closeTemplates} />}
+    {(templates || asked) && hasTemplates(home, navigationListing) && <TemplateLibrary isAdmin={account.isAdmin} privateUpload={Boolean(home?.instance?.features?.includes("start-private"))} close={closeTemplates} />}
   </AppShell></FeedUpload>;
   return listing?.viewer ? <SessionGuard feedIdentityDigest={listing.viewer.identityDigest}>{workspace}</SessionGuard> : workspace;
 }
