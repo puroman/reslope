@@ -23,7 +23,7 @@ export const PICTURES = {
 } as const satisfies Record<string, { size: readonly [width: number, height: number]; corner: number; most?: number }>;
 
 /** The painted slopes, in two widths: a phone and a plain screen take the small one. */
-export const SCENES = ["noon", "dawn", "dusk", "night"] as const, SMALL = 1200, LARGE = 2400;
+export const SCENES = ["noon", "dawn", "dusk", "night"] as const, SMALL = 1200, LARGE = 2000;
 export type SceneName = (typeof SCENES)[number];
 export const sceneFile = (name: SceneName, width = LARGE) => `img/${name}${width === LARGE ? "" : "-" + width}.webp`;
 
