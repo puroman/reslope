@@ -1704,7 +1704,7 @@ it("opens and closes the sidebar from the strip on every screen that has one, an
   // A dialog of the interface with a draft in it, over cards that show their artifacts.
   await ask("run", 1, `{
     document.querySelectorAll("iframe").forEach(frame => { frame.kept = true; frame.addEventListener("load", () => { window.loadedAgain = true; }); });
-    document.querySelector("button[aria-label='New folder']").click();
+    document.querySelector("#feed-templates").click();
   }`);
   await eventually(() => ask("run", 1, `!!document.querySelector("[role=dialog] input, [role=alertdialog] input")`), true);
   await ask("run", 1, `{
