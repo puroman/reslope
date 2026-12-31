@@ -1471,6 +1471,7 @@ it("takes a press on the bar of an artifact also when the button of the sidebar 
   await go(acme, "/s/" + slug);
   await strips(...all);
   const [x, y] = await run<number[]>(0, `(box => [box.x + box.width / 2, box.y + box.height / 2])(document.querySelector("#comments").getBoundingClientRect())`), now = await run<object>(0, "reslope.state()");
+  await run(acme.view, `{ window.presses = 0; addEventListener("reslope:reader-act", () => { window.presses++; }); }`);
   await app.ask("mouse", 0, "mousePressed", x, y);
   for (const sidebar of [null, "closed"]) {
     // A state of the app itself can come in between.
@@ -1481,6 +1482,8 @@ it("takes a press on the bar of an artifact also when the button of the sidebar 
   }
   await app.ask("mouse", 0, "mouseReleased", x, y);
   await until(() => run(acme.view, `!!${field}?.checkVisibility()`), "The press is lost");
+  await pause(500);
+  assert.equal(await run(acme.view, "window.presses"), 1);
 });
 
 it("asks nothing before a comment, a reply or an edit, because the app keeps them", async () => {
