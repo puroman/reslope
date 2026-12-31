@@ -9,7 +9,7 @@ import { translatorFor } from "@reslope/contracts/i18n";
 import { launchUrl, localLaunchKey } from "@reslope/contracts/launch";
 import { app, autoUpdater, BaseWindow, clipboard, dialog, Menu, nativeTheme, powerMonitor, screen, session, shell, type Input, type MenuItemConstructorOptions, type WebContentsView, type WebPreferences } from "electron";
 import type { Leaving, Screen, State, Theme, Trouble } from "./app/calls";
-import { tab } from "./app/tint";
+import { tab, tint } from "./app/tint";
 import { createAppView } from "./app/view";
 import { accountsFor, linkIn, readLink, scheme, wordsAgain } from "./browser-link";
 import { createCleanUp, removeLeftFolders, removeWork, type Ending } from "./clean-up";
@@ -26,6 +26,7 @@ import { read } from "./read";
 import { isArtifact, mayRequest, partition, serverOf } from "./rules";
 import { secretFiles } from "./secrets";
 import { scripts } from "./sidebar";
+import { createStage, strip } from "./stage";
 import { createServerView, type ServerView, type SessionState } from "./server-view";
 import { checkServer, shortAddress, type Found } from "./servers/check";
 import { createServers, serverTitle, type Entry } from "./servers/list";
@@ -42,13 +43,14 @@ import { fit, readPlace, smallest, type Place } from "./window-place";
 const t = translatorFor("en");
 const isolated: WebPreferences = { sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true };
 const mac = process.platform === "darwin";
-/** The height of the app's strip. The strip in app.css has the same. */
-const strip = 44;
 const day = 86_400_000;
 const releases = "https://github.com/puroman/reslope/releases";
 const documentation = "https://github.com/puroman/reslope/blob/main/apps/desktop/README.md";
+const isDark = (theme: Theme) => theme === "system" ? nativeTheme.shouldUseDarkColors : theme === "dark";
 /** What shows before a page has drawn anything: `--background` in tokens.css. */
-const background = (theme: Theme) => (theme === "system" ? nativeTheme.shouldUseDarkColors : theme === "dark") ? "#000000" : "#fcfcfc";
+const background = (theme: Theme) => isDark(theme) ? "#000000" : "#fcfcfc";
+/** The window itself, which is the ground of a sidebar: `--muted` there. On macOS the system draws its material above it. */
+const ground = (theme: Theme) => isDark(theme) ? "#0a0a0b" : "#f7f7f7";
 
 // Without the system's own spell checker, Chromium loads a dictionary for each language from a Google server, even with the checker off.
 if (!mac) app.on("session-created", session => session.setSpellCheckerLanguages([]));
@@ -147,7 +149,7 @@ async function start() {
   let hidden = false;
   /** Maximising shows a window, so it waits until there is one to show. */
   let maximize = before.maximized;
-  let shown: WebContentsView | undefined, onHere = false, covered = false, movedFrom = [0, 0];
+  let shown: WebContentsView | undefined, onHere = false, covered = false, covers = 0;
   let found: Found & { signIn: boolean } | null = null, checks = 0, signIns = 0, states = 0;
   /** The artifact of a link from the browser, while the person adds its server. */
   let wanted = "";
@@ -161,6 +163,15 @@ async function start() {
     return work;
   }
 
+  /** The buttons of the window on Windows and Linux. They stand on whatever is there, so only their signs have a colour. */
+  const buttons = (color?: string) => ({ color: "#00000000", symbolColor: color ? tint(color).text : isDark(theme) ? "#f4f4f5" : "#18181b", height: strip });
+  let marked = "";
+  function markButtons() {
+    if (mac || window.isDestroyed()) return;
+    const next = buttons(front() === shown ? onScreen()?.color() : undefined);
+    if (marked === (marked = JSON.stringify(next))) return;
+    window.setTitleBarOverlay(next);
+  }
   const primary = screen.getPrimaryDisplay();
   /** What the person has chosen on the page that was last on the screen. */
   let { theme } = before;
@@ -172,12 +183,18 @@ async function start() {
   hidden = atLogin;
   const window = new BaseWindow({
     ...place, show: !atLogin,
-    minWidth: smallest.width, minHeight: smallest.height, title: "Reslope", backgroundColor: background(theme),
-    ...(mac && { titleBarStyle: "hidden", trafficLightPosition: { x: 14, y: 16 } }),
+    minWidth: smallest.width, minHeight: smallest.height, title: "Reslope", backgroundColor: ground(theme), titleBarStyle: "hidden",
+    // The window has no bar of its own. Its buttons stand in the first 44 pixels, on the left on macOS and else where the system has them.
+    ...mac ? { trafficLightPosition: { x: 14, y: 16 }, vibrancy: "sidebar", visualEffectState: "followWindow" } as const : { titleBarOverlay: buttons() },
   });
   const ownView = createAppView(isolated, {
     state,
     cover: async on => {
+      const turn = ++covers;
+      if (covered && !on) {
+        await stage.uncover();
+        if (turn !== covers) return;
+      }
       covered = on;
       arrange();
       // The menu and Settings say what is new.
@@ -206,7 +223,7 @@ async function start() {
       if (!page) return;
       // As with the button in the page: the next key is for the page.
       page.view.webContents.focus();
-      await page.sidebar.toggle();
+      await stage.toggle();
     },
     readerAct: async (act, on, x, at) => {
       const page = onScreen();
@@ -217,11 +234,7 @@ async function start() {
       if (act === "back") return leavePage(page, "leave", agreed => { if (page.reading()) void page.back(agreed); });
       if (front() === page.view) await page.reader.press(act, on, x / page.view.webContents.getZoomFactor(), tab(page.color()));
     },
-    moveWindow: async (x, y, start) => {
-      if (window.isMaximized() || window.isFullScreen()) return;
-      if (start) movedFrom = window.getPosition();
-      window.setPosition(movedFrom[0] + x, movedFrom[1] + y);
-    },
+    openMenu: async () => openMenu(),
     check: async (address, allowInsecureHttp) => {
       const turn = ++checks;
       found = null;
@@ -572,7 +585,9 @@ async function start() {
     }));
     const shownId = entries.find(entry => entry.current)?.id ?? "", trouble = troubleOf(shownId) ?? null, page = trouble ? undefined : views.get(shownId);
     const { slug = "", ...reading } = page?.reading() ?? {}, copies = shownId === here ? moves?.words() : undefined;
-    return { number, servers: accounts, busyUntil: waits.get(at), trouble, status: errors.get(shownId), sidebar: page?.sidebar.state() ?? null, theme, color: page?.color(), reader: "at" in reading ? { ...reading, copies: copies && Object.hasOwn(copies, slug) ? copies[slug] : undefined } : undefined, signingIn: flow.state(), mac, damaged: store.damaged(), here: hereState(), updates: updates?.state(), move: moves?.view() ?? undefined };
+    // The page can still be on its way to its place.
+    const comes = !trouble && !!page && !page.stands(), rail = !trouble || trouble === "loading" ? stage.rail() : undefined;
+    return { number, servers: accounts, busyUntil: waits.get(at), trouble: comes ? "loading" : trouble, status: errors.get(shownId), sidebar: !comes && page?.sidebar.state() || null, rail, zoom: rail && stage.zoom(), slide: rail && stage.slide(), theme, color: page?.color(), reader: !rail && "at" in reading ? { ...reading, said: reading.said && { ...reading.said, full: stage.full() || undefined }, copies: copies && Object.hasOwn(copies, slug) ? copies[slug] : undefined } : undefined, signingIn: flow.state(), mac, damaged: store.damaged(), here: hereState(), updates: updates?.state(), move: moves?.view() ?? undefined };
   }
 
   /** Without the address, which no page of the app needs. */
@@ -585,24 +600,32 @@ async function start() {
   const onScreen = () => [...views.values()].find(({ view }) => view === shown);
   /** The app's own view says why there is no page to show. */
   const front = () => {
-    const page = [...views].find(([id, { view }]) => view === shown && !troubleOf(id))?.[1].view;
+    const page = [...views].find(([id, { view, stands }]) => view === shown && !troubleOf(id) && stands())?.[1].view;
     return covered || clearingStrip?.turn === shortcutTurn || !page ? ownView.view : page;
   };
+
+  /** The view that had the keyboard last. */
+  let inUse: WebContentsView | undefined;
+  const stage = createStage({
+    window, own: ownView, page: onScreen, front, state,
+    views: () => [...views.values()].map(({ view }) => view),
+    ready: () => {
+      arrange();
+      void state().then(ownView.sendState);
+    },
+    // Elsewhere the system has no way to hide them that leaves the window its other ways to close.
+    alone: mac ? on => window.setWindowButtonVisibility(!on) : undefined,
+  }, before.rail ?? "open");
 
   /** Puts the current server above the app's own view, or below it while a menu or a screen is open. */
   function arrange() {
     if (window.isDestroyed()) return;
-    const { width, height } = window.getContentBounds();
-    ownView.view.setBounds({ x: 0, y: 0, width, height });
     const visible = clearingStrip?.turn === shortcutTurn ? clearingStrip.previous : shown;
-    const root = window.contentView;
-    for (const { view } of views.values()) {
-      view.setBounds({ x: 0, y: strip, width, height: Math.max(0, height - strip) });
-      view.setVisible(view === visible);
-    }
-    // Adding a view again moves it to the front. The page in it goes on.
-    if (root.children.at(-1) !== front()) root.addChildView(front());
-    front().webContents.focus();
+    for (const { view } of views.values()) view.setVisible(view === visible);
+    stage.layout();
+    inUse = front();
+    inUse.webContents.focus();
+    markButtons();
     refreshMenu();
   }
 
@@ -615,8 +638,9 @@ async function start() {
   }
   function paint() {
     if (window.isDestroyed()) return;
-    window.setBackgroundColor(background(theme));
-    for (const { view } of views.values()) view.setBackgroundColor(background(theme));
+    window.setBackgroundColor(ground(theme));
+    for (const page of views.values()) page.ground(background(theme));
+    markButtons();
   }
 
   /** Only the page on the screen is asked about its sidebar and its reader, and only while there is something to see. */
@@ -716,6 +740,10 @@ async function start() {
         onPage: () => {
           if (views.get(id) !== server || server.view !== shown) return;
           takeTheme();
+          // A page that loads again gives its place to the waiting screen.
+          if (front() !== inUse) arrange();
+          stage.follow();
+          markButtons();
           void state().then(ownView.sendState);
         },
         onStep: by => step(server, by),
@@ -734,7 +762,7 @@ async function start() {
         },
       });
       const { view } = server;
-      view.setBackgroundColor(background(theme));
+      server.ground(background(theme));
       view.webContents.on("before-input-event", shortcut);
       // A page that loads again after a crash takes the keyboard, even from behind.
       // Linux ignores a focus change made during the event, so it comes right after.
@@ -757,16 +785,18 @@ async function start() {
       void tellMoves();
       window.contentView.addChildView(view, 0);
     }
+    const before = shown;
     shown = current ? views.get(current.id)?.view : undefined;
     watchPage();
     takeTheme();
-    // On Linux the menu bar takes space from the window, so it comes first.
     setMenu(await servers.entries());
     if (start?.turn === shortcutTurn) {
       startingShortcut = false;
       clearingStrip = undefined;
     }
+    if (before !== shown) stage.enter();
     arrange();
+    stage.follow();
     ownView.sendState(await state());
     // Also about the account that the person has just left, and may have read in.
     void unread.look(true);
@@ -873,7 +903,7 @@ async function start() {
       // account's controls over a blank window for a frame on Linux.
       clearingStrip = { turn, previous: shown };
       arrange();
-      const painted = await ownView.clearStrip(neutral(++states));
+      const painted = await ownView.paint(neutral(++states));
       if (turn !== shortcutTurn || window.isDestroyed()) return;
       if (!painted || views.get(id) !== existing) return unavailable();
       clearingStrip = { turn };
@@ -1025,17 +1055,26 @@ async function start() {
       event.preventDefault();
       return nextPart(inOwnView);
     }
+    if (key === "F10" && !mac && !meta && !control && !shift) {
+      event.preventDefault();
+      return void openMenu();
+    }
     if (key === "Tab" && control && !meta) {
       event.preventDefault();
       return go(servers.openBeside(shift ? -1 : 1));
     }
     if (shift || meta !== mac || control === mac) return;
-    if (/^[1-9]$/.test(key)) go(servers.openAt(Number(key)));
+    // Not left to the page, whose sidebar the strip lies on.
+    if (key === "\\" && front() === shown && onScreen()?.sidebar.state()) void stage.toggle();
+    else if (/^[1-9]$/.test(key)) go(servers.openAt(Number(key)));
     else if (key === ",") ownView.show("servers");
     else return;
     event.preventDefault();
   }
   ownView.view.webContents.on("before-input-event", (event, input) => shortcut(event, input, true));
+
+  /** The window has no bar for the menu. Its keys work as ever. */
+  const openMenu = () => Menu.getApplicationMenu()?.popup({ window, x: 8, y: strip });
 
   /** Takes the keyboard from the page to the strip, and back. */
   function nextPart(inOwnView: boolean) {
@@ -1115,7 +1154,10 @@ async function start() {
         if (server && can()) act(server);
       } };
     };
-    const zoom = (step: number) => ({ view: { webContents } }: ServerView) => webContents.setZoomLevel(step && webContents.getZoomLevel() + step);
+    const zoom = (step: number) => ({ view: { webContents } }: ServerView) => {
+      webContents.setZoomLevel(step && webContents.getZoomLevel() + step);
+      stage.follow();
+    };
     const can = (by: number) => () => inFront() && canStep(onScreen(), by);
     const close: MenuItemConstructorOptions = { role: "close", label: t("Close window"), accelerator: "CmdOrCtrl+W" }, line: MenuItemConstructorOptions = { type: "separator" };
     const add: MenuItemConstructorOptions = { label: t("Add server…"), click: open("add") };
@@ -1193,7 +1235,7 @@ async function start() {
       return void askQuit();
     }
     takePlace();
-    const last: Place = { bounds: place, maximized: maximize || window.isMaximized(), theme, ...onHere && { here: true } };
+    const last: Place = { bounds: place, maximized: maximize || window.isMaximized(), theme, ...onHere && { here: true }, ...stage.rail() && { rail: stage.rail() } };
     leave("window", replaceFile(placeFile, JSON.stringify(last))).catch(() => {});
     if (quitting) return;
     event.preventDefault();
