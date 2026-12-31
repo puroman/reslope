@@ -102,7 +102,7 @@ export function MenuRadioItem({ label, description, icon, shortcut, tone, ...pro
 
 /** Can be on beside others, and off again. */
 export function MenuCheckboxItem({ label, description, icon, shortcut, tone, ...props }:
-  Pick<BaseMenu.CheckboxItem.Props, "disabled" | "checked" | "onCheckedChange" | "closeOnClick"> & ItemContent) {
+  Pick<BaseMenu.CheckboxItem.Props, "disabled" | "checked" | "defaultChecked" | "onCheckedChange" | "closeOnClick"> & ItemContent) {
   return <BaseMenu.CheckboxItem {...props} className={itemVariants({ tone, rich: description != null })} label={label}>
     <MenuItemContent {...{ label, description, icon, shortcut, tone }} />
     <BaseMenu.CheckboxItemIndicator className={trailing} keepMounted>

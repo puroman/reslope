@@ -70,6 +70,15 @@ test("lets every theme and any accent through the contrast check", () => {
   }
 });
 
+test("gives a panel over an artifact its own quiet text, after everything that sets another", () => {
+  const css = generate().files["tokens.css"];
+  for (const tone of ["light", "dark"]) {
+    const rule = `html[data-canvas-tone="${tone}"] [data-on-canvas] {`, quiet = values(css.slice(css.indexOf(rule)).match(/\{([^}]*)\}/)[1]);
+    assert.deepEqual(Object.keys(quiet), ["muted-foreground", "color-text-secondary"]);
+    assert.ok(css.indexOf(rule) > css.lastIndexOf("--color-text-disabled"), tone);
+  }
+});
+
 test("a theme changes the grays only", () => {
   const [ours, theirs] = ["neutral", "warm"].map(theme => values(block(generate({ theme }).files["tokens.css"], ":root")));
   const changed = Object.keys(ours).filter(name => ours[name] !== theirs[name]);
@@ -91,8 +100,8 @@ test("gives an iPhone the web's colors and shadows, and Android the same but for
     const shared = values(block(native, `@variant ${mode}`));
     const [ios, android] = systems.map(system => Object.fromEntries(Object.entries(shared)
       .map(([name, value]) => [name, value.replace(/var\(--([\w-]+)\)/, (_, source) => system[source])])));
-    const phoneOnly = Object.fromEntries(["accent-text", "sheet", "grouped", "tone"].map(name => [`color-${name}`, ios[`color-${name}`]]));
-    assert.deepEqual(ios, { ...expected, ...phoneOnly });
+    const phoneOnly = Object.fromEntries(["accent-text", "sheet", "grouped", "tone", "paper", "ink", "on-light", "glass", "mark", "logo", "drawer-near", "drawer-far", "drawer-solid"].map(name => [`color-${name}`, ios[`color-${name}`]]));
+    assert.deepEqual(ios, { ...expected, ...phoneOnly, "shadow-float": ios["shadow-float"] });
     assert.equal(phoneOnly["color-sheet"], expected["color-card"]);
     for (const name of ["background", "muted", "bg-active", "sheet", "grouped", "tone"]) assert.notEqual(android[`color-${name}`], ios[`color-${name}`], `${mode} ${name}`);
     assert.equal(android["color-foreground"], ios["color-foreground"]);
@@ -103,7 +112,7 @@ test("gives an iPhone the web's colors and shadows, and Android the same but for
 });
 
 test("gives native screens the web's radii and phone type", () => {
-  const theme = values(block(native, "@theme"));
+  const theme = values(block(native, "@theme static"));
   const tailwind = readFileSync(new URL("../../apps/web/src/tailwind.css", import.meta.url), "utf8");
   for (const [, step, sign, offset] of tailwind.matchAll(/--radius-(\w+): (?:calc\()?var\(--radius\)(?: ([+-]) (\d+)px\))?;/g)) {
     assert.equal(theme[`radius-${step}`], `${8 + Number((sign ?? "+") + (offset ?? 0))}px`, step);

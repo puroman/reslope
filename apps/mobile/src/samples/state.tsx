@@ -6,7 +6,7 @@ import { LogBox, Platform, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Uniwind } from "uniwind";
 import { openCopy } from "@/copy";
-import { DataProvider, useData, type Appearance, type CommentServer, type Data, type Folder, type Library as Shown, type Problem, type Unopened } from "@/data";
+import { DataProvider, useData, type Appearance, type CommentServer, type Data, type Folder, type Library as Shown, type Notice, type Problem, type Unopened } from "@/data";
 import { ArtifactView } from "@/parts/artifact-view";
 import { Button } from "@/parts/button";
 import { addresses, texts, wrongLinks } from "@/samples/comment-links";
@@ -23,6 +23,7 @@ import { FolderPage } from "@/screens/folder";
 import { Library } from "@/screens/library";
 import { License, LicenseList } from "@/screens/licenses";
 import { NewArtifact } from "@/screens/new-artifact";
+import { Mail } from "@/screens/mail";
 import { Notifications } from "@/screens/notifications";
 import { Offline } from "@/screens/offline";
 import { OpenLibrary } from "@/screens/open-library";
@@ -100,6 +101,7 @@ const none = { copies: { ...sampleData.copies, all: async () => [], count: () =>
 const answer = (reason: "offline" | "refused", more: Partial<Data> = none) => ({ data: { readArtifacts: async () => ({ ok: false as const, reason }), ...more } });
 
 const told = <Notifications onLibrary={() => {}} onOpen={() => {}} />;
+const mail = (of: string, place: number, more?: Partial<Notice>) => <Mail library={team} notice={{ ...notices(of)[place]!, version: 4, ...more }} onOpen={() => {}} />;
 
 const comments = (change: Partial<CommentServer>): Partial<Data> => ({ commentServer: () => ({ ...sampleComments(), ...change }) });
 const begun: Partial<Data> = { commentServer: begunComments };
@@ -212,6 +214,9 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "notifications-read": { screen: told, data: { readNotices: async ({ id }) => ({ ok: true, items: notices(id).map(notice => ({ ...notice, read: true })) }) } },
   "notifications-none": { screen: told, data: { readNotices: async () => ({ ok: true, items: [] }) } },
   // These are not in the prototype.
+  "mail": { screen: mail("team", 0, { artifact: { slug: "q3-revenue-review", title: "Q3 revenue review", kind: "single", cover: "v4" } }) },
+  "mail-long": { screen: mail("kinds", 3), data: two },
+  "mail-link": { screen: mail("kinds", 2) },
   "notifications-kinds": { screen: told, data: { ...two, readNotices: async ({ id }) => ({ ok: true, items: id === "team" ? notices("kinds") : [] }) } },
   "notifications-trouble": { screen: told, data: { accounts: { libraries: [team, { ...studio, expired: true }, { ...studio, id: "print", name: "Print room", baseUrl: "https://print.example.test" }, { ...studio, id: "lab", name: "Lab", insecure: true }], current: team }, readNotices: async ({ id }) => id === "print" ? { ok: false, reason: "offline" } : { ok: true, items: notices(id) } } },
   "notifications-noanswer": { screen: told, data: { ...two, readNotices: async () => ({ ok: false, reason: "offline" }) } },

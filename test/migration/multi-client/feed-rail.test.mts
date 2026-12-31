@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
-import { mountPath, openPage, settleWelcome, startClientHarness } from "./fixture.mts";
+import { chooseFilter, mountPath, openPage, openPlace, settleWelcome, startClientHarness } from "./fixture.mts";
 
 const mounts = process.env.RESLOPE_MULTI_CLIENT_URL ? [mountPath(process.env.RESLOPE_MULTI_CLIENT_URL)] : ["", "/migration"];
 
@@ -22,7 +22,7 @@ for (const mount of mounts) {
     await page.waitForSelector("#feed-scope-pinned[aria-current=true]");
     const listed = () => page.$$eval("[data-artifact-id]", items => items.map(item => (item as HTMLElement).dataset.artifactId));
     assert.deepEqual(await listed(), pins);
-    const toggle = "header button[aria-controls=feed-filters][aria-label='Toggle sidebar']";
+    const toggle = ".app-toggle button[aria-controls=feed-filters][aria-label='Toggle sidebar']";
     await page.waitForSelector(toggle, { visible: true });
     await page.click(toggle);
     await page.waitForSelector(".app-shell[data-rail=closed]");
@@ -30,13 +30,13 @@ for (const mount of mounts) {
     await page.waitForSelector(".app-shell[data-rail=closed]");
     await page.click(toggle);
     await page.waitForSelector(".app-shell:not([data-rail=closed])");
-    const tags = ".ds-nav-fold[aria-controls=feed-tags]";
-    await page.locator(tags + "[aria-expanded=false]").click();
-    await page.waitForSelector(tags + "[aria-expanded=true]");
-    const tag = "button[title='project:alpha']";
-    await page.click(tag);
-    await page.waitForSelector(tag + "[aria-current=true]");
-    assert.equal(new URL(page.url()).searchParams.get("tag"), "project:alpha");
+    await chooseFilter(page, "project:alpha", true);
+    await page.waitForFunction(() => new URL(location.href).searchParams.get("tag") === "project:alpha");
+    // Kept in the sidebar, the filter has a row that is the current one.
+    await page.locator('.app-head [aria-label="Pin to sidebar"]').click();
+    await page.waitForSelector("#feed-pins [data-filter][title='project:alpha'][aria-current=true]");
+    await page.locator('.app-head [aria-label="Unpin from sidebar"]').click();
+    await page.waitForSelector("#feed-pins [data-filter]", { hidden: true });
     await page.keyboard.press("/");
     await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Search artifacts");
     await page.keyboard.type("zzzz-no-such-title");
@@ -52,10 +52,8 @@ for (const mount of mounts) {
     await page.locator('[role=menu][data-open] ::-p-aria([name="Unpin"][role="menuitem"])').click();
     await page.waitForSelector(card, { hidden: true });
     assert.deepEqual(await listed(), pins.slice(1));
-    const owned = "#feed-scope-owned";
-    await page.click(".ds-nav-fold[aria-controls=feed-places]");
-    await page.locator(owned).click();
-    await page.waitForSelector(owned + "[aria-current=true]");
+    await openPlace(page, "owned");
+    await page.waitForSelector('[data-feed-scope="owned"]');
     assert.equal(new URL(page.url()).searchParams.get("scope"), "owned");
     const folderName = "Release review " + randomUUID().slice(0, 8);
     const add = "main button[aria-label='New collection']";

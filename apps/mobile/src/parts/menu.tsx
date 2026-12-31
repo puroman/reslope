@@ -1,7 +1,7 @@
 import { Button, ControlGroup, Host, HStack, Image, Menu as NativeMenu, Section, Text, Toggle } from "@expo/ui/swift-ui";
 import { accessibilityLabel, contentShape, disabled, font, foregroundStyle, frame, lineLimit, menuOrder, padding, shapes } from "@expo/ui/swift-ui/modifiers";
 import type { ComponentProps } from "react";
-import { useColors } from "@/theme";
+import { typeStep, useColors } from "@/theme";
 import { icons, type IconName } from "./icons";
 
 export interface MenuItem {
@@ -56,10 +56,10 @@ export function Menu({ label, icon, quiet, about = label, warning, maxWidth, gro
         label={(
           <HStack spacing={6} modifiers={[padding({ horizontal: icon ? 0 : 12 }), frame({ minWidth: 44, minHeight: 44, maxWidth }), contentShape(shapes.rectangle()), ink]}>
             {icon
-              ? <Image systemName={icons[icon] as SymbolName} modifiers={[font({ size: 17, weight: "medium" })]} />
-              : <Text modifiers={[font({ size: 17, weight: "semibold" }), lineLimit(1)]}>{label}</Text>}
-            {warning && <Image systemName={icons.warning as SymbolName} modifiers={[font({ size: 15, weight: "medium" }), foregroundStyle(colors["warning-foreground"])]} />}
-            {!icon && <Image systemName={icons.open as SymbolName} modifiers={[font({ size: 11, weight: "semibold" })]} />}
+              ? <Image systemName={icons[icon] as SymbolName} modifiers={[font({ size: typeStep("lg").fontSize, weight: "medium" })]} />
+              : <Text modifiers={[font({ size: typeStep("lg").fontSize, weight: "semibold" }), lineLimit(1)]}>{label}</Text>}
+            {warning && <Image systemName={icons.warning as SymbolName} modifiers={[font({ size: typeStep("md").fontSize, weight: "medium" }), foregroundStyle(colors["warning-foreground"])]} />}
+            {!icon && <Image systemName={icons.open as SymbolName} modifiers={[font({ size: typeStep("2xs").fontSize, weight: "semibold" })]} />}
           </HStack>
         )}
       >

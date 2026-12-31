@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, Text } from "react-native";
 import type { CommentServer } from "@/data";
 import { t } from "@/i18n";
+import { fixedColor } from "@/theme";
 import { Picture } from "@/parts/picture";
 
 export type LoadPicture = CommentServer["picture"];
@@ -26,14 +27,14 @@ export function Attached({ picture, near, load, onOpen }: { picture: CommentAtta
   const word = { numberOfLines: 1, adjustsFontSizeToFit: true, maxFontSizeMultiplier: Math.max(44, size.height) / 40 };
   if (found && !found.address) return (
     <Pressable accessibilityRole="button" accessibilityLabel={`${label}, ${t("Try again")}`} onPress={() => setAttempt(attempt + 1)} className={`${place} active:opacity-60`} style={size}>
-      <Text {...word} className="text-center text-[13px] text-text-secondary">{t("Picture")}</Text>
-      <Text {...word} className="text-center text-[13px] font-medium text-foreground">{t("Try again")}</Text>
+      <Text {...word} className="text-center text-plain-xs text-text-secondary">{t("Picture")}</Text>
+      <Text {...word} className="text-center text-plain-xs font-medium text-foreground">{t("Try again")}</Text>
     </Pressable>
   );
   const address = found?.address;
   return (
     <Pressable accessibilityRole="imagebutton" accessibilityLabel={label} disabled={!address} onPress={() => address && onOpen(picture, address, label)} className={`${place} active:opacity-60`} style={size}>
-      {address ? <Picture address={address} resizeMode="contain" style={{ width: "100%", height: "100%", backgroundColor: "#ffffff" }} onError={() => setFound({})} />
+      {address ? <Picture address={address} resizeMode="contain" style={{ width: "100%", height: "100%", backgroundColor: fixedColor("paper") }} onError={() => setFound({})} />
         : near && <ActivityIndicator colorClassName="accent-text-secondary" />}
     </Pressable>
   );
