@@ -45,8 +45,7 @@ function TemplatePicture({ item }: { item: TemplateSummary }) {
 export function TemplateCard({ item, workspaceId, view }: { item: TemplateSummary; workspaceId: string; view: FeedView }) {
   const { t, locale } = useUi(), addressed = useRouteLoaderData<HomePage>("home")?.instance?.features?.includes("template-address");
   const { description, authorName, versionCreatedAt: at } = item;
-  /** In a table, the date has a column and leaves room for more. */
-  const about = [t(scopes[item.scope]), authorName, (!at || view === "table") && description].filter(Boolean).join(" · ");
+  const about = [t(scopes[item.scope]), at ? authorName : description].filter(Boolean).join(" · ");
   return <Card title={item.title} layout={view === "table" ? "list" : "grid"} cover={<TemplatePicture item={item} />}
     renderLink={link => <RouterLink {...link} href={"/" + TEMPLATES_MARK + (addressed ? "/" + item.id : "")} state={{ template: { id: item.id, workspaceId } }} aria-label={item.title} />}
     meta={<Caption view={view} icon={<LayoutTemplate className="size-3.5 flex-none" aria-hidden="true" />} who={<span title={description}>{about}</span>}
