@@ -17,6 +17,7 @@ Reslope has a calmer look in the browser, on the desktop and on phones. Collecti
 
 ### Changed
 
+- **Reslope has a new logo.** A blue square, a yellow triangle and a red circle on top replace the teal ring, in the browser, the sidebar, link previews and the apps. The iPhone and Mac apps have a layered glass icon on the dotted canvas of the library. It follows light, dark, clear and tinted home screens, and Android has one for themed icons.
 - **The library is one list, as a large grid, a small grid or a table.** Previews lie on the page as sheets, and collections stand among the artifacts as piles that show their newest artifacts. The button at the end of the bar changes the layout, and each view keeps its own.
 - **One search field finds artifacts, collections and templates.** The results come in one list with one count.
 - **Yours, Shared with you, Recent, Public and your tags are filters now.** They are in the menu above the list, also inside a collection. Pin one that you use often to keep it in the sidebar of this browser. Links with filters open as before.

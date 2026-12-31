@@ -16,6 +16,6 @@ const tileVariants = cva("ds-tile inline-grid flex-none place-items-center bg-fo
 export function Tile({ label, size = "sm", round }: { label?: string; size?: "sm" | "md" | "lg"; round?: boolean }) {
   return <span className={cn(tileVariants({ size, round }))} data-size={size} role={label ? "img" : undefined}
     aria-label={label} aria-hidden={!label}>
-    <BrandSparkle size={{ sm: 12, md: 15, lg: 20 }[size]} />
+    <BrandSparkle size={{ sm: 14, md: 16, lg: 24 }[size]} />
   </span>;
 }
