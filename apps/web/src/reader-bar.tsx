@@ -54,7 +54,7 @@ export function ReaderBar({ full, onFull, title, sidebar, back, comments, share,
   return <header data-on-canvas className="reader-bar fixed inset-x-0 top-0 z-(--layer-header) flex h-(--reader-top) items-center gap-1 border-b border-border bg-(--reader-canvas) text-foreground ps-2 pe-2 pt-[env(safe-area-inset-top)] sm:px-4.5 lg:px-3">
     {sidebar}
     {back}
-    <h1 className="m-0 ms-1.5 min-w-0 truncate text-[17px]/6 font-semibold sm:text-base" title={title}>{title}</h1>
+    <h1 className="m-0 ms-1.5 min-w-0 truncate text-title font-semibold sm:text-base" title={title}>{title}</h1>
     <div className="reader-line ms-1.5 flex min-w-0 flex-none items-center gap-3 text-sm/5 max-sm:[&_.reader-way-out]:hidden" role="status">{news || line}</div>
     <div role="group" aria-label={t("Artifact actions")} className="ms-auto flex flex-none items-center gap-[4px]">
       {shows && (said.comments ? <CommentsButton {...said} comments={said.comments} /> : <Button variant="ghost" size="sm" iconOnly disabled aria-label={t("Comments")}><MessageCircle /></Button>)}

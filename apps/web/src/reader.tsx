@@ -57,7 +57,7 @@ import { OpenInApp } from "./open-in-app";
 /* Nothing of the artifact shines through what opens at the button. */
 const opaque = "[--blur:none] [--glass-strong:var(--popover)]";
 const backClass = "size-(--dot-hit) sm:w-(--dot-hit) rounded-full text-foreground hover:bg-foreground/7 [&>svg]:size-(--dot-icon)!";
-const noteClass = "text-[13px]/[18px] text-(--color-text-secondary) sm:text-xs/4";
+const noteClass = "text-note text-(--color-text-secondary) sm:text-xs/4";
 const comparisonClass = "reader-comparison fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none flex-col border-0 bg-muted p-0 text-foreground open:flex";
 
 const replaceUrl = (url: string | URL) => window.history.replaceState(window.history.state, "", url);
@@ -489,7 +489,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     {surface === "download" && createPortal(<DownloadDialog slug={slug} kind={artifact.kind} request={request} versionId={selectedVersion} onClose={closeSurface} />, document.body)}
     {sheet ? <Dialog title={t("Versions")} open={surface === "versions"} onOpenChange={show("versions")} finalFocus={toggle}>{versionList}</Dialog>
       : <Popover label={t("Versions")} {...full ? atGroup : atBar} anchor={toggle} className={cn("w-85", opaque)} open={surface === "versions"} onOpenChange={show("versions")} finalFocus={toggle}>
-        <div className="mb-2 flex items-center justify-between"><h2 className="m-0 ps-0.5 text-[15px]/[22px] font-semibold">{t("Versions")}</h2>
+        <div className="mb-2 flex items-center justify-between"><h2 className="m-0 ps-0.5 text-md font-semibold">{t("Versions")}</h2>
           <PopoverClose render={<Button variant="ghost" size="sm" iconOnly aria-label={t("Close")} />}><X /></PopoverClose></div>
         {versionList}
       </Popover>}
@@ -528,7 +528,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     {comparison && !closed && <NativeDialog ref={comparisonDialog} className={comparisonClass} aria-label={t("Compare versions")} onClose={() => setComparison(undefined)}>
       <header className="flex h-12 flex-none items-center justify-between border-b border-input bg-card ps-4 pe-2 font-medium"><strong className="font-medium">{t("Compare versions")}</strong><Button variant="ghost" size="sm" iconOnly aria-label={t("Close")} onClick={() => comparisonDialog.current?.close()}><X size={16} /></Button></header>
       <div className="grid min-h-0 flex-1 gap-0.5 bg-border max-sm:grid-rows-2 sm:grid-cols-2">{comparison.map(v => <section key={v.id} className="flex min-h-0 min-w-0 flex-col bg-card">
-        <h2 className="m-0 px-4 py-1.5 text-[13px]/[18px] font-medium text-(--color-text-secondary) sm:text-xs/4">{t("Version {n}", { n:v.number ?? "?" })}</h2>
+        <h2 className="m-0 px-4 py-1.5 text-note font-medium text-(--color-text-secondary) sm:text-xs/4">{t("Version {n}", { n:v.number ?? "?" })}</h2>
         {cloneElement(preview, { ref:null, className:"comparison-frame min-h-0 w-full flex-1 border-0", title:t("Version {n}", { n:v.number ?? "?" }),
           src:path(previewTarget(slug, v.id, "", shareToken)) })}</section>)}</div>
     </NativeDialog>}
