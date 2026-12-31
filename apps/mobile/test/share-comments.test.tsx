@@ -65,6 +65,7 @@ describe("the comments of a link that somebody shared", () => {
       (webView.told as { onPageEdges: (event: object) => void }).onPageEdges({ nativeEvent: { top: "#ffffff", bottom: "#ffffff" } });
     });
     await settle(30);
+    if (named("Full screen")) await press(() => named("Full screen"));
   }
   async function open() {
     await act(async () => root.render(<Page />));

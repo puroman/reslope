@@ -115,7 +115,7 @@ for (const basePath of ["", "/team/artifacts"]) {
     const collectionHtml = await collection.text();
     assert.match(collectionHtml, /class="lib-grid [^>]*aria-busy="true"/);
     assert.match(collectionHtml, /class="lib-collection /);
-    assert.match(collectionHtml, /class="app-head lib-collection-bar /);
+    assert.match(collectionHtml, /class="app-head [^"]*lib-collection-bar /);
     assert.ok(collectionHtml.includes(`aria-label="Sample Workspace home"`));
     assert.doesNotMatch(collectionHtml, /Owned 00|Fixture folder/);
 
@@ -271,7 +271,7 @@ test("the addresses of removed pages lead to the pages that replace them", async
   for (const [old, next] of [
     ["/explore", "/?scope=public"],
     ["/explore?scope=owned&folder=work&sharing=shared&tab=mine&q=one%26two&sort=title", "/?scope=public&q=one%26two&sort=title"],
-    ["/notifications?unread=1", "/"],
+    ["/notifications?unread=1", "/inbox"],
     ["/publish-from-page", "/"],
     ["/s/q3/edit", "/s/q3"],
     ["/s/q3/edit?version=ver-prior&t=edit-secret&entry=index.html", "/s/q3?version=ver-prior"],
@@ -532,7 +532,7 @@ test("artifact metadata and version-bound preview render only after the API auth
   assert.equal(readable.headers.get("cache-control"), "private, no-store");
   assert.equal(readable.headers.get("x-robots-tag"), "noindex, nofollow");
   const html = await readable.text();
-  assert.match(html, /<h1>Team planning notes<\/h1>/);
+  assert.match(html, /<h1[^>]*>Team planning notes<\/h1>/);
   assert.match(html, /data-artifact-version="ver-prior"/);
   assert.match(html, /<meta name="robots" content="noindex, nofollow"/);
   assert.match(html, /<iframe[^>]+allow="fullscreen"/);

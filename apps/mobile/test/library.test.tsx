@@ -17,12 +17,12 @@ import { DrawerHost } from "../src/parts/drawer.tsx";
 import { Picture } from "../src/parts/picture.tsx";
 import type { Copy } from "../src/copies.ts";
 import { DataProvider, type Artifact, type Data, type Library } from "../src/data.ts";
-import { collectionPins, pinsOf } from "../src/pins.ts";
+import { collectionPins, filterPins, pinsOf } from "../src/pins.ts";
 import { recentsOf, rememberOpened, rememberWord, renewOpened } from "../src/recents.ts";
 import { sampleComments } from "../src/samples/comments.ts";
 import { sampleData } from "../src/samples/data.ts";
 import { createFeed } from "../src/screens/feed.ts";
-import { setAllowsHttp, setTwoColumns, useAllowsHttp, useTwoColumns } from "../src/settings.ts";
+import { setAllowsHttp, setLayout, useAllowsHttp, useLayouts, useLayoutSetting } from "../src/settings.ts";
 
 const team = "https://team.example.test";
 const png = "\x89PNG\r\n\x1a\n", jpeg = "\xff\xd8\xff\xe0", webp = "RIFF\x10\0\0\0WEBPVP8 ";
@@ -95,7 +95,8 @@ afterEach(async () => {
   phone.fetch = real;
   phone.files.clear();
   setAllowsHttp(false);
-  setTwoColumns(false);
+  setLayout("large");
+  for (const view of ["artifacts", "collections"]) setLayout("large", view);
   await loadAccounts();
 });
 
@@ -282,7 +283,7 @@ describe("folders", () => {
   it("come in one answer with how many artifacts each one holds", async () => {
     folders.alex = mine;
     const answer = await readFolders(await add("alex"), never);
-    assert.deepEqual(answer, { ok: true, more: false, pinned: [], items: [{ id: "f/1", name: "Harbour", count: 2 }, { id: "f2", name: "Untitled collection", count: 0 }] });
+    assert.deepEqual(answer, { ok: true, more: false, pinned: [], items: [{ id: "f/1", name: "Harbour", tags: undefined, count: 2 }, { id: "f2", name: "Untitled collection", tags: undefined, count: 0 }] });
     assert.deepEqual(asked.filter(({ path }) => path.includes("folder")).map(({ path, person }) => [path, person]), [["/api/v1/me/folders", "alex"]]);
   });
 
@@ -501,8 +502,8 @@ describe("the page of a library", () => {
   const shared: string[][] = [];
   let page = <Start />, world: Partial<Data> = {};
   function App() {
-    const accounts = useAccounts(), allowsHttp = useAllowsHttp(), twoColumns = useTwoColumns();
-    return accounts && <DataProvider value={{ ...sampleData, commentServer: () => sampleComments("none"), readArtifacts, readFolders, collectionPins, openArtifact, previewAddress, keptCover, loadCover, keptIcon, loadIcon, keepIcons, accounts, openLibrary, allowsHttp, setAllowsHttp, twoColumns, setPinned, recents: recentsOf, rememberOpened, rememberWord, readVersions: async () => ({ ok: false, reason: "problem" }), share: (...link) => { shared.push(link); }, openInBrowser: (base, page) => { went.push(base + page); }, ...world }}><DrawerHost>{page}</DrawerHost></DataProvider>;
+    const accounts = useAccounts(), allowsHttp = useAllowsHttp(), layout = useLayoutSetting(), layouts = useLayouts();
+    return accounts && <DataProvider value={{ ...sampleData, commentServer: () => sampleComments("none"), readArtifacts, readFolders, collectionPins, filterPins, openArtifact, previewAddress, keptCover, loadCover, keptIcon, loadIcon, keepIcons, accounts, openLibrary, allowsHttp, setAllowsHttp, layout, layouts, setLayout, setPinned, recents: recentsOf, rememberOpened, rememberWord, readVersions: async () => ({ ok: false, reason: "problem" }), share: (...link) => { shared.push(link); }, openInBrowser: (base, page) => { went.push(base + page); }, ...world }}><DrawerHost>{page}</DrawerHost></DataProvider>;
   }
   const draw = () => act(async () => { root.render(<App />); await settled(); });
   const wait = () => act(settled);
@@ -557,6 +558,25 @@ describe("the page of a library", () => {
       await press("Open sidebar");
       assert.match(document.querySelector("nav")!.textContent!, /All artifacts/);
     } finally { Platform.OS = was; }
+  });
+
+  it("narrows the list from its menu, and keeps a pinned filter in the sidebar of that account", async () => {
+    sites.alex = [site("a"), site("b")];
+    const alex = await add("alex");
+    await draw();
+    const last = () => feeds().at(-1)!.url.searchParams;
+    await press("Shared with you");
+    assert.equal(last().get("scope"), "collab");
+    await press("Pin to sidebar");
+    assert.deepEqual(filterPins.of(alex), [{ part: "collab", tags: [] }]);
+    await press("Clear filters");
+    assert.equal(document.querySelector('[aria-label="Clear filters"]'), null);
+    await chooseDestination("Shared with you");
+    assert.equal(last().get("scope"), "collab");
+    await press("Unpin from sidebar");
+    await drawer();
+    assert.equal(document.querySelector('nav [aria-label="Shared with you"]'), null);
+    assert.ok(document.querySelector('[aria-label="Clear filters"]'));
   });
 
   it("opens the current library’s pins directly and shows which destination is selected without tabs", async () => {
@@ -713,15 +733,19 @@ describe("the page of a library", () => {
     };
     const frame = () => document.querySelector("iframe") && (webView.told.source as { uri: string }).uri;
     /** The page is there, with these colors at its edges. */
-    const comes = (top = "", bottom = top) => act(async () => {
-      webView.told.onLoadStart!({} as never);
-      webView.told.onLoadProgress!({ nativeEvent: { progress: 1 } } as never);
-      (webView.told as { onPageEdges: (event: object) => void }).onPageEdges({ nativeEvent: { top, bottom } });
-    });
+    const comes = async (top = "", bottom = top) => {
+      await act(async () => {
+        webView.told.onLoadStart!({} as never);
+        webView.told.onLoadProgress!({ nativeEvent: { progress: 1 } } as never);
+        (webView.told as { onPageEdges: (event: object) => void }).onPageEdges({ nativeEvent: { top, bottom } });
+      });
+      // It opens below a bar.
+      if (document.querySelector('[aria-label="Full screen"]')) await press("Full screen");
+    };
     const fails = (statusCode: number) => act(async () => { webView.told.onHttpError!({ nativeEvent: { statusCode } } as never); await settled(); });
     afterEach(() => window.history.replaceState(null, "", "/"));
 
-    it("shows the artifact and nothing of the app but one button without words", async () => {
+    it("shows on the full screen the artifact and nothing of the app but one button without words", async () => {
       await add("alex");
       await visit("slug=a&title=Title+of+a&version=v3");
       await comes();
@@ -833,7 +857,7 @@ describe("the page of a library", () => {
       // One that uses nothing needs nothing of the server, which is not asked then.
       assert.ok(!asked.some(({ path }) => path === "/api/v1/instance"));
       for (const names of [["db", "user"], ["connectors"], ["comments"], ["downloads"], ["artifact"], ["db", "something-new"]]) assert.equal(await opens(names), "the app's own page", `${names}`);
-      assert.equal(await opens(["downloads"], "document"), "AAThis file can’t be shown hereOpen in browser");
+      assert.match((await opens(["downloads"], "document"))!, /^AThis file can’t be shown hereOpen in browser/);
       assert.equal(await opens(undefined, "document"), plain);
       // An older server does not know how to be in the app's page.
       for (const old of [undefined, [], ["app-session"]]) {
@@ -1158,7 +1182,8 @@ describe("the page of a library", () => {
     assert.deepEqual([...document.querySelectorAll("[role=button]")].filter(each => !each.closest("[aria-hidden=true]")).map(each => each.getAttribute("aria-label")).filter(label => /artifacts?$/.test(label!)), ["Harbour, 1 artifact", "Legal, 0 artifacts"]);
     await chooseDestination("All artifacts");
     await chooseDestination("Collections");
-    assert.deepEqual([loaded(), document.querySelector("article") === list], [[1, 1], true]);
+    // The second one is of the picture of Harbour. Legal is empty and has none.
+    assert.deepEqual([loaded(), document.querySelector("article") === list], [[2, 1], true]);
     await press("Harbour");
     assert.equal(phone.went.at(-1), 'navigate {"pathname":"/folder/[id]","params":{"id":"f1","name":"Harbour"}}');
   });
@@ -1281,6 +1306,7 @@ describe("the page of a library", () => {
     await add("alex");
     window.history.replaceState(null, "", "/?id=f1&name=Harbour");
     page = <FolderScreen />;
+    setLayout("table");
     await draw();
     /** The number of rows, and which of them have a round top and a round bottom. */
     const ends = () => {
@@ -1446,7 +1472,7 @@ describe("the page of a library", () => {
     await add("alex");
     await draw();
     assert.equal(lists.list.numColumns, undefined);
-    await act(async () => { setTwoColumns(true); await settled(); });
+    await act(async () => { setLayout("small", "artifacts"); await settled(); });
     assert.deepEqual([lists.list.numColumns, images().length, labels(), feeds().length], [2, 2, ["Title of a", "Title of b", "Title of c"], 1]);
   });
 

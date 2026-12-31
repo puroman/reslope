@@ -127,6 +127,7 @@ describe("a passcode", () => {
     assert.ok(document.querySelector("iframe") && !field());
     const shows = async () => {
       await act(async () => { webView.told.onLoadStart!({} as never); webView.told.onLoadProgress!({ nativeEvent: { progress: 1 } } as never); (webView.told as { onPageEdges: (event: object) => void }).onPageEdges({ nativeEvent: { top: "#ffffff", bottom: "#ffffff" } }); await settled(); });
+      await press("Full screen");
       await press("Show controls");
       await press("More");
       return [Boolean(button("Versions")), Boolean(button("Keep offline"))];

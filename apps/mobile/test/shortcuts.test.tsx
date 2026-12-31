@@ -67,6 +67,7 @@ it("opens the reader in the originating account, offers its own menu and removes
     webView.told.onLoadProgress!({ nativeEvent: { progress: 1 } } as never);
     (webView.told as { onPageEdges: (event: object) => void }).onPageEdges({ nativeEvent: { top: "#ffffff", bottom: "#ffffff" } });
   });
+  await press("Full screen");
   await press("Show controls");
   await press("More");
   await press("Add to Home Screen");

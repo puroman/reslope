@@ -107,7 +107,7 @@ export function createPageLoader({ readLaunch, apiClient, basePath, publicBase, 
           ...(artifact && { artifact, readerBinding: browserRandomId() }) } : null;
         return data<ShellPage>({ page, locale, target }, { headers });
       }
-      if (page === "account") {
+      if (page === "account" || page === "inbox") {
         const [account, instance] = await Promise.all([apiClient.browserAccount(browser), apiClient.instance(signal)]);
         return data<ShellPage>({ page, locale, account, instance }, { headers });
       }
@@ -205,8 +205,11 @@ export function createPageLoader({ readLaunch, apiClient, basePath, publicBase, 
       const publicView = (url.searchParams.get("scope") ?? url.searchParams.get("tab")) === "public";
       // A server that sends more than was asked for must not freeze the browser.
       const most = parseDirectoryPageSize(url.searchParams.get("pageSize"));
+      // Its tags narrow the collections down, and not what lies in them.
+      const asked = new URLSearchParams(url.searchParams);
+      if (asked.get("scope") === "collections") asked.delete("tag");
       const [instance, feed] = await Promise.all([apiClient.instance(signal),
-        apiClient.feed(url.searchParams, { ...browser, controls: "cards" })
+        apiClient.feed(asked, { ...browser, controls: "cards" })
           .then(page => accountListing(page, most))
           .catch(error => {
             if (error instanceof ArtifactApiError && (error.status === 401 || error.status === 403)) return error.status;

@@ -11,9 +11,11 @@
 
 /* The theme follows data-theme, or the system before a choice is made. */
 @custom-variant dark {
-  &:where([data-theme="dark"], [data-theme="dark"] *) { @slot; }
+  &:where([data-theme="dark"], [data-theme="dark"] *):not(:where([data-canvas-tone="light"] [data-on-canvas], [data-canvas-tone="light"] [data-on-canvas] *)) { @slot; }
+  /* A panel over an artifact takes its tone from the artifact. */
+  &:where([data-canvas-tone="dark"] [data-on-canvas], [data-canvas-tone="dark"] [data-on-canvas] *) { @slot; }
   @media (prefers-color-scheme: dark) {
-    &:where(html:not([data-theme]), html:not([data-theme]) *) { @slot; }
+    &:where(html:not([data-theme]), html:not([data-theme]) *):not(:where([data-canvas-tone="light"] [data-on-canvas], [data-canvas-tone="light"] [data-on-canvas] *)) { @slot; }
   }
 }
 

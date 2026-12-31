@@ -19,6 +19,7 @@ import { onlyHere } from "./only-here";
 import "../base.css";
 import "../fonts.css";
 
+if (navigator.platform.startsWith("Mac")) document.documentElement.dataset.window = "mac";
 const basePath = document.querySelector<HTMLMetaElement>('meta[name="reslope-base-path"]')!.content;
 const publicBase = window.location.origin + basePath;
 const apiClient = createArtifactClient({ baseUrl: publicBase });

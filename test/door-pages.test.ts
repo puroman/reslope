@@ -12,7 +12,7 @@ import { AdministrationPage } from "../apps/web/src/administration-page";
 import { ReaderRecoveryPage, SharePage } from "../apps/web/src/browser-pages";
 import { Collection } from "../apps/web/src/collection";
 
-vi.mock("@reslope/ui/account/switch-account", () => ({ switchAccount: vi.fn() }));
+vi.mock("@reslope/ui/account/switch-account", () => ({ switchAccount: vi.fn(), switchInMenu: false }));
 
 const t = translatorFor("en"), basename = "/team";
 const user = { id: "u1", displayName: "Hana", email: "hana@example.org" };

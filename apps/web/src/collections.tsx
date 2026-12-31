@@ -1,26 +1,38 @@
 import { useState } from "react";
 import { ChevronRight, Folder, Folders, Plus } from "lucide-react";
-import { useRevalidator } from "react-router";
+import { useRevalidator, useSearchParams } from "react-router";
 import { MAX_FOLDER_NAME } from "@reslope/contracts/folders";
 import { cn } from "@reslope/ui/cn";
 import { Button, EmptyState, useConfirm } from "@reslope/ui/design";
-import { errorClass, scrollClass } from "@reslope/ui/feed/classes";
+import { canvasClass, errorClass } from "@reslope/ui/feed/classes";
+import { FeedList } from "@reslope/ui/feed/feed-list";
+import { useFeedView } from "@reslope/ui/feed/use-feed-view";
+import { DisplayMenu } from "@reslope/ui/feed/view-switch";
 import { useUi } from "@reslope/ui/runtime";
 import { AppHead, ResultCount } from "./app-shell";
+import { FilterActions, filterIn, FilterItems } from "./filters";
 import { FolderControls } from "./folder-controls";
-import type { Collection } from "./presentation";
+import { CollectionStack } from "./feed-results";
+import type { Collection, Presentation } from "./presentation";
 import type { PinnedCollections } from "./use-pinned-collections";
 
 /** Every collection of this person, also those that are not in the sidebar. */
-export function Collections({ folders, pins, create, open }: {
-  folders: Collection[]; pins: PinnedCollections; open: (id: string) => void;
+export function Collections({ folders, items, pins, create, open }: {
+  folders: Collection[]; items: Presentation["items"]; pins: PinnedCollections; open: (id: string) => void;
   /** Where there are no accounts, collections live in this browser. */
   create?: (name: string) => string | null;
 }) {
-  const { t, json, Link } = useUi();
+  const [params, setParams] = useSearchParams(), tags = params.getAll("tag"), shown = folders.filter(folder => tags.every(tag => folder.tags?.includes(tag)));
+  const { t, json } = useUi(), { view, setView } = useFeedView("collections");
   const { prompt } = useConfirm();
   const { revalidate } = useRevalidator();
   const [error, setError] = useState("");
+  function narrow(tag: string | string[]) {
+    const next = new URLSearchParams(params);
+    next.delete("tag");
+    for (const each of [tag].flat()) if (each) next.append("tag", each);
+    setParams(next);
+  }
   async function add() {
     const name = (await prompt({ title: t("New collection"), label: t("Collection name"), required: true, maxLength: MAX_FOLDER_NAME, confirmLabel: t("Create") }))?.trim();
     if (!name) return;
@@ -34,21 +46,15 @@ export function Collections({ folders, pins, create, open }: {
   }
   const button = <Button size="sm" onClick={() => void add()} aria-label={t("New collection")}><Plus aria-hidden="true" /><span className="max-sm:hidden">{t("New collection")}</span></Button>;
   return <>
-    <AppHead title={t("Collections")} count={<ResultCount data-feed-scope="collections" data-result-count={folders.length}>{folders.length || null}</ResultCount>} actions={button} />
-    <div className={cn(scrollClass, "outline-none")} tabIndex={-1}>
+    <AppHead title={[t("Collections"), ...tags].join(", ")} menu={tags.length > 0 && <FilterActions filter={filterIn(params)} pins={pins} clear={() => narrow([])} />}
+      count={<ResultCount data-feed-scope="collections" data-result-count={shown.length}>{shown.length || null}</ResultCount>}
+      actions={<><DisplayMenu view={view} setView={setView}><FilterItems params={params} tags={folders.flatMap(({ tags = [] }) => tags)} change={({ tag = [] }) => narrow(tag)} /></DisplayMenu>{button}</>} />
+    <div className={canvasClass} tabIndex={-1}>
       {error && <p className={cn(errorClass, "mx-4")} role="alert">{error}</p>}
-      {folders.length ? <ul className="m-0 grid list-none gap-0.5 px-4 pt-1 pb-8 max-sm:px-2">
-        {folders.map(folder => <li key={folder.id} data-collection-id={folder.id} className="flex min-w-0 items-center gap-1 rounded-lg pe-1 hover:bg-accent">
-          <Link href={"/?" + new URLSearchParams({ folder: folder.id })} title={folder.name}
-            className="flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-lg px-2 text-foreground no-underline">
-            <Folder className="flex-none text-muted-foreground" aria-hidden="true" />
-            <bdi className="min-w-0 truncate font-medium">{folder.name}</bdi>
-            <span className="ms-auto flex-none text-sm text-(--color-text-secondary)">{folder.count === 1 ? t("1 artifact") : t("{count} artifacts", { count: folder.count ?? 0 })}</span>
-            <ChevronRight className="flex-none text-muted-foreground" aria-hidden="true" />
-          </Link>
-          <FolderControls folder={folder} pins={pins} local={Boolean(create)} onSaved={() => void revalidate()} onDeleted={() => void revalidate()} />
-        </li>)}
-      </ul> : <EmptyState icon={<Folders />} title={t("No collections yet")} actions={<Button onClick={() => void add()}>{t("New collection")}</Button>}>
+      {shown.length ? <FeedList view={view} second={t("Artifacts")}>
+        {shown.map(folder => <CollectionStack key={folder.id} folder={folder} items={items} view={view}
+          actions={<FolderControls folder={folder} pins={pins} local={Boolean(create)} onSaved={() => void revalidate()} onDeleted={() => void revalidate()} />} />)}
+      </FeedList> : folders.length ? <EmptyState icon={<Folders />} title={t("Nothing found")}>{t("No collection has these tags.")}</EmptyState> : <EmptyState icon={<Folders />} title={t("No collections yet")} actions={<Button onClick={() => void add()}>{t("New collection")}</Button>}>
         {t("Group artifacts here, and pin the groups you open often to the sidebar.")}</EmptyState>}
     </div>
   </>;

@@ -43,6 +43,7 @@ export function Document({ data, children }: { data: ShellPage; children: ReactN
   const descriptions = {
     launch: null,
     account: null,
+    inbox: null,
     "notification-target": null,
     administration: null,
     "agent-setup": t("Give your agent one address, and it publishes its pages as links that you can share and edit."),

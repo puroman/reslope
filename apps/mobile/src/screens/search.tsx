@@ -49,7 +49,7 @@ const Heading = ({ children }: { children: string }) => <Text accessibilityRole=
 
 function Recent({ library, onWord }: { library: Library; onWord: (word: string) => void }) {
   const { recents } = useData(), { top, bottom } = useScrollSpace();
-  const [{ opened, words }] = useState(() => recents(library));
+  const [{ opened, words }] = useState(() => { const { opened, words } = recents(library); return { opened: opened.slice(0, 3), words }; });
   const { card, pins } = useCard(library);
   const [changes] = useState(() => {
     const later = changesFor(pins, false);

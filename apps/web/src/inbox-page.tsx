@@ -1,0 +1,100 @@
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router";
+import { ArrowLeft, CheckCheck, ExternalLink, Inbox, PanelRight } from "lucide-react";
+import type { ReadableNotification } from "@reslope/contracts/notifications";
+import { cn } from "@reslope/ui/cn";
+import { Banner, Button, ButtonLink, EmptyState, Segmented, Tooltip, Waiting } from "@reslope/ui/design";
+import { InboxMessage, InboxRow } from "@reslope/ui/inbox/message";
+import { useInbox, type Show } from "@reslope/ui/inbox/use-inbox";
+import { useNextRow } from "@reslope/ui/next-row";
+import { useUi, type UiLink } from "@reslope/ui/runtime";
+import { usePhone } from "@reslope/ui/use-phone";
+import { AccountLanding } from "./account-page";
+import { AppHead, useShell } from "./app-shell";
+import { InboxArtifact } from "./inbox-artifact";
+import { PageWorkspace } from "./page-workspace";
+import type { ShellPage } from "./presentation";
+import { RouterLink } from "./router-link";
+
+export function InboxPage({ data: { account, instance } }: { data: Extract<ShellPage, { page: "inbox" }> }) {
+  const [show, setShow] = useState<Show>("all");
+  if (!account.user && account.oidcEnabled) return <AccountLanding instance={instance} />;
+  return <PageWorkspace account={account} instance={instance}><Mail key={show} show={show} setShow={setShow} /></PageWorkspace>;
+}
+
+const Link = RouterLink as UiLink;
+/** The discussion that it is about, in its artifact. */
+const target = ({ id, messageId }: ReadableNotification) => `/notifications/${encodeURIComponent(id)}?${new URLSearchParams({ message: messageId, notification: id })}`;
+
+/** A list of messages, newest first, and the open one beside it. On a phone the open one takes the place of the list, and Back returns to it. */
+function Mail({ show, setShow }: { show: Show; setShow: (show: Show) => void }) {
+  const { t } = useUi(), { notifications, account: { user } } = useShell(), me = user?.displayName ?? undefined, phone = usePhone();
+  const { items, busy, failed, loaded, markRead, markAllRead, more } = useInbox(show, notifications.unread);
+  const { hash } = useLocation(), navigate = useNavigate(), remember = useNextRow("[data-inbox-list]", "[data-message]", busy);
+  const list = useRef<HTMLDivElement>(null), pane = useRef<HTMLDivElement>(null);
+  const chosen = items.find(({ id }) => id === decodeURIComponent(hash.slice(1))), current = chosen ?? (phone ? undefined : items[0]);
+  /** Once the artifact is shown, the next message comes with its own. */
+  const [looking, setLooking] = useState(false), artifact = phone ? undefined : current?.artifact, shown = looking ? artifact : undefined;
+  const beside = artifact && { shown: looking, toggle: () => setLooking(!looking) };
+
+  /** The address knows which one is open, so that Back from its artifact returns to it. */
+  function go(id: string, focus = false) {
+    void navigate({ hash: encodeURIComponent(id) }, { replace: !phone || Boolean(chosen), preventScrollReset: true });
+    requestAnimationFrame(() => {
+      list.current?.querySelector(`[data-message="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest" });
+      pane.current?.scrollTo(0, 0);
+      if (focus) pane.current?.querySelector<HTMLElement>("article")?.focus({ preventScroll: true });
+    });
+  }
+
+  // The first one is shown without a press, and that does not count as reading it.
+  const reading = chosen && !chosen.readAt ? chosen.id : undefined;
+  useEffect(() => { if (reading) markRead(reading); }, [reading, markRead]);
+
+  const keys = useEffectEvent((event: KeyboardEvent) => {
+    const { target: from, key } = event;
+    if (!current || event.defaultPrevented || event.repeat && key === "o" || event.metaKey || event.ctrlKey || event.altKey || event.isComposing || from instanceof HTMLElement && (from.matches("input, textarea, select") || from.isContentEditable || from.closest("aside, [role=radiogroup], [role=menu]"))
+      || document.querySelector("dialog[open], [role=dialog]:not(.ds-toast), [role=menu]")) return;
+    const step = (by: number) => () => go(items[Math.max(0, Math.min(items.indexOf(current) + by, items.length - 1))]!.id, true);
+    const act = key === "j" || key === "ArrowDown" ? step(1) : key === "k" || key === "ArrowUp" ? step(-1)
+      : key === "o" ? beside?.toggle ?? (() => void navigate(target(current))) : undefined;
+    if (!act) return;
+    event.preventDefault();
+    act();
+  });
+  useEffect(() => {
+    const press = (event: KeyboardEvent) => keys(event);
+    window.addEventListener("keydown", press);
+    return () => window.removeEventListener("keydown", press);
+  }, []);
+
+  const lists = !phone || !current, reads = !phone || Boolean(current);
+  const nothing = loaded && !failed && !items.length && <EmptyState icon={<Inbox size={20} />} title={t(show === "unread" ? "No unread notifications" : "Nothing new")}>
+    {t("When you follow a discussion, its replies appear here.")}
+  </EmptyState>;
+  return <>
+    <AppHead title={lists ? t("Inbox") : <RouterLink href="/inbox" className="flex items-center gap-1.5 text-inherit no-underline"><ArrowLeft size={16} aria-hidden="true" />{t("Inbox")}</RouterLink>}
+      menu={lists && <>
+        <span className="ms-2"><Segmented aria-label={t("Filter notifications")} value={show} onValueChange={next => { void navigate({ hash: "" }, { replace: true }); setShow(next as Show); }}
+          options={[{ value: "all", label: t("All") }, { value: "unread", label: t("Unread") }]} /></span>
+        <Tooltip label={t("Mark all read")}><Button variant="ghost" size="sm" iconOnly aria-label={t("Mark all read")} disabled={busy || !markAllRead} onClick={markAllRead}><CheckCheck aria-hidden="true" /></Button></Tooltip>
+      </>}
+      actions={reads && current && (beside ? <Tooltip label={t(looking ? "Hide artifact" : "Show artifact")} shortcut="O"><Button variant="ghost" size="sm" iconOnly aria-label={t("Show artifact")} aria-pressed={looking} onClick={beside.toggle}><PanelRight aria-hidden="true" /></Button></Tooltip>
+        : <Tooltip label={t("Open artifact")} shortcut="O"><ButtonLink component={RouterLink} href={target(current)} variant="ghost" size="sm" iconOnly aria-label={t("Open artifact")}><ExternalLink aria-hidden="true" /></ButtonLink></Tooltip>)} />
+    <div className="@container flex min-h-0 flex-1">
+      {lists && <div ref={list} data-inbox-list tabIndex={-1} aria-busy={busy} className={cn("grid min-w-0 content-start gap-4 overflow-auto px-2 py-3 outline-none", phone ? "flex-1" : "w-84 flex-none border-e border-border max-lg:w-72", shown && "@max-[68rem]:hidden" /* the message and its artifact need the room */)}>
+        {failed && <Banner again={failed.again}>{t(failed.text)}</Banner>}
+        {!loaded && busy && <Waiting picture className="grid gap-12 px-3 pt-2" />}
+        {items.length > 0 && <ul className="m-0 grid list-none grid-cols-[minmax(0,1fr)] gap-0.5 p-0">
+          {items.map(item => <InboxRow key={item.id} item={item} me={me} current={item === current} open={() => go(item.id)} />)}
+        </ul>}
+        {phone && nothing}
+        {more && <Button className="mx-auto" aria-disabled={busy || undefined} onClick={event => { if (!busy) { remember(event); more(); } }}>{t("Load more")}</Button>}
+      </div>}
+      {reads && <div ref={pane} className={cn("overflow-auto", shown ? "w-1/3 max-w-lg min-w-88 flex-none" : "min-w-0 flex-1")}>
+        {current ? <InboxMessage key={current.id} item={current} me={me} href={target(current)} Link={Link} beside={beside} /> : nothing}
+      </div>}
+      {shown && <InboxArtifact key={shown.slug + shown.versionId} {...shown} title={current!.siteTitle} href={target(current!)} />}
+    </div>
+  </>;
+}

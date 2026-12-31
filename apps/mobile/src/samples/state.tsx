@@ -143,7 +143,7 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "accounts-insecure": { screen: <Current />, data: { accounts: only({ ...team, insecure: true }) } },
   "settings-main": { screen: <Settings onAccount={() => {}} onAddServer={() => {}} onLicenses={() => {}} />, data: two },
   "settings-update": { screen: <Settings onAccount={() => {}} onAddServer={() => {}} onLicenses={() => {}} />, data: { ...two, appUpdate: { made: new Date(2026, 11, 31, 7, 35), ready: true } } },
-  "settings-layout": { screen: <Settings onAccount={() => {}} onAddServer={() => {}} onLicenses={() => {}} />, data: two, tap: [Platform.OS === "ios" ? "Large covers" : "Library layout", "Two columns"] },
+  "settings-layout": { screen: <Settings onAccount={() => {}} onAddServer={() => {}} onLicenses={() => {}} />, data: two, tap: [Platform.OS === "ios" ? "Large grid" : "Default layout", "Small grid"] },
   "settings-appearance": { screen: <Settings onAccount={() => {}} onAddServer={() => {}} onLicenses={() => {}} />, data: two, tap: [Platform.OS === "ios" ? "System" : "Appearance", "Dark"] },
   "settings-licenses": { screen: <LicenseList onPart={() => {}} /> },
   "settings-license": { screen: <License name="react-native" /> },
@@ -162,7 +162,7 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "library-gonefolder": { screen: <FolderPage library={team} folder={{ id: "none", name: "Harbour" }} onBack={() => {}} onOffline={() => {}} />, data: { readArtifacts: async () => ({ ok: true, more: false, pinned: [], items: [], gone: true }) } },
   // The menu is opened by holding a card: "Pin" in it fails here.
   "library-pinfailed": { screen: <Current />, data: { setPinned: async () => false } },
-  "library-grid": { screen: <Current />, data: { twoColumns: true } },
+  "library-grid": { screen: <Current />, data: { layout: "small" } },
   "library-empty": { screen: <Current />, data: { readArtifacts: async () => ({ ok: true, more: false, pinned: [], items: [] }) } },
   "library-loading": { screen: <Current />, data: { readArtifacts: () => never } },
   "library-noanswer": { screen: <Current />, ...answer("offline") },
@@ -299,7 +299,8 @@ export function State() {
 /** The settings and the choice of a library last as long as the state is open. It starts with the phone's light or dark, whatever the app itself is set to. */
 function Sample({ data, children }: { data?: Partial<Data>; children: ReactNode }) {
   const [allowsHttp, setAllowsHttp] = useState(data?.allowsHttp ?? false);
-  const [twoColumns, setTwoColumns] = useState(data?.twoColumns ?? false);
+  const [layout, setUsual] = useState(data?.layout ?? sampleData.layout), [layouts, setLayouts] = useState(sampleData.layouts);
+  const setLayout: Data["setLayout"] = (next, view) => view === undefined ? setUsual(next) : setLayouts(before => ({ ...before, [view]: next }));
   const [appearance, setAppearance] = useState<Appearance>("system");
   useEffect(() => Uniwind.setTheme(appearance), [appearance]);
   const [offlineLimit, setOfflineLimit] = useState(sampleData.offlineLimit);
@@ -312,7 +313,7 @@ function Sample({ data, children }: { data?: Partial<Data>; children: ReactNode 
   }, [shortcuts]);
   const openLibrary = (id: string) => setAccounts({ ...accounts, current: accounts.libraries.find(library => library.id === id) });
   const closeLeft = () => setAccounts({ ...accounts, left: undefined });
-  return <DataProvider value={{ ...sampleData, ...data, accounts, openLibrary, closeLeft, collectionPins, allowsHttp, setAllowsHttp, twoColumns, setTwoColumns, appearance, setAppearance, controlsPlace, setControlsPlace, offlineLimit, setOfflineLimit }}>{children}</DataProvider>;
+  return <DataProvider value={{ ...sampleData, ...data, accounts, openLibrary, closeLeft, collectionPins, allowsHttp, setAllowsHttp, layout, layouts, setLayout, appearance, setAppearance, controlsPlace, setControlsPlace, offlineLimit, setOfflineLimit }}>{children}</DataProvider>;
 }
 
 function StateList({ unknown }: { unknown: string }) {

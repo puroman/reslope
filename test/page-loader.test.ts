@@ -101,6 +101,7 @@ const pages: Record<PageName, { path: string; id?: string; answers?: Record<stri
   share: { path: "/v/token", id: "token", answers: { share: { kind: "read" } } },
   collection: { path: "/c/token", id: "token" },
   "notification-target": { path: "/notifications/one", id: "one", answers: { notificationTarget: { slug: "plan", scope: { versionId: "v1" } }, artifact: { slug: "plan" } } },
+  inbox: { path: "/inbox" },
   account: { path: "/account" },
   administration: { path: "/administration" },
   activate: { path: "/activate?code=ABCD-EFGH" },

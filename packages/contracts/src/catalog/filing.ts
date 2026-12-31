@@ -1,4 +1,5 @@
-export type Folder = { id: string; name: string; createdAt: number };
+/** A server that keeps tags on collections always sends the list, also an empty one. Without it, nobody is offered to set them. */
+export type Folder = { id: string; name: string; createdAt: number; tags?: string[] };
 export type FolderState = { folders: Folder[]; assign: Record<string, string> };
 
 export const MAX_FOLDER_NAME = 40;
@@ -28,7 +29,8 @@ export function parseFolders(value: string | null, untitled = "Untitled folder")
     const id = typeof item?.id === "string" && item.id.trim();
     if (!id || entries.has(id)) continue;
     const title = typeof item.name === "string" && normalizeFolderName(item.name);
-    entries.set(id, { id, name: title || untitled, createdAt: Number.isFinite(item.createdAt) ? item.createdAt : 0 });
+    const tags = Array.isArray(item.tags) ? item.tags.filter((tag: unknown) => typeof tag === "string") : [];
+    entries.set(id, { id, name: title || untitled, createdAt: Number.isFinite(item.createdAt) ? item.createdAt : 0, ...(tags.length && { tags }) });
     if (entries.size === MAX_FOLDERS) break;
   }
   const links = saved.assign;

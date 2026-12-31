@@ -16,7 +16,7 @@ import { ReactionPicker, Reactions } from "./reactions";
 
 const passageClass = cn("thread-passage m-0 block max-w-full border-l-2 border-ring px-2 text-left text-(--color-text-secondary) max-sm:text-[13px]/[18px] sm:text-xs/4");
 /* They show with the pointer or the keyboard on them, and stay while one of their menus is open. */
-const toolsClass = cn("absolute top-0 right-0 flex rounded-lg bg-card pointer-coarse:gap-3",
+const toolsClass = cn("absolute top-0 right-0 flex rounded-lg bg-(--glass-strong) pointer-coarse:gap-3",
   "[@media(hover:hover)]:[&:not(:hover>*,:focus-within,:has([open],[aria-expanded=true]))]:opacity-0");
 const messageClass = "comment-message relative mt-3 wrap-anywhere";
 

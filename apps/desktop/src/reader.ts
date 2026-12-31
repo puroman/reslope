@@ -3,7 +3,7 @@ import { follow, type Following } from "./follow";
 
 /**
  * All that the app and the interface say to each other about an open artifact, as in sidebar.ts: in the interface's own frame, which no uploaded page can reach, and without a preload script.
- * The other end is `apps/web/src/desktop/reader-group.tsx`.
+ * The other end is `apps/web/src/desktop/reader-bar.tsx`.
  */
 export const scripts = {
   read: "JSON.stringify(window.reslopeReader ?? null)",
@@ -22,15 +22,18 @@ const length = (value: unknown) => Number.isFinite(value) && Math.abs(value as n
 
 /** Takes the whole answer, or nothing of it. */
 export function readReader(answer: unknown): Reader | null {
-  if (typeof answer !== "string" || answer.length > 1000) return null;
+  if (typeof answer !== "string" || answer.length > 2000) return null;
   let value;
   try { value = JSON.parse(answer); } catch { return null; }
   if (!value || typeof value !== "object") return null;
-  const { comments, share, more, word, open, tab, home } = value;
+  const { title, comments, share, more, word, open, tab, home, full } = value;
   if (comments !== null && !(comments && (comments.open === null || count(comments.open)) && count(comments.unread) && typeof comments.ready === "boolean")) return null;
   if (tab !== null && !(tab && length(tab.left) && length(tab.width) && tab.width > 0 && (tab.gone === undefined || count(tab.gone)))) return null;
-  if (typeof share !== "boolean" || !one(more, true, false, undefined) || !count(home) || !one(word, "older", "draft", "retired", null) || !one(open, "comments", "share", "more", "dialog", null)) return null;
-  return { comments: comments && { open: comments.open, unread: comments.unread, ready: comments.ready }, share, ...more === false && { more }, word, open, tab: tab && { left: tab.left, width: tab.width, ...tab.gone && { gone: tab.gone } }, home };
+  if (title !== undefined && !(typeof title === "string" && title.length <= 200)) return null;
+  if (typeof share !== "boolean" || !one(full, true, undefined) || !one(more, true, false, undefined) || !count(home) || !one(word, "older", "draft", "retired", null) || !one(open, "comments", "share", "more", "dialog", null)) return null;
+  // One line, and nothing that turns the direction of what stands beside it.
+  const name = title?.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ").trim();
+  return { ...name && { title: name }, comments: comments && { open: comments.open, unread: comments.unread, ready: comments.ready }, share, ...more === false && { more }, word, open, tab: tab && { left: tab.left, width: tab.width, ...tab.gone && { gone: tab.gone } }, home, ...full && { full } };
 }
 
 export interface PageReader extends Following {
@@ -43,8 +46,8 @@ export interface PageReader extends Following {
 }
 
 /** Knows how the reader of one server's page stands. `changed` hears of each new state, and `home` that the page gives the keyboard back to the button of what closed last. */
-export function createReader(run: (script: string) => Promise<unknown>, changed: () => void, home: (from: Exclude<ReaderAct, "back">) => void, options: { patience?: number; rest?: number } = { rest: 50 }): PageReader {
-  let state: Reader | null = null, silent = false, closed: Exclude<ReaderAct, "back"> = "more";
+export function createReader(run: (script: string) => Promise<unknown>, changed: () => void, home: (from: Exclude<ReaderAct, "back" | "full">) => void, options: { patience?: number; rest?: number } = { rest: 50 }): PageReader {
+  let state: Reader | null = null, silent = false, closed: Exclude<ReaderAct, "back" | "full"> = "more";
   const following = follow(run, scripts, (what, answer) => {
     const before = state, late = what === "late";
     const next = late ? state : readReader(answer);

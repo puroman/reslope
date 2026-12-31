@@ -195,6 +195,8 @@ export function createArtifactClient(options: { baseUrl: string; fetch?: typeof 
       const analytics = browserAnalytics(data.analytics);
       return {
         displayName: data.displayName,
+        // The path of a drawing and nothing else.
+        ...(typeof data.mark === "string" && /^[\d\s,.a-zA-Z+-]{1,4000}$/.test(data.mark) ? { mark: data.mark } : {}),
         ...serverVersion(data),
         ...(analytics ? { analytics } : {}),
         ...(typeof data.signInEnabled === "boolean" ? { signInEnabled: data.signInEnabled } : {}),

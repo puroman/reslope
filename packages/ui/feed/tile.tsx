@@ -8,6 +8,7 @@ import { artifactReferenceHref, StatusWord } from "./artifact-status";
 import { cardAccess, CARD_ACCESS_LABELS, type CardAccess } from "./card-access";
 import { whoClass } from "./classes";
 import type { FeedView } from "./controls";
+import { Caption } from "./feed-list";
 import { coverSource } from "./core/links";
 import Cover from "./cover";
 import type { CardSite, SiteAnchor } from "./model";
@@ -29,6 +30,13 @@ export function AccessBadge({ site }: { site: Pick<CardSite, "visibility" | "acc
   </span>;
 }
 
+/** The picture of an artifact, on its own card or on a collection's. */
+export function ArtifactPicture({ site, reference, href, preview, unavailable }: { site: CardSite; reference: string; href?: string; preview?: string; unavailable?: boolean }) {
+  if (unavailable || site.kind === "document") return <Cover site={site} />;
+  const source = coverSource(site, reference, href, preview);
+  return <ProgressivePreview site={source.site} src={source.src} key={[site.slug, site.updatedAt, source.src].join(":")} />;
+}
+
 export default function ArtifactCard<T extends CardSite>({ site, SiteLink, layout, href, preview, unavailable, word, actions }: {
   site: T; SiteLink: SiteAnchor; layout?: FeedView; href?: string; preview?: string; unavailable?: string; actions?: ReactNode;
   /** What the host has to say after the status, such as that changes are not sent. */
@@ -36,21 +44,17 @@ export default function ArtifactCard<T extends CardSite>({ site, SiteLink, layou
 }) {
   const { t, locale } = useUi();
   const { title, slug, status } = site;
-  const source = coverSource(site, artifactReferenceHref(slug, status), href, preview);
+  const reference = artifactReferenceHref(slug, status);
   const author = site.relationship === "owned" ? t("You") : site.authorName;
-  const line = (time: string) => author ? `${author} · ${unavailable ?? time}` : unavailable ?? time;
   return <div className="lib-card min-w-0" {...useCardMenu()}>
-    <Card title={title} layout={layout} actions={actions}
-      cover={unavailable || site.kind === "document" ? <Cover site={site} />
-        : <ProgressivePreview site={source.site} src={source.src} key={[slug, site.updatedAt, source.src].join(":")} />}
-      renderLink={link => <SiteLink {...link} href={source.href} slug={slug} aria-label={t("Open {title}", { title })} />}
-      meta={<>
-        <AccessBadge site={site} />
-        <span suppressHydrationWarning className={cn(whoClass, "max-sm:hidden")}>{line(relTime(site.updatedAt, t, locale))}</span>
-        <span suppressHydrationWarning className={cn(whoClass, "sm:hidden")}>{line(shortTime(site.updatedAt, t, locale))}</span>
+    <Card title={title} layout={layout === "table" ? "list" : "grid"} actions={actions}
+      cover={<ArtifactPicture site={site} reference={reference} href={href} preview={preview} unavailable={Boolean(unavailable)} />}
+      renderLink={link => <SiteLink {...link} href={href ?? reference} slug={slug} aria-label={t("Open {title}", { title })} />}
+      meta={<Caption view={layout} icon={<AccessBadge site={site} />} who={author || (unavailable ?? relTime(site.updatedAt, t, locale))}
+        when={author && (unavailable ?? relTime(site.updatedAt, t, locale))} short={unavailable ?? shortTime(site.updatedAt, t, locale)}>
         {!unavailable && <StatusWord site={site} />}
         {!unavailable && word && <span className={cn("lib-word max-w-3/4 flex-none truncate font-medium", word.loud ? "text-warning-foreground" : "text-(--color-text-secondary)")}>{word.text}</span>}
-      </>} />
+      </Caption>} />
   </div>;
 }
 

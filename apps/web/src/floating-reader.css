@@ -1,5 +1,5 @@
-/* The frame of the reader. The artifact always fills the window: controls, panels and sheets lie over it and never move
-   it or change its size.
+/* The frame of the reader. The artifact has the window under the bar, and in full screen all of it. Controls, panels and
+   sheets lie over it and never move it or change its size.
    data-dock tells the cards and pins what a docked panel covers. */
 @property --edge-left { syntax: "<length>"; inherits: true; initial-value: 0px; }
 @property --edge-top { syntax: "<length>"; inherits: true; initial-value: 0px; }
@@ -14,6 +14,9 @@
     --reader-top: env(safe-area-inset-top, 0px);
     background: var(--reader-canvas);
   }
+  /* As high as the bar of the library. */
+  .fs-viewer[data-bar] { --reader-top: calc(3.25rem + env(safe-area-inset-top, 0px)); }
+  .fs-viewer[data-bar] > .fs-stage-wrap { top: var(--reader-top); }
   /* The controls: one surface of glass that changes its size, and what stands on it. reader-group.tsx says how large and
      where. Each edge of the surface moves for itself, so those that stay do not tremble. */
   .reader-room {
@@ -159,6 +162,6 @@
     :where(#main):has(.fs-viewer[data-floating]) { width: 100%; margin: 0; }
     .fs-viewer[data-floating] { position: relative; width: 100%; height: 100lvh; }
     /* A slide is as high as the frame, so there the frame ends where the controls begin. */
-    .fs-viewer[data-floating][data-slideshow] { height: 100dvh; }
+    .fs-viewer[data-floating]:is([data-slideshow], [data-bar]) { height: 100dvh; }
   }
 }

@@ -212,7 +212,7 @@ export function createWebHandler({
       responseHeaders.set("X-Frame-Options", approvalPage ? "DENY" : "SAMEORIGIN");
       responseHeaders.set("Content-Security-Policy", approvalPage ? "frame-ancestors 'none'" : "frame-ancestors 'self'");
       if (approvalPage) responseHeaders.set("Referrer-Policy", "same-origin");
-      const noIndex = !indexingEnabled || routeId === "launch" || approvalPage || routeId === "account" || routeId === "notification-target" || routeId === "artifact" || routeId === "share" || routeId === "collection";
+      const noIndex = !indexingEnabled || routeId === "launch" || approvalPage || routeId === "account" || routeId === "inbox" || routeId === "notification-target" || routeId === "artifact" || routeId === "share" || routeId === "collection";
       const robots = noIndex ? "noindex, nofollow" : undefined;
       if (robots) responseHeaders.set("X-Robots-Tag", robots);
 
