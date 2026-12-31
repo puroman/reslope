@@ -10,6 +10,14 @@ export type TemplateSummary = {
   matches: string[];
   canManage: boolean;
   versionId: string;
+  /** The artifact that holds the saved version. A built-in template has none, and no picture, author or date either. */
+  sourceSlug?: string;
+  /** Who published the saved version. Missing if that is not known any more. */
+  authorName?: string;
+  /** When the saved version was published. */
+  versionCreatedAt?: number;
+  /** A picture of exactly this version, at /api/thumbnails/<sourceSlug>?v=<thumbnailVersion>. Missing while there is none. */
+  thumbnailVersion?: string;
 };
 export type TemplateList = {
   builtinTemplates?: boolean;
@@ -27,7 +35,9 @@ export type TemplateDetail = TemplateSummary & {
   byteSize: number;
   entry: string;
   previewHtml?: string;
-  sourceSlug?: string;
+  /** The workspace that this answer is for. Later requests name it in the header x-artifact-tenant. */
+  workspaceId?: string;
+  workspaceName?: string;
 };
 export type TemplateSave = {
   slug: string;

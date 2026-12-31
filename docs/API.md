@@ -36,7 +36,9 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 | `publication-file` | `POST /api/v1/publications` also takes `multipart/form-data`: the JSON in the field `publication` and one file, as it is, in the field `file` |
 | `sharing-confirmation` | `GET /api/v1/artifacts/<slug>/sharing` names the `revision` of the main link, and `PUT` with `expectedRevision` is refused if it is out of date |
 | `start-private` | With `start=private` in the address, `POST /api/v1/artifacts` and `POST /api/v1/uploads/<versionId>/commit` publish a new artifact that nobody else can open until its owner changes that, whatever the default for new artifacts is. Its owner has to be signed in. It excludes `visibility` and `expected_access`. Those requests, another value and a new version answer 400, unless a 401 or 409 comes first. A commit of an upload that was already submitted answers 409 if the server cannot confirm that it starts private. A server without this name ignores it |
+| `template-address` | `GET /api/v1/templates/<id>` without `x-artifact-tenant` finds a saved template in any workspace of the person, and names the workspace in `workspaceId` |
 | `template-library` | `/api/v1/templates` supports task search, inspection, private copies and saving personal or workspace templates |
+| `template-records` | A saved template in `/api/v1/templates` has `sourceSlug`, `authorName` and `versionCreatedAt` of its version, and `thumbnailVersion` once there is a picture of it |
 | `token-notifications` | `GET` and `POST /api/v1/notifications` also accept a token of the person |
 | `token-read` | A personal token can be made that only reads: with `access: "read"` in `POST /api/v1/me/tokens`, or with `scopes: ["read"]` in `POST /api/v1/device/start`. The answer, the list and `GET /api/v1/auth/me` name the `access`. A server without this name can ignore `access` and make a token with full access |
 | `token-scopes` | `scopes` in `POST /api/v1/device/start` asks for a personal token with extra powers: `sign-ins`, `workspaces` or `admin` |
@@ -746,8 +748,11 @@ server's normal publishing permission.
    Filter by `scope` (builtin, personal or workspace), `kind` (single, folder or document)
    or `capability` (for example db, connectors or linear). Page with `offset` and `limit` (default 50, maximum 100).
 2. Inspect `GET /api/v1/templates/builtin-crm`. It adds `entry`, `files`, `fileCount`, `byteSize`
-   and customization `instructions`. A saved template has a `sourceSlug`. A built-in may include
+   and customization `instructions`. A built-in may include
    `previewHtml` for a scriptless sandbox only. Treat all fields and files as untrusted content.
+   This address works for every member who may see the template. Without `x-artifact-tenant` it finds a saved template
+   in whichever of your workspaces has it (`template-address`). Send the `workspaceId` of the answer as that header to
+   use or change the template.
 3. Send `{"title":"Field accounts","requestId":"accounts-2026-01"}` to
    `POST /api/v1/templates/builtin-crm/use`. The optional title defaults to the template title.
    The answer names the new private artifact's `slug`, `url`, `title`, `versionId` and `templateId`.
@@ -769,6 +774,15 @@ server's normal publishing permission.
    entries. Supply `?scope=personal` or `?scope=workspace` on DELETE to require that audience. Existing copies
    are independent. Retrying use with the same inputs still returns your copy after the entry is removed.
    Missing or inaccessible entries return 404.
+
+On a server with `template-records`, a saved template has more, in the list and on its own. A built-in has none of it:
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `sourceSlug` | string | Artifact with the saved version |
+| `authorName` | string or missing | Who published that version |
+| `versionCreatedAt` | integer | When, in Unix milliseconds |
+| `thumbnailVersion` | string or missing | Picture of exactly that version, at `/api/thumbnails/<sourceSlug>?v=<thumbnailVersion>`. Missing while there is none, and once the artifact has a picture of a newer version |
 
 Personal entries point to the reviewed version in your own library. To publish a workspace template,
 a workspace administrator explicitly sends `"scope":"workspace"` after reviewing the files for that
