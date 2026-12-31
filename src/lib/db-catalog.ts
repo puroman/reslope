@@ -131,13 +131,14 @@ export async function catalogRows(user: string | null, plan: Plan, groups: strin
   if (destination !== "all") filters += " AND " + column + (destination === "unfiled" ? " IS NULL" : "=" + bind(destination));
   if (query.entries && separate) {
     // Group only the viewer's filtered assignments. Public discovery never consults personal filing.
-    const group = query.entries === "mixed" && scope !== "public" && destination === "all";
-    const { librarySearch } = plan;
+    const onlyCollections = query.entries === "collections";
+    const group = scope !== "public" && (onlyCollections || (query.entries === "mixed" && destination === "all"));
+    const { librarySearch, includeEmpty } = plan;
     // A name match shows the whole visible collection, independently of the title matches.
-    const source = librarySearch ? base : sql + restriction + filters;
-    const artifacts = librarySearch ? "LOWER(s.title)" + match : "s.collection_id IS NULL";
-    const collections = librarySearch
-      ? `FROM folders d LEFT JOIN members m ON m.collection_id=d.id WHERE d.user_id=$1 AND LOWER(d.name)${match}`
+    const source = librarySearch ? base : sql + restriction + filters + (onlyCollections ? " AND f.folder_id IS NOT NULL" : "");
+    const artifacts = onlyCollections ? "FALSE" : librarySearch ? "LOWER(s.title)" + match : "s.collection_id IS NULL";
+    const collections = librarySearch || includeEmpty
+      ? "FROM folders d LEFT JOIN members m ON m.collection_id=d.id WHERE d.user_id=$1" + (librarySearch ? " AND LOWER(d.name)" + match : "")
       : "FROM members m JOIN folders d ON d.id=m.collection_id AND d.user_id=$1";
     const byKey = new Map(templates.map(entry => ["t:" + entry.template.id, entry]));
     const templateRows = templates.length ? templateEntriesSql(bind, byKey) : "";

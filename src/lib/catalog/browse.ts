@@ -16,9 +16,11 @@ export function browse(input: DirectoryQuery, folders: { id: string }[]) {
   const history = { includeDrafts: input.includeDrafts, activeOnly: !input.includeRetired, keepOwnedHistory: true };
   const status = { ...history, includeDrafts: inventory || history.includeDrafts, activeOnly: history.activeOnly && !searching && !inventory };
   const destination = scope === "public" ? "all" : query.folder;
-  const librarySearch = input.entries === "search" && scope === "feed" && destination === "all"
-    && !tags.length && (!query.kind || query.kind === "all") && sharing === "all";
-  return { query, status, history, searching, feed, details, sharing, destination, librarySearch, combined: !input.entries && feed && sharing === "all" } as const;
+  const wholeLibrary = scope === "feed" && destination === "all" && !tags.length && (!query.kind || query.kind === "all") && sharing === "all";
+  const librarySearch = input.entries === "search" && wholeLibrary;
+  const includeEmpty = input.entries === "collections" && wholeLibrary && !q;
+  return { query, status, history, searching, feed, details, sharing, destination, librarySearch, includeEmpty,
+    combined: !input.entries && feed && sharing === "all" } as const;
 }
 
 export type Plan = ReturnType<typeof browse>;

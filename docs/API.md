@@ -25,6 +25,7 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 | `app-sign-in-phone` | Sign-in for `reslope-app` may also return to exactly `dev.reslope.app:/signed-in` |
 | `artifact-icons` | An artifact in `GET /api/v1/feed` whose `reslope.json` names an icon has `iconVersion`, and `GET /api/icons/<slug>?v=<iconVersion>` gives the picture as a PNG |
 | `artifact-launch` | `GET /api/v1/artifacts/<slug>/launch` identifies a shortcut for the current account. Opening it checks access again |
+| `collection-entries` | With `entries=collections`, `GET /api/v1/feed` pages personal collections, including empty ones, with up to three visible previews each |
 | `comments-overview` | `GET /api/v1/artifacts/<slug>/comments/overview` gives the totals of the open threads, and where the 300 most recently updated ones are. `versionId` is required |
 | `comments-unique-quote` | With `uniqueQuote: true`, `POST /api/v1/artifacts/<slug>/comments` starts a thread only if the web page has the words in `anchor.quote.exact` exactly once. Otherwise it answers 422 with `quote_not_found` or `quote_not_unique` |
 | `exact-account` | `PUT /api/v1/tenants/<tenantId>/members` and `POST /api/v1/admin/artifacts/<slug>/owner` take `userId` beside `email`, and refuse if that account has not verified the address |
@@ -713,6 +714,11 @@ A null `nextCursor` ends the list. An invalid cursor returns 400. Omitting `entr
 Each page lists an entry at most once. If the library changes between requests, an entry can move down and appear again.
 When joining pages, drop repeats by kind and identifier (artifact slug, collection ID or template ID).
 An entry that moves above the cursor appears after you reload the list.
+
+With the `collection-entries` feature, `GET /api/v1/feed?entries=collections` returns only personal collections.
+Read the same collection entries, order and cursor as in `mixed`. The `sites` array is empty and `total` counts collections.
+The default feed includes collections with no visible artifacts. They have `count: 0`, empty `previews` and their creation
+time as `updatedAt`. Artifact filters and narrower scopes return only collections with matches. Public returns none.
 
 With the `library-search` feature, `GET /api/v1/feed?entries=search&q=orchard` searches across the library.
 Send nonempty `q` or the server returns 400. Artifact titles and collection names match literal text.

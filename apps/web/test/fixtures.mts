@@ -7,7 +7,7 @@ import { readFile } from "node:fs/promises";
 import type { TestContext } from "node:test";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
-import { parseDirectoryPageSize } from "@reslope/contracts/directory";
+import { parseDirectoryPageSize, type FeedEntry, type FeedSite } from "@reslope/contracts/directory";
 import { settingsBody } from "./fixtures-settings.mts";
 
 type SiteKind = "single" | "folder" | "document";
@@ -127,8 +127,45 @@ const designPermissions = Object.fromEntries(designSites.map(site => [site.slug,
   canReadSource: true, reason: null, needsLogin: false,
 }]));
 
-function designFeed(url: URL) {
-  const scope = url.searchParams.get("scope") ?? "feed";
+/** Artifacts and collections, newest first, counted and paged together. */
+function mixedPage(sites: DesignSite[], { page, pageSize }: { page: number; pageSize: number }) {
+  const newest = [...sites].sort((a, b) => b.updatedAt - a.updatedAt), all = newest.flatMap((site): FeedEntry[] => {
+    const folder = designFolders.find(({ id }) => id === site.folderId), inside = newest.filter(({ folderId }) => folder && folderId === folder.id);
+    if (!folder) return [{ kind: "artifact", slug: site.slug }];
+    return inside[0] !== site ? [] : [{ kind: "collection", id: folder.id, name: folder.name, count: inside.length, updatedAt: site.updatedAt, previews: inside.slice(0, 3) as unknown as FeedSite[] }];
+  });
+  const entries = all.slice(page * pageSize, (page + 1) * pageSize), alone = entries.flatMap(entry => entry.kind === "artifact" ? entry.slug : []);
+  return { entries, total: all.length, nextCursor: null, sites: newest.filter(({ slug }) => alone.includes(slug)) };
+}
+
+/** A person with this many collections. The oldest artifact is alone in the fourth, and all after that are empty. */
+function withCollections<Feed extends { folders: { folders: typeof designFolders; assign: Record<string, string | undefined> } }>(feed: Feed, count: number, asked: boolean, pageSize: number) {
+  const oldest = designSites.reduce((found, site) => site.updatedAt < found.updatedAt ? site : found);
+  const folders = [...designFolders, ...Array.from({ length: count - 3 }, (_, i) => ({ id: "shelf-" + i, name: i ? "Shelf " + i : "Archive", createdAt: 4 + i }))];
+  const assign = { ...feed.folders.assign, [oldest.slug]: "shelf-0" };
+  const all = folders.map(({ id, name, createdAt }) => {
+    const inside = designSites.filter(({ slug }) => assign[slug] === id).sort((a, b) => b.updatedAt - a.updatedAt);
+    return { kind: "collection" as const, id, name, count: inside.length, updatedAt: inside[0]?.updatedAt ?? createdAt, previews: inside.slice(0, 3) as unknown as FeedSite[] };
+  }).sort((a, b) => b.updatedAt - a.updatedAt);
+  const counts = { all: designSites.length, unfiled: 0, byId: Object.fromEntries(all.map(({ id, count }) => [id, count])) };
+  return { ...feed, folders: { folders, assign }, counts, ...(asked && { sites: [], entries: all.slice(0, pageSize), total: all.length, nextCursor: null }) };
+}
+
+/** What a search finds, in one list. */
+function searchPage(sites: DesignSite[], q: string) {
+  const has = (text: string) => text.toLowerCase().includes(q.toLowerCase()), found = sites.filter(({ title }) => has(title));
+  const collections = designFolders.filter(({ name }) => has(name)).map((folder): FeedEntry => {
+    const inside = sites.filter(({ folderId }) => folderId === folder.id);
+    return { kind: "collection", id: folder.id, name: folder.name, count: inside.length, updatedAt: 1, previews: inside.slice(0, 3) as unknown as FeedSite[] };
+  });
+  const entries: FeedEntry[] = [...collections, ...found.map(({ slug }) => ({ kind: "artifact" as const, slug })), { kind: "template", template: launchTemplate, workspaceId: "team" }];
+  return { entries, total: entries.length, nextCursor: null, sites: found };
+}
+export const launchTemplate = { id: "builtin-launch", scope: "builtin", title: "Launch plan", description: "Coordinate a release.", kind: "single",
+  aliases: [], capabilities: [], matches: ["launch"], canManage: false, versionId: "v1" } as unknown as Extract<FeedEntry, { kind: "template" }>["template"];
+
+function designFeed(url: URL, mixed: boolean, search: boolean) {
+  const wanted = url.searchParams.get("scope") ?? "feed", scope = ["pinned", "owned", "collab", "public"].includes(wanted) ? wanted : "feed";
   const folder = url.searchParams.get("folder") ?? "all";
   const sharing = url.searchParams.get("sharing") ?? "all";
   const inScope = (site: DesignSite) => scope === "feed" || (scope === "owned" && site.relationship === "owned") ||
@@ -143,7 +180,8 @@ function designFeed(url: URL) {
   for (const site of scoped) for (const tag of site.tags) tagCounts[tag] = (tagCounts[tag] ?? 0) + 1;
   const owned = designSites.filter(site => site.relationship === "owned");
   return {
-    ...listing, kindCounts,
+    ...listing, ...(mixed && url.searchParams.get("entries") === "mixed" && mixedPage(sites, listing.query)),
+    ...(search && url.searchParams.get("entries") === "search" && searchPage(designSites, listing.query.q)), kindCounts,
     query: { ...listing.query, scope, folder, sharing },
     viewer: { userId: "synthetic-private-user-id", displayName: "Sam Kim", guest: false },
     folders: { folders: designFolders, assign: Object.fromEntries(designSites.filter(site => site.folderId).map(site => [site.slug, site.folderId])) },
@@ -193,7 +231,7 @@ async function requestJson(request: IncomingMessage) {
   return JSON.parse(Buffer.concat(chunks).toString());
 }
 
-export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath = "", signInEnabled = true, signInProvider, folderPreview = false, readerFixture = false, templateLibrary = false, liveSetup = false, focusSurfaces = false, collectionTags, port = 0 }: { apiPath?: string; signInEnabled?: boolean; signInProvider?: "google"; folderPreview?: boolean; readerFixture?: boolean; templateLibrary?: boolean | "existing"; liveSetup?: boolean; focusSurfaces?: boolean; /** Those of the collection. Without them the server is one that has none. */ collectionTags?: string[]; port?: number } = {}) {
+export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath = "", signInEnabled = true, signInProvider, folderPreview = false, readerFixture = false, templateLibrary = false, liveSetup = false, focusSurfaces = false, collectionTags, mixedFeed = false, librarySearch = false, collections = 0, collectionEntries = false, port = 0 }: { /** How many the designer has, where three are not enough. */ collections?: number; /** Whether the server lists collections alone. */ collectionEntries?: boolean; librarySearch?: boolean; /** "named" says so and then answers without entries, like a server that went back to an older version. */ mixedFeed?: boolean | "named"; apiPath?: string; signInEnabled?: boolean; signInProvider?: "google"; folderPreview?: boolean; readerFixture?: boolean; templateLibrary?: boolean | "existing"; liveSetup?: boolean; focusSurfaces?: boolean; /** Those of the collection. Without them the server is one that has none. */ collectionTags?: string[]; port?: number } = {}) {
   let status = 200;
   let displayName = "Sample Workspace";
   const requests: RecordedRequest[] = [];
@@ -293,7 +331,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
     if (url.pathname === apiPath + "/api/v1/instance") {
       response.writeHead(status);
       return response.end(JSON.stringify(status === 200 ? {
-        displayName, signInEnabled, ...(templateLibrary && { features: templateLibrary === "existing" ? ["template-library"] : ["template-library", "start-private"] }), ...(signInProvider && { signInProvider }), guestSignInEnabled: signInEnabled,
+        displayName, signInEnabled, ...((templateLibrary || mixedFeed || librarySearch || collectionEntries) && { features: [...templateLibrary ? templateLibrary === "existing" ? ["template-library"] : ["template-library", "start-private"] : [], ...mixedFeed ? ["mixed-feed"] : [], ...librarySearch ? ["library-search"] : [], ...collectionEntries ? ["collection-entries"] : []] }), ...(signInProvider && { signInProvider }), guestSignInEnabled: signInEnabled,
       } : { error: "Synthetic internal details" }));
     }
     if (url.pathname === apiPath + "/api/v1/explore") {
@@ -669,7 +707,8 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
     }
     if (url.pathname === apiPath + "/api/v1/feed") {
       if (actor === "denied") return response.writeHead(403).end(JSON.stringify({ error: "Synthetic grant details" }));
-      if (actor === "designer") { await feedDelay(); return response.end(JSON.stringify(designFeed(url))); }
+      if (actor === "designer") { await feedDelay(); const feed = designFeed(url, mixedFeed === true, librarySearch);
+        return response.end(JSON.stringify(collections ? withCollections(feed, collections, collectionEntries && url.searchParams.get("entries") === "collections", feed.query.pageSize) : feed)); }
       if (actor !== "member" && actor !== "admin" && actor !== "guest") return response.writeHead(401).end("{}");
       const guest = actor === "guest";
       const asked = url.searchParams.get("scope") ?? url.searchParams.get("tab") ?? "feed";

@@ -26,6 +26,7 @@ const behind: Record<Exclude<ServerFeature, typeof abilities[number]>, string> =
   "app-session": "POST /api/v1/auth/app-session",
   "artifact-icons": "GET /api/icons/:slug",
   "artifact-launch": "GET /api/v1/artifacts/:slug/launch",
+  "collection-entries": "GET /api/v1/feed",
   "comments-overview": "GET /api/v1/artifacts/:slug/comments/overview",
   "folder-tags": "PATCH /api/v1/me/folders/:id",
   "library-search": "GET /api/v1/feed",

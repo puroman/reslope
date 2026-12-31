@@ -75,7 +75,7 @@ async function whole(page: Page, screen: string) {
 
 for (const width of [320, 390]) {
   test(`the library shows everything whole in WebKit at ${width}px`, { timeout: 90_000 }, t => phone(t, width, "owner", { readerFixture: true, liveSetup: true }, async ({ page, open }) => {
-    for (const address of ["/?scope=team", "/?scope=public"]) {
+    for (const address of ["/?scope=team", "/?scope=public", "/inbox"]) {
       await open(address);
       await page.waitForSelector("h1");
       await whole(page, address);
@@ -104,8 +104,7 @@ for (const width of [320, 390]) {
 
   test(`Share shows everything whole in WebKit at ${width}px`, { timeout: 90_000 }, t => phone(t, width, "member", { focusSurfaces: true }, async ({ page, open }) => {
     await open("/s/public-a");
-    await page.locator(".reader-indicator").tap();
-    await page.locator(".reader-share").tap();
+    await page.locator(".reader-bar .reader-share").tap();
     await page.waitForSelector(".unified-audience button");
     await whole(page, "the dialog");
     await page.locator(".unified-audience button").tap();
