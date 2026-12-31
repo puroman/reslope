@@ -12,7 +12,10 @@ interface Message {
   /** Empty when the message is only an image. */
   excerpt: string;
   siteTitle: string;
-  /** The version that was meant, and a picture of the artifact. An older server does not send it. */
+  /**
+   * The artifact, while this person can open it at its main address. `versionId` is the version that was meant, or the one they
+   * open now if they may not read that. The picture is of the artifact and can be newer. A server without `notification-artifact` never sends it.
+   */
   artifact?: { slug: string; versionId: string; thumbnailVersion?: string };
   versionNumber: number;
   /** Written through a share link, whose label may be missing. */

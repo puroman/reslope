@@ -1100,6 +1100,8 @@ reslope notifications mark-read --all
   browser. Data that it brought stays. A key stays valid at the other service until you end it there.
 - **`notifications`** works with the everyday sign-in, on a server with the feature `token-notifications`. Listing marks nothing
   as read. `mark-read --all` marks what is there when it looks, so one that arrives meanwhile stays unread.
+  With `--json` a notification has the `slug` and `versionId` to open, on a server with the feature `notification-artifact`. They
+  are missing if you cannot open the artifact at its main address.
 - **Questions:** `tokens revoke`, `apps disconnect` and `connectors disconnect` ask in a terminal. Elsewhere and with `--json`
   they need `--yes`.
 - **A lost answer** is never reported as done, and neither is "not found" (404): look at the list then. Several tokens, apps or
