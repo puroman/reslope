@@ -694,10 +694,9 @@ for (const basePath of ["", "/migration"]) {
     const openBase = await startWeb(t, openApi.apiUrl, { basePath }) + basePath;
     const open = await (await fetch(openBase + "/account?tab=tokens")).text();
     assert.match(open, /<section id="appearance"/);
-    // Without accounts there is no picture with a menu, so the sidebar leads here.
-    assert.match(open, new RegExp(`<a(?=[^>]*aria-current="page")(?=[^>]*href="${basePath}/account")[^>]*>`));
+    // The sidebar leads here, with and without accounts.
+    for (const page of [account, open]) assert.match(page, new RegExp(`<a(?=[^>]*aria-current="page")(?=[^>]*href="${basePath}/account")[^>]*>`));
     assert.ok(open.includes(`href="${basePath}/for-agents"`));
-    assert.doesNotMatch(account, new RegExp(`<a[^>]*href="${basePath}/account"`));
     assert.doesNotMatch(open, /<section id="apps"|signin-landing/);
   });
 }
