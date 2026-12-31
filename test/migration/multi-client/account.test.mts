@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import test from "node:test";
-import { mountPath, openPage, settleWelcome, startClientHarness } from "./fixture.mts";
+import { mountPath, openAccountMenu, openPage, settleWelcome, startClientHarness } from "./fixture.mts";
 import type { Pool } from "pg";
 
 async function seedAccountRows(pool: Pool, ownerId: any, publicUrl: string) {
@@ -95,7 +95,7 @@ for (const mount of ["", "/migration"]) {
     await openPage(other, publicUrl + "/account?tab=tokens");
     await other.waitForSelector(newToken, { visible: true });
     await page.bringToFront();
-    await page.locator('::-p-aria([name="Fixture Owner"][role="button"])').click();
+    await openAccountMenu(page, "Fixture Owner");
     const [logout] = await Promise.all([
       page.waitForResponse(r => r.url() === publicUrl + "/api/v1/auth/logout" && r.request().method() === "POST"),
       page.locator('::-p-aria([name="Sign out"][role="menuitem"])').click(),
