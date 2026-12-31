@@ -63,6 +63,22 @@ it("tells a session that has expired from a sign-out in Settings too", async () 
   assert.deepEqual(page.all("[data-id] small").map(({ textContent }) => textContent), ["Session expired", "Signed out"]);
 });
 
+it("goes to the next account from the round mark, and with Shift to the one before", async () => {
+  const opened: string[] = [], open = async (id: string) => { opened.push(id); };
+  const library = { ...here, current: false }, sam = { ...acme, id: "b", account: "sam@example.org", title: "Acme · sam@example.org", current: false };
+  const page = await draw({ ...base, servers: [library, { ...acme, shared: true }, { ...sam, shared: true }] }, { open }), [mark] = page.all("#account");
+  assert.deepEqual([mark.textContent, mark.title], ["M", "Next account: Acme · sam@example.org\nWith Shift: This Mac"]);
+  mark.click();
+  mark.dispatchEvent(new page.window.MouseEvent("click", { shiftKey: true, bubbles: true }));
+  assert.deepEqual(opened, ["b", "h"]);
+  // A person with one account on a server knows it by the server.
+  assert.equal((await draw({ ...base, servers: [acme, library] })).text("#account"), "A");
+  // Nobody can press it when there is no other one, and before the first server it is not there.
+  const alone = (await draw(base)).all("#account")[0] as HTMLButtonElement;
+  assert.deepEqual([alone.disabled, alone.title], [true, ""]);
+  assert.equal((await draw({ ...base, servers: [] })).all("#account").length, 0);
+});
+
 it("goes to the agents in Settings with the keyboard, also when it does not know them yet", async () => {
   let answer = (_facts: object) => {};
   const page = await draw({ ...base, servers: [here], here: { is: "running", since: 0 } }, { library: () => new Promise<object>(done => { answer = done; }) });
