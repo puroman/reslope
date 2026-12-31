@@ -5,7 +5,7 @@ import { startFixtureApi, startWeb } from "./fixtures.mts";
 
 const at = Date.now(), message = { available: true, readAt: null as number | null, agent: false, mentioned: true, siteTitle: "Field guide", versionNumber: 2, shared: false, shareLabel: null, threadId: "thread", messageId: "message", author: "Ada" };
 const all = [
-  { ...message, id: "newest", createdAt: at - 60_000, agent: true, author: "Claude", artifact: { slug: "guide", versionId: "v1" }, excerpt: "@Sample Member It is for every page." },
+  { ...message, id: "newest", createdAt: at - 60_000, agent: true, author: "Claude", artifact: { slug: "guide", versionId: "v1", thumbnailVersion: "v2" }, excerpt: "@Sample Member It is for every page." },
   { ...message, id: "image", createdAt: at - 3_600_000, mentioned: false, excerpt: "" },
   { id: "gone", createdAt: at - 5_000_000, readAt: null as number | null, available: false },
   { ...message, id: "opinion", createdAt: at - 7_200_000, artifact: { slug: "notes", versionId: "v1" }, excerpt: "Does the summary say enough?" },
@@ -74,6 +74,7 @@ test("the inbox is a page with the newest message first, and opening one reads i
   assert.match(await page.$eval("article", node => node.textContent!), /Replied in a discussion you follow.*Image attachment/);
   assert.deepEqual(sent, [{ id: "opinion" }, { id: "image" }]);
   assert.deepEqual(await dots(), ["newest"]);
+  assert.equal(await page.$("[data-artifact-link] img"), null);
   // Without a picture and a version from the server, its artifact opens in its own page.
   assert.equal(await page.$eval("[data-artifact-link]", link => link.getAttribute("href")), "/notifications/image?message=message&notification=image");
 });
@@ -136,6 +137,7 @@ test("the artifact opens beside the message and changes with it", { timeout: 60_
   const { page, inbox, opens } = await start(t, { width: 1440 }), beside = (slug: string) => page.waitForSelector(`[data-artifact-beside="${slug}"] iframe[src*="/api/preview/${slug}/"]`);
   await inbox();
   await opens("newest");
+  assert.equal(await page.$eval("[data-artifact-link] img", image => image.getAttribute("src")), "/api/thumbnails/guide?v=v2", "its picture is the attachment");
   await page.locator("[data-artifact-link]").click();
   await beside("guide");
   await page.locator('[data-message="opinion"]').click();
