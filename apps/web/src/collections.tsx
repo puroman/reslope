@@ -17,12 +17,16 @@ import type { Collection, Presentation } from "./presentation";
 import type { PinnedCollections } from "./use-pinned-collections";
 
 /** Every collection of this person, also those that are not in the sidebar. */
-export function Collections({ folders, items, pins, create, open }: {
+export function Collections({ folders, items, entries = [], pins, create, open }: {
   folders: Collection[]; items: Presentation["items"]; pins: PinnedCollections; open: (id: string) => void;
+  /** The collections in the order of the server, with their pictures. Those that it left out follow. */
+  entries?: Presentation["entries"];
   /** Where there are no accounts, collections live in this browser. */
   create?: (name: string) => string | null;
 }) {
-  const [params, setParams] = useSearchParams(), tags = params.getAll("tag"), shown = folders.filter(folder => tags.every(tag => folder.tags?.includes(tag)));
+  const [params, setParams] = useSearchParams(), tags = params.getAll("tag");
+  const sent = entries.filter(entry => typeof entry === "object" && "folder" in entry), known = new Set(sent.map(({ folder }) => folder.id));
+  const shown = [...sent, ...folders.filter(({ id }) => !known.has(id)).map(folder => stackOf(folder, items))].filter(({ folder }) => tags.every(tag => folder.tags?.includes(tag)));
   const { t, json } = useUi(), { view, setView } = useFeedView("collections");
   const { prompt } = useConfirm();
   const { revalidate } = useRevalidator();
@@ -52,8 +56,8 @@ export function Collections({ folders, items, pins, create, open }: {
     <div className={canvasClass} tabIndex={-1}>
       {error && <p className={cn(errorClass, "mx-4")} role="alert">{error}</p>}
       {shown.length ? <FeedList view={view} second={t("Artifacts")}>
-        {shown.map(folder => <CollectionStack key={folder.id} {...stackOf(folder, items)} view={view}
-          actions={<FolderControls folder={folder} pins={pins} local={Boolean(create)} onSaved={() => void revalidate()} onDeleted={() => void revalidate()} />} />)}
+        {shown.map(stack => <CollectionStack key={stack.folder.id} {...stack} view={view}
+          actions={<FolderControls folder={stack.folder} pins={pins} local={Boolean(create)} onSaved={() => void revalidate()} onDeleted={() => void revalidate()} />} />)}
       </FeedList> : folders.length ? <EmptyState icon={<Folders />} title={t("Nothing found")}>{t("No collection has these tags.")}</EmptyState> : <EmptyState icon={<Folders />} title={t("No collections yet")} actions={<Button onClick={() => void add()}>{t("New collection")}</Button>}>
         {t("Group artifacts here, and pin the groups you open often to the sidebar.")}</EmptyState>}
     </div>
