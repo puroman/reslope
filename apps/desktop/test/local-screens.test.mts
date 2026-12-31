@@ -45,7 +45,7 @@ const press = (label: string) => app.ask("run", 0, `[...document.querySelectorAl
 const steps = () => app.ask<string[]>("run", 0, `[...document.querySelectorAll(".steps li")].map(step => (step.className || "now") + ": " + step.textContent)`);
 /** The lines of the switcher, which is open only for this moment. */
 async function lines() {
-  await until(() => app.ask("run", 0, `!!document.querySelector(".switch")`), "There is no switcher");
+  await until(() => app.ask("run", 0, `!!document.querySelector(".switch")`).catch(() => false), "There is no switcher");
   await app.ask("run", 0, `document.querySelector(".switch").click()`);
   const found = await app.ask<string[]>("run", 0, `[...document.querySelectorAll(".conn")].map(row => row.innerText.replace(/\\s+/g, " "))`);
   await app.ask("run", 0, `document.querySelector(".switch").click()`);

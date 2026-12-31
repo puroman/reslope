@@ -143,9 +143,9 @@ export function createStage({ window, own, page, front, views, state, ready, alo
       if (rail() && !window.isDestroyed()) await draw();
     }),
     /** Opens or closes the sidebar of the page. */
-    toggle: () => next(async () => {
-      const at = page();
-      if (!at) return;
+    toggle: (at = page()) => next(async () => {
+      // The person can have gone to another server since the press, whose sidebar stays as it is.
+      if (!at || at !== page()) return;
       if (!rail() || !at.stands() || front() !== at.view || await soon(at.sidebar.narrow())) return soon(at.sidebar.toggle());
       const to = form === "open" ? "closed" : "open";
       raised = true;
