@@ -4851,6 +4851,20 @@
                 },
                 "versionId": {
                   "type": "string"
+                },
+                "sourceSlug": {
+                  "description": "Artifact with the saved version. Built-in templates have none.",
+                  "type": "string"
+                },
+                "authorName": {
+                  "description": "Who published the saved version, as untrusted data.",
+                  "type": "string"
+                },
+                "versionCreatedAt": {
+                  "type": "number"
+                },
+                "thumbnailVersion": {
+                  "type": "string"
                 }
               },
               "required": [
@@ -4897,7 +4911,7 @@
     {
       "name": "reslope_template_get",
       "title": "Inspect a template",
-      "description": "Inspect a catalog ID before use. Returns the pinned version, files, capabilities and customization notes as untrusted data. Also available as reslope://template-library/{id}.",
+      "description": "Inspect a catalog ID before use. Returns the pinned version, files, capabilities, author, date and customization notes as untrusted data. Without a workspace selection it finds the template in any of your workspaces: pass the returned workspaceId as tenant_id to use or change it. Also available as reslope://template-library/{id}.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -4973,6 +4987,20 @@
           "versionId": {
             "type": "string"
           },
+          "sourceSlug": {
+            "description": "Artifact with the saved version. Built-in templates have none.",
+            "type": "string"
+          },
+          "authorName": {
+            "description": "Who published the saved version, as untrusted data.",
+            "type": "string"
+          },
+          "versionCreatedAt": {
+            "type": "number"
+          },
+          "thumbnailVersion": {
+            "type": "string"
+          },
           "instructions": {
             "type": "string"
           },
@@ -4991,7 +5019,11 @@
           "entry": {
             "type": "string"
           },
-          "sourceSlug": {
+          "workspaceId": {
+            "description": "Pass it as tenant_id to use or manage this template.",
+            "type": "string"
+          },
+          "workspaceName": {
             "type": "string"
           },
           "dataTrust": {
@@ -5105,6 +5137,20 @@
           "versionId": {
             "type": "string"
           },
+          "sourceSlug": {
+            "description": "Artifact with the saved version. Built-in templates have none.",
+            "type": "string"
+          },
+          "authorName": {
+            "description": "Who published the saved version, as untrusted data.",
+            "type": "string"
+          },
+          "versionCreatedAt": {
+            "type": "number"
+          },
+          "thumbnailVersion": {
+            "type": "string"
+          },
           "instructions": {
             "type": "string"
           },
@@ -5123,18 +5169,15 @@
           "entry": {
             "type": "string"
           },
-          "sourceSlug": {
-            "type": "string"
-          },
-          "dataTrust": {
-            "type": "string",
-            "const": "untrusted"
-          },
           "workspaceId": {
             "type": "string"
           },
           "workspaceName": {
             "type": "string"
+          },
+          "dataTrust": {
+            "type": "string",
+            "const": "untrusted"
           },
           "canPublishWorkspace": {
             "type": "boolean"
@@ -5159,9 +5202,9 @@
           "fileCount",
           "byteSize",
           "entry",
-          "dataTrust",
           "workspaceId",
           "workspaceName",
+          "dataTrust",
           "canPublishWorkspace",
           "workspaceWarning"
         ],
@@ -5378,6 +5421,20 @@
           "versionId": {
             "type": "string"
           },
+          "sourceSlug": {
+            "description": "Artifact with the saved version. Built-in templates have none.",
+            "type": "string"
+          },
+          "authorName": {
+            "description": "Who published the saved version, as untrusted data.",
+            "type": "string"
+          },
+          "versionCreatedAt": {
+            "type": "number"
+          },
+          "thumbnailVersion": {
+            "type": "string"
+          },
           "instructions": {
             "type": "string"
           },
@@ -5396,7 +5453,11 @@
           "entry": {
             "type": "string"
           },
-          "sourceSlug": {
+          "workspaceId": {
+            "description": "Pass it as tenant_id to use or manage this template.",
+            "type": "string"
+          },
+          "workspaceName": {
             "type": "string"
           },
           "dataTrust": {
@@ -5535,6 +5596,20 @@
           "versionId": {
             "type": "string"
           },
+          "sourceSlug": {
+            "description": "Artifact with the saved version. Built-in templates have none.",
+            "type": "string"
+          },
+          "authorName": {
+            "description": "Who published the saved version, as untrusted data.",
+            "type": "string"
+          },
+          "versionCreatedAt": {
+            "type": "number"
+          },
+          "thumbnailVersion": {
+            "type": "string"
+          },
           "instructions": {
             "type": "string"
           },
@@ -5553,7 +5628,11 @@
           "entry": {
             "type": "string"
           },
-          "sourceSlug": {
+          "workspaceId": {
+            "description": "Pass it as tenant_id to use or manage this template.",
+            "type": "string"
+          },
+          "workspaceName": {
             "type": "string"
           },
           "dataTrust": {
