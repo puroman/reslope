@@ -10,9 +10,9 @@ import { ago } from "../src/ago.ts";
 import ArtifactScreen from "../src/app/artifact/[slug].tsx";
 import FolderScreen from "../src/app/folder/[id].tsx";
 import Start from "../src/app/index.tsx";
-import { findFile, loadCover, openArtifact, openLinked, previewAddress, readArtifacts, readDetails, readFolders, readVersions, setPinned } from "../src/artifacts.ts";
+import { findFile, loadCover, loadIcon, openArtifact, openLinked, previewAddress, readArtifacts, readDetails, readFolders, readVersions, setPinned } from "../src/artifacts.ts";
 import { connections, requests } from "../src/connections.ts";
-import { keepCover, keptCover, tidyCovers } from "../src/covers.ts";
+import { keepCover, keepIcons, keptCover, keptIcon, tidyCovers } from "../src/covers.ts";
 import { DrawerHost } from "../src/parts/drawer.tsx";
 import { Picture } from "../src/parts/picture.tsx";
 import type { Copy } from "../src/copies.ts";
@@ -30,6 +30,8 @@ const bytes = (text: string) => Uint8Array.from(text, letter => letter.charCodeA
 
 /** What the server has for each person, and the pictures by slug. */
 let sites: Record<string, { slug: string }[]>, pins: Record<string, object[]>, folders: Record<string, { folders: object[]; assign: Record<string, string> }>, covers: Record<string, [body: string, headers?: Record<string, string>]>;
+/** The icons by person, slug and version. */
+let icons: Record<string, string>;
 let asked: { path: string; method?: string; person?: string; url: URL; headers: Headers }[];
 /** Holds back the answers for these paths. `away`: the server does not answer. */
 let held: Record<string, Promise<void>>, away: boolean;
@@ -43,6 +45,7 @@ const site = (slug: string, more = {}) => ({ slug, title: `Title of ${slug}`, ki
 
 const real = phone.fetch;
 beforeEach(() => {
+  icons = {};
   [sites, pins, folders, covers, asked, held, away, refuses, uses, features] = [{}, {}, {}, {}, [], {}, false, {}, undefined, ["preview-frame"]];
   phone.fetch = async (address, init) => {
     const url = new URL(address), headers = new Headers(init.headers), path = url.pathname;
@@ -75,6 +78,10 @@ beforeEach(() => {
       return json({ url: `${url.origin}/api/preview/${slug}~key${asked.length}/`, versionId: version, binding: url.searchParams.get("binding") ?? "b1", expiresAt: Date.now() + 30 * 60_000, uses });
     }
     if (path === "/api/v1/me/folders") return json(folders[person!] ?? { folders: [], assign: {} });
+    if (path.startsWith("/api/icons/")) {
+      const version = url.searchParams.get("v")!, body = icons[`${person} ${path.split("/").pop()} ${version}`];
+      return body === undefined ? new Response(null, { status: 404, headers: { "cache-control": "no-store" } }) : new Response(bytes(body), { headers: { "content-type": "image/png", "x-icon-version": version } });
+    }
     const [body, more] = covers[path.split("/").pop()!] ?? [];
     return body === undefined ? new Response(null, { status: 404 }) : new Response(bytes(body), { headers: { "content-type": "image/png", ...more } });
   };
@@ -410,6 +417,65 @@ describe("a cover", () => {
   });
 });
 
+describe("an artifact's own icon", () => {
+  const own = (slug: string, icon?: string) => ({ ...art(slug), icon }), names = () => kept().map(name => name.split("/").at(-1));
+
+  it("is named by the list, and only by a version that can be a file's name", async () => {
+    sites.alex = [site("a", { iconVersion: "v1.i2" }), site("b"), site("c", { iconVersion: "../../secret" }), site("d", { iconVersion: "" })];
+    const page = await readArtifacts(await add("alex"), 0, never);
+    assert.deepEqual(page.ok && page.items.map(({ icon }) => icon), ["v1.i2", undefined, undefined, undefined]);
+  });
+
+  it("belongs to one account, artifact and version, beside the cover", async () => {
+    const alex = await add("alex"), sam = await add("sam"), studio = await add("alex", "https://studio.example.test");
+    icons = { "alex a v1": png + "alex", "sam a v1": png + "sam", "alex a v2": png + "newer" };
+    covers = { a: [png] };
+    await loadCover(alex, art("a"), never);
+    const [first, other, newer] = [await loadIcon(alex, own("a", "v1"), never), await loadIcon(sam, own("a", "v1"), never), await loadIcon(alex, own("a", "v2"), never)];
+    assert.deepEqual([first, other, newer], [`file:///cache/covers/${alex.id}/~a.v1`, `file:///cache/covers/${sam.id}/~a.v1`, `file:///cache/covers/${alex.id}/~a.v2`]);
+    assert.deepEqual([keptIcon(studio, own("a", "v1")), keptIcon(alex, own("a", "v3")), keptIcon(alex, own("a"))], [undefined, undefined, undefined]);
+    assert.deepEqual(asked.filter(({ path }) => path.startsWith("/api/icons/")).map(({ person, url }) => [person, url.origin, url.pathname + url.search]),
+      [["alex", team, "/api/icons/a?v=v1"], ["sam", team, "/api/icons/a?v=v1"], ["alex", team, "/api/icons/a?v=v2"]]);
+    await signOut(alex.id);
+    assert.deepEqual(kept(), [`cache/covers/${sam.id}/~a.v1`]);
+  });
+
+  it("is a small PNG of the version asked for and nothing else", async () => {
+    const alex = await add("alex"), { fetch } = phone;
+    icons = { "alex svg v1": "<svg onload=alert(1)>", "alex jpeg v1": jpeg, "alex big v1": png + "x".repeat(64 * 1024), "alex other v1": png };
+    phone.fetch = async (address, init) => {
+      const response = await fetch(address, init);
+      if (address.includes("/icons/other")) response.headers.set("x-icon-version", "v2");
+      return response;
+    };
+    for (const slug of ["svg", "jpeg", "big", "other", "missing"]) assert.equal(await loadIcon(alex, own(slug, "v1"), never), undefined, slug);
+    assert.deepEqual(kept(), []);
+  });
+
+  it("is not asked for without a version, and once only if the server has none", async () => {
+    const alex = await add("alex");
+    const count = () => asked.filter(({ path }) => path.startsWith("/api/icons/")).length;
+    for (const icon of [undefined, "v1", "v1"]) assert.equal(await loadIcon(alex, own("none", icon), never), undefined);
+    assert.equal(count(), 1);
+    away = true;
+    icons = { "alex later v1": png };
+    await assert.rejects(loadIcon(alex, own("later", "v1"), never));
+    away = false;
+    assert.ok(await loadIcon(alex, own("later", "v1"), never));
+  });
+
+  it("goes when its artifact leaves the pins or has another version, and covers stay", async () => {
+    const alex = await add("alex"), sam = await add("sam");
+    icons = { "alex a v1": png, "alex b v1": png, "alex c v1": png, "sam a v1": png };
+    covers = { a: [png] };
+    await loadCover(alex, art("a"), never);
+    for (const slug of "abc") await loadIcon(alex, own(slug, "v1"), never);
+    await loadIcon(sam, own("a", "v1"), never);
+    keepIcons(alex, [own("a", "v1"), own("b", "v2")]);
+    assert.deepEqual(names().sort(), ["a.v1", "~a.v1", "~a.v1"]);
+  });
+});
+
 describe("what both systems keep of an answer", () => {
   it("is nothing, because their cache belongs to all accounts together", async () => {
     await readArtifacts(await add("alex"), 0, never);
@@ -431,7 +497,7 @@ describe("the page of a library", () => {
   let page = <Start />, world: Partial<Data> = {};
   function App() {
     const accounts = useAccounts(), allowsHttp = useAllowsHttp(), twoColumns = useTwoColumns();
-    return accounts && <DataProvider value={{ ...sampleData, commentServer: () => sampleComments("none"), readArtifacts, readFolders, collectionPins, openArtifact, previewAddress, keptCover, loadCover, accounts, openLibrary, allowsHttp, setAllowsHttp, twoColumns, setPinned, recents: recentsOf, rememberOpened, rememberWord, readVersions: async () => ({ ok: false, reason: "problem" }), share: (...link) => { shared.push(link); }, openInBrowser: (base, page) => { went.push(base + page); }, ...world }}><DrawerHost>{page}</DrawerHost></DataProvider>;
+    return accounts && <DataProvider value={{ ...sampleData, commentServer: () => sampleComments("none"), readArtifacts, readFolders, collectionPins, openArtifact, previewAddress, keptCover, loadCover, keptIcon, loadIcon, keepIcons, accounts, openLibrary, allowsHttp, setAllowsHttp, twoColumns, setPinned, recents: recentsOf, rememberOpened, rememberWord, readVersions: async () => ({ ok: false, reason: "problem" }), share: (...link) => { shared.push(link); }, openInBrowser: (base, page) => { went.push(base + page); }, ...world }}><DrawerHost>{page}</DrawerHost></DataProvider>;
   }
   const draw = () => act(async () => { root.render(<App />); await settled(); });
   const wait = () => act(settled);
@@ -512,6 +578,85 @@ describe("the page of a library", () => {
     await press("Open sidebar");
     await act(async () => { window.dispatchEvent(new window.Event("leave")); });
     assert.equal(document.querySelector("nav"), null);
+  });
+
+  describe("the pins in the sidebar", () => {
+    const row = (name: string) => [...document.querySelectorAll<HTMLElement>("nav [role=button]")].find(each => each.getAttribute("aria-label") === name)!;
+    const picture = (name: string) => row(name).querySelector("img")?.getAttribute("src") ?? undefined;
+    /** What stands before the title. */
+    const mark = (name: string) => row(name).textContent!.slice(0, -name.length);
+    const asks = () => asked.filter(({ path }) => path.startsWith("/api/icons/")).map(({ person, path, url }) => `${person} ${path.split("/").pop()} ${url.searchParams.get("v")}`);
+    const pin = (slug: string, more = {}) => site(slug, { pinned: true, ...more });
+    const reopen = async () => { await act(async () => { window.dispatchEvent(new window.Event("leave")); }); await press("Open sidebar"); };
+
+    it("have their own icons, or the first letter of the title", async () => {
+      pins.alex = [pin("board", { title: "Project board", iconVersion: "v1" }), pin("old", { title: "été 2026" }), pin("broken", { title: "7 ideas", iconVersion: "v1" }), pin("signs", { title: "→ Next" })];
+      icons = { "alex board v1": png };
+      const alex = await add("alex");
+      await draw();
+      assert.deepEqual(asks(), []);
+      await press("Open sidebar");
+      assert.equal(picture("Project board"), `file:///cache/covers/${alex.id}/~board.v1`);
+      assert.deepEqual(["Project board", "été 2026", "7 ideas"].map(mark), ["", "É", "7"]);
+      assert.equal(picture("→ Next"), undefined);
+      assert.doesNotMatch(mark("→ Next"), /→/);
+      await reopen();
+      assert.deepEqual(asks(), ["alex board v1", "alex broken v1"]);
+    });
+
+    it("never show the icon of another account or of an earlier version", async () => {
+      [pins.alex, pins.sam] = [[pin("a", { iconVersion: "v1" })], [pin("a", { iconVersion: "v1" })]];
+      icons = { "alex a v1": png, "alex a v2": png };
+      const sam = await add("sam"), alex = await add("alex");
+      await draw();
+      await press("Open sidebar");
+      assert.equal(picture("Title of a"), `file:///cache/covers/${alex.id}/~a.v1`);
+      const late = Promise.withResolvers<void>();
+      held["sam /api/icons/a"] = late.promise;
+      await act(async () => { openLibrary(sam.id); await settled(); });
+      assert.deepEqual([picture("Title of a"), mark("Title of a")], [undefined, "T"]);
+      await act(async () => { openLibrary(alex.id); late.resolve(); await settled(); });
+      assert.equal(picture("Title of a"), `file:///cache/covers/${alex.id}/~a.v1`);
+      pins.alex = [pin("a", { iconVersion: "v2" })];
+      held["alex /api/icons/a"] = new Promise(() => {});
+      await pull();
+      assert.deepEqual([picture("Title of a"), kept()], [undefined, []]);
+    });
+
+    it("keep their icons while the server cannot be reached", async () => {
+      icons = { "alex a v1": png, "alex b v1": png };
+      const alex = await add("alex");
+      for (const slug of ["a", "b"]) await loadIcon(alex, { ...art(slug), icon: "v1" }, never);
+      const copy = (slug: string, version: string): Copy => ({ account: alex.id, name: slug, slug, title: "Title of " + slug, kind: "folder", version, uses: [], person: "alex", size: 10, keptAt: 0, pin: { updatedAt: 1 } });
+      world = { copies: { ...sampleData.copies, pins: async () => [copy("a", "v1"), copy("b", "v2")] } };
+      [away, asked.length] = [true, 0];
+      await draw();
+      await press("Open sidebar");
+      assert.equal(picture("Title of a"), `file:///cache/covers/${alex.id}/~a.v1`);
+      assert.deepEqual([picture("Title of b"), mark("Title of b"), asks()], [undefined, "T", []]);
+    });
+
+    it("leave no icon behind when the person may not open the artifact any more", async () => {
+      pins.alex = [pin("a", { iconVersion: "v1" })];
+      icons = { "alex a v1": png };
+      await add("alex");
+      await draw();
+      await press("Open sidebar");
+      assert.equal(kept().length, 1);
+      pins.alex = [];
+      await pull();
+      assert.deepEqual([row("Title of a"), kept()], [undefined, []]);
+    });
+
+    it("show the letter if the phone cannot draw the picture", async () => {
+      pins.alex = [pin("a", { iconVersion: "v1" })];
+      icons = { "alex a v1": png };
+      await add("alex");
+      await draw();
+      await press("Open sidebar");
+      await act(async () => { row("Title of a").querySelector("img")!.dispatchEvent(new window.Event("error")); await settled(); });
+      assert.deepEqual([picture("Title of a"), mark("Title of a")], [undefined, "T"]);
+    });
   });
 
   it("opens the shelf immediately and prepares every pin, including those past the first twelve", async () => {

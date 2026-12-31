@@ -14,7 +14,8 @@ export interface CoverProps {
   small?: "shelf" | "row";
 }
 
-const icons = { single: "browser", folder: "folder", document: "document" } as const;
+/** What stands for each kind of artifact. */
+export const kindIcons = { single: "browser", folder: "folder", document: "document" } as const;
 
 /** The picture of an artifact's page, or its title if there is none. */
 export function Cover({ library, artifact, queue, round, small }: CoverProps) {
@@ -46,7 +47,7 @@ export function Cover({ library, artifact, queue, round, small }: CoverProps) {
       {address && <Picture address={address} resizeMode="cover" style={{ width: "100%", aspectRatio: 1.6, backgroundColor: "#ffffff" }} onError={() => setFound({ cover, round: asked ? found.round : undefined })} />}
       {!address && !(due && !asked) && (
         <View className={small ? "flex-1 justify-between p-2.5" : "flex-1 justify-between p-4"}>
-          <Icon name={icons[kind]} size={small ? 16 : 20} color="text-secondary" />
+          <Icon name={kindIcons[kind]} size={small ? 16 : 20} color="text-secondary" />
           {!small && <Text numberOfLines={2} maxFontSizeMultiplier={1.5} className="text-lg font-semibold text-text-secondary">{title}</Text>}
         </View>
       )}

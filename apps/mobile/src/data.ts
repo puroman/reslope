@@ -122,6 +122,8 @@ export interface Artifact {
   page: string;
   /** The picture's version. Without it there is no picture. */
   cover?: string;
+  /** The version of its own icon, from its `reslope.json`. Without it the app draws one from the title. */
+  icon?: string;
 }
 
 /** The version that it opens with, or nothing for the newest one. */
@@ -278,6 +280,11 @@ export interface Data {
   keptCover(library: Library, artifact: Pictured): string | undefined;
   /** Asks the server for the picture. `undefined` if there is none. Throws if there was no answer. */
   loadCover(library: Library, artifact: Pictured, signal: AbortSignal): Promise<string | undefined>;
+  /** The same two for an artifact's own icon. */
+  keptIcon(library: Library, artifact: Artifact): string | undefined;
+  loadIcon(library: Library, artifact: Artifact, signal: AbortSignal): Promise<string | undefined>;
+  /** Deletes the kept icons of everything that is not pinned any more, or not with this version. Only for a list that is whole. */
+  keepIcons(library: Library, pinned: Artifact[]): void;
   recents(library: Library): Recents;
   /** The person has opened this one, or searched for this word. */
   rememberOpened(library: Library, artifact: Artifact): void;
