@@ -435,8 +435,14 @@ const actions = {
   askLibrary: async url => (await session.fromPartition("persist:this-computer").fetch(url, { credentials: "include", bypassCustomProtocolHandlers: true })).json(),
   windows: () => BaseWindow.getAllWindows().length,
   closed: view => views[view].isDestroyed(),
-  /** The views from back to front, without hidden ones. */
-  order: () => BaseWindow.getAllWindows()[0].contentView.children.filter(view => view.webContents && view.getVisible()).map(view => views.indexOf(view.webContents)),
+  /** The views from back to front, without hidden ones. The app's own view counts as the one behind while it is only as large as its strip on the page. */
+  order: () => {
+    const { contentView } = BaseWindow.getAllWindows()[0], { width, height } = contentView.getBounds();
+    const order = contentView.children.filter(view => view.webContents && view.getVisible()).map(view => ({ view: views.indexOf(view.webContents), small: view.getBounds().width < width || view.getBounds().height < height }));
+    return [...order.filter(({ view, small }) => !view && small), ...order.filter(({ view, small }) => view || !small)].map(({ view }) => view);
+  },
+  /** Where each view is, from back to front. */
+  places: () => BaseWindow.getAllWindows()[0].contentView.children.filter(view => view.webContents && view.getVisible()).map(view => ({ view: views.indexOf(view.webContents), ...view.getBounds() })),
 };
 process.on("message", async ([id, action, ...values]) => {
   try { process.send({ id, result: await actions[action](...values) }); } catch (error) { process.send({ id, error: String(error) }); }

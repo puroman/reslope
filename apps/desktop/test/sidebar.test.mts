@@ -80,17 +80,39 @@ it("takes only a colour that was read from an artifact", async () => {
   const { sidebar, answer } = setup(), colors: unknown[] = [];
   sidebar.watch(true);
   sidebar.page(true);
-  await answer(scripts.read, ",dark,rgb(255, 90, 54)");
+  await answer(scripts.read, ",dark,page,rgb(255, 90, 54)");
   assert.equal(sidebar.color(), "#ff5a36");
   // The white with a "#" is what older servers say for a colour that they do not know.
   for (const next of ["#ffffff", "rgb(255, 255, 255)", "#000000", "rgb(256, 0, 0)", "rgba(1, 2, 3, 0.5)", "rgb(1, 2, 3);--x:url(//a.example)", "red", "", "rgb(0, 9, 16)"]) {
     await answer(scripts.change);
-    await answer(scripts.read, "open,dark," + next);
+    await answer(scripts.read, "open,dark,library," + next);
     colors.push(sidebar.color());
   }
   assert.deepEqual(colors, [undefined, "#ffffff", ...Array(6).fill(undefined), "#000910"]);
   sidebar.page(false);
   assert.equal(sidebar.color(), undefined);
+});
+
+it("knows what the page shows, and keeps that while the page is late", async () => {
+  const { sidebar, answer } = setup(), shown: unknown[] = [];
+  const now = () => [sidebar.kind(), sidebar.drawer(), sidebar.dialog()];
+  sidebar.watch(true);
+  sidebar.page(true);
+  assert.deepEqual(now(), ["", false, false]);
+  await answer(scripts.read, ",light,");
+  for (const next of ["", "page", "library", "library drawer", "library dialog", "library drawer dialog", "LIBRARY", "else"]) {
+    await answer(scripts.change);
+    await answer(scripts.read, "open,light," + next + ",#ffffff");
+    shown.push(now());
+  }
+  assert.deepEqual(shown, [["", false, false], ["page", false, false], ["library", false, false], ["library", true, false], ["library", false, true], ["library", true, true], ["", false, false], ["", false, false]]);
+  await answer(scripts.change);
+  await answer(scripts.read, "open,light,library,");
+  await answer(scripts.change);
+  await pause(90);
+  assert.deepEqual([sidebar.state(), sidebar.kind()], [null, "library"]);
+  sidebar.page(false);
+  assert.equal(sidebar.kind(), "");
 });
 
 it("reads the theme under the name that the interface uses", () => {
@@ -138,14 +160,14 @@ it("asks nothing while another server is on the screen, and never waits twice", 
   assert.deepEqual([states, waiting(scripts.change).length], [["open", "closed"], 1]);
 });
 
-it("asks a page that always answers only a few times a second", async () => {
+it("asks a page that always answers only some times a second", async () => {
   let asked = 0;
   const sidebar = createSidebar(async () => asked++ % 2 ? "open" : "closed", () => {});
   sidebar.watch(true);
   sidebar.page(true);
   await pause(1000);
   sidebar.page(false);
-  assert.ok(asked >= 6 && asked <= 14, String(asked));
+  assert.ok(asked >= 10 && asked <= 24, String(asked));
   const before = asked;
   await pause(300);
   assert.equal(asked, before);

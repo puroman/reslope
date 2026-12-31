@@ -687,7 +687,9 @@ function switcher() {
       ];
     }),
     state.servers.length > 0 && h("hr"),
-    item("plus", t("Add server"), () => go("add")), item("settings", t("Settings"), () => go("servers"), key + ","));
+    item("plus", t("Add server"), () => go("add")), item("settings", t("Settings"), () => go("servers"), key + ","),
+    // macOS shows it at the top of the screen.
+    !state.mac && item("ellipsis", t("All commands"), () => { toggleMenu(false); void app.openMenu(); }, "F10"));
 }
 
 function moveInMenu(event: Event) {
@@ -876,8 +878,13 @@ function draw() {
   if (asks) for (const part of asking || leaving ? under : under.slice(1)) part.setAttribute("inert", "");
   document.documentElement.toggleAttribute("data-mac", state.mac);
   document.documentElement.toggleAttribute("data-full", Boolean(state.reader?.said?.full));
-  if (state.rail && !name && !state.reader) document.documentElement.dataset.rail = state.rail;
-  else delete document.documentElement.dataset.rail;
+  const { dataset, style } = document.documentElement, rail = !name || name === "loading" ? state.rail : undefined;
+  for (const [mark, value] of [["rail", rail], ["slide", rail && state.slide], ["waits", rail && name ? "" : undefined]] as const) {
+    if (value === undefined) delete dataset[mark];
+    else dataset[mark] = value;
+  }
+  // The first rows of the page's sidebar are as large as the rest of it, and the signs of the window's buttons keep their size.
+  style.setProperty("--zoom", String(state.zoom ?? 1));
   if (state.theme === "system") delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = state.theme;
   // On the strip itself it would make it a new one, without the fade.
@@ -952,22 +959,8 @@ document.addEventListener("keydown", event => {
   void app.cover(false);
 });
 
-/** The empty part of the strip moves the window. On macOS the system does that. */
-let dragged: { x: number; y: number } | null = null;
-document.addEventListener("pointerdown", event => {
-  const strip = (event.target as Element).closest<HTMLElement>(".strip");
-  atPress = state.reader;
-  if (state.mac || event.button || !strip || (event.target as Element).closest("button:enabled")) return;
-  dragged = { x: event.screenX, y: event.screenY };
-  document.documentElement.setPointerCapture(event.pointerId);
-  void app.moveWindow(0, 0, true);
-});
-document.addEventListener("pointermove", event => {
-  // The end of the press can get lost, such as over another window.
-  if (!(event.buttons & 1)) dragged = null;
-  if (dragged) void app.moveWindow(Math.round(event.screenX - dragged.x), Math.round(event.screenY - dragged.y), false);
-});
-for (const end of ["pointerup", "pointercancel"]) document.addEventListener(end, () => { dragged = null; keepOrGive(); });
+document.addEventListener("pointerdown", () => { atPress = state.reader; });
+for (const end of ["pointerup", "pointercancel"]) document.addEventListener(end, keepOrGive);
 
 let settling: ReturnType<typeof setTimeout> | undefined;
 /** The strip has the keyboard only while one of its buttons has it. Else the page gets it. A moment later, because the keyboard comes to this view just before its button gets it, and leaves just after the page was asked to take it. */

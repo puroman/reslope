@@ -5,8 +5,8 @@ export interface Following {
   watch(on: boolean): void;
   /** Asks again. */
   look(): void;
-  /** Runs another script in the page on the screen. True once it has run. If that takes too long, the page counts as late until it does. */
-  act(script: string): Promise<boolean>;
+  /** Runs another script in the page on the screen. True once it has run, and `got` gets its answer. If that takes too long, the page counts as late until it does. */
+  act(script: string, got?: (answer: unknown) => void): Promise<boolean>;
 }
 
 /**
@@ -70,11 +70,14 @@ export function follow(run: (script: string) => Promise<unknown>, { read, change
       update();
     },
     look() { if (there && watched) void go(); },
-    async act(script) {
+    async act(script, got) {
       if (!there || !watched) return false;
       const mine = turn;
       let late = false;
-      try { await ask(script, () => { late = true; }); } catch { return false; }
+      try {
+        const answer = await ask(script, () => { late = true; });
+        got?.(answer);
+      } catch { return false; }
       if (late && mine === turn) void go();
       return true;
     },
