@@ -295,6 +295,9 @@ it("gives the author, date and picture of exactly the saved version", async () =
   await rename(owner.id, "Pear Grower");
   await rename(other.id, "Hired Hand");
   const { createdAt } = (await getVersion(save.versionId))!;
+  const publish = (id: string, by: string, at: number) => rbacQuery(
+    "INSERT INTO audit_log(id,site_id,version_id,action,editor_kind,actor_user_id,method,created_at) VALUES($1,$2,$3,'edit','user',$4,'api',$5)", [id, site.id, save.versionId, by, at]);
+  await publish("aud_owner", owner.id, 1);
   const saved = await ok(owner.headers, "", "POST", save), path = "/" + saved.id;
   const record = { sourceSlug: site.slug, authorName: "Pear Grower", versionCreatedAt: createdAt };
   const both = async () => [(await ok(owner.headers, "?scope=personal")).templates[0], await ok(owner.headers, path)];
@@ -309,8 +312,6 @@ it("gives the author, date and picture of exactly the saved version", async () =
 
   // An editor has published the version. Without a name of their own, nobody else gets the credit.
   await rbacQuery("DELETE FROM audit_log WHERE site_id=$1", [site.id]);
-  const publish = (id: string, by: string, at: number) => rbacQuery(
-    "INSERT INTO audit_log(id,site_id,version_id,action,editor_kind,actor_user_id,method,created_at) VALUES($1,$2,$3,'edit','user',$4,'api',$5)", [id, site.id, save.versionId, by, at]);
   await publish("aud_hand", other.id, 1);
   await publish("aud_later", owner.id, 2);
   for (const item of await both()) expect(item.authorName).toBe("Hired Hand");
