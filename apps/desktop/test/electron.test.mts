@@ -968,8 +968,10 @@ it("opens and closes the sidebar of the page from the strip", async () => {
   await ask("key", 2, "\\", [modifier]);
   await sidebarIs(2, "open");
   // Two quick clicks are two clicks.
+  await ask("run", 2, `{ window.turns = 0; new MutationObserver(() => { window.turns++; }).observe(document.documentElement, { attributeFilter: ["data-sidebar"] }); }`);
   await click("#sidebar");
   await click("#sidebar");
+  await eventually(() => ask("run", 2, "window.turns"), 2);
   await sidebarIs(2, "open");
   await click("#sidebar");
   await sidebarIs(2, "closed");

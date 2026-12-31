@@ -2020,6 +2020,8 @@ it("has the server on the sidebar and the library in the whole window, and an ar
   assert.equal(await place(), "top");
   // The rows of the app end where the page's sidebar has its next one, and at its edge.
   assert.deepEqual(await run(acme.view, `(side => [side.getBoundingClientRect().top, side.getBoundingClientRect().right >= 243, document.querySelector("#feed-filters input").getBoundingClientRect().top >= 84])(document.querySelector("#feed-filters"))`), [0, true, true]);
+  // The button is off until the new page has said how its sidebar is.
+  await strips("sidebar");
   for (let n = 0; n < 3; n++) {
     await inStrip("sidebar");
     await settles("The page's bar does not have the button", (page, own, order) => page.y === 0 && own.width <= 112 && own.height === 44 && order.at(-1) === 0);
