@@ -19,7 +19,7 @@ it("counts alternatives within a tag group while keeping unrelated filters", asy
 });
 
 it("counts sharing choices in the selected folder and clamps pages after filtering", () => {
-  const plan = browse({ scope: "owned", folder: "x", sharing: "shared", q: "", sort: "title", page: 9, kind: "single" }, [{ id: "x" }]);
+  const plan = browse({ scope: "owned", folder: "x", sharing: "shared", q: "", sort: "title", page: 9, kind: "single" }, [{ id: "x", tags: [] }], []);
   expect(totals(plan, [
     { kind: "single", folder_id: "x", n: 30, shared: 13 },
     { kind: "single", folder_id: null, n: 2, shared: 1 },

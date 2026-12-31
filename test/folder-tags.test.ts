@@ -103,6 +103,15 @@ it("tells nobody else about the tags of a folder, not even where the folder is s
   const seen = await send("GET", "/api/v1/collections/" + shared, other.headers);
   expect(seen.json).toMatchObject({ state: "ready", name: "Atlases" });
 
+  // A shared collection page is readable, but its owner's tag cannot affect the reader's feed or cursor.
+  const feeds = () => Promise.all(["entries=mixed&tag=secret-codename", "entries=collections&tag=secret-codename",
+    "entries=search&q=secret-code"].map(query => made("GET", "/api/v1/feed?" + query, other.headers)));
+  const tagged = await feeds();
+  for (const page of tagged) expect(page).toMatchObject({ total: 0, entries: [], nextCursor: null });
+  await call("PATCH", one, [id], { as, body: { tags: [] } });
+  expect(await feeds()).toEqual(tagged);
+  await call("PATCH", one, [id], { as, body: { tags: ["secret-codename"] } });
+
   const theirs = await token(other), tool = await agent(theirs.headers);
   const answers = [seen.text, JSON.stringify([await listed(other), await listed(), await tool("tags"), await tool("folders"), await tool("tags", { folder_id: id })])];
   for (const path of ["/api/v1/feed", "/api/v1/explore", "/api/v1/me/folders?tag=secret-codename", "/api/v1/search?tag=secret-codename"]) answers.push((await send("GET", path, other.headers)).text.replace('"tags":["secret-codename"]', ""));
