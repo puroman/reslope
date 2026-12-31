@@ -82,26 +82,26 @@
 
 .mkt {
   --ground: var(--mkt-paper);
-  --ink: var(--mkt-paper-ink);
+  --on-ground: var(--mkt-paper-ink);
   container-type: inline-size;
   overflow-x: clip;
   background: var(--ground);
-  color: var(--ink);
+  color: var(--on-ground);
   font: var(--mkt-type-text);
 }
 .mkt *, .mkt *::before, .mkt *::after { box-sizing: border-box; }
 .mkt :where(h1, h2, h3, p, figure) { margin: 0; }
 .mkt :where(p) a { color: inherit; text-underline-offset: .14em; }
-.mkt :is(button, a, input, summary):focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+.mkt :is(button, a, input, summary):focus-visible { outline: 3px solid var(--on-ground); outline-offset: 3px; }
 
-.mkt-ground { position: relative; background: var(--ground); color: var(--ink); }
-.mkt-ground[data-ground="paper"] { --ground: var(--mkt-paper); --ink: var(--mkt-paper-ink); }
-.mkt-ground[data-ground="sky"] { --ground: var(--mkt-sky); --ink: var(--mkt-sky-ink); }
-.mkt-ground[data-ground="meadow"] { --ground: var(--mkt-meadow); --ink: var(--mkt-meadow-ink); }
-.mkt-ground[data-ground="sun"] { --ground: var(--mkt-sun); --ink: var(--mkt-sun-ink); }
-.mkt-ground[data-ground="clay"] { --ground: var(--mkt-clay); --ink: var(--mkt-clay-ink); }
-.mkt-ground[data-ground="plum"] { --ground: var(--mkt-plum); --ink: var(--mkt-plum-ink); }
-.mkt-ground[data-ground="night"] { --ground: var(--mkt-night); --ink: var(--mkt-night-ink); }
+.mkt-ground { position: relative; background: var(--ground); color: var(--on-ground); }
+.mkt-ground[data-ground="paper"] { --ground: var(--mkt-paper); --on-ground: var(--mkt-paper-ink); }
+.mkt-ground[data-ground="sky"] { --ground: var(--mkt-sky); --on-ground: var(--mkt-sky-ink); }
+.mkt-ground[data-ground="meadow"] { --ground: var(--mkt-meadow); --on-ground: var(--mkt-meadow-ink); }
+.mkt-ground[data-ground="sun"] { --ground: var(--mkt-sun); --on-ground: var(--mkt-sun-ink); }
+.mkt-ground[data-ground="clay"] { --ground: var(--mkt-clay); --on-ground: var(--mkt-clay-ink); }
+.mkt-ground[data-ground="plum"] { --ground: var(--mkt-plum); --on-ground: var(--mkt-plum-ink); }
+.mkt-ground[data-ground="night"] { --ground: var(--mkt-night); --on-ground: var(--mkt-night-ink); }
 
 .mkt-wrap { width: min(100% - var(--mkt-gutter) * 2, 1240px); margin-inline: auto; }
 
@@ -111,7 +111,7 @@
 .mkt .mkt-title { font: var(--mkt-type-title); letter-spacing: -.038em; text-wrap: balance; }
 .mkt .mkt-card-title { font: var(--mkt-type-card); letter-spacing: -.02em; text-wrap: balance; }
 .mkt .mkt-lead { font: var(--mkt-type-lead); text-wrap: pretty; }
-.mkt .mkt-quiet { color: color-mix(in oklab, var(--ink) 80%, var(--ground)); }
+.mkt .mkt-quiet { color: color-mix(in oklab, var(--on-ground) 80%, var(--ground)); }
 
 /* Each part keeps its own line. */
 .mkt-lines > span { display: block; white-space: nowrap; }
@@ -133,16 +133,16 @@ button.mkt-label { cursor: pointer; }
 .mkt-pill {
   display: inline-flex; align-items: center; justify-content: center; gap: 9px;
   min-height: 46px; padding: 0 22px; border: 0; border-radius: var(--mkt-radius-pill);
-  background: var(--ink); color: var(--ground);
+  background: var(--on-ground); color: var(--ground);
   font: var(--mkt-type-action); text-decoration: none; cursor: pointer;
 }
 .mkt-pill[data-look="paper"] { background: var(--mkt-paper); color: var(--mkt-paper-ink); box-shadow: var(--mkt-lift); }
-.mkt-pill[data-look="glass"] { background: var(--mkt-glass, color-mix(in oklab, var(--ink) 13%, transparent)); color: inherit; backdrop-filter: blur(14px) saturate(1.4); }
+.mkt-pill[data-look="glass"] { background: var(--mkt-glass, color-mix(in oklab, var(--on-ground) 13%, transparent)); color: inherit; backdrop-filter: blur(14px) saturate(1.4); }
 .mkt-pill[data-size="small"] { min-height: 40px; padding: 0 18px; font: var(--mkt-type-action-small); }
 
 /* A row of choices in one pill. */
 .mkt-choices {
-  --ink: var(--mkt-paper-ink);
+  --on-ground: var(--mkt-paper-ink);
   display: inline-flex; gap: 2px; max-width: 100%; padding: 5px; border-radius: 26px;
   overflow-x: auto; scrollbar-width: none;
   background: color-mix(in oklab, var(--mkt-paper) 84%, transparent); color: var(--mkt-paper-ink);
@@ -155,14 +155,14 @@ button.mkt-label { cursor: pointer; }
 
 /* ---------- Painted scenes ---------- */
 
-.mkt-scene { --ground: var(--mkt-paper); --ink: var(--mkt-noon-ink); position: relative; isolation: isolate; overflow: clip; background: var(--mkt-noon); color: var(--ink); }
-.mkt-scene[data-scene="dawn"] { --ink: var(--mkt-dawn-ink); background: var(--mkt-dawn); }
-.mkt-scene[data-scene="dusk"] { --ink: var(--mkt-dusk-ink); --ground: var(--mkt-dusk); --mkt-glass: var(--mkt-dusk-glass); --shade: var(--mkt-dusk-shade); background: var(--mkt-dusk); }
-.mkt-scene[data-scene="night"] { --ink: var(--mkt-midnight-ink); --ground: var(--mkt-midnight); --mkt-glass: var(--mkt-midnight-glass); --shade: var(--mkt-midnight-shade); background: var(--mkt-midnight); }
+.mkt-scene { --ground: var(--mkt-paper); --on-ground: var(--mkt-noon-ink); position: relative; isolation: isolate; overflow: clip; background: var(--mkt-noon); color: var(--on-ground); }
+.mkt-scene[data-scene="dawn"] { --on-ground: var(--mkt-dawn-ink); background: var(--mkt-dawn); }
+.mkt-scene[data-scene="dusk"] { --on-ground: var(--mkt-dusk-ink); --ground: var(--mkt-dusk); --mkt-glass: var(--mkt-dusk-glass); --shade: var(--mkt-dusk-shade); background: var(--mkt-dusk); }
+.mkt-scene[data-scene="night"] { --on-ground: var(--mkt-midnight-ink); --ground: var(--mkt-midnight); --mkt-glass: var(--mkt-midnight-glass); --shade: var(--mkt-midnight-shade); background: var(--mkt-midnight); }
 /* In the dark theme the sun is down. */
 @media (prefers-color-scheme: dark) {
-  .mkt-scene[data-dark="dusk"] { --ink: var(--mkt-dusk-ink); --ground: var(--mkt-dusk); --mkt-glass: var(--mkt-dusk-glass); --shade: var(--mkt-dusk-shade); background: var(--mkt-dusk); }
-  .mkt-scene[data-dark="night"] { --ink: var(--mkt-midnight-ink); --ground: var(--mkt-midnight); --mkt-glass: var(--mkt-midnight-glass); --shade: var(--mkt-midnight-shade); background: var(--mkt-midnight); }
+  .mkt-scene[data-dark="dusk"] { --on-ground: var(--mkt-dusk-ink); --ground: var(--mkt-dusk); --mkt-glass: var(--mkt-dusk-glass); --shade: var(--mkt-dusk-shade); background: var(--mkt-dusk); }
+  .mkt-scene[data-dark="night"] { --on-ground: var(--mkt-midnight-ink); --ground: var(--mkt-midnight); --mkt-glass: var(--mkt-midnight-glass); --shade: var(--mkt-midnight-shade); background: var(--mkt-midnight); }
 }
 .mkt-scene-sky { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
 .mkt-scene-sky img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% var(--mkt-horizon, 50%); transition: opacity var(--mkt-time-scene) ease; }
@@ -207,12 +207,12 @@ button.mkt-label { cursor: pointer; }
 
 /* ---------- Terminal and field ---------- */
 
-.mkt-terminal { --ground: var(--mkt-terminal); --ink: var(--mkt-terminal-ink); overflow: hidden; border-radius: 22px; background: var(--ground); color: var(--ink); box-shadow: var(--mkt-lift); }
+.mkt-terminal { --ground: var(--mkt-terminal); --on-ground: var(--mkt-terminal-ink); overflow: hidden; border-radius: 22px; background: var(--ground); color: var(--on-ground); box-shadow: var(--mkt-lift); }
 .mkt-terminal pre { margin: 0; padding: 22px 24px; font: var(--mkt-type-code); white-space: pre-wrap; overflow-wrap: anywhere; }
 .mkt-terminal pre code { font: inherit; }
 .mkt-terminal pre b { font-weight: inherit; color: var(--mkt-terminal-word); }
 .mkt-terminal pre s { text-decoration: none; color: var(--mkt-terminal-quiet); }
-.mkt-terminal > button { float: right; margin: 12px 12px 0 0; background: color-mix(in oklab, var(--ink) 13%, transparent); color: inherit; }
+.mkt-terminal > button { float: right; margin: 12px 12px 0 0; background: color-mix(in oklab, var(--on-ground) 13%, transparent); color: inherit; }
 
 /* ---------- Motion ---------- */
 
