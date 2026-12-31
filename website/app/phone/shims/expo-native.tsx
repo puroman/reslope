@@ -101,24 +101,24 @@ export const Uniwind = {
     }
   },
   getTheme: () => themeOverride,
+  getCSSVariable: cssVariable,
 };
 
-function resolveCssColor(varName: string): string {
-  try {
-    const val = getComputedStyle(document.documentElement).getPropertyValue(varName).trim();
-    if (val) return val;
-  } catch {}
-  return "currentColor";
+/** Like Uniwind on a phone, a length is a plain number. A name that is not there stops the page, so the check sees it. */
+function cssVariable(name: string): string | number {
+  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  if (!value) throw new Error(`The phone frame has no ${name}`);
+  return /^-?[\d.]+px$/.test(value) ? parseFloat(value) : value;
 }
 
-export function useCSSVariable(names: string[]): string[] {
+export function useCSSVariable(names: string[]): (string | number)[] {
   const [, bump] = useReducer(c => c + 1, 0);
   useEffect(() => {
     const obs = new MutationObserver(() => bump());
     obs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-platform"] });
     return () => obs.disconnect();
   }, []);
-  return names.map(resolveCssColor);
+  return names.map(cssVariable);
 }
 
 // ---------- react-native-reanimated ----------
