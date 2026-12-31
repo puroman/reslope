@@ -1,4 +1,4 @@
-import stylelint from "stylelint";
+import lint from "stylelint";
 
 const space = "/^(?:gap|row-gap|column-gap|padding|margin)(?:-|$)/";
 const motion = "/^(?:transition|animation)-(?:duration|delay|timing-function)$/";
@@ -25,13 +25,13 @@ const MARKETING = "design-system/no-marketing", COLORS = "design-system/marketin
 const color = /#[\da-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(/i;
 const say = message => ({ rejected: message });
 
-/** A rule that looks at every node of the file. `wrong` says whether a node breaks it. */
+/** A rule that looks at every part of the file. `wrong` says whether a part breaks it. */
 function rule(name, message, wrong) {
-  const messages = stylelint.utils.ruleMessages(name, say(message));
+  const messages = lint.utils.ruleMessages(name, say(message));
   const check = enabled => (root, result) => {
-    if (enabled) root.walk(node => { if (wrong(node)) stylelint.utils.report({ ruleName: name, result, node, message: messages.rejected }); });
+    if (enabled) root.walk(node => { if (wrong(node)) lint.utils.report({ ruleName: name, result, node, message: messages.rejected }); });
   };
-  return stylelint.createPlugin(name, Object.assign(check, { ruleName: name, messages }));
+  return lint.createPlugin(name, Object.assign(check, { ruleName: name, messages }));
 }
 
 export const designStylelintPlugins = [
