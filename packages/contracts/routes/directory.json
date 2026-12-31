@@ -51,7 +51,7 @@
           {
             "name": "q",
             "in": "query",
-            "description": "Literal title search. Library search also matches collection names and template tasks.",
+            "description": "Literal title search. Library search also matches personal collection names and tags, and template tasks.",
             "schema": {
               "type": "string",
               "maxLength": 200
@@ -88,7 +88,7 @@
           {
             "name": "tag",
             "in": "query",
-            "description": "Repeat tag for each value. The directory combines values in the same configured group with OR and combines distinct groups and flat tags with AND.",
+            "description": "Repeat tag for each value. The directory combines values in the same configured group with OR and combines distinct groups and flat tags with AND. In mixed and collections, the same filter also matches your own collection tags.",
             "schema": {
               "type": "array",
               "items": {
