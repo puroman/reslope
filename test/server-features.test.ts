@@ -28,6 +28,8 @@ const behind: Record<Exclude<ServerFeature, typeof abilities[number]>, string> =
   "artifact-launch": "GET /api/v1/artifacts/:slug/launch",
   "comments-overview": "GET /api/v1/artifacts/:slug/comments/overview",
   "folder-tags": "PATCH /api/v1/me/folders/:id",
+  "library-search": "GET /api/v1/feed",
+  "mixed-feed": "GET /api/v1/feed",
   "preview-address": "GET /api/v1/artifacts/:slug/preview-address",
   "template-library": "GET /api/v1/templates",
   "token-sign-out": "DELETE /api/v1/me/tokens/current",
