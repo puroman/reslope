@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,6 +15,12 @@ import { createSite } from "@/lib/sites";
 import { putUserSiteRole } from "./site-role";
 import { changesTemplateMark, TEMPLATE_TAG } from "@/lib/templates";
 import { getSiteTags, setSiteTags } from "@/lib/tags";
+import { putTenantAdmin } from "@/lib/role-bindings";
+import { personalToken } from "./fixtures/administration";
+import { routes } from "../apps/api/src/http/listener";
+import { run } from "../cli/src/cli";
+import { ReslopeClient } from "../cli/src/client";
+import { keepPowers, select, signedIn } from "../cli/src/accounts";
 
 const origin = "http://test.local";
 const env = ["RESLOPE_DATA_DIR", "RESLOPE_OIDC_ISSUER", "RESLOPE_OIDC_CLIENT_ID", "RESLOPE_OIDC_CLIENT_SECRET", "RESLOPE_CREATE_POLICY", "RESLOPE_DEFAULT_VISIBILITY", "RESLOPE_ALLOWED_EMAIL_DOMAINS"];
@@ -30,6 +36,7 @@ afterEach(async () => {
   for (const c of clients.splice(0)) await c.close();
   await closeDbForTests(); rmSync(dir, { recursive: true, force: true });
   for (const k of env) delete process.env[k];
+  vi.unstubAllEnvs();
   __resetRateLimitForTests();
 });
 async function identity(subject: string) {
@@ -39,9 +46,9 @@ async function identity(subject: string) {
   const response = await mint(new Request(`${origin}/api/v1/me/tokens`, { method: "POST", headers, body: JSON.stringify({ name: subject }) }));
   return { ...await response.json(), cookie: headers.cookie, id: user.id } as { token: string; cookie: string; id: string };
 }
-async function connect(token: string) {
+async function connect(token: string, workspace?: string) {
   const c = new Client({ name: "templates", version: "1" }); clients.push(c);
-  await c.connect(new StreamableHTTPClientTransport(new URL(`${origin}/mcp`), { requestInit: { headers: { authorization: `Bearer ${token}` } }, fetch: async (input, init) => {
+  await c.connect(new StreamableHTTPClientTransport(new URL(`${origin}/mcp`), { requestInit: { headers: { authorization: `Bearer ${token}`, ...workspace && { "x-artifact-tenant": workspace } } }, fetch: async (input, init) => {
     const request = new Request(input, init); return request.method === "POST" ? mcp(request) : mcpGet();
   } }));
   return c;
@@ -148,4 +155,118 @@ it("checks the template mark on the tags inside the write transaction", async ()
   })).rejects.toThrow("refused");
   expect(seen).toEqual([["type:slides", TEMPLATE_TAG]]);
   expect(await getSiteTags(site.id)).toEqual(["type:slides", TEMPLATE_TAG]);
+});
+
+it("takes an agent with no artifacts from a task to an editable private copy and a reusable personal template", async () => {
+  const agent = await connect((await identity("author")).token);
+  const other = await connect((await identity("other")).token);
+  const { tools } = await agent.listTools(); // Enable SDK output validation before calling tools.
+  expect(tools.find(t => t.name === "reslope_template_search")?.annotations?.readOnlyHint).toBe(true);
+  expect(agent.getInstructions()).toContain("reslope_template_search");
+  expect((await agent.listResourceTemplates()).resourceTemplates.map(r => r.uriTemplate)).toContain("reslope://template-library/{id}");
+  expect((await call(agent, "find")).data.owned).toEqual([]);
+  const { data: results } = await call(agent, "template_search", { query: "CRM", scope: "builtin", limit: 1 });
+  expect(results.templates).toMatchObject([{ id: "builtin-crm", matches: expect.any(Array) }]);
+  expect(results.templates[0].matches.length).toBeGreaterThan(0);
+  expect((await call(agent, "template_search", { query: "zzzsquigglezzz" })).data).toMatchObject({ templates: [], total: 0 });
+  const id = results.templates[0].id;
+  const { data: detail } = await call(agent, "template_get", { id });
+  expect(detail).toMatchObject({ files: expect.arrayContaining(["index.html"]), instructions: expect.any(String), dataTrust: "untrusted" });
+  expect(detail).not.toHaveProperty("previewHtml");
+  const resource = async (client: Client, key: string) => {
+    const card = (await client.readResource({ uri: "reslope://template-library/" + key })).contents[0];
+    expect(card.mimeType).toBe("application/json");
+    if (!("text" in card)) throw new Error("Expected a JSON template resource");
+    return JSON.parse(card.text);
+  };
+  expect(await resource(agent, id)).toEqual(detail);
+  const use = { id, title: "Field accounts", request_id: "example-copy-01" };
+  const { data: copy } = await call(agent, "template_use", use);
+  expect(copy).toMatchObject({ title: use.title, templateId: id, versionId: expect.any(String) });
+  expect((await call(agent, "template_use", use)).data.slug).toBe(copy.slug);
+  const slug = copy.slug;
+  expect((await call(agent, "get_visibility", { slug })).data.access).toBe("private");
+  const edit = await call(agent, "edit", { slug, expected_version: copy.versionId, path: "index.html", content: "<h1>Field accounts</h1>" });
+  expect(edit.error).toBe(false);
+  const { data: source } = await call(agent, "template_source", { slug });
+  expect(source).toMatchObject({ workspaceWarning: expect.stringContaining("All workspace members"), versionId: edit.data.versionId, workspaceId: expect.any(String), files: ["index.html"] });
+  const save = { slug, title: "Field guide", version_id: source.versionId, request_id: "example-save-01" };
+  expect((await call(agent, "template_save", save)).error).toBe(true);
+  const { data: personal } = await call(agent, "template_save", { ...save, confirm_files: true });
+  expect(personal).toMatchObject({ scope: "personal", canManage: true, versionId: source.versionId });
+  expect((await call(agent, "template_save", { ...save, confirm_files: true })).data.id).toBe(personal.id);
+  const saved = { id: personal.id };
+  expect((await call(agent, "template_update", { ...saved, aliases: ["orchard"] })).data.aliases).toEqual(["orchard"]);
+  expect((await call(agent, "template_search", { query: "orchard", scope: "personal" })).data.templates).toMatchObject([saved]);
+  expect(await resource(agent, saved.id)).toMatchObject(saved);
+  await expect(resource(other, saved.id)).rejects.toThrow();
+  expect((await call(other, "template_use", { ...saved, request_id: "unrelated-01" })).error).toBe(true);
+  const { data: another } = await call(agent, "template_use", { ...saved, request_id: "example-copy-02" });
+  expect(another.slug).not.toBe(slug);
+  expect((await call(agent, "template_delete", saved)).error).toBe(true);
+  expect((await call(agent, "template_delete", { ...saved, confirm: true })).data.ok).toBe(true);
+  await expect(resource(agent, saved.id)).rejects.toThrow();
+  expect((await call(agent, "read", { slug: another.slug, file: "index.html" })).data).toMatchObject({ text: expect.stringContaining("Field accounts") });
+});
+
+it("publishes an explicit workspace snapshot through CLI and enforces its audience on MCP tools and resources", async () => {
+  const owner = await identity("owner"), member = await identity("member");
+  await putTenantAdmin(rbacQuery, "init", owner.id, true, null);
+  await rbacQuery("INSERT INTO tenants(id,name,slug) VALUES('tenant_alt','Alt','alt')");
+  await rbacQuery("INSERT INTO tenant_members(user_id,tenant_id) VALUES($1,'tenant_alt')", [member.id]);
+  const app = routes("", new AbortController().signal);
+  const baseUrl = "https://cli.example.test";
+  vi.stubEnv("RESLOPE_CONFIG_DIR", join(dir, "cli"));
+  vi.stubEnv("RESLOPE_TOKEN", undefined);
+  vi.stubEnv("RESLOPE_URL", baseUrl);
+  await signedIn(baseUrl, owner.token, { id: owner.id });
+  const account = (await select({ base: baseUrl }))!.connection!;
+  const secret = async (userId: string, scopes: string) => (await personalToken(userId, scopes)).authorization.slice(7);
+  await keepPowers(account.id, { baseUrl, token: owner.token, userId: owner.id }, {
+    token: await secret(owner.id, "workspaces"), scopes: ["workspaces"], expiresAt: Date.now() + 60_000,
+  });
+  const cli = async (...words: string[]) => {
+    const out: string[] = [], err: string[] = [];
+    const code = await run(["--json", "--tenant", "init", "templates", ...words], {
+      out: line => out.push(line), err: line => err.push(line), stdin: async () => "",
+    }, (baseUrl, token) => new ReslopeClient({ baseUrl, token, retries: 0, fetch: async (input, init) => app.fetch(new Request(input, init)) }));
+    expect(code, err.join("\n")).toBe(0);
+    return JSON.parse(out.join("\n"));
+  };
+  const { templates } = await cli("search", "track sales opportunities", "--limit", "1");
+  expect(templates).toMatchObject([{ id: "builtin-crm" }]);
+  const copy = await cli("use", templates[0].id, "--request-id", "workspace-copy-01");
+  const source = await cli("source", copy.slug, "--scope", "workspace");
+  expect(source).toMatchObject({ workspaceId: "init", canPublishWorkspace: true, versionId: copy.versionId });
+  const { id } = await cli("save", copy.slug, "--scope", "workspace", "--version-id", source.versionId,
+    "--title", "Sales kit", "--request-id", "workspace-save-01", "--confirm-files");
+  const uri = "reslope://template-library/" + id;
+  const within = await connect(member.token), outside = await connect(member.token, "tenant_alt");
+  const readOnly = await mint(new Request(origin + "/api/v1/me/tokens", {
+    method: "POST", headers: { origin, cookie: member.cookie, "content-type": "application/json" },
+    body: JSON.stringify({ name: "reader", access: "read" }),
+  }));
+  const reader = await connect((await readOnly.json()).token);
+  expect((await reader.listResources()).resources.map(row => row.uri)).toContain(uri);
+  const { data: listing } = await call(reader, "template_search", { scope: "workspace" });
+  expect(listing.templates).toMatchObject([{ id }]);
+  expect(listing.workspaces).toContainEqual({ workspaceId: "tenant_alt", workspaceName: "Alt" });
+  expect((await call(reader, "template_get", { id })).data.title).toBe("Sales kit");
+  await expect(call(reader, "template_use", { id, request_id: "reader-copy-01" })).rejects.toThrow(/403|reading only/);
+  expect((await call(within, "template_get", { id, tenant_id: "tenant_alt" })).error).toBe(true);
+  await expect(outside.readResource({ uri })).rejects.toThrow();
+  expect((await outside.listResources()).resources.map(row => row.uri)).not.toContain(uri);
+  const { data: saved } = await call(within, "template_use", { id, request_id: "member-copy-01" });
+  expect(saved.slug).toEqual(expect.any(String));
+  expect((await cli("delete", id, "--scope", "workspace", "--yes")).ok).toBe(true);
+  await expect(within.readResource({ uri })).rejects.toThrow();
+  expect((await call(within, "get_visibility", { slug: saved.slug })).data.access).toBe("private");
+
+  const changed = await cli("save", copy.slug, "--scope", "workspace", "--version-id", source.versionId,
+    "--title", "Revised kit", "--request-id", "workspace-save-02", "--confirm-files");
+  await rbacQuery("UPDATE role_bindings SET revision=2 WHERE id=(SELECT binding_id FROM artifact_templates WHERE id=$1)", [changed.id]);
+  const manager = await connect(await secret(owner.id, "workspaces"));
+  await manager.listTools();
+  const result = await call(manager, "template_delete", { id: changed.id, confirm: true });
+  expect(result.data).toMatchObject({ ok: true, grantRetained: true, warning: expect.stringContaining("Review snapshot access") });
 });

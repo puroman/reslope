@@ -11,6 +11,7 @@ export type DispatchOptions = { http?: boolean; observe?: (response: Response) =
 export type Operation = keyof ReturnType<typeof routes>;
 
 function routes({ slug, versionId, file, threadId, shareId, key, name }: Required<Omit<Arguments, "query" | "raw" | "body">>) {
+  const templates = "/api/v1/templates", template = templates + "/" + encodeURIComponent(slug);
   const item = "/api/v1/artifacts/" + encodeURIComponent(slug);
   const thread = item + "/comments/" + encodeURIComponent(threadId);
   return {
@@ -53,6 +54,13 @@ function routes({ slug, versionId, file, threadId, shareId, key, name }: Require
     preview_get: async () => ["GET", `${item}/preview`, (await import("./site-preview")).GET] as const,
     preview_set: async () => ["PUT", `${item}/preview`, (await import("./site-preview")).PUT] as const,
     preview_clear: async () => ["DELETE", `${item}/preview`, (await import("./site-preview")).DELETE] as const,
+    template_list: async () => ["GET", templates, (await import("./template-library")).search] as const,
+    template_source: async () => ["GET", templates + "/source/" + encodeURIComponent(slug), (await import("./template-library")).review] as const,
+    template_get: async () => ["GET", template, (await import("./template-library")).get] as const,
+    template_save: async () => ["POST", templates, (await import("./template-library")).create] as const,
+    template_use: async () => ["POST", template + "/use", (await import("./template-library")).copy] as const,
+    template_update: async () => ["PATCH", template, (await import("./template-library")).update] as const,
+    template_delete: async () => ["DELETE", template, (await import("./template-library")).remove] as const,
     search: async () => ["GET", "/api/v1/search", (await import("./find")).GET] as const,
     read: async () => ["GET", `${item}/text`, (await import("./site-text")).GET] as const,
     list: async () => ["GET", "/api/v1/me/artifacts", (await import("./account/inventory")).GET] as const,

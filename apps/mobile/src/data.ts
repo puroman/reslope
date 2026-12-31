@@ -110,6 +110,8 @@ export interface Artifact {
   kind: "single" | "folder" | "document";
   /** The person's own one. */
   own: boolean;
+  /** Draft, taken down, retired or superseded. */
+  inactive?: boolean;
   author?: string;
   updatedAt: number;
   /** It has an official version, and that is not out of date. */
@@ -120,6 +122,8 @@ export interface Artifact {
   page: string;
   /** The picture's version. Without it there is no picture. */
   cover?: string;
+  /** The version of its own icon, from its `reslope.json`. Without it the app draws one from the title. */
+  icon?: string;
 }
 
 /** The version that it opens with, or nothing for the newest one. */
@@ -130,7 +134,11 @@ export type Pictured = Pick<Artifact, "slug" | "title" | "kind" | "cover">;
 
 /** One page of a list. `offline`: there was no answer. `refused`: the server answered with something else. `gone`: the folder
     was deleted. */
-export type Page<T> = { ok: true; pinned: T[]; items: T[]; more: boolean; gone?: boolean } | { ok: false; reason: "offline" | "refused" };
+export type Page<T> = {
+  ok: true; pinned: T[]; items: T[]; more: boolean; gone?: boolean;
+  /** The first shelf is limited. Ask for the rest without delaying the library. */
+  allPins?: (signal: AbortSignal) => Promise<T[] | undefined>;
+} | { ok: false; reason: "offline" | "refused" };
 
 /** A reply or a mention that the server tells this person about. Names and texts come from other people. */
 export interface Notice {
@@ -272,14 +280,21 @@ export interface Data {
   keptCover(library: Library, artifact: Pictured): string | undefined;
   /** Asks the server for the picture. `undefined` if there is none. Throws if there was no answer. */
   loadCover(library: Library, artifact: Pictured, signal: AbortSignal): Promise<string | undefined>;
+  /** The same two for an artifact's own icon. */
+  keptIcon(library: Library, artifact: Artifact): string | undefined;
+  loadIcon(library: Library, artifact: Artifact, signal: AbortSignal): Promise<string | undefined>;
+  /** Deletes the kept icons of everything that is not pinned any more, or not with this version. Only for a list that is whole. */
+  keepIcons(library: Library, pinned: Artifact[]): void;
   recents(library: Library): Recents;
   /** The person has opened this one, or searched for this word. */
   rememberOpened(library: Library, artifact: Artifact): void;
   rememberWord(library: Library, word: string): void;
   /** Opens the artifact's page in the app. */
-  openArtifact(artifact: Artifact): void;
+  openArtifact(artifact: Artifact, fromPin?: boolean): void;
+  /** Collection shortcuts on this phone. Passing a list replaces the account’s earlier one. */
+  collectionPins(library: Library, next?: Folder[]): Folder[];
   /** Opens the artifact that a link in another one names, over that one and with the same account. */
-  openLinked(library: Library, artifact: Artifact, version?: string): void;
+  openLinked(library: Library, artifact: Pick<Artifact, "slug" | "title"> & Partial<Pick<Artifact, "kind">>, version?: string): void;
   /** Asks where the web view can load an artifact from: the newest version, or that one. With the `binding` of an earlier answer the
       page that is open goes on. Whoever has the address can open the artifact until it ends, so it stays in memory: never in a
       route, a file, a log or in what a person shares. Never throws. */
@@ -295,6 +310,9 @@ export interface Data {
     turn(): number;
     /** This person's copy of an artifact. */
     find(library: Library, slug: string): Promise<Copy | undefined>;
+    /** Snapshots made for the sidebar, independent of the person's offline saves. */
+    pins(library: Library): Promise<Copy[]>;
+    prepare(library: Library, pins: Artifact[]): Promise<void>;
     /** All of this person, the newest first. Nothing while nobody is signed in. */
     all(library: Library): Promise<Copy[]>;
     /** How many there are of an account, also while nobody is signed in to it. */

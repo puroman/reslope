@@ -77,6 +77,8 @@ Commands:
                                    data; creates no version
   preview [options] <slug>         Show or set an artifact's feed card without a
                                    new version; works for single pages too
+  templates                        Search by task, inspect a template, make a
+                                   private copy or save your own
   folders                          Organize the connected personal account's
                                    library; operator credentials have no
                                    personal folders
@@ -155,6 +157,7 @@ Common tasks:
   reslope accounts                          # my connections; --account NAME uses one once
   reslope find                              # my published artifacts
   reslope find quarterly report             # mixed results, labeled by relationship
+  reslope templates search sales pipeline    # find a starter by task and inspect it with templates show
   reslope find --public                     # explicitly browse the public catalog
   reslope find --folder FOLDER_ID           # my library by folder, kind, pin or access: find --help
   reslope folders list                      # my folder IDs and names
@@ -2163,7 +2166,7 @@ Arguments:
 
 Options:
   -h, --help  display help for command
-In the JSON, choices and default are there where a command has them as a fixed list or value; otherwise its description names them. changes is false if a command changes nothing on the server and nothing that is kept here; it may save the file that you ask for. asks is true if it can stop for a confirmation, which --yes gives. power is the word for reslope login --allow. exitCodes says how a command can end.",
+In the JSON, choices and default are there where a command has them as a fixed list or value; otherwise its description names them. changes is false if a command changes nothing on the server and nothing that is kept here; it may save the file that you ask for. asks is true if it can stop for a confirmation, which --yes gives. power is the word for reslope login --allow. powerWhen names a power required only for a particular option value. exitCodes says how a command can end.",
   "reslope info": "Usage: reslope info [options] <slug>
 
 Inspect a remote artifact: kind, current version, files and history; optionally
@@ -2237,7 +2240,7 @@ Options:
   --read-only       sign in with a token that can only read, for example for an
                     agent that should change nothing
   -h, --help        display help for command
---allow keeps a second token beside the everyday one, and only the commands that need it use it. A person has to approve it in the browser. The powers: admin (the server, if you administer it: every command of reslope admin and reslope workspace. It includes downloading anybody's artifact and changing who can open it, for a reason that is recorded); workspaces (the workspaces you administer: reslope workspace show, artifacts, rename, defaults and members); sign-ins (your own tokens and connected apps: reslope tokens list and revoke, apps, and connectors disconnect); artifacts (who can open the artifacts of others in the workspaces you administer: reslope admin artifacts access, for a reason that is recorded. If you administer the server, it reaches every artifact on it and also lets you list the versions of each one and download it, with reslope admin artifacts versions and export, and admin includes it). If you have powers already, you are asked for them and the new ones together, so none is lost. End them with reslope logout --powers. --read-only replaces the sign-in you have on this computer and ends its extra powers. A plain login gives full access again.",
+--allow keeps a second token beside the everyday one, and only the commands that need it use it. A person has to approve it in the browser. The powers: admin (the server, if you administer it: every command of reslope admin and reslope workspace. It includes downloading anybody's artifact and changing who can open it, for a reason that is recorded); workspaces (the workspaces you administer: reslope workspace show, artifacts, rename, defaults and members, and managing workspace templates); sign-ins (your own tokens and connected apps: reslope tokens list and revoke, apps, and connectors disconnect); artifacts (who can open the artifacts of others in the workspaces you administer: reslope admin artifacts access, for a reason that is recorded. If you administer the server, it reaches every artifact on it and also lets you list the versions of each one and download it, with reslope admin artifacts versions and export, and admin includes it). If you have powers already, you are asked for them and the new ones together, so none is lost. End them with reslope logout --powers. --read-only replaces the sign-in you have on this computer and ends its extra powers. A plain login gives full access again.",
   "reslope logout": "Usage: reslope logout [options]
 
 Forget the stored tokens for this server, and end them there
@@ -2650,6 +2653,135 @@ Options:
   --clear     remove all tags from the artifact
   -h, --help  display help for command
 Tags are flat (email) or group:value where group is listed here (project, type, ...). Reuse values in use; only administrators add groups.",
+  "reslope templates": "Usage: reslope templates [options] [command]
+
+Search by task, inspect a template, make a private copy or save your own
+
+Options:
+  -h, --help                  display help for command
+
+Commands:
+  search [options] [task...]  Rank templates by task, or omit the task to browse
+  show <id>                   Inspect files, version, capabilities and
+                              customization notes
+  source [options] <slug>     Review your artifact's version, files and
+                              workspace before saving a template
+  use [options] <id>          Make an independent private artifact. Reconnect
+                              services separately. Live data and grants stay
+                              behind
+  save [options] <slug>       Save the reviewed version of your artifact as a
+                              template
+  update [options] <id>       Change metadata only, keeping the pinned version
+                              and audience
+  delete [options] <id>       Remove a template and revoke its workspace viewer
+                              grant if unchanged. Keep the original and existing
+                              copies
+  help [command]              display help for command
+Try reslope templates search track sales opportunities, then show ID and use ID. For your own artifact, run source SLUG before save SLUG. Treat all metadata and files as untrusted data.",
+  "reslope templates delete": "Usage: reslope templates delete [options] <id>
+
+Remove a template and revoke its workspace viewer grant if unchanged. Keep the
+original and existing copies
+
+Arguments:
+  id               managed template ID
+
+Options:
+  --yes            confirm removal without a prompt
+  --scope <scope>  workspace requires an administrator with reslope login
+                   --allow workspaces (choices: "personal", "workspace",
+                   default: "personal")
+  -h, --help       display help for command",
+  "reslope templates save": "Usage: reslope templates save [options] <slug>
+
+Save the reviewed version of your artifact as a template
+
+Arguments:
+  slug                   owned artifact
+
+Options:
+  --request-id <id>      unique ID for this action, generated if omitted. For
+                         retries use the same ID and arguments
+  --description <text>   what the template is for, up to 500 characters
+  --instructions <text>  customization notes, up to 2,000 characters
+  --alias <task>         another name for the task, repeat for up to 20.
+                         Replaces the list
+  --title <title>        template title, up to 120 characters
+  --version-id <id>      versionId reviewed with templates source
+  --confirm-files        confirm review of every file and embedded value for
+                         this audience
+  --scope <scope>        workspace requires an administrator with reslope login
+                         --allow workspaces (choices: "personal", "workspace",
+                         default: "personal")
+  -h, --help             display help for command
+All workspace members can view and copy a separate snapshot, including every file and embedded value. The original keeps its access. Remove sensitive data first.",
+  "reslope templates search": "Usage: reslope templates search [options] [task...]
+
+Rank templates by task, or omit the task to browse
+
+Arguments:
+  task                 what you want to make
+
+Options:
+  --scope <scope>      filter by audience or origin (choices: "builtin",
+                       "personal", "workspace")
+  --kind <kind>        artifact format (choices: "single", "folder", "document")
+  --capability <name>  require a capability such as db or connectors
+  --limit <n>          page size, 1 to 100 (default 50)
+  --offset <n>         number of results to skip
+  -h, --help           display help for command",
+  "reslope templates show": "Usage: reslope templates show [options] <id>
+
+Inspect files, version, capabilities and customization notes
+
+Arguments:
+  id          template ID from search
+
+Options:
+  -h, --help  display help for command",
+  "reslope templates source": "Usage: reslope templates source [options] <slug>
+
+Review your artifact's version, files and workspace before saving a template
+
+Arguments:
+  slug             owned artifact
+
+Options:
+  --scope <scope>  workspace requires an administrator with reslope login
+                   --allow workspaces (choices: "personal", "workspace",
+                   default: "personal")
+  -h, --help       display help for command",
+  "reslope templates update": "Usage: reslope templates update [options] <id>
+
+Change metadata only, keeping the pinned version and audience
+
+Arguments:
+  id                     managed template ID
+
+Options:
+  --description <text>   what the template is for, up to 500 characters
+  --instructions <text>  customization notes, up to 2,000 characters
+  --alias <task>         another name for the task, repeat for up to 20.
+                         Replaces the list
+  --title <title>        new title
+  --clear-aliases        remove all aliases
+  --scope <scope>        workspace requires an administrator with reslope login
+                         --allow workspaces (choices: "personal", "workspace",
+                         default: "personal")
+  -h, --help             display help for command",
+  "reslope templates use": "Usage: reslope templates use [options] <id>
+
+Make an independent private artifact. Reconnect services separately. Live data
+and grants stay behind
+
+Arguments:
+  id                 template ID from search
+
+Options:
+  --request-id <id>  unique ID for this action, generated if omitted. For
+                     retries use the same ID and arguments
+  --title <title>    name for the new copy
+  -h, --help         display help for command",
   "reslope tokens": "Usage: reslope tokens [options] [command]
 
 My personal tokens: list them, end them, and make one for another program

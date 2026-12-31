@@ -42,7 +42,7 @@ export const toSite = (row: Row): Site => ({
 });
 
 export interface InsertVersionInput extends Pick<Version, "id" | "siteId" | "entry" | "fileCount" | "byteSize" | "source">,
-  Partial<Pick<Version, "capabilities" | "packageMeta">> { official?: boolean }
+  Partial<Pick<Version, "capabilities" | "packageMeta">> { official?: boolean; icon?: string }
 const versionFields = columns<Version>("id", "siteId", "entry", "fileCount", "byteSize", "source", "createdAt");
 export const toVersion = (row: Row): Version => ({
   ...versionFields(row), capabilities: decode(row.capabilities), ...(row.package_meta ? { packageMeta: decode(row.package_meta) } : {}),
@@ -75,6 +75,9 @@ export function toSummary(row: Row): SiteSummary {
   if ("taken_down_at" in row) result.takenDownAt = (row.taken_down_at ?? null) as number | null;
   if (row.total_views != null) result.totalViews = Number(row.total_views);
   if (row.thumbnail_version) result.thumbnailVersion = row.thumbnail_version as string;
+  // A reader opens the official version, if there is one and they may see it.
+  if (row.icon_version) result.iconVersion = row.icon_version as string;
+  if (row.official_icon_version) result.officialIconVersion = row.official_icon_version as string;
   if (row.description) result.description = row.description as string;
   return result;
 }
@@ -133,6 +136,8 @@ export const toFolderAssignment = columns<FolderAssignment>("siteId", "slug", "f
 
 export interface InsertAuditInput extends Omit<AuditEntry, "createdAt"> {
   authorizationRequest?: Request;
+  /** Optional related write, run in the same authorized transaction as a new private artifact. */
+  privateCreation?: (site: InsertSiteInput, version: InsertVersionInput) => Promise<void>;
   authorizeCommit?: (site: Site, session: Session | null) => Promise<void>;
   sourceSiteId?: string; sourceVersionId?: string; forkCurrentVersionId?: string;
 }

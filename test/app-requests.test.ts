@@ -1,6 +1,6 @@
 import { createArtifactClient } from "@reslope/client";
 import { createRequests, RequestError, type SessionCookie } from "@reslope/connections/requests";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ACCOUNT_HEADER } from "@reslope/contracts/features";
 import { rbacQuery } from "@/lib/db";
 import { flushAfterResponseForTests } from "@/lib/deferred-work";
@@ -658,4 +658,180 @@ it.each(["read", "write", "remove"] as const)("says when the secret store cannot
   network.cookies![broken] = async () => { throw new Error("Locked"); };
   if (broken === "remove") expect(await requests.signOut(id)).toEqual({ ok: false, reason: "storage" });
   else expect(await failure(read())).toEqual(because("storage"));
+});
+
+describe("the proof of an entered passcode", () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  const unlocking = (server: Server, slug = "dunes") => `${server.baseUrl}/api/v1/artifacts/${slug}/main-sharing/unlock`;
+  const proof = (value: string, more = "Max-Age=43200", name = "__Host-ah_main_site_1") => `${name}=${value}; Path=/; HttpOnly; SameSite=Lax; ${more}; Secure`;
+  /** The server's answer to a passcode, made up here. */
+  const answer = (server: Server, cookie: string, status = 200) => {
+    server.fault = request => request.path.endsWith("/unlock") ? Response.json({ ok: true }, { status, headers: { "set-cookie": cookie } }) : undefined;
+  };
+  /** The proofs that the next read carries beside the session. */
+  async function carried(read: () => Promise<unknown>) {
+    await read();
+    const [session, ...proofs] = sent.at(-1)!.headers.get("cookie")!.split("; ");
+    expect(session).toMatch(/reslope_session=/);
+    return proofs.map(cookie => cookie.replace(/^(?:__Host-)?ah_main_/, ""));
+  }
+  async function phone(baseUrl?: string) {
+    const all = await one("phone", baseUrl);
+    return { ...all, enter: (init: RequestInit = {}, slug?: string) => all.fetch(unlocking(all.server, slug), { ...json("POST", { passcode: "K7M2PQ" }), ...init }), proofs: () => carried(all.read) };
+  }
+
+  it.each(["https://one.example.org", "https://one.example.org/team", "http://localhost:4000"])("opens the artifact until the passcode changes: %s", async baseUrl => {
+    vi.stubEnv("RESLOPE_MODERATION", "off");
+    const { server, fetch, kept, id } = await phone(baseUrl), ben = await server.person("Ben");
+    const asBen = async (path: string, init: RequestInit) => {
+      const reply = await server.handle(new Request(baseUrl + "/api/v1/artifacts" + path, { ...init, headers: { ...ben.headers, "content-type": "application/json" } }));
+      expect(reply.status, path).toBe(200);
+      return reply.json();
+    };
+    const { slug } = await asBen("", publication("Dunes"));
+    const { passcode, revision } = await asBen(`/${slug}/main-sharing`, json("PUT", { action: "custom", policy: { audience: "passcode", comments: true } }));
+    const enter = async (code: string) => (await fetch(unlocking(server, slug), json("POST", { passcode: code }))).status;
+    const open = async () => (await fetch(`${baseUrl}/api/v1/artifacts/${slug}/preview-address`)).status;
+    expect([await open(), await enter("WRONG1"), await open()]).toEqual([404, 403, 404]);
+    expect([await enter(passcode), await open(), await enter("WRONG1"), await open()]).toEqual([200, 200, 403, 200]);
+    const changed = await asBen(`/${slug}/main-sharing`, json("PUT", { action: "reset-passcode", expectedRevision: revision }));
+    expect([await open(), await enter(changed.passcode), await open()]).toEqual([404, 200, 200]);
+    expect(kept.get(id)?.cookie).toMatch(/^(?:__Host-)?reslope_session=[\w-]+$/);
+  });
+
+  it("is taken only from a successful answer to an unlock request, and only under its own name", async () => {
+    const { server, fetch, enter, proofs } = await phone(), good = proof("good");
+    for (const status of [201, 400, 403, 404]) {
+      answer(server, good, status);
+      await enter();
+    }
+    for (const cookie of [proof("a", undefined, "ah_main_site_1"), proof("a", undefined, "__Host-ah_share_1"), proof("a", undefined, "__Host-ah_main_"), proof("a", undefined, "x__Host-ah_main_site_1"),
+      proof("a", undefined, "__Host-ah_main_site.1"), "other=__Host-ah_main_site_1=a; Max-Age=60", proof("a", "Max-Age=0"), proof("a", "Expires=Thu, 01 Jan 2099 00:00:00 GMT"), proof("a", "Path=/") + ", other=1; Max-Age=60"]) {
+      answer(server, cookie);
+      await enter();
+    }
+    server.fault = request => /artifacts/.test(request.path) ? Response.json({}, { headers: { "set-cookie": good } }) : undefined;
+    const under = server.baseUrl + "/api/v1/artifacts/dunes/";
+    for (const [address, method] of [[under + "main-sharing/unlock", "GET"], [under + "main-sharing", "POST"], [under + "main-sharing/unlock/more", "POST"], [under + "x/main-sharing/unlock", "POST"], [under + "tags?next=/main-sharing/unlock", "POST"]]) {
+      await fetch(address, { method });
+    }
+    expect(await proofs()).toEqual([]);
+    answer(server, `reslope_session=no; Path=/, ${good}, __Host-reslope_session=no; Path=/, other=1; Path=/`);
+    await enter();
+    expect(await proofs()).toEqual(["site_1=good"]);
+    expect(sent.some(({ headers }) => /=no|other/.test(headers.get("cookie") ?? ""))).toBe(false);
+  });
+
+  it("is sent only with the session, and not while one is opened", async () => {
+    const { server, ada, fetch, read, enter, proofs } = await phone();
+    answer(server, proof("mine"));
+    // Without the session a browser would not keep it either.
+    await enter({ credentials: "omit" });
+    expect(await proofs()).toEqual([]);
+    await enter();
+    await read();
+    sent.length = 0;
+    await fetch(server.baseUrl + "/api/v1/instance", { credentials: "omit" });
+    await endSessions(ada);
+    expect(await proofs()).toEqual(["site_1=mine"]);
+    expect(sent.map(({ path, headers }) => [path, headers.get("cookie")?.includes("ah_main") ?? false])).toEqual([
+      ["/api/v1/instance", false], ["/api/v1/feed", true], ["/api/v1/auth/me", false], ["/api/v1/auth/app-session", false], ["/api/v1/feed", true]]);
+    await expect(fetch(server.baseUrl + "/api/v1/feed", { headers: { cookie: "__Host-ah_main_site_1=own" } })).rejects.toThrow("Leave out the cookie header");
+  });
+
+  it("stays with its connection, also beside another account of the same server", async () => {
+    const { server, app, requests, enter, proofs } = await phone(), other = installServer("https://two.example.org");
+    const ben = await app.connect(await server.person("Ben")), far = await app.connect(await other.person("Ada"));
+    answer(server, proof("mine"));
+    await enter();
+    for (const { id, baseUrl } of [ben, far]) expect(await carried(() => requests.fetchFor(id)(baseUrl + "/api/v1/feed"))).toEqual([]);
+    expect(await proofs()).toEqual(["site_1=mine"]);
+  });
+
+  it("ends when the server says, and after 12 hours at the latest", async () => {
+    const { server, enter, proofs } = await phone();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const later = (seconds: number) => vi.setSystemTime(Date.now() + seconds * 1000);
+    answer(server, proof("short", "Max-Age=60"));
+    await enter();
+    answer(server, proof("long", "Max-Age=99999999", "__Host-ah_main_site_2"));
+    await enter();
+    later(59);
+    expect(await proofs()).toEqual(["site_1=short", "site_2=long"]);
+    later(1);
+    expect(await proofs()).toEqual(["site_2=long"]);
+    later(12 * 60 * 60 - 61);
+    expect(await proofs()).toEqual(["site_2=long"]);
+    later(1);
+    expect(await proofs()).toEqual([]);
+  });
+
+  it("is replaced by the next one for the same artifact, and stays after a wrong passcode", async () => {
+    const { server, enter, proofs } = await phone();
+    for (const value of ["first", "second"]) {
+      answer(server, proof(value));
+      await enter();
+    }
+    answer(server, proof("third"), 403);
+    expect((await enter()).status).toBe(403);
+    expect(await proofs()).toEqual(["site_1=second"]);
+  });
+
+  it("goes at sign-out, also when its answer comes later", async () => {
+    const { server, app, ada, id, requests, enter, read, proofs } = await phone(), held = gate();
+    answer(server, proof("early"));
+    await enter();
+    server.fault = async request => {
+      if (!request.path.endsWith("/unlock")) return;
+      await held.pass();
+      return Response.json({ ok: true }, { headers: { "set-cookie": proof("late", undefined, "__Host-ah_main_site_2") } });
+    };
+    const pending = failure(enter());
+    await when(() => held.reached);
+    await requests.signOut(id);
+    expect(await pending).toEqual(because("signed-out", true));
+    expect((await app.connect(ada)).id).toBe(id);
+    await read();
+    held.open();
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(await proofs()).toEqual([]);
+  });
+
+  it.each(["person", "server"])("goes when another %s takes the connection over", async what => {
+    const { server, app, id, requests, enter, proofs } = await phone(), other = installServer("https://two.example.org");
+    const taker = await app.connect(await (what === "person" ? server : other).person("Ben")), tokens = (await app.connections.readTokens(taker.id))!;
+    answer(server, proof("mine"));
+    await enter();
+    expect(await proofs()).toEqual(["site_1=mine"]);
+    await app.stores.store.write((await app.stores.store.read())!.replaceAll(server.baseUrl, taker.baseUrl));
+    await app.stores.secrets.write(id, { baseUrl: taker.baseUrl, tokens });
+    await app.connections.replaceTokens(id, tokens, taker.account);
+    expect(await carried(() => requests.fetchFor(id)(taker.baseUrl + "/api/v1/feed"))).toEqual([]);
+  });
+
+  it("is in no store, no error and no log", async () => {
+    const logs = (["log", "info", "warn", "error", "debug"] as const).map(name => vi.spyOn(console, name));
+    const { server, app, kept, id, ada, read, enter, proofs } = await phone();
+    answer(server, proof("hidden"));
+    await enter();
+    // Another session is written to the store while the proof is there.
+    await endSessions(ada);
+    expect(await proofs()).toEqual(["site_1=hidden"]);
+    server.fault = on("/api/v1/feed", "undelivered");
+    const error = await read().catch(error => error);
+    expect(error).toBeInstanceOf(RequestError);
+    const text = [String(error.stack), JSON.stringify(error), String(error.cause), JSON.stringify([...kept.values()]), await app.stores.store.read(), JSON.stringify(await app.stores.secrets.read(id)),
+      JSON.stringify(logs.map(log => log.mock.calls))].join();
+    expect(text).not.toMatch(/ah_main|hidden/);
+    logs.forEach(log => log.mockRestore());
+  });
+
+  it("is left to the cookie store of an app that has one", async () => {
+    const { server, fetch, read } = await one("desktop");
+    answer(server, proof("mine"));
+    await fetch(unlocking(server), json("POST", { passcode: "K7M2PQ" }));
+    await read();
+    expect(sent.at(-1)!.headers.get("cookie")).toMatch(/^__Host-reslope_session=[\w-]+$/);
+  });
 });

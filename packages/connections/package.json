@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./browser-link": "./src/browser-link.ts",
     "./check": "./src/check.ts",
     "./names": "./src/names.ts",
     "./sign-in": "./src/sign-in.ts",

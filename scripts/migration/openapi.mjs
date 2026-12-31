@@ -1,3 +1,4 @@
+import { templatePaths, templateSchemas } from "./template-api.mjs";
 import assert from "node:assert/strict";
 import { findAnswerSchema, findRequestSchema, grepAnswerSchema, grepRecoveryErrorSchema, grepRequestSchema, patchAnswerSchema, patchRecoveryErrorSchema, patchRequestSchema, readAnswerSchema, readRequestSchema, retrievalErrorSchema } from "@reslope/contracts/retrieval";
 import { connectorsSchema } from "@reslope/contracts/capabilities";
@@ -11,9 +12,9 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("../../packages/contracts/", import.meta.url));
 const document = {
   openapi: "3.1.0",
-  info: { title: "Reslope API", version: "0.5.0" },
-  paths: {},
-  components: { schemas: {}, securitySchemes: {} },
+  info: { title: "Reslope API", version: "0.5.1" },
+  paths: { ...templatePaths },
+  components: { schemas: { ...templateSchemas }, securitySchemes: {} },
 };
 for (const name of readdirSync(join(root, "routes")).filter(name => name.endsWith(".json")).sort()) {
   const fragment = JSON.parse(readFileSync(join(root, "routes", name), "utf8"));

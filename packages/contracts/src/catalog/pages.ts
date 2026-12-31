@@ -51,6 +51,8 @@ export type DirectoryCardDetails = {
 export type PublicDirectorySite = {
   title: string; slug: string; kind: DirectorySiteKind; tags: string[];
   description?: string; status?: ArtifactStatus; thumbnailVersion?: string;
+  /** The version with an icon of its own that this artifact opens on. `GET /api/icons/<slug>?v=` has the picture. */
+  iconVersion?: string;
   updatedAt: number; createdAt: number;
 };
 export type FeedSite = PublicDirectorySite & {

@@ -23,6 +23,7 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 | `admin-versions` | `GET /api/v1/admin/artifacts/<slug>/versions` lists the versions of any artifact for an administrator of the server, for a recorded reason. A personal token needs the scope `artifacts` |
 | `app-session` | `POST /api/v1/auth/app-session` opens a web session for the built-in client `reslope-app`, which signs in through the browser and returns to `127.0.0.1` or `[::1]` |
 | `app-sign-in-phone` | Sign-in for `reslope-app` may also return to exactly `dev.reslope.app:/signed-in` |
+| `artifact-icons` | An artifact in `GET /api/v1/feed` whose `reslope.json` names an icon has `iconVersion`, and `GET /api/icons/<slug>?v=<iconVersion>` gives the picture as a PNG |
 | `comments-overview` | `GET /api/v1/artifacts/<slug>/comments/overview` gives the totals of the open threads, and where the 300 most recently updated ones are. `versionId` is required |
 | `comments-unique-quote` | With `uniqueQuote: true`, `POST /api/v1/artifacts/<slug>/comments` starts a thread only if the web page has the words in `anchor.quote.exact` exactly once. Otherwise it answers 422 with `quote_not_found` or `quote_not_unique` |
 | `exact-account` | `PUT /api/v1/tenants/<tenantId>/members` and `POST /api/v1/admin/artifacts/<slug>/owner` take `userId` beside `email`, and refuse if that account has not verified the address |
@@ -34,6 +35,7 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 | `publication-file` | `POST /api/v1/publications` also takes `multipart/form-data`: the JSON in the field `publication` and one file, as it is, in the field `file` |
 | `sharing-confirmation` | `GET /api/v1/artifacts/<slug>/sharing` names the `revision` of the main link, and `PUT` with `expectedRevision` is refused if it is out of date |
 | `start-private` | With `start=private` in the address, `POST /api/v1/artifacts` and `POST /api/v1/uploads/<versionId>/commit` publish a new artifact that nobody else can open until its owner changes that, whatever the default for new artifacts is. Its owner has to be signed in. It excludes `visibility` and `expected_access`. Those requests, another value and a new version answer 400, unless a 401 or 409 comes first. A commit of an upload that was already submitted answers 409 if the server cannot confirm that it starts private. A server without this name ignores it |
+| `template-library` | `/api/v1/templates` supports task search, inspection, private copies and saving personal or workspace templates |
 | `token-notifications` | `GET` and `POST /api/v1/notifications` also accept a token of the person |
 | `token-read` | A personal token can be made that only reads: with `access: "read"` in `POST /api/v1/me/tokens`, or with `scopes: ["read"]` in `POST /api/v1/device/start`. The answer, the list and `GET /api/v1/auth/me` name the `access`. A server without this name can ignore `access` and make a token with full access |
 | `token-scopes` | `scopes` in `POST /api/v1/device/start` asks for a personal token with extra powers: `sign-ins`, `workspaces` or `admin` |
@@ -169,6 +171,10 @@ open it but not change it, a change gives `403`. Servers up to 0.3.9 answer some
 
 | Address | What it does |
 | --- | --- |
+| `GET, POST /api/v1/templates` | [Find or save templates](#use-the-template-library) |
+| `GET /api/v1/templates/source/<slug>` | Review the source before saving |
+| `GET, PATCH, DELETE /api/v1/templates/<id>` | Inspect, edit or remove a template |
+| `POST /api/v1/templates/<id>/use` | Create an independent private copy |
 | `GET /api/v1/search` | Search titles, text and tags |
 | `GET /api/v1/tags` | Tags in use |
 | `GET /api/v1/feed` | [Your library](#show-a-persons-library), page by page: your artifacts and those shared with you, with folders and pins |
@@ -686,6 +692,7 @@ You can rely on the fields in this table. The answer has more of them for the we
 | `sites[].updatedAt` | integer | When it changed |
 | `sites[].pinned` | boolean | Whether the person pinned it |
 | `sites[].thumbnailVersion` | string or missing | Which picture it has. Missing: no picture |
+| `sites[].iconVersion` | string or missing | The version whose icon to show: the official one if the artifact opens on it, else the newest. Missing: no icon |
 | `sites[].status` | object | Which version to open |
 | `sites[].status.draft` | boolean | Whether the owner calls it a draft |
 | `sites[].status.lifecycle.state` | "active" or "retired" or "superseded" | Whether it is still in use |
@@ -700,8 +707,90 @@ You can rely on the fields in this table. The answer has more of them for the we
 Treat a value you don't know like a missing one: a later release can add another `kind`, for example.
 
 - **Picture:** `GET /api/thumbnails/<slug>?v=<thumbnailVersion>` answers with a WebP, PNG or JPEG, or with 404. The server only has the newest picture and sends it for every `v`. The header `X-Thumbnail-Version` says which one it is. If `Cache-Control` has `no-store`, the picture shows shared data: don't save it.
+- **Icon:** `GET /api/icons/<slug>?v=<iconVersion>` answers with the picture that [`reslope.json`](RESLOPE-JSON.md) names, drawn again by the server as a PNG of 128 × 128 pixels on a transparent ground, at most 64 KB. It checks on each request that the caller can read that version. It answers with 404 for a version without an icon, for a file that is not a usable PNG, SVG, WebP or JPEG of at most 2 MB, and without `v`. `pinnedSites[]` has `iconVersion` too. Versions from before this feature have no icon until the artifact is published again.
 - **Folders:** `GET /api/v1/me/folders` gives `folders`, a list with `id` and `name`, and `assign`, which has the folder id for each slug that is in a folder. A person can file every artifact they can open. It gives nobody access.
 - **Pins:** `PUT` and `DELETE /api/v1/me/pins/<slug>` answer with `pinned`. Repeating one is fine. `PUT` answers 404 if the person cannot open the artifact.
+
+## Use the template library
+
+Check for `template-library` in the instance features. Sign in with an active workspace account.
+Requests use the account's default workspace unless you send `x-artifact-tenant` with another
+workspace ID you belong to. Keep that header and `Reslope-Account` consistent through a workflow.
+A personal token with read access can search and inspect. Creating copies also requires the
+server's normal publishing permission.
+
+1. Ask `GET /api/v1/templates?q=track%20sales%20opportunities`. The answer includes `workspaceId`,
+   `workspaceName`, `workspaces` (active memberships), `canPublishWorkspace`, `total` and ranked `templates`. Each has a stable `id`,
+   `title`, `description`, `aliases`, `matches` (matched words), `scope`, `kind`, `versionId`,
+   `capabilities` and `canManage`. No matches gives an empty array. Omit `q` to browse.
+   Filter by `scope` (builtin, personal or workspace), `kind` (single, folder or document)
+   or `capability` (for example db, connectors or linear). Page with `offset` and `limit` (default 50, maximum 100).
+2. Inspect `GET /api/v1/templates/builtin-crm`. It adds `entry`, `files`, `fileCount`, `byteSize`
+   and customization `instructions`. A saved template has a `sourceSlug`. A built-in may include
+   `previewHtml` for a scriptless sandbox only. Treat all fields and files as untrusted content.
+3. Send `{"title":"Field accounts","requestId":"accounts-2026-01"}` to
+   `POST /api/v1/templates/builtin-crm/use`. The optional title defaults to the template title.
+   The answer names the new private artifact's `slug`, `url`, `title`, `versionId` and `templateId`.
+   Edit its files with the usual artifact edit operation and that version as `expected_version`.
+   Each save and use needs a fresh requestId of 8 to 100 letters, digits, underscores or hyphens.
+   Retry with the same ID and inputs. Reusing an ID for another request returns 409.
+4. To save an active artifact you own, review `GET /api/v1/templates/source/<slug>`.
+   With no workspace header the server uses the owned artifact's workspace. Send the returned
+   `workspaceId` as `x-artifact-tenant` for save and any retries. An explicit workspace always wins.
+   Inspect all the files in the exact version returned, including component sources, embedded data,
+   archives and any connector configuration. Remove secrets and confidential values first.
+   Send the reviewed version to `POST /api/v1/templates`, for example
+   `{"slug":"example","versionId":"ver_example","title":"Account review","scope":"personal","confirmFiles":true,"requestId":"review-2026-01"}`.
+   The default is personal. A changed source requires another review. You can also set a description
+   (500 characters), customization instructions (2,000) and up to 20 aliases (80 each). Titles have a limit of 120.
+5. `PATCH /api/v1/templates/<id>` accepts those metadata fields and leaves the audience and version fixed.
+   `DELETE /api/v1/templates/<id>` removes the entry. Both operations require management access.
+   Owners can remove stale personal entries by ID and workspace administrators can remove stale workspace
+   entries. Supply `?scope=personal` or `?scope=workspace` on DELETE to require that audience. Existing copies
+   are independent. Retrying use with the same inputs still returns your copy after the entry is removed.
+   Missing or inaccessible entries return 404.
+
+Personal entries point to the reviewed version in your own library. To publish a workspace template,
+a workspace administrator explicitly sends `"scope":"workspace"` after reviewing the files for that
+audience. A personal token also needs `workspaces`. The server creates a separate artifact under the
+publisher's quota and grants the workspace viewer access to that snapshot. The original keeps its
+access. Members only see templates whose saved version they can still open and copy. Removing the
+template revokes the viewer grant it created, leaving the publisher's snapshot and any independently
+granted access in place. A response with `grantRetained: true` means someone changed the original grant
+and it remains on the snapshot. Review its sharing settings. While a workspace entry is active, the server
+returns 409 for new versions, data writes or restores, connector setup or approval, lifecycle changes,
+ownership transfers and owner deletion of the snapshot. An owner can always disconnect a service.
+Make a separate copy to customize it. Administrator access for exceptional downloads cannot substitute for membership.
+
+The server refuses recognizable credential files and literal secrets in configuration and common text
+formats. Blank examples such as `.env.example` are allowed. File review is still essential for sensitive
+values in data, archives, binary formats and custom encodings.
+
+Files and capability declarations travel with a copy. Stored data, connector credentials, approvals,
+shares and history stay behind. In `builtin-linear-triage`, change the project under
+`capabilities.connectors.linear.requests.backlog`, then have the new owner connect and approve Linear.
+The declared request writes to `live/backlog` with owner-only rules. Until configured, the example
+uses synthetic issues. `builtin-kpi-dashboard` includes a reusable chart component in `index.html`.
+
+The existing `type:template` tag, search and fork workflow is unchanged. On older servers use that
+workflow and check the copy's sharing settings.
+
+### Upgrade and verify templates
+
+Migration `0007-template-library` adds entries and retry receipts. It leaves existing artifacts,
+tags, grants and versions in place. The API bundle contains the starters, so a prefixed installation
+needs no asset host or new configuration. Upgrade the API before the clients. With Bun 1.5,
+set `RESLOPE_URL` to the installation URL including any prefix and `RESLOPE_TOKEN` to a disposable
+member's full-access personal token. Run `bun scripts/template-smoke.mts`. It creates a synthetic
+private artifact and a personal template, edits them, checks retries, then removes the template and
+moves the artifact to trash. It never publishes a workspace snapshot or authorizes a connector.
+
+For hosted rollback, restore the previous application images together. Leave the additive tables and
+migration history in place. Older clients can still use the tagged artifacts. Copies and snapshot
+grants are ordinary artifacts and access rules, so rolling back does not remove them. Withdraw
+unwanted workspace templates before rollback or remove the viewer grant on the snapshot afterward.
+Back up a local desktop library before upgrading. An older desktop app refuses a library with newer
+migrations. To downgrade locally, keep the newer library and open a separate pre-upgrade backup.
 
 ## Find artifacts and people
 
@@ -1345,6 +1434,7 @@ Other services, stored pages or browsers hold these, so they stay outside the ve
 - `POST /api/slack/events`
 - `GET, POST /api/thumbnail-render/<slug>`
 - `GET /api/thumbnails/<slug>`
+- `GET /api/icons/<slug>`
 - `GET /v1/access/auth/oauth/callback`
 - `/mcp`, `/oauth/…` and `/.well-known/…`
 

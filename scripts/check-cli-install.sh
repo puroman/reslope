@@ -10,6 +10,15 @@ bun add --ignore-scripts ./reslope-*.tgz
 test "$(node_modules/.bin/reslope --version)" = "$version"
 node_modules/.bin/reslope mcp --help >/dev/null
 
+# Check the example as a package consumer, outside the source checkout.
+bun node_modules/reslope/examples/bikes.mjs
+grep -q "Bike traffic" bike-report/first.html
+grep -q "<strong>1340</strong>" bike-report/revised.html
+if bun node_modules/reslope/examples/bikes.mjs 2>/dev/null; then
+  echo "The example should refuse to overwrite an existing directory." >&2
+  exit 1
+fi
+
 # The short name answers like the long one.
 answer() {
   status=0

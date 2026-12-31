@@ -58,6 +58,12 @@ function useOpenedComment(given: string | undefined) {
 
 /** The discussions of an artifact, tied to their places in its preview. */
 export default function AnchoredWorkspace(props: AnchoredWorkspaceProps) {
+  // A new version needs its own discussion, but closing the panel still counts on the same visit.
+  const [dismissed, setDismissed] = useState(false);
+  return <VersionWorkspace key={props.scope.versionId} {...props} panelDismissed={dismissed} onPanelDismissedChange={setDismissed} />;
+}
+
+function VersionWorkspace(props: AnchoredWorkspaceProps & Pick<CommentWorkspaceProps, "panelDismissed" | "onPanelDismissedChange">) {
   const t = useT(), { path: appPath } = useUi();
   const shortcuts: ShortcutsRef = useRef(null);
   const { slug, filePath, shareToken, readerBinding, frameRef, packagePaths, onPreviewVersionChange } = props;

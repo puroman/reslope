@@ -1,0 +1,1800 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reslope — Save and share artifacts from any AI agent</title>
+  <meta name="description" content="Save reports, slides and apps from any AI agent. Share a link with your team and other agents. Reslope keeps the files, comments and version history together.">
+  <link rel="canonical" href="https://reslope.dev/">
+  <link rel="alternate" type="text/plain" href="https://reslope.dev/llms.txt" title="For agents">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://reslope.dev/">
+  <meta property="og:title" content="Reslope — All your artifacts, from any agent.">
+  <meta property="og:description" content="Save reports, slides and apps in Reslope. Share the same files, comments and versions with your team and your other AI tools.">
+  <meta property="og:image" content="https://reslope.dev/social.png?v=3">
+  <meta property="og:image:alt" content="Reslope. A travel plan, a survey, a book list and a shared calendar. All your artifacts, from any agent.">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="icon.svg">
+  <link rel="stylesheet" href="style.css?v=6">
+  <script src="examples.js?v=2" defer></script>
+  <script src="demo.js?v=5" defer></script>
+</head>
+<body id="home">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="wrap">
+    <a class="brand" href="#home" aria-label="Reslope home">Reslope</a>
+    <nav aria-label="Main">
+      <a href="#agents">Connect</a>
+      <a href="#start">Self-host</a>
+      <a href="https://github.com/puroman/reslope">GitHub ↗</a>
+    </nav>
+  </header>
+  <main id="main">
+    <section class="hero" aria-label="Explore Reslope">
+      <div class="fan" role="group" aria-label="Saved examples">
+        <button class="piece" disabled aria-label="Open Porto" aria-haspopup="dialog">
+          <svg aria-hidden="true" viewBox="0 0 240 304"><use href="#art-porto"/></svg>
+        </button>
+        <button class="piece" disabled aria-label="Open Census" aria-haspopup="dialog">
+          <svg aria-hidden="true" viewBox="0 0 240 304"><use href="#art-census"/></svg>
+        </button>
+        <button class="piece" disabled aria-label="Open Reads" aria-haspopup="dialog">
+          <svg aria-hidden="true" viewBox="0 0 240 304"><use href="#art-reads"/></svg>
+        </button>
+        <button class="piece" disabled aria-label="Open Studio" aria-haspopup="dialog">
+          <svg aria-hidden="true" viewBox="0 0 240 304"><use href="#art-studio"/></svg>
+        </button>
+      </div>
+      <h1 id="headline" aria-label="All your artifacts, from any agent.">
+        <span class="line"><span>All your <button disabled id="swap" aria-label="artifacts. Show next word"><span id="term">artifacts</span></button>,</span></span>
+        <span class="line"><span id="landing">from any agent.</span></span>
+      </h1>
+      <p class="intro">Ask your AI agent to save a report, slide deck or app in Reslope. Share the link with your team or another agent to keep working on it.</p>
+      <div class="actions">
+        <button class="cta" data-copy aria-describedby="paste" hidden>
+          <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round">
+            <rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 5V3H5Q3 3 3 5v11h2"/>
+          </svg>
+          Copy agent link
+        </button>
+        <div class="agent-link">
+          <a id="guide" href="https://reslope.dev/llms.txt">reslope.dev/llms.txt ↗</a>
+          <p id="paste">Paste this link into your AI agent’s chat.</p>
+        </div>
+      </div>
+      <p class="perks">Free &nbsp;·&nbsp; Open source &nbsp;·&nbsp; Self-hosted</p>
+      <div class="motion" role="group" aria-label="Example sets" hidden>
+        <p>Open an example or tap “<strong id="hint-word">artifacts</strong>” for more.</p>
+        <button id="pause" aria-label="Pause changing words">
+          <svg aria-hidden="true" viewBox="0 0 20 20" width="15" height="15" fill="currentColor"><path class="on" d="M5 3H8V17H5ZM12 3H15V17H12Z"/><path class="off" d="M6 3L17 10L6 17Z"/></svg>
+        </button>
+        <span id="set-number"></span>
+        <button id="step" aria-label="Next set of examples" title="Next set of examples">
+          <svg aria-hidden="true" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 10H17M11 4L17 10 11 16"/></svg>
+        </button>
+        <span class="sr" role="status" id="announcement"></span>
+      </div>
+    </section>
+
+    <section class="wrap split" id="demo" aria-labelledby="report">
+      <div>
+        <p class="label">Example</p>
+        <h2 id="report">Update a shared report.</h2>
+        <p>Share a link to the latest version. When your team opens it again, they see your changes.</p>
+        <div class="versions">
+          <button data-version="1" disabled aria-pressed="true">
+            <strong>Save a report</strong>
+            You ask Codex to chart a week of bike traffic. You send Maya the link.
+          </button>
+          <button data-version="2" disabled aria-pressed="false">
+            <strong>Answer a comment</strong>
+            Maya asks, “How many crossings were on the weekend?” You ask Codex to add the total.
+          </button>
+          <button data-version="3" disabled aria-pressed="false">
+            <strong>Add a filter with Claude</strong>
+            Claude edits the report Codex saved. Try switching between weekdays and weekends.
+          </button>
+        </div>
+      </div>
+      <div class="report" data-view="all">
+        <div class="row"><code>/s/bikes</code><span id="version">Version 1</span></div>
+        <div class="paper">
+          <h3>North Bridge</h3>
+          <svg aria-hidden="true" class="bike" viewBox="0 0 116 76" fill="none" stroke="currentColor" stroke-width="4">
+            <circle cx="24" cy="51" r="21"/><circle cx="92" cy="51" r="21"/>
+            <path d="M24 51 39 22H80L51 51H24M51 51 34 8M25 8H45M92 51 75 5H94Q105 5 99 14" stroke-linejoin="round"/>
+            <circle cx="51" cy="51" r="5" fill="currentColor"/>
+          </svg>
+          <p role="status" aria-atomic="true"><b id="total">3,360</b> <span id="period">crossings this week</span></p>
+          <figure aria-label="Daily bicycle crossings">
+            <div><span>320</span><i style="height:40%"></i>Mon</div>
+            <div><span>410</span><i style="height:51.25%"></i>Tue</div>
+            <div><span>360</span><i style="height:45%"></i>Wed</div>
+            <div><span>490</span><i style="height:61.25%"></i>Thu</div>
+            <div><span>440</span><i style="height:55%"></i>Fri</div>
+            <div><span>730</span><i style="height:91.25%"></i>Sat</div>
+            <div><span>610</span><i style="height:76.25%"></i>Sun</div>
+          </figure>
+          <div class="filters">
+            <span id="caption">Monday through Sunday</span>
+            <div role="group" aria-label="Count crossings" hidden>
+              <button data-days="all">All week</button>
+              <button data-days="weekdays">Weekdays</button>
+              <button data-days="weekend">Weekend</button>
+            </div>
+          </div>
+        </div>
+        <p>Sample data · Changes stay in this tab</p>
+      </div>
+    </section>
+
+    <section class="wrap split" id="agents" aria-labelledby="continue">
+      <div>
+        <p class="label">What gets saved</p>
+        <h2 id="continue">Shared memory for your AI tools.</h2>
+        <p>When you switch agents, the next one can read the files, comments and versions you’ve shared. Your chats stay in the tools you use.</p>
+        <blockquote>“Find last week’s bike report and update it with this week’s numbers.”</blockquote>
+      </div>
+      <div class="access">
+        <h3>For agents</h3>
+        <p>Send the <a href="https://reslope.dev/llms.txt">setup link</a> and your Reslope address to an agent that can run commands. It handles setup for you. You approve sign-in.</p>
+        <p>Agents find files, read comments and save new versions with the <a href="https://github.com/puroman/reslope/tree/main/cli">CLI</a> or <a href="https://github.com/puroman/reslope/blob/main/docs/MCP.md">MCP</a>.</p>
+        <h3>For people</h3>
+        <p>Open a link on the web to view a report, comment on a slide or use an app. When you share, you choose who can view, comment or edit.</p>
+        <p>The <a href="https://github.com/puroman/reslope/tree/main/apps/mobile">mobile</a> and <a href="https://github.com/puroman/reslope/tree/main/apps/desktop">desktop</a> apps are in preview.</p>
+        <div class="links">
+          <a href="https://github.com/puroman/reslope/blob/main/docs/RBAC.md">Permissions ↗</a>
+          <a href="https://github.com/puroman/reslope/blob/main/docs/API.md">HTTP API ↗</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="wrap split" id="start" aria-labelledby="install">
+      <div>
+        <p class="label">Self-host</p>
+        <h2 id="install">Run Reslope<br>locally.</h2>
+        <p>For a local trial on Linux, run these commands in a new directory. You’ll need Git, Make, Bun 1.5, Docker 24+ and Compose 2.24+.</p>
+        <p><strong>Keep the trial on your machine.</strong> It allows anonymous uploads. Before going online, set up HTTPS and access controls. Agent sign-in uses OpenID Connect (OIDC).</p>
+        <a href="https://github.com/puroman/reslope/blob/main/SELFHOST.md">Server setup and backups ↗</a>
+      </div>
+      <div>
+        <div class="terminal">
+          <div class="row"><span>Shell</span><button hidden id="copy">Copy commands</button></div>
+          <pre id="commands">git clone https://github.com/puroman/reslope.git &amp;&amp;
+cd reslope &amp;&amp;
+install -m 600 .env.example .env &amp;&amp;
+make doctor &amp;&amp; make build &amp;&amp; make up</pre>
+        </div>
+        <p>Open <code>http://127.0.0.1:4300</code> on the host and upload the <a href="traffic.html" download>sample report (HTML)</a>. Edit the file, upload a new version and refresh the same link.</p>
+        <p>Stop the services with <code>make down</code>.</p>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap">
+    <a class="brand" href="#home" aria-label="Reslope home">Reslope</a>
+    <nav aria-label="Project">
+      <a href="https://github.com/puroman/reslope/blob/main/LICENSE">MIT license</a>
+      <a href="https://github.com/puroman/reslope/blob/main/CONTRIBUTING.md">Contribute</a>
+      <a href="https://github.com/puroman/reslope/blob/main/SECURITY.md">Security</a>
+      <a href="https://github.com/puroman/reslope/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/puroman/reslope">GitHub ↗</a>
+    </nav>
+  </footer>
+  <dialog id="peek" aria-labelledby="dt">
+    <div class="row"><span>Example <span id="count"></span></span><button id="close" autofocus>Close ×</button></div>
+    <div class="viewer" aria-live="polite" aria-atomic="true">
+      <svg aria-hidden="true" id="face" viewBox="0 0 240 304"><use/></svg>
+      <div>
+        <small id="type"></small>
+        <h2><span id="dt"></span> <span id="widget"></span></h2>
+        <h3 id="subject"></h3>
+        <p id="fact"></p>
+        <button class="cta" id="edit"></button>
+      </div>
+    </div>
+    <div class="row"><button id="prev" aria-label="Previous example">←</button><code id="address"></code><button id="next" aria-label="Next example">→</button></div>
+  </dialog>
+  <div id="feedback" role="status"></div>
+  <dialog id="manual" aria-labelledby="instruction">
+    <p id="instruction">Copy this link and send it to your agent.</p>
+    <input aria-label="Agent setup link" readonly>
+    <form method="dialog"><button>Done</button></form>
+  </dialog>
+  <!-- Local cover art. Each symbol switches between two views using the variables on its parent SVG. -->
+  <svg aria-hidden="true" width="0" height="0" class="art" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="art-porto" viewBox="0 0 240 304">
+      <rect x="0" y="0" width="240" height="304" fill="#fbc0b0"/>
+      <text x="17" y="49" fill="#241826" font-size="39" font-weight="651" letter-spacing="-2.54">Porto</text>
+      <circle cx="205" cy="38" r="11" fill="#fff4d9"/>
+      <circle cx="214" cy="38" r="11" fill="#fff4d9" stroke="#fbc0b0" stroke-width="2"/>
+      <g style="display:var(--first, inline)">
+        <circle cx="181" cy="121" r="28" fill="#fff4d9"/>
+        <path d="M-2 145 21 127 36 131 71 104 109 147 139 143 173 156 184 156 200 140 222 146 243 124V230H-2Z" fill="#193b39"/>
+        <path d="M-20 164h80m13 0h43" fill="none" stroke="#fff4d9" stroke-width="1.5"/>
+        <path d="M-9 171h101m13 0h46" fill="none" stroke="#fff4d9" stroke-width="1.5"/>
+        <path d="M2 178h122m13 0h49" fill="none" stroke="#fff4d9" stroke-width="1.5"/>
+        <path d="M-20 185h143m13 0h52" fill="none" stroke="#fff4d9" stroke-width="1.5"/>
+        <path d="M-9 192h164m13 0h55" fill="none" stroke="#fff4d9" stroke-width="1.5"/>
+        <path d="M2 199h85m13 0h58" fill="none" stroke="#fff4d9" stroke-width="1.5"/>
+        <path d="M-20 206h106m13 0h61" fill="none" stroke="#fff4d9" stroke-width="1.5"/>
+        <path d="M-9 213h127m13 0h64" fill="none" stroke="#fff4d9" stroke-width="1.5"/>
+        <path d="M2 220h148m13 0h67" fill="none" stroke="#fff4d9" stroke-width="1.5"/>
+        <g transform="translate(121 187)">
+          <path d="M0 0V-43L-20 -2Z M3 0V-28L16 0Z M-26 4H21L13 10H-17Z" fill="#fff4d9"/>
+        </g>
+        <path d="M18 256H222" fill="none" stroke="#241826" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#241826" font-size="13.4" font-weight="580" letter-spacing="-0.4">Travel plan</text>
+        <g transform="translate(207,268) scale(1)">
+          <path d="M0 13 13 0M1 0H13V12" fill="none" stroke="#241826" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+      </g>
+      <g style="display:var(--second, none)">
+        <circle cx="85" cy="121" r="28" fill="#fff4d9"/>
+        <path d="M-2 145 21 127 36 131 71 104 109 147 139 143 173 156 184 156 200 140 222 146 243 124V230H-2Z" fill="#193b39"/>
+        <path d="M-20 164h80m13 0h43" fill="none" stroke="#fff4d9" stroke-width="1.5"/>
+        <path d="M-9 171h101m13 0h46" fill="none" stroke="#fff4d9" stroke-width="1.5"/>
+        <path d="M2 178h122m13 0h49" fill="none" stroke="#fff4d9" stroke-width="1.5"/>
+        <path d="M-20 185h143m13 0h52" fill="none" stroke="#fff4d9" stroke-width="1.5"/>
+        <path d="M-9 192h164m13 0h55" fill="none" stroke="#fff4d9" stroke-width="1.5"/>
+        <path d="M2 199h85m13 0h58" fill="none" stroke="#fff4d9" stroke-width="1.5"/>
+        <path d="M-20 206h106m13 0h61" fill="none" stroke="#fff4d9" stroke-width="1.5"/>
+        <path d="M-9 213h127m13 0h64" fill="none" stroke="#fff4d9" stroke-width="1.5"/>
+        <path d="M2 220h148m13 0h67" fill="none" stroke="#fff4d9" stroke-width="1.5"/>
+        <g transform="translate(175 187)">
+          <path d="M0 0V-43L-20 -2Z M3 0V-28L16 0Z M-26 4H21L13 10H-17Z" fill="#fff4d9"/>
+        </g>
+        <rect x="4" y="251" width="232" height="48" fill="#fbc0b0"/>
+        <path d="M18 256H222" fill="none" stroke="#241826" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#241826" font-size="15" font-weight="680" letter-spacing="-0.3">09:40</text>
+        <path d="M199 275l6 6 13 -14" fill="none" stroke="#241826" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </symbol>
+    <symbol id="art-census" viewBox="0 0 240 304">
+      <rect x="0" y="0" width="240" height="304" fill="#0c614d"/>
+      <text x="17" y="49" fill="#ffffeb" font-size="39" font-weight="651" letter-spacing="-2.54">Census</text>
+      <circle cx="205" cy="38" r="11" fill="#ff806e"/>
+      <circle cx="214" cy="38" r="11" fill="#ff806e" stroke="#0c614d" stroke-width="2"/>
+      <g style="display:var(--first, inline)">
+        <ellipse cx="121" cy="106" rx="10.7" ry="41" fill="#ffd453" transform="rotate(0 121 153)"/>
+        <ellipse cx="121" cy="106" rx="10.7" ry="41" fill="#ffd453" transform="rotate(30 121 153)"/>
+        <ellipse cx="121" cy="106" rx="10.7" ry="41" fill="#ffd453" transform="rotate(60 121 153)"/>
+        <ellipse cx="121" cy="106" rx="10.7" ry="41" fill="#ffd453" transform="rotate(90 121 153)"/>
+        <ellipse cx="121" cy="106" rx="10.7" ry="41" fill="#ffd453" transform="rotate(120 121 153)"/>
+        <ellipse cx="121" cy="106" rx="10.7" ry="41" fill="#ffd453" transform="rotate(150 121 153)"/>
+        <ellipse cx="121" cy="106" rx="10.7" ry="41" fill="#ffd453" transform="rotate(180 121 153)"/>
+        <ellipse cx="121" cy="106" rx="10.7" ry="41" fill="#ffd453" transform="rotate(210 121 153)"/>
+        <ellipse cx="121" cy="106" rx="10.7" ry="41" fill="#ffd453" transform="rotate(240 121 153)"/>
+        <ellipse cx="121" cy="106" rx="10.7" ry="41" fill="#ffd453" transform="rotate(270 121 153)"/>
+        <ellipse cx="121" cy="106" rx="10.7" ry="41" fill="#ffd453" transform="rotate(300 121 153)"/>
+        <ellipse cx="121" cy="106" rx="10.7" ry="41" fill="#ffd453" transform="rotate(330 121 153)"/>
+        <circle cx="121" cy="153" r="38" fill="#0c614d"/>
+        <text x="120" y="163" text-anchor="middle" fill="#ffffeb" font-size="28" font-weight="720" letter-spacing="-1.4">40%</text>
+        <path d="M18 256H222" fill="none" stroke="#ffffeb" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#ffffeb" font-size="13.4" font-weight="580" letter-spacing="-0.4">Survey</text>
+        <g transform="translate(207,268) scale(1)">
+          <path d="M0 13 13 0M1 0H13V12" fill="none" stroke="#ffffeb" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+      </g>
+      <g style="display:var(--second, none)">
+        <ellipse cx="121" cy="106" rx="10.7" ry="41" fill="#ffd453" transform="rotate(0 121 153)"/>
+        <ellipse cx="121" cy="106" rx="10.7" ry="41" fill="#ffd453" transform="rotate(27.69 121 153)"/>
+        <ellipse cx="121" cy="106" rx="10.7" ry="41" fill="#ffd453" transform="rotate(55.38 121 153)"/>
+        <ellipse cx="121" cy="106" rx="10.7" ry="41" fill="#ffd453" transform="rotate(83.08 121 153)"/>
+        <ellipse cx="121" cy="106" rx="10.7" ry="41" fill="#ffd453" transform="rotate(110.77 121 153)"/>
+        <ellipse cx="121" cy="106" rx="10.7" ry="41" fill="#ffd453" transform="rotate(138.46 121 153)"/>
+        <ellipse cx="121" cy="106" rx="10.7" ry="41" fill="#ffd453" transform="rotate(166.15 121 153)"/>
+        <ellipse cx="121" cy="106" rx="10.7" ry="41" fill="#ffd453" transform="rotate(193.85 121 153)"/>
+        <ellipse cx="121" cy="106" rx="10.7" ry="41" fill="#ffd453" transform="rotate(221.54 121 153)"/>
+        <ellipse cx="121" cy="106" rx="10.7" ry="41" fill="#ffd453" transform="rotate(249.23 121 153)"/>
+        <ellipse cx="121" cy="106" rx="10.7" ry="41" fill="#ffd453" transform="rotate(276.92 121 153)"/>
+        <ellipse cx="121" cy="106" rx="10.7" ry="41" fill="#ffd453" transform="rotate(304.62 121 153)"/>
+        <ellipse cx="121" cy="106" rx="10.7" ry="41" fill="#ffd453" transform="rotate(332.31 121 153)"/>
+        <circle cx="121" cy="153" r="38" fill="#0c614d"/>
+        <text x="120" y="163" text-anchor="middle" fill="#ffffeb" font-size="28" font-weight="720" letter-spacing="-1.4">42%</text>
+        <rect x="4" y="251" width="232" height="48" fill="#0c614d"/>
+        <path d="M18 256H222" fill="none" stroke="#ffffeb" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#ffffeb" font-size="15" font-weight="680" letter-spacing="-0.3">42%</text>
+        <path d="M199 275l6 6 13 -14" fill="none" stroke="#ffffeb" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </symbol>
+    <symbol id="art-reads" viewBox="0 0 240 304">
+      <rect x="0" y="0" width="240" height="304" fill="#ffe46b"/>
+      <text x="17" y="49" fill="#191a1d" font-size="39" font-weight="651" letter-spacing="-2.54">Reads</text>
+      <circle cx="212" cy="38" r="9" fill="#ee6134"/>
+      <circle cx="220" cy="38" r="9" fill="#ee6134" stroke="#ffe46b" stroke-width="2"/>
+      <g style="display:var(--first, inline)">
+        <g transform="translate(0,48)">
+          <path d="M25 113 126 82 213 112 110 145Z" fill="#224aff"/>
+          <path d="M25 113 110 145V161L25 129Z" fill="#191a1d"/>
+          <path d="M110 145 213 112V128L110 161Z" fill="#fffdf5"/>
+          <path d="M115 150 208 119" fill="none" stroke="#191a1d" stroke-width="0.8"/>
+        </g>
+        <g transform="translate(0,21)">
+          <path d="M25 113 126 82 213 112 110 145Z" fill="#ee6134"/>
+          <path d="M25 113 110 145V161L25 129Z" fill="#191a1d"/>
+          <path d="M110 145 213 112V128L110 161Z" fill="#fffdf5"/>
+          <path d="M115 150 208 119" fill="none" stroke="#191a1d" stroke-width="0.8"/>
+        </g>
+        <g transform="translate(0,-6)">
+          <path d="M25 113 126 82 213 112 110 145Z" fill="#224aff"/>
+          <path d="M25 113 110 145V161L25 129Z" fill="#191a1d"/>
+          <path d="M110 145 213 112V128L110 161Z" fill="#fffdf5"/>
+          <path d="M115 150 208 119" fill="none" stroke="#191a1d" stroke-width="0.8"/>
+        </g>
+        <path d="M18 256H222" fill="none" stroke="#191a1d" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#191a1d" font-size="13.4" font-weight="580" letter-spacing="-0.4">Book list</text>
+        <g transform="translate(207,268) scale(1)">
+          <path d="M0 13 13 0M1 0H13V12" fill="none" stroke="#191a1d" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+      </g>
+      <g style="display:var(--second, none)">
+        <g transform="translate(0,75)">
+          <path d="M25 113 126 82 213 112 110 145Z" fill="#224aff"/>
+          <path d="M25 113 110 145V161L25 129Z" fill="#191a1d"/>
+          <path d="M110 145 213 112V128L110 161Z" fill="#fffdf5"/>
+          <path d="M115 150 208 119" fill="none" stroke="#191a1d" stroke-width="0.8"/>
+        </g>
+        <g transform="translate(0,48)">
+          <path d="M25 113 126 82 213 112 110 145Z" fill="#ee6134"/>
+          <path d="M25 113 110 145V161L25 129Z" fill="#191a1d"/>
+          <path d="M110 145 213 112V128L110 161Z" fill="#fffdf5"/>
+          <path d="M115 150 208 119" fill="none" stroke="#191a1d" stroke-width="0.8"/>
+        </g>
+        <g transform="translate(0,21)">
+          <path d="M25 113 126 82 213 112 110 145Z" fill="#224aff"/>
+          <path d="M25 113 110 145V161L25 129Z" fill="#191a1d"/>
+          <path d="M110 145 213 112V128L110 161Z" fill="#fffdf5"/>
+          <path d="M115 150 208 119" fill="none" stroke="#191a1d" stroke-width="0.8"/>
+        </g>
+        <g transform="translate(0,-6)">
+          <path d="M25 113 126 82 213 112 110 145Z" fill="#ee6134"/>
+          <path d="M25 113 110 145V161L25 129Z" fill="#191a1d"/>
+          <path d="M110 145 213 112V128L110 161Z" fill="#fffdf5"/>
+          <path d="M115 150 208 119" fill="none" stroke="#191a1d" stroke-width="0.8"/>
+        </g>
+        <rect x="4" y="251" width="232" height="48" fill="#ffe46b"/>
+        <path d="M18 256H222" fill="none" stroke="#191a1d" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#191a1d" font-size="15" font-weight="680" letter-spacing="-0.3">4 books</text>
+        <path d="M199 275l6 6 13 -14" fill="none" stroke="#191a1d" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </symbol>
+    <symbol id="art-studio" viewBox="0 0 240 304">
+      <rect x="0" y="0" width="240" height="304" fill="#284aff"/>
+      <text x="17" y="49" fill="#ffffff" font-size="39" font-weight="651" letter-spacing="-2.54">Studio</text>
+      <circle cx="205" cy="38" r="11" fill="#a8ffbe"/>
+      <circle cx="214" cy="38" r="11" fill="#a8ffbe" stroke="#284aff" stroke-width="2"/>
+      <g style="display:var(--first, inline)">
+        <rect x="26" y="80" width="188" height="149" fill="#fffdf5" rx="9"/>
+        <rect x="26" y="80" width="188" height="30" fill="#a8ffbe" rx="8"/>
+        <circle cx="48" cy="129" r="3" fill="#171921" opacity="0.48"/>
+        <circle cx="72" cy="129" r="3" fill="#171921" opacity="0.48"/>
+        <circle cx="96" cy="129" r="3" fill="#171921" opacity="0.48"/>
+        <circle cx="120" cy="129" r="3" fill="#171921" opacity="0.48"/>
+        <circle cx="144" cy="129" r="3" fill="#171921" opacity="0.48"/>
+        <circle cx="168" cy="129" r="3" fill="#171921" opacity="0.48"/>
+        <circle cx="192" cy="129" r="3" fill="#171921" opacity="0.48"/>
+        <circle cx="48" cy="154" r="3" fill="#171921" opacity="0.48"/>
+        <circle cx="72" cy="154" r="3" fill="#171921" opacity="0.48"/>
+        <circle cx="96" cy="154" r="3" fill="#171921" opacity="0.48"/>
+        <circle cx="120" cy="154" r="8" fill="#284aff" opacity="1"/>
+        <circle cx="144" cy="154" r="8" fill="#284aff" opacity="1"/>
+        <circle cx="168" cy="154" r="3" fill="#171921" opacity="0.48"/>
+        <circle cx="192" cy="154" r="3" fill="#171921" opacity="0.48"/>
+        <circle cx="48" cy="179" r="3" fill="#171921" opacity="0.48"/>
+        <circle cx="72" cy="179" r="3" fill="#171921" opacity="0.48"/>
+        <circle cx="96" cy="179" r="3" fill="#171921" opacity="0.48"/>
+        <circle cx="120" cy="179" r="3" fill="#171921" opacity="0.48"/>
+        <circle cx="144" cy="179" r="3" fill="#171921" opacity="0.48"/>
+        <circle cx="168" cy="179" r="3" fill="#171921" opacity="0.48"/>
+        <circle cx="192" cy="179" r="3" fill="#171921" opacity="0.48"/>
+        <circle cx="48" cy="204" r="3" fill="#171921" opacity="0.48"/>
+        <circle cx="72" cy="204" r="3" fill="#171921" opacity="0.48"/>
+        <circle cx="96" cy="204" r="3" fill="#171921" opacity="0.48"/>
+        <circle cx="120" cy="204" r="3" fill="#171921" opacity="0.48"/>
+        <circle cx="144" cy="204" r="3" fill="#171921" opacity="0.48"/>
+        <circle cx="168" cy="204" r="3" fill="#171921" opacity="0.48"/>
+        <circle cx="192" cy="204" r="3" fill="#171921" opacity="0.48"/>
+        <rect x="54" y="70" width="5" height="24" fill="#ffffff" rx="3"/>
+        <rect x="84" y="70" width="5" height="24" fill="#ffffff" rx="3"/>
+        <rect x="114" y="70" width="5" height="24" fill="#ffffff" rx="3"/>
+        <rect x="144" y="70" width="5" height="24" fill="#ffffff" rx="3"/>
+        <rect x="174" y="70" width="5" height="24" fill="#ffffff" rx="3"/>
+        <path d="M18 256H222" fill="none" stroke="#ffffff" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#ffffff" font-size="13.4" font-weight="580" letter-spacing="-0.4">Shared calendar</text>
+        <g transform="translate(207,268) scale(1)">
+          <path d="M0 13 13 0M1 0H13V12" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+      </g>
+      <g style="display:var(--second, none)">
+        <rect x="26" y="80" width="188" height="149" fill="#fffdf5" rx="9"/>
+        <rect x="26" y="80" width="188" height="30" fill="#a8ffbe" rx="8"/>
+        <circle cx="48" cy="129" r="3" fill="#171921" opacity="0.48"/>
+        <circle cx="72" cy="129" r="3" fill="#171921" opacity="0.48"/>
+        <circle cx="96" cy="129" r="3" fill="#171921" opacity="0.48"/>
+        <circle cx="120" cy="129" r="3" fill="#171921" opacity="0.48"/>
+        <circle cx="144" cy="129" r="3" fill="#171921" opacity="0.48"/>
+        <circle cx="168" cy="129" r="3" fill="#171921" opacity="0.48"/>
+        <circle cx="192" cy="129" r="3" fill="#171921" opacity="0.48"/>
+        <circle cx="48" cy="154" r="3" fill="#171921" opacity="0.48"/>
+        <circle cx="72" cy="154" r="3" fill="#171921" opacity="0.48"/>
+        <circle cx="96" cy="154" r="3" fill="#171921" opacity="0.48"/>
+        <circle cx="120" cy="154" r="8" fill="#284aff" opacity="1"/>
+        <circle cx="144" cy="154" r="8" fill="#171921" opacity="1"/>
+        <circle cx="168" cy="154" r="3" fill="#171921" opacity="0.48"/>
+        <circle cx="192" cy="154" r="3" fill="#171921" opacity="0.48"/>
+        <circle cx="48" cy="179" r="3" fill="#171921" opacity="0.48"/>
+        <circle cx="72" cy="179" r="3" fill="#171921" opacity="0.48"/>
+        <circle cx="96" cy="179" r="3" fill="#171921" opacity="0.48"/>
+        <circle cx="120" cy="179" r="3" fill="#171921" opacity="0.48"/>
+        <circle cx="144" cy="179" r="3" fill="#171921" opacity="0.48"/>
+        <circle cx="168" cy="179" r="3" fill="#171921" opacity="0.48"/>
+        <circle cx="192" cy="179" r="3" fill="#171921" opacity="0.48"/>
+        <circle cx="48" cy="204" r="3" fill="#171921" opacity="0.48"/>
+        <circle cx="72" cy="204" r="3" fill="#171921" opacity="0.48"/>
+        <circle cx="96" cy="204" r="3" fill="#171921" opacity="0.48"/>
+        <circle cx="120" cy="204" r="3" fill="#171921" opacity="0.48"/>
+        <circle cx="144" cy="204" r="3" fill="#171921" opacity="0.48"/>
+        <circle cx="168" cy="204" r="3" fill="#171921" opacity="0.48"/>
+        <circle cx="192" cy="204" r="3" fill="#171921" opacity="0.48"/>
+        <rect x="54" y="70" width="5" height="24" fill="#ffffff" rx="3"/>
+        <rect x="84" y="70" width="5" height="24" fill="#ffffff" rx="3"/>
+        <rect x="114" y="70" width="5" height="24" fill="#ffffff" rx="3"/>
+        <rect x="144" y="70" width="5" height="24" fill="#ffffff" rx="3"/>
+        <rect x="174" y="70" width="5" height="24" fill="#ffffff" rx="3"/>
+        <rect x="4" y="251" width="232" height="48" fill="#284aff"/>
+        <path d="M18 256H222" fill="none" stroke="#ffffff" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#ffffff" font-size="15" font-weight="680" letter-spacing="-0.3">1 free</text>
+        <path d="M199 275l6 6 13 -14" fill="none" stroke="#ffffff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </symbol>
+    <symbol id="art-orbit" viewBox="0 0 240 304">
+      <rect x="0" y="0" width="240" height="304" fill="#2e4aff"/>
+      <text x="17" y="49" fill="#fffef3" font-size="39" font-weight="651" letter-spacing="-2.54">Orbit</text>
+      <g style="display:var(--first, inline)">
+        <g transform="translate(0 0) scale(1,1)">
+          <ellipse cx="121" cy="154" rx="70" ry="67" fill="none" transform="rotate(0 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="69.63" ry="64.86" fill="none" transform="rotate(8.4 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="69.26" ry="62.72" fill="none" transform="rotate(16.8 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="68.89" ry="60.58" fill="none" transform="rotate(25.2 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="68.52" ry="58.44" fill="none" transform="rotate(33.6 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="68.15" ry="56.3" fill="none" transform="rotate(42 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="67.78" ry="54.16" fill="none" transform="rotate(50.4 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="67.41" ry="52.02" fill="none" transform="rotate(58.8 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="67.04" ry="49.88" fill="none" transform="rotate(67.2 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="66.67" ry="47.74" fill="none" transform="rotate(75.6 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="66.3" ry="45.6" fill="none" transform="rotate(84 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="65.93" ry="43.46" fill="none" transform="rotate(92.4 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="65.56" ry="41.32" fill="none" transform="rotate(100.8 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="65.19" ry="39.18" fill="none" transform="rotate(109.2 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="64.82" ry="37.04" fill="none" transform="rotate(117.6 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="64.45" ry="34.9" fill="none" transform="rotate(126 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="64.08" ry="32.76" fill="none" transform="rotate(134.4 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="63.71" ry="30.62" fill="none" transform="rotate(142.8 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="63.34" ry="28.48" fill="none" transform="rotate(151.2 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="62.97" ry="26.34" fill="none" transform="rotate(159.6 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="62.6" ry="24.2" fill="none" transform="rotate(168 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="62.23" ry="22.06" fill="none" transform="rotate(176.4 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="61.86" ry="19.92" fill="none" transform="rotate(184.8 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="61.49" ry="17.78" fill="none" transform="rotate(193.2 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="61.12" ry="15.64" fill="none" transform="rotate(201.6 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="60.75" ry="13.5" fill="none" transform="rotate(210 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="60.38" ry="11.36" fill="none" transform="rotate(218.4 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="60.01" ry="9.22" fill="none" transform="rotate(226.8 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="59.64" ry="7.08" fill="none" transform="rotate(235.2 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="59.27" ry="4.94" fill="none" transform="rotate(243.6 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+        </g>
+        <path d="M18 256H222" fill="none" stroke="#fffef3" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#fffef3" font-size="13.4" font-weight="580" letter-spacing="-0.4">Pitch deck</text>
+        <g transform="translate(207,268) scale(1)">
+          <path d="M0 13 13 0M1 0H13V12" fill="none" stroke="#fffef3" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+      </g>
+      <g style="display:var(--second, none)">
+        <g transform="translate(0 72.38) scale(1,0.53)">
+          <ellipse cx="121" cy="154" rx="70" ry="67" fill="none" transform="rotate(0 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="69.63" ry="64.86" fill="none" transform="rotate(8.4 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="69.26" ry="62.72" fill="none" transform="rotate(16.8 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="68.89" ry="60.58" fill="none" transform="rotate(25.2 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="68.52" ry="58.44" fill="none" transform="rotate(33.6 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="68.15" ry="56.3" fill="none" transform="rotate(42 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="67.78" ry="54.16" fill="none" transform="rotate(50.4 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="67.41" ry="52.02" fill="none" transform="rotate(58.8 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="67.04" ry="49.88" fill="none" transform="rotate(67.2 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="66.67" ry="47.74" fill="none" transform="rotate(75.6 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="66.3" ry="45.6" fill="none" transform="rotate(84 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="65.93" ry="43.46" fill="none" transform="rotate(92.4 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="65.56" ry="41.32" fill="none" transform="rotate(100.8 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="65.19" ry="39.18" fill="none" transform="rotate(109.2 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="64.82" ry="37.04" fill="none" transform="rotate(117.6 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="64.45" ry="34.9" fill="none" transform="rotate(126 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="64.08" ry="32.76" fill="none" transform="rotate(134.4 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="63.71" ry="30.62" fill="none" transform="rotate(142.8 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="63.34" ry="28.48" fill="none" transform="rotate(151.2 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="62.97" ry="26.34" fill="none" transform="rotate(159.6 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="62.6" ry="24.2" fill="none" transform="rotate(168 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="62.23" ry="22.06" fill="none" transform="rotate(176.4 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="61.86" ry="19.92" fill="none" transform="rotate(184.8 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="61.49" ry="17.78" fill="none" transform="rotate(193.2 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="61.12" ry="15.64" fill="none" transform="rotate(201.6 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="60.75" ry="13.5" fill="none" transform="rotate(210 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="60.38" ry="11.36" fill="none" transform="rotate(218.4 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="60.01" ry="9.22" fill="none" transform="rotate(226.8 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="59.64" ry="7.08" fill="none" transform="rotate(235.2 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="59.27" ry="4.94" fill="none" transform="rotate(243.6 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+        </g>
+        <rect x="4" y="251" width="232" height="48" fill="#2e4aff"/>
+        <path d="M18 256H222" fill="none" stroke="#fffef3" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#fffef3" font-size="15" font-weight="680" letter-spacing="-0.3">02</text>
+        <path d="M199 275l6 6 13 -14" fill="none" stroke="#fffef3" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </symbol>
+    <symbol id="art-story" viewBox="0 0 240 304">
+      <rect x="0" y="0" width="240" height="304" fill="#03856b"/>
+      <text x="17" y="49" fill="#fffef5" font-size="37" font-weight="651" letter-spacing="-2.41">Story</text>
+      <text x="218" y="46" fill="#fffef5" font-size="14" font-weight="500" letter-spacing="-0.17" text-anchor="end" font-family="ui-monospace,Menlo,monospace">03</text>
+      <g style="display:var(--first, inline)">
+        <path d="M-9 171C69 229.0 140 47 252 119.0" fill="none" stroke="#eafb6a" stroke-width="1.7"/>
+        <path d="M-9 174C69 227.6 140 53 252 117.43" fill="none" stroke="#eafb6a" stroke-width="1.7"/>
+        <path d="M-9 177C69 226.2 140 59 252 115.86" fill="none" stroke="#eafb6a" stroke-width="1.7"/>
+        <path d="M-9 180C69 224.8 140 65 252 114.29" fill="none" stroke="#eafb6a" stroke-width="1.7"/>
+        <path d="M-9 183C69 223.4 140 71 252 112.72" fill="none" stroke="#eafb6a" stroke-width="1.7"/>
+        <path d="M-9 186C69 222.0 140 77 252 111.15" fill="none" stroke="#eafb6a" stroke-width="1.7"/>
+        <path d="M-9 189C69 220.6 140 83 252 109.58" fill="none" stroke="#eafb6a" stroke-width="1.7"/>
+        <path d="M-9 192C69 219.2 140 89 252 108.01" fill="none" stroke="#eafb6a" stroke-width="1.7"/>
+        <path d="M-9 195C69 217.8 140 95 252 106.44" fill="none" stroke="#eafb6a" stroke-width="1.7"/>
+        <path d="M-9 198C69 216.4 140 101 252 104.87" fill="none" stroke="#eafb6a" stroke-width="1.7"/>
+        <path d="M-9 201C69 215.0 140 107 252 103.3" fill="none" stroke="#eafb6a" stroke-width="1.7"/>
+        <path d="M-9 204C69 213.6 140 113 252 101.73" fill="none" stroke="#eafb6a" stroke-width="1.7"/>
+        <path d="M-9 207C69 212.2 140 119 252 100.16" fill="none" stroke="#eafb6a" stroke-width="1.7"/>
+        <path d="M-9 210C69 210.8 140 125 252 98.59" fill="none" stroke="#eafb6a" stroke-width="1.7"/>
+        <path d="M-9 213C69 209.4 140 131 252 97.02" fill="none" stroke="#eafb6a" stroke-width="1.7"/>
+        <path d="M-9 216C69 208.0 140 137 252 95.45" fill="none" stroke="#eafb6a" stroke-width="1.7"/>
+        <path d="M-9 219C69 206.6 140 143 252 93.88" fill="none" stroke="#eafb6a" stroke-width="1.7"/>
+        <path d="M-9 222C69 205.2 140 149 252 92.31" fill="none" stroke="#eafb6a" stroke-width="1.7"/>
+        <path d="M-9 225C69 203.8 140 155 252 90.74" fill="none" stroke="#eafb6a" stroke-width="1.7"/>
+        <path d="M-9 228C69 202.4 140 161 252 89.17" fill="none" stroke="#eafb6a" stroke-width="1.7"/>
+        <path d="M-9 231C69 201.0 140 167 252 87.6" fill="none" stroke="#eafb6a" stroke-width="1.7"/>
+        <path d="M-9 234C69 199.6 140 173 252 86.03" fill="none" stroke="#eafb6a" stroke-width="1.7"/>
+        <path d="M-9 237C69 198.2 140 179 252 84.46000000000001" fill="none" stroke="#eafb6a" stroke-width="1.7"/>
+        <path d="M18 256H222" fill="none" stroke="#fffef5" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#fffef5" font-size="13.4" font-weight="580" letter-spacing="-0.4">03   Slides</text>
+        <g transform="translate(207,268) scale(1)">
+          <path d="M0 13 13 0M1 0H13V12" fill="none" stroke="#fffef5" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+      </g>
+      <g style="display:var(--second, none)">
+        <path d="M-9 156C69 55 140 249 252 149" fill="none" stroke="#eafb6a" stroke-width="1.7"/>
+        <path d="M-9 159C69 58 140 247 252 146" fill="none" stroke="#eafb6a" stroke-width="1.7"/>
+        <path d="M-9 162C69 61 140 245 252 143" fill="none" stroke="#eafb6a" stroke-width="1.7"/>
+        <path d="M-9 165C69 64 140 243 252 140" fill="none" stroke="#eafb6a" stroke-width="1.7"/>
+        <path d="M-9 168C69 67 140 241 252 137" fill="none" stroke="#eafb6a" stroke-width="1.7"/>
+        <path d="M-9 171C69 70 140 239 252 134" fill="none" stroke="#eafb6a" stroke-width="1.7"/>
+        <path d="M-9 174C69 73 140 237 252 131" fill="none" stroke="#eafb6a" stroke-width="1.7"/>
+        <path d="M-9 177C69 76 140 235 252 128" fill="none" stroke="#eafb6a" stroke-width="1.7"/>
+        <path d="M-9 180C69 79 140 233 252 125" fill="none" stroke="#eafb6a" stroke-width="1.7"/>
+        <path d="M-9 183C69 82 140 231 252 122" fill="none" stroke="#eafb6a" stroke-width="1.7"/>
+        <path d="M-9 186C69 85 140 229 252 119" fill="none" stroke="#eafb6a" stroke-width="1.7"/>
+        <path d="M-9 189C69 88 140 227 252 116" fill="none" stroke="#eafb6a" stroke-width="1.7"/>
+        <path d="M-9 192C69 91 140 225 252 113" fill="none" stroke="#eafb6a" stroke-width="1.7"/>
+        <path d="M-9 195C69 94 140 223 252 110" fill="none" stroke="#eafb6a" stroke-width="1.7"/>
+        <path d="M-9 198C69 97 140 221 252 107" fill="none" stroke="#eafb6a" stroke-width="1.7"/>
+        <path d="M-9 201C69 100 140 219 252 104" fill="none" stroke="#eafb6a" stroke-width="1.7"/>
+        <path d="M-9 204C69 103 140 217 252 101" fill="none" stroke="#eafb6a" stroke-width="1.7"/>
+        <path d="M-9 207C69 106 140 215 252 98" fill="none" stroke="#eafb6a" stroke-width="1.7"/>
+        <path d="M-9 210C69 109 140 213 252 95" fill="none" stroke="#eafb6a" stroke-width="1.7"/>
+        <path d="M-9 213C69 112 140 211 252 92" fill="none" stroke="#eafb6a" stroke-width="1.7"/>
+        <path d="M-9 216C69 115 140 209 252 89" fill="none" stroke="#eafb6a" stroke-width="1.7"/>
+        <path d="M-9 219C69 118 140 207 252 86" fill="none" stroke="#eafb6a" stroke-width="1.7"/>
+        <path d="M-9 222C69 121 140 205 252 83" fill="none" stroke="#eafb6a" stroke-width="1.7"/>
+        <rect x="4" y="251" width="232" height="48" fill="#03856b"/>
+        <path d="M18 256H222" fill="none" stroke="#fffef5" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#fffef5" font-size="15" font-weight="680" letter-spacing="-0.3">02</text>
+        <path d="M199 275l6 6 13 -14" fill="none" stroke="#fffef5" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </symbol>
+    <symbol id="art-trek" viewBox="0 0 240 304">
+      <rect x="0" y="0" width="240" height="304" fill="#ebe8df"/>
+      <text x="17" y="49" fill="#282623" font-size="39" font-weight="651" letter-spacing="-2.54">Trek</text>
+      <path d="M18 62H222" fill="none" stroke="#282623" stroke-width="0.95" opacity="0.67"/>
+      <g style="display:var(--first, inline)">
+        <circle cx="163" cy="104" r="30" fill="#ff4e18"/>
+        <path d="M-4 219 93 80 132 135 173 98 241 219Z" fill="#262826"/>
+        <path d="M59 130L93 80 123 123 102 113 89 142 77 121Z" fill="#ebe8df"/>
+        <path d="M21 221l76 -65 28 21 37 -24 49 73" fill="none" stroke="#ebe8df" stroke-width="0.82"/>
+        <path d="M21 212l76 -60 28 21 37 -24 49 65" fill="none" stroke="#ebe8df" stroke-width="0.82"/>
+        <path d="M21 203l76 -55 28 21 37 -24 49 57" fill="none" stroke="#ebe8df" stroke-width="0.82"/>
+        <path d="M21 194l76 -50 28 21 37 -24 49 49" fill="none" stroke="#ebe8df" stroke-width="0.82"/>
+        <path d="M21 185l76 -45 28 21 37 -24 49 41" fill="none" stroke="#ebe8df" stroke-width="0.82"/>
+        <path d="M21 176l76 -40 28 21 37 -24 49 33" fill="none" stroke="#ebe8df" stroke-width="0.82"/>
+        <path d="M21 167l76 -35 28 21 37 -24 49 25" fill="none" stroke="#ebe8df" stroke-width="0.82"/>
+        <path d="M18 256H222" fill="none" stroke="#282623" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#282623" font-size="13.4" font-weight="580" letter-spacing="-0.4">Trip recap</text>
+        <g transform="translate(207,268) scale(1)">
+          <path d="M0 13 13 0M1 0H13V12" fill="none" stroke="#282623" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+      </g>
+      <g style="display:var(--second, none)">
+        <circle cx="163" cy="104" r="30" fill="#ff4e18"/>
+        <path d="M-4 219 93 80 132 135 173 98 241 219Z" fill="#262826"/>
+        <path d="M59 130L93 80 123 123 102 113 89 142 77 121Z" fill="#ebe8df"/>
+        <path d="M21 221l76 -65 28 21 37 -24 49 73" fill="none" stroke="#ebe8df" stroke-width="0.82"/>
+        <path d="M21 212l76 -60 28 21 37 -24 49 65" fill="none" stroke="#ebe8df" stroke-width="0.82"/>
+        <path d="M21 203l76 -55 28 21 37 -24 49 57" fill="none" stroke="#ebe8df" stroke-width="0.82"/>
+        <path d="M21 194l76 -50 28 21 37 -24 49 49" fill="none" stroke="#ebe8df" stroke-width="0.82"/>
+        <path d="M21 185l76 -45 28 21 37 -24 49 41" fill="none" stroke="#ebe8df" stroke-width="0.82"/>
+        <path d="M21 176l76 -40 28 21 37 -24 49 33" fill="none" stroke="#ebe8df" stroke-width="0.82"/>
+        <path d="M21 167l76 -35 28 21 37 -24 49 25" fill="none" stroke="#ebe8df" stroke-width="0.82"/>
+        <path d="M18 229 78 202 44 182 86 154 93 118" fill="none" stroke="#ff4e18" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect x="4" y="251" width="232" height="48" fill="#ebe8df"/>
+        <path d="M18 256H222" fill="none" stroke="#282623" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#282623" font-size="15" font-weight="680" letter-spacing="-0.3">02</text>
+        <path d="M199 275l6 6 13 -14" fill="none" stroke="#282623" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </symbol>
+    <symbol id="art-anemone" viewBox="0 0 240 304">
+      <rect x="0" y="0" width="240" height="304" fill="#151520"/>
+      <text x="17" y="49" fill="#fffaf2" font-size="39" font-weight="651" letter-spacing="-2.54">Anemone</text>
+      <g style="display:var(--first, inline)">
+        <ellipse cx="121" cy="106" rx="10.7" ry="41" fill="#fdb8e9" transform="rotate(0 121 153)"/>
+        <ellipse cx="121" cy="106" rx="10.7" ry="41" fill="#ff593c" transform="rotate(25.71 121 153)"/>
+        <ellipse cx="121" cy="106" rx="10.7" ry="41" fill="#fdb8e9" transform="rotate(51.43 121 153)"/>
+        <ellipse cx="121" cy="106" rx="10.7" ry="41" fill="#ff593c" transform="rotate(77.14 121 153)"/>
+        <ellipse cx="121" cy="106" rx="10.7" ry="41" fill="#fdb8e9" transform="rotate(102.86 121 153)"/>
+        <ellipse cx="121" cy="106" rx="10.7" ry="41" fill="#ff593c" transform="rotate(128.57 121 153)"/>
+        <ellipse cx="121" cy="106" rx="10.7" ry="41" fill="#fdb8e9" transform="rotate(154.29 121 153)"/>
+        <ellipse cx="121" cy="106" rx="10.7" ry="41" fill="#ff593c" transform="rotate(180 121 153)"/>
+        <ellipse cx="121" cy="106" rx="10.7" ry="41" fill="#fdb8e9" transform="rotate(205.71 121 153)"/>
+        <ellipse cx="121" cy="106" rx="10.7" ry="41" fill="#ff593c" transform="rotate(231.43 121 153)"/>
+        <ellipse cx="121" cy="106" rx="10.7" ry="41" fill="#fdb8e9" transform="rotate(257.14 121 153)"/>
+        <ellipse cx="121" cy="106" rx="10.7" ry="41" fill="#ff593c" transform="rotate(282.86 121 153)"/>
+        <ellipse cx="121" cy="106" rx="10.7" ry="41" fill="#fdb8e9" transform="rotate(308.57 121 153)"/>
+        <ellipse cx="121" cy="106" rx="10.7" ry="41" fill="#ff593c" transform="rotate(334.29 121 153)"/>
+        <circle cx="121" cy="153" r="19" fill="#151520"/>
+        <circle cx="121" cy="153" r="11" fill="#fdb8e9"/>
+        <path d="M18 256H222" fill="none" stroke="#fffaf2" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#fffaf2" font-size="13.4" font-weight="580" letter-spacing="-0.4">Brand pitch</text>
+        <g transform="translate(207,268) scale(1)">
+          <path d="M0 13 13 0M1 0H13V12" fill="none" stroke="#fffaf2" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+      </g>
+      <g style="display:var(--second, none)">
+        <ellipse cx="121" cy="106" rx="10.7" ry="41" fill="#fdb8e9" transform="rotate(0 121 153)"/>
+        <ellipse cx="121" cy="106" rx="10.7" ry="41" fill="#fdb8e9" transform="rotate(25.71 121 153)"/>
+        <ellipse cx="121" cy="106" rx="10.7" ry="41" fill="#fdb8e9" transform="rotate(51.43 121 153)"/>
+        <ellipse cx="121" cy="106" rx="10.7" ry="41" fill="#fdb8e9" transform="rotate(77.14 121 153)"/>
+        <ellipse cx="121" cy="106" rx="10.7" ry="41" fill="#fdb8e9" transform="rotate(102.86 121 153)"/>
+        <ellipse cx="121" cy="106" rx="10.7" ry="41" fill="#fdb8e9" transform="rotate(128.57 121 153)"/>
+        <ellipse cx="121" cy="106" rx="10.7" ry="41" fill="#fdb8e9" transform="rotate(154.29 121 153)"/>
+        <ellipse cx="121" cy="106" rx="10.7" ry="41" fill="#fdb8e9" transform="rotate(180 121 153)"/>
+        <ellipse cx="121" cy="106" rx="10.7" ry="41" fill="#fdb8e9" transform="rotate(205.71 121 153)"/>
+        <ellipse cx="121" cy="106" rx="10.7" ry="41" fill="#fdb8e9" transform="rotate(231.43 121 153)"/>
+        <ellipse cx="121" cy="106" rx="10.7" ry="41" fill="#fdb8e9" transform="rotate(257.14 121 153)"/>
+        <ellipse cx="121" cy="106" rx="10.7" ry="41" fill="#fdb8e9" transform="rotate(282.86 121 153)"/>
+        <ellipse cx="121" cy="106" rx="10.7" ry="41" fill="#fdb8e9" transform="rotate(308.57 121 153)"/>
+        <ellipse cx="121" cy="106" rx="10.7" ry="41" fill="#fdb8e9" transform="rotate(334.29 121 153)"/>
+        <circle cx="121" cy="153" r="19" fill="#151520"/>
+        <circle cx="121" cy="153" r="11" fill="#fdb8e9"/>
+        <rect x="4" y="251" width="232" height="48" fill="#151520"/>
+        <path d="M18 256H222" fill="none" stroke="#fffaf2" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#fffaf2" font-size="15" font-weight="680" letter-spacing="-0.3">02</text>
+        <path d="M199 275l6 6 13 -14" fill="none" stroke="#fffaf2" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </symbol>
+    <symbol id="art-launch" viewBox="0 0 240 304">
+      <rect x="0" y="0" width="240" height="304" fill="#ffce39"/>
+      <text x="16" y="49" fill="#171611" font-size="36" font-weight="655" letter-spacing="-2.09">Launch</text>
+      <circle cx="207" cy="37" r="6" fill="#171611"/>
+      <g style="display:var(--first, inline)">
+        <g>
+          <rect x="17" y="75" width="206" height="44" fill="#fff3c1" rx="7"/>
+          <circle cx="41" cy="97" r="12" fill="#151514" stroke="#171611" stroke-width="2"/>
+          <path d="M35 97l4 5 8 -10" fill="none" stroke="#fff3c1" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <text x="69" y="103" fill="#171611" font-size="17.8" font-weight="590" letter-spacing="-0.36">Sign-up</text>
+        </g>
+        <g>
+          <rect x="17" y="128" width="206" height="44" fill="#fff3c1" rx="7"/>
+          <circle cx="41" cy="150" r="12" fill="#151514" stroke="#171611" stroke-width="2"/>
+          <path d="M35 150l4 5 8 -10" fill="none" stroke="#fff3c1" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <text x="69" y="156" fill="#171611" font-size="17.8" font-weight="590" letter-spacing="-0.36">Welcome</text>
+        </g>
+        <g>
+          <rect x="17" y="181" width="206" height="44" fill="#fff3c1" rx="7"/>
+          <circle cx="41" cy="203" r="12" fill="none" stroke="#171611" stroke-width="2"/>
+          <text x="69" y="209" fill="#171611" font-size="17.8" font-weight="590" letter-spacing="-0.36">Privacy</text>
+        </g>
+        <path d="M18 256H222" fill="none" stroke="#171611" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#171611" font-size="13.4" font-weight="580" letter-spacing="-0.4">Checklist</text>
+        <g transform="translate(207,268) scale(1)">
+          <path d="M0 13 13 0M1 0H13V12" fill="none" stroke="#171611" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+      </g>
+      <g style="display:var(--second, none)">
+        <g>
+          <rect x="17" y="75" width="206" height="44" fill="#fff3c1" rx="7"/>
+          <circle cx="41" cy="97" r="12" fill="#151514" stroke="#171611" stroke-width="2"/>
+          <path d="M35 97l4 5 8 -10" fill="none" stroke="#fff3c1" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <text x="69" y="103" fill="#171611" font-size="17.8" font-weight="590" letter-spacing="-0.36">Sign-up</text>
+        </g>
+        <g>
+          <rect x="17" y="128" width="206" height="44" fill="#fff3c1" rx="7"/>
+          <circle cx="41" cy="150" r="12" fill="#151514" stroke="#171611" stroke-width="2"/>
+          <path d="M35 150l4 5 8 -10" fill="none" stroke="#fff3c1" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <text x="69" y="156" fill="#171611" font-size="17.8" font-weight="590" letter-spacing="-0.36">Welcome</text>
+        </g>
+        <g>
+          <rect x="17" y="181" width="206" height="44" fill="#fff3c1" rx="7"/>
+          <circle cx="41" cy="203" r="12" fill="#151514" stroke="#171611" stroke-width="2"/>
+          <path d="M35 203l4 5 8 -10" fill="none" stroke="#fff3c1" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <text x="69" y="209" fill="#171611" font-size="17.8" font-weight="590" letter-spacing="-0.36">Privacy</text>
+        </g>
+        <rect x="4" y="251" width="232" height="48" fill="#ffce39"/>
+        <path d="M18 256H222" fill="none" stroke="#171611" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#171611" font-size="15" font-weight="680" letter-spacing="-0.3">3 of 3</text>
+        <path d="M199 275l6 6 13 -14" fill="none" stroke="#171611" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </symbol>
+    <symbol id="art-sprint-4" viewBox="0 0 240 304">
+      <rect x="0" y="0" width="240" height="304" fill="#ffd551"/>
+      <text x="17" y="49" fill="#151413" font-size="39" font-weight="651" letter-spacing="-2.54">Sprint 4</text>
+      <g style="display:var(--first, inline)">
+        <rect x="20" y="77" width="23.6" height="23.6" fill="#36291c" rx="5"/>
+        <rect x="20" y="105.3" width="23.6" height="23.6" fill="#fd9f45" rx="5"/>
+        <rect x="20" y="133.6" width="23.6" height="23.6" fill="#fffbdd" rx="5"/>
+        <rect x="20" y="161.9" width="23.6" height="23.6" fill="#ff6237" rx="5"/>
+        <rect x="20" y="190.2" width="23.6" height="23.6" fill="#ffb452" rx="5"/>
+        <rect x="20" y="218.5" width="23.6" height="23.6" fill="#36291c" rx="5"/>
+        <rect x="49.45" y="77" width="23.6" height="23.6" fill="#ff6237" rx="5"/>
+        <rect x="49.45" y="105.3" width="23.6" height="23.6" fill="#fffbdd" rx="5"/>
+        <rect x="49.45" y="133.6" width="23.6" height="23.6" fill="#fd9f45" rx="5"/>
+        <rect x="49.45" y="161.9" width="23.6" height="23.6" fill="#36291c" rx="5"/>
+        <rect x="49.45" y="190.2" width="23.6" height="23.6" fill="#ffb452" rx="5"/>
+        <rect x="49.45" y="218.5" width="23.6" height="23.6" fill="#ff6237" rx="5"/>
+        <rect x="78.9" y="77" width="23.6" height="23.6" fill="#fffbdd" rx="5"/>
+        <rect x="78.9" y="105.3" width="23.6" height="23.6" fill="#ffb452" rx="5"/>
+        <rect x="78.9" y="133.6" width="23.6" height="23.6" fill="#fd9f45" rx="5"/>
+        <rect x="78.9" y="161.9" width="23.6" height="23.6" fill="#ff6237" rx="5"/>
+        <rect x="78.9" y="190.2" width="23.6" height="23.6" fill="#36291c" rx="5"/>
+        <rect x="78.9" y="218.5" width="23.6" height="23.6" fill="#fffbdd" rx="5"/>
+        <rect x="108.35" y="77" width="23.6" height="23.6" fill="#fffbdd" rx="5"/>
+        <rect x="108.35" y="105.3" width="23.6" height="23.6" fill="#fffbdd" rx="5"/>
+        <rect x="108.35" y="133.6" width="23.6" height="23.6" fill="#fffbdd" rx="5"/>
+        <rect x="108.35" y="161.9" width="23.6" height="23.6" fill="#fffbdd" rx="5"/>
+        <rect x="108.35" y="190.2" width="23.6" height="23.6" fill="#fffbdd" rx="5"/>
+        <rect x="108.35" y="218.5" width="23.6" height="23.6" fill="#fffbdd" rx="5"/>
+        <rect x="137.8" y="77" width="23.6" height="23.6" fill="#ff6237" rx="5"/>
+        <rect x="137.8" y="105.3" width="23.6" height="23.6" fill="#fd9f45" rx="5"/>
+        <rect x="137.8" y="133.6" width="23.6" height="23.6" fill="#ffb452" rx="5"/>
+        <rect x="137.8" y="161.9" width="23.6" height="23.6" fill="#fffbdd" rx="5"/>
+        <rect x="137.8" y="190.2" width="23.6" height="23.6" fill="#36291c" rx="5"/>
+        <rect x="137.8" y="218.5" width="23.6" height="23.6" fill="#ff6237" rx="5"/>
+        <rect x="167.25" y="77" width="23.6" height="23.6" fill="#36291c" rx="5"/>
+        <rect x="167.25" y="105.3" width="23.6" height="23.6" fill="#fd9f45" rx="5"/>
+        <rect x="167.25" y="133.6" width="23.6" height="23.6" fill="#fffbdd" rx="5"/>
+        <rect x="167.25" y="161.9" width="23.6" height="23.6" fill="#ff6237" rx="5"/>
+        <rect x="167.25" y="190.2" width="23.6" height="23.6" fill="#ffb452" rx="5"/>
+        <rect x="167.25" y="218.5" width="23.6" height="23.6" fill="#36291c" rx="5"/>
+        <rect x="196.7" y="77" width="23.6" height="23.6" fill="#ff6237" rx="5"/>
+        <rect x="196.7" y="105.3" width="23.6" height="23.6" fill="#fffbdd" rx="5"/>
+        <rect x="196.7" y="133.6" width="23.6" height="23.6" fill="#fd9f45" rx="5"/>
+        <rect x="196.7" y="161.9" width="23.6" height="23.6" fill="#36291c" rx="5"/>
+        <rect x="196.7" y="190.2" width="23.6" height="23.6" fill="#ffb452" rx="5"/>
+        <rect x="196.7" y="218.5" width="23.6" height="23.6" fill="#ff6237" rx="5"/>
+        <path d="M18 256H222" fill="none" stroke="#151413" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#151413" font-size="13.4" font-weight="580" letter-spacing="-0.4">Issue tracker</text>
+        <g transform="translate(207,268) scale(1)">
+          <path d="M0 13 13 0M1 0H13V12" fill="none" stroke="#151413" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+      </g>
+      <g style="display:var(--second, none)">
+        <rect x="20" y="77" width="23.6" height="23.6" fill="#fffbdd" rx="5"/>
+        <rect x="20" y="105.3" width="23.6" height="23.6" fill="#fffbdd" rx="5"/>
+        <rect x="20" y="133.6" width="23.6" height="23.6" fill="#fffbdd" rx="5"/>
+        <rect x="20" y="161.9" width="23.6" height="23.6" fill="#fffbdd" rx="5"/>
+        <rect x="20" y="190.2" width="23.6" height="23.6" fill="#fffbdd" rx="5"/>
+        <rect x="20" y="218.5" width="23.6" height="23.6" fill="#fffbdd" rx="5"/>
+        <rect x="49.45" y="77" width="23.6" height="23.6" fill="#fffbdd" rx="5"/>
+        <rect x="49.45" y="105.3" width="23.6" height="23.6" fill="#fffbdd" rx="5"/>
+        <rect x="49.45" y="133.6" width="23.6" height="23.6" fill="#36291c" rx="5"/>
+        <rect x="49.45" y="161.9" width="23.6" height="23.6" fill="#fffbdd" rx="5"/>
+        <rect x="49.45" y="190.2" width="23.6" height="23.6" fill="#fffbdd" rx="5"/>
+        <rect x="49.45" y="218.5" width="23.6" height="23.6" fill="#fffbdd" rx="5"/>
+        <rect x="78.9" y="77" width="23.6" height="23.6" fill="#fffbdd" rx="5"/>
+        <rect x="78.9" y="105.3" width="23.6" height="23.6" fill="#fffbdd" rx="5"/>
+        <rect x="78.9" y="133.6" width="23.6" height="23.6" fill="#fffbdd" rx="5"/>
+        <rect x="78.9" y="161.9" width="23.6" height="23.6" fill="#36291c" rx="5"/>
+        <rect x="78.9" y="190.2" width="23.6" height="23.6" fill="#fffbdd" rx="5"/>
+        <rect x="78.9" y="218.5" width="23.6" height="23.6" fill="#fffbdd" rx="5"/>
+        <rect x="108.35" y="77" width="23.6" height="23.6" fill="#fffbdd" rx="5"/>
+        <rect x="108.35" y="105.3" width="23.6" height="23.6" fill="#fffbdd" rx="5"/>
+        <rect x="108.35" y="133.6" width="23.6" height="23.6" fill="#fffbdd" rx="5"/>
+        <rect x="108.35" y="161.9" width="23.6" height="23.6" fill="#fffbdd" rx="5"/>
+        <rect x="108.35" y="190.2" width="23.6" height="23.6" fill="#36291c" rx="5"/>
+        <rect x="108.35" y="218.5" width="23.6" height="23.6" fill="#fffbdd" rx="5"/>
+        <rect x="137.8" y="77" width="23.6" height="23.6" fill="#fffbdd" rx="5"/>
+        <rect x="137.8" y="105.3" width="23.6" height="23.6" fill="#fffbdd" rx="5"/>
+        <rect x="137.8" y="133.6" width="23.6" height="23.6" fill="#fffbdd" rx="5"/>
+        <rect x="137.8" y="161.9" width="23.6" height="23.6" fill="#36291c" rx="5"/>
+        <rect x="137.8" y="190.2" width="23.6" height="23.6" fill="#fffbdd" rx="5"/>
+        <rect x="137.8" y="218.5" width="23.6" height="23.6" fill="#fffbdd" rx="5"/>
+        <rect x="167.25" y="77" width="23.6" height="23.6" fill="#fffbdd" rx="5"/>
+        <rect x="167.25" y="105.3" width="23.6" height="23.6" fill="#fffbdd" rx="5"/>
+        <rect x="167.25" y="133.6" width="23.6" height="23.6" fill="#36291c" rx="5"/>
+        <rect x="167.25" y="161.9" width="23.6" height="23.6" fill="#fffbdd" rx="5"/>
+        <rect x="167.25" y="190.2" width="23.6" height="23.6" fill="#fffbdd" rx="5"/>
+        <rect x="167.25" y="218.5" width="23.6" height="23.6" fill="#fffbdd" rx="5"/>
+        <rect x="196.7" y="77" width="23.6" height="23.6" fill="#fffbdd" rx="5"/>
+        <rect x="196.7" y="105.3" width="23.6" height="23.6" fill="#36291c" rx="5"/>
+        <rect x="196.7" y="133.6" width="23.6" height="23.6" fill="#fffbdd" rx="5"/>
+        <rect x="196.7" y="161.9" width="23.6" height="23.6" fill="#fffbdd" rx="5"/>
+        <rect x="196.7" y="190.2" width="23.6" height="23.6" fill="#fffbdd" rx="5"/>
+        <rect x="196.7" y="218.5" width="23.6" height="23.6" fill="#fffbdd" rx="5"/>
+        <rect x="4" y="251" width="232" height="48" fill="#ffd551"/>
+        <path d="M18 256H222" fill="none" stroke="#151413" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#151413" font-size="15" font-weight="680" letter-spacing="-0.3">3 of 3</text>
+        <path d="M199 275l6 6 13 -14" fill="none" stroke="#151413" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </symbol>
+    <symbol id="art-board" viewBox="0 0 240 304">
+      <rect x="0" y="0" width="240" height="304" fill="#ff886b"/>
+      <text x="17" y="49" fill="#1b1824" font-size="37" font-weight="651" letter-spacing="-2.41">Board</text>
+      <text x="218" y="46" fill="#1b1824" font-size="14" font-weight="500" letter-spacing="-0.17" text-anchor="end" font-family="ui-monospace,Menlo,monospace">04</text>
+      <g style="display:var(--first, inline)">
+        <rect x="18" y="78" width="63" height="159" fill="#fff7e6" rx="5" opacity="0.39"/>
+        <rect x="21" y="83" width="27" height="7" fill="#30225b" rx="3"/>
+        <rect x="88" y="78" width="63" height="159" fill="#fff7e6" rx="5" opacity="0.39"/>
+        <rect x="91" y="83" width="27" height="7" fill="#30225b" rx="3"/>
+        <rect x="158" y="78" width="63" height="159" fill="#fff7e6" rx="5" opacity="0.39"/>
+        <rect x="161" y="83" width="27" height="7" fill="#30225b" rx="3"/>
+        <rect x="21" y="99" width="57" height="36" fill="#fff7e6" rx="5"/>
+        <path d="M29 111h32m-32 7h15" fill="none" stroke="#1b1824" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect x="21" y="143" width="57" height="36" fill="#1b1824" rx="5"/>
+        <path d="M29 155h32m-32 7h15" fill="none" stroke="#fff7e6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect x="91" y="99" width="57" height="36" fill="#fff7e6" rx="5"/>
+        <path d="M29 111h32m-32 7h15" fill="none" stroke="#1b1824" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect x="161" y="99" width="57" height="36" fill="#fff7e6" rx="5"/>
+        <path d="M29 111h32m-32 7h15" fill="none" stroke="#1b1824" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect x="161" y="143" width="57" height="36" fill="#fff7e6" rx="5"/>
+        <path d="M29 155h32m-32 7h15" fill="none" stroke="#1b1824" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect x="161" y="187" width="57" height="36" fill="#fff7e6" rx="5"/>
+        <path d="M29 199h32m-32 7h15" fill="none" stroke="#1b1824" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M18 256H222" fill="none" stroke="#1b1824" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#1b1824" font-size="13.4" font-weight="580" letter-spacing="-0.4">04   Project tracker</text>
+        <g transform="translate(207,268) scale(1)">
+          <path d="M0 13 13 0M1 0H13V12" fill="none" stroke="#1b1824" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+      </g>
+      <g style="display:var(--second, none)">
+        <rect x="18" y="78" width="63" height="159" fill="#fff7e6" rx="5" opacity="0.39"/>
+        <rect x="21" y="83" width="27" height="7" fill="#30225b" rx="3"/>
+        <rect x="88" y="78" width="63" height="159" fill="#fff7e6" rx="5" opacity="0.39"/>
+        <rect x="91" y="83" width="27" height="7" fill="#30225b" rx="3"/>
+        <rect x="158" y="78" width="63" height="159" fill="#fff7e6" rx="5" opacity="0.39"/>
+        <rect x="161" y="83" width="27" height="7" fill="#30225b" rx="3"/>
+        <rect x="21" y="99" width="57" height="36" fill="#fff7e6" rx="5"/>
+        <path d="M29 111h32m-32 7h15" fill="none" stroke="#1b1824" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect x="91" y="99" width="57" height="36" fill="#fff7e6" rx="5"/>
+        <path d="M29 111h32m-32 7h15" fill="none" stroke="#1b1824" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect x="91" y="143" width="57" height="36" fill="#1b1824" rx="5"/>
+        <path d="M29 155h32m-32 7h15" fill="none" stroke="#fff7e6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect x="161" y="99" width="57" height="36" fill="#fff7e6" rx="5"/>
+        <path d="M29 111h32m-32 7h15" fill="none" stroke="#1b1824" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect x="161" y="143" width="57" height="36" fill="#fff7e6" rx="5"/>
+        <path d="M29 155h32m-32 7h15" fill="none" stroke="#1b1824" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect x="161" y="187" width="57" height="36" fill="#fff7e6" rx="5"/>
+        <path d="M29 199h32m-32 7h15" fill="none" stroke="#1b1824" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect x="4" y="251" width="232" height="48" fill="#ff886b"/>
+        <path d="M18 256H222" fill="none" stroke="#1b1824" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#1b1824" font-size="15" font-weight="680" letter-spacing="-0.3">Active</text>
+        <path d="M199 275l6 6 13 -14" fill="none" stroke="#1b1824" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </symbol>
+    <symbol id="art-party" viewBox="0 0 240 304">
+      <rect x="0" y="0" width="240" height="304" fill="#3153fb"/>
+      <text x="17" y="49" fill="#ffffff" font-size="39" font-weight="651" letter-spacing="-2.54">Party</text>
+      <g style="display:var(--first, inline)">
+        <circle cx="35" cy="95" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="35" cy="132" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="35" cy="169" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="35" cy="206" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="59" cy="95" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="59" cy="132" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="59" cy="169" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="59" cy="206" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="83" cy="95" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="83" cy="132" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="83" cy="169" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="83" cy="206" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="107" cy="95" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="107" cy="132" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="107" cy="169" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="107" cy="206" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="131" cy="95" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="131" cy="132" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="131" cy="169" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="131" cy="206" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="155" cy="95" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="155" cy="132" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="155" cy="169" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="155" cy="206" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="179" cy="95" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="179" cy="132" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="179" cy="169" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="179" cy="206" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="203" cy="95" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="203" cy="132" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="203" cy="169" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="203" cy="206" r="10" fill="none" stroke="#ffe440" stroke-width="1.8"/>
+        <path d="M18 256H222" fill="none" stroke="#ffffff" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#ffffff" font-size="13.4" font-weight="580" letter-spacing="-0.4">Guest list</text>
+        <g transform="translate(207,268) scale(1)">
+          <path d="M0 13 13 0M1 0H13V12" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+      </g>
+      <g style="display:var(--second, none)">
+        <circle cx="35" cy="95" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="35" cy="132" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="35" cy="169" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="35" cy="206" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="59" cy="95" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="59" cy="132" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="59" cy="169" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="59" cy="206" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="83" cy="95" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="83" cy="132" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="83" cy="169" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="83" cy="206" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="107" cy="95" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="107" cy="132" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="107" cy="169" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="107" cy="206" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="131" cy="95" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="131" cy="132" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="131" cy="169" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="131" cy="206" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="155" cy="95" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="155" cy="132" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="155" cy="169" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="155" cy="206" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="179" cy="95" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="179" cy="132" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="179" cy="169" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="179" cy="206" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="203" cy="95" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="203" cy="132" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="203" cy="169" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <circle cx="203" cy="206" r="10" fill="#ffe440" stroke="#ffe440" stroke-width="1.8"/>
+        <rect x="4" y="251" width="232" height="48" fill="#3153fb"/>
+        <path d="M18 256H222" fill="none" stroke="#ffffff" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#ffffff" font-size="15" font-weight="680" letter-spacing="-0.3">32</text>
+        <path d="M199 275l6 6 13 -14" fill="none" stroke="#ffffff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </symbol>
+    <symbol id="art-release" viewBox="0 0 240 304">
+      <rect x="0" y="0" width="240" height="304" fill="#181a1d"/>
+      <text x="17" y="49" fill="#fdfaf4" font-size="39" font-weight="651" letter-spacing="-2.54">Release</text>
+      <path d="M18 62H222" fill="none" stroke="#fdfaf4" stroke-width="0.95" opacity="0.67"/>
+      <g style="display:var(--first, inline)">
+        <g transform="rotate(-7 117 202)">
+          <rect x="53" y="78" width="128" height="145" fill="#e45329" rx="3"/>
+          <path d="M68 100h87" fill="none" stroke="#181a1d" stroke-width="4"/>
+          <path d="M68 112h78" fill="none" stroke="#181a1d" stroke-width="1.4"/>
+          <path d="M68 124h69" fill="none" stroke="#181a1d" stroke-width="1.4"/>
+          <path d="M68 136h87" fill="none" stroke="#181a1d" stroke-width="1.4"/>
+          <path d="M68 148h78" fill="none" stroke="#181a1d" stroke-width="1.4"/>
+          <path d="M68 160h69" fill="none" stroke="#181a1d" stroke-width="1.4"/>
+          <path d="M68 172h87" fill="none" stroke="#181a1d" stroke-width="1.4"/>
+          <path d="M154 223 181 196H154Z" fill="#f9f1e3"/>
+        </g>
+        <g transform="rotate(7 117 202)">
+          <rect x="53" y="78" width="128" height="145" fill="#f9f1e3" rx="3"/>
+          <path d="M68 100h78" fill="none" stroke="#181a1d" stroke-width="4"/>
+          <path d="M68 112h69" fill="none" stroke="#181a1d" stroke-width="1.4"/>
+          <path d="M68 124h87" fill="none" stroke="#181a1d" stroke-width="1.4"/>
+          <path d="M68 136h78" fill="none" stroke="#181a1d" stroke-width="1.4"/>
+          <path d="M68 148h69" fill="none" stroke="#181a1d" stroke-width="1.4"/>
+          <path d="M68 160h87" fill="none" stroke="#181a1d" stroke-width="1.4"/>
+          <path d="M68 172h78" fill="none" stroke="#181a1d" stroke-width="1.4"/>
+          <path d="M154 223 181 196H154Z" fill="#e45329"/>
+        </g>
+        <path d="M18 256H222" fill="none" stroke="#fdfaf4" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#fdfaf4" font-size="13.4" font-weight="580" letter-spacing="-0.4">Product brief</text>
+        <g transform="translate(207,268) scale(1)">
+          <path d="M0 13 13 0M1 0H13V12" fill="none" stroke="#fdfaf4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+      </g>
+      <g style="display:var(--second, none)">
+        <g transform="rotate(-13 117 202)">
+          <rect x="53" y="78" width="128" height="145" fill="#e45329" rx="3"/>
+          <path d="M68 100h87" fill="none" stroke="#181a1d" stroke-width="4"/>
+          <path d="M68 112h78" fill="none" stroke="#181a1d" stroke-width="1.4"/>
+          <path d="M68 124h69" fill="none" stroke="#181a1d" stroke-width="1.4"/>
+          <path d="M68 136h87" fill="none" stroke="#181a1d" stroke-width="1.4"/>
+          <path d="M68 148h78" fill="none" stroke="#181a1d" stroke-width="1.4"/>
+          <path d="M68 160h69" fill="none" stroke="#181a1d" stroke-width="1.4"/>
+          <path d="M68 172h87" fill="none" stroke="#181a1d" stroke-width="1.4"/>
+          <path d="M154 223 181 196H154Z" fill="#f9f1e3"/>
+        </g>
+        <g transform="rotate(13 117 202)">
+          <rect x="53" y="78" width="128" height="145" fill="#f9f1e3" rx="3"/>
+          <path d="M68 100h78" fill="none" stroke="#181a1d" stroke-width="4"/>
+          <path d="M68 112h69" fill="none" stroke="#181a1d" stroke-width="1.4"/>
+          <path d="M68 124h87" fill="none" stroke="#181a1d" stroke-width="1.4"/>
+          <path d="M68 136h78" fill="none" stroke="#181a1d" stroke-width="1.4"/>
+          <path d="M68 148h69" fill="none" stroke="#181a1d" stroke-width="1.4"/>
+          <path d="M68 160h87" fill="none" stroke="#181a1d" stroke-width="1.4"/>
+          <path d="M68 172h78" fill="none" stroke="#181a1d" stroke-width="1.4"/>
+          <path d="M154 223 181 196H154Z" fill="#e45329"/>
+        </g>
+        <circle cx="156" cy="190" r="31" fill="#e45329" stroke="#181a1d" stroke-width="3"/>
+        <path d="M142 191 152 203 172 179" fill="none" stroke="#181a1d" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect x="4" y="251" width="232" height="48" fill="#181a1d"/>
+        <path d="M18 256H222" fill="none" stroke="#fdfaf4" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#fdfaf4" font-size="15" font-weight="680" letter-spacing="-0.3">Review</text>
+        <path d="M199 275l6 6 13 -14" fill="none" stroke="#fdfaf4" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </symbol>
+    <symbol id="art-walks" viewBox="0 0 240 304">
+      <rect x="0" y="0" width="240" height="304" fill="#f5f0dc"/>
+      <text x="17" y="49" fill="#193e34" font-size="37" font-weight="651" letter-spacing="-2.41">Walks</text>
+      <text x="218" y="46" fill="#193e34" font-size="14" font-weight="500" letter-spacing="-0.17" text-anchor="end" font-family="ui-monospace,Menlo,monospace">01</text>
+      <g style="display:var(--first, inline)">
+        <path d="M28 88q19 -2 32 -15t-7 7t12 8q13 -16 14 -9t13 1q8 10 12 -2t22 1q12 6 27 -5q-5 10 8 8t34 -7" fill="none" stroke="#1d473d" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" transform="rotate(-6 120 150)"/>
+        <path d="M28 120q19 -2 32 -15t-7 7t12 8q13 -16 14 -9t13 1q8 10 12 -2t22 1q12 6 27 -5q-5 10 8 8t34 -7" fill="none" stroke="#1d473d" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" transform="rotate(-4 120 150)"/>
+        <path d="M28 152q19 -2 32 -15t-7 7t12 8q13 -16 14 -9t13 1q8 10 12 -2t22 1q12 6 27 -5q-5 10 8 8t34 -7" fill="none" stroke="#1d473d" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" transform="rotate(-2 120 150)"/>
+        <g transform="rotate(9 120 150)">
+          <path d="M32 202H172L196 210L172 218H32Z" fill="#ef7527"/>
+          <path d="M52 202V218M178 206 188 210 178 214Z" fill="none" stroke="#1d473d" stroke-width="3"/>
+        </g>
+        <path d="M18 256H222" fill="none" stroke="#193e34" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#193e34" font-size="13.4" font-weight="580" letter-spacing="-0.4">Field notes</text>
+        <g transform="translate(207,268) scale(1)">
+          <path d="M0 13 13 0M1 0H13V12" fill="none" stroke="#193e34" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+      </g>
+      <g style="display:var(--second, none)">
+        <path d="M28 88q19 -2 32 -15t-7 7t12 8q13 -16 14 -9t13 1q8 10 12 -2t22 1q12 6 27 -5q-5 10 8 8t34 -7" fill="none" stroke="#1d473d" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" transform="rotate(-6 120 150)"/>
+        <path d="M28 120q19 -2 32 -15t-7 7t12 8q13 -16 14 -9t13 1q8 10 12 -2t22 1q12 6 27 -5q-5 10 8 8t34 -7" fill="none" stroke="#1d473d" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" transform="rotate(-4 120 150)"/>
+        <path d="M28 152q19 -2 32 -15t-7 7t12 8q13 -16 14 -9t13 1q8 10 12 -2t22 1q12 6 27 -5q-5 10 8 8t34 -7" fill="none" stroke="#1d473d" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" transform="rotate(-2 120 150)"/>
+        <path d="M28 184q19 -2 32 -15t-7 7t12 8q13 -16 14 -9t13 1q8 10 12 -2t22 1q12 6 27 -5q-5 10 8 8t34 -7" fill="none" stroke="#ef7527" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" transform="rotate(0 120 150)"/>
+        <g transform="rotate(9 120 150)">
+          <path d="M32 202H172L196 210L172 218H32Z" fill="#ef7527"/>
+          <path d="M52 202V218M178 206 188 210 178 214Z" fill="none" stroke="#1d473d" stroke-width="3"/>
+        </g>
+        <rect x="4" y="251" width="232" height="48" fill="#f5f0dc"/>
+        <path d="M18 256H222" fill="none" stroke="#193e34" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#193e34" font-size="15" font-weight="680" letter-spacing="-0.3">3 birds</text>
+        <path d="M199 275l6 6 13 -14" fill="none" stroke="#193e34" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </symbol>
+    <symbol id="art-runbook" viewBox="0 0 240 304">
+      <defs>
+        <linearGradient id="runbook-paper" gradientTransform="rotate(63 .5 .5)">
+          <stop offset="0" stop-color="#665efd"/>
+          <stop offset="0.5" stop-color="#352fcf"/>
+          <stop offset="1" stop-color="#2920e8"/>
+        </linearGradient>
+      </defs>
+      <rect x="0" y="0" width="240" height="304" fill="url(#runbook-paper)"/>
+      <text x="17" y="49" fill="#ffffff" font-size="37" font-weight="651" letter-spacing="-2.41">Runbook</text>
+      <rect x="200" y="29" width="22" height="14" fill="none" rx="2" stroke="#ffffff" stroke-width="1.5"/>
+      <rect x="202" y="31" width="13" height="10" fill="#ffffff" rx="1"/>
+      <rect x="224" y="33" width="3" height="6" fill="#ffffff" rx="1"/>
+      <path d="M18 62H222" fill="none" stroke="#ffffff" stroke-width="0.95" opacity="0.67"/>
+      <g style="display:var(--first, inline)">
+        <g transform="rotate(-7 117 202)">
+          <rect x="53" y="78" width="128" height="145" fill="#fc733a" rx="3"/>
+          <path d="M68 100h87" fill="none" stroke="#4841f3" stroke-width="4"/>
+          <path d="M68 112h78" fill="none" stroke="#4841f3" stroke-width="1.4"/>
+          <path d="M68 124h69" fill="none" stroke="#4841f3" stroke-width="1.4"/>
+          <path d="M68 136h87" fill="none" stroke="#4841f3" stroke-width="1.4"/>
+          <path d="M68 148h78" fill="none" stroke="#4841f3" stroke-width="1.4"/>
+          <path d="M68 160h69" fill="none" stroke="#4841f3" stroke-width="1.4"/>
+          <path d="M68 172h87" fill="none" stroke="#4841f3" stroke-width="1.4"/>
+          <path d="M154 223 181 196H154Z" fill="#ffe29f"/>
+        </g>
+        <g transform="rotate(7 117 202)">
+          <rect x="53" y="78" width="128" height="145" fill="#ffe29f" rx="3"/>
+          <path d="M68 100h78" fill="none" stroke="#4841f3" stroke-width="4"/>
+          <path d="M68 112h69" fill="none" stroke="#4841f3" stroke-width="1.4"/>
+          <path d="M68 124h87" fill="none" stroke="#4841f3" stroke-width="1.4"/>
+          <path d="M68 136h78" fill="none" stroke="#4841f3" stroke-width="1.4"/>
+          <path d="M68 148h69" fill="none" stroke="#4841f3" stroke-width="1.4"/>
+          <path d="M68 160h87" fill="none" stroke="#4841f3" stroke-width="1.4"/>
+          <path d="M68 172h78" fill="none" stroke="#4841f3" stroke-width="1.4"/>
+          <path d="M154 223 181 196H154Z" fill="#fc733a"/>
+        </g>
+        <path d="M18 256H222" fill="none" stroke="#ffffff" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#ffffff" font-size="13.4" font-weight="580" letter-spacing="-0.4">Incident notes</text>
+        <g transform="translate(207,268) scale(1)">
+          <path d="M0 13 13 0M1 0H13V12" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+      </g>
+      <g style="display:var(--second, none)">
+        <g transform="rotate(-13 117 202)">
+          <rect x="53" y="78" width="128" height="145" fill="#fc733a" rx="3"/>
+          <path d="M68 100h87" fill="none" stroke="#4841f3" stroke-width="4"/>
+          <path d="M68 112h78" fill="none" stroke="#4841f3" stroke-width="1.4"/>
+          <path d="M68 124h69" fill="none" stroke="#4841f3" stroke-width="1.4"/>
+          <path d="M68 136h87" fill="none" stroke="#4841f3" stroke-width="1.4"/>
+          <path d="M68 148h78" fill="none" stroke="#4841f3" stroke-width="1.4"/>
+          <path d="M68 160h69" fill="none" stroke="#4841f3" stroke-width="1.4"/>
+          <path d="M68 172h87" fill="none" stroke="#4841f3" stroke-width="1.4"/>
+          <path d="M154 223 181 196H154Z" fill="#ffe29f"/>
+        </g>
+        <g transform="rotate(13 117 202)">
+          <rect x="53" y="78" width="128" height="145" fill="#ffe29f" rx="3"/>
+          <path d="M68 100h78" fill="none" stroke="#4841f3" stroke-width="4"/>
+          <path d="M68 112h69" fill="none" stroke="#4841f3" stroke-width="1.4"/>
+          <path d="M68 124h87" fill="none" stroke="#4841f3" stroke-width="1.4"/>
+          <path d="M68 136h78" fill="none" stroke="#4841f3" stroke-width="1.4"/>
+          <path d="M68 148h69" fill="none" stroke="#4841f3" stroke-width="1.4"/>
+          <path d="M68 160h87" fill="none" stroke="#4841f3" stroke-width="1.4"/>
+          <path d="M68 172h78" fill="none" stroke="#4841f3" stroke-width="1.4"/>
+          <path d="M154 223 181 196H154Z" fill="#fc733a"/>
+        </g>
+        <circle cx="156" cy="190" r="31" fill="#fc733a" stroke="#4841f3" stroke-width="3"/>
+        <path d="M142 191 152 203 172 179" fill="none" stroke="#4841f3" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect x="4" y="251" width="232" height="48" fill="#4841f3"/>
+        <path d="M18 256H222" fill="none" stroke="#ffffff" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#ffffff" font-size="15" font-weight="680" letter-spacing="-0.3">4 steps</text>
+        <path d="M199 275l6 6 13 -14" fill="none" stroke="#ffffff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </symbol>
+    <symbol id="art-brief" viewBox="0 0 240 304">
+      <rect x="0" y="0" width="240" height="304" fill="#f6f3ed"/>
+      <text x="17" y="49" fill="#191814" font-size="37" font-weight="651" letter-spacing="-2.41">Brief</text>
+      <text x="218" y="46" fill="#191814" font-size="14" font-weight="500" letter-spacing="-0.17" text-anchor="end" font-family="ui-monospace,Menlo,monospace">01</text>
+      <g style="display:var(--first, inline)">
+        <g transform="rotate(-7 117 202)">
+          <rect x="53" y="78" width="128" height="145" fill="#fe4820" rx="3"/>
+          <path d="M68 100h87" fill="none" stroke="#f6f3ed" stroke-width="4"/>
+          <path d="M68 112h78" fill="none" stroke="#f6f3ed" stroke-width="1.4"/>
+          <path d="M68 124h69" fill="none" stroke="#f6f3ed" stroke-width="1.4"/>
+          <path d="M68 136h87" fill="none" stroke="#f6f3ed" stroke-width="1.4"/>
+          <path d="M68 148h78" fill="none" stroke="#f6f3ed" stroke-width="1.4"/>
+          <path d="M68 160h69" fill="none" stroke="#f6f3ed" stroke-width="1.4"/>
+          <path d="M68 172h87" fill="none" stroke="#f6f3ed" stroke-width="1.4"/>
+          <path d="M154 223 181 196H154Z" fill="#1c211c"/>
+        </g>
+        <g transform="rotate(7 117 202)">
+          <rect x="53" y="78" width="128" height="145" fill="#1c211c" rx="3"/>
+          <path d="M68 100h78" fill="none" stroke="#f6f3ed" stroke-width="4"/>
+          <path d="M68 112h69" fill="none" stroke="#f6f3ed" stroke-width="1.4"/>
+          <path d="M68 124h87" fill="none" stroke="#f6f3ed" stroke-width="1.4"/>
+          <path d="M68 136h78" fill="none" stroke="#f6f3ed" stroke-width="1.4"/>
+          <path d="M68 148h69" fill="none" stroke="#f6f3ed" stroke-width="1.4"/>
+          <path d="M68 160h87" fill="none" stroke="#f6f3ed" stroke-width="1.4"/>
+          <path d="M68 172h78" fill="none" stroke="#f6f3ed" stroke-width="1.4"/>
+          <path d="M154 223 181 196H154Z" fill="#fe4820"/>
+        </g>
+        <path d="M18 256H222" fill="none" stroke="#191814" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#191814" font-size="13.4" font-weight="580" letter-spacing="-0.4">Design brief</text>
+        <g transform="translate(207,268) scale(1)">
+          <path d="M0 13 13 0M1 0H13V12" fill="none" stroke="#191814" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+      </g>
+      <g style="display:var(--second, none)">
+        <g transform="rotate(-13 117 202)">
+          <rect x="53" y="78" width="128" height="145" fill="#fe4820" rx="3"/>
+          <path d="M68 100h87" fill="none" stroke="#f6f3ed" stroke-width="4"/>
+          <path d="M68 112h78" fill="none" stroke="#f6f3ed" stroke-width="1.4"/>
+          <path d="M68 124h69" fill="none" stroke="#f6f3ed" stroke-width="1.4"/>
+          <path d="M68 136h87" fill="none" stroke="#f6f3ed" stroke-width="1.4"/>
+          <path d="M68 148h78" fill="none" stroke="#f6f3ed" stroke-width="1.4"/>
+          <path d="M68 160h69" fill="none" stroke="#f6f3ed" stroke-width="1.4"/>
+          <path d="M68 172h87" fill="none" stroke="#f6f3ed" stroke-width="1.4"/>
+          <path d="M154 223 181 196H154Z" fill="#1c211c"/>
+        </g>
+        <g transform="rotate(13 117 202)">
+          <rect x="53" y="78" width="128" height="145" fill="#1c211c" rx="3"/>
+          <path d="M68 100h78" fill="none" stroke="#f6f3ed" stroke-width="4"/>
+          <path d="M68 112h69" fill="none" stroke="#f6f3ed" stroke-width="1.4"/>
+          <path d="M68 124h87" fill="none" stroke="#f6f3ed" stroke-width="1.4"/>
+          <path d="M68 136h78" fill="none" stroke="#f6f3ed" stroke-width="1.4"/>
+          <path d="M68 148h69" fill="none" stroke="#f6f3ed" stroke-width="1.4"/>
+          <path d="M68 160h87" fill="none" stroke="#f6f3ed" stroke-width="1.4"/>
+          <path d="M68 172h78" fill="none" stroke="#f6f3ed" stroke-width="1.4"/>
+          <path d="M154 223 181 196H154Z" fill="#fe4820"/>
+        </g>
+        <circle cx="156" cy="190" r="31" fill="#fe4820" stroke="#f6f3ed" stroke-width="3"/>
+        <path d="M142 191 152 203 172 179" fill="none" stroke="#f6f3ed" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect x="4" y="251" width="232" height="48" fill="#f6f3ed"/>
+        <path d="M18 256H222" fill="none" stroke="#191814" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#191814" font-size="15" font-weight="680" letter-spacing="-0.3">19:00</text>
+        <path d="M199 275l6 6 13 -14" fill="none" stroke="#191814" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </symbol>
+    <symbol id="art-tint" viewBox="0 0 240 304">
+      <rect x="0" y="0" width="240" height="304" fill="#f7f4eb"/>
+      <text x="16" y="49" fill="#1c1712" font-size="36" font-weight="655" letter-spacing="-2.09">Tint</text>
+      <circle cx="207" cy="37" r="6" fill="#1c1712"/>
+      <g style="display:var(--first, inline)">
+        <circle cx="84" cy="147" r="68" fill="#ff692d"/>
+        <circle cx="147" cy="147" r="68" fill="#3537f2"/>
+        <path d="M115.5 86.8 A68 68 0 0 1 115.5 207.2A68 68 0 0 1 115.5 86.8Z" fill="#251336"/>
+        <text x="120" y="238" fill="#1c1712" font-size="14" font-weight="550" letter-spacing="0.21" text-anchor="middle" font-family="ui-monospace,Menlo,monospace">#3537F2</text>
+        <path d="M18 256H222" fill="none" stroke="#1c1712" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#1c1712" font-size="13.4" font-weight="580" letter-spacing="-0.4">Colour pair</text>
+        <g transform="translate(207,268) scale(1)">
+          <path d="M0 13 13 0M1 0H13V12" fill="none" stroke="#1c1712" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+      </g>
+      <g style="display:var(--second, none)">
+        <circle cx="84" cy="147" r="68" fill="#ff692d"/>
+        <circle cx="147" cy="147" r="68" fill="#146457"/>
+        <path d="M115.5 86.8 A68 68 0 0 1 115.5 207.2A68 68 0 0 1 115.5 86.8Z" fill="#152822"/>
+        <text x="120" y="238" fill="#1c1712" font-size="14" font-weight="550" letter-spacing="0.21" text-anchor="middle" font-family="ui-monospace,Menlo,monospace">#146457</text>
+        <rect x="4" y="251" width="232" height="48" fill="#f7f4eb"/>
+        <path d="M18 256H222" fill="none" stroke="#1c1712" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#1c1712" font-size="15" font-weight="680" letter-spacing="-0.3">#146457</text>
+        <path d="M199 275l6 6 13 -14" fill="none" stroke="#1c1712" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </symbol>
+    <symbol id="art-bake" viewBox="0 0 240 304">
+      <rect x="0" y="0" width="240" height="304" fill="#8f5aef"/>
+      <text x="16" y="49" fill="#ffffff" font-size="36" font-weight="655" letter-spacing="-2.09">Bake</text>
+      <circle cx="207" cy="37" r="6" fill="#ffffff"/>
+      <g style="display:var(--first, inline)">
+        <g transform="rotate(0 120 151)">
+          <path d="M120 151L120 84A67 67 0 0 1 187.0 151.0Z" fill="#f36d35" stroke="#8f5aef" stroke-width="4"/>
+          <circle cx="148.28" cy="122.72" r="6" fill="#ffffff"/>
+        </g>
+        <g transform="rotate(90 120 151)">
+          <path d="M120 151L120 84A67 67 0 0 1 187.0 151.0Z" fill="#ffea74" stroke="#8f5aef" stroke-width="4"/>
+          <circle cx="148.28" cy="122.72" r="6" fill="#ffffff"/>
+        </g>
+        <g transform="rotate(180 120 151)">
+          <path d="M120 151L120 84A67 67 0 0 1 187.0 151.0Z" fill="#ffea74" stroke="#8f5aef" stroke-width="4"/>
+          <circle cx="148.28" cy="122.72" r="6" fill="#ffffff"/>
+        </g>
+        <g transform="rotate(270 120 151)">
+          <path d="M120 151L120 84A67 67 0 0 1 187.0 151.0Z" fill="#ffea74" stroke="#8f5aef" stroke-width="4"/>
+          <circle cx="148.28" cy="122.72" r="6" fill="#ffffff"/>
+        </g>
+        <text x="120" y="240" fill="#ffffff" font-size="17" font-weight="650" letter-spacing="-0.99" text-anchor="middle">200 g</text>
+        <path d="M18 256H222" fill="none" stroke="#ffffff" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#ffffff" font-size="13.4" font-weight="580" letter-spacing="-0.4">Recipe scaler</text>
+        <g transform="translate(207,268) scale(1)">
+          <path d="M0 13 13 0M1 0H13V12" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+      </g>
+      <g style="display:var(--second, none)">
+        <g transform="rotate(0 120 151)">
+          <path d="M120 151L120 84A67 67 0 0 1 178.0 117.5Z" fill="#f36d35" stroke="#8f5aef" stroke-width="4"/>
+          <circle cx="140" cy="116.36" r="6" fill="#ffffff"/>
+        </g>
+        <g transform="rotate(60 120 151)">
+          <path d="M120 151L120 84A67 67 0 0 1 178.0 117.5Z" fill="#ffea74" stroke="#8f5aef" stroke-width="4"/>
+          <circle cx="140" cy="116.36" r="6" fill="#ffffff"/>
+        </g>
+        <g transform="rotate(120 120 151)">
+          <path d="M120 151L120 84A67 67 0 0 1 178.0 117.5Z" fill="#ffea74" stroke="#8f5aef" stroke-width="4"/>
+          <circle cx="140" cy="116.36" r="6" fill="#ffffff"/>
+        </g>
+        <g transform="rotate(180 120 151)">
+          <path d="M120 151L120 84A67 67 0 0 1 178.0 117.5Z" fill="#ffea74" stroke="#8f5aef" stroke-width="4"/>
+          <circle cx="140" cy="116.36" r="6" fill="#ffffff"/>
+        </g>
+        <g transform="rotate(240 120 151)">
+          <path d="M120 151L120 84A67 67 0 0 1 178.0 117.5Z" fill="#ffea74" stroke="#8f5aef" stroke-width="4"/>
+          <circle cx="140" cy="116.36" r="6" fill="#ffffff"/>
+        </g>
+        <g transform="rotate(300 120 151)">
+          <path d="M120 151L120 84A67 67 0 0 1 178.0 117.5Z" fill="#ffea74" stroke="#8f5aef" stroke-width="4"/>
+          <circle cx="140" cy="116.36" r="6" fill="#ffffff"/>
+        </g>
+        <text x="120" y="240" fill="#ffffff" font-size="17" font-weight="650" letter-spacing="-0.99" text-anchor="middle">300 g</text>
+        <rect x="4" y="251" width="232" height="48" fill="#8f5aef"/>
+        <path d="M18 256H222" fill="none" stroke="#ffffff" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#ffffff" font-size="15" font-weight="680" letter-spacing="-0.3">300 g</text>
+        <path d="M199 275l6 6 13 -14" fill="none" stroke="#ffffff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </symbol>
+    <symbol id="art-frame" viewBox="0 0 240 304">
+      <rect x="0" y="0" width="240" height="304" fill="#96e1fa"/>
+      <text x="16" y="49" fill="#102027" font-size="36" font-weight="655" letter-spacing="-2.09">Frame</text>
+      <circle cx="207" cy="37" r="6" fill="#102027"/>
+      <g style="display:var(--first, inline)">
+        <rect x="14" y="85" width="212" height="141" fill="#dfeffd" rx="4"/>
+        <circle cx="134" cy="127" r="22" fill="#ea672c"/>
+        <path d="M14 207 77 154 113 177 166 137 226 174V226H14Z" fill="#203d78"/>
+        <path d="M14 178 126 207 198 180 226 193V226H14Z" fill="#102027"/>
+        <rect x="14" y="85" width="212" height="141" fill="none" stroke="#102027" stroke-width="3"/>
+        <path d="M18 256H222" fill="none" stroke="#102027" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#102027" font-size="13.4" font-weight="580" letter-spacing="-0.4">Crop tool</text>
+        <g transform="translate(207,268) scale(1)">
+          <path d="M0 13 13 0M1 0H13V12" fill="none" stroke="#102027" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+      </g>
+      <g style="display:var(--second, none)">
+        <rect x="14" y="85" width="212" height="141" fill="#dfeffd" rx="4"/>
+        <circle cx="134" cy="127" r="22" fill="#ea672c"/>
+        <path d="M14 207 77 154 113 177 166 137 226 174V226H14Z" fill="#203d78"/>
+        <path d="M14 178 126 207 198 180 226 193V226H14Z" fill="#102027"/>
+        <rect x="14" y="85" width="35.5" height="141" fill="#102027" opacity="0.69"/>
+        <rect x="190.5" y="85" width="35.5" height="141" fill="#102027" opacity="0.69"/>
+        <rect x="49.5" y="85" width="141" height="141" fill="none" stroke="#fffdf6" stroke-width="3"/>
+        <rect x="4" y="251" width="232" height="48" fill="#96e1fa"/>
+        <path d="M18 256H222" fill="none" stroke="#102027" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#102027" font-size="15" font-weight="680" letter-spacing="-0.3">1 : 1</text>
+        <path d="M199 275l6 6 13 -14" fill="none" stroke="#102027" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </symbol>
+    <symbol id="art-rally" viewBox="0 0 240 304">
+      <rect x="0" y="0" width="240" height="304" fill="#006949"/>
+      <text x="16" y="49" fill="#ffffff" font-size="36" font-weight="655" letter-spacing="-2.09">Rally</text>
+      <circle cx="207" cy="37" r="6" fill="#ffffff"/>
+      <g style="display:var(--first, inline)">
+        <rect x="18" y="73" width="205" height="144" fill="none" stroke="#ffffff" stroke-width="2"/>
+        <path d="M120 73V217M18 84H223M18 206H223M68 84V206M170 84V206M68 145H170" fill="none" stroke="#ffffff" stroke-width="2"/>
+        <circle cx="76" cy="126" r="24" fill="#cefe47"/>
+        <text x="120" y="247" fill="#ffffff" font-size="21" font-weight="650" letter-spacing="-1.22" text-anchor="middle">9–10</text>
+        <path d="M18 256H222" fill="none" stroke="#ffffff" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#ffffff" font-size="13.4" font-weight="580" letter-spacing="-0.4">Score keeper</text>
+        <g transform="translate(207,268) scale(1)">
+          <path d="M0 13 13 0M1 0H13V12" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+      </g>
+      <g style="display:var(--second, none)">
+        <rect x="18" y="73" width="205" height="144" fill="none" stroke="#ffffff" stroke-width="2"/>
+        <path d="M120 73V217M18 84H223M18 206H223M68 84V206M170 84V206M68 145H170" fill="none" stroke="#ffffff" stroke-width="2"/>
+        <circle cx="165" cy="126" r="24" fill="#cefe47"/>
+        <text x="120" y="247" fill="#ffffff" font-size="21" font-weight="650" letter-spacing="-1.22" text-anchor="middle">10–10</text>
+        <rect x="4" y="251" width="232" height="48" fill="#006949"/>
+        <path d="M18 256H222" fill="none" stroke="#ffffff" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#ffffff" font-size="15" font-weight="680" letter-spacing="-0.3">10–10</text>
+        <path d="M199 275l6 6 13 -14" fill="none" stroke="#ffffff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </symbol>
+    <symbol id="art-via" viewBox="0 0 240 304">
+      <rect x="0" y="0" width="240" height="304" fill="#fbc0b0"/>
+      <text x="17" y="49" fill="#241826" font-size="39" font-weight="651" letter-spacing="-2.54">Via</text>
+      <circle cx="205" cy="38" r="11" fill="#fff4d9"/>
+      <circle cx="214" cy="38" r="11" fill="#fff4d9" stroke="#fbc0b0" stroke-width="2"/>
+      <g style="display:var(--first, inline)">
+        <circle cx="181" cy="121" r="28" fill="#fff4d9"/>
+        <path d="M-2 145 21 127 36 131 71 104 109 147 139 143 173 156 184 156 200 140 222 146 243 124V230H-2Z" fill="#193b39"/>
+        <path d="M-20 164h80m13 0h43" fill="none" stroke="#fff4d9" stroke-width="1.5"/>
+        <path d="M-9 171h101m13 0h46" fill="none" stroke="#fff4d9" stroke-width="1.5"/>
+        <path d="M2 178h122m13 0h49" fill="none" stroke="#fff4d9" stroke-width="1.5"/>
+        <path d="M-20 185h143m13 0h52" fill="none" stroke="#fff4d9" stroke-width="1.5"/>
+        <path d="M-9 192h164m13 0h55" fill="none" stroke="#fff4d9" stroke-width="1.5"/>
+        <path d="M2 199h85m13 0h58" fill="none" stroke="#fff4d9" stroke-width="1.5"/>
+        <path d="M-20 206h106m13 0h61" fill="none" stroke="#fff4d9" stroke-width="1.5"/>
+        <path d="M-9 213h127m13 0h64" fill="none" stroke="#fff4d9" stroke-width="1.5"/>
+        <path d="M2 220h148m13 0h67" fill="none" stroke="#fff4d9" stroke-width="1.5"/>
+        <g transform="translate(121 187)">
+          <path d="M0 0V-43L-20 -2Z M3 0V-28L16 0Z M-26 4H21L13 10H-17Z" fill="#fff4d9"/>
+        </g>
+        <path d="M18 256H222" fill="none" stroke="#241826" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#241826" font-size="13.4" font-weight="580" letter-spacing="-0.4">Travel studio</text>
+        <g transform="translate(207,268) scale(1)">
+          <path d="M0 13 13 0M1 0H13V12" fill="none" stroke="#241826" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+      </g>
+      <g style="display:var(--second, none)">
+        <circle cx="85" cy="121" r="28" fill="#fff4d9"/>
+        <path d="M-2 145 21 127 36 131 71 104 109 147 139 143 173 156 184 156 200 140 222 146 243 124V230H-2Z" fill="#193b39"/>
+        <path d="M-20 164h80m13 0h43" fill="none" stroke="#fff4d9" stroke-width="1.5"/>
+        <path d="M-9 171h101m13 0h46" fill="none" stroke="#fff4d9" stroke-width="1.5"/>
+        <path d="M2 178h122m13 0h49" fill="none" stroke="#fff4d9" stroke-width="1.5"/>
+        <path d="M-20 185h143m13 0h52" fill="none" stroke="#fff4d9" stroke-width="1.5"/>
+        <path d="M-9 192h164m13 0h55" fill="none" stroke="#fff4d9" stroke-width="1.5"/>
+        <path d="M2 199h85m13 0h58" fill="none" stroke="#fff4d9" stroke-width="1.5"/>
+        <path d="M-20 206h106m13 0h61" fill="none" stroke="#fff4d9" stroke-width="1.5"/>
+        <path d="M-9 213h127m13 0h64" fill="none" stroke="#fff4d9" stroke-width="1.5"/>
+        <path d="M2 220h148m13 0h67" fill="none" stroke="#fff4d9" stroke-width="1.5"/>
+        <g transform="translate(175 187)">
+          <path d="M0 0V-43L-20 -2Z M3 0V-28L16 0Z M-26 4H21L13 10H-17Z" fill="#fff4d9"/>
+        </g>
+        <rect x="4" y="251" width="232" height="48" fill="#fbc0b0"/>
+        <path d="M18 256H222" fill="none" stroke="#241826" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#241826" font-size="15" font-weight="680" letter-spacing="-0.3">09:40</text>
+        <path d="M199 275l6 6 13 -14" fill="none" stroke="#241826" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </symbol>
+    <symbol id="art-loop" viewBox="0 0 240 304">
+      <rect x="0" y="0" width="240" height="304" fill="#642faa"/>
+      <text x="17" y="49" fill="#fffef3" font-size="39" font-weight="651" letter-spacing="-2.54">Loop</text>
+      <g style="display:var(--first, inline)">
+        <g transform="translate(0 0) scale(1,1)">
+          <ellipse cx="121" cy="154" rx="70" ry="67" fill="none" transform="rotate(0 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="69.63" ry="64.86" fill="none" transform="rotate(8.4 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="69.26" ry="62.72" fill="none" transform="rotate(16.8 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="68.89" ry="60.58" fill="none" transform="rotate(25.2 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="68.52" ry="58.44" fill="none" transform="rotate(33.6 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="68.15" ry="56.3" fill="none" transform="rotate(42 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="67.78" ry="54.16" fill="none" transform="rotate(50.4 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="67.41" ry="52.02" fill="none" transform="rotate(58.8 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="67.04" ry="49.88" fill="none" transform="rotate(67.2 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="66.67" ry="47.74" fill="none" transform="rotate(75.6 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="66.3" ry="45.6" fill="none" transform="rotate(84 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="65.93" ry="43.46" fill="none" transform="rotate(92.4 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="65.56" ry="41.32" fill="none" transform="rotate(100.8 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="65.19" ry="39.18" fill="none" transform="rotate(109.2 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="64.82" ry="37.04" fill="none" transform="rotate(117.6 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="64.45" ry="34.9" fill="none" transform="rotate(126 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="64.08" ry="32.76" fill="none" transform="rotate(134.4 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="63.71" ry="30.62" fill="none" transform="rotate(142.8 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="63.34" ry="28.48" fill="none" transform="rotate(151.2 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="62.97" ry="26.34" fill="none" transform="rotate(159.6 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="62.6" ry="24.2" fill="none" transform="rotate(168 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="62.23" ry="22.06" fill="none" transform="rotate(176.4 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="61.86" ry="19.92" fill="none" transform="rotate(184.8 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="61.49" ry="17.78" fill="none" transform="rotate(193.2 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="61.12" ry="15.64" fill="none" transform="rotate(201.6 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="60.75" ry="13.5" fill="none" transform="rotate(210 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="60.38" ry="11.36" fill="none" transform="rotate(218.4 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="60.01" ry="9.22" fill="none" transform="rotate(226.8 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="59.64" ry="7.08" fill="none" transform="rotate(235.2 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="59.27" ry="4.94" fill="none" transform="rotate(243.6 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+        </g>
+        <path d="M18 256H222" fill="none" stroke="#fffef3" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#fffef3" font-size="13.4" font-weight="580" letter-spacing="-0.4">Pitch review</text>
+        <g transform="translate(207,268) scale(1)">
+          <path d="M0 13 13 0M1 0H13V12" fill="none" stroke="#fffef3" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+      </g>
+      <g style="display:var(--second, none)">
+        <g transform="translate(0 72.38) scale(1,0.53)">
+          <ellipse cx="121" cy="154" rx="70" ry="67" fill="none" transform="rotate(0 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="69.63" ry="64.86" fill="none" transform="rotate(8.4 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="69.26" ry="62.72" fill="none" transform="rotate(16.8 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="68.89" ry="60.58" fill="none" transform="rotate(25.2 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="68.52" ry="58.44" fill="none" transform="rotate(33.6 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="68.15" ry="56.3" fill="none" transform="rotate(42 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="67.78" ry="54.16" fill="none" transform="rotate(50.4 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="67.41" ry="52.02" fill="none" transform="rotate(58.8 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="67.04" ry="49.88" fill="none" transform="rotate(67.2 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="66.67" ry="47.74" fill="none" transform="rotate(75.6 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="66.3" ry="45.6" fill="none" transform="rotate(84 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="65.93" ry="43.46" fill="none" transform="rotate(92.4 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="65.56" ry="41.32" fill="none" transform="rotate(100.8 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="65.19" ry="39.18" fill="none" transform="rotate(109.2 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="64.82" ry="37.04" fill="none" transform="rotate(117.6 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="64.45" ry="34.9" fill="none" transform="rotate(126 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="64.08" ry="32.76" fill="none" transform="rotate(134.4 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="63.71" ry="30.62" fill="none" transform="rotate(142.8 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="63.34" ry="28.48" fill="none" transform="rotate(151.2 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="62.97" ry="26.34" fill="none" transform="rotate(159.6 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="62.6" ry="24.2" fill="none" transform="rotate(168 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="62.23" ry="22.06" fill="none" transform="rotate(176.4 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="61.86" ry="19.92" fill="none" transform="rotate(184.8 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="61.49" ry="17.78" fill="none" transform="rotate(193.2 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="61.12" ry="15.64" fill="none" transform="rotate(201.6 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="60.75" ry="13.5" fill="none" transform="rotate(210 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="60.38" ry="11.36" fill="none" transform="rotate(218.4 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="60.01" ry="9.22" fill="none" transform="rotate(226.8 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="59.64" ry="7.08" fill="none" transform="rotate(235.2 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+          <ellipse cx="121" cy="154" rx="59.27" ry="4.94" fill="none" transform="rotate(243.6 121 154)" stroke="#fffbe1" stroke-width="1.35"/>
+        </g>
+        <rect x="4" y="251" width="232" height="48" fill="#642faa"/>
+        <path d="M18 256H222" fill="none" stroke="#fffef3" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#fffef3" font-size="15" font-weight="680" letter-spacing="-0.3">02</text>
+        <path d="M199 275l6 6 13 -14" fill="none" stroke="#fffef3" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </symbol>
+    <symbol id="art-etna" viewBox="0 0 240 304">
+      <rect x="0" y="0" width="240" height="304" fill="#3049ec"/>
+      <text x="17" y="49" fill="#ffffff" font-size="39" font-weight="651" letter-spacing="-2.54">Etna</text>
+      <g style="display:var(--first, inline)">
+        <g transform="rotate(-23 80 201)">
+          <rect x="44" y="69" width="72" height="153" fill="#fdf2df" rx="5"/>
+          <rect x="47" y="186" width="66" height="33" fill="#fffdf5"/>
+          <circle cx="80" cy="201" r="5" fill="#3049ec"/>
+        </g>
+        <g transform="rotate(0 80 201)">
+          <rect x="44" y="69" width="72" height="153" fill="#ffcd45" rx="5"/>
+          <rect x="47" y="186" width="66" height="33" fill="#fffdf5"/>
+          <circle cx="80" cy="201" r="5" fill="#3049ec"/>
+        </g>
+        <g transform="rotate(23 80 201)">
+          <rect x="44" y="69" width="72" height="153" fill="#fa4e2c" rx="5"/>
+          <rect x="47" y="186" width="66" height="33" fill="#fffdf5"/>
+          <circle cx="80" cy="201" r="5" fill="#3049ec"/>
+        </g>
+        <path d="M18 256H222" fill="none" stroke="#ffffff" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#ffffff" font-size="13.4" font-weight="580" letter-spacing="-0.4">Brand review</text>
+        <g transform="translate(207,268) scale(1)">
+          <path d="M0 13 13 0M1 0H13V12" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+      </g>
+      <g style="display:var(--second, none)">
+        <g transform="rotate(-23 80 201)">
+          <rect x="44" y="69" width="72" height="153" fill="#fdf2df" rx="5"/>
+          <rect x="47" y="186" width="66" height="33" fill="#fffdf5"/>
+          <circle cx="80" cy="201" r="5" fill="#3049ec"/>
+        </g>
+        <g transform="rotate(0 80 201)">
+          <rect x="44" y="69" width="72" height="153" fill="#ffcd45" rx="5"/>
+          <rect x="47" y="186" width="66" height="33" fill="#fffdf5"/>
+          <circle cx="80" cy="201" r="5" fill="#3049ec"/>
+        </g>
+        <g transform="rotate(23 80 201)">
+          <rect x="44" y="69" width="72" height="153" fill="#9b2419" rx="5"/>
+          <rect x="47" y="186" width="66" height="33" fill="#fffdf5"/>
+          <circle cx="80" cy="201" r="5" fill="#3049ec"/>
+        </g>
+        <rect x="4" y="251" width="232" height="48" fill="#3049ec"/>
+        <path d="M18 256H222" fill="none" stroke="#ffffff" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#ffffff" font-size="15" font-weight="680" letter-spacing="-0.3">#9B2419</text>
+        <path d="M199 275l6 6 13 -14" fill="none" stroke="#ffffff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </symbol>
+    <symbol id="art-press" viewBox="0 0 240 304">
+      <rect x="0" y="0" width="240" height="304" fill="#ff6954"/>
+      <text x="17" y="49" fill="#151515" font-size="39" font-weight="651" letter-spacing="-2.54">Press</text>
+      <g style="display:var(--first, inline)">
+        <path d="M0 99H240M0 135H240M0 208H240" fill="none" stroke="#151515" stroke-width="0.9" stroke-dasharray="4 3" opacity=".65"/>
+        <text x="16" y="207" fill="#171619" font-size="124" font-weight="660" letter-spacing="-9.92">Gg</text>
+        <path d="M18 256H222" fill="none" stroke="#151515" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#151515" font-size="13.4" font-weight="580" letter-spacing="-0.4">Type proof</text>
+        <g transform="translate(207,268) scale(1)">
+          <path d="M0 13 13 0M1 0H13V12" fill="none" stroke="#151515" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+      </g>
+      <g style="display:var(--second, none)">
+        <path d="M0 99H240M0 135H240M0 208H240" fill="none" stroke="#151515" stroke-width="0.9" stroke-dasharray="4 3" opacity=".65"/>
+        <text x="16" y="207" fill="#171619" font-size="124" font-weight="660" letter-spacing="-9.92" font-family="Georgia,serif" font-style="italic">Gg</text>
+        <rect x="4" y="251" width="232" height="48" fill="#ff6954"/>
+        <path d="M18 256H222" fill="none" stroke="#151515" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#151515" font-size="15" font-weight="680" letter-spacing="-0.3">Gg</text>
+        <path d="M199 275l6 6 13 -14" fill="none" stroke="#151515" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </symbol>
+    <symbol id="art-visits" viewBox="0 0 240 304">
+      <rect x="0" y="0" width="240" height="304" fill="#f6f4ed"/>
+      <text x="16" y="49" fill="#172121" font-size="36" font-weight="655" letter-spacing="-2.09">Visits</text>
+      <circle cx="207" cy="37" r="6" fill="#172121"/>
+      <g style="display:var(--first, inline)">
+        <text x="18" y="118" fill="#172121" font-size="53" font-weight="650" letter-spacing="-3.02">4,820</text>
+        <rect x="19" y="202" width="17" height="18" fill="#009a67" rx="3"/>
+        <rect x="42" y="183" width="17" height="37" fill="#009a67" rx="3"/>
+        <rect x="65" y="188" width="17" height="32" fill="#009a67" rx="3"/>
+        <rect x="88" y="158" width="17" height="62" fill="#009a67" rx="3"/>
+        <rect x="111" y="167" width="17" height="53" fill="#009a67" rx="3"/>
+        <rect x="134" y="176" width="17" height="44" fill="#009a67" rx="3"/>
+        <rect x="157" y="169" width="17" height="51" fill="#e45b22" rx="3"/>
+        <rect x="180" y="145" width="17" height="75" fill="#e45b22" rx="3"/>
+        <rect x="203" y="136" width="17" height="84" fill="#e45b22" rx="3"/>
+        <path d="M18 230H220" fill="none" stroke="#172121" stroke-width="1.4"/>
+        <path d="M18 256H222" fill="none" stroke="#172121" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#172121" font-size="13.4" font-weight="580" letter-spacing="-0.4">Web analytics</text>
+        <g transform="translate(207,268) scale(1)">
+          <path d="M0 13 13 0M1 0H13V12" fill="none" stroke="#172121" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+      </g>
+      <g style="display:var(--second, none)">
+        <text x="18" y="118" fill="#172121" font-size="53" font-weight="650" letter-spacing="-3.02">1,720</text>
+        <rect x="19" y="202" width="17" height="18" fill="#009a67" rx="3"/>
+        <rect x="42" y="196" width="17" height="24" fill="#009a67" rx="3"/>
+        <rect x="65" y="203" width="17" height="17" fill="#009a67" rx="3"/>
+        <rect x="88" y="194" width="17" height="26" fill="#009a67" rx="3"/>
+        <rect x="111" y="184" width="17" height="36" fill="#009a67" rx="3"/>
+        <rect x="134" y="196" width="17" height="24" fill="#009a67" rx="3"/>
+        <rect x="157" y="187" width="17" height="33" fill="#e45b22" rx="3"/>
+        <rect x="180" y="181" width="17" height="39" fill="#e45b22" rx="3"/>
+        <rect x="203" y="187" width="17" height="33" fill="#e45b22" rx="3"/>
+        <path d="M18 230H220" fill="none" stroke="#172121" stroke-width="1.4"/>
+        <rect x="4" y="251" width="232" height="48" fill="#f6f4ed"/>
+        <path d="M18 256H222" fill="none" stroke="#172121" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#172121" font-size="15" font-weight="680" letter-spacing="-0.3">1,720</text>
+        <path d="M199 275l6 6 13 -14" fill="none" stroke="#172121" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </symbol>
+    <symbol id="art-budget" viewBox="0 0 240 304">
+      <rect x="0" y="0" width="240" height="304" fill="#334cff"/>
+      <text x="16" y="49" fill="white" font-size="36" font-weight="655" letter-spacing="-2.09">Budget</text>
+      <circle cx="207" cy="37" r="6" fill="white"/>
+      <g style="display:var(--first, inline)">
+        <circle cx="120" cy="154" r="65" fill="none" stroke="white" stroke-width="19" opacity="0.13"/>
+        <circle cx="120" cy="154" r="65" fill="none" stroke="#fdff8a" stroke-width="19" transform="rotate(-90 120 154)" stroke-dasharray="245.04 408.41"/>
+        <text x="120" y="166" fill="white" font-size="38" font-weight="650" letter-spacing="-2.2" text-anchor="middle">60%</text>
+        <path d="M18 256H222" fill="none" stroke="white" stroke-width="0.95"/>
+        <text x="18" y="281" fill="white" font-size="13.4" font-weight="580" letter-spacing="-0.4">Project spend</text>
+        <g transform="translate(207,268) scale(1)">
+          <path d="M0 13 13 0M1 0H13V12" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+      </g>
+      <g style="display:var(--second, none)">
+        <circle cx="120" cy="154" r="65" fill="none" stroke="white" stroke-width="19" opacity="0.13"/>
+        <circle cx="120" cy="154" r="65" fill="none" stroke="#fdff8a" stroke-width="19" transform="rotate(-90 120 154)" stroke-dasharray="306.31 408.41"/>
+        <text x="120" y="166" fill="white" font-size="38" font-weight="650" letter-spacing="-2.2" text-anchor="middle">75%</text>
+        <rect x="4" y="251" width="232" height="48" fill="#334cff"/>
+        <path d="M18 256H222" fill="none" stroke="white" stroke-width="0.95"/>
+        <text x="18" y="281" fill="white" font-size="15" font-weight="680" letter-spacing="-0.3">75%</text>
+        <path d="M199 275l6 6 13 -14" fill="none" stroke="white" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </symbol>
+    <symbol id="art-display" viewBox="0 0 240 304">
+      <rect x="0" y="0" width="240" height="304" fill="#f95b26"/>
+      <text x="16" y="49" fill="#171614" font-size="36" font-weight="655" letter-spacing="-2.09">Display</text>
+      <circle cx="207" cy="37" r="6" fill="#171614"/>
+      <g style="display:var(--first, inline)">
+        <text x="15" y="173" fill="#1c1512" font-size="116" font-weight="350" letter-spacing="-9.16">Ag</text>
+        <path d="M25 212H210" fill="none" stroke="#1c1512" stroke-width="3"/>
+        <circle cx="60" cy="212" r="12" fill="#ffdcc8" stroke="#1c1512" stroke-width="3"/>
+        <path d="M25 227v6" fill="none" stroke="#1c1512" stroke-width="1"/>
+        <path d="M48 227v6" fill="none" stroke="#1c1512" stroke-width="1"/>
+        <path d="M71 227v6" fill="none" stroke="#1c1512" stroke-width="1"/>
+        <path d="M94 227v6" fill="none" stroke="#1c1512" stroke-width="1"/>
+        <path d="M117 227v6" fill="none" stroke="#1c1512" stroke-width="1"/>
+        <path d="M140 227v6" fill="none" stroke="#1c1512" stroke-width="1"/>
+        <path d="M163 227v6" fill="none" stroke="#1c1512" stroke-width="1"/>
+        <path d="M186 227v6" fill="none" stroke="#1c1512" stroke-width="1"/>
+        <path d="M209 227v6" fill="none" stroke="#1c1512" stroke-width="1"/>
+        <path d="M18 256H222" fill="none" stroke="#171614" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#171614" font-size="13.4" font-weight="580" letter-spacing="-0.4">Type tool</text>
+        <g transform="translate(207,268) scale(1)">
+          <path d="M0 13 13 0M1 0H13V12" fill="none" stroke="#171614" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+      </g>
+      <g style="display:var(--second, none)">
+        <text x="15" y="173" fill="#1c1512" font-size="116" font-weight="800" letter-spacing="-9.16">Ag</text>
+        <path d="M25 212H210" fill="none" stroke="#1c1512" stroke-width="3"/>
+        <circle cx="184" cy="212" r="12" fill="#ffdcc8" stroke="#1c1512" stroke-width="3"/>
+        <path d="M25 227v6" fill="none" stroke="#1c1512" stroke-width="1"/>
+        <path d="M48 227v6" fill="none" stroke="#1c1512" stroke-width="1"/>
+        <path d="M71 227v6" fill="none" stroke="#1c1512" stroke-width="1"/>
+        <path d="M94 227v6" fill="none" stroke="#1c1512" stroke-width="1"/>
+        <path d="M117 227v6" fill="none" stroke="#1c1512" stroke-width="1"/>
+        <path d="M140 227v6" fill="none" stroke="#1c1512" stroke-width="1"/>
+        <path d="M163 227v6" fill="none" stroke="#1c1512" stroke-width="1"/>
+        <path d="M186 227v6" fill="none" stroke="#1c1512" stroke-width="1"/>
+        <path d="M209 227v6" fill="none" stroke="#1c1512" stroke-width="1"/>
+        <rect x="4" y="251" width="232" height="48" fill="#f95b26"/>
+        <path d="M18 256H222" fill="none" stroke="#171614" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#171614" font-size="15" font-weight="680" letter-spacing="-0.3">Ag</text>
+        <path d="M199 275l6 6 13 -14" fill="none" stroke="#171614" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </symbol>
+    <symbol id="art-traffic" viewBox="0 0 240 304">
+      <rect x="0" y="0" width="240" height="304" fill="#f6f4ed"/>
+      <text x="17" y="49" fill="#141717" font-size="39" font-weight="651" letter-spacing="-2.54">Traffic</text>
+      <g style="display:var(--first, inline)">
+        <path d="M-9 171C69 229.0 140 47 252 119.0" fill="none" stroke="#018f61" stroke-width="1.7"/>
+        <path d="M-9 174C69 227.6 140 53 252 117.43" fill="none" stroke="#018f61" stroke-width="1.7"/>
+        <path d="M-9 177C69 226.2 140 59 252 115.86" fill="none" stroke="#018f61" stroke-width="1.7"/>
+        <path d="M-9 180C69 224.8 140 65 252 114.29" fill="none" stroke="#018f61" stroke-width="1.7"/>
+        <path d="M-9 183C69 223.4 140 71 252 112.72" fill="none" stroke="#018f61" stroke-width="1.7"/>
+        <path d="M-9 186C69 222.0 140 77 252 111.15" fill="none" stroke="#018f61" stroke-width="1.7"/>
+        <path d="M-9 189C69 220.6 140 83 252 109.58" fill="none" stroke="#018f61" stroke-width="1.7"/>
+        <path d="M-9 192C69 219.2 140 89 252 108.01" fill="none" stroke="#018f61" stroke-width="1.7"/>
+        <path d="M-9 195C69 217.8 140 95 252 106.44" fill="none" stroke="#018f61" stroke-width="1.7"/>
+        <path d="M-9 198C69 216.4 140 101 252 104.87" fill="none" stroke="#018f61" stroke-width="1.7"/>
+        <path d="M-9 201C69 215.0 140 107 252 103.3" fill="none" stroke="#018f61" stroke-width="1.7"/>
+        <path d="M-9 204C69 213.6 140 113 252 101.73" fill="none" stroke="#018f61" stroke-width="1.7"/>
+        <path d="M-9 207C69 212.2 140 119 252 100.16" fill="none" stroke="#018f61" stroke-width="1.7"/>
+        <path d="M-9 210C69 210.8 140 125 252 98.59" fill="none" stroke="#018f61" stroke-width="1.7"/>
+        <path d="M-9 213C69 209.4 140 131 252 97.02" fill="none" stroke="#018f61" stroke-width="1.7"/>
+        <path d="M-9 216C69 208.0 140 137 252 95.45" fill="none" stroke="#018f61" stroke-width="1.7"/>
+        <path d="M-9 219C69 206.6 140 143 252 93.88" fill="none" stroke="#018f61" stroke-width="1.7"/>
+        <path d="M-9 222C69 205.2 140 149 252 92.31" fill="none" stroke="#018f61" stroke-width="1.7"/>
+        <path d="M-9 225C69 203.8 140 155 252 90.74" fill="none" stroke="#018f61" stroke-width="1.7"/>
+        <path d="M-9 228C69 202.4 140 161 252 89.17" fill="none" stroke="#018f61" stroke-width="1.7"/>
+        <path d="M-9 231C69 201.0 140 167 252 87.6" fill="none" stroke="#018f61" stroke-width="1.7"/>
+        <path d="M-9 234C69 199.6 140 173 252 86.03" fill="none" stroke="#018f61" stroke-width="1.7"/>
+        <path d="M-9 237C69 198.2 140 179 252 84.46000000000001" fill="none" stroke="#018f61" stroke-width="1.7"/>
+        <path d="M18 256H222" fill="none" stroke="#141717" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#141717" font-size="13.4" font-weight="580" letter-spacing="-0.4">Weekly report</text>
+        <g transform="translate(207,268) scale(1)">
+          <path d="M0 13 13 0M1 0H13V12" fill="none" stroke="#141717" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+      </g>
+      <g style="display:var(--second, none)">
+        <path d="M-9 156C69 55 140 249 252 149" fill="none" stroke="#018f61" stroke-width="1.7"/>
+        <path d="M-9 159C69 58 140 247 252 146" fill="none" stroke="#018f61" stroke-width="1.7"/>
+        <path d="M-9 162C69 61 140 245 252 143" fill="none" stroke="#018f61" stroke-width="1.7"/>
+        <path d="M-9 165C69 64 140 243 252 140" fill="none" stroke="#018f61" stroke-width="1.7"/>
+        <path d="M-9 168C69 67 140 241 252 137" fill="none" stroke="#018f61" stroke-width="1.7"/>
+        <path d="M-9 171C69 70 140 239 252 134" fill="none" stroke="#018f61" stroke-width="1.7"/>
+        <path d="M-9 174C69 73 140 237 252 131" fill="none" stroke="#018f61" stroke-width="1.7"/>
+        <path d="M-9 177C69 76 140 235 252 128" fill="none" stroke="#018f61" stroke-width="1.7"/>
+        <path d="M-9 180C69 79 140 233 252 125" fill="none" stroke="#018f61" stroke-width="1.7"/>
+        <path d="M-9 183C69 82 140 231 252 122" fill="none" stroke="#018f61" stroke-width="1.7"/>
+        <path d="M-9 186C69 85 140 229 252 119" fill="none" stroke="#018f61" stroke-width="1.7"/>
+        <path d="M-9 189C69 88 140 227 252 116" fill="none" stroke="#018f61" stroke-width="1.7"/>
+        <path d="M-9 192C69 91 140 225 252 113" fill="none" stroke="#018f61" stroke-width="1.7"/>
+        <path d="M-9 195C69 94 140 223 252 110" fill="none" stroke="#018f61" stroke-width="1.7"/>
+        <path d="M-9 198C69 97 140 221 252 107" fill="none" stroke="#018f61" stroke-width="1.7"/>
+        <path d="M-9 201C69 100 140 219 252 104" fill="none" stroke="#018f61" stroke-width="1.7"/>
+        <path d="M-9 204C69 103 140 217 252 101" fill="none" stroke="#018f61" stroke-width="1.7"/>
+        <path d="M-9 207C69 106 140 215 252 98" fill="none" stroke="#018f61" stroke-width="1.7"/>
+        <path d="M-9 210C69 109 140 213 252 95" fill="none" stroke="#018f61" stroke-width="1.7"/>
+        <path d="M-9 213C69 112 140 211 252 92" fill="none" stroke="#018f61" stroke-width="1.7"/>
+        <path d="M-9 216C69 115 140 209 252 89" fill="none" stroke="#018f61" stroke-width="1.7"/>
+        <path d="M-9 219C69 118 140 207 252 86" fill="none" stroke="#018f61" stroke-width="1.7"/>
+        <path d="M-9 222C69 121 140 205 252 83" fill="none" stroke="#018f61" stroke-width="1.7"/>
+        <rect x="4" y="251" width="232" height="48" fill="#f6f4ed"/>
+        <path d="M18 256H222" fill="none" stroke="#141717" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#141717" font-size="15" font-weight="680" letter-spacing="-0.3">5,400</text>
+        <path d="M199 275l6 6 13 -14" fill="none" stroke="#141717" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </symbol>
+    <symbol id="art-type-lab" viewBox="0 0 240 304">
+      <rect x="0" y="0" width="240" height="304" fill="#fd5821"/>
+      <text x="17" y="49" fill="#161512" font-size="39" font-weight="651" letter-spacing="-2.54">Type lab</text>
+      <g style="display:var(--first, inline)">
+        <path d="M0 99H240M0 135H240M0 208H240" fill="none" stroke="#161512" stroke-width="0.9" stroke-dasharray="4 3" opacity=".65"/>
+        <text x="16" y="207" fill="#1b160f" font-size="135" font-weight="660" letter-spacing="-10.8">Aa</text>
+        <path d="M18 256H222" fill="none" stroke="#161512" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#161512" font-size="13.4" font-weight="580" letter-spacing="-0.4">Design tool</text>
+        <g transform="translate(207,268) scale(1)">
+          <path d="M0 13 13 0M1 0H13V12" fill="none" stroke="#161512" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+      </g>
+      <g style="display:var(--second, none)">
+        <path d="M0 99H240M0 135H240M0 208H240" fill="none" stroke="#161512" stroke-width="0.9" stroke-dasharray="4 3" opacity=".65"/>
+        <text x="16" y="207" fill="#1b160f" font-size="135" font-weight="660" letter-spacing="-10.8" font-family="Georgia,serif" font-style="italic">Aa</text>
+        <rect x="4" y="251" width="232" height="48" fill="#fd5821"/>
+        <path d="M18 256H222" fill="none" stroke="#161512" stroke-width="0.95"/>
+        <text x="18" y="281" fill="#161512" font-size="15" font-weight="680" letter-spacing="-0.3">Aa</text>
+        <path d="M199 275l6 6 13 -14" fill="none" stroke="#161512" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </symbol>
+    <symbol id="art-inbox" viewBox="0 0 240 304">
+      <rect width="240" height="304" fill="#ffce39"/>
+      <text x="17" y="49" font-size="39" font-weight="651" letter-spacing="-2.54">Inbox</text>
+      <rect x="22" y="92" width="196" height="135" rx="10" fill="#fff9d8"/>
+      <path d="M22 217L115 135Q120 130 125 135L218 217" stroke="#262311" stroke-width="3" fill="none"/>
+      <path d="M18 256H222" stroke="currentColor"/>
+      <g style="display:var(--first, inline)">
+        <path d="M22 99L111 167Q120 174 129 167L218 99" stroke="#242311" stroke-width="3" fill="#fff9d8"/>
+        <circle cx="193" cy="98" r="33" fill="#ff5325"/>
+        <text x="185" y="110" fill="white" font-size="33" font-weight="650">1</text>
+        <text x="18" y="281" font-size="13.4" font-weight="580">Meeting notes</text>
+        <path d="M207 281l13 -13m-12 0h12v12" fill="none" stroke="currentColor" stroke-width="1.8"/>
+      </g>
+      <g style="display:var(--second, none)">
+        <path d="M23 98L120 173L217 98" stroke="#242311" stroke-width="3" fill="#ff6634"/>
+        <path d="M55 82H186V119L120 169L55 119Z" fill="#fff"/>
+        <path d="M68 99H169M68 111H169M86 123H151" stroke="#202313" stroke-width="4"/>
+        <text x="18" y="281" font-size="15" font-weight="680">3 tasks</text>
+        <path d="M199 275l6 6 13 -14" fill="none" stroke="currentColor" stroke-width="2.8"/>
+      </g>
+    </symbol>
+    <symbol id="art-shift" viewBox="0 0 240 304">
+      <rect width="240" height="304" fill="#a4ebd5"/>
+      <text x="17" y="49" font-size="39" font-weight="651" letter-spacing="-2.54">Shift</text>
+      <circle cx="120" cy="155" r="86" fill="#173936"/>
+      <circle cx="120" cy="155" r="75" stroke="#fffbd7" stroke-width="8" stroke-dasharray="3 36.27" fill="none"/>
+      <path d="M120 155V97" stroke="#ffdf45" stroke-width="7" stroke-linecap="round"/>
+      <path d="M18 256H222" stroke="currentColor"/>
+      <g style="display:var(--first, inline)">
+        <path d="M120 155H78" stroke="#fffbd7" stroke-width="9" stroke-linecap="round"/>
+        <text x="18" y="281" font-size="13.4" font-weight="580">Team rota</text>
+        <path d="M207 281l13 -13m-12 0h12v12" fill="none" stroke="currentColor" stroke-width="1.8"/>
+      </g>
+      <g style="display:var(--second, none)">
+        <path d="M120 155L99 119" stroke="#fffbd7" stroke-width="9" stroke-linecap="round"/>
+        <text x="18" y="281" font-size="15" font-weight="680">11 am</text>
+        <path d="M199 275l6 6 13 -14" fill="none" stroke="currentColor" stroke-width="2.8"/>
+      </g>
+    </symbol>
+    <symbol id="art-stock" viewBox="0 0 240 304">
+      <rect width="240" height="304" fill="#ff9867"/>
+      <text x="17" y="49" font-size="39" font-weight="651" letter-spacing="-2.54">Stock</text>
+      <path d="M23 124L111 83L216 114L128 155Z" fill="#fffbe8"/>
+      <path d="M23 124L128 155V235L23 204Z" fill="#183f34"/>
+      <path d="M128 155V235L216 194V114Z" fill="#225e47"/>
+      <path d="M48 124L114 94L191 115L126 145Z" fill="#ffce39"/>
+      <path d="M32 150L119 176M32 169L119 195M32 188L119 214" stroke="#fffbe8" stroke-width="3"/>
+      <path d="M18 256H222" stroke="currentColor"/>
+      <g style="display:var(--first, inline)">
+        <circle cx="179" cy="95" r="40" fill="#ffebbe"/>
+        <text x="154" y="109" font-size="40" font-weight="660">48</text>
+        <text x="18" y="281" font-size="13.4" font-weight="580">Print inventory</text>
+        <path d="M207 281l13 -13m-12 0h12v12" fill="none" stroke="currentColor" stroke-width="1.8"/>
+      </g>
+      <g style="display:var(--second, none)">
+        <circle cx="179" cy="95" r="40" fill="#ffe044"/>
+        <text x="154" y="109" font-size="40" font-weight="660">36</text>
+        <text x="18" y="281" font-size="15" font-weight="680">36 left</text>
+        <path d="M199 275l6 6 13 -14" fill="none" stroke="currentColor" stroke-width="2.8"/>
+      </g>
+    </symbol>
+  </svg>
+</body>
+</html>

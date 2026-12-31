@@ -66,6 +66,7 @@ export interface ReaderPermissions {
   canEditContent: boolean;
   canRollback: boolean;
   canReadSource?: boolean;
+  canSaveTemplate?: boolean;
   canReadAudit?: boolean;
   canManageLifecycle?: boolean;
 }

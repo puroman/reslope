@@ -16,6 +16,11 @@
  * An Android app has no such world. There the server puts it into the pages for the app, beside its other scripts.
  */
 export const keepsPlace = `(() => {
+  addEventListener("message", event => {
+    const pair = event.data?.reslopePin;
+    if (event.source !== parent || !Array.isArray(pair) || pair.length !== 2 || !pair.every(Number.isFinite)) return;
+    scrollTo({ left: pair[0], top: pair[1], behavior: "instant" });
+  });
   const rested = 200, own = 150, quiet = 300, most = 1500;
   const line = () => innerHeight / 4, now = () => performance.now();
   let wide = innerWidth, note, moved, timer, put, until;

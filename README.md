@@ -4,7 +4,22 @@ Reslope is an open workspace where people and AI agents build on the same work. 
 
 Run it yourself for one person, a family, a team or a company. You don’t need a Reslope account or a particular AI vendor.
 
-[Install](#install-on-one-server) · [CLI](cli/README.md) · [Connect an agent](docs/MCP.md) · [Contribute](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Open-source credits](OPEN_SOURCE.md)
+[Try the example](#try-a-report-offline) · [Install](#install-on-one-server) · [CLI](cli/README.md) · [Connect an agent](docs/MCP.md) · [Contribute](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Open-source credits](OPEN_SOURCE.md)
+
+## Try a report offline
+
+Open [the local demo](website/public/index.html) from a checkout, or generate two
+HTML files with [Bun](https://bun.com/docs/installation) 1.5 at the repository root.
+
+```sh
+bun cli/examples/bikes.mjs
+```
+
+Open `bike-report/first.html`. A reviewer wants the weekend total. In
+`bike-report/revised.html` you should see **1,340 crossings** from Saturday and Sunday.
+The script creates a new folder without uploading anything. Follow the
+[browser, CLI and agent walkthrough](cli/examples/README.md) to publish the first
+file privately and revise it at the same address.
 
 ## What we stand for
 
@@ -38,27 +53,19 @@ We build one working step at a time, and the order can change as people use it.
 
 ## Install on one server
 
-Use Linux with Git, Make, Docker 24+ and Docker Compose 2.24+. Start with a fresh database. The default stack includes PostgreSQL, the web app, the API and a Caddy gateway.
+Use Linux with Git, Make, Bun 1.5, Docker 24+ and Docker Compose 2.24+. Start in a new directory with a fresh database. For an existing installation, see the [server guide](SELFHOST.md). The default stack includes PostgreSQL, the web app, the API and a Caddy gateway.
 
 ```sh
-git clone https://github.com/puroman/reslope.git
-cd reslope
-cp .env.example .env
-make doctor
-make build
-make up
+git clone https://github.com/puroman/reslope.git &&
+cd reslope &&
+install -m 600 .env.example .env &&
+make doctor && make build && make up
 ```
 
-Open [Reslope on port 4300](http://127.0.0.1:4300) on the host. Save the following as `report.html` and upload it in the browser.
-
-```html
-<!doctype html>
-<title>Weekly report</title>
-<h1>Weekly report</h1>
-<p>We shipped three releases this week.</p>
-```
-
-Open the report and upload a revised version. Use `make ps` to check the services and `make down` to stop them.
+Open [Reslope on port 4300](http://127.0.0.1:4300) on the host.
+Upload [the sample report](website/public/traffic.html) in the browser.
+Edit the file locally, then add it as a new version of that report.
+Reload the original link to check that your edit appears. Use `make ps` to check the services and `make down` to stop them.
 
 **Keep the trial on loopback.** The example allows anonymous uploads. New artifacts start private. Before exposing the service, set `RESLOPE_PUBLIC_URL`, configure HTTPS and choose who can publish.
 
@@ -79,11 +86,11 @@ Reslope 0.2.0 runs on [Bun](https://bun.com) instead of Node.js. On the same mac
 | API memory after load | 428 MB | **77 MB** |
 | Web memory after load | 249 MB | **75 MB** |
 
-All automated checks pass on it, including 5,211 unit tests and 1,740 tests on PostgreSQL. See [the benchmarks](docs/BENCHMARKS.md) for the method, the test results and what got larger, and [the changelog](CHANGELOG.md) for everything else in 0.2.0.
+See [the benchmarks](docs/BENCHMARKS.md) for the method, the test results and what got larger, and [the changelog](CHANGELOG.md) for everything else in 0.2.0.
 
 ## Connect a terminal or agent
 
-- **CLI** · [Install the command](cli/README.md#from-checkout-to-first-report), sign in to an OIDC-enabled server with `reslope login --base https://your-host.example`, then use `reslope publish report.html` and `reslope find weekly`.
+- **CLI** · [Install the command](cli/README.md#from-checkout-to-first-report), sign in to an OIDC-enabled server with `reslope login --base https://your-host.example`, then publish the [example report](cli/examples/README.md).
 - **Without a browser** · An agent can run a whole server from the command line. [This guide](docs/CLI-ADMIN.md) goes from an empty server to daily work.
 - **MCP** · Connect a client to `https://your-host.example/mcp` or run `reslope mcp` over stdio. See [authentication and examples](docs/MCP.md).
 - **HTTP** · Open `/for-agents.md` on your server for its publishing instructions, access policy and API examples. The [address list](docs/API.md) says which addresses stay stable.

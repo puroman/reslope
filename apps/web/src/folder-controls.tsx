@@ -1,20 +1,21 @@
 import { useState, type ReactNode } from "react";
-import { Ellipsis, Pencil, Trash2 } from "lucide-react";
+import { Ellipsis, Pencil, Pin, PinOff, Trash2 } from "lucide-react";
 import DeleteFolderDialog from "@reslope/ui/sharing/delete-folder-dialog";
 import { Button, Dialog, Field, Input, Menu, MenuItem, useConfirm } from "@reslope/ui/design";
 import { errorClass } from "@reslope/ui/feed/classes";
 import { useUi } from "@reslope/ui/runtime";
 import { readLocal, writeLocal } from "@reslope/ui/local-store";
 import { FOLDERS_KEY, MAX_FOLDER_NAME, deleteFolder, parseFolders, renameFolder, serializeFolders, type FolderState } from "@reslope/contracts/folders";
+import type { PinnedCollections } from "./use-pinned-collections";
 
 /** The "…" beside a title. */
 export function PlaceMenu({ label, children }: { label: string; children: ReactNode }) {
   return <Menu trigger={<Button variant="ghost" size="sm" iconOnly aria-label={label}><Ellipsis aria-hidden="true" /></Button>}>{children}</Menu>;
 }
 
-/** What the owner can do with a folder. */
-export function FolderControls({ folder, local, onSaved, onDeleted }: {
-  folder: { id: string; name: string }; local: boolean; onSaved: () => void; onDeleted: () => void;
+/** What the owner can do with a folder, which the page calls a collection. */
+export function FolderControls({ folder, local, pins, onSaved, onDeleted }: {
+  folder: { id: string; name: string }; local: boolean; pins: PinnedCollections; onSaved: () => void; onDeleted: () => void;
 }) {
   const { json, t } = useUi();
   const { confirm } = useConfirm();
@@ -32,7 +33,7 @@ export function FolderControls({ folder, local, onSaved, onDeleted }: {
     try {
       if (local) {
         const next = renameFolder(parseFolders(readLocal(FOLDERS_KEY)), folder.id, name);
-        if (!writeLocal(FOLDERS_KEY, serializeFolders(next))) throw new Error(t("Could not rename the folder."));
+        if (!writeLocal(FOLDERS_KEY, serializeFolders(next))) throw new Error(t("Could not rename the collection."));
       } else {
         const now = await json<FolderState>("/api/v1/me/folders").then(({ folders }) => folders.find(({ id }) => id === folder.id)?.name, () => undefined);
         if (now && now !== replaced && now !== name.trim()) {
@@ -44,27 +45,28 @@ export function FolderControls({ folder, local, onSaved, onDeleted }: {
       close();
       onSaved();
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : t("Could not rename the folder."));
+      setError(failure instanceof Error ? failure.message : t("Could not rename the collection."));
     } finally { setBusy(false); }
   }
   async function remove() {
     if (!local) { setDialog("delete"); return; }
-    if (!await confirm({ title: t("Delete the folder \"{name}\"? {detail}", { name: folder.name, detail: t("The artifacts in it stay.") }), danger: true, confirmLabel: t("Delete folder") })) return;
+    if (!await confirm({ title: t("Delete the collection \"{name}\"? {detail}", { name: folder.name, detail: t("The artifacts in it stay.") }), danger: true, confirmLabel: t("Delete collection") })) return;
     const next = deleteFolder(parseFolders(readLocal(FOLDERS_KEY)), folder.id);
     if (writeLocal(FOLDERS_KEY, serializeFolders(next))) onDeleted();
   }
   return <>
-    <PlaceMenu label={t("Folder actions")}>
+    <PlaceMenu label={t("Collection actions")}>
+      <MenuItem label={t(pins.has(folder.id) ? "Unpin from sidebar" : "Pin to sidebar")} icon={pins.has(folder.id) ? <PinOff /> : <Pin />} onClick={() => pins.toggle(folder.id)} />
       <MenuItem label={t("Rename")} icon={<Pencil />} onClick={() => { setName(folder.name); setReplaced(folder.name); setDialog("rename"); }} />
       <MenuItem label={t("Delete")} icon={<Trash2 />} tone="danger" onClick={() => void remove()} />
     </PlaceMenu>
-    <Dialog open={dialog === "rename"} onOpenChange={open => { if (!open && !busy) close(); }} title={t("Rename folder")}
+    <Dialog open={dialog === "rename"} onOpenChange={open => { if (!open && !busy) close(); }} title={t("Rename collection")}
       footer={<>
         <Button disabled={busy} onClick={close}>{t("Cancel")}</Button>
         <Button variant="primary" disabled={!name.trim() || busy} onClick={() => void rename()}>{t("Save")}</Button>
       </>}>
       <form onSubmit={event => { event.preventDefault(); void rename(); }}>
-        <Field label={t("Folder name")}>
+        <Field label={t("Collection name")}>
           <Input autoFocus value={name} maxLength={MAX_FOLDER_NAME} onChange={event => setName(event.currentTarget.value)} />
         </Field>
       </form>

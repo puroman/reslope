@@ -12,6 +12,8 @@ import type { CommentThreadDetail } from "@reslope/contracts/discussions/contrac
 import type { Likes, LikesSource } from "@reslope/ui/comments/core/likes";
 import { begunComments, sampleComments } from "../src/samples/comments.ts";
 import { sampleData, studio, team } from "../src/samples/data.ts";
+import { isOnTop } from "../src/from-browser.ts";
+import { isBusy } from "../src/parts/busy.ts";
 import * as sheets from "../src/parts/sheet.tsx";
 import * as androidSheets from "../src/parts/sheet.android.tsx";
 import { ArtifactPage } from "../src/screens/artifact.tsx";
@@ -69,6 +71,33 @@ const tapEarly = (x: number, y: number) => act(async () => {
 const done = () => did.filter(each => !/^(ask|versions)/.test(each));
 /** Which of the controls are on the screen. */
 const shown = () => ["Show controls", "Back", "Hide controls", "More", "Close the menu", "Share"].filter(named);
+it("tells a link from the browser what it shows, while it is on top", async () => {
+  const says = () => [isOnTop(reader.id, "a"), isOnTop(reader.id, "a", "v4"), isOnTop(reader.id, "a", "v3"), isOnTop(reader.id, "b"), isOnTop("other", "a")], happens = (what: string) => act(async () => { window.dispatchEvent(new window.Event(what)); });
+  versions = [version(4, { current: true }), version(3)];
+  card = undefined;
+  await visit();
+  await act(settled);
+  assert.deepEqual(says(), [true, true, false, false, false]);
+  await happens("leave");
+  assert.ok(!says().includes(true));
+  await happens("back");
+  assert.deepEqual(says(), [true, true, false, false, false]);
+  // An older one is not what a link without a version means.
+  await act(async () => root.unmount());
+  assert.ok(!says().includes(true));
+  root = createRoot(document.querySelector("main")!);
+  card = "v3";
+  await visit();
+  await act(settled);
+  assert.deepEqual(says(), [false, false, true, false, false]);
+  // A page that did not come can be asked for again.
+  await act(async () => root.unmount());
+  root = createRoot(document.querySelector("main")!);
+  refused = { v3: "unreachable" };
+  await draw();
+  assert.ok(!says().includes(true));
+});
+
 const bare = ["Show controls"], open = ["Back", "Hide controls", "More", "Share"];
 const comes = (top = "#ffffff") => act(async () => {
   webView.told.onLoadStart!({} as never);
@@ -1256,7 +1285,9 @@ describe("a file that an artifact saves", () => {
     await wants({ ...file, size: 3 });
     await press("Save");
     assert.equal(await wants(compose), undefined);
+    assert.equal(isBusy(), true, "Nor does a link from the browser");
     assert.equal(await wants({ op: "part", at: 0, data: "YWJj" }), 200);
+    assert.equal(isBusy(), false);
     assert.equal(await wants(compose), 200);
   });
 
@@ -1326,8 +1357,10 @@ describe("a file of an uploaded folder that its page offers", () => {
     assert.ok(!says("Downloading…"));
     await act(async () => { loads[0]!.size(2_600_000); await new Promise(done => setTimeout(done, 550)); });
     assert.ok(says("Downloading…") && says("2.4 MB"));
+    // A link from the browser would open over the page and end it.
+    assert.equal(isBusy(), true);
     await press("Cancel");
-    assert.deepEqual([loads[0]!.signal.aborted, says("Downloading…"), says("saved")], [true, false, false]);
+    assert.deepEqual([loads[0]!.signal.aborted, says("Downloading…"), says("saved"), isBusy()], [true, false, false, false]);
   });
 
   it("says why there is none", async () => {
@@ -1807,6 +1840,26 @@ describe("beside the page of a turned phone", () => {
     await comments();
     await act(async () => keyboard.keyboardDidShow!({ endCoordinates: { height: 196, screenY: 176 } }));
     assert.deepEqual([low(), page()[1]], ["217px", "217px"]);
+  });
+
+  it("on Android its heading makes room for the whole field while the keyboard is there", async () => {
+    // What the heading has more than the height of its buttons.
+    const free = () => named("Close")!.parentElement!.dataset.class!.split(" ").filter(name => /^(p[tby]|min-h)-/.test(name));
+    const keys = (on: boolean) => act(async () => {
+      if (on) for (const name of ["keyboardWillShow", "keyboardDidShow"]) keyboard[name]?.({ endCoordinates: { height: 196, screenY: 176 } });
+      else for (const name of ["keyboardWillHide", "keyboardDidHide"]) keyboard[name]?.({ endCoordinates: { height: 0, screenY: 393 } });
+    });
+    for (const [system, tight] of [["ios", ["min-h-14", "pt-2", "pb-1"]], ["android", []]] as const) {
+      Platform.OS = system;
+      await act(async () => root.render(null));
+      await visit();
+      await comments();
+      assert.deepEqual(free(), ["min-h-14", "pt-2", "pb-1"]);
+      await keys(true);
+      assert.deepEqual(free(), tight, system);
+      await keys(false);
+      assert.deepEqual(free(), ["min-h-14", "pt-2", "pb-1"]);
+    }
   });
 
   it("the sheet stays under a question until that has its answer", async () => {
@@ -2762,6 +2815,7 @@ describe("a copy that the phone keeps", () => {
   beforeEach(() => {
     [copy, making, fails, kind] = [undefined, undefined, false, "folder"];
     world = { copies: {
+      ...sampleData.copies,
       subscribe: listener => { heard.add(listener); return () => { heard.delete(listener); }; }, turn: () => turn, find: async () => copy, all: async () => copy ? [copy] : [], count: () => Number(copy !== undefined), used: () => 616 * 1024 ** 2, outdated: () => false, making: () => making,
       open: ({ name }) => ({ folder: name, server: team.baseUrl, path: "/index.html", kept: "{}" }),
       keep: (_, { slug, number }, version) => { did.push(`keep ${slug} ${version} ${number}`); making = 0; tell(); return new Promise(done => { answer = async is => { making = undefined; if (is.ok) copy = of(version!, number); done(is); tell(); await settled(); }; }); },

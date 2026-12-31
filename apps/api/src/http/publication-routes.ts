@@ -1,3 +1,4 @@
+import * as templates from "@/lib/application/template-library";
 import * as discussion from "@/lib/application/discussions/routes";
 import { Hono, type Context } from "hono";
 import { POST as publish } from "@/lib/application/publication";
@@ -69,6 +70,10 @@ function byMessage(handle: (request: Request, context: { params: Promise<{ slug:
   return c => handle(c.req.raw, { params: Promise.resolve({ slug: c.req.param().slug, threadId: c.req.param().threadId, messageId: c.req.param().messageId }) });
 }
 
+function byTemplate(handle: SiteHandler): Adapter {
+  return c => handle(c.req.raw, { params: Promise.resolve({ slug: c.req.param().id }) });
+}
+
 function bySlug(handle: SiteHandler): Adapter {
   return c => handle(c.req.raw, { params: Promise.resolve({ slug: c.req.param().slug }) });
 }
@@ -121,6 +126,10 @@ export function publicationRoutes(shutdown: AbortSignal) {
     [`${item}/comment-settings`]: { GET: bySlug(commentSettings.GET), PATCH: bySlug(commentSettings.PATCH) },
     [`${item}/views`]: { GET: bySlug(siteViews.GET) },
     "/api/v1/users/search": { GET: c => userSearch.GET(c.req.raw) },
+    "/api/v1/templates": { GET: c => templates.search(c.req.raw), POST: c => templates.create(c.req.raw) },
+    "/api/v1/templates/source/:slug": { GET: bySlug(templates.review) },
+    "/api/v1/templates/:id": { GET: byTemplate(templates.get), PATCH: byTemplate(templates.update), DELETE: byTemplate(templates.remove) },
+    "/api/v1/templates/:id/use": { POST: byTemplate(templates.copy) },
     "/api/v1/search": { GET: c => search.GET(c.req.raw) },
     "/api/v1/tags": { GET: c => tagCatalog.GET(c.req.raw) },
     [`${item}/comments/agent-list`]: { GET: bySlug(discussion.agentList.GET) },

@@ -106,7 +106,16 @@ globalThis.phone = { files: new Map(), fetch: globalThis.fetch };
 /** The folders that an iPhone's backup leaves out. */
 phone.leftOut = [];
 phone.native = {};
-mock.module("expo", () => ({ uuid: { v4: () => crypto.randomUUID() }, requireNativeModule: () => ({ leaveOut(folder) { phone.leftOut.push(folder); } }),
+const Drawer = ({ children, open, onNativeStateChange, gestureEnabled }) => {
+  useEffect(() => {
+    const move = event => { if (gestureEnabled) onNativeStateChange({ nativeEvent: { open: event.detail, eventCount: 1 } }); };
+    window.addEventListener("drawer", move);
+    return () => window.removeEventListener("drawer", move);
+  }, [gestureEnabled, onNativeStateChange]);
+  return createElement("div", null, children[0], open && createElement("nav", null, children.slice(1)));
+};
+const Carousel = ({ children }) => createElement("div", { "data-drawer-carousel": "" }, children);
+mock.module("expo", () => ({ requireNativeView: (_, view) => view === "BlurDrawerView" ? Drawer : view === "BlurDrawerCarouselView" ? Carousel : ({ children }) => children, uuid: { v4: () => crypto.randomUUID() }, requireNativeModule: () => ({ leaveOut(folder) { phone.leftOut.push(folder); } }),
   requireOptionalNativeModule: name => phone.native[name] ?? null }));
 mock.module("expo/fetch", () => ({ fetch: (...request) => phone.fetch(...request) }));
 /** Where the app's own pages wanted to go. */
@@ -129,7 +138,8 @@ mock.module("expo-crypto", () => ({
 /** What a test makes the systems do with a file: Android's question for a place, and the iPhone's sheet. */
 Object.assign(phone, { place: async () => ({ resultCode: 0 }), sheet: async () => ({ action: "dismissedAction" }) });
 mock.module("expo-intent-launcher", () => ({ startActivityAsync: (...asked) => phone.place(...asked) }));
-mock.module("expo-web-browser", () => ({ openAuthSessionAsync: (...asked) => phone.browser(...asked) }));
+mock.module("expo-web-browser", () => ({ openAuthSessionAsync: (...asked) => phone.browser(...asked), dismissBrowser: async () => phone.dismiss() }));
+phone.dismiss = () => { throw new Error("There is no web browser to dismiss"); };
 const at = (folder, ...names) => [folder.path ?? folder, ...names].join("/");
 mock.module("expo-file-system", () => {
   class Directory {
@@ -208,7 +218,7 @@ const Toolbar = Object.assign(box, { Button: button, View: box, SearchBarSlot: (
 globalThis.searchBar = { told: [] };
 const SearchBar = props => {
   Object.assign(searchBar, props);
-  useImperativeHandle(props.ref, () => ({ focus: () => searchBar.told.push("focus"), blur: () => searchBar.told.push("blur"), setText: text => searchBar.told.push(text) }));
+  useImperativeHandle(props.ref, () => ({ cancelSearch: () => searchBar.told.push("cancel"), focus: () => searchBar.told.push("focus"), blur: () => searchBar.told.push("blur"), setText: text => searchBar.told.push(text) }));
   return null;
 };
 // The parts of the router that a screen under test uses. A test puts the route's parameters into the page's address.
@@ -239,6 +249,16 @@ mock.module("expo-router", () => ({
   Redirect: ({ href }) => { useEffect(() => { phone.went.push(`redirect ${href}`); }, [href]); return null; },
   router: Object.fromEntries(["navigate", "push", "dismissTo", "dismissAll", "replace", "back"].map(way => [way, to => { phone.went.push(to === undefined ? way : `${way} ${typeof to === "string" ? to : JSON.stringify(to)}`); }]).concat([["canDismiss", () => true]])),
   // A "leave" event stands for another screen that opens over this one, and "back" for its end.
+  useIsFocused: () => {
+    const [focused, focus] = useReducer((_, next) => next, true);
+    useEffect(() => {
+      const leave = () => focus(false), back = () => focus(true);
+      window.addEventListener("leave", leave);
+      window.addEventListener("back", back);
+      return () => { window.removeEventListener("leave", leave); window.removeEventListener("back", back); };
+    }, []);
+    return focused;
+  },
   useFocusEffect: effect => {
     const behind = useRef(false);
     useEffect(() => {
@@ -249,6 +269,14 @@ mock.module("expo-router", () => ({
       window.addEventListener("back", back);
       return () => { window.removeEventListener("leave", leave); window.removeEventListener("back", back); stop(); };
     }, [effect]);
+  },
+  usePreventRemove: (guard, onBack) => {
+    const stop = useRef();
+    useEffect(() => {
+      if (guard) stop.current = BackHandler.addEventListener("hardwareBackPress", () => { onBack(); return true; }).remove;
+      return () => { stop.current?.(); stop.current = undefined; };
+    }, [guard, onBack]);
+    return () => { stop.current?.(); stop.current = undefined; };
   },
   useLocalSearchParams: () => Object.fromEntries(new URLSearchParams(window.location.search)),
 }));

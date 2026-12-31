@@ -20,9 +20,9 @@ You need [Bun](https://bun.com/docs/installation) 1.5 or later and a copy of thi
 
 <!-- not run: installation -->
 ```sh
-bun install --cwd cli
-bun run --cwd cli build
-bun link --cwd cli
+bun install --cwd cli &&
+bun run --cwd cli build &&
+bun link --cwd cli &&
 reslope --version
 ```
 
