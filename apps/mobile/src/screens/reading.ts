@@ -119,7 +119,7 @@ export function createReading(ask: Ask, gone: Gone, findCopy: Kept, version?: st
   /** A cached page can already be in use by the time the server replies. Never reset a reader's scroll or form. */
   function stay() {
     if (!reading.preview) return;
-    // An early touch keeps the copy in use, but the pending access check must still finish.
+    // An edit keeps the copy in use, but the pending access check must still finish.
     clearTimeout(timer);
     set({ ...nothing, kept: reading.preview, shown: true, online: reading.address?.versionId });
     if (!running && !reading.online) wait(minute);
@@ -153,7 +153,7 @@ export function createReading(ask: Ask, gone: Gone, findCopy: Kept, version?: st
     keep(answer.address);
     replaced = false;
     moved ||= first !== undefined && answer.address.versionId !== first;
-    set({ ...nothing, ...(reading.preview?.copy.version === answer.address.versionId && { preview: reading.preview }), address: answer.address, ...(version && { version }) });
+    set({ ...nothing, preview: reading.preview, address: answer.address, ...(version && { version }) });
   }
 
   /** Takes the page away if the artifact is gone. Anything on the way can say "not found", so only the server's own word counts. */

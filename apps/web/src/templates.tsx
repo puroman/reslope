@@ -1,10 +1,10 @@
 import { useCallback, useId, useRef, useState } from "react";
 import { useNavigate } from "react-router";
-import { ArrowLeft, FileUp, LayoutTemplate, LockKeyhole, Pencil, Search, Trash2 } from "lucide-react";
+import { ArrowLeft, FileUp, LockKeyhole, Pencil, Search, Trash2 } from "lucide-react";
 import { cleanName } from "@reslope/contracts/names";
 import type { TemplateDetail, TemplateScope } from "@reslope/contracts/templates";
 import { browserRandomId } from "@reslope/ui/browser-random-id";
-import { Banner, Button, Chip, Dialog, EmptyState, Field, Input, Pressable, SearchField, Segmented, Select, Tooltip, useConfirm } from "@reslope/ui/design";
+import { Banner, Button, Chip, Dialog, EmptyState, Field, Input, Pressable, SearchField, Segmented, Select, useConfirm } from "@reslope/ui/design";
 import { Pager } from "@reslope/ui/feed/pager";
 import { useUi } from "@reslope/ui/runtime";
 import { TemplateCover } from "@reslope/ui/templates/cover";
@@ -15,20 +15,10 @@ import { Inventory, TemplateEditor, useTemplates } from "./template-editor";
 const pageSize = 18;
 const previewPolicy = `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">`;
 
-export function TemplatesButton({ privateUpload }: { privateUpload: boolean }) {
-  const { t } = useUi();
-  const [open, setOpen] = useState(false);
-  return <>
-    <Tooltip label={t("Start with a template")} side="bottom">
-      <Button size="sm" variant="ghost" aria-haspopup="dialog" className="max-sm:w-8 max-sm:px-0" onClick={() => setOpen(true)}>
-        <LayoutTemplate aria-hidden="true" /><span className="max-sm:sr-only">{t("Templates")}</span>
-      </Button>
-    </Tooltip>
-    {open && <Library privateUpload={privateUpload} close={() => setOpen(false)} />}
-  </>;
-}
+/** Opened from the sidebar, also of another page, which comes here with this mark in the address. */
+export const TEMPLATES_MARK = "#templates";
 
-function Library({ close, privateUpload }: { close: () => void; privateUpload: boolean }) {
+export function TemplateLibrary({ close, privateUpload }: { close: () => void; privateUpload: boolean }) {
   const { t } = useUi(), upload = useFeedUpload(), api = useTemplates();
   const [query, setQuery] = useState(""), [scope, setScope] = useState<TemplateScope>(), [page, setPage] = useState(0);
   const [workspaceId, setWorkspaceId] = useState<string>();

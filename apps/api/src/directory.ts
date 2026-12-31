@@ -20,6 +20,8 @@ import type { ArtifactStatus } from "@reslope/contracts/artifact-status";
 
 const kindCounts = (directory: DirectoryPage) => directory.kindCounts ?? { single: 0, folder: 0, document: 0 };
 
+const opensOfficial = ({ slug }: SiteSummary, status?: ArtifactStatus) => status?.recommended?.basis === "official" && status.recommended.slug === slug;
+
 function publicSite(site: SiteSummary, status?: ArtifactStatus): PublicDirectorySite {
   return {
     slug: site.slug,
@@ -30,6 +32,7 @@ function publicSite(site: SiteSummary, status?: ArtifactStatus): PublicDirectory
     tags: site.tags ?? [],
     description: site.description,
     thumbnailVersion: site.thumbnailVersion,
+    iconVersion: opensOfficial(site, status) ? site.officialIconVersion : site.iconVersion,
     status,
   };
 }

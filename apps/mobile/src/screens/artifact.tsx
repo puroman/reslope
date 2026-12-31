@@ -1,4 +1,5 @@
 import { shortcutLabel, useShortcut } from "@/parts/shortcut-provider";
+import type { CheckPin, Offset } from "@/pin-handoff";
 import type { CommentComposerTarget, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
 import type { Draft } from "@reslope/ui/comments/core/drafts";
 import type { Pin } from "@reslope/ui/comments/core/overview";
@@ -359,10 +360,23 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, shortc
   // Another page above this one would end the download.
   useBusy(asking !== undefined);
   useEffect(() => endAsk, [there, open, list, talk, choosing, asked]);
-  const show = () => {
+  const checkPinRef = useRef<CheckPin["current"]>(undefined);
+  const finishShowing = () => {
     reading.shown();
     if (trip && !trip.ask) aim(trip.row, { arrived: trip.arrived });
     if (!framed && uses.some(name => live.includes(name))) say(kept ? t("Its live data needs a connection") : t("Its live data needs the browser"));
+  };
+  const show = (restore: (offset: Offset) => void) => {
+    if (preview && checkPinRef.current) {
+      checkPinRef.current(offset => {
+        if (reading.now().preview !== preview || reading.now().address !== address) return;
+        if (!offset) return reading.stay();
+        if (offset[0] || offset[1]) restore(offset);
+        finishShowing();
+      });
+      return;
+    }
+    finishShowing();
   };
   // A notification does not say it.
   const card = recents(library).opened.find(each => each.slug === slug), form = kind ?? card?.kind;
@@ -412,8 +426,8 @@ export function ArtifactPage({ library, slug, title, kind, version, goal, shortc
         <Bars edges={edges} />
         <Header title={title} hidden={!stopped} />
         {(kept || preview) && <View className="flex-1" style={preview ? { ...StyleSheet.absoluteFill, zIndex: 1 } : whole}
-          onTouchStart={() => { reading.stay(); touched(); }}>
-          <ArtifactView copy={(kept ?? preview)!.view} onShow={preview ? () => {} : show} onEdges={setColors}
+          onTouchStart={touched}>
+          <ArtifactView checkPinRef={preview ? checkPinRef : undefined} copy={(kept ?? preview)!.view} onShow={preview ? () => {} : show} onEdges={setColors}
             onStop={preview ? reading.noPreview : reading.stopped} onFail={why => preview ? reading.noPreview() : void reading.failed(why)} onLink={link => void follow(link)} />
         </View>}
         {address && (

@@ -31,10 +31,10 @@ export default function FeedActionsMenu({ slug, kind, href, title, SiteLink, req
       <MenuGroup label={title}>
         {/* The folders take the place of the actions, so the keyboard moves on to the first folder. */}
         {moving && onFile ? <div key="move" ref={list => list?.querySelector<HTMLElement>("[role=menuitemradio]")?.focus()}>
-          <MenuGroup label={t("Move to folder")}>
+          <MenuGroup label={t("Move to collection")}>
             <MenuRadioGroup value={folderId ?? ""} onValueChange={value => onFile(value || null)}>
               {folders.map(folder => <MenuRadioItem closeOnClick key={folder.id} value={folder.id} label={folder.name} icon={<Folder />} />)}
-              <MenuRadioItem closeOnClick value="" label={t("No folder")} icon={<Inbox />} />
+              <MenuRadioItem closeOnClick value="" label={t("No collection")} icon={<Inbox />} />
             </MenuRadioGroup>
           </MenuGroup>
         </div> : <>
@@ -48,7 +48,7 @@ export default function FeedActionsMenu({ slug, kind, href, title, SiteLink, req
           {onShare && <MenuItem label={t("Share")} icon={<UserPlus />} onClick={() => trigger.current && onShare(trigger.current)} />}
           {onPin && <MenuItem label={t(pinned ? "Unpin" : "Pin")} icon={pinned ? <PinOff /> : <Pin />} onClick={onPin} />}
           {onTemplate && <MenuItem label={t("Save as template")} icon={<LayoutTemplate />} onClick={onTemplate} />}
-          {onFile && <MenuItem label={t("Move to folder")} icon={<FolderInput />} closeOnClick={false} onClick={() => setMoving(true)} />}
+          {onFile && <MenuItem label={t("Move to collection")} icon={<FolderInput />} closeOnClick={false} onClick={() => setMoving(true)} />}
           {onDelete && <MenuItem label={t("Delete")} icon={<Trash2 />} tone="danger" onClick={onDelete} />}
         </>}
       </MenuGroup>

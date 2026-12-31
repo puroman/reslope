@@ -69,3 +69,6 @@ declare const readable: () => string;
 declare const finger: Partial<Record<"onBegin" | "onActivate" | "onUpdate" | "onTouchesUp" | "onFinalize", (event: { absoluteX: number; absoluteY: number; changedTouches: { absoluteX: number; absoluteY: number }[] }) => void>> & { minDistance?: number; enabled?: boolean };
 /** Whether the phone has "Reduce Motion", and how many movements the app has begun. */
 declare const stillness: { on: boolean; moves: number; fades: number; short: number };
+
+/** What `expo-updates` says, and how often the app was started anew. */
+declare const updates: { currentlyRunning: { isEmbeddedLaunch: boolean; createdAt?: Date }; isUpdatePending: boolean; restarts: number };
