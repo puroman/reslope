@@ -243,6 +243,20 @@ it("shows in the library what is on a server, and opens the window from the menu
   await until(async () => await word() === "Changes not sent", "The card does not say it");
 });
 
+it("keeps the shortcut fallback inside a local library", async () => {
+  const { slug } = await publish(1);
+  await start();
+  const view = await openLibrary();
+  const action = process.platform === "darwin" ? "Create Finder shortcut"
+    : process.platform === "win32" ? "Create desktop shortcut" : "Create app shortcut";
+  await pressIn(view, `[data-slug="${slug}"] .ds-card-actions button`);
+  await pressIn(view, "[role=menuitem]", action);
+  await pressIn(view, "[role=dialog] button", action);
+  await until(() => app.ask("run", view, 'document.body.innerText.includes("pin the artifact in your local library")'), "No local fallback");
+  assert.doesNotMatch(await app.ask<string>("run", view, 'document.querySelector("[role=dialog]").innerText'), /browser|bookmark/i);
+  assert.deepEqual(opened, []);
+});
+
 it("says in the library on this computer that nobody else can open an artifact, and shares as before on a server", async () => {
   const plan = await publish(1), theirs = await publish(1, undefined, there);
   await start();
@@ -258,8 +272,15 @@ it("says in the library on this computer that nobody else can open an artifact, 
     await pressIn(page, "[role=dialog] button", "Cancel");
     await gone(page);
   }
-  const places = (page: number) => app.ask<string[]>("run", page, `[...document.querySelectorAll("[id^=feed-scope-]")].map(place => place.id.slice("feed-scope-".length))`);
-  assert.deepEqual(await places(view), ["feed", "owned", "pinned", "recent"], "nothing can be shared or public here");
+  // Without the pins and the tags of the test's own library.
+  const rows = (page: number) => app.ask<string[]>("run", page, `[...document.querySelectorAll("#feed-filters :is(.ds-nav-item:not([data-pinned-artifact]), .ds-nav-fold:not([aria-controls=feed-tags]))")].map(row => row.innerText.split("\\n")[0].trim())`);
+  /** Opens More first. */
+  async function places(page: number) {
+    await pressIn(page, ".ds-nav-fold[aria-controls=feed-places]");
+    await until(() => app.ask("run", page, `!!document.querySelector("#feed-scope-owned")`), "More does not open");
+    return rows(page);
+  }
+  assert.deepEqual(await places(view), ["All artifacts", "Collections", "Templates", "Notifications", "More", "Yours", "Recent", "Connect an agent", "Settings"], "nothing can be shared or public here");
   await upload(view, "Only on this computer. Nobody else can open it.");
   await pressIn(view, cardMenu(plan.slug));
   await pressIn(view, "[role=menuitem]", "Share");
@@ -287,7 +308,7 @@ it("says in the library on this computer that nobody else can open an artifact, 
   // The page of a server, from the same files, is as it was.
   await app.ask("menu", "Servers", "Reslope");
   await back(other);
-  assert.deepEqual(await places(other), ["feed", "owned", "collab", "pinned", "recent", "public"]);
+  assert.deepEqual(await places(other), ["All artifacts", "Collections", "Templates", "Notifications", "More", "Yours", "Shared with you", "Recent", "Public", "Connect an agent", "Settings"]);
   await upload(other, "Only you and administrators will be able to open it.");
   await pressIn(other, cardMenu(theirs.slug));
   await pressIn(other, "[role=menuitem]", "Share");
@@ -318,6 +339,7 @@ it("gets an artifact from the page of a server, also when nobody has opened the 
   await until(() => app.ask("run", 0, "innerWidth <= 480 && innerHeight <= 360"), "The window does not get small");
   await pressIn(view, "[role=menuitem]", "Get to " + name);
   await says("Get “Autumn plan” to " + name);
+  await says("You can then open it without internet. A Word, Excel or PowerPoint file opens in another program.");
   await until(async () => await app.ask("run", 0, "document.activeElement.innerText") === "Get to " + name, "The keyboard is not on the button");
   assert.equal(await app.ask("run", 0, `document.querySelector(".move .dialog").scrollTop`), 0, "The window about Get does not begin at its top");
   await app.ask("size", 1200, 800);

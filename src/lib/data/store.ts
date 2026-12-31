@@ -1,4 +1,5 @@
 import { QuotaExceededError } from "@/lib/errors";
+import { WorkspaceSnapshotError } from "@/lib/workspace-snapshot";
 import { createHash, createHmac } from "node:crypto";
 import { chmodSync, copyFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -247,6 +248,7 @@ export class ArtifactDataStore {
       if (error instanceof QuotaExceededError) {
         throw new DocumentEngineError("quota_exceeded", "The artifact owner's storage quota is exceeded.");
       }
+      if (error instanceof WorkspaceSnapshotError) throw new DocumentEngineError("conflict", error.message);
       if (authorizationFailed || error instanceof DocumentEngineError || error instanceof ArtifactDataUnavailableError) throw error;
       throw new ArtifactDataUnavailableError(error);
     }
@@ -429,6 +431,10 @@ export class ArtifactDataStore {
         else entry.resolve(outcome.result);
       });
     } catch (error) {
+      if (error instanceof WorkspaceSnapshotError) {
+        for (const entry of group) entry.reject(new DocumentEngineError("conflict", error.message));
+        return;
+      }
       if ((refused.size || error instanceof QuotaExceededError) && uploadedKey) {
         await this.#storage.removeDataGeneration(siteId, uploadedKey).catch(() => {});
       }

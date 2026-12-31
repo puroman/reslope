@@ -49,4 +49,25 @@ ALTER TABLE device_grants ADD COLUMN token_expires_at BIGINT;`,
     sql: `ALTER TABLE admin_log ADD COLUMN token_id TEXT;
 ALTER TABLE rbac_audit ADD COLUMN token_id TEXT;`,
   },
+  {
+    id: "0007-template-library",
+    sql: `CREATE TABLE artifact_templates (
+  id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  creator_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  site_id TEXT NOT NULL, version_id TEXT NOT NULL,
+  scope TEXT NOT NULL CHECK (scope IN ('personal','workspace')), binding_id TEXT,
+  title TEXT NOT NULL, description TEXT NOT NULL, aliases TEXT NOT NULL, instructions TEXT NOT NULL,
+  created_at BIGINT NOT NULL, FOREIGN KEY(site_id,version_id) REFERENCES versions(site_id,id) ON DELETE CASCADE);
+CREATE INDEX templates_workspace ON artifact_templates(tenant_id,scope,creator_id);
+CREATE INDEX templates_version ON artifact_templates(site_id,version_id);
+CREATE TABLE template_requests (
+  tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  request_id TEXT NOT NULL, fingerprint TEXT NOT NULL, template_id TEXT NOT NULL, site_id TEXT,
+  version_id TEXT NOT NULL, PRIMARY KEY(tenant_id,user_id,request_id));`,
+  },
+  {
+    // The path of the picture that `reslope.json` names. Versions from before do not name one.
+    id: "0008-version-icon",
+    sql: "ALTER TABLE versions ADD COLUMN icon TEXT;",
+  },
 ];

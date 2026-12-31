@@ -8,7 +8,7 @@ import { RequestError } from "@reslope/connections/requests";
 import { router } from "expo-router";
 import { fetchFor } from "@/accounts";
 import { readBytes } from "@/answer";
-import { keepCover, tidyCovers } from "@/covers";
+import { keepCover, keepIcon, tidyCovers } from "@/covers";
 import { versionOf, type Artifact, type Data, type Folder, type Library, type Page, type Pictured, type Unopened, type Version, type Where } from "@/data";
 import { folderGone } from "@/gone-folders";
 import { t } from "@/i18n";
@@ -21,6 +21,7 @@ const pageSize = 24;
 const longestTitle = 500;
 /** The server makes them at most 2 MiB large. */
 const coverSize = 4 * 1024 * 1024;
+const iconSize = 64 * 1024;
 /** One has at most 50 folders, but any number of artifacts in them. */
 const foldersSize = 4 * 1024 * 1024;
 const versionsSize = 4 * 1024 * 1024;
@@ -41,16 +42,17 @@ export async function within<T>(time: number, signal: AbortSignal, work: (signal
 }
 
 /** What the app shows of an artifact. A slug and a picture's version become part of an address and of a file's name. */
-function artifact({ slug, title, kind, relationship, authorName, updatedAt, thumbnailVersion, status, pinned }: Pick<FeedSite, "slug" | "title" | "kind" | "updatedAt" | "pinned"> & Partial<Pick<FeedSite, "relationship" | "authorName" | "thumbnailVersion" | "status">>, card?: DirectoryCardDetails): Artifact {
+function artifact({ slug, title, kind, relationship, authorName, updatedAt, thumbnailVersion, iconVersion, status, pinned }: { iconVersion?: string } & Pick<FeedSite, "slug" | "title" | "kind" | "updatedAt" | "pinned"> & Partial<Pick<FeedSite, "relationship" | "authorName" | "thumbnailVersion" | "status">>, card?: DirectoryCardDetails): Artifact {
   const target = status?.recommended, version = target?.basis === "official" && target.slug === slug ? target.versionId : undefined;
   // As in the browser: the picture has to show the version that opens.
   const fits = thumbnailVersion && /^[\w.-]{1,150}$/.test(thumbnailVersion) && !card?.takenDownAt
     && (!version || thumbnailVersion === version || thumbnailVersion.startsWith(`${version}.p`));
   return {
-    slug, title: cleanName(title ?? "", longestTitle) || slug, kind, updatedAt, own: relationship === "owned", pinned: pinned === true, author: cleanName(authorName ?? "") || undefined,
+    slug, title: cleanName(title ?? "", longestTitle) || slug, kind, updatedAt, own: relationship === "owned", ...(card?.takenDownAt || status?.draft || status && status.lifecycle.state !== "active" ? { inactive: true } : {}), pinned: pinned === true, author: cleanName(authorName ?? "") || undefined,
     official: status ? Boolean(status.official) && !status.draft && status.lifecycle.state === "active" : Boolean(card?.officialVersionId),
     page: `/s/${encodeURIComponent(slug)}${version ? `?version=${encodeURIComponent(version)}` : ""}`,
     cover: fits ? thumbnailVersion : undefined,
+    ...(iconVersion && /^[\w.-]{1,150}$/.test(iconVersion) && !card?.takenDownAt && { icon: iconVersion }),
   };
 }
 
@@ -74,7 +76,7 @@ export async function readArtifacts(library: Library, page: number, signal: Abor
   tidied.add(library.id);
   const client = createArtifactClient({ baseUrl: library.baseUrl, fetch: fetchFor(library.id) as typeof fetch });
   return answer(signal, async stop => {
-    const { sites, pinnedSites = [], cards = {}, total, query } = await client.feed({ scope: "feed", page, pageSize, folder, q }, { controls: "cards", signal: stop });
+    const { sites, pinnedSites = [], cards = {}, total, query, scopeCounts } = await client.feed({ scope: "feed", page, pageSize, folder, q }, { controls: "cards", signal: stop });
     // For a folder that is gone the server answers with everything or with nothing, and never says so.
     if (folder && (query.folder !== folder || !total)) {
       const all = await readFolders(library, stop), gone = all.ok && !all.items.some(({ id }) => id === folder);
@@ -84,7 +86,19 @@ export async function readArtifacts(library: Library, page: number, signal: Abor
     // The pinned ones come with every answer, but only the whole library has a shelf.
     const [pinned, items] = [folder || q ? [] : pinnedSites, sites].map(all => all.filter(({ slug }) => /^[\w-]{1,100}$/.test(slug)).map(site => artifact(site, cards[site.slug])));
     renewOpened(library, [...pinned, ...items]);
-    return { pinned, items, more: (page + 1) * pageSize < total };
+    const shelf = !page && !folder && !q, count = scopeCounts?.pinned;
+    const overflow = shelf && (count === undefined ? pinnedSites.length === 12 : count > pinnedSites.length);
+    return { pinned, items, more: (page + 1) * pageSize < total, ...(overflow && { allPins: async (signal: AbortSignal) => {
+      const all = new Map(pinned.map(each => [each.slug, each]));
+      for (let index = 0; !signal.aborted; index++) {
+        const part = await answer(signal, signal => client.feed({ scope: "pinned", page: index, pageSize }, { controls: "cards", signal }));
+        if (!part.ok || part.query.scope !== "pinned" || !part.sites.length) break;
+        const before = all.size;
+        for (const site of part.sites) if (/^[\w-]{1,100}$/.test(site.slug)) all.set(site.slug, artifact(site, part.cards?.[site.slug]));
+        if ((index + 1) * pageSize >= part.total) return [...all.values()];
+        if (index && before === all.size) break;
+      }
+    } }) };
   });
 }
 
@@ -93,15 +107,15 @@ export function readFolders(library: Library, signal: AbortSignal): Promise<Page
     const response = await fetchFor(library.id)(`${library.baseUrl}/api/v1/me/folders`, { signal: stop, headers: { accept: "application/json" } });
     const bytes = response.status === 200 ? await readBytes(response, foldersSize) : undefined, text = new TextDecoder().decode(bytes);
     if (!Array.isArray(JSON.parse(text)?.folders)) throw new Error("These are no folders");
-    const { folders, assign } = parseFolders(text), all = Object.values(assign);
-    return { pinned: [], items: folders.map(({ id, name }) => ({ id, name: cleanName(name) || t("Untitled folder"), count: all.filter(each => each === id).length })), more: false };
+    const { folders, assign } = parseFolders(text, t("Untitled collection")), all = Object.values(assign);
+    return { pinned: [], items: folders.map(({ id, name }) => ({ id, name: cleanName(name) || t("Untitled collection"), count: all.filter(each => each === id).length })), more: false };
   });
 }
 
 /** Only what finds the artifact is in the route, never the address of its preview. */
-export function openArtifact(artifact: Artifact) {
+export function openArtifact(artifact: Artifact, fromPin = artifact.pinned) {
   const { slug, title, kind } = artifact, version = versionOf(artifact);
-  router.navigate({ pathname: "/artifact/[slug]", params: { slug, title, kind, ...(version && { version }) } });
+  router.navigate({ pathname: "/artifact/[slug]", params: { slug, title, kind, ...(version && { version }), ...(fromPin && { pin: String(artifact.updatedAt) }) } });
 }
 
 /** One that a link names, with the account of the page that has the link. It opens over that page, so the way back leads there. */
@@ -216,6 +230,22 @@ export async function loadCover(library: Library, artifact: Pictured, signal: Ab
     // A picture of shared data is only good for now, so it stays in memory.
     const passing = /no-store/i.test(response.headers.get("cache-control") ?? "");
     return (passing ? undefined : keepCover(library, artifact, picture.bytes)) ?? inMemory(picture);
+  });
+}
+
+/** Versions whose icon the server cannot draw or does not show to this account. It would say the same again. */
+const without = new Set<string>();
+
+/** The same for an artifact's own icon. The server draws it anew as a PNG, whatever the author's file was. */
+export async function loadIcon(library: Library, artifact: Artifact, signal: AbortSignal) {
+  const { slug, icon } = artifact, key = `${library.id} ${slug} ${icon}`;
+  if (!icon || without.has(key)) return;
+  return within(20_000, signal, async stop => {
+    const response = await fetchFor(library.id)(`${library.baseUrl}/api/icons/${encodeURIComponent(slug)}?v=${encodeURIComponent(icon)}`, { signal: stop });
+    if (response.status === 404) without.add(key);
+    if (response.headers.get("x-icon-version") !== icon) return;
+    const picture = await readPicture(response, iconSize);
+    return picture?.type === "image/png" ? keepIcon(library, artifact, picture.bytes) ?? inMemory(picture) : undefined;
   });
 }
 

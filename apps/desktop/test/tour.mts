@@ -129,6 +129,8 @@ add("server-error", { servers: [studio], trouble: "down", status: 503 });
 add("server-busy-retry", { servers: [studio], trouble: "busy", busyUntil: 1 });
 add("server-loading-reduced", { servers: [studio], trouble: "loading" }, { reduced: true });
 add("strip", { servers: eight, sidebar: "open", updates: { version: "0.4.0", is: "found", next: "0.4.1", on: true } });
+add("strip-reader", { servers: pair, color: "#2456c8", reader: { at: 1, silent: false, said: { comments: { open: 3, unread: 1, ready: true }, share: true, word: "draft", open: null, tab: null, home: 0 } } }, { expect: "#share" });
+add("strip-local", { servers: [local(), { ...studio, current: false }], here: { is: "running", since: at }, sidebar: "closed" }, { expect: ".switch" });
 for (const servers of [[studio], pair, eight]) {
   add("switch-" + servers.length, { servers, sidebar: "open" }, { click: ".switch", expect: ".menu" });
   add("settings-" + servers.length, { servers }, { screen: "servers" });

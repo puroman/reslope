@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { accountsNow, closeLeft, comeBack, fetchFor, loadAccounts, openLibrary, serverRelease, signInTo, signOut, useAccounts } from "../src/accounts.ts";
+import { DrawerHost } from "../src/parts/drawer.tsx";
 import AccountPage from "../src/app/account/[id].tsx";
 import AddServer from "../src/app/add-server.tsx";
 import Start from "../src/app/index.tsx";
@@ -584,13 +585,19 @@ describe("the pages", () => {
   function App({ at }: { at: keyof typeof pages }) {
     const accounts = useAccounts(), allowsHttp = useAllowsHttp(), Page = pages[at];
     const openInBrowser = (baseUrl: string, page = "") => { phone.went.push(`browser ${baseUrl}${page}`); };
-    return accounts && <DataProvider value={{ ...sampleData, copies: { ...sampleData.copies, count: () => kept }, checkServer, signIn: signInTo, signOut, closeLeft, serverRelease, readAccounts: () => void loadAccounts(), openInBrowser, accounts, openLibrary, allowsHttp, setAllowsHttp }}><Page /></DataProvider>;
+    return accounts && <DataProvider value={{ ...sampleData, readArtifacts: (library, ...rest) => sampleData.readArtifacts({ ...library, id: library.name.toLowerCase() }, ...rest), copies: { ...sampleData.copies, count: () => kept }, checkServer, signIn: signInTo, signOut, closeLeft, serverRelease, readAccounts: () => void loadAccounts(), openInBrowser, accounts, openLibrary, allowsHttp, setAllowsHttp }}>{at === "/" ? <DrawerHost><Page /></DrawerHost> : <Page />}</DataProvider>;
   }
   const draw = (at: keyof typeof pages = "/") => act(async () => root.render(<App key={at} at={at} />));
   const text = () => document.body.textContent!;
   const button = (start: string) => [...document.querySelectorAll<HTMLElement>("button, [role=button]")].find(each => each.textContent!.startsWith(start))!;
   const press = (start: string) => act(async () => button(start).click());
-  const menuLabel = () => document.querySelector("nav")!.getAttribute("aria-label") ?? document.querySelector("nav")!.textContent;
+  const openDrawer = async () => act(async () => { document.querySelector<HTMLElement>('[aria-label^="Open sidebar"]')!.click(); });
+  const tapInDrawer = (start: string) => act(async () => {
+    const chosen = [...document.querySelectorAll<HTMLElement>("nav [role=button]")].find(each => !each.closest("[aria-hidden=true]") && each.getAttribute("aria-label")?.startsWith(start));
+    assert.ok(chosen, start);
+    chosen.click();
+    await settled();
+  });
 
   beforeEach(() => { root = createRoot(document.body.appendChild(document.createElement("main"))); });
   afterEach(async () => {
@@ -617,34 +624,59 @@ describe("the pages", () => {
   it("has the person and Settings in the menu of one library", async () => {
     await add(team, "alex");
     await draw();
-    assert.equal(document.querySelectorAll("[role=switch]").length, 0);
-    assert.equal(button("alex").textContent, "alexalex@example.test");
-    await press("Settings");
-    await press("alex");
+    assert.equal(document.querySelector("nav"), null);
+    await openDrawer();
+    await tapInDrawer("Settings");
+    assert.equal(document.querySelector("nav"), null);
+    await openDrawer();
+    await tapInDrawer("Team, alex@example.test");
     assert.deepEqual(phone.went, ["navigate /settings", `navigate /account/${accountsNow()!.current!.id}`]);
-    assert.ok(menuLabel());
   });
 
-  it("changes the whole library with the menu, and leaves nothing of the earlier one", async () => {
+  it("reserves the whole account carousel for swiping, leaving the rest of the drawer free to close", async () => {
+    await add(studio, "alex");
+    await add(team, "alex");
+    await draw();
+    await openDrawer();
+    for (const name of ["Team", "Studio"]) {
+      const carousel = document.querySelector("nav [data-drawer-carousel]");
+      assert.ok(carousel);
+      assert.ok(carousel.querySelector(`[aria-label^="${name},"]`));
+      assert.equal(carousel.querySelectorAll('nav [role=switch]').length, 2);
+      assert.ok(document.querySelector('nav [aria-label="All artifacts"]'));
+      assert.ok(!carousel.querySelector('[aria-label="All artifacts"]'));
+      if (name === "Team") await tapInDrawer("Studio, alex@example.test");
+    }
+    assert.equal(accountsNow()!.current!.name, "Studio");
+  });
+
+  it("keeps the drawer open across accounts and replaces its pins", async () => {
     await add(studio, "alex");
     await add(team, "alex");
     await add(team, "sam");
     await draw();
     assert.match(text(), /Signed in to Team/);
-    const rows = () => [...document.querySelectorAll("[role=switch]")].map(each => [each.textContent, each.getAttribute("aria-checked")]);
-    assert.deepEqual(rows(), [["Studioalex@example.test", "false"], ["Teamalex@example.test", "false"], ["Teamsam@example.test", "true"]]);
-    await press("Studio");
-    assert.deepEqual(rows().map(([, on]) => on), ["true", "false", "false"]);
-    assert.equal(document.querySelector("nav")!.firstChild!.textContent, "Studio");
+    await openDrawer();
+    const pins = () => document.querySelector("nav")!.textContent!;
+    assert.match(pins(), /Q3 revenue review/);
+    const accounts = [...document.querySelectorAll<HTMLElement>('nav nav [role=switch]')];
+    assert.deepEqual(accounts.map(each => each.getAttribute("aria-checked")), ["false", "false", "true"]);
+    await act(async () => { accounts[0]!.click(); await settled(); });
+    assert.equal(accountsNow()!.current!.name, "Studio");
+    assert.match(pins(), /Spring window display/);
+    assert.doesNotMatch(pins(), /Q3 revenue review/);
     assert.doesNotMatch(text(), /Signed in/);
-    await press("Teamsam");
+    await tapInDrawer("Team, alex@example.test");
+    await tapInDrawer("Team, sam@example.test");
+    assert.equal(accountsNow()!.current!.email, "sam@example.test");
     assert.doesNotMatch(text(), /Signed in/);
+    assert.ok(document.querySelector("nav"));
   });
 
   it("says it again when the person signs in to the open library again", async () => {
     await add(team, "alex");
     await draw();
-    const nodes = () => document.querySelector("main > div");
+    const nodes = () => document.querySelector("[role=heading]");
     const before = nodes();
     await act(async () => { await add(team, "alex"); });
     assert.notEqual(nodes(), before);
@@ -661,7 +693,8 @@ describe("the pages", () => {
     assert.match(text(), /Depot’s address isn’t encrypted/);
     await press("Open Reslope settings");
     assert.deepEqual(phone.went, ["navigate /settings"]);
-    await press("Team");
+    await openDrawer();
+    await tapInDrawer("Team, alex@example.test");
     assert.doesNotMatch(text(), /isn’t encrypted/);
     assert.equal(current(), "Team alex@example.test");
   });
@@ -671,7 +704,7 @@ describe("the pages", () => {
     await add({ ...studio, name: "Team" }, "alex");
     await add(studio, "sam");
     await draw("/settings");
-    for (const part of ["Servers", "Teamteam.example.test", "Teamstudio.example.test", "Studiosam@example.test", "Reslope 1.2.3"]) assert.ok(text().includes(part), part);
+    for (const part of ["Servers", "Teamteam.example.test", "Teamstudio.example.test", "Studiosam@example.test", "Reslope 1.2.3 (16)"]) assert.ok(text().includes(part), part);
     await press("Team");
     assert.deepEqual(phone.went.splice(0), [`navigate /account/${alex}`]);
     await press("Allow");
@@ -686,6 +719,23 @@ describe("the pages", () => {
     await press("Report a problem");
     assert.deepEqual(phone.went, ["browser https://github.com/puroman/reslope/blob/main/docs/PHONE.md", "browser https://github.com/puroman/reslope/issues/new"]);
     assert.deepEqual(["Help", "Report a problem"].map(name => button(name).getAttribute("aria-description")), ["Opens in your browser", "Opens in your browser"]);
+  });
+
+  it("adds a server from beside the account and returns to the library on cancel", async () => {
+    await add(team, "alex");
+    await draw();
+    await openDrawer();
+    const list = document.querySelector("nav nav")!;
+    assert.equal(list.querySelector('[role=switch]')!.getAttribute("aria-checked"), "true");
+    await press("Add server");
+    assert.equal(document.querySelector("nav"), null);
+    assert.deepEqual(phone.went.splice(0), ["navigate /add-server?from=library"]);
+    window.history.replaceState(null, "", "/?from=library");
+    try {
+      await draw("/add-server");
+      await act(async () => document.querySelector<HTMLElement>("[aria-label=Cancel]")!.click());
+      assert.deepEqual(phone.went, ["dismissTo /"]);
+    } finally { window.history.replaceState(null, "", "/"); }
   });
 
   it("leaves Add server for Settings", async () => {
@@ -799,8 +849,8 @@ describe("the pages", () => {
       await act(async () => { await fetchFor(alex)(`${team.baseUrl}/api/v1/feed`).catch(() => {}); });
       await draw();
       assert.match(text(), /Sign in to Team againYour session has expired\./);
-      const pressed = [...document.querySelectorAll<HTMLElement>("button, [role=button]")].find(each => each.textContent!.replace("alex@example.test", "") === from)!;
-      await act(async () => { pressed.click(); await settled(); });
+      if (from === "Sign in again") { await openDrawer(); await tapInDrawer(from); }
+      else await act(async () => { button(from).click(); await settled(); });
       assert.match(text(), /Signed in to Team/);
       assert.deepEqual([expired(), accountsNow()!.current!.id], [[false], alex]);
     }
@@ -838,7 +888,9 @@ describe("the pages", () => {
     assert.deepEqual(phone.went, ["redirect /"]);
     await draw("/");
     await act(async () => { button("Try again").click(); await settled(); });
-    assert.match(text(), /Team/);
+    const menu = document.querySelector('[aria-label^="Open sidebar"]')!;
+    assert.equal(menu.getAttribute("aria-label"), "Open sidebar. Team, alex@example.test");
+    assert.equal(menu.textContent, "");
     assert.equal(accountsNow()!.unreadable, undefined);
   });
 });

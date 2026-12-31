@@ -6,11 +6,12 @@ import type { Connection } from "@reslope/connections";
 import { createRequests, RequestError } from "@reslope/connections/requests";
 import { createSignIn, type Outcome, type Send } from "@reslope/connections/sign-in";
 import { translatorFor } from "@reslope/contracts/i18n";
+import { launchUrl, localLaunchKey } from "@reslope/contracts/launch";
 import { app, autoUpdater, BaseWindow, clipboard, dialog, Menu, nativeTheme, powerMonitor, screen, session, shell, type Input, type MenuItemConstructorOptions, type WebContentsView, type WebPreferences } from "electron";
-import type { Leaving, Screen, Theme, Trouble } from "./app/calls";
+import type { Leaving, Screen, State, Theme, Trouble } from "./app/calls";
 import { tab } from "./app/tint";
 import { createAppView } from "./app/view";
-import { accountsFor, linkIn, readLink, wordsAgain } from "./browser-link";
+import { accountsFor, linkIn, readLink, scheme, wordsAgain } from "./browser-link";
 import { createCleanUp, removeLeftFolders, removeWork, type Ending } from "./clean-up";
 import { endPage } from "./end-page";
 import { registerInterface } from "./interface";
@@ -29,6 +30,10 @@ import { createServerView, type ServerView, type SessionState } from "./server-v
 import { checkServer, shortAddress, type Found } from "./servers/check";
 import { createServers, serverTitle, type Entry } from "./servers/list";
 import { createSignInFlow, type Target } from "./sign-in/flow";
+import { belongsTo, readShortcut, saveShortcut } from "./shortcuts/records";
+import { createShortcut as createMacShortcut } from "./shortcuts/macos";
+import { createShortcut as createLinuxShortcut } from "./shortcuts/linux";
+import { createShortcut as createWindowsShortcut } from "./shortcuts/windows";
 import { fileStore, replaceFile } from "./store";
 import { createUnread, type Answer } from "./unread";
 import { createUpdates, looksByItself } from "./updates";
@@ -146,6 +151,9 @@ async function start() {
   let found: Found & { signIn: boolean } | null = null, checks = 0, signIns = 0, states = 0;
   /** The artifact of a link from the browser, while the person adds its server. */
   let wanted = "";
+  let shortcutTurn = 0;
+  let startingShortcut = false;
+  let clearingStrip: { turn: number; previous?: WebContentsView } | undefined;
   /** Removals, sign-outs and ends of sign-ins that still go on, by connection, or by address if there is no connection yet. */
   const leaving = new Map<string, Promise<unknown>>();
   function leave<T>(key: string, work: Promise<T>) {
@@ -183,12 +191,14 @@ async function start() {
     },
     openLink: async (address, id) => {
       if (!id) wanted = address;
+      else if (localLaunchKey(address, scheme)) await openShortcut(address, id, shortcutTurn);
       else if (await servers.open(id)) {
         await update();
         await openLinked(address, id);
       }
     },
     open: async id => {
+      shortcutTurn++;
       if (await servers.open(id)) await update();
     },
     toggleSidebar: async () => {
@@ -230,6 +240,10 @@ async function start() {
       if (!found) throw new Error("No server was found");
       const server = found;
       found = null;
+      if (localLaunchKey(wanted, scheme)) {
+        if (!server.signIn) return unavailable();
+        return beginSignIn({ ...server, reconnect: wanted });
+      }
       if (server.signIn) return beginSignIn(server);
       await settled(await servers.add(server));
     },
@@ -385,13 +399,24 @@ async function start() {
   });
 
   /**
-   * The browser opens only for a connection without a sign-in that works, so that a cancel can never end one. Without `id`, any account on the server that
-   * is signed in will do. For `another` account a server that is there without any gets it, and else a new connection.
+   * A working sign-in stays intact on cancel. Adding a server can use an existing
+   * account. Reconnecting a shortcut requires its original account. For `another`
+   * account a server that is there without any gets it, and else a new connection.
    */
-  async function beginSignIn({ baseUrl, allowInsecureHttp, name, id, another }: Found & { id?: string; another?: boolean }, turn = ++signIns) {
+  async function beginSignIn({ baseUrl, allowInsecureHttp, name, id, another, reconnect }: Found & { id?: string; another?: boolean; reconnect?: string }, turn = ++signIns) {
     // What still ends there could take the new sign-in with it.
     const there = (await servers.kept.list()).filter(item => item.baseUrl === baseUrl);
     await Promise.all([baseUrl, ...there.map(item => item.id)].map(key => leaving.get(key)));
+    // A shortcut belongs to one account. A different signed-in connection on
+    // the same server must not satisfy or replace the requested sign-in.
+    if (reconnect) {
+      const target = await readShortcut(data, reconnect);
+      if (turn !== signIns || reconnect !== wanted) return;
+      if (target?.server !== baseUrl) return unavailable();
+      void flow.begin({ baseUrl, allowInsecureHttp, name, address: shortAddress({ baseUrl, allowInsecureHttp }), another: true,
+        acceptAccount: account => belongsTo(target, { baseUrl, account }, false) });
+      return;
+    }
     const accounts = (await servers.keptAt(baseUrl)).filter(item => another ? !item.account.subject : !id || item.id === id), [known] = accounts;
     for (const account of accounts) {
       const session = await sessionOf(account.id);
@@ -531,8 +556,14 @@ async function start() {
     lastState = next;
     return next;
   }
-  async function readState() {
+  function neutral(number: number): State {
+    return { number, servers: [], trouble: "loading", sidebar: null, theme, signingIn: null, mac, damaged: false };
+  }
+  async function readState(): Promise<State> {
     const number = ++states;
+    // The strip asks for its first state as soon as it loads. A different
+    // account may still be selected in the saved server list at that point.
+    if (startingShortcut || clearingStrip?.turn === shortcutTurn) return neutral(number);
     const entries = await servers.entries(), at = flow.server() ?? (await servers.current())?.baseUrl ?? "";
     const accounts = await Promise.all(entries.map(async entry => {
       const { id } = entry, person = (await servers.kept.get(id))?.account.subject;
@@ -555,7 +586,7 @@ async function start() {
   /** The app's own view says why there is no page to show. */
   const front = () => {
     const page = [...views].find(([id, { view }]) => view === shown && !troubleOf(id))?.[1].view;
-    return covered || !page ? ownView.view : page;
+    return covered || clearingStrip?.turn === shortcutTurn || !page ? ownView.view : page;
   };
 
   /** Puts the current server above the app's own view, or below it while a menu or a screen is open. */
@@ -563,12 +594,14 @@ async function start() {
     if (window.isDestroyed()) return;
     const { width, height } = window.getContentBounds();
     ownView.view.setBounds({ x: 0, y: 0, width, height });
+    const visible = clearingStrip?.turn === shortcutTurn ? clearingStrip.previous : shown;
+    const root = window.contentView;
     for (const { view } of views.values()) {
       view.setBounds({ x: 0, y: strip, width, height: Math.max(0, height - strip) });
-      view.setVisible(view === shown);
+      view.setVisible(view === visible);
     }
     // Adding a view again moves it to the front. The page in it goes on.
-    if (window.contentView.children.at(-1) !== front()) window.contentView.addChildView(front());
+    if (root.children.at(-1) !== front()) root.addChildView(front());
     front().webContents.focus();
     refreshMenu();
   }
@@ -634,9 +667,9 @@ async function start() {
   }
 
   /** Brings the views, the menu bar and the strip in line with the list. A view that stays is not touched. */
-  async function update() {
+  async function update(start?: { id: string; address: string; turn: number }) {
     const current = await servers.current(), kept = !!current && !!await servers.kept.get(current.id);
-    if (window.isDestroyed()) return;
+    if (window.isDestroyed() || start && start.turn !== shortcutTurn) return;
     onHere = current?.id === here;
     // The window belongs to the page that asked for it.
     if (current?.id !== movesOn) moves?.close();
@@ -645,6 +678,19 @@ async function start() {
     if (current && !views.has(current.id) && !(onHere && !hereRuns())) {
       const { id } = current;
       const server: ServerView = createServerView(isolated, { ...current }, id === here ? herePartition : partition(current, kept), {
+        initialPage: start?.id === id ? start.address : undefined,
+        shortcut: (input, active) => saveShortcut(input, current, id === here, data, async address => {
+          const send = id === here ? fetchIn(herePartition) : requests.fetchFor(id);
+          const response = await send(address, { redirect: "error", signal: AbortSignal.timeout(10_000) });
+          if (!response.ok) throw new Error("Shortcut unavailable");
+          return response.json();
+        }, () => active() && (id === here || kept && !cleanUp.get(id)), async ({ key, title, icon }) => {
+          const place = process.platform === "darwin" ? createMacShortcut : process.platform === "linux" ? createLinuxShortcut
+            : process.platform === "win32" ? createWindowsShortcut : undefined;
+          if (!app.isPackaged || !place) return "unsupported";
+          const png = readFileSync(join(import.meta.dirname, "interface", "assets", "shortcut-" + icon + "-512.png"));
+          return place({ key, title, png, executable: process.execPath, desktop: app.getPath("desktop"), data });
+        }),
         inFront: () => server.view === front(),
         there: () => id !== here || hereAnswers(),
         reached: () => reached(current),
@@ -716,6 +762,10 @@ async function start() {
     takeTheme();
     // On Linux the menu bar takes space from the window, so it comes first.
     setMenu(await servers.entries());
+    if (start?.turn === shortcutTurn) {
+      startingShortcut = false;
+      clearingStrip = undefined;
+    }
     arrange();
     ownView.sendState(await state());
     // Also about the account that the person has just left, and may have read in.
@@ -777,6 +827,10 @@ async function start() {
     const address = wanted;
     wanted = "";
     if (replaced) void leave(replaced, forget(replaced));
+    if (localLaunchKey(address, scheme)) {
+      const current = await servers.current();
+      if (current) return openShortcut(address, current.id, shortcutTurn);
+    }
     await update();
     if (address) await openLinked(address);
   }
@@ -785,12 +839,89 @@ async function start() {
     const now = await servers.current();
     if (now && (id ?? now.id) === now.id && isArtifact(address, serverOf(now))) void openIn(now.id, page => page.open(address));
   }
+  async function unavailable() {
+    if (window.isDestroyed()) return;
+    if (startingShortcut || clearingStrip?.turn === shortcutTurn) {
+      startingShortcut = false;
+      clearingStrip = undefined;
+      arrange();
+      ownView.sendState(await state());
+    }
+    if (!shown) ownView.show("servers");
+    await dialog.showMessageBox(window, {
+      message: t("This shortcut is unavailable."),
+      detail: t("Check the original server and account or create a new shortcut."),
+    });
+  }
+
+  async function openShortcut(text: string, id: string, turn: number, agreed?: ServerView): Promise<void> {
+    // A server can have been added or an account switched since the offer.
+    const target = await readShortcut(data, text);
+    const selected = id === here ? library : (await servers.connections()).find(c => c.id === id);
+    if (turn !== shortcutTurn || window.isDestroyed()) return;
+    if (!target || !selected || !belongsTo(target, selected, id === here)) return unavailable();
+    // Check the destination for a draft before changing accounts. A cancellation
+    // keeps the current reader and the other account's draft exactly as they were.
+    const existing = views.get(id);
+    if (existing && existing !== agreed) {
+      return askFirst("leave", [[id, existing]], () => openShortcut(text, id, turn, existing),
+        () => turn !== shortcutTurn || window.isDestroyed() || views.get(id) !== existing, 2000);
+    }
+    if (shown) {
+      // Draw the empty strip and opaque waiting screen together over the
+      // outgoing reader. Hiding the reader sooner leaves the previous
+      // account's controls over a blank window for a frame on Linux.
+      clearingStrip = { turn, previous: shown };
+      arrange();
+      const painted = await ownView.clearStrip(neutral(++states));
+      if (turn !== shortcutTurn || window.isDestroyed()) return;
+      if (!painted || views.get(id) !== existing) return unavailable();
+      clearingStrip = { turn };
+      arrange();
+    }
+    const current = await servers.open(id);
+    if (turn !== shortcutTurn || window.isDestroyed()) return;
+    if (!current || !belongsTo(target, current, id === here) || views.get(id) !== existing) return unavailable();
+    const address = launchUrl({ ...target, server: current.baseUrl });
+    existing?.open(address, true);
+    await update({ id, address, turn });
+  }
+
+  async function takeShortcut(text: string, turn: number) {
+    const target = await readShortcut(data, text);
+    if (turn !== shortcutTurn || window.isDestroyed()) return;
+    if (!target) return unavailable();
+    // Never fall through to another account, even on the same server.
+    const connection = target.server === null
+      ? await hereExists() && await libraryReady() && library
+      : (await servers.connections()).find(item => belongsTo(target, item, false));
+    if (turn !== shortcutTurn || window.isDestroyed()) return;
+    if (!connection && !target.server) return unavailable();
+    // There is no draft, menu or form to interrupt on a cold start.
+    if (startingShortcut && connection) return openShortcut(text, connection.id, turn);
+    startingShortcut = false;
+    ownView.sendState(await state());
+    if (turn === shortcutTurn) ownView.offer({ address: text, server: target.server ?? library.baseUrl,
+      accounts: connection ? [connection.id] : [], shortcut: true });
+  }
+
   /** "Open in the app" on a page in the browser. It only ever shows an artifact or a question. The app's own view decides, because it knows what is on the screen. */
   async function takeLink(text: string) {
+    const key = localLaunchKey(text, scheme);
     const link = readLink(text);
-    if (window.isDestroyed()) return startAgain(link ? text : undefined);
+    if (window.isDestroyed()) return startAgain(link || key ? text : undefined);
     toFront();
+    if (!key && !link) return;
+    const turn = ++shortcutTurn;
+    if (clearingStrip !== undefined) {
+      // A new link can supersede the switch and then be cancelled.
+      clearingStrip = undefined;
+      await update();
+      if (turn !== shortcutTurn || window.isDestroyed()) return;
+    }
+    if (key) return takeShortcut(text, turn);
     if (!link) return;
+    startingShortcut = false;
     const accounts = accountsFor(link, await servers.connections()).map(({ id }) => id);
     // First, so that the view has all accounts of the link, and a window about Get and Send that has just opened.
     ownView.sendState(await state());
@@ -877,9 +1008,9 @@ async function start() {
     await servers.forget(id);
   }
 
-  function go(place: number) {
+  function go(opening: Promise<Connection | null>) {
     if (hidden) toFront();
-    void servers.openAt(place).then(connection => {
+    void opening.then(connection => {
       if (!connection) return;
       // First, so that it cannot close a menu that is opened after the switch.
       ownView.show(null);
@@ -894,8 +1025,12 @@ async function start() {
       event.preventDefault();
       return nextPart(inOwnView);
     }
+    if (key === "Tab" && control && !meta) {
+      event.preventDefault();
+      return go(servers.openBeside(shift ? -1 : 1));
+    }
     if (shift || meta !== mac || control === mac) return;
-    if (/^[1-9]$/.test(key)) go(Number(key));
+    if (/^[1-9]$/.test(key)) go(servers.openAt(Number(key)));
     else if (key === ",") ownView.show("servers");
     else return;
     event.preventDefault();
@@ -987,9 +1122,10 @@ async function start() {
     // Without the role, with which macOS would quit past the question.
     const quit: MenuItemConstructorOptions = { label: mac ? t("Quit Reslope") : t("Quit"), accelerator: "CmdOrCtrl+Q", click: () => void askQuit() };
     const appMenu: MenuItemConstructorOptions = { role: "appMenu", submenu: [{ role: "about" }, line, settings, line, { role: "hide" }, { role: "hideOthers" }, { role: "unhide" }, line, quit] };
-    const servers: MenuItemConstructorOptions = { label: t("Servers"), submenu: entries.map(({ title, current }, index) => ({
-      label: title, type: "checkbox", checked: current, click: () => go(index + 1), ...(index < 9 && { accelerator: `CmdOrCtrl+${index + 1}`, registerAccelerator: false }),
-    })) };
+    const beside = (label: string, accelerator: string, step: 1 | -1): MenuItemConstructorOptions => ({ label, accelerator, registerAccelerator: false, click: () => go(servers.openBeside(step)) });
+    const accounts: MenuItemConstructorOptions = { label: t("Servers"), submenu: [...entries.map(({ title, current }, index): MenuItemConstructorOptions => ({
+      label: title, type: "checkbox", checked: current, click: () => go(servers.openAt(index + 1)), ...(index < 9 && { accelerator: `CmdOrCtrl+${index + 1}`, registerAccelerator: false }),
+    })), ...entries.length > 1 ? [line, beside(t("Next account"), "Ctrl+Tab", 1), beside(t("Previous account"), "Ctrl+Shift+Tab", -1)] : []] };
     Menu.setApplicationMenu(Menu.buildFromTemplate([
       ...mac ? [appMenu] : [],
       { role: "fileMenu", submenu: mac ? [add, line, close] : [add, line, settings, line, close, quit] },
@@ -1012,7 +1148,7 @@ async function start() {
         { role: "togglefullscreen" },
         page(t("Developer tools"), mac ? "Alt+Cmd+I" : "Ctrl+Shift+I", ({ view }) => view.webContents.toggleDevTools()),
       ] },
-      ...entries.length ? [servers] : [],
+      ...entries.length ? [accounts] : [],
       // Zoom works only on macOS. Elsewhere the frame of the window has a button for it.
       mac ? { role: "windowMenu" } : { role: "windowMenu", submenu: [{ role: "minimize" }] },
       { role: "help", submenu: [{ label: t("Documentation"), click: () => { void shell.openExternal(documentation); } }] },
@@ -1115,7 +1251,12 @@ async function start() {
   unread.start();
   updates?.start();
   if (atLogin) void local?.start();
-  await Promise.all([ownView.load(), update(), keepSignedIn()]);
+  // On a direct start the first page belongs to the intended account. Do not
+  // load a possibly unrelated feed while finding the shortcut.
+  if (early && localLaunchKey(early, scheme)) {
+    startingShortcut = true;
+    await Promise.all([ownView.load(), keepSignedIn()]);
+  } else await Promise.all([ownView.load(), update(), keepSignedIn()]);
   openLink = link => void takeLink(link);
   if (early) openLink(early);
 }

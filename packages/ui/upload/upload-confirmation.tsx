@@ -45,18 +45,18 @@ type NewPolicy = Awaited<ReturnType<typeof readNewArtifactPolicy>>;
 
 /** Says who can open the next upload. A new version keeps the access that its artifact has now, which may not be the one it had when the page was opened.
     Without an account the server decides and does not say, so nothing is promised. */
-function useReaders(guest: boolean, account: string | null | undefined, version?: NextVersion) {
+function useReaders(privateStart: boolean, account: string | null | undefined, version?: NextVersion) {
   const { t, json, emailDomains } = useUi();
   const open = (audience: Audience) => audience === "login" && emailDomains.length ? t("People at {domains} will be able to open it.", { domains: emailDomains.join(", ") }) : t(READERS[audience]);
   /** Undefined until the server has answered. */
   const [next, setNext] = useState<NewPolicy | Audience | "failed">();
-  const asks = !guest && (Boolean(version) || account !== null), slug = version?.slug;
+  const asks = !privateStart && (Boolean(version) || account !== null), slug = version?.slug;
   const read = useCallback(() => (slug ? json<{ audience: Audience }>(`/api/v1/artifacts/${encodeURIComponent(slug)}/sharing?panel=1`, { signal: answerInTime() }).then(({ audience }) => audience ?? "failed")
     : readNewArtifactPolicy(json, answerInTime())).catch(() => "failed" as const).then(setNext), [json, slug]);
   useEffect(() => { if (asks) void read(); }, [asks, read]);
   const now = typeof next === "string" && next !== "failed" ? next : undefined, known = typeof next === "string" ? undefined : next;
   return {
-    text: onlyHere() ? t("Only on this computer. Nobody else can open it.") : guest ? t(READERS.private) : version ? now && (now === "private" ? t("The owner and everyone it is shared with will be able to open it.") : open(now))
+    text: onlyHere() ? t("Only on this computer. Nobody else can open it.") : privateStart ? t(READERS.private) : version ? now && (now === "private" ? t("The owner and everyone it is shared with will be able to open it.") : open(now))
       : known === null ? t("Your workspace decides who will be able to open it.") : known && (known.several && known.policy.audience === "tenant" ? t("Members of {workspace} will be able to open it.", { workspace: known.workspace.name }) : open(known.policy.audience)),
     /** What the server compares before it publishes. */
     access: known ? `${known.workspace.id}:${known.policy.audience}` : now,
@@ -66,13 +66,13 @@ function useReaders(guest: boolean, account: string | null | undefined, version?
 
 /** Asks before a new page or a new version is uploaded. Closing it any other way than with the upload button gives false.
     `overtaken` says that someone else published a version since the file was chosen, `changed` that the access is no longer what the person agreed to. */
-export function UploadConfirmation({ content, version, overtaken, changed, guest = false, account, finalFocus, onClose }: {
-  content: Picked; version?: NextVersion; overtaken?: boolean; changed?: boolean; guest?: boolean; account?: string | null; finalFocus?: RefObject<HTMLElement | null>; onClose: (agreed: boolean, access?: string) => void;
+export function UploadConfirmation({ content, version, overtaken, changed, guest = false, asTemplate = false, account, finalFocus, onClose }: {
+  content: Picked; version?: NextVersion; overtaken?: boolean; changed?: boolean; guest?: boolean; asTemplate?: boolean; account?: string | null; finalFocus?: RefObject<HTMLElement | null>; onClose: (agreed: boolean, access?: string) => void;
 }) {
   const { t } = useUi();
   const [open, setOpen] = useState(true);
   const agreed = useRef<{ access?: string }>(null), upload = useRef<HTMLButtonElement>(null);
-  const readers = useReaders(guest, account, version);
+  const readers = useReaders(guest || asTemplate, account, version);
   const repeated = Boolean(changed || overtaken), [again, setAgain] = useState(false), [read, setRead] = useState(!repeated);
   useEffect(() => {
     if (read || !readers.ready) return;

@@ -1,20 +1,25 @@
 import assert from "node:assert/strict";
-import test from "node:test";
-import { openPage, signedOutContext, signInAs, startClientHarness } from "./fixture.mts";
+import test, { type TestContext } from "node:test";
+import { openPage, revealReader, signedOutContext, signInAs, startClientHarness } from "./fixture.mts";
 import type { Page } from "puppeteer-core";
 
 const field = '.comment-composer[data-kind="create"] textarea', newer = ".comment-newer";
 
+async function discussion(t: TestContext, mount: string) {
+  const { browser, publicUrl } = await startClientHarness(t, mount, { seedFeed: true }), owner = await browser.newPage();
+  await signInAs(owner, publicUrl, "owner");
+  const send = (page: Page, path: string, method: string, body?: object) => page.evaluate(async (url, method, body) => {
+    const response = await fetch(url, { method, headers: { "content-type": "application/json" }, body });
+    if (!response.ok) throw new Error(`${method} ${url}: ${response.status}`);
+    return response.json();
+  }, publicUrl + "/api/v1" + path, method, body && JSON.stringify(body));
+  return { browser, publicUrl, owner, send };
+}
+
 for (const mount of ["", "/migration"]) {
   test("Whoever comments while a new version is published writes on at " + (mount || "/"), { timeout: 120_000 }, async t => {
     if (process.env.RESLOPE_MULTI_CLIENT_URL) return t.skip("Requires isolated roles");
-    const { browser, publicUrl } = await startClientHarness(t, mount, { seedFeed: true }), owner = await browser.newPage();
-    await signInAs(owner, publicUrl, "owner");
-    const send = (page: Page, path: string, method: string, body?: object) => page.evaluate(async (url, method, body) => {
-      const response = await fetch(url, { method, headers: { "content-type": "application/json" }, body });
-      if (!response.ok) throw new Error(`${method} ${url}: ${response.status}`);
-      return response.json();
-    }, publicUrl + "/api/v1" + path, method, body && JSON.stringify(body));
+    const { browser, publicUrl, owner, send } = await discussion(t, mount);
 
     // One may comment, the other may edit: both come by general access, which ends with the version that it was for.
     for (const [account, viewerAccess] of [["team", "view"], ["collaborator", "edit"]] as const) {
@@ -60,5 +65,35 @@ for (const mount of ["", "/migration"]) {
       else await page.waitForSelector(".comment-panel .ds-banner ::-p-text(There is a new version of this page.)");
       await context.close();
     }
+  });
+
+  test("Closing comments keeps the draft and the panel stays closed after the update at " + (mount || "/"), { timeout: 60_000 }, async t => {
+    if (process.env.RESLOPE_MULTI_CLIENT_URL) return t.skip("Requires isolated roles");
+    const { browser, publicUrl, owner, send } = await discussion(t, mount);
+    const { slug, versionId } = await send(owner, "/publications", "POST", { title: "Plan", html: "<h1>Friday</h1>" });
+    await send(owner, `/artifacts/${slug}/main-sharing`, "PUT", { action: "custom", policy: { audience: "login", comments: true } });
+    await send(owner, `/artifacts/${slug}/sharing`, "PUT", { viewerAccess: "edit" });
+    const context = await signedOutContext(browser, publicUrl), page = await context.newPage();
+    await page.setViewport({ width: 1440, height: 960 });
+    await signInAs(page, publicUrl, "collaborator");
+    const comments = '#reader-tools [aria-label="Comments"]';
+    await openPage(page, `${publicUrl}/s/${slug}${mount ? "?comments" : ""}`);
+    if (!mount) {
+      await revealReader(page);
+      await page.locator(comments).click();
+    }
+    await page.waitForSelector(field + ":enabled");
+    await page.type(field, "Which Friday?");
+    const { versionId: next } = await send(owner, `/artifacts/${slug}/edit?expected_version=${versionId}`, "POST", { content: "<h1>Next Friday</h1>" });
+    await page.waitForSelector(newer);
+    await page.locator('.activity-tools [aria-label="Close comments"]').click();
+    await page.waitForFunction(id => document.querySelector<HTMLElement>("[data-artifact-version]")?.dataset.artifactVersion === id, {}, next);
+    await page.waitForNetworkIdle();
+    assert.equal(await page.evaluate(() => !!document.querySelector(".activity-panel")?.checkVisibility()), false);
+    await revealReader(page);
+    await page.locator(comments).click();
+    await page.waitForSelector(".comment-draft-recovery a");
+    assert.match(await page.$eval(".comment-draft-recovery", el => el.textContent ?? ""), /Which Friday\?/);
+    await context.close();
   });
 }

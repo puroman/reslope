@@ -3,6 +3,7 @@ import { AppState } from "react-native";
 import type { Copy } from "@/copies";
 import type { OpenCopy } from "@/copy";
 import type { Data, Unopened } from "@/data";
+import { useOnReturn } from "@/screens/return";
 
 const minute = 60_000;
 /** An address lives this long, or shorter if the session ends. It is renewed a little before that, but never at once. */
@@ -17,13 +18,15 @@ type Gone = (signal: AbortSignal, version?: string) => Promise<boolean>;
 /** Asks whether a passcode would open the artifact that the server has just called missing. Nothing for a person who came with a share link. */
 type Locked = ((signal: AbortSignal) => Promise<boolean>) | undefined;
 /** What the phone keeps of the artifact, if that opens. */
-type Kept = () => Promise<{ copy: Copy; view: OpenCopy } | undefined>;
+type Kept = (why: Unopened | "pin") => Promise<{ copy: Copy; view: OpenCopy } | undefined>;
 
 export interface Reading {
   /** Where the page loads from. A renewed one leaves the page as it is. */
   address?: PreviewAddress;
   /** Without the server, the copy that the phone keeps. There is no address then. */
   kept?: Awaited<ReturnType<Kept>>;
+  /** A pinned page shown while its live version loads behind it. */
+  preview?: Awaited<ReturnType<Kept>>;
   /** While the copy is open: the version that the server has, now that it answers again. */
   online?: string;
   /** The version that the person has chosen, themselves or with a card. Without it this is the newest. */
@@ -119,12 +122,31 @@ export function createReading(ask: Ask, gone: Gone, locked: Locked, findCopy: Ke
   /** The server gives no page, so the copy opens if there is one. */
   async function fallBack(why: Unopened, askAfter = minute) {
     halt();
-    const mine = running = new AbortController(), kept = await findCopy();
+    const mine = running = new AbortController(), kept = await findCopy(why);
     if (mine !== running) return;
     running = undefined;
     if (!kept) return fail(why);
     set({ ...nothing, kept });
     wait(askAfter);
+  }
+
+  /** A cached page can already be in use by the time the server replies. Never reset a reader's scroll or form. */
+  function stay() {
+    if (!reading.preview) return;
+    // An edit keeps the copy in use, but the pending access check must still finish.
+    clearTimeout(timer);
+    set({ ...nothing, kept: reading.preview, shown: true, online: reading.address?.versionId });
+    if (!running && !reading.online) wait(minute);
+  }
+
+  async function openPinned() {
+    halt();
+    set(nothing);
+    const mine = running = new AbortController(), preview = await findCopy("pin");
+    if (mine !== running) return;
+    if (preview && (!version || preview.copy.version === version)) set({ ...nothing, preview });
+    const answer = await wanted();
+    if (answer) begin(answer);
   }
 
   /** From the first page, with a new address. */
@@ -135,11 +157,17 @@ export function createReading(ask: Ask, gone: Gone, locked: Locked, findCopy: Ke
   }
 
   function begin(answer: Answer) {
-    if (!answer.ok) return void (answer.reason === "missing" ? refuse() : fallBack(answer.reason));
+    if (!answer.ok) {
+      if (answer.reason === "missing") return void refuse();
+      if (reading.preview) return stay();
+      if (reading.kept) return wait(minute);
+      return void fallBack(answer.reason);
+    }
+    if (reading.kept) return set({ ...reading, online: answer.address.versionId });
     keep(answer.address);
     replaced = false;
     moved ||= first !== undefined && answer.address.versionId !== first;
-    set({ ...nothing, address: answer.address, ...(version && { version }) });
+    set({ ...nothing, preview: reading.preview, address: answer.address, ...(version && { version }) });
   }
 
   /** Takes the page away if the artifact is gone. Anything on the way can say "not found", so only the server's own word counts. */
@@ -188,16 +216,24 @@ export function createReading(ask: Ask, gone: Gone, locked: Locked, findCopy: Ke
     },
     /** The server did not answer a moment ago: the copy opens at once, and then the server is asked again. */
     openCopy: () => fallBack("unreachable", 0),
+    openPinned, stay,
+    noPreview() {
+      if (reading.preview) set({ ...reading, preview: undefined });
+    },
     shown() {
       again = false;
-      if (!reading.shown || reading.stopped) set({ ...reading, shown: true, stopped: false });
+      if (!reading.shown || reading.stopped) {
+        const next = { ...reading, shown: true, stopped: false };
+        delete next.preview;
+        set(next);
+      }
     },
     /** The page can be opened again at the same address. */
-    stopped: () => set({ ...reading, shown: false, stopped: true }),
+    stopped: () => reading.preview ? stay() : set({ ...reading, shown: false, stopped: true }),
     /** The view has no page. A page that the server does not have says little: only a new address tells whether the artifact is there. */
     async failed(why: Unopened) {
       if (reading.kept) return fail("copy");
-      if (why !== "missing") return fallBack(why);
+      if (why !== "missing") return reading.preview ? stay() : fallBack(why);
       const { address, shown } = reading, good = !replaced && Date.now() < endsAt;
       set(nothing);
       const answer = await wanted();
@@ -239,13 +275,13 @@ export function createReading(ask: Ask, gone: Gone, locked: Locked, findCopy: Ke
 }
 
 /** An artifact for as long as its page is on the screen. */
-export function useReading(ask: Ask, gone: Gone, locked: Locked, findCopy: Kept, version?: string, copyFirst?: boolean) {
+export function useReading(ask: Ask, gone: Gone, locked: Locked, findCopy: Kept, version?: string, copyFirst?: boolean, fromPin?: boolean) {
   const [reading] = useState(() => createReading(ask, gone, locked, findCopy, version));
+  useOnReturn(reading.comeBack);
   useEffect(() => {
-    void (copyFirst ? reading.openCopy() : reading.open());
+    void (copyFirst ? reading.openCopy() : fromPin ? reading.openPinned() : reading.open());
     const { remove } = AppState.addEventListener("change", state => {
       if (state === "background") reading.leave();
-      if (state === "active") reading.comeBack();
     });
     return () => { remove(); reading.stop(); };
     // Only the first time.

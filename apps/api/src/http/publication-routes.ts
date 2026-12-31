@@ -1,3 +1,4 @@
+import * as templates from "@/lib/application/template-library";
 import * as discussion from "@/lib/application/discussions/routes";
 import { Hono, type Context } from "hono";
 import { POST as publish } from "@/lib/application/publication";
@@ -11,6 +12,7 @@ import * as tags from "@/lib/application/labels";
 import * as description from "@/lib/application/site-description";
 import * as preview from "@/lib/application/site-preview";
 import * as previewAddress from "@/lib/application/preview-address";
+import { launch } from "@/lib/application/launch";
 import * as sharing from "@/lib/application/sharing";
 import * as operation from "@/lib/application/operation-status";
 import * as uploadJobs from "@/lib/application/upload-jobs";
@@ -69,6 +71,10 @@ function byMessage(handle: (request: Request, context: { params: Promise<{ slug:
   return c => handle(c.req.raw, { params: Promise.resolve({ slug: c.req.param().slug, threadId: c.req.param().threadId, messageId: c.req.param().messageId }) });
 }
 
+function byTemplate(handle: SiteHandler): Adapter {
+  return c => handle(c.req.raw, { params: Promise.resolve({ slug: c.req.param().id }) });
+}
+
 function bySlug(handle: SiteHandler): Adapter {
   return c => handle(c.req.raw, { params: Promise.resolve({ slug: c.req.param().slug }) });
 }
@@ -121,6 +127,10 @@ export function publicationRoutes(shutdown: AbortSignal) {
     [`${item}/comment-settings`]: { GET: bySlug(commentSettings.GET), PATCH: bySlug(commentSettings.PATCH) },
     [`${item}/views`]: { GET: bySlug(siteViews.GET) },
     "/api/v1/users/search": { GET: c => userSearch.GET(c.req.raw) },
+    "/api/v1/templates": { GET: c => templates.search(c.req.raw), POST: c => templates.create(c.req.raw) },
+    "/api/v1/templates/source/:slug": { GET: bySlug(templates.review) },
+    "/api/v1/templates/:id": { GET: byTemplate(templates.get), PATCH: byTemplate(templates.update), DELETE: byTemplate(templates.remove) },
+    "/api/v1/templates/:id/use": { POST: byTemplate(templates.copy) },
     "/api/v1/search": { GET: c => search.GET(c.req.raw) },
     "/api/v1/tags": { GET: c => tagCatalog.GET(c.req.raw) },
     [`${item}/comments/agent-list`]: { GET: bySlug(discussion.agentList.GET) },
@@ -150,6 +160,8 @@ export function publicationRoutes(shutdown: AbortSignal) {
     [`${item}/description`]: { GET: bySlug(description.GET), PUT: bySlug(description.PUT) },
     [`${item}/preview`]: { GET: bySlug(preview.GET), PUT: bySlug(preview.PUT), DELETE: bySlug(preview.DELETE) },
     [`${item}/preview-address`]: { GET: bySlug(previewAddress.GET) },
+    [`${item}/launch`]: { GET: c => launch(c.req.raw, { slug: c.req.param().slug }) },
+    "/api/v1/launch/:id/:account": { GET: c => launch(c.req.raw, { id: c.req.param().id, account: c.req.param().account }) },
     [`${item}/sharing`]: { GET: bySlug(sharing.GET), PUT: bySlug(sharing.PUT) },
     "/api/v1/operations/:key": { GET: c => operation.GET(c.req.raw, { params: Promise.resolve({ key: c.req.param().key }) }) },
     "/api/v1/uploads/jobs": { GET: c => uploadJobs.GET(c.req.raw) },

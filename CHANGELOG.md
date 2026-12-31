@@ -2,6 +2,72 @@
 
 This file lists the changes people notice in each release: what is new, what is faster, what is fixed and what to do when upgrading. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). While Reslope is below 1.0, a minor version may contain breaking changes, and they always come first. Changes for the next release are in [changelog](changelog).
 
+## 0.5.1 (2026-12-31)
+
+Pin artifacts and collections in the new library sidebar. On desktop, switch accounts from the top of the window and keep typing in Search as you resize it.
+
+### Added
+
+- **An artifact can have its own icon.** Name a PNG, SVG, WebP or JPEG file as `icon` in `reslope.json`. The feed says which artifacts have one, and the server draws it as a small PNG for people who can open the artifact. Artifacts published before this release get theirs when you publish them again. ([details](docs/RESLOPE-JSON.md))
+- **Move from the browser to the desktop app.** Choose "Open in the app" in the artifact menu on macOS or Linux to keep the same account, version and comment.
+- **Start an artifact from a template.** Search by task, inspect a starter and make a private copy. Save your own version for yourself or, as a workspace administrator, publish a separate snapshot for colleagues. The [API](docs/API.md#use-the-template-library), CLI and MCP support the same steps.
+- **TestFlight builds can download compatible fixes in the background.** The app uses them the next time it starts. Changes to native code still need a new build.
+- **Try a report with two versions.** Generate sample HTML files locally, then follow [the example](cli/examples/README.md) to revise a report at the same link in a browser or with the CLI.
+
+### Changed
+
+- **The library has one sidebar on every screen.** Your pinned artifacts are in it with their own icons and open with one press. Below them are All artifacts, Collections, Templates and Notifications. Yours, Shared with you, Recent and Public are under More. On a phone it looks like the sidebar of the phone app, with Search and Settings at the bottom.
+- **Folders are now called collections in the library.** They have a page of their own, where you also create them, and "Pin to sidebar" keeps the ones you open often in the sidebar of this browser. Links to a folder still work.
+- **The desktop app shows whose library is open.** A round mark stands beside the name at the top. Click it, or press Ctrl+Tab, to go to the next account, and hold Shift to go back. The name still opens the list of accounts, with Add server.
+- **The phone library has a sidebar.** Swipe right or tap the server icon to switch accounts, open a pinned artifact or jump to a collection. Swipe across the account to switch and below it to close the sidebar. Collections are the folders you made in the browser. Your phone can keep a shortcut to each one and loads pinned artifacts in the background so they open faster.
+- **Tell pinned artifacts apart in the phone sidebar.** Each one shows the icon from its [`reslope.json`](docs/RESLOPE-JSON.md), or the first letter of its title when there is no icon or the server is older. Update the server to see custom icons.
+- **Share an artifact between agents.** The [setup guide](https://reslope.dev/llms.txt) explains how to connect to your server, find existing files and save edits at the same link.
+- **Explore Reslope before installing it.** Open an example on [reslope.dev](https://reslope.dev/), turn a bike report into a small app and copy the setup link for your agent.
+
+### Fixed
+
+- **Search in the desktop app keeps the keyboard when you make the window narrow.** The sidebar stays open while you type there.
+- Pinned pages on phones now switch to the live page after a tap or scroll. The app keeps your place and offers **Open** if you edited a field in the saved copy.
+- **Comments stay closed when a new version arrives.** If you close the panel while writing, you can open it again to find your draft.
+- **Docker images built from a private checkout now start correctly.** The web and API processes can read their bundled files even when the checkout was created with `umask 077`.
+
+## 0.5.0 (2026-12-29)
+
+Reslope brings your servers and a library on your own computer into one desktop window. The phone changes below need a separate app build.
+
+### Added
+
+#### Desktop app
+
+- **Choose an installer.** The desktop app supports Apple silicon Macs running macOS 13 or later, Debian 12 or later and Ubuntu 22.04 or later. Linux packages target amd64 and arm64. To connect to a server, use Reslope 0.3.1 or later. [Install the app](apps/desktop/README.md#install-the-app)
+- **Switch servers and accounts without losing your place.** Sign in through your browser, then switch between accounts from the top of the window. Each one keeps its own open page. [Using the desktop app](apps/desktop/README.md)
+- **Keep a library on this computer.** Choose **This Mac** on Apple silicon or **This computer** on Linux to start a local library. Its files and database stay on your computer. [How the local library works](apps/desktop/README.md#running-a-library-on-this-computer)
+- **Move work between your computer and a server.** Use **Send** to copy an artifact and its versions to a server. The first time you use **Get**, it saves a private copy of the latest version on your computer. Each later **Get** adds a version to that copy. If both copies changed, you choose which becomes the latest and keep both versions. To read a Word, Excel or PowerPoint file in your local library, open it in another program.
+- **Connect an agent.** In Settings, connect Claude Code, Codex or Cursor to the local library. Each connected agent has full access, including the ability to change and delete files, while the library runs. You can disconnect it in Settings.
+- **Check for updates.** The app checks at startup and once a day unless you turn this off in Settings. On a Mac, Reslope can install updates if it’s in Applications. On Linux, open the release page to download the new package. [Update settings](apps/desktop/README.md#updates)
+
+During Play, the app hides open comments and disables the Comments, Share and More buttons. Use the arrow keys to move through the slides and Escape to exit. Play stays inside the app window for now. The top bar, including your account name, remains visible. For a document on a server, you can use Play in a browser to hide the bar.
+
+We tested on a recent Mac and on Linux with a virtual display. We haven’t yet tested macOS 13, daily use on a physical Linux desktop or an update between two published versions.
+
+#### Phone app (separate build)
+
+- **Follow links between artifacts in the app.** A link in a page or comment to another artifact on the same server opens with your current account. Go back to return to where you were. Share links and links to other sites still open in the browser.
+
+### Fixed
+
+#### Document reader
+
+- **Return to the right page of a PDF in a folder.** Sending or reopening a comment used to take you back to the file list or the first page. The reader now opens the PDF at the comment, including for existing comments and older versions.
+
+#### Server and phone app
+
+- **Save a file after following a share link.** If you’ve commented through a link, you can save a file from the shared folder when you return in the phone app, as long as the link still allows it. The app checks the 50 MB limit before downloading. This fix needs both the updated server and a new phone build. [Download API](docs/API.md)
+
+#### Phone app (separate build)
+
+- **Read every comment at a shared pin.** The list stays beside the pin and fits on screen. In landscape, tapping the pin hides the keyboard without losing your draft. [Write a comment](docs/PHONE.md#write-a-comment)
+
 ## 0.4.2 (2026-12-29)
 
 Reslope keeps your place when you turn a phone to read a document and marks comments edited after a reply. This release includes the server, web app and command line. The phone and desktop changes below require separate app builds.

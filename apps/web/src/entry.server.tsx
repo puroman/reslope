@@ -6,6 +6,9 @@ import { extname } from "node:path";
 import { ARTIFACT_READER_HEADERS, CLIENT_ADDRESS_HEADERS, createArtifactClient, SHARE_READER_HEADERS } from "@reslope/client";
 import { renderToString } from "react-dom/server";
 import { createStaticHandler, createStaticRouter, matchRoutes, StaticRouterProvider } from "react-router";
+import { launchReader } from "./launch-reader";
+import { launchAddress, launchManifest } from "./launch";
+import { launchWorker } from "./launch-offline";
 import { readWebApiBaseUrl, readWebPublicBase } from "./config";
 import { DocumentContext, type DocumentState } from "./document";
 import { LOCALE_COOKIE, URL_LOCALE_COOKIE, localeFor } from "./i18n";
@@ -109,7 +112,8 @@ export function createWebHandler({
   const hostname = (value: string) => value.trim().toLowerCase().replace(/:\d+$/, "");
   const retiredHosts = new Set((process.env.RESLOPE_REDIRECT_HOSTS ?? "").split(",").map(hostname).filter(Boolean));
   const basename = basePath || "/";
-  const handler = createStaticHandler(routes(createPageLoader({ apiClient, basePath, publicBase, requestLocale })), { basename });
+  const readLaunch = launchReader(apiClient, apiBaseUrlValue, apiFetch);
+  const handler = createStaticHandler(routes(createPageLoader({ readLaunch, apiClient, basePath, publicBase, requestLocale })), { basename });
 
   return async function serve(request: WebRequest) {
     const head = request.method === "HEAD";
@@ -155,6 +159,31 @@ export function createWebHandler({
         return new Response(head ? null : body, { headers: { ...assetHeaders(file), "Content-Length": String(body.length) } });
       }
       const incomingHost = hostname(request.headers.host ?? "");
+      if (hsts && secure) responseHeaders.set("Strict-Transport-Security", hsts);
+      if (localPath.startsWith("/launch/")) {
+        responseHeaders.set("X-Robots-Tag", "noindex, nofollow");
+        // A shortcut belongs to the original installation, even if this host has been retired.
+        if (publicBase && incomingHost !== publicBase.hostname && retiredHosts.has(incomingHost)) {
+          return send(404, "text/plain", "Page not found");
+        }
+        // Interactive OIDC appends this flag. Restore only a valid launch URL before hydration.
+        if (url.searchParams.get("welcome") === "0") {
+          const resume = new URL(url);
+          resume.searchParams.delete("welcome");
+          if (launchAddress(resume, basePath)) {
+            responseHeaders.set("Location", resume.pathname + resume.search);
+            return new Response(null, { status: 303, headers: responseHeaders });
+          }
+        }
+        if (localPath === "/launch/offline.js") return send(200, "text/javascript; charset=utf-8", launchWorker);
+        const suffix = "/manifest.webmanifest";
+        if (localPath.endsWith(suffix)) {
+          url.pathname = path.slice(0, -suffix.length);
+          const launch = launchAddress(url, basePath);
+          if (!launch) return send(404, "text/plain", "Page not found");
+          return send(200, "application/manifest+json", JSON.stringify(launchManifest(launch.target, launch.icon, basePath)));
+        }
+      }
       if (publicBase && incomingHost !== publicBase.hostname && retiredHosts.has(incomingHost) &&
           localPath !== "/favicon.ico" && !/^\/(api|vendor)(\/|$)/.test(localPath)) {
         const target = new URL(publicBase);
@@ -163,8 +192,6 @@ export function createWebHandler({
         responseHeaders.set("Location", target.href);
         return new Response(null, { status: 308, headers: responseHeaders });
       }
-
-      if (hsts && secure) responseHeaders.set("Strict-Transport-Security", hsts);
 
       const metadata = await metadataResponse(localPath, {
         basePath, base: origin + basePath,
@@ -185,15 +212,15 @@ export function createWebHandler({
       responseHeaders.set("X-Frame-Options", approvalPage ? "DENY" : "SAMEORIGIN");
       responseHeaders.set("Content-Security-Policy", approvalPage ? "frame-ancestors 'none'" : "frame-ancestors 'self'");
       if (approvalPage) responseHeaders.set("Referrer-Policy", "same-origin");
-      const noIndex = !indexingEnabled || approvalPage || routeId === "account" || routeId === "notification-target" || routeId === "artifact" || routeId === "share" || routeId === "collection";
+      const noIndex = !indexingEnabled || routeId === "launch" || approvalPage || routeId === "account" || routeId === "notification-target" || routeId === "artifact" || routeId === "share" || routeId === "collection";
       const robots = noIndex ? "noindex, nofollow" : undefined;
       if (robots) responseHeaders.set("X-Robots-Tag", robots);
 
       const { signal } = request;
       const headers = new Headers();
       const routeData = request.headers.accept === SHELL_MEDIA_TYPE;
-      const artifactOpening = routeId === "artifact" && !head &&
-        (!routeData || request.headers[READER_NAVIGATION_HEADER] === "1");
+      const artifactOpening = !head && (routeId === "artifact" && !routeData ||
+        (routeId === "artifact" || routeId === "launch") && routeData && request.headers[READER_NAVIGATION_HEADER] === "1");
       const contextHeaders = artifactOpening ? ARTIFACT_READER_HEADERS :
         routeId === "share" ? SHARE_READER_HEADERS : routeId === "authorize" ? CLIENT_ADDRESS_HEADERS : [];
       const forwardedHeaders = ["accept-language", "cookie", ...contextHeaders];

@@ -105,6 +105,8 @@ async function readerControls(request: Request, view: View, permissions: Permiss
     permissions: {
       canRename, canDelete, needsLogin, canEditContent, canRollback, canManageLifecycle,
       canReadSource: Boolean(permissions.canReadSource), canReadAudit: Boolean(permissions.canReadAudit),
+      canSaveTemplate: Boolean(session && !session.guest && session.userId === site.ownerId && permissions.canReadSource
+        && site.lifecycleState === "active" && !site.draft && !site.takenDownAt && version.id === site.currentVersionId),
     },
   };
 }

@@ -1,6 +1,6 @@
 # Reslope phone app
 
-The start of an app for iPhone and Android, built on Expo and React Native. It asks for the address of your server, says whether the app can use it, and signs you in with the phone's browser. You can add more servers and accounts and switch between them. It shows your artifacts with their pictures and opens every one on the whole screen. The browser opens only when you ask for it. It runs in an iOS simulator and an Android emulator. There is no build for a phone yet. [The help page](../../docs/PHONE.md) is for people who use it.
+The start of an app for iPhone and Android, built on Expo and React Native. It asks for the address of your server, says whether the app can use it, and signs you in with the phone's browser. You can add more servers and accounts and switch between them. It shows your artifacts with their pictures and opens every one on the whole screen. The browser opens only when you ask for it. It runs in an iOS simulator and an Android emulator. [The help page](../../docs/PHONE.md) is for people who use it.
 
 From the repository root, with Bun 1.5:
 
@@ -10,6 +10,32 @@ bun run --cwd apps/mobile bundle
 ```
 
 `bundle` writes the JavaScript for both systems to `apps/mobile/dist`. Expo's command line needs Node.js 22.13 or later, or 24.3 or later.
+
+## Open an artifact from the Home Screen
+
+From the menu on a library card or **More** in the reader, choose **Add to Home Screen**. By default, the shortcut shows **Reslope** and a generic icon. Turn on **Personalize shortcut** to choose another name or icon. These details can remain visible after sign-out.
+
+- **Android.** Tap **Request shortcut**, then confirm in the launcher. A request alone does not place the icon. If the launcher does not support pinning, use [the browser](../web/README.md#install-an-artifact) instead.
+- **iPhone and iPad.** Tap **Prepare shortcut**. In Apple's Shortcuts app, create a shortcut with Reslope's **Open Artifact** action. Choose the entry identified on the confirmation screen. Use the shortcut's details to **Add to Home Screen** and choose its final name and icon there. You can stop before adding it.
+
+A shortcut checks the original account and opens the latest accessible version. If you have signed out, sign back in with that account. When offline, only a matching copy you have already kept on this device can open. Removing a Home Screen icon leaves the artifact, sidebar pin and offline copy alone. To remove the Apple shortcut as well, delete it in Shortcuts.
+
+## TestFlight updates
+
+Only official iOS builds opt in. In the release shell, export `RESLOPE_TESTFLIGHT=1`
+before generating the iOS project and keep it set through the archive. Check that
+`ios/Reslope/Supporting/Expo.plist` enables updates on the `testflight` channel.
+Without this variable, builds use the embedded bundle and never contact the update service.
+
+The app starts from its last usable bundle while it checks for an update. A download
+takes effect at the next cold start, or with **Update ready** in **Settings**. Below, **Settings** shows
+the release, the build and when the running update was made: "Reslope 0.5.0 (16) · Update 31 Dec, 07:35".
+The release is the version in the repository's `package.json`, so an update can bring a newer one. For an approved JavaScript or asset fix, run
+`RESLOPE_TESTFLIGHT=1 bunx eas-cli update --channel testflight --platform ios --environment production --message "Describe the fix"`
+from this folder. Compare the iOS runtime fingerprint with the installed build first.
+A different fingerprint needs a new archive. To withdraw a faulty update, use
+`bunx eas-cli update:rollback` with the same variable set and select the affected
+channel and runtime.
 
 ## Run it on a simulator or an emulator
 
@@ -147,7 +173,10 @@ A library is one account on one server. [`src/accounts.ts`](src/accounts.ts) kee
 
 ## The library
 
-The first page lists the artifacts that "All" shows in the browser, in the same order, with the pinned ones on a shelf above.
+The first page, **All artifacts**, includes unfiled work. Its order matches "All" in the browser, with pins above. In the app a **collection** is a folder on the server. The folder API and links stay the same.
+
+- **[The sidebar](src/screens/sidebar.tsx)** opens over the library with a swipe or a tap on the current server icon. The menu next to the account lists every connection and offers the same **Add server** action as Settings. The [native drawer](modules/blur-drawer) belongs to [the stack](src/parts/drawer.tsx). Only the focused library can open it. Switching accounts keeps it open and replaces its contents. A pinned artifact has [its own icon](src/parts/pin-icon.tsx), which the server draws as a PNG and the phone keeps for that account, artifact and version, or the first letter of its title. The reader keeps its own gestures.
+- **A collection pin** saves a shortcut on the phone for that account. The next successful list refreshes names and drops deleted collections. Signing out removes these shortcuts. Artifact pins come from the server. If the shelf is incomplete, the app asks for the other pages of pins without delaying the library.
 
 - **Loading** is the work of [`createFeed`](src/screens/feed.ts), without anything of a screen in it: one request at a time, the next page when the end comes near, each artifact once. If a page does not come, the list stays and says so at that place. When the person comes back after five minutes, the list is loaded again, but only if they are at its top.
 - **Every list** uses the same [`List`](src/screens/list.tsx): the whole library, the folders and the artifacts in one folder. It has what can happen to any of them: loading, nothing there, no answer, an end that does not come. The number beside a folder can be too high if somebody has taken away your access to an artifact in it.
@@ -240,7 +269,8 @@ More than 50 MB ends it, and so do 30 seconds without a byte, "Cancel", another 
 
 [`keepOffline`](src/copying.ts) keeps one version of an artifact on the phone, whole or not at all.
 
-- **Loading.** The app takes the list of files from the server and asks for each at the preview's address, without the account. If the version changes meanwhile, or one file does not come, nothing is kept and the earlier copy stays. What the server shows to nobody is left out, such as some files of a package. Each artifact has one save at a time.
+- **Pinned artifacts** get a background copy after the account has a complete list of pins. A sidebar tap opens a matching copy in the same restricted viewer while the live page loads. Touching the copy keeps it open. An automatic copy is separate from a version chosen with **Keep offline**. Both count toward the storage limit. Manual saves take priority and can displace automatic copies. Unpinning only removes the automatic copy.
+- **Loading.** The app takes the list of files from the server and asks for each at the preview's address, without the account. If the version changes meanwhile, or one file does not come, nothing is kept and the earlier copy stays. What the server shows to nobody is left out, such as some files of a package. Each artifact can have one manual save and one background save in progress.
 - **On the disk** each copy is a folder of its own, `copies/<account>/<copy>`, through [`src/copies.ts`](src/copies.ts). It is made elsewhere and moved there in one step. To delete it, the app first moves it out and then deletes it. The next start clears what is left of both. All copies together have at most what the person allows in Settings, 1 GB at first, and 200 MB of the phone stay free.
 - **In the reader** the menu has "Keep offline" and "Remove offline copy". After half a second a message says how much has come, with a way to stop it. It goes on while the person leaves the artifact, and ends with the app.
 - **On a card** of the library, a folder or the search the menu has the same two, through [`useKeeping`](src/screens/keeping.tsx). It keeps the version that a tap on the card opens. The app does not know there whether a document has a PDF, so without one it says that it couldn't keep it. A kept one has a mark in the large and the two-column layout, and a screen reader hears it in every list.

@@ -40,6 +40,7 @@ for (const mount of mounts) {
       await openPage(owner, publicUrl + "/s/" + slug + "?version=" + versionId);
       await waitForVisit(owner, slug, versionId);
       await openPage(owner, publicUrl + "/");
+      await owner.locator(".ds-nav-fold[aria-controls=feed-places]").click();
       await owner.locator("#feed-scope-recent").click();
       await owner.waitForSelector("#feed-scope-recent[aria-current=true]");
       const card = '[data-artifact-id="' + slug + '"]';

@@ -1,3 +1,4 @@
+import { assertNotWorkspaceSnapshot } from "@/lib/workspace-snapshot";
 import { errorResponse, json } from "@/lib/api-http";
 import { apiAuditContext, recordSiteAudit } from "@/lib/audit";
 import { AuthError, EditForbiddenError } from "@/lib/auth";
@@ -28,6 +29,7 @@ function transfer(request: Request, session: Session | null, id: string, email: 
     const site = await currentSite(q, id, true);
     if (!site) throw new AuthError("Site no longer exists");
     const { actor } = await requirePermission(request, site, "site.owner.transfer", session);
+    await assertNotWorkspaceSnapshot(q, id);
     const ownerId = (await getUserByVerifiedEmail(email))?.id;
     if (!ownerId) throw new SharingRuleError("No user with this email has signed in here, or the email is unverified", 404, "user_not_found");
     const [member] = await q(`SELECT m.user_id FROM authorization_tenant_members m

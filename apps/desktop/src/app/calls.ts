@@ -14,7 +14,7 @@ export type Show = Screen | "agents" | "add-to-send" | "switch-account" | "next-
 /** What would end something unfinished, and with a quit the ids of the servers whose pages hold it. */
 export type Leaving = { what: "reload" | "leave" | "quit"; from: string[] };
 /** A link from the browser: the artifact, its server, and the accounts that can open it. */
-export interface Offer { address: string; server: string; accounts: string[] }
+export interface Offer { address: string; server: string; accounts: string[]; shortcut?: boolean }
 
 /**
  * Why the interface for a server cannot be shown: it is still opening, the server gave no answer, the page's process ended, the person signed out,

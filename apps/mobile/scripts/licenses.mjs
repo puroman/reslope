@@ -27,7 +27,7 @@ const packages = {
 
 /** Libraries that are no packages, by the name of their text in `licenses/`. Whatever else declares Apache-2.0 needs no line here. */
 const libraries = {
-  Bolts: "BSD-3-Clause", Boost: "BSL-1.0", Brotli: "MIT", "double-conversion": "BSD-3-Clause", fast_float: "MIT", fmt: "MIT", Folly: "Apache-2.0, MIT", Fresco: "MIT", giflib: "MIT", glog: "BSD-3-Clause", Hermes: "MIT",
+  ReachabilitySwift: "MIT", Bolts: "BSD-3-Clause", Boost: "BSL-1.0", Brotli: "MIT", "double-conversion": "BSD-3-Clause", fast_float: "MIT", fmt: "MIT", Folly: "Apache-2.0, MIT", Fresco: "MIT", giflib: "MIT", glog: "BSD-3-Clause", Hermes: "MIT",
   Infer: "MIT", "libc++": "Apache-2.0 WITH LLVM-exception", "libjpeg-turbo": "IJG, BSD-3-Clause, Zlib", libwebp: "BSD-3-Clause", "Public Suffix List": "MPL-2.0", SocketRocket: "BSD-3-Clause", Zstandard: "BSD-3-Clause",
 };
 /** What a Maven group or a pod is called, by how it begins. `package:` is a part of that package, by the same people and under its license. */
@@ -41,7 +41,7 @@ const names = {
 /** Built into the library files of others, so no list has them. Found by looking into those files. */
 const inside = { Fresco: ["giflib", "libjpeg-turbo", "libwebp"], OkHttp: ["Public Suffix List"], "zstd-kmp": ["Zstandard"], "package:react-native": ["libc++"] };
 /** The app itself, and where the look of its controls and the words for its emoji come from. See NOTICE. */
-const own = { Reslope: "LICENSE", "T3 Code": "licenses/t3code.txt", "coss ui": "licenses/coss-ui.txt", "emoji-picker-react": "licenses/emoji-picker-react.txt" };
+const own = { Reslope: "LICENSE", "expo-blur-drawer": "apps/mobile/modules/blur-drawer/LICENSE", "T3 Code": "licenses/t3code.txt", "coss ui": "licenses/coss-ui.txt", "emoji-picker-react": "licenses/emoji-picker-react.txt" };
 
 /** The licenses and notices in the folder of a package: its own at the top, and below those of code that it has taken in. */
 function textsIn(folder) {

@@ -7,7 +7,9 @@ import { marked } from "marked";
 import { data, redirect } from "react-router";
 import { localeFor, URL_LOCALE_COOKIE, type Locale } from "./i18n";
 import { loginPath, mountedPath } from "./paths";
-import { READER_NAVIGATION_HEADER, type PageName, type Presentation, type ShellPage } from "./presentation";
+import { READER_NAVIGATION_HEADER, sidebarOf, type PageName, type Presentation, type ShellPage } from "./presentation";
+import { launchAddress } from "./launch";
+import { launchReader } from "./launch-reader";
 import { sha256Hex } from "./sha256";
 
 /** Gives every heading an address of its own, made from its words. */
@@ -29,7 +31,8 @@ function publicListing({ sites, total, query }: ExplorePage, most: number): Pres
   return { items, total, query: { ...query, scope: "public", folder: "all", sharing: "all" } };
 }
 
-function accountListing({ sites, total, query, viewer, folders, tagCounts, permissions, cards }: FeedPage, most: number): Presentation {
+function accountListing(page: FeedPage, most: number): Presentation {
+  const { sites, total, query, viewer, folders, tagCounts, permissions, cards } = page;
   return {
     items: sites.slice(0, most).map(({ slug, title, kind, pinned, visibility, updatedAt, authorName, access, relationship, thumbnailVersion, status }) => {
       const permission = permissions[slug];
@@ -42,12 +45,13 @@ function accountListing({ sites, total, query, viewer, folders, tagCounts, permi
     total,
     query,
     viewer: { identityDigest: sha256Hex(viewer.userId), name: viewer.displayName, guest: viewer.guest },
-    folders: folders.folders.map(({ id, name }) => ({ id, name })),
+    ...sidebarOf(page),
     tagCounts: tagCounts?.map(({ tag, count }) => ({ tag, count })),
   };
 }
 
 export type PageLoaderOptions = {
+  readLaunch?: ReturnType<typeof launchReader>;
   apiClient: ReturnType<typeof createArtifactClient>;
   /** The mount prefix, or an empty string. */
   basePath: string;
@@ -61,8 +65,10 @@ export type PageLoaderOptions = {
 const timeLimit = import.meta.env.VITE_DESKTOP ? 30_000 : 5000;
 
 /** Builds each page's data from the API. Runs in the web server and in a browser page, so it uses nothing from Node.js. */
-export function createPageLoader({ apiClient, basePath, publicBase, requestLocale }: PageLoaderOptions) {
+export function createPageLoader({ readLaunch, apiClient, basePath, publicBase, requestLocale }: PageLoaderOptions) {
   const basename = basePath || "/";
+  const openShortcut = readLaunch ?? (import.meta.env.VITE_DESKTOP && publicBase
+    ? launchReader(apiClient, publicBase.origin + basePath) : undefined);
   return async (request: Request, page: PageName, identifier?: string, file?: string) => {
     const url = new URL(request.url);
     const queryLocale = localeFor(url.searchParams.get("lang"));
@@ -79,6 +85,13 @@ export function createPageLoader({ apiClient, basePath, publicBase, requestLocal
       const cookie = request.headers.get("cookie");
       const protocol = request.headers.get("x-forwarded-proto") === "https" ? "https" : "http";
       const browser: BrowserRequestOptions = { signal, ...(cookie ? { credential: { cookie, protocol } } : {}) };
+      if (page === "launch") {
+        const launch = launchAddress(url, basePath);
+        if (!openShortcut || !launch) return data<ShellPage>({ page: "not-found", locale }, { status: 404, headers });
+        const result = import.meta.env.VITE_DESKTOP || request.headers.has(READER_NAVIGATION_HEADER)
+          ? await openShortcut(launch.target, request, browser) : { state: "checking" as const };
+        return data<ShellPage>({ page, locale, address: url.pathname, icon: launch.icon, result, instance: undefined }, { headers });
+      }
       if (page === "notification-target") {
         const id = identifier ?? "";
         const notification = /^[A-Za-z0-9_-]{1,200}$/.test(id) ? await apiClient.notificationTarget(id, browser).catch(error => {

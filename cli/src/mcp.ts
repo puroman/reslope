@@ -10,19 +10,21 @@ import {
   CallToolRequestSchema, CallToolResultSchema, CompleteRequestSchema, CompleteResultSchema, ErrorCode, GetPromptRequestSchema, GetPromptResultSchema,
   ListPromptsRequestSchema, ListPromptsResultSchema, ListResourcesRequestSchema, ListResourcesResultSchema,
   ListResourceTemplatesRequestSchema, ListResourceTemplatesResultSchema, ListToolsRequestSchema, ListToolsResultSchema, McpError, ReadResourceRequestSchema,
-  ReadResourceResultSchema, type ServerResult, type ListPromptsResult, type ListResourcesResult, type ListToolsResult,
+  ReadResourceResultSchema, type ServerResult, type ListPromptsResult, type ListResourcesResult, type ListResourceTemplatesResult, type ListToolsResult,
 } from "@modelcontextprotocol/sdk/types.js";
 
 export interface BundledManifest {
   instructions: string;
   tools: ListToolsResult["tools"];
   resources: ListResourcesResult["resources"];
+  resourceTemplates: ListResourceTemplatesResult["resourceTemplates"];
   prompts?: ListPromptsResult["prompts"];
 }
 
 export interface LocalMcpOptions {
   baseUrl: string | null;
   token: string | null;
+  tenantId?: string;
   baseError?: string;
   version: string;
   log: (line: string) => void;
@@ -69,7 +71,7 @@ function signIn({ baseUrl, baseError }: LocalMcpOptions) {
 export async function createLocalMcpServer(opts: LocalMcpOptions) {
   const { baseUrl, token, log, version } = opts;
   const bundled = bundledManifest();
-  const http = baseUrl && token ? new ReslopeClient({ baseUrl, token, fetch: opts.fetch }) : null;
+  const http = baseUrl && token ? new ReslopeClient({ baseUrl, token, tenantId: opts.tenantId, fetch: opts.fetch }) : null;
   const stop = new AbortController();
   const describe = (error: unknown) => http ? http.redact(describeRemoteError(error, http.baseUrl)) : signIn(opts);
   const warn = (error: unknown, fallback: string) => log(t("reslope mcp: warning: {reason} {fallback}", { reason: describe(error), fallback }));
@@ -129,8 +131,7 @@ export async function createLocalMcpServer(opts: LocalMcpOptions) {
           throw Object.assign(error, clean({ message: error.message, data: error.data }));
         }
         if (!fallback) return failure(method, describe(error), ErrorCode.InternalError);
-        if (method !== "completion/complete") warn(error, method === "resources/templates/list" ? t("Listing no resource templates.") :
-          t("Listing the bundled {kind} instead.", { kind: method.split("/")[0] }));
+        if (method !== "completion/complete") warn(error, t("Listing the bundled {kind} instead.", { kind: method === "resources/templates/list" ? t("resource templates") : method.split("/")[0] }));
       }
     }
     return fallback ?? failure(method, signIn(opts), ErrorCode.InvalidRequest);
@@ -143,7 +144,7 @@ export async function createLocalMcpServer(opts: LocalMcpOptions) {
   server.setRequestHandler(ListToolsRequestSchema, r => relay(r.method, c => c.request(r, ListToolsResultSchema, timeout), { tools: bundled.tools }));
   server.setRequestHandler(CallToolRequestSchema, r => relay(r.method, c => c.request(r, CallToolResultSchema, timeout)));
   server.setRequestHandler(ListResourcesRequestSchema, r => relay(r.method, c => c.request(r, ListResourcesResultSchema, timeout), { resources: bundled.resources }));
-  server.setRequestHandler(ListResourceTemplatesRequestSchema, r => relay(r.method, c => c.request(r, ListResourceTemplatesResultSchema, timeout), { resourceTemplates: [] }));
+  server.setRequestHandler(ListResourceTemplatesRequestSchema, r => relay(r.method, c => c.request(r, ListResourceTemplatesResultSchema, timeout), { resourceTemplates: bundled.resourceTemplates }));
   server.setRequestHandler(ReadResourceRequestSchema, r => relay(r.method, c => c.request(r, ReadResourceResultSchema, timeout)));
   server.setRequestHandler(ListPromptsRequestSchema, r => relay(r.method, c => c.request(r, ListPromptsResultSchema, timeout), { prompts: bundled.prompts ?? [] }));
   server.setRequestHandler(GetPromptRequestSchema, r => relay(r.method, c => c.request(r, GetPromptResultSchema, timeout)));

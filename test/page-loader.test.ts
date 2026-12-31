@@ -42,7 +42,7 @@ function openPage(answers: Record<string, unknown>) {
     }])),
   });
   vm.runInContext(bundle, page);
-  const load = vm.runInContext(`loader.createPageLoader({ apiClient: client, basePath: "/team",
+  const load = vm.runInContext(`loader.createPageLoader({ apiClient: client, readLaunch: client.readLaunch, basePath: "/team",
     publicBase: new URL("http://reslope.example.test/team"), requestLocale: () => "en" })`, page);
   return { requests, load: (path: string, page: PageName, id?: string) => load(new Request("http://reslope.example.test/team" + path), page, id) };
 }
@@ -97,6 +97,7 @@ it("gives a notification the reader's artifact, and its discussion alone to whoe
 const pages: Record<PageName, { path: string; id?: string; answers?: Record<string, unknown> }> = {
   home: { path: "/", answers: { feed: { sites: [], total: 0, query: {}, viewer: { userId: "member" }, permissions: {}, folders: { folders: [], assign: {} } } } },
   artifact: { path: "/s/plan", id: "plan", answers: { artifact: { slug: "plan" } } },
+  launch: { path: "/launch/site_1/" + "a".repeat(64), answers: { readLaunch: { state: "denied" } } },
   share: { path: "/v/token", id: "token", answers: { share: { kind: "read" } } },
   collection: { path: "/c/token", id: "token" },
   "notification-target": { path: "/notifications/one", id: "one", answers: { notificationTarget: { slug: "plan", scope: { versionId: "v1" } }, artifact: { slug: "plan" } } },

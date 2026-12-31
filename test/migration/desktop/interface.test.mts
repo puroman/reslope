@@ -67,7 +67,7 @@ for (const basePath of ["", "/tools"]) {
       return (await response.json()).token as string;
     }, `${gateway.publicUrl}/api/v1/artifacts/${slug}/shares`);
     assert.ok(share);
-    for (const path of await routePaths({ ":slug": slug, ":token": share, ":id": "unknown" })) {
+    for (const path of await routePaths({ ":slug": slug, ":token": share, ":id": "unknown", ":account": "a".repeat(64) })) {
       await page.goto(gateway.publicUrl + path);
       await page.waitForFunction(() => document.querySelector("#app")!.childElementCount && document.title)
         .catch(cause => { throw new Error([path + " stayed empty", ...failures].join("\n"), { cause }); });

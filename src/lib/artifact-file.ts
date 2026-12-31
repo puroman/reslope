@@ -20,12 +20,20 @@ export async function readArtifactFile(storage: Pick<Publisher, "sizeOf" | "read
   }
   const { data, error } = artifactFileSchema.safeParse(input);
   if (!data) throw refuse(error.issues.map(({ path, message }) => [path.join("."), message].filter(Boolean).join(": ")).join("; "));
-  if (data.icon && await storage.stat(siteId, versionId, safeRelativePath(data.icon)) !== "file") throw refuse(`icon: ${data.icon} is not in the artifact`);
-  return data;
+  if (!data.icon) return data;
+  const icon = safeRelativePath(data.icon);
+  if (await storage.stat(siteId, versionId, icon) !== "file") throw refuse(`icon: ${data.icon} is not in the artifact`);
+  return { ...data, icon };
+}
+
+/** What a version takes from its file. */
+export async function versionDeclares(storage: Parameters<typeof readArtifactFile>[0], siteId: string, versionId: string, requested?: CapabilityDeclaration) {
+  const file = await readArtifactFile(storage, siteId, versionId);
+  return { name: file?.name, declared: { capabilities: declaredCapabilities(file, requested), icon: file?.icon } };
 }
 
 /** The file and the version never disagree, so a later edit cannot bring back an older declaration. */
-export function declaredCapabilities(file: ArtifactFile | null, requested?: CapabilityDeclaration): CapabilityDeclaration | undefined {
+function declaredCapabilities(file: ArtifactFile | null, requested?: CapabilityDeclaration): CapabilityDeclaration | undefined {
   if (!file?.capabilities) return requested;
   if (requested && !isDeepStrictEqual(requested, file.capabilities)) {
     throw refuse("the file declares other capabilities than this request. Change them in the file, or remove them from it");

@@ -46,6 +46,18 @@ const ranked = listed.extend({
 });
 const thread = loose({ threadId: text, revision: num, filePath: text, excerpt: text, status: text, summary: text, originalVersionId: text, resultVersionId: text, messages: z.array(loose({ id: text, author: text, isRoot: flag, body: text, attachmentIds: strings })).nullish() });
 
+const template = loose({
+  id: z.string(), title: z.string(), description: z.string(), scope: z.enum(["builtin", "personal", "workspace"]),
+  kind: z.enum(["single", "folder", "document"]), aliases: z.array(z.string()), capabilities: z.array(z.string()),
+  matches: z.array(z.string()), canManage: z.boolean(), versionId: z.string(),
+});
+const membership = { workspaceId: z.string(), workspaceName: z.string() };
+const workspace = { ...membership, canPublishWorkspace: z.boolean() };
+const detail = template.extend({
+  instructions: z.string(), files: z.array(z.string()), fileCount: z.number(), byteSize: z.number(),
+  entry: z.string(), sourceSlug: z.string().optional(), dataTrust: z.literal("untrusted"),
+});
+
 export const outputSchemas: Record<string, z.ZodType<Record<string, unknown>>> = {
   reslope_publish: written.extend({ previewNextStep }),
   reslope_upload_status: loose({ status: text, versionId: text, result: written.extend({ previewNextStep }).optional() }),
@@ -66,6 +78,13 @@ export const outputSchemas: Record<string, z.ZodType<Record<string, unknown>>> =
   }).passthrough() as z.ZodType<Record<string, unknown>>,
   reslope_grep: z.fromJSONSchema(grepAnswerSchema) as z.ZodType<Record<string, unknown>>,
   reslope_set_lifecycle: loose({ slug: text, status }),
+  reslope_template_search: loose({ ...workspace, workspaces: z.array(loose(membership)).optional().describe("Workspace memberships. Pass a workspaceId as tenant_id to search that workspace."), templates: z.array(template), total: z.number(), dataTrust: z.literal("untrusted") }),
+  reslope_template_get: detail,
+  reslope_template_source: detail.extend({ ...workspace, workspaceWarning: z.string() }),
+  reslope_template_use: loose({ slug: z.string(), title: z.string(), versionId: z.string(), url: z.string(), templateId: z.string() }),
+  reslope_template_save: detail,
+  reslope_template_update: detail,
+  reslope_template_delete: loose({ ok: z.literal(true), grantRetained: z.boolean().optional(), warning: z.string().optional() }),
   reslope_fork: loose({ slug: text, url: text, title: text, kind: text, status }),
   reslope_get_visibility: loose({ visibility: text, access, mainAudience: text, audienceLabel: text, url: text, viewerAccess: loose({ choice: text, effective: text, inherited: text, source: text }) }),
   reslope_tags: loose({

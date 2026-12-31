@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import type { ElementHandle, HTTPRequest } from "puppeteer-core";
-import { frameOf, hideReader, openChromium, openReader, openReaderMore, readerItem, readerMenu, revealReader } from "./chromium.mts";
+import { frameOf, hideReader, openChromium, openPlace, openReader, openReaderMore, readerItem, readerMenu, revealReader } from "./chromium.mts";
 import { startFixtureApi, startWeb } from "./fixtures.mts";
 
 test("the Live panel connects and disconnects Google Docs through browser consent", { timeout: 30_000 }, async t => {
@@ -172,11 +172,14 @@ for (const basePath of ["", "/team/artifacts"]) {
     }
 
     assert.equal((await page.goto(base + "/"))!.status(), 200);
-    await heading("All");
+    await heading("All artifacts");
     await page.waitForFunction(() => document.documentElement.dataset.theme === (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") && !document.getElementById("web-state"));
     assert.equal(await page.$eval("[data-result-count]", output => (output as HTMLElement).dataset.resultCount), "13");
-    assert.deepEqual(await page.$$eval("#feed-filters [id^=feed-scope]", items => items.map(item => item.textContent)),
-      ["All13", "Yours", "Shared with you", "Pinned", "Recent", "Public"], "only the open place has a count");
+    const places = () => page.$$eval("#feed-filters [id^=feed-scope]", items => items.map(item => item.textContent));
+    assert.deepEqual(await places(), ["All artifacts13"], "the other places start folded");
+    await page.click(".ds-nav-fold[aria-controls=feed-places]");
+    await page.waitForSelector("#feed-scope-public");
+    assert.deepEqual(await places(), ["All artifacts13", "Yours", "Shared with you", "Recent", "Public"], "only the open place has a count");
     assert.equal((await page.$$eval("[data-artifact-id]", rows => rows.map(row => (row as HTMLElement).dataset.artifactId))).length, 12);
     await page.evaluate(() => { window.webDocument = "original"; });
     await page.evaluate(() => { localStorage.setItem("reslope:theme", "dark"); });
@@ -198,7 +201,7 @@ for (const basePath of ["", "/team/artifacts"]) {
     await thumbnailFrame.waitForFunction(() => document.body?.textContent.includes("Public field guide thumbnail"));
 
     await page.goBack();
-    await heading("All");
+    await heading("All artifacts");
     assert.equal(page.url(), base + "/");
     assert.equal(await page.evaluate(() => window.webDocument), undefined);
     await page.goForward();
@@ -212,7 +215,7 @@ for (const basePath of ["", "/team/artifacts"]) {
     await page.waitForFunction(() => document.documentElement.dataset.theme === "dark");
     assert.equal(await page.$eval("html", html => html.style.colorScheme), "dark");
     await page.click(".app-brand");
-    await heading("All");
+    await heading("All artifacts");
     await page.locator(".account-trigger > button").click();
     await page.waitForSelector(".auth-menu");
     assert.equal(await page.$(".auth-menu [aria-haspopup=menu]"), null);
@@ -228,7 +231,7 @@ for (const basePath of ["", "/team/artifacts"]) {
     assert.equal((await page.goto(base + "/missing"))!.status(), 404);
     await heading("Page not found");
     await page.click("main a");
-    await heading("All");
+    await heading("All artifacts");
     assert.equal(page.url(), basePath ? base : base + "/");
 
     assert.equal(await page.$eval(".lib-pager button:first-child", button => button.disabled), true);
@@ -263,8 +266,7 @@ for (const basePath of ["", "/team/artifacts"]) {
     await page.waitForFunction(() => (document.querySelector("[data-result-count]") as HTMLElement)?.dataset.resultCount === "0");
     assert.equal(await page.$(".lib-pager"), null);
     await page.goto(base + "/");
-    await page.waitForSelector("#feed-scope-collab");
-    await page.click("#feed-scope-collab");
+    await openPlace(page, "collab");
     await page.waitForFunction(() => (document.querySelector("[data-result-count]") as HTMLElement)?.dataset.resultCount === "1");
     assert.equal(new URL(page.url()).searchParams.get("scope"), "collab");
     assert.equal(await page.$eval("[data-artifact-id]", row => (row as HTMLElement).dataset.artifactId), "team-13");
@@ -934,6 +936,7 @@ test("a phone shows the whole name of the place, and a server name cannot turn t
   }
 
   await page.setViewport({ width: 1280, height: 900 });
+  await page.waitForSelector("aside input[type=search]");
   const [name, width, rail] = await page.$eval(".app-brand", brand => [brand.textContent, brand.getBoundingClientRect().right, brand.closest("aside")!.getBoundingClientRect().right] as const);
   assert.doesNotMatch(name!, /\u202e/);
   assert.ok(width <= rail, "a long name stays inside the sidebar");
@@ -976,17 +979,17 @@ test("Recent offers Pin or Unpin only where it knows which", { timeout: 30_000 }
     await page.waitForSelector("[role=menu]", { hidden: true });
     return found;
   };
-  assert.deepEqual(await lines("team-a"), ["Unpin", "Move to folder"]);
-  assert.deepEqual(await lines("public-a"), ["Move to folder"]);
+  assert.deepEqual(await lines("team-a"), ["Create shortcut", "Unpin", "Move to collection"]);
+  assert.deepEqual(await lines("public-a"), ["Create shortcut", "Move to collection"]);
 });
 
 test("filters from an old address are named and can be cleared", { timeout: 30_000 }, async t => {
   const { page, at, origin } = await openLibrary(t, "");
   for (const [search, heading, clean, rest] of [
     ["?scope=owned&kind=single", "Yours, filtered", "Yours", "?scope=owned"],
-    ["?sharing=private", "All, filtered", "All", ""],
-    ["?include_drafts=1&include_retired=1", "All, with drafts, with retired", "All", ""],
-    ["?folder=unfiled", "No folder", "All", ""],
+    ["?sharing=private", "All artifacts, filtered", "All artifacts", ""],
+    ["?include_drafts=1&include_retired=1", "All artifacts, with drafts, with retired", "All artifacts", ""],
+    ["?folder=unfiled", "No collection", "All artifacts", ""],
   ]) {
     await page.goto(origin + "/" + search);
     await at(heading, search);
@@ -995,12 +998,12 @@ test("filters from an old address are named and can be cleared", { timeout: 30_0
   }
 });
 
-test("a folder has only Rename and Delete, and Yours has no menu", { timeout: 30_000 }, async t => {
+test("a collection has only Pin, Rename and Delete, and Yours has no menu", { timeout: 30_000 }, async t => {
   const { page, at, origin } = await openLibrary(t, "?folder=work");
   await at("Work", "?folder=work");
-  await page.click('main button[aria-label="Folder actions"]');
+  await page.click('main button[aria-label="Collection actions"]');
   await page.waitForSelector("[role=menuitem]");
-  assert.deepEqual(await page.$$eval("[role=menuitem]", items => items.map(item => item.textContent)), ["Rename", "Delete"]);
+  assert.deepEqual(await page.$$eval("[role=menuitem]", items => items.map(item => item.textContent)), ["Pin to sidebar", "Rename", "Delete"]);
   await page.goto(origin + "/?scope=owned");
   await at("Yours", "?scope=owned");
   assert.equal(await page.$('main button[aria-label$=" actions"]'), null);
@@ -1044,32 +1047,32 @@ test("old links into the agent guide still open the part they name", { timeout: 
 
 test("Back returns to the place before, not to each typed letter", { timeout: 30_000 }, async t => {
   const { page, at } = await openLibrary(t, "");
-  await at("All", "");
-  await page.click("#feed-scope-owned");
+  await at("All artifacts", "");
+  await openPlace(page, "owned");
   await at("Yours", "?scope=owned");
   await page.type("input[type=search]", "team", { delay: 300 });
   await page.waitForFunction(() => location.search === "?scope=owned&q=team");
-  await page.click("#feed-scope-pinned");
-  await at("Pinned", "?scope=pinned");
+  await openPlace(page, "public");
+  await at("Public", "?scope=public");
   await page.goBack();
   await page.waitForFunction(() => location.search === "?scope=owned&q=team");
   await page.goBack();
-  await at("All", "");
+  await at("All artifacts", "");
   // Going back at once also drops what was typed but not searched yet.
-  await page.click("#feed-scope-owned");
+  await openPlace(page, "owned");
   await at("Yours", "?scope=owned");
   await page.type("input[type=search]", "x");
   await page.goBack();
-  await at("All", "");
+  await at("All artifacts", "");
   await new Promise(resolve => setTimeout(resolve, 400));
-  await at("All", "");
+  await at("All artifacts", "");
   assert.equal(await page.$eval("input[type=search]", input => (input as HTMLInputElement).value), "");
 });
 
 test("Back brings the library to where it was, and everything new begins at its top", { timeout: 30_000 }, async t => {
   const { page, at } = await openLibrary(t, "");
   await page.setViewport({ width: 700, height: 260 });
-  await at("All", "");
+  await at("All artifacts", "");
   const top = () => page.$eval(".app-scroll", list => Math.round(list.scrollTop));
   const scroll = async (by: number) => {
     await page.$eval(".app-scroll", (list, by) => { list.scrollTop = by; }, by);
@@ -1080,21 +1083,21 @@ test("Back brings the library to where it was, and everything new begins at its 
   await page.$eval('main a[href^="/s/"]', link => (link as HTMLElement).click());
   await page.waitForSelector(".fs-frame");
   await page.goBack();
-  await at("All", "");
+  await at("All artifacts", "");
   assert.equal(await top(), 120);
-  await page.evaluate(() => document.getElementById("feed-scope-owned")!.click());
+  await openPlace(page, "owned");
   await at("Yours", "?scope=owned");
   assert.equal(await top(), 0);
   await scroll(40);
   await page.goBack();
-  await at("All", "");
+  await at("All artifacts", "");
   assert.equal(await top(), 120);
   await page.goForward();
   await at("Yours", "?scope=owned");
   assert.equal(await top(), 40);
   // The same place chosen again is a new visit.
   await page.evaluate(() => document.getElementById("feed-scope-feed")!.click());
-  await at("All", "");
+  await at("All artifacts", "");
   assert.equal(await top(), 0);
   // The reader's own Back is a link and not a step in the history. It leads to the last visit, which was at the top.
   const throughReader = async () => {
@@ -1105,13 +1108,13 @@ test("Back brings the library to where it was, and everything new begins at its 
     await page.$eval("[data-viewer-return]", link => (link as HTMLElement).click());
   };
   await throughReader();
-  await at("All", "");
+  await at("All artifacts", "");
   assert.equal(await top(), 0);
   await scroll(120);
   await throughReader();
-  await at("All", "");
+  await at("All artifacts", "");
   assert.equal(await top(), 120);
-  await page.evaluate(() => document.getElementById("feed-scope-owned")!.click());
+  await openPlace(page, "owned");
   await at("Yours", "?scope=owned");
   await scroll(60);
   await throughReader();
@@ -1122,7 +1125,8 @@ test("Back brings the library to where it was, and everything new begins at its 
 test("the page says that a change was lost with the session, once, and not which", { timeout: 30_000 }, async t => {
   const { page } = await openLibrary(t, "");
   await page.waitForSelector("#feed-results[data-ready]");
-  await page.locator('::-p-aria([name="New folder"][role="button"])').click();
+  await page.click("#feed-collections");
+  await page.locator('::-p-aria([name="New collection"][role="button"])').click();
   await page.locator("[role=dialog] input").fill("Secret plan");
   const context = page.browser().defaultBrowserContext();
   await context.deleteCookie(...await context.cookies());
@@ -1142,7 +1146,7 @@ test("Delete in the reader leads back to the part of the library that it was ope
   const { api, page, at } = await openLibrary(t, "", true, { readerFixture: true });
   api.publish("q3", "Third quarter");
   await page.setViewport({ width: 700, height: 260 });
-  await page.evaluate(() => document.getElementById("feed-scope-owned")!.click());
+  await openPlace(page, "owned");
   await at("Yours", "?scope=owned");
   await page.$eval(".app-scroll", list => { list.scrollTop = 60; });
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
@@ -1189,20 +1193,20 @@ test("Ctrl+K puts the cursor in Search, also in a closed sidebar and beside a me
   for (const width of [900, 1024, 1100]) {
     await page.setViewport({ width, height: 650 });
     await page.goto(api.apiUrl + "/");
-    await at("All", "");
+    await at("All artifacts", "");
     assert.equal(await typed("Lig"), "Lig", `at ${width}px`);
   }
   // The keyboard goes into the drawer also when its button opened it.
   await page.setViewport({ width: 900, height: 650 });
   await page.goto(api.apiUrl + "/");
-  await at("All", "");
+  await at("All artifacts", "");
   await page.locator("main [aria-controls=feed-filters]").click();
   await page.waitForFunction(() => document.activeElement?.id === "feed-filters", { timeout: 2000 });
 
   await page.setViewport({ width: 1280, height: 800 });
   api.publish("q3", "Third quarter");
   await page.goto(api.apiUrl + "/");
-  await at("All", "");
+  await at("All artifacts", "");
   await page.setRequestInterception(true);
   page.on("request", request => void (request.method() === "DELETE" ? request.respond({ status: 200, contentType: "application/json", body: "{}" }) : request.continue()));
   await page.$eval('main a[href^="/s/q3"]', link => (link as HTMLElement).click());
@@ -1219,7 +1223,7 @@ test("Ctrl+K puts the cursor in Search, also in a closed sidebar and beside a me
 test("what an agent publishes comes into the open library, and moves nothing under a person", { timeout: 60_000 }, async t => {
   const { api, page, at } = await openLibrary(t, "");
   await page.setViewport({ width: 1280, height: 400 });
-  await at("All", "");
+  await at("All artifacts", "");
   await page.waitForSelector("#feed-results[data-ready]");
   const first = () => page.$eval(".lib-item", item => (item as HTMLElement).dataset.slug);
   const comes = (slug: string) => page.waitForFunction(slug => document.querySelector<HTMLElement>(".lib-item")?.dataset.slug === slug, {}, slug);
@@ -1353,14 +1357,14 @@ test("a part of the library that cannot be loaded leaves the one on the screen",
     current: document.querySelector("#feed-filters [aria-current]")?.textContent.replace(/\d+$/, ""), items: document.querySelectorAll(".lib-item").length,
     alert: document.querySelector("[role=alert]")?.textContent, step: history.state?.idx }));
   const settled = async () => { await page.waitForSelector(banner); return seen(); };
-  await at("All", "");
+  await at("All artifacts", "");
   const before = await seen();
   assert.ok(before.items > 0);
-  assert.equal(before.current, "All");
+  assert.equal(before.current, "All artifacts");
   const failed = { ...before, alert: "Could not load that part of the library." };
 
   await page.setOfflineMode(true);
-  await page.click("#feed-scope-pinned");
+  await openPlace(page, "public");
   assert.deepEqual(await settled(), failed);
   // A second failure keeps the page as well.
   await again();
@@ -1368,24 +1372,24 @@ test("a part of the library that cannot be loaded leaves the one on the screen",
   assert.deepEqual(await seen(), failed);
   await page.setOfflineMode(false);
   await again();
-  await at("Pinned", "?scope=pinned");
+  await at("Public", "?scope=public");
   assert.equal(await page.$(banner), null);
-  assert.equal((await seen()).current, "Pinned");
+  assert.equal((await seen()).current, "Public");
 
   // Back without a connection, and then with one, ends where it would have ended.
   await page.setOfflineMode(true);
   await page.goBack();
   const stayed = await settled();
-  assert.deepEqual([stayed.heading, stayed.address, stayed.current], ["Pinned", "?scope=pinned", "Pinned"]);
+  assert.deepEqual([stayed.heading, stayed.address, stayed.current], ["Public", "?scope=public", "Public"]);
   // A second failure does not turn the step back into a new one.
   await again();
   await page.waitForNetworkIdle();
   assert.deepEqual(await seen(), stayed);
   await page.setOfflineMode(false);
   await again();
-  await at("All", "");
+  await at("All artifacts", "");
   await page.goForward();
-  await at("Pinned", "?scope=pinned");
+  await at("Public", "?scope=public");
 
   // What was typed stays when its search fails.
   await page.setOfflineMode(true);
@@ -1398,7 +1402,7 @@ test("a part of the library that cannot be loaded leaves the one on the screen",
   assert.equal(await typed(), "team");
   await page.setOfflineMode(false);
   await again();
-  await page.waitForFunction(() => location.search === "?scope=pinned&q=team");
+  await page.waitForFunction(() => location.search === "?scope=public&q=team");
   assert.equal(await typed(), "team");
   // An emptied field stays empty, as "Try again" asks for the whole section.
   await page.waitForFunction(() => !document.querySelector(".ds-banner"));
@@ -1409,7 +1413,7 @@ test("a part of the library that cannot be loaded leaves the one on the screen",
   assert.equal(await typed(), "");
   await page.setOfflineMode(false);
   await again();
-  await page.waitForFunction(() => location.search === "?scope=pinned");
+  await page.waitForFunction(() => location.search === "?scope=public");
 
   // Whoever is refused, or sent to another sign-in, does not go on seeing the list.
   for (const answer of [{ status: 403, contentType: "text/plain", body: "Forbidden" }, { status: 403, contentType: "application/vnd.reslope.shell+json", body: "" },
@@ -1417,9 +1421,9 @@ test("a part of the library that cannot be loaded leaves the one on the screen",
     await page.goto(origin + "/");
     await page.waitForFunction(() => !document.getElementById("web-state"));
     await page.setRequestInterception(true);
-    const answers = (request: HTTPRequest) => void (request.url().includes("scope=pinned") ? request.respond(answer) : request.continue());
+    const answers = (request: HTTPRequest) => void (request.url().includes("scope=public") ? request.respond(answer) : request.continue());
     page.on("request", answers);
-    await page.click("#feed-scope-pinned");
+    await openPlace(page, "public");
     await page.waitForFunction(() => document.querySelector("h1")?.textContent === "Could not load this page");
     assert.equal(await page.$(".lib-item"), null);
     page.off("request", answers);
@@ -1432,4 +1436,165 @@ test("a part of the library that cannot be loaded leaves the one on the screen",
   await page.setOfflineMode(true);
   await page.evaluate(() => { history.pushState({ idx: 1 }, "", "/"); dispatchEvent(new PopStateEvent("popstate", { state: { idx: 1 } })); });
   await page.waitForFunction(() => document.querySelector("h1")?.textContent === "Could not load this page");
+});
+
+test("private shortcuts open the intended reader, recover without disclosing it and never visit the feed", { timeout: 90_000 }, async t => {
+  const basePath = "/team/docs";
+  const api = await startFixtureApi(t, { readerFixture: true, apiPath: basePath });
+  api.routeWeb(await startWeb(t, api.apiUrl, { publicUrl: api.apiUrl, basePath }));
+  const browser = await openChromium(t);
+  const session = async (actor?: string) => {
+    await browser.deleteCookie(...await browser.cookies());
+    if (actor) await browser.setCookie({ name: "reslope_session", value: actor, domain: "127.0.0.1" });
+  };
+  await session("member");
+  const page = await browser.newPage();
+  page.setDefaultTimeout(10000);
+  await page.setViewport({ width: 1280, height: 800 });
+  await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
+  const shot = async (name: string) => {
+    if (process.env.LAUNCH_SHOTS) await page.screenshot({ path: `${process.env.LAUNCH_SHOTS}/after-${name}.png` });
+  };
+  const launch = api.apiUrl + "/launch/fixture-reader/" + "a".repeat(64);
+  const other = launch.replace("fixture-reader", "fixture-team");
+  const button = (name: string) => page.locator(`::-p-aria([name="${name}"][role="button"])`);
+  const editor = '::-p-aria([name="Create shortcut"][role="dialog"])';
+  const ready = async (title: string) => {
+    const frame = await frameOf(await page.waitForSelector(`iframe[aria-label="Preview of ${title}"]`));
+    await frame.waitForSelector("h1");
+    assert.equal(await page.title(), "Reslope");
+    assert.equal(await page.$(".lib-grid"), null);
+    assert.equal(await page.$eval("iframe", item => item.getAttribute("sandbox")!.includes("allow-same-origin")), false);
+  };
+  await page.goto(api.apiUrl + "/?scope=owned");
+  await button("Actions for Team planning notes").click();
+  await page.waitForSelector(readerItem("Create shortcut"));
+  await shot("library-menu");
+  await page.locator(readerItem("Create shortcut")).click();
+  await page.waitForSelector(editor);
+  await shot("library-default");
+  await button("Cancel").click();
+  assert.equal(api.requests.some(r => r.path.endsWith("/launch")), false);
+  assert.equal(api.requests.some(r => r.method !== "GET" && /pins|sharing/.test(r.path)), false);
+  await page.goto(api.apiUrl + "/s/q3?version=ver-prior");
+  await page.waitForSelector('[data-artifact-version="ver-prior"]');
+  await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+  await openReaderMore(page);
+  await shot("reader-menu");
+  await page.locator(readerItem("Create shortcut")).click();
+  await page.waitForSelector(editor);
+  await page.locator('[role=dialog] input[type=checkbox]').click();
+  await button("Blue graph").click();
+  await page.locator('[role=dialog] input:not([type=checkbox])').fill("My dashboard");
+  await shot("reader-personalized");
+  api.changeLaunch("revoked");
+  await button("Continue").click();
+  await page.waitForSelector("::-p-text(Could not prepare this shortcut)");
+  assert.ok(page.url().endsWith("/s/q3?version=ver-prior"));
+  api.changeLaunch("ready");
+  api.requests.length = 0;
+  await button("Continue").click();
+  await page.waitForSelector('::-p-aria([name="Finish in your browser"][role="dialog"])');
+  await ready("Pricing and plans");
+  await shot("finish");
+  assert.equal(page.url(), launch + "?icon=blue");
+  assert.equal(await page.$eval("[role=dialog] bdi", element => element.textContent), "My dashboard");
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+  const manifest = await page.evaluate(async () => (await fetch(document.querySelector<HTMLLinkElement>('[rel=manifest]')!.href)).json());
+  assert.equal(manifest.name, "Reslope");
+  assert.equal(manifest.start_url, new URL(launch).pathname + "?icon=blue");
+  assert.match(manifest.icons[0].src, /blue-192\.png$/);
+  assert.ok(!JSON.stringify(manifest).includes("My dashboard"));
+  assert.ok(!api.requests.some(r => /dashboard|ver-prior|install/.test(r.path + r.search)));
+  await page.keyboard.press("Escape");
+  await page.waitForSelector("[role=dialog]", { hidden: true });
+  await page.waitForSelector(".reader-indicator[data-placed]");
+  await shot("reader");
+  const devtools = await page.createCDPSession();
+  const checkManifest = async (id: string, startUrl: string) => {
+    const { manifest, errors } = await devtools.send("Page.getAppManifest");
+    assert.deepEqual(errors, []);
+    assert.equal(manifest.id, id);
+    assert.equal(manifest.startUrl, startUrl);
+    assert.ok(manifest.display === "standalone" || manifest.display === "kStandalone", String(manifest.display));
+    const { installabilityErrors } = await devtools.send("Page.getInstallabilityErrors");
+    assert.deepEqual(installabilityErrors, []);
+  };
+  await checkManifest(launch, launch + "?icon=blue");
+  // A slow account check must give sighted readers feedback too, without
+  // showing the previous page, its title or an unverified destination.
+  const pending = Promise.withResolvers<void>();
+  api.changeLaunch("ready", pending.promise);
+  try {
+    await page.goto(other);
+    const status = await page.waitForSelector("::-p-text(Checking access…)", { visible: true });
+    const box = await status?.boundingBox();
+    assert.ok(box && box.width > 1 && box.height > 1, "The access check is invisible");
+    assert.equal(await page.$("iframe"), null);
+    assert.doesNotMatch(await page.content(), /Pricing and plans|Team planning notes|My dashboard/);
+    await shot("checking");
+  } finally {
+    pending.resolve();
+    api.changeLaunch("ready");
+  }
+  await ready("Team planning notes");
+  await checkManifest(other, other);
+  await page.goto(launch);
+  await ready("Pricing and plans");
+  const denied = async () => {
+    await page.waitForSelector("::-p-text(Can’t open this shortcut)");
+    assert.equal(await page.$("iframe"), null);
+    assert.doesNotMatch(await page.content(), /Pricing and plans|My dashboard|Sample Member|Sample Administrator/);
+  };
+  assert.equal(await page.evaluate(() => {
+    window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+    return document.querySelector("iframe") === null;
+  }), true);
+  api.changeLaunch("revoked");
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+  await denied();
+  api.changeLaunch("ready");
+  await button("Try again").click();
+  await ready("Pricing and plans");
+  await session("admin");
+  await page.evaluate(() => window.dispatchEvent(new StorageEvent("storage", { key: "reslope:auth-change" })));
+  await denied();
+  await page.waitForSelector('::-p-aria([name="Switch account"][role="button"])');
+  await shot("wrong-account");
+  await session();
+  await page.reload();
+  await denied();
+  await page.waitForSelector('::-p-aria([name="Sign in"][role="button"])');
+  const login = page.waitForRequest(request => request.url().startsWith(api.apiUrl + "/api/auth/login?"));
+  await button("Sign in").click();
+  assert.equal(new URL((await login).url()).searchParams.get("return_to"), new URL(launch).pathname);
+  await session("member");
+  await page.goto(launch + "?welcome=0");
+  await ready("Pricing and plans");
+  assert.equal(page.url(), launch);
+  for (const state of ["revoked", "mismatch"] as const) {
+    api.changeLaunch(state);
+    await page.goto(launch);
+    await denied();
+  }
+  api.changeLaunch("offline");
+  await page.reload();
+  await page.waitForSelector("::-p-text(Could not connect)");
+  await shot("retry");
+  api.changeLaunch("ready");
+  api.changeReader({ title: "Revised plan" });
+  await button("Try again").click();
+  await ready("Revised plan");
+  const worker = await page.evaluate(async () => (await navigator.serviceWorker.ready).active?.scriptURL);
+  assert.equal(worker, api.apiUrl + "/launch/offline.js");
+  api.changeLaunch("disconnected");
+  const offline = await page.goto(launch);
+  assert.ok(offline && offline.fromServiceWorker());
+  assert.equal(offline.status(), 503);
+  await page.waitForSelector("::-p-text(You’re offline)");
+  assert.equal(await page.$("iframe"), null);
+  api.changeLaunch("ready");
+  await page.locator("::-p-text(Try again)").click();
+  await ready("Revised plan");
+  assert.equal(api.requests.some(r => r.path.endsWith("/feed")), false);
 });
