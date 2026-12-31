@@ -43,7 +43,7 @@ export function Panel({ onClose, title, count, button, scrolls, footer, over, me
             {over ? <Small icon="back" label={over.back} onPress={over.onBack} /> : button?.menu ? <Menu icon={button.icon} label={button.label} groups={button.menu} /> : button && <Small {...button} />}
           </View>
           <View ref={first} accessible={!over} accessibilityRole="header" accessibilityLabel={over ? undefined : [title, count].filter(Boolean).join(" ")} className="flex-1">
-            {!over && <Text numberOfLines={2} className="text-center text-[17px]/[22px] font-semibold text-foreground">{title}{count !== undefined && <Text className="font-normal text-text-secondary">{` ${count}`}</Text>}</Text>}
+            {!over && <Text numberOfLines={2} className="text-center text-lg/5.5 font-semibold text-foreground">{title}{count !== undefined && <Text className="font-normal text-text-secondary">{` ${count}`}</Text>}</Text>}
           </View>
           {over?.button ? (
             <Pressable accessibilityRole="button" disabled={over.button.busy} onPress={over.button.onPress} className="min-h-11 justify-center rounded-full bg-bg-active px-4 active:opacity-60 disabled:opacity-64 android:min-h-12">

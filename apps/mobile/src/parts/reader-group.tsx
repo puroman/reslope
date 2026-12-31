@@ -243,7 +243,7 @@ function Group({ screen: { width, height }, state, onState, buttons, badge, labe
                 <Animated.View style={[{ position: "absolute", top: 0, left: 0, height: parts.menu.height }, menuPlace]}>
                   <Part from={0.2} to={1} way={way.more} shown={more} style={{ flex: 1 }}>
                     <ScrollView scrollEnabled={list > longest} onContentSizeChange={(_, next) => setList(Math.ceil(next))} alwaysBounceVertical={false} contentContainerStyle={{ paddingHorizontal: 6, paddingTop: 4, paddingBottom: 4 }}>
-                      {menu.title && <View accessible className="flex-row items-center gap-2 px-3 pt-2 pb-1.5"><View style={{ opacity: 0.72 }}><SurfaceIcon icon="people" page={page} size={22} /></View><Text className="shrink text-[13px]/[18px]" style={{ color: ink, opacity: 0.72 }}>{menu.title}</Text></View>}
+                      {menu.title && <View accessible className="flex-row items-center gap-2 px-3 pt-2 pb-1.5"><View style={{ opacity: 0.72 }}><SurfaceIcon icon="people" page={page} size={22} /></View><Text className="shrink text-xs" style={{ color: ink, opacity: 0.72 }}>{menu.title}</Text></View>}
                       {menu.items.map((item, index) => <Entry key={item.id ?? item.title} {...item} onPlace={place => { entries.current[index] = place; }} ink={ink} press={press} page={page} />)}
                     </ScrollView>
                     <View className="absolute inset-x-3.5 h-px" style={{ [down ? "top" : "bottom"]: 0, backgroundColor: press }} />
@@ -253,7 +253,7 @@ function Group({ screen: { width, height }, state, onState, buttons, badge, labe
             </View>
             {badge && !picks && (
               <Animated.View {...hidden} style={[{ position: "absolute", top: 0, left: 0 }, badgePlace]}>
-                <Text allowFontScaling={false} className="min-w-4.5 rounded-full px-1 text-center text-[11px]/[18px] font-semibold" style={{ backgroundColor: colors["avatar-2"], color: colors["on-avatar"] }}>{badge}</Text>
+                <Text allowFontScaling={false} className="min-w-4.5 rounded-full px-1 text-center text-2xs/4.5 font-semibold" style={{ backgroundColor: colors["avatar-2"], color: colors["on-avatar"] }}>{badge}</Text>
               </Animated.View>
             )}
           </View>
@@ -284,16 +284,16 @@ function Push({ ref, label, disabled, expanded, press, onPress, children }: Pick
 
 function Entry({ title, subtitle, icon, disabled, onPress, onPlace, ink, press, page }: MenuItem & { onPlace: (place: { y: number; height: number }) => void; ink: string; press: string; page?: PageBehind }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={subtitle ? `${title}, ${subtitle}` : title} accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} onLayout={({ nativeEvent }) => onPlace(nativeEvent.layout)} className="flex-row items-center gap-2 rounded-[20px] pr-3"
+    <Pressable accessibilityRole="button" accessibilityLabel={subtitle ? `${title}, ${subtitle}` : title} accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} onLayout={({ nativeEvent }) => onPlace(nativeEvent.layout)} className="flex-row items-center gap-2 rounded-group pr-3"
       style={({ pressed }) => ({ minHeight: size, opacity: disabled ? 0.38 : 1, backgroundColor: pressed ? press : "transparent" })}>
       {icon && <SurfaceIcon icon={icon} page={page} size={size} />}
-      <View className="shrink py-1.5"><Text className="text-base" style={{ color: ink }}>{title}</Text>{subtitle && <Text className="text-[13px]/[18px]" style={{ color: ink, opacity: 0.72 }}>{subtitle}</Text>}</View>
+      <View className="shrink py-1.5"><Text className="text-base" style={{ color: ink }}>{title}</Text>{subtitle && <Text className="text-xs" style={{ color: ink, opacity: 0.72 }}>{subtitle}</Text>}</View>
     </Pressable>
   );
 }
 
 // They lie over the page, so they do not grow without an end.
-const text = "text-[15px]/[20px]", most = 2;
+const text = "text-md", most = 2;
 
 function Words({ text: words, label, onPress, action, ink, way }: GroupTag & { ink: string; /** The action comes with the row: before that the button is in its place. */ way?: SharedValue<number> }) {
   const drawn = <Text numberOfLines={4} maxFontSizeMultiplier={most} className={`${text} shrink font-medium`} style={{ color: ink }}>{words}</Text>;

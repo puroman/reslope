@@ -5,6 +5,7 @@ import { GestureDetector, GestureHandlerRootView, usePanGesture, usePinchGesture
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { t } from "@/i18n";
+import { fixedColor } from "@/theme";
 import { Again } from "./again";
 import { Picture } from "./picture";
 import { Round } from "./round";
@@ -67,7 +68,7 @@ function Zoomed({ address, label, size, room, bars, sides, onError }: Omit<FullP
   return (
     <GestureDetector gesture={useSimultaneousGestures(pinch, pan, taps)}>
       <View collapsable={false} accessible accessibilityRole="image" accessibilityLabel={label} className="flex-1 items-center justify-center overflow-hidden">
-        <Animated.View style={[{ flexShrink: 0 }, layout, look]}><Picture address={address} resizeMethod="none" onError={onError} style={{ width: "100%", height: "100%", backgroundColor: "#ffffff" }} /></Animated.View>
+        <Animated.View style={[{ flexShrink: 0 }, layout, look]}><Picture address={address} resizeMethod="none" onError={onError} style={{ width: "100%", height: "100%", backgroundColor: fixedColor("paper") }} /></Animated.View>
       </View>
     </GestureDetector>
   );

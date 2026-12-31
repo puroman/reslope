@@ -61,9 +61,9 @@ export function Notifications({ onLibrary, onOpen }: { onLibrary: (id: string) =
 /** Why the notices of one account are not in the list. The whole line does what helps. */
 function Line({ icon, text, action, onPress }: { icon: IconName; text: string; action: string; onPress: () => void }) {
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} className="min-h-12 flex-row items-center gap-3 bg-bg-active px-4 py-2.5 active:opacity-60 ios:rounded-[18px] android:rounded-2xl">
+    <Pressable accessibilityRole="button" onPress={onPress} className="min-h-12 flex-row items-center gap-3 bg-bg-active px-4 py-2.5 active:opacity-60 ios:rounded-note android:rounded-2xl">
       <Icon name={icon} size={20} color="text-secondary" />
-      <Text className="shrink grow text-[15px]/[21px] text-foreground">{text} <Text className="font-medium text-accent-text">{action}</Text></Text>
+      <Text className="shrink grow text-md/5.25 text-foreground">{text} <Text className="font-medium text-accent-text">{action}</Text></Text>
     </Pressable>
   );
 }
@@ -81,18 +81,18 @@ function Item({ row: { library, notice, begins }, server, onPress, onRead }: { r
       <Initial name={author} large />
       <View className="flex-1">
         <View className={`flex-row items-baseline gap-x-2 ${isLarge ? "flex-wrap" : ""}`}>
-          <Text numberOfLines={lines} className={`shrink text-base/[22px] ${read ? "" : "font-semibold"} ${color}`}>{author}</Text>
-          {agent && <Text className="text-[13px]/[22px] text-text-secondary">{t("Agent")}</Text>}
-          <Text className={`text-[13px]/[22px] text-text-secondary ${isLarge ? "" : "ml-auto"}`}>{short}</Text>
+          <Text numberOfLines={lines} className={`shrink text-base/5.5 ${read ? "" : "font-semibold"} ${color}`}>{author}</Text>
+          {agent && <Text className="text-xs/5.5 text-text-secondary">{t("Agent")}</Text>}
+          <Text className={`text-xs/5.5 text-text-secondary ${isLarge ? "" : "ml-auto"}`}>{short}</Text>
         </View>
-        <Text numberOfLines={lines} className={`text-base/[22px] ${read ? "" : "font-medium"} ${color}`}>{text}</Text>
-        <Text numberOfLines={lines} className="text-[14px]/[20px] text-text-secondary">{from}</Text>
+        <Text numberOfLines={lines} className={`text-base/5.5 ${read ? "" : "font-medium"} ${color}`}>{text}</Text>
+        <Text numberOfLines={lines} className="text-sm text-text-secondary">{from}</Text>
       </View>
     </Pressable>
   );
   return (
     <>
-      {begins && <Text accessibilityRole="header" className="px-6.5 pt-2 pb-1.5 text-[13px]/[18px] font-medium text-text-secondary">{begins === "today" ? t("Today") : t("Earlier")}</Text>}
+      {begins && <Text accessibilityRole="header" className="px-6.5 pt-2 pb-1.5 text-xs font-medium text-text-secondary">{begins === "today" ? t("Today") : t("Earlier")}</Text>}
       <Swipe icon="read" onSwipe={read ? undefined : onRead}>
         {read ? row : <HeldMenu address={library.baseUrl + noticePage(id)} onPress={onPress} items={[{ id: "read", title: t("Mark as read"), icon: "read" }]} onItem={onRead}>{row}</HeldMenu>}
       </Swipe>

@@ -117,20 +117,20 @@ export function ReplyField({ comments, composer, thread, may, feed, gone = false
       {edited && (
         <View className="flex-row items-center gap-2 pl-1">
           <Icon name="edit" size={18} color="text-secondary" />
-          <Text className="flex-1 text-[15px]/[20px] font-medium text-foreground">{label}</Text>
+          <Text className="flex-1 text-md font-medium text-foreground">{label}</Text>
           <Pressable accessibilityRole="button" accessibilityLabel={t("Cancel")} disabled={sending} onPress={() => void comments.decide(composer, false)} className="-my-1 size-11 items-center justify-center active:opacity-60"><Icon name="close" size={18} color="text-secondary" /></Pressable>
         </View>
       )}
-      {line && <Text maxFontSizeMultiplier={1.6} className={`px-1 text-[13px]/[18px] ${over ? "text-text-secondary" : "text-destructive"}`}>{line}</Text>}
+      {line && <Text maxFontSizeMultiplier={1.6} className={`px-1 text-xs ${over ? "text-text-secondary" : "text-destructive"}`}>{line}</Text>}
       {onward && over && <Pressable accessibilityRole="button" disabled={leaves || sending} onPress={() => { setLeaves(true); void onward().finally(() => setLeaves(false)); }} className="min-h-12 justify-center self-start px-1 active:opacity-60 disabled:opacity-64"><Text maxFontSizeMultiplier={1.6} className="text-base font-medium text-foreground">{t("Open the newer version")}</Text></Pressable>}
-      {note && !over && <Text maxFontSizeMultiplier={1.6} className="px-1 text-[13px]/[18px] text-text-secondary">{note}</Text>}
+      {note && !over && <Text maxFontSizeMultiplier={1.6} className="px-1 text-xs text-text-secondary">{note}</Text>}
       {place && (
         <View className="flex-row items-center gap-2 pl-1">
           <View className="flex-1"><Spot file={place.file}>{spotOf(place)}</Spot></View>
           {place.leave && <Pressable accessibilityRole="button" accessibilityLabel={t("Comment on the whole artifact")} onPress={place.leave} className="size-11 items-center justify-center active:opacity-60"><Icon name="close" size={18} color="muted-foreground" /></Pressable>}
         </View>
       )}
-      {edited && conflict?.content.state === "visible" && !over && <Text numberOfLines={4} className="px-1 text-[15px]/[20px] text-text-secondary">{plainText(conflict.content)}</Text>}
+      {edited && conflict?.content.state === "visible" && !over && <Text numberOfLines={4} className="px-1 text-md text-text-secondary">{plainText(conflict.content)}</Text>}
       {conflict && !over && (
         <View className="flex-row flex-wrap gap-x-5 px-1">
           {[{ label: edited ? t("Save mine") : t("Send mine"), mine: true }, { label: t("Keep the other"), mine: false }].map(({ label, mine }) => (
@@ -142,7 +142,7 @@ export function ReplyField({ comments, composer, thread, may, feed, gone = false
       <View className="flex-row items-end gap-1">
         {onPick && !over && <Pressable accessibilityRole="button" accessibilityLabel={t("Comment on a place")} disabled={!comments.moves(composer)} onPress={onPick} className="-ml-2 size-12 items-center justify-center rounded-full active:opacity-60 disabled:opacity-40"><Icon name="comment" color="text-secondary" /></Pressable>}
         {/* The space around the text belongs to the field, or long text would run under its border. So all of it takes the tap. */}
-        <Pressable accessible={false} onPress={() => field.current?.focus()} className={`flex-1 rounded-[26px] border py-3 pl-5 android:bg-bg-active ${focused ? "border-ring" : "border-border-field android:border-transparent"}`}>
+        <Pressable accessible={false} onPress={() => field.current?.focus()} className={`flex-1 rounded-panel border py-3 pl-5 android:bg-bg-active ${focused ? "border-ring" : "border-border-field android:border-transparent"}`}>
           {some > 0 && <Pictures comments={comments} images={text.images} uploads={uploads} composer={composer} disabled={sending} onAdd={mayAdd ? choose : undefined} />}
           {/* Large text has the whole width, and the buttons a line of their own. */}
           <View className={`flex-row items-end justify-end ${isLarge ? "flex-wrap" : ""}`}>
@@ -156,7 +156,7 @@ export function ReplyField({ comments, composer, thread, may, feed, gone = false
                 // What follows an erased text is one of its own, about the version on the screen.
                 if (!edited && body.trim() && !next.trim() && !text.images.length && !uploads.length) void comments.decide(composer, false);
               }} onFocus={() => { setHolds(undefined); setFocused(true); onTyping?.(true); }} onBlur={() => { setFocused(false); onTyping?.(false); }} onSelectionChange={({ nativeEvent: { selection } }) => setCaret(selection.end)}
-              className={`p-0 text-[16px] text-foreground ${some ? "max-h-22" : "max-h-35"} ${isLarge ? "mb-2 w-full pr-5" : "mb-1 flex-1"}`} />
+              className={`p-0 text-plain-base text-foreground ${some ? "max-h-22" : "max-h-35"} ${isLarge ? "mb-2 w-full pr-5" : "mb-1 flex-1"}`} />
             {/* It hears nothing more, so that late words are lost and do not land in the other text. */}
             {holds && <TextInput key={holds} value="" multiline accessibilityElementsHidden className="absolute size-px opacity-0" />}
             {comments.canAdd() && (
