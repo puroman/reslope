@@ -1,0 +1,8 @@
+{
+  "extends": "../../../apps/mobile/tsconfig.json",
+  "compilerOptions": {
+    "types": ["node", "vite/client"],
+    "paths": { "@/*": ["../../../apps/mobile/src/*"] }
+  },
+  "include": ["**/*.ts", "**/*.tsx", "../../../apps/mobile/src/**/*.d.ts", "../../../apps/mobile/test/globals.d.ts"]
+}

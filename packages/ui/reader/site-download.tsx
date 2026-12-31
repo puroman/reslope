@@ -13,7 +13,7 @@ import { call } from "./site-data";
 const dialogClass = cn("m-auto w-[min(27.5rem,calc(100vw-2rem))] rounded-2xl border border-border bg-popover p-0 text-base/6 text-popover-foreground backdrop:bg-(--color-scrim) sm:text-sm/5",
   "shadow-[0_32px_72px_-24px_--theme(--color-black/42%),0_4px_14px_-4px_--theme(--color-black/10%)]",
   "dark:shadow-[0_32px_72px_-24px_--theme(--color-black/100%),0_4px_14px_-4px_--theme(--color-black/60%)]");
-const labelClass = "grid gap-1.5 text-[13px]/[18px] font-medium text-(--color-text-secondary) sm:text-xs/4";
+const labelClass = "grid gap-1.5 text-note font-medium text-(--color-text-secondary) sm:text-xs/4";
 const noteClass = "m-0 text-(--color-text-secondary)";
 
 type Kind = "single" | "folder" | "document";
@@ -70,7 +70,7 @@ export function DownloadDialog({ request, slug, kind, versionId, onClose }: Prop
 
   return <NativeDialog ref={dialog} className={dialogClass} aria-labelledby={titleId} onClose={close}>
     <form className="grid gap-4 px-5 pt-4 pb-4" onSubmit={event => void download(event)}>
-      <h2 id={titleId} className="m-0 text-[17px]/6 font-semibold sm:text-[15px]/[22px]">{t("Download")}</h2>
+      <h2 id={titleId} className="m-0 text-title font-semibold sm:text-md">{t("Download")}</h2>
       <p className={noteClass}>{t(GETS[kind])}</p>
       {!versionId && <>
         <label className={labelClass}><span>{t("Version")}</span>

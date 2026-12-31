@@ -31,7 +31,7 @@ const buttonVariants = cva([
 ], {
   variants: {
     size: {
-      xs: "min-h-7 gap-1 rounded-md px-[7px] text-[13px]/[18px] sm:min-h-6 sm:text-xs/4",
+      xs: "min-h-7 gap-1 rounded-md px-[7px] text-note sm:min-h-6 sm:text-xs/4",
       sm: "min-h-8 gap-1.5 px-[9px] sm:min-h-7",
       md: "min-h-9 gap-2 px-[11px] sm:min-h-8",
       lg: "min-h-10 gap-2 px-[13px] sm:min-h-9",

@@ -92,7 +92,7 @@ const toolsClass = cn("reader-tools [&_button]:h-(--dot-hit) [&_button]:min-h-0 
   "[&_button]:text-foreground! [&_button]:hover:bg-foreground/7 [&_button>svg]:size-(--dot-icon)! [&_button>svg]:text-current!");
 /* While a place for a comment is chosen on a phone, the artifact needs the room. */
 const awayClass = "max-sm:[:root:has(.comment-selection:not(.comment-history-banner))_&]:invisible";
-export const menuClass = "[&_[role=menuitem]]:min-h-11 [&_[role=menuitem]]:gap-3 [&_[role=menuitem]]:rounded-[20px] [&_[role=menuitem]]:px-3 [&_[role=menuitem]]:text-base/6 [&_[role=menuitem]_svg]:size-5";
+export const menuClass = "[&_[role=menuitem]]:min-h-11 [&_[role=menuitem]]:gap-3 [&_[role=menuitem]]:rounded-group [&_[role=menuitem]]:px-3 [&_[role=menuitem]]:text-base/6 [&_[role=menuitem]_svg]:size-5";
 
 /** How Versions stands at the group. */
 export const popup = { side: "top", align: "end", sideOffset: 8 } as const;

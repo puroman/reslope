@@ -15,7 +15,7 @@ export const canvasClass = cn(scrollClass, "lib-canvas outline-none");
 const cards = "lib-grid grid content-start p-6 pb-10 max-sm:px-4 max-sm:pt-4 max-sm:pb-8";
 export const gridClass = cn(cards, "grid-cols-[repeat(auto-fill,minmax(232px,1fr))] gap-x-6 gap-y-8 max-sm:grid-cols-[repeat(2,minmax(0,1fr))] max-sm:gap-x-3 max-sm:gap-y-5");
 /** One in a row on a phone. */
-const largeClass = cn(cards, "grid-cols-[repeat(auto-fill,minmax(min(100%,360px),1fr))] gap-x-8 gap-y-10 max-sm:gap-y-7 [&_.ds-card-title]:text-[17px]/6 sm:[&_.ds-card-title]:text-base/5.5");
+const largeClass = cn(cards, "grid-cols-[repeat(auto-fill,minmax(min(100%,360px),1fr))] gap-x-8 gap-y-10 max-sm:gap-y-7 [&_.ds-card-title]:text-title sm:[&_.ds-card-title]:text-base/5.5");
 
 /** How `FeedList` lays out what it holds. */
 export const viewClass = { large: largeClass, small: gridClass, table: "lib-table px-4 pt-3 pb-8 max-sm:px-2" };

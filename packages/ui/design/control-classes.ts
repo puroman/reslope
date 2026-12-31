@@ -10,7 +10,7 @@ export const touchArea = "pointer-coarse:before:absolute pointer-coarse:before:t
 export const touchLink = `relative ${touchArea}`;
 
 /** Label and hint size: 13px on a phone, 12px above. */
-export const smallText = "font-sans text-[13px]/[18px] sm:text-xs/4";
+export const smallText = "font-sans text-note sm:text-xs/4";
 
 /** The frame of Input, Textarea and Select. The halo is an outline, so a wrapper that draws its own can turn it off. */
 export const controlFrame = [
