@@ -16,12 +16,13 @@ import { startReslope } from "../reslope.mts";
 
 const byHand = `
 Look at the pictures
- 1 open, 2 closed   The three round buttons are in the middle of the 44 px at the top, and nothing touches them. The sidebar button is at one place in both.
+ 1 open, 2 closed   The three round buttons are in the middle of the 44 px at the top, and nothing touches them. The sidebar button is in the right corner of the sidebar, and beside the round buttons without one.
+ 2 hover            The shape under the sidebar button does not touch the green button.
  1 open             The sidebar lets the colours behind the window through, from the top to the bottom, without a line under its first two rows.
  3 light, 4 dark    One bar in the colour of the artifact. The round buttons are easy to see on it.
  5 full             No round buttons over the artifact. In 6 they are back.
  7 large            At 125 % the page's bar leaves the round buttons free.
-toggles.mov         Frame by frame: no white, no empty place, nothing twice, in all 20.
+toggles.mov         Frame by frame: no white, no empty place, nothing twice, in all 20. The sidebar button is there once, and the server's name is never faint.
 Try by hand
  - Move the window by the first row of the sidebar, by the page's bar beside its buttons, and by the bar of an artifact.
  - Click twice at the same three places: the window does what System Settings says.
@@ -75,6 +76,10 @@ try {
   await picture("1-open");
   await press(0, named("Show or hide the sidebar"));
   await picture("2-closed");
+  const { x, width } = await run<{ x: number; width: number }>(0, `(({ x, width }) => ({ x, width }))((${named("Show or hide the sidebar")}).getBoundingClientRect())`);
+  await app.ask("mouse", 0, "mouseMoved", x + width / 2, 22);
+  await picture("2-hover");
+  await app.ask("mouse", 0, "mouseMoved", 2, 2);
   await press(0, named("Show or hide the sidebar"));
   await pause(600);
   const film = spawn("screencapture", ["-x", "-v", "-V12", "-R80,80,1280,860", join(out, "toggles.mov")]);
@@ -92,6 +97,7 @@ try {
   await picture("5-full");
   await app.ask("key", view, "Escape", []);
   await picture("6-full-over");
+  if (!await app.ask("sameLights", join(out, "4-dark.png"), join(out, "6-full-over.png"))) throw new Error("The round buttons are not where they were before Full screen: see 4-dark.png and 6-full-over.png");
   await home();
   for (let n = 0; n < 2; n++) await app.ask("menu", "View", "Zoom in");
   await press(0, named("Show or hide the sidebar"));
