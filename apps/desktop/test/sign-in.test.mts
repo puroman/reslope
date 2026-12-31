@@ -1697,6 +1697,8 @@ it("opens and closes the sidebar from the strip on every screen that has one, an
   }
   const toggle = () => press("Show or hide the sidebar");
   await is(true);
+  // The pictures of the cards come a moment after the page, and must not count as loaded again.
+  await pause(1500);
   // A dialog with a draft in it, over cards that show their artifacts.
   await ask("run", 1, `{
     document.querySelectorAll("iframe").forEach(frame => { frame.kept = true; frame.addEventListener("load", () => { window.loadedAgain = true; }); });

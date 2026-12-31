@@ -222,7 +222,7 @@ async function start() {
       if (await servers.open(id)) await update();
     },
     toggleSidebar: async () => {
-      const page = [...views.values()].find(({ view }) => view === front());
+      const page = opened();
       if (!page) return;
       // As with the button in the page: the next key is for the page.
       page.view.webContents.focus();
@@ -235,7 +235,7 @@ async function start() {
       // Closing leaves the keyboard on the button.
       if (on) page.view.webContents.focus();
       if (act === "back") return leavePage(page, "leave", agreed => { if (page.reading()) void page.back(agreed); });
-      if (front() === page.view) await page.reader.press(act, on, x / page.view.webContents.getZoomFactor(), tab(page.color()));
+      if (page === opened()) await page.reader.press(act, on, x / page.view.webContents.getZoomFactor(), tab(page.color()));
     },
     openMenu: async () => openMenu(),
     check: async (address, allowInsecureHttp) => {
@@ -720,25 +720,25 @@ async function start() {
           const png = readFileSync(join(import.meta.dirname, "interface", "assets", "shortcut-" + icon + "-512.png"));
           return place({ key, title, png, executable: process.execPath, desktop: app.getPath("desktop"), data });
         }),
-        inFront: () => server.view === front(),
+        inFront: () => server === opened(),
         there: () => id !== here || hereAnswers(),
         reached: () => reached(current),
         session: () => id === here ? hereSession() : sessionOf(id),
         account: async () => (await servers.kept.get(id))?.account.subject,
         signOut: () => endNow(id, "sign-out").noted,
         signIn: () => {
-          if (server.view === front()) ownView.show("sign-in");
+          if (server === opened()) ownView.show("sign-in");
         },
         askPerson: what => { if (server === opened() && id !== here) ownView.show(what === "sign-out" ? { signOut: id } : what); },
         move: artifact => {
-          void askMove(id, artifact, () => server.view === front());
+          void askMove(id, artifact, () => server === opened());
         },
         onRead: artifact => lookAt(id, artifact),
-        openHere: address => openHere(address, () => server.view === front()),
-        agents: id === here ? () => { if (server.view === front()) ownView.show("agents"); } : undefined,
+        openHere: address => openHere(address, () => server === opened()),
+        agents: id === here ? () => { if (server === opened()) ownView.show("agents"); } : undefined,
         onHome: from => {
           // At once, because after the wait the person can have pressed the next button.
-          if (server.view !== front() || !server.view.webContents.isFocused()) return;
+          if (server !== opened() || !server.view.webContents.isFocused()) return;
           ownView.view.webContents.focus();
           ownView.show({ reader: from });
         },
