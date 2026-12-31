@@ -623,6 +623,19 @@ describe("the page of a library", () => {
       assert.deepEqual([picture("Title of a"), kept()], [undefined, []]);
     });
 
+    it("keep their icons while the server cannot be reached", async () => {
+      icons = { "alex a v1": png, "alex b v1": png };
+      const alex = await add("alex");
+      for (const slug of ["a", "b"]) await loadIcon(alex, { ...art(slug), icon: "v1" }, never);
+      const copy = (slug: string, version: string): Copy => ({ account: alex.id, name: slug, slug, title: "Title of " + slug, kind: "folder", version, uses: [], person: "alex", size: 10, keptAt: 0, pin: { updatedAt: 1 } });
+      world = { copies: { ...sampleData.copies, pins: async () => [copy("a", "v1"), copy("b", "v2")] } };
+      [away, asked.length] = [true, 0];
+      await draw();
+      await press("Open sidebar");
+      assert.equal(picture("Title of a"), `file:///cache/covers/${alex.id}/~a.v1`);
+      assert.deepEqual([picture("Title of b"), mark("Title of b"), asks()], [undefined, "T", []]);
+    });
+
     it("leave no icon behind when the person may not open the artifact any more", async () => {
       pins.alex = [pin("a", { iconVersion: "v1" })];
       icons = { "alex a v1": png };
