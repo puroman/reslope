@@ -14,7 +14,7 @@ export function browse(input: DirectoryQuery, folders: { id: string }[]) {
   const history = { includeDrafts: input.includeDrafts, activeOnly: !input.includeRetired, keepOwnedHistory: true };
   const status = { ...history, includeDrafts: inventory || history.includeDrafts, activeOnly: history.activeOnly && !searching && !inventory };
   const destination = scope === "public" ? "all" : query.folder;
-  return { query, status, history, searching, feed, details, sharing, destination, combined: feed && sharing === "all" } as const;
+  return { query, status, history, searching, feed, details, sharing, destination, combined: !input.entries && feed && sharing === "all" } as const;
 }
 
 export type Plan = ReturnType<typeof browse>;
