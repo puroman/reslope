@@ -30,8 +30,8 @@ export function Drafts({ comments, drafts, onVisit, over = false }: { over?: boo
           <View key={key} className={`flex-row pr-2 ${at}`}>
             <Pressable accessibilityRole="button" accessibilityLabel={`${t("Draft")}, ${text}`} disabled={over || opening !== undefined} onPress={() => void open(draft, key)} className={`min-h-12 flex-1 flex-row gap-3 py-3 pl-5 active:opacity-60 ${at}`}>
               <View className="w-8 items-center">{opening === key ? <ActivityIndicator accessibilityLabel={t("Loading…")} colorClassName="accent-text-secondary" /> : <Icon name="edit" size={20} color="text-secondary" />}</View>
-              {whole ? <View className="flex-1"><Text className="text-[15px]/[21px] font-medium text-foreground">{t("Draft")}</Text><Text selectable className="text-[15px]/[21px] text-text-secondary">{draft.body.trim() || text}</Text></View>
-                : <Text numberOfLines={1} className="flex-1 text-[15px]/[21px] text-text-secondary"><Text className="font-medium text-foreground">{t("Draft")}</Text>{` · ${text}`}</Text>}
+              {whole ? <View className="flex-1"><Text className="text-md/5.25 font-medium text-foreground">{t("Draft")}</Text><Text selectable className="text-md/5.25 text-text-secondary">{draft.body.trim() || text}</Text></View>
+                : <Text numberOfLines={1} className="flex-1 text-md/5.25 text-text-secondary"><Text className="font-medium text-foreground">{t("Draft")}</Text>{` · ${text}`}</Text>}
             </Pressable>
             <Pressable accessibilityRole="button" accessibilityLabel={`${t("Discard draft")}, ${text}`} onPress={() => setAsked({ draft, open: true })} className="size-12 items-center justify-center active:opacity-60"><Icon name="close" size={18} color="text-secondary" /></Pressable>
           </View>

@@ -30,7 +30,7 @@ export function SwipeAway({ label, onPress, children }: { label: string; onPress
       // A screen reader would find it behind the row all the time, without a word about which row it is.
       <Pressable accessibilityElementsHidden onPress={onPress} className="w-24 items-center justify-center gap-0.5 bg-destructive active:opacity-80">
         <Icon name="delete" size={24} color="destructive-foreground" />
-        <Text maxFontSizeMultiplier={1.3} className="text-[14px]/[18px] font-medium text-destructive-foreground">{label}</Text>
+        <Text maxFontSizeMultiplier={1.3} className="text-sm/4.5 font-medium text-destructive-foreground">{label}</Text>
       </Pressable>
     )}>{children}</Swipeable>
   );

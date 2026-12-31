@@ -13,6 +13,7 @@ import type { OpenCopy } from "@/copy";
 import { t } from "@/i18n";
 import type { CommentMarker } from "@reslope/ui/comments/core/preview";
 import { askPage, followPlaces, marking, readPage, wayToPage, type PageAnswer, type PageQuestion, type Places } from "@/page-comments";
+import { corner, fixedColor } from "@/theme";
 import { allowsHttp } from "@/settings";
 import { fetchOffer, offered, watchOffers } from "@/page-files";
 import { fileIn, isPreview, web } from "@/web-address";
@@ -202,7 +203,7 @@ function useTap() {
 /** Asks the page while there is a question. `run` runs a script in the window of the web view. `open` gives the way to an artifact that is in a frame there. What this returns hears the page. */
 function useQuestion({ ask, onAnswer }: Pick<Online, "ask" | "onAnswer">, tapped: () => boolean, run: (script: string) => void, open?: (follow: boolean) => ReturnType<typeof wayToPage>) {
   const asked = useRef<ReturnType<typeof askPage>>(undefined), reader = useScreenReader();
-  const inject = useEffectEvent(run), way = useEffectEvent(() => open?.(false) ?? wayToPage(script => inject(script))), draw = useEffectEvent((place?: PreviewPlace) => run(marking(place, !!open))), /** VoiceOver and TalkBack press what they are at without a touch. */ just = useEffectEvent(() => reader || tapped()), answer = useEffectEvent((said: PageAnswer) => onAnswer?.(said));
+  const inject = useEffectEvent(run), way = useEffectEvent(() => open?.(false) ?? wayToPage(script => inject(script))), draw = useEffectEvent((place?: PreviewPlace) => run(marking({ line: fixedColor("mark"), fill: `${fixedColor("brand")}40`, corner: corner("sm") }, place, !!open))), /** VoiceOver and TalkBack press what they are at without a touch. */ just = useEffectEvent(() => reader || tapped()), answer = useEffectEvent((said: PageAnswer) => onAnswer?.(said));
   useEffect(() => {
     if (!ask) return;
     const { post, close } = way(), stop = () => {
@@ -504,8 +505,8 @@ function preview(address: string) {
 function Stopped({ onOpen }: { onOpen: () => void }) {
   return (
     <View className="flex-1 items-center justify-center bg-background px-7 pt-6 pb-14">
-      <View className="size-13 items-center justify-center rounded-[14px] bg-bg-active"><Icon name="stopped" /></View>
-      <Text accessibilityRole="header" className="mt-4 text-center text-[20px]/[27px] font-semibold text-foreground">{t("This page stopped")}</Text>
+      <View className="size-13 items-center justify-center rounded-field bg-bg-active"><Icon name="stopped" /></View>
+      <Text accessibilityRole="header" className="mt-4 text-center text-xl/6.75 font-semibold text-foreground">{t("This page stopped")}</Text>
       <Text className="mt-2.5 text-center text-base text-text-secondary">{t("Your phone closed it, usually to free memory. What you typed in it may be lost.")}</Text>
       <View className="mt-6 self-stretch"><Button label={t("Open again")} onPress={onOpen} /></View>
     </View>

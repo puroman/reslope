@@ -179,13 +179,14 @@ export function wayToPage(run: (script: string) => void, views = false) {
 
 /** Around a point of a picture or of a PDF's page, which has no size of its own. */
 const ring = 28;
+export interface MarkLook { line: string; fill: string; corner: number }
 /** Draws over the page where a place is, as the web does, or nothing any more. A page that publishes itself leaves it out. For the window of the web view.
     `framed`: that is the app's own page around an artifact with shared data, which can begin below the clock. */
-export function marking(place?: PreviewPlace, framed = false) {
+export function marking({ line, fill, corner }: MarkLook, place?: PreviewPlace, framed = false) {
   if (!place) return `try{document.getElementById("reslope-mark")?.remove()}catch{}void 0`;
   const { x, y, width, height } = place, point = !width && !height;
-  const look = point ? `left:${x - ring / 2}px;top:${y - ring / 2}px;width:${ring}px;height:${ring}px;border:2px solid #23988f;border-radius:50%` : `left:${x}px;top:${y}px;width:${width}px;height:${height}px;border-bottom:2px solid #23988f;border-radius:4px 4px 0 0`;
-  return `try{document.getElementById("reslope-mark")?.remove();const mark=document.createElement("div");mark.id="reslope-mark";mark.dataset.artifactCommentOverlay="true";mark.dataset.artifactBootstrap="";mark.style.cssText="all:revert;position:fixed;box-sizing:border-box;pointer-events:none;z-index:2147483646;background:#76ded340;${look}";${framed ? "mark.style.marginTop=document.body.style.paddingTop;" : ""}document.documentElement.append(mark)}catch{}void 0`;
+  const look = point ? `left:${x - ring / 2}px;top:${y - ring / 2}px;width:${ring}px;height:${ring}px;border:2px solid ${line};border-radius:50%` : `left:${x}px;top:${y}px;width:${width}px;height:${height}px;border-bottom:2px solid ${line};border-radius:${corner}px ${corner}px 0 0`;
+  return `try{document.getElementById("reslope-mark")?.remove();const mark=document.createElement("div");mark.id="reslope-mark";mark.dataset.artifactCommentOverlay="true";mark.dataset.artifactBootstrap="";mark.style.cssText="all:revert;position:fixed;box-sizing:border-box;pointer-events:none;z-index:2147483646;background:${fill};${look}";${framed ? "mark.style.marginTop=document.body.style.paddingTop;" : ""}document.documentElement.append(mark)}catch{}void 0`;
 }
 
 /** What `fetch` came to. Android gives a text as it is written in a script. */

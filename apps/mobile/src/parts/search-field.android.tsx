@@ -34,11 +34,11 @@ export function SearchField({ ref, name, open, text, onOpen, onText, onSend, onC
   return (
     <>
       {open && <View className="bg-background px-3 pb-1" style={{ paddingTop: insets.top + 4 }}>
-        <View className="min-h-14 flex-row items-center rounded-[28px] bg-tone px-1">
+        <View className="min-h-14 flex-row items-center rounded-bar bg-tone px-1">
           <Side icon="back" label={t("Back")} onPress={onClose} />
           <TextInput ref={field} accessibilityLabel={t("Search")} value={text} onChangeText={change} onSubmitEditing={onSend} autoFocus={!text}
             placeholder={t("Search {name}", { name })} placeholderTextColorClassName="accent-muted-foreground" cursorColorClassName="accent-ring" selectionColorClassName="accent-accent-subtle" selectionHandleColorClassName="accent-ring"
-            autoCapitalize="none" autoCorrect={false} returnKeyType="search" numberOfLines={1} className="min-h-14 flex-1 px-1 py-0 text-[16px] text-foreground" />
+            autoCapitalize="none" autoCorrect={false} returnKeyType="search" numberOfLines={1} className="min-h-14 flex-1 px-1 py-0 text-plain-base text-foreground" />
           {text !== "" && <Side icon="close" label={t("Clear")} onPress={() => { change(""); field.current?.focus(); }} />}
         </View>
       </View>}

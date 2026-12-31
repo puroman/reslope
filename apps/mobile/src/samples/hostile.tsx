@@ -70,7 +70,7 @@ function Kept({ address }: { address: string }) {
   };
   return (
     <View className="flex-1" style={{ paddingTop: top, paddingBottom: small ? 120 : 0 }}>
-      <Text className="p-2 text-[13px] text-foreground">{`stops ${stops}, messages not measured, links ${links.length}: ${links.at(-1) ?? "none"}`}</Text>
+      <Text className="p-2 text-plain-xs text-foreground">{`stops ${stops}, messages not measured, links ${links.length}: ${links.at(-1) ?? "none"}`}</Text>
       <View className="flex-row">{Object.entries(buttons).map(([label, act]) => <Pressable key={label} className="p-3" onPress={() => { act(); setSmall(true); setTimeout(() => setSmall(false), 400); }}><Text className="text-foreground">{label}</Text></Pressable>)}</View>
       {!!failed && <Text className="p-2 text-foreground">{`failed: ${failed}`}</Text>}
       {!as ? <Text className="text-foreground">Nothing open</Text> : as === "live" ? <ArtifactView address={address.replace(search, query)} page="live" {...told} />
@@ -98,7 +98,7 @@ function Live() {
   const framed = at && { baseUrl: at.origin, slug: at.searchParams.get("run")!, binding: "reader", send: sender(at.origin), onUnable: () => setFailed("unable") };
   return (
     <View className="flex-1" style={{ paddingTop: top }}>
-      <Text className="p-2 text-[13px] text-foreground">{`stops ${stops}, messages ${messages}, links ${links.length}: ${links.at(-1) ?? "none"}`}</Text>
+      <Text className="p-2 text-plain-xs text-foreground">{`stops ${stops}, messages ${messages}, links ${links.length}: ${links.at(-1) ?? "none"}`}</Text>
       <Pressable className="p-2" onPress={() => router.back()}><Text className="text-foreground">Back</Text></Pressable>
       {as === "renewed" && <Pressable className="p-2" onPress={() => setRenewed(true)}><Text className="text-foreground">Renew</Text></Pressable>}
       {!!failed && <Text className="p-2 text-foreground">{`failed: ${failed}`}</Text>}
