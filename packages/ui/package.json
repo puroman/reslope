@@ -125,6 +125,7 @@
     "./feed/pager": "./feed/pager.tsx",
     "./feed/results-skeleton": "./feed/results-skeleton.tsx",
     "./feed/artifact-card": "./feed/tile.tsx",
+    "./feed/artifact-icon": "./feed/artifact-icon.tsx",
     "./feed/artifact-status": "./feed/artifact-status.tsx",
     "./local-store": "./local-store.ts",
     "./analytics/posthog": "./analytics/posthog.ts",

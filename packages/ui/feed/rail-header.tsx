@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
+import { flushSync } from "react-dom";
 import { SearchField } from "../design/search-field";
 import { readLocal, subscribeStore, writeLocal } from "../local-store";
 import { useUi } from "../runtime";
@@ -10,19 +11,53 @@ const no = () => false;
 const readDrawer = () => window.matchMedia(drawerQuery).matches;
 const readCollapsed = () => readLocal(preference) === "1";
 
-function subscribeDrawer(notify: () => void) {
-  const query = window.matchMedia(drawerQuery);
-  query.addEventListener("change", notify);
-  return () => query.removeEventListener("change", notify);
-}
-
-export function useFeedRail() {
-  const narrow = useSyncExternalStore(subscribeDrawer, readDrawer, no);
+/**
+ * With `mobile`, a narrow page is laid out as in the phone app: its drawer has a Search button instead of the field, which then opens above the list.
+ * The desktop app keeps the field in its sidebar at every width.
+ */
+export function useFeedRail({ mobile = false } = {}) {
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const [searching, setSearching] = useState(false);
+  /** The cursor in the field, while the field moves between the sidebar and the page. */
+  const typing = useRef<[number | null, number | null] | null>(null);
+  /** Changes only below, after the cursor is known. Any other render could come first. */
+  const width = useRef<boolean | null>(null);
+  const readNarrow = useCallback(() => width.current ??= readDrawer(), []);
+  const subscribeDrawer = useCallback((notify: () => void) => {
+    const query = window.matchMedia(drawerQuery);
+    width.current = query.matches;
+    const remember = (input: HTMLInputElement) => { typing.current = [input.selectionStart, input.selectionEnd]; };
+    /** The browser may take the focus from the hidden sidebar before it says that the width changed. */
+    const left = ({ target }: FocusEvent) => {
+      if (mobile && target instanceof HTMLInputElement && target === searchInputRef.current && query.matches !== width.current) remember(target);
+    };
+    const turned = () => {
+      const input = searchInputRef.current;
+      if (mobile && input) {
+        if (input === document.activeElement) remember(input);
+        setSearching(typing.current !== null || input.value !== "");
+      }
+      width.current = query.matches;
+      notify();
+    };
+    query.addEventListener("change", turned);
+    document.addEventListener("focusout", left);
+    return () => {
+      query.removeEventListener("change", turned);
+      document.removeEventListener("focusout", left);
+    };
+  }, [mobile]);
+  const narrow = useSyncExternalStore(subscribeDrawer, readNarrow, no), phone = mobile && narrow;
+  useEffect(() => {
+    if (!typing.current) return;
+    searchInputRef.current?.focus();
+    searchInputRef.current?.setSelectionRange(...typing.current);
+    typing.current = null;
+  }, [phone]);
   const stored = useSyncExternalStore(subscribeStore, readCollapsed, no);
   const [fallback, setFallback] = useState<boolean | null>(null);
   const railCollapsed = fallback ?? stored;
   const [mobileRailOpen, setMobileRailOpen] = useState(false);
-  const searchInputRef = useRef<HTMLInputElement>(null);
   const pendingSearch = useRef<"focus" | "select" | null>(null);
   const toggleRail = useCallback(() => {
     if (readDrawer()) { setMobileRailOpen(open => !open); return; }
@@ -37,17 +72,26 @@ export function useFeedRail() {
   }, []);
   const openSearch = useCallback((select = false) => {
     const mode = select ? "select" : "focus";
+    if (mobile && readDrawer()) {
+      // A phone shows its keyboard only for a field that takes the focus during the tap.
+      flushSync(() => { setMobileRailOpen(false); setSearching(true); });
+      focusSearch(mode);
+      return;
+    }
     if (expanded) { focusSearch(mode); return; }
     pendingSearch.current = mode;
     if (readDrawer()) setMobileRailOpen(true);
     else setFallback(writeLocal(preference, "0") ? null : false);
-  }, [expanded, focusSearch]);
+  }, [expanded, focusSearch, mobile]);
   const toResults = useRef(false);
   /** Closes the drawer over what was found. In a wide window both are in sight already. */
   const showResults = () => {
     toResults.current = drawer;
     setMobileRailOpen(false);
+    if (phone) document.querySelector<HTMLElement>("#main .app-scroll")?.focus();
   };
+  /** Puts the empty field of a narrow page away. */
+  const closeSearch = () => setSearching(false);
   // The page behind an open drawer is inert, so the focus moves with the drawer.
   const drawer = narrow && mobileRailOpen;
   useEffect(() => {
@@ -57,7 +101,8 @@ export function useFeedRail() {
     return () => {
       const now = document.activeElement, results = toResults.current && document.querySelector<HTMLElement>("#main .app-scroll");
       toResults.current = false;
-      if (now && now !== document.body && !rail?.contains(now)) return;
+      // In a window that became wide, the sidebar is still open and keeps the keyboard.
+      if (now && now !== document.body && !(rail?.inert && rail.contains(now))) return;
       // In the desktop app the button is outside the page.
       (results || document.querySelector<HTMLElement>("[aria-controls=feed-filters]") || document.getElementById("main"))?.focus();
     };
@@ -80,15 +125,18 @@ export function useFeedRail() {
       } else if (modifier && event.key === "\\") {
         event.preventDefault();
         toggleRail();
+      } else if (event.key === "Escape" && phone && target === searchInputRef.current && !searchInputRef.current?.value) {
+        document.querySelector<HTMLElement>("[aria-controls=feed-filters]")?.focus();
+        setSearching(false);
       } else if (event.key === "Escape" && mobileRailOpen && (!editing || (target === searchInputRef.current && !searchInputRef.current?.value))) {
         setMobileRailOpen(false);
       }
     }
     window.addEventListener("keydown", shortcuts);
     return () => window.removeEventListener("keydown", shortcuts);
-  }, [mobileRailOpen, toggleRail, openSearch]);
+  }, [mobileRailOpen, phone, toggleRail, openSearch]);
 
-  return { railCollapsed, mobileRailOpen, setMobileRailOpen, showResults, searchInputRef, toggleRail, drawer, expanded };
+  return { railCollapsed, mobileRailOpen, setMobileRailOpen, showResults, searchInputRef, toggleRail, drawer, expanded, phone, searching, openSearch, closeSearch };
 }
 
 const never = () => () => {};
