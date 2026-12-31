@@ -12,7 +12,8 @@ for (const mount of ["", "/migration"]) {
     await Promise.all([page.waitForNavigation(), page.click('button[name=account][value=owner]')]);
     await settleWelcome(page);
     const button = (name: string) => page.locator(`::-p-aria([name="${name}"][role="button"])`);
-    await button("Templates").click();
+    if (mount) await page.locator("main [aria-controls=feed-filters]").click();
+    await page.locator("#feed-templates").click();
     await page.locator('[role=dialog] input[type=search]').fill("track sales opportunities");
     await page.waitForSelector("::-p-text(Matches)", { visible: true });
     await button("Sales CRM").click();

@@ -80,8 +80,8 @@ export function AppShell({ rail, account, hasSessionHint, refreshAuth, side, sea
           {!rail.phone && settings && <NavItem href="/account" icon={<Settings />} aria-current={pathname === "/account" ? "page" : undefined}>{t("Settings")}</NavItem>}
         </nav>
         {rail.phone && (search || settings) && <div className="app-side-tools sticky bottom-0 flex flex-none items-center justify-between gap-4 bg-muted px-2 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
-          {search && <Button variant="primary" className="min-h-12 rounded-full px-5 text-base" onClick={() => rail.openSearch()}><Search aria-hidden="true" />{t("Search")}</Button>}
-          {settings && <ButtonLink href={path("/account")} iconOnly aria-label={t("Settings")} className="ms-auto size-12 rounded-full"><Settings aria-hidden="true" /></ButtonLink>}
+          {search && <Button variant="primary" className="min-h-12 rounded-full px-5 text-base sm:min-h-12 sm:text-base" onClick={() => rail.openSearch()}><Search aria-hidden="true" />{t("Search")}</Button>}
+          {settings && <ButtonLink href={path("/account")} iconOnly aria-label={t("Settings")} className="ms-auto size-12 rounded-full sm:size-12"><Settings aria-hidden="true" /></ButtonLink>}
         </div>}
       </aside>
       <main className={panelClass} id="main" tabIndex={-1} inert={rail.drawer}>
