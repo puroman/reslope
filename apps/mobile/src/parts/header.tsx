@@ -57,7 +57,7 @@ function ServerButton({ library, about, onPress }: NonNullable<HeaderProps["menu
     </Stack.Toolbar>
   );
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={about} onPress={onPress} className="size-11 items-center justify-center active:opacity-60">
+    <Pressable accessibilityRole="button" accessibilityLabel={about} onPress={onPress} className="mr-3 size-11 items-center justify-center active:opacity-60">
       <Surface />
       <Icon name={name} size={23} color={color} />
     </Pressable>
@@ -83,7 +83,7 @@ export function Header({ title, menu, onCancel, action: finish, hidden, solid, c
   );
   return (
     <>
-      <Stack.Screen options={{ headerShown: !hidden, title, ...(solid && { headerTransparent: false, headerStyle: { backgroundColor: color ?? background }, headerTintColor: ink, headerShadowVisible: true }), ...(menu && {
+      <Stack.Screen options={{ headerShown: !hidden, title, ...(solid && { headerTransparent: false, headerStyle: { backgroundColor: color ?? background }, headerTintColor: ink, headerShadowVisible: Platform.OS === "ios", ...(color && { headerUserInterfaceStyle: isDark(color) ? "dark" as const : "light" as const }) }), ...(menu && {
         headerTitle: menu.hideTitle ? "" : title,
         ...(Platform.OS !== "ios" && { headerLeft: () => <ServerButton {...menu} /> }),
       }) }} />

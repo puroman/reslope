@@ -26,6 +26,8 @@ export function FolderControls({ folder, local, pins, onSaved, onDeleted }: {
   const [replaced, setReplaced] = useState("");
   const [busy, setBusy] = useState(false), form = useId();
   const [error, setError] = useState("");
+  /** An older server only keeps the name. */
+  const tagged = !local && folder.tags !== undefined, label = tagged ? "Name and tags" : "Rename";
   const close = () => { setDialog(null); setError(""); };
   async function rename() {
     if (!name.trim() || busy) return;
@@ -41,7 +43,7 @@ export function FolderControls({ folder, local, pins, onSaved, onDeleted }: {
           setReplaced(now);
           throw new Error(t("It was renamed to “{title}” meanwhile. Save again to replace that.", { title: now }));
         }
-        await json(`/api/v1/me/folders/${encodeURIComponent(folder.id)}`, { method: "PATCH", body: { name, tags: [...new Set(tags.split(/[,\s]+/).flatMap(tag => normalizeTag(tag) ?? []))].slice(0, MAX_TAGS_PER_SITE) } });
+        await json(`/api/v1/me/folders/${encodeURIComponent(folder.id)}`, { method: "PATCH", body: { name, ...(tagged && { tags: [...new Set(tags.split(/[,\s]+/).flatMap(tag => normalizeTag(tag) ?? []))].slice(0, MAX_TAGS_PER_SITE) }) } });
       }
       close();
       onSaved();
@@ -58,10 +60,10 @@ export function FolderControls({ folder, local, pins, onSaved, onDeleted }: {
   return <>
     <PlaceMenu label={t("Collection actions")}>
       <MenuItem label={t(pins.has(folder.id) ? "Unpin from sidebar" : "Pin to sidebar")} icon={pins.has(folder.id) ? <PinOff /> : <Pin />} onClick={() => pins.toggle(folder.id)} />
-      <MenuItem label={t(local ? "Rename" : "Name and tags")} icon={<Pencil />} onClick={() => { setName(folder.name); setTags((folder.tags ?? []).join(", ")); setReplaced(folder.name); setDialog("rename"); }} />
+      <MenuItem label={t(label)} icon={<Pencil />} onClick={() => { setName(folder.name); setTags((folder.tags ?? []).join(", ")); setReplaced(folder.name); setDialog("rename"); }} />
       <MenuItem label={t("Delete")} icon={<Trash2 />} tone="danger" onClick={() => void remove()} />
     </PlaceMenu>
-    <Dialog open={dialog === "rename"} onOpenChange={open => { if (!open && !busy) close(); }} title={t(local ? "Rename collection" : "Name and tags")}
+    <Dialog open={dialog === "rename"} onOpenChange={open => { if (!open && !busy) close(); }} title={t(tagged ? label : "Rename collection")}
       footer={<>
         <Button disabled={busy} onClick={close}>{t("Cancel")}</Button>
         <Button variant="primary" type="submit" form={form} disabled={!name.trim() || busy}>{t("Save")}</Button>
@@ -70,7 +72,7 @@ export function FolderControls({ folder, local, pins, onSaved, onDeleted }: {
         <Field label={t("Collection name")}>
           <Input autoFocus value={name} maxLength={MAX_FOLDER_NAME} onChange={event => setName(event.currentTarget.value)} />
         </Field>
-        {!local && <Field label={t("Tags")} hint={t("Separate them with commas.")}><Input value={tags} onChange={event => setTags(event.currentTarget.value)} /></Field>}
+        {tagged && <Field label={t("Tags")} hint={t("Separate them with commas.")}><Input value={tags} onChange={event => setTags(event.currentTarget.value)} /></Field>}
       </form>
       {error && <p className={errorClass} role="alert">{error}</p>}
     </Dialog>

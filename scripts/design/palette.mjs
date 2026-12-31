@@ -243,6 +243,10 @@ const steps = {
   },
 };
 
+/** A panel over an artifact: how much of it is its own surface, and its one quiet text color. Whatever is behind the panel, black and white
+    too, that text reaches WCAG AA on it. The artifact lends its color through the rest. */
+const panels = { light: { own: .66, quiet: { ...zinc[600], L: .33 } }, dark: { own: .68, quiet: { ...zinc[300], L: .93 } } };
+
 /** [text, surface] pairs that must reach WCAG AA. */
 const textPairs = [
   ["foreground", "background"], ["card-foreground", "card"], ["popover-foreground", "popover"],
@@ -276,6 +280,19 @@ export function checkTextContrast(modes, text = textPairs) {
   return failures;
 }
 
+/** The quiet text of the panels, on the backdrop that is worst for it. */
+function checkPanels(modes, themed) {
+  return Object.keys(panels).flatMap(mode => {
+    const { own, quiet } = tinted(panels[mode], themed);
+    const encode = channel => channel <= .0031308 ? channel * 12.92 : 1.055 * channel ** (1 / 2.4) - .055;
+    const decode = channel => channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4;
+    const luminance = ([r, g, b]) => .2126 * r + .7152 * g + .0722 * b, text = relativeLuminance(rounded(quiet));
+    const surface = luminance(oklchToLinear(modes[mode].card).map(channel => decode(encode(channel) * own + (mode === "dark" ? 1 - own : 0))));
+    const ratio = (Math.max(text, surface) + .05) / (Math.min(text, surface) + .05);
+    return ratio < 4.5 ? [`${mode} quiet text on a panel over an artifact: ${ratio.toFixed(2)}:1 (requires 4.5:1)`] : [];
+  });
+}
+
 function colorDeclarations(colors, mode, extra) {
   const light = mode === "light";
   const statusOpacity = light ? 12 : 18;
@@ -303,7 +320,7 @@ function effectDeclarations(mode) {
     `--glass: color-mix(in oklch, var(--card) ${light ? 76 : 86}%, transparent);`,
     `--glass-strong: color-mix(in oklch, var(--card) ${light ? 92 : 95}%, transparent);`,
     // Only over an artifact of the same tone, or text on it could not be read.
-    `--glass-panel: color-mix(in srgb, color-mix(in srgb, var(--reader-canvas, var(--card)), var(--card)) ${light ? 55 : 45}%, transparent);`,
+    `--glass-panel: color-mix(in srgb, var(--card) ${panels[mode].own * 100}%, transparent);`,
   ];
 }
 
@@ -319,9 +336,11 @@ function renderColors(modes, themed) {
   const dark = declarations("dark");
   // A panel over an artifact is light or dark as the artifact is, whatever the theme.
   const over = tone => `html[data-canvas-tone="${tone}"] [data-on-canvas]`;
+  const quiet = mode => { const color = formatColor(tinted(panels[mode], themed).quiet); return `${over(mode)} { --muted-foreground: ${color}; --color-text-secondary: ${color}; }\n`; };
   return `${over("light")}, :root {\n  ${light.join("\n  ")}\n}\n` +
     `${over("dark")}, html[data-theme="dark"] {\n  ${dark.join("\n  ")}\n}\n` +
-    `@media (prefers-color-scheme: dark) {\n  html:not([data-theme]) {\n    ${dark.join("\n    ")}\n  }\n}\n`;
+    `@media (prefers-color-scheme: dark) {\n  html:not([data-theme]) {\n    ${dark.join("\n    ")}\n  }\n}\n` +
+    quiet("light") + quiet("dark");
 }
 
 /** Tailwind's text steps by web role, at the web's phone sizes. The steps left out (sm, xl) keep Tailwind's
@@ -413,6 +432,6 @@ export function generate({ accent = inputs.accent, theme: themed = inputs.theme 
       const colors = { ...modes[mode], ...tinted({ ...steps[mode], ...phoneColors(modes)[mode] }, themed) };
       const android = tinted(Object.fromEntries(Object.entries(androidColors[mode]).map(([name, hex]) => [name, hexToOklch(hex)])), themed);
       return [[mode, colors], [`Android ${mode}`, { ...colors, ...android }]];
-    })), [...textPairs, ...phonePairs]),
+    })), [...textPairs, ...phonePairs]).concat(checkPanels(modes, themed)),
   };
 }

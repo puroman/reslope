@@ -160,6 +160,10 @@ export interface Notice {
   title: string;
   /** It was written through a link that somebody shared. */
   shared?: { name?: string };
+  /** The number of the version that it is about. */
+  version?: number;
+  /** What the picture of the artifact needs. Servers before 0.6 do not say it. */
+  artifact?: Pictured;
 }
 
 /** Where a notice leads: a comment in a thread of an artifact, and the version that it was written about. */

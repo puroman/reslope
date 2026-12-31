@@ -60,20 +60,26 @@ export function FromBrowser() {
     return () => { stop(); work.current?.abort(); };
   }, []);
   const close = () => setAsked(before => before && { ...before, open: false });
+  // Its system part goes once it is closed: an iPhone asks the last one in the window for the clock's color and the way to turn, and that has to be the page.
+  useEffect(() => {
+    if (!asked || asked.open) return;
+    const timer = setTimeout(() => setAsked(undefined), 1_000);
+    return () => clearTimeout(timer);
+  }, [asked]);
   return (<>
     {loading && <Message text={t("Opening…")} stays onDone={() => {}} />}
-    <Sheet open={asked?.open ?? false} onClose={close} title={t("Open with")}>
+    {asked && <Sheet open={asked.open} onClose={close} title={t("Open with")}>
       <View className="pb-2">
-        {libraries.filter(({ id }) => asked?.ids.includes(id)).map(library => (
+        {libraries.filter(({ id }) => asked.ids.includes(id)).map(library => (
           <Pressable key={library.id} accessibilityRole="button" className="min-h-14 justify-center px-6 py-2.5 active:bg-bg-active" onPress={() => {
             close();
-            if (asked?.open) void open(asked.link, library);
+            if (asked.open) void open(asked.link, library);
           }}>
             <Text className="text-base text-foreground">{library.name}</Text>
             <Text className="text-[14px]/[20px] text-text-secondary">{tellApart(library, libraries)}</Text>
           </Pressable>
         ))}
       </View>
-    </Sheet>
+    </Sheet>}
   </>);
 }
