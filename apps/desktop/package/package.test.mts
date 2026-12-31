@@ -47,7 +47,7 @@ it("holds the app, the parts of a library and all terms, and nothing else", asyn
   // The data folder of a person has this name. It stays when the identifier changes.
   const { productName, main } = JSON.parse(files.get("package.json")!());
   assert.deepEqual([productName, main], ["Reslope", "dist/main.js"]);
-  assert.deepEqual(readdirSync(resources).filter(name => !name.endsWith(".lproj")).sort(), ["LICENSE.electron.txt", "LICENSES.chromium.html", "app.asar", ...mac ? ["electron.icns"] : [], "local"]);
+  assert.deepEqual(readdirSync(resources).filter(name => !name.endsWith(".lproj")).sort(), [...mac ? ["Assets.car"] : [], "LICENSE.electron.txt", "LICENSES.chromium.html", "app.asar", ...mac ? ["electron.icns"] : [], "local"]);
   assert.deepEqual(check(join(resources, "local"), root), []);
   const { version: _, ...wire } = await getCurrentFuseWire(program);
   assert.deepEqual(wire, Object.fromEntries(Object.entries(fuses).map(([fuse, on]) => [fuse, (on ? "1" : "0").charCodeAt(0)])));
@@ -60,6 +60,9 @@ it("holds the app, the parts of a library and all terms, and nothing else", asyn
   const bytes = readFileSync(join(resources, "app.asar")), hash = createHash("sha256").update(bytes.subarray(16, 16 + bytes.readUInt32LE(12))).digest("hex");
   assert.deepEqual(about.ElectronAsarIntegrity, { "Resources/app.asar": { algorithm: "SHA256", hash } });
   assert.equal(execFileSync("lipo", ["-archs", program], { encoding: "utf8" }).trim(), "arm64");
+  // The layers of the icon for macOS 26 and later, and one picture for the systems before it.
+  assert.equal(about.CFBundleIconName, "Reslope");
+  assert.match(execFileSync("assetutil", ["--info", join(resources, "Assets.car")], { encoding: "utf8" }), /"Name" : "Reslope"/);
   const icon = join(profile, "icon.png");
   execFileSync("sips", ["-s", "format", "png", join(resources, about.CFBundleIconFile), "--out", icon], { stdio: "ignore" });
   assert.equal(readFileSync(icon).readUInt32BE(16), 1024);

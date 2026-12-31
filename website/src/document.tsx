@@ -36,7 +36,7 @@ export const homePage = ({ styles, script }: { styles: string; script: string })
 <meta property="og:url" content="https://reslope.dev/">
 <meta property="og:title" content="${TITLE}">
 <meta property="og:description" content="One link for the pages, slides, and small tools your agents make. Comment together and keep every version on your own server.">
-<meta property="og:image" content="https://reslope.dev/social.png?v=3">
+<meta property="og:image" content="https://reslope.dev/social.png?v=4">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Reslope: All your artifacts, from any agent. Examples include a trip plan, chart, slides, and calendar.">
