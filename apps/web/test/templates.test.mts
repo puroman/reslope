@@ -322,7 +322,8 @@ test("a saved template has a picture, an author, a date and an address that open
   await see("no longer available");
 
   // Without a session the address goes through the sign-in.
-  await browser.defaultBrowserContext().deleteCookie(cookie);
+  const context = browser.defaultBrowserContext();
+  await context.deleteCookie(...await context.cookies());
   await page.goto("about:blank");
   await page.goto(api.apiUrl + "/#templates/tpl-away");
   await page.waitForFunction(() => [...document.querySelectorAll<HTMLAnchorElement>("a[href*='return_to']")].some(link => new URL(link.href).searchParams.get("return_to") === "/#templates/tpl-away"));
