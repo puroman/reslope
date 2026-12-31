@@ -19,18 +19,18 @@ export function EmojiList({ chosen, onChoose }: { /** The person has these alrea
   return (
     <View className="flex-1" onLayout={({ nativeEvent: { layout } }) => setWidth(layout.width)}>
       <TextInput accessibilityLabel={t("Search emoji")} placeholder={t("Search emoji")} value={text} onChangeText={setText} placeholderTextColorClassName="accent-muted-foreground" cursorColorClassName="accent-ring" selectionColorClassName="accent-ring"
-        autoCapitalize="none" autoCorrect={false} returnKeyType="search" disableFullscreenUI clearButtonMode="while-editing" className={`mx-4 my-2 min-h-12 rounded-full border border-border-field px-4 py-2 text-base/[21px] text-foreground focus:border-ring ${named ? "" : "ios:my-0"}`} />
+        autoCapitalize="none" autoCorrect={false} returnKeyType="search" disableFullscreenUI clearButtonMode="while-editing" className={`mx-4 my-2 min-h-12 rounded-full border border-border-field px-4 py-2 text-base/5.25 text-foreground focus:border-ring ${named ? "" : "ios:my-0"}`} />
       {rows.length === 0 ? <Text accessibilityLiveRegion="polite" className="px-5 py-10 text-center text-base text-text-secondary">{t("No emoji found")}</Text> : width > 0 && (
         <FlatList data={rows} keyExtractor={row => typeof row === "string" ? row : row[0]!} initialNumToRender={14} windowSize={5} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" nestedScrollEnabled automaticallyAdjustKeyboardInsets
           contentContainerStyle={{ paddingHorizontal: edge, paddingBottom: bottom }} renderItem={({ item: row }) => typeof row === "string"
-            ? <Text accessibilityRole="header" className="px-1 pt-3 pb-1 text-[14px]/[20px] font-medium text-text-secondary">{row}</Text>
+            ? <Text accessibilityRole="header" className="px-1 pt-3 pb-1 text-sm font-medium text-text-secondary">{row}</Text>
             : (
               <View className="flex-row">
                 {row.map(emoji => (
                   // The phone has a name for each in the language of the person.
                   <Pressable key={emoji} accessibilityRole="button" accessibilityLabel={emoji} aria-selected={chosen.includes(emoji)} onPress={() => onChoose(emoji)} style={{ width: (width - 2 * edge) / across, height }}
                     className={`items-center justify-center rounded-xl border active:bg-bg-active ${chosen.includes(emoji) ? "border-ring bg-accent-subtle" : "border-transparent"}`}>
-                    <Text maxFontSizeMultiplier={largest} className="text-[27px]/[34px] text-foreground">{emoji}</Text>
+                    <Text maxFontSizeMultiplier={largest} className="text-emoji text-foreground">{emoji}</Text>
                   </Pressable>
                 ))}
               </View>

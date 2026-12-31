@@ -76,7 +76,7 @@ export function FromBrowser() {
             if (asked.open) void open(asked.link, library);
           }}>
             <Text className="text-base text-foreground">{library.name}</Text>
-            <Text className="text-[14px]/[20px] text-text-secondary">{tellApart(library, libraries)}</Text>
+            <Text className="text-sm text-text-secondary">{tellApart(library, libraries)}</Text>
           </Pressable>
         ))}
       </View>

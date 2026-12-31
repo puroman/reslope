@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import puppeteer from "puppeteer-core";
 import type { TestContext } from "node:test";
-import type { ElementHandle, Page } from "puppeteer-core";
+import type { BrowserContext, ElementHandle, Page } from "puppeteer-core";
 
 /** Gives every artifact the whole screen as soon as the page can hear it, for what is about the controls that float over it. */
 export function goFull() {
@@ -41,13 +41,20 @@ export async function openChromium(t: TestContext, { bar = false } = {}) {
     await rm(profile, { recursive: true, force: true });
   });
   if (!bar) {
-    const { newPage } = browser;
-    browser.newPage = async (...options) => { 
-      const page = await newPage.apply(browser, options);
-      // Not with evaluateOnNewDocument, which a sandboxed frame reports as a blocked script.
-      page.on("framenavigated", frame => { if (frame === page.mainFrame()) void frame.evaluate(goFull).catch(() => {}); });
-      return page;
+    // browser.newPage() asks its default context, so every page passes one of these.
+    const full = (context: BrowserContext) => {
+      const { newPage } = context;
+      context.newPage = async (...options) => {
+        const page = await newPage.apply(context, options);
+        // Not with evaluateOnNewDocument, which a sandboxed frame reports as a blocked script.
+        page.on("framenavigated", frame => { if (frame === page.mainFrame()) void frame.evaluate(goFull).catch(() => {}); });
+        return page;
+      };
+      return context;
     };
+    full(browser.defaultBrowserContext());
+    const { createBrowserContext } = browser;
+    browser.createBrowserContext = async (...options) => full(await createBrowserContext.apply(browser, options));
   }
   return browser;
 }

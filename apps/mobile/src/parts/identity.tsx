@@ -28,7 +28,7 @@ export function Identity({ library }: { library: Library }) {
       className="size-11 items-center justify-center rounded-full" style={{ backgroundColor: colors[tintOf(server)] }}>
       <Icon name={symbol(server)} size={23} color="on-avatar" />
       <View className="absolute -bottom-0.5 -right-1 size-[22px] items-center justify-center rounded-full border-2 border-background" style={{ backgroundColor: colors[tintOf(avatar)] }}>
-        <Text allowFontScaling={false} numberOfLines={1} className="text-[9px] font-bold text-on-avatar">{initials}</Text>
+        <Text allowFontScaling={false} numberOfLines={1} className="text-initials font-bold text-on-avatar">{initials}</Text>
       </View>
     </View>
   );
