@@ -152,7 +152,7 @@ export async function catalogRows(user: string | null, plan: Plan, groups: strin
       ${hydrate(plan, policy, snapshots, relationships)}
       SELECT stats.*,p.*,s.* FROM stats LEFT JOIN pictures p ON TRUE LEFT JOIN cards s ON s.id=p.site_id
       ORDER BY p.position,p.picture`;
-    const result = await rbacQuery(statement, args, "directory.entries");
+    const result = await rbacQuery(statement, args, "directory.page");
     const rows = result.filter(row => row.id != null);
     const ownedTotal = scope === "owned" ? Number(inventory?.n ?? separate.matched) : undefined;
     return { ...separate, tagCounts, rows, ownedTotal, ...entryPage(query, result) };
