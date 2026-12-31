@@ -3,10 +3,12 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
 import { CASES, each, HOME, launch, openPage, report, SITE, startApps, wait } from "./checks/browser.mts";
 import { AGENT_LINK, HOST, MODES } from "./src/content.ts";
 
-const FIRST_LOAD = 1024 * 1024;
+/** What GitHub Pages sends: text is compressed, pictures and fonts are already. */
+const FIRST_LOAD = 1024 * 1024, sent = file => /\.(?:html|css|js|svg|txt)$/.test(file) ? gzipSync(readFileSync(file)).length : statSync(file).size;
 /** What people, agents and search engines have links to. An address may join this list and never leave it. */
 const ADDRESSES = ["index.html", "llms.txt", "traffic.html", "social.png", "icon.svg", "inter.woff2", "inter-license.txt", "licenses.txt", "robots.txt", "sitemap.xml", "analytics.js", "CNAME", ".nojekyll"];
 const ANCHORS = ["home", "main", "demo", "features", "agents", "start"];
@@ -26,7 +28,7 @@ const browser = await launch();
 let heaviest = 0;
 await each(CASES, async ({ width, theme, name }) => {
   const say = text => wrong.push(`${name}: ${text}`), files = new Set(), closed = width === 320;
-  const page = await openPage(browser, "about:blank", { width, height: 900, theme });
+  const page = await openPage(browser, "about:blank", { width, height: 900, theme, scale: width === 1440 ? 2 : 1 });
   page.on("pageerror", error => say("error on the page: " + String(error.message ?? error).split("\n")[0]));
   page.on("requestfailed", request => { if (request.failure()?.errorText !== "net::ERR_ABORTED") say("not loaded: " + request.url()); });
   page.on("request", request => { if (/^file:/.test(request.url())) files.add(request.url().split(/[?#]/)[0]); else if (!/^(data|blob|about):/.test(request.url())) say("asks another server: " + request.url()); });
@@ -35,14 +37,35 @@ await each(CASES, async ({ width, theme, name }) => {
   }, closed);
   await page.goto(HOME, { waitUntil: "networkidle0" });
 
-  const weight = [...files].reduce((sum, file) => sum + (existsSync(fileURLToPath(file)) ? statSync(fileURLToPath(file)).size : 0), 0);
+  const weight = [...files].map(fileURLToPath).filter(existsSync).reduce((sum, file) => sum + sent(file), 0);
   heaviest = Math.max(heaviest, weight);
   if (weight >= FIRST_LOAD) say(`the first load is ${Math.round(weight / 1024)} KB`);
   if (await page.$("iframe")) say("an app opens before anybody asks");
-  const sideways = async when => { const by = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (by > 0) say(`the page moves sideways by ${by}px ${when}`); };
+  const sideways = async when => { 
+    const lost = await page.evaluate(() => {
+      if (document.documentElement.scrollWidth > innerWidth) return "The page moves sideways";
+      // The page clips what is too wide. Nobody would see the rest of it, unless a part inside clips or scrolls on purpose.
+      return [...document.querySelectorAll(".mkt *")].filter(part => {
+        const { left, right, width } = part.getBoundingClientRect();
+        if (!width || left >= -1 && right <= innerWidth + 1 || part.closest(".skip, picture")) return false;
+        for (let box = part.parentElement; !box.matches(".mkt"); box = box.parentElement) if (getComputedStyle(box).overflowX !== "visible") return false;
+        return true;
+      }).map(part => `${part.localName}.${part.className} is wider than the page`)[0];
+    });
+    if (lost) say(`${lost} ${when}`);
+  };
   await sideways("at first");
   for (const anchor of ANCHORS) if (!await page.$("#" + anchor)) say(`#${anchor} is gone`);
   for (const link of await page.$$eval("a", links => links.filter(a => !(a.protocol === "https:" || a.hash && a.getAttribute("href").startsWith("#") && document.getElementById(a.hash.slice(1)) || ["traffic.html", "licenses.txt"].includes(a.getAttribute("href")))).map(a => a.outerHTML))) say("a link that goes nowhere: " + link);
+
+  for (const cut of await page.$$eval(".mkt-app", apps => apps.filter(app => {
+    const { left, right, width } = app.getBoundingClientRect();
+    for (let box = app.parentElement; width && box; box = box.parentElement) {
+      const edge = box.getBoundingClientRect();
+      if (getComputedStyle(box).overflowX !== "visible" && (left < edge.left - 1 || right > edge.right + 1)) return true;
+    }
+    return false;
+  }).map(app => app.querySelector("img").alt))) say(`${cut} is cut off at the side`);
 
   // Every picture of the page, also those further down.
   for (const image of await page.$$("img")) await image.evaluate(img => { img.loading = "eager"; });
@@ -62,7 +85,13 @@ await each(CASES, async ({ width, theme, name }) => {
   try {
     if (!await startApps(page)) say("no app to start");
   } catch { say("an app does not open"); await page.close(); return; }
-  const inFrames = async test => { for (const frame of page.frames()) if (frame !== page.mainFrame() && await frame.evaluate(test.run, test.with).catch(() => false)) return true; return false; };
+  const inFrames = async test => {
+    for (const frame of page.frames()) if (frame !== page.mainFrame()) {
+      // An artifact in the app can close its frame at any moment.
+      try { if (await frame.evaluate(test.run, test.with)) return true; } catch { /* the next one */ }
+    }
+    return false;
+  };
   const until = async test => { for (let tries = 0; tries < 40; tries++) { if (await inFrames(test)) return true; await wait(150); } return false; };
   for (const { label, screen } of [...MODES.slice(1), MODES[0]]) {
     await page.$$eval(".hero-choices button", (buttons, label) => buttons.find(button => button.textContent === label).click(), label);

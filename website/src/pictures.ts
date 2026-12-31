@@ -1,5 +1,5 @@
 /** Every picture of the app on the site, in CSS pixels. `pictures.mts` takes them from the running app and stops when one has
- *  another size. `corner` is the radius that the app itself draws, so that the page can cut the picture along it. */
+ *  another size. The page never shows one wider than `most`, so the file has no more than twice that. `corner` is the radius that the app itself draws, so that the page can cut the picture along it. */
 export const PICTURES = {
   "desktop-library": { size: [1080, 690], corner: 12 },
   "desktop-apps": { size: [1080, 690], corner: 12 },
@@ -13,14 +13,19 @@ export const PICTURES = {
   "web-docs": { size: [390, 640], corner: 20 },
   "phone-ios": { size: [393, 760], corner: 47 },
   "phone-android": { size: [393, 760], corner: 47 },
-  reader: { size: [1240, 780], corner: 12 },
-  templates: { size: [1240, 780], corner: 12 },
-  search: { size: [1240, 780], corner: 12 },
+  reader: { size: [1240, 780], corner: 12, most: 860 },
+  templates: { size: [1240, 780], corner: 12, most: 860 },
+  search: { size: [1240, 780], corner: 12, most: 860 },
   comments: { size: [360, 389], corner: 14 },
   share: { size: [480, 512], corner: 14 },
   live: { size: [400, 780], corner: 14 },
   allow: { size: [560, 640], corner: 14 },
-} as const satisfies Record<string, { size: readonly [width: number, height: number]; corner: number }>;
+} as const satisfies Record<string, { size: readonly [width: number, height: number]; corner: number; most?: number }>;
+
+/** The painted slopes, in two widths: a phone and a plain screen take the small one. */
+export const SCENES = ["noon", "dawn", "dusk", "night"] as const, SMALL = 1200, LARGE = 2400;
+export type SceneName = (typeof SCENES)[number];
+export const sceneFile = (name: SceneName, width = LARGE) => `img/${name}${width === LARGE ? "" : "-" + width}.webp`;
 
 export type Picture = keyof typeof PICTURES;
 export type Theme = "light" | "dark";

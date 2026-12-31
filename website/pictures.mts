@@ -69,7 +69,7 @@ export async function takePictures(app: string, out: string) {
     cpSync(app, copy, { recursive: true });
     writePreviews(join(copy, "previews"), "data:font/woff2;base64," + readFileSync(join(import.meta.dirname, "public/inter.woff2")).toString("base64"));
     await each(THEMES.flatMap(theme => TAKES.map(take => ({ theme, ...take }))), async ({ theme, name, page: file, to, size, act }) => {
-      const wanted = PICTURES[name].size, [width, height] = size ?? wanted;
+      const { size: wanted, most = 0 }: { size: readonly [number, number]; most?: number } = PICTURES[name], [width, height] = size ?? wanted;
       const address = new URL(file + ".html", pathToFileURL(copy + "/"));
       address.search = String(new URLSearchParams({ theme, ...(to && { path: to }) }));
       const page = await openPage(browser, address.href, { width, height, theme, scale: 2 });
@@ -81,7 +81,7 @@ export async function takePictures(app: string, out: string) {
         const png = await box!.screenshot({ type: "png", omitBackground: true });
         const picture = sharp(png), { width: w = 0, height: h = 0 } = await picture.metadata();
         if (Math.abs(w / 2 - wanted[0]) > 1 || Math.abs(h / 2 - wanted[1]) > 1) throw new Error(`It is ${w / 2} by ${h / 2}, and src/pictures.ts says ${wanted.join(" by ")}`);
-        await picture.webp({ quality: 82, alphaQuality: 100, effort: 6 }).toFile(join(out, "..", pictureFile(name, theme)));
+        await picture.resize({ width: 2 * (most || wanted[0]), withoutEnlargement: true }).webp({ quality: 80, alphaQuality: 100, effort: 6 }).toFile(join(out, "..", pictureFile(name, theme)));
       } catch (error) {
         wrong.push(`${name} ${theme}: ${(error as Error).message.split("\n")[0]}`);
       } finally { await page.close(); }

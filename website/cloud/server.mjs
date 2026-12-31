@@ -3,7 +3,7 @@ import { SQL } from "bun";
 /** What `bun website/build.mts` puts here for the waitlist. */
 const dist = import.meta.dir + "/dist/";
 const template = await Bun.file(dist + "index.html").text();
-const assets = new Map(["icon.svg", "inter.woff2", "inter-license.txt", "site.css", "img/dawn.webp", "img/dusk.webp"].map(path => ["/" + path, Bun.file(dist + path)]));
+const assets = new Map(["icon.svg", "inter.woff2", "inter-license.txt", "site.css", "img/dawn.webp", "img/dusk.webp", "img/dawn-1200.webp", "img/dusk-1200.webp"].map(path => ["/" + path, Bun.file(dist + path)]));
 const form = `<form method="post" action="/waitlist">
 <input class="mkt-field" aria-label="Email address" type="email" name="email" autocomplete="email" placeholder="you@example.com" required maxlength="254">
 <button class="mkt-pill">Join the waitlist</button></form>`;
