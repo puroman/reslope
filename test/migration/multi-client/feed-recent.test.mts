@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
-import { mountPath, openPage, openReaderMore, readerItem, settleWelcome, signedOutContext, signInAs, startClientHarness } from "./fixture.mts";
+import { mountPath, openPage, openPlace, openReaderMore, readerItem, settleWelcome, signedOutContext, signInAs, startClientHarness } from "./fixture.mts";
 import type { Page } from "puppeteer-core";
 
 const mounts = process.env.RESLOPE_MULTI_CLIENT_URL ? [mountPath(process.env.RESLOPE_MULTI_CLIENT_URL)] : ["", "/migration"];
@@ -40,9 +40,8 @@ for (const mount of mounts) {
       await openPage(owner, publicUrl + "/s/" + slug + "?version=" + versionId);
       await waitForVisit(owner, slug, versionId);
       await openPage(owner, publicUrl + "/");
-      await owner.locator(".ds-nav-fold[aria-controls=feed-places]").click();
-      await owner.locator("#feed-scope-recent").click();
-      await owner.waitForSelector("#feed-scope-recent[aria-current=true]");
+      await openPlace(owner, "recent");
+      await owner.waitForSelector('[data-feed-scope="recent"]');
       const card = '[data-artifact-id="' + slug + '"]';
       const link = card + ' a[aria-label="Open ' + title + '"]';
       await owner.waitForSelector("#feed-results[data-ready] " + link);

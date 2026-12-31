@@ -90,7 +90,7 @@ for (const mount of ["", "/migration"]) {
       assert.equal((await shelf(imported)).assign[movable.slug], folder.id);
 
       step = "rename the imported folder";
-      await openPage(imported, publicUrl + "/?" + new URLSearchParams({ scope: "owned", folder: folder.id }));
+      await openPage(imported, publicUrl + "/?" + new URLSearchParams({ folder: folder.id }));
       await imported.waitForSelector("#feed-results[data-ready]");
       await imported.locator('button[aria-label="Collection actions"]').click();
       await imported.locator('::-p-aria(Rename[role="menuitem"])').click();
