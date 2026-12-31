@@ -22,6 +22,7 @@ export const serverFeatures = {
   "library-search": "With `entries=search` and `q`, `GET /api/v1/feed` searches artifacts, collections and templates in one ordered list",
   "mixed-feed": "With `entries=mixed`, `GET /api/v1/feed` pages and counts artifacts and collections together and returns up to three visible previews per collection",
   "new-names": "Answers have new names beside the old ones, such as `artifacts` beside `sites` and `workspaceId` beside `tenantId`, and requests take either. `/api/v1/workspaces` serves what `/api/v1/tenants` does. A server without this name only has the old ones",
+  "notification-artifact": "A notification in `GET /api/v1/notifications` whose artifact the person can open has `artifact`, with its slug, version and picture",
   "preview-address": "`GET /api/v1/artifacts/<slug>/preview-address` gives an address that shows one version without cookies, for a web view in an app",
   "preview-frame": "In a frame on your app's own page, an HTML page at a `preview-address` answers `artifact:top-space` with `artifact:top-stays`, and goes on under the address in `artifact:preview-address` without a reload. Your page must have the server's public origin. A server without a fixed public address ignores both messages",
   "publication-file": "`POST /api/v1/publications` also takes `multipart/form-data`: the JSON in the field `publication` and one file, as it is, in the field `file`",

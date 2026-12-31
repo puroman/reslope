@@ -4,8 +4,11 @@ import * as access from "@/lib/comments/access";
 import { getCommentDetail, replyComment } from "@/lib/comments/service";
 import * as db from "@/lib/db";
 import { pruneNotifications } from "@/lib/notifications/service";
+import type { NotificationItem } from "@reslope/contracts/notifications";
 import { authorizePreview } from "@/lib/preview-access";
 import * as sessions from "@/lib/session";
+import { getSiteBySlug } from "@/lib/db-sites";
+import { replaceSiteContent } from "@/lib/sites";
 import { expectFields } from "./fixtures/api-contract";
 import { review } from "./fixtures/discussion-events";
 import { revokeShare, updateSiteVisibility } from "./fixtures/stored";
@@ -192,6 +195,71 @@ describe("Access at the time of reading", () => {
     expect(await read(guest)).toEqual([{ id: item.id, createdAt: item.createdAt, readAt: null, available: false }]);
     expect(await read(guest, true)).toEqual([]);
     expect(await badge(guest)).toBe(false);
+  });
+});
+
+describe("The artifact of a notification", () => {
+  const picture = (siteId: string, versionId: string, status = "ready", revision = 0) => db.rbacQuery(
+    `INSERT INTO site_thumbnails(site_id,version_id,status,preview_revision,updated_at) VALUES($1,$2,$3,$4,1)
+     ON CONFLICT(site_id) DO UPDATE SET version_id=excluded.version_id,status=excluded.status,preview_revision=excluded.preview_revision`,
+    [siteId, versionId, status, revision]);
+  async function next(slug: string, userId: string) {
+    await replaceSiteContent(slug, { mode: "paste", html: "<h2>Night</h2>" }, { actor: { kind: "user", userId, anonId: null }, method: "api", ip: null, userAgent: null });
+    return (await getSiteBySlug(slug))!.currentVersionId;
+  }
+  const artifacts = (items: NotificationItem[]) => items.map(item => item.available ? item.artifact : "closed");
+
+  it("comes with the version that was meant and a picture once there is one", async () => {
+    const { read, slug, site, versionId, editor } = await delivery();
+    const bare = artifacts(await read());
+    expect(bare).toEqual([{ slug, versionId }]);
+    await picture(site.id, versionId, "failed");
+    expect(artifacts(await read())).toEqual([{ slug, versionId }]);
+    await picture(site.id, versionId, "ready", 2);
+    const pictured = artifacts(await read());
+    expect(pictured).toEqual([{ slug, versionId, thumbnailVersion: versionId + ".p2" }]);
+    expectFields("The artifact of a notification", [...bare, ...pictured]);
+    const currentVersionId = await next(slug, editor.id);
+    await picture(site.id, currentVersionId);
+    expect(currentVersionId).not.toBe(versionId);
+    expect(artifacts(await read())).toEqual([{ slug, versionId, thumbnailVersion: currentVersionId }]);
+  });
+
+  it("names the version that a reader opens now if the one that was meant is history", async () => {
+    const { guest, editor, send, read, site, slug, versionId } = await conversation();
+    await updateSiteVisibility(site.id, "public");
+    await send();
+    await send(editor, "Slate");
+    expect(artifacts(await read(guest))).toEqual([{ slug, versionId }]);
+    const currentVersionId = await next(slug, editor.id);
+    const [item] = await read(guest);
+    expect(item).toMatchObject({ versionNumber: 1, artifact: { slug, versionId: currentVersionId } });
+    expect(await notificationTarget(guest.request(), item.id)).toMatchObject({ scope: { versionId: currentVersionId } });
+  });
+
+  it("stays away from someone who only has a separate link", async () => {
+    const { guest, editor, read, slug, site, versionId, send } = await shared();
+    await picture(site.id, versionId);
+    await send();
+    const [item] = await read(guest);
+    expect(item).toMatchObject({ available: true, shared: true });
+    expect(item).not.toHaveProperty("artifact");
+    expect(JSON.stringify(item)).not.toContain(slug);
+    expect(artifacts(await read(editor)).at(0)).toEqual({ slug, versionId, thumbnailVersion: versionId });
+  });
+
+  it.each(["closed", "taken down", "deleted"])("is gone with everything else once the artifact is %s", async way => {
+    const { guest, editor, send, read, site, versionId, slug } = await conversation();
+    await updateSiteVisibility(site.id, "public");
+    await picture(site.id, versionId);
+    await send();
+    await send(editor, "Slate");
+    expect(artifacts(await read(guest))).toEqual([{ slug, versionId, thumbnailVersion: versionId }]);
+    if (way === "closed") await updateSiteVisibility(site.id, "private");
+    else await db.rbacQuery(`UPDATE sites SET ${way === "deleted" ? "deleted_at" : "taken_down_at"}=1 WHERE id=$1`, [site.id]);
+    const after = await read(guest);
+    expect(artifacts(after)).toEqual(["closed"]);
+    expect(Object.keys(after[0]).sort()).toEqual(["available", "createdAt", "id", "readAt"]);
   });
 });
 
