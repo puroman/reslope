@@ -65,10 +65,10 @@ function Profiles({ library, all, select, account, add, expired }: {
 
 function Row({ icon, label, pin, selected, unread, onPress }: { icon: IconName | ReactElement; label: string; pin?: boolean; selected?: boolean; unread?: boolean; onPress: () => void }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={unread ? t("Notifications, unread") : label} aria-selected={selected} onPress={onPress}
+    <Pressable accessibilityRole="button" accessibilityLabel={unread ? t("Inbox, unread") : label} aria-selected={selected} onPress={onPress}
       className={`flex-row items-center rounded-2xl px-3 py-2 active:bg-bg-active ${pin ? "min-h-12 gap-3" : "min-h-[52px] gap-4"}`}>
       {typeof icon === "string" ? <Icon name={icon} size={pin ? 21 : 24} color={selected || pin ? "accent-text" : "foreground"} /> : icon}
-      <Text numberOfLines={pin ? 1 : 2} className={`shrink font-medium text-foreground ${pin ? "text-[18px]/[23px]" : "text-[21px]/[26px]"}`}>{label}</Text>
+      <Text numberOfLines={pin ? 1 : 2} maxFontSizeMultiplier={2} className={`shrink font-medium text-foreground ${pin ? "text-[18px]/[23px]" : "text-[21px]/[26px]"}`}>{label}</Text>
       {unread && <View className="-ml-2 size-2 rounded-full bg-accent-text" />}
     </Pressable>
   );
@@ -109,7 +109,7 @@ export function Sidebar({ library, expired, usable, unread, inCollections, searc
         <Row icon="artifacts" label={t("All artifacts")} selected={!inCollections && !searching && !kept} onPress={go(() => onChoose(false))} />
         <Row icon="collections" label={t("Collections")} selected={inCollections && !searching && !kept} onPress={go(() => onChoose(true))} />
         {onTemplates && <Row icon="document" label={t("Templates")} onPress={go(onTemplates)} />}
-        <Row icon="notifications" label={t("Notifications")} unread={unread} onPress={go(onNotifications)} />
+        <Row icon="inbox" label={t("Inbox")} unread={unread} onPress={go(onNotifications)} />
       </>}
       <Row icon="offline" label={t("Offline")} onPress={go(onOffline)} />
       {usable && (pins.length > 0 || collections.length > 0 || filters.length > 0) && (

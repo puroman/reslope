@@ -70,6 +70,15 @@ test("lets every theme and any accent through the contrast check", () => {
   }
 });
 
+test("gives a panel over an artifact its own quiet text, after everything that sets another", () => {
+  const css = generate().files["tokens.css"];
+  for (const tone of ["light", "dark"]) {
+    const rule = `html[data-canvas-tone="${tone}"] [data-on-canvas] {`, quiet = values(css.slice(css.indexOf(rule)).match(/\{([^}]*)\}/)[1]);
+    assert.deepEqual(Object.keys(quiet), ["muted-foreground", "color-text-secondary"]);
+    assert.ok(css.indexOf(rule) > css.lastIndexOf("--color-text-disabled"), tone);
+  }
+});
+
 test("a theme changes the grays only", () => {
   const [ours, theirs] = ["neutral", "warm"].map(theme => values(block(generate({ theme }).files["tokens.css"], ":root")));
   const changed = Object.keys(ours).filter(name => ours[name] !== theirs[name]);

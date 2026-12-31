@@ -1,12 +1,12 @@
-import { AlertCircle, File, Globe, Grid2X2, Hash, Inbox, Info, List, MoreHorizontal, Pin, Table2, Upload } from "lucide-react";
+import { AlertCircle, File, Globe, Grid2X2, Hash, Heart, Inbox, Info, List, MoreHorizontal, Pin, Table2, Upload } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Avatar, Banner, Button, ButtonLink, Card, Checkbox, Chip, ConfirmProvider, Count, Dialog,
-  Dot, EmptyState, Field, Hint, Input, Kbd, Label, LucideProvider, Menu,
+  Dot, EmptyState, Field, Hint, Input, Kbd, Label, LucideProvider, Menu, MenuCheckboxItem,
   MenuItem, MenuRadioGroup, MenuRadioItem, NavButton, NavGroup, NavItem, Panel, Popover, Pressable,
   Progress, SearchField, Segmented, Select, Separator, SettingsItem, SettingsItemSkeleton, SettingsRows,
-  Skeleton, Switch, Tab, TabList, Tabs, Textarea, Tile, ToastRegion, Tooltip, TooltipProvider,
-  useConfirm, useToast,
+  Skeleton, Submenu, Switch, Tab, TabList, Tabs, Textarea, Tile, ToastRegion, Tooltip, TooltipProvider,
+  panelSurface, useConfirm, useToast,
 } from "@reslope/ui/design";
 
 function Specimen({ children }: { children: ReactNode }) {
@@ -36,6 +36,7 @@ function Fields() {
     </Select></Field>
     <Select variant="ghost" aria-label="Filter activity" defaultValue="all"><option value="all">Activity</option><option value="comments">Comments</option></Select>
     <Field id="gallery-search" label="Search"><SearchField ref={search} placeholder="Search artifacts" shortcut="/" aria-keyshortcuts="/" /></Field>
+    <SearchField quiet aria-label="Search the sidebar" placeholder="Search" shortcut="/" />
     <Field id="notes"><Label>Description</Label><Textarea aria-describedby="notes-hint" placeholder="Add a description" />
       <Hint id="notes-hint">Optional</Hint></Field>
   </div>;
@@ -84,7 +85,7 @@ function Feedback() {
 }
 
 function Overlays() {
-  const [audience, setAudience] = useState("private");
+  const [audience, setAudience] = useState("private"), [tags, setTags] = useState(["report"]);
   const [response, setResponse] = useState("");
   const { confirm, prompt } = useConfirm();
   return <>
@@ -112,6 +113,13 @@ function Overlays() {
           <MenuRadioItem value="team" label="Organization" icon={<Globe />} description="Members of your organization." />
         </MenuRadioGroup>
       </Menu>
+      <Menu trigger={<Button>Filter menu</Button>}>
+        <MenuCheckboxItem label="Yours" icon={<File />} defaultChecked closeOnClick={false} />
+        <Submenu label="Tags" icon={<Hash />}>
+          {["report", "project:alpha"].map(tag => <MenuCheckboxItem key={tag} label={tag} checked={tags.includes(tag)}
+            onCheckedChange={on => setTags(on ? [...tags, tag] : tags.filter(each => each !== tag))} />)}
+        </Submenu>
+      </Menu>
       <Popover trigger={<Button>Display popover</Button>} label="Display">
         <Field label="Sort"><Select><option>Recently updated</option><option>Title A–Z</option></Select></Field>
       </Popover>
@@ -130,6 +138,25 @@ function SettingsSpecimen() {
     <SettingsItem inline title="Allow comments"><Switch aria-label="Allow comments" defaultChecked /></SettingsItem>
     <SettingsItem title="Laptop CLI" description="Created Nov 2"><Button size="sm">Revoke token</Button></SettingsItem>
   </SettingsRows>;
+}
+
+/** A panel is light or dark as the artifact below it is, whatever the theme. */
+function OverArtifact() {
+  const [tone, setTone] = useState("light");
+  useEffect(() => {
+    document.documentElement.dataset.canvasTone = tone;
+    return () => { delete document.documentElement.dataset.canvasTone; };
+  }, [tone]);
+  return <>
+    <Segmented aria-label="Artifact" value={tone} onValueChange={setTone} options={[{ value: "light", label: "Light artifact" }, { value: "dark", label: "Dark artifact" }]} />
+    <div className="gallery-artifact" data-tone={tone}>
+      <div data-on-canvas className={`gallery-panel ${panelSurface}`}>
+        <strong>Comments</strong>
+        <span className="text-muted-foreground">Sam Kim, 2 hours ago</span>
+        <Button variant="ghost" size="sm"><Heart aria-hidden="true" /> Like</Button>
+      </div>
+    </div>
+  </>;
 }
 
 export function Gallery() {
@@ -172,7 +199,9 @@ export function Gallery() {
           </Panel>
         </Group>
         <Group title="Settings rows"><SettingsSpecimen /></Group>
+        <Group title="Panel over an artifact"><OverArtifact /></Group>
         <Group title="Card">
+          <Card title="Launch" href="#collection" cover={<div className="gallery-cover" aria-hidden="true"><Tile size="lg" /></div>} behind={[<div key="next" />, <div key="last" />]} meta={<span>3 artifacts</span>} />
           {(["grid", "list"] as const).map(layout => <Card key={layout} layout={layout} title="Q3 pricing review" href="#artifacts" cover={<div className="gallery-cover" aria-hidden="true"><Tile size="lg" /></div>}
             meta={<span>You · 2 hours ago</span>}
             actions={<Button variant="ghost" size="sm" iconOnly compactTouch aria-label="Card actions"><MoreHorizontal aria-hidden="true" /></Button>} />)}
