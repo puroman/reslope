@@ -5,14 +5,14 @@ import { useUi } from "@reslope/ui/runtime";
 import { PageWorkspace } from "./page-workspace";
 import type { ShellPage } from "./presentation";
 import { loginPath } from "./paths";
+import { useWholeAddress } from "./use-whole-address";
 import { useWorkspaceAccount } from "./use-workspace-account";
 
 /** What someone sees who has to sign in first. A sign-in in another tab opens the page here too. */
 export function AccountLanding({ instance }: { instance: ShellPage["instance"] }) {
   const { path } = useUi();
-  const { pathname, search } = useLocation();
   useWorkspaceAccount(true, null);
-  const destination = path(pathname + search);
+  const destination = path(useWholeAddress());
   const guestUrl = instance?.guestSignInEnabled ? path(loginPath(destination, true)) : undefined;
   return <main id="main" tabIndex={-1}><SignInLanding instance={instance} loginUrl={path(loginPath(destination))} guestUrl={guestUrl} /></main>;
 }

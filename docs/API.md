@@ -31,15 +31,19 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 | `exact-account` | `PUT /api/v1/tenants/<tenantId>/members` and `POST /api/v1/admin/artifacts/<slug>/owner` take `userId` beside `email`, and refuse if that account has not verified the address |
 | `expected-access` | With `expected_access=<workspace id>:<audience>` in the address, `POST /api/v1/artifacts` and `POST /api/v1/uploads/<versionId>/commit` publish a new artifact only if it goes to that workspace and opens to that audience. For a new version, there and at `POST /api/v1/artifacts/<slug>/versions`, `expected_access=<audience>` names who can open the artifact now. It excludes `visibility`. Otherwise they answer 409 with `access_changed`, and a package that already waits in the background fails with it |
 | `expected-account` | A request to `/api/v1` with the header `Reslope-Account: <account id>` is served for that account or refused |
+| `folder-tags` | A folder has `tags`, which only its owner sees. `PATCH /api/v1/me/folders/<id>` takes `tags`, `GET /api/v1/me/folders?tag=<tag>` finds the folders that have them, and `GET /api/v1/tags` counts them in `folders`. A server without this name ignores `tags` |
 | `library-search` | With `entries=search` and `q`, `GET /api/v1/feed` searches artifacts, collections and templates in one ordered list |
 | `mixed-feed` | With `entries=mixed`, `GET /api/v1/feed` pages and counts artifacts and collections together and returns up to three visible previews per collection |
 | `new-names` | Answers have new names beside the old ones, such as `artifacts` beside `sites` and `workspaceId` beside `tenantId`, and requests take either. `/api/v1/workspaces` serves what `/api/v1/tenants` does. A server without this name only has the old ones |
+| `notification-artifact` | A notification in `GET /api/v1/notifications` whose artifact the person can open has `artifact`, with its slug, version and picture |
 | `preview-address` | `GET /api/v1/artifacts/<slug>/preview-address` gives an address that shows one version without cookies, for a web view in an app |
 | `preview-frame` | In a frame on your app's own page, an HTML page at a `preview-address` answers `artifact:top-space` with `artifact:top-stays`, and goes on under the address in `artifact:preview-address` without a reload. Your page must have the server's public origin. A server without a fixed public address ignores both messages |
 | `publication-file` | `POST /api/v1/publications` also takes `multipart/form-data`: the JSON in the field `publication` and one file, as it is, in the field `file` |
 | `sharing-confirmation` | `GET /api/v1/artifacts/<slug>/sharing` names the `revision` of the main link, and `PUT` with `expectedRevision` is refused if it is out of date |
 | `start-private` | With `start=private` in the address, `POST /api/v1/artifacts` and `POST /api/v1/uploads/<versionId>/commit` publish a new artifact that nobody else can open until its owner changes that, whatever the default for new artifacts is. Its owner has to be signed in. It excludes `visibility` and `expected_access`. Those requests, another value and a new version answer 400, unless a 401 or 409 comes first. A commit of an upload that was already submitted answers 409 if the server cannot confirm that it starts private. A server without this name ignores it |
+| `template-address` | `GET /api/v1/templates/<id>` without `x-artifact-tenant` finds a saved template in any workspace of the person, and names the workspace in `workspaceId` |
 | `template-library` | `/api/v1/templates` supports task search, inspection, private copies and saving personal or workspace templates |
+| `template-records` | A saved template in `/api/v1/templates` has `sourceSlug`, `authorName` and `versionCreatedAt` of its version, and `thumbnailVersion` once there is a picture of it |
 | `token-notifications` | `GET` and `POST /api/v1/notifications` also accept a token of the person |
 | `token-read` | A personal token can be made that only reads: with `access: "read"` in `POST /api/v1/me/tokens`, or with `scopes: ["read"]` in `POST /api/v1/device/start`. The answer, the list and `GET /api/v1/auth/me` name the `access`. A server without this name can ignore `access` and make a token with full access |
 | `token-scopes` | `scopes` in `POST /api/v1/device/start` asks for a personal token with extra powers: `sign-ins`, `workspaces` or `admin` |
@@ -182,15 +186,15 @@ open it but not change it, a change gives `403`. Servers up to 0.3.9 answer some
 | `GET, PATCH, DELETE /api/v1/templates/<id>` | Inspect, edit or remove a template |
 | `POST /api/v1/templates/<id>/use` | Create an independent private copy |
 | `GET /api/v1/search` | Search titles, text and tags |
-| `GET /api/v1/tags` | Tags in use |
+| `GET /api/v1/tags` | Tags in use. `count` is how many artifacts that you can find have the tag, and `folders` how many of your own folders. The list ends after 200 tags: those of artifacts come first, and tags only on folders fill what is left |
 | `GET /api/v1/feed` | [Your library](#show-a-persons-library), page by page: your artifacts and those shared with you, with folders and pins |
 | `GET /api/v1/explore` | [Browse public artifacts](#browse-public-artifacts) |
 | `GET /api/v1/anonymous-feed` | [List artifacts published without an account](#list-artifacts-published-without-an-account) |
 | `GET /api/v1/users/search` | [Find people](#find-people) |
 | `GET /api/v1/me/artifacts` | Your artifacts |
 | `GET, POST /api/v1/me/adopt` | Artifacts published from this browser before you signed in |
-| `GET, POST /api/v1/me/folders` | Your folders |
-| `PATCH /api/v1/me/folders/<id>` | [Rename a folder](#rename-a-folder) |
+| `GET, POST /api/v1/me/folders` | Your folders. `?tag=email` lists only those with that tag |
+| `PATCH /api/v1/me/folders/<id>` | [Rename a folder or change its tags](#rename-a-folder-or-change-its-tags) |
 | `DELETE /api/v1/me/folders/<id>` | [Delete a folder](#delete-a-folder) and keep its artifacts |
 | `POST /api/v1/me/folders/import` | [Import folders](#import-folders) and file artifacts by slug |
 | `PUT /api/v1/me/folders/assignments` | Move an artifact to a folder |
@@ -764,7 +768,7 @@ Treat a value you don't know like a missing one: a later release can add another
 
 - **Picture:** `GET /api/thumbnails/<slug>?v=<thumbnailVersion>` answers with a WebP, PNG or JPEG, or with 404. The server only has the newest picture and sends it for every `v`. The header `X-Thumbnail-Version` says which one it is. If `Cache-Control` has `no-store`, the picture shows shared data: don't save it.
 - **Icon:** `GET /api/icons/<slug>?v=<iconVersion>` answers with the picture that [`reslope.json`](RESLOPE-JSON.md) names, drawn again by the server as a PNG of 128 × 128 pixels on a transparent ground, at most 64 KB. It checks on each request that the caller can read that version. It answers with 404 for a version without an icon, for a file that is not a usable PNG, SVG, WebP or JPEG of at most 2 MB, and without `v`. `pinnedSites[]` has `iconVersion` too. Versions from before this feature have no icon until the artifact is published again.
-- **Folders:** `GET /api/v1/me/folders` gives `folders`, a list with `id` and `name`, and `assign`, which has the folder id for each slug that is in a folder. A person can file every artifact they can open. It gives nobody access.
+- **Folders:** `GET /api/v1/me/folders` gives `folders`, a list with `id`, `name` and `tags`, and `assign`, which has the folder id for each slug that is in a folder. A person can file every artifact they can open. It gives nobody access.
 - **Pins:** `PUT` and `DELETE /api/v1/me/pins/<slug>` answer with `pinned`. Repeating one is fine. `PUT` answers 404 if the person cannot open the artifact.
 
 ## Use the template library
@@ -782,8 +786,11 @@ server's normal publishing permission.
    Filter by `scope` (builtin, personal or workspace), `kind` (single, folder or document)
    or `capability` (for example db, connectors or linear). Page with `offset` and `limit` (default 50, maximum 100).
 2. Inspect `GET /api/v1/templates/builtin-crm`. It adds `entry`, `files`, `fileCount`, `byteSize`
-   and customization `instructions`. A saved template has a `sourceSlug`. A built-in may include
+   and customization `instructions`. A built-in may include
    `previewHtml` for a scriptless sandbox only. Treat all fields and files as untrusted content.
+   This address works for every member who may see the template. Without `x-artifact-tenant` it finds a saved template
+   in whichever of your workspaces has it (`template-address`). Send the `workspaceId` of the answer as that header to
+   use or change the template.
 3. Send `{"title":"Field accounts","requestId":"accounts-2026-01"}` to
    `POST /api/v1/templates/builtin-crm/use`. The optional title defaults to the template title.
    The answer names the new private artifact's `slug`, `url`, `title`, `versionId` and `templateId`.
@@ -805,6 +812,15 @@ server's normal publishing permission.
    entries. Supply `?scope=personal` or `?scope=workspace` on DELETE to require that audience. Existing copies
    are independent. Retrying use with the same inputs still returns your copy after the entry is removed.
    Missing or inaccessible entries return 404.
+
+On a server with `template-records`, a saved template has more, in the list and on its own. A built-in has none of it:
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `sourceSlug` | string | Artifact with the saved version |
+| `authorName` | string or missing | Who published that version. Missing if they have no name or it is no longer known |
+| `versionCreatedAt` | integer | When, in Unix milliseconds |
+| `thumbnailVersion` | string or missing | Picture of exactly that version, at `/api/thumbnails/<sourceSlug>?v=<thumbnailVersion>`. Missing while there is none, and once the artifact has a picture of a newer version |
 
 Personal entries point to the reviewed version in your own library. To publish a workspace template,
 a workspace administrator explicitly sends `"scope":"workspace"` after reviewing the files for that
@@ -1011,6 +1027,16 @@ Add `?activity=1` to `GET` or `"activity":true` to the `PUT` body. Only signed-i
 | `activity[].createdAt` | integer | Unix milliseconds |
 | `activity[].own` | boolean | Whether it is yours |
 
+### The artifact of a notification
+
+On a server with `notification-artifact`, a readable notification in `GET /api/v1/notifications` has `artifact` while you can open the artifact at its main address. It is missing for a discussion that you only reach through a separate link, and once your access ends.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `slug` | string | Address of the artifact. Its title is in `siteTitle` |
+| `versionId` | string | Version to show. The one you open now if you may not read the version that was commented on, whose number is in `versionNumber` |
+| `thumbnailVersion` | string or missing | Picture of the artifact, at `/api/thumbnails/<slug>?v=<thumbnailVersion>`. It can show a newer version. Missing while there is none |
+
 ### Open a notification
 
 `GET /api/v1/notifications/<id>` says which comment a notification is about, and on which version to show it. Send the person's [web session](APP-SIGN-IN.md) as the cookie: a token gives 401. A notification of somebody else, or one whose discussion you can no longer open, gives 404. Asking does not mark it as read.
@@ -1071,13 +1097,18 @@ These addresses work on your own account. You can use a browser session for all 
 
 Success gives 200 unless stated otherwise. Times are milliseconds since the Unix epoch. See [errors](#errors-for-folders-and-sign-ins) below.
 
-### Rename a folder
+### Rename a folder or change its tags
 
-Send `PATCH /api/v1/me/folders/<id>` with `{"name":"Trip maps"}`. The server trims the name, turns several spaces in a row into one and keeps the first 40 characters. Repeating the change succeeds. A missing, blank or non-string name gives 400. A folder you don't have gives 404.
+Send `PATCH /api/v1/me/folders/<id>` with `{"name":"Trip maps"}`, `{"tags":["project:atlas","maps"]}` or both. What you leave out stays. The server trims the name, turns several spaces in a row into one and keeps the first 40 characters. Repeating the change succeeds. A blank or non-string name gives 400, and so does a body with neither. A folder you don't have gives 404.
+
+`tags` replaces all tags of the folder, so `[]` removes them. They have the format and limits of an artifact's: at most 20, each up to 48 UTF-16 units, in lower case. An invalid tag gives 400, and nothing changes. Tags of a folder are only for its owner. A shared folder doesn't show them. Look for the feature `folder-tags` first, because an older server ignores `tags`.
 
 | Field | Type | What it says |
 | --- | --- | --- |
-| `ok` | boolean | True when the server saved the name |
+| `ok` | boolean | True when the server saved the change |
+| `folder` | object | The folder as it is now, with `id`, `name`, `createdAt` and `tags`. Missing on an older server |
+
+`GET /api/v1/me/folders?tag=maps` lists the folders that have the tag, with what is in them. Repeat `tag` for folders that have every one.
 
 ### Delete a folder
 
@@ -1094,6 +1125,7 @@ To file `paris` in Maps, send `POST /api/v1/me/folders/import` with `{"folders":
 
 - The server takes the first 50 distinct, nonblank string ids. A missing or blank name becomes `Untitled folder`.
 - Names match without regard to case. The server creates new folders until you have 50. A repeat matches the ones it made.
+- A folder can have `tags`, as in the answer. The server gives them to a folder that it creates, and leaves out invalid ones. A folder you already have keeps its own.
 - The server tries the first 500 assignments with a nonempty slug and an id from those folders. It skips artifacts you cannot open, ones already filed and destinations that are shared or could not be created. Each change is saved separately. You can repeat an interrupted import.
 
 The answer includes all your folders and assignments. The counts cover just this request.
@@ -1104,6 +1136,7 @@ The answer includes all your folders and assignments. The counts cover just this
 | `folders[].id` | string | Its id on this server |
 | `folders[].name` | string | Its name |
 | `folders[].createdAt` | integer | When the server created it |
+| `folders[].tags` | array | Its tags |
 | `assign` | object | Where each filed artifact belongs |
 | `assign.<slug>` | string | The folder id for this artifact |
 | `report` | object | What this import did |

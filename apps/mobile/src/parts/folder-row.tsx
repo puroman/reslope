@@ -8,9 +8,10 @@ import { Icon } from "./icon";
 import { rowClass, type Ends } from "./rows";
 
 interface Props { folder: Folder; onPress: (folder: Folder) => void; pinned: boolean; onPin: () => void }
+type RowProps = Pick<Props, "folder" | "onPress"> & Partial<Props> & Ends;
 
-/** Opening the collection and pinning it have separate tap targets. */
-export const FolderRow = memo(function FolderRow({ folder, first, last, onPress, pinned, onPin }: Props & Ends) {
+/** Opening the collection and pinning it have separate tap targets. What a search finds has no pin. */
+export const FolderRow = memo(function FolderRow({ folder, first, last, onPress, pinned = false, onPin }: RowProps) {
   const { name, count } = folder, many = countText(t, count, "{n} artifact", "{n} artifacts");
   return (
     <View className={rowClass({ first, last })}>
@@ -22,7 +23,7 @@ export const FolderRow = memo(function FolderRow({ folder, first, last, onPress,
           <Text className="text-sm/4.75 text-muted-foreground">{many}</Text>
         </View>
       </Pressable>
-      <PinButton {...{ name, pinned, onPin }} />
+      {onPin && <PinButton {...{ name, pinned, onPin }} />}
     </View>
   );
 });

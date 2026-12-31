@@ -12,12 +12,12 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Finding and reading | 28 | 2 | 0 |
 | Versions and status | 6 | 0 | 0 |
 | Access to one artifact | 34 | 0 | 0 |
-| Folders, pins, sharing defaults | 21 | 0 | 0 |
+| Folders, pins, sharing defaults | 23 | 0 | 0 |
 | Comments, likes, notifications | 25 | 0 | 0 |
 | Shared data and live connectors | 16 | 3 | 0 |
 | Workspaces | 14 | 0 | 0 |
 | Running the server | 29 | 0 | 0 |
-| **All** | 232 | 9 | 0 |
+| **All** | 234 | 9 | 0 |
 
 ## Signing in and accounts
 
@@ -190,6 +190,8 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Move an artifact to a folder | signed-in person | `reslope set --folder` | `reslope_move` |
 | Create a folder | signed-in person | `reslope folders create` |  |
 | Rename a folder | signed-in person | `reslope folders rename` |  |
+| Show and replace the tags of a folder | signed-in person | `reslope folders tags --clear` | `reslope_tags` |
+| Find folders by tag | signed-in person | `reslope folders list --tag` | `reslope_folders` |
 | Delete a folder | signed-in person | `reslope folders delete --yes --dry-run` |  |
 | Restore folders from a file | signed-in person | `reslope folders import --dry-run` |  |
 | Save folders and what is in them to a file | signed-in person | `reslope folders export --out` |  |

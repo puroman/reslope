@@ -13,6 +13,8 @@ export interface Inbox {
   retentionDays: number;
   /** The discussion's own access check: its site, or null when this person cannot read it now. */
   openSpace(scope: CommentScope): Promise<Site | null>;
+  /** The version of the artifact that this person can open now at its main address, for a discussion about `versionId`. Null when none. */
+  openVersion(site: Site, versionId: string): Promise<string | null>;
   /** The workspaces whose people this person may see. */
   peopleTenants(): Promise<Set<string>>;
 }
@@ -32,14 +34,20 @@ const scopeOf = (row: Row): CommentScope => ({
   entry: row.kind === "main" ? { kind: "main" } : { kind: "share", shareId: String(row.share_id) },
 });
 
-/** Checks each discussion space once per page, however many notifications point into it. */
+interface Opened { site: Site; versionId: string | null }
+
+/** Checks each discussion space and its artifact once per page, however many notifications point into it. */
 function spaceAccess(inbox: Inbox) {
-  const spaces = new Map<string, Promise<Site | null>>();
+  const spaces = new Map<string, Promise<Opened | null>>();
+  async function check(scope: CommentScope): Promise<Opened | null> {
+    const site = await inbox.openSpace(scope);
+    return site && { site, versionId: await inbox.openVersion(site, scope.versionId) };
+  }
   return (row: Row) => {
     const id = String(row.space_id);
-    const site = spaces.get(id) ?? inbox.openSpace(scopeOf(row));
-    spaces.set(id, site);
-    return site;
+    const opened = spaces.get(id) ?? check(scopeOf(row));
+    spaces.set(id, opened);
+    return opened;
   };
 }
 
@@ -48,7 +56,9 @@ async function messageContent(q: RbacQuery, messageIds: string[]): Promise<Map<s
   if (!messageIds.length) return new Map();
   const rows = await q(
     `WITH page AS (
-      SELECT m.id,COALESCE(m.rich_content ->> 'body',m.body) AS body,u.display_name,u.public_display_name,sh.label AS share_label,sp.version_id
+      SELECT m.id,COALESCE(m.rich_content ->> 'body',m.body) AS body,u.display_name,u.public_display_name,sh.label AS share_label,sp.version_id,
+        (SELECT t.version_id || CASE WHEN t.preview_revision>0 THEN '.p' || CAST(t.preview_revision AS TEXT) ELSE '' END
+          FROM site_thumbnails t WHERE t.status='ready' AND t.site_id=sp.site_id) AS thumbnail_version
       FROM comment_messages m JOIN comment_threads th ON th.id=m.thread_id JOIN comment_spaces sp ON sp.id=th.space_id
       LEFT JOIN users u ON u.id=m.author_user_id LEFT JOIN site_shares sh ON sh.id=sp.share_id
       WHERE m.id IN (${messageIds.map((_, index) => `$${index + 1}`).join(",")}) AND m.deleted_at IS NULL
@@ -62,11 +72,12 @@ async function messageContent(q: RbacQuery, messageIds: string[]): Promise<Map<s
   return new Map(rows.map(row => [String(row.id), row]));
 }
 
-function present(row: Row, site: Site | null, content: Row | undefined, tenants: Set<string>): NotificationItem {
+function present(row: Row, opened: Opened | null, content: Row | undefined, tenants: Set<string>): NotificationItem {
   const base = {
     id: String(row.id), createdAt: Number(row.created_at), readAt: row.read_at == null ? null : Number(row.read_at),
   };
-  if (!site || !content) return { ...base, available: false };
+  if (!opened || !content) return { ...base, available: false };
+  const { site, versionId } = opened;
   const author = tenants.has(site.tenantId) ? content.display_name : content.public_display_name;
   return {
     ...base, available: true,
@@ -75,6 +86,9 @@ function present(row: Row, site: Site | null, content: Row | undefined, tenants:
     agent: row.actor_kind === "agent",
     excerpt: String(content.body).slice(0, 240),
     siteTitle: site.title,
+    ...(versionId && { artifact: {
+      slug: site.slug, versionId, ...(content.thumbnail_version != null && { thumbnailVersion: String(content.thumbnail_version) }),
+    } }),
     versionNumber: Number(content.number),
     shareLabel: content.share_label ? String(content.share_label) : null,
     shared: row.kind === "share",
@@ -94,9 +108,9 @@ export async function listNotifications(
     );
     const content = await messageContent(inbox.q, rows.slice(0, PAGE).filter(row => row.deleted_at == null).map(row => String(row.message_id)));
     const open = spaceAccess(inbox), tenants = await inbox.peopleTenants();
-    const page: { row: Row; site: Site | null }[] = [];
-    for (const row of rows.slice(0, PAGE)) page.push({ row, site: row.deleted_at == null ? await open(row) : null });
-    const items = page.map(({ row, site }) => present(row, site, content.get(String(row.message_id)), tenants))
+    const page: { row: Row; opened: Opened | null }[] = [];
+    for (const row of rows.slice(0, PAGE)) page.push({ row, opened: row.deleted_at == null ? await open(row) : null });
+    const items = page.map(({ row, opened }) => present(row, opened, content.get(String(row.message_id)), tenants))
       .filter(item => !unread || item.available);
     const last = page.at(-1)?.row;
     const nextCursor = last && rows.length > PAGE ? { time: Number(last.created_at), id: String(last.id) } : null;

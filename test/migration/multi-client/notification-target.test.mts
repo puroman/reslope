@@ -65,6 +65,7 @@ for (const mount of ["", "/migration"]) {
       await member.locator(inbox).click();
       await member.waitForSelector(link, { visible: true });
       assert.equal(new URL(member.url()).pathname, mount + "/inbox");
+      assert.equal(await member.$("[data-open] [aria-expanded]"), null, "with a link alone the artifact opens in its own page");
       await capture(member, mount, "inbox");
       await member.setViewport({ width: 390, height: 844 });
       await member.waitForSelector(link, { hidden: true });
@@ -115,6 +116,26 @@ for (const mount of ["", "/migration"]) {
       assert.equal(await member.$("iframe"), null);
       assert.ok(!(await member.content()).includes(detailText));
       await capture(member, mount, "revoked");
+
+      // Whoever may open the artifact itself has it beside the message, in the version that was meant.
+      const opened = await post(owner, publicUrl + "/api/v1/publications", { title: "Team notes", visibility: "private", html: "<h1>First notes</h1>" });
+      const { rows: [{ id: notesId }] } = await database.pool.query("SELECT id FROM sites WHERE slug=$1", [opened.slug]);
+      const notesApi = publicUrl + "/api/v1/artifacts/" + opened.slug;
+      assert.equal(await owner.evaluate(async url => (await fetch(url, { method: "PUT", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "custom", policy: { audience: "tenant", comments: true } }) })).status, notesApi + "/main-sharing"), 200);
+      const started = await post(member, notesApi + "/comments", {
+        scope: { siteId: notesId, versionId: opened.versionId, entry: { kind: "main" } },
+        anchor: { kind: "document", schemaVersion: 1, filePath: "index.html" }, body: "Is this the final wording?", clientRequestId: crypto.randomUUID(),
+      });
+      await post(owner, notesApi + "/comments/" + started.thread.id + "/messages", { body: "Yes, it is.", clientRequestId: crypto.randomUUID() });
+      await openPage(member, publicUrl + "/inbox");
+      await member.waitForFunction(() => document.querySelector("[data-open]")?.textContent.includes("Yes, it is."));
+      await member.locator(link).click();
+      const besides = await member.waitForSelector(`[data-artifact-beside="${opened.slug}"] iframe`);
+      await (await besides!.contentFrame())!.waitForSelector("::-p-text(First notes)");
+      assert.ok((await besides!.evaluate(frame => (frame as HTMLIFrameElement).src)).includes(opened.versionId));
+      assert.equal(new URL(member.url()).pathname, mount + "/inbox");
+      await capture(member, mount, "beside");
     } finally {
       await memberContext.close();
     }

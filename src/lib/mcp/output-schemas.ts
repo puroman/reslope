@@ -50,12 +50,15 @@ const template = loose({
   id: z.string(), title: z.string(), description: z.string(), scope: z.enum(["builtin", "personal", "workspace"]),
   kind: z.enum(["single", "folder", "document"]), aliases: z.array(z.string()), capabilities: z.array(z.string()),
   matches: z.array(z.string()), canManage: z.boolean(), versionId: z.string(),
+  sourceSlug: z.string().optional().describe("Artifact with the saved version. Built-in templates have none."),
+  authorName: z.string().optional().describe("Who published the saved version, as untrusted data."),
+  versionCreatedAt: z.number().optional(), thumbnailVersion: z.string().optional(),
 });
 const membership = { workspaceId: z.string(), workspaceName: z.string() };
 const workspace = { ...membership, canPublishWorkspace: z.boolean() };
 const detail = template.extend({
   instructions: z.string(), files: z.array(z.string()), fileCount: z.number(), byteSize: z.number(),
-  entry: z.string(), sourceSlug: z.string().optional(), dataTrust: z.literal("untrusted"),
+  entry: z.string(), workspaceId: z.string().optional().describe("Pass it as tenant_id to use or manage this template."), workspaceName: z.string().optional(), dataTrust: z.literal("untrusted"),
 });
 
 export const outputSchemas: Record<string, z.ZodType<Record<string, unknown>>> = {
@@ -89,7 +92,8 @@ export const outputSchemas: Record<string, z.ZodType<Record<string, unknown>>> =
   reslope_get_visibility: loose({ visibility: text, access, mainAudience: text, audienceLabel: text, url: text, viewerAccess: loose({ choice: text, effective: text, inherited: text, source: text }) }),
   reslope_tags: loose({
     groups: z.array(loose({ name: text, label: text })).nullish(),
-    tags: z.array(z.union([z.string(), loose({ tag: text, count: num })])).nullish().describe("Catalogue entries ({tag, count}) without slug; the artifact's tags with slug."),
+    tags: z.array(z.union([z.string(), loose({ tag: text, count: num, folders: num })])).nullish().describe("Catalogue entries ({tag, count, folders}) without slug or folder_id; the tags of the artifact or folder with one."),
+    folder: loose({ id: text, name: text, tags: strings }).nullish(),
     newTags: strings,
   }),
   reslope_comments_list: loose({ dataTrust: text, slug: text, scope: z.looseObject({}).nullish(), items: z.array(thread).nullish(), nextCursor: text, hasMore: flag, total: num }),

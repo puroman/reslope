@@ -14,7 +14,7 @@ import { csrfSafe, resolveSession } from "@/lib/session";
 import { policy } from "@/lib/settings";
 import { safeRelativePath } from "@/lib/storage";
 import type { Session } from "@/lib/types";
-import { canReadVersion } from "@/lib/share";
+import { canReadVersion, readableForkVersion } from "@/lib/share";
 import {
   listNotifications,
   hasUnreadNotifications,
@@ -36,6 +36,9 @@ async function openInbox(request: Request, session: Session): Promise<Inbox> {
       const site = await getSite(scope.siteId);
       return site && describeCommentPermissions(await resolveCommentAccess(request, site, scope, session)).canRead ? site : null;
     },
+    // Someone who only has a separate link gets neither the address nor the picture: both belong to the main address.
+    openVersion: async (site, versionId) =>
+      await readableForkVersion(request, site, session, versionId) ?? readableForkVersion(request, site, session),
     peopleTenants: () => peopleTenants(session),
   };
 }

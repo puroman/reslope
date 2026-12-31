@@ -1295,6 +1295,36 @@ for (const mixedFeed of [true, false, "named"] as const) {
   });
 }
 
+for (const collectionEntries of [true, false]) {
+  test(`the Collections page shows all of them, ${collectionEntries ? "with the pictures from one request" : "as before with an older server"}`, { timeout: 60_000 }, async t => {
+    const api = await startFixtureApi(t, { mixedFeed: true, collections: 50, collectionEntries });
+    api.routeWeb(await startWeb(t, api.apiUrl, { publicUrl: api.apiUrl }));
+    const browser = await openChromium(t), page = await browser.newPage();
+    await browser.setCookie({ name: "reslope_session", value: "designer", domain: "127.0.0.1" });
+    await page.setViewport({ width: 1280, height: 900 });
+    await page.goto(api.apiUrl + "/");
+    await page.waitForSelector("#feed-results[data-ready]");
+    const asked = () => api.requests.filter(({ path }) => path === "/api/v1/feed").map(({ search }) => new URLSearchParams(search));
+    const before = asked().length;
+    await page.click("#feed-collections");
+    await page.waitForSelector('[data-feed-scope="collections"]');
+    assert.equal(asked().length, before + 1, "one request, and none for each collection");
+    assert.equal(asked().at(-1)!.get("entries"), collectionEntries ? "collections" : null, "only a server that names it is asked");
+    const shown = await page.$$eval("[data-collection-id]", items => items.map(item => ({ id: (item as HTMLElement).dataset.collectionId!,
+      size: item.querySelector(".ds-card-meta")!.textContent!.split(" · ")[0], picture: Boolean(item.querySelector("img, iframe")) })));
+    assert.equal(shown.length, 50, "also the two that no page of the server has room for");
+    assert.equal(new Set(shown.map(({ id }) => id)).size, 50);
+    assert.equal(await page.$eval("[data-result-count]", count => (count as HTMLElement).dataset.resultCount), "50");
+    assert.equal(await page.$('nav[aria-label="Pagination"]'), null);
+    assert.deepEqual(shown.filter(({ picture }) => picture).map(({ id }) => id).sort(), ["agents", "design", "launch", ...collectionEntries ? ["shelf-0"] : []], "an old artifact gives a picture too");
+    assert.deepEqual(shown.filter(({ id }) => id === "shelf-0" || id === "shelf-46").map(({ size }) => size), ["1 artifact", "0 artifacts"]);
+    // Its menu is that of the collection.
+    await page.locator('[data-collection-id="shelf-0"] [aria-label="Collection actions"]').click();
+    await page.waitForSelector('::-p-aria([name="Rename"][role="menuitem"])');
+    await page.keyboard.press("Escape");
+  });
+}
+
 for (const librarySearch of [true, false]) {
   test(`one search finds artifacts, collections and templates, ${librarySearch ? "with one request" : "put together in the browser for an older server"}`, { timeout: 60_000 }, async t => {
     const api = await startFixtureApi(t, { mixedFeed: librarySearch, librarySearch, templateLibrary: true });

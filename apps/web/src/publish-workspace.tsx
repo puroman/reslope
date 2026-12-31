@@ -18,7 +18,7 @@ import { FeedFilters, type FilterChange } from "./feed-filters";
 import { AppShell } from "./app-shell";
 import { useLocalFolders } from "./page-workspace";
 import { SessionGuard } from "./session-guard";
-import { TemplateLibrary, TEMPLATES_MARK } from "./templates";
+import { isTemplates, TemplateLibrary } from "./templates";
 import { LIBRARY_CHANGED } from "./use-fresh-library";
 import { usePinnedCollections } from "./use-pinned-collections";
 
@@ -78,7 +78,7 @@ export function FeedWorkspace({ children, signInEnabled, listing }: {
   const pinnedCollections = usePinnedCollections(navigationListing);
   const search = params.get("q") ?? "";
   const home = useRouteLoaderData<HomePage>("home"), missed = home?.missed;
-  const templated = hasTemplates(home, navigationListing), { hash } = useLocation(), templates = templated && hash === TEMPLATES_MARK;
+  const templated = hasTemplates(home, navigationListing), { hash } = useLocation(), templates = templated && isTemplates(hash);
   const [draft, setDraft] = useState(search);
   const lastSubmission = useRef<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -124,7 +124,7 @@ export function FeedWorkspace({ children, signInEnabled, listing }: {
   }, []);
   const closeRail = () => rail.setMobileRailOpen(false);
   const { account, refreshAuth } = useWorkspaceAccount(signInEnabled);
-  const content = templates ? <TemplateLibrary isAdmin={account.isAdmin} privateUpload={Boolean(home?.instance?.features?.includes("start-private"))} /> : grouped ? <Collections folders={navigationListing.folders ?? []} items={navigationListing.items} pins={pinnedCollections} create={anonymous ? localFolders.create : undefined}
+  const content = templates ? <TemplateLibrary isAdmin={account.isAdmin} privateUpload={Boolean(home?.instance?.features?.includes("start-private"))} /> : grouped ? <Collections folders={navigationListing.folders ?? []} items={navigationListing.items} entries={navigationListing.entries} pins={pinnedCollections} create={anonymous ? localFolders.create : undefined}
     open={id => change({ scope: null, folder: id })} /> : recent ? <Directory listing={navigationListing} recent={shelf} t={t} /> : anonymousListing ? <Directory listing={anonymousListing} t={t} /> : children;
   const person = account.loading || account.error ? undefined : !account.user || account.user.guest ? null : account.user.id;
   const workspace = <FeedUpload {...actions} closed={isVisitor(listing)} guest={listing?.viewer?.guest} account={person} renderJob={versionId =>

@@ -66,6 +66,7 @@ export function templateClient(
     async get(id: string, options?: TemplateOptions) {
       const item = detail(await send<TemplateDetail>("/" + segment(id), options));
       if (item.id !== id) throw new Error("Unexpected template");
+      if (item.workspaceId !== undefined && (typeof item.workspaceId !== "string" || !item.workspaceId)) throw new Error("Invalid template workspace");
       return item;
     },
     async source(slug: string, options?: TemplateOptions) {
