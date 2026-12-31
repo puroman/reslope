@@ -1,3 +1,7 @@
+import { create as save } from "@/lib/application/template-library";
+import { createSite } from "@/lib/sites";
+import { putTenantAdmin } from "@/lib/role-bindings";
+import { getSiteBySlug } from "@/lib/db-sites";
 import { expect, it } from "vitest";
 import type { FeedPage } from "@reslope/contracts/directory";
 import { rbacQuery } from "@/lib/db";
@@ -98,4 +102,86 @@ it("applies tags before picking the pictures and counts of each collection", asy
     total: 1, entries: [{ kind: "collection", count: 1, previews: [{ slug: first.slug }] }],
   });
   expect(await mixed(headers, "tag=unrelated")).toMatchObject({ total: 0, entries: [] });
+});
+
+const search = async (headers: Credentials, text: string, params = ""): Promise<FeedPage> => {
+  const response = await feed(headers, "entries=search&q=" + encodeURIComponent(text) + "&" + params);
+  expect(response.status).toBe(200);
+  return response.json();
+};
+
+it("orders and counts all three kinds once, even when a preview also matches by title", async () => {
+  const { id: ownerId, headers } = await signIn();
+  const title = "Orchard", match = await publication({ ownerId, title: "Orchard A" });
+  const other = await publication({ ownerId, title: "Another report" });
+  const group = await folder(ownerId, "Orchard B", match.id, other.id);
+  await folder(ownerId, "Orchard D");
+  for (let i = 0; i < 11; i++) await publication({ ownerId, title: "Orchard E" });
+  const template = await saveTemplate({ id: ownerId, headers }, "Orchard C");
+  const first = await search(headers, title, "sort=title&controls=cards");
+  expect(first.total).toBe(15);
+  expect(first.entries).toHaveLength(12);
+  expect(first.entries!.slice(0, 4)).toMatchObject([
+    { kind: "artifact", slug: match.slug },
+    { kind: "collection", id: group, count: 2 },
+    { kind: "template", workspaceId: "init", template: { id: template.id, title: "Orchard C" } },
+    { kind: "collection", name: "Orchard D", count: 0, previews: [] },
+  ]);
+  expect(first.sites).toHaveLength(9);
+  expect(first.cards?.[match.slug]).toBeDefined();
+  const next = await search(headers, title, "sort=title&cursor=" + first.nextCursor);
+  expect(next).toMatchObject({ total: 15, nextCursor: null });
+  expect(next.entries).toHaveLength(3);
+  expect(new Set([...first.sites, ...next.sites].map(item => item.slug)).size).toBe(12);
+  expect(await search(headers, title, "folder=" + group)).toMatchObject({ total: 1, entries: [{ kind: "artifact", slug: match.slug }] });
+  expect(await search(headers, title, "tag=unrelated")).toMatchObject({ total: 0, entries: [] });
+  expect((await feed(headers, "entries=search")).status).toBe(400);
+});
+
+async function saveTemplate({ id, headers }: { id: string; headers: Credentials }, title: string, scope = "personal") {
+  const { site: source } = await createSite({ mode: "paste", html: "<h1>Example</h1>", title: "Source" }, { ownerId: id });
+  const response = await save(request("/api/v1/templates", headers, "POST", {
+    title, scope, slug: source.slug, versionId: source.currentVersionId, confirmFiles: true, requestId: createId("save"),
+  }));
+  expect(response.status).toBe(200);
+  return response.json();
+}
+
+it("searches more than eight templates and never counts a lost workspace grant", async () => {
+  const owner = await signIn(), reader = await signIn();
+  await putTenantAdmin(rbacQuery, "init", owner.id, true, null);
+  const name = "Silviculture";
+  for (let i = 0; i < 12; i++) await saveTemplate(owner, name + " " + i);
+  const shared = await saveTemplate(owner, name + " Shared", "workspace");
+  const first = await search(owner.headers, name);
+  const second = await search(owner.headers, name, "cursor=" + first.nextCursor);
+  const ids = [...first.entries!, ...second.entries!].flatMap(entry => entry.kind === "template" ? [entry.template.id] : []);
+  expect(new Set(ids).size).toBe(13);
+  expect(ids).toHaveLength(13);
+  const forReader = async () => (await search(reader.headers, name)).entries!.filter(entry => entry.kind === "template");
+  expect(await forReader()).toMatchObject([{ template: { id: shared.id, canManage: false } }]);
+  expect((await search({ ...reader.headers, "x-artifact-tenant": "unrelated" }, name)).entries!.some(entry => entry.kind === "template")).toBe(false);
+  const snapshot = await getSiteBySlug(shared.sourceSlug);
+  await rbacQuery("DELETE FROM role_bindings WHERE resource_site_id=$1", [snapshot!.id]);
+  expect(await forReader()).toEqual([]);
+  expect(JSON.stringify(await search(reader.headers, name))).not.toContain(shared.id);
+});
+
+it("matches template tasks, but never includes templates outside library search", async () => {
+  const { headers } = await signIn();
+  const text = "track sales opportunities";
+  expect((await search(headers, text)).entries).toContainEqual(expect.objectContaining({
+    kind: "template", template: expect.objectContaining({ id: "builtin-crm" }),
+  }));
+  expect(await search(headers, text, "scope=public")).toMatchObject({ total: 0, entries: [] });
+  expect((await feed({}, "entries=search&q=crm")).status).toBe(401);
+});
+
+it("uses literal substrings in collection and artifact names", async () => {
+  const { id: ownerId, headers } = await signIn();
+  await folder(ownerId, "Arrived 10%_today");
+  await folder(ownerId, "Another collection");
+  await publication({ ownerId, title: "Count %_" });
+  expect(await search(headers, "%_")).toMatchObject({ total: 2 });
+  expect(await search(headers, "unfindable")).toMatchObject({ total: 0, entries: [], nextCursor: null });
 });
