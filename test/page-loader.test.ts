@@ -86,8 +86,15 @@ it("asks for collections among the artifacts only in the whole library of a serv
   asked.length = 0;
   expect((await list("/?sort=title&page=1")).entries).toEqual([
     { folder: { id: "work", name: "Work", count: 1, tags: [] }, items: [expect.objectContaining({ id: "notes", folderId: "work" })] }, "plan"]);
-  for (const narrowed of ["scope=owned", "scope=public", "scope=collections", "tab=recent", "folder=work", "q=plan", "tag=type:report", "kind=single", "sharing=private", "include_drafts=1"]) await list("/?" + narrowed);
+  for (const narrowed of ["scope=owned", "scope=public", "scope=collections", "tab=recent", "folder=work", "q=plan&scope=owned", "tag=type:report", "kind=single", "sharing=private", "include_drafts=1"]) await list("/?" + narrowed);
   expect(asked).toEqual(["mixed", ...Array.from({ length: 10 }, () => null)]);
+  asked.length = 0;
+  await list("/?q=plan"); // This one cannot search for all of them.
+  features = ["mixed-feed", "library-search"];
+  await list("/");
+  await list("/?q=plan");
+  await list("/?q=plan&tag=type:report");
+  expect(asked).toEqual([null, "mixed", "search", null]);
 });
 
 it("opens an artifact with a reader binding and no cookie of its own", async () => {
