@@ -27,7 +27,7 @@ const packages = {
 
 /** Libraries that are no packages, by the name of their text in `licenses/`. Whatever else declares Apache-2.0 needs no line here. */
 const libraries = {
-  Bolts: "BSD-3-Clause", Boost: "BSL-1.0", Brotli: "MIT", "double-conversion": "BSD-3-Clause", fast_float: "MIT", fmt: "MIT", Folly: "Apache-2.0, MIT", Fresco: "MIT", giflib: "MIT", glog: "BSD-3-Clause", Hermes: "MIT",
+  ReachabilitySwift: "MIT", Bolts: "BSD-3-Clause", Boost: "BSL-1.0", Brotli: "MIT", "double-conversion": "BSD-3-Clause", fast_float: "MIT", fmt: "MIT", Folly: "Apache-2.0, MIT", Fresco: "MIT", giflib: "MIT", glog: "BSD-3-Clause", Hermes: "MIT",
   Infer: "MIT", "libc++": "Apache-2.0 WITH LLVM-exception", "libjpeg-turbo": "IJG, BSD-3-Clause, Zlib", libwebp: "BSD-3-Clause", "Public Suffix List": "MPL-2.0", SocketRocket: "BSD-3-Clause", Zstandard: "BSD-3-Clause",
 };
 /** What a Maven group or a pod is called, by how it begins. `package:` is a part of that package, by the same people and under its license. */

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ComponentRef } from "react";
+import { useLayoutEffect, useRef, useState, type ComponentRef, type ReactElement } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { tellApart, useData, type Artifact, type Folder, type Library } from "@/data";
@@ -7,7 +7,9 @@ import { Drawer, DrawerCarousel, useDrawer } from "@/parts/drawer";
 import { Identity } from "@/parts/identity";
 import { Icon } from "@/parts/icon";
 import type { IconName } from "@/parts/icons";
+import { coverQueue } from "@/parts/cover-queue";
 import { Menu } from "@/parts/menu";
+import { PinIcon } from "@/parts/pin-icon";
 
 /** A tap on the current account opens its details. Swiping to a neighbour leaves the drawer open. */
 function Profiles({ library, all, select, account, add, expired }: {
@@ -59,11 +61,11 @@ function Profiles({ library, all, select, account, add, expired }: {
   );
 }
 
-function Row({ icon, label, pin, selected, unread, onPress }: { icon: IconName; label: string; pin?: boolean; selected?: boolean; unread?: boolean; onPress: () => void }) {
+function Row({ icon, label, pin, selected, unread, onPress }: { icon: IconName | ReactElement; label: string; pin?: boolean; selected?: boolean; unread?: boolean; onPress: () => void }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={unread ? t("Notifications, unread") : label} aria-selected={selected} onPress={onPress}
       className={`flex-row items-center rounded-2xl px-3 py-2 active:bg-bg-active ${pin ? "min-h-12 gap-3" : "min-h-[52px] gap-4"}`}>
-      <Icon name={icon} size={pin ? 21 : 24} color={selected || pin ? "accent-text" : "foreground"} />
+      {typeof icon === "string" ? <Icon name={icon} size={pin ? 21 : 24} color={selected || pin ? "accent-text" : "foreground"} /> : icon}
       <Text numberOfLines={pin ? 1 : 2} className={`shrink font-medium text-foreground ${pin ? "text-[18px]/[23px]" : "text-[21px]/[26px]"}`}>{label}</Text>
       {unread && <View className="-ml-2 size-2 rounded-full bg-accent-text" />}
     </Pressable>
@@ -90,7 +92,7 @@ export interface SidebarProps {
 
 export function Sidebar({ library, expired, usable, unread, inCollections, searching, onAccount, onAddServer, onSettings, onTemplates, onNotifications, onOffline, onSearch, onChoose, onFolder, pins = [], collections = [] }:
   SidebarProps & { pins?: Artifact[]; collections?: Folder[] }) {
-  const drawer = useDrawer();
+  const drawer = useDrawer(), [queue] = useState(coverQueue);
   const { accounts: { libraries }, openLibrary, openArtifact, rememberOpened } = useData();
   const go = (action: () => void) => () => { drawer?.close(); action(); };
   return <Drawer panel={
@@ -98,7 +100,7 @@ export function Sidebar({ library, expired, usable, unread, inCollections, searc
       {usable && (pins.length > 0 || collections.length > 0) && (
         <View className="mb-5">
           <Text accessibilityRole="header" className="mb-2 px-3 text-[15px]/[20px] font-semibold text-foreground">{t("Pinned")}</Text>
-          {pins.map(artifact => <Row key={`a-${artifact.slug}`} icon="pin" label={artifact.title} pin onPress={go(() => {
+          {pins.map(artifact => <Row key={`a-${artifact.slug}`} icon={<PinIcon key={`${library.id} ${artifact.slug} ${artifact.icon}`} library={library} artifact={artifact} queue={queue} />} label={artifact.title} pin onPress={go(() => {
             rememberOpened(library, artifact);
             openArtifact(artifact, true);
           })} />)}
