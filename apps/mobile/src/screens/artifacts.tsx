@@ -114,7 +114,7 @@ function All({ library, quiet, onCopy, feed, lookAtList, lookAtShelf, card }: Re
   const copies = useContext(Kept)?.copies;
   if (feed.problem && copies?.length) return (
     <List library={library} feed={{ ...feed, pinned: [], items: copies, problem: undefined }} quiet={quiet} wide keyExtractor={slugOf} ItemSeparatorComponent={RowGap} empty={{ title: "" }}
-      tabs={<Text className="px-1 text-[15px]/[21px] text-text-secondary">{t(feed.problem === "offline" ? "{name} can’t be reached. These copies still open." : "{name} had a problem. These copies still open.", { name: library.name })}</Text>}
+      tabs={<Text className="px-1 text-md/5.25 text-text-secondary">{t(feed.problem === "offline" ? "{name} can’t be reached. These copies still open." : "{name} had a problem. These copies still open.", { name: library.name })}</Text>}
       item={(copy, ends) => <CopyRow library={library} copy={copy} queue={card.queue} onPress={() => onCopy(copy)} className={`${rowClass(ends)} py-3 android:py-2`} />} />
   );
   return (
@@ -122,8 +122,9 @@ function All({ library, quiet, onCopy, feed, lookAtList, lookAtShelf, card }: Re
       empty={pull => <Centered icon="empty" title={t("Nothing here yet")} text={t("Publish from your agent, or in the browser at {host}.", { host: hostOf(library) })} refreshControl={pull} />}
       shelf={pinned.length > 0 && (
         <View className={`mb-5.5 ${layout === "table" ? "px-4" : ""}`}>
-          <Text accessibilityRole="header" className="mb-2 text-[17px]/[22px] font-semibold text-foreground">{t("Pinned")}</Text>
-          <FlatList horizontal className="-mx-4" contentContainerClassName="gap-3 px-4" showsHorizontalScrollIndicator={false} data={pinned} keyExtractor={slugOf}
+          <Text accessibilityRole="header" className="mb-2 text-lg/5.5 font-semibold text-foreground">{t("Pinned")}</Text>
+          {/* The list cuts off what is outside of it, so it has room for the shadows. */}
+          <FlatList horizontal className="-mx-4 -mt-3 -mb-5" contentContainerClassName="gap-3 px-4 pt-3 pb-5" showsHorizontalScrollIndicator={false} data={pinned} keyExtractor={slugOf}
             renderItem={({ item }) => <PinnedCard artifact={item} {...card} />} onViewableItemsChanged={lookAtShelf} />
         </View>
       )} />

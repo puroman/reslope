@@ -89,17 +89,17 @@ export function PagePins({ pins, places, frame, boxes, how, selected, unread, on
   const spots = clearOf(boxes.map(box => ({ ...box, x: box.x - frame.x, y: box.y - frame.y })), how, pinSpots(there, frame), frame, top);
   return (
     <View pointerEvents="box-none" style={{ position: "absolute", left: frame.x, top: frame.y, width: frame.width, height: frame.height, overflow: "hidden" }}>
-      {open && spots.length > 0 && <View pointerEvents="none" style={{ position: "absolute", left: open.x, top: open.y, width: open.width, height: open.height }} className="rounded-t-[4px] border-b-2 border-avatar-2 bg-brand/25" />}
+      {open && spots.length > 0 && <View pointerEvents="none" style={{ position: "absolute", left: open.x, top: open.y, width: open.width, height: open.height }} className="rounded-t-sm border-b-2 border-avatar-2 bg-brand/25" />}
       {spots.map(({ x, y, ids }) => {
         const here = ids.map(id => known.get(id)!), [pin] = here as [Pin], name = nameOf(pin), many = here.length > 1, fresh = ids.some(id => news.has(id)), isOpen = ids.includes(selected ?? "");
         const label = many ? t("{count} comments here", { count: here.length }) : `${pin.draft ? t("Unsent comment") : t("Comment by {name}", { name })}: ${wordsOf(pin)}`;
         return (
           <Appear key={pin.id} style={{ position: "absolute", left: x, top: y, width: PIN, height: PIN }}>
             <Pressable accessibilityRole="button" accessibilityLabel={fresh ? `${label}, ${t("Unread")}` : label} hitSlop={8} onPress={() => onChoose(here, { x: frame.x + x, y: frame.y + y })}
-              className={`size-7 items-center justify-center rounded-full bg-white shadow-sm ${pin.draft ? "border-2 border-dashed border-avatar-2" : `rounded-bl-[4px] ${isOpen ? "border-2 border-avatar-2" : ""}`}`}>
+              className={`size-7 items-center justify-center rounded-full bg-paper shadow-sm ${pin.draft ? "border-2 border-dashed border-avatar-2" : `rounded-bl-sm ${isOpen ? "border-2 border-avatar-2" : ""}`}`}>
               <Face pin={pin} name={name} />
-              {many && <View className="absolute -right-1.5 -bottom-1.5 h-4 min-w-4 items-center justify-center rounded-full border border-white bg-avatar-2 px-1"><Text allowFontScaling={false} className="text-[10px]/[13px] font-medium text-on-avatar">{here.length}</Text></View>}
-              {fresh && <View className="absolute -top-1 -right-1 size-3 rounded-full border-2 border-white bg-brand" />}
+              {many && <View className="absolute -right-1.5 -bottom-1.5 h-4 min-w-4 items-center justify-center rounded-full border border-paper bg-avatar-2 px-1"><Text allowFontScaling={false} className="text-3xs font-medium text-on-avatar">{here.length}</Text></View>}
+              {fresh && <View className="absolute -top-1 -right-1 size-3 rounded-full border-2 border-paper bg-brand" />}
             </Pressable>
           </Appear>
         );
@@ -124,15 +124,15 @@ export function Shared({ pins, at, right, onChoose, onClose }: { pins: Pin[]; at
   return (
     <View className="absolute inset-0" accessibilityViewIsModal onAccessibilityEscape={onClose}>
       <Pressable accessibilityRole="button" accessibilityLabel={t("Close")} onPress={onClose} className="absolute inset-0" />
-      <ScrollView onContentSizeChange={(_, entries) => setList(Math.ceil(entries) + 2)} style={{ position: "absolute", ...listAt(at, list ?? 0, { width, height, top, right, bottom }), opacity: list === undefined ? 0 : 1 }} className="rounded-[14px] border border-border bg-card">
+      <ScrollView onContentSizeChange={(_, entries) => setList(Math.ceil(entries) + 2)} style={{ position: "absolute", ...listAt(at, list ?? 0, { width, height, top, right, bottom }), opacity: list === undefined ? 0 : 1 }} className="rounded-field border border-border bg-card">
         {pins.map(pin => {
           const name = nameOf(pin), words = wordsOf(pin);
           return (
             <Pressable key={pin.id} accessibilityRole="button" accessibilityLabel={`${name}, ${words}`} onPress={() => onChoose(pin)} className="min-h-14 flex-row items-center gap-3 px-3 py-2 active:bg-bg-active">
               <Face pin={pin} name={name} />
               <View className="flex-1">
-                <Text numberOfLines={1} className="text-[15px]/[20px] font-medium text-foreground">{name}</Text>
-                <Text numberOfLines={1} className="text-[14px]/[19px] text-text-secondary">{words}</Text>
+                <Text numberOfLines={1} className="text-md font-medium text-foreground">{name}</Text>
+                <Text numberOfLines={1} className="text-sm/4.75 text-text-secondary">{words}</Text>
               </View>
             </Pressable>
           );

@@ -41,8 +41,8 @@ export function Account({ library: { id, name, person, email, baseUrl, insecure 
           <View className="mb-3 size-16 items-center justify-center rounded-full bg-avatar-2" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
             <Text allowFontScaling={false} className="text-2xl font-medium text-on-avatar">{[...person][0]?.toUpperCase()}</Text>
           </View>
-          <Text className="text-center text-[20px]/[27px] font-semibold text-foreground">{person}</Text>
-          {email !== "" && email !== person && <Text className="text-center text-[15px]/[21px] text-muted-foreground">{email}</Text>}
+          <Text className="text-center text-xl/6.75 font-semibold text-foreground">{person}</Text>
+          {email !== "" && email !== person && <Text className="text-center text-md/5.25 text-muted-foreground">{email}</Text>}
         </View>
       )}>
         <Group rows={[

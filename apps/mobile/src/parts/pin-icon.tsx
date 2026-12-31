@@ -27,7 +27,7 @@ export function PinIcon({ library, artifact, queue }: { library: Library; artifa
   const letter = /^[\p{L}\p{N}]/u.exec(title.trim())?.[0].toUpperCase();
   return letter ? (
     <View aria-hidden className="items-center justify-center rounded-md" style={{ width: size, height: size, backgroundColor: colors[`avatar-${participantTone(slug)}` as keyof Colors] }}>
-      <Text allowFontScaling={false} numberOfLines={1} className="text-[12px]/[16px] font-bold text-on-avatar">{letter}</Text>
+      <Text allowFontScaling={false} numberOfLines={1} className="text-letter font-bold text-on-avatar">{letter}</Text>
     </View>
   ) : <Icon name={kindIcons[kind]} size={size} color="accent-text" />;
 }

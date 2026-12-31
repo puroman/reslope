@@ -40,7 +40,7 @@ export function useTemplateAccess(library: Library, usable: boolean) {
   return value;
 }
 
-const secondary = "text-[15px]/[21px] text-text-secondary";
+const secondary = "text-md/5.25 text-text-secondary";
 const input = "min-h-12 rounded-xl border border-border-field bg-card px-3 py-2 text-base text-foreground focus:border-ring";
 
 function Page({ title, children }: { title: string; children: ReactNode }) {
@@ -96,7 +96,7 @@ function List({ library, select }: Props) {
         className="gap-2 rounded-2xl bg-grouped p-4 active:opacity-70">
         <View className="flex-row items-center gap-2">
           <Icon name={item.kind === "folder" ? "folder" : "document"} size={22} color="accent-text" />
-          <Text className="flex-1 text-[17px] font-semibold text-foreground">{cleanName(item.title, 120)}</Text>
+          <Text className="flex-1 text-plain-lg font-semibold text-foreground">{cleanName(item.title, 120)}</Text>
           <Text className="text-sm text-muted-foreground">{t(scopes[item.scope])}</Text>
         </View>
         {item.description ? <Text className={secondary}>{item.description}</Text> : null}
