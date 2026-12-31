@@ -591,8 +591,8 @@ it("gives the strip the colour of the artifact on the screen", async () => {
   await has("oklch(0.964 0.002 286)", "A page that has ended");
 });
 
-/** The buttons of the strip that a person sees there, from left to right, and those that are off. */
-const buttons = () => run<string[]>(0, `[...document.querySelectorAll(".strip .tall")].filter(button => button.checkVisibility()).map(button => button.id + (button.disabled ? " off" : ""))`);
+/** The buttons of the strip that a person sees there beside the account, from left to right, and those that are off. */
+const buttons = () => run<string[]>(0, `[...document.querySelectorAll(".strip .tall:not(#account)")].filter(button => button.checkVisibility()).map(button => button.id + (button.disabled ? " off" : ""))`);
 const strips = async (...wanted: string[]) => {
   let seen: string[] = [];
   await until(async () => String(seen = await buttons()) === String(wanted), "The strip has " + wanted).catch(error => { throw new Error(`${error.message}. It has ${seen}`); });
