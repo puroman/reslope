@@ -117,7 +117,7 @@ export function Controls({ full, onFull, library, slug, title, page, edges, tag,
         ...(away ? [{ title: t("Open the latest version"), icon: "outdated" as const, onPress: away }] : []), ...items,
       ]} />
       {tag !== undefined && <Pressable accessibilityRole="button" accessibilityLabel={t("{version}. Versions", { version: tag })} disabled={offline} onPress={onVersions}
-        className="absolute top-2 self-center rounded-full border border-border bg-popover px-3 py-1 active:opacity-70"><Text className="text-[13px]/[18px] text-text-secondary">{tag}</Text></Pressable>}
+        className="absolute top-2 self-center rounded-full border border-border bg-popover px-3 py-1 active:opacity-70"><Text className="text-xs text-text-secondary">{tag}</Text></Pressable>}
       {said && <Message {...said} key={said.key} />}
     </>
   );

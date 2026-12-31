@@ -14,11 +14,11 @@ export interface NoticeProps {
 export function Notice({ kind, icon, title, text }: NoticeProps) {
   const warning = kind === "warning";
   return (
-    <View className={`flex-row gap-2.5 px-4 py-3.5 ios:rounded-[18px] android:rounded-2xl ${warning ? "bg-warning/12 dark:bg-warning/16" : "bg-danger-subtle"}`}>
+    <View className={`flex-row gap-2.5 px-4 py-3.5 ios:rounded-note android:rounded-2xl ${warning ? "bg-warning/12 dark:bg-warning/16" : "bg-danger-subtle"}`}>
       <Icon name={icon} size={22} color={warning ? "warning-foreground" : "destructive"} />
       <View className="shrink grow gap-0.5">
-        <Text className={`text-base/[22px] font-medium ${warning ? "text-warning-foreground" : "text-foreground"}`}>{title}</Text>
-        <Text className="text-[15px]/[21px] text-text-secondary">{text}</Text>
+        <Text className={`text-base/5.5 font-medium ${warning ? "text-warning-foreground" : "text-foreground"}`}>{title}</Text>
+        <Text className="text-md/5.25 text-text-secondary">{text}</Text>
       </View>
     </View>
   );

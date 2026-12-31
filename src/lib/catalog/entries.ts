@@ -18,16 +18,20 @@ export function afterEntry({ sort, cursor }: DirectoryQuery): Boundary | undefin
 }
 
 type Row = Record<string, unknown>;
+export type TemplateEntry = Extract<DirectoryEntry, { kind: "template" }>;
 
 /** A page has one row per picture. The cursor always follows the entry, including all its pictures. */
-export function entryPage(query: DirectoryQuery & { pageSize: number }, rows: Row[]) {
+export function entryPage(query: DirectoryQuery & { pageSize: number }, rows: Row[], templates: ReadonlyMap<string, TemplateEntry>) {
   const total = Number(rows[0].entry_total);
   const entries: DirectoryEntry[] = [];
   let last: Row | undefined;
   for (const row of rows) {
     if (!row.entry_key) continue;
     if (row.entry_key !== last?.entry_key) {
-      entries.push(row.collection_id == null ? { kind: "artifact", slug: String(row.slug) } : {
+      const template = templates.get(String(row.entry_key));
+      if (template) entries.push(template);
+      else if (row.collection_id == null) entries.push({ kind: "artifact", slug: String(row.slug) });
+      else entries.push({
         kind: "collection", id: String(row.collection_id), name: String(row.entry_title),
         updatedAt: Number(row.entry_time), count: Number(row.entry_count), previews: [],
       });

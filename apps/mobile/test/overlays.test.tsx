@@ -8,6 +8,7 @@ import * as iosMenu from "../src/parts/menu.tsx";
 import * as androidMenu from "../src/parts/menu.android.tsx";
 import * as iosMessage from "../src/parts/message.tsx";
 import * as androidMessage from "../src/parts/message.android.tsx";
+import { headerMenu } from "../src/parts/header-menu.android.tsx";
 import { Behind } from "../src/parts/contrast.ts";
 import * as iosSheet from "../src/parts/sheet.tsx";
 import * as androidSheet from "../src/parts/sheet.android.tsx";
@@ -37,6 +38,20 @@ const systems = {
   iPhone: { ...iosMenu, ...iosMessage, ...iosSheet },
   Android: { ...androidMenu, ...androidMessage, ...androidSheet },
 };
+
+it("gives Android's menu of a header the app's own colors, titles and a menu for the tags", async () => {
+  const choice = (title: string, on: boolean) => ({ title, on, onPress: call(title) });
+  await draw(<>{headerMenu({ icon: "display", label: "Display", items: [choice("Grid", true), choice("List", false)], also: { title: "Filters", items: [choice("Pinned", false)], more: { title: "Tags", icon: "tag", items: [choice("report", true)] } } })}</>);
+  await press(named("Display"));
+  assert.match(document.querySelector("nav")!.textContent!, /Filters/);
+  const fill = (name: string) => [...document.querySelectorAll("nav [role=switch]")].find(each => each.textContent === name)!.getAttribute("data-fill");
+  assert.deepEqual([fill("Grid"), fill("List")], ["bg-active", "tone"]);
+  await press(named("Tags"));
+  assert.equal(fill("report"), "bg-active");
+  await press(named("report"));
+  assert.equal(document.querySelector("nav"), null, "a choice closes both menus");
+  assert.deepEqual(calls, ["report"]);
+});
 
 // The same properties have to say and do the same on both systems.
 for (const [system, { Menu, Message, Sheet }] of Object.entries(systems)) {

@@ -37,8 +37,9 @@ export function parseDirectoryQuery(
   const kind: DirectoryKindFilter =
     rawKind === "single" || rawKind === "folder" || rawKind === "document" ? rawKind : "all";
   const page = Number(params.get("page") ?? 0);
+  const entries = params.get("entries");
   return {
-    ...(params.get("entries") === "mixed" && { entries: "mixed", cursor: params.get("cursor") ?? undefined }),
+    ...((entries === "mixed" || entries === "search") && { entries, cursor: params.get("cursor") ?? undefined }),
     page: Number.isSafeInteger(page) ? Math.max(0, Math.min(100000, page)) : 0,
     pageSize: parseDirectoryPageSize(params.get("pageSize")),
     q: (params.get("q") ?? "").trim().slice(0, 200),
@@ -57,7 +58,7 @@ export function parseDirectoryQuery(
 
 export type FeedRelationship = "owned" | "shared" | "public";
 
-export type DirectoryEntry = Extract<FeedEntry, { kind: "artifact" }>
+export type DirectoryEntry = Exclude<FeedEntry, { kind: "collection" }>
   | Omit<Extract<FeedEntry, { kind: "collection" }>, "previews"> & { previews: string[] };
 
 export interface DirectoryPage {
