@@ -1,11 +1,13 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { generate } from "./palette.mjs";
+import { tint } from "../../apps/desktop/src/app/tint.ts";
+import { checkDesktop, generate } from "./palette.mjs";
 
 const design = new URL("../../packages/ui/design/", import.meta.url);
 
 function main(check) {
   const { files, contrastFailures } = generate();
+  if (check) contrastFailures.push(...checkDesktop(tint));
   if (contrastFailures.length) throw new Error(contrastFailures.join("\n"));
   if (!check) mkdirSync(design, { recursive: true });
   for (const [file, css] of Object.entries(files)) {

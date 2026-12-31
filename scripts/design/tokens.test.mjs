@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { checkTextContrast, generate, themes } from "./palette.mjs";
+import { tint } from "../../apps/desktop/src/app/tint.ts";
+import { checkDesktop, checkPalettes, generate, themes } from "./palette.mjs";
 
 test("emits deterministic stylesheets for the approved palette", () => {
   const { files } = generate();
@@ -19,16 +20,29 @@ test("emits deterministic stylesheets for the approved palette", () => {
   assert.ok(compact.length < full.length);
 });
 
-test("checks WCAG AA text contrast against the rendered palette", () => {
-  assert.deepEqual(generate().contrastFailures, []);
-  const gray = L => ({ L, C: 0, H: 0 });
-  const names = generate().files["tokens.css"].match(/(?<=--)[\w-]+(?=:)/g).map(name => name.replace(/^color-/, ""));
-  const colors = Object.fromEntries(names.map(name => [name, gray(/foreground|text|^on-|^border-field$|^(sidebar-)?ring$/.test(name) ? 0 : 1)]));
-  colors.success = colors.destructive = gray(0);
-  colors["destructive-foreground"] = gray(1);
-  assert.deepEqual(checkTextContrast({ light: colors }), []);
-  assert.deepEqual(checkTextContrast({ light: { ...colors, "card-foreground": gray(.7) } }),
-    ["light card-foreground on card: 2.67:1 (requires 4.5:1)"]);
+test("rejects weak web text and focus rings", () => {
+  const { files } = generate();
+  const css = files["tokens.css"].replace(/--card-foreground: [^;]+/, "--card-foreground: oklch(70% 0 0)")
+    .replace(/--ring: [^;]+/, "--ring: #ffffff");
+  const failures = checkPalettes({ ...files, "tokens.css": css });
+  assert.ok(failures.includes("Web light card-foreground on card: 2.67:1 (requires 4.5:1)"));
+  assert.ok(failures.includes("Web light ring on card: 1.00:1 (requires 3:1)"));
+});
+
+for (const [name, system] of [["iPhone", "ios"], ["Android", "android"]]) {
+  test(`rejects a weak ${name} pair without changing the other phone`, () => {
+    const { files } = generate();
+    const css = files["native.css"].replace(new RegExp(`(@variant ${system} [^}]*--dark-grouped: )[^;]+`), "$1#ffffff");
+    const failures = checkPalettes({ ...files, "native.css": css });
+    assert.ok(failures.some(line => line.startsWith(`${name} dark foreground on grouped:`)));
+    assert.ok(failures.every(line => line.startsWith(name)));
+  });
+}
+
+test("rejects quiet desktop text that disappears only while pressing a button", () => {
+  assert.deepEqual(checkDesktop(tint), []);
+  const failures = checkDesktop(back => back === "#777777" ? { ...tint(back), press: tint(back).quiet } : tint(back));
+  assert.ok(failures.includes("Desktop #777777 quiet on press: 1.00:1 (requires 4.5:1)"));
 });
 
 const block = (css, selector) => css.slice(css.indexOf(selector + " {")).match(/\{([^}]*)\}/)[1];
