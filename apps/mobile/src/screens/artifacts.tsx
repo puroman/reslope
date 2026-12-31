@@ -51,7 +51,7 @@ function useCards(library: Library, where: Where = {}) {
 
 /** Both destinations keep their scroll position. Collections load on the first visit, or to check existing shortcuts. */
 export function Artifacts({ sidebar, quiet, onCopy }: { sidebar: SidebarProps; quiet?: boolean; onCopy: (copy: Copy) => void }) {
-  const { library, inCollections, onFolder } = sidebar, { copies, collectionPins, keepIcons } = useData();
+  const { library, inCollections, onFolder } = sidebar, { copies, collectionPins, keepIcons, keptIcon } = useData();
   const { feed, lookAtList, lookAtShelf, card } = useCards(library);
   const [collections, setCollections] = useState(() => collectionPins(library));
   const [visited, setVisited] = useState(collections.length > 0);
@@ -72,13 +72,16 @@ export function Artifacts({ sidebar, quiet, onCopy }: { sidebar: SidebarProps; q
     }
     let here = true;
     void copies.pins(library).then(found => {
-      if (here) setLocal(found.map(({ slug, title, kind, cover, pin }) => ({
-        slug, title, kind, cover, own: false, pinned: true, updatedAt: pin!.updatedAt, official: !!pin!.version,
-        page: `/s/${slug}${pin!.version ? `?version=${encodeURIComponent(pin!.version)}` : ""}`,
-      })));
+      if (here) setLocal(found.map(({ slug, title, kind, cover, version, pin }) => {
+        const artifact: Artifact = {
+          slug, title, kind, cover, own: false, pinned: true, updatedAt: pin!.updatedAt, official: !!pin!.version,
+          page: `/s/${slug}${pin!.version ? `?version=${encodeURIComponent(pin!.version)}` : ""}`,
+        }, withIcon = { ...artifact, icon: version };
+        return keptIcon(library, withIcon) ? withIcon : artifact;
+      }));
     }).catch(() => {});
     return () => { here = false; };
-  }, [library, copies, keepIcons, feed.pinned, feed.partialPins, feed.round]);
+  }, [library, copies, keepIcons, keptIcon, feed.pinned, feed.partialPins, feed.round]);
   const pinned = feed.pinned ?? local;
   return (
     <>
