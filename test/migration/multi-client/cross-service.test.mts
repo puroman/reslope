@@ -6,7 +6,7 @@ import test from "node:test";
 import { feedAccounts } from "../../../apps/api/test/feed-fixture.mts";
 import { openMcp } from "../../../apps/api/test/publication-fixture.mts";
 import { installCli } from "./cli.mts";
-import { approveDevice, assertPreviewFrame, mountPath, openPage, startClientHarness } from "./fixture.mts";
+import { approveDevice, assertPreviewFrame, mountPath, openPage, signedInAs, startClientHarness } from "./fixture.mts";
 import { assertNativeOAuth } from "./native-oauth.mts";
 import type { TestContext } from "node:test";
 import type { Browser, Page } from "puppeteer-core";
@@ -23,9 +23,7 @@ async function assertBrowserArtifact(page: Page, publicUrl: string, slug: string
   const artifact = `main [data-artifact-id="${slug}"]`;
   const detailPath = basePath + "/s/" + encodeURIComponent(slug);
   await openPage(page, publicUrl + "/?" + new URLSearchParams({ q: title, scope: "owned" }));
-  await page.waitForSelector(".app-account .account-trigger > button");
-  assert.equal(await page.$eval(".app-account .account-trigger > button", (element: any) => element.getAttribute("aria-label")),
-    feedAccounts.owner.displayName);
+  await signedInAs(page, feedAccounts.owner.displayName);
   assert.equal(await page.$eval(".skip-link", (element: any) => element.getAttribute("href")), "#main");
   assert.ok(await page.$("main#main"));
   assert.equal(await page.$eval("main [data-result-count]", (output: any) => output.dataset.resultCount), "1");

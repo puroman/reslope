@@ -4,7 +4,7 @@ import { useEffect, useState, type ComponentProps, type ComponentRef, type React
 import { Dimensions, Keyboard, Platform, ScrollView, useWindowDimensions, View, type ScrollViewProps } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { t } from "@/i18n";
-import { useColors } from "@/theme";
+import { typeStep, useColors } from "@/theme";
 import { useBusy } from "./busy";
 import { icons, type IconName } from "./icons";
 import { MenuItems, type MenuGroup } from "./menu";
@@ -72,7 +72,7 @@ export function Sheet({ open, onClose, title, count, button, resizable, scrolls,
   const round = ({ icon, label, onPress, menu }: NonNullable<SheetProps["button"]>) => {
     const look = [accessibilityLabel(label), buttonStyle(glass ? "glass" : "bordered"), buttonBorderShape("circle"), controlSize("large")];
     // The frame makes all buttons the same size, whatever the shape of the symbol.
-    const symbol = <Image systemName={icons[icon] as ComponentProps<typeof Image>["systemName"]} modifiers={[font({ size: 17, weight: "medium" }), frame({ width: 20, height: 20 })]} />;
+    const symbol = <Image systemName={icons[icon] as ComponentProps<typeof Image>["systemName"]} modifiers={[font({ size: typeStep("lg").fontSize, weight: "medium" }), frame({ width: 20, height: 20 })]} />;
     return menu
       ? <Menu label={symbol} modifiers={[menuStyle("button"), menuOrder("fixed"), ...look]}><MenuItems groups={menu} /></Menu>
       : <Button onPress={onPress} modifiers={look}>{symbol}</Button>;

@@ -58,7 +58,7 @@ html[data-canvas-tone="light"] [data-on-canvas], :root {
   --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23777' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --glass: color-mix(in oklch, var(--card) 76%, transparent);
   --glass-strong: color-mix(in oklch, var(--card) 92%, transparent);
-  --glass-panel: color-mix(in srgb, color-mix(in srgb, var(--reader-canvas, var(--card)), var(--card)) 55%, transparent);
+  --glass-panel: color-mix(in srgb, var(--card) 66%, transparent);
   color-scheme: light;
 }
 html[data-canvas-tone="dark"] [data-on-canvas], html[data-theme="dark"] {
@@ -120,7 +120,7 @@ html[data-canvas-tone="dark"] [data-on-canvas], html[data-theme="dark"] {
   --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23aaa' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --glass: color-mix(in oklch, var(--card) 86%, transparent);
   --glass-strong: color-mix(in oklch, var(--card) 95%, transparent);
-  --glass-panel: color-mix(in srgb, color-mix(in srgb, var(--reader-canvas, var(--card)), var(--card)) 45%, transparent);
+  --glass-panel: color-mix(in srgb, var(--card) 68%, transparent);
   color-scheme: dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -183,10 +183,12 @@ html[data-canvas-tone="dark"] [data-on-canvas], html[data-theme="dark"] {
     --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23aaa' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
     --glass: color-mix(in oklch, var(--card) 86%, transparent);
     --glass-strong: color-mix(in oklch, var(--card) 95%, transparent);
-    --glass-panel: color-mix(in srgb, color-mix(in srgb, var(--reader-canvas, var(--card)), var(--card)) 45%, transparent);
+    --glass-panel: color-mix(in srgb, var(--card) 68%, transparent);
     color-scheme: dark;
   }
 }
+html[data-canvas-tone="light"] [data-on-canvas] { --muted-foreground: oklch(33.0% 0.017 286); --color-text-secondary: oklch(33.0% 0.017 286); }
+html[data-canvas-tone="dark"] [data-on-canvas] { --muted-foreground: oklch(93.0% 0.006 286); --color-text-secondary: oklch(93.0% 0.006 286); }
 
 :root {
   /* Type: one shorthand per role. Components use `font: var(--type-*)`, never raw sizes. */
