@@ -1,6 +1,6 @@
 # Reslope phone app
 
-The start of an app for iPhone and Android, built on Expo and React Native. It asks for the address of your server, says whether the app can use it, and signs you in with the phone's browser. You can add more servers and accounts and switch between them. It shows your artifacts with their pictures and opens every one on the whole screen. The browser opens only when you ask for it. It runs in an iOS simulator and an Android emulator. There is no build for a phone yet. [The help page](../../docs/PHONE.md) is for people who use it.
+The start of an app for iPhone and Android, built on Expo and React Native. It asks for the address of your server, says whether the app can use it, and signs you in with the phone's browser. You can add more servers and accounts and switch between them. It shows your artifacts with their pictures and opens every one on the whole screen. The browser opens only when you ask for it. It runs in an iOS simulator and an Android emulator. [The help page](../../docs/PHONE.md) is for people who use it.
 
 From the repository root, with Bun 1.5:
 
@@ -10,6 +10,21 @@ bun run --cwd apps/mobile bundle
 ```
 
 `bundle` writes the JavaScript for both systems to `apps/mobile/dist`. Expo's command line needs Node.js 22.13 or later, or 24.3 or later.
+
+## TestFlight updates
+
+Only official iOS builds opt in. In the release shell, export `RESLOPE_TESTFLIGHT=1`
+before generating the iOS project and keep it set through the archive. Check that
+`ios/Reslope/Supporting/Expo.plist` enables updates on the `testflight` channel.
+Without this variable, builds use the embedded bundle and never contact the update service.
+
+The app starts from its last usable bundle while it checks for an update. A download
+takes effect at the next cold start. For an approved JavaScript or asset fix, run
+`RESLOPE_TESTFLIGHT=1 bunx eas-cli update --channel testflight --platform ios --environment production --message "Describe the fix"`
+from this folder. Compare the iOS runtime fingerprint with the installed build first.
+A different fingerprint needs a new archive. To withdraw a faulty update, use
+`bunx eas-cli update:rollback` with the same variable set and select the affected
+channel and runtime.
 
 ## Run it on a simulator or an emulator
 
