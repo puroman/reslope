@@ -687,7 +687,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
           folder: url.searchParams.get("folder") ?? "all",
           sharing: url.searchParams.get("sharing") ?? "all",
         },
-        viewer: { userId: guest ? "synthetic-private-guest-id" : "synthetic-private-user-id", displayName: guest ? null : "Sample Member", guest },
+        viewer: { userId: guest ? "synthetic-private-guest-id" : actor === "admin" ? "synthetic-private-admin-id" : "synthetic-private-user-id", displayName: guest ? null : "Sample Member", guest },
         folders: { folders: [{ id: "work", name: "Work", createdAt: 1 }], assign: {} },
         counts: { all: listing.total, unfiled: listing.total, byId: {} },
         permissions: focusSurfaces ? Object.fromEntries(listing.sites.map(site => [site.slug,
