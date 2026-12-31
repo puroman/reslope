@@ -83,7 +83,7 @@ export function Header({ title, menu, onCancel, action: finish, hidden, solid, c
   );
   return (
     <>
-      <Stack.Screen options={{ headerShown: !hidden, title, ...(solid && { headerTransparent: false, headerStyle: { backgroundColor: color ?? background }, headerTintColor: ink, headerShadowVisible: true }), ...(menu && {
+      <Stack.Screen options={{ headerShown: !hidden, title, ...(solid && { headerTransparent: false, headerStyle: { backgroundColor: color ?? background }, headerTintColor: ink, headerShadowVisible: true, ...(color && { headerUserInterfaceStyle: isDark(color) ? "dark" as const : "light" as const }) }), ...(menu && {
         headerTitle: menu.hideTitle ? "" : title,
         ...(Platform.OS !== "ios" && { headerLeft: () => <ServerButton {...menu} /> }),
       }) }} />
