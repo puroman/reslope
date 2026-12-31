@@ -100,6 +100,13 @@ Generate tokens with `bun scripts/design/tokens.mjs`. Run `bun run lint` and
 motion, limits breakpoints and selector specificity, and keeps `ds-*` classes
 out of stylesheets.
 
+On Linux, set `E2E_CHROME` to the Chrome executable and run `bun run check:gallery`.
+It compares the full gallery in light and dark, pixel by pixel. If it fails, look in
+`test-results/gallery/` for the saved and current pictures and the changes in pink.
+Use the same Linux fonts and Chrome version (Chrome Headless Shell 159.0.8154.112)
+when comparing or renewing pictures. For an intentional change, run `bun run update:gallery`
+and review both files in `test/design-gallery/pictures/` before committing.
+
 ## Verify the affected components
 
 Bun runs the scripts, tests and both servers. Use the package scripts to build and typecheck. They use TypeScript 7.1.2 via
