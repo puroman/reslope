@@ -147,7 +147,8 @@ it("keeps saved files pinned and rejects stale sources, grants and revoked membe
   const live = await ok(owner.headers, "", "POST", { ...save, requestId: "workspace-pinned", scope: "workspace" });
   const outsider = await signIn();
   await rbacQuery("DELETE FROM tenant_members WHERE user_id=$1", [outsider.id]);
-  expect((await send(outsider.headers, "/" + live.id)).status).toBe(403);
+  expect((await send(outsider.headers)).status).toBe(403);
+  expect((await send(outsider.headers, "/" + live.id)).status).toBe(404);
   const update = await app.request(request("/api/v1/artifacts/" + site.slug + "/edit?expected_version=" + save.versionId,
     owner.headers, "POST", { path: "components/chart.js", content: "export const n = 99" }));
   expect(update.status).toBe(200);
@@ -369,6 +370,13 @@ it("opens a shared address in whichever workspace has the template, and only for
   const absent = await hidden(outsider.headers, "/template_absent");
   expect(await hidden(outsider.headers, path)).toBe(absent);
   expect(await hidden(other.headers, "/" + personal.id)).toBe(absent);
+  // The default workspace is closed: the other one still opens, and nothing tells a colleague's template from an unknown id.
+  await rbacQuery("UPDATE tenants SET disabled_at=1 WHERE id='init'");
+  expect((await send(other.headers)).status).toBe(403);
+  expect(await ok(other.headers, path)).toMatchObject({ workspaceId: "orchard" });
+  expect(await hidden(other.headers, "/" + personal.id)).toBe(absent);
+  expect(await hidden(other.headers, "/template_absent")).toBe(absent);
+  await rbacQuery("UPDATE tenants SET disabled_at=NULL WHERE id='init'");
   await rbacQuery("DELETE FROM role_bindings WHERE resource_site_id=$1", [snapshot.id]);
   expect(await hidden(other.headers, path)).toBe(absent);
   await rbacQuery("DELETE FROM tenant_members WHERE user_id=$1 AND tenant_id='orchard'", [other.id]);
