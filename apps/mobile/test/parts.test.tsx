@@ -37,14 +37,14 @@ describe("a header in the color of the page below", () => {
     Platform.OS = "ios";
     for (const [color, style] of [["#0a0f1e", "dark"], ["#ffffff", "light"]] as const) {
       await draw(<Header title="Plan" solid color={color} />);
-      assert.equal(bars.header!.headerUserInterfaceStyle, style, color);
+      assert.equal(header.options!.headerUserInterfaceStyle, style, color);
     }
   });
 
   it("has no shadow on Android, which would make a white one grey", async () => {
     Platform.OS = "android";
     await draw(<Header title="Plan" solid color="#ffffff" />);
-    assert.equal(bars.header!.headerShadowVisible, false);
+    assert.equal(header.options!.headerShadowVisible, false);
   });
 });
 
