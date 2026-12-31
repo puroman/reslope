@@ -4,11 +4,12 @@
   if (!token || location.origin !== "https://reslope.dev" || navigator.globalPrivacyControl || navigator.doNotTrack === "1") return;
 
   const script = document.createElement("script");
-  script.src = "https://eu-assets.i.posthog.com/static/array.js";
+  script.src = "https://clear.reslope.dev/static/array.js";
   script.referrerPolicy = "no-referrer";
   script.onload = () => {
     window.posthog?.init(token, {
-      api_host: "https://eu.i.posthog.com",
+      api_host: "https://clear.reslope.dev",
+      ui_host: "https://eu.posthog.com",
       cookieless_mode: "always",
       person_profiles: "never",
       autocapture: false,
