@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Customer Interviews</title>
+<style>
+  
+  :root {
+    --bg: #fafafa;
+    --surface: #ffffff;
+    --muted: #f4f4f5;
+    --border: #e4e4e7;
+    --ink: #18181b;
+    --sub: #52525b;
+    --accent: #fda4af;
+    --accent2: #be123c;
+  }
+  html[data-theme="dark"] {
+    --bg: #111214;
+    --surface: #181a20;
+    --muted: #22252e;
+    --border: rgba(255,255,255,0.10);
+    --ink: #f4f4f5;
+    --sub: #a1a1aa;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 48px 28px 80px;
+    background: var(--bg);
+    color: var(--ink);
+    font: 400 15px/1.55 -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 820px; margin: 0 auto; display: grid; gap: 20px; }
+  .eyebrow { display: inline-flex; align-items: center; gap: 8px; font: 600 11px/1 ui-monospace, Menlo, monospace; letter-spacing: .04em; text-transform: uppercase; color: var(--accent2); }
+  html[data-theme="dark"] .eyebrow { color: var(--accent); }
+  .dot { width: 8px; height: 8px; border-radius: 99px; background: var(--accent); }
+  h1 { margin: 0; font: 600 28px/1.2 inherit; letter-spacing: -0.02em; }
+  .lead { margin: 0; color: var(--sub); font-size: 15px; max-width: 64ch; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 18px; display: grid; gap: 8px; }
+  .metric-label { font-size: 12px; color: var(--sub); }
+  .metric-val { font: 600 26px/1.1 inherit; letter-spacing: -0.02em; }
+  .badge { display: inline-flex; align-items: center; gap: 6px; width: fit-content; padding: 3px 9px; border-radius: 99px; font: 500 12px/1.3 inherit; background: var(--muted); color: var(--sub); }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; }
+  button {
+    font: 500 13px/1 inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--surface); color: var(--ink); cursor: pointer; transition: background .15s;
+  }
+  button:hover { background: var(--muted); }
+  button[data-active="true"] { background: var(--accent2); color: #fff; border-color: transparent; }
+  .spec-box { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 20px; display: grid; gap: 12px; }
+  .row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-top: 1px solid var(--border); gap: 12px; }
+  .row:first-of-type { border-top: 0; padding-top: 0; }
+  .code { font: 400 12px/1.5 ui-monospace, Menlo, monospace; padding: 12px 14px; border-radius: 10px; background: var(--muted); overflow-x: auto; }
+  .quote { padding: 12px 14px; border-left: 3px solid var(--accent); background: var(--muted); border-radius: 0 10px 10px 0; font-size: 14px; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="eyebrow"><span class="dot"></span>Reslope Artifact · FOLDER · v1</div>
+    <h1>Customer Interviews</h1>
+    <p class="lead">What five teams said about sharing.</p>
+
+    <div class="controls" id="tabs">
+      <button type="button" data-tab="overview" data-active="true">Overview</button>
+      <button type="button" data-tab="tokens">Surface &amp; Tokens</button>
+      <button type="button" data-tab="checklist">Verification</button>
+    </div>
+
+    <div class="grid" id="panel-overview">
+      <div class="card">
+        <div class="metric-label">Versions published</div>
+        <div class="metric-val">1</div>
+        <div class="badge">Latest active</div>
+      </div>
+      <div class="card">
+        <div class="metric-label">Access level</div>
+        <div class="metric-val" style="text-transform:capitalize">team</div>
+        <div class="badge">Author · Maya Chen</div>
+      </div>
+      <div class="card">
+        <div class="metric-label">Canvas tint</div>
+        <div class="metric-val" style="font-family:ui-monospace,monospace;font-size:20px">#fafafa</div>
+        <div class="badge">Adaptive chrome sync</div>
+      </div>
+    </div>
+
+    <div class="spec-box" id="panel-body">
+      <strong>Key design note</strong>
+      <div class="quote">Pinned shortcuts show 20px icons beside titles in the sidebar rail, keeping 8px corners so artifact marks stay distinct from circular people avatars.</div>
+      <div class="row"><span>Sandbox isolation</span><span class="badge">Opaque origin · no cookies</span></div>
+      <div class="row"><span>Reader theme sync</span><span class="badge">postMessage canvas + theme</span></div>
+      <div class="row"><span>Contrast gate</span><span class="badge">WCAG AA (4.5:1 text / 3:1 edge)</span></div>
+    </div>
+  </div>
+  <script>
+    (function () {
+      var FIELD = "__artifactCanvas";
+      var root = document.documentElement;
+      function rgb(c) {
+        try {
+          var ctx = document.createElement("canvas").getContext("2d");
+          ctx.canvas.width = ctx.canvas.height = 1;
+          ctx.fillStyle = c;
+          ctx.fillRect(0, 0, 1, 1);
+          var d = ctx.getImageData(0, 0, 1, 1).data;
+          return "rgb(" + d[0] + ", " + d[1] + ", " + d[2] + ")";
+        } catch { return "rgb(255, 255, 255)"; }
+      }
+      function sendColor() {
+        var bg = getComputedStyle(document.body).backgroundColor || "#fafafa";
+        var color = rgb(bg);
+        try {
+          var msg = {};
+          msg[FIELD] = color;
+          parent.postMessage(msg, "*");
+          parent.postMessage({ type: "reslope:mock-edges", top: color, bottom: color }, "*");
+        } catch {}
+      }
+      window.addEventListener("message", function (ev) {
+        if (!ev.data || typeof ev.data !== "object") return;
+        var theme = ev.data[FIELD];
+        if ((theme === "light" || theme === "dark") && true) {
+          root.dataset.theme = theme;
+          sendColor();
+        }
+      });
+      var panels = {
+        overview: document.getElementById("panel-body").innerHTML,
+        tokens: '<strong>Token bindings</strong><div class="code">--background: ' + '#fafafa' + '\n--brand: #74e1db (oklch(83.5% 0.099 187))\n--radius: 8px · --control-md: 32px</div>',
+        checklist: '<strong>Interactive checks</strong><div class="row"><span>Anchored comments &amp; replies</span><span class="badge">Ready</span></div><div class="row"><span>Desktop strip color tinting</span><span class="badge">Active</span></div><div class="row"><span>Mobile ReaderGroup edge adaptation</span><span class="badge">Active</span></div>'
+      };
+      document.querySelectorAll("#tabs button").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          document.querySelectorAll("#tabs button").forEach(function (b) { b.dataset.active = "false"; });
+          btn.dataset.active = "true";
+          document.getElementById("panel-body").innerHTML = panels[btn.dataset.tab] || panels.overview;
+        });
+      });
+      window.addEventListener("DOMContentLoaded", sendColor);
+      window.addEventListener("load", sendColor);
+      setTimeout(sendColor, 60);
+    })();
+  </script>
+</body>
+</html>
