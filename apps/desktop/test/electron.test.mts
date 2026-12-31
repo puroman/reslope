@@ -403,11 +403,11 @@ async function startWithServers(path = "") {
   await switchTo(2, "Studio", 1, 2);
   await drawn(2);
 }
-/** Switches with the keyboard and waits until the sidebar shows the name, if it is open. A click before that can get lost, because the strip is drawn again. */
+/** Switches with the keyboard and waits until the sidebar shows the name, if it is open and the page is not an artifact. A click before that can get lost, because the strip is drawn again. */
 async function switchTo(place: number, name: string, from: number, view: number) {
   await ask("key", from, String(place), [modifier]);
   await eventually(() => ask("order"), [0, view]);
-  await eventually(async () => await ask("run", 0, `document.documentElement.dataset.rail === "closed"`) ? name : shows(".switch b"), name);
+  await eventually(async () => await ask("run", 0, `document.documentElement.dataset.rail === "closed" || !!document.querySelector(".strip .name")`) ? name : shows(".switch b"), name);
 }
 /** The smallest window. Resolves when the app's own view has taken its size. */
 async function makeSmall() {

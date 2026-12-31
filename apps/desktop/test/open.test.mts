@@ -712,7 +712,7 @@ it("gives the strip the colour of the artifact on the screen", async () => {
   const [orange, dark, white, unknown, second] = await Promise.all([publish(acme, "Orange", page("oklch(0.7 0.2 40)", own)), publish(acme, "Dark", page("#10182b")), publish(acme, "White", page("#fff")),
     publish(acme, "See-through", page("rgba(255, 0, 0, .5)")), publish(acme, "For the team", page("#0a7d5a"))]);
   await acme.ask(`/artifacts/${second.slug}/sharing`, json({ visibility: "team" }, "PUT"));
-  const strip = () => run<string>(0, `getComputedStyle(document.querySelector(".strip")).backgroundColor`), usual = await strip();
+  const strip = () => run<string>(0, `getComputedStyle(document.querySelector(".strip")).backgroundColor`), usual = "oklch(0.964 0.002 286)";
   const has = (color: string, what: string) => until(async () => await strip() === color, `${what}: the strip is not ${color}`);
   const theme = (mode: string) => run(acme.view, `{ localStorage.setItem("reslope:theme", "${mode}"); void dispatchEvent(new StorageEvent("storage", { key: "reslope:theme" })); }`);
   const open = async ({ slug }: { slug: string }) => go(acme, "/s/" + slug);
@@ -746,7 +746,8 @@ it("gives the strip the colour of the artifact on the screen", async () => {
   await open(orange);
   await has(color, "Orange again");
   await go(acme, "/");
-  await has("oklch(0.964 0.002 286)", "The library");
+  // The page is what is behind the strip there.
+  await has("rgba(0, 0, 0, 0)", "The library");
 
   const colleague = await addColleague(), of = async () => (await run<{ servers: { id: string; current: boolean }[] }>(0, "reslope.state()")).servers.find(({ current }) => current)!.id;
   const id = await of();
@@ -1034,7 +1035,7 @@ it("keeps the button for the comments on while a new version waits for somebody 
   assert.equal(await run(view, `document.querySelector(".comment-draft-recovery")?.textContent.includes(${JSON.stringify(thought)})`), true);
 });
 
-it("leaves only the way back and the open comments in the strip when the access ends while the person writes", async () => {
+it("leaves only the way back and Full screen in the strip when the access ends while the person writes, and keeps the text", async () => {
   const { slug } = await publish(acme, "Budget"), change = (policy: object) => acme.ask(`/artifacts/${slug}/main-sharing`, json({ action: "custom", policy }, "PUT"));
   await change({ audience: "login", comments: true });
   const { view, ask } = await addColleague(), place = { ...acme, ask, view };
@@ -1043,9 +1044,8 @@ it("leaves only the way back and the open comments in the strip when the access 
   await write(place, thought);
   await change({ audience: "private", comments: true });
   await until(() => run(view, `document.body.innerText.includes("This page is no longer open to you.")`), "The page does not close", 25_000);
-  await strips("back", "comments");
-  assert.deepEqual(await open(), ["comments"]);
-  assert.equal(await run(view, field + ".value"), thought);
+  await strips("back", "full");
+  assert.equal(await run(view, `${field}?.checkVisibility() && ${field}.value`), thought);
 });
 
 it("saves a file of a folder under its own name after the question of the page", async () => {
