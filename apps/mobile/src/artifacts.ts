@@ -8,7 +8,7 @@ import { RequestError } from "@reslope/connections/requests";
 import { router } from "expo-router";
 import { fetchFor } from "@/accounts";
 import { readBytes } from "@/answer";
-import { keepCover, tidyCovers } from "@/covers";
+import { keepCover, keepIcon, tidyCovers } from "@/covers";
 import { versionOf, type Artifact, type Data, type Folder, type Library, type Page, type Pictured, type Unopened, type Version, type Where } from "@/data";
 import { folderGone } from "@/gone-folders";
 import { t } from "@/i18n";
@@ -21,6 +21,7 @@ const pageSize = 24;
 const longestTitle = 500;
 /** The server makes them at most 2 MiB large. */
 const coverSize = 4 * 1024 * 1024;
+const iconSize = 64 * 1024;
 /** One has at most 50 folders, but any number of artifacts in them. */
 const foldersSize = 4 * 1024 * 1024;
 const versionsSize = 4 * 1024 * 1024;
@@ -41,7 +42,7 @@ export async function within<T>(time: number, signal: AbortSignal, work: (signal
 }
 
 /** What the app shows of an artifact. A slug and a picture's version become part of an address and of a file's name. */
-function artifact({ slug, title, kind, relationship, authorName, updatedAt, thumbnailVersion, status, pinned }: Pick<FeedSite, "slug" | "title" | "kind" | "updatedAt" | "pinned"> & Partial<Pick<FeedSite, "relationship" | "authorName" | "thumbnailVersion" | "status">>, card?: DirectoryCardDetails): Artifact {
+function artifact({ slug, title, kind, relationship, authorName, updatedAt, thumbnailVersion, iconVersion, status, pinned }: { iconVersion?: string } & Pick<FeedSite, "slug" | "title" | "kind" | "updatedAt" | "pinned"> & Partial<Pick<FeedSite, "relationship" | "authorName" | "thumbnailVersion" | "status">>, card?: DirectoryCardDetails): Artifact {
   const target = status?.recommended, version = target?.basis === "official" && target.slug === slug ? target.versionId : undefined;
   // As in the browser: the picture has to show the version that opens.
   const fits = thumbnailVersion && /^[\w.-]{1,150}$/.test(thumbnailVersion) && !card?.takenDownAt
@@ -51,6 +52,7 @@ function artifact({ slug, title, kind, relationship, authorName, updatedAt, thum
     official: status ? Boolean(status.official) && !status.draft && status.lifecycle.state === "active" : Boolean(card?.officialVersionId),
     page: `/s/${encodeURIComponent(slug)}${version ? `?version=${encodeURIComponent(version)}` : ""}`,
     cover: fits ? thumbnailVersion : undefined,
+    ...(iconVersion && /^[\w.-]{1,150}$/.test(iconVersion) && !card?.takenDownAt && { icon: iconVersion }),
   };
 }
 
@@ -223,6 +225,22 @@ export async function loadCover(library: Library, artifact: Pictured, signal: Ab
     // A picture of shared data is only good for now, so it stays in memory.
     const passing = /no-store/i.test(response.headers.get("cache-control") ?? "");
     return (passing ? undefined : keepCover(library, artifact, picture.bytes)) ?? inMemory(picture);
+  });
+}
+
+/** Versions whose icon the server cannot draw or does not show to this account. It would say the same again. */
+const without = new Set<string>();
+
+/** The same for an artifact's own icon. The server draws it anew as a PNG, whatever the author's file was. */
+export async function loadIcon(library: Library, artifact: Artifact, signal: AbortSignal) {
+  const { slug, icon } = artifact, key = `${library.id} ${slug} ${icon}`;
+  if (!icon || without.has(key)) return;
+  return within(20_000, signal, async stop => {
+    const response = await fetchFor(library.id)(`${library.baseUrl}/api/icons/${encodeURIComponent(slug)}?v=${encodeURIComponent(icon)}`, { signal: stop });
+    if (response.status === 404) without.add(key);
+    if (response.headers.get("x-icon-version") !== icon) return;
+    const picture = await readPicture(response, iconSize);
+    return picture?.type === "image/png" ? keepIcon(library, artifact, picture.bytes) ?? inMemory(picture) : undefined;
   });
 }
 
