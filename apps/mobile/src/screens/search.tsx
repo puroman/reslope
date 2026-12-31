@@ -45,7 +45,7 @@ function Results({ library, word, quiet }: { library: Library; word: string; qui
   ));
 }
 
-const Heading = ({ children }: { children: string }) => <Text accessibilityRole="header" className="px-4 pt-4 pb-1 text-[14px]/[20px] font-medium text-muted-foreground">{children}</Text>;
+const Heading = ({ children }: { children: string }) => <Text accessibilityRole="header" className="px-4 pt-4 pb-1 text-sm font-medium text-muted-foreground">{children}</Text>;
 
 function Recent({ library, onWord }: { library: Library; onWord: (word: string) => void }) {
   const { recents } = useData(), { top, bottom } = useScrollSpace();
@@ -66,7 +66,7 @@ function Recent({ library, onWord }: { library: Library; onWord: (word: string) 
         {words.map(word => (
           <Pressable key={word} accessibilityRole="button" onPress={() => onWord(word)} className="min-h-12 flex-row items-center gap-3 px-4 py-2 active:bg-bg-active">
             <Icon name="history" size={20} color="muted-foreground" />
-            <Text numberOfLines={1} className="flex-1 text-[16px]/[22px] text-foreground">{word}</Text>
+            <Text numberOfLines={1} className="flex-1 text-base/5.5 text-foreground">{word}</Text>
           </Pressable>
         ))}
       </ScrollView>

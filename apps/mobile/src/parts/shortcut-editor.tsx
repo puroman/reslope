@@ -24,13 +24,13 @@ function Artwork({ icon, size }: { icon: Icon; size: number }) {
   return (
     <View className="items-center justify-center" style={{ width: size, height: size, borderRadius: size * 0.23, backgroundColor: shortcutTiles[icon] }}>
       {icon === "reslope" ? (
-        <View className="rounded-full border-white" style={{ width: size * 0.55, height: size * 0.55, borderWidth: stroke }} />
+        <View className="rounded-full border-paper" style={{ width: size * 0.55, height: size * 0.55, borderWidth: stroke }} />
       ) : icon === "blue" ? (
         <View className="flex-row items-end" style={{ direction: "ltr", gap: stroke }}>
-          {[3, 5, 7].map(height => <View key={height} className="rounded-full bg-white" style={{ width: stroke * 1.4, height: stroke * height }} />)}
+          {[3, 5, 7].map(height => <View key={height} className="rounded-full bg-paper" style={{ width: stroke * 1.4, height: stroke * height }} />)}
         </View>
       ) : (
-        <View className="border-white" style={{ direction: "ltr", width: size * 0.52, height: size * 0.28, borderStartWidth: stroke, borderBottomWidth: stroke, transform: [{ translateY: -stroke / 2 }, { rotate: "-45deg" }] }} />
+        <View className="border-paper" style={{ direction: "ltr", width: size * 0.52, height: size * 0.28, borderStartWidth: stroke, borderBottomWidth: stroke, transform: [{ translateY: -stroke / 2 }, { rotate: "-45deg" }] }} />
       )}
     </View>
   );
@@ -43,7 +43,7 @@ function Fields({ personal, busy, change }: { personal: Choice; busy: boolean; c
         <Text className="text-base font-medium text-foreground">{t("Shortcut name")}</Text>
         <TextInput accessibilityLabel={t("Shortcut name")} value={personal.title} onChangeText={value => change({ ...personal, title: value })}
           autoCorrect={false} autoComplete="off" disableFullscreenUI enterKeyHint="done" editable={!busy} maxLength={60}
-          className="min-h-12 rounded-xl border border-border-field bg-card px-3.5 py-2 text-[16px] text-foreground focus:border-ring" />
+          className="min-h-12 rounded-xl border border-border-field bg-card px-3.5 py-2 text-plain-base text-foreground focus:border-ring" />
       </View>
       <View className="gap-1.5">
         <Text className="text-base font-medium text-foreground">{t("Icon")}</Text>
@@ -127,10 +127,10 @@ export function ShortcutEditor({ title, onClose, save }: Props) {
 
   return (
     <Modal transparent animationType="fade" supportedOrientations={["portrait", "portrait-upside-down", "landscape"]} statusBarTranslucent navigationBarTranslucent onRequestClose={close}>
-      <KeyboardAvoidingView behavior={ios ? "padding" : undefined} className="flex-1 bg-black/50">
+      <KeyboardAvoidingView behavior={ios ? "padding" : undefined} className="flex-1 bg-ink/50">
         <View collapsable={false} onAccessibilityEscape={close} accessibilityViewIsModal className="flex-1 items-center justify-center"
           style={{ marginTop: top + 12, marginBottom: bottom + 12, marginHorizontal: margin }}>
-          <View className="w-full shrink overflow-hidden rounded-[24px] bg-sheet" style={{ maxWidth: wide ? 720 : 480 }}>
+          <View className="w-full shrink overflow-hidden rounded-3xl bg-sheet" style={{ maxWidth: wide ? 720 : 480 }}>
             <ScrollView key={result ? "guide" : "edit"} className="grow-0" keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" alwaysBounceVertical={false}>
               <View className="gap-5 p-5">
                 <Text accessibilityRole="header" className="text-center text-2xl font-semibold text-foreground">{heading(result)}</Text>
@@ -148,7 +148,7 @@ export function ShortcutEditor({ title, onClose, save }: Props) {
                       <View className="gap-4" pointerEvents={busy ? "none" : "auto"} accessibilityElementsHidden={busy} importantForAccessibility={busy ? "no-hide-descendants" : "auto"}>
                         <SwitchCard title={t("Personalize shortcut")} on={Boolean(personal)} onChange={on => change(on ? { title: cleanName(title), icon: "reslope" } : undefined)} />
                         {personal && <Fields personal={personal} busy={busy} change={change} />}
-                        <Text className="text-[15px]/[21px] text-text-secondary">
+                        <Text className="text-md/5.25 text-text-secondary">
                           {ios ? t("The name and icon can be seen in Shortcuts. You’ll choose the final Home Screen icon there.")
                             : t("Anyone who sees your Home screen can see the name and icon. Your launcher will ask for confirmation.")}
                         </Text>

@@ -326,7 +326,9 @@ mock.module("react-native-gesture-handler/ReanimatedSwipeable", () => ({ default
 /** The theme the app asked for last, and the one that what lies behind the pages was made for. */
 globalThis.theme = { asked: undefined, behind: undefined, dark: false };
 mock.module("expo-system-ui", () => ({ setBackgroundColorAsync: async () => { theme.behind = theme.asked; } }));
-mock.module("uniwind", () => ({ Uniwind: { setTheme: name => { theme.asked = name; } }, useCSSVariable: names => names.map(name => name.replace("--color-", "")) }));
+/** A color is its name here. The two that a system makes its own bars by are real. */
+const variable = name => name.startsWith("--color-") ? { "--color-paper": "#ffffff", "--color-ink": "#000000" }[name] ?? name.replace("--color-", "") : 16;
+mock.module("uniwind", () => ({ Uniwind: { setTheme: name => { theme.asked = name; }, getCSSVariable: variable }, useCSSVariable: names => names.map(variable) }));
 
 /** What the web view was told last. */
 globalThis.webView = { scripts: [] };
@@ -378,7 +380,7 @@ mock.module("@expo/ui/swift-ui/modifiers", () => Object.fromEntries(
 const alert = ({ title, isPresented, onIsPresentedChange, children }) =>
   isPresented && createElement("div", { role: "alertdialog", onClick: () => onIsPresentedChange?.(false) }, title, children);
 const dialog = ({ modifiers = [], onDismissRequest, children }) => createElement("div", { ...Object.assign({}, ...modifiers), role: "alertdialog", onClick: event => { if (event.target === event.currentTarget) onDismissRequest(); } }, children);
-const menuItem = Object.assign(button, { Text: box, SupportingText: box, LeadingIcon: box, SelectedLeadingIcon: () => null });
+const menuItem = Object.assign(button, { Text: box, SupportingText: box, LeadingIcon: box, TrailingIcon: box, SelectedLeadingIcon: () => null });
 /** A plain box, unless a tap does something. */
 const tapped = ({ modifiers = [], children }) => { const { onClick, ...props } = Object.assign({}, ...modifiers); return onClick ? createElement("button", { ...props, onClick }, children) : createElement("div", null, children); };
 /** What Android was asked for last: a snackbar, which `end` finishes, and a sheet that slid away, which takes until `sliding` is done.
@@ -387,7 +389,7 @@ globalThis.androidAsked = {};
 mock.module("@expo/ui/jetpack-compose", () => ({
   Badge: box, BadgedBox: Object.assign(box, { Badge: box }), IconButton: button, FilledIconButton: button, HorizontalFloatingToolbar: box, Spacer: () => null, RNHostView: box, Snackbar: () => null,
   DropdownMenuPopup: ({ expanded, children }) => expanded && createElement("nav", null, children), DropdownMenuGroup: box, DropdownMenuItem: menuItem,
-  SelectableDropdownMenuItem: Object.assign(({ selected, onClick, children }) => createElement("button", { role: "switch", "aria-checked": selected, onClick }, children), menuItem),
+  SelectableDropdownMenuItem: Object.assign(({ selected, onClick, colors, children }) => createElement("button", { role: "switch", "aria-checked": selected, "data-fill": colors?.[selected ? "selectedContainerColor" : "containerColor"], onClick }, children), menuItem),
   // Android's Back goes to the last of them that hears it, or else it closes the sheet.
   BackHandler: ({ enabled, onBack }) => { useEffect(() => { androidAsked.back = enabled ? onBack : undefined; }); return null; },
   ModalBottomSheet: ({ ref, contentColor, navigationBarContentColor = contentColor, onDismissRequest, children }) => {

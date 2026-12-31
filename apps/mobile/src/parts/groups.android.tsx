@@ -4,16 +4,12 @@ import { clickable, fillMaxSize, fillMaxWidth, semantics } from "@expo/ui/jetpac
 import { useState, type ReactElement, type ReactNode } from "react";
 import { useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useColors, type Colors } from "@/theme";
+import { typeStep, useColors, type Colors } from "@/theme";
 import type { GroupProps, Row } from "./groups";
 import { Host } from "./host";
 import { icons } from "./icons";
 import { MenuPopup } from "./menu.android";
 import { switchItem } from "./switch.android";
-
-// A text among Compose's parts takes no style from the part around it.
-const body = { fontSize: 16, lineHeight: 24 };
-const small = { fontSize: 14, lineHeight: 20 };
 
 export function GroupedPage({ top, children }: { top?: ReactElement; children: ReactNode }) {
   const { bottom } = useSafeAreaInsets();
@@ -38,7 +34,7 @@ export function Group({ title, footer, rows }: GroupProps) {
     <FieldGroup.Section>
       {title && (
         <FieldGroup.SectionHeader>
-          <Text textStyle={{ ...small, fontWeight: "500", color: colors["accent-text"] }} modifiers={[semantics({ heading: true })]}>{title}</Text>
+          <Text textStyle={{ ...typeStep("sm"), fontWeight: "500", color: colors["accent-text"] }} modifiers={[semantics({ heading: true })]}>{title}</Text>
         </FieldGroup.SectionHeader>
       )}
       {/* The section rounds its corners by a row's place, and knows a row only as a `ListItem` of its own. */}
@@ -51,7 +47,7 @@ export function Group({ title, footer, rows }: GroupProps) {
       })}
       {footer && (
         <FieldGroup.SectionFooter>
-          <Text textStyle={{ ...small, color: colors["muted-foreground"] }}>{footer}</Text>
+          <Text textStyle={{ ...typeStep("sm"), color: colors["muted-foreground"] }}>{footer}</Text>
         </FieldGroup.SectionFooter>
       )}
     </FieldGroup.Section>
@@ -71,16 +67,16 @@ function listItem(row: Exclude<Row, { options: string[] }>, colors: Colors, stac
       colors={card}
       modifiers={onPress && [clickable(onPress), semantics({ role: "button", ...(hint && { contentDescription: `${title}, ${hint}` }) })]}
       leading={icon && <Icon name={icons[icon]} size={24} color={color} />}
-      supportingText={subtitle && <Text textStyle={{ ...small, color: quiet }}>{subtitle}</Text>}
+      supportingText={subtitle && <Text textStyle={{ ...typeStep("sm"), color: quiet }}>{subtitle}</Text>}
       trailing={(value || opens === "choice" || opens === "browser") && (
         <ComposeRow verticalAlignment="center" horizontalArrangement={{ spacedBy: 8 }}>
-          {value && <Text textStyle={{ ...body, color: quiet }}>{value}</Text>}
+          {value && <Text textStyle={{ ...typeStep("base"), color: quiet }}>{value}</Text>}
           {(opens === "choice" || opens === "browser") && <Icon name={opens === "choice" ? icons.choice : icons.external} size={opens === "choice" ? 24 : 20} color={quiet} />}
           {menu}
         </ComposeRow>
       )}
     >
-      <Text textStyle={{ ...body, fontWeight: kind === "danger" ? "400" : "500", color }}>{title}</Text>
+      <Text textStyle={{ ...typeStep("base"), fontWeight: kind === "danger" ? "400" : "500", color }}>{title}</Text>
     </ListItem>
   );
 }

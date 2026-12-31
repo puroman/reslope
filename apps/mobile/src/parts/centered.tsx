@@ -41,8 +41,8 @@ export function Centered({ icon, kind, title, text, refreshControl, reveal, fiel
     // With large text it does not fit on the screen.
     <ScrollView ref={page} onLayout={({ nativeEvent }) => { room.current = nativeEvent.layout.height; /* The keyboard takes from it. */ show(); }} refreshControl={refreshControl} keyboardShouldPersistTaps="handled" className="flex-1 bg-background" style={{ marginTop: start }} contentInsetAdjustmentBehavior={free ? "automatic" : "never"} contentContainerClassName={`items-center justify-center px-7 ${free ? "" : "grow"}`}
       contentContainerStyle={free ? { minHeight: height - top - bottom, paddingVertical: 24 } : { paddingTop: top + 24, paddingBottom: bottom + 24 }}>
-      <View className={`size-13 items-center justify-center rounded-[14px] ${look.box}`}><Icon name={icon} color={look.icon} /></View>
-      <Text accessibilityRole="header" className="mt-4 text-center text-[20px]/[27px] font-semibold text-foreground">{title}</Text>
+      <View className={`size-13 items-center justify-center rounded-field ${look.box}`}><Icon name={icon} color={look.icon} /></View>
+      <Text accessibilityRole="header" className="mt-4 text-center text-xl/6.75 font-semibold text-foreground">{title}</Text>
       <Text className="mt-2.5 text-center text-base text-text-secondary">{text}</Text>
       <View className="mt-6 gap-2 self-stretch" onLayout={({ nativeEvent }) => { place.current = nativeEvent.layout.y; /* On a turned phone it is higher up. */ show(); }}>{children}</View>
     </ScrollView>
