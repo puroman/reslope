@@ -14,7 +14,7 @@ const navItemVariants = cva(
   {
     variants: {
       current: {
-        true: "bg-card font-medium text-foreground shadow-[0_0_0_1px_var(--border),var(--shadow-xs)] dark:bg-(--color-bg-active) dark:shadow-none",
+        true: "bg-foreground/7 font-medium text-foreground",
         false: "font-normal text-(--color-text-secondary) hover:bg-foreground/4 hover:text-foreground",
       },
     },
@@ -29,7 +29,7 @@ const quietCount = [
 
 function ItemContent({ icon, trailing, current, children }: ItemContent & { current: boolean; children?: ReactNode }) {
   return <>
-    {icon != null && <span aria-hidden="true" className={cn("inline-flex flex-none", current ? "text-(--color-text-secondary)" : "text-muted-foreground")}>{icon}</span>}
+    {icon != null && <span aria-hidden="true" className={cn("ds-nav-icon inline-flex min-w-5 flex-none justify-center", current ? "text-(--color-text-secondary)" : "text-muted-foreground")}>{icon}</span>}
     <span className="min-w-0 flex-auto truncate">{children}</span>
     {trailing != null && <span className={cn("ms-auto inline-flex flex-none items-center gap-1", !current && quietCount)}>{trailing}</span>}
   </>;

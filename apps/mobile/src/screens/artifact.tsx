@@ -97,7 +97,7 @@ const inFront = (signal?: AbortSignal) => new Promise<void>(done => {
   signal?.addEventListener("abort", end);
 });
 
-/** One artifact on the whole screen, with nothing of the app around it and one button over it. */
+/** One artifact below a bar, or on the whole screen with nothing of the app around it and one button over it. */
 export function ArtifactPage({ library, slug, title: given, kind, version, goal, shortcut, copyFirst, pin, published, onCopies, onBack, onLeave }: Props) {
   const { previewAddress, findFile, isGone, commentServer, sendFor, beginSave, loadFile, openInBrowser, openLink, openLinked, readDetails, isUnlocked, share, recents, copies } = useData(), [colors, setColors] = useState<Edges>();
   const offer = useShortcut();
@@ -125,6 +125,7 @@ export function ArtifactPage({ library, slug, title: given, kind, version, goal,
   }, version, copyFirst, pin !== undefined);
   const there = shown && !stopped && !problem, { state, setState, back, touched } = useControls(there), open = state !== "rest", [list, setList] = useState(false), [said, setSaid] = useState<{ text: string; key: number; waits?: boolean; action?: MessageProps["action"] } | undefined>(() => published ? { text: t("Published"), key: 0, action: { label: t("Share"), onPress: () => share(title, `${library.baseUrl}/s/${encodeURIComponent(slug)}`) } } : undefined);
   const /** The version in which the comments of the link are open, until the person chooses another one. */ [at, setAt] = useState(version), [barred, setBarred] = useState(false), /** The link that let the person in has ended. */ ended = problem === "missing" && at !== undefined && goal?.link !== undefined, /** It goes on in the newest version, if it opens that one. Its discussion does not come back after another version: what the person writes would go to other readers than they think. */ stays = !moved || chosen === undefined && !barred, link = ended || address && stays ? goal?.link : undefined, comments = useComments(library, slug, ended ? at : there ? address?.versionId : undefined, link), [talk, setTalk] = useState(false), /** They have chosen a place for a new comment. */ [writes, setWrites] = useState(false), [trip, setTrip] = useState<Trip>(), [missed, setMissed] = useState<{ thread: string; text: string; action?: MessageProps["action"] }>(), /** The file that a comment led to, in place of the first page. */ [file, setFile] = useState<{ path: string; version: string; turn: number }>(), { width, height } = useWindowDimensions(), insets = useSafeAreaInsets(), { side, hold } = useSide(), beside = usePanelWidth(), /** Once the phone has turned, other parts of the page are covered. */ ask = useMemo((): PageQuestion => ({ covered: { top: insets.top + 120, bottom: side ? 0 : 0.6 * height } }), [insets.top, height, side]), [comes, setComes] = useState(goal !== undefined);
+  const [alone, setAlone] = useState(false);
   /** This phone's web view is too old for the app's own page. */
   const [unable, setUnable] = useState(false);
   /** The page saves this file, from the question on. It has no `answer` once the person has given theirs. One without a size comes from the server, and `got` is how much has come. */
@@ -428,7 +429,7 @@ export function ArtifactPage({ library, slug, title: given, kind, version, goal,
     <GestureHandlerRootView style={{ flex: 1 }}>
       <Screen edges={edges} panel={panel} onEscape={open ? back : panel === undefined ? onLeave : () => { setList(false); setTrip(undefined); closeTalk(); }}>
         <Bars edges={edges} />
-        <Header title={title} hidden={!stopped} />
+        {(!there || choosing || alone || state === "pick") && <Header title={title} solid hidden={!stopped && (alone || state === "pick")} />}
         {(kept || preview) && <View className="flex-1" style={preview ? { ...StyleSheet.absoluteFill, zIndex: 1 } : whole}
           onTouchStart={touched}>
           <ArtifactView checkPinRef={preview ? checkPinRef : undefined} copy={(kept ?? preview)!.view} onShow={preview ? () => {} : show} onEdges={setColors}
@@ -452,7 +453,7 @@ export function ArtifactPage({ library, slug, title: given, kind, version, goal,
             Keyboard.dismiss();
             setWhose({ pins: those, at });
           }} />}
-          {there && !choosing && <Controls library={library} slug={slug} title={title} page={page} edges={edges} tag={kept ? offlineTag(kept.copy.number) : tagOf(known)} offline={!!kept} like={like} keeping={keeping} audience={whoOpens(audience, recents(library).opened.some(each => each.slug === slug && each.own))}
+          {there && !choosing && <Controls full={alone} onFull={setAlone} library={library} slug={slug} title={title} page={page} edges={edges} tag={kept ? offlineTag(kept.copy.number) : tagOf(known)} offline={!!kept} like={like} keeping={keeping} audience={whoOpens(audience, recents(library).opened.some(each => each.slug === slug && each.own))}
             comments={comments} news={news} onLatest={latest && (() => void choose(latest))} panel={panel} covered={covered && !side} onBoxes={setBoxes} state={state} setState={next => { opened.current = true; if (!open) setSaid(undefined); setState(next); }} onComments={() => { setTrip(undefined); setTalk(true); }} onWhole={() => { comments.whole(); write(); }} onVersions={() => { if (answer?.ok === false) again(); setList(true); }} onLeave={onLeave} guest={guest} />}
           {whose && <Shared {...whose} right={panel ?? insets.right} onChoose={openPin} onClose={nobody} />}
           <Holds value={hold}><Comments library={library} comments={comments} open={talk} side={side} goal={comes ? goal : undefined} onLeave={onLeave} onClose={() => { /* The system also says so after the app has closed them. */ if (talk) setTrip(undefined); else if (next) return; closeTalk(); }} writes={writes} onGo={kept || unreadable ? undefined : go} missed={leads?.row && going ? { thread: leads.row.thread.id, ...going } : missed} onLink={follow} onVisit={visit} onNewest={() => turn(undefined, "newest")} onPick={kept || unreadable ? undefined : () => { closeTalk(); setTrip(undefined); setState("pick"); }} /></Holds>

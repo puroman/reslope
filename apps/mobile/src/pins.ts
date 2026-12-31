@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Artifact, Folder, Library } from "@/data";
 import { jsonFile } from "@/files";
+import { createFilterPins } from "@/filters";
 import type { Changes } from "@/screens/feed";
 
 /** What the person wants with one artifact, from the tap on. */
@@ -85,7 +86,9 @@ export function collectionPins({ id }: Library, next?: Folder[]): Folder[] {
   return next ?? [];
 }
 
-export const dropPins = (id: string) => { all.delete(id); shortcuts(id).remove(); };
+export const filterPins = createFilterPins(id => jsonFile(`filters-${id}.json`));
+
+export const dropPins = (id: string) => { all.delete(id); shortcuts(id).remove(); filterPins.drop(id); };
 
 /** The changed pins for one list. With a `shelf` the pinned ones stand there. The server names those in its list too, so one
     that leaves the shelf is in the list again by itself, at its own place. */

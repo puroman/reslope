@@ -15,7 +15,7 @@ import { cachePins, checkCopies, copiesFor, copyFor, isGone, keepOffline, pinned
 import { DataProvider, type Data } from "@/data";
 import { t } from "@/i18n";
 import { hasUnread, readNotice, readNotices, readNoticeTarget } from "@/notices";
-import { collectionPins } from "@/pins";
+import { collectionPins, filterPins } from "@/pins";
 import { DrawerHost } from "@/parts/drawer";
 import { clearPictures } from "@/pictures";
 import { arrange, publish } from "@/publishing";
@@ -26,7 +26,7 @@ import { beginSave, dropSaves } from "@/saves";
 import { reloadFeeds } from "@/screens/feed";
 import { FromBrowser } from "@/screens/from-browser";
 import { Refused } from "@/screens/from-other-apps";
-import { setAllowsHttp, setAppearance, setControlsPlace, setOfflineLimit, setTwoColumns, useAllowsHttp, useAppearance, useControlsPlace, useOfflineLimit, useTwoColumns } from "@/settings";
+import { setAllowsHttp, setAppearance, setControlsPlace, setLayout, setOfflineLimit, useAllowsHttp, useAppearance, useControlsPlace, useLayouts, useLayoutSetting, useOfflineLimit } from "@/settings";
 import { placement } from "@/native-shortcut";
 import { ShortcutProvider } from "@/parts/shortcut-provider";
 import { listenForActions, ShortcutWakes } from "@/shortcut-wakes";
@@ -51,9 +51,9 @@ AppState.addEventListener("change", state => {
   void checkCopies();
 });
 
-const world: Omit<Data, "accounts" | "allowsHttp" | "twoColumns" | "appearance" | "controlsPlace" | "offlineLimit" | "appUpdate"> = {
-  restart, checkServer, signIn: signInTo, signOut, closeLeft, openLibrary, serverRelease, setAllowsHttp, setTwoColumns, setAppearance, setControlsPlace, setOfflineLimit, readArtifacts, readFolders, readNotices, readNoticeTarget, readNotice, hasUnread, openArtifact, openLinked, previewAddress, findFile, readVersions, readDetails, enterPasscode, isUnlocked, commentServer, beginSave, loadFile, arrange, setPinned, keptCover, loadCover, keptIcon, loadIcon, keepIcons, rememberOpened, rememberWord,
-  recents: recentsOf, collectionPins,
+const world: Omit<Data, "accounts" | "allowsHttp" | "layout" | "layouts" | "appearance" | "controlsPlace" | "offlineLimit" | "appUpdate"> = {
+  restart, checkServer, signIn: signInTo, signOut, closeLeft, openLibrary, serverRelease, setAllowsHttp, setLayout, setAppearance, setControlsPlace, setOfflineLimit, readArtifacts, readFolders, readNotices, readNoticeTarget, readNotice, hasUnread, openArtifact, openLinked, previewAddress, findFile, readVersions, readDetails, enterPasscode, isUnlocked, commentServer, beginSave, loadFile, arrange, setPinned, keptCover, loadCover, keptIcon, loadIcon, keepIcons, rememberOpened, rememberWord,
+  recents: recentsOf, collectionPins, filterPins,
   isGone,
   copies: {
     pins: pinnedCopies, prepare: cachePins, subscribe: subscribeCopies, turn: copiesTurn, find: copyFor, all: copiesFor, count: countCopies, used: usedByCopies, outdated: isOutdated, open: copy => openCopy(folderOf(copy)), keep: keepOffline,
@@ -75,7 +75,7 @@ const world: Omit<Data, "accounts" | "allowsHttp" | "twoColumns" | "appearance" 
 
 export default function Layout() {
   const phone = useColorScheme(), colors = useColors();
-  const allowsHttp = useAllowsHttp(), twoColumns = useTwoColumns(), appearance = useAppearance(), controlsPlace = useControlsPlace(), offlineLimit = useOfflineLimit(), accounts = useAccounts(), appUpdate = useAppUpdate();
+  const allowsHttp = useAllowsHttp(), layout = useLayoutSetting(), layouts = useLayouts(), appearance = useAppearance(), controlsPlace = useControlsPlace(), offlineLimit = useOfflineLimit(), accounts = useAccounts(), appUpdate = useAppUpdate();
   // After another text size, language or the like, Android starts this page anew and names the phone's light or dark here, not the app's.
   const base = (appearance === "system" ? phone : appearance) === "dark" ? DarkTheme : DefaultTheme, bars = base.dark ? "light" : "dark";
   // Its window is new then too. The component below only sends what has changed since the last window.
@@ -94,7 +94,7 @@ export default function Layout() {
       {/* The last one that appears counts. So these come before the screens: one that opens together with the app may have its own. */}
       <StatusBar style={bars} />
       <NavigationBar style={bars} />
-      <DataProvider value={{ ...world, accounts, allowsHttp, twoColumns, appearance, controlsPlace, offlineLimit, appUpdate }}>
+      <DataProvider value={{ ...world, accounts, allowsHttp, layout, layouts, appearance, controlsPlace, offlineLimit, appUpdate }}>
         <ShortcutProvider submit={(source, choice, signal) => createShortcut(placement, source, choice, signal)}>
           <DrawerHost>
             <Stack screenOptions={{

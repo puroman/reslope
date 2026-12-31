@@ -71,12 +71,12 @@ export async function answer<T extends object>(signal: AbortSignal, work: (signa
 }
 
 /** The same artifacts in the same order as "All" in the browser, or as a folder or a search there. */
-export async function readArtifacts(library: Library, page: number, signal: AbortSignal, { folder, q }: Where = {}): Promise<Page<Artifact>> {
+export async function readArtifacts(library: Library, page: number, signal: AbortSignal, { folder, q, part, tags = [] }: Where = {}): Promise<Page<Artifact>> {
   if (!tidied.has(library.id)) tidyCovers(library);
   tidied.add(library.id);
   const client = createArtifactClient({ baseUrl: library.baseUrl, fetch: fetchFor(library.id) as typeof fetch });
   return answer(signal, async stop => {
-    const { sites, pinnedSites = [], cards = {}, total, query, scopeCounts } = await client.feed({ scope: "feed", page, pageSize, folder, q }, { controls: "cards", signal: stop });
+    const { sites, pinnedSites = [], cards = {}, total, query, scopeCounts, tagCounts } = await client.feed({ scope: part ?? "feed", page, pageSize, folder, q, tags }, { controls: "cards", signal: stop });
     // For a folder that is gone the server answers with everything or with nothing, and never says so.
     if (folder && (query.folder !== folder || !total)) {
       const all = await readFolders(library, stop), gone = all.ok && !all.items.some(({ id }) => id === folder);
@@ -84,11 +84,12 @@ export async function readArtifacts(library: Library, page: number, signal: Abor
       return { pinned: [], items: [], more: false, gone };
     }
     // The pinned ones come with every answer, but only the whole library has a shelf.
-    const [pinned, items] = [folder || q ? [] : pinnedSites, sites].map(all => all.filter(({ slug }) => /^[\w-]{1,100}$/.test(slug)).map(site => artifact(site, cards[site.slug])));
+    const whole = !folder && !q && !part && !tags.length;
+    const [pinned, items] = [whole ? pinnedSites : [], sites].map(all => all.filter(({ slug }) => /^[\w-]{1,100}$/.test(slug)).map(site => artifact(site, cards[site.slug])));
     renewOpened(library, [...pinned, ...items]);
-    const shelf = !page && !folder && !q, count = scopeCounts?.pinned;
+    const shelf = !page && whole, count = scopeCounts?.pinned;
     const overflow = shelf && (count === undefined ? pinnedSites.length === 12 : count > pinnedSites.length);
-    return { pinned, items, more: (page + 1) * pageSize < total, ...(overflow && { allPins: async (signal: AbortSignal) => {
+    return { pinned, items, more: (page + 1) * pageSize < total, tags: tagCounts?.map(({ tag }) => tag), ...(overflow && { allPins: async (signal: AbortSignal) => {
       const all = new Map(pinned.map(each => [each.slug, each]));
       for (let index = 0; !signal.aborted; index++) {
         const part = await answer(signal, signal => client.feed({ scope: "pinned", page: index, pageSize }, { controls: "cards", signal }));
@@ -108,7 +109,7 @@ export function readFolders(library: Library, signal: AbortSignal): Promise<Page
     const bytes = response.status === 200 ? await readBytes(response, foldersSize) : undefined, text = new TextDecoder().decode(bytes);
     if (!Array.isArray(JSON.parse(text)?.folders)) throw new Error("These are no folders");
     const { folders, assign } = parseFolders(text, t("Untitled collection")), all = Object.values(assign);
-    return { pinned: [], items: folders.map(({ id, name }) => ({ id, name: cleanName(name) || t("Untitled collection"), count: all.filter(each => each === id).length })), more: false };
+    return { pinned: [], items: folders.map(({ id, name, tags }) => ({ id, tags, name: cleanName(name) || t("Untitled collection"), count: all.filter(each => each === id).length })), more: false };
   });
 }
 

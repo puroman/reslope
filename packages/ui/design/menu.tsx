@@ -1,6 +1,6 @@
 import { Menu as BaseMenu } from "@base-ui/react/menu";
 import { cva } from "class-variance-authority";
-import { Check } from "lucide-react";
+import { Check, ChevronRight } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
 import { Kbd } from "./kbd";
 import { cn } from "../cn";
@@ -98,6 +98,32 @@ export function MenuRadioItem({ label, description, icon, shortcut, tone, ...pro
       <Check size={14} aria-hidden="true" />
     </BaseMenu.RadioItemIndicator>
   </BaseMenu.RadioItem>;
+}
+
+/** Can be on beside others, and off again. */
+export function MenuCheckboxItem({ label, description, icon, shortcut, tone, ...props }:
+  Pick<BaseMenu.CheckboxItem.Props, "disabled" | "checked" | "onCheckedChange" | "closeOnClick"> & ItemContent) {
+  return <BaseMenu.CheckboxItem {...props} className={itemVariants({ tone, rich: description != null })} label={label}>
+    <MenuItemContent {...{ label, description, icon, shortcut, tone }} />
+    <BaseMenu.CheckboxItemIndicator className={trailing} keepMounted>
+      <Check size={14} aria-hidden="true" />
+    </BaseMenu.CheckboxItemIndicator>
+  </BaseMenu.CheckboxItem>;
+}
+
+/** A row that opens a menu of its own, for a list that can be long. */
+export function Submenu({ label, icon, children }: Pick<ItemContent, "label" | "icon"> & { children: ReactNode }) {
+  return <BaseMenu.SubmenuRoot>
+    <BaseMenu.SubmenuTrigger className={itemVariants()} label={label}>
+      <MenuItemContent label={label} icon={icon} />
+      <span className={trailing}><ChevronRight size={14} aria-hidden="true" /></span>
+    </BaseMenu.SubmenuTrigger>
+    <BaseMenu.Portal>
+      <BaseMenu.Positioner {...popupPositioner} sideOffset={2} alignOffset={-4}>
+        <BaseMenu.Popup className={popupVariants({ content: "menu", className: "max-h-[min(24rem,var(--available-height))]" })}>{children}</BaseMenu.Popup>
+      </BaseMenu.Positioner>
+    </BaseMenu.Portal>
+  </BaseMenu.SubmenuRoot>;
 }
 
 export function Separator() {

@@ -2,7 +2,7 @@ import type { BrowserAccount } from "@reslope/contracts/browser";
 import { ChevronDown, Ellipsis, LogIn, LogOut, Repeat, Settings, User2 } from "lucide-react";
 import { useState } from "react";
 import { errorText } from "./account/classes";
-import { signOut, switchAccount } from "./account/switch-account";
+import { signOut, switchAccount, switchInMenu } from "./account/switch-account";
 import { cn } from "./cn";
 import { Button, ButtonLink } from "./design/button";
 import { touchArea } from "./design/control-classes";
@@ -21,7 +21,7 @@ type Props = {
   configured: boolean;
   hasSessionHint: boolean;
   Link: AccountLink;
-  loginHref(returnTo?: string, switchAccount?: boolean): string;
+  loginHref(): string;
   logoutAuth(): Promise<void>;
   refreshAuth(): void;
 };
@@ -62,12 +62,11 @@ export default function AccountButton({ account, variant, configured, path, hasS
   if (!configured && !oidcEnabled && !localOwner) return avatar ? <span aria-hidden="true" className="auth-slot" /> : null;
   if (!user) return signIn();
 
-  async function leave(switchAccount: boolean) {
-    const login = switchAccount ? loginHref(undefined, true) : undefined;
+  async function leave() {
     setExit("pending");
     try {
       await logoutAuth();
-      window.location.replace(login ?? new URL(mounted("/"), window.location.origin).href);
+      window.location.replace(new URL(mounted("/"), window.location.origin).href);
     } catch {
       setExit("failed");
     }
@@ -88,11 +87,11 @@ export default function AccountButton({ account, variant, configured, path, hasS
     </div>
     <MenuLinkItem closeOnClick render={<Link href="/account" />} icon={<Settings size={14} />} label={t("Settings")} />
     {!localOwner && <>
-      <MenuItem disabled={pending} closeOnClick={false} icon={<Repeat size={14} />} label={t("Switch account")}
-        onClick={() => switchAccount({ leave: another => void leave(another), close: () => setOpen(false), path: mounted })} />
+      {switchInMenu && <MenuItem disabled={pending} closeOnClick={false} icon={<Repeat size={14} />} label={t("Switch account")}
+        onClick={() => switchAccount({ leave: () => void leave(), close: () => setOpen(false), path: mounted })} />}
       {exit === "failed" && <p role="alert" className={cn(errorText, "px-2 py-1")}>{t("Could not sign out. Try again.")}</p>}
       <MenuItem disabled={pending} closeOnClick={false} icon={<LogOut size={14} />} label={t("Sign out")}
-        onClick={() => signOut({ leave: another => void leave(another), close: () => setOpen(false), path: mounted })} />
+        onClick={() => signOut({ leave: () => void leave(), close: () => setOpen(false), path: mounted })} />
     </>}
   </Menu>;
   if (variant === "more") return control;

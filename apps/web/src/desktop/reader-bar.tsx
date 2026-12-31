@@ -1,13 +1,14 @@
-import { Heart, RefreshCw } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
-import type { ReaderActionsProps } from "@reslope/ui/comments/reader-actions";
+import { discussions } from "@reslope/ui/comments/reader-actions";
 import { cn } from "@reslope/ui/cn";
-import { MenuItem, Pressable } from "@reslope/ui/design";
+import { Pressable } from "@reslope/ui/design";
 import { useUi } from "@reslope/ui/runtime";
-import { menuClass as inPage, type ReaderGroupProps } from "../reader-group";
-import { discussions, tell } from "./reader-panel";
+import type { ReaderBarProps } from "../reader-bar";
+import { menuClass as inPage } from "../reader-group";
+import { LikeItem } from "../reader-like";
+import { tell } from "./reader-panel";
 
-export type { InPanel, ReaderGroupProps } from "../reader-group";
+export type { InPanel, MenuPlace, ReaderBarProps } from "../reader-bar";
 
 /* The menu comes out of the panel: in the panel's colour at the top, at its full width at once, and it only grows downwards. */
 const surfaceClass = cn("w-full overflow-hidden rounded-b-3xl text-popover-foreground shadow-lg outline-0 [interpolate-size:allow-keywords]",
@@ -17,25 +18,29 @@ const surfaceClass = cn("w-full overflow-hidden rounded-b-3xl text-popover-foreg
   "data-starting-style:h-0 data-ending-style:h-0 data-ending-style:[transition-delay:0s] data-ending-style:duration-(--duration-fast)",
   "[&>div]:max-h-[calc(100dvh-var(--space-2))] [&>div]:overflow-y-auto [&>div]:overscroll-contain");
 
-function Like({ likes: { count, liked }, known, saving, onPress }: NonNullable<ReaderActionsProps["like"]>) {
-  const { t } = useUi();
-  const failed = known === "failed";
-  return <MenuItem label={failed ? t("Reload likes") : liked ? t("Take the like back") : t("Like")} description={count > 0 ? t(count === 1 ? "1 like" : "{n} likes", { n: count }) : undefined}
-    icon={failed ? <RefreshCw size={16} /> : <Heart size={16} fill={liked ? "currentColor" : "none"} />}
-    disabled={known === "not yet"} closeOnClick={!failed} onClick={() => { if (!saving) void onPress(); }} />;
-}
-
 /** Every question and form over the page. */
 const dialogs = ".ds-dialog[data-open], dialog[open]";
 
-/** Takes the place of `../reader-group.tsx`. The app's panel has the buttons. This says how the reader stands, does what the panel asks for, and draws what opens. */
-export function ReaderGroup({ toggle, news, back, tools, panel }: ReaderGroupProps) {
+/** Tells the app that its panel goes. */
+function Full() {
+  useEffect(() => {
+    tell({ comments: null, share: false, more: false, word: null, open: null, tab: null, home: 0, full: true });
+    return () => tell(null);
+  }, []);
+  return null;
+}
+
+/** Takes the place of `../reader-bar.tsx`. */
+export const ReaderBar = (props: ReaderBarProps) => props.full ? <Full /> : <Panel {...props} />;
+
+/** The app's panel has the buttons. This says how the reader stands, does what the panel asks for, and draws what opens. */
+function Panel({ title, toggle, sidebar, news, back, menu: draw, first, comments: may, onFull, panel }: ReaderBarProps) {
   const { t } = useUi();
   const { comments, like } = useSyncExternalStore(discussions.subscribe, discussions.get);
   const [x, setX] = useState(0);
   const [menuBox, setMenuBox] = useState<HTMLElement | null>(null);
   const parked = useRef<HTMLDivElement>(null);
-  const { word, open, menu, first, saving, share, more } = panel!;
+  const { word, open, menu, saving, share, more } = panel;
   /** Whatever opened it: the menu, the page or a press in the artifact. */
   const [asks, setAsks] = useState(false);
   useEffect(() => {
@@ -53,8 +58,8 @@ export function ReaderGroup({ toggle, news, back, tools, panel }: ReaderGroupPro
     const closing = menu ? null : menuBox?.querySelector("[role=menu][data-ending-style]");
     const ends = Math.max(0, ...closing?.getAnimations().map(({ effect, currentTime }) => Number(effect!.getComputedTiming().endTime) - Number(currentTime)) ?? []);
     const drawn = menu || Boolean(menuBox?.querySelector("[role=menu]"));
-    tell({ comments: !panel!.comments || comments === null ? null : { open: comments?.open ?? null, unread: comments?.unread ?? 0, ready: Boolean(comments) },
-      share: panel!.shares, more: panel!.menus || Boolean(first ?? like), word, open: shown, tab: drawn && left !== undefined ? { left, width: width!, ...ends && { gone: Math.round(Date.now() + ends) } } : null, home });
+    tell({ title: title.slice(0, 200), comments: !may || comments === null ? null : { open: comments?.open ?? null, unread: comments?.unread ?? 0, ready: Boolean(comments) },
+      share: panel.shares, more: panel.menus || Boolean(first ?? like), word, open: shown, tab: drawn && left !== undefined ? { left, width: width!, ...ends && { gone: Math.round(Date.now() + ends) } } : null, home });
   };
   useEffect(say);
   const resized = useEffectEvent(say);
@@ -86,11 +91,12 @@ export function ReaderGroup({ toggle, news, back, tools, panel }: ReaderGroupPro
     return () => { for (const type of ["pointerdown", "keydown"]) window.removeEventListener(type, listen, true); };
   }, []);
 
-  const act = useEffectEvent(({ detail }: CustomEvent<{ act: "back" | "comments" | "share" | "more"; on: boolean; x: number }>) => {
+  const act = useEffectEvent(({ detail }: CustomEvent<{ act: "back" | "comments" | "share" | "more" | "full"; on: boolean; x: number }>) => {
     const { act, on, x } = detail;
     if (act === "back") { parked.current!.querySelector<HTMLElement>("[data-viewer-return]")?.click(); return; }
     // What was typed into a dialog is not lost by a press on the panel. Share keeps nothing back, but it finishes what it saves.
     if (open === "share" ? saving.current : open === "dialog" || !open && document.querySelector(dialogs)) return;
+    if (act === "full") { onFull(); return; }
     if (Number.isFinite(x)) setX(x);
     if (on === (shown === act) || act === "comments" && !comments) return;
     pressed.current = true;
@@ -109,8 +115,9 @@ export function ReaderGroup({ toggle, news, back, tools, panel }: ReaderGroupPro
   }, []);
 
   return <>
+    {sidebar}
     {/* What the panel shows is not drawn here, but its way back and its menu are the reader's. */}
-    <div ref={parked} hidden>{back}{tools?.(menuBox, undefined, (first ?? like) && <>{first}{like && <Like {...like} />}</>)}</div>
+    <div ref={parked} hidden>{back}{draw({ box: menuBox, className: menuClass, first: (first ?? like) && <>{first}{like && <LikeItem {...like} />}</> })}</div>
     {/* The keyboard comes back to this place, and the app takes it on to the panel. */}
     <Pressable ref={toggle} tabIndex={-1} aria-label={t("Artifact actions")} aria-expanded={false} onClick={() => more(true)}
       onFocus={({ currentTarget, relatedTarget }) => {
@@ -127,7 +134,7 @@ export function ReaderGroup({ toggle, news, back, tools, panel }: ReaderGroupPro
   </>;
 }
 
-export const menuClass = cn(inPage, surfaceClass);
+const menuClass = cn(inPage, surfaceClass);
 /** How Versions stands at the panel. */
 export const popup = { side: "bottom", align: "start", sideOffset: 8 } as const;
 /** The panel stays above a slide, and a comment on another page would stand beside the wrong one. As with a question, only Back works. */

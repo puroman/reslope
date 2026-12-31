@@ -15,6 +15,7 @@ import type { Person } from "@/comment-answers";
 import type { Copy } from "@/copies";
 import type { OpenCopy } from "@/copy";
 import type { keepOffline } from "@/copying";
+import type { createFilterPins, Part } from "@/filters";
 import type { enterPasscode, isUnlocked } from "@/passcodes";
 import type { loadFile } from "@/one-file";
 import type { Picture } from "@/pictures";
@@ -137,6 +138,8 @@ export type Pictured = Pick<Artifact, "slug" | "title" | "kind" | "cover">;
     was deleted. */
 export type Page<T> = {
   ok: true; pinned: T[]; items: T[]; more: boolean; gone?: boolean;
+  /** All that this part of the library has. Older servers do not say it. */
+  tags?: string[];
   /** The first shelf is limited. Ask for the rest without delaying the library. */
   allPins?: (signal: AbortSignal) => Promise<T[] | undefined>;
 } | { ok: false; reason: "offline" | "refused" };
@@ -231,12 +234,19 @@ export interface Folder {
   name: string;
   /** How many artifacts it holds. */
   count: number;
+  tags?: string[];
 }
 
-/** Which part of a library: one folder, or what a word finds. */
+/** How a list of the library is laid out: a large picture in a row, two small ones, or rows. */
+export const layouts = ["large", "small", "table"] as const;
+export type Layout = (typeof layouts)[number];
+
+/** Which part of a library: one folder, what a word finds, or what a filter lets through. */
 export interface Where {
   folder?: string;
   q?: string;
+  part?: Exclude<Part, "recent">;
+  tags?: string[];
 }
 
 /** What the person did last in a library, the newest first. */
@@ -294,6 +304,8 @@ export interface Data {
   openArtifact(artifact: Artifact, fromPin?: boolean): void;
   /** Collection shortcuts on this phone. Passing a list replaces the account’s earlier one. */
   collectionPins(library: Library, next?: Folder[]): Folder[];
+  /** The filters in the sidebar of this phone. */
+  filterPins: Pick<ReturnType<typeof createFilterPins>, "of" | "set" | "subscribe">;
   /** Opens the artifact that a link in another one names, over that one and with the same account. */
   openLinked(library: Library, artifact: Pick<Artifact, "slug" | "title"> & Partial<Pick<Artifact, "kind">>, version?: string): void;
   /** Asks where the web view can load an artifact from: the newest version, or that one. With the `binding` of an earlier answer the
@@ -363,9 +375,12 @@ export interface Data {
   arrange: typeof arrange;
   /** Opens the system's sheet to pass on a link. It changes nothing about who can open it. */
   share(title: string, address: string): void;
-  /** The setting "Library layout": two columns with small pictures, and not one with large ones. */
-  twoColumns: boolean;
-  setTwoColumns(on: boolean): void;
+  /** The setting "Default layout", for the views that have none of their own. */
+  layout: Layout;
+  /** What the person has chosen for a view: a collection by its id, or a page. */
+  layouts: Record<string, Layout>;
+  /** Without a view it is the setting. */
+  setLayout(layout: Layout, view?: string): void;
   /** The setting "Appearance". */
   appearance: Appearance;
   setAppearance(appearance: Appearance): void;

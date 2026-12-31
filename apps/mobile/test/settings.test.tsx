@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
-import { allowsHttp, setAllowsHttp, setAppearance, setControlsPlace, setOfflineLimit, setTwoColumns } from "../src/settings.ts";
+import { allowsHttp, setAllowsHttp, setAppearance, setControlsPlace, setOfflineLimit, setLayout } from "../src/settings.ts";
 
 let started = 0;
 /** The setting as the app reads it when it starts. */
@@ -10,7 +10,7 @@ const atStart = async () => (await start()).allowsHttp();
 afterEach(() => {
   phone.full = false;
   setAllowsHttp(false);
-  setTwoColumns(false);
+  setLayout("large");
   setAppearance("system");
   theme.asked = theme.behind = undefined;
   phone.files.clear();
@@ -53,10 +53,11 @@ it("holds a yes that the phone has no space for until the app is closed", async 
 
 it("keeps the layout beside it, and neither one loses the other", async () => {
   setAllowsHttp(true);
-  setTwoColumns(true);
-  assert.deepEqual(JSON.parse(phone.files.get("documents/settings.json")!), { allowsHttp: true, twoColumns: true, appearance: "system", controlsPlace: { side: "right", height: 0 }, offlineLimit: 1024 ** 3 });
+  setLayout("small");
+  setLayout("table", "fld");
+  assert.deepEqual(JSON.parse(phone.files.get("documents/settings.json")!), { allowsHttp: true, layout: "small", layouts: { fld: "table" }, appearance: "system", controlsPlace: { side: "right", height: 0 }, offlineLimit: 1024 ** 3 });
   (await start()).setAllowsHttp(false);
-  assert.deepEqual(JSON.parse(phone.files.get("documents/settings.json")!), { allowsHttp: false, twoColumns: true, appearance: "system", controlsPlace: { side: "right", height: 0 }, offlineLimit: 1024 ** 3 });
+  assert.deepEqual(JSON.parse(phone.files.get("documents/settings.json")!), { allowsHttp: false, layout: "small", layouts: { fld: "table" }, appearance: "system", controlsPlace: { side: "right", height: 0 }, offlineLimit: 1024 ** 3 });
 });
 
 it("keeps where the button of an artifact stands, and takes only a place that is on the page", async () => {
@@ -69,7 +70,7 @@ it("keeps where the button of an artifact stands, and takes only a place that is
   ]) {
     phone.files.set("documents/settings.json", JSON.stringify({ controlsPlace: place }));
     // Another change writes the place too, as it was read.
-    (await start()).setTwoColumns(false);
+    (await start()).setLayout("large");
     assert.deepEqual(kept(), as);
   }
 });

@@ -5,6 +5,9 @@ export const overlaySurface = "box-border rounded-xl border border-border bg-(--
   + "shadow-[0_16px_40px_-18px_--theme(--color-black/40%),0_2px_8px_-2px_--theme(--color-black/8%)] "
   + "dark:shadow-[0_16px_40px_-18px_--theme(--color-black/90%),0_2px_8px_-2px_--theme(--color-black/50%)]";
 
+/** A panel beside or over an artifact, which clearly shines through and lends it half of its own color. The element also has `data-on-canvas`: it is light or dark as the artifact is, so that it can be read. */
+export const panelSurface = "bg-(--glass-panel) text-foreground [backdrop-filter:var(--blur-panel)] [--muted-foreground:var(--color-text-secondary)] forced-colors:[backdrop-filter:none]";
+
 /** Makes a raised surface solid, where text behind it would show through. Safari does not blur behind a glass surface inside another one. */
 export const opaque = "[--blur:none] [--glass-strong:var(--popover)]";
 

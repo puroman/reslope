@@ -195,7 +195,7 @@ it("opens an artifact in the app from a notice about a comment, an older version
   await go(acme, `/s/${slug}?version=${versionId}`);
   await showsIn(acme, `/s/${slug}?version=${versionId}`, "Much discussed");
   await go(acme, "/");
-  await click(acme.view, `document.querySelector(".notification-bell")`);
+  await click(acme.view, `document.querySelector("#feed-inbox")`);
   await click(acme.view, `[...document.querySelectorAll("a[href*='/notifications/']")].find(link => link.innerText.includes("Much discussed"))`);
   await until(() => run(acme.view, `!!document.querySelector(".fs-viewer") && document.body.innerText.includes("Is this right?")`), "The notice does not open");
   await strips(...all);
@@ -220,7 +220,7 @@ it("has only the way back and the comments in the strip for a person who has the
     scope: { siteId, versionId, entry: { kind: "share", shareId: share.id } }, anchor: { kind: "document", filePath: "index.html", schemaVersion: 1 } }));
   await colleague.ask(`/artifacts/${slug}/comments/${thread.id}/messages`, byLink({ body: "It is.", bodyFormat: "lightweight", clientRequestId: crypto.randomUUID() }));
   await go(acme, "/");
-  await click(acme.view, `document.querySelector(".notification-bell")`);
+  await click(acme.view, `document.querySelector("#feed-inbox")`);
   await click(acme.view, `[...document.querySelectorAll("a[href*='/notifications/']")].find(link => link.innerText.includes("By a link"))`);
   await until(() => run(acme.view, `!!document.querySelector(".fs-viewer") && document.body.innerText.includes("Is this done?")`), "The notice does not open");
   await strips("back", "comments");
@@ -1969,7 +1969,7 @@ it("shows letters for a server that knows no icons, and asks it for none", async
   await pause(500);
   acme.server.answerInstead(null);
   assert.deepEqual(acme.server.calls.slice(before).filter(({ path }) => path.startsWith("/api/icons")), []);
-  assert.deepEqual([await run(view, `!!document.querySelector("#feed-templates")`), await run(view, `!!document.querySelector("#feed-notifications")`)], [false, true]);
+  assert.deepEqual([await run(view, `!!document.querySelector("#feed-templates")`), await run(view, `!!document.querySelector("#feed-inbox")`)], [false, true]);
 });
 
 it("starts without a server and shows none of its pins until it answers", async () => {
@@ -2003,7 +2003,10 @@ it("opens each place of the sidebar inside the app", async () => {
     await title(words);
     await at("/?scope=" + id);
   }
-  for (const [id, words] of [["feed-templates", "Start with a template"], ["feed-notifications", "Notifications"]]) {
+  await row("feed-inbox");
+  await title("Inbox");
+  await at("/inbox");
+  for (const [id, words] of [["feed-templates", "Start with a template"]]) {
     await row(id);
     await until(() => run(acme.view, `document.querySelector("[role=dialog]")?.innerText.includes(${JSON.stringify(words)})`), words + " does not open");
     await pause(400);

@@ -5,7 +5,20 @@ import puppeteer from "puppeteer-core";
 import type { TestContext } from "node:test";
 import type { ElementHandle, Page } from "puppeteer-core";
 
-export async function openChromium(t: TestContext) {
+/** Gives every artifact the whole screen as soon as the page can hear it, for what is about the controls that float over it. */
+export function goFull() {
+  if ("goesFull" in window) return;
+  const seen = new WeakSet<Element>();
+  const look = Object.assign(window, { goesFull: () => {
+    const button = !document.getElementById("web-state") && !document.querySelector("[role=dialog]") && document.querySelector<HTMLElement>('.reader-bar [aria-label="Full screen"]');
+    if (button && !seen.has(button)) { seen.add(button); button.click(); }
+  } }).goesFull;
+  new MutationObserver(look).observe(document, { childList: true, subtree: true });
+  look();
+}
+
+/** An artifact opens below a bar. With `bar` it stays there. */
+export async function openChromium(t: TestContext, { bar = false } = {}) {
   const executablePath = process.env.E2E_CHROME;
   if (!executablePath) throw new Error("Set E2E_CHROME to a Chrome or Chromium executable");
 
@@ -27,6 +40,15 @@ export async function openChromium(t: TestContext) {
     await browser.close();
     await rm(profile, { recursive: true, force: true });
   });
+  if (!bar) {
+    const { newPage } = browser;
+    browser.newPage = async (...options) => { 
+      const page = await newPage.apply(browser, options);
+      // Not with evaluateOnNewDocument, which a sandboxed frame reports as a blocked script.
+      page.on("framenavigated", frame => { if (frame === page.mainFrame()) void frame.evaluate(goFull).catch(() => {}); });
+      return page;
+    };
+  }
   return browser;
 }
 
@@ -68,11 +90,14 @@ export async function hideReader(page: Page) {
   await page.waitForSelector(restingReader, { visible: true });
 }
 
-/** Opens a place of the library. Those that are not for every day are in the sidebar under "More", which starts closed. */
+/** Narrows the library down with a filter from the menu above the list. */
 export async function openPlace(page: Page, place: "owned" | "collab" | "recent" | "public") {
-  const row = "#feed-scope-" + place, more = ".ds-nav-fold[aria-controls=feed-places]";
-  await page.waitForSelector(`${row}, ${more}`);
-  await page.evaluate((row, more) => { if (!document.querySelector(row)) document.querySelector<HTMLElement>(more)!.click(); }, row, more);
-  await page.waitForSelector(row);
-  await page.$eval(row, button => (button as HTMLElement).click());
+  await chooseFilter(page, { owned: "Yours", collab: "Shared with you", recent: "Recent", public: "Public" }[place]);
+}
+
+export async function chooseFilter(page: Page, name: string, tag = false) {
+  await page.locator('.app-head [aria-label="Display"]').click();
+  if (tag) await page.locator('::-p-aria([name="Tags"][role="menuitem"])').click();
+  await page.locator(`::-p-aria([name="${name}"][role="menuitemcheckbox"])`).click();
+  await page.waitForSelector("[role=menu]", { hidden: true });
 }
