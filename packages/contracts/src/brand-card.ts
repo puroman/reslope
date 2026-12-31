@@ -1,7 +1,9 @@
 import identity from "./identity.json";
 
 export const SITE_NAME = identity.name;
-export const BRAND_MARK = identity.mark;
+/** The sign of an installation, in a box of 24 by 24: one SVG path in the color of the text, or paths with their own colors from back to front. */
+export type Mark = string | readonly { path: string; color: string }[];
+export const BRAND_MARK: Mark = identity.mark;
 export const BRAND_CARD_PATH = "/brand/social.png";
 export const BRAND_CARD_SIZE = { width: 1200, height: 630 } as const;
 export const CARD_IMAGE_SEGMENT = "og-image.png";

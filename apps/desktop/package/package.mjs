@@ -50,15 +50,15 @@ export async function pack({ test = false } = {}) {
     if (test) await cp(join(desktop, "test/app.mjs"), join(app, "test/app.mjs"));
     // The name of the data folder comes from productName, as when the app starts from the source.
     await writeFile(join(app, "package.json"), JSON.stringify({ name: "reslope", productName, version, type: "module", main: test ? "test/app.mjs" : "dist/main.js", desktopName: "reslope.desktop" }));
-    if (mac) await writeFile(join(work, "icon.icns"), await macIcon(join(root, "public/icon.svg")));
+    if (mac) await writeFile(join(work, "icon.icns"), await macIcon(join(desktop, "package/icon/before-26.png")));
     await rm(out, { recursive: true, force: true });
     const [folder] = await packager({
       dir: app, out, platform, arch, name: productName, executableName: mac ? productName : "reslope", overwrite: true, quiet: true, prune: false, asar: true,
       electronVersion: devDependencies.electron, download: { checksums: await json(join(root, "node_modules/electron/checksums.json")) },
-      appBundleId: identifier, protocols: [{ name: productName, schemes: [identifier] }], appVersion: version, icon: mac ? join(work, "icon.icns") : undefined, extraResource: parts,
+      appBundleId: identifier, protocols: [{ name: productName, schemes: [identifier] }], appVersion: version, icon: mac ? join(work, "icon.icns") : undefined, extraResource: mac ? [parts, join(desktop, "package/icon/Assets.car")] : parts,
       // Without it macOS also installs an older app when the list says that it is a newer one.
       // The one for tests has no place in the Dock and does not come to the front (parts/quiet-electron.mts).
-      extendInfo: mac ? { ElectronSquirrelPreventDowngrades: true, ...test && { LSUIElement: true } } : undefined,
+      extendInfo: mac ? { CFBundleIconName: "Reslope", ElectronSquirrelPreventDowngrades: true, ...test && { LSUIElement: true } } : undefined,
       osxSign: mac && await signing("-", work),
       // Electron's own terms lie beside the app, and there nobody would keep them.
       afterCopyExtraResources: [async ({ buildPath }) => {

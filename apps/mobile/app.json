@@ -8,6 +8,7 @@
     "platforms": ["ios", "android"],
     "icon": "./assets/icon.png",
     "ios": {
+      "icon": "./assets/Reslope.icon",
       "bundleIdentifier": "dev.reslope.app",
       "supportsTablet": true,
       "infoPlist": {
@@ -36,7 +37,9 @@
       ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon-android.png",
-        "backgroundColor": "#18171a"
+        "backgroundImage": "./assets/icon-android-canvas.png",
+        "monochromeImage": "./assets/icon-android-mono.png",
+        "backgroundColor": "#ffffff"
       }
     },
     "plugins": [
