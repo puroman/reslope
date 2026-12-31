@@ -1,3 +1,4 @@
+import { inspectPin, position, watchEdits, type CheckPin, type Offset } from "@/pin-handoff";
 import { readAddress } from "@reslope/connections/check";
 import type { CommentComposerTarget, PreviewCommentCommand, PreviewPlace } from "@reslope/contracts/discussions/contracts";
 import { savedFile } from "@reslope/contracts/package-contract";
@@ -65,7 +66,8 @@ interface Told {
       view is empty from then on, until it gets another address or is drawn anew. */
   onFail: (why: "missing" | "unreachable" | "problem") => void;
   /** The page can be seen. Said for every new web view, so also when a stopped page is opened again. */
-  onShow?: () => void;
+  onShow?: (restore: (offset: Offset) => void) => void;
+  checkPinRef?: CheckPin;
   /** What the page has at its edges now, as #rrggbb, for what lies around it. */
   onEdges?: (edges: Edges) => void;
   /** The system ended the page. The view says so itself and offers to open it again. */
@@ -148,7 +150,7 @@ const failureOf = (status: number) => !status ? "unreachable" : status === 404 |
 
 /** Shows a page that nobody vouches for. It reaches no message to the app, no account, no file and no other address. One that uses shared data
     is in a frame of the app's own page, which answers it. */
-export function ArtifactView({ onLink, onFail, onShow, onEdges, onStop, ...what }: Props) {
+export function ArtifactView({ onLink, onFail, onShow, checkPinRef, onEdges, onStop, ...what }: Props) {
   const copy = "copy" in what ? what.copy : undefined, { address = "", page = "", file, shared, onFile, ask, onAnswer, pins, onPins, onCompose, onSave, onPublish } = "copy" in what ? {} as Partial<Online> : what;
   const uri = copy ? copy.path : preview(address), key = uri && (copy?.folder ?? [new URL(uri).origin, page, shared?.binding].join(" "));
   const [stopped, setStopped] = useState<string>();
@@ -159,7 +161,7 @@ export function ArtifactView({ onLink, onFail, onShow, onEdges, onStop, ...what 
   // The system's own page for this would show the address.
   if (failed === place) return <View className="flex-1" />;
   const given: Given = {
-    uri, start: file === undefined ? uri : fileIn(uri, file) + (picture.test(file) ? "?__artifact_image=1" : ""), onLink, onShow, onEdges,
+    uri, start: file === undefined ? uri : fileIn(uri, file) + (picture.test(file) ? "?__artifact_image=1" : ""), onLink, onShow, checkPinRef, onEdges,
     onFail: why => { setFailed(place); onFail(why); },
     onStop: () => {
       setStopped(key);
@@ -172,7 +174,7 @@ export function ArtifactView({ onLink, onFail, onShow, onEdges, onStop, ...what 
   return shared ? <Framed key={key} {...given} version={page} shared={shared} onFile={onFile} ask={ask} onAnswer={onAnswer} pins={pins} onPins={onPins} onCompose={onCompose} onSave={onSave} onPublish={onPublish} /> : <Page key={key} {...given} onFile={onFile} ask={ask} onAnswer={onAnswer} pins={pins} onPins={onPins} />;
 }
 
-type Given = Pick<Told, "onLink" | "onFail" | "onShow" | "onEdges"> & { uri: string; /** What loads first. It lies in the folder of `uri`. */ start: string; onStop: () => void };
+type Given = Pick<Told, "checkPinRef" | "onLink" | "onFail" | "onShow" | "onEdges"> & { uri: string; /** What loads first. It lies in the folder of `uri`. */ start: string; onStop: () => void };
 
 /** Hears of each touch as the page does, and knows whether a person has just tapped. One tap counts once. */
 function useTap() {
@@ -278,6 +280,11 @@ function useOffers({ onFile }: Pick<Online, "onFile">, loaded: number, folders: 
 
 const random = () => Array.from(getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, "0")).join("");
 
+function restorePin(offset: Offset, framed: boolean) {
+  const target = framed ? 'document.querySelector("iframe").contentWindow' : 'window';
+  return `${target}.postMessage({reslopePin:${JSON.stringify(offset)}},"*");void 0`;
+}
+
 /** Under a name that no server can have and that is new each time. So nothing of this copy is there for another one, and the page's own rule `'self'`
     means this copy alone. With the patch the phone answers for everything under such a name. */
 function Copied({ copy, uri: path, start: _, ...given }: Given & { copy: OpenCopy }) {
@@ -285,7 +292,7 @@ function Copied({ copy, uri: path, start: _, ...given }: Given & { copy: OpenCop
   return <Page {...given} uri={uri} start={uri} copy={copy} />;
 }
 
-function Page({ uri, start, copy, onFile, ask, onAnswer, pins, onPins, onLink, onFail, onShow, onEdges, onStop }: Given & Pick<Online, "onFile" | "ask" | "onAnswer" | "pins" | "onPins"> & { copy?: OpenCopy }) {
+function Page({ uri, start, copy, checkPinRef, onFile, ask, onAnswer, pins, onPins, onLink, onFail, onShow, onEdges, onStop }: Given & Pick<Online, "onFile" | "ask" | "onAnswer" | "pins" | "onPins"> & { copy?: OpenCopy }) {
   const view = useRef<WebView<object>>(null), { touches, tapped } = useTap();
   const [answered, setAnswered] = useState(false), [first] = useState({ uri, start });
   // Until the server has answered, the first address is on its way. The library would refuse it under the folder of another.
@@ -309,9 +316,27 @@ function Page({ uri, start, copy, onFile, ask, onAnswer, pins, onPins, onLink, o
     told.current = true;
     onFail(why);
   };
+  const pending = useRef<((text: string) => void) | undefined>(undefined);
+  useEffect(() => {
+    if (!checkPinRef) return;
+    let timer: ReturnType<typeof setTimeout>;
+    checkPinRef.current = done => {
+      pending.current = text => {
+        clearTimeout(timer);
+        pending.current = undefined;
+        done(position(text));
+      };
+      timer = setTimeout(() => pending.current?.(""), 750);
+      view.current?.injectJavaScript(inspectPin);
+    };
+    return () => { clearTimeout(timer); pending.current = undefined; checkPinRef.current = undefined; };
+  }, [checkPinRef]);
   const seen = useRef(false);
   const show = () => {
-    if (!told.current && !seen.current) onShow?.();
+    if (!told.current && !seen.current) {
+      if (checkPinRef) inject(watchEdits);
+      onShow?.(offset => inject(restorePin(offset, false)));
+    }
     seen.current = true;
   };
   const late = useEffectEvent(() => fail("unreachable"));
@@ -346,7 +371,7 @@ function Page({ uri, start, copy, onFile, ask, onAnswer, pins, onPins, onLink, o
           if (link && !isPreview(link, copy?.server ?? uri) && !/\.invalid\.?$/.test(link.hostname) && tapped()) onLink(link.href);
         }}
         // The page cannot send anything. With the patch this is what a script of the app came to, if that is a text.
-        onMessage={copy ? undefined : ({ nativeEvent: { data } }) => { const said = readPage(data); if (offers.hear(said, tapped)) return; hear(said); hearPins(said); }}
+        onMessage={copy ? checkPinRef ? ({ nativeEvent }) => pending.current?.(nativeEvent.data) : undefined : ({ nativeEvent: { data } }) => { const said = readPage(data); if (offers.hear(said, tapped)) return; hear(said); hearPins(said); }}
         // Both systems start at a tenth and go on with the first bytes of the answer.
         onLoadProgress={({ nativeEvent: { progress } }) => {
           if (progress > 0.15) setAnswered(true);
@@ -396,7 +421,7 @@ function Framed({ uri, start, version, shared, onFile, ask, onAnswer, pins, onPi
   const heard = useEffectEvent((said: unknown) => { hear(said); hearPins(said); }), published = useEffectEvent(() => onPublish?.());
   const show = useEffectEvent(() => {
     shown.current = true;
-    onShow?.();
+    onShow?.(offset => inject(restorePin(offset, true)));
     if (edges.current) onEdges?.(edges.current);
   });
   /** Only the first word counts, as for every page. */

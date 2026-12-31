@@ -758,3 +758,16 @@ describe("an artifact with shared data", () => {
     assert.equal(start().address, next);
   });
 });
+
+it("checks a pin only at handoff and accepts only coordinates from the copy", async () => {
+  const checkPinRef: import("../src/pin-handoff").CheckPin = {};
+  await act(async () => root.render(<ArtifactView copy={copy} checkPinRef={checkPinRef} onLink={() => {}} onFail={assert.fail} />));
+  await look("#ffffff");
+  await tap();
+  const results: unknown[] = [];
+  for (const data of ["[0,712]", "null", '[0,"bad"]']) {
+    checkPinRef.current!(offset => results.push(offset));
+    await act(async () => webView.told.onMessage!({ nativeEvent: { data } } as never));
+  }
+  assert.deepEqual(results, [[0, 712], undefined, undefined]);
+});
