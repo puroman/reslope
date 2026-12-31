@@ -33,12 +33,17 @@ async function render({ id, siteId, packageMeta }: Version): Promise<Buffer | nu
 
 /** A version never changes, so its picture is drawn once. The newest are at the end. */
 const drawn = new Map<string, Promise<Buffer | null>>();
+/** A file can be away for a moment, or the server too busy to draw in time. Until then one that never works costs nothing more. */
+const TRY_AGAIN = 60_000;
 
 function iconOf(version: Version): Promise<Buffer | null> {
-  const picture = drawn.get(version.id) ?? render(version);
-  drawn.delete(version.id);
-  drawn.set(version.id, picture);
-  picture.catch(() => drawn.delete(version.id));
+  const { id } = version, kept = drawn.get(id), picture = kept ?? render(version);
+  if (!kept) {
+    const forget = () => { if (drawn.get(id) === picture) drawn.delete(id); };
+    picture.then(found => { if (!found) setTimeout(forget, TRY_AGAIN).unref(); }, forget);
+  }
+  drawn.delete(id);
+  drawn.set(id, picture);
   if (drawn.size > KEPT) drawn.delete(drawn.keys().next().value!);
   return picture;
 }
