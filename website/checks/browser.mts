@@ -23,8 +23,9 @@ export async function launch() {
   });
 }
 
-export async function openPage(browser: Awaited<ReturnType<typeof launch>>, url: string, { width, height, theme, scale = 1, still = true }: { width: number; height: number; theme: Theme; scale?: number; still?: boolean }) {
+export async function openPage(browser: Awaited<ReturnType<typeof launch>>, url: string, { width, height, theme, scale = 1, still = true, errors }: { width: number; height: number; theme: Theme; scale?: number; still?: boolean; /** Gets every error of the page, from its start. */ errors?: Error[] }) {
   const page = await browser.newPage();
+  page.on("pageerror", error => { errors?.push(error as Error); });
   await page.setViewport({ width, height, deviceScaleFactor: scale });
   await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: theme }, { name: "prefers-reduced-motion", value: still ? "reduce" : "no-preference" }]);
   await page.goto(url);

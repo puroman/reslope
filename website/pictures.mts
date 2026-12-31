@@ -72,12 +72,14 @@ export async function takePictures(app: string, out: string) {
       const { size: wanted, most = 0 }: { size: readonly [number, number]; most?: number } = PICTURES[name], [width, height] = size ?? wanted;
       const address = new URL(file + ".html", pathToFileURL(copy + "/"));
       address.search = String(new URLSearchParams({ theme, ...(to && { path: to }) }));
-      const page = await openPage(browser, address.href, { width, height, theme, scale: 2 });
+      const errors: Error[] = [], page = await openPage(browser, address.href, { width, height, theme, scale: 2, errors });
       page.setDefaultTimeout(6000);
       try {
         if (file === "desktop") await page.evaluate(() => postMessage({ type: "site:desktop-glass", on: true }, "*"));
         await wait(2500);
-        const part = await act?.(page), box = part ? await page.waitForSelector(part, { visible: true }) : page;
+        const part = await act?.(page);
+        if (errors[0]) throw errors[0];
+        const box = part ? await page.waitForSelector(part, { visible: true }) : page;
         const png = await box!.screenshot({ type: "png", omitBackground: true });
         const picture = sharp(png), { width: w = 0, height: h = 0 } = await picture.metadata();
         if (Math.abs(w / 2 - wanted[0]) > 1 || Math.abs(h / 2 - wanted[1]) > 1) throw new Error(`It is ${w / 2} by ${h / 2}, and src/pictures.ts says ${wanted.join(" by ")}`);
