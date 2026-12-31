@@ -12,7 +12,7 @@ import { useUi } from "@reslope/ui/runtime";
 import { AppHead, ResultCount } from "./app-shell";
 import { FilterActions, filterIn, FilterItems } from "./filters";
 import { FolderControls } from "./folder-controls";
-import { CollectionStack } from "./feed-results";
+import { CollectionStack, stackOf } from "./feed-results";
 import type { Collection, Presentation } from "./presentation";
 import type { PinnedCollections } from "./use-pinned-collections";
 
@@ -52,7 +52,7 @@ export function Collections({ folders, items, pins, create, open }: {
     <div className={canvasClass} tabIndex={-1}>
       {error && <p className={cn(errorClass, "mx-4")} role="alert">{error}</p>}
       {shown.length ? <FeedList view={view} second={t("Artifacts")}>
-        {shown.map(folder => <CollectionStack key={folder.id} folder={folder} items={items} view={view}
+        {shown.map(folder => <CollectionStack key={folder.id} {...stackOf(folder, items)} view={view}
           actions={<FolderControls folder={folder} pins={pins} local={Boolean(create)} onSaved={() => void revalidate()} onDeleted={() => void revalidate()} />} />)}
       </FeedList> : folders.length ? <EmptyState icon={<Folders />} title={t("Nothing found")}>{t("No collection has these tags.")}</EmptyState> : <EmptyState icon={<Folders />} title={t("No collections yet")} actions={<Button onClick={() => void add()}>{t("New collection")}</Button>}>
         {t("Group artifacts here, and pin the groups you open often to the sidebar.")}</EmptyState>}

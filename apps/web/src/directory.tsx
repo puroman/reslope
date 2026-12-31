@@ -49,7 +49,7 @@ export function Directory({ listing, t, recent }: { listing: Presentation; recen
   useFreshLibrary(scroller, !missed && !recent && !isVisitor(listing));
   const address = pathname + search, back = Boolean(state?.back);
   const itemActions = useFeedItemActions(listing, templates);
-  const { items, total, query, folders, viewer } = listing;
+  const { items, entries, total, query, folders, viewer } = listing;
   const pinnedCollections = usePinnedCollections(listing);
   const place = recent ? "recent" : query.scope;
   const folderId = "folder" in query ? query.folder : "all";
@@ -148,7 +148,7 @@ export function Directory({ listing, t, recent }: { listing: Presentation; recen
       {t("Could not load that part of the library.")}</Banner></div>}
     <div className={canvasClass} ref={scroller} tabIndex={-1} onScroll={({ currentTarget: { scrollTop } }) => { scrolled.set(key, scrollTop); scrolled.set(address, scrollTop); }}>
       {recent && !recent.ready ? <ResultsSkeleton view={view} />
-        : items.length > 0 || shown > 0 ? <FeedResults view={view} items={items} stacks={stacks} actions={itemActions} removeRecent={recent?.remove}>
+        : items.length > 0 || shown > 0 ? <FeedResults view={view} items={items} entries={stacks?.group ? entries : undefined} stacks={stacks} actions={itemActions} removeRecent={recent?.remove}>
           {found.templates.map(item => <TemplateCard key={item.id} item={item} workspaceId={found.workspaceId} view={view} />)}
         </FeedResults>
         : <EmptyState icon={icon} title={title} actions={action}>{text}</EmptyState>}
