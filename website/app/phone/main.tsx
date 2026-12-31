@@ -8,6 +8,8 @@ import { DrawerHost } from "../../../apps/mobile/src/parts/drawer";
 import { ShortcutProvider } from "../../../apps/mobile/src/parts/shortcut-provider";
 import { Library } from "../../../apps/mobile/src/screens/library";
 import { ArtifactPage } from "../../../apps/mobile/src/screens/artifact";
+import { CollectionEdit } from "../../../apps/mobile/src/screens/collection-edit";
+import { reloadFeeds } from "../../../apps/mobile/src/screens/feed";
 import { FolderPage } from "../../../apps/mobile/src/screens/folder";
 import { Mail } from "../../../apps/mobile/src/screens/mail";
 import { Notifications } from "../../../apps/mobile/src/screens/notifications";
@@ -312,6 +314,10 @@ function MobileApp() {
         />
       );
     }
+    if (p === "/collection") {
+      const { id = "", name = "", tags } = top.params;
+      return <CollectionEdit library={current} folder={{ id, name, tags: tags ? tags.split(",") : [] }} done={() => { reloadFeeds(); router.back(); }} />;
+    }
     if (p === "/folder/[id]") {
       return (
         <FolderPage
@@ -321,6 +327,7 @@ function MobileApp() {
           onBack={() => router.back()}
           onOffline={() => router.push("/offline")}
           onTemplate={slug => router.push({ pathname: "/templates", params: { slug } })}
+          onEdit={({ id, name, tags = [] }) => router.push({ pathname: "/collection", params: { id, name, tags: tags.join() } })}
         />
       );
     }
@@ -351,6 +358,7 @@ function MobileApp() {
         onSettings={() => router.push("/settings")}
         onNotifications={() => router.push("/notifications")}
         onTemplates={slug => router.push({ pathname: "/templates", params: slug ? { slug } : {} })}
+        onTemplate={({ id, workspace }) => router.push({ pathname: "/templates", params: { id, workspace } })}
         onFolder={(f: { id: string; name: string }, filter?: object) => router.push({ pathname: "/folder/[id]", params: { id: f.id, name: f.name, ...(filter && { filter: JSON.stringify(filter) }) } })}
         onOffline={() => router.push("/offline")}
         onCopy={c => router.push({ pathname: "/artifact/[slug]", params: { slug: c.slug, title: c.title, kind: c.kind, copy: "1" } })}

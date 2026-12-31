@@ -3,6 +3,7 @@ import { BRAND_CARD_SIZE, CARD_IMAGE_SEGMENT, instanceBrand } from "@reslope/con
 import { previewLoadTrackerScript } from "@reslope/ui/comments/preview-load";
 import { createContext, useContext, useSyncExternalStore, type ReactNode } from "react";
 import type { HydrationState } from "react-router";
+import { earlyPressScript } from "./early-press";
 import { translator } from "./i18n";
 import { pageTitle } from "./page-title";
 import type { ShellPage } from "./presentation";
@@ -91,6 +92,7 @@ export function Document({ data, children }: { data: ShellPage; children: ReactN
         {(data.page === "authorize" || data.page === "activate" || share?.kind === "passcode") && <meta name="referrer" content="same-origin" />}
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
         {reader && <script dangerouslySetInnerHTML={{ __html: previewLoadTrackerScript }} />}
+        {reader && <script dangerouslySetInnerHTML={{ __html: earlyPressScript }} />}
         <title>{title}</title>
         {/* For an agent that reads the source. People see only what the page says. */}
         {data.errorStatus && <meta name={AGENT_HELP_HEADER.toLowerCase()} content={agentRecovery(state.publicBase, data.errorStatus)} />}
