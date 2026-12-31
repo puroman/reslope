@@ -1,11 +1,13 @@
 import sharp from "sharp";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 
 import identity from "../packages/contracts/src/identity.json" with { type: "json" };
 import { drawings } from "./design/icons.mjs";
 import { markColor } from "./design/palette.mjs";
 
-const { square, iconSvg, social, badge, small } = drawings({ ...identity, color: markColor(identity.color) });
+/** The dots in the layered icon: the middle and the radius of each. The flat icons for phones show the same ones. */
+const dots = [...readFileSync("apps/mobile/assets/Reslope.icon/Assets/0-dots.svg", "utf8").matchAll(/M(\d+) (\d+)a(\d+) /g)].map(([, x, y, r]) => [Number(x) + Number(r), Number(y), Number(r)]);
+const { square, phone, android, androidCanvas, iconSvg, social, badge, small } = drawings({ ...identity, color: markColor(identity.color), dots });
 const png = (svg) => sharp(Buffer.from(svg)).png({ compressionLevel: 9 }).toBuffer();
 
 function ico(images) {
@@ -26,6 +28,11 @@ writeFileSync("public/icon.svg", iconSvg);
 writeFileSync("public/brand/social.png", await png(social));
 writeFileSync("public/brand/og-badge.png", await png(badge));
 writeFileSync("public/icon.png", await png(square(256)));
-writeFileSync("public/apple-icon.png", await png(square(180, { radius: 0 })));
+writeFileSync("public/apple-icon.png", await png(phone(180)));
 writeFileSync("public/favicon.ico", ico(await Promise.all([16, 32, 48].map(async (size) => ({ size, data: await png(small(size)) })))));
+writeFileSync("apps/mobile/assets/icon.png", await sharp(Buffer.from(phone(1024))).removeAlpha().png({ compressionLevel: 9 }).toBuffer());
+writeFileSync("apps/mobile/assets/icon-android.png", await png(android(1024)));
+writeFileSync("apps/mobile/assets/icon-android-canvas.png", await png(androidCanvas(1024)));
+writeFileSync("apps/mobile/assets/icon-android-mono.png", await png(android(1024, "#ffffff")));
+writeFileSync("apps/mobile/assets/shortcuts/reslope.png", await png(square(192)));
 console.log("brand assets written");
