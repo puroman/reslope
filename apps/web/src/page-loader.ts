@@ -43,7 +43,8 @@ function accountListing(page: FeedPage, most: number): Presentation {
   };
   return {
     items: sites.slice(0, most).map(item),
-    entries: entries?.slice(0, most).map(entry => entry.kind === "artifact" ? entry.slug
+    // Templates come only with a search.
+    entries: entries?.slice(0, most).flatMap(entry => entry.kind === "template" ? [] : entry.kind === "artifact" ? entry.slug
       : { folder: { id: entry.id, name: entry.name, count: entry.count, tags: folders.folders.find(({ id }) => id === entry.id)?.tags }, items: entry.previews.map(item) }),
     total,
     query,
