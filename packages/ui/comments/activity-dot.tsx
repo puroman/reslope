@@ -18,7 +18,7 @@ function excerpt(item: Activity<unknown>) {
   return content?.state === "visible" ? content.body.slice(0, 80) : "";
 }
 
-const badgeClass = cn("indicator-badge absolute -top-1 right-0 min-w-4 rounded-full border-2 border-background bg-brand px-1 text-center text-zinc-900 tabular-nums",
+const badgeClass = cn("indicator-badge absolute -top-1 right-0 min-w-4 rounded-full border-2 border-background bg-brand px-1 text-center text-foreground tabular-nums dark:text-primary-foreground",
   microText, "motion-safe:animate-[badge-pop_calc(var(--duration-base)*2)_var(--ease-out)]");
 /* The preview opens over or under the button, away from the nearer edge of the screen: on hover or focus, and by itself when something arrives. */
 const peekClass = cn("indicator-peek absolute grid w-max max-w-[min(290px,72vw)] gap-2 px-3 py-2 text-left wrap-anywhere whitespace-normal", overlaySurface, opaque, bodyText, "font-medium",

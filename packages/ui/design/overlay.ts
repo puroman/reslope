@@ -13,7 +13,7 @@ export const panelSurface = "bg-(--glass-panel) text-foreground [backdrop-filter
 export const opaque = "[--blur:none] [--glass-strong:var(--popover)]";
 
 /** Small text: 13px on phones, 12px above. */
-export const smallText = "text-[13px]/[18px] sm:text-xs/4";
+export const smallText = "text-note sm:text-xs/4";
 
 /** A popup opened from a dialog sits above it. Placed in the page instead of on the screen, an open one widens the page when a phone is turned. */
 export const popupPositioner = { positionMethod: "fixed", className: "z-(--layer-popover) in-[body:has(.ds-dialog[data-open])]:z-(--layer-toast)" } as const;

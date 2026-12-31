@@ -64,11 +64,11 @@ export function NavGroup({ id, heading, actions, folded = false, onToggleFold, c
 }) {
   return <div className="ds-nav-group group/nav grid grid-cols-[minmax(0,1fr)] gap-0.5 [&+&]:mt-3" data-folded={folded || undefined}>
     {heading != null && <div className={cn(
-      "flex min-h-7 items-center justify-between ps-2 text-[13px]/[18px] font-medium text-muted-foreground sm:text-xs",
+      "flex min-h-7 items-center justify-between ps-2 text-note font-medium text-muted-foreground sm:text-xs",
     )}>
       {onToggleFold
         ? <button type="button" aria-expanded={!folded} aria-controls={id} onClick={onToggleFold}
-          className={cn("ds-nav-fold group/fold inline-flex min-w-0 items-center gap-1 rounded-sm p-0 text-start text-[13px]/[18px] font-medium text-inherit hover:text-(--color-text-secondary) sm:text-xs", buttonReset, focusRing, touchLink)}>
+          className={cn("ds-nav-fold group/fold inline-flex min-w-0 items-center gap-1 rounded-sm p-0 text-start text-note font-medium text-inherit hover:text-(--color-text-secondary) sm:text-xs", buttonReset, focusRing, touchLink)}>
           {/* The caret follows the label, so every label starts on the icons' edge. */}
           {heading}<ChevronDown aria-hidden="true" className={cn(
             "size-3.5 transition-[rotate] duration-(--duration-fast) ease-out",
