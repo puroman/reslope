@@ -1610,6 +1610,8 @@ it("says what is wrong when the server cannot be asked to sign the person in aga
 /** Does what every "Switch account" in the interface does: see desktop/switch-account.ts of apps/web. */
 async function switchInPage(view: number) {
   await eventually(() => ask("run", view, `!!document.querySelector("#feed-filters")`), true);
+  // Nobody presses twice in a menu while the screen before it still closes.
+  await pause(500);
   await ask("run", view, `void location.assign("/api/auth/login?switch_account=1")`);
 }
 

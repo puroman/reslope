@@ -149,7 +149,7 @@ async function start() {
   let hidden = false;
   /** Maximising shows a window, so it waits until there is one to show. */
   let maximize = before.maximized;
-  let shown: WebContentsView | undefined, onHere = false, covered = false, covers = 0;
+  let shown: WebContentsView | undefined, onHere = false, covered = false, covering = false, covers = 0;
   let found: Found & { signIn: boolean } | null = null, checks = 0, signIns = 0, states = 0;
   /** The artifact of a link from the browser, while the person adds its server. */
   let wanted = "";
@@ -190,7 +190,10 @@ async function start() {
   const ownView = createAppView(isolated, {
     state,
     cover: async on => {
-      const turn = ++covers;
+      // The strip asks again while it is painted. Only the opposite takes the place of what goes on.
+      if (on !== covering) covers++;
+      covering = on;
+      const turn = covers;
       if (covered && !on) {
         await stage.uncover();
         if (turn !== covers) return;
@@ -1202,7 +1205,7 @@ async function start() {
   ownView.view.webContents.on("render-process-gone", (_event, { reason, exitCode }) => setTimeout(async () => {
     if (window.isDestroyed()) return;
     local?.say(`The app's own view ended (${reason}, exit code ${exitCode}) and is loaded again`);
-    covered = false;
+    covered = covering = false;
     asked = null;
     moves?.close();
     wanted = "";
