@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { tint } from "../../apps/desktop/src/app/tint.ts";
 import { checkDesktop, checkPalettes, generate, themes } from "./palette.mjs";
+import { checkWebsite } from "./tokens.mjs";
 
 test("emits deterministic stylesheets for the approved palette", () => {
   const { files } = generate();
@@ -43,6 +44,28 @@ test("rejects quiet desktop text that disappears only while pressing a button", 
   assert.deepEqual(checkDesktop(tint), []);
   const failures = checkDesktop(back => back === "#777777" ? { ...tint(back), press: tint(back).quiet } : tint(back));
   assert.ok(failures.includes("Desktop #777777 quiet on press: 1.00:1 (requires 4.5:1)"));
+});
+
+const marketing = readFileSync(new URL("../../packages/ui/design/marketing.css", import.meta.url), "utf8");
+
+for (const mode of ["light", "dark"]) {
+  test(`rejects a weak website label in ${mode} mode`, () => {
+    assert.deepEqual(checkWebsite(marketing), []);
+    let index = 0;
+    const weak = marketing.replace(/--mkt-label-sky-ink: [^;]+/g, original =>
+      index++ === (mode === "light" ? 0 : 1) ? "--mkt-label-sky-ink: #888888" : original);
+    const failures = checkWebsite(weak);
+    assert.equal(failures.length, 1);
+    assert.ok(failures[0].startsWith(`Website ${mode} --mkt-label-sky-ink on --mkt-label-sky:`));
+  });
+}
+
+test("checks the terminal text inherited by both website palettes", () => {
+  const weak = marketing.replace(/--mkt-terminal-quiet: [^;]+/, "--mkt-terminal-quiet: #000000");
+  assert.deepEqual(checkWebsite(weak).map(line => line.split(":")[0]), [
+    "Website light --mkt-terminal-quiet on --mkt-terminal",
+    "Website dark --mkt-terminal-quiet on --mkt-terminal",
+  ]);
 });
 
 const block = (css, selector) => css.slice(css.indexOf(selector + " {")).match(/\{([^}]*)\}/)[1];
