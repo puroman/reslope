@@ -5,6 +5,9 @@ import type { Word } from "./links/moves";
 /** Waits until what is new in the page is on the screen. The second frame begins when the first is drawn, and showing it takes about two more. A window that nobody sees draws nothing. */
 const drawn = "new Promise(done => { requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 35))); setTimeout(done, 200); })";
 
+/** Waits only until the page has given its next picture away. */
+const given = "new Promise(done => { requestAnimationFrame(() => setTimeout(done)); setTimeout(done, 200); })";
+
 /**
  * All that the app and the interface say to each other: about the sidebar, which theme the person has chosen, the colour of the artifact on the screen, and in the library on this computer what is on a server. These lines run in the interface's own frame, are the same for every page and server,
  * and need no preload script. An uploaded page has a frame of its own and another origin, so it can neither send the event nor set the marks.
@@ -30,9 +33,11 @@ export const scripts = {
     addEventListener("toggle", over, true);
   })`,
   // A field that has the focus loses it, as with a button in the page. Else Escape and the next keys would still be for the field.
-  // The answer is how the sidebar is then, once the page has drawn it.
+  // On macOS a field of the sidebar gets the focus back when the sidebar comes again, unless something else has it by then.
+  // The answer is how the sidebar is then, once the page has drawn it. On macOS the strip draws its part right after the page: see stage.ts.
   toggle: `{
-    const field = document.activeElement, root = document.documentElement, before = root.dataset.sidebar;
+    const field = document.activeElement, root = document.documentElement, before = root.dataset.sidebar, mac = root.dataset.window === "mac";
+    if (mac && before === "open") window.reslopeField = field?.closest("#feed-filters") && field.matches("input, textarea") ? field : null;
     if (field?.matches("input, textarea, select, [contenteditable]") && !field.closest("dialog, [role=dialog]")) field.blur();
     void dispatchEvent(new Event("reslope:toggle-sidebar"));
     new Promise(done => {
@@ -40,7 +45,10 @@ export const scripts = {
       observer.observe(root, { attributeFilter: ["data-sidebar"] });
       if (root.dataset.sidebar !== before) done();
       setTimeout(done, 500);
-    }).then(() => ${drawn}).then(() => root.dataset.sidebar);
+    }).then(() => mac ? ${given} : ${drawn}).then(() => {
+      if (mac && root.dataset.sidebar === "open" && document.activeElement === document.body) window.reslopeField?.focus({ preventScroll: true });
+      return root.dataset.sidebar;
+    });
   }`,
   /** Where the window has put the page, for the rules in base.css of apps/web. Until the right place is there, a page stays invisible. */
   stand: (place: "top" | "below", zoom: number) => `{

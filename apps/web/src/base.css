@@ -4,7 +4,7 @@ html[data-window]:has(.app-shell), html[data-window]:has(.app-shell) body { back
 html[data-window="mac"]:has(.app-shell) { background: color-mix(in oklch, var(--muted) 86%, transparent); }
 /* The room in the bar of the page for what the window has there: its buttons and the one of the sidebar. Windows and Linux say where theirs are, and on macOS they keep their size at every zoom. */
 html[data-window] { --window-wait: 400ms; --window-start: calc(env(titlebar-area-x, 0px) + 50px); --window-end: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw)); }
-html[data-window="mac"] { --window-start: calc(68px / var(--window-zoom, 1) + 50px); --window-end: 0px; }
+html[data-window="mac"] { --window-start: calc(80px / var(--window-zoom, 1) + 50px); --window-end: 0px; }
 html[data-window] .app-head { padding-inline-end: calc(var(--window-end) + var(--space-4)); -webkit-app-region: drag; }
 :where(html[data-window]) :where(.app-head :is(a, button, input, select, [role="button"]), dialog, [popover], [role="dialog"], [role="menu"], [role="listbox"]) { -webkit-app-region: no-drag; }
 /* The library begins at the top of the window, and everything else below the app's strip. The app says in `data-place` where the page stands now. A page that comes before its place waits a moment for it, unseen. */

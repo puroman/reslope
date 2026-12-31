@@ -4,7 +4,7 @@ import { existsSync, promises, readFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
-import { app, autoUpdater, BaseWindow, clipboard, dialog, Menu, nativeTheme, safeStorage, screen, session, shell, WebContentsView } from "electron";
+import { app, autoUpdater, BaseWindow, clipboard, dialog, Menu, nativeImage, nativeTheme, safeStorage, screen, session, shell, WebContentsView } from "electron";
 
 // macOS then never brings this app in front of what the person at this computer does, also when Electron itself asks for it with a new window. Only mac/window.mts wants that.
 if (!process.argv.includes("--in-front")) app.setActivationPolicy?.("prohibited");
@@ -165,8 +165,8 @@ let missed = null;
 /** The number of the newest state that the app's own view has got. */
 let newest = 0;
 app.on("web-contents-created", (_event, contents) => {
-  // Pages in a transparent window still count as visible. Nobody at this computer has to see it.
-  if (process.platform === "darwin" && !views.length) {
+  // Pages in a transparent window still count as visible. Nobody at this computer has to see it, except in mac/window.mts.
+  if (process.platform === "darwin" && !views.length && !process.argv.includes("--in-front")) {
     const window = BaseWindow.getAllWindows()[0];
     window.setOpacity(0);
     window.setIgnoreMouseEvents(true);
@@ -435,6 +435,14 @@ const actions = {
   },
   /** The number that macOS gives the window. */
   number: () => BaseWindow.getAllWindows()[0].getMediaSourceId().split(":")[1],
+  /** Whether two pictures of the window are the same where macOS has its round buttons. A picture has more points than the window on a sharp screen. */
+  sameLights: (...files) => {
+    const [one, other] = files.map(file => {
+      const picture = nativeImage.createFromPath(file), scale = picture.getSize().width / BaseWindow.getAllWindows()[0].getBounds().width;
+      return picture.crop({ x: 0, y: 0, width: Math.round(78 * scale), height: Math.round(43 * scale) }).toBitmap();
+    });
+    return one.length > 0 && one.equals(other);
+  },
   /** Where each view is, from back to front. */
   places: () => BaseWindow.getAllWindows()[0].contentView.children.filter(view => view.webContents && view.getVisible()).map(view => ({ view: views.indexOf(view.webContents), ...view.getBounds() })),
 };
