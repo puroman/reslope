@@ -8,6 +8,7 @@ import { hydrateRoot } from "react-dom/client";
 import { createBrowserRouter, redirectDocument } from "react-router";
 import { RouterProvider } from "react-router/dom";
 import { DocumentContext, type DocumentState } from "./document";
+import { repeatEarlyPress } from "./early-press";
 import { localeFor } from "./i18n";
 import { keepLibrary } from "./keep-library";
 import { READER_NAVIGATION_HEADER, SHELL_MEDIA_TYPE, type ShellPage } from "./presentation";
@@ -60,3 +61,4 @@ hydrateRoot(document, (
     <RouterProvider router={router} />
   </DocumentContext.Provider>
 ));
+repeatEarlyPress();
