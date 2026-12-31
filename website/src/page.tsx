@@ -41,14 +41,14 @@ function Features({ onBlocked }: { onBlocked: Blocked }) {
         <div className="agent">
           <Choices label="How the agent connects" value={agent} options={Object.entries(AGENTS).map(([value, each]) => ({ value: value as keyof typeof AGENTS, label: each.label }))} onChange={setAgent} />
           <Terminal label="Command for the agent" copy={AGENTS[agent].command} onBlocked={onBlocked}><s>$ </s>{AGENTS[agent].command}</Terminal>
-          <Shot className="allow" name="allow" alt="The page that asks to allow Claude Code to use your artifacts" width="100%" />
+          <Shot className="allow" name="allow" alt="The page that asks to allow Claude Code to use your artifacts" width="min(100%, 560px)" />
         </div>
       </Panel>
       <Panel ground="meadow" span={4} height={340} title="Pages that stay up to date" text={<>Fresh numbers from GitHub, Stripe or any HTTPS address, <a href={doc("docs/LIVE-ARTIFACTS.md")}>on a schedule</a>. Keys stay encrypted on your server.</>}>
-        <Shot className="art" name="live" alt="The live data of a page: its sources, keys and last run" width="100%" style={{ left: "0", top: "0" }} />
+        <Shot className="art" name="live" alt="The live data of a page: its sources, keys and last run" width="min(100%, 440px)" style={{ left: "0", top: "0" }} />
       </Panel>
       <Panel ground="plum" span={4} height={340} title="Share it like a link" text="With one person, the team or everyone. Let them look, comment or edit.">
-        <Shot className="art" name="share" alt="Sharing an artifact with three people" width="100%" style={{ left: "0", top: "0" }} />
+        <Shot className="art" name="share" alt="Sharing an artifact with three people" width="min(100%, 480px)" style={{ left: "0", top: "0" }} />
       </Panel>
       <Panel ground="sun" span={4} height={340} title="Never start from nothing" text={<>Slide decks, reports, trackers and small apps to start from. Forms, votes and notes are <a href={doc("docs/ARTIFACT-DATA.md")}>saved in Reslope</a>, with no database to set up.</>}>
         <Shot className="art" name="templates" alt="The templates in Reslope" width="min(820px, 200cqi)" style={{ left: "0", top: "0" }} />

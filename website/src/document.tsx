@@ -21,7 +21,6 @@ const head = (styles: string) => `<meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="icon.svg">
-<link rel="preload" href="inter.woff2" as="font" type="font/woff2" crossorigin>
 <style>@font-face{font-family:Inter;font-weight:100 900;font-display:swap;src:url(inter.woff2) format("woff2")}</style>
 <link rel="stylesheet" href="${styles}">`;
 

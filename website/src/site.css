@@ -61,8 +61,10 @@ code { font-family: var(--font-mono); font-size: .92em; }
 .cloud-card form { display: grid; gap: 10px; }
 @container (min-width: 620px) { .cloud-card form { grid-template-columns: 1fr auto; } }
 
-@container (max-width: 640px) {
+/* Where two phones do not fit side by side, one is larger. */
+@container (width < 640px) or (860px <= width < 1340px) {
   .phones-pair { height: 460px; }
   .phones-pair .mkt-phone { zoom: .62; }
-  .phones-pair > :last-child, .bar a.wide { display: none; }
+  .phones-pair > :last-child { display: none; }
 }
+@container (width < 640px) { .bar a.wide { display: none; } }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from "react";
 import { Check, Copy, Play } from "lucide-react";
-import { PICTURES, pictureFile, type Picture } from "./pictures";
+import { LARGE, PICTURES, pictureFile, sceneFile, SMALL, type Picture, type SceneName } from "./pictures";
 
 /* The parts of the marketing kit, with the styles of packages/ui/design/marketing.css. What shows the app is either the app
    itself in a frame, or a picture that `pictures.mts` takes of the running app. Nothing here draws it. */
@@ -8,7 +8,6 @@ import { PICTURES, pictureFile, type Picture } from "./pictures";
 export type Ground = "paper" | "sky" | "meadow" | "sun" | "clay" | "plum" | "night";
 /** The screens under the headline. */
 export type Screen = "library" | "apps" | "dashboards" | "templates" | "docs";
-export type SceneName = "noon" | "dawn" | "dusk" | "night";
 type Vars = CSSProperties & Record<`--${string}`, string | number>;
 
 const DARK = "(prefers-color-scheme: dark)";
@@ -23,7 +22,7 @@ function useMedia(query: string) {
 
 /** In the dark theme the sun is down. */
 const AFTER_DARK: Record<SceneName, SceneName> = { noon: "night", dawn: "dusk", dusk: "dusk", night: "night" };
-const sceneFile = (name: SceneName) => `img/${name}.webp`;
+const sceneFiles = (name: SceneName) => ({ srcSet: `${sceneFile(name, SMALL)} ${SMALL}w, ${sceneFile(name)} ${LARGE}w`, sizes: "min(100vw, 1240px)" });
 
 /** Four painted slopes. Another name fades in over the picture that is there. */
 export function Scene({ name, dark = AFTER_DARK[name], horizon = "50%", id, first = false, className = "", children }: {
@@ -35,8 +34,8 @@ export function Scene({ name, dark = AFTER_DARK[name], horizon = "50%", id, firs
   return <section id={id} className={`mkt-scene ${className}`} data-scene={name} data-dark={dark} style={{ "--mkt-horizon": horizon } as Vars}>
     <div className="mkt-scene-sky" aria-hidden="true">
       {layers.map(layer => <picture key={layer.id} data-waits={layer.waits || undefined}>
-        <source media={DARK} srcSet={sceneFile(layer.dark)} />
-        <img src={sceneFile(layer.name)} alt="" loading={first ? undefined : "lazy"} fetchPriority={first ? "high" : undefined} onLoad={() => show(layer.id)} />
+        <source media={DARK} {...sceneFiles(layer.dark)} />
+        <img src={sceneFile(layer.name)} {...sceneFiles(layer.name)} alt="" loading={first ? undefined : "lazy"} fetchPriority={first ? "high" : undefined} onLoad={() => show(layer.id)} />
       </picture>)}
     </div>
     {children}

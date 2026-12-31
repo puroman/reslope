@@ -1,4 +1,5 @@
-import type { Ground, SceneName, Screen } from "./kit";
+import type { Ground, Screen } from "./kit";
+import type { SceneName } from "./pictures";
 
 /* What the site says in more than one place, and what the app under the headline shows. */
 

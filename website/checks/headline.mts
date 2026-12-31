@@ -17,7 +17,7 @@ for (const width of [320, 360, 390, 430, 640, 768, 1024, 1360, 1440, 1920]) {
     seen++;
     if (got.text !== `Finally, a sweet home for all your ${word}`) wrong.push(`${width}: it says "${got.text}" and not "${word}"`);
     if (got.lines !== 2 || got.wrapped || got.out) wrong.push(`${width} ${word}: ${got.lines !== 2 ? got.lines + " lines" : got.wrapped ? "a line breaks" : "it leaves the page"}`);
-    await page.click("h1.mkt-lines button");
+    await page.$eval("h1.mkt-lines button", button => (button as HTMLElement).click());
   }
 }
 await browser.close();

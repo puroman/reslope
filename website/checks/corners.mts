@@ -15,17 +15,18 @@ async function measure(page: Page, name: string, width: number) {
     if (!await app.evaluate(box => box.getClientRects().length > 0)) continue;
     const title = await app.evaluate(box => box.querySelector("iframe")?.title ?? box.querySelector("img")!.alt);
     for (const [corner, right, bottom] of CORNERS) {
+      // Puppeteer counts a clip from the top of the page, and the scroll can end on half a point.
       const at = await app.evaluate((box, bottom) => {
         const edge = box.getBoundingClientRect();
         scrollBy({ top: (bottom ? edge.bottom : edge.top) - innerHeight / 2, behavior: "instant" });
         const { left, top, right, bottom: end } = box.getBoundingClientRect();
-        return { left, top, right, end };
+        return { left, top, right, end, scrolled: Math.round(scrollY) };
       }, bottom);
       await wait(120);
-      // Whole points inside the box, and outside of the round corner.
-      const x = right ? Math.floor(at.right) - 2 : Math.ceil(at.left), y = bottom ? Math.floor(at.end) - 2 : Math.ceil(at.top);
-      if (x < 0 || y < 0 || x + 2 > width || y + 2 > HEIGHT) { wrong.push(`${name}: the ${corner} corner of ${title} is out of view`); continue; }
-      const photo = async () => sharp(await page.screenshot({ clip: { x, y, width: 2, height: 2 }, captureBeyondViewport: false })).removeAlpha().raw().toBuffer();
+      // A whole point inside the box, and outside of the round corner.
+      const x = right ? Math.floor(at.right) - 1 : Math.ceil(at.left), y = bottom ? Math.floor(at.end) - 1 : Math.ceil(at.top);
+      if (x < 0 || y < 0 || x + 1 > width || y + 1 > HEIGHT) { wrong.push(`${name}: the ${corner} corner of ${title} is out of view`); continue; }
+      const photo = async () => sharp(await page.screenshot({ clip: { x, y: y + at.scrolled, width: 1, height: 1 }, captureBeyondViewport: false })).removeAlpha().raw().toBuffer();
       const show = (visibility: string) => app.evaluate((box, visibility) => { for (const part of box.querySelectorAll<HTMLElement>("iframe, picture")) part.style.visibility = visibility; }, visibility);
       const shown = await photo();
       await show("hidden");
