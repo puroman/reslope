@@ -4,21 +4,45 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>Reslope — Finally, a place for all your slop</title>
-  <meta name="description" content="Agents make pages, charts, and small tools every day. Reslope gives them one link—so you can share them, comment, and ask any agent to revise. Free, open source, and self-hosted.">
+  <title>Reslope — Self-hosted workspace for AI-generated reports and apps</title>
+  <meta name="description" content="Share reports, slides, and apps made by AI agents. Collect feedback and keep every version at one link on your own server. Free and open source.">
   <link rel="canonical" href="https://reslope.dev/">
   <link rel="alternate" type="text/plain" href="https://reslope.dev/llms.txt" title="For agents">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Reslope">
   <meta property="og:url" content="https://reslope.dev/">
-  <meta property="og:title" content="Reslope — Finally, a place for all your slop">
+  <meta property="og:title" content="Reslope — Self-hosted workspace for AI-generated reports and apps">
   <meta property="og:description" content="One link for the pages, slides, and small tools your agents make. Comment together and keep every version on your own server.">
   <meta property="og:image" content="https://reslope.dev/social.png?v=3">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
+  <meta property="og:image:alt" content="Reslope: All your artifacts, from any agent. Examples include a trip plan, chart, slides, and calendar.">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "name": "Reslope",
+        "url": "https://reslope.dev/",
+        "inLanguage": "en",
+        "mainEntity": { "@id": "https://reslope.dev/#software" }
+      },
+      {
+        "@type": "SoftwareSourceCode",
+        "@id": "https://reslope.dev/#software",
+        "name": "Reslope",
+        "description": "Self-hosted workspace for sharing and revising reports, slides, and apps with AI agents.",
+        "codeRepository": "https://github.com/puroman/reslope",
+        "license": "https://opensource.org/license/mit",
+        "isAccessibleForFree": true
+      }
+    ]
+  }
+  </script>
   <link rel="icon" href="icon.svg">
-  <link rel="stylesheet" href="style.css?v=11">
+  <link rel="stylesheet" href="style.css?v=12">
   <script defer src="analytics.js" data-project="phc_smFeAhKXC5Ci4pnK4jZPkVJQNK25Q2z99NwXXVwKRMDF"></script>
   <script src="demo.js?v=8" defer></script>
 </head>
@@ -468,7 +492,7 @@
           <article class="card is-agents" id="agents">
             <div class="copy">
               <h3>Zero setup for agents</h3>
-              <p>Paste <a href="https://reslope.dev/llms.txt">llms.txt</a> into Claude, Codex, or any agent. It connects over <a href="https://github.com/puroman/reslope/blob/main/docs/MCP.md">MCP</a> or the <a href="https://github.com/puroman/reslope/tree/main/cli">CLI</a>—you just click Allow.</p>
+              <p>Paste <a href="https://reslope.dev/llms.txt">llms.txt</a> into Claude, Codex, or any agent. On your Reslope server, it connects over <a href="https://github.com/puroman/reslope/blob/main/docs/MCP.md">MCP</a> or the <a href="https://github.com/puroman/reslope/tree/main/cli">CLI</a>—you just click Allow.</p>
             </div>
             <div class="sketch agent-stack" data-af-demo>
               <!-- Layer 1: Authentic dark macOS console window -->
@@ -906,7 +930,7 @@
                 <span>Copy</span>
               </button>
             </div>
-            <pre class="term-pre"><code id="commands"><span class="tk-line"><span class="tk-cmd">git</span> clone <span class="tk-url">https://github.com/puroman/reslope.git</span> <span class="tk-op">&amp;&amp;</span></span>
+            <pre class="term-pre" tabindex="0" role="region" aria-label="Self-hosting commands"><code id="commands"><span class="tk-line"><span class="tk-cmd">git</span> clone <span class="tk-url">https://github.com/puroman/reslope.git</span> <span class="tk-op">&amp;&amp;</span></span>
 <span class="tk-line"><span class="tk-cmd">cd</span> reslope <span class="tk-op">&amp;&amp;</span></span>
 <span class="tk-line"><span class="tk-cmd">install</span> <span class="tk-flag">-m 600</span> .env.example .env <span class="tk-op">&amp;&amp;</span></span>
 <span class="tk-line"><span class="tk-cmd">make</span> doctor <span class="tk-op">&amp;&amp;</span> <span class="tk-cmd">make</span> build <span class="tk-op">&amp;&amp;</span> <span class="tk-cmd">make</span> up</span></code></pre>
