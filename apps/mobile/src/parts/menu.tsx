@@ -54,7 +54,7 @@ export function Menu({ label, icon, quiet, about = label, warning, maxWidth, gro
       <NativeMenu
         modifiers={[menuOrder("fixed"), accessibilityLabel(about)]}
         label={(
-          <HStack spacing={6} modifiers={[padding({ horizontal: icon ? 0 : 12 }), frame({ minWidth: 44, minHeight: 44, maxWidth }), contentShape(shapes.rectangle()), ink]}>
+          <HStack spacing={6} modifiers={[padding({ horizontal: icon ? 0 : 12 }), frame({ minWidth: 44, minHeight: 44, maxWidth }), contentShape(shapes.rectangle()), ink, accessibilityLabel(about)]}>
             {icon
               ? <Image systemName={icons[icon] as SymbolName} modifiers={[font({ size: typeStep("lg").fontSize, weight: "medium" })]} />
               : <Text modifiers={[font({ size: typeStep("lg").fontSize, weight: "semibold" }), lineLimit(1)]}>{label}</Text>}

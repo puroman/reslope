@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useFocusEffect } from "expo-router";
+import { useCallback, useMemo, useState } from "react";
 import { View } from "react-native";
 import { isUsable, useData, type Folder, type Library } from "@/data";
 import type { Filter } from "@/filters";
@@ -16,9 +17,16 @@ import { useTemplateAccess } from "@/screens/templates";
 import { useKeeping } from "@/screens/keeping";
 
 /** One of the person's folders. */
-export function FolderPage({ library, folder: { id, name }, narrowed, onBack, onOffline, onTemplate }: { library: Library; folder: Pick<Folder, "id" | "name">; /** The filter that it opens with. */ narrowed?: Filter; onBack: () => void; onOffline: () => void; onTemplate?: (slug: string) => void }) {
+export function FolderPage({ library, folder: { id, name: called }, narrowed, onBack, onOffline, onTemplate, onEdit }: { library: Library; folder: Pick<Folder, "id" | "name">; /** The filter that it opens with. */ narrowed?: Filter; onBack: () => void; onOffline: () => void; onTemplate?: (slug: string) => void; onEdit?: (folder: Folder) => void }) {
   const { cards, said: keeps, question } = useKeeping(library, onOffline), failed = useFailedPin(library), said = failed ? <Message {...failed} key={failed.key} /> : keeps;
-  const { allowsHttp } = useData();
+  const { allowsHttp, readFolders } = useData();
+  /** What the server says of it now: the route has only the name that it had. */
+  const [now, setNow] = useState<Folder>(), name = now?.name ?? called;
+  useFocusEffect(useCallback(() => {
+    const stop = new AbortController();
+    void readFolders(library, stop.signal).then(answer => { if (answer.ok && !stop.signal.aborted) setNow(answer.items.find(each => each.id === id)); });
+    return () => stop.abort();
+  }, [readFolders, library, id]));
   const supported = useTemplateAccess(library, isUsable(library, allowsHttp) && Boolean(onTemplate));
   const kept = useMemo(() => supported && onTemplate ? { ...cards, onTemplate } : cards, [cards, supported, onTemplate]);
   const [filter, onFilter] = useState(narrowed), [tags, onTags] = useState<string[]>([]);
@@ -30,7 +38,7 @@ export function FolderPage({ library, folder: { id, name }, narrowed, onBack, on
   );
   return (
     <View className="flex-1 bg-background">
-      <Header title={name} display={display} />
+      <Header title={name} display={display} more={now?.tags && onEdit && [{ title: t("Name and tags"), icon: "edit", onPress: () => onEdit(now) }]} />
       <Kept value={kept}>
         <View className="flex-1">
           <Pane shown={!filter}><FolderArtifacts library={library} folder={id} quiet={Boolean(said)} onTags={onTags} gone={gone} /></Pane>
