@@ -12,6 +12,7 @@ export type TemplateSummary = {
   versionId: string;
 };
 export type TemplateList = {
+  builtinTemplates?: boolean;
   templates: TemplateSummary[];
   workspaces?: { workspaceId: string; workspaceName: string }[];
   total: number;

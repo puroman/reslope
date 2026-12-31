@@ -254,3 +254,12 @@ it("splits what the server returns at commas only, as the server does", async ({
   expect(value).toMatchObject({ settings: [{ value: [spaced] }], before: [{ value: ["a.example", "b.example"] }], effects: [expect.stringContaining(`added ${spaced}; removed a.example, b.example`), expect.any(String)] });
   expect((await config(server)("set", "signInDomains=" + spaced, "--yes", "--json")).value).toMatchObject({ changed: true, settings: [{ value: ["a.example", "b.example"] }] });
 });
+
+it("previews and changes built-in templates for the entire installation", async ({ server }) => {
+  server.state.settings.push({ ...setting(server, "defaultComments"), key: "builtinTemplates", env: "RESLOPE_BUILTIN_TEMPLATES" });
+  expect(await effects(server, "builtinTemplates=off")).toContain("every workspace");
+  for (const value of ["off", "on"]) {
+    await config(server)("set", "builtinTemplates=" + value, "--yes");
+    expect(setting(server, "builtinTemplates").value).toBe(value);
+  }
+});

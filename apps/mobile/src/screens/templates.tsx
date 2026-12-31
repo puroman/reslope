@@ -84,7 +84,7 @@ function List({ library, select }: Props) {
   return <Page title={t("Templates")}>
     <TextInput accessibilityLabel={t("Find by task")} placeholder={t("Find by task")} placeholderTextColorClassName="accent-muted-foreground"
       className={input} maxLength={200} value={query} onChangeText={text => { setOffset(0); setQuery(text); }} />
-    <Options values={["", "builtin", "personal", "workspace"]} chosen={scope} choose={value => { setOffset(0); setScope(value); }} />
+    <Options values={value?.builtinTemplates === false && scope !== "builtin" ? ["", "personal", "workspace"] : ["", "builtin", "personal", "workspace"]} chosen={scope} choose={value => { setOffset(0); setScope(value); }} />
     {value?.workspaces && value.workspaces.length > 1 && <Menu label={cleanName(value.workspaceName) || value.workspaceId} maxWidth={260}
       about={t("Choose workspace")} groups={[{ items: value.workspaces.map(each => ({
         id: each.workspaceId, title: cleanName(each.workspaceName) || each.workspaceId, on: each.workspaceId === value.workspaceId,

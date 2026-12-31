@@ -55,6 +55,23 @@ it("rotates once per revision without returning either signing secret", async ()
   await call(operator, "POST", key, {}, 400);
 });
 
+it("lets an installation admin hide and restore built-in templates for members", async () => {
+  vi.stubEnv("RESLOPE_CREATE_POLICY", "login");
+  const { headers } = await signIn("desk"), member = (await signIn()).headers;
+  const set = (builtinTemplates: string) => call(headers, "PUT", settings, { values: { builtinTemplates } });
+  const list = () => call(member, "GET", "templates?scope=builtin");
+  const before = await list();
+  expect(before.total).toBeGreaterThan(0);
+  const path = "templates/" + before.templates[0].id;
+  await set("off");
+  expect(await list()).toMatchObject({ builtinTemplates: false, total: 0, templates: [] });
+  await call(member, "GET", path, undefined, 404);
+  await call(member, "POST", path + "/use", { requestId: "hidden-example" }, 404);
+  await set("on");
+  expect((await list()).total).toBe(before.total);
+  await call(member, "GET", path);
+});
+
 it("saves settings together, reports changes once and restores the environment", async () => {
   const { headers } = await signIn("desk");
   const write = (values: object, status = 200) => call(headers, "PUT", settings, { values }, status);
