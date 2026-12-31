@@ -116,12 +116,13 @@ async function inMenu(at: Place) {
   const { host } = new URL(at.server.address);
   await app.ask("menu", "Servers", (await app.ask<string[]>("labels", "Servers")).find(label => label.includes(host)));
 }
-/** Brings the server to the front, and its page to this address. */
+/** Brings the server to the front, and its page to this address. The page before it can have the same one, so it gets a mark. A page that goes away meanwhile never answers. */
 async function go(at: Place, path: string) {
   await inMenu(at);
   await until(async () => await front() === at.view, "The server is not in front");
+  await Promise.race([run(at.view, `void (window.left = true)`).catch(() => {}), pause(1000)]);
   await app.ask("load", at.view, at.server.address + path);
-  await until(async () => (await app.ask<string>("address", at.view)) === at.server.address + path && await run(at.view, `!!document.querySelector("#feed-results, .fs-viewer")`).catch(() => false), "The page does not open: " + path);
+  await until(async () => (await app.ask<string>("address", at.view)) === at.server.address + path && await run(at.view, `!window.left && !!document.querySelector("#feed-results, .fs-viewer")`).catch(() => false), "The page does not open: " + path);
 }
 /** The artifact is on the screen, and nothing went to the browser. */
 async function showsIn(at: Place, path: string, title: string) {
