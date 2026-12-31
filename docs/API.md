@@ -1075,7 +1075,7 @@ The answer includes all your folders and assignments. The counts cover just this
 | `folders[].id` | string | Its id on this server |
 | `folders[].name` | string | Its name |
 | `folders[].createdAt` | integer | When the server created it |
-| `folders[].tags` | string[] | Its tags |
+| `folders[].tags` | array | Its tags |
 | `assign` | object | Where each filed artifact belongs |
 | `assign.<slug>` | string | The folder id for this artifact |
 | `report` | object | What this import did |

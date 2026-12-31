@@ -126,7 +126,7 @@ it("counts artifacts and folders apart, and drops the tags of a folder with it",
   expect((await readTagCatalog(as.id, 1)).tags.map(({ tag }) => tag), "a person's own folder tags survive the limit").toEqual(["maps", "rare"]);
   await call("DELETE", one, [id], { as });
   expect(await listed(as)).toEqual([{ tag: "maps", count: 2 }, { tag: "quay", count: 2 }]);
-  expect(await rbacQuery("SELECT * FROM folder_tags")).toEqual([]);
+  expect(await rbacQuery("SELECT * FROM folder_tags WHERE folder_id=$1", [id])).toEqual([]);
 });
 
 it("an import gives tags to a new folder only", async () => {
@@ -141,5 +141,6 @@ it("adds the table of folder tags again without harm", async () => {
   const as = await member(), { sql } = MIGRATIONS.find(({ id }) => id.endsWith("-folder-tags"))!;
   await folder(as, "Maps", ["mine"]);
   await rbacQuery(sql as string);
-  expect(await listed(as)).toEqual([{ tag: "mine", count: 0, folders: 1 }]);
+  // Every test of a run on PostgreSQL shares one database, so artifacts of others can be listed too.
+  expect(await listed(as)).toContainEqual({ tag: "mine", count: 0, folders: 1 });
 });

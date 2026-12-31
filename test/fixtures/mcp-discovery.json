@@ -3345,6 +3345,7 @@
           "title": "Tags",
           "description": "List tag groups and the tags in use on artifacts you can find and on your own folders (most used first; count is artifacts, folders is your folders), read the tags of one artifact (slug) or of one of your folders (folder_id), or replace them (slug or folder_id, and tags; an artifact needs edit access). Tags are flat (email) or grouped as group:value, where group is one of the groups reslope_tags lists (for example project:cloud, type:report). Call reslope_tags first and reuse an existing value when one fits; add a new value only when none does. Use one project and one type when they apply, plus a few flat tags for topics. Only administrators add groups; a group:value tag with an unknown group stays a flat tag. Setting returns newTags: values no other artifact uses yet; check they are not near-duplicates of listed ones. Publish and update also accept tags.",
           "inputSchema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
             "type": "object",
             "properties": {
               "slug": {
@@ -3381,7 +3382,6 @@
                 "maxLength": 512
               }
             },
-            "$schema": "http://json-schema.org/draft-07/schema#",
             "additionalProperties": false
           },
           "annotations": {
@@ -3394,6 +3394,7 @@
             "taskSupport": "forbidden"
           },
           "outputSchema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
             "type": "object",
             "properties": {
               "groups": {
@@ -3518,7 +3519,6 @@
                 ]
               }
             },
-            "$schema": "http://json-schema.org/draft-07/schema#",
             "additionalProperties": {}
           }
         },
@@ -3645,6 +3645,7 @@
           "title": "List my folders",
           "description": "List the connected account's personal folders with stable IDs, names and tags. With tags, only the folders carrying every tag; reslope_tags sets them. Use before filing an artifact; reuse a saved ID on later runs. Personal account required; operator credentials do not identify a personal library. These are flat personal labels, not shared permission containers.",
           "inputSchema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
             "type": "object",
             "properties": {
               "tags": {
@@ -3669,7 +3670,6 @@
                 "maxLength": 512
               }
             },
-            "$schema": "http://json-schema.org/draft-07/schema#",
             "additionalProperties": false
           },
           "annotations": {
