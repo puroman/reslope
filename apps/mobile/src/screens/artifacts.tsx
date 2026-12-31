@@ -181,18 +181,12 @@ interface RowsProps extends Pick<ListProps<Artifact>, "empty" | "quiet" | "tabs"
   onTags?: (tags: string[]) => void;
   /** Shown if the folder was deleted. */
   gone?: ReactElement;
-  /** Found artifacts are rows in every layout. */
-  layout?: Layout;
-  /** There is something to show: artifacts, or why there are none. */
-  onAnswer?: () => void;
+  layout: Layout;
 }
 
 /** The artifacts in a part of the library. */
-export function Rows({ library, where, recent, layout = "table", quiet, tabs, empty, gone, onAnswer, onTags }: RowsProps) {
-  const { feed, lookAtList, card } = useCards(library, where, recent), answered = Boolean(feed.pinned ?? feed.problem);
-  // Only the first answer counts.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { if (answered) onAnswer?.(); }, [answered]);
+export function Rows({ library, where, recent, layout, quiet, tabs, empty, gone, onTags }: RowsProps) {
+  const { feed, lookAtList, card } = useCards(library, where, recent);
   useEffect(() => { if (feed.tags) onTags?.(feed.tags); }, [feed.tags, onTags]);
   return <Arranged layout={layout} library={library} feed={feed} quiet={quiet} card={card} tabs={tabs} onViewableItemsChanged={lookAtList} empty={feed.gone && gone ? () => gone : empty} />;
 }

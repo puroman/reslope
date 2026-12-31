@@ -26,6 +26,7 @@ function Open({ library: current, arrival }: { library: Shown; arrival?: number 
     onAccount={() => router.navigate(`/account/${current.id}`)} onAddServer={() => router.navigate("/add-server?from=library")}
     onSettings={() => router.navigate("/settings")} onNotifications={() => router.navigate("/notifications")}
     onTemplates={slug => router.push({ pathname: "/templates", params: { library: current.id, ...(slug && { slug }) } })}
+    onTemplate={({ id, workspace }) => router.push({ pathname: "/templates", params: { library: current.id, id, workspace } })}
     onFolder={({ id, name }, filter) => router.navigate({ pathname: "/folder/[id]", params: { id, name, ...(filter && { filter: JSON.stringify(filter) }) } })}
     onOffline={() => router.navigate("/offline")} onCopy={({ slug, title, kind }) => router.navigate({ pathname: "/artifact/[slug]", params: { slug, title, kind, copy: "1" } })} />;
 }
