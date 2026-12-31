@@ -41,6 +41,12 @@ export async function getCurrentVersion(slug: string): Promise<Version | null> {
   return site?.currentVersionId && !site.deletedAt ? getVersion(site.currentVersionId) : null;
 }
 
+/** The path of the picture that `reslope.json` names. It is a file name, and so part of the source: a version does not carry it. */
+export async function versionIcon(id: string): Promise<string | undefined> {
+  const [row] = await rbacQuery("SELECT icon FROM versions WHERE id=$1", [id]);
+  return row?.icon ? String(row.icon) : undefined;
+}
+
 export async function listVersions(siteId: string): Promise<Version[]> {
   return (await rbacQuery(`SELECT * FROM versions WHERE site_id=$1 ORDER BY ${inserted()} DESC`, [siteId])).map(toVersion);
 }
@@ -127,7 +133,9 @@ async function summaries(where: string, viewer: (string | null)[], extra: Record
     `SELECT s.slug, s.title, s.kind, s.visibility, s.taken_down_at, s.created_at, s.updated_at, s.official_version_id, shown.entry,
        (SELECT COUNT(*) FROM versions v WHERE v.site_id=s.id) AS version_count,
        CASE WHEN s.official_version_id IS NOT NULL THEN (SELECT COUNT(*) FROM versions v JOIN versions official ON official.id=s.official_version_id
-         WHERE v.site_id=s.id AND v.${inserted()}<=official.${inserted()}) END AS official_version_number
+         WHERE v.site_id=s.id AND v.${inserted()}<=official.${inserted()}) END AS official_version_number,
+       CASE WHEN shown.icon IS NOT NULL THEN shown.id END AS icon_version,
+       (SELECT id FROM versions WHERE id=s.official_version_id AND icon IS NOT NULL) AS official_icon_version
        ${Object.entries(extra).map(([name, sql]) => `, ${sql} AS ${name}`).join("")}
      FROM sites s LEFT JOIN versions shown ON shown.id=s.current_version_id
      WHERE ${listed} AND ${where} ORDER BY s.updated_at DESC, s.slug ${limit}`, viewer)).map(toSummary);

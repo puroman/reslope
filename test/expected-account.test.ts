@@ -248,7 +248,7 @@ const outside: [RegExp, string][] = [
   [/^\/oauth\/|^\/api\/auth\/|^\/v1\/access\/auth\//, "opens or ends a sign-in"],
   [/^\/mcp$/, "agents, which have no window and no account to show"],
   [/^\/api\/slack\/|\/og-image\.png$/, "called by other services, never as a person"],
-  [/^\/api\/(?:preview|thumbnails|thumbnail-render)\//, "loaded by a frame or an image, which cannot send a header"],
+  [/^\/api\/(?:icons|preview|thumbnails|thumbnail-render)\//, "loaded by a frame or an image, which cannot send a header"],
   [/^\/api\/connectors\//, "the return from another service in the browser"],
 ];
 
