@@ -45,7 +45,7 @@ const press = (label: string) => app.ask("run", 0, `[...document.querySelectorAl
 const steps = () => app.ask<string[]>("run", 0, `[...document.querySelectorAll(".steps li")].map(step => (step.className || "now") + ": " + step.textContent)`);
 /** The lines of the switcher, which is open only for this moment. */
 async function lines() {
-  await until(() => app.ask("run", 0, `!!document.querySelector(".switch")`), "There is no switcher");
+  await until(() => app.ask("run", 0, `!!document.querySelector(".switch")`).catch(() => false), "There is no switcher");
   await app.ask("run", 0, `document.querySelector(".switch").click()`);
   const found = await app.ask<string[]>("run", 0, `[...document.querySelectorAll(".conn")].map(row => row.innerText.replace(/\\s+/g, " "))`);
   await app.ask("run", 0, `document.querySelector(".switch").click()`);
@@ -421,7 +421,11 @@ it("cuts a long name in the strip, and no short one", async () => {
   })()`);
   const small = async () => {
     await app.ask("size", 480, 600);
-    await until(async () => await app.ask("run", 0, "innerWidth") === 480, "The window is not small");
+    await until(async () => (await app.ask<{ now: { width: number } }>("place")).now.width === 480, "The window is not small");
+    // The name is on the sidebar, which is closed at first in a window this small.
+    await until(async () => await app.ask("run", 0, `!document.documentElement.dataset.rail || !!document.querySelector("#sidebar[aria-pressed=false]")`), "The page has not taken the size");
+    await app.ask("run", 0, `document.querySelector("#sidebar[aria-pressed=false]")?.click()`);
+    await until(async () => await app.ask("run", 0, `!!document.querySelector(".switch")?.checkVisibility()`), "There is no name");
   };
   app = openApp(profile, parts);
   await says("Welcome to Reslope");
@@ -429,6 +433,7 @@ it("cuts a long name in the strip, and no short one", async () => {
   assert.deepEqual(await strip(), { name: "No server yet", cut: false, fits: true });
   await press(name);
   await until(async () => await inFront() === 1, "The page is not there");
+  await small();
   assert.deepEqual(await strip(), { name, cut: false, fits: true });
   await quit();
 

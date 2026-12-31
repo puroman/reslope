@@ -46,5 +46,10 @@ it("takes only what it has written itself", () => {
     writeFileSync(file, JSON.stringify({ bounds, maximized: true, theme: "dark", here }));
     assert.deepEqual(readPlace(file), { bounds, maximized: true, theme: "dark", ...expected });
   }
+  // The form of the window before the first page has said its own.
+  for (const [rail, expected] of [["open", { rail: "open" }], ["closed", { rail: "closed" }], ["below", {}], [true, {}]] as const) {
+    writeFileSync(file, JSON.stringify({ bounds, maximized: true, theme: "dark", rail }));
+    assert.deepEqual(readPlace(file), { bounds, maximized: true, theme: "dark", ...expected });
+  }
   rmSync(folder, { recursive: true });
 });

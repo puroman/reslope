@@ -16,8 +16,11 @@ h1, h2, h3, p, ul { margin: 0; padding: 0; list-style: none; }
 svg { flex: none; display: block; }
 
 /* The strip has the height of `strip` in main.ts. Its line is a shadow, so that the buttons have the whole height. */
-.strip { position: relative; flex: none; display: flex; align-items: center; gap: 2px; height: 44px; padding: 0 12px 0 0; box-shadow: inset 0 -1px var(--border); background: var(--strip); font: var(--ui); -webkit-app-region: drag; }
-[data-mac] .strip { padding-left: 68px; }
+/* On Windows and Linux the buttons of the window stand on it, usually at the end. The browser says where. */
+:root { --zoom: 1; --start: env(titlebar-area-x, 0px); --end: calc(100vw - var(--start) - env(titlebar-area-width, 100vw)); }
+/* The green button ends at 74px, and the shape of the button beside it begins 3px inside its place. */
+[data-mac] { --start: 80px; --end: 0px; }
+.strip { position: relative; flex: none; display: flex; align-items: center; gap: 2px; height: 44px; padding: 0 calc(12px + var(--end)) 0 var(--start); box-shadow: inset 0 -1px var(--border); background: var(--strip); font: var(--ui); -webkit-app-region: drag; }
 /* A button that is off belongs to the strip, so that a click on it does not take the keyboard from the page. */
 .strip button:enabled { -webkit-app-region: no-drag; }
 .strip .btn { flex: none; }
@@ -96,10 +99,10 @@ svg { flex: none; display: block; }
 
 /* Over an open sidebar the strip is the sidebar's first two rows: the window's buttons, then the server. The page beside it goes up to the top.
    The rows keep the columns of the sidebar below: pictures in the middle of 26px, text from 44px, the last sign up to 227px. */
+[data-rail] .strip { zoom: var(--zoom); }
 [data-rail="open"] .strip { display: grid; grid-template: 44px 40px / minmax(0, 1fr) auto auto; gap: 0; width: 243px; height: 84px; padding: 0 8px; background: transparent; box-shadow: none; }
-html[data-rail="open"] .menu { top: 86px; left: 8px; max-height: calc(100% - 96px); }
-/* This button has one place, beside the window's buttons, whether the sidebar is open or closed. */
-/* At the right end, above the sign of the menu. */
+html[data-rail="open"] .menu { top: calc(86px * var(--zoom)); left: 8px; max-height: calc(100% - 86px * var(--zoom) - 10px); }
+/* At the right end, above the sign of the menu. Without the sidebar it stands beside the window's buttons. */
 [data-rail="open"] .strip > #sidebar { position: absolute; top: 0; right: 2px; }
 [data-rail] #sidebar > svg { width: 16px; height: 16px; }
 [data-rail="open"] .strip > #news { grid-area: 1 / 3; margin-right: 32px; }
@@ -113,7 +116,21 @@ html[data-rail="open"] .menu { top: 86px; left: 8px; max-height: calc(100% - 96p
 [data-rail="open"] .switch > b:only-of-type:not(:has(+ span)) { grid-row: 1 / span 2; align-self: center; }
 /* Without a sidebar it is the start of the page's own bar, which leaves this room free: see --window-start in base.css of apps/web. */
 [data-full] .strip { display: none; }
-[data-rail="closed"] .strip { align-self: flex-start; padding-right: 0; background: transparent; box-shadow: none; }
+[data-rail="closed"] .strip { align-self: flex-start; padding: 0 0 0 calc(var(--start) / var(--zoom)); background: transparent; box-shadow: none; }
+/* In a narrow window the sidebar comes over the page and goes again, and these rows with it: as `sideClass` in app-shell.tsx of apps/web. */
+[data-slide] .strip { animation: slide-in var(--duration-slow) var(--ease-out); }
+[data-slide="out"] .strip { animation-name: slide-out; animation-fill-mode: forwards; }
+@keyframes slide-in { from { translate: -100%; } }
+@keyframes slide-out { to { translate: -100%; } }
+/* While the library is on its way, its two parts are there already. */
+[data-waits] .strip { position: absolute; z-index: 1; }
+[data-waits][data-rail="open"] body { background: var(--muted); }
+[data-waits][data-rail="open"] .center { margin-left: calc(244px * var(--zoom)); border-left: 1px solid var(--border); }
+/* A menu or a screen comes: this view is still only as large as the strip on the page, and shows nothing of a part. */
+@media (max-height: 300px) {
+  html:not([data-rail]) body > :not(.said), .menu, .scrim { opacity: 0; }
+}
+[data-rail] .scrim.move { top: 0; }
 /* What waits in a closed sidebar. The sign is a dot in both cases, and only the colour says that a server needs something. */
 #sidebar > .marks { position: absolute; top: 9px; right: 9px; border-radius: 50%; box-shadow: 0 0 0 2px var(--tint-back, var(--background)); }
 #sidebar > .marks > * { width: 7px; height: 7px; border-radius: 50%; }
