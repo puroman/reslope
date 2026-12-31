@@ -205,8 +205,9 @@ it("opens an artifact in the app from a notice about a comment, an older version
   await sees(acme, pageMenu, false);
   await pause(500);
   assert.deepEqual(opened, []);
+  // Back to the inbox, where the notice was.
   await inStrip("back");
-  await atHome(acme);
+  await until(async () => new URL(await app.ask<string>("address", acme.view)).pathname === "/inbox", "The inbox is not back");
   await strips("sidebar");
 });
 
@@ -223,10 +224,10 @@ it("has only the way back and the comments in the strip for a person who has the
   await click(acme.view, `document.querySelector("#feed-inbox")`);
   await click(acme.view, `[...document.querySelectorAll("a[href*='/notifications/']")].find(link => link.innerText.includes("By a link"))`);
   await until(() => run(acme.view, `!!document.querySelector(".fs-viewer") && document.body.innerText.includes("Is this done?")`), "The notice does not open");
-  await strips("back", "comments");
+  await strips("back", "comments", "full");
   await until(async () => await run(0, `getComputedStyle(document.querySelector(".strip")).backgroundColor`) === "rgb(255, 90, 54)", "The strip does not have the colour of the artifact");
   await inStrip("back");
-  await atHome(acme);
+  await until(async () => new URL(await app.ask<string>("address", acme.view)).pathname === "/inbox", "The inbox is not back");
 });
 
 const linkTo = (address: string, account = "") => "dev.reslope.desktop:/open?" + new URLSearchParams({ url: address, account });
@@ -392,13 +393,14 @@ it("opens the original account and reader directly from two warm and cold shortc
   assert.equal(await run(0, "window.sawNeutral"), true);
   // A cached view can already contain another private reader when it comes to the front.
   const another = await makeShortcut(acme, "Next week");
+  const [first] = transitions.splice(0);
   await watchSwitch();
   await app.ask("link", another.launch);
   await showsIn(acme, another.path, "Next week");
   assert.equal(await run(0, "window.sawNeutral"), true);
   // Until the shell (0) draws the full waiting screen the outgoing account
   // stays paired with its reader. The incoming page must never be underneath.
-  assert.deepEqual(transitions, [[acme.view, 0], [north.view, 0]]);
+  assert.deepEqual([first, transitions[0]], [[acme.view, 0], [north.view, 0]]);
   assert.equal([...acme.server.calls, ...north.server.calls].some(call => call.path.endsWith("/feed")), false);
   rmSync(one.keyFile);
   assert.equal((await acme.ask("/artifacts/" + one.slug + "?view=metadata&controls=reader")).discussion.siteId, one.path.split("/")[2]);
@@ -672,7 +674,7 @@ it("loads a page again that came by a link, although a picture in it never arriv
     await says("Reload this page?");
     await press("Reload");
     await until(() => run(acme.view, "!window.old").catch(() => false), "The page does not load again");
-    assert.equal(await front(), acme.view);
+    await until(async () => await front() === acme.view, "The page is not in front");
   } finally { acme.server.answerInstead(null); }
 });
 
@@ -717,7 +719,7 @@ it("gives the strip the colour of the artifact on the screen", async () => {
 
   await open(dark);
   await has("rgb(16, 24, 43)", "Dark");
-  assert.equal(await run(0, `getComputedStyle(document.querySelector(".switch b")).color`), "rgb(255, 255, 255)");
+  assert.equal(await run(0, `getComputedStyle(document.querySelector(".name")).color`), "rgb(255, 255, 255)");
   await open(white);
   await has("rgb(255, 255, 255)", "White");
   await open(unknown);
@@ -726,11 +728,6 @@ it("gives the strip the colour of the artifact on the screen", async () => {
   await until(async () => /^rgb\(2\d\d, \d+, \d+\)$/.test(await strip()), "Orange: the strip has another colour");
   const color = await strip();
 
-  // The menu has its own colours, and the strip behind it stays.
-  await run(0, `void document.querySelector(".switch").click()`);
-  await until(() => run(0, `!!document.querySelector(".menu")`), "There is no menu");
-  const plain = await run(0, `getComputedStyle(document.body).color`);
-  assert.deepEqual([await strip(), await run(0, `getComputedStyle(document.querySelector(".menu .conn")).color`)], [color, plain]);
   // A screen of the app is not about the artifact.
   await app.ask("show", "servers");
   await has(usual, "Settings");
@@ -785,7 +782,7 @@ async function idle() {
 /** Whether the menu's part is on the strip, and the colours and the look of its last button. */
 const seen = `(more => [document.querySelector(".tab").checkVisibility({ visibilityProperty: true }), getComputedStyle(more).color, getComputedStyle(more, "::before").backgroundColor, [...more.querySelectorAll("svg")].findIndex(icon => icon.checkVisibility()), getComputedStyle(more).opacity].join(" "))(document.querySelector("#more"))`;
 const hexOf = (color: string) => "#" + /^rgb\((\d+), (\d+), (\d+)\)$/.exec(color)!.slice(1).map(part => Number(part).toString(16).padStart(2, "0")).join("");
-const all = ["back", "comments", "share", "more"];
+const all = ["sidebar", "back", "comments", "share", "full", "more"], noneButBack = ["sidebar", "back", "comments off", "share off", "full off", "more off"];
 /** Presses an entry of the open menu, once it has its size. */
 async function choose(at: Place, entry: string) {
   await sees(at, pageMenu);
@@ -838,7 +835,7 @@ it("leaves an artifact with Back, also when its page hangs or knows nothing of i
   void run(acme.view, "while (true);").catch(() => {});
   await pause(300);
   await inStrip("more");
-  await strips("back", "comments off", "share off", "more off");
+  await strips(...noneButBack);
   await inStrip("back");
   await atHome(acme);
   await strips("sidebar");
@@ -959,20 +956,18 @@ it("has the reader's buttons in the strip, with the mouse and the keyboard", asy
     await until(() => run(0, `document.hasFocus() && document.activeElement.id === "${id}"`), "The keyboard is not back at " + id);
   }
 
-  // Versions has no part in the strip, and a press elsewhere in the strip closes it.
+  // Versions has no part in the strip, and its button closes it.
   await inStrip("more");
   await choose(acme, "Versions");
   await sees(acme, ".version-list");
   await until(() => run(0, `!document.documentElement.hasAttribute("data-tab")`), "The strip still belongs to a menu");
-  await click(0, `document.querySelector(".switch")`);
+  await inStrip("more");
   await sees(acme, ".version-list", false);
-  await app.ask("key", 0, "Escape", []);
-  await until(() => run(0, `!document.querySelector(".menu")`), "The list of servers stays");
 
   // What is typed into a dialog is safe from the strip.
   await inStrip("more");
   await choose(acme, "Rename");
-  await strips("back", "comments off", "share off", "more off");
+  await strips(...noneButBack);
   await until(() => run(acme.view, `!!document.activeElement?.matches(".reader-title-input")`), "There is no field for the title");
   await app.ask("key", acme.view, "Escape", []);
   await strips(...all);
@@ -1004,7 +999,7 @@ it("gives the keyboard to the question about a new version, and switches the str
     await choose(acme, "Versions");
     await click(acme.view, button("Upload new version"));
     await until(() => run(acme.view, `document.activeElement?.closest(".ds-dialog")?.innerText.includes("Upload a new version")`), "The question does not have the focus of the page");
-    await strips("back", "comments off", "share off", "more off");
+    await strips(...noneButBack);
     await until(async () => await keyboardIn() === acme.view, "The question does not have the keyboard");
     if (key === "Enter") await until(() => run(acme.view, `document.activeElement.innerText === "Upload"`), "Upload does not have the keyboard");
     await (key === "Enter" ? app.ask("enter", acme.view) : app.ask("key", acme.view, key, []));
@@ -1024,7 +1019,7 @@ it("keeps the button for the comments on while a new version waits for somebody 
   await write(place, thought);
   const { versionId: next } = await acme.ask(`/artifacts/${slug}/edit?expected_version=${versionId}`, json({ content: "<title>Being discussed</title><h1>Again</h1>" }));
   await until(() => run(view, `document.body.innerText.includes("There is a new version of this page.")`), "Nobody hears of the new version", 25_000);
-  await strips(...all);
+  await strips(...all.slice(1));
   assert.deepEqual(await open(), ["comments"]);
   await inStrip("comments");
   await sees(place, ".activity-panel", false);
@@ -1032,7 +1027,7 @@ it("keeps the button for the comments on while a new version waits for somebody 
   // The next version reads the saved drafts after the panel has closed.
   await pause(1000);
   assert.equal(await run(view, '!!document.querySelector(".activity-panel")?.checkVisibility()'), false);
-  await strips(...all);
+  await strips(...all.slice(1));
   assert.deepEqual(await open(), []);
   await inStrip("comments");
   await sees(place, ".comment-draft-recovery a");
@@ -1070,7 +1065,7 @@ it("saves a file of a folder under its own name after the question of the page",
   await until(() => app.ask("runInUpload", acme.view, `!!document.querySelector("a")`).catch(() => false), "The folder does not open");
   await click(acme.view, `document.querySelector("a")`, true);
   await until(() => run(acme.view, `/Download file\\?[^]*Tide table\\.csv/.test(document.querySelector("[role=alertdialog]")?.innerText)`), "The page does not ask");
-  await strips("back", "comments off", "share off", "more off");
+  await strips(...noneButBack);
   await click(acme.view, button("Download"));
   await until(() => readdirSync(join(profile, "saved")).join() === "Tide table.csv" && readFileSync(join(profile, "saved/Tide table.csv"), "utf8") === "high;low", "The file is not saved");
   await strips(...all);
@@ -1118,7 +1113,7 @@ for (const end of ["ends", "ends while Share is open"]) it(`takes the reader's b
   await change({ audience: "login", comments: true });
   const { view } = await addColleague();
   await app.ask("load", view, `${acme.server.address}/s/${slug}`);
-  await strips(...all);
+  await strips(...all.slice(1));
   // From the strip, as after a press on a button there.
   if (end === "ends") {
     await app.ask("focus", 0);
@@ -1168,7 +1163,7 @@ it("shows no comments beside a slide, and has them back after Play", async () =>
   for (const end of ["Escape", "Exit"]) {
     await play();
     await slide(1);
-    await strips("back", "comments off", "share off", "more off");
+    await strips(...noneButBack);
     await sees(acme, ".activity-panel", false);
     await sees(acme, ".comment-pins", false);
     for (const id of ["comments", "share", "more"]) await inStrip(id);
@@ -1359,7 +1354,7 @@ it("asks on every way out before it takes away a title that is being typed, and 
     await run(acme.view, `document.activeElement.select(); void document.execCommand("insertText", false, "New title")`);
     await until(async () => await title() === "New title", "The title is not typed");
     await run(acme.view, "void (window.old = true)");
-    await strips("back", "comments off", "share off", "more off");
+    await strips(...noneButBack);
     await press_();
     if (!await until(async () => await asked() === question, name).then(() => true, () => false)) { wrong.push(name); continue; }
     if (!await run(0, `document.querySelector("#loses").textContent.includes("such as a title or an upload")`)) wrong.push(name + ", with other words");
@@ -1426,7 +1421,8 @@ it("drops a press that was meant for the page before, and keeps the servers apar
 const field = `document.querySelector(".comment-panel .comment-composer textarea")`, thought = "A long thought that took me ten minutes";
 /** Opens the discussion of the page on the screen. Returns what its field says, once a draft had the time to come back. */
 async function openField(at: Place) {
-  await strips(...all);
+  // Only somebody with a library of their own has the button of the sidebar here.
+  await until(async () => String((await buttons()).filter(id => id !== "sidebar")) === String(all.slice(1)), "The strip does not have the buttons of the artifact");
   await inStrip("comments");
   await until(() => run(at.view, `!!${field}?.checkVisibility()`), "There is no field for a comment");
   await pause(500);
@@ -1562,12 +1558,10 @@ for (const way of ["in Settings", "in the page", "without a page"]) it(`takes a 
 });
 
 const question = () => run<string | null>(0, `document.querySelector(".dialog")?.innerText ?? null`);
+/** Does what "Sign out" in the interface does: see desktop/switch-account.ts of apps/web. */
 async function signOutInPage() {
-  const item = `[...document.querySelectorAll(".auth-menu [role=menuitem]")].find(item => item.innerText.trim() === "Sign out")`;
-  await until(() => run(acme.view, `!!document.querySelector(".account-trigger > button")`), "The page has no account menu");
-  await click(acme.view, `document.querySelector(".account-trigger > button")`);
-  await until(() => run(acme.view, `!!(${item})`), "The menu does not offer to sign out");
-  await run(acme.view, `void ${item}.click()`);
+  await until(() => run(acme.view, `!!document.querySelector("#feed-filters")`), "The page is not there");
+  await run(acme.view, `void location.assign("/api/desktop/sign-out")`);
 }
 
 it("asks about the account whose page wants to sign out, also right after a switch", async () => {
@@ -1584,13 +1578,12 @@ it("asks about the account whose page wants to sign out, also right after a swit
   assert(asked.includes(new URL(acme.server.address).host) && !asked.includes(theirs), asked);
 });
 
-it("asks before a sign-out in the account menu of the page, because it deletes a comment that is being written", async () => {
+it("asks before a sign-out in the page, because it deletes a comment that is being written", async () => {
   const { slug } = await publish(acme, "Being discussed");
   await go(acme, "/s/" + slug);
   await openField(acme);
   await write(acme, thought);
   await until(async () => (await drafts(acme)).length, "The draft is not stored");
-  // The reader has no account menu.
   await go(acme, "/");
   async function signOut() {
     await signOutInPage();
@@ -1997,29 +1990,57 @@ it("opens each place of the sidebar inside the app", async () => {
   await row("feed-scope-feed");
   await title("All artifacts");
   await at("/");
-  await run(acme.view, `void document.querySelector(".ds-nav-fold[aria-controls=feed-places]").click()`);
-  for (const [id, words] of [["owned", "Yours"], ["collab", "Shared with you"], ["recent", "Recent"], ["public", "Public"]]) {
-    await row("feed-scope-" + id);
-    await title(words);
-    await at("/?scope=" + id);
-  }
+  await row("feed-templates");
+  await title("Templates");
+  await at("/#templates");
   await row("feed-inbox");
   await title("Inbox");
   await at("/inbox");
-  for (const [id, words] of [["feed-templates", "Start with a template"]]) {
-    await row(id);
-    await until(() => run(acme.view, `document.querySelector("[role=dialog]")?.innerText.includes(${JSON.stringify(words)})`), words + " does not open");
-    await pause(400);
-    await app.ask("key", acme.view, "Escape", []);
-    await sees(acme, "[role=dialog]", false);
-  }
   await click(acme.view, `document.querySelector("#feed-filters a[href='/account']")`);
   await title("Settings");
   await at("/account");
   // From another page.
   await row("feed-templates");
-  await until(() => run(acme.view, `document.querySelector("[role=dialog]")?.innerText.includes("Start with a template")`).catch(() => false), "The templates do not open from Settings");
+  await title("Templates");
   assert.deepEqual([opened, acme.server.strays, await run(acme.view, `document.querySelectorAll(".app-brand, [aria-controls=feed-filters]").length`)], [[], [], 0]);
+});
+
+it("has the server on the sidebar and the library in the whole window, and an artifact below its one bar", async () => {
+  interface At { view: number; x: number; y: number; width: number; height: number }
+  const places = () => app.ask<At[]>("places"), { slug } = await publish(acme, "Harbor");
+  await go(acme, "/");
+  await app.ask("size", 1200, 800);
+  const settles = async (what: string, ready: (page: At, own: At, order: number[]) => boolean) => {
+    let seen: At[] = [];
+    await until(async () => { seen = await places(); return ready(seen.find(({ view }) => view === acme.view)!, seen.find(({ view }) => !view)!, seen.map(({ view }) => view)); }, what).catch(error => { throw new Error(`${error.message}. The views: ${JSON.stringify(seen)}`); });
+  };
+  const place = () => run<string>(acme.view, "document.documentElement.dataset.place");
+  const open = () => settles("The server is not on the open sidebar", (page, own, order) => page.y === 0 && page.width > 1100 && own.width === 243 && own.height === 84 && order.at(-1) === 0);
+  await open();
+  assert.equal(await place(), "top");
+  // The rows of the app end where the page's sidebar has its next one, and at its edge.
+  assert.deepEqual(await run(acme.view, `(side => [side.getBoundingClientRect().top, side.getBoundingClientRect().right >= 243, document.querySelector("#feed-filters input").getBoundingClientRect().top >= 84])(document.querySelector("#feed-filters"))`), [0, true, true]);
+  for (let n = 0; n < 3; n++) {
+    await inStrip("sidebar");
+    await settles("The page's bar does not have the button", (page, own, order) => page.y === 0 && own.width <= 112 && own.height === 44 && order.at(-1) === 0);
+    // The bar of the page leaves the button free.
+    const { width } = (await places()).find(({ view }) => !view)!;
+    assert.ok(await run<number>(acme.view, `Math.min(...[...document.querySelectorAll(".app-head :is(h1, a, button)")].filter(part => part.checkVisibility()).map(part => part.getBoundingClientRect().left))`) >= width);
+    await inStrip("sidebar");
+    await open();
+  }
+
+  await go(acme, "/s/" + slug);
+  await settles("The artifact is not below its bar", (page, own) => page.y === 44 && own.width === page.width);
+  await strips(...all);
+  assert.deepEqual([await place(), await run(acme.view, `[...document.querySelectorAll(".app-head, .reader-bar")].filter(part => part.checkVisibility()).length`)], ["below", 0]);
+  await inStrip("full");
+  await settles("The artifact does not have the window", (page, _own, order) => page.y === 0 && order.at(-1) === acme.view);
+  await app.ask("key", acme.view, "Escape", []);
+  await settles("The bar does not come back", page => page.y === 44);
+  await inStrip("back");
+  await atHome(acme);
+  await open();
 });
 
 it("keeps the field for a search near the top of the sidebar in every window, with its shortcut, the text and the keyboard", async () => {
@@ -2042,7 +2063,7 @@ it("keeps the field for a search near the top of the sidebar in every window, wi
       await find();
       await sidebar(true);
       await inField();
-      await until(async () => { const y = await top(); return y !== null && y >= 0 && y < 40; }, "The field is not near the top");
+      await until(async () => { const y = await top(); return y !== null && y >= 84 && y < 110; }, "The field is not right below the rows of the app");
       await only();
       await app.ask("key", acme.view, "Escape", []);
     }

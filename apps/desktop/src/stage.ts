@@ -34,6 +34,8 @@ interface Host {
  */
 export function createStage({ window, own, page, front, views, state, ready, alone }: Host, first: Form) {
   let form = first, low = form === "below", raised = false, slide: State["slide"], size: Size | null = null, isAlone = false;
+  /** A question to a page that another one takes the place of never gets an answer, and the window must not wait for that. */
+  const soon = <T,>(answer: Promise<T>) => Promise.race([answer, pause(1000, undefined)]);
   const rail = () => form === "open" || form === "closed" ? form : undefined;
   const zoomOf = (at = page()) => at?.view.webContents.getZoomFactor() ?? 1;
 
@@ -144,7 +146,7 @@ export function createStage({ window, own, page, front, views, state, ready, alo
     toggle: () => next(async () => {
       const at = page();
       if (!at) return;
-      if (!rail() || !at.stands() || front() !== at.view || await at.sidebar.narrow()) return at.sidebar.toggle();
+      if (!rail() || !at.stands() || front() !== at.view || await soon(at.sidebar.narrow())) return soon(at.sidebar.toggle());
       const to = form === "open" ? "closed" : "open";
       raised = true;
       layout();
@@ -153,7 +155,7 @@ export function createStage({ window, own, page, front, views, state, ready, alo
         form = to;
         await draw();
       }
-      await at.sidebar.toggle();
+      await soon(at.sidebar.toggle());
       if (at !== page()) return;
       form = at.sidebar.state() ?? form;
       await draw();
