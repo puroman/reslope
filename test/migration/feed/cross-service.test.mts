@@ -5,7 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { disposableDatabase, startApi } from "../../../apps/api/test/fixture.mts";
 import { seedFeedFixture, startFeedOidcFixture } from "../../../apps/api/test/feed-fixture.mts";
-import { openChromium } from "../../../apps/web/test/chromium.mts";
+import { openChromium, openPlace } from "../../../apps/web/test/chromium.mts";
 import { startWebProcess } from "../../../apps/web/test/fixtures.mts";
 import type { FeedFilters, FeedPage } from "@reslope/contracts/directory";
 import { ArtifactApiError, createArtifactClient } from "../../../packages/client/src/index.ts";
@@ -199,19 +199,14 @@ for (const [basePath, callbackPath, account] of [
     }
 
     await openPage(page, gateway.publicUrl + "/");
-    await page.waitForSelector("#feed-scope-public", { visible: true });
     await page.waitForFunction(() => Boolean(document.documentElement.dataset.theme));
-    if (!await page.$eval("#feed-scope-public", element => element.checkVisibility() && element.getBoundingClientRect().width > 0).catch(() => false)) {
-      await page.click('button[aria-label="Toggle sidebar"]');
-      await page.waitForSelector("#feed-scope-public", { visible: true });
-    }
     const publicNavigation = page.waitForResponse((response) =>
       new URL(response.url()).pathname === (basePath || "/") &&
       new URL(response.url()).searchParams.get("scope") === "public" &&
       response.request().headers().accept === shellMediaType);
     const [publicResponse] = await Promise.all([
       publicNavigation,
-      page.click("#feed-scope-public"),
+      openPlace(page, "public"),
     ]);
     assert.equal(publicResponse.status(), 200);
     await page.waitForFunction((publicId) =>

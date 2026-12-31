@@ -8,7 +8,7 @@ export function AgentPage({ data }: { data: Extract<ShellPage, { page: "agent-se
   const { t } = useUi();
   const setup = data.page === "agent-setup";
   const title = t(setup ? "Connect an agent" : "Full publishing guide");
-  return <PageWorkspace title={title} account={data.account}>
+  return <PageWorkspace title={title} account={data.account} instance={data.instance}>
     <OpenInBrowser title={title} href={setup ? "/for-agents" : "/for-agents/reference"} />
   </PageWorkspace>;
 }

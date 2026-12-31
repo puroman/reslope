@@ -31,9 +31,9 @@ describe.skipIf(!process.env.E2E_CHROME)("Deleting a folder, moving and default 
     api.setup({ scope: { enabled: false } });
     await open("delete");
     await shows("Launch");
-    await shows("The artifacts are not deleted. They stay in your library, in no folder.");
+    await shows("The artifacts are not deleted. They stay in your library, in no collection.");
     expect(await text()).not.toMatch(/link|private|will have|Continue/i);
-    await button("Delete folder").click();
+    await button("Delete collection").click();
     await shows("closed, saved 1");
     expect(confirmed()).toEqual([{ folderId: "f1", enabled: false, deleteFolder: true, confirmation: "preview-1" }]);
   });
@@ -46,12 +46,12 @@ describe.skipIf(!process.env.E2E_CHROME)("Deleting a folder, moving and default 
     expect(await submitDisabled()).toBe(true);
     for (const { release } of previews) release();
     await ready("button[type=submit]");
-    expect(await text()).toMatch(/2 artifacts will have this access.*The folder link stops working for good\. Others may still be able to open the artifacts/s);
+    expect(await text()).toMatch(/2 artifacts will have this access.*The collection link stops working for good\. Others may still be able to open the artifacts/s);
     await page.click("summary");
     expect(await page.$$eval("tbody tr", rows => rows.map(row => row.textContent))).toEqual([
       expect.stringMatching(/Pricing and plans.*Members of this workspace.*Signed-in users/), expect.stringMatching(/Quarterly report/)]);
     expect(confirmed()).toEqual([]);
-    await button("Delete folder").click();
+    await button("Delete collection").click();
     await shows("closed, saved 1");
     expect(confirmed()).toHaveLength(1);
   });
@@ -61,12 +61,12 @@ describe.skipIf(!process.env.E2E_CHROME)("Deleting a folder, moving and default 
     await open("delete");
     await ready("button[type=submit]");
     api.changeElsewhere({ enabled: true, name: "Launch 2" });
-    await button("Delete folder").click();
-    await shows("Something changed in the meantime. Check again before you delete the folder.");
+    await button("Delete collection").click();
+    await shows("Something changed in the meantime. Check again before you delete the collection.");
     await shows("Launch 2");
-    await shows("The folder link stops working for good.");
+    await shows("The collection link stops working for good.");
     await shows("open, saved 0");
-    await button("Delete folder").click();
+    await button("Delete collection").click();
     await shows("closed, saved 1");
     expect(confirmed().map(body => body!.confirmation)).toEqual(["preview-1", "preview-2"]);
   });
@@ -74,7 +74,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Deleting a folder, moving and default 
   it("does not offer to delete a folder without a preview", async () => {
     for (let call = 0; call < 2; call++) api.refuse(503, ({ method }) => method === "POST");
     await open("delete");
-    await shows("Could not load the folder.");
+    await shows("Could not load the collection.");
     expect(await submitDisabled()).toBe(true);
     await button("Try again").click();
     await ready("button[type=submit]");
@@ -94,11 +94,11 @@ describe.skipIf(!process.env.E2E_CHROME)("Deleting a folder, moving and default 
     await ready("button[type=submit]");
     const width = () => page.$eval("button[type=submit]", node => node.getBoundingClientRect().width);
     const before = await width(), held = api.hold(({ method, body }) => method === "POST" && Boolean(body!.confirmation));
-    await button("Delete folder").click();
+    await button("Delete collection").click();
     await held.arrived;
     await page.waitForSelector("button[type=submit][aria-busy=true]");
     expect(await width()).toBe(before);
-    expect(await page.$('button[type=submit]::-p-aria([name="Delete folder"][role="button"])')).not.toBeNull();
+    expect(await page.$('button[type=submit]::-p-aria([name="Delete collection"][role="button"])')).not.toBeNull();
     held.release();
     await shows("closed, saved 1");
   });
@@ -106,12 +106,12 @@ describe.skipIf(!process.env.E2E_CHROME)("Deleting a folder, moving and default 
   it("says what a move changes before it happens, also out of a folder", async () => {
     await open("move");
     await shows("Move to Launch");
-    await shows("They will be shared like the folder.");
+    await shows("They will be shared like the collection.");
     await button("Move and update").click();
     await shows("closed, saved 1");
     expect(bodies()).toEqual([{ slugs: ["report"], folderId: "f1", confirmation: "preview-1" }]);
     await open("out");
-    await shows("Move out of the folder");
+    await shows("Move out of the collection");
     await button("Move and update").click();
     await shows("closed, saved 1");
     expect(bodies().at(-1)).toEqual({ slugs: ["report"], folderId: null, confirmation: "preview-1" });

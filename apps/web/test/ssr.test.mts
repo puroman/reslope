@@ -168,7 +168,7 @@ test("SSR uses the account feed privately and shows a visitor the Public view wi
   assert.equal(response.headers.get("cache-control"), "private, no-store");
   const signedIn = await response.text();
   assert.doesNotMatch(signedIn, /Signed in as Sample Member/);
-  assert.match(signedIn, /id="feed-scope-public"/);
+  assert.match(signedIn, /id="feed-collections"/);
   assert.match(signedIn, /data-result-count="13"/);
   assert.deepEqual([...signedIn.matchAll(/data-artifact-id="([^"]+)"/g)].map(([, id]) => id), ["team-13"]);
   assert.doesNotMatch(signedIn, /Public field guide|synthetic-private-user-id|synthetic-inbound-credential|data-sign-in/);
@@ -197,7 +197,7 @@ test("SSR uses the account feed privately and shows a visitor the Public view wi
   const publicHtml = await visitor.text();
   assert.match(publicHtml, /Public field guide/);
   assert.deepEqual([...publicHtml.matchAll(/id="feed-scope-([a-z]+)"/g)].map(([, scope]) => scope), ["public"], "every other place needs an account");
-  assert.doesNotMatch(publicHtml, /aria-label="New folder"/);
+  assert.doesNotMatch(publicHtml, /id="feed-(collections|templates|notifications|pins|places)"/);
   assert.doesNotMatch(publicHtml, /data-ui-action="upload"/, "a visitor without an account cannot upload");
   assert.doesNotMatch(publicHtml, /Sample Member|Team planning notes|synthetic-private-user-id/);
   assert.ok(api.requests.filter(request => !request.path.endsWith("/feed")).every(request =>
@@ -681,7 +681,7 @@ for (const basePath of ["", "/migration"]) {
     assert.match(account, /<html lang="en"/);
     assert.match(account, /<h1[^>]*>Settings<\/h1>/);
     for (const id of ["appearance", "new-artifacts", "apps"]) assert.ok(account.includes(`<section id="${id}"`), id);
-    assert.ok(account.includes('id="feed-scope-owned"'), "the places of the library stay beside it");
+    assert.ok(account.includes('id="feed-collections"'), "the places of the library stay beside it");
 
     for (const [old, tab] of [["/me/sharing", "sharing"], ["/me/claim", "claim"]]) {
       const moved = await fetch(base + old + "?lang=en", { ...signedIn, redirect: "manual" });
