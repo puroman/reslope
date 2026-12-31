@@ -6,6 +6,7 @@ import sharp from "sharp";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { rbacQuery as sql } from "@/lib/db";
 import { createShare } from "@/lib/db-shares";
+import { flushAfterResponseForTests } from "@/lib/deferred-work";
 import { setMainLink } from "@/lib/main-link";
 import { createSite, forkSite, replaceSiteContent, rollbackTo } from "@/lib/sites";
 import { hashToken } from "@/lib/share";
@@ -134,6 +135,8 @@ describe("the version", () => {
 
   it("is tried again a minute after it could not be drawn, and not at every request", async () => {
     const owner = await signIn(), { site, version } = await publish(owner, square("red"));
+    // After publishing, the server still reads the files for the search.
+    await flushAfterResponseForTests();
     const look = vi.spyOn(getStorage("website"), "sizeOf").mockResolvedValueOnce(null);
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     onTestFinished(() => { vi.useRealTimers(); look.mockRestore(); });
