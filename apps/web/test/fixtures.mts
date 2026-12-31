@@ -7,7 +7,7 @@ import { readFile } from "node:fs/promises";
 import type { TestContext } from "node:test";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
-import { parseDirectoryPageSize } from "@reslope/contracts/directory";
+import { parseDirectoryPageSize, type FeedEntry, type FeedSite } from "@reslope/contracts/directory";
 import { settingsBody } from "./fixtures-settings.mts";
 
 type SiteKind = "single" | "folder" | "document";
@@ -127,7 +127,18 @@ const designPermissions = Object.fromEntries(designSites.map(site => [site.slug,
   canReadSource: true, reason: null, needsLogin: false,
 }]));
 
-function designFeed(url: URL) {
+/** Artifacts and collections, newest first, counted and paged together. */
+function mixedPage(sites: DesignSite[], { page, pageSize }: { page: number; pageSize: number }) {
+  const newest = [...sites].sort((a, b) => b.updatedAt - a.updatedAt), all = newest.flatMap((site): FeedEntry[] => {
+    const folder = designFolders.find(({ id }) => id === site.folderId), inside = newest.filter(({ folderId }) => folder && folderId === folder.id);
+    if (!folder) return [{ kind: "artifact", slug: site.slug }];
+    return inside[0] !== site ? [] : [{ kind: "collection", id: folder.id, name: folder.name, count: inside.length, updatedAt: site.updatedAt, previews: inside.slice(0, 3) as unknown as FeedSite[] }];
+  });
+  const entries = all.slice(page * pageSize, (page + 1) * pageSize), alone = entries.flatMap(entry => entry.kind === "artifact" ? entry.slug : []);
+  return { entries, total: all.length, nextCursor: null, sites: newest.filter(({ slug }) => alone.includes(slug)) };
+}
+
+function designFeed(url: URL, mixed: boolean) {
   const scope = url.searchParams.get("scope") ?? "feed";
   const folder = url.searchParams.get("folder") ?? "all";
   const sharing = url.searchParams.get("sharing") ?? "all";
@@ -143,7 +154,7 @@ function designFeed(url: URL) {
   for (const site of scoped) for (const tag of site.tags) tagCounts[tag] = (tagCounts[tag] ?? 0) + 1;
   const owned = designSites.filter(site => site.relationship === "owned");
   return {
-    ...listing, kindCounts,
+    ...listing, ...(mixed && url.searchParams.get("entries") === "mixed" && mixedPage(sites, listing.query)), kindCounts,
     query: { ...listing.query, scope, folder, sharing },
     viewer: { userId: "synthetic-private-user-id", displayName: "Sam Kim", guest: false },
     folders: { folders: designFolders, assign: Object.fromEntries(designSites.filter(site => site.folderId).map(site => [site.slug, site.folderId])) },
@@ -193,7 +204,7 @@ async function requestJson(request: IncomingMessage) {
   return JSON.parse(Buffer.concat(chunks).toString());
 }
 
-export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath = "", signInEnabled = true, signInProvider, folderPreview = false, readerFixture = false, templateLibrary = false, liveSetup = false, focusSurfaces = false, collectionTags, port = 0 }: { apiPath?: string; signInEnabled?: boolean; signInProvider?: "google"; folderPreview?: boolean; readerFixture?: boolean; templateLibrary?: boolean | "existing"; liveSetup?: boolean; focusSurfaces?: boolean; /** Those of the collection. Without them the server is one that has none. */ collectionTags?: string[]; port?: number } = {}) {
+export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath = "", signInEnabled = true, signInProvider, folderPreview = false, readerFixture = false, templateLibrary = false, liveSetup = false, focusSurfaces = false, collectionTags, mixedFeed = false, port = 0 }: { /** "named" says so and then answers without entries, like a server that went back to an older version. */ mixedFeed?: boolean | "named"; apiPath?: string; signInEnabled?: boolean; signInProvider?: "google"; folderPreview?: boolean; readerFixture?: boolean; templateLibrary?: boolean | "existing"; liveSetup?: boolean; focusSurfaces?: boolean; /** Those of the collection. Without them the server is one that has none. */ collectionTags?: string[]; port?: number } = {}) {
   let status = 200;
   let displayName = "Sample Workspace";
   const requests: RecordedRequest[] = [];
@@ -293,7 +304,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
     if (url.pathname === apiPath + "/api/v1/instance") {
       response.writeHead(status);
       return response.end(JSON.stringify(status === 200 ? {
-        displayName, signInEnabled, ...(templateLibrary && { features: templateLibrary === "existing" ? ["template-library"] : ["template-library", "start-private"] }), ...(signInProvider && { signInProvider }), guestSignInEnabled: signInEnabled,
+        displayName, signInEnabled, ...((templateLibrary || mixedFeed) && { features: [...templateLibrary ? templateLibrary === "existing" ? ["template-library"] : ["template-library", "start-private"] : [], ...mixedFeed ? ["mixed-feed"] : []] }), ...(signInProvider && { signInProvider }), guestSignInEnabled: signInEnabled,
       } : { error: "Synthetic internal details" }));
     }
     if (url.pathname === apiPath + "/api/v1/explore") {
@@ -669,7 +680,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
     }
     if (url.pathname === apiPath + "/api/v1/feed") {
       if (actor === "denied") return response.writeHead(403).end(JSON.stringify({ error: "Synthetic grant details" }));
-      if (actor === "designer") { await feedDelay(); return response.end(JSON.stringify(designFeed(url))); }
+      if (actor === "designer") { await feedDelay(); return response.end(JSON.stringify(designFeed(url, mixedFeed === true))); }
       if (actor !== "member" && actor !== "admin" && actor !== "guest") return response.writeHead(401).end("{}");
       const guest = actor === "guest";
       const asked = url.searchParams.get("scope") ?? url.searchParams.get("tab") ?? "feed";
