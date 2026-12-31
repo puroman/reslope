@@ -78,12 +78,7 @@ export function FeedWorkspace({ children, signInEnabled, listing }: {
   const pinnedCollections = usePinnedCollections(navigationListing);
   const search = params.get("q") ?? "";
   const home = useRouteLoaderData<HomePage>("home"), missed = home?.missed;
-  const navigate = useNavigate(), location = useLocation(), asked = location.hash === TEMPLATES_MARK;
-  const [templates, setTemplates] = useState(false);
-  function closeTemplates() {
-    setTemplates(false);
-    if (asked) void navigate({ pathname: location.pathname, search: location.search }, { replace: true, preventScrollReset: true });
-  }
+  const templated = hasTemplates(home, navigationListing), { hash } = useLocation(), templates = templated && hash === TEMPLATES_MARK;
   const [draft, setDraft] = useState(search);
   const lastSubmission = useRef<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -129,17 +124,16 @@ export function FeedWorkspace({ children, signInEnabled, listing }: {
   }, []);
   const closeRail = () => rail.setMobileRailOpen(false);
   const { account, refreshAuth } = useWorkspaceAccount(signInEnabled);
-  const content = grouped ? <Collections folders={navigationListing.folders ?? []} pins={pinnedCollections} create={anonymous ? localFolders.create : undefined}
+  const content = templates ? <TemplateLibrary isAdmin={account.isAdmin} privateUpload={Boolean(home?.instance?.features?.includes("start-private"))} /> : grouped ? <Collections folders={navigationListing.folders ?? []} items={navigationListing.items} pins={pinnedCollections} create={anonymous ? localFolders.create : undefined}
     open={id => change({ scope: null, folder: id })} /> : recent ? <Directory listing={navigationListing} recent={shelf} t={t} /> : anonymousListing ? <Directory listing={anonymousListing} t={t} /> : children;
   const person = account.loading || account.error ? undefined : !account.user || account.user.guest ? null : account.user.id;
   const workspace = <FeedUpload {...actions} closed={isVisitor(listing)} guest={listing?.viewer?.guest} account={person} renderJob={versionId =>
     <JobHint versionId={versionId} userId={account.loading ? undefined : account.user?.id ?? null} />}><AppShell rail={rail} account={account} hasSessionHint={hasViewer} refreshAuth={refreshAuth}
     search={(listing || recent) && <RailSearch value={draft} inputRef={rail.searchInputRef} change={changeSearch} enter={enterSearch} />}
-    side={<FeedFilters listing={navigationListing} visitor={isVisitor(navigationListing)} place={recent ? "recent" : grouped ? "collections" : undefined} close={closeRail}
-      collections={pinnedCollections} openTemplates={hasTemplates(home, navigationListing) ? () => setTemplates(true) : undefined}
+    side={<FeedFilters listing={navigationListing} visitor={isVisitor(navigationListing)} place={templates ? "templates" : recent ? "recent" : grouped ? "collections" : undefined} close={closeRail}
+      collections={pinnedCollections} templates={templated}
       change={patch => { clearTimeout(timer.current); setDraft(""); change(patch); }} />}>
     {content}
-    {(templates || asked) && hasTemplates(home, navigationListing) && <TemplateLibrary isAdmin={account.isAdmin} privateUpload={Boolean(home?.instance?.features?.includes("start-private"))} close={closeTemplates} />}
   </AppShell></FeedUpload>;
   return listing?.viewer ? <SessionGuard feedIdentityDigest={listing.viewer.identityDigest}>{workspace}</SessionGuard> : workspace;
 }

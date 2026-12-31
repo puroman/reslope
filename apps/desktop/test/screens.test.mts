@@ -226,7 +226,22 @@ it("leaves the keyboard in the strip when news comes just while a person goes th
   shows(1, "comments");
   heard.onShow("next-part" as unknown as object);
   await new Promise(done => setTimeout(done, 80));
-  assert.deepEqual([window.document.activeElement.className, covers], ["switch", []]);
+  assert.deepEqual([window.document.activeElement.id, covers], ["sidebar", []]);
+});
+
+it("has the server and the button of the sidebar in one place each", async () => {
+  const other = { ...acme, id: "b", title: "Acme · sam@example.org", current: false }, signs = async (more: object, servers: object[] = [acme, other]) => {
+    const page = await draw({ ...base, servers, ...more });
+    return [page.all(".switch, #account").length, page.all("#sidebar .marks > *").map(({ className }) => className), page.all("#sidebar")[0].title.split("\n").slice(1)];
+  };
+  assert.deepEqual(await signs({ rail: "open" }), [2, [], []]);
+  assert.deepEqual(await signs({ rail: "closed", sidebar: "closed" }), [0, [], []]);
+  // A closed sidebar says that something waits in it, also from the server on the screen.
+  const unread = { kind: "unread", count: 2 };
+  assert.deepEqual(await signs({ rail: "closed" }, [{ ...acme, unread }, other]), [0, ["dot"], ["Acme: 2 unread mentions and replies"]]);
+  assert.deepEqual(await signs({ rail: "closed", updates: { is: "ready", version: "1", next: "2", on: true } }), [0, ["dot"], ["There is version 2"]]);
+  assert.deepEqual(await signs({ rail: "closed" }, [{ ...acme, unread }, { ...other, signedIn: false }]).then(([, marks]) => [marks].flat().length), 1);
+  assert.equal((await drawReader()).all(".switch, #account").length, 0);
 });
 
 it("lets Tab go on from the strip when the app says what is wrong with the page", async () => {
@@ -240,9 +255,11 @@ it("lets Tab go on from the strip when the app says what is wrong with the page"
 });
 
 it("closes Versions when the list of servers opens, also from the keyboard", async () => {
-  const { shows, find, presses, all } = await drawReader();
-  shows(1, "more");
-  find(".switch").click();
+  const list = [{ ...acme, shared: true }, { ...acme, id: "b", account: "sam@example.org", current: false, shared: true }];
+  const { heard, presses, all } = await drawReader();
+  heard.onState({ ...base, servers: list, number: 9, reader: { at: 1, silent: false, said: { comments: { open: 1, unread: 0, ready: true }, share: true, word: null, open: "more", tab: null, home: 0 } } });
+  heard.onShow("switch-account" as unknown as object);
+  await new Promise(done => setTimeout(done, 20));
   assert.deepEqual([all(".menu").length, presses], [1, [["more", false, 1]]]);
 });
 

@@ -8,10 +8,10 @@ import type { ShortcutIcon } from "./shortcut-icons";
 export type LaunchResult = { state: "checking" | "offline" } | { state: "denied"; signedIn: boolean; canSignIn: boolean }
   | { state: "ready"; artifact: ArtifactMetadata; readerBinding: string };
 
-export type PageName = "launch" | "administration" | "notification-target" | "account" | "agent-setup" | "agent-reference" | "home" | "authorize" | "activate" | "collection" | "share" | "artifact" | "not-found";
+export type PageName = "launch" | "administration" | "notification-target" | "inbox" | "account" | "agent-setup" | "agent-reference" | "home" | "authorize" | "activate" | "collection" | "share" | "artifact" | "not-found";
 
 /** A folder. People see it as a collection. */
-export type Collection = { id: string; name: string; count?: number };
+export type Collection = { id: string; name: string; count?: number; tags?: string[] };
 export type PinnedArtifact = Pick<FeedSite, "slug" | "title" | "kind" | "status" | "iconVersion">;
 
 const pinnedArtifact = ({ slug, title, kind, status, iconVersion }: FeedSite): PinnedArtifact => ({ slug, title, kind, status, iconVersion });
@@ -19,7 +19,7 @@ const pinnedArtifact = ({ slug, title, kind, status, iconVersion }: FeedSite): P
 /** What the sidebar shows of somebody's library beside every page. */
 export const sidebarOf = ({ pinnedSites = [], scopeCounts, folders, counts }: Pick<FeedPage, "pinnedSites" | "scopeCounts" | "folders" | "counts">) => ({
   pinned: pinnedSites.map(pinnedArtifact), pinnedTotal: scopeCounts?.pinned,
-  folders: folders.folders.map(({ id, name }) => ({ id, name, count: counts.byId[id] ?? 0 })),
+  folders: folders.folders.map(({ id, name, tags }) => ({ id, name, tags, count: counts.byId[id] ?? 0 })),
 });
 
 /** The same without accounts, where pins and collections live in this browser. */
@@ -65,6 +65,7 @@ export type ShellPage = {
   | { page: "home"; presentation?: Presentation; missed?: { search: string; stepped: boolean } }
   | { page: "launch"; address: string; icon: ShortcutIcon; result: LaunchResult }
   | { page: "account"; account: BrowserAccount }
+  | { page: "inbox"; account: BrowserAccount }
   | { page: "notification-target"; target: (BrowserNotificationTarget & { notificationId: string; userId: string; oidcEnabled: boolean;
     /** As the reader gets it. Without it this person may read the discussion and its version, which came with a link, but not the artifact itself. */
     artifact?: ArtifactMetadata; readerBinding?: string }) | null }

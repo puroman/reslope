@@ -1,20 +1,23 @@
 import { shortAddress } from "@reslope/connections/check";
 import { useCallback, useContext, useEffect, useRef, useState, type ReactElement } from "react";
 import { FlatList, Text, useWindowDimensions, View } from "react-native";
-import { useData, type Artifact, type Folder, type Library, type Where } from "@/data";
+import { useData, type Artifact, type Folder, type Layout, type Library, type Where } from "@/data";
 import type { Copy } from "@/copies";
+import type { Filter } from "@/filters";
 import { withoutGone } from "@/gone-folders";
 import { t } from "@/i18n";
 import { ArtifactCard, ArtifactRow, Kept, PinnedCard } from "@/parts/artifact-card";
 import { Centered } from "@/parts/centered";
 import { CopyRow } from "@/parts/copy-row";
 import { coverQueue } from "@/parts/cover-queue";
-import { FolderRow } from "@/parts/folder-row";
+import { FolderCard, FolderRow } from "@/parts/folder-row";
+import { useLayout } from "@/parts/layout-menu";
 import { Pane } from "@/parts/pane";
 import { rowClass, RowGap } from "@/parts/rows";
 import { Sidebar, type SidebarProps } from "@/screens/sidebar";
 import { changesFor, pinsOf } from "@/pins";
 import { useFeed } from "@/screens/feed";
+import { FilterLine, useFilterPins } from "@/screens/filters";
 import { List, type ListProps } from "@/screens/list";
 
 const slugOf = ({ slug }: { slug: string }) => slug;
@@ -22,6 +25,14 @@ const idOf = ({ id }: Folder) => id;
 /** Between two columns. */
 const gap = 14;
 const Gap = () => <View className="h-5.5" />;
+
+/** What a list in this layout gives to `List`. `cell` is around a card. */
+function useArranged(layout: Layout) {
+  const { width } = useWindowDimensions();
+  // The last one of an odd number is as wide as the others.
+  const cell = layout === "small" ? { width: (width - 32 - gap) / 2 } : undefined;
+  return { cell, list: { key: layout, wide: layout === "table", ItemSeparatorComponent: layout === "table" ? RowGap : Gap, ...(cell && { numColumns: 2, columnWrapperStyle: { gap } }) } };
+}
 
 /** The server's address as Settings shows it. */
 const hostOf = ({ baseUrl, insecure }: Library) => shortAddress({ baseUrl, allowInsecureHttp: insecure });
@@ -41,20 +52,21 @@ export function useCard(library: Library, word?: string) {
 }
 
 /** The same with the list itself, and pictures first for those on the screen. */
-function useCards(library: Library, where: Where = {}) {
-  const { readArtifacts } = useData(), { pins, card } = useCard(library, where.q), { queue } = card;
-  const [changes] = useState(() => changesFor(pins, !where.folder && !where.q));
-  const feed = useFeed((page, signal) => readArtifacts(library, page, signal, where), slugOf, changes);
+function useCards(library: Library, where: Where = {}, recent = false) {
+  const { readArtifacts, recents } = useData(), { pins, card } = useCard(library, where.q), { queue } = card;
+  const [changes] = useState(() => changesFor(pins, !recent && !where.folder && !where.q && !where.part && !where.tags?.length));
+  const feed = useFeed((page, signal) => recent ? Promise.resolve({ ok: true, pinned: [], items: recents(library).opened, more: false }) : readArtifacts(library, page, signal, where), slugOf, changes);
   const [[lookAtList, lookAtShelf]] = useState(() => ["list", "shelf"].map(list => ({ viewableItems }: { viewableItems: { item: Artifact }[] }) => queue.look(list, viewableItems.map(({ item }) => item.slug))));
   return { feed, lookAtList, lookAtShelf, card: { ...card, round: feed.round } };
 }
 
 /** Both destinations keep their scroll position. Collections load on the first visit, or to check existing shortcuts. */
-export function Artifacts({ sidebar, quiet, onCopy }: { sidebar: SidebarProps; quiet?: boolean; onCopy: (copy: Copy) => void }) {
-  const { library, inCollections, onFolder } = sidebar, { copies, collectionPins, keepIcons, keptIcon } = useData();
+export function Artifacts({ sidebar, quiet, onCopy, onTags }: { sidebar: SidebarProps; quiet?: boolean; onCopy: (copy: Copy) => void; onTags: (place: "artifacts" | "collections", tags: string[]) => void }) {
+  const { library, inCollections, onFolder, filter, onFilter } = sidebar, { copies, collectionPins, keepIcons, keptIcon } = useData();
   const { feed, lookAtList, lookAtShelf, card } = useCards(library);
   const [collections, setCollections] = useState(() => collectionPins(library));
-  const [visited, setVisited] = useState(collections.length > 0);
+  const { pins: filters, save: saveFilters } = useFilterPins(library), [visited, setVisited] = useState(collections.length > 0 || filters.some(({ folder }) => folder));
+  useEffect(() => { if (feed.tags) onTags("artifacts", feed.tags); }, [feed.tags, onTags]);
   if (!visited && inCollections) setVisited(true);
   const save = useCallback((next: Folder[]) => setCollections(collectionPins(library, next)), [collectionPins, library]);
   const [local, setLocal] = useState<Artifact[]>([]);
@@ -86,10 +98,11 @@ export function Artifacts({ sidebar, quiet, onCopy }: { sidebar: SidebarProps; q
   return (
     <>
       <Sidebar {...sidebar} pins={pinned} collections={collections} />
-      <Pane shown={!inCollections}>
+      <Pane shown={!inCollections && !filter}>
         <All library={library} {...{ feed, card, lookAtList, lookAtShelf, quiet, onCopy }} />
       </Pane>
-      {visited && <Pane shown={inCollections}><Folders library={library} quiet={quiet} onFolder={onFolder} pins={collections} save={save} /></Pane>}
+      {filter && !inCollections && <Pane shown><Narrowed library={library} view="artifacts" filter={filter} onFilter={onFilter} quiet={quiet} /></Pane>}
+      {visited && <Pane shown={inCollections}><Folders library={library} quiet={quiet} onFolder={onFolder} pins={collections} save={save} filters={filters} saveFilters={saveFilters} filter={inCollections ? filter : undefined} onFilter={onFilter} onTags={onTags} /></Pane>}
     </>
   );
 }
@@ -97,9 +110,7 @@ export function Artifacts({ sidebar, quiet, onCopy }: { sidebar: SidebarProps; q
 function All({ library, quiet, onCopy, feed, lookAtList, lookAtShelf, card }: ReturnType<typeof useCards> & {
   library: Library; quiet?: boolean; onCopy: (copy: Copy) => void;
 }) {
-  const { pinned = [] } = feed, { twoColumns } = useData(), { width } = useWindowDimensions();
-  // The last one of an odd number is as wide as the others.
-  const half = twoColumns ? (width - 32 - gap) / 2 : undefined;
+  const { pinned = [] } = feed, layout = useLayout("artifacts");
   const copies = useContext(Kept)?.copies;
   if (feed.problem && copies?.length) return (
     <List library={library} feed={{ ...feed, pinned: [], items: copies, problem: undefined }} quiet={quiet} wide keyExtractor={slugOf} ItemSeparatorComponent={RowGap} empty={{ title: "" }}
@@ -107,13 +118,10 @@ function All({ library, quiet, onCopy, feed, lookAtList, lookAtShelf, card }: Re
       item={(copy, ends) => <CopyRow library={library} copy={copy} queue={card.queue} onPress={() => onCopy(copy)} className={`${rowClass(ends)} py-3 android:py-2`} />} />
   );
   return (
-    <List key={half ? "two" : "one"} library={library} feed={feed} quiet={quiet} keyExtractor={slugOf}
-      item={artifact => half ? <View style={{ width: half }}><ArtifactCard artifact={artifact} half {...card} /></View> : <ArtifactCard artifact={artifact} {...card} />}
-      {...(half && { numColumns: 2, columnWrapperStyle: { gap } })}
-      ItemSeparatorComponent={Gap} onViewableItemsChanged={lookAtList}
+    <Arranged layout={layout} library={library} feed={feed} quiet={quiet} card={card} onViewableItemsChanged={lookAtList}
       empty={pull => <Centered icon="empty" title={t("Nothing here yet")} text={t("Publish from your agent, or in the browser at {host}.", { host: hostOf(library) })} refreshControl={pull} />}
       shelf={pinned.length > 0 && (
-        <View className="mb-5.5">
+        <View className={`mb-5.5 ${layout === "table" ? "px-4" : ""}`}>
           <Text accessibilityRole="header" className="mb-2 text-[17px]/[22px] font-semibold text-foreground">{t("Pinned")}</Text>
           <FlatList horizontal className="-mx-4" contentContainerClassName="gap-3 px-4" showsHorizontalScrollIndicator={false} data={pinned} keyExtractor={slugOf}
             renderItem={({ item }) => <PinnedCard artifact={item} {...card} />} onViewableItemsChanged={lookAtShelf} />
@@ -122,45 +130,71 @@ function All({ library, quiet, onCopy, feed, lookAtList, lookAtShelf, card }: Re
   );
 }
 
-function Folders({ library, quiet, onFolder, pins, save }: {
-  library: Library; quiet?: boolean; onFolder: (folder: Folder) => void; pins: Folder[]; save: (pins: Folder[]) => void;
+/** Artifacts in one of the three layouts. */
+function Arranged({ layout, card, ...props }: Pick<ListProps<Artifact>, "library" | "feed" | "quiet" | "tabs" | "shelf" | "empty" | "onViewableItemsChanged"> & { layout: Layout; card: ReturnType<typeof useCards>["card"] }) {
+  const { cell, list: { key, ...list } } = useArranged(layout);
+  return <List key={key} {...props} {...list} keyExtractor={slugOf} item={(artifact, ends) => layout === "table" ? <ArtifactRow artifact={artifact} {...ends} {...card} />
+    : <View style={cell}><ArtifactCard artifact={artifact} half={!!cell} {...card} /></View>} />;
+}
+
+function Folders({ library, quiet, onFolder, pins, save, filters, saveFilters, filter, onFilter, onTags }: Pick<SidebarProps, "library" | "onFolder" | "filter" | "onFilter"> & Pick<Parameters<typeof Artifacts>[0], "quiet" | "onTags"> & {
+  pins: Folder[]; save: (pins: Folder[]) => void; filters: Filter[]; saveFilters: (pins: Filter[]) => void;
 }) {
-  const { readFolders } = useData();
+  const { readFolders } = useData(), layout = useLayout("collections"), { cell, list: { key, ...list } } = useArranged(layout), [queue] = useState(coverQueue);
   const feed = useFeed((_, signal) => readFolders(library, signal), idOf, withoutGone);
   useEffect(() => {
     // Only a complete answer can rename or remove a pin. A connection failure leaves it alone.
-    if (!feed.pinned || !pins.length) return;
+    if (!feed.pinned) return;
     const latest = new Map(feed.items.map(folder => [folder.id, folder]));
     const next = pins.flatMap(({ id }) => latest.get(id) ?? []);
     if (next.length !== pins.length || next.some((folder, i) => folder !== pins[i])) save(next);
-  }, [feed.items, feed.pinned, pins, save]);
-  return <List library={library} feed={feed} quiet={quiet} wide keyExtractor={idOf} ItemSeparatorComponent={RowGap} empty={{ title: t("No collections yet"), text: t("You can create them at {host}", { host: hostOf(library) }) }}
+    const kept = filters.flatMap(each => {
+      const folder = each.folder && latest.get(each.folder.id);
+      return !each.folder || folder?.name === each.folder.name ? [each] : folder ? [{ ...each, folder: { id: folder.id, name: folder.name } }] : [];
+    });
+    if (kept.length !== filters.length || kept.some((each, i) => each !== filters[i])) saveFilters(kept);
+  }, [feed.items, feed.pinned, pins, save, filters, saveFilters]);
+  useEffect(() => { if (feed.pinned) onTags("collections", feed.items.flatMap(({ tags = [] }) => tags)); }, [feed.items, feed.pinned, onTags]);
+  const shown = filter ? { ...feed, items: feed.items.filter(({ tags = [] }) => filter.tags.every(tag => tags.includes(tag))) } : feed;
+  return <List key={key} {...list} library={library} feed={shown} quiet={quiet} keyExtractor={idOf} tabs={filter && <FilterLine library={library} filter={filter} onFilter={onFilter} />} empty={filter ? { title: t("Nothing found"), text: t("No collection has these tags.") } : { title: t("No collections yet"), text: t("You can create them at {host}", { host: hostOf(library) }) }}
     item={(folder, ends) => {
       const pinned = pins.some(each => each.id === folder.id);
-      return <FolderRow folder={folder} {...ends} onPress={onFolder} pinned={pinned}
-        onPin={() => save(pinned ? pins.filter(each => each.id !== folder.id) : [folder, ...pins])} />;
+      const what = { folder, onPress: onFolder, pinned, onPin: () => save(pinned ? pins.filter(each => each.id !== folder.id) : [folder, ...pins]) };
+      return layout === "table" ? <FolderRow {...what} {...ends} /> : <View style={cell}><FolderCard {...what} half={!!cell} library={library} queue={queue} round={feed.round} /></View>;
     }} />;
 }
 
-interface RowsProps extends Pick<ListProps<Artifact>, "empty" | "quiet"> {
+interface RowsProps extends Pick<ListProps<Artifact>, "empty" | "quiet" | "tabs"> {
   library: Library;
   where: Where;
+  /** What the person opened last, in place of an answer from the server. */
+  recent?: boolean;
+  onTags?: (tags: string[]) => void;
   /** Shown if the folder was deleted. */
   gone?: ReactElement;
+  /** Found artifacts are rows in every layout. */
+  layout?: Layout;
   /** There is something to show: artifacts, or why there are none. */
   onAnswer?: () => void;
 }
 
-/** The artifacts in a part of the library, as rows. */
-export function Rows({ library, where, quiet, empty, gone, onAnswer }: RowsProps) {
-  const { feed, lookAtList, card } = useCards(library, where), answered = Boolean(feed.pinned ?? feed.problem);
+/** The artifacts in a part of the library. */
+export function Rows({ library, where, recent, layout = "table", quiet, tabs, empty, gone, onAnswer, onTags }: RowsProps) {
+  const { feed, lookAtList, card } = useCards(library, where, recent), answered = Boolean(feed.pinned ?? feed.problem);
   // Only the first answer counts.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { if (answered) onAnswer?.(); }, [answered]);
-  return <List library={library} feed={feed} quiet={quiet} wide keyExtractor={slugOf} ItemSeparatorComponent={RowGap} onViewableItemsChanged={lookAtList} empty={feed.gone && gone ? () => gone : empty}
-    item={(artifact, ends) => <ArtifactRow artifact={artifact} {...ends} {...card} />} />;
+  useEffect(() => { if (feed.tags) onTags?.(feed.tags); }, [feed.tags, onTags]);
+  return <Arranged layout={layout} library={library} feed={feed} quiet={quiet} card={card} tabs={tabs} onViewableItemsChanged={lookAtList} empty={feed.gone && gone ? () => gone : empty} />;
+}
+
+/** What a filter lets through. The whole list stays below it, where the person left it. */
+export function Narrowed({ library, view, filter, onFilter, quiet, gone }: Pick<RowsProps, "library" | "quiet" | "gone"> & { view: string; filter: Filter; onFilter: (next?: Filter) => void }) {
+  const { part, tags, folder } = filter, recent = part === "recent";
+  return <Rows key={JSON.stringify([part, tags])} library={library} recent={recent} where={{ folder: folder?.id, tags, ...(part && part !== "recent" && { part }) }} layout={useLayout(view)} quiet={quiet} gone={gone}
+    tabs={<FilterLine library={library} filter={filter} onFilter={onFilter} />} empty={recent ? { title: t("Nothing here yet"), text: t("Artifacts you open on this phone appear here.") } : { title: t("Nothing found"), text: t("No artifact matches these filters.") }} />;
 }
 
 /** The artifacts in one folder. */
-export const FolderArtifacts = ({ library, folder, quiet, gone }: { library: Library; folder: string; quiet?: boolean; gone: ReactElement }) =>
-  <Rows library={library} where={{ folder }} quiet={quiet} gone={gone} empty={{ title: t("This collection is empty"), text: t("You can add artifacts to it at {host}", { host: hostOf(library) }) }} />;
+export const FolderArtifacts = ({ library, folder, quiet, gone, onTags }: Pick<RowsProps, "library" | "quiet" | "onTags"> & { folder: string; gone: ReactElement }) =>
+  <Rows library={library} where={{ folder }} onTags={onTags} layout={useLayout(folder)} quiet={quiet} gone={gone} empty={{ title: t("This collection is empty"), text: t("You can add artifacts to it at {host}", { host: hostOf(library) }) }} />;

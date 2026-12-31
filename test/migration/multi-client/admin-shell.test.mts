@@ -33,7 +33,7 @@ for (const mount of ["", "/migration"]) {
       await page.locator(".app-account .account-trigger > button").click();
       await page.waitForSelector(`[role=menu] a[href="${mount}/account"]`, { visible: true });
       assert.deepEqual(await page.$$eval("[role=menu] [role=menuitem]", items => items.map(item => item.textContent!.trim())),
-        ["Settings", "Switch account", "Sign out"], account);
+        ["Settings", "Sign out"], account);
       await checkPages();
     }
     await Promise.all([page.waitForFunction(path => location.pathname.replace(/\/$/, "") === path, {}, mount),

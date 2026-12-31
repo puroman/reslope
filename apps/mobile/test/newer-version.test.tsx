@@ -47,6 +47,7 @@ describe("a newer version that comes while somebody writes a comment", () => {
       (webView.told as { onPageEdges: (event: object) => void }).onPageEdges({ nativeEvent: { top: "#ffffff", bottom: "#ffffff" } });
     });
     await settle(30);
+    if (named("Full screen")) await press(() => named("Full screen"));
   }
   /** The lists ask again when the app comes back, as they do every few seconds. */
   async function asksAgain() {

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { Ellipsis, Pencil, Pin, PinOff, Trash2 } from "lucide-react";
 import DeleteFolderDialog from "@reslope/ui/sharing/delete-folder-dialog";
 import { Button, Dialog, Field, Input, Menu, MenuItem, useConfirm } from "@reslope/ui/design";
@@ -6,6 +6,7 @@ import { errorClass } from "@reslope/ui/feed/classes";
 import { useUi } from "@reslope/ui/runtime";
 import { readLocal, writeLocal } from "@reslope/ui/local-store";
 import { FOLDERS_KEY, MAX_FOLDER_NAME, deleteFolder, parseFolders, renameFolder, serializeFolders, type FolderState } from "@reslope/contracts/folders";
+import { MAX_TAGS_PER_SITE, normalizeTag } from "@reslope/contracts/tag-format";
 import type { PinnedCollections } from "./use-pinned-collections";
 
 /** The "…" beside a title. */
@@ -15,16 +16,18 @@ export function PlaceMenu({ label, children }: { label: string; children: ReactN
 
 /** What the owner can do with a folder, which the page calls a collection. */
 export function FolderControls({ folder, local, pins, onSaved, onDeleted }: {
-  folder: { id: string; name: string }; local: boolean; pins: PinnedCollections; onSaved: () => void; onDeleted: () => void;
+  folder: { id: string; name: string; tags?: string[] }; local: boolean; pins: PinnedCollections; onSaved: () => void; onDeleted: () => void;
 }) {
   const { json, t } = useUi();
   const { confirm } = useConfirm();
   const [dialog, setDialog] = useState<"rename" | "delete" | null>(null);
-  const [name, setName] = useState("");
+  const [name, setName] = useState(""), [tags, setTags] = useState("");
   /** The name that Save replaces, as far as this person knows. */
   const [replaced, setReplaced] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(false), form = useId();
   const [error, setError] = useState("");
+  /** An older server only keeps the name. */
+  const tagged = !local && folder.tags !== undefined, label = tagged ? "Name and tags" : "Rename";
   const close = () => { setDialog(null); setError(""); };
   async function rename() {
     if (!name.trim() || busy) return;
@@ -40,7 +43,7 @@ export function FolderControls({ folder, local, pins, onSaved, onDeleted }: {
           setReplaced(now);
           throw new Error(t("It was renamed to “{title}” meanwhile. Save again to replace that.", { title: now }));
         }
-        await json(`/api/v1/me/folders/${encodeURIComponent(folder.id)}`, { method: "PATCH", body: { name } });
+        await json(`/api/v1/me/folders/${encodeURIComponent(folder.id)}`, { method: "PATCH", body: { name, ...(tagged && { tags: [...new Set(tags.split(/[,\s]+/).flatMap(tag => normalizeTag(tag) ?? []))].slice(0, MAX_TAGS_PER_SITE) }) } });
       }
       close();
       onSaved();
@@ -57,18 +60,19 @@ export function FolderControls({ folder, local, pins, onSaved, onDeleted }: {
   return <>
     <PlaceMenu label={t("Collection actions")}>
       <MenuItem label={t(pins.has(folder.id) ? "Unpin from sidebar" : "Pin to sidebar")} icon={pins.has(folder.id) ? <PinOff /> : <Pin />} onClick={() => pins.toggle(folder.id)} />
-      <MenuItem label={t("Rename")} icon={<Pencil />} onClick={() => { setName(folder.name); setReplaced(folder.name); setDialog("rename"); }} />
+      <MenuItem label={t(label)} icon={<Pencil />} onClick={() => { setName(folder.name); setTags((folder.tags ?? []).join(", ")); setReplaced(folder.name); setDialog("rename"); }} />
       <MenuItem label={t("Delete")} icon={<Trash2 />} tone="danger" onClick={() => void remove()} />
     </PlaceMenu>
-    <Dialog open={dialog === "rename"} onOpenChange={open => { if (!open && !busy) close(); }} title={t("Rename collection")}
+    <Dialog open={dialog === "rename"} onOpenChange={open => { if (!open && !busy) close(); }} title={t(tagged ? label : "Rename collection")}
       footer={<>
         <Button disabled={busy} onClick={close}>{t("Cancel")}</Button>
-        <Button variant="primary" disabled={!name.trim() || busy} onClick={() => void rename()}>{t("Save")}</Button>
+        <Button variant="primary" type="submit" form={form} disabled={!name.trim() || busy}>{t("Save")}</Button>
       </>}>
-      <form onSubmit={event => { event.preventDefault(); void rename(); }}>
+      <form id={form} className="grid gap-4" onSubmit={event => { event.preventDefault(); void rename(); }}>
         <Field label={t("Collection name")}>
           <Input autoFocus value={name} maxLength={MAX_FOLDER_NAME} onChange={event => setName(event.currentTarget.value)} />
         </Field>
+        {tagged && <Field label={t("Tags")} hint={t("Separate them with commas.")}><Input value={tags} onChange={event => setTags(event.currentTarget.value)} /></Field>}
       </form>
       {error && <p className={errorClass} role="alert">{error}</p>}
     </Dialog>

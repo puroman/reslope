@@ -1,17 +1,18 @@
 import { ShortcutEditor, useShortcutLabel } from "./shortcut-editor";
 import { SaveTemplate } from "./template-editor";
 import type { ShellPage } from "./presentation";
-import { Banner, Button, ButtonLink, ConfirmProvider, Dialog, InlineMenu, LucideProvider, MenuItem, MenuLinkItem, NativeDialog, Popover, PopoverClose, Separator, useToast } from "@reslope/ui/design";
+import { Banner, Button, ButtonLink, ConfirmProvider, Dialog, InlineMenu, LucideProvider, Menu, MenuItem, MenuLinkItem, NativeDialog, Popover, PopoverClose, Separator, useToast } from "@reslope/ui/design";
 import { cn } from "@reslope/ui/cn";
 import "@reslope/ui/reader/reader.css";
 import "./floating-reader.css";
 import { ReaderLivePanel } from "./reader-live-panel";
-import { aloneInPlay, menuClass, popup, ReaderGroup } from "./reader-group";
+import { aloneInPlay, popup as atBar, ReaderBar, type MenuPlace } from "./reader-bar";
+import { menuClass, popup as atGroup, ReaderGroup } from "./reader-group";
 import { coverClass, stageWrapClass, viewerClass } from "./reader-frame";
-import { cloneElement, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type AnchorHTMLAttributes, type MouseEvent } from "react";
+import { cloneElement, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type AnchorHTMLAttributes, type ComponentProps, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLoaderData, useLocation, useNavigate, useNavigationType, useRevalidator } from "react-router";
-import { ArrowLeft, ArrowRight, ChevronDown, Download, Ellipsis, History, LayoutTemplate, Link2, Pencil, Pin, PinOff, Radio, Share, SquareArrowOutUpRight, Trash2, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronDown, Download, Ellipsis, History, LayoutTemplate, Link2, Minimize2, Pencil, Pin, PinOff, Radio, Share, SquareArrowOutUpRight, Trash2, X } from "lucide-react";
 import SiteDeleteDialog from "@reslope/ui/reader/site-delete-action";
 import { useUpload } from "@reslope/ui/upload/use-upload";
 import { PREVIEW_INTERACTION_EVENT, PREVIEW_SCROLL_EVENT, type ArtifactMetadata, type ReaderVersion } from "@reslope/contracts/browser";
@@ -46,6 +47,7 @@ import { loadGalleryImage } from "./raster-gallery";
 import { bindArtifactHost } from "@reslope/artifact-host";
 import { useMoves } from "./moves";
 import { useReaderCanvas } from "./reader-canvas";
+import { ReaderSidebar } from "./reader-sidebar";
 import { useRuntimeDownload } from "./runtime-download";
 import { useArtifactOnItsWay } from "./page-progress";
 import { isPage, usePreviewArrival } from "./use-preview-arrival";
@@ -135,9 +137,11 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   const closePanels = useCallback(() => setLiveOpen(false), []);
   /** The button has grown to its row of actions. */
   const [open, setOpen] = useState(false);
+  /** The artifact has the whole window. Each one opens under the bar, and this is asked for there. */
+  const [full, setFull] = useState(false);
   /** The one thing that the menu opened, or the menu itself. */
-  const page = useLoaderData<ShellPage>();
-  const canSaveTemplate = page.instance?.features?.includes("template-library") && permissions?.canSaveTemplate
+  const page = useLoaderData<ShellPage>(), { instance } = page;
+  const canSaveTemplate = instance?.features?.includes("template-library") && permissions?.canSaveTemplate
     && !shareToken && !opened?.byLink && !closed;
   const arriving = useNavigationType() === "PUSH";
   const [surface, changeSurface] = useState<Surface | undefined>(canSaveTemplate && arriving && location.state?.asTemplate ? "template" : undefined);
@@ -192,6 +196,12 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   const [history, setHistory] = useState<{ root: string; selected: string | null }>();
   const selectedVersion = history?.root === version.id && history.selected || version.id;
   const livePanel = liveSetup && liveOpen;
+  const goFull = (on: boolean) => {
+    setSurface(undefined);
+    setOpen(false);
+    setFull(on);
+    focusControls();
+  };
   const focusControls = () => requestAnimationFrame(() => toggle.current?.focus({ preventScroll: true }));
   const closeLive = () => {
     setLiveOpen(false);
@@ -248,7 +258,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     const { event, detail } = (data.artifactDocViewer ?? {}) as { event?: unknown; detail?: unknown };
     if (event === "slideshow") setSlideshow(detail === "enter" ? frameKey : undefined);
   });
-  const alone = aloneInPlay && slideshow === frameKey;
+  const alone = aloneInPlay && !full && slideshow === frameKey;
   const fragmentBridge = useRef<ReturnType<typeof bindPreviewLocation>>(null);
   useLayoutEffect(() => {
     const frame = frameRef.current;
@@ -258,6 +268,8 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     return () => { bridge.dispose(); fragmentBridge.current = null; };
   }, [frameRef, frameKey, src]);
   useLayoutEffect(() => { fragmentBridge.current?.sync(); }, [location.hash]);
+  /** The menu says how old the shared data is. */
+  const counts = controls || surface === "menu";
   const dataBridge = useRef<ReturnType<typeof bindArtifactHost>>(null);
   const [dataTime, setDataTime] = useState<{ frame: string; time: number | null }>();
   useLayoutEffect(() => {
@@ -272,11 +284,11 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     };
   }, [frameRef, frameKey, binding, slug, selectedVersion, shareToken, discussion?.userId, servesComposer, confirmDownload, dataRequest]);
   useLayoutEffect(() => {
-    if (!controls || !sharesData) return;
+    if (!counts || !sharesData) return;
     const stop = dataBridge.current?.watchFreshness(time => setDataTime(time === undefined ? undefined : { frame: frameKey, time }));
     return () => { stop?.(); setDataTime(undefined); };
-  }, [controls, sharesData, frameKey, servesComposer, confirmDownload, dataRequest]);
-  const freshness = controls && dataTime?.frame === frameKey &&
+  }, [counts, sharesData, frameKey, servesComposer, confirmDownload, dataRequest]);
+  const freshness = counts && dataTime?.frame === frameKey &&
     <DataFreshness className={cn("reader-data-freshness inline-flex basis-full flex-wrap items-baseline gap-x-2", noteClass)} updatedAt={dataTime.time} />;
   const route = shareToken ? `/v/${encodeURIComponent(shareToken)}` : `/s/${encodeURIComponent(slug)}`;
   const preview = <iframe key={frameKey} className={cn("fs-frame", closed && "invisible")} ref={frameRef} aria-label={t("Preview of {artifact}", { artifact: title })} data-preview-src={src}
@@ -310,16 +322,17 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   });
   const leave = useEffectEvent(rest);
   useEffect(() => {
-    if (!controls || covered || surface) return;
+    if (!controls && !full || covered || surface) return;
     function escape(event: KeyboardEvent) {
       if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("dialog[open], .ds-dialog, .ds-popover, :popover-open")) return;
       if (event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable]")) return;
-      leave();
+      if (controls) leave();
+      else setFull(false);
       requestAnimationFrame(() => toggle.current?.focus());
     }
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
-  }, [controls, covered, surface]);
+  }, [controls, full, covered, surface]);
   function allowVersionChange() {
     return !restoring.current && window.dispatchEvent(new Event("reslope:before-comment-scope-change", { cancelable: true }));
   }
@@ -360,15 +373,17 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   const level = independentShare?.label ?? tableAccessLabel({ access, audience: details?.audience }, t, audienceText.label);
   const refresh = () => { void revalidate(); };
   const returnLabel = t(collectionHref ? "Back to collection" : "Back to previous page");
-  const back = <ButtonLink variant="ghost" iconOnly className={backClass} href={backHref.slice(basePath.length)} data-viewer-return component={BackLink} aria-label={returnLabel} title={returnLabel}
+  const back = <ButtonLink variant="ghost" iconOnly size={full ? undefined : "sm"} className={full ? backClass : undefined} href={backHref.slice(basePath.length)} data-viewer-return component={BackLink} aria-label={returnLabel} title={returnLabel}
     onClick={event => { if (event.detail && performance.now() - openedAt.current < 350) event.preventDefault(); }}><ArrowLeft /></ButtonLink>;
+  /** For who has a library here. */
+  const library = !shareToken && !opened?.byLink && !closed && (management?.viewerId || !instance?.signInEnabled) && <ReaderSidebar instance={instance} signInEnabled={Boolean(instance?.signInEnabled)} over={viewerRef} />;
   const shareName = level ? t(independentShare ? "Share. {level}" : "Share. Who can open it: {level}", { level }) : t("Share");
   /** Opens something in the place of the group, which waits for it as a button. */
   const pick = (next: Surface) => () => { fold(); setSurface(next); };
   /** What closes late takes only itself away, not what the reader opened since. */
   const show = (name: Surface) => (open: boolean) => setSurface(now => open ? name : now === name ? undefined : now);
   const menu = <>
-    {(level || freshness || Boolean(details?.participants?.length)) && <div role="presentation" className="reader-access flex flex-wrap items-center justify-between gap-2 px-3 pt-2 pb-1.5">
+    {(level || freshness || Boolean(details?.participants?.length)) && <div role="presentation" className={cn("reader-access flex flex-wrap items-center justify-between gap-2 pt-2 pb-1.5", full || import.meta.env.VITE_DESKTOP ? "px-3" : "px-2 sm:[&>span]:gap-2 sm:[&>span]:text-sm/5 sm:[&>span>svg]:size-4")}>
       {level && <span className="flex items-center gap-3 text-base/6 [&>svg]:size-5 [&>svg]:flex-none [&>svg]:text-muted-foreground"><AccessIcon aria-hidden="true" />{level}</span>}
       <ReaderPeople participants={details?.participants} max={5} />
       {freshness}
@@ -389,12 +404,12 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     {liveSetup && <Separator />}
     {liveSetup && <MenuItem label={t("Connections")} icon={<Radio size={16} />} onClick={() => { fold(); setSurface(undefined); setLiveOpen(true); }} />}
   </>;
-  const share = () => {
+  const share = (at = toggle.current) => {
     if (restoring.current) return;
     closePanels();
     setSurface(undefined);
     fold();
-    setSharing(toggle.current);
+    setSharing(at);
     if (shareToken) refresh(); // A withdrawn link is not offered to others.
   };
   const upload = useUpload({ request, finalFocus: toggle, published(_, version) {
@@ -414,7 +429,38 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     mayRestore={!shareToken && permissions?.canRollback ? allowVersionChange : undefined}
     onRestoring={now => { restoring.current = now; }}
     onRestored={from => { closeSurface(); setMessage(t("Version {from} is restored", { from })); void navigate(route, { state: location.state }); }} />;
-  return <div className={viewerClass} ref={viewerRef} data-floating data-slideshow={slideshow === frameKey || undefined} data-artifact-version={version.id} data-reader-data={livePanel || undefined}>
+  const first = !closed && wayOut && <MenuLinkItem closeOnClick label={wayOut.label} icon={<ArrowRight size={16} />} render={<VersionLink href={wayOut.href} />} onClick={follow} />;
+  const onMenu: ComponentProps<typeof InlineMenu>["onOpenChange"] = (next, { reason, event }) => {
+    // A press on the group may begin a drag, so there only a click counts. The keyboard clicks without a press.
+    if (reason === "trigger-press" && event instanceof window.MouseEvent && event.detail) return;
+    const outside = reason === "outside-press";
+    if (outside && event.target instanceof Element && event.target.closest(".reader-group, .reader-back, .reader-press")) return;
+    if (outside && comingAt(event)) {
+      window.addEventListener("click", click => { if (!(click.target as Element).closest("[role=menu]")) comingAt(click)?.click(); }, { once: true });
+      return;
+    }
+    show("menu")(next);
+    if (outside) rest();
+  };
+  /** In the group and in the app's panel the menu is a part of their surface. In the bar it hangs at its button. */
+  const menuAt = ({ box, content, first, className }: MenuPlace) => {
+    if (!menus && !first) return null;
+    const own = { open: surface === "menu", onOpenChange: onMenu, trigger: <Button ref={box === undefined ? toggle : undefined} variant="ghost" size={full ? undefined : "sm"} iconOnly aria-label={t("More")} title={t("More")}
+      onClick={event => { if (event.detail) setSurface(surface === "menu" ? undefined : "menu"); }}>
+      {full && surface === "menu" ? <ChevronDown className="in-data-[half=top]:rotate-180" /> : <Ellipsis />}</Button> };
+    if (box === undefined) return <Menu {...own} modal={false} align="end" className={opaque}>{first}{menu}</Menu>;
+    return <InlineMenu {...own} container={box} className={className} finalFocus={() => toggle.current?.ariaExpanded === "true" /* else what the menu opened has it */}>
+      <div ref={content} className="p-1.5">{first}{menu}</div>
+    </InlineMenu>;
+  };
+  const shareButton = !opened?.byLink && <Button variant="ghost" size={full ? undefined : "sm"} iconOnly className="reader-share" aria-label={shareName} title={shareName} aria-haspopup="dialog" aria-expanded={!!sharing}
+    onClick={event => share(full ? undefined : event.currentTarget)}><AccessIcon aria-hidden="true" /></Button>;
+  const line = (word || move?.word) && <>
+        <span className="flex-none text-(--color-text-secondary)" title={status?.lifecycle.reason}>{word}{word && move?.word && " · "}{move?.word && <span className={cn(move.word.loud && "text-warning-foreground")}>{move.word.text}</span>}</span>
+        {wayOut && <VersionLink className="reader-way-out flex min-h-11 max-w-full min-w-0 items-center underline underline-offset-3" href={wayOut.href} title={wayOut.label} onClick={follow}><span className="truncate">{wayOut.label}</span></VersionLink>}
+        {!wayOut && move?.word && <Button variant="ghost" size="sm" className="-me-3 min-h-11 px-3 text-[length:inherit] underline underline-offset-3" onClick={move.open}>{move.word.next}</Button>}
+      </>;
+  return <div className={viewerClass} ref={viewerRef} data-floating data-bar={!full && !import.meta.env.VITE_DESKTOP || undefined} data-slideshow={slideshow === frameKey || undefined} data-artifact-version={version.id} data-reader-data={livePanel || undefined}>
     {tracker}
     <PreviewNavigation frameRef={frameRef} files={closed ? undefined : { slug, versionId: selectedVersion, shareToken }} />
     {downloadQuestion}
@@ -442,7 +488,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     }} />}
     {surface === "download" && createPortal(<DownloadDialog slug={slug} kind={artifact.kind} request={request} versionId={selectedVersion} onClose={closeSurface} />, document.body)}
     {sheet ? <Dialog title={t("Versions")} open={surface === "versions"} onOpenChange={show("versions")} finalFocus={toggle}>{versionList}</Dialog>
-      : <Popover label={t("Versions")} {...popup} anchor={toggle} className={cn("w-85", opaque)} open={surface === "versions"} onOpenChange={show("versions")} finalFocus={toggle}>
+      : <Popover label={t("Versions")} {...full ? atGroup : atBar} anchor={toggle} className={cn("w-85", opaque)} open={surface === "versions"} onOpenChange={show("versions")} finalFocus={toggle}>
         <div className="mb-2 flex items-center justify-between"><h2 className="m-0 ps-0.5 text-[15px]/[22px] font-semibold">{t("Versions")}</h2>
           <PopoverClose render={<Button variant="ghost" size="sm" iconOnly aria-label={t("Close")} />}><X /></PopoverClose></div>
         {versionList}
@@ -450,10 +496,21 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     {livePanel && <ReaderLivePanel key={slug} slug={slug} title={title} viewerId={discussion?.userId ?? null}
       initialGoogleResult={query.get("google_docs")} initialLinearResult={query.get("__artifact_linear_oauth")} close={closeLive} />}
     {upload.view}
-    <div className="sr-only"><h1>{title}</h1>
+    <div className="sr-only">{(full || import.meta.env.VITE_DESKTOP) && <h1>{title}</h1>}
       {artifact.description && <p data-artifact-description>{artifact.description}</p>}
     </div>
-    <ReaderGroup stage={open ? surface === "menu" ? "menu" : "open" : "rest"} toggle={toggle} slot={setIndicatorSlot} back={back}
+    <ReaderBar full={full} onFull={() => goFull(true)} title={title} toggle={toggle} back={back} sidebar={library} comments={Boolean(discussion) && !closed} share={!closed && shareButton} menu={place => !closed && menuAt(place)} first={first}
+      line={line} news={message}
+      panel={{ word: older ? "older" : status?.draft ? "draft" : word ? "retired" : null, open: sharing ? "share" : covered || comparison || alone ? "dialog" : surface ? "more" : null, menu: surface === "menu",
+        shares: !closed && !opened?.byLink, menus: !closed && menus, saving: savingShare,
+        share: on => { if (on) share(); else setSharing(null); },
+        more: on => {
+          if (on) { setSharing(null); reveal(); setSurface("menu"); }
+          else setSurface(undefined);
+        } }} />
+    {/* The artifact is a page of its own and would keep a press beside the menu to itself. */}
+    {!full && !import.meta.env.VITE_DESKTOP && surface === "menu" && <div className="fixed inset-x-0 top-(--reader-top) bottom-0 z-(--layer-popover)" />}
+    {full && <ReaderGroup stage={open ? surface === "menu" ? "menu" : "open" : "rest"} toggle={toggle} slot={setIndicatorSlot} back={back}
       onToggle={() => {
         if (open) { setSurface(undefined); rest(); return; }
         openedAt.current = performance.now();
@@ -461,42 +518,13 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
         setOpen(true);
       }}
       onPanel={() => { setSurface(undefined); fold(); }}
-      word={[word, move?.word?.text].filter(Boolean).join(" · ") || undefined} loud={move?.word?.loud} news={message}
-      line={(word || move?.word) && <>
-        <span className="flex-none text-(--color-text-secondary)" title={status?.lifecycle.reason}>{word}{word && move?.word && " · "}{move?.word && <span className={cn(move.word.loud && "text-warning-foreground")}>{move.word.text}</span>}</span>
-        {wayOut && <VersionLink className="reader-way-out flex min-h-11 max-w-full min-w-0 items-center underline underline-offset-3" href={wayOut.href} title={wayOut.label} onClick={follow}><span className="truncate">{wayOut.label}</span></VersionLink>}
-        {!wayOut && move?.word && <Button variant="ghost" size="sm" className="-me-3 min-h-11 px-3 text-[length:inherit] underline underline-offset-3" onClick={move.open}>{move.word.next}</Button>}
-      </>}
-      panel={{ word: older ? "older" : status?.draft ? "draft" : word ? "retired" : null, open: sharing ? "share" : covered || comparison || alone ? "dialog" : surface ? "more" : null, menu: surface === "menu",
-        comments: Boolean(discussion), shares: !closed && !opened?.byLink, menus: !closed && menus, saving: savingShare,
-        first: !closed && wayOut && <MenuLinkItem closeOnClick label={wayOut.label} icon={<ArrowRight size={16} />} render={<VersionLink href={wayOut.href} />} onClick={follow} />,
-        share: on => { if (on) share(); else setSharing(null); },
-        more: on => {
-          if (on) { setSharing(null); reveal(); setSurface("menu"); }
-          else setSurface(undefined);
-        } }}
-      tools={(menuBox, content, first) => <>
-        {(menus || first) && <InlineMenu open={surface === "menu"} container={menuBox} className={menuClass} finalFocus={() => toggle.current?.ariaExpanded === "true" /* else what the menu opened has it */}
-          onOpenChange={(next, { reason, event }) => {
-            // A press on the group may begin a drag, so there only a click counts. The keyboard clicks without a press.
-            if (reason === "trigger-press" && event instanceof window.MouseEvent && event.detail) return;
-            const outside = reason === "outside-press";
-            if (outside && event.target instanceof Element && event.target.closest(".reader-group, .reader-back, .reader-press")) return;
-            if (outside && comingAt(event)) {
-              window.addEventListener("click", click => { if (!(click.target as Element).closest("[role=menu]")) comingAt(click)?.click(); }, { once: true });
-              return;
-            }
-            show("menu")(next);
-            if (outside) rest();
-          }}
-          trigger={<Button variant="ghost" iconOnly aria-label={t("More")} title={t("More")} onClick={event => { if (event.detail) setSurface(surface === "menu" ? undefined : "menu"); }}>
-            {surface === "menu" ? <ChevronDown className="in-data-[half=top]:rotate-180" /> : <Ellipsis />}</Button>}>
-          <div ref={content} className="p-1.5">{first}{menu}</div>
-        </InlineMenu>}
-        {!opened?.byLink && <Button variant="ghost" iconOnly className="reader-share" aria-label={shareName} title={shareName} aria-haspopup="dialog" aria-expanded={!!sharing}
-          onClick={share}><AccessIcon aria-hidden="true" /></Button>}
+      word={[word, move?.word?.text].filter(Boolean).join(" · ") || undefined} loud={move?.word?.loud} news={message} line={line}
+      tools={(box, content) => <>
+        {menuAt({ box, content, className: menuClass })}
+        {shareButton}
         <div className="reader-engagement" ref={setActionSlot} />
-      </>} />
+        <Button variant="ghost" iconOnly aria-label={t("Exit full screen")} title={t("Exit full screen")} onClick={() => goFull(false)}><Minimize2 /></Button>
+      </>} />}
     {comparison && !closed && <NativeDialog ref={comparisonDialog} className={comparisonClass} aria-label={t("Compare versions")} onClose={() => setComparison(undefined)}>
       <header className="flex h-12 flex-none items-center justify-between border-b border-input bg-card ps-4 pe-2 font-medium"><strong className="font-medium">{t("Compare versions")}</strong><Button variant="ghost" size="sm" iconOnly aria-label={t("Close")} onClick={() => comparisonDialog.current?.close()}><X size={16} /></Button></header>
       <div className="grid min-h-0 flex-1 gap-0.5 bg-border max-sm:grid-rows-2 sm:grid-cols-2">{comparison.map(v => <section key={v.id} className="flex min-h-0 min-w-0 flex-col bg-card">
@@ -510,7 +538,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
       user: discussion.userId ? { id: discussion.userId } : null }, replaceBrowserUrl: replaceUrl }}>
       <CommentWorkspace key={JSON.stringify([discussion.siteId, discussion.shareId, discussion.userId])}
         visible={!livePanel && controls && !sharing && !alone}
-        floating={{ reveal, actionSlot, indicatorSlot, home: toggle, compare: setComparison }}
+        floating={{ reveal, bar: !full, actionSlot, indicatorSlot, home: toggle, compare: setComparison }}
         slug={slug} scope={{ siteId: discussion.siteId, versionId: version.id,
           entry: discussion.shareId ? { kind: "share", shareId: discussion.shareId } : { kind: "main" } }}
         filePath={discussion.filePath} packagePaths={discussion.packagePaths} shareToken={shareToken}

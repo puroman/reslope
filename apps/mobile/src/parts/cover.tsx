@@ -41,6 +41,8 @@ export function Cover({ library, artifact, queue, round, small }: CoverProps) {
   // Android's rows have the color that a cover has elsewhere.
   const ground = small === "row" ? "ios:bg-muted ios:dark:bg-tone android:bg-bg-active" : "bg-muted dark:bg-tone";
   return (
+    // The shadow alone holds the picture. It has a view of its own, because the other one cuts off what is outside.
+    <View className={`shadow-md ${corners}`}>
     <View className={`overflow-hidden ${ground} ${corners}`} style={{ aspectRatio: small ? 1.6 : 16 / 9.4 }}>
       {/* The server makes them 16 to 10. The top of a page says most. */}
       {/* One that the system cannot draw is as good as none. A file can also be gone by now, and then the card asks. */}
@@ -51,7 +53,7 @@ export function Cover({ library, artifact, queue, round, small }: CoverProps) {
           {!small && <Text numberOfLines={2} maxFontSizeMultiplier={1.5} className="text-lg font-semibold text-text-secondary">{title}</Text>}
         </View>
       )}
-      <View className={`absolute inset-0 border border-border dark:border-white/18 android:border-0 ${corners}`} />
+    </View>
     </View>
   );
 }

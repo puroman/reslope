@@ -1,5 +1,5 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
-import { AppState, BackHandler, Platform } from "react-native";
+import { useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
+import { AppState, BackHandler, Platform, Pressable, Text } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useData, type Library } from "@/data";
 import { t } from "@/i18n";
@@ -11,6 +11,8 @@ import type { MenuItem } from "@/parts/menu";
 import type { Box } from "@/parts/group-shape";
 import { ReaderGroup, type GroupNews, type GroupState } from "@/parts/reader-group";
 import { useScreenReader } from "@/parts/screen-reader";
+import { Header } from "@/parts/header";
+import { Message } from "@/parts/message";
 import { useCard } from "@/screens/artifacts";
 import { useUnread, type createComments } from "@/screens/comments";
 import { useFailedPin } from "@/screens/failed-pin";
@@ -41,6 +43,9 @@ export function useControls(there: boolean) {
 }
 
 interface Props extends Pick<ReturnType<typeof useControls>, "state" | "setState"> {
+  /** The page has the whole screen, and one button lies over it. Without this it is below a bar. */
+  full: boolean;
+  onFull: (full: boolean) => void;
   library: Library;
   slug: string;
   title: string;
@@ -79,8 +84,8 @@ interface Props extends Pick<ReturnType<typeof useControls>, "state" | "setState
 
 const behind = (color?: string) => color === undefined ? undefined : isDark(color) ? "dark" as const : "light" as const;
 
-/** One quiet button over an artifact. It opens to what the person can do with the artifact, and brings the way back. */
-export function Controls({ library, slug, title, page, edges, tag, onLatest, news, offline = false, like, keeping, audience, comments, panel, covered, state, setState, onComments, onBoxes, onWhole, onVersions, onLeave, guest }: Props) {
+/** The bar over an artifact, or on the full screen one quiet button. It opens to what the person can do with the artifact, and brings the way back. */
+export function Controls({ full, onFull, library, slug, title, page, edges, tag, onLatest, news, offline = false, like, keeping, audience, comments, panel, covered, state, setState, onComments, onBoxes, onWhole, onVersions, onLeave, guest }: Props) {
   const { controlsPlace, setControlsPlace, openInBrowser, share } = useData(), { top, left, right, bottom } = useSafeAreaInsets(), keyboard = useKeyboardHeight();
   const pin = usePin(library, slug), failed = useFailedPin(library), ios = Platform.OS === "ios", away = offline ? undefined : onLatest;
   const unread = useUnread(comments), badge = !offline && unread?.count ? unread.text : undefined, withUnread = (label: string) => badge ? `${label}, ${t("{n} unread", { n: badge })}` : label;
@@ -94,9 +99,32 @@ export function Controls({ library, slug, title, page, edges, tag, onLatest, new
   const bar = ios ? 0 : bottom;
   const above = top + (ios ? 0 : 8), below = ios ? Math.max(bottom, 16) : bottom + 16;
   const items: MenuItem[] = [...(pin ? [pin] : []), ...(like ? [like] : []), ...keeping, ...(guest ? [] : [{ title: t("Versions"), icon: "history" as const, disabled: offline, onPress: onVersions }]), { title: t("Open in browser"), icon: "external", disabled: offline, onPress: () => openInBrowser(library.baseUrl, guest ?? page) }];
+  const barred = !full && state !== "pick", said = failed ?? news, clears = useEffectEvent(() => onBoxes([])), leaves = useEffectEvent(() => onFull(false));
+  useEffect(() => { if (barred) clears(); }, [barred]);
+  // Android's Back ends the full screen first.
+  useEffect(() => {
+    if (!full) return;
+    const { remove } = BackHandler.addEventListener("hardwareBackPress", () => { leaves(); return true; });
+    return remove;
+  }, [full]);
+  if (barred) return (
+    <>
+      <Header title={title} solid color={edges?.top || undefined} buttons={[
+        ...(unread || offline ? [{ icon: "comments" as const, label: offline ? t("Comments, not available offline") : withUnread(t("Comments")), disabled: offline, onPress: onComments }] : []),
+        { icon: "full", label: t("Full screen"), onPress: () => onFull(true) },
+      ]} more={[
+        ...(guest ? [] : [{ title: t("Share"), icon: "share" as const, disabled: offline, onPress: ios ? pass : () => { setTimeout(pass, gone); } }]),
+        ...(away ? [{ title: t("Open the latest version"), icon: "outdated" as const, onPress: away }] : []), ...items,
+      ]} />
+      {tag !== undefined && <Pressable accessibilityRole="button" accessibilityLabel={t("{version}. Versions", { version: tag })} disabled={offline} onPress={onVersions}
+        className="absolute top-2 self-center rounded-full border border-border bg-popover px-3 py-1 active:opacity-70"><Text className="text-[13px]/[18px] text-text-secondary">{tag}</Text></Pressable>}
+      {said && <Message {...said} key={said.key} />}
+    </>
+  );
   return (
     <ReaderGroup state={state} onState={setState} label={withUnread(t("Show controls"))} badge={badge} onBack={onLeave}
       buttons={[
+        { icon: "full-off", label: t("Exit full screen"), onPress: then(() => onFull(false)) },
         ...(guest ? [] : [{ icon: "share" as const, label: offline ? t("Share, not available offline") : t("Share"), disabled: offline, onPress: then(ios ? pass : () => { setTimeout(pass, gone); }) }]),
         ...(unread || offline ? [{ icon: "comments" as const, label: offline ? t("Comments, not available offline") : withUnread(t("Comments")), disabled: offline, onPress: then(onComments) }] : []),
       ]}

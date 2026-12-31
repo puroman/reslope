@@ -130,6 +130,8 @@ async function switchAccount() {
   else if (server) void signIn(() => app.addAccount(server.id), server, true);
 }
 
+/** Where the keyboard goes in the strip. */
+const first = () => document.querySelector<HTMLElement>(".switch, .back") ?? document.querySelector<HTMLElement>(".strip button:enabled");
 function toggleMenu(on: boolean) {
   if (on) {
     closeMove();
@@ -140,7 +142,7 @@ function toggleMenu(on: boolean) {
   menu = on;
   draw();
   const row = on && document.querySelector<HTMLElement>(".menu [aria-checked=true]");
-  (row || document.querySelector<HTMLElement>(on ? ".menu button" : ".switch"))?.focus();
+  (row || (on ? document.querySelector<HTMLElement>(".menu button") : first()))?.focus();
 }
 
 /** At once here, and the main process hears of it. A Send goes on without its window. */
@@ -608,15 +610,26 @@ function aboutCopies({ server, state = "same", move, n, total = 1 }: Word): Chil
   return text && h("span", { class: state !== "not-sent" && state !== "newer-there" && "alert" }, text);
 }
 
+const who = ({ here, name, account, shared }: Account) => h("i", { class: "who" }, here ? icon("laptop", 14) : [...shared && account || name][0]?.toUpperCase());
+/** The server and its menu are in the sidebar. Without one the bar has nothing about them, except a sign on the button that opens it. */
+const away = () => Boolean(state.reader || state.rail === "closed");
+/** The version that waits, if there is one. */
+const updated = () => state.updates?.is === "ready" || state.updates?.is === "found" ? state.updates.next : undefined;
+function toUpdate() {
+  go("servers");
+  document.querySelector<HTMLElement>("#update")?.focus();
+}
+
 /** Whose library is on the screen. A click goes to the next account, and with Shift to the one before. */
-function roundMark({ here, name, account, shared }: Account) {
+function roundMark(server: Account) {
   const list = state.servers, at = list.findIndex(({ current }) => current), beside = (step: number) => list.at((at + step) % list.length)!, alone = list.length < 2;
   return h("button", { type: "button", class: "tall", id: "account", disabled: alone, "aria-hidden": alone && "true", "aria-label": t("Next account"),
     title: !alone && t("Next account: {name}", { name: beside(1).title }) + (list.length > 2 ? "\n" + t("With Shift: {name}", { name: beside(-1).title }) : ""),
     click: event => openServer(beside((event as MouseEvent).shiftKey ? -1 : 1).id) },
-  h("i", { class: "who" }, here ? icon("laptop", 14) : [...shared && account || name][0]?.toUpperCase()));
+  who(server));
 }
 
+const sidebarTitle = () => t("Show or hide the sidebar") + (state.mac ? "  ⌘\\" : "  Ctrl+\\");
 function strip() {
   const server = current();
   if (!server && state.trouble === "loading") return h("header", { class: "strip" });
@@ -627,19 +640,16 @@ function strip() {
   // Two servers can have the same name, and then only the address tells them apart.
   const namesakes = !server ? [] : state.servers.filter(({ name, address }) => name === server.name && address !== server.address).map(({ address }) => address);
   const address = server && (namesakes.length ? h("span", { class: "twin", "data-end": differsAtEnd(server.address, namesakes) }, h("bdi", {}, server.address)) : !server.account && server.address !== server.name && h("span", {}, server.address));
-  const { reader } = state;
+  const { reader } = state, shows = !away();
   // Above an artifact the dots are for what can be done with it.
   return h("header", { class: "strip" },
-    reader ? readerButton("back", t("Back"), ["chevron-left"]) : button(icon("panel-left", 18), "tall", () => void app.toggleSidebar(), { id: "sidebar", "aria-label": t("Show or hide the sidebar"), title: t("Show or hide the sidebar") + (state.mac ? "  ⌘\\" : "  Ctrl+\\") }),
-    server && roundMark(server),
-    h("button", { type: "button", class: "switch", "aria-haspopup": "menu", "aria-expanded": String(menu), click: () => toggleMenu(!menu) },
-    h("b", {}, server?.name ?? t("No server yet")), address, server?.account && server.account !== server.name && h("span", {}, server.account), h("i", { class: "marks" }), reader ? icon("chevrons-up-down", 14) : icon("ellipsis", 16)),
-    ...reader ? [h("i", { class: "tab" }), h("div", { class: "group", role: "group", "aria-label": t("Artifact actions") }, readerButton("comments", t("Comments"), ["message-circle"]), readerButton("share", t("Share"), ["share"], { "aria-haspopup": "dialog" }),
-      readerButton("more", t("More"), ["ellipsis", "chevron-down"], { "aria-haspopup": "menu" })), h("span", { class: "about" })] : [],
-    (state.updates?.is === "ready" || state.updates?.is === "found") && h("button", { type: "button", class: "btn ghost sm", id: "news", title: t("There is version {version}", { version: state.updates.next }), click: () => {
-      go("servers");
-      document.querySelector<HTMLElement>("#update")?.focus();
-    } }, icon("circle-arrow-up"), t("Update")));
+    (!reader || state.sidebar) && button([icon("panel-left", 18), !shows && h("i", { class: "marks" })], "tall", () => void app.toggleSidebar(), { id: "sidebar", "aria-label": t("Show or hide the sidebar"), title: sidebarTitle() }),
+    reader && readerButton("back", t("Back"), ["chevron-left"]),
+    ...shows ? [server && roundMark(server), h("button", { type: "button", class: "switch", "aria-haspopup": "menu", "aria-expanded": String(menu), click: () => toggleMenu(!menu) },
+    h("b", {}, server?.name ?? t("No server yet")), address, server?.account && server.account !== server.name && h("span", {}, server.account), h("i", { class: "marks" }), icon("ellipsis", 16))] : [],
+    ...reader ? [h("bdi", { class: "name" }), h("span", { class: "about" }), h("i", { class: "tab" }), h("div", { class: "group", role: "group", "aria-label": t("Artifact actions") }, readerButton("comments", t("Comments"), ["message-circle"]), readerButton("share", t("Share"), ["share"], { "aria-haspopup": "dialog" }), readerButton("full", t("Full screen"), ["maximize-2"]),
+      readerButton("more", t("More"), ["ellipsis", "chevron-down"], { "aria-haspopup": "menu" }))] : [],
+    !!updated() && shows && h("button", { type: "button", class: "btn ghost sm", id: "news", title: t("There is version {version}", { version: updated()! }), click: toUpdate }, icon("circle-arrow-up"), t("Update")));
 }
 
 /** For the tooltip, because the strip and the menu cut off what is too long. */
@@ -778,15 +788,17 @@ const focusFirst = (how?: FocusOptions) => document.querySelector<HTMLElement>("
 function markReader(within: ParentNode) {
   const group = within.querySelector<HTMLElement>(".group"), { said, silent, copies } = state.reader ?? {};
   if (!group) return;
-  const [comments, share, more] = [...group.children] as HTMLButtonElement[];
+  const [comments, share, full, more] = [...group.children] as HTMLButtonElement[];
   group.hidden = !said;
+  const name = within.querySelector<HTMLElement>(".name")!;
+  if (name.textContent !== (said?.title ?? "")) name.textContent = name.title = said?.title ?? "";
   if (!said) return within.querySelector(".about")!.replaceChildren();
   const off = silent || said.open === "dialog" || mustAnswer(), { open, unread = 0, ready } = said.comments ?? {};
   comments.hidden = !said.comments;
   share.hidden = !said.share;
   more.hidden = said.more === false;
   comments.disabled = off || !ready;
-  share.disabled = more.disabled = off;
+  share.disabled = full.disabled = more.disabled = off;
   comments.ariaExpanded = String(said.open === "comments");
   share.ariaExpanded = String(said.open === "share");
   more.ariaExpanded = String(said.open === "more");
@@ -832,11 +844,15 @@ function markNews(within: ParentNode) {
     const next = h("i", {}, ...parts);
     if (next.innerHTML !== box.innerHTML) box.replaceChildren(...next.childNodes);
   };
-  if (name && server) {
-    // The strip tells about the other accounts only. The page itself has a bell.
-    const others = state.servers.filter(other => !other.current).map(other => [other.title, ...news(other) ?? []]).filter(([, kind]) => kind === "alert" || kind === "unread");
-    name.title = [inFull(server), ...others.map(([title, , text]) => `${title}: ${text}`)].join("\n");
-    fill(name.querySelector(".marks")!, ...(["alert", "unread"] as const).map(kind => others.some(([, other]) => other === kind) && mark(kind)));
+  const marks = within.querySelector(".marks");
+  if (marks && server) {
+    // The name of the server is above its sidebar, which has the notifications. A closed sidebar has a sign for them too, and for an update.
+    const told = state.servers.filter(account => !name || !account.current).map(account => [account.title, ...news(account) ?? []]).filter(([, kind]) => kind === "alert" || kind === "unread");
+    const lines = told.map(([title, , text]) => `${title}: ${text}`);
+    if (!name && updated()) lines.push(t("There is version {version}", { version: updated()! }));
+    (name ?? sidebar!).title = [name ? inFull(server) : sidebarTitle(), ...lines].join("\n");
+    // One sign is enough here: the menu says the rest.
+    fill(marks, told.some(([, kind]) => kind === "alert") ? mark("alert") : lines.length > 0 && mark("unread"));
   }
   for (const row of within.querySelectorAll<HTMLElement>(".conn")) {
     const account = state.servers.find(({ id }) => id === row.dataset.id), [kind, text] = account && news(account) || [];
@@ -859,6 +875,9 @@ function draw() {
   // The strip stays in use beside the window about Get and Send. What it opens closes that window.
   if (asks) for (const part of asking || leaving ? under : under.slice(1)) part.setAttribute("inert", "");
   document.documentElement.toggleAttribute("data-mac", state.mac);
+  document.documentElement.toggleAttribute("data-full", Boolean(state.reader?.said?.full));
+  if (state.rail && !name && !state.reader) document.documentElement.dataset.rail = state.rail;
+  else delete document.documentElement.dataset.rail;
   if (state.theme === "system") delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = state.theme;
   // On the strip itself it would make it a new one, without the fade.
@@ -924,7 +943,7 @@ function nextPart() {
   const how = { focusVisible: true };
   // While something is on, the usual button can be off or missing.
   if (showing() && document.activeElement?.closest(".strip")) (document.querySelector<HTMLElement>("[data-first]:not(:disabled)") ?? document.querySelector<HTMLElement>("main button:enabled"))?.focus(how);
-  else document.querySelector<HTMLElement>(".switch, .back")?.focus(how);
+  else first()?.focus(how);
 }
 /** After the last button of the strip comes the page. */
 document.addEventListener("keydown", event => {

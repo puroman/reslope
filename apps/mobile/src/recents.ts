@@ -1,7 +1,8 @@
 import type { Artifact, Library, Recents } from "@/data";
 import { jsonFile } from "@/files";
 
-const most = 3;
+/** The words under the search field, and the artifacts that the filter Recent shows. */
+const most = { words: 3, opened: 24 };
 const kept = new Map<string, Recents>();
 /** Accounts that are leaving or gone. The person can still open something, or an answer can come late. */
 const gone = new Set<string>();
@@ -9,14 +10,14 @@ const file = (id: string) => jsonFile(`recent-${id}.json`);
 
 /** What the file has, as far as it is what this app wrote. */
 function check(value: Partial<Record<keyof Recents, unknown>> | null): Recents {
-  const list = (all: unknown): unknown[] => Array.isArray(all) ? all.slice(0, most) : [];
+  const list = (all: unknown, most: number): unknown[] => Array.isArray(all) ? all.slice(0, most) : [];
   const fits = (each: unknown): each is Artifact => {
     const { slug, title, kind, updatedAt, author, page, cover, icon } = (each ?? {}) as Record<keyof Artifact, unknown>;
     return typeof slug === "string" && /^[\w-]{1,100}$/.test(slug) && typeof title === "string" && ["single", "folder", "document"].includes(kind as string)
       && Number.isFinite(updatedAt) && ["string", "undefined"].includes(typeof author) && typeof page === "string" && /^\/s\/[\w-]+(\?version=[\w.%-]+)?$/.test(page)
       && [cover, icon].every(version => version === undefined || typeof version === "string" && /^[\w.-]{1,150}$/.test(version));
   };
-  return { opened: list(value?.opened).filter(fits), words: list(value?.words).filter(word => typeof word === "string") };
+  return { opened: list(value?.opened, most.opened).filter(fits), words: list(value?.words, most.words).filter(word => typeof word === "string") };
 }
 
 /** What this person opened and searched for last, the newest first. Never keep it under anything else than the account. */
@@ -39,10 +40,10 @@ function change({ id }: Library, next: Partial<Recents>) {
 }
 
 export const rememberOpened = (library: Library, artifact: Artifact) =>
-  change(library, { opened: [artifact, ...recentsOf(library).opened.filter(({ slug }) => slug !== artifact.slug)].slice(0, most) });
+  change(library, { opened: [artifact, ...recentsOf(library).opened.filter(({ slug }) => slug !== artifact.slug)].slice(0, most.opened) });
 
 export const rememberWord = (library: Library, word: string) =>
-  change(library, { words: [word, ...recentsOf(library).words.filter(each => each.toLowerCase() !== word.toLowerCase())].slice(0, most) });
+  change(library, { words: [word, ...recentsOf(library).words.filter(each => each.toLowerCase() !== word.toLowerCase())].slice(0, most.words) });
 
 /** The server has just said more about some artifacts: a new title, picture or pin. */
 export function renewOpened(library: Library, latest: Artifact[]) {

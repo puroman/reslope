@@ -1,3 +1,4 @@
+import { createFilterPins } from "@/filters";
 import type { Copy } from "@/copies";
 import type { Artifact, Data, Library, Notice, Version, Where } from "@/data";
 import { sampleComments } from "@/samples/comments";
@@ -58,7 +59,8 @@ const newest = (id: string) => {
   return [...pinned, ...items].sort((a, b) => b.updatedAt - a.updatedAt);
 };
 
-function part(id: string, { folder: name, q = "" }: Where) {
+function part(id: string, { folder: name, q = "", part, tags = [] }: Where) {
+  if (part || tags.length) return (name ? folder(name) : newest(id)).filter(({ title, own }) => (!part || part !== "public" && own === (part === "owned")) && tags.every(tag => tagged[tag]?.includes(title)));
   if (name) return folder(name);
   const word = q.toLowerCase();
   return newest(id).filter(({ title, author }) => tagged[word]?.includes(title) ?? `${title} ${author}`.toLowerCase().includes(word));
@@ -115,14 +117,15 @@ export const sampleData: Omit<Data, "allowsHttp" | "setAllowsHttp" | "openLibrar
   closeLeft() {},
   readAccounts() {},
   serverRelease: async id => servers[id as keyof typeof servers]?.version,
-  readArtifacts: async ({ id }, _page, _signal, where) => ({ ok: true, more: false, ...(where?.folder || where?.q ? { pinned: [], items: part(id, where) } : library(id)) }),
+  readArtifacts: async ({ id }, _page, _signal, where) => ({ ok: true, more: false, tags: Object.keys(tagged), ...(where?.folder || where?.q || where?.part || where?.tags?.length ? { pinned: [], items: part(id, where) } : library(id)) }),
   readFolders: async () => ({ ok: true, more: false, pinned: [], items: Object.entries(folders).map(([name, { length }]) => ({ id: name.toLowerCase(), name, count: length })) }),
   readNotices: async ({ id }) => ({ ok: true, items: notices(id) }),
   readNoticeTarget: async () => ({ ok: false, reason: "unreachable" }),
   readNotice: async () => true,
   hasUnread: async () => true,
-  twoColumns: false,
-  setTwoColumns() {},
+  layout: "large",
+  layouts: {},
+  setLayout() {},
   appearance: "system",
   setAppearance() {},
   controlsPlace: { side: "right", height: 0 },
@@ -145,6 +148,7 @@ export const sampleData: Omit<Data, "allowsHttp" | "setAllowsHttp" | "openLibrar
   arrange: async () => undefined,
   openArtifact() {},
   collectionPins: (_library, next) => next ?? [],
+  filterPins: createFilterPins(() => ({ read: () => null, write() {}, remove() {} })),
   openLinked() {},
   previewAddress: async () => ({ ok: false, reason: "unreachable" }),
   findFile: async () => true,

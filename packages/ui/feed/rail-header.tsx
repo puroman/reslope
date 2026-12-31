@@ -7,15 +7,17 @@ import { useUi } from "../runtime";
 const preference = "reslope:rail-collapsed";
 /** Where the sidebar is a drawer: up to the `lg` breakpoint in tailwind.css. In rem as there, so that both follow the font size of the browser. */
 const drawerQuery = "(max-width: 64rem)";
-const no = () => false;
+const no = () => false, yes = () => true;
 const readDrawer = () => window.matchMedia(drawerQuery).matches;
 const readCollapsed = () => readLocal(preference) === "1";
 
 /**
  * With `mobile`, a narrow page is laid out as in the phone app: its drawer has a Search button instead of the field, which then opens above the list.
  * The desktop app keeps the field in its sidebar at every width.
+ * With `over` it is a drawer at every width, as over an artifact.
  */
-export function useFeedRail({ mobile = false } = {}) {
+export function useFeedRail({ mobile = false, over = false } = {}) {
+  const isDrawer = over ? yes : readDrawer;
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [searching, setSearching] = useState(false);
   const [mobileRailOpen, setMobileRailOpen] = useState(false);
@@ -23,8 +25,9 @@ export function useFeedRail({ mobile = false } = {}) {
   const typing = useRef<[number | null, number | null] | null>(null);
   /** Changes only below, after the cursor is known. Any other render could come first. */
   const width = useRef<boolean | null>(null);
-  const readNarrow = useCallback(() => width.current ??= readDrawer(), []);
+  const readNarrow = useCallback(() => width.current ??= isDrawer(), [isDrawer]);
   const subscribeDrawer = useCallback((notify: () => void) => {
+    if (over) return () => {};
     const query = window.matchMedia(drawerQuery);
     width.current = query.matches;
     const remember = (input: HTMLInputElement) => { typing.current = [input.selectionStart, input.selectionEnd]; };
@@ -47,8 +50,8 @@ export function useFeedRail({ mobile = false } = {}) {
       query.removeEventListener("change", turned);
       document.removeEventListener("focusout", left);
     };
-  }, [mobile]);
-  const narrow = useSyncExternalStore(subscribeDrawer, readNarrow, no), phone = mobile && narrow;
+  }, [mobile, over]);
+  const narrow = useSyncExternalStore(subscribeDrawer, readNarrow, over ? yes : no), phone = mobile && narrow;
   useEffect(() => {
     if (!typing.current) return;
     searchInputRef.current?.focus();
@@ -60,10 +63,10 @@ export function useFeedRail({ mobile = false } = {}) {
   const railCollapsed = fallback ?? stored;
   const pendingSearch = useRef<"focus" | "select" | null>(null);
   const toggleRail = useCallback(() => {
-    if (readDrawer()) { setMobileRailOpen(open => !open); return; }
+    if (isDrawer()) { setMobileRailOpen(open => !open); return; }
     const next = !railCollapsed;
     setFallback(writeLocal(preference, next ? "1" : "0") ? null : next);
-  }, [railCollapsed]);
+  }, [railCollapsed, isDrawer]);
   const expanded = narrow ? mobileRailOpen : !railCollapsed;
   const focusSearch = useCallback((mode: "focus" | "select") => {
     const input = searchInputRef.current;
@@ -72,7 +75,7 @@ export function useFeedRail({ mobile = false } = {}) {
   }, []);
   const openSearch = useCallback((select = false) => {
     const mode = select ? "select" : "focus";
-    if (mobile && readDrawer()) {
+    if (mobile && isDrawer()) {
       // A phone shows its keyboard only for a field that takes the focus during the tap.
       flushSync(() => { setMobileRailOpen(false); setSearching(true); });
       focusSearch(mode);
@@ -80,9 +83,9 @@ export function useFeedRail({ mobile = false } = {}) {
     }
     if (expanded) { focusSearch(mode); return; }
     pendingSearch.current = mode;
-    if (readDrawer()) setMobileRailOpen(true);
+    if (isDrawer()) setMobileRailOpen(true);
     else setFallback(writeLocal(preference, "0") ? null : false);
-  }, [expanded, focusSearch, mobile]);
+  }, [expanded, focusSearch, mobile, isDrawer]);
   const toResults = useRef(false);
   /** Closes the drawer over what was found. In a wide window both are in sight already. */
   const showResults = () => {
@@ -148,7 +151,7 @@ export function useShortcut(key: string) {
 
 export function RailSearch({ inputRef, value, change, enter }: { inputRef: RefObject<HTMLInputElement | null>; value: string; change: (query: string) => void; enter?: () => void }) {
   const { t } = useUi();
-  return <SearchField ref={inputRef} value={value} onChange={event => change(event.target.value)}
+  return <SearchField quiet ref={inputRef} value={value} onChange={event => change(event.target.value)}
     onKeyDown={event => { if (event.key === "Enter" && !event.nativeEvent.isComposing) enter?.(); }}
     placeholder={t("Search")} aria-label={t("Search artifacts")} shortcut={useShortcut("K")} />;
 }

@@ -1,5 +1,5 @@
 import Constants from "expo-constants";
-import { appearances, offlineLimits, tellApart, useData } from "@/data";
+import { appearances, layouts, offlineLimits, tellApart, useData } from "@/data";
 import { t } from "@/i18n";
 import { Group, GroupedPage } from "@/parts/groups";
 import { Header } from "@/parts/header";
@@ -17,7 +17,7 @@ function versionText(made?: Date) {
 }
 
 export function Settings({ onAccount, onAddServer, onLicenses }: { onAccount: (id: string) => void; onAddServer: () => void; onLicenses: () => void }) {
-  const { accounts: { libraries }, allowsHttp, setAllowsHttp, twoColumns, setTwoColumns, appearance, setAppearance, offlineLimit, setOfflineLimit, copies, openInBrowser, appUpdate, restart } = useData();
+  const { accounts: { libraries }, allowsHttp, setAllowsHttp, layout, setLayout, appearance, setAppearance, offlineLimit, setOfflineLimit, copies, openInBrowser, appUpdate, restart } = useData();
   const outside = { hint: t("Opens in your browser") };
   return (
     <>
@@ -30,7 +30,7 @@ export function Settings({ onAccount, onAddServer, onLicenses }: { onAccount: (i
         ]} />
         <Group rows={[
           { title: t("Offline storage"), value: t("{used} of {limit}", { used: bytesText(copies.used()), limit: bytesText(offlineLimit) }), options: offlineLimits.map(bytesText), chosen: offlineLimits.indexOf(offlineLimit as 1073741824), onChoose: index => setOfflineLimit(offlineLimits[index]!) },
-          { title: t("Library layout"), options: [t("Large covers"), t("Two columns")], chosen: Number(twoColumns), onChoose: index => setTwoColumns(index === 1) },
+          { title: t("Default layout"), options: [t("Large grid"), t("Small grid"), t("Table")], chosen: layouts.indexOf(layout), onChoose: index => setLayout(layouts[index]!) },
           { title: t("Appearance"), options: [t("System"), t("Light"), t("Dark")], chosen: appearances.indexOf(appearance), onChoose: index => setAppearance(appearances[index]!) },
         ]} />
         <Group

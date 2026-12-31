@@ -97,29 +97,6 @@ export const menuClass = "[&_[role=menuitem]]:min-h-11 [&_[role=menuitem]]:gap-3
 /** How Versions stands at the group. */
 export const popup = { side: "top", align: "end", sideOffset: 8 } as const;
 
-/** Whether Play puts the comments and all of the reader but Back out of use. In the browser it covers them, or they stay as they are. */
-export const aloneInPlay: boolean = false;
-
-/** What the desktop app's top panel shows and does in the place of this group (`desktop/reader-group.tsx`). A page in the browser has no use for it. */
-export interface InPanel {
-  word: "older" | "draft" | "retired" | null;
-  /** This person may have comments here. */
-  comments: boolean;
-  /** Who can open the artifact is for this person to see. */
-  shares: boolean;
-  /** The menu has more than what the group itself puts there. */
-  menus: boolean;
-  /** What came out of the panel last and is still open. A dialog that the menu opened has its own way out. */
-  open: "share" | "more" | "dialog" | null;
-  /** Share is saving and cannot close now. */
-  saving: RefObject<boolean>;
-  menu: boolean;
-  /** The first entry of the menu: the way to the version that counts. False on a page that is closed, which has no menu at all. */
-  first?: ReactNode;
-  share: (on: boolean) => void;
-  more: (on: boolean) => void;
-}
-
 export interface ReaderGroupProps {
   stage: Stage;
   toggle: RefObject<HTMLButtonElement | null>;
@@ -137,8 +114,7 @@ export interface ReaderGroupProps {
   /** The word again, in a line of the open group, with what the reader can do about it. */
   line?: ReactNode;
   /** The row after the button. Its menu is drawn into `menuBox`, a part of the surface, and gives its contents to `content`, which measures them. */
-  tools?: (menuBox: HTMLElement | null, content?: (element: HTMLElement | null) => void, first?: ReactNode) => ReactNode;
-  panel?: InPanel;
+  tools?: (menuBox: HTMLElement | null, content?: (element: HTMLElement | null) => void) => ReactNode;
 }
 
 /**

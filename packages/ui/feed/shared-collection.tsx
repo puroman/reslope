@@ -5,7 +5,7 @@ import { Banner, Count, EmptyState, SearchField, Skeleton, Tabs, TabList, Tab, T
 import { cn } from "../cn";
 import { useUi } from "../runtime";
 import { collectionPage, collectionParams } from "./core/collection";
-import { gridClass, noticeClass, scrollClass } from "./classes";
+import { gridClass, headClass, noticeClass, scrollClass } from "./classes";
 import type { SiteAnchor } from "./model";
 import { ResultsSkeleton } from "./results-skeleton";
 import ArtifactCard from "./tile";
@@ -22,7 +22,7 @@ type Props = {
 
 /* On a phone it takes two rows: the name and the account, then the search. */
 const barClass = cn(
-  "app-head lib-collection-bar relative z-(--layer-header) flex min-h-13 flex-none items-center gap-3 px-6",
+  headClass, "lib-collection-bar flex min-h-13 flex-none items-center gap-3 px-6",
   "max-sm:flex-wrap max-sm:gap-y-1 max-sm:px-4 max-sm:py-2",
 );
 
@@ -96,11 +96,11 @@ export function CollectionView({ Link, SiteLink, params: address, setParams: set
         onChange={e => setParams(collectionParams(params, selected.id, e.target.value), true)} /></div>}
       {accountSlot}
     </header>
-    <main tabIndex={-1} className="flex min-h-0 flex-1 flex-col focus-visible:outline-none" id="main">
+    <main tabIndex={-1} className="flex min-h-0 flex-1 flex-col focus-visible:outline-none has-[>.app-scroll]:-mt-13 [&>.app-scroll]:scroll-pt-13 [&>.app-scroll]:pt-13" id="main">
       {result === "error" ? <div className={noticeClass}><Banner again={reload}>{t("Could not load the artifacts.")}</Banner></div>
       : !data ? <div className={scrollClass}><ResultsSkeleton count={8} /></div>
       : <section aria-label={selected.name} className={scrollClass}>
-        {available && <Tabs className="px-6 pt-1 pb-2 max-sm:overflow-x-auto max-sm:px-4 max-sm:[scrollbar-width:none]" value={selected.id || "all"} onValueChange={value => setParams(collectionParams(params, value === "all" ? "" : String(value), query), false)}>
+        {available && <Tabs className="px-6 pt-3 max-sm:overflow-x-auto max-sm:px-4 max-sm:[scrollbar-width:none]" value={selected.id || "all"} onValueChange={value => setParams(collectionParams(params, value === "all" ? "" : String(value), query), false)}>
           <TabList aria-label={t("Folders")}>{tabs.map(({ id, name, count }) =>
             <Tab value={id || "all"} key={id || "all"}>{name}<Count>{count}</Count></Tab>)}</TabList>
         </Tabs>}
