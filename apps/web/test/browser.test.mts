@@ -5,7 +5,7 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import type { ElementHandle, HTTPRequest } from "puppeteer-core";
 import { frameOf, hideReader, chooseFilter, openChromium, openPlace, openReader, openReaderMore, readerItem, readerMenu, revealReader } from "./chromium.mts";
-import { startFixtureApi, startWeb } from "./fixtures.mts";
+import { launchTemplate, startFixtureApi, startWeb } from "./fixtures.mts";
 
 test("the Live panel connects and disconnects Google Docs through browser consent", { timeout: 30_000 }, async t => {
   const api = await startFixtureApi(t, { readerFixture: true, liveSetup: true });
@@ -1292,6 +1292,42 @@ for (const mixedFeed of [true, false, "named"] as const) {
     await page.waitForSelector('[data-feed-scope="owned"]');
     assert.equal(asked(), null, "a filter lists artifacts");
     assert.equal(await page.$("[data-collection-id]"), null);
+  });
+}
+
+for (const librarySearch of [true, false]) {
+  test(`one search finds artifacts, collections and templates, ${librarySearch ? "with one request" : "put together in the browser for an older server"}`, { timeout: 60_000 }, async t => {
+    const api = await startFixtureApi(t, { mixedFeed: librarySearch, librarySearch, templateLibrary: true });
+    api.routeWeb(await startWeb(t, api.apiUrl, { publicUrl: api.apiUrl }));
+    const browser = await openChromium(t), page = await browser.newPage();
+    let templates = 0;
+    await browser.setCookie({ name: "reslope_session", value: "designer", domain: "127.0.0.1" });
+    await page.setViewport({ width: 1280, height: 900 });
+    await page.setRequestInterception(true);
+    page.on("request", request => {
+      if (new URL(request.url()).pathname !== "/api/v1/templates") return void request.continue();
+      templates++;
+      void request.respond({ contentType: "application/json", body: JSON.stringify({ workspaceId: "team", workspaceName: "Product", canPublishWorkspace: true, total: 1, templates: [launchTemplate] }) });
+    });
+    const last = () => new URLSearchParams(api.requests.filter(({ path }) => path === "/api/v1/feed").at(-1)!.search);
+    await page.goto(api.apiUrl + "/");
+    await page.waitForSelector("#feed-results[data-ready]");
+    const field = 'input[aria-label="Search artifacts"]', template = 'main a[aria-label="Launch plan"]';
+    assert.equal((await page.$$("input[type=search]")).length, 1, "one field");
+    await page.type(field, "launch");
+    await page.waitForSelector(template);
+    assert.deepEqual(await page.$$eval("[data-collection-id], [data-artifact-id]", items => items.map(item => (item as HTMLElement).dataset.collectionId ?? (item as HTMLElement).dataset.slug)), ["launch", "launch"], "the collection and the artifact");
+    assert.equal(await page.$eval('[data-collection-id="launch"] .ds-card-title', title => title.textContent), "Launch");
+    assert.equal(await page.$eval("[data-result-count]", count => (count as HTMLElement).dataset.resultCount), "3");
+    assert.equal(templates > 0, !librarySearch, "only an older server is asked for the templates too");
+    assert.deepEqual([last().get("q"), last().get("entries")], ["launch", librarySearch ? "search" : null]);
+    assert.equal(await page.$eval(field, input => input === document.activeElement), true, "the keyboard stays in the field");
+    // A filter narrows the search to artifacts.
+    await openPlace(page, "collab");
+    await page.waitForSelector('[data-feed-scope="collab"]');
+    assert.equal(last().get("entries"), null);
+    assert.equal(await page.$("[data-collection-id]"), null);
+    assert.equal(await page.$(template), null);
   });
 }
 

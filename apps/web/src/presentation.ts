@@ -2,6 +2,7 @@ import type { ArtifactMetadata, BrowserAuthorization, BrowserAccount, BrowserIde
 import type { AnonymousFeedPage, ExplorePage, FeedPage, FeedSite, DirectoryCardDetails, FeedPermissions } from "@reslope/contracts/directory";
 import type { FolderState } from "@reslope/contracts/folders";
 import type { PublicInstance } from "@reslope/contracts/instance";
+import type { TemplateSummary } from "@reslope/contracts/templates";
 import type { Locale } from "./i18n";
 import type { ShortcutIcon } from "./shortcut-icons";
 
@@ -31,6 +32,7 @@ export function localSidebar({ owned, public: open }: AnonymousFeedPage, slugs: 
 
 /** A collection as one entry of a list, with its newest artifacts for the picture. */
 export type Stack = { folder: Collection; items: Presentation["items"] };
+export type FoundTemplate = { template: TemplateSummary; workspaceId: string };
 
 export type Presentation = {
   viewer?: { identityDigest: string; name: string | null; guest: boolean };
@@ -41,8 +43,8 @@ export type Presentation = {
     id: string; folderId?: string; pinned?: boolean; visibility?: FeedSite["visibility"];
     permissions?: Pick<FeedPermissions, "canManageSharing" | "canDelete">;
   })[];
-  /** The page in its order, from a server that counts a collection as one: the id of an item, or a collection. Without it the browser groups the items. */
-  entries?: (string | Stack)[];
+  /** The page in its order, from a server that counts a collection as one: the id of an item, a collection or a template that a search found. Without it the browser puts them together. */
+  entries?: (string | Stack | FoundTemplate)[];
   query: (FeedPage | ExplorePage)["query"];
   /** Of the entries where there are some, otherwise of the artifacts. */
   total: number;
