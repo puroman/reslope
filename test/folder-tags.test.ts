@@ -122,11 +122,26 @@ it("counts artifacts and folders apart, and drops the tags of a folder with it",
     await setSiteTags(String(site.id), ["maps", "quay"], as.id);
   }
   expect(await listed(as)).toEqual([{ tag: "maps", count: 2, folders: 1 }, { tag: "quay", count: 2 }, { tag: "rare", count: 0, folders: 1 }]);
-  const { readTagCatalog } = await import("@/lib/tags");
-  expect((await readTagCatalog(as.id, 1)).tags.map(({ tag }) => tag), "a person's own folder tags survive the limit").toEqual(["maps", "rare"]);
   await call("DELETE", one, [id], { as });
   expect(await listed(as)).toEqual([{ tag: "maps", count: 2 }, { tag: "quay", count: 2 }]);
   expect(await rbacQuery("SELECT * FROM folder_tags WHERE folder_id=$1", [id])).toEqual([]);
+});
+
+it("never lets the tag of a folder push the tag of an artifact out of the list", async () => {
+  const as = await member(), names = Array.from({ length: 200 }, (_, n) => "map" + String(n).padStart(3, "0"));
+  // On PostgreSQL the tests of a file share one database.
+  await rbacQuery("DELETE FROM site_tags");
+  for (let n = 0; n < names.length; n += 20) {
+    const { slug } = await call("POST", "artifacts", [], { as, body: { mode: "paste", html: "<h1>Quay</h1>" } });
+    const [site] = await rbacQuery("SELECT id FROM sites WHERE slug=$1", [slug]);
+    await setSiteTags(String(site.id), names.slice(n, n + 20), as.id);
+  }
+  const before = await listed(as);
+  expect(before.map(({ tag }) => tag)).toEqual(names);
+  await folder(as, "Atlases", ["atlas"]);
+  expect(await listed(as)).toEqual(before);
+  const { readTagCatalog } = await import("@/lib/tags");
+  expect((await readTagCatalog(as.id, 1000)).tags).toContainEqual({ tag: "atlas", count: 0, folders: 1 });
 });
 
 it("an import gives tags to a new folder only", async () => {

@@ -180,7 +180,7 @@ open it but not change it, a change gives `403`. Servers up to 0.3.9 answer some
 | `GET, PATCH, DELETE /api/v1/templates/<id>` | Inspect, edit or remove a template |
 | `POST /api/v1/templates/<id>/use` | Create an independent private copy |
 | `GET /api/v1/search` | Search titles, text and tags |
-| `GET /api/v1/tags` | Tags in use. `count` is how many artifacts that you can find have the tag, and `folders` how many of your own folders |
+| `GET /api/v1/tags` | Tags in use. `count` is how many artifacts that you can find have the tag, and `folders` how many of your own folders. The list ends after 200 tags: those of artifacts come first, and tags only on folders fill what is left |
 | `GET /api/v1/feed` | [Your library](#show-a-persons-library), page by page: your artifacts and those shared with you, with folders and pins |
 | `GET /api/v1/explore` | [Browse public artifacts](#browse-public-artifacts) |
 | `GET /api/v1/anonymous-feed` | [List artifacts published without an account](#list-artifacts-published-without-an-account) |
@@ -1040,7 +1040,7 @@ Success gives 200 unless stated otherwise. Times are milliseconds since the Unix
 
 Send `PATCH /api/v1/me/folders/<id>` with `{"name":"Trip maps"}`, `{"tags":["project:atlas","maps"]}` or both. What you leave out stays. The server trims the name, turns several spaces in a row into one and keeps the first 40 characters. Repeating the change succeeds. A blank or non-string name gives 400, and so does a body with neither. A folder you don't have gives 404.
 
-`tags` replaces all tags of the folder, so `[]` removes them. They have the format and limits of an artifact's: at most 20, each up to 48 characters, in lower case. An invalid tag gives 400, and nothing changes. Tags of a folder are only for its owner. A shared folder doesn't show them. Look for the feature `folder-tags` first, because an older server ignores `tags`.
+`tags` replaces all tags of the folder, so `[]` removes them. They have the format and limits of an artifact's: at most 20, each up to 48 UTF-16 units, in lower case. An invalid tag gives 400, and nothing changes. Tags of a folder are only for its owner. A shared folder doesn't show them. Look for the feature `folder-tags` first, because an older server ignores `tags`.
 
 | Field | Type | What it says |
 | --- | --- | --- |
