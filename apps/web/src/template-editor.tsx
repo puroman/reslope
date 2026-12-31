@@ -45,7 +45,7 @@ type EditorProps = {
   finalFocus?: RefObject<HTMLElement | null>;
   onSaved?: (message: string) => void;
 } & ({ source: TemplateSource; slug: string; edit?: never } | {
-  edit: TemplateDetail; source?: never; workspaceId: string; changed: (item: TemplateDetail) => void;
+  edit: TemplateDetail; source?: never; workspaceId?: string; changed: (item: TemplateDetail) => void;
 });
 
 export function TemplateEditor(props: EditorProps) {

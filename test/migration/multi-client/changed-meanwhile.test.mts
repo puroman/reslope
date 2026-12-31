@@ -26,7 +26,7 @@ test("What a dialog does with something that changed while it was open", { timeo
     const name = async () => (await send("/me/folders", "GET")).folders.find((folder: { id: string }) => folder.id === id).name;
     await openPage(page, `${publicUrl}/?folder=${id}`);
     await press("Collection actions");
-    await press("Rename", "menuitem");
+    await press("Name and tags", "menuitem");
     await retype("Reports");
     await send(`/me/folders/${id}`, "PATCH", { name: "Archive" });
     await press("Save");

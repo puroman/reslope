@@ -5,8 +5,6 @@ import { ArtifactPage } from "./reader";
 import type { BrowserIdentity } from "@reslope/contracts/browser";
 import { SignInLinks } from "./approval";
 import { FileX, History, LockKeyhole, UserX } from "lucide-react";
-import { useSyncExternalStore } from "react";
-import { useLocation } from "react-router";
 import { focusFeedback, focusStack } from "./focus-classes";
 import { HomeLink } from "./home-link";
 import type { translator } from "./i18n";
@@ -14,6 +12,7 @@ import { usePasscodeSubmit } from "./passcode-submit";
 import { mountedPath } from "./paths";
 import type { ShellPage } from "./presentation";
 import { SignInButton } from "./sign-in-button";
+import { useWholeAddress } from "./use-whole-address";
 
 type Translator = ReturnType<typeof translator>;
 
@@ -64,12 +63,9 @@ export function NoAccess({ title, opens, identity, basename, t }: { title: strin
   </FocusCard>;
 }
 
-const still = () => () => {};
-/** Signs in and comes back to this whole address. The server never gets the part after "#", so the browser adds it. */
+/** Signs in and comes back to this whole address. */
 function SignInBack({ t }: { t: Translator }) {
-  const { pathname, search } = useLocation();
-  const hash = useSyncExternalStore(still, () => window.location.hash, () => "");
-  return <SignInLinks returnTo={pathname + search + hash} t={t} />;
+  return <SignInLinks returnTo={useWholeAddress()} t={t} />;
 }
 
 export function SharePage({ page, basename, t }: { page: Extract<ShellPage, { page: "share" }>; basename: string; t: Translator }) {

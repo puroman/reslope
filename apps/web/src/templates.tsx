@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { useLocation, useNavigate } from "react-router";
+import { useLocation, useNavigate, useRouteLoaderData } from "react-router";
 import { FileUp, LayoutTemplate, LockKeyhole, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { cleanName } from "@reslope/contracts/names";
 import type { TemplateDetail, TemplateList, TemplateScope, TemplateSummary } from "@reslope/contracts/templates";
@@ -9,14 +9,17 @@ import { Banner, Button, Card, Dialog, EmptyState, Field, Input, MenuItem, MenuR
 import { canvasClass, scrollClass } from "@reslope/ui/feed/classes";
 import { Caption, FeedList } from "@reslope/ui/feed/feed-list";
 import { Pager } from "@reslope/ui/feed/pager";
+import ProgressivePreview from "@reslope/ui/feed/progressive-preview";
 import { ResultsSkeleton } from "@reslope/ui/feed/results-skeleton";
 import { useFeedView } from "@reslope/ui/feed/use-feed-view";
 import { DisplayMenu, type FeedView } from "@reslope/ui/feed/view-switch";
+import { relTime, shortTime } from "@reslope/ui/rel-time";
 import { useUi } from "@reslope/ui/runtime";
 import { TemplateCover } from "@reslope/ui/templates/cover";
 import { copyNotice, removalNotice, retainedNotice, scopes, useTemplateRead, useTemplateWrite } from "@reslope/ui/templates/model";
 import { useFeedUpload } from "@reslope/ui/upload/feed-upload";
 import { AppHead, ResultCount } from "./app-shell";
+import type { HomePage } from "./presentation";
 import { RouterLink } from "./router-link";
 import { Inventory, TemplateEditor, templatesClient, useTemplates } from "./template-editor";
 
@@ -25,15 +28,28 @@ const previewPolicy = `<!doctype html><meta http-equiv="Content-Security-Policy"
 
 /** The address of the page. Only the browser knows it: the library loads under it. */
 export const TEMPLATES_MARK = "#templates";
+/** Whether this is the page of templates, or that of the one it names. */
+export const isTemplates = (hash: string) => hash === TEMPLATES_MARK || named(hash) !== undefined;
+const named = (hash: string) => hash.match(/^#templates\/([\w-]{1,200})$/)?.[1];
 
-type Choice = { id: string; workspaceId: string };
+/** A server with the feature finds a template in any workspace of the person, so its address says enough. The workspace that somebody chose it in still counts, because a copy goes there. */
+type Choice = { id: string; workspaceId?: string };
+
+/** Saved templates have a picture of their version, and until there is one the drawing. */
+function TemplatePicture({ item }: { item: TemplateSummary }) {
+  const { sourceSlug: slug, thumbnailVersion, title, kind, versionCreatedAt: updatedAt = 0 } = item, drawing = <TemplateCover item={item} />;
+  return slug && thumbnailVersion ? <ProgressivePreview site={{ slug, thumbnailVersion, title, kind, updatedAt }} src="" cover={drawing} /> : drawing;
+}
 
 /** A template is the card of an artifact that people copy. */
 export function TemplateCard({ item, workspaceId, view }: { item: TemplateSummary; workspaceId: string; view: FeedView }) {
-  const { t } = useUi();
-  return <Card title={item.title} layout={view === "table" ? "list" : "grid"} cover={<TemplateCover item={item} />}
-    renderLink={link => <RouterLink {...link} href={"/" + TEMPLATES_MARK} state={{ template: { id: item.id, workspaceId } }} aria-label={item.title} />}
-    meta={<Caption view={view} icon={<LayoutTemplate className="size-3.5 flex-none" aria-hidden="true" />} who={<span title={item.description}>{t(scopes[item.scope])} · {item.description}</span>} />} />;
+  const { t, locale } = useUi(), addressed = useRouteLoaderData<HomePage>("home")?.instance?.features?.includes("template-address");
+  const { description, authorName, versionCreatedAt: at } = item;
+  const about = [t(scopes[item.scope]), at ? authorName : description].filter(Boolean).join(" · ");
+  return <Card title={item.title} layout={view === "table" ? "list" : "grid"} cover={<TemplatePicture item={item} />}
+    renderLink={link => <RouterLink {...link} href={"/" + TEMPLATES_MARK + (addressed ? "/" + item.id : "")} state={{ template: { id: item.id, workspaceId } }} aria-label={item.title} />}
+    meta={<Caption view={view} icon={<LayoutTemplate className="size-3.5 flex-none" aria-hidden="true" />} who={<span title={description}>{about}</span>}
+      when={at && relTime(at, t, locale)} short={at && shortTime(at, t, locale)} />} />;
 }
 
 const NONE: TemplateList = { templates: [], total: 0, workspaceId: "", workspaceName: "", canPublishWorkspace: false };
@@ -47,7 +63,8 @@ export function useFoundTemplates(q: string) {
 /** A page beside the sidebar, as the library is. The chosen template takes the place of the list, and Back in the browser returns to it. */
 export function TemplateLibrary({ privateUpload, isAdmin }: { privateUpload: boolean; isAdmin: boolean }) {
   const { t } = useUi(), upload = useFeedUpload(), api = useTemplates(), navigate = useNavigate();
-  const { state } = useLocation(), chosen: Choice | undefined = state?.template;
+  const { state, hash } = useLocation(), opened: Choice | undefined = state?.template, id = named(hash);
+  const chosen = id && opened?.id !== id ? { id } : opened;
   const [scope, setScope] = useState<TemplateScope>(), [page, setPage] = useState(0);
   const [workspaceId, setWorkspaceId] = useState<string>();
   const [adding, setAdding] = useState(false);
@@ -102,7 +119,7 @@ export function TemplateLibrary({ privateUpload, isAdmin }: { privateUpload: boo
         : !value.templates.length ? <EmptyState icon={<Search />} title={t("No templates found")} actions={scope || page ? <Button onClick={() => { setPage(0); setScope(undefined); }}>{t("Show all templates")}</Button> : undefined}>
           {t("Use “Save as template” on an artifact you own to add one here.")}
         </EmptyState> : <>
-          <FeedList view={view} second={t("About")} dated={false}>
+          <FeedList view={view} second={t("About")} dated={value.templates.some(({ versionCreatedAt }) => versionCreatedAt)}>
             {value.templates.map(item => <TemplateCard key={item.id} item={item} workspaceId={value.workspaceId} view={view} />)}
           </FeedList>
           {value.total > pageSize && <Pager page={page} pages={Math.ceil(value.total / pageSize)} onPage={setPage} />}
@@ -116,12 +133,13 @@ export function TemplateLibrary({ privateUpload, isAdmin }: { privateUpload: boo
   </>;
 }
 
-function TemplateDetails({ id, workspaceId, refresh, onRemoved }: Choice & { refresh: () => void; onRemoved: (result: { grantRetained?: boolean }) => void }) {
-  const { t } = useUi(), api = useTemplates(), { confirm } = useConfirm(), navigate = useNavigate();
+function TemplateDetails({ id, workspaceId: asked, refresh, onRemoved }: Choice & { refresh: () => void; onRemoved: (result: { grantRetained?: boolean }) => void }) {
+  const { t, locale } = useUi(), api = useTemplates(), { confirm } = useConfirm(), navigate = useNavigate();
   const [title, setTitle] = useState<string>(), [editing, setEditing] = useState(false), [updated, setUpdated] = useState<TemplateDetail>();
-  const { value, problem, refresh: again } = useTemplateRead(useCallback((signal: AbortSignal) => api.get(id, { signal, workspaceId }), [api, id, workspaceId]));
+  const { value, problem, refresh: again } = useTemplateRead(useCallback((signal: AbortSignal) => api.get(id, { signal, workspaceId: asked }), [api, id, asked]));
   const write = useTemplateWrite(browserRandomId);
-  const item = updated ?? value, name = (title ?? item?.title ?? "").trim();
+  const item = updated ?? value, workspaceId = asked ?? value?.workspaceId, pictured = Boolean(item?.thumbnailVersion);
+  const name = (title ?? item?.title ?? "").trim();
   async function remove() {
     if (!item?.canManage || !await confirm({ title: t("Remove “{title}”?", { title: item.title }), description: t(removalNotice(item.scope)), confirmLabel: t("Remove"), danger: true })) return;
     await write.run("remove", (_, signal) => api.remove(id, { signal, workspaceId }), result => {
@@ -140,10 +158,12 @@ function TemplateDetails({ id, workspaceId, refresh, onRemoved }: Choice & { ref
       <span aria-hidden="true" className="mx-2 font-normal text-muted-foreground">/</span><bdi>{item?.title ?? t("Template details")}</bdi></>} />
     <div className={cn(scrollClass, "px-6 pb-8 outline-none max-sm:px-4")} tabIndex={-1}>
       {problem ? <div className="pt-6"><Banner again={again}>{t(problem)}</Banner></div> : !item ? <span role="status" className="block pt-6 text-(--color-text-secondary)">{t("Loading template…")}</span>
-        : <div className="grid min-w-0 gap-8 pt-6 wrap-anywhere lg:has-[iframe]:h-full lg:has-[iframe]:grid-cols-[minmax(0,1fr)_20rem]">
+        : <div className="grid min-w-0 gap-8 pt-6 wrap-anywhere lg:has-[iframe]:h-full lg:has-[iframe,[data-template-picture]]:grid-cols-[minmax(0,1fr)_20rem]">
           {item.scope === "builtin" && item.previewHtml && <iframe className="box-border h-80 w-full rounded-xl border border-border lg:h-full"
             title={t("Template preview")} referrerPolicy="no-referrer" sandbox="" srcDoc={previewPolicy + item.previewHtml} />}
+          {pictured && <div data-template-picture className="aspect-[16/10] overflow-hidden rounded-xl border border-border"><TemplatePicture item={item} /></div>}
           <div className="grid min-w-0 max-w-xl content-start gap-5">
+            {item.versionCreatedAt && <p className="m-0 text-sm text-(--color-text-secondary)">{[t(scopes[item.scope]), item.authorName, relTime(item.versionCreatedAt, t, locale)].filter(Boolean).join(" · ")}</p>}
             {item.description && <p className="m-0">{item.description}</p>}
             <form className="grid gap-3" onSubmit={event => { event.preventDefault(); create(); }}>
               <Field label={t("New artifact name")}><Input required maxLength={120} value={title ?? item.title} disabled={write.busy} onChange={event => setTitle(event.target.value)} /></Field>
