@@ -46,7 +46,7 @@ style.textContent = `
   body > .menu { z-index: 20; }
   body > .scrim { z-index: 25; }
   body > .toast { z-index: 30; }
-  /* Realistic macOS window traffic lights inside the 68px [data-mac] strip inset */
+  /* Realistic macOS window traffic lights inside the 80px [data-mac] strip inset */
   #mac-lights {
     position: fixed;
     top: 15px;

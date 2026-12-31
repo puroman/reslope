@@ -18,7 +18,8 @@ svg { flex: none; display: block; }
 /* The strip has the height of `strip` in main.ts. Its line is a shadow, so that the buttons have the whole height. */
 /* On Windows and Linux the buttons of the window stand on it, usually at the end. The browser says where. */
 :root { --zoom: 1; --start: env(titlebar-area-x, 0px); --end: calc(100vw - var(--start) - env(titlebar-area-width, 100vw)); }
-[data-mac] { --start: 68px; --end: 0px; }
+/* The green button ends at 74px, and the shape of the button beside it begins 3px inside its place. */
+[data-mac] { --start: 80px; --end: 0px; }
 .strip { position: relative; flex: none; display: flex; align-items: center; gap: 2px; height: 44px; padding: 0 calc(12px + var(--end)) 0 var(--start); box-shadow: inset 0 -1px var(--border); background: var(--strip); font: var(--ui); -webkit-app-region: drag; }
 /* A button that is off belongs to the strip, so that a click on it does not take the keyboard from the page. */
 .strip button:enabled { -webkit-app-region: no-drag; }
@@ -101,8 +102,7 @@ svg { flex: none; display: block; }
 [data-rail] .strip { zoom: var(--zoom); }
 [data-rail="open"] .strip { display: grid; grid-template: 44px 40px / minmax(0, 1fr) auto auto; gap: 0; width: 243px; height: 84px; padding: 0 8px; background: transparent; box-shadow: none; }
 html[data-rail="open"] .menu { top: calc(86px * var(--zoom)); left: 8px; max-height: calc(100% - 86px * var(--zoom) - 10px); }
-/* This button has one place, beside the window's buttons, whether the sidebar is open or closed. */
-/* At the right end, above the sign of the menu. */
+/* At the right end, above the sign of the menu. Without the sidebar it stands beside the window's buttons. */
 [data-rail="open"] .strip > #sidebar { position: absolute; top: 0; right: 2px; }
 [data-rail] #sidebar > svg { width: 16px; height: 16px; }
 [data-rail="open"] .strip > #news { grid-area: 1 / 3; margin-right: 32px; }
