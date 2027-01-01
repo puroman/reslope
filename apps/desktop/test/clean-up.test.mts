@@ -42,7 +42,7 @@ it("starts with a damaged file, and works without one that it can write", async 
     await writeFile(path, damaged);
     assert.deepEqual((await createCleanUp(path)).left(), [], damaged);
   }
-  await rm(path);
+  assert.equal(existsSync(path), false);
   await mkdir(join(path, "in the way"), { recursive: true });
   const list = await createCleanUp(path);
   await list.add("one", "sign-out");
@@ -64,4 +64,19 @@ it("deletes what the pages of a signed-out person have stored, and nothing of th
   await removeWork(folder, ["ABC-2"]);
   assert.deepEqual(await readdir(join(folder, "Partitions", "connection-abc-2")), ["Network"]);
   assert.equal((await readdir(join(folder, "Partitions", "connection-two"))).length, 3);
+});
+
+it("keeps an unrecognized list intact beside later changes", async () => {
+  for (const text of ["{", '{"version":2}', '[["one","remove"],["two","future"]]']) {
+    await writeFile(path, text);
+    const list = await createCleanUp(path);
+    assert.deepEqual(list.left(), []);
+    await list.add("new", "undo");
+    assert.deepEqual((await createCleanUp(path)).left(), [["new", "undo"]]);
+    await list.done("new", "undo");
+    const backups = await readdir(folder);
+    assert.equal(backups.length, 1);
+    assert.equal(await readFile(join(folder, backups[0]), "utf8"), text);
+    await rm(join(folder, backups[0]));
+  }
 });
