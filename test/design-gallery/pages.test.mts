@@ -42,8 +42,9 @@ test("whole pages of the apps match their pictures in light and dark", async t =
   execFileSync("bun", [join(import.meta.dirname, "../../website/app/build.mts"), apps], { env: { ...process.env, NODE_ENV: "production" }, stdio: ["ignore", "ignore", "inherit"] });
   const font = await readFile(join(import.meta.dirname, "../../website/public/inter.woff2"));
   writePreviews(join(apps, "previews"), "data:font/woff2;base64," + font.toString("base64"));
-  // Chrome may draw a picture before the font inside it is there, and never again. So the small previews have no words.
-  for await (const file of glob(join(apps, "previews/*/thumb.svg"))) await writeFile(file, (await readFile(file, "utf8")).replace(/<text[^]*?<\/text>/g, ""));
+  // Every letter comes from the font of the app, and none from the computer. Chrome may draw a small picture before the font inside it is there, and never again, so those have no words.
+  for await (const file of glob(join(apps, "previews/*/{thumb,icon}.svg"))) await writeFile(file, (await readFile(file, "utf8")).replace(/<text[^]*?<\/text>/g, ""));
+  for await (const file of glob(join(apps, "previews/*/index.html"))) await writeFile(file, (await readFile(file, "utf8")) + "<style>*{font-family:Inter!important}</style>");
   const browser = await launch();
   t.after(() => browser.close());
   const pictures = new Map<string, Buffer>(), errors: string[] = [];
@@ -61,6 +62,7 @@ test("whole pages of the apps match their pictures in light and dark", async t =
     const address = new URL(app.replace("-phone", "") + ".html", pathToFileURL(apps + "/"));
     address.search = String(new URLSearchParams({ theme, ...query }));
     await page.goto(address.href);
+    await page.addStyleTag({ content: ":root{--font-mono:InterVariable!important}" });
     await page.evaluate(() => document.fonts.ready);
     await wait(1500);
     if (show) await page.evaluate(show => postMessage({ type: "site:desktop-show", show }, "*"), show);
