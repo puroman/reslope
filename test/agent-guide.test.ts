@@ -122,7 +122,7 @@ it("serves the guide as a read-only tool, a resource and markdown, without a pol
   expect(http.headers.get("content-type")).toContain("text/markdown");
   expect(await http.text()).toContain(`${origin}/for-agents.md`);
   const instructions = c.getInstructions() ?? "";
-  expect(instructions).toBe(serverInstructions());
+  expect(instructions).toBe(serverInstructions(origin));
   expect(instructions).toContain("when the user asks or agrees");
   expect(instructions).not.toContain("only when the user asks");
 });
@@ -147,7 +147,7 @@ it("delivers RESLOPE_AGENT_POLICY in initialize, the guide, reslope://skill and 
 
 it("cuts a policy that would push the instructions past the upfront limit", () => {
   process.env.RESLOPE_AGENT_POLICY = "x".repeat(5000);
-  const instructions = serverInstructions();
+  const instructions = serverInstructions(origin);
   expect(instructions.length).toBeLessThan(4096);
   expect(instructions).toContain(`${"x".repeat(AGENT_POLICY_MAX_CHARS - 1)}…`);
 });
@@ -155,14 +155,14 @@ it("cuts a policy that would push the instructions past the upfront limit", () =
 it("lets the deployment policy decide default access instead of a generic 'usually private'", async () => {
   const c = await connect();
   const publish = (await c.listTools()).tools.find((tool) => tool.name === "reslope_publish");
-  const surfaces = [getAgentGuide(origin), serverInstructions(), getSkillMarkdown(), JSON.stringify(publish?.inputSchema)];
+  const surfaces = [getAgentGuide(origin), serverInstructions(origin), getSkillMarkdown(), JSON.stringify(publish?.inputSchema)];
   for (const text of surfaces) {
     expect(text).not.toContain("usually private");
     expect(text).toMatch(/agent policy[^.]*sets a default/);
   }
   process.env.RESLOPE_AGENT_POLICY = "3. Default access is team unless the owner asks for private or public.";
   expect(getAgentGuide(origin)).toContain("where they differ (for example on default access), the policy wins");
-  expect(serverInstructions()).toContain("it wins where it differs from the above, e.g. on default access");
+  expect(serverInstructions(origin)).toContain("it wins where it differs from the above, e.g. on default access");
 });
 
 it("applies the policy default to forked copies too, not only to new artifacts", () => {
@@ -197,7 +197,7 @@ it("applies the policy default only to new artifacts; updates keep access unless
 it("leaves proactive offers to the deployment policy", async () => {
   expect((await connect()).getInstructions()).not.toContain("propose team");
   process.env.RESLOPE_AGENT_POLICY = "Offer to publish team reports.";
-  expect(serverInstructions()).toContain("Offer to publish team reports.");
+  expect(serverInstructions(origin)).toContain("Offer to publish team reports.");
 });
 
 it("serves the import guide as its own topic, outside the 8 KB whole guide", () => {

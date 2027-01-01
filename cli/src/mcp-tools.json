@@ -820,8 +820,8 @@
           "slug": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 200,
-            "description": "Artifact identifier returned by find/publish, or the slug in its /s/ URL. Not a local path."
+            "maxLength": 2000,
+            "description": "Artifact identifier returned by find/publish, or its full /s/ URL on this server. A URL on another server is refused. Not a local path."
           },
           "official": {
             "description": "Designate the uploaded version as the only official version; replaces the old designation without deleting contents.",
@@ -1490,8 +1490,8 @@
           "slug": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 200,
-            "description": "Artifact identifier returned by find/publish, or the slug in its /s/ URL. Not a local path."
+            "maxLength": 2000,
+            "description": "Artifact identifier returned by find/publish, or its full /s/ URL on this server. A URL on another server is refused. Not a local path."
           },
           "capabilities": {
             "description": "Version capability declaration. Omit to inherit (empty on first publish); {} clears; a supplied declaration replaces it.",
@@ -2079,8 +2079,8 @@
           "slug": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 200,
-            "description": "Artifact identifier returned by find/publish, or the slug in its /s/ URL. Not a local path."
+            "maxLength": 2000,
+            "description": "Artifact identifier returned by find/publish, or its full /s/ URL on this server. A URL on another server is refused. Not a local path."
           },
           "name": {
             "type": "string",
@@ -2123,8 +2123,8 @@
           "slug": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 200,
-            "description": "Artifact identifier returned by find/publish, or the slug in its /s/ URL. Not a local path."
+            "maxLength": 2000,
+            "description": "Artifact identifier returned by find/publish, or its full /s/ URL on this server. A URL on another server is refused. Not a local path."
           },
           "tenant_id": {
             "description": "Destination tenant for creation; defaults to the account tenant.",
@@ -3326,7 +3326,7 @@
             "description": "Artifact identifier; omit slug and folder_id to list groups and tags in use.",
             "type": "string",
             "minLength": 1,
-            "maxLength": 200
+            "maxLength": 2000
           },
           "folder_id": {
             "description": "One of your folders, from reslope_folders. Exclusive with slug.",
@@ -3504,8 +3504,8 @@
           "slug": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 200,
-            "description": "Artifact identifier returned by find/publish, or the slug in its /s/ URL. Not a local path."
+            "maxLength": 2000,
+            "description": "Artifact identifier returned by find/publish, or its full /s/ URL on this server. A URL on another server is refused. Not a local path."
           },
           "require_visual": {
             "description": "From previewNextStep. Requires html, png or card.image to supply a visual.",
@@ -3658,8 +3658,8 @@
           "slug": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 200,
-            "description": "Artifact identifier returned by find/publish, or the slug in its /s/ URL. Not a local path."
+            "maxLength": 2000,
+            "description": "Artifact identifier returned by find/publish, or its full /s/ URL on this server. A URL on another server is refused. Not a local path."
           },
           "folder_id": {
             "anyOf": [
@@ -3710,8 +3710,8 @@
           "slug": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 200,
-            "description": "Artifact identifier returned by find/publish, or the slug in its /s/ URL. Not a local path."
+            "maxLength": 2000,
+            "description": "Artifact identifier returned by find/publish, or its full /s/ URL on this server. A URL on another server is refused. Not a local path."
           },
           "include": {
             "description": "Optional additional details; shares require owner permission. Omit for metadata and filenames only.",
@@ -4185,8 +4185,8 @@
           "slug": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 200,
-            "description": "Artifact identifier returned by find/publish, or the slug in its /s/ URL. Not a local path."
+            "maxLength": 2000,
+            "description": "Artifact identifier returned by find/publish, or its full /s/ URL on this server. A URL on another server is refused. Not a local path."
           },
           "version_id": {
             "description": "Exact version to read; omit for the current or fixed-share version.",
@@ -4519,8 +4519,8 @@
           "slug": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 200,
-            "description": "Artifact identifier returned by find/publish, or the slug in its /s/ URL. Not a local path."
+            "maxLength": 2000,
+            "description": "Artifact identifier returned by find/publish, or its full /s/ URL on this server. A URL on another server is refused. Not a local path."
           },
           "q": {
             "type": "string",
@@ -5129,8 +5129,8 @@
           "slug": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 200,
-            "description": "Artifact identifier returned by find/publish, or the slug in its /s/ URL. Not a local path."
+            "maxLength": 2000,
+            "description": "Artifact identifier returned by find/publish, or its full /s/ URL on this server. A URL on another server is refused. Not a local path."
           },
           "tenant_id": {
             "description": "Active workspace ID from template_search or template_source. Use the same workspace throughout, including on retries.",
@@ -5362,8 +5362,8 @@
           "slug": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 200,
-            "description": "Artifact identifier returned by find/publish, or the slug in its /s/ URL. Not a local path."
+            "maxLength": 2000,
+            "description": "Artifact identifier returned by find/publish, or its full /s/ URL on this server. A URL on another server is refused. Not a local path."
           },
           "description": {
             "type": "string",
@@ -5797,8 +5797,8 @@
           "slug": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 200,
-            "description": "Artifact identifier returned by find/publish, or the slug in its /s/ URL. Not a local path."
+            "maxLength": 2000,
+            "description": "Artifact identifier returned by find/publish, or its full /s/ URL on this server. A URL on another server is refused. Not a local path."
           },
           "title": {
             "description": "Title for the copy (at most 120 characters); defaults to the source title plus (copy).",
@@ -6062,8 +6062,8 @@
           "slug": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 200,
-            "description": "Artifact identifier returned by find/publish, or the slug in its /s/ URL. Not a local path."
+            "maxLength": 2000,
+            "description": "Artifact identifier returned by find/publish, or its full /s/ URL on this server. A URL on another server is refused. Not a local path."
           },
           "tenant_id": {
             "description": "Destination tenant for creation; defaults to the account tenant.",
@@ -6171,8 +6171,8 @@
           "slug": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 200,
-            "description": "Artifact identifier returned by find/publish, or the slug in its /s/ URL. Not a local path."
+            "maxLength": 2000,
+            "description": "Artifact identifier returned by find/publish, or its full /s/ URL on this server. A URL on another server is refused. Not a local path."
           },
           "visibility": {
             "description": "private | team | unlisted | public. Omit to change only viewer_access.",
@@ -6228,8 +6228,8 @@
           "slug": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 200,
-            "description": "Artifact identifier returned by find/publish, or the slug in its /s/ URL. Not a local path."
+            "maxLength": 2000,
+            "description": "Artifact identifier returned by find/publish, or its full /s/ URL on this server. A URL on another server is refused. Not a local path."
           },
           "share_id": {
             "type": "string",
@@ -6272,8 +6272,8 @@
           "slug": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 200,
-            "description": "Artifact identifier returned by find/publish, or the slug in its /s/ URL. Not a local path."
+            "maxLength": 2000,
+            "description": "Artifact identifier returned by find/publish, or its full /s/ URL on this server. A URL on another server is refused. Not a local path."
           },
           "mode": {
             "default": "view",
@@ -6363,8 +6363,8 @@
           "slug": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 200,
-            "description": "Artifact identifier returned by find/publish, or the slug in its /s/ URL. Not a local path."
+            "maxLength": 2000,
+            "description": "Artifact identifier returned by find/publish, or its full /s/ URL on this server. A URL on another server is refused. Not a local path."
           },
           "state": {
             "type": "string",
@@ -6381,7 +6381,7 @@
           "replacement_slug": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 200
+            "maxLength": 2000
           },
           "expected_revision": {
             "type": "integer",
@@ -6585,8 +6585,8 @@
           "slug": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 200,
-            "description": "Artifact identifier returned by find/publish, or the slug in its /s/ URL. Not a local path."
+            "maxLength": 2000,
+            "description": "Artifact identifier returned by find/publish, or its full /s/ URL on this server. A URL on another server is refused. Not a local path."
           },
           "version_id": {
             "type": "string",
@@ -6634,8 +6634,8 @@
           "slug": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 200,
-            "description": "Artifact identifier returned by find/publish, or the slug in its /s/ URL. Not a local path."
+            "maxLength": 2000,
+            "description": "Artifact identifier returned by find/publish, or its full /s/ URL on this server. A URL on another server is refused. Not a local path."
           },
           "expected_revision": {
             "type": "integer",
@@ -6677,8 +6677,8 @@
           "slug": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 200,
-            "description": "Artifact identifier returned by find/publish, or the slug in its /s/ URL. Not a local path."
+            "maxLength": 2000,
+            "description": "Artifact identifier returned by find/publish, or its full /s/ URL on this server. A URL on another server is refused. Not a local path."
           },
           "version_id": {
             "type": "string",
@@ -6722,8 +6722,8 @@
           "slug": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 200,
-            "description": "Artifact identifier returned by find/publish, or the slug in its /s/ URL. Not a local path."
+            "maxLength": 2000,
+            "description": "Artifact identifier returned by find/publish, or its full /s/ URL on this server. A URL on another server is refused. Not a local path."
           },
           "tenant_id": {
             "description": "Destination tenant for creation; defaults to the account tenant.",
@@ -6760,8 +6760,8 @@
           "slug": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 200,
-            "description": "Artifact identifier returned by find/publish, or the slug in its /s/ URL. Not a local path."
+            "maxLength": 2000,
+            "description": "Artifact identifier returned by find/publish, or its full /s/ URL on this server. A URL on another server is refused. Not a local path."
           },
           "path": {
             "description": "Relative file path from the export manifest; omit to get the manifest.",
@@ -6920,8 +6920,8 @@
           "slug": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 200,
-            "description": "Artifact identifier returned by find/publish, or the slug in its /s/ URL. Not a local path."
+            "maxLength": 2000,
+            "description": "Artifact identifier returned by find/publish, or its full /s/ URL on this server. A URL on another server is refused. Not a local path."
           },
           "version_id": {
             "description": "Version whose discussion to read; omit for the current version (or the presented share's version).",
@@ -7158,8 +7158,8 @@
           "slug": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 200,
-            "description": "Artifact identifier returned by find/publish, or the slug in its /s/ URL. Not a local path."
+            "maxLength": 2000,
+            "description": "Artifact identifier returned by find/publish, or its full /s/ URL on this server. A URL on another server is refused. Not a local path."
           },
           "version_id": {
             "type": "string",
@@ -7406,8 +7406,8 @@
           "slug": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 200,
-            "description": "Artifact identifier returned by find/publish, or the slug in its /s/ URL. Not a local path."
+            "maxLength": 2000,
+            "description": "Artifact identifier returned by find/publish, or its full /s/ URL on this server. A URL on another server is refused. Not a local path."
           },
           "thread_id": {
             "type": "string",
@@ -7459,8 +7459,8 @@
           "slug": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 200,
-            "description": "Artifact identifier returned by find/publish, or the slug in its /s/ URL. Not a local path."
+            "maxLength": 2000,
+            "description": "Artifact identifier returned by find/publish, or its full /s/ URL on this server. A URL on another server is refused. Not a local path."
           },
           "attachment_id": {
             "type": "string",
@@ -7510,8 +7510,8 @@
           "slug": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 200,
-            "description": "Artifact identifier returned by find/publish, or the slug in its /s/ URL. Not a local path."
+            "maxLength": 2000,
+            "description": "Artifact identifier returned by find/publish, or its full /s/ URL on this server. A URL on another server is refused. Not a local path."
           },
           "thread_id": {
             "type": "string",
@@ -7579,8 +7579,8 @@
           "slug": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 200,
-            "description": "Artifact identifier returned by find/publish, or the slug in its /s/ URL. Not a local path."
+            "maxLength": 2000,
+            "description": "Artifact identifier returned by find/publish, or its full /s/ URL on this server. A URL on another server is refused. Not a local path."
           },
           "thread_id": {
             "type": "string",
@@ -7638,8 +7638,8 @@
           "slug": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 200,
-            "description": "Artifact identifier returned by find/publish, or the slug in its /s/ URL. Not a local path."
+            "maxLength": 2000,
+            "description": "Artifact identifier returned by find/publish, or its full /s/ URL on this server. A URL on another server is refused. Not a local path."
           },
           "thread_id": {
             "type": "string",
@@ -8205,7 +8205,7 @@
             "description": "Existing artifact to replace; omit when creating a new artifact.",
             "type": "string",
             "minLength": 1,
-            "maxLength": 200
+            "maxLength": 2000
           },
           "title": {
             "description": "Optional title for the completed artifact.",
@@ -8470,8 +8470,8 @@
           "slug": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 200,
-            "description": "Artifact identifier returned by find/publish, or the slug in its /s/ URL. Not a local path."
+            "maxLength": 2000,
+            "description": "Artifact identifier returned by find/publish, or its full /s/ URL on this server. A URL on another server is refused. Not a local path."
           },
           "version_id": {
             "description": "Served content version. Defaults to the share's pin or current readable version. Current rules also apply.",
@@ -8560,8 +8560,8 @@
           "slug": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 200,
-            "description": "Artifact identifier returned by find/publish, or the slug in its /s/ URL. Not a local path."
+            "maxLength": 2000,
+            "description": "Artifact identifier returned by find/publish, or its full /s/ URL on this server. A URL on another server is refused. Not a local path."
           },
           "version_id": {
             "description": "Served content version. Defaults to the share's pin or current readable version. Current rules also apply.",

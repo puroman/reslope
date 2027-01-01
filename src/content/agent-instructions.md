@@ -8,6 +8,9 @@ its version as directed. It defines the API, sign-in steps and runtime limits he
 
 - Reply in the user's language. Work on the artifact they named. Ask only if
   the target or action is unclear. Keep the same artifact and main URL for revisions.
+- Other libraries can be connected with the same tools. Use the one the user
+  named, then the one in the link, then the one their rules choose. If it is
+  missing or fails, say so and stop. Never publish to another one instead.
 - Reuse a working connection to this server. Otherwise authorize the client
   as the guide describes. CLI and MCP need their own credentials even if the
   browser is signed in. Never ask for credentials in chat.

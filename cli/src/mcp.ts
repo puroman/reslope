@@ -99,15 +99,20 @@ export async function createLocalMcpServer(opts: LocalMcpOptions) {
     return ready ??= open();
   }
 
-  let instructions = bundled.instructions;
+  let instructions = bundled.instructions, identity: { title?: string; websiteUrl?: string } = {};
   if (!http) log(t("reslope mcp: {reason} Listing the bundled tools only.", { reason: signIn(opts) }));
   else {
     try {
-      instructions = (await connect()).getInstructions() ?? instructions;
+      const remote = await connect(), { title, websiteUrl } = remote.getServerVersion() ?? {};
+      instructions = remote.getInstructions() ?? instructions;
+      identity = { title, websiteUrl };
       log(t("reslope mcp: forwarding to {base}/mcp", { base: http.baseUrl }));
-    } catch (error) { warn(error, t("Listing the bundled tools; calls will retry the connection.")); }
+    } catch (error) {
+      instructions += ` These tools are for ${http.baseUrl} only. If it stays unreachable, tell the user. Never use another library in its place.`;
+      warn(error, t("Listing the bundled tools; calls will retry the connection."));
+    }
   }
-  const server = new Server({ name: "reslope", version }, {
+  const server = new Server({ name: "reslope", version, ...identity }, {
     instructions, capabilities: { tools: {}, prompts: {}, resources: {}, completions: {} },
   });
 

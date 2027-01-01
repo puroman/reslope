@@ -34,8 +34,8 @@ it("advertises the complete wire catalog in order, including descriptions and sc
   expect(catalog[0].tools.map(tool => [tool.name, tool.title])).toEqual([...mcpTools, ...dataMcpTools]);
 });
 
-// Offline discovery has no deployment. Only the connection copy, publish heading
-// and sign-in instructions are local. Preserve the CLI's serialized field order.
+// Offline discovery has no deployment, so no tool names one. Only the connection copy,
+// publish heading and sign-in instructions are local. Preserve the CLI's serialized field order.
 function offline([{ tools }, { resources }, { prompts }, { resourceTemplates }]: Catalog) {
   return {
     instructions: "Use these tools with the configured artifact server. If signed out, run reslope login --base <url>. If the server is unreachable, check the connection and retry. Never request tokens in chat. Ask before publishing or changing access.",
@@ -43,7 +43,7 @@ function offline([{ tools }, { resources }, { prompts }, { resourceTemplates }]:
       name: tool.name, title: tool.title,
       description: tool.name === "reslope_connection"
         ? "Check the configured server, account and upload limits. Never request a token in chat."
-        : tool.description,
+        : tool.description?.replace("artifact (https://library.example.test): ", ""),
       inputSchema: tool.inputSchema, outputSchema: tool.outputSchema, annotations: tool.annotations,
     })),
     resources, resourceTemplates,
@@ -56,7 +56,7 @@ it("ships exactly the catalog a signed-out CLI can use", () => {
   const bundle = offline(catalog);
   const bytes = JSON.stringify(bundle, null, 2) + "\n";
   expect(bundle.instructions).toContain("reslope login");
-  expect(bytes).not.toMatch(/artifact[-_]site|Sample Library/i);
+  expect(bytes).not.toMatch(/artifact[-_]site|Sample Library|library\.example\.test/i);
   if (process.env.UPDATE_MCP_TOOLS) writeFileSync(file, bytes);
   expect(readFileSync(file, "utf8"), "Refresh the offline catalog with bun run generate:mcp-tools").toBe(bytes);
 });
