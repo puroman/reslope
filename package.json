@@ -51,7 +51,7 @@
     "emoji-picker-react": "^4.22.2",
     "emoji-regex": "^11.0.0",
     "fflate": "^0.8.2",
-    "graphql": "^16.15.0",
+    "graphql": "^17.2.0",
     "jose": "^6.2.12",
     "lucide-react": "1.42.0",
     "parse5": "^8.1.1",
