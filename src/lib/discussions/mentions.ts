@@ -42,17 +42,29 @@ export async function mayMention(q: Query, audience: MentionAudience, userId: st
 export async function mentionCandidates(q: Query, audience: MentionAudience, search: string): Promise<MentionCandidatePage> {
   const { params, bind } = parameters();
   const { member, listed } = audienceSql(audience, bind), name = await audience.nameColumn();
-  // Members come first, because people who only wrote here once may have lost their access since.
-  const rows = await q(`SELECT id,name FROM (SELECT u.id,${name} AS name FROM users u
+  const limit = MENTION_CANDIDATE_LIMIT;
+  const candidates = `SELECT u.id,${name} AS name, CASE WHEN ${member} THEN 0 ELSE 1 END AS writer_only FROM users u
     WHERE u.disabled_at IS NULL AND u.id<>${bind(audience.authorId)} AND ${name}<>'' AND ${listed}
     AND LOWER(${name}) LIKE LOWER(${bind(`%${search.replace(/[!%_]/g, "!$&")}%`)}) ESCAPE '!'
-    ORDER BY CASE WHEN ${member} THEN 0 ELSE 1 END,${name},u.id LIMIT ${MENTION_CANDIDATE_LIMIT}) found ORDER BY name,id`, params);
+    ORDER BY writer_only,name,u.id LIMIT ${limit}`;
   const items: MentionCandidatePage["items"] = [];
-  for (const row of rows) {
-    const userId = String(row.id);
-    if (await audience.canRead(userId)) items.push({ userId, label: labelOf(row.name) });
+  // A viewer may be a member without discussion access. Keep looking through members,
+  // but still check at most one page of people known only from old messages.
+  let writers = 0;
+  for (let offset = 0; ; offset += limit) {
+    const rows = await q(`${candidates} OFFSET $${params.length + 1}`, [...params, offset]);
+    for (const row of rows) {
+      const userId = String(row.id);
+      if (await audience.canRead(userId)) items.push({ userId, label: labelOf(row.name) });
+      if (row.writer_only) writers++;
+      if (items.length === limit || writers === limit) break;
+    }
+    const truncated = items.length === limit || writers === limit;
+    if (truncated || rows.length < limit) {
+      items.sort((a, b) => a.label.localeCompare(b.label) || a.userId.localeCompare(b.userId));
+      return { items, truncated };
+    }
   }
-  return { items, truncated: rows.length >= MENTION_CANDIDATE_LIMIT };
 }
 
 /**
