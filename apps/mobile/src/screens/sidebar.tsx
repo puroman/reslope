@@ -66,7 +66,7 @@ function Profiles({ library, all, select, account, add, expired }: {
 function Row({ icon, label, pin, selected, unread, onPress }: { icon: IconName | ReactElement; label: string; pin?: boolean; selected?: boolean; unread?: boolean; onPress: () => void }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={unread ? t("Inbox, unread") : label} aria-selected={selected} onPress={onPress}
-      className={`flex-row items-center rounded-2xl px-3 py-2 active:bg-bg-active ${pin ? "min-h-12 gap-3" : "min-h-[52px] gap-4"}`}>
+      className={`flex-row items-center rounded-2xl px-3 py-2 active:bg-bg-active ${pin ? "min-h-12 gap-3" : "min-h-13 gap-4"}`}>
       {typeof icon === "string" ? <Icon name={icon} size={pin ? 21 : 24} color={selected || pin ? "accent-text" : "foreground"} /> : icon}
       <Text numberOfLines={pin ? 1 : 2} maxFontSizeMultiplier={2} className={`shrink font-medium text-foreground ${pin ? "text-place/5.75" : "text-place-lg"}`}>{label}</Text>
       {unread && <View className="-ml-2 size-2 rounded-full bg-accent-text" />}

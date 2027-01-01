@@ -135,5 +135,28 @@ for (const mount of ["", "/migration"]) {
     assert.deepEqual(await tab!.evaluate(() => [window.origin, window.opener]), [new URL(publicUrl).origin, null]);
     assert.equal(await frame!.evaluate(() => window.origin), "null");
     await reading.close();
+
+    const publicShare = { ...everything, policy: { audience: "anyone", comments: false } };
+    const approval = await send(owner, scopes, publicShare);
+    await send(owner, scopes, { ...publicShare, confirmation: approval.confirmation });
+    const guest = await signedOutContext(browser, publicUrl);
+    const page = await guest.newPage();
+    await openPage(page, publicUrl + (await send(owner, scopes)).url);
+    const display = async (name: string) => {
+      await page.locator(button("Display")).click();
+      await page.locator(`::-p-aria([name="${name}"][role="menuitemradio"])`).click();
+      await page.waitForSelector('[role="menu"]', { hidden: true });
+    };
+    await display("Table");
+    await page.reload();
+    await page.waitForSelector(".lib-table .ds-card-title");
+    assert.equal(await page.$eval(".lib-columns", columns => columns.textContent), "NameUpdated");
+    await page.setViewport({ width: 390, height: 700 });
+    await display("Large grid");
+    const columns = () => page.$eval(".lib-grid", grid => getComputedStyle(grid).gridTemplateColumns.split(" ").length);
+    assert.equal(await columns(), 1);
+    await display("Small grid");
+    assert.equal(await columns(), 2);
+    await guest.close();
   });
 }

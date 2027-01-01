@@ -92,7 +92,7 @@ export default function VersionHistory({ slug, list: { fresh: data, error, reloa
   }
   return <div className="version-list grid gap-3">
     {!data && !error && <Waiting rows={Math.min(expected, 7)} />}
-    {versions.length > 0 && <div className="-mx-2 max-h-[min(24rem,50dvh)] overflow-y-auto overscroll-contain px-0.5 sm:-mx-1.5">
+    {versions.length > 0 && <div className="-mx-2 max-h-[min(--spacing(96),50dvh)] overflow-y-auto overscroll-contain px-0.5 sm:-mx-1.5">
       {versions.map(version => <ButtonLink key={version.id} component={Link} variant="menu" className="ver-row py-1.5 aria-[current=true]:not-hover:bg-transparent" href={href(version)} onClick={onChoose}
         aria-current={version === shown ? "true" : undefined}>
         <span className="grid min-w-0 flex-1">

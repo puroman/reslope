@@ -139,7 +139,7 @@ export function useFeedRail({ mobile = false, over = false } = {}) {
     return () => window.removeEventListener("keydown", shortcuts);
   }, [mobileRailOpen, phone, toggleRail, openSearch]);
 
-  return { railCollapsed, mobileRailOpen, setMobileRailOpen, showResults, searchInputRef, toggleRail, drawer, expanded, phone, searching, openSearch, closeSearch };
+  return { railCollapsed, mobileRailOpen, setMobileRailOpen, showResults, searchInputRef, toggleRail, drawer, narrow, expanded, phone, searching, openSearch, closeSearch };
 }
 
 const never = () => () => {};

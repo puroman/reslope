@@ -96,7 +96,7 @@ export function NewArtifact({ file, initial = {}, onCancel, onPublished }: Props
         <View className="flex-1 gap-1">
           <TextInput
             accessibilityLabel={t("Title")}
-            className="rounded-field border border-border-field bg-card px-3.5 text-plain-base text-foreground focus:border-2 focus:border-ring focus:px-[13px] ios:min-h-11.5 android:min-h-13 android:rounded-lg android:bg-transparent"
+            className="rounded-field border border-border-field bg-card px-3.5 text-plain-base text-foreground focus:border-2 focus:border-ring focus:px-3.25 ios:min-h-11.5 android:min-h-13 android:rounded-lg android:bg-transparent"
             placeholder={name}
             placeholderTextColorClassName="accent-muted-foreground"
             cursorColorClassName="accent-ring"
