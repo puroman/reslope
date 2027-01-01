@@ -102,4 +102,19 @@ CREATE TABLE upload_receipts (
   position INTEGER NOT NULL, receipt TEXT NOT NULL, PRIMARY KEY(version_id,position));`,
     },
   },
+  {
+    id: "0012-hosted-sites",
+    sql: `CREATE TABLE hosted_sites_domains (
+  id TEXT PRIMARY KEY, pattern TEXT NOT NULL UNIQUE, tenant_id TEXT REFERENCES tenants(id) ON DELETE CASCADE,
+  trust TEXT NOT NULL CHECK(trust IN ('pending','verified','suspended')), challenge TEXT NOT NULL,
+  include_subdomains INTEGER NOT NULL DEFAULT 0, verified_at BIGINT, checked_at BIGINT, failures INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE hosted_sites_bindings (
+  host TEXT PRIMARY KEY, domain_id TEXT NOT NULL REFERENCES hosted_sites_domains(id) ON DELETE CASCADE,
+  site_id TEXT NOT NULL REFERENCES sites(id) ON DELETE CASCADE, bound_by TEXT NOT NULL, bound_at BIGINT NOT NULL,
+  state TEXT NOT NULL DEFAULT 'off' CHECK(state IN ('pending','off','on','suspended')),
+  activated_by TEXT, activated_at BIGINT, approved_version TEXT, approved_revision BIGINT,
+  noindex INTEGER NOT NULL DEFAULT 1, generation BIGINT NOT NULL DEFAULT 0);
+CREATE INDEX hosted_sites_by_artifact ON hosted_sites_bindings(site_id);
+CREATE INDEX hosted_sites_by_domain ON hosted_sites_bindings(domain_id);`,
+  },
 ];

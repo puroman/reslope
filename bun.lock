@@ -65,6 +65,7 @@
         "pg": "8.23.0",
         "posthog-node": "5.74.0",
         "sharp": "0.35.5",
+        "tldts": "7.6.6",
         "zod": "4.6.7",
       },
     },
@@ -144,6 +145,7 @@
         "@reslope/artifact-host": "0.0.0",
         "@reslope/client": "0.0.0",
         "@reslope/contracts": "0.0.0",
+        "@reslope/sites": "0.0.0",
         "@reslope/ui": "0.0.0",
         "inter-ui": "4.1.1",
         "lucide-react": "1.42.0",
@@ -154,6 +156,7 @@
         "react-router": "8.5.3",
         "sax": "2.0.0",
         "sharp": "0.35.5",
+        "tldts": "7.6.6",
       },
       "devDependencies": {
         "@tailwindcss/vite": "4.3.5",
@@ -190,6 +193,7 @@
       "name": "@reslope/contracts",
       "version": "0.0.0",
       "dependencies": {
+        "tldts": "7.6.6",
         "zod": "4.6.7",
       },
     },
@@ -198,6 +202,14 @@
       "version": "0.0.0",
       "dependencies": {
         "@reslope/contracts": "0.0.0",
+      },
+    },
+    "packages/sites": {
+      "name": "@reslope/sites",
+      "version": "0.0.0",
+      "dependencies": {
+        "@reslope/contracts": "0.0.0",
+        "zod": "4.6.7",
       },
     },
     "packages/ui": {
@@ -785,6 +797,8 @@
     "@reslope/desktop": ["@reslope/desktop@workspace:apps/desktop"],
 
     "@reslope/mobile": ["@reslope/mobile@workspace:apps/mobile"],
+
+    "@reslope/sites": ["@reslope/sites@workspace:packages/sites"],
 
     "@reslope/ui": ["@reslope/ui@workspace:packages/ui"],
 

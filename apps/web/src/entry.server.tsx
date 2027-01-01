@@ -1,5 +1,7 @@
 import type { PublicInstance } from "@reslope/contracts/instance";
 import { iconCache } from "./instance-icons";
+import { siteHandler } from "./hosted-sites";
+import { hostGate, siteConfig } from "@reslope/contracts/hosted-sites";
 import { agentRecovery, AGENT_HELP_HEADER } from "@reslope/contracts/agent-recovery";
 import type { IncomingHttpHeaders } from "node:http";
 import { readFileSync } from "node:fs";
@@ -96,6 +98,17 @@ export function createWebHandler({
   basePath = process.env.RESLOPE_BASE_PATH ?? "",
   publicUrl = process.env.RESLOPE_PUBLIC_URL,
 }: WebOptions = {}) {
+  const sites = siteConfig(process.env);
+  const serveSite = sites && siteHandler(sites, process.env.RESLOPE_INTERNAL_TOKEN ?? "",
+    process.env.RESLOPE_INTERNAL_URL || "http://api:4302");
+  if (sites) {
+    const send = apiFetch ?? fetch;
+    apiFetch = (input, options) => {
+      const headers = new Headers(options?.headers ?? (input instanceof Request ? input.headers : undefined));
+      headers.set("Host", sites.app);
+      return send(input, { ...options, headers, redirect: "manual" });
+    };
+  }
   const apiBaseUrlValue = readWebApiBaseUrl(apiBaseUrl);
   const apiClient = createArtifactClient({ baseUrl: apiBaseUrlValue, fetch: apiFetch });
   // Keep only public appearance for shortcuts and for errors during an API outage.
@@ -132,6 +145,10 @@ export function createWebHandler({
   const handler = createStaticHandler(routes(createPageLoader({ readLaunch, apiClient, basePath, publicBase, requestLocale })), { basename });
 
   return async function serve(request: WebRequest) {
+    if (sites) {
+      const early = hostGate(sites, request.headers.host ?? "", request.url, request.method);
+      if (early) return early.status === 404 && serveSite ? serveSite(request) : early;
+    }
     const head = request.method === "HEAD";
     const responseHeaders = new Headers(defaultHeaders);
     const origin = publicOrigin(request);
@@ -162,7 +179,7 @@ export function createWebHandler({
 
       const localPath = path.slice(basePath.length);
       if (isCardImagePath(localPath)) {
-        return await relayCardImage(apiBaseUrlValue, localPath, request, responseHeaders, secure, origin + basePath);
+        return await relayCardImage(apiBaseUrlValue, localPath, request, responseHeaders, secure, origin + basePath, apiFetch);
       }
       if (localPath === assetPrefix + "THIRD-PARTY.txt") {
         const body = await readFile(new URL("THIRD-PARTY.txt", clientDir));

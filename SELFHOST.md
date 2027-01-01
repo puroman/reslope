@@ -344,3 +344,24 @@ See [the benchmarks](docs/BENCHMARKS.md) for the memory each service needs.
 | A large upload returns `413` | If the answer is an HTML page, the proxy refused it. If it is JSON, raise `RESLOPE_MAX_BYTES`. |
 | `/data is not a mounted volume` in the log | Files will be lost with the container. Check `RESLOPE_DATA_PATH`. |
 | An agent cannot connect | See [MCP troubleshooting](docs/MCP.md#troubleshooting). |
+
+### Hosted site isolation
+
+Keep `RESLOPE_SITES=off` (the default) on deployed instances. Hosting is under
+development and has not passed its security review. In an isolated test install,
+`on` requires an HTTPS `RESLOPE_PUBLIC_URL` matching `RESLOPE_DOMAIN` and the
+mount path. Retired hosts redirect to that fixed origin. All other hosts are
+excluded from app routing, including static app assets.
+
+Keep port 4302 private. The web process uses `RESLOPE_INTERNAL_URL`
+(default `http://api:4302`) and `RESLOPE_INTERNAL_TOKEN` for reads. Use a
+private network or terminate TLS between hosts. Give the certificate proxy a
+separate URL-safe `RESLOPE_SITES_ASK_TOKEN`. Generate independent random
+secrets, keep query strings out of proxy logs and restart the affected services
+when replacing either secret. Never forward the private listener publicly.
+
+Keep `RESLOPE_SITES_SAME_SITE=deny`. Use distinct registrable domains for
+`RESLOPE_SITES_DEFAULT_DOMAIN`, `RESLOPE_SITES_PREVIEW_DOMAIN` and
+`RESLOPE_PUBLIC_SHARE_DOMAIN`. Leave them blank when unused. A conflicting
+preview suffix disables isolated previews. The certificate decision endpoint
+excludes share and preview names. `RESLOPE_CLOUD=off` is the default.

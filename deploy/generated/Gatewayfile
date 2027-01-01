@@ -1,0 +1,29 @@
+# Made by scripts/deploy/sites-config.sh. Do not edit.
+{
+	servers {
+		trusted_proxies static {$RESLOPE_TRUSTED_PROXIES}
+		trusted_proxies_strict
+	}
+}
+
+:4300 {
+	route {
+		request_header X-Real-IP {http.vars.client_ip}
+		@app host app.example.org
+		handle @app {
+			import /etc/caddy/routes.caddy
+		}
+		@retired host old.example.org
+		handle @retired {
+			redir https://app.example.org{uri} 308
+		}
+		@preview host *.preview.example.net
+		handle @preview {
+			import /etc/caddy/previews.caddy
+		}
+		# Sites and public shares. Any other host name gets 404 there.
+		handle {
+			import /etc/caddy/sites.caddy
+		}
+	}
+}

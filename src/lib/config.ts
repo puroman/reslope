@@ -1,5 +1,6 @@
 import { instanceLook } from "@reslope/contracts/instance-look";
 import tokens from "./server-tokens.generated.json" with { type: "json" };
+import { siteConfig } from "@reslope/contracts/hosted-sites";
 import path from "node:path";
 import { SITE_NAME } from "@reslope/contracts/brand-card";
 import { DEFAULT_RETRIEVAL_BUDGETS } from "@reslope/contracts/retrieval";
@@ -81,6 +82,9 @@ function readLook(color: string, theme: string, mark: string) {
 }
 let look: ReturnType<typeof readLook> | undefined;
 export const config = {
+  get internalToken() { return text("INTERNAL_TOKEN"); },
+  get sitesAskToken() { return text("SITES_ASK_TOKEN"); },
+  get hostedSites() { return siteConfig(process.env); },
   get localMode() { return local; },
   get createPolicy() { return defaults.createPolicy; },
   get anonymousSites() { return defaults.anonymousSites; },

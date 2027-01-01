@@ -7,6 +7,7 @@ import { previousNames } from "../../src/lib/sign-in/cookies.ts";
 
 const root = process.cwd();
 const owners = {
+  "packages/sites": ["packages/contracts"],
   "apps/web": ["packages/artifact-host", "packages/client", "packages/contracts", "packages/ui"],
   "packages/artifact-host": ["packages/contracts", "packages/ui"],
   "packages/ui": ["packages/contracts"],
@@ -28,7 +29,7 @@ for (const file of globSync(workspaces.map(pattern => pattern + "/package.json")
 }
 const inside = (file, directory) => file === directory || file.startsWith(directory + "/");
 /** Cores that receive storage, the database and the clients from their caller, with the few files they may import. */
-const guarded = { "src/lib/publishing": [], "src/lib/uploads": ["src/lib/errors.ts"], "src/lib/archives": ["src/lib/errors.ts", "node:buffer", "node:zlib"],
+const guarded = { "packages/sites/src": ["@reslope/contracts/hosted-sites", "zod"], "src/lib/publishing": [], "src/lib/uploads": ["src/lib/errors.ts"], "src/lib/archives": ["src/lib/errors.ts", "node:buffer", "node:zlib"],
   "src/lib/data/personal.ts": ["@reslope/contracts/artifact-data-http", "@reslope/contracts/capabilities", "node:crypto"],
   "src/lib/data/actions.ts": ["@reslope/contracts/artifact-actions", "@reslope/contracts/artifact-data", "node:util"],
   "src/lib/template-library": ["@reslope/contracts/templates", "@reslope/contracts/capabilities", "src/lib/errors.ts", "zod"],
@@ -156,6 +157,7 @@ function violation(importer, specifier) {
     if (to && !named) return "cross-workspace imports must use a package export";
     return;
   }
+  if (importer === "apps/web/src/hosted-sites.ts" && specifier === "@reslope/sites") return;
   if (to === from) return;
   if (core === "apps/desktop/src/links" && guarded[core].includes(specifier)) return;
   // The shell shares only the language helpers and the I/O-free launch address parser with the other readers.
@@ -252,6 +254,8 @@ for (const [file, source] of [
   ["src/lib/publication-service.ts", 'import("../../test/publication-fixtures")'],
   ["apps/api/src/probe.ts", 'import { putUserSiteRole } from "../../../test/site-role"'],
   ["apps/web/src/probe.ts", 'export * from "@/lib/storage"'],
+  ["packages/sites/src/probe.ts", 'import "node:fs"'],
+  ["apps/web/src/probe.ts", 'import "@reslope/sites"'],
   ["packages/core/src/probe.ts", 'import("hono")'],
   ["packages/core/src/probe.ts", 'import type { ReactNode } from "react"'],
   ["packages/client/src/probe.ts", 'require("../../../private-deployment/settings")'],

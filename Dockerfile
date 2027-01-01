@@ -19,6 +19,7 @@ COPY packages/artifact-host/package.json ./packages/artifact-host/
 COPY packages/client/package.json ./packages/client/
 COPY packages/contracts/package.json ./packages/contracts/
 COPY packages/core/package.json ./packages/core/
+COPY packages/sites/package.json ./packages/sites/
 COPY packages/ui/package.json ./packages/ui/
 RUN if [ -n "$NPM_REGISTRY" ]; then export NPM_CONFIG_REGISTRY="$NPM_REGISTRY"; fi \
     && bun install --frozen-lockfile
@@ -45,6 +46,7 @@ COPY packages/artifact-host/package.json ./packages/artifact-host/
 COPY packages/client/package.json ./packages/client/
 COPY packages/contracts/package.json ./packages/contracts/
 COPY packages/core/package.json ./packages/core/
+COPY packages/sites/package.json ./packages/sites/
 COPY packages/ui/package.json ./packages/ui/
 
 COPY scripts/runtime-notices.mjs /tmp/

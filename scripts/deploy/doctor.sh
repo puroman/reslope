@@ -97,6 +97,16 @@ check_file() {
 
 check_address() {
   local first reserved path
+  if [ "${RESLOPE_SITES:-off}" = on ]; then
+    if [ -z "${RESLOPE_DOMAIN:-}" ] || [ "$url" != "https://$RESLOPE_DOMAIN${RESLOPE_BASE_PATH:-}" ]; then
+      error "Sites needs an HTTPS public URL matching RESLOPE_DOMAIN and the mount path."
+    fi
+    if [ -z "${RESLOPE_INTERNAL_TOKEN:-}" ] || [ -z "${RESLOPE_SITES_ASK_TOKEN:-}" ] || [ "${RESLOPE_INTERNAL_TOKEN:-}" = "${RESLOPE_SITES_ASK_TOKEN:-}" ]; then
+      error "Sites needs separate internal and certificate check tokens."
+    fi
+  elif [ "${RESLOPE_SITES:-off}" != off ]; then
+    error "RESLOPE_SITES must be on or off."
+  fi
   if [ -z "$url" ]; then
     caution "RESLOPE_PUBLIC_URL is not set. Behind a proxy, sign-in, the origin check and the addresses given to agents then depend on the Host header of each request."
   elif ! [[ "$url" =~ ^https?://[^/[:space:]?#@]+(/[a-zA-Z0-9_-]+)*$ ]]; then

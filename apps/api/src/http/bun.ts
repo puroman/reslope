@@ -1,4 +1,7 @@
-import { limits } from "@/lib/config";
+import { hostedSiteReader } from "@/lib/hosted-site-reader";
+import { internalSites } from "./internal-sites";
+import { hostGate } from "@reslope/contracts/hosted-sites";
+import { config, limits } from "@/lib/config";
 import { trackResponseWork, withAfterResponse } from "@/lib/deferred-work";
 import { routes } from "./listener";
 
@@ -55,6 +58,10 @@ export type Handler = (request: Request) => Response | Promise<Response>;
 
 /** `front` answers in place of the API routes and may pass requests on to them. */
 export function listenBun(hostname: string, port: number, basePath: string, front?: (api: Handler) => Handler) {
+  const sites = config.hostedSites;
+  if (sites && (!config.internalToken || !config.sitesAskToken || config.internalToken === config.sitesAskToken)) {
+    throw new Error("Sites requires distinct RESLOPE_INTERNAL_TOKEN and RESLOPE_SITES_ASK_TOKEN");
+  }
   const shutdown = new AbortController();
   const app = routes(basePath, shutdown.signal);
   const api: Handler = request => app.fetch(request);
@@ -65,17 +72,26 @@ export function listenBun(hostname: string, port: number, basePath: string, fron
     idleTimeout: 0, // Long-lived event streams
     maxRequestBodySize: Math.max(128 * 1024 * 1024, limits.maxBytes, limits.archiveMaxBytes, limits.inlineUploadMaxBytes),
     fetch(request) {
+      if (sites) {
+        const url = new URL(request.url);
+        const early = hostGate(sites, request.headers.get("host") ?? "", url.pathname + url.search, request.method);
+        if (early) return Promise.resolve(early);
+      }
       const response = dispatch(request, handle);
       pending.add(response);
       return response.finally(() => pending.delete(response));
     },
+  });
+  const internal = sites && Bun.serve({
+    hostname, port: 4302, development: false, idleTimeout: 10, maxRequestBodySize: 8192,
+    fetch: internalSites(sites, config.internalToken, config.sitesAskToken, hostedSiteReader),
   });
   return {
     origin: server.url.origin,
     async close() {
       const stopped = server.stop(false);
       shutdown.abort();
-      await stopped;
+      await Promise.all([stopped, internal?.stop(false)]);
       await Promise.allSettled(pending);
     },
   };

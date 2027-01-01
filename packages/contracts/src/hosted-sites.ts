@@ -1,0 +1,96 @@
+import { getDomain } from "tldts";
+
+type Environment = Record<string, string | undefined>;
+
+/** Parse an HTTP authority without accepting URL syntax, credentials or IP literals. */
+export function hostname(authority: string): string | null {
+  const match = /^([^:/?#@%\\\s]+)(?::([0-9]{1,5}))?$/u.exec(authority);
+  if (!match || (match[2] && (+match[2] < 1 || +match[2] > 65535))) return null;
+  const host = URL.parse("https://" + match[1])?.hostname;
+  if (!host || host.length > 253 || /^\d+(?:\.\d+)*$/.test(host)) return null;
+  return host.split(".").every(label => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label)) ? host : null;
+}
+
+export function sameSite(a: string, b: string) {
+  // Private suffixes can be newer than a visitor's browser. Keep the stricter comparison.
+  return [true, false].some(allowPrivateDomains => {
+    const domain = (name: string) => getDomain(name, { allowPrivateDomains }) ?? name;
+    return domain(a) === domain(b);
+  });
+}
+
+export function siteConfig(env: Environment) {
+  if (!env.RESLOPE_SITES || env.RESLOPE_SITES === "off") return null;
+  if (env.RESLOPE_SITES !== "on") throw new Error("Invalid RESLOPE_SITES");
+  function domain(value: string) {
+    const host = hostname(value);
+    if (!host || value.includes(":") || !getDomain(host, { allowPrivateDomains: true })) {
+      throw new Error("Invalid Sites domain");
+    }
+    return host;
+  }
+  const app = domain(env.RESLOPE_DOMAIN ?? "");
+  const url = URL.parse(env.RESLOPE_PUBLIC_URL ?? "");
+  if (!url || url.protocol !== "https:" || url.hostname !== app || url.username || url.password ||
+      url.search || url.hash || url.pathname.replace(/\/$/, "") !== (env.RESLOPE_BASE_PATH ?? "")) {
+    throw new Error("Sites requires HTTPS RESLOPE_PUBLIC_URL matching RESLOPE_DOMAIN and RESLOPE_BASE_PATH");
+  }
+  const retired = new Set((env.RESLOPE_REDIRECT_HOSTS ?? "").split(",").map(v => v.trim()).filter(Boolean).map(domain));
+  if (retired.has(app)) throw new Error("Cannot retire the active app host");
+  const share = env.RESLOPE_PUBLIC_SHARE_DOMAIN && domain(env.RESLOPE_PUBLIC_SHARE_DOMAIN);
+  const preview = env.RESLOPE_SITES_PREVIEW_DOMAIN && domain(env.RESLOPE_SITES_PREVIEW_DOMAIN);
+  const defaults = env.RESLOPE_SITES_DEFAULT_DOMAIN && domain(env.RESLOPE_SITES_DEFAULT_DOMAIN);
+  const policy = env.RESLOPE_SITES_SAME_SITE || "deny";
+  if (!["deny", "allow"].includes(policy) || (env.RESLOPE_CLOUD === "on" && (!defaults || policy === "allow"))) {
+    throw new Error("Invalid Sites domain policy");
+  }
+  if ((share && sameSite(app, share)) || (defaults && (sameSite(app, defaults) || (share && sameSite(share, defaults))))) {
+    throw new Error("Site and share domains require separate registrable domains");
+  }
+  const previewsEnabled = !!preview && ![app, share, defaults, ...retired].some(host => host && sameSite(host, preview));
+  return { app, origin: url.origin, retired, share, preview, previewsEnabled, defaults, policy };
+}
+
+export type SiteConfig = NonNullable<ReturnType<typeof siteConfig>>;
+
+export function classifyHost(config: SiteConfig, authority: string) {
+  const host = hostname(authority);
+  if (!host) return "reject";
+  if (host === config.app) return "app";
+  if (config.retired.has(host)) return "retired";
+  for (const kind of ["preview", "share"] as const) {
+    const domain = config[kind];
+    if (!domain || (host !== domain && !host.endsWith("." + domain))) continue;
+    if (kind === "preview" && (!config.previewsEnabled || host === domain)) return "reject";
+    if (host !== domain && host.slice(0, -domain.length - 1).includes(".")) return "reject";
+    return kind;
+  }
+  return config.policy === "deny" && sameSite(host, config.app) ? "reject" : "site";
+}
+
+export function hostGate(config: SiteConfig, authority: string, path: string, method: string) {
+  const kind = classifyHost(config, authority);
+  const headers = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" };
+  if (kind === "retired" && path.startsWith("/")) {
+    return new Response(null, { status: 308, headers: { ...headers, Location: config.origin + path } });
+  }
+  if (kind === "app" && !/^\/internal(?:\/|\?|$)/.test(path)) return null;
+  if (/^127\.0\.0\.1(?::\d+)?$/.test(authority) && ["/healthz", "/readyz"].includes(path) && method === "GET") return null;
+  return new Response(null, { status: 404, headers });
+}
+
+/** The host and version have already been authorized. No request credentials cross this boundary. */
+export interface ApprovedPage {
+  readonly version: string;
+  readonly generation: string;
+  readonly path: string;
+  readonly contentType: string;
+  readonly body: Uint8Array;
+  readonly noindex: boolean;
+}
+
+export interface SitePluginV1 {
+  apiVersion: 1;
+  capabilities: readonly ["render"];
+  render(page: ApprovedPage): Promise<Pick<ApprovedPage, "body" | "contentType">>;
+}
