@@ -220,24 +220,24 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | List comments | reader | `reslope comments list` | `reslope_comments_list`, `reslope_feedback` |
 | Search comments, or only those I took part in | reader | `reslope comments list --query --participated` | `reslope_comments_list` |
 | Filter comments: unread, mentions me, answered, by author, over all links | reader | `reslope comments list --unread --mentioned --answered --author` |  |
-| Count comments, by place, author and version | reader | `reslope comments summary` |  |
-| What may I do in this discussion | reader | `reslope access explain` |  |
+| Count comments, by place, author and version | reader | `reslope comments summary` | `reslope_comments_summary` |
+| What may I do in this discussion | reader | `reslope access explain` | `reslope_comments_summary` |
 | Collect open comments as one request for an agent | author | `reslope comments handoff --limit` | `reslope_feedback` |
 | Read a thread | reader | `reslope comments read` | `reslope_comment_read` |
 | Read the exact context of a comment | reader | `reslope comments context` | `reslope_comment_context` |
 | Download an image from a comment | reader | `reslope comments image --out --force` | `reslope_comment_image` |
-| Start a thread | reader | `reslope comments add --file --request-id --share-id` |  |
-| Comment on an exact place: a quote or a point in a picture | reader | `reslope comments add --quote --at` |  |
+| Start a thread | reader | `reslope comments add --file --request-id --share-id` | `reslope_comment_add` |
+| Comment on an exact place: a quote or a point in a picture | reader | `reslope comments add --quote --at` | `reslope_comment_add` |
 | Reply | reader | `reslope comments reply --request-id` | `reslope_comment_result` |
-| Edit my message | reader | `reslope comments edit` |  |
-| Delete a message | reader | `reslope comments delete --yes --dry-run` |  |
+| Edit my message | reader | `reslope comments edit` | `reslope_comment_edit` |
+| Delete a message | reader | `reslope comments delete --yes --dry-run` | `reslope_comment_delete` |
 | Resolve or reopen a thread | reader | `reslope comments resolve`, `reslope comments reopen` | `reslope_comment_status` |
-| Link the version that answers a comment | editor | `reslope comments result --version-id --clear` | `reslope_comment_result` |
-| Attach or discard an image | reader | `reslope comments add --image`, `reslope comments reply --image` |  |
-| React to a message | reader | `reslope comments react --remove` |  |
-| Follow or unfollow a thread | reader | `reslope comments follow`, `reslope comments unfollow` |  |
-| See unread comments, mark them read | reader | `reslope comments unread`, `reslope comments mark-read` |  |
-| Find people to mention | reader | `reslope comments add --mention`, `reslope comments reply --mention` |  |
+| Link the version that answers a comment | editor | `reslope comments result --version-id --clear` | `reslope_comment_result`, `reslope_comment_options` |
+| Attach or discard an image | reader | `reslope comments add --image`, `reslope comments reply --image` | `reslope_comment_image_add`, `reslope_comment_image_discard` |
+| React to a message | reader | `reslope comments react --remove` | `reslope_comment_react` |
+| Follow or unfollow a thread | reader | `reslope comments follow`, `reslope comments unfollow` | `reslope_comment_follow`, `reslope_comment_options` |
+| See unread comments, mark them read | reader | `reslope comments unread`, `reslope comments mark-read` | `reslope_comments_unread`, `reslope_comments_mark_read` |
+| Find people to mention | reader | `reslope comments add --mention`, `reslope comments reply --mention` | `reslope_comment_people` |
 | Like or unlike, see likes | reader | `reslope like`, `reslope unlike`, `reslope likes` | `reslope_likes`, `reslope_like` |
 | See versions, likes and comments as one history | reader | `reslope activity --limit` |  |
 | Read my notifications | signed-in person | `reslope notifications list --unread --limit --cursor` |  |

@@ -4,17 +4,18 @@ import { requestBase } from "@/lib/public-base";
 import { ANALYTICS_CLIENT_HEADER } from "@/lib/product-analytics";
 
 type Arguments = {
-  slug?: string; versionId?: string; file?: string; shareId?: string; threadId?: string; key?: string; name?: string;
+  slug?: string; versionId?: string; file?: string; shareId?: string; threadId?: string; messageId?: string; key?: string; name?: string;
   query?: Record<string, string | string[]>; raw?: BodyInit; body?: unknown;
 };
 export type DispatchOptions = { http?: boolean; observe?: (response: Response) => void };
 export type Operation = keyof ReturnType<typeof routes>;
 
-function routes({ slug, versionId, file, threadId, shareId, key, name }: Required<Omit<Arguments, "query" | "raw" | "body">>) {
+function routes({ slug, versionId, file, threadId, messageId, shareId, key, name }: Required<Omit<Arguments, "query" | "raw" | "body">>) {
   const templates = "/api/v1/templates", template = templates + "/" + encodeURIComponent(slug);
   const item = "/api/v1/artifacts/" + encodeURIComponent(slug);
   const thread = item + "/comments/" + encodeURIComponent(threadId);
   const workspace = "/api/v1/workspaces/" + encodeURIComponent(key);
+  const message = thread + "/messages/" + encodeURIComponent(messageId);
   return {
     share_revoke: async () => ["DELETE", `${item}/shares/${encodeURIComponent(shareId)}`, (await import("./share-item")).DELETE] as const,
     visibility: async () => ["GET", `${item}/sharing`, (await import("./sharing")).GET] as const,
@@ -36,6 +37,21 @@ function routes({ slug, versionId, file, threadId, shareId, key, name }: Require
     comment_context: async () => ["GET", `${thread}/agent-context`, (await import("./discussions/routes")).context.GET] as const,
     likes: async () => ["GET", `${item}/likes`, (await import("./discussions/likes")).GET] as const,
     like: async () => ["PUT", `${item}/likes`, (await import("./discussions/likes")).PUT] as const,
+    comment_add: async () => ["POST", `${item}/comments`, (await import("./discussions/routes")).threads.POST] as const,
+    comment_edit: async () => ["PATCH", message, (await import("./discussions/routes")).message.PATCH] as const,
+    comment_delete: async () => ["DELETE", message, (await import("./discussions/routes")).message.DELETE] as const,
+    comment_react: async () => ["PUT", `${message}/reactions`, (await import("./discussions/routes")).reactions.PUT] as const,
+    comment_following: async () => ["GET", `${thread}/subscription`, (await import("./discussions/subscription")).GET] as const,
+    comment_follow: async () => ["POST", `${thread}/subscription`, (await import("./discussions/subscription")).POST] as const,
+    comment_result_options: async () => ["GET", `${thread}/result`, (await import("./comment-result")).GET] as const,
+    comment_people: async () => ["GET", `${item}/comments/mentions`, (await import("./discussions/routes")).mentions.GET] as const,
+    comment_permissions: async () => ["GET", `${item}/comments/permissions`, (await import("./discussions/routes")).permissions.GET] as const,
+    comment_image_add: async () => ["POST", `${item}/comments/attachments`, (await import("./discussions/routes")).attachments.POST] as const,
+    comment_image_discard: async () => ["DELETE", `${item}/comments/attachments/${encodeURIComponent(key)}`, (await import("./discussions/routes")).attachment.DELETE] as const,
+    comments_overview: async () => ["GET", `${item}/comments/overview`, (await import("./discussions/routes")).overview.GET] as const,
+    comments_filters: async () => ["GET", `${item}/comments/options`, (await import("./discussions/routes")).options.GET] as const,
+    comments_unread: async () => ["GET", `${item}/comments/unread`, (await import("./discussions/routes")).unread.GET] as const,
+    comments_mark_read: async () => ["POST", `${item}/comments/unread`, (await import("./discussions/routes")).unread.POST] as const,
     operation_status: async () => ["GET", `/api/v1/operations/${encodeURIComponent(key)}`, (await import("./operation-status")).GET] as const,
     upload_retry: async () => ["POST", `/api/v1/uploads/${encodeURIComponent(versionId)}/retry`, (await import("./upload-retry")).POST] as const,
     upload_status: async () => ["GET", `/api/v1/uploads/${encodeURIComponent(versionId)}`, (await import("./upload-status")).GET] as const,
@@ -136,8 +152,8 @@ export function apiRequest(source: Request, route: string, method = "GET", body?
 }
 
 export async function callApi(source: Request, op: Operation, args: Arguments = {}, options?: DispatchOptions) {
-  const { slug = "", versionId = "", file = "", threadId = "", shareId = "", name = "", key = "" } = args;
-  const params = { slug, versionId, threadId, shareId, key };
+  const { slug = "", versionId = "", file = "", threadId = "", messageId = "", shareId = "", name = "", key = "" } = args;
+  const params = { slug, versionId, threadId, messageId, shareId, key };
   const [method, path, handle] = await routes({ ...params, name, file })[op]();
   const query = new URLSearchParams();
   for (const [field, values] of Object.entries(args.query ?? {})) for (const value of [values].flat()) query.append(field, value);
