@@ -3,6 +3,7 @@ import { RouterLink } from "./router-link";
 import { FileX, LockKeyhole, Search, Server } from "lucide-react";
 import { useCallback, useContext, useEffect, useEffectEvent, useMemo } from "react";
 import { useLoaderData, useLocation, useNavigate, useRevalidator } from "react-router";
+import { MobileHandoff } from "./open-in-app";
 import { ArtifactPage } from "./reader";
 import { InboxPage } from "./inbox-page";
 import { LaunchPage } from "./launch-page";
@@ -130,6 +131,8 @@ function Screen({ data }: { data: ShellPage }) {
         </>}
         {data.page === "authorize" && <AuthorizationPage result={data.authorization} basename={base} t={t} />}
         {data.page === "share" && <SharePage page={data} basename={base} t={t} />}
+        {ofArtifact && data.appConnected !== undefined && !import.meta.env.VITE_DESKTOP &&
+          <MobileHandoff key={pathname} slug={artifact?.slug ?? pathname.split("/")[2]} account={artifact?.discussion?.userId} connected={data.appConnected} />}
         {data.page === "artifact" && <ArtifactPage key={JSON.stringify([data.artifact.slug, data.artifact.management?.viewerId])}
           artifact={data.artifact} previewFile={data.previewFile} collection={collectionToken ?? undefined} readerBinding={data.readerBinding} />}
         {data.page === "administration" && <AdministrationPage />}

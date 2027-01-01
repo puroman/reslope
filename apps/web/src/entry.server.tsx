@@ -44,7 +44,7 @@ type WebOptions = {
   publicUrl?: string;
 };
 
-function requestCookies(request: Request) {
+function requestCookies(request: Pick<Request, "headers">) {
   return new Map((request.headers.get("cookie") ?? "").split(";").map(part => {
     const [key, value] = part.trim().split("=", 2);
     return [key, value];
@@ -243,6 +243,7 @@ export function createWebHandler({
       const cookie = context.loaderHeaders[pageId]?.get("set-cookie");
       if (cookie) responseHeaders.set("Set-Cookie", cookie);
       const page = context.loaderData[pageId] as ShellPage;
+      if (routeId === "artifact") page.appConnected = requestCookies({ headers }).get("reslope_app") === "1";
       if (!("instance" in page) && routeId !== "not-found" && page.page !== "unavailable") {
         page.instance = await apiClient.instance(AbortSignal.any([signal, AbortSignal.timeout(5000)])).catch(() => undefined);
       }

@@ -278,6 +278,8 @@ export interface Recents {
   words: string[];
 }
 
+export interface LinkedDiscussion { thread?: string; message?: string; comments?: string }
+
 /** Everything a screen reads from or asks of the world outside it. The app fills it from the person's servers, and
     `src/samples` with sample data. A later screen adds what it needs here, and to both. */
 export interface Data {
@@ -337,7 +339,7 @@ export interface Data {
   /** The filters in the sidebar of this phone. */
   filterPins: Pick<ReturnType<typeof createFilterPins>, "of" | "set" | "subscribe">;
   /** Opens the artifact that a link in another one names, over that one and with the same account. */
-  openLinked(library: Library, artifact: Pick<Artifact, "slug" | "title"> & Partial<Pick<Artifact, "kind">>, version?: string): void;
+  openLinked(library: Library, artifact: Pick<Artifact, "slug" | "title"> & Partial<Pick<Artifact, "kind">>, version?: string, discussion?: LinkedDiscussion): void;
   /** Asks where the web view can load an artifact from: the newest version, or that one. With the `binding` of an earlier answer the
       page that is open goes on. Whoever has the address can open the artifact until it ends, so it stays in memory: never in a
       route, a file, a log or in what a person shares. Never throws. */

@@ -32,7 +32,10 @@ const retiredRoutes: RouteObject[] = [
     const query = parameters(request), share = query.get("share"), version = query.get("version");
     // SECURITY: a share token opens the share link itself. An edit token (`t`) stays out of the next address.
     const reader = share ? "/v/" + encodeURIComponent(share) : "/s/" + encodeURIComponent(params.slug ?? "");
-    return redirect(reader + (version ? "?" + new URLSearchParams({ version }) : ""), 307);
+    const next = new URLSearchParams();
+    if (version) next.set("version", version);
+    if (!share) next.set("browser", "1");
+    return redirect(reader + (next.size ? "?" + next : ""), 307);
   } },
 ];
 
