@@ -21,7 +21,7 @@ export function pageTitle(data: ShellPage, t: Translator): string {
     "main-passcode": t("Enter the passcode"),
     "reader-denied": data.page === "reader-denied" && !data.identity.user && data.identity.oidcEnabled ? t("Sign in to view") : t("Access denied"),
     "reader-version-missing": t("Version not found"),
-    collection: t("Shared folder"),
+    collection: t("Shared collection"),
     share: shareTitle,
     artifact: data.page === "artifact" ? data.artifact.title : "",
     gone: t("Artifact unavailable"),

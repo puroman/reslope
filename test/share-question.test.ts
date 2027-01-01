@@ -102,7 +102,7 @@ it("lists everyone who loses access when all sharing stops, but not those who ke
     + "They lose access: Anyone with the link, Ben Cole, Dana Evans, and 2 more people or groups. "
     + "1 separate link stops working for good. It leaves the public list. Comments are turned off, but none are deleted.");
   const follows = (source: "folder" | "all") => says({ kind: "stop" }, link("tenant", { source, sourceName: source === "folder" ? "Launch" : null })).text;
-  expect(follows("folder")).toContain("It stops following the folder “Launch”.");
+  expect(follows("folder")).toContain("It stops following the collection “Launch”.");
   expect(follows("all")).toContain("It stops following the shared library.");
   expect(says({ kind: "stop" }, link("private"), { viewerId: "ben" }).text).toBe("Only the owner and administrators will be able to open “Plan”.");
 });
@@ -110,7 +110,7 @@ it("lists everyone who loses access when all sharing stops, but not those who ke
 it("says what restoring the default gives, with the right and the public list", () => {
   const follow = (name: SharingPolicy["audience"]) => ({ policy: { audience: name, comments: true }, source: "folder" as const, sourceId: "f1", sourceName: "Launch" });
   const open = says({ kind: "follow" }, link("private", { follow: follow("public") }));
-  expect(open.text).toBe("“Plan” is then shared like its folder “Launch”, also when that changes. "
+  expect(open.text).toBe("“Plan” is then shared like its collection “Launch”, also when that changes. "
     + "Now: Private. After: Anyone with the link. It also appears in the public list. People and groups on the list keep their access. Comments are on.");
   const editing = says({ kind: "follow" }, link("login", { follow: follow("tenant"), viewerAccess: viewers("edit") }));
   expect(editing.text).toContain("Everyone else who uses the link loses access, except people and groups on the list. It can be edited by <tenant editors>.");

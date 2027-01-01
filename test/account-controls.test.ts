@@ -261,7 +261,7 @@ it("saves nothing once a shared library decides, or when the default changed jus
   expect(host.querySelector("#new-artifacts")!.textContent).toMatch(/changed somewhere else.*Your shared library decides this.*Anyone with the link/);
 });
 
-it("offers no choice while a shared library decides, and says when a shared folder does", async () => {
+it("offers no choice while a shared library decides, and says when a shared collection does", async () => {
   await settings({ "/me/sharing/scopes": { body: { enabled: true, policy: { audience: "anyone", comments: true } } } });
   expect(host.querySelector("#new-artifacts select, #new-artifacts [role=switch]")).toBeNull();
   expect(host.querySelector("#new-artifacts")!.textContent).toMatch(/Your shared library decides this\. To change it, run reslope folders share all\..*Anyone with the link/);
@@ -269,7 +269,7 @@ it("offers no choice while a shared library decides, and says when a shared fold
   root = createRoot(host);
   await settings({ "/me/sharing/summary": { body: { sharedFolders: ["f1"], allShared: false } } });
   expect(host.querySelector("#new-artifacts select")).not.toBeNull();
-  expect(host.querySelector("#new-artifacts")!.textContent).toContain("A shared folder decides for what goes into it.");
+  expect(host.querySelector("#new-artifacts")!.textContent).toContain("A shared collection decides for what goes into it.");
 });
 
 it("names the workspace only for a person with more than one", async () => {
