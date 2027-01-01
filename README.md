@@ -79,10 +79,11 @@ Connect Claude, ChatGPT, Codex, Cursor, or any other agent over [MCP](./docs/MCP
 
 ## Contributing
 
-People and coding agents are both welcome. [Good first issues](https://github.com/puroman/reslope/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) and [good second issues](https://github.com/puroman/reslope/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+second+issue%22) are reserved for outside contributors.
+[![Check on dev](https://github.com/puroman/reslope/actions/workflows/check.yml/badge.svg?branch=dev)](https://github.com/puroman/reslope/actions/workflows/check.yml?query=branch%3Adev)
 
-- Read [CONTRIBUTING.md](./CONTRIBUTING.md) before opening a pull request. Agents should also read [AGENTS.md](./AGENTS.md).
-- Search [existing issues](https://github.com/puroman/reslope/issues) first and follow the [issue rules](docs/ISSUES.md) before starting work.
+- Start with the [contributor quickstart](./CONTRIBUTING.md#quickstart-for-contributors). Coding agents should also read [AGENTS.md](./AGENTS.md).
+- [Good first issues](https://github.com/puroman/reslope/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) and [good second issues](https://github.com/puroman/reslope/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+second+issue%22) are reserved for outside contributors.
+- Browse [help wanted](https://github.com/puroman/reslope/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22) and read the [issue rules](docs/ISSUES.md). [Discussions](https://github.com/puroman/reslope/discussions) are coming soon.
 - Report security issues privately via [SECURITY.md](./SECURITY.md).
 
 ## License
