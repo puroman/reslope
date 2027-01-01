@@ -22,7 +22,7 @@ async function routePaths(values: Record<string, string>) {
 
 for (const basePath of ["", "/tools"]) {
   test("The shipped interface runs without the web server at " + (basePath || "/"), async t => {
-    const { browser, shipped, traffic, gateway, database, publish, signIn } = await startDesktop(t, basePath);
+    const { browser, shipped, traffic, gateway, database, publish, signIn } = await startDesktop(t, basePath, true);
     // A picture at another host must not be requested.
     await database.pool.query("UPDATE users SET avatar_url='https://pictures.example.test/owner.png'");
     const slug = await publish("<!doctype html><title>Q</title><h1>Net revenue grew</h1>", "Quarter in review");
@@ -35,6 +35,15 @@ for (const basePath of ["", "/tools"]) {
     page.on("console", message => { if (/Content Security Policy/i.test(message.text())) failures.push(message.text() + " in " + message.location().url); });
 
     await page.setViewport({ width: 1280, height: 800 });
+    await page.goto(gateway.publicUrl + "/");
+    await page.evaluate(async base => {
+      const body = new FormData();
+      body.set("mode", "paste");
+      body.set("title", "Browser draft");
+      body.set("html", "<h1>Before sign-in</h1>");
+      const response = await fetch(base + "/api/v1/artifacts", { method: "POST", body });
+      if (!response.ok) throw Error("Draft creation failed: " + response.status);
+    }, gateway.publicUrl);
     await signIn(page);
     // The material of the window shows through the open sidebar: nothing from it up to the page may have a fill.
     await page.waitForSelector("#feed-filters", { visible: true });
@@ -78,12 +87,47 @@ for (const basePath of ["", "/tools"]) {
       return (await response.json()).token as string;
     }, `${gateway.publicUrl}/api/v1/artifacts/${slug}/shares`);
     assert.ok(share);
-    for (const path of await routePaths({ ":slug": slug, ":token": share, ":id": "unknown", ":account": "a".repeat(64) })) {
+    const collection = await page.evaluate(async (base, slug) => {
+      const url = base + "/api/v1/me/sharing/scopes";
+      const send = async (body?: object, address = url, method = body ? "POST" : "GET") => {
+        const response = await fetch(address, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+        if (!response.ok) throw Error("Sharing fixture failed: " + response.status);
+        return response.json();
+      };
+      const folders = base + "/api/v1/me/folders";
+      const { folder } = await send({ name: "Research" }, folders);
+      await send({ slug, folderId: folder.id }, folders + "/assignments", "PUT");
+      const scope = { folderId: folder.id, enabled: true, policy: { audience: "login", comments: false } };
+      const { confirmation } = await send(scope);
+      await send({ ...scope, confirmation });
+      return (await send(undefined, url + "?folderId=" + folder.id)).url.split("/c/")[1] as string;
+    }, gateway.publicUrl, slug);
+    const reader = "/s/" + slug, launch = "/launch/unknown/" + "a".repeat(64);
+    // The text must come from the loaded screen. Retired addresses also specify their destination.
+    const home = basePath ? "" : "/";
+    const screens: Record<string, [string, string?]> = {
+      "/": ["Quarter in review"], "/explore": ["Public release", home + "?scope=public"],
+      "/me/sharing": ["Who can open them", "/account?tab=sharing"], "/me/claim": ["Browser draft", "/account?tab=claim"],
+      "/notifications": ["Nothing new", "/inbox"], "/publish-from-page": ["Quarter in review", home],
+      [reader + "/edit"]: ["Quarter in review", reader],
+      "/admin/": ["reslope login --allow admin"], "/tenants": ["reslope login --allow workspace"], "/authorization": ["reslope login --allow workspace"],
+      "/me": ["Quarter in review", home + "?scope=owned"], "/oauth/authorize": ["Connect an application"], "/activate": ["Allow a program"],
+      "/account": ["Who can open them"], "/inbox": ["Nothing new"], "/notifications/unknown": ["You cannot open this discussion"],
+      "/for-agents": ["This page opens in your browser."], "/for-agents/reference": ["Full publishing guide"],
+      ["/c/" + collection]: ["Quarter in review"], ["/v/" + share]: ["Quarter in review"],
+      [reader + "/comments"]: ["No open comments", reader + "?comments=all"], [launch]: ["Can’t open this shortcut"],
+      [reader + "/"]: ["Quarter in review"], "/unknown": ["Page not found"],
+    };
+    for (const route of await routePaths({ ":slug": slug, ":token": share, ":id": "unknown", ":account": "a".repeat(64) })) {
+      const path = route === "/c/" + share ? "/c/" + collection : route;
+      assert.ok(screens[path], "Missing screen expectation for " + path);
+      const [text, destination = path] = screens[path];
       await page.goto(gateway.publicUrl + path);
-      await page.waitForFunction(() => document.querySelector("#app")!.childElementCount && document.title)
-        .catch(cause => { throw new Error([path + " stayed empty", ...failures].join("\n"), { cause }); });
+      await page.waitForFunction(text => document.title && document.body.innerText.includes(text), {}, text)
+        .catch(async cause => { throw new Error([path + " expected " + text, page.url(), await page.evaluate(() => document.body.innerText), ...failures].join("\n"), { cause }); });
       // Puppeteer's own idle check still counts the live updates of pages that are gone.
       for (let seen = -1; seen < requests.length;) { seen = requests.length; await delay(400); }
+      assert.equal(page.url(), gateway.publicUrl + destination, path);
       assert.equal(/^(Page not found|Access denied|Could not load this page)/.test(await page.title()), path === "/unknown", path);
       if (path.startsWith("/for-agents")) assert.ok(await page.$(`main a[target=_blank][rel=noopener][href="${basePath}${path}"]`), path);
       assert.deepEqual(failures.splice(0).map(failure => path + ": " + failure), []);
