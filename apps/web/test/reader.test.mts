@@ -1019,7 +1019,7 @@ test("Share creates a named app invitation, confirms revocation and lets a membe
   assert.deepEqual(writes[2], { accountId });
 });
 
-test("mobile handoff offers the browser, remembers opt-out and never opens edit links", async t => {
+test("mobile handoff keeps manual opening after opt-out, resumes on the next visit and excludes edit links", async t => {
   const api = await startFixtureApi(t, { readerFixture: true });
   const origin = "https://pages.example.test";
   api.routeWeb(await startWeb(t, api.apiUrl, { publicUrl: origin }));
@@ -1057,8 +1057,22 @@ test("mobile handoff offers the browser, remembers opt-out and never opens edit 
   await visit();
   await page.waitForSelector(banner + " button:nth-child(3)");
   assert.deepEqual(opens.map(url => new URL(url).searchParams.get("url")), [origin + "/s/q3"]);
-  await page.click(banner + " button:nth-child(3)");
+  const toggle = banner + " button:nth-child(3)";
+  const label = () => page.$eval(toggle, button => button.textContent);
+  await page.click(toggle);
+  assert.equal(await label(), "Turn on automatic opening");
   await visit();
+  await page.waitForSelector(toggle);
+  assert.equal(await label(), "Turn on automatic opening");
   assert.equal(opens.length, 1);
-  assert.equal(await page.$(banner), null);
+  await page.click(banner + " button:first-child");
+  assert.equal(opens.length, 2);
+  assert.equal(opens[1], opens[0]);
+  await page.click(toggle);
+  assert.equal(await label(), "Turn off automatic opening");
+  assert.equal(opens.length, 2, "changing the preference leaves this page open");
+  await visit();
+  await page.waitForSelector(toggle);
+  assert.equal(await label(), "Turn off automatic opening");
+  assert.deepEqual(opens, [opens[0], opens[0], opens[0]]);
 });

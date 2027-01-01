@@ -248,7 +248,7 @@ A tap on any card opens [`ArtifactPage`](src/screens/artifact.tsx): the artifact
 - **A document without pages**, because the server could not make them, can only be downloaded, and the web view takes no downloads. The app names it and offers the browser. It knows one by its kind together with `downloads`.
 - **Quick to open:** on an emulator the page asks for its first file 0.1 seconds after the tap, or 0.3 the first time, when Android starts its web view. The emptying of what is stored takes less than 0.1 of that, because the server lets a page keep nothing.
 
-Approving mobile sign-in leaves a one-year HttpOnly marker on that server in the system browser. It contains no credentials. On a phone, the reader tries to open the app once when the marker is present. Choose "Continue in browser" for that visit or "Turn off automatic opening" for this server in this browser. Without the marker, tap "Open in the app" to switch manually.
+Approving mobile sign-in leaves a one-year HttpOnly marker on that server in the system browser. It contains no credentials. On a phone, the reader tries to open the app once when the marker is present. Choose "Continue in browser" for that visit or "Turn off automatic opening" for this server in this browser. You can still tap "Open in the app" after turning automatic opening off or when the marker is absent. Choose "Turn on automatic opening" to resume on the next visit.
 
 [Compare the reader and Add server screens](../../docs/images/mobile-open-links.png).
 
