@@ -2,8 +2,9 @@ import sharp from "sharp";
 import { readFileSync, writeFileSync } from "node:fs";
 
 import identity from "../packages/contracts/src/identity.json" with { type: "json" };
-import { drawings } from "./design/icons.mjs";
-import { markColor } from "../packages/contracts/src/look.mjs";
+import { drawings } from "../packages/contracts/src/icons.mjs";
+import { ico } from "../apps/web/src/ico.ts";
+import { markColor } from "./design/palette.mjs";
 
 /** The dots in the layered icon: the middle and the radius of each. The flat icons for phones show the same ones. */
 const dots = [...readFileSync("apps/mobile/assets/Reslope.icon/Assets/0-dots.svg", "utf8").matchAll(/M(\d+) (\d+)a(\d+) /g)].map(([, x, y, r]) => [Number(x) + Number(r), Number(y), Number(r)]);
@@ -11,20 +12,6 @@ const { square, phone, android, androidGlass, androidCanvas, iconSvg, social, ba
 /** The layered icon is glass, which only Icon Composer draws. Its export is icon.png, and Android gets the shapes cut out of it. A mark in one color has no glass version, so both are drawn flat. */
 const glass = typeof identity.mark !== "string";
 const png = (svg) => sharp(Buffer.from(svg)).png({ compressionLevel: 9 }).toBuffer();
-
-function ico(images) {
-  const header = Buffer.alloc(6 + 16 * images.length);
-  header.writeUInt16LE(0, 0); header.writeUInt16LE(1, 2); header.writeUInt16LE(images.length, 4);
-  let offset = header.length;
-  images.forEach(({ size, data }, i) => {
-    const e = 6 + 16 * i;
-    header.writeUInt8(size >= 256 ? 0 : size, e); header.writeUInt8(size >= 256 ? 0 : size, e + 1);
-    header.writeUInt16LE(1, e + 4); header.writeUInt16LE(32, e + 6);
-    header.writeUInt32LE(data.length, e + 8); header.writeUInt32LE(offset, e + 12);
-    offset += data.length;
-  });
-  return Buffer.concat([header, ...images.map((image) => image.data)]);
-}
 
 writeFileSync("public/icon.svg", iconSvg);
 writeFileSync("public/brand/social.png", await png(social));

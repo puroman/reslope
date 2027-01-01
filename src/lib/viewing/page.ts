@@ -107,6 +107,7 @@ export interface PageFrame {
   /** Where this page's relative links start, when that is not `root`. */
   base?: string;
   document?: boolean;
+  comment?: typeof tokens.comment;
   packaged?: boolean;
   readerBinding?: string;
   database?: boolean;
@@ -115,8 +116,8 @@ export interface PageFrame {
   forApp?: boolean;
 }
 
-export function framePage(html: string, { root, mount, reader, path, base = root, document = false, packaged = false, readerBinding, database, comments, forApp }: PageFrame): string {
-  const comment = [path, reader, document, root, packaged] as const;
+export function framePage(html: string, { root, mount, reader, path, base = root, document = false, packaged = false, readerBinding, database, comments, forApp, comment: look }: PageFrame): string {
+  const comment = [path, reader, document, root, packaged, look] as const;
   const composer = comments && readerBinding && reader !== "*" ? commentPreviewInvocation(...comment) : undefined;
   return insertInHead(html,
     pageStart(base, mount, packaged ? root : null) + previewInteractionBootstrap() + (composer ? "" : commentPreviewBootstrap(...comment)) + previewCanvasBootstrap(reader, forApp) + (forApp ? previewFrameBootstrap(reader, root) + script(ANDROID_KEEPS_PLACE) : "") +

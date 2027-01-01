@@ -234,6 +234,7 @@ async function requestJson(request: IncomingMessage) {
 export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath = "", signInEnabled = true, signInProvider, folderPreview = false, readerFixture = false, templateLibrary = false, liveSetup = false, focusSurfaces = false, collectionTags, mixedFeed = false, librarySearch = false, collections = 0, collectionEntries = false, port = 0 }: { /** How many the designer has, where three are not enough. */ collections?: number; /** Whether the server lists collections alone. */ collectionEntries?: boolean; librarySearch?: boolean; /** "named" says so and then answers without entries, like a server that went back to an older version. */ mixedFeed?: boolean | "named"; apiPath?: string; signInEnabled?: boolean; signInProvider?: "google"; folderPreview?: boolean; readerFixture?: boolean; /** "records" is a server whose saved templates have a picture, an author, a date and an address. */ templateLibrary?: boolean | "existing" | "records"; liveSetup?: boolean; focusSurfaces?: boolean; /** Those of the collection. Without them the server is one that has none. */ collectionTags?: string[]; port?: number } = {}) {
   let status = 200;
   let displayName = "Sample Workspace";
+  let look = {};
   const requests: RecordedRequest[] = [];
   const approvals: any[] = [];
   const unlocks: any[] = [];
@@ -331,7 +332,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
     if (url.pathname === apiPath + "/api/v1/instance") {
       response.writeHead(status);
       return response.end(JSON.stringify(status === 200 ? {
-        displayName, signInEnabled, ...((templateLibrary || mixedFeed || librarySearch || collectionEntries) && { features: [...templateLibrary ? templateLibrary === "existing" ? ["template-library"] : ["template-library", "start-private", ...templateLibrary === "records" ? ["template-records", "template-address"] : []] : [], ...mixedFeed ? ["mixed-feed"] : [], ...librarySearch ? ["library-search"] : [], ...collectionEntries ? ["collection-entries"] : []] }), ...(signInProvider && { signInProvider }), guestSignInEnabled: signInEnabled,
+        displayName, ...look, signInEnabled, ...((templateLibrary || mixedFeed || librarySearch || collectionEntries) && { features: [...templateLibrary ? templateLibrary === "existing" ? ["template-library"] : ["template-library", "start-private", ...templateLibrary === "records" ? ["template-records", "template-address"] : []] : [], ...mixedFeed ? ["mixed-feed"] : [], ...librarySearch ? ["library-search"] : [], ...collectionEntries ? ["collection-entries"] : []] }), ...(signInProvider && { signInProvider }), guestSignInEnabled: signInEnabled,
       } : { error: "Synthetic internal details" }));
     }
     if (url.pathname === apiPath + "/api/v1/explore") {
@@ -782,6 +783,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
     publish(slug: string, title: string) { published.unshift({ ...memberSites[1], slug, title, updatedAt: Date.now() }); },
     fail() { status = 503; },
     recover() { status = 200; },
+    setLook(value: { color?: string; theme?: string; mark?: string }) { look = value; },
     setDisplayName(value: string) { displayName = value; },
   };
 }

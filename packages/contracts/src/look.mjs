@@ -377,10 +377,26 @@ function effectDeclarations(mode) {
   ];
 }
 
-function renderColors(modes, themed) {
+function palette(accent, themed) {
+  return Object.fromEntries(Object.entries(theme({ accent })).map(([mode, colors]) => [mode, tinted(colors, themed)]));
+}
+
+/** Keep the same selectors and order as the bundled sheet, including panels over an artifact. */
+export function instanceStyles({ color = inputs.accent, theme = inputs.theme } = {}) {
+  if (color === inputs.accent && theme === inputs.theme) return "";
+  return renderColors(palette(color, theme), theme, palette(inputs.accent, inputs.theme))
+    .replace(/\s+/g, " ").replace(/\s*([{};:,])\s*/g, "$1").trim();
+}
+
+function renderColors(modes, themed, defaults) {
   function declarations(mode) {
+    const colors = colorDeclarations(modes[mode], mode, tinted(steps[mode], themed));
+    if (defaults) {
+      const bundled = new Set(colorDeclarations(defaults[mode], mode, tinted(steps[mode], inputs.theme)));
+      return colors.filter(line => !bundled.has(line));
+    }
     return [
-      ...colorDeclarations(modes[mode], mode, tinted(steps[mode], themed)),
+      ...colors,
       ...effectDeclarations(mode),
       `color-scheme: ${mode};`,
     ];
@@ -390,10 +406,13 @@ function renderColors(modes, themed) {
   // A panel over an artifact is light or dark as the artifact is, whatever the theme.
   const over = tone => `html[data-canvas-tone="${tone}"] [data-on-canvas]`;
   const quiet = (mode, where) => { const color = formatColor(tinted(panels[mode], themed).quiet); return `${where} { --muted-foreground: ${color}; --color-text-secondary: ${color}; }\n`; };
-  return `${over("light")}, :root {\n  ${light.join("\n  ")}\n}\n` +
+  if (!light.length && !dark.length) return "";
+  const blocks = `${over("light")}, :root {\n  ${light.join("\n  ")}\n}\n` +
     `${over("dark")}, html[data-theme="dark"] {\n  ${dark.join("\n  ")}\n}\n` +
-    `@media (prefers-color-scheme: dark) {\n  html:not([data-theme]) {\n    ${dark.join("\n    ")}\n  }\n}\n` +
-    // Without an artifact it is light or dark as the page.
+    `@media (prefers-color-scheme: dark) {\n  html:not([data-theme]) {\n    ${dark.join("\n    ")}\n  }\n}\n`;
+  if (defaults && themed === inputs.theme) return blocks;
+  // Without an artifact it is light or dark as the page.
+  return blocks +
     quiet("light", "[data-on-canvas]") + quiet("dark", 'html[data-theme="dark"] [data-on-canvas]') +
     `@media (prefers-color-scheme: dark) { ${quiet("dark", "html:not([data-theme]) [data-on-canvas]").trim()} }\n` +
     quiet("light", over("light")) + quiet("dark", over("dark"));
@@ -576,7 +595,7 @@ const serverTokens = (modes, accent) => ({
 });
 
 export function generate({ accent = inputs.accent, theme: themed = inputs.theme } = {}) {
-  const modes = Object.fromEntries(Object.entries(theme({ accent })).map(([mode, colors]) => [mode, tinted(colors, themed)]));
+  const modes = palette(accent, themed);
   const colors = renderColors(modes, themed);
   const css = header + colors +
     `\n:root {${type}${scales}  --duration-progress: 1s;\n  --color-preview-light: ${browserColors.previewLight};\n  --color-preview-dark: ${browserColors.previewDark};\n  --blur: saturate(1.6) blur(18px); --blur-panel: saturate(1.8) blur(10px);\n}\n` + phone + motionAndTransparency;

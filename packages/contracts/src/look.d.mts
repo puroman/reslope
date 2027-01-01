@@ -10,3 +10,4 @@ export function generate(options?: { accent?: string; theme?: InstanceTheme }): 
 export function checkPalettes(files: Record<"tokens.css" | "native.css", string>): string[];
 export function checkPairs(label: string, colors: Record<string, string>, pairs: string[][], required?: number): string[];
 export function checkDesktop(tint: (color: string) => Record<string, string>): string[];
+export function instanceStyles(instance?: { color?: string; theme?: InstanceTheme }): string;

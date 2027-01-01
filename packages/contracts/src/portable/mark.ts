@@ -6,15 +6,15 @@ export function isInstanceMark(value: unknown): value is string {
   const number = /[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/y;
   const space = /[ \t\r\n]*/y;
   let at = 0, command = "", drawn = false;
-  function skipSpace() {
+  const skipSpace = () => {
     space.lastIndex = at;
-    space.test(value as string);
+    space.test(value);
     at = space.lastIndex;
-  }
+  };
   skipSpace();
   while (at < value.length) {
     const next = value[at].toUpperCase();
-    const explicit = Object.hasOwn(arity, next);
+    const explicit = /[a-zA-Z]/.test(value[at]) && Object.hasOwn(arity, next);
     if (explicit) {
       command = next;
       at++;

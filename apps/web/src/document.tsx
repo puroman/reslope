@@ -1,3 +1,4 @@
+import { instanceStyles } from "@reslope/contracts/look";
 import { AGENT_HELP_HEADER, agentRecovery } from "@reslope/contracts/agent-recovery";
 import { BRAND_CARD_SIZE, CARD_IMAGE_SEGMENT, instanceBrand } from "@reslope/contracts/brand-card";
 import { previewLoadTrackerScript } from "@reslope/ui/comments/preview-load";
@@ -36,7 +37,8 @@ export function Document({ data, children }: { data: ShellPage; children: ReactN
   if (!state) throw new Error("Missing document state");
   const t = translator(data.locale);
   const brand = instanceBrand(data.instance?.displayName);
-  const name = launch ? "Reslope" : brand.displayName;
+  const name = brand.displayName;
+  const styles = instanceStyles(data.instance);
   const share = data.page === "share" ? data.share : undefined;
   const publicShare = share?.kind === "read" && share.publicCard ? share : undefined;
   const shareDescription = publicShare ? publicShare.description
@@ -126,6 +128,7 @@ export function Document({ data, children }: { data: ShellPage; children: ReactN
         {socialDescription && <meta name="twitter:description" content={socialDescription} />}
         {state.fonts?.map(href => <link key={href} rel="preload" as="font" type="font/woff2" href={href} crossOrigin="anonymous" />)}
         {state.styles.map(href => <link key={href} rel="stylesheet" href={href} />)}
+        {styles && <style data-instance="" dangerouslySetInnerHTML={{ __html: styles }} />}
       </head>
       <body>
         {children}

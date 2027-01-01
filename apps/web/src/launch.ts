@@ -8,10 +8,10 @@ export function launchAddress(url: URL, basePath: string) {
   return { target, icon };
 }
 
-export function launchManifest(target: LaunchTarget, icon: ShortcutIcon, basePath: string) {
+export function launchManifest(target: LaunchTarget, icon: ShortcutIcon, basePath: string, name = "Reslope") {
   const id = new URL(launchUrl(target)).pathname;
   return {
-    id, start_url: id + iconQuery(icon), scope: id, name: "Reslope", short_name: "Reslope", display: "standalone",
+    id, start_url: id + iconQuery(icon), scope: id, name, short_name: name, display: "standalone",
     icons: ([192, 512] as const).map(size => ({ src: basePath + iconPath(icon, size), type: "image/png", sizes: size + "x" + size })),
   };
 }
