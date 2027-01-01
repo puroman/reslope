@@ -2,7 +2,7 @@ import tokens from "@/lib/server-tokens.generated.json" with { type: "json" };
 import { defaultTreeAdapter, parse, type DefaultTreeAdapterTypes } from "parse5";
 import { dataRuntimeBootstrap } from "@/lib/artifact-data-runtime";
 import { commentPreviewBootstrap, commentPreviewInvocation } from "@/lib/comment-bridge";
-import { ANDROID_KEEPS_PLACE, previewCanvasBootstrap, previewFrameBootstrap, TOUCH_KEEPS_PLACE } from "@/lib/preview-canvas";
+import { ANDROID_KEEPS_PLACE, previewCanvasBootstrap, previewFrameBootstrap } from "@/lib/preview-canvas";
 import { previewInteractionBootstrap } from "@/lib/preview-interaction";
 import { previewLocationBootstrap } from "@/lib/preview-location";
 import { mediaTag } from "@reslope/contracts/package-contract";
@@ -119,7 +119,7 @@ export function framePage(html: string, { root, mount, reader, path, base = root
   const comment = [path, reader, document, root, packaged] as const;
   const composer = comments && readerBinding && reader !== "*" ? commentPreviewInvocation(...comment) : undefined;
   return insertInHead(html,
-    pageStart(base, mount, packaged ? root : null) + previewInteractionBootstrap() + (composer ? "" : commentPreviewBootstrap(...comment)) + previewCanvasBootstrap(reader, forApp) + (forApp ? previewFrameBootstrap(reader, root) + script(ANDROID_KEEPS_PLACE) : document ? script(TOUCH_KEEPS_PLACE) : "") +
+    pageStart(base, mount, packaged ? root : null) + previewInteractionBootstrap() + (composer ? "" : commentPreviewBootstrap(...comment)) + previewCanvasBootstrap(reader, forApp) + (forApp ? previewFrameBootstrap(reader, root) + script(ANDROID_KEEPS_PLACE) : "") +
     previewLocationBootstrap() + runtimeScript(readerBinding, reader, database, composer));
 }
 

@@ -30,7 +30,7 @@ function servePreview(request: IncomingMessage, response: ServerResponse) {
     response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
     response.end(`<!doctype html><head>${bridge}</head><body style="margin:0;font:16px sans-serif"><main style="padding:80px 40px">
       <h1>${file} in ${version}</h1><a href="next.html?__artifact_version=${version}">Next</a><p style="margin:0 0 900px">Quarterly figures for the field team.</p>
-      <canvas data-comment-page="2" data-comment-file="${file}" width="300" height="200" style="background:#dde"></canvas>
+      <div id="chart" style="width:300px;height:120px;background:#dde">Chart</div>
       ${previews.slowPicture ? '<img src="slow.png">' : ""}${previews.goesOn ? '<p style="height:900px">More</p>' : ""}</main>`);
   });
   return true;
@@ -47,12 +47,13 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
     }));
   });
 
-  /** A comment on a heading, on the whole file, or on a region of page 2. */
+  /** A comment on a heading, on the whole file, on a chart or on a previously pinned PDF page. */
   function comment(body: string, { file = "index.html", version = "v2", at = "heading", available = true, quote }: {
-    file?: string; version?: string; at?: "heading" | "file" | "page"; available?: boolean; quote?: string } = {}) {
+    file?: string; version?: string; at?: "heading" | "file" | "page" | "chart"; available?: boolean; quote?: string } = {}) {
     const id = api.add("u-ben", body, { version });
     const anchors: Record<typeof at, CommentAnchor> = {
       heading: { kind: "html", schemaVersion: 1, filePath: file, selector: quote ? "h6" : "h1", quote: { exact: quote ?? `${file} in ${version}` }, viewport: { width: 1280, height: 800 } },
+      chart: { kind: "html", schemaVersion: 1, filePath: file, selector: "#chart", viewport: { width: 390, height: 844 } },
       file: { kind: "document", schemaVersion: 1, filePath: file },
       page: { kind: "pdf", schemaVersion: 1, filePath: "report.pdf", page: 2, region: { kind: "rect", rect: { x: 0.1, y: 0.1, width: 0.5, height: 0.5 } } },
     };
@@ -140,18 +141,10 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
     expect(await notices()).toEqual([]);
   });
 
-  it("opens a PDF beside the first page for a comment in it, also on another version", async () => {
+  it("opens a stored PDF discussion without pointing at a page", async () => {
     await link(comment("This chart", { at: "page" }));
     await opened("This chart");
-    await pointed();
-    expect(previews.asked).toEqual(["v2 index.html", "v2 report.pdf"]);
-    await follow(comment("The chart before", { at: "page", version: "v1" }));
-    await opened("The chart before");
-    await pointed();
-    expect(previews.asked).toHaveLength(2);
-    await original("The chart before");
-    await shows("report.pdf in v1");
-    await pointed();
+    await shows("report.pdf in v2");
     expect(await notices()).toEqual([]);
   });
 
@@ -530,7 +523,7 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
   });
 
   it("makes the sheet small above the keyboard and scrolls the place into what is left", async () => {
-    const page = desk.page(), id = comment("About the chart. ".repeat(60), { at: "page" });
+    const page = desk.page(), id = comment("About the chart. ".repeat(60), { at: "chart" });
     previews.goesOn = true;
     await page.setViewport({ width: 390, height: 844 });
     await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
@@ -568,7 +561,7 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
     await arrive();
     await begin();
     await (await frame()).evaluate(() => scrollTo(0, 700));
-    await (await frame()).locator("canvas").click();
+    await (await frame()).locator("#chart").click();
     await page.waitForSelector(".comment-composer-sheet");
     await keyboard(336);
     await expect.poll(async () => {

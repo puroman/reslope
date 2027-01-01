@@ -4,7 +4,7 @@ import { basename } from "node:path";
 import { type Command, InvalidArgumentError } from "commander";
 import { store } from "./admin-file.js";
 import { when } from "./admin-shared.js";
-import { range, reads } from "./arguments.js";
+import { reads } from "./arguments.js";
 import type { Session } from "./cli.js";
 import type { CommentScope, CommentThread, Picture, ReslopeClient, SiteText } from "./client.js";
 import { commentTools, refuse } from "./comments-write.js";
@@ -21,21 +21,20 @@ const QUOTE = 2000, PICTURES = 4, PICTURE_BYTES = 5 * 1024 * 1024;
 const READ = 300_000;
 const escaped = (text: string) => text.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
 
-export interface Place { quote?: string; page?: number; at?: number[] }
+export interface Place { quote?: string; at?: number[] }
 export interface Extras { image?: string[]; mention?: string[] }
 
 function parseAt(value: string) {
   const parts = value.split(",").map(part => part.trim()), numbers = parts.map(Number), [x, y, width, height] = numbers;
   if (![2, 4].includes(parts.length) || !parts.every(part => /^\d+(\.\d+)?$/.test(part))) throw new InvalidArgumentError(t("give X,Y or X,Y,WIDTH,HEIGHT in percent, for example 40,25"));
   if (numbers.some(number => number > 100)) throw new InvalidArgumentError(t("each number is a percentage from 0 to 100"));
-  if (parts.length === 4 && (!width || !height || x + width > 100 || y + height > 100)) throw new InvalidArgumentError(t("the area needs a width and a height, and must end inside the picture or page"));
+  if (parts.length === 4 && (!width || !height || x + width > 100 || y + height > 100)) throw new InvalidArgumentError(t("the area needs a width and a height, and must end inside the picture"));
   return numbers;
 }
 const several = (value: string, before: string[] = []) => [...before, value];
 export const placeOptions = (command: Command) => command
   .option("--quote <text>", t("a passage of a web page, as the page shows it"))
-  .option("--page <n>", t("a page of a PDF"), range(1_000_000, "page must be an integer from 1"))
-  .option("--at <place>", t("a point X,Y or an area X,Y,WIDTH,HEIGHT in a picture or on a PDF page, in percent from the top left"), parseAt);
+  .option("--at <place>", t("a point X,Y or an area X,Y,WIDTH,HEIGHT in a picture, in percent from the top left"), parseAt);
 export const extraOptions = (command: Command) => command
   .option("--image <file>", t("a PNG, JPEG or WebP picture of at most 5 MB (repeatable, up to 4)"), several)
   .option("--mention <who>", t("a person whose @name is in the text: their whole email address or user ID (repeatable)"), several);
@@ -149,28 +148,21 @@ async function checkQuote(c: ReslopeClient, slug: string, versionId: string, fil
 }
 
 /** Before anything is sent: options that never fit together. */
-export function checkPlace({ quote, page, at }: Place) {
+export function checkPlace({ quote, at }: Place) {
   if (quote === undefined) return;
-  if (page !== undefined || at) usage("--quote is for a web page, --page for a PDF, and --at for a picture or a PDF page. Use what fits the file");
+  if (at) usage("--quote is for a web page and --at for a picture. Use what fits the file");
   const { length } = quote.trim().replace(/\s+/g, " ");
   if (!length) usage("The quote is empty");
   if (length > QUOTE) usage(t("The quote has {n} characters. The server takes at most {max}", { n: length, max: QUOTE }));
 }
-/** What the comment is about, in the words of the server. With `uniqueQuote`, it checks the passage itself. `named`: the file is from the command line. */
-export async function anchorOf(c: ReslopeClient, slug: string, versionId: string, file: string, named: boolean, isDocument: boolean, { quote, page, at }: Place): Promise<{ anchor: { filePath: string; [field: string]: unknown }; uniqueQuote?: true }> {
+/** What the comment is about, in the words of the server. With `uniqueQuote`, it checks the passage itself. */
+export async function anchorOf(c: ReslopeClient, slug: string, versionId: string, file: string, isDocument: boolean, { quote, at }: Place): Promise<{ anchor: { filePath: string; [field: string]: unknown }; uniqueQuote?: true }> {
   const target = { schemaVersion: 1, filePath: file };
-  if (quote === undefined && page === undefined && !at) return { anchor: { kind: "document", ...target } };
-  if (isDocument && !named && !/\.pdf$/i.test(file)) {
-    const { outline = [] } = await c.readText(slug, { versionId, maxChars: 1 }), pdf = outline.find(row => /\.pdf$/i.test(row.file));
-    if (!pdf) usage("This document has no PDF pages, so a comment can only be about all of it. Leave out --quote, --page and --at");
-    target.filePath = pdf.file;
-  }
+  if (quote === undefined && !at) return { anchor: { kind: "document", ...target } };
   const name = target.filePath, region = at && (at.length === 2 ? { kind: "point", point: { x: at[0] / 100, y: at[1] / 100 } } : { kind: "rect", rect: { x: at[0] / 100, y: at[1] / 100, width: Math.min(at[2] / 100, 1 - at[0] / 100), height: Math.min(at[3] / 100, 1 - at[1] / 100) } });
-  if (/\.pdf$/i.test(name)) return page === undefined ? usage(t("{file} is a PDF. Name the page with --page, and a place on it with --at", { file: name }))
-    : { anchor: { kind: "pdf", ...target, page, region: region ?? { kind: "rect", rect: { x: 0, y: 0, width: 1, height: 1 } } } };
-  if (/\.(png|jpe?g|webp|gif|avif|svg)$/i.test(name)) return region && page === undefined ? { anchor: { kind: "image", ...target, region } } : usage(t("{file} is a picture. Name a place in it with --at only", { file: name }));
-  if (isDocument || !/\.html?$/i.test(name)) return usage(t("{file} is no web page, picture or PDF, so a comment can only be about all of it. Leave out --quote, --page and --at", { file: name }));
-  if (quote === undefined) return usage(t("{file} is a web page. Name a passage with --quote, or a picture or PDF of the artifact with --file", { file: name }));
+  if (/\.(png|jpe?g|webp|gif|avif|svg)$/i.test(name)) return region ? { anchor: { kind: "image", ...target, region } } : usage(t("{file} is a picture. Name a place in it with --at only", { file: name }));
+  if (isDocument || !/\.html?$/i.test(name)) return usage(t("{file} is no web page or picture, so a comment can only be about all of it. Leave out --quote and --at", { file: name }));
+  if (quote === undefined) return usage(t("{file} is a web page. Name a passage with --quote, or a picture of the artifact with --file", { file: name }));
   const exact = quote.trim().replace(/\s+/g, " "), uniqueQuote = (await c.features()).includes("comments-unique-quote") || undefined;
   if (!uniqueQuote) await checkQuote(c, slug, versionId, name, exact);
   // The whole page and a window of one pixel: only a browser knows more, and the reader finds the passage by its words.

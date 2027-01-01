@@ -260,7 +260,7 @@ it("takes the reason from what a program says, and after it was ready only a ful
   }
   // All at once, because one after the other they need a good part of the time limit.
   await Promise.all([
-    ["Cannot find module '@napi-rs/canvas'", "parts", "failed"], ["Another Reslope server is using this library", "in-use", "failed"],
+    ["Cannot find module '@hyzyla/pdfium'", "parts", "failed"], ["Another Reslope server is using this library", "in-use", "failed"],
     ["A newer version of Reslope has used this library", "newer", "failed"], ["No space left on device", "disk-full", "disk-full"],
     ["Could not initialize PostgreSQL (53100).", "disk-full", "disk-full"], ["Tide table", "failed", "failed"],
   ].map(async ([words, before, after]) => assert.deepEqual(await Promise.all([reason(words!, false), reason(words!, true)]), [before, after], words)));

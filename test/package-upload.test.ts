@@ -378,7 +378,7 @@ describe("Media on a package page", () => {
     const { slug } = await publish({ "index.html": "x", "docs/notes.pdf": "%PDF", "docs/Read me.md": written, "data.json": "{}" }, { folder: {} });
     const pdf = await servePreviewFile(slug, ["docs", "notes.pdf"], { navigation: true });
     expect(pdf.status).toBe(200);
-    expect(String(pdf.body)).toContain('id="stage"');
+    expect(String(pdf.body)).toContain('src="docs/notes.pdf?__artifact_inline=1"');
     expect(String(pdf.body)).not.toMatch(/Download|\?dl=|download=/);
     const bytes = await servePreviewFile(slug, ["docs", "notes.pdf"]);
     expect([bytes.status, bytes.headers["content-type"]]).toEqual([200, "application/pdf"]);
@@ -393,11 +393,10 @@ describe("Media on a package page", () => {
     expect((await servePreviewFile(slug, ["data.json"])).headers["content-type"]).toContain("application/json");
   });
 
-  it("takes comments on a PDF page and on a text file of a package", async () => {
+  it("takes whole-file comments on a PDF and a text file of a package", async () => {
     const { siteId, versionId } = await publish({ "docs/notes.pdf": new TextDecoder().decode(buildCommentPdf(2)), "docs/plan.md": "# Tides" }, { folder: {} });
     const comment = async (anchor: Parameters<typeof prepareCommentEvidence>[2]) => prepareCommentEvidence((await getSite(siteId))!, (await getVersion(versionId))!, anchor);
-    expect(await comment({ kind: "pdf", schemaVersion: 1, filePath: "docs/notes.pdf", page: 2, region: { kind: "rect", rect: { x: 0, y: 0, width: 1, height: 1 } } }))
-      .toMatchObject({ excerpt: "Page 2 of 2", rendition: { filePath: "docs/notes.pdf" } });
+    expect(await comment({ kind: "document", schemaVersion: 1, filePath: "docs/notes.pdf" })).toMatchObject({ excerpt: null });
     expect(await comment({ kind: "document", schemaVersion: 1, filePath: "docs/plan.md" })).toMatchObject({ excerpt: null });
   });
 

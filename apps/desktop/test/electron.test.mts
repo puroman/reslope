@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, before, it } from "node:test";
 import { isDeepStrictEqual } from "node:util";
-import { build } from "../build.mjs";
+import { buildDesktop } from "./build.mts";
 import { answerApi, listen, pathOf, sendJson, sendUpload } from "./server.mts";
 import { quietElectron } from "../parts/quiet-electron.mts";
 
@@ -242,7 +242,7 @@ async function stop() {
 }
 
 before(async () => {
-  await build();
+  await buildDesktop();
   neighbourAddress = await listen(neighbour);
   installationsAddress = await listen(installations);
   shippedFile = "reslope-ui://files/assets/" + readdirSync(join(import.meta.dirname, "../dist/interface/assets")).find(name => name.endsWith(".png"));
@@ -995,6 +995,10 @@ it("opens and closes the sidebar of the page from the strip", async () => {
 
   // In a narrow window it lies over the page. Escape closes it.
   await makeSmall();
+  // The strip and the page resize separately. Let the page process its media query before the click.
+  await eventually(() => ask("run", 2, "innerWidth <= 480"), true);
+  await ask("run", 2, "new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))");
+  await sidebarIs(2, "closed");
   assert.deepEqual(await outOfReach("#sidebar, .switch"), []);
   await click("#sidebar");
   await sidebarIs(2, "open");

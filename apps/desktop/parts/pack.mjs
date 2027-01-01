@@ -41,10 +41,9 @@ for (const name of readdirSync(join(to, "bin"))) chmodSync(join(to, "bin", name)
 run("tar", "xf", join(desktop, "postgres/out", archive), "-C", join(to, "postgres"), "--strip-components", "1");
 
 // The server and the web app in one file. Outside stay the packages with a library or a worker of their own.
-// pdf.js can use @napi-rs/canvas to draw. The server only reads text, so that one (29 MB) stays out.
 const bundle = await Bun.build({
   entrypoints: ["scripts/local-server.mjs"], outdir: join(to, "server/app/local"), naming: "[name].mjs", target: "bun", minify: true, metafile: true,
-  external: ["sharp", "pdfjs-dist"], define: { "process.env.NODE_ENV": '"production"' },
+  external: ["sharp", "@hyzyla/pdfium"], define: { "process.env.NODE_ENV": '"production"' },
 });
 if (!bundle.success) throw new AggregateError(bundle.logs, "The server cannot be bundled");
 // What agents start. The list of tools lies where `reslope mcp` looks for it from there.
@@ -55,24 +54,22 @@ copy("apps/web/dist/client", "server/app/client");
 const outside = ["sharp", "detect-libc", "semver", "@img/colour", ...nativePackages];
 for (const name of outside) copy("node_modules/" + name, "server/app/node_modules/" + name);
 rmSync(join(to, "server/app/node_modules/sharp/src"), { recursive: true });
-for (const file of ["package.json", "LICENSE", "legacy/build/pdf.mjs", "legacy/build/pdf.worker.mjs"]) copy("node_modules/pdfjs-dist/" + file, "server/app/node_modules/pdfjs-dist/" + file);
+for (const file of ["package.json", "LICENSE.md", "THIRD_PARTY_NOTICES.md", "dist/index.esm.js", "dist/pdfium.wasm"]) copy("node_modules/@hyzyla/pdfium/" + file, "server/app/node_modules/@hyzyla/pdfium/" + file);
 // The server reads these from the folder it works in.
-for (const path of ["public/vendor/pdfjs", "public/brand/og-badge.png", "public/icon.png", "src/content", "skills/reslope/SKILL.md"]) copy(path, "server/" + path);
+for (const path of ["public/brand/og-badge.png", "public/icon.png", "src/content", "skills/reslope/SKILL.md"]) copy(path, "server/" + path);
 writeFileSync(join(to, "version.json"), JSON.stringify({ release, bun, postgres }) + "\n");
 
 // The notices of everything in the folder. The texts for one version of Bun and libvips fail to be found after a change of it, so somebody looks again: licenses/gather.mjs.
 const bundled = [bundle, bridge].flatMap(({ metafile }) => Object.keys(metafile.inputs)).map(path => path.match(/^(.*node_modules\/(?:@[^/]+\/)?[^/]+)\//)?.[1]).filter(Boolean);
-const packages = [...new Set([...bundled, ...outside.map(name => "node_modules/" + name), "node_modules/pdfjs-dist"])].sort();
+const packages = [...new Set([...bundled, ...outside.map(name => "node_modules/" + name), "node_modules/@hyzyla/pdfium"])].sort();
 const libvips = JSON.parse(read(`node_modules/${nativePackages[1]}/package.json`)).version;
 const { packageNotices } = await import(join(root, "scripts/runtime-notices.mjs"));
-const pdfTerms = readdirSync("public/vendor/pdfjs", { recursive: true }).filter(path => /(^|\/)LICENSE/.test(path)).sort();
 const notices = [
   ["Reslope and its web app", read("apps/web/dist/client/THIRD-PARTY.txt")],
   ["Bun " + bun, read(join(here, `licenses/bun-${bun}.md`)), "The GNU Lesser General Public License, for the parts of WebKit and for TinyCC in Bun", read(join(here, "licenses/LGPL-2.1")), read(join(here, `licenses/bun-${bun}.txt`))],
   ["The sources of libvips and the libraries in it", read(`licenses/sharp-libvips-${libvips}.txt`), read(join(here, `licenses/sharp-libvips-${libvips}.txt`))],
   ["PostgreSQL " + postgres, read(join(to, "postgres/LICENSE.txt"))],
   ["The archive reader", read(join(here, "dist/reader.txt")) || "It uses the libarchive of macOS."],
-  ...pdfTerms.map(path => ["PDF.js: " + path, read("public/vendor/pdfjs/" + path)]),
   ["Packages of the server", ...packageNotices(packages, join(here, "licenses"))],
 ].map(texts => texts.join("\n\n--------\n\n"));
 writeFileSync(join(to, "LICENSES.txt"), notices.join("\n\n================\n\n") + "\n");

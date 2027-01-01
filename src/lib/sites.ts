@@ -5,7 +5,7 @@ import type { RuntimePublishFile } from "@reslope/contracts/artifact-data-runtim
 import { isPackageInternal, PACKAGE_ORIGINAL, packageTitle, type PackageMeta } from "@reslope/contracts/package-contract";
 import { RETRIEVAL_LIMITS, type PatchAnswer } from "@reslope/contracts/retrieval";
 import { anonIdFromRequest, ensureAnonId } from "@/lib/anon";
-import { appBasePath, appPath } from "@/lib/app-path";
+import { appPath } from "@/lib/app-path";
 import { versionDeclares } from "@/lib/artifact-file";
 import { auditRow, type AuditContext } from "@/lib/audit";
 import { limits } from "@/lib/config";
@@ -215,7 +215,7 @@ type UploadAnswer = {
 async function addDocumentPages(storage: Publisher, siteId: string, versionId: string, { format, name, relpath }: NonNullable<UploadCommit["document"]>) {
   const size = await storage.sizeOf(siteId, versionId, relpath);
   if (size === null) throw new BadRequestError("The uploaded document is not in storage (the session may have expired or been cleaned up); please start the upload again");
-  const pages = buildDocumentWrapperFiles(appBasePath(), { format, originalName: name, originalRelpath: relpath }, size, null);
+  const pages = buildDocumentWrapperFiles({ format, originalName: name, originalRelpath: relpath }, size, null);
   for (const page of pages) await storage.writeFileToVersion(siteId, versionId, page.relpath, page.bytes);
 }
 
