@@ -47,6 +47,22 @@ class FailureTests(unittest.TestCase):
             self.assertIn(RUN["html_url"], body)
             self.assertEqual(labels, ["bug", "area:ci", "needs-triage"])
 
+    def test_ci_pass_only_reports_named_tests(self):
+        api = Mock()
+        api.jobs.return_value = [JOB, dict(JOB, id=44, name="ci-pass")]
+        api.logs.side_effect = ["(fail) saves files", "unit ended with failure"]
+        api.issues.return_value = []
+        reporter.report(api, RUN)
+        api.create.assert_called_once()
+        self.assertEqual(api.create.call_args.args[0], "Test failed: saves files")
+
+        api.reset_mock()
+        api.jobs.return_value = [dict(JOB, name="ci-pass")]
+        api.logs.side_effect = ["(fail) verifies the summary"]
+        reporter.report(api, RUN)
+        api.create.assert_called_once()
+        self.assertEqual(api.create.call_args.args[0], "Test failed: verifies the summary")
+
     def test_job_fallback(self):
         title, body, _ = self.report("error: private\n##[error]Process completed with exit code 1.").create.call_args.args
         self.assertIn("Process completed with exit code 1.", body)
