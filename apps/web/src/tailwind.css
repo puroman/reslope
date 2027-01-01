@@ -87,6 +87,8 @@
 
 /* Loops of the design components and the entrance of the app frame. They use them behind `motion-safe:`. */
 @theme {
+  /* Live previews scale a fixed viewport against the card width. */
+  --width-thumbnail: 1280px;
   --animate-fade-in: fade-in var(--duration-base) var(--ease-out);
   @keyframes fade-in { from { opacity: 0; } }
   /* An answer within 150ms shows no placeholder. Its room is taken at once. */

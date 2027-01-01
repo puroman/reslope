@@ -3,9 +3,10 @@ import lint from "stylelint";
 const space = "/^(?:gap|row-gap|column-gap|padding|margin)(?:-|$)/";
 const motion = "/^(?:transition|animation)-(?:duration|delay|timing-function)$/";
 const typography = "/^(?:font(?:-(?!variant-numeric$)[a-z-]+)?|line-height|letter-spacing)$/";
+const measurements = [typography, "font-variant-numeric", "/radius$/", motion, space];
 const tokenProperties = [
   "/color$/", "/^(?:background(?:-image)?|fill|stroke)$/",
-  typography, "font-variant-numeric", "/radius$/", "/shadow$/", "z-index", motion, space,
+  ...measurements, "/shadow$/", "z-index",
 ];
 const measurement = "/(?:^|[\\s(,*/+-])(?:\\d+\\.?\\d*|\\.\\d+)(?:px|rem|em|ch|ex|vh|vw|dvh|dvw|svh|svw|lvh|lvw|cm|mm|in|pt|pc|q|%)\\b/i";
 
@@ -21,7 +22,9 @@ const structuralValues = [
   "/^(?:calc|env|color-mix|linear-gradient)\\(.*(?:var\\(--|safe-area-inset-).+\\)$/",
 ];
 
-const MARKETING = "design-system/no-marketing", COLORS = "design-system/marketing-colors";
+const MARKETING = "design-system/no-marketing", COLORS = "design-system/marketing-colors", GLASS = "design-system/see-through";
+/** A surface that is mixed by hand with what lies behind it, and a blur that is not one of the tokens. */
+const ownGlass = /color-mix\([^()]*var\(--(?:background|card|muted|popover|sidebar|window-ground|mkt-paper)\)[^()]*\btransparent\b/;
 const color = /#[\da-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(/i;
 const say = message => ({ rejected: message });
 
@@ -36,6 +39,8 @@ function rule(name, message, wrong) {
 
 export const designStylelintPlugins = [
   "stylelint-declaration-strict-value",
+  rule(GLASS, "Use a --glass or --blur token, so that every see-through surface looks and reads the same.", node =>
+    node.type === "decl" && !node.prop.startsWith("--mkt-") && (ownGlass.test(node.value) || /backdrop-filter$/.test(node.prop) && !/^(?:none|var\(--(?:blur(?:-panel)?|mkt-blur-window)\))$/.test(node.value))),
   rule(MARKETING, "The marketing kit is for the website. Use the tokens and components of the apps.", node =>
     node.type === "atrule" && node.name === "import" && /marketing\.css|website\//.test(node.params)
     || node.type === "rule" && /\.mkt\b/.test(node.selector)
@@ -47,35 +52,46 @@ export const designStylelintPlugins = [
 /** No app may use the marketing kit. */
 export const appStylelint = files => ({ files, rules: { [MARKETING]: true } });
 
-/** The marketing kit and the website: colors only in tokens, and nothing that looks like a component of the apps. */
+function measurementRules(properties) {
+  return {
+    "scale-unlimited/declaration-strict-value": [properties, {
+      disableFix: true,
+      ignoreFunctions: false,
+      ignoreAtRules: { "@font-face": ["font-family", "font-style", "font-weight", "font-display"] },
+      ignoreValues: {
+        "": structuralValues,
+        "font-variant-numeric": [...structuralValues, "tabular-nums"],
+      },
+    }],
+    "declaration-property-value-disallowed-list": {
+      [space]: [measurement],
+      [typography]: [measurement],
+      "/radius$/": [measurement],
+      "/^(?:transition|animation)$/": [
+        ...rawMotion,
+        "/^(?!(?:none|inherit|initial|unset)$)(?!.*var\\(--).+$/",
+      ],
+      [motion]: rawMotion,
+    },
+  };
+}
+
+/** The website shares the app's rules for type, space, corners, motion, layers and see-through surfaces. */
 export const marketingStylelint = files => ({
   files,
-  rules: { [COLORS]: true, "color-named": "never", "selector-class-pattern": "^(?!ds-)[a-z][a-z0-9]*(?:-[a-z0-9]+)*$", "no-duplicate-selectors": true },
+  rules: {
+    ...measurementRules([...measurements, "z-index"]),
+    [GLASS]: true,
+    [COLORS]: true, "color-named": "never", "selector-class-pattern": "^(?!ds-)[a-z][a-z0-9]*(?:-[a-z0-9]+)*$", "no-duplicate-selectors": true,
+  },
 });
 
 export function designStylelint(files) {
   return {
     files,
     rules: {
-      "scale-unlimited/declaration-strict-value": [tokenProperties, {
-        disableFix: true,
-        ignoreFunctions: false,
-        ignoreAtRules: { "@font-face": ["font-family", "font-style", "font-weight", "font-display"] },
-        ignoreValues: {
-          "": structuralValues,
-          "font-variant-numeric": [...structuralValues, "tabular-nums"],
-        },
-      }],
-      "declaration-property-value-disallowed-list": {
-        [space]: [measurement],
-        [typography]: [measurement],
-        "/radius$/": [measurement],
-        "/^(?:transition|animation)$/": [
-          ...rawMotion,
-          "/^(?!(?:none|inherit|initial|unset)$)(?!.*var\\(--).+$/",
-        ],
-        [motion]: rawMotion,
-      },
+      [GLASS]: true,
+      ...measurementRules(tokenProperties),
       "color-no-hex": true,
       "color-named": "never",
       "function-disallowed-list": ["/^(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)$/i"],

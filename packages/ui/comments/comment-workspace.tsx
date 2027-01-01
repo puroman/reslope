@@ -48,7 +48,7 @@ import { useRoomToWrite } from "./use-room-to-write";
 import { useVisibleArea } from "./use-visible-area";
 
 /* What the reader is asked or told over the preview. A docked panel leaves it the middle of the rest. */
-const bannerClass = cn("fixed top-[calc(var(--reader-top,0px)+var(--space-3))] left-1/2 z-(--layer-popover) transition-[top,left,opacity,scale] duration-(--duration-base) ease-(--ease-out) starting:scale-98 starting:opacity-0 in-data-leaving:scale-98 in-data-leaving:opacity-0 in-data-leaving:duration-(--duration-fast) flex w-max max-w-[calc(100vw-var(--space-6))] -translate-x-1/2 flex-wrap items-center gap-x-3 gap-y-1 py-1.5 ps-4 pe-2", overlaySurface, bodyText,
+const bannerClass = cn("fixed top-[calc(var(--reader-top,--spacing(0))+var(--space-3))] left-1/2 z-(--layer-popover) transition-[top,left,opacity,scale] duration-(--duration-base) ease-(--ease-out) starting:scale-98 starting:opacity-0 in-data-leaving:scale-98 in-data-leaving:opacity-0 in-data-leaving:duration-(--duration-fast) flex w-max max-w-[calc(100vw-var(--space-6))] -translate-x-1/2 flex-wrap items-center gap-x-3 gap-y-1 py-1.5 ps-4 pe-2", overlaySurface, bodyText,
   "in-data-dock:max-w-[calc(100vw-var(--activity-dock)-var(--space-6))] in-data-[dock=left]:left-[calc((100vw+var(--activity-dock))/2)] in-data-[dock=right]:left-[calc((100vw-var(--activity-dock))/2)]");
 
 export type CommentComposerRef = RefObject<((target?: CommentComposerTarget) => boolean) | null>;

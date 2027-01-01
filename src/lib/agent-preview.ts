@@ -1,3 +1,4 @@
+import tokens from "@/lib/server-tokens.generated.json" with { type: "json" };
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { PathKind } from "@/lib/storage";
@@ -20,7 +21,7 @@ export function hasAgentPreview(relpaths: Iterable<string>): boolean {
 }
 
 export function agentPreviewImagePage(): string {
-  return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;height:100%;background:#fff}img{display:block;width:100%;height:100%;object-fit:cover;object-position:top center}</style></head><body><img src="${AGENT_PREVIEW_IMAGE}" alt=""></body></html>`;
+  return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;height:100%;background:${tokens.paper}}img{display:block;width:100%;height:100%;object-fit:cover;object-position:top center}</style></head><body><img src="${AGENT_PREVIEW_IMAGE}" alt=""></body></html>`;
 }
 
 let cachedTemplate: string | null = null;

@@ -58,12 +58,12 @@ const guarded = { "src/lib/publishing": [], "src/lib/uploads": ["src/lib/errors.
   "src/lib/sign-in": ["src/lib/types.ts", "src/lib/delegation/scopes.ts"],
   "src/lib/delegation": ["src/lib/types.ts", "@reslope/contracts/mcp-tools"],
   "src/lib/access": ["src/lib/rbac.ts", "src/lib/types.ts", "src/lib/version-access.ts"],
-  "src/lib/viewing": ["src/lib/errors.ts", "src/lib/types.ts", "src/lib/storage/rules/paths.ts", "src/lib/storage/rules/objects.ts", "src/lib/archives/tree.ts", "src/lib/agent-preview.ts",
+  "src/lib/viewing": ["src/lib/server-tokens.generated.json", "src/lib/errors.ts", "src/lib/types.ts", "src/lib/storage/rules/paths.ts", "src/lib/storage/rules/objects.ts", "src/lib/archives/tree.ts", "src/lib/agent-preview.ts",
     "src/lib/artifact-data-runtime.ts", "src/lib/comment-bridge/index.ts", "src/lib/documents/pages.ts", "src/lib/package-directory-style.ts",
     "src/lib/preview-canvas.ts", "src/lib/preview-interaction.ts", "src/lib/preview-location.ts", "src/lib/raster-gallery.ts",
     "node:crypto", "node:path", "parse5", "@reslope/contracts/capabilities", "@reslope/contracts/i18n",
     "@reslope/contracts/package-contract", "@reslope/contracts/preview-navigation", "@reslope/contracts/raster-image"],
-  "src/lib/documents": ["src/lib/types.ts"],
+  "src/lib/documents": ["src/lib/server-tokens.generated.json", "src/lib/types.ts"],
   "packages/artifact-host/src/artifact-runtime": ["zod", "@reslope/contracts/artifact-data", "@reslope/contracts/artifact-data-http", "@reslope/contracts/artifact-data-runtime",
     "@reslope/contracts/discussions/contracts", "@reslope/contracts/discussions/preview-path"],
   "src/lib/live": ["node:events"],
@@ -121,7 +121,7 @@ function violation(importer, specifier) {
   const core = guardedCore(importer);
   if (retrieval && specifier.startsWith("@modelcontextprotocol/")) return "MCP dependency in retrieval core";
   if (inside(importer, "src/lib/discussions") && !/^(\.\/[\w-]+|@reslope\/contracts\/discussions\/[\w-]+|@\/lib\/comments\/permissions)$/.test(specifier)) return "import outside the discussion core allowlist";
-  if (inside(importer, "src/lib/comment-bridge") && !/^(\.\/[\w-]+|@reslope\/contracts\/discussions\/[\w-]+)$/.test(specifier)) return "import outside the comment bridge allowlist";
+  if (inside(importer, "src/lib/comment-bridge") && specifier !== "@/lib/server-tokens.generated.json" && !/^(\.\/[\w-]+|@reslope\/contracts\/discussions\/[\w-]+)$/.test(specifier)) return "import outside the comment bridge allowlist";
   if (/^(next|server-only|client-only)(\/|$)/.test(specifier)) return "Next runtime dependency";
   if (/^(hono|@hono\/[^/]+)(\/|$)/.test(specifier) && !inside(importer, "apps/api/src/http")) return "HTTP framework outside the API adapter";
   if ((from === "packages/core" || server) && /^(react|react-dom)(\/|$)/.test(specifier)) return "presentation dependency in server or core code";
@@ -156,6 +156,8 @@ function violation(importer, specifier) {
   if (core === "apps/desktop/src/links" && guarded[core].includes(specifier)) return;
   // The shell shares only the language helpers and the I/O-free launch address parser with the other readers.
   if (from === "apps/desktop" && (specifier === "@reslope/contracts/i18n" || specifier === "@reslope/contracts/launch")) return;
+  // And the generated colors of its window, which Electron has to know before a page has drawn.
+  if (from === "apps/desktop" && specifier === "@reslope/ui/design/window-colors.json") return;
   if (from === "apps/mobile" && to === "packages/ui" && !phoneParts.some(part => target && inside(target, part))) return "the phone app takes only portable comment, template and upload logic from packages/ui";
   if (to && !owners[from].includes(to)) return `${from} cannot depend on ${to}`;
   if (to && !named) return "cross-workspace imports must use a package export";

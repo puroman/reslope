@@ -1,0 +1,13 @@
+/* The page a browser shows after signing in. build.mjs puts it and the tokens into returned.html, because the app answers the browser once. */
+body {
+  display: grid;
+  place-content: center;
+  min-height: 100vh;
+  margin: 0;
+  background: var(--background);
+  color: var(--foreground);
+  font: var(--window-body);
+  text-align: center;
+}
+h1 { margin: 0; font: var(--window-title-3); }
+p { margin: var(--space-2) 0 0; color: var(--color-text-secondary); }

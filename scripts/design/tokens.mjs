@@ -28,22 +28,23 @@ export function checkWebsite(css) {
 }
 
 function main(check) {
-  const { files, contrastFailures } = generate();
+  const { files, server, contrastFailures } = generate();
   if (check) {
     const marketing = readFileSync(new URL("marketing.css", design), "utf8");
     contrastFailures.push(...checkDesktop(tint), ...checkWebsite(marketing));
   }
   if (contrastFailures.length) throw new Error(contrastFailures.join("\n"));
   if (!check) mkdirSync(design, { recursive: true });
-  for (const [file, css] of Object.entries(files)) {
-    const path = new URL(file, design);
+  const outputs = Object.entries(files).map(([file, contents]) => [new URL(file, design), contents]);
+  outputs.push([new URL("../../src/lib/server-tokens.generated.json", import.meta.url), server]);
+  for (const [path, contents] of outputs) {
     if (check) {
-      if (readFileSync(path, "utf8") !== css) {
-        console.error(`${file} has drifted. Run bun scripts/design/tokens.mjs.`);
+      if (readFileSync(path, "utf8") !== contents) {
+        console.error(`${fileURLToPath(path)} has drifted. Run bun scripts/design/tokens.mjs.`);
         process.exitCode = 1;
       }
     } else {
-      writeFileSync(path, css);
+      writeFileSync(path, contents);
     }
   }
 }
