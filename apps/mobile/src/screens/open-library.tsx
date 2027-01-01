@@ -87,7 +87,7 @@ export function OpenLibrary({ initialAddress = "", initialProblem, onFound, sign
         // React Native has no way to mark a field as wrong, so a screen reader hears why.
         accessibilityHint={wrong ? notice.title : undefined}
         // The thicker border takes its pixel from the padding. An outline that appears on focus resets the padding on Android.
-        className={`${adding ? "mt-4" : "mt-8"} rounded-field border bg-card px-3.5 text-plain-base text-foreground focus:border-2 focus:px-[13px] ios:min-h-12 android:min-h-14 android:rounded-lg android:bg-transparent ${wrong ? "border-destructive" : "border-border-field focus:border-ring"}`}
+        className={`${adding ? "mt-4" : "mt-8"} rounded-field border bg-card px-3.5 text-plain-base text-foreground focus:border-2 focus:px-3.25 ios:min-h-12 android:min-h-14 android:rounded-lg android:bg-transparent ${wrong ? "border-destructive" : "border-border-field focus:border-ring"}`}
         placeholder="team.example.test"
         placeholderTextColorClassName="accent-muted-foreground"
         cursorColorClassName="accent-ring"

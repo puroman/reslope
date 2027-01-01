@@ -15,6 +15,6 @@ export function Loading() {
   }, []);
   return late && <UiProvider t={translator(localeFor(navigator.language) ?? "en")} path={path => path}>
     {/* The placeholder has a delay of its own, which would come on top. */}
-    <Waiting className="fixed inset-0 m-auto h-fit w-[min(440px,70vw)] translate-x-[20%] [animation-delay:0s]! [&_*]:[animation-delay:0s]!" />
+    <Waiting className="fixed inset-0 m-auto h-fit w-[min(--spacing(110),70vw)] translate-x-[20%] [animation-delay:0s]! [&_*]:[animation-delay:0s]!" />
   </UiProvider>;
 }

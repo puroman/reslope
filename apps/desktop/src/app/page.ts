@@ -907,6 +907,8 @@ function draw() {
     if (value === undefined) delete dataset[mark];
     else dataset[mark] = value;
   }
+  // Over the material of the window its quiet text is as strong as in the sidebar below it.
+  under[0].toggleAttribute("data-on-canvas", rail === "open");
   // The first rows of the page's sidebar are as large as the rest of it, and the signs of the window's buttons keep their size.
   style.setProperty("--zoom", String(state.zoom ?? 1));
   if (state.theme === "system") delete document.documentElement.dataset.theme;

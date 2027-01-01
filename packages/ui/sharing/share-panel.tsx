@@ -106,10 +106,10 @@ function ShareDialog({ slug, artifactTitle, anchor, onClose, independent, linkPa
         {copied ? <Check size={16} /> : <Link2 size={16} />}{t(passcode ? "Copy link and passcode" : "Copy link")}
       </Button>
     </div>
-    <ToastViewport className="unified-share-toasts max-sm:top-[max(1rem,env(safe-area-inset-top,0px))] max-sm:bottom-auto" />
+    <ToastViewport className="unified-share-toasts max-sm:top-[max(--spacing(4),env(safe-area-inset-top,--spacing(0)))] max-sm:bottom-auto" />
   </>;
 
-  return <Dialog open={open} placement="top" className={cn("unified-share sm:w-[min(30rem,100%)]", !asking && "[&_.ds-dialog-title]:truncate")} closeDisabled={saving}
+  return <Dialog open={open} placement="top" className={cn("unified-share sm:w-[min(--spacing(120),100%)]", !asking && "[&_.ds-dialog-title]:truncate")} closeDisabled={saving}
     title={asking ? asking.heading : t("Share “{title}”", { title })} footer={footer}
     onOpenChange={next => { if (next || saving) return; if (ask) dismiss(); else setOpen(false); }}
     onOpenChangeComplete={next => { if (!next) onClose(); }}

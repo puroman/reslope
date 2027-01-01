@@ -15,12 +15,12 @@ const reactionClass = cn("inline-flex min-h-8 items-center gap-1 rounded-full bo
   "aria-pressed:border-ring aria-pressed:bg-(--color-accent-subtle)");
 /* The button stands at the right edge, so its tooltip goes to the left. */
 const pickerClass = cn("comment-reaction-picker relative", messageTool,
-  "after:pointer-events-none after:invisible after:absolute after:top-1/2 after:right-[calc(100%+6px)] after:z-(--layer-sticky) after:-translate-y-1/2 after:rounded-sm after:bg-(--color-tooltip) after:px-2 after:py-1.5 after:text-xs/4 after:whitespace-nowrap after:text-(--color-on-tooltip) after:opacity-0 after:transition-opacity after:duration-(--duration-fast) after:content-[attr(aria-label)]",
+  "after:pointer-events-none after:invisible after:absolute after:top-1/2 after:right-[calc(100%_+_--spacing(1.5))] after:z-(--layer-sticky) after:-translate-y-1/2 after:rounded-sm after:bg-(--color-tooltip) after:px-2 after:py-1.5 after:text-xs/4 after:whitespace-nowrap after:text-(--color-on-tooltip) after:opacity-0 after:transition-opacity after:duration-(--duration-fast) after:content-[attr(aria-label)]",
   "not-aria-expanded:hover:after:visible not-aria-expanded:hover:after:opacity-100 not-aria-expanded:focus-visible:after:visible not-aria-expanded:focus-visible:after:opacity-100");
 /* It stands outside the workspace. */
-const menuClass = cn("comment-emoji-menu fixed top-(--emoji-top) left-(--emoji-left) z-(--layer-popover) max-h-[var(--emoji-max-height,calc(100dvh-16px))] w-74 max-w-[calc(100vw-16px)] overflow-auto p-1", overlaySurface, opaque);
+const menuClass = cn("comment-emoji-menu fixed top-(--emoji-top) left-(--emoji-left) z-(--layer-popover) max-h-[var(--emoji-max-height,calc(100dvh_-_--spacing(4)))] w-74 max-w-[calc(100vw_-_--spacing(4))] overflow-auto p-1", overlaySurface, opaque);
 /** As tall as the full set, so the menu does not change its size and place twice. */
-const fullHeight = "h-[350px]";
+const fullHeight = "h-87.5";
 const emojiClass = "inline-flex size-9.5 items-center justify-center rounded-lg hover:bg-accent focus-visible:-outline-offset-2 aria-pressed:bg-(--color-accent-subtle)";
 type Toggle = (emoji: string, reacted: boolean) => void;
 
