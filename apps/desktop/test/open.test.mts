@@ -1208,7 +1208,8 @@ it("does not bring the strip's part of the menu back when the page names a later
   const tell = (gone?: number) => app.ask("sendState", { ...state, number: 1e9, reader: { ...state.reader, said: { ...state.reader.said, tab: { left: 100, width: 270, ...gone && { gone } } } } });
   await tell();
   await until(joined, "The strip does not join the menu");
-  await tell(Date.now() + 200);
+  // Leave time for both IPC calls before the strip is due to disappear.
+  await tell(Date.now() + 3000);
   assert.equal(await joined(), true);
   await until(async () => !await joined(), "The strip's part stays");
   await tell(Date.now() + 5000);
