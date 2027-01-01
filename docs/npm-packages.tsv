@@ -500,6 +500,7 @@ bidi-js	1.1.0	MIT	workspace
 big-integer	1.6.52	Unlicense	workspace
 body-parser	2.4.0	MIT	cli
 body-parser	2.4.0	MIT	workspace
+boolbase	1.0.0	ISC	workspace
 bowser	2.14.1	MIT	workspace
 bplist-creator	0.1.0	MIT	workspace
 bplist-parser	0.3.1	MIT	workspace
@@ -570,7 +571,10 @@ cross-spawn	7.1.2	MIT	cli
 cross-spawn	7.1.2	MIT	workspace
 css-functions-list	3.3.3	MIT	workspace
 css-in-js-utils	3.1.0	MIT	workspace
+css-select	5.2.2	BSD-2-Clause	workspace
+css-tree	1.1.3	MIT	workspace
 css-tree	3.2.1	MIT	workspace
+css-what	6.2.2	BSD-2-Clause	workspace
 csstype	3.2.3	MIT	workspace
 culori	4.0.2	MIT	workspace
 data-urls	8.0.0	MIT	workspace
@@ -594,7 +598,11 @@ detect-libc	2.1.2	Apache-2.0	cli
 detect-libc	2.1.2	Apache-2.0	workspace
 devtools-protocol	0.0.1724436	BSD-3-Clause	workspace
 dnssd-advertise	1.1.6	MIT	workspace
+dom-serializer	2.0.0	MIT	workspace
+domelementtype	2.3.0	BSD-2-Clause	workspace
+domhandler	5.0.3	BSD-2-Clause	workspace
 dompurify	3.5.0	(MPL-2.0 OR Apache-2.0)	workspace
+domutils	3.2.2	BSD-2-Clause	workspace
 dunder-proto	1.0.1	MIT	cli
 dunder-proto	1.0.1	MIT	workspace
 ee-first	1.1.1	MIT	cli
@@ -609,6 +617,7 @@ encodeurl	1.0.4	MIT	workspace
 encodeurl	2.0.0	MIT	cli
 encodeurl	2.0.0	MIT	workspace
 enhanced-resolve	5.27.3	MIT	workspace
+entities	4.5.0	BSD-2-Clause	workspace
 entities	9.0.0	BSD-2-Clause	workspace
 env-paths	2.2.1	MIT	workspace
 env-paths	3.0.0	MIT	workspace
@@ -929,6 +938,7 @@ marked	18.0.12	MIT	workspace
 math-intrinsics	1.1.0	MIT	cli
 math-intrinsics	1.1.0	MIT	workspace
 mathml-tag-names	4.0.0	MIT	workspace
+mdn-data	2.0.14	CC0-1.0	workspace
 mdn-data	2.27.1	CC0-1.0	workspace
 mdn-data	2.38.1	CC0-1.0	workspace
 media-typer	1.1.1	MIT	cli
@@ -1002,6 +1012,7 @@ node-releases	2.0.66	MIT	workspace
 normalize-path	3.0.0	MIT	workspace
 noxcturnal	0.2.4	MIT	workspace
 npm-package-arg	11.0.3	ISC	workspace
+nth-check	2.1.1	BSD-2-Clause	workspace
 nullthrows	1.1.1	MIT	workspace
 ob1	0.87.4	MIT	workspace
 ob1	0.88.2	MIT	workspace
@@ -1111,6 +1122,7 @@ react-native-is-edge-to-edge	1.3.1	MIT	workspace
 react-native-reanimated	4.7.1	MIT	workspace
 react-native-safe-area-context	5.11.1	MIT	workspace
 react-native-screens	4.31.0	MIT	workspace
+react-native-svg	15.16.0	MIT	workspace
 react-native-web	0.21.4	MIT	workspace
 react-native-webview	14.0.1	MIT	workspace
 react-native-worklets	0.13.3	MIT	workspace
