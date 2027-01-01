@@ -631,7 +631,7 @@ function serverMark({ color = BRAND_COLOR, mark: path }: InstanceLook) {
   return tile;
 }
 
-const who = ({ here, name, account, shared, look }: Account) => look ? serverMark(look) : h("i", { class: "who" }, here ? icon("laptop", 14) : [...shared && account || name][0]?.toUpperCase());
+const who = ({ here, name, account, shared, look }: Account) => look ? serverMark(look) : h("i", { class: "who", "aria-hidden": "true" }, here ? icon("laptop", 14) : [...shared && account || name][0]?.toUpperCase());
 /** The server and its menu are in the sidebar. Without one the bar has nothing about them, except a sign on the button that opens it. */
 const away = () => Boolean(state.reader || state.rail === "closed");
 /** The version that waits, if there is one. */
@@ -694,6 +694,8 @@ function switcher() {
   const key = state.mac ? "⌘" : "Ctrl+";
   const item = (name: string, label: string, click: () => void, hint?: string) =>
     h("button", { type: "button", role: "menuitem", click }, icon(name), h("span", {}, label), hint && h("kbd", {}, hint));
+  // One server with a look gives all rows a mark, so that the names start at one line.
+  const marks = state.servers.some(({ look }) => look);
   return h("div", { class: "menu", role: "menu", "aria-label": t("Servers"), keydown: moveInMenu },
     ...state.servers.flatMap((server, index, list) => {
       const { id, name, address, account, title, shared, current } = server;
@@ -703,7 +705,7 @@ function switcher() {
         shared && list[index - 1]?.address !== address && h("div", { class: "server", role: "presentation" }, h("b", {}, name), about),
         h("button", { type: "button", class: shared ? "conn under" : "conn", role: "menuitemradio", "data-id": id, "aria-checked": String(current), "aria-label": shared && title, title: inFull(server),
           click: () => openServer(id) },
-        icon("check", 16, current ? "on" : "off"), server.look && serverMark(server.look), h("span", { class: "what" }, h("span", { class: "line" }, ...shared ? [h("span", {}, ...breakable(account ?? address))] : [h("b", {}, name), about]), h("i", { class: "news" })),
+        icon("check", 16, current ? "on" : "off"), marks && who(server), h("span", { class: "what" }, h("span", { class: "line" }, ...shared ? [h("span", {}, ...breakable(account ?? address))] : [h("b", {}, name), about]), h("i", { class: "news" })),
         index < 9 && h("kbd", {}, key + (index + 1))),
       ];
     }),

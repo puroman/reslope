@@ -2353,6 +2353,23 @@ it("says when it cannot open the address after --server", async () => {
   }
 });
 
+it("keeps the names of servers with and without a look on one line", async () => {
+  looks.set("Team", { color: "#123a56", theme: "warm", mark: "M2 4h20L12 22Z" });
+  // How far the middle of each mark is from the middle of what it belongs to.
+  const off = (rows: string, beside: string) => ask("run", 0, `[...document.querySelectorAll("${rows}")].filter(row => row.querySelector(".who")).map(row => {
+    const [mark, words] = [".who", "${beside}"].map(part => row.querySelector(part).getBoundingClientRect());
+    return Math.abs(mark.top + mark.height / 2 - words.top - words.height / 2) <= 1;
+  })`);
+  try {
+    await startWithServers();
+    await click(".switch");
+    await eventually(() => off(".conn", "b"), [true, true]);
+    assert.equal(await ask("run", 0, 'new Set([...document.querySelectorAll(".conn b")].map(name => name.getBoundingClientRect().left)).size'), 1);
+    await click(".menu button", "Settings");
+    await eventually(() => off(".sec", "div"), [true]);
+  } finally { looks.clear(); }
+});
+
 it("switches the server look in the strip, window and bundled page, also after a restart offline", async () => {
   const navy = { color: "#123a56", theme: "warm", mark: "M2 4h20L12 22Z" } as const;
   const rose = { color: "#e45775", theme: "cool", mark: "M12 1L23 12L12 23L1 12Z" } as const;
