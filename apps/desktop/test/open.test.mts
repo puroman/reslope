@@ -1889,6 +1889,16 @@ it("shows nothing of the account before, also when its page is still waiting for
   await inMenu(acme);
   await load(acme.view, "/?scope=owned");
   await inMenu(north);
+  // Only the app's own loading screen may precede the new server. Never wait past the previous account.
+  await until(async () => {
+    const view = await front();
+    if (view === 0) {
+      assert.doesNotMatch(await run<string>(0, "document.body.innerText"), /Of the owner|Secret plans/);
+      return false;
+    }
+    assert.equal(view, north.view);
+    return true;
+  }, "The other server did not come to the front");
   for (let n = 0; n < 12; n++) {
     assert.deepEqual([await front(), await pinnedIn(north.view)], [north.view, ["On the other server: 0,0,255"]]);
     await pause(300);
@@ -2075,12 +2085,16 @@ it("keeps the field for a search near the top of the sidebar in every window, wi
   const only = async () => assert.deepEqual(await run(acme.view, `[document.querySelectorAll("input[aria-label='Search artifacts']").length, [...document.querySelectorAll("button")].filter(({ innerText, ariaLabel }) => /^Search/.test(ariaLabel ?? innerText.trim())).length, document.querySelectorAll(".app-side-tools, .app-search, .app-brand, [aria-controls=feed-filters], #feed-filters [aria-label=Account]").length]`), [1, 0, 0]);
   const top = () => run<number | null>(acme.view, `(field => field?.closest("[inert]") ? null : Math.round(field.getBoundingClientRect().top))(${field})`);
   const typed = () => run<[string, boolean, number, number]>(acme.view, `(field => [field.value, document.activeElement === field, field.selectionStart, field.selectionEnd])(${field})`);
-  const sidebar = (open: boolean) => until(() => run(acme.view, `document.querySelector("#feed-filters").inert === ${!open}`), `The sidebar is not ${open ? "open" : "closed"}`);
+  const sidebar = async (open: boolean) => {
+    await until(() => run(acme.view, `document.querySelector("#feed-filters").inert === ${!open}`), `The sidebar is not ${open ? "open" : "closed"}`);
+    await until(() => run(0, `document.querySelector("#sidebar:enabled")?.ariaPressed === "${open}" && !document.documentElement.dataset.slide`), "The strip did not follow the sidebar");
+  };
   const find = async () => { await app.ask("focus", acme.view); await app.ask("key", acme.view, "K", [modifier]); };
   const inField = () => until(async () => (await typed())[1], "The field does not have the keyboard");
   for (const [width, height] of [[1200, 800], [900, 520], [480, 360]]) {
     await app.ask("size", width, height);
     await until(() => run(acme.view, `Math.abs(innerWidth - ${width}) < 40`), "The page does not have the size");
+    await run(acme.view, "new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))");
     await only();
     for (const open of [true, false]) {
       if (await run(acme.view, `document.querySelector("#feed-filters").inert`) === open) await inStrip("sidebar");
@@ -2092,6 +2106,8 @@ it("keeps the field for a search near the top of the sidebar in every window, wi
       await until(async () => { const y = await top(); return y !== null && y >= 84 && y < 110; }, "The field is not right below the rows of the app");
       await only();
       await app.ask("key", acme.view, "Escape", []);
+      // Escape closes the drawer asynchronously. A second toggle would open it again.
+      await sidebar(width === 1200);
     }
   }
 
