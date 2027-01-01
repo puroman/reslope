@@ -28,7 +28,7 @@ import { seen } from "@/theme";
 
 /** The comment that a person came for, and what hears that they have it before them, or that its thread is gone. `link`: it is in the discussion of that link.
     `page`: the browser's way there. */
-export interface Goal { thread: string; message: string; link?: ShareLink; page?: string; onThere: () => void; onGone: () => void }
+export interface Goal { thread: string; message?: string; link?: ShareLink; page?: string; onThere?: () => void; onGone?: () => void }
 
 interface Props {
   library: Library;
@@ -81,7 +81,7 @@ export function Comments({ library: { name }, comments, open, onClose, goal, onP
     return () => comments.look(false);
   }, [comments, open, goal]);
   const { link } = comments, to = link && [t("Shared discussion"), link.name].filter(Boolean).join(" · ");
-  const isGone = statusOf(aim?.problem) === 404 || link && canRead === false, lost = useEffectEvent(() => goal?.onGone());
+  const isGone = statusOf(aim?.problem) === 404 || link && canRead === false, lost = useEffectEvent(() => goal?.onGone?.());
   useEffect(() => { if (isGone) lost(); }, [isGone]);
   // An older server does not count them.
   const counts = list?.counts, shown = canRead && list?.drawn && !aim, some = shown && (withResolved || counts?.resolved !== 0), count = shown ? counts?.open ?? list.total : 0;

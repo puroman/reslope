@@ -24,10 +24,11 @@ interface Props {
   adding?: boolean;
   /** The address came with a link from the browser. */
   linked?: string;
+  onBrowser?: () => void;
 }
 
 /** The first screen of a new installation and the page "Add server": it asks for the server's address, and says at once if the app cannot use it. */
-export function OpenLibrary({ initialAddress = "", initialProblem, onFound, signingIn, adding, linked }: Props) {
+export function OpenLibrary({ initialAddress = "", initialProblem, onFound, signingIn, adding, linked, onBrowser }: Props) {
   const { bottom } = useSafeAreaInsets(), start = usePageStart();
   const { checkServer, allowsHttp, setAllowsHttp } = useData();
   const [typed, setTyped] = useState(initialAddress);
@@ -126,6 +127,7 @@ export function OpenLibrary({ initialAddress = "", initialProblem, onFound, sign
         </View>
       )}
       <View className="mt-4"><Button label={action} busy={busy} disabled={!ready} onPress={submit} /></View>
+      {onBrowser && <Button quiet label={t("Continue in browser")} disabled={busy} onPress={onBrowser} />}
     </ScrollView>
   );
 }

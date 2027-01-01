@@ -25,8 +25,19 @@ export function readLink(text: string, scheme: string): BrowserLink | null {
   if (/(^|\.)localhost\.?$/.test(page.hostname)) return null;
   const [, base, artifact] = /^((?:\/[^/]+)*)\/s\/([^/]+)\/?$/.exec(page.pathname) ?? [];
   if (!artifact || !name.test(artifact)) return null;
+  if (scheme === "dev.reslope.app") {
+    const raw = link.searchParams.get("url")!;
+    if (!text.startsWith("dev.reslope.app:/open?") || link.searchParams.getAll("url").length !== 1 ||
+        page.searchParams.has("collection") || page.searchParams.has("browser") ||
+        page.protocol !== "https:" || !/^https:\/\/[^/]+\//i.test(raw) || /[\\\s]/.test(raw) ||
+        raw.split(/[?#]/)[0].replace(/^https:\/\/[^/]+/i, "") !== page.pathname ||
+        /\/(v|c)(\/|$)|%2f|%5c/i.test(base)) return null;
+    for (const params of [page.searchParams, new URLSearchParams(page.hash.slice(1))]) {
+      for (const key of params.keys()) if (/^(t|edit|edit[_-]?token)$/i.test(key)) return null;
+    }
+  }
   const address = new URL(page.origin + base + "/s/" + artifact);
-  for (const key of ["version", "comments", "thread"]) {
+  for (const key of ["version", "comments", "thread", "message"]) {
     const value = page.searchParams.get(key);
     if (value && name.test(value)) address.searchParams.set(key, value);
   }

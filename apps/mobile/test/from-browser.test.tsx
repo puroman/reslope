@@ -52,7 +52,7 @@ beforeEach(async () => {
     accounts: { libraries: [], current: undefined },
     openLibrary: id => { did.push(`library ${id}`); },
     readDetails: async (library, slug, _, version) => { did.push(`ask ${library.id} ${slug} ${version ?? ""}`.trim()); return { card }; },
-    openLinked: (library, { slug, title, kind }, version) => { did.push(["open", library.id, slug, title, kind, version].filter(Boolean).join(" ")); },
+    openLinked: (library, { slug, title, kind }, version, discussion) => { did.push(["open", library.id, slug, title, kind, version, discussion?.thread, discussion?.message].filter(Boolean).join(" ")); },
   };
   root = createRoot(document.body.appendChild(document.createElement("main")));
 });
@@ -70,7 +70,7 @@ it("asks the server first, and then opens the artifact with its version over the
   const id = await account("maya");
   await draw();
   await come(link(`${server}/s/plan?version=v2&thread=t1&comments=all&share=key#comment=c1`));
-  assert.deepEqual([did, phone.went], [[`ask ${id} plan v2`, `open ${id} plan Boat plan folder v2`], []]);
+  assert.deepEqual([did, phone.went], [[`ask ${id} plan v2`, `open ${id} plan Boat plan folder v2 c1`], []]);
 });
 
 it("opens the link that the page starts with, but not again if Android draws the app anew", async () => {
@@ -206,13 +206,12 @@ it("puts nothing over the page that shows the same artifact of the same account 
 });
 
 describe("the account", () => {
-  it("is the one that the link names, or the person's choice among those of exactly this server", async () => {
-    const [maya, leo] = [await account("maya"), await account("leo")];
+  it("is the person's choice among those of exactly this server", async () => {
+    const maya = await account("maya");
+    await account("leo");
     await account("eve", {}, "https://pages.example.test");
     await draw();
-    await come(link(undefined, { account: "leo" }));
-    assert.deepEqual(did.splice(0), [`ask ${leo} plan`, `open ${leo} plan Boat plan folder`]);
-    for (const named of [{}, { account: "eve" }] as Record<string, string>[]) {
+    for (const named of [{ account: "leo" }, {}, { account: "eve" }] as Record<string, string>[]) {
       await come(link(undefined, named));
       assert.deepEqual(did, []);
       assert.match(document.body.textContent!, /Open with/);
@@ -249,6 +248,8 @@ it("leads to the library of an account whose session ends with the question", as
   };
   await draw();
   await come();
+  // The expired account redraw finishes before the link listener can respond.
+  await settle();
   assert.deepEqual([did, phone.went], [[`library ${id}`], ["dismissTo /"]]);
 });
 
@@ -402,10 +403,28 @@ describe("a link never covers", () => {
 it("does nothing with an address that is no such link, or if the list of servers cannot be read", async () => {
   await account("maya");
   await draw();
-  for (const text of ["dev.reslope.app:/signed-in?code=1&state=2", `dev.reslope.app:/signed-in?url=${server}/s/plan`, `dev.reslope.app:/remove?url=${server}/s/plan`, `dev.reslope.desktop:/open?url=${server}/s/plan`, "https://pages.example.test/team/s/plan",
+  for (const text of ["dev.reslope.app:/signed-in?code=1&state=2", `dev.reslope.app:/signed-in?url=${server}/s/plan`, `dev.reslope.app:/remove?url=${server}/s/plan`, `dev.reslope.desktop:/open?url=${server}/s/plan`,
     link("https://maya@pages.example.test/team/s/plan"), link(`${server}/v/plan`), link("javascript:alert(1)//s/plan"), "dev.reslope.app:/artifact/plan?library=x", "dev.reslope.app:/add-server?address=https://evil.example.test"]) await come(text);
   const { list } = connections;
   connections.list = async () => { throw new Error("Locked"); };
   try { await come(); } finally { connections.list = list; }
   assert.deepEqual([did, phone.went, sent], [[], [], 0]);
+});
+
+it("keeps a direct HTTPS discussion target even when the artifact is on top", async () => {
+  const id = await account("maya");
+  await draw();
+  const leave = onTop(() => true);
+  try { await come(server + "/s/plan?version=v2&thread=t1&message=m1"); } finally { leave(); }
+  assert.deepEqual(did, [`ask ${id} plan v2`, `open ${id} plan Boat plan folder v2 t1 m1`]);
+});
+
+it("opens only the checked browser address on request without probing the server", async () => {
+  const params = { address: server, link: link(server + "/s/plan?version=v2&next=https://other.test") };
+  window.history.replaceState(null, "", `/?${new URLSearchParams(params)}`);
+  world.openLink = async url => { did.push(url); };
+  await draw(<AddServer />);
+  assert.deepEqual([did, sent], [[], 0]);
+  await press("Continue in browser");
+  assert.deepEqual([did, sent], [[server + "/s/plan?version=v2&browser=1"], 0]);
 });

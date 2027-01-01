@@ -7,7 +7,7 @@ import type { LayoutChangeEvent } from "react-native";
 import { DataProvider, type CommentServer, type Data } from "../src/data.ts";
 import { sampleComments } from "../src/samples/comments.ts";
 import { sampleData, team } from "../src/samples/data.ts";
-import { Comments } from "../src/screens/comment-list.tsx";
+import { Comments, type Goal } from "../src/screens/comment-list.tsx";
 import { hold } from "../src/screens/comment-thread.tsx";
 import { CommentText } from "../src/screens/comment-text.tsx";
 import { useComments } from "../src/screens/comments.ts";
@@ -22,7 +22,7 @@ const rows = () => [...document.querySelectorAll("[role=dialog] [aria-label*=', 
 
 let root: Root, show: (open: boolean) => void, askUnread: () => void, refresh: () => void;
 /** The comment that a notification leads to, and what came of it. */
-let goal: { thread: string; message: string; onThere: () => void; onGone: () => void } | undefined, went: string[] = [];
+let goal: Goal | undefined, went: string[] = [];
 function Page({ library = team }) {
   const comments = useComments(library, "q3-revenue-review", "v4"), [open, setOpen] = useState(true);
   useEffect(() => { show = setOpen; askUnread = comments.unread.poll.soon; refresh = () => void comments.now().open!.refresh(); }, [comments]);
@@ -53,6 +53,13 @@ beforeEach(() => { goal = undefined; went = []; root = createRoot(document.body.
 afterEach(async () => {
   await act(async () => root.unmount());
   document.body.replaceChildren();
+});
+
+it("opens a thread from a browser link without a notification or a particular reply", async () => {
+  goal = { thread: "split" };
+  await open();
+  assert.match(sheet(), /Rounded to one decimal is enough/);
+  assert.deepEqual(went, []);
 });
 
 describe("the comment that a notification leads to", () => {
