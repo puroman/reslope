@@ -420,7 +420,10 @@ async function start() {
       else page?.reload();
       await settled(await servers.settle(connection));
     },
-    hasEnded: async ({ id }) => ["signed-out", "expired"].includes(await sessionOf(id) ?? ""),
+    hasEnded: async ({ id }) => {
+      const result = await sessionOf(id);
+      return result === "signed-out" || result === "expired";
+    },
     undo: (id, added) => added ? remove(id) : endNow(id, "undo").ended,
   });
 
@@ -466,15 +469,8 @@ async function start() {
     return result;
   }
 
-  /** Remembers the error that a server answered with, or that it gave no answer at all. */
-  function down(id: string, status?: number): SessionState {
-    if (status) errors.set(id, status);
-    else errors.delete(id);
-    return "down";
-  }
-
   /** Whether the server answers, and if so, which side is too old for the other. */
-  async function reached({ id, baseUrl }: Pick<Connection, "id" | "baseUrl">): Promise<SessionState> {
+  async function reached({ baseUrl }: Pick<Connection, "baseUrl">): Promise<SessionState> {
     // Another program can have its address.
     if (baseUrl === library.baseUrl && !hereAnswers()) return "down";
     const result = await checkServer(baseUrl, true, read);
@@ -483,7 +479,7 @@ async function start() {
       waits.set(baseUrl, Date.now() + result.retryAfter! * 1000);
       return "busy";
     }
-    return result.problem === "old" ? "too-old" : result.problem === "new" ? "too-new" : down(id, result.status);
+    return result.problem === "old" ? "too-old" : result.problem === "new" ? "too-new" : { status: result.status };
   }
 
   async function openSession({ id, baseUrl }: Pick<Connection, "id" | "baseUrl">, send: Send = fetchIn(partition({ id }, true))) {
@@ -522,7 +518,7 @@ async function start() {
       case "busy": case "storage": return result.reason;
       // Not by the person, who is asked above.
       case "signed-out": case "wrong-account": return "expired";
-      default: return down(id, result.reason === "offline" ? result.status : undefined);
+      default: return { status: result.reason === "offline" ? result.status : undefined };
     }
   }
 
@@ -541,7 +537,10 @@ async function start() {
           void tellMoves();
           ownView.sendState(await state());
         }
-      } else if (await reached({ id, baseUrl }) === "down") throw error;
+      } else {
+        const answer = await reached({ baseUrl });
+        if (answer === "down" || typeof answer === "object") throw error;
+      }
       return null;
     }
   }
@@ -600,7 +599,7 @@ async function start() {
     const { slug = "", ...reading } = page?.reading() ?? {}, copies = shownId === here ? moves?.words() : undefined;
     // The page can still be on its way to its place.
     const comes = !trouble && !!page && !page.stands(), rail = !trouble || trouble === "loading" ? stage.rail() : undefined;
-    return { number, servers: accounts, busyUntil: waits.get(at), trouble: comes ? "loading" : trouble, status: errors.get(shownId), sidebar: !comes && page?.sidebar.state() || null, rail, zoom: rail && stage.zoom(), slide: rail && stage.slide(), theme, color: page?.color(), reader: !rail && "at" in reading ? { ...reading, said: reading.said && { ...reading.said, full: stage.full() || undefined }, copies: copies && Object.hasOwn(copies, slug) ? copies[slug] : undefined } : undefined, signingIn: flow.state(), mac, damaged: store.damaged(), here: hereState(), updates: updates?.state(), move: moves?.view() ?? undefined };
+    return { number, servers: accounts, busyUntil: waits.get(at), trouble: comes ? "loading" : trouble, status: trouble === "down" ? errors.get(shownId) : undefined, sidebar: !comes && page?.sidebar.state() || null, rail, zoom: rail && stage.zoom(), slide: rail && stage.slide(), theme, color: page?.color(), reader: !rail && "at" in reading ? { ...reading, said: reading.said && { ...reading.said, full: stage.full() || undefined }, copies: copies && Object.hasOwn(copies, slug) ? copies[slug] : undefined } : undefined, signingIn: flow.state(), mac, damaged: store.damaged(), here: hereState(), updates: updates?.state(), move: moves?.view() ?? undefined };
   }
 
   /** Without the address, which no page of the app needs. */
@@ -766,11 +765,12 @@ async function start() {
         onStep: by => step(server, by),
         onAddress: () => { if (server.view === shown) refreshMenu(); },
         onDownload: () => { if (hidden) toFront(); },
-        onTrouble: trouble => {
+        onTrouble: (trouble, status) => {
           if (views.get(id) !== server) return;
           if (trouble) troubles.set(id, trouble);
           else troubles.delete(id);
-          if (trouble !== "down") errors.delete(id);
+          if (status) errors.set(id, status);
+          else errors.delete(id);
           if (server.view === shown) arrange();
           watchPage();
           // The account can be signed in again, or no more.
@@ -790,6 +790,7 @@ async function start() {
       view.webContents.on("destroyed", () => {
         if (window.isDestroyed() || views.get(id) !== server) return;
         views.delete(id);
+        errors.delete(id);
         troubles.set(id, "down");
         window.contentView.removeChildView(view);
         if (shown !== view) return;
