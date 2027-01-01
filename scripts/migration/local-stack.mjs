@@ -9,7 +9,8 @@ import { startLocalGateway } from "./local-gateway.mjs";
 const basePath = process.env.RESLOPE_BASE_PATH || "";
 const port = Number(process.env.PORT ?? 4310);
 const stop = Promise.withResolvers();
-for (const signal of ["SIGTERM", "SIGINT"]) process.once(signal, () => stop.resolve());
+// The terminal and Bun script runner can both send Ctrl-C while cleanup is in progress.
+for (const signal of ["SIGTERM", "SIGINT"]) process.on(signal, () => stop.resolve());
 
 const resources = new AsyncDisposableStack();
 try {
