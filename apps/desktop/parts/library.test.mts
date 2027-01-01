@@ -29,7 +29,10 @@ function alive(pid: number) {
     return process.platform !== "linux" || !/^State:\s+Z/m.test(readFileSync(`/proc/${pid}/status`, "utf8"));
   } catch { return false; }
 }
-const kill = (signal: NodeJS.Signals, ...pids: number[]) => { for (const pid of pids) process.kill(pid, signal); };
+/** When one program is killed, others end by themselves, sometimes before their turn. */
+function kill(signal: NodeJS.Signals, ...pids: number[]) {
+  for (const pid of pids) try { process.kill(pid, signal); } catch (error: any) { if (signal !== "SIGKILL" || error.code !== "ESRCH") throw error; }
+}
 /** Every program that a test has started, also those that lost their parent. */
 const seen = new Set<number>();
 function programs(app: number) {
