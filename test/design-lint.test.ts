@@ -34,6 +34,10 @@ describe("design ESLint fixtures", () => {
     ["no-raw-color", 'const link = <a href="#abc" />; <path fill="currentColor" />',
       'const paint = `0 0 #ab123f`; <path fill="red" />'],
     ["no-raw-color", 'const paint = "var(--foreground)";', 'const paint = `oklch(${lightness} 0 0)`;'],
+    ["see-through", '<aside className={cn("fixed inset-y-0 w-66", panelSurface)} />', '<aside className={cn("max-lg:fixed max-lg:w-66", "max-lg:bg-muted")} />'],
+    ["see-through", '<div className="fixed inset-0 bg-background" />', '<div className="fixed inset-x-0 top-0 bg-(--card)" />'],
+    ["see-through", '<div className="bg-(--glass) [backdrop-filter:var(--blur)] hover:bg-background/16" />', '<div className="bg-card/80" />'],
+    ["see-through", 'const a = "relative bg-card";', 'const a = "sm:backdrop-blur-md";'],
     ["icon-props", 'import {Pin as Icon} from "lucide-react"; <Icon size={14} />',
       'import {Pin as Icon} from "lucide-react"; <Icon size={18} strokeWidth={2} />'],
     ["icon-props", 'import * as Icons from "lucide-react"; <Icons.Pin size={20} />',
@@ -94,11 +98,30 @@ describe("the marketing kit and the apps stay apart", () => {
   });
 });
 
+describe("server-rendered pages", () => {
+  const eslint = new ESLint();
+  it.each(["src/lib/probe.ts", "apps/api/src/server.ts", "src/lib/template-library/probe.ts"])("checks product styles only in %s", async filePath => {
+    const [result] = await eslint.lintText('const page = `color:#abc;border-radius:7px;`;', { filePath });
+    expect(result.messages.map(message => message.ruleId).sort()).toEqual(filePath.includes("template-library")
+      ? [] : ["design-system/no-raw-color", "design-system/no-raw-size"]);
+  });
+});
+
 describe("the phone apps under the design rules", () => {
   const eslint = new ESLint();
   /** With the repository's own configuration, as a file of the app would be. */
   const lintApp = async (source: string, file: string) => (await eslint.lintText(source, { filePath: `apps/mobile/src/${file}` }))
     .flatMap(({ messages }) => messages.map(({ ruleId }) => ruleId?.replace("design-system/", "")));
+
+  it("checks classes in phone .ts helpers without treating sibling props or prose as classes", async () => {
+    expect(await lintApp('const props = { className: "flex-1", title: "Wait here" }; const text = "Step 1 of 2";', "probe.ts")).toEqual([]);
+    expect(await lintApp('export default "<html>Some text</html>"; const keys = ["primary", "bg-active", "avatar-0"] as const;', "probe.ts")).toEqual([]);
+    expect(await lintApp('const status = () => ["Taken down", "text-destructive"];', "probe.ts")).toEqual([]);
+    expect(await lintApp('export default "gap-2 gap-2";', "probe.ts")).toContain("tailwind/no-duplicate-classes");
+    expect(await lintApp('const row = () => "p-1 p-2";', "probe.ts")).toContain("tailwind/no-conflicting-classes");
+    expect(await lintApp('const row = "gap-[3px]";', "probe.ts")).toContain("tailwind/no-restricted-classes");
+    expect(await lintApp('const props = { className: "flx" };', "probe.ts")).toContain("tailwind/no-unknown-classes");
+  });
 
   it.each([
     ["no-raw-color", "const look = { backgroundColor: colors.card };", 'const look = { backgroundColor: "#ffffff" };'],
@@ -108,7 +131,7 @@ describe("the phone apps under the design rules", () => {
     ["no-raw-size", 'font({ size: typeStep("lg").fontSize });', "font({ size: 17 });"],
     ["no-raw-size", 'const css = `border-radius:${corner("sm")}px`;', 'const css = `left:${x}px;border-radius:4px 4px 0 0`;'],
     ["no-raw-class", 'const row = "text-md/5.25 rounded-group bg-ink/62 android:mx-4";', 'const row = "m-0 text-[15px]/[21px]";'],
-    ["no-raw-class", 'const row = "border-2 border-avatar-2 size-[22px]";', 'const row = "m-0 android:rounded-t-[20px]";'],
+    ["no-raw-class", 'const row = "border-2 border-avatar-2 size-5.5";', 'const row = "m-0 android:rounded-t-[20px]";'],
     ["no-raw-class", 'const row = "text-text-secondary";', 'const row = "m-0 text-base/[21px]";'],
     ["no-raw-class", 'const row = "bg-tone";', 'const row = `m-0 ${open ? "dark:bg-[#27272a]" : ""}`;'],
     ["no-raw-class", 'const row = "bg-paper/50";', 'const row = "m-0 bg-white/50";'],
@@ -131,6 +154,11 @@ describe("Tailwind class fixtures", () => {
     ["no-duplicate-classes", "flex sm:flex", "flex gap-2 flex", ["flex"]],
   ])("%s reads attributes, constants, cn() and cva()", (rule, valid, invalid, names) => {
     for (const place of [
+      (classes: string) => `<div {...{ className: "${classes}", title: "Wait here" }} />`,
+      (classes: string) => `const props = { className: "${classes}", title: "Wait here" }; <div {...props} />`,
+      (classes: string) => `<div className={"${classes}" ?? fallback} />`,
+      (classes: string) => `cn("${classes}" || fallback)`,
+      (classes: string) => `const row = "m-0 ${classes}" && other;`,
       (classes: string) => `<div className="${classes}" />`,
       (classes: string) => `<div className={\`${classes} \${size}\`} />`,
       (classes: string) => `<Field buttonClassName="${classes}" field={{ className: "m-0" }} />`,
@@ -148,6 +176,13 @@ describe("Tailwind class fixtures", () => {
     }
   });
 
+  it("checks restricted classes in spread props and nested logical expressions", () => {
+    for (const name of ["p-1.25", "p-[5px]"]) {
+      const source = `const props = { className: (active && "${name}") || fallback, title: "Some text" }; <div {...props} />`;
+      expect(verify(source, tailwindEslint(tsFiles)).map(d => d.ruleId)).toEqual(name === "p-1.25" ? [] : ["tailwind/no-restricted-classes"]);
+    }
+  });
+
   it("allows hook classes but not a typo that looks like one", () => {
     expect(lintClasses('<div className="ds-row lib-grid ver-num reader-button home-upload-trigger spin" />')).toEqual([]);
     expect(lintClasses('<div className="place-itms-center overflow-hiden btn" />')).toEqual(
@@ -157,6 +192,10 @@ describe("Tailwind class fixtures", () => {
   it.each([
     ["a color of Tailwind's own", "Use a color", "bg-foreground text-(--color-text-secondary) hover:bg-ring/50 border-transparent fill-current",
       ["bg-zinc-900", "sm:hover:text-white", "[&_a]:border-t-red-500", "after:bg-black/40", "from-sky-50", "!text-teal-700", "shadow-[0_0_2px_--theme(--color-zinc-500)]"]],
+    ["typed-in spacing or dimensions", "Use the spacing scale", "p-1.25 w-[75%] h-[100dvh] gap-[2cqw] top-[calc(var(--head)+--spacing(2))]",
+      ["p-[5px]", "sm:-mx-[.5rem]", "gap-y-[3px]", "space-x-[1rem]", "w-[min(10px,100%)]", "h-[1px]", "size-[22px]",
+        "min-w-[44px]", "max-h-[2rem]", "top-[0px]", "left-[1px]", "right-[-14px]", "bottom-[2px]", "inset-x-[3px]",
+        "start-[1px]", "end-[.5rem]", "basis-[4rem]", "-translate-y-[2px]!", "[padding-inline:3px]", "[width:10rem]"]],
     ["a typed-in size", "Use a text step", "text-note/5 sm:text-xs/4 [&_h3]:text-md [&_b]:text-(length:--size) rounded-box",
       ["text-[13px]", "sm:text-[15px]/[22px]", "text-xs/[18px]", "[&_h3]:text-[1.1rem]", "rounded-[10px]", "rounded-t-[calc(var(--radius)+2px)]", "leading-[18px]", "tracking-[.5px]", "[font-size:13px]"]],
   ])("stops %s in a class", (_, message, valid, invalid) => {
@@ -177,7 +216,7 @@ describe("Tailwind class fixtures", () => {
     const { tailwindEslint: rulesOf, hookAreas, hookNames }: { tailwindEslint: (files: string[], entryPoint: string) => Linter.Config; hookAreas: string[]; hookNames: string[] } =
       require("../scripts/design/tailwind-lint.mjs");
     const unknown = new Set<string>();
-    for (const [entryPoint, ...files] of [["apps/web/src/tailwind.css", "apps/web/src/**/*.{ts,tsx}", "packages/artifact-host/src/**/*.ts", "packages/ui/**/*.{ts,tsx}"], ["apps/mobile/src/global.css", "apps/mobile/src/**/*.tsx"]] as [string, ...string[]][]) {
+    for (const [entryPoint, ...files] of [["apps/web/src/tailwind.css", "apps/web/src/**/*.{ts,tsx}", "packages/artifact-host/src/**/*.ts", "packages/ui/**/*.{ts,tsx}"], ["apps/mobile/src/global.css", "apps/mobile/src/**/*.{ts,tsx}"]] as [string, ...string[]][]) {
       const eslint = new ESLint({ overrideConfigFile: true, allowInlineConfig: false, overrideConfig: [
         { files, languageOptions: { parser: tseslint.parser, parserOptions: { ecmaFeatures: { jsx: true } } } },
         { ...rulesOf(files, entryPoint), rules: { "tailwind/no-unknown-classes": "error" } },
@@ -190,6 +229,7 @@ describe("Tailwind class fixtures", () => {
 
   it("leaves class order, line breaks and text that is not a class alone", () => {
     expect(lintClasses('<div className="sm:p-2   flex\n  p-1 absolute" />')).toEqual([]);
+    expect(lintClasses('<div className={kind === "primary" && "flex"} />')).toEqual([]);
     expect(lintClasses('const text = "Ask the owner of the page"; const type = "text/html; charset=utf-8";')).toEqual([]);
   });
 });
@@ -212,6 +252,8 @@ describe("design Stylelint fixtures", () => {
     ["scale-unlimited/declaration-strict-value", ".row-a { font-variant-numeric: tabular-nums; }", ".row-a { font-weight: 600; }"],
     ["declaration-property-value-disallowed-list", ".row-a { margin: calc(var(--space-1) * -1); }", ".row-a { margin: calc(var(--space-1) + 3px); }"],
     ["declaration-property-value-disallowed-list", ".row-a { transition: opacity var(--duration-fast) var(--ease-out); }", ".row-a { transition: opacity 100ms ease; }"],
+    ["design-system/see-through", ".row-a { background: var(--glass); backdrop-filter: var(--blur); }", "html[data-window] { background: color-mix(in oklch, var(--muted) 86%, transparent); }"],
+    ["design-system/see-through", ".row-a { backdrop-filter: none; }", ".row-a { backdrop-filter: blur(12px); }"],
     ["color-no-hex", ".row-a { color: var(--foreground); }", ".row-a { color: #aabbcc; }"],
     ["color-named", ".row-a { border: 1px solid currentColor; }", ".row-a { border: 1px solid red; }"],
     ["function-disallowed-list", ".row-a { background: color-mix(in oklch, var(--foreground) 12%, transparent); }",
@@ -234,6 +276,20 @@ describe("design Stylelint fixtures", () => {
     expect(await lintCss(":root { --test: #fff; }", "packages/ui/design/tokens.css")).toEqual([]);
   });
 
+  it.each(["website/src/fixture.css", "packages/ui/design/marketing.css"])("checks website measurements and motion in %s", async file => {
+    expect(await lintCss(".row { gap: var(--space-2); padding: var(--mkt-gutter); transition: scale var(--mkt-time-press) var(--mkt-spring); }", file)).toEqual([]);
+    for (const value of ["font-size: 15px", "gap: 11px", "margin: calc(var(--space-1) + 2px)", "border-radius: 7px", "transition: opacity 120ms ease", "animation-duration: 1s"]) {
+      expect(await lintCss(`.row { ${value}; }`, file), value).toContain("declaration-property-value-disallowed-list");
+    }
+    expect(await lintCss(".row { font-weight: 550; }", file)).toContain("scale-unlimited/declaration-strict-value");
+    expect(await lintCss(".row { z-index: 20; }", file)).toContain("scale-unlimited/declaration-strict-value");
+  });
+
+  it.each(["website/src/fixture.css", "packages/ui/design/marketing.css"])("takes the see-through surfaces of the website from tokens in %s", async file => {
+    expect(await lintCss(":root { --mkt-glass-paper: color-mix(in oklab, var(--mkt-paper) 84%, transparent); } .bar { background: var(--mkt-glass-paper); backdrop-filter: var(--blur); } .window { backdrop-filter: var(--mkt-blur-window); }", file)).toEqual([]);
+    for (const value of ["backdrop-filter: blur(18px)", "background: color-mix(in oklab, var(--mkt-paper) 84%, transparent)"]) expect(await lintCss(`.bar { ${value}; }`, file), value).toContain("design-system/see-through");
+  });
+
   it("keeps the marketing kit out of the apps and its colors in tokens", async () => {
     const app = "apps/web/src/fixture.css", kit = "packages/ui/design/marketing.css", site = "website/src/fixture.css";
     for (const wrong of ['@import "@reslope/ui/design/marketing.css";', ".mkt-pill { display: flex; }", ".row-a { color: var(--mkt-paper); }", ":root { --mkt-paper: none; }"]) {
@@ -241,7 +297,7 @@ describe("design Stylelint fixtures", () => {
       expect(await lintCss(wrong, kit), wrong).not.toContain("design-system/no-marketing");
     }
     for (const file of [kit, site]) {
-      expect(await lintCss(":root { --mkt-sky: oklch(95% .03 240); } .mkt-row { padding: 12px; color: var(--mkt-sky); }", file)).toEqual([]);
+      expect(await lintCss(":root { --mkt-sky: oklch(95% .03 240); } .mkt-row { padding: var(--space-3); color: var(--mkt-sky); }", file)).toEqual([]);
       expect(await lintCss(".mkt-row { background: #fff; }", file)).toContain("design-system/marketing-colors");
       expect(await lintCss(".ds-button { display: flex; }", file)).toContain("selector-class-pattern");
     }

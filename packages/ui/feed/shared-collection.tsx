@@ -5,7 +5,10 @@ import { Banner, Count, EmptyState, SearchField, Skeleton, Tabs, TabList, Tab, T
 import { cn } from "../cn";
 import { useUi } from "../runtime";
 import { collectionPage, collectionParams } from "./core/collection";
-import { gridClass, headClass, noticeClass, scrollClass } from "./classes";
+import { headClass, noticeClass, scrollClass } from "./classes";
+import { DisplayMenu, type FeedView } from "./controls";
+import { FeedList } from "./feed-list";
+import { useFeedView } from "./use-feed-view";
 import type { SiteAnchor } from "./model";
 import { ResultsSkeleton } from "./results-skeleton";
 import ArtifactCard from "./tile";
@@ -62,16 +65,19 @@ function useFilters(params: URLSearchParams, setParams: Props["setParams"]) {
   }] as const;
 }
 
-function Documents({ items, SiteLink, token, t }: Pick<Props, "SiteLink" | "token" | "t"> & Pick<CollectionReader, "items">) {
+function Documents({ items, SiteLink, token, t, view }: { view: FeedView } & Pick<Props, "SiteLink" | "token" | "t"> & Pick<CollectionReader, "items">) {
   if (!items.length) return <EmptyState title={t("Nothing found")} icon={<Search />} />;
   /* The server names neither the picture nor the kind here: the last change stands for the picture's version, and a file may have no live preview. */
-  return <div className={gridClass}>{items.map(({ slug, title, updatedAt }) =>
-    <ArtifactCard key={slug} SiteLink={SiteLink} site={{ slug, title, updatedAt, kind: "single", thumbnailVersion: String(updatedAt) }}
-      preview="" href={"/s/" + encodeURIComponent(slug) + "?collection=" + encodeURIComponent(token)} />)}</div>;
+  return <FeedList view={view} second={t("Updated")} dated={false}>{items.map(({ slug, title, updatedAt }) =>
+    <ArtifactCard key={slug} layout={view} SiteLink={SiteLink} site={{ slug, title, updatedAt, kind: "single", thumbnailVersion: String(updatedAt) }}
+      preview="" href={"/s/" + encodeURIComponent(slug) + "?collection=" + encodeURIComponent(token)} />)}</FeedList>;
 }
 
 export function CollectionView({ Link, SiteLink, params: address, setParams: setAddress, homeHref, apiUrl, accountSlot, closed, t, token }: Props) {
   const { siteName } = useUi();
+  // Keep a preference per link without writing the access token to local storage.
+  const key = Array.from(token).reduce((hash, char) => (Math.imul(hash, 31) + char.charCodeAt(0)) | 0, 0);
+  const { view, setView } = useFeedView("shared:" + key);
   const { result, reload } = useCollection(apiUrl);
   const [params, setParams] = useFilters(address, setAddress);
   const data = result && result !== "error" && result.state === "ready" ? result : null;
@@ -94,18 +100,19 @@ export function CollectionView({ Link, SiteLink, params: address, setParams: set
       </div>
       {result !== "error" && <div className="w-55 flex-none max-sm:order-1 max-sm:w-full"><SearchField className="h-8 min-h-0 sm:h-7 sm:min-h-0" value={query} disabled={!data} aria-label={search} placeholder={search}
         onChange={e => setParams(collectionParams(params, selected.id, e.target.value), true)} /></div>}
+      {data && <DisplayMenu view={view} setView={setView} />}
       {accountSlot}
     </header>
     <main tabIndex={-1} className="flex min-h-0 flex-1 flex-col focus-visible:outline-none has-[>.app-scroll]:-mt-13 [&>.app-scroll]:scroll-pt-13 [&>.app-scroll]:pt-13" id="main">
       {result === "error" ? <div className={noticeClass}><Banner again={reload}>{t("Could not load the artifacts.")}</Banner></div>
-      : !data ? <div className={scrollClass}><ResultsSkeleton count={8} /></div>
+      : !data ? <div className={scrollClass}><ResultsSkeleton view={view} count={8} /></div>
       : <section aria-label={selected.name} className={scrollClass}>
         {available && <Tabs className="px-6 pt-3 max-sm:overflow-x-auto max-sm:px-4 max-sm:[scrollbar-width:none]" value={selected.id || "all"} onValueChange={value => setParams(collectionParams(params, value === "all" ? "" : String(value), query), false)}>
           <TabList aria-label={t("Folders")}>{tabs.map(({ id, name, count }) =>
             <Tab value={id || "all"} key={id || "all"}>{name}<Count>{count}</Count></Tab>)}</TabList>
         </Tabs>}
         <span role="status" className="sr-only">{query && t(shown.length === 1 ? "1 artifact found" : "{n} artifacts found", { n: shown.length })}</span>
-        <Documents items={shown} SiteLink={SiteLink} t={t} token={token} />
+        <Documents view={view} items={shown} SiteLink={SiteLink} t={t} token={token} />
       </section>}
     </main>
   </div>;

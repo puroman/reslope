@@ -716,7 +716,7 @@ it("gives the strip the colour of the artifact on the screen", async () => {
   const [orange, dark, white, unknown, second] = await Promise.all([publish(acme, "Orange", page("oklch(0.7 0.2 40)", own)), publish(acme, "Dark", page("#10182b")), publish(acme, "White", page("#fff")),
     publish(acme, "See-through", page("rgba(255, 0, 0, .5)")), publish(acme, "For the team", page("#0a7d5a"))]);
   await acme.ask(`/artifacts/${second.slug}/sharing`, json({ visibility: "team" }, "PUT"));
-  const strip = () => run<string>(0, `getComputedStyle(document.querySelector(".strip")).backgroundColor`), usual = "oklch(0.964 0.002 286)";
+  const strip = () => run<string>(0, `getComputedStyle(document.querySelector(".strip")).backgroundColor`), usual = "oklch(0.975 0.001 286)";
   const has = (color: string, what: string) => until(async () => await strip() === color, `${what}: the strip is not ${color}`);
   const theme = (mode: string) => run(acme.view, `{ localStorage.setItem("reslope:theme", "${mode}"); void dispatchEvent(new StorageEvent("storage", { key: "reslope:theme" })); }`);
   const open = async ({ slug }: { slug: string }) => go(acme, "/s/" + slug);
@@ -763,7 +763,7 @@ it("gives the strip the colour of the artifact on the screen", async () => {
   await has("rgb(10, 125, 90)", "The second account again");
   await app.ask("crash", colleague.view);
   await says("This page stopped working.");
-  await has("oklch(0.964 0.002 286)", "A page that has ended");
+  await has("oklch(0.975 0.001 286)", "A page that has ended");
 });
 
 /** The buttons of the strip that a person sees there beside the account, from left to right, and those that are off. */
@@ -1983,10 +1983,11 @@ it("shows letters for a server that knows no icons, and asks it for none", async
   const view = await front(), before = acme.server.calls.length;
   await load(view, "/");
   await pins(view, "Zebra: Z");
+  await until(() => run(view, `!!document.querySelector("#feed-inbox")`), "The inbox is not in the sidebar");
   await pause(500);
   acme.server.answerInstead(null);
   assert.deepEqual(acme.server.calls.slice(before).filter(({ path }) => path.startsWith("/api/icons")), []);
-  assert.deepEqual([await run(view, `!!document.querySelector("#feed-templates")`), await run(view, `!!document.querySelector("#feed-inbox")`)], [false, true]);
+  assert.equal(await run(view, `!!document.querySelector("#feed-templates")`), false);
 });
 
 it("starts without a server and shows none of its pins until it answers", async () => {

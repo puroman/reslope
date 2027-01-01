@@ -27,13 +27,10 @@
     pointer-events: none;
   }
   .reader-group, .reader-back {
-    --dot-tint: color-mix(in oklch, var(--card) 72%, transparent);
-    --dot-full: color-mix(in oklch, var(--card) 90%, transparent);
     --dot-rim: color-mix(in srgb, var(--card) 65%, var(--color-preview-light));
     --dot-line: color-mix(in srgb, var(--foreground) 14%, transparent);
     --dot-edge: inset 0 0 0 .5px var(--dot-rim), inset 1px 1.5px 2px -1px var(--dot-rim), 0 0 0 .5px var(--dot-line);
     --dot-shadow: var(--dot-edge), var(--shadow-lg);
-    --dot-blur: blur(12px) saturate(1.9);
     --grow: calc(320ms * var(--motion-scale));
     --dot-icon: clamp(20px, 1.25rem, 26px);
     --fade: 140ms;
@@ -56,14 +53,14 @@
   .reader-group[data-live] { transition: --edge-left var(--grow) var(--settle), --edge-top var(--grow) var(--settle), --edge-right var(--grow) var(--settle), --edge-bottom var(--grow) var(--settle), translate var(--move, var(--grow)) var(--settle); }
 
   .reader-surface, .reader-back {
-    background: var(--dot-tint);
-    backdrop-filter: var(--dot-blur);
+    background: var(--glass-panel);
+    backdrop-filter: var(--blur-panel);
     box-shadow: var(--dot-shadow);
     outline: 1px solid transparent;
   }
   .reader-surface { position: absolute; inset: var(--edge-top) var(--edge-right) var(--edge-bottom) var(--edge-left); overflow: hidden; border-radius: calc(var(--dot-hit) / 2); }
   .reader-group:not([data-stage="rest"]) .reader-surface { border-radius: calc(var(--dot-hit) / 2 + var(--space-1)); }
-  .reader-group[data-stage="menu"] .reader-surface { background: var(--dot-full); }
+  .reader-group[data-stage="menu"] .reader-surface { background: var(--glass-strong); }
   .reader-group[data-live] .reader-surface {
     transition: border-radius var(--grow) var(--ease-out), background-color var(--grow) var(--ease-out);
   }
@@ -148,9 +145,8 @@
 
   /* With reduced motion nothing moves or grows, it only fades. */
   @media (prefers-reduced-motion: reduce) { .reader-group, .reader-back { --grow: 0ms; } }
-  @media (prefers-reduced-transparency: reduce) { .reader-group, .reader-back { --dot-tint: var(--card); --dot-full: var(--card); --dot-blur: none; } }
   @media (forced-colors: active) {
-    .reader-group, .reader-back { --dot-tint: var(--card); --dot-full: var(--card); --dot-blur: none; }
+    .reader-group, .reader-back { --glass-panel: var(--card); --glass-strong: var(--card); --blur-panel: none; }
     .reader-surface { outline-offset: -1px; }
   }
   @supports (transition-timing-function: linear(0, 1)) {

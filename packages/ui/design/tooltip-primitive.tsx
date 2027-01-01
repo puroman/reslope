@@ -10,7 +10,7 @@ import { overlaySurface, smallText } from "./overlay";
 export const TOOLTIP_DELAY = 450;
 
 const popup = cn("ds-legacy-tooltip", overlaySurface, smallText,
-  "max-w-[min(280px,calc(100vw-1rem))] rounded-md px-2 py-1 font-medium wrap-anywhere",
+  "max-w-[min(--spacing(70),calc(100vw_-_--spacing(4)))] rounded-md px-2 py-1 font-medium wrap-anywhere",
   "origin-(--transform-origin) transition-[opacity,scale] duration-(--duration-fast) ease-(--ease-out)",
   "data-starting-style:scale-96 data-starting-style:opacity-0 data-ending-style:scale-96 data-ending-style:opacity-0");
 
