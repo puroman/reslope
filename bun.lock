@@ -151,6 +151,7 @@
         "react": "19.3.0",
         "react-dom": "19.3.0",
         "react-router": "8.5.3",
+        "sax": "2.0.0",
       },
       "devDependencies": {
         "@tailwindcss/vite": "4.3.5",

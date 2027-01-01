@@ -1,3 +1,4 @@
+import { activity } from "./activity";
 import { budget } from "./budget";
 import { crm } from "./crm";
 import { erm } from "./erm";
@@ -15,5 +16,5 @@ export type { Starter } from "./page";
 
 export const starters: Starter[] = [
   deck, report, crm, erm, erp, tracker, dashboard,
-  roadmap, meeting, incident, budget, intake, linear,
+  roadmap, meeting, incident, budget, intake, linear, activity,
 ];

@@ -52,10 +52,12 @@ export const mcpTools = [
 export const dataMcpTools = [
   ["reslope_data_read", "Read artifact data"],
   ["reslope_data_write", "Write artifact data"],
+  ["reslope_actions_list", "List named artifact actions"],
+  ["reslope_action_run", "Run a named artifact action"],
 ] as const;
 
 export const readOnlyMcpTools: ReadonlySet<string> = new Set(["reslope_guide", "reslope_templates", "reslope_feedback", "reslope_comment_image", "reslope_comments_list", "reslope_comment_read", "reslope_comment_context",
   "reslope_get_visibility", "reslope_folders", "reslope_operation_status", "reslope_upload_status", "reslope_connection", "reslope_find", "reslope_get_artifact", "reslope_read", "reslope_grep", "reslope_export",
   "reslope_template_search", "reslope_template_get", "reslope_template_source",
-  dataMcpTools[0][0], "reslope_connector_status",
+  dataMcpTools[0][0], "reslope_actions_list", "reslope_connector_status",
 ]);

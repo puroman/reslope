@@ -9,7 +9,7 @@ import { runNextPackageJob } from "@/lib/package-jobs";
 import { routes } from "../apps/api/src/http/listener";
 // @ts-expect-error The generator is a plain script without types.
 import document from "../scripts/migration/openapi.mjs";
-import { home, member, separateAccounts } from "./fixtures/agent-account";
+import { home, member, separateAccounts, signInEnabled } from "./fixtures/agent-account";
 import { call, covered } from "./fixtures/openapi-call";
 import { schemaProblems } from "./fixtures/openapi-schema";
 
@@ -135,6 +135,19 @@ it("an upload without an account belongs to the cookie it was given", async () =
   const publisher: { cookie?: string } = {};
   await call("POST", "artifacts", [], { body: paste, sent: publisher });
   expect(publisher.cookie).toContain("reslope_anon=");
+});
+
+it("answers for private app invitations match their description", async () => {
+  signInEnabled();
+  const [as, friend] = [await member(), await member()];
+  const { slug } = await call("POST", "artifacts", [], { as, body: paste });
+  const access = "artifacts/{slug}/app-access", sharing = "artifacts/{slug}/sharing";
+  await call("PUT", sharing, [slug], { as, body: { visibility: "private" } });
+  const { token, id } = await call("POST", access, [slug], { as, body: { email: friend.email }, status: 201 });
+  await call("GET", "shares/{token}", [token], { as: friend });
+  await call("GET", sharing, [slug], { as, query: "?panel=1" });
+  await call("POST", "shares/{token}/join", [token], { as: friend, body: { accountId: friend.id } });
+  await call("DELETE", access, [slug], { as, body: { inviteId: id } });
 });
 
 it("answers of sharing operations match their description", async () => {

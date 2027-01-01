@@ -7,6 +7,7 @@ import {
   DocumentEngine, DocumentEngineError, prepareDocumentAcquire, prepareDocumentBatch,
   type DocumentAcquire, type DocumentWrite, type DocumentWriteContext, type DocumentWriteResult,
 } from "./engine";
+import { personalLinks, recordPersonalShare, rejectPersonalWrite, withdrawPersonalShare } from "./personal-snapshot";
 import { nextSnapshotMetadata, readSnapshotMetadata, snapshotDocCount, snapshotFileSize } from "./snapshot";
 
 export { DATA_RECEIPT_WINDOW_MS };
@@ -28,6 +29,7 @@ type PreparedOperation =
   | { writes: ReturnType<typeof prepareDocumentBatch>; acquire?: never }
   | { acquire: ReturnType<typeof prepareDocumentAcquire>; writes?: never };
 export type PreparedRequest = DocumentWriteContext & PreparedOperation & {
+  personal?: { action: "share"; source: string; path: string } | { action: "withdraw"; path: string } | { action: "delete" };
   receipt?: Idempotency & { fingerprint: string };
 };
 
@@ -66,19 +68,20 @@ export function prepareRequest({ writes, acquire, updatedBy, requireVersion, ide
   return { ...prepared, updatedBy, requireVersion, receipt: { callerId, key, fingerprint } };
 }
 
-function recordDeletions(db: DatabaseSync, request: PreparedRequest, result: DataWriteResult, now: number) {
-  const deletes = request.writes?.some(write => write.action === "delete");
+function recordDeletions(db: DatabaseSync, request: PreparedRequest, result: DataWriteResult, now: number, withdrawn: DocumentWriteResult[]) {
+  const deletes = withdrawn.length || request.writes?.some(write => write.action === "delete");
   if (deletes) db.exec(`CREATE TABLE IF NOT EXISTS data_deletions (
     path TEXT PRIMARY KEY, version INTEGER NOT NULL, updated_at INTEGER NOT NULL
   ) WITHOUT ROWID`);
   else if (!result.writes.length || !db.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'data_deletions'").get()) return;
   const forget = db.prepare("DELETE FROM data_deletions WHERE path = ?");
-  const record = deletes && db.prepare(`INSERT INTO data_deletions (path, version, updated_at) VALUES (?, ?, ?)
-    ON CONFLICT(path) DO UPDATE SET version=excluded.version, updated_at=excluded.updated_at`);
+  const record = deletes ? db.prepare(`INSERT INTO data_deletions (path, version, updated_at) VALUES (?, ?, ?)
+    ON CONFLICT(path) DO UPDATE SET version=excluded.version, updated_at=excluded.updated_at`) : undefined;
   for (const [index, { path, version }] of result.writes.entries()) {
     if (record && request.writes?.[index].action === "delete") record.run(path, version, now);
     else forget.run(path);
   }
+  for (const { path, version } of withdrawn) record?.run(path, version, now);
 }
 
 type WriteStats = { docCount: number; updatedBy: string | null; byteSize: number };
@@ -132,6 +135,21 @@ export function applyRequests(
         db.prepare(`INSERT INTO meta (key, value) VALUES ('snapshot', ?)
           ON CONFLICT (key) DO UPDATE SET value = excluded.value`).run(JSON.stringify(metadata));
       }
+      const links = personalLinks(db);
+      const change = request.personal;
+      if (!change && links) {
+        for (const write of request.writes ?? [request.acquire]) {
+          if (links.protected(write.key.path)) rejectPersonalWrite();
+        }
+      }
+      if (change?.action === "share") {
+        if (engine.get(change.path) || links?.target(change.source)) {
+          throw new DocumentEngineError("conflict", "Withdraw the existing summary before sharing again.");
+        }
+        recordPersonalShare(db, change.source, change.path);
+      }
+      const guarded = links || change?.action === "share";
+      if (guarded) db.exec("INSERT INTO meta (key, value) VALUES ('personal_writer', '1')");
       let result: DataWriteResult;
       if (request.acquire) {
         const grant = engine.applyPreparedAcquire(request.acquire, request);
@@ -144,7 +162,15 @@ export function applyRequests(
       } else {
         result = { generation, writes: engine.applyPreparedBatch(request.writes, request) };
       }
-      recordDeletions(db, request, result, now);
+      if (change?.action === "withdraw") db.prepare("UPDATE personal_shares SET source=NULL WHERE target=?").run(change.path);
+      // Revoke a prior approval in the very same transaction as any change to its source.
+      const withdrawn: DocumentWriteResult[] = [];
+      if (links) for (const { path } of result.writes) {
+        const target = links.target(path);
+        if (target) withdrawn.push(withdrawPersonalShare(db, engine, target, request.updatedBy));
+      }
+      if (guarded) db.exec("DELETE FROM meta WHERE key='personal_writer'");
+      recordDeletions(db, request, result, now, withdrawn);
       if (receipt) {
         db.prepare(`INSERT INTO write_receipts (caller, key, fingerprint, expires_at, outcome)
           VALUES (?, ?, ?, ?, ?)`).run(

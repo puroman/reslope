@@ -39,6 +39,26 @@ live in the database, so a change counts from the next request, on every server.
 - Workspace administrators have no special access until they send a reason, and every use is recorded.
   See [management access](#management-access).
 
+## Can use app
+
+With the main link set to private, open **Share → Can use app**, enter one email address and
+send the invitation link yourself. The person has seven days to accept. They sign in with
+the invited verified address, check the account and choose **Join app**. A forwarded link
+alone gives no access. The server must allow sign-in for that address, including for guests.
+
+Joining adds the app to **Shared with me** and opens its regular address. It grants reader
+access and `interact` on this app's data, subject to its rules. It grants no workspace membership,
+content editing or control of sharing. Other roles and the main link still apply independently.
+Membership lasts until revoked or left. Removing someone from the workspace alone does not
+end a separate invitation.
+
+A manager can revoke an invitation or membership in **Share**. **Stop all sharing** ends both.
+A participant can choose **Share → Leave app**. The old invitation stops working. Records remain,
+including any previously shared scores. Export, unshare or delete them before leaving.
+
+The CLI offers `reslope access app invite SLUG EMAIL`, `list SLUG`, `revoke SLUG INVITE_ID`,
+`join ADDRESS` and `leave SLUG` under the same command. [HTTP operations](API.md#use-a-private-app)
+
 ## The main link and share links
 
 `/s/<slug>` is the main link. It can be open to nobody else, the workspace, signed-in people, people
@@ -162,8 +182,8 @@ to end all open previews.
 | --- | --- |
 | Owner | `owner` |
 | Administrators and editors | `admin` |
-| Workspace members who can open the artifact | `interact` |
-| Commenters, viewers, guests, people from outside and people who are not signed in | `view` |
+| Workspace members who can open the artifact, or people who joined this app | `interact` |
+| Other commenters, viewers, guests, people from outside and people who are not signed in | `view` |
 
 Opening the artifact through a view, comment or fixed link gives `view` for that visit, whatever your
 role is. The artifact can set stricter rules, and writing always needs at least `interact`.

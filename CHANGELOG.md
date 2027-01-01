@@ -2,6 +2,28 @@
 
 This file lists the changes people notice in each release: what is new, what is faster, what is fixed and what to do when upgrading. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). While Reslope is below 1.0, a minor version may contain breaking changes, and they always come first. Changes for the next release are in [changelog](changelog).
 
+## 0.6.3 (2027-01-01)
+
+Invite friends to a private app, save progress from your phone or chat, and choose which results to share. Start with Saturday Club, a weekly activity challenge.
+
+### Added
+
+- **Start a fitness club with friends.** The [Saturday Club template](docs/SHARED-APPS.md) keeps a private workout journal, times sets and counts shared results toward a weekly competition. Log an activity from the app or a connected agent.
+- **Invite someone to use a private app.** Choose **Can use app** in Share. They can join with the invited account, save data and find the app in their library without gaining editing rights. You can revoke access and they can leave. ([details](docs/RBAC.md#can-use-app))
+- **Control your records in shared apps.** Open More → My data to export or delete your private records. In apps that support summaries, review the exact fields before sharing and withdraw a result whenever you want. Editing a private record removes its old summary. ([details](docs/ARTIFACT-DATA.md#personal-records-and-summaries))
+- **Keep a joined app handy.** Pin it or create a shortcut after first use. Web shortcuts open directly with one floating menu. You can finish your work before switching to a newly published version. ([details](apps/web/README.md#install-an-artifact))
+- **Resume an app on this device.** Apps can keep drafts across reloads and retry saves after a lost connection. The web reader shows what is still pending and lets you download conflicting edits. ([details](docs/ARTIFACT-RUNTIME.md#resume-work-on-this-device))
+- **Open a web shortcut offline.** Save a single-file app with a passphrase, resume your work without a connection and unlock again online to sync pending edits. ([details](apps/web/README.md#open-a-single-file-app-offline))
+- **Choose alerts for each app.** In the web reader, open More → App alerts to turn on rest timers, group activity or reminders, cancel a scheduled alert or allow background notifications while the app is open. ([details](docs/ARTIFACT-RUNTIME.md#app-alerts))
+- **Import workouts into your own app data.** Review Apple Health or CSV workouts before saving, refresh a linked file in supported browsers and disconnect or remove imports at any time. ([details](docs/WEARABLES.md))
+- **Run an app’s named actions from chat or the command line.** For example, log a workout privately and read it back. Reslope checks the inputs and your access, and a retry with the same operation key records it once. ([details](docs/ARTIFACT-DATA.md#named-actions))
+- **Pages can save related changes together.** A page can check document versions before saving and retry a lost response without saving twice. ([details](docs/ARTIFACT-RUNTIME.md#save-related-changes-together))
+- **MCP tools take an artifact's address.** Paste the `/s/` link in place of the slug. A link to another server is refused before anything is read or changed. ([details](docs/MCP.md#several-servers))
+
+### Changed
+
+- **Agents can tell your Reslope servers apart.** Each MCP server now gives its name and address when it connects and in every tool that can change something. Agents are told how to choose between several, and to stop if the right one is missing. ([details](docs/MCP.md#several-servers))
+
 ## 0.6.2 (2027-01-01)
 
 The first desktop app with the new design of 0.6.0, and one fix for it. Servers can stay on 0.6.0. There is no 0.6.1: its build stopped before anything was published.

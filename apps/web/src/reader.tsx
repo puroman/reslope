@@ -1,3 +1,4 @@
+import { KeepApp } from "./keep-app";
 import { ShortcutEditor, useShortcutLabel } from "./shortcut-editor";
 import { SaveTemplate } from "./template-editor";
 import type { ShellPage } from "./presentation";
@@ -5,6 +6,8 @@ import { Banner, Button, ButtonLink, ConfirmProvider, Dialog, InlineMenu, Lucide
 import { cn } from "@reslope/ui/cn";
 import "@reslope/ui/reader/reader.css";
 import "./floating-reader.css";
+import { WearableDialog } from "./wearables/dialog";
+import { PersonalData, useShareReview } from "./personal-data";
 import { ReaderLivePanel } from "./reader-live-panel";
 import { aloneInPlay, popup as atBar, ReaderBar, type MenuPlace } from "./reader-bar";
 import { menuClass, popup as atGroup, ReaderGroup } from "./reader-group";
@@ -12,7 +15,7 @@ import { coverClass, stageWrapClass, viewerClass } from "./reader-frame";
 import { cloneElement, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type AnchorHTMLAttributes, type ComponentProps, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLoaderData, useLocation, useNavigate, useNavigationType, useRevalidator } from "react-router";
-import { ArrowLeft, ArrowRight, ChevronDown, Download, Ellipsis, History, LayoutTemplate, Link2, Minimize2, Pencil, Pin, PinOff, Radio, Share, SquareArrowOutUpRight, Trash2, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Bell, ChevronDown, Download, Ellipsis, History, LayoutTemplate, Link2, LockKeyhole, Minimize2, Pencil, Pin, PinOff, Radio, Share, SquareArrowOutUpRight, Trash2, Watch, X } from "lucide-react";
 import SiteDeleteDialog from "@reslope/ui/reader/site-delete-action";
 import { useUpload } from "@reslope/ui/upload/use-upload";
 import { PREVIEW_INTERACTION_EVENT, PREVIEW_SCROLL_EVENT, type ArtifactMetadata, type ReaderVersion } from "@reslope/contracts/browser";
@@ -44,13 +47,15 @@ import { lastListing } from "@reslope/ui/reader/viewer-return";
 
 import { bindPreviewLocation, previewLocationTarget } from "./reader-preview-location";
 import { loadGalleryImage } from "./raster-gallery";
-import { bindArtifactHost } from "@reslope/artifact-host";
+import { bindArtifactHost, type SaveProtection, type SaveState } from "@reslope/artifact-host";
+import { SaveNotice } from "./save-notice";
 import { useMoves } from "./moves";
 import { useReaderCanvas } from "./reader-canvas";
 import { ReaderSidebar } from "./reader-sidebar";
 import { useRuntimeDownload } from "./runtime-download";
 import { useArtifactOnItsWay } from "./page-progress";
 import { isPage, usePreviewArrival } from "./use-preview-arrival";
+import { AppAlertControls, useAppAlerts } from "./app-alert-controls";
 import { useSameViewer } from "./use-same-viewer";
 import { OpenInApp } from "./open-in-app";
 
@@ -78,7 +83,7 @@ function comingAt(event: Event) {
   return menu && holds(menu) ? [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(holds) ?? menu : undefined;
 }
 
-type Surface = "shortcut" | "template" | "menu" | "versions" | "rename" | "download" | "delete";
+type Surface = "personal" | "wearables" | "alerts" | "shortcut" | "template" | "menu" | "versions" | "rename" | "download" | "delete";
 
 export function ArtifactPage(props: ArtifactPageProps) {
   return <LucideProvider><ConfirmProvider><ArtifactReader {...props} /></ConfirmProvider></LucideProvider>;
@@ -86,7 +91,7 @@ export function ArtifactPage(props: ArtifactPageProps) {
 
 type ArtifactPageProps = {
   artifact: ArtifactMetadata; previewFile?: string; shareToken?: string; shareMode?: "view" | "comment" | "edit"; collection?: string;
-  readerBinding?: string;
+  readerBinding?: string; protection?: SaveProtection; offlineChecks?: Set<string>;
   /** The page opened from a notification: its comment is open, and the version stays the one it was written on. */
   opened?: {
     threadId: string; notificationId: string; messageId: string;
@@ -95,13 +100,16 @@ type ArtifactPageProps = {
   };
 };
 
-function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collection, readerBinding, opened }: ArtifactPageProps) {
-  const { slug, version, title, management, permissions } = artifact;
+function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collection, readerBinding, opened, protection, offlineChecks }: ArtifactPageProps) {
+  const { slug, title, management, permissions } = artifact;
+  const page = useLoaderData<ShellPage>(), { instance } = page;
+  const shortcutLaunch = page.page === "launch" && !import.meta.env.VITE_DESKTOP;
   const { t, path, request, emailDomains } = useUi();
   const basePath = path("/").replace(/\/$/, "");
   const previousHref = useViewerReturnHref(basePath);
   const location = useLocation();
   const navigate = useNavigate();
+  const { requestShare, question: shareQuestion } = useShareReview();
   const { confirmDownload, downloadQuestion } = useRuntimeDownload();
 
   const { revalidate } = useRevalidator();
@@ -111,9 +119,17 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     return () => window.removeEventListener(OFFICIAL_CHANGED, refresh);
   }, [revalidate]);
   const query = new URLSearchParams(location.search);
-  const rememberedVersion = opened ? version.id : query.get("version") || artifact.visit?.pinnedVersionId;
+  const rememberedVersion = opened ? artifact.version.id : query.get("version") || artifact.visit?.pinnedVersionId;
   const [frameGeneration, setFrameGeneration] = useState(0);
   const isLive = !shareToken && !rememberedVersion;
+  // A fresh access decision still applies immediately. Keep only the running version while the
+  // same account is working in this live app, including across title and shortcut revalidations.
+  const app = isLive && artifact.discussion?.userId
+    ? JSON.stringify([basePath, artifact.discussion.userId, artifact.discussion.siteId]) : undefined;
+  const [work, setWork] = useState<{ app: string; version: ArtifactMetadata["version"] }>();
+  if (work && work.app !== app) setWork(undefined);
+  const running = work && work.app === app ? work : undefined;
+  const version = running?.version ?? artifact.version;
   /** The server has closed this page while it was open. Whoever is still writing keeps their text, and the page behind it is covered. */
   const [closed, setClosed] = useState(false);
   useArtifactRefresh(reload => {
@@ -125,9 +141,10 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
       else if (!query.get("version")) void revalidate();
       return;
     }
+    setWork(undefined);
     if (reload) setFrameGeneration(n => n + 1);
     void revalidate();
-  });
+  }, Boolean(running) && !closed);
   const phone = usePhone();
   /** The comments and their pins are on the page. */
   const [controls, setControls] = useState(query.has("comments") || query.has("thread") || query.has("draft") || Boolean(opened));
@@ -138,9 +155,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   /** The button has grown to its row of actions. */
   const [open, setOpen] = useState(false);
   /** The artifact has the whole window. Each one opens under the bar, and this is asked for there. */
-  const [full, setFull] = useState(false);
-  /** The one thing that the menu opened, or the menu itself. */
-  const page = useLoaderData<ShellPage>(), { instance } = page;
+  const [full, setFull] = useState(shortcutLaunch);
   const canSaveTemplate = instance?.features?.includes("template-library") && permissions?.canSaveTemplate
     && !shareToken && !opened?.byLink && !closed;
   const arriving = useNavigationType() === "PUSH";
@@ -195,6 +210,10 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   }, [message]);
   const [history, setHistory] = useState<{ root: string; selected: string | null }>();
   const selectedVersion = history?.root === version.id && history.selected || version.id;
+  function markWork() {
+    if (app && (artifact.appMember || sharesData) && !running && !closed && selectedVersion === version.id) setWork({ app, version });
+  }
+  const saved = useEffectEvent(markWork);
   const livePanel = liveSetup && liveOpen;
   const goFull = (on: boolean) => {
     setSurface(undefined);
@@ -215,6 +234,8 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   };
   const viewHistoryVersion = useCallback((selected: string | null) => setHistory({ root: version.id, selected }), [version.id]);
   const dataRequest = useSameViewer(discussion);
+  const wearables = !shareToken && !opened?.byLink && !closed && discussion?.userId && artifact.uses?.includes("db") && artifact.uses.includes("user");
+  const alerts = useAppAlerts(artifact, !shareToken && !opened?.byLink && !closed);
   const gallery = query.get("imageCache") !== "0" && !shareToken && artifact.kind === "folder";
   useEffect(() => {
     if (!gallery) return;
@@ -271,23 +292,29 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   /** The menu says how old the shared data is. */
   const counts = controls || surface === "menu";
   const dataBridge = useRef<ReturnType<typeof bindArtifactHost>>(null);
+  const [saveNotice, setSaveNotice] = useState<{ frame: string; state: SaveState }>();
+  const localSite = isLive && !closed && selectedVersion === version.id && discussion?.userId ? discussion.siteId : undefined;
   const [dataTime, setDataTime] = useState<{ frame: string; time: number | null }>();
   useLayoutEffect(() => {
     const frame = frameRef.current;
     if (!frame || !binding) return;
-    const bridge = bindArtifactHost(frame, { binding, slug, versionId: selectedVersion, shareToken, account: discussion?.userId,
+    const bridge = bindArtifactHost(frame, {
+      offlineChecks, local: localSite ? { protection, siteId: localSite, basePath, changed: state => setSaveNotice(state && { frame: frameKey, state }) } : undefined,
+      onSaved: () => saved(), binding, slug, versionId: selectedVersion, shareToken, account: discussion?.userId,
+      alerts: alerts && ((input, signal) => alerts.call(selectedVersion, input, signal)),
+      requestShare: discussion?.userId && !shareToken ? requestShare : undefined,
       commentComposer: servesComposer ? commentComposer : undefined, confirmDownload }, dataRequest);
     dataBridge.current = bridge;
     return () => {
       dataBridge.current = null;
       bridge.dispose();
     };
-  }, [frameRef, frameKey, binding, slug, selectedVersion, shareToken, discussion?.userId, servesComposer, confirmDownload, dataRequest]);
+  }, [frameRef, frameKey, binding, slug, selectedVersion, localSite, protection, offlineChecks, basePath, shareToken, discussion?.userId, servesComposer, requestShare, confirmDownload, dataRequest, alerts]);
   useLayoutEffect(() => {
     if (!counts || !sharesData) return;
     const stop = dataBridge.current?.watchFreshness(time => setDataTime(time === undefined ? undefined : { frame: frameKey, time }));
     return () => { stop?.(); setDataTime(undefined); };
-  }, [counts, sharesData, frameKey, servesComposer, confirmDownload, dataRequest]);
+  }, [counts, sharesData, frameKey, servesComposer, confirmDownload, dataRequest, alerts]);
   const freshness = counts && dataTime?.frame === frameKey &&
     <DataFreshness className={cn("reader-data-freshness inline-flex basis-full flex-wrap items-baseline gap-x-2", noteClass)} updatedAt={dataTime.time} />;
   const route = shareToken ? `/v/${encodeURIComponent(shareToken)}` : `/s/${encodeURIComponent(slug)}`;
@@ -303,13 +330,14 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   const menus = !opened?.byLink || Boolean(directoryAction);
   const exit = rememberedVersion ? route + "?" + new URLSearchParams({ version: rememberedVersion }) : route;
   /** What stands over the page and has its own way out. */
-  const covered = Boolean(sharing) || livePanel || Boolean(surface && surface !== "versions" && surface !== "menu");
+  const covered = Boolean(shareQuestion) || Boolean(sharing) || livePanel || Boolean(surface && surface !== "versions" && surface !== "menu");
   /** Folds the group. Without open comments their pins go as well. */
   const rest = () => {
     fold();
     if (!viewerRef.current?.querySelector('.comment-selection, [data-panel="open"], [data-thread], .comment-composer')) setControls(false);
   };
   useFrameMessage(frameRef, data => {
+    if (data.type === PREVIEW_INTERACTION_EVENT && data.activity === true && navigator.userActivation?.hasBeenActive !== false) markWork();
     if (covered || restoring.current) return;
     if (data.type === PREVIEW_SCROLL_EVENT && data.direction === "down") {
       if (document.activeElement?.closest(".version-list")) focusControls();
@@ -351,7 +379,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     shareToken={shareToken} versionId={rememberedVersion} />;
   const collectionHref = collection ? path(`/c/${encodeURIComponent(collection)}`) : undefined;
   // The way back knows what was searched for there.
-  const backHref = collectionHref && previousHref.split("?")[0] !== collectionHref ? collectionHref : previousHref;
+  const backHref = shortcutLaunch ? path("/") : collectionHref && previousHref.split("?")[0] !== collectionHref ? collectionHref : previousHref;
   const { status } = artifact;
   const list = useVersions(slug, version.id, surface === "versions" || (!isLive && !opened?.byLink && status?.selected?.role !== "latest"), shareToken);
   const latest = list.fresh?.versions.find(({ id }) => id === list.fresh?.currentVersionId);
@@ -372,7 +400,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   const AccessIcon = independentShare ? Link2 : access ? ACCESS_ICONS[access] : Share;
   const level = independentShare?.label ?? tableAccessLabel({ access, audience: details?.audience }, t, audienceText.label);
   const refresh = () => { void revalidate(); };
-  const returnLabel = t(collectionHref ? "Back to collection" : "Back to previous page");
+  const returnLabel = t(shortcutLaunch ? "Back to library" : collectionHref ? "Back to collection" : "Back to previous page");
   const back = <ButtonLink variant="ghost" iconOnly size={full ? undefined : "sm"} className={full ? backClass : undefined} href={backHref.slice(basePath.length)} data-viewer-return component={BackLink} aria-label={returnLabel} title={returnLabel}
     onClick={event => { if (event.detail && performance.now() - openedAt.current < 350) event.preventDefault(); }}><ArrowLeft /></ButtonLink>;
   /** For who has a library here. */
@@ -394,6 +422,9 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     {directoryAction}
     {!shareToken && !opened?.byLink && <>
       <MenuItem label={t(pinned ? "Unpin" : "Pin")} icon={pinned ? <PinOff size={16} /> : <Pin size={16} />} disabled={pins.pending.has(slug)} onClick={() => { fold(); setSurface(undefined); void togglePin(); }} />
+      {alerts && <MenuItem label={t("App alerts")} icon={<Bell size={16} />} onClick={pick("alerts")} />}
+      {wearables && <MenuItem label={t("Wearable data")} icon={<Watch size={16} />} onClick={pick("wearables")} />}
+      {artifact.uses?.includes("db") && discussion?.userId && <MenuItem label={t("My data")} icon={<LockKeyhole size={16} />} onClick={pick("personal")} />}
       {shortcutLabel && discussion?.userId && <MenuItem label={shortcutLabel} icon={<SquareArrowOutUpRight size={16} />} onClick={pick("shortcut")} />}
       {discussion?.userId && <OpenInApp slug={slug} version={rememberedVersion} account={discussion.userId} />}
       <MenuItem label={t("Download")} icon={<Download size={16} />} onClick={pick("download")} />
@@ -464,7 +495,12 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     {tracker}
     <PreviewNavigation frameRef={frameRef} files={closed ? undefined : { slug, versionId: selectedVersion, shareToken }} />
     {downloadQuestion}
-    {isLive && <SiteVersionWatcher key={slug} slug={slug} versionId={version.id} frameRef={frameRef} autoRefresh={permissions?.canEditContent} quiet={Boolean(message)} />}
+    {localSite && saveNotice?.frame === frameKey && <SaveNotice key={frameKey + saveNotice.state} state={saveNotice.state} phone={phone} bridge={dataBridge} />}
+    {!closed && !shareToken && discussion?.userId && (shareQuestion || surface === "personal") &&
+      <PersonalData key={JSON.stringify([frameKey, shareQuestion?.path])} slug={slug} versionId={selectedVersion} account={discussion.userId} request={dataRequest}
+        question={shareQuestion} close={closeSurface} finalFocus={toggle} />}
+    {isLive && <SiteVersionWatcher key={slug} slug={slug} versionId={version.id} frameRef={frameRef} autoRefresh={permissions?.canEditContent && !running}
+      availableVersion={running && artifact.version.id !== version.id ? artifact.version.id : undefined} quiet={Boolean(message)} />}
     <div className={stageWrapClass}>
       <div className="fs-stage">
         {preview}
@@ -478,6 +514,12 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
         </div>}
       </div>
     </div>
+    {running && artifact.appMember && page.page === "artifact" && !import.meta.env.VITE_DESKTOP && shortcutLabel && !closed && !lost && !covered && !surface && !open && !controls &&
+      <KeepApp key={running.app} identity={running.app} pinned={pinned} pending={pins.pending.has(slug)} pin={() => void togglePin()}
+        shortcut={shortcutLabel} create={pick("shortcut")} />}
+    {surface === "alerts" && alerts && <AppAlertControls store={alerts} title={title} close={closeSurface} finalFocus={toggle} />}
+    {surface === "wearables" && wearables && discussion?.userId && <WearableDialog key={frameKey} basePath={basePath} slug={slug} title={title}
+      account={discussion.userId} siteId={discussion.siteId} versionId={selectedVersion} request={dataRequest} close={closeSurface} finalFocus={toggle} />}
     {surface === "shortcut" && discussion?.userId && <ShortcutEditor slug={slug} viewer={{ userId: discussion.userId, siteId: discussion.siteId }} close={closeSurface} finalFocus={toggle} />}
     {surface === "template" && canSaveTemplate && <SaveTemplate slug={slug} onSaved={setMessage} close={closeSurface} finalFocus={toggle} />}
     {surface === "rename" && <RenameDialog slug={slug} title={title} onSaved={() => { refresh(); setMessage(t("Renamed")); }} onClose={closeSurface} finalFocus={toggle} />}
