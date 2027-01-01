@@ -128,7 +128,7 @@ function Panel({ title, toggle, sidebar, news, back, menu: draw, first, comments
       className="pointer-events-none fixed top-0 left-(--x) h-0 w-px opacity-0" style={{ "--x": `${x}px` } as CSSProperties} />
     {/* The artifact is a page of its own and would keep a press beside the menu to itself. */}
     {menu && <div className="fixed inset-0 z-(--layer-popover)" />}
-    <div ref={setMenuBox} className="reader-panel-menu fixed top-0 left-[clamp(0px,var(--x),calc(100vw-17.125rem))] z-(--layer-popover) w-68.5 max-w-full" style={{ "--x": `${x}px` } as CSSProperties} />
+    <div ref={setMenuBox} className="reader-panel-menu fixed top-0 left-[clamp(--spacing(0),var(--x),calc(100vw_-_--spacing(68.5)))] z-(--layer-popover) w-68.5 max-w-full" style={{ "--x": `${x}px` } as CSSProperties} />
     <div role="status" className={news ? cn("fixed top-3 left-1/2 z-(--layer-popover) -translate-x-1/2 px-4 py-2 text-sm/5 font-medium", overlaySurface) : "sr-only"}>{news}</div>
   </>;
 }

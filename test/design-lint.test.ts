@@ -104,6 +104,16 @@ describe("the phone apps under the design rules", () => {
   const lintApp = async (source: string, file: string) => (await eslint.lintText(source, { filePath: `apps/mobile/src/${file}` }))
     .flatMap(({ messages }) => messages.map(({ ruleId }) => ruleId?.replace("design-system/", "")));
 
+  it("checks classes in phone .ts helpers without treating sibling props or prose as classes", async () => {
+    expect(await lintApp('const props = { className: "flex-1", title: "Wait here" }; const text = "Step 1 of 2";', "probe.ts")).toEqual([]);
+    expect(await lintApp('export default "<html>Some text</html>"; const keys = ["primary", "bg-active", "avatar-0"] as const;', "probe.ts")).toEqual([]);
+    expect(await lintApp('const status = () => ["Taken down", "text-destructive"];', "probe.ts")).toEqual([]);
+    expect(await lintApp('export default "gap-2 gap-2";', "probe.ts")).toContain("tailwind/no-duplicate-classes");
+    expect(await lintApp('const row = () => "p-1 p-2";', "probe.ts")).toContain("tailwind/no-conflicting-classes");
+    expect(await lintApp('const row = "gap-[3px]";', "probe.ts")).toContain("tailwind/no-restricted-classes");
+    expect(await lintApp('const props = { className: "flx" };', "probe.ts")).toContain("tailwind/no-unknown-classes");
+  });
+
   it.each([
     ["no-raw-color", "const look = { backgroundColor: colors.card };", 'const look = { backgroundColor: "#ffffff" };'],
     ["no-raw-color", 'const look = { color: fixedColor("paper") };', 'const look = { color: dark ? "white" : colors.foreground };'],
@@ -112,7 +122,7 @@ describe("the phone apps under the design rules", () => {
     ["no-raw-size", 'font({ size: typeStep("lg").fontSize });', "font({ size: 17 });"],
     ["no-raw-size", 'const css = `border-radius:${corner("sm")}px`;', 'const css = `left:${x}px;border-radius:4px 4px 0 0`;'],
     ["no-raw-class", 'const row = "text-md/5.25 rounded-group bg-ink/62 android:mx-4";', 'const row = "m-0 text-[15px]/[21px]";'],
-    ["no-raw-class", 'const row = "border-2 border-avatar-2 size-[22px]";', 'const row = "m-0 android:rounded-t-[20px]";'],
+    ["no-raw-class", 'const row = "border-2 border-avatar-2 size-5.5";', 'const row = "m-0 android:rounded-t-[20px]";'],
     ["no-raw-class", 'const row = "text-text-secondary";', 'const row = "m-0 text-base/[21px]";'],
     ["no-raw-class", 'const row = "bg-tone";', 'const row = `m-0 ${open ? "dark:bg-[#27272a]" : ""}`;'],
     ["no-raw-class", 'const row = "bg-paper/50";', 'const row = "m-0 bg-white/50";'],
@@ -135,6 +145,11 @@ describe("Tailwind class fixtures", () => {
     ["no-duplicate-classes", "flex sm:flex", "flex gap-2 flex", ["flex"]],
   ])("%s reads attributes, constants, cn() and cva()", (rule, valid, invalid, names) => {
     for (const place of [
+      (classes: string) => `<div {...{ className: "${classes}", title: "Wait here" }} />`,
+      (classes: string) => `const props = { className: "${classes}", title: "Wait here" }; <div {...props} />`,
+      (classes: string) => `<div className={"${classes}" ?? fallback} />`,
+      (classes: string) => `cn("${classes}" || fallback)`,
+      (classes: string) => `const row = "m-0 ${classes}" && other;`,
       (classes: string) => `<div className="${classes}" />`,
       (classes: string) => `<div className={\`${classes} \${size}\`} />`,
       (classes: string) => `<Field buttonClassName="${classes}" field={{ className: "m-0" }} />`,
@@ -152,6 +167,13 @@ describe("Tailwind class fixtures", () => {
     }
   });
 
+  it("checks restricted classes in spread props and nested logical expressions", () => {
+    for (const name of ["p-1.25", "p-[5px]"]) {
+      const source = `const props = { className: (active && "${name}") || fallback, title: "Some text" }; <div {...props} />`;
+      expect(verify(source, tailwindEslint(tsFiles)).map(d => d.ruleId)).toEqual(name === "p-1.25" ? [] : ["tailwind/no-restricted-classes"]);
+    }
+  });
+
   it("allows hook classes but not a typo that looks like one", () => {
     expect(lintClasses('<div className="ds-row lib-grid ver-num reader-button home-upload-trigger spin" />')).toEqual([]);
     expect(lintClasses('<div className="place-itms-center overflow-hiden btn" />')).toEqual(
@@ -161,6 +183,10 @@ describe("Tailwind class fixtures", () => {
   it.each([
     ["a color of Tailwind's own", "Use a color", "bg-foreground text-(--color-text-secondary) hover:bg-ring/50 border-transparent fill-current",
       ["bg-zinc-900", "sm:hover:text-white", "[&_a]:border-t-red-500", "after:bg-black/40", "from-sky-50", "!text-teal-700", "shadow-[0_0_2px_--theme(--color-zinc-500)]"]],
+    ["typed-in spacing or dimensions", "Use the spacing scale", "p-1.25 w-[75%] h-[100dvh] gap-[2cqw] top-[calc(var(--head)+--spacing(2))]",
+      ["p-[5px]", "sm:-mx-[.5rem]", "gap-y-[3px]", "space-x-[1rem]", "w-[min(10px,100%)]", "h-[1px]", "size-[22px]",
+        "min-w-[44px]", "max-h-[2rem]", "top-[0px]", "left-[1px]", "right-[-14px]", "bottom-[2px]", "inset-x-[3px]",
+        "start-[1px]", "end-[.5rem]", "basis-[4rem]", "-translate-y-[2px]!", "[padding-inline:3px]", "[width:10rem]"]],
     ["a typed-in size", "Use a text step", "text-note/5 sm:text-xs/4 [&_h3]:text-md [&_b]:text-(length:--size) rounded-box",
       ["text-[13px]", "sm:text-[15px]/[22px]", "text-xs/[18px]", "[&_h3]:text-[1.1rem]", "rounded-[10px]", "rounded-t-[calc(var(--radius)+2px)]", "leading-[18px]", "tracking-[.5px]", "[font-size:13px]"]],
   ])("stops %s in a class", (_, message, valid, invalid) => {
@@ -181,7 +207,7 @@ describe("Tailwind class fixtures", () => {
     const { tailwindEslint: rulesOf, hookAreas, hookNames }: { tailwindEslint: (files: string[], entryPoint: string) => Linter.Config; hookAreas: string[]; hookNames: string[] } =
       require("../scripts/design/tailwind-lint.mjs");
     const unknown = new Set<string>();
-    for (const [entryPoint, ...files] of [["apps/web/src/tailwind.css", "apps/web/src/**/*.{ts,tsx}", "packages/artifact-host/src/**/*.ts", "packages/ui/**/*.{ts,tsx}"], ["apps/mobile/src/global.css", "apps/mobile/src/**/*.tsx"]] as [string, ...string[]][]) {
+    for (const [entryPoint, ...files] of [["apps/web/src/tailwind.css", "apps/web/src/**/*.{ts,tsx}", "packages/artifact-host/src/**/*.ts", "packages/ui/**/*.{ts,tsx}"], ["apps/mobile/src/global.css", "apps/mobile/src/**/*.{ts,tsx}"]] as [string, ...string[]][]) {
       const eslint = new ESLint({ overrideConfigFile: true, allowInlineConfig: false, overrideConfig: [
         { files, languageOptions: { parser: tseslint.parser, parserOptions: { ecmaFeatures: { jsx: true } } } },
         { ...rulesOf(files, entryPoint), rules: { "tailwind/no-unknown-classes": "error" } },
@@ -194,6 +220,7 @@ describe("Tailwind class fixtures", () => {
 
   it("leaves class order, line breaks and text that is not a class alone", () => {
     expect(lintClasses('<div className="sm:p-2   flex\n  p-1 absolute" />')).toEqual([]);
+    expect(lintClasses('<div className={kind === "primary" && "flex"} />')).toEqual([]);
     expect(lintClasses('const text = "Ask the owner of the page"; const type = "text/html; charset=utf-8";')).toEqual([]);
   });
 });
