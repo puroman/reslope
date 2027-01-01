@@ -41,6 +41,31 @@ test("a mounted installation uses its look in errors, offline pages and install 
   assert.ok((await (await read("/")).text()).includes(styles));
 });
 
+test("a mark of its own costs no other page anything and is never beside text without a font", async t => {
+  const api = await startFixtureApi(t);
+  api.setDisplayName("Reslope");
+  api.setLook({ mark: look.mark });
+  const base = await startWeb(t, api.apiUrl), text = async (path: string) => (await fetch(base + path)).text();
+  const asked = async (...paths: string[]) => {
+    const before = api.requests.length;
+    await Promise.all(paths.map(text));
+    return api.requests.slice(before).filter(({ path }) => path.endsWith("/api/v1/instance")).length;
+  };
+  // The web server has no fonts, so it cannot draw the large card with the name.
+  assert.ok((await text("/")).includes(`property="og:image" content="${base}/icon.png"`));
+  // A missing artifact can still sign somebody in.
+  assert.match(await text("/s/nothing-here"), /signInEnabled/);
+  assert.equal(await asked("/launch/icons/blue-192.png", "/launch/icons/green-512.png", "/brand/social.png"), 0);
+  assert.equal(await asked("/icon.svg", "/icon.png", "/favicon.ico"), 1);
+  // An API that hangs does not hold up a look that is known.
+  let free!: () => void;
+  api.holdInstance(new Promise(resolve => { free = resolve; }));
+  const start = performance.now();
+  assert.ok((await text("/icon.svg")).includes(look.mark));
+  assert.ok(performance.now() - start < 2000);
+  free();
+});
+
 for (const theme of ["light", "dark"]) test(`navy and warm in ${theme}, with readable text on every page`, { timeout: 120_000 }, async t => {
   const api = await startFixtureApi(t, { readerFixture: true });
   api.setDisplayName("Harbor");
