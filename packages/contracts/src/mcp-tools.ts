@@ -23,6 +23,9 @@ export const mcpTools = [
   ["reslope_template_update", "Update template metadata"],
   ["reslope_template_delete", "Remove a template"],
   ["reslope_fork", "Fork an artifact"],
+  ["reslope_fork_options", "Check what a copy can include"],
+  ["reslope_set_data_copy", "Allow or stop data copying"],
+  ["reslope_transfer_ownership", "Transfer ownership"],
   ["reslope_get_visibility", "Get access settings"],
   ["reslope_set_visibility", "Set main-link access"],
   ["reslope_revoke_share", "Revoke an independent share"],
@@ -57,7 +60,7 @@ export const dataMcpTools = [
 ] as const;
 
 export const readOnlyMcpTools: ReadonlySet<string> = new Set(["reslope_guide", "reslope_templates", "reslope_feedback", "reslope_comment_image", "reslope_comments_list", "reslope_comment_read", "reslope_comment_context",
-  "reslope_get_visibility", "reslope_folders", "reslope_operation_status", "reslope_upload_status", "reslope_connection", "reslope_find", "reslope_get_artifact", "reslope_read", "reslope_grep", "reslope_export",
+  "reslope_get_visibility", "reslope_folders", "reslope_fork_options", "reslope_operation_status", "reslope_upload_status", "reslope_connection", "reslope_find", "reslope_get_artifact", "reslope_read", "reslope_grep", "reslope_export",
   "reslope_template_search", "reslope_template_get", "reslope_template_source",
   dataMcpTools[0][0], "reslope_actions_list", "reslope_connector_status",
 ]);

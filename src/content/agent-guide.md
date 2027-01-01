@@ -54,8 +54,9 @@ Other libraries can be connected with the same tools. Use the one the user named
 - `reslope_template_update` edits metadata. `reslope_template_delete` removes the entry. If `grantRetained` is true, warn that the workspace grant remains.
 - `reslope_templates` finds `type:template` artifacts. `matched:false` means fallback.
 - `reslope_find` ranks passages. Pass `matches[].at` to `reslope_read`. Omit query to list yours with `nextCursor`.
-- `reslope_fork` makes an independent copy. Pass `title`, `tags`, `folder_id` and the agreed `visibility`. If the agent policy sets a default, follow it; otherwise set it `private` unless the user agreed to share. Retry only the step that failed.
-- Label results by `relationship` separately from visibility; never present someone else's work as the user's.
+- `reslope_fork` makes an independent copy. Pass `title`, `tags`, `folder_id`, `visibility`. If the agent policy sets a default, follow it; otherwise set it `private` unless the user agreed to share. `reslope_fork_options` checks data.
+- Only on request: `reslope_set_data_copy`, `reslope_transfer_ownership`.
+- Label `relationship` separately from visibility; never present someone else's work as the user's.
 
 ## comments
 

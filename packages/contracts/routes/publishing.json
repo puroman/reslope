@@ -368,7 +368,7 @@
     "/api/v1/artifacts/{slug}/fork": {
       "get": {
         "operationId": "readForkOptions",
-        "x-agent": {"exempt": {"reason": "CLI `reslope fork` covers this operation. No equivalent MCP tool.", "issue": 1258, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_fork_options", "cli": "fork"},
         "summary": "Read what a copy of the artifact can take with it",
         "security": [
           {},
@@ -515,7 +515,7 @@
       },
       "patch": {
         "operationId": "setForkDataCopy",
-        "x-agent": {"exempt": {"reason": "CLI `reslope set` covers this operation. No equivalent MCP tool.", "issue": 1258, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_set_data_copy", "cli": "set"},
         "summary": "Allow or stop copying of the shared data",
         "security": [
           {"SessionCookie": []},
@@ -1087,7 +1087,7 @@
     "/api/v1/artifacts/{slug}/ownership": {
       "post": {
         "operationId": "transferArtifactOwnership",
-        "x-agent": {"exempt": {"reason": "CLI `reslope transfer` covers this operation. No equivalent MCP tool.", "issue": 1258, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_transfer_ownership", "cli": "transfer"},
         "summary": "Make another member the owner",
         "security": [
           {"SessionCookie": []},

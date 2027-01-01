@@ -40,7 +40,7 @@ export async function admitAgent(request: Request) {
   const operator = isAdmin(identity);
   const session = operator ? null : await resolveSession(identity);
   if (!operator && !session) return challenge(request, 401, await refusal(identity));
-  type Message = { method?: string; params?: { name?: string; arguments?: { path?: unknown; operation_key?: unknown } } } | null;
+  type Message = { method?: string; params?: { name?: string; arguments?: { path?: unknown; original?: unknown; offset?: unknown; operation_key?: unknown } } } | null;
   return (body: Message | Message[]) => {
     const tools = [body].flat().map(message => message?.method === "tools/call" ? message.params : undefined); // A batch gets the same checks as separate calls.
     const scopes = session?.scopes;
@@ -52,7 +52,7 @@ export async function admitAgent(request: Request) {
         code: "insufficient_scope", scope, error: `This connection was authorized for reading only; authorize it again with ${scope} to use this tool`,
       }, scopes);
     }
-    const transfers = tools.filter(tool => tool?.name === "reslope_upload_write" || (tool?.name === "reslope_export" && typeof tool.arguments?.path === "string")).length;
+    const transfers = tools.filter(tool => tool?.name === "reslope_upload_write" || (tool?.name === "reslope_export" && (typeof tool.arguments?.path === "string" || (tool.arguments?.original === true && tool.arguments.offset !== undefined)))).length;
     const budgets = [["operation:", 1, tools.length - transfers, "messages"], ["transfer:", 12, transfers, "file parts"]] as const;
     for (const [, scale, places, what] of budgets) {
       // Such a batch would never pass, however long the client waits.
