@@ -42,3 +42,29 @@ run or completed `ci-pass` for that head, promotion dispatches Design, Linux
 desktop, macOS and Check on `dev`. Each tests its dispatched commit, so the
 gate reports on the PR head. Dispatch skips the PR source guard. A failed
 gate needs a new commit. A regular PR run tests the proposed merge instead.
+
+## Workflow reference
+
+Run `bun run ci:docs` after changing workflows or Dependabot schedules.
+The static job checks this section before installing dependencies.
+
+<!-- ci-docs:start -->
+
+| Workflow | Triggers and filters | Jobs and runners | Matrix by job |
+| --- | --- | --- | --- |
+| [Agent parity report](../.github/workflows/agent-parity-report.yml) | cron `0 6 * * 1`<br>`workflow_dispatch` | `report` → `ubuntu-latest` | — |
+| [Check](../.github/workflows/check.yml) | `workflow_dispatch`<br>`push` branches `main`<br>`pull_request` branches `main`<br>types `opened`, `synchronize`, `reopened`, `edited` | `static` → `ubuntu-latest`<br>`unit` → `ubuntu-latest`<br>`postgres` → `ubuntu-latest`<br>`electron` → `ubuntu-latest`<br>`integration` → `ubuntu-latest`<br>`ci-pass` → `ubuntu-latest` | `unit` → shard `1`, `2`, `3`<br>`electron` → include `{"group":"links","ignore":"**/{electron,sign-in,send}.test.mts"}`, `{"group":"sessions","ignore":"**/{local-screens,open}.test.mts"}` |
+| [Design](../.github/workflows/design.yml) | `workflow_dispatch`<br>`pull_request` branches `main`<br>types `opened`, `synchronize`, `reopened`, `edited`<br>`push` branches `main` | `rules` → `ubuntu-latest`<br>`components` → `ubuntu-latest`<br>`panels` → `ubuntu-latest`<br>`website` → `ubuntu-latest` | — |
+| [Desktop app on macOS](../.github/workflows/desktop-mac.yml) | `workflow_dispatch`<br>`pull_request` branches `main`<br>types `opened`, `synchronize`, `reopened`, `edited`<br>paths `apps/desktop/package/**`, `.github/workflows/desktop-*.yml` | `build` → `./.github/workflows/desktop-postgres.yml` (runners `["macos-15"]`) | — |
+| [Local library of the desktop app](../.github/workflows/desktop-postgres.yml) | `workflow_dispatch`<br>`workflow_call`<br>`pull_request` branches `main`<br>types `opened`, `synchronize`, `reopened`, `edited`<br>paths `apps/desktop/postgres/**`, `apps/desktop/keeper/**`, `apps/desktop/parts/**`, `apps/desktop/package/**`, `apps/desktop/src/local/**`, `apps/desktop/src/agents/**`, `scripts/archive/**`, `scripts/local-server.mjs`, `scripts/agent-bridge.mjs`, `cli/src/mcp.ts`, `scripts/runtime-notices.mjs`, `src/content/**`, `public/**`, `skills/**`, `package.json`, `bun.lock`, `.github/workflows/desktop-*.yml` | `build` → `${{ matrix.runner }}` | `build` → runner `${{ fromJSON(inputs.runners \|\| inputs.commit && '["ubuntu-24.04", "ubuntu-24.04-arm", "macos-15"]' \|\| '["ubuntu-24.04", "ubuntu-24.04-arm"]') }}` |
+| [Desktop app for a release](../.github/workflows/desktop-release.yml) | `push` tags `v*`<br>`workflow_dispatch` | `check` → `ubuntu-24.04`<br>`build` → `./.github/workflows/desktop-postgres.yml` (runners `${{ needs.check.outputs.release != 'true' && '["macos-15"]' \|\| '' }}`)<br>`sign` → `macos-15`<br>`gather` → `ubuntu-24.04`<br>`draft` → `ubuntu-24.04` | — |
+| [Issue hygiene](../.github/workflows/issue-hygiene.yml) | `issues` types `opened`, `reopened`, `transferred`, `edited`, `labeled`, `unlabeled`, `milestoned`, `demilestoned`, `closed`<br>`issue_comment` types `created`, `edited`<br>cron `0 6 * * 1`<br>`workflow_dispatch` | `hygiene` → `ubuntu-latest` | — |
+| [Promote dev](../.github/workflows/promote.yml) | cron `17 */6 * * *`<br>`workflow_dispatch` | `promote` → `ubuntu-24.04` | — |
+| [Test failure issues](../.github/workflows/test-failure-issues.yml) | `workflow_run` workflows `Check`, `Desktop app on macOS`, `Local library of the desktop app`<br>types `completed`<br>branches `main` | `report` → `ubuntu-latest` | — |
+
+[Dependabot](../.github/dependabot.yml)
+
+- `bun` in `/`, `/cli` → `dev` — interval `cron`<br>cronjob `0 6 1,15 * *`<br>timezone `Europe/London`
+- `github-actions` in `/` → `dev` — interval `cron`<br>cronjob `0 6 1,15 * *`<br>timezone `Europe/London`
+
+<!-- ci-docs:end -->

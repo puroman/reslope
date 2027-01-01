@@ -30,6 +30,7 @@ jobs:
         run: bun run check:commit-msg "${{ github.event.pull_request.base.sha }}"
       - if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev'
         run: bun run check:commit-msg origin/main
+      - run: bun run ci:docs --check
       - run: bun scripts/check-fork-ci.mjs && bun test test/ci-workflow.test.mjs
       - run: python3 -B -m unittest discover -s .github/scripts -p test_promote.py
       - run: bun install --frozen-lockfile
