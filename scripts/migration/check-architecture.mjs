@@ -153,6 +153,8 @@ function violation(importer, specifier) {
   if (core === "apps/desktop/src/links" && guarded[core].includes(specifier)) return;
   // The shell shares only the language helpers and the I/O-free launch address parser with the other readers.
   if (from === "apps/desktop" && (specifier === "@reslope/contracts/i18n" || specifier === "@reslope/contracts/launch")) return;
+  // And the generated colors of its window, which Electron has to know before a page has drawn.
+  if (from === "apps/desktop" && specifier === "@reslope/ui/design/window-colors.json") return;
   if (from === "apps/mobile" && to === "packages/ui" && !phoneParts.some(part => target && inside(target, part))) return "the phone app takes only portable comment, template and upload logic from packages/ui";
   if (to && !owners[from].includes(to)) return `${from} cannot depend on ${to}`;
   if (to && !named) return "cross-workspace imports must use a package export";

@@ -12,6 +12,11 @@ const typedClass = new RegExp(`(?:^|[\\s:!-])(?:${[
   "(?:bg|text|border(?:-[a-z])?|outline|ring|shadow|fill|stroke|accent|caret|decoration|divide|from|via|to)-(?:white|black|(?:slate|gray|zinc|neutral|stone|mauve|olive|mist|taupe|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\\d+)(?![\\w-])",
   "\\[(?:color|background|font|line-height|letter-spacing|border-radius)[\\w-]*:",
 ].join("|")})`);
+/** What lies over a page or an artifact, and a fill through which neither can be seen. What covers the whole screen has nothing beside it. */
+const overPage = /(?:^|[\s:])!?fixed(?![\w-])/, wholeScreen = /(?:^|[\s:])!?inset-0(?![\w-])/;
+const solidFill = /(?:^|\s)(?:(?!solid:)[^\s:]+:)*!?bg-(?:background|card|muted|popover|sidebar|accent|\(--(?:background|card|muted|popover|sidebar|accent)\))(?![\w/-])/;
+/** A glass of its own beside the ones of the tokens. `bg-(--glass-…)` and `var(--blur…)` are those. */
+const ownGlass = /(?:^|\s)(?:(?!hover:|active:)[^\s:]+:)*!?(?:bg-(?:background|card|muted|popover|sidebar)\/|backdrop-(?:blur|saturate|brightness|contrast)-|\[backdrop-filter:(?!var\(--blur|none))/;
 const nativeControls = new Set(["button", "input", "textarea", "select", "dialog"]);
 const blockingDialogs = new Set(["alert", "confirm", "prompt"]);
 
@@ -181,6 +186,28 @@ const plugin = {
       Literal(node) { if (typeof node.value === "string" && typedClass.test(node.value)) report(node); },
       TemplateElement(node) { if (typedClass.test(node.value.raw)) report(node); },
     })),
+    "see-through": rule("A panel over a page lets it through: use panelSurface or overlaySurface, and only the --glass and --blur tokens.", (context, report) => {
+      const check = (node, parts) => {
+        const all = parts.map(([, text]) => text).join(" ");
+        if (overPage.test(all) && !wholeScreen.test(all)) for (const [part, text] of parts) if (solidFill.test(text)) report(part);
+      };
+      /** The parts of one `cn(...)` belong to one element. */
+      const inCall = node => { for (let at = node.parent; at; at = at.parent) if (at.type === "CallExpression" && nameOf(at.callee) === "cn") return true; return false; };
+      const text = (node, value) => {
+        if (ownGlass.test(value)) report(node);
+        if (!inCall(node)) check(node, [[node, value]]);
+      };
+      return {
+        CallExpression(node) {
+          if (nameOf(node.callee) !== "cn" || inCall(node)) return;
+          const parts = [];
+          classLiterals(context, node, (part, value) => parts.push([part, value]));
+          check(node, parts);
+        },
+        Literal(node) { if (typeof node.value === "string") text(node, node.value); },
+        TemplateElement(node) { text(node, node.value.raw); },
+      };
+    }),
     "icon-props": rule("Lucide icons use size 14, 16, or 20 and inherit stroke width.", (context, report) => ({
       JSXOpeningElement(node) {
         const name = node.name.type === "JSXMemberExpression" ? node.name.object : node.name;
@@ -285,6 +312,7 @@ export function designEslint(files, { catalogue = false } = {}) {
     plugins: { "design-system": plugin },
     rules: {
       "design-system/no-inline-style": "error",
+      "design-system/see-through": "error",
       "design-system/no-raw-color": "error",
       "design-system/icon-props": ["error", { catalogue }],
       "design-system/use-components": ["error", { catalogue }],

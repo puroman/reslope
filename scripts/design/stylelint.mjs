@@ -21,7 +21,9 @@ const structuralValues = [
   "/^(?:calc|env|color-mix|linear-gradient)\\(.*(?:var\\(--|safe-area-inset-).+\\)$/",
 ];
 
-const MARKETING = "design-system/no-marketing", COLORS = "design-system/marketing-colors";
+const MARKETING = "design-system/no-marketing", COLORS = "design-system/marketing-colors", GLASS = "design-system/see-through";
+/** A surface that is mixed by hand with what lies behind it, and a blur that is not one of the tokens. */
+const ownGlass = /color-mix\([^()]*var\(--(?:background|card|muted|popover|sidebar|window-ground)\)[^()]*\btransparent\b/;
 const color = /#[\da-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(/i;
 const say = message => ({ rejected: message });
 
@@ -36,6 +38,8 @@ function rule(name, message, wrong) {
 
 export const designStylelintPlugins = [
   "stylelint-declaration-strict-value",
+  rule(GLASS, "Use a --glass or --blur token, so that every see-through surface looks and reads the same.", node =>
+    node.type === "decl" && (ownGlass.test(node.value) || /backdrop-filter$/.test(node.prop) && !/^(?:none|var\(--blur(?:-panel)?\))$/.test(node.value))),
   rule(MARKETING, "The marketing kit is for the website. Use the tokens and components of the apps.", node =>
     node.type === "atrule" && node.name === "import" && /marketing\.css|website\//.test(node.params)
     || node.type === "rule" && /\.mkt\b/.test(node.selector)
@@ -57,6 +61,7 @@ export function designStylelint(files) {
   return {
     files,
     rules: {
+      [GLASS]: true,
       "scale-unlimited/declaration-strict-value": [tokenProperties, {
         disableFix: true,
         ignoreFunctions: false,

@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>The same, as the desktop app builds them</title>
+    <link rel="stylesheet" href="/packages/ui/design/tokens.css">
+    <link rel="stylesheet" href="/packages/ui/design/window.css">
+    <link rel="stylesheet" href="/apps/desktop/src/app/app.css">
+  </head>
+  <body>
+    <div><button class="btn primary" data-part="primary">Open</button><button class="btn" data-part="secondary">Open</button><button class="btn ghost" data-part="ghost">Open</button>
+      <button class="btn danger" data-part="danger">Remove</button><button class="btn sm" data-part="small">Open</button><button class="btn ghost icon" data-part="icon">x</button><button class="btn" disabled data-part="disabled">Open</button></div>
+    <div><button class="sw" role="switch" aria-checked="false" data-part="switch"></button><button class="sw" role="switch" aria-checked="true" data-part="switch on"></button></div>
+    <div class="seg" data-part="segmented"><button aria-pressed="true" data-part="segment on">One</button><button aria-pressed="false" data-part="segment">Two</button></div>
+    <div class="field"><label data-part="label">Address</label><input placeholder="Address" data-part="input"></div>
+    <div class="banner" data-part="banner"><div><b data-part="banner title">Title</b>Text</div></div>
+    <div class="banner" data-tone="good" data-part="banner good"><div>Text</div></div>
+    <div class="banner" data-tone="bad" data-part="banner bad"><div>Text</div></div>
+    <div class="rows" data-part="rows"><div class="row"><div class="main"><b data-part="row title">Title</b><small data-part="row note">Note</small></div></div></div>
+    <div class="menu" data-part="menu"><button data-part="menu item">Open</button></div>
+    <div class="dialog" data-part="dialog"><h2 data-part="dialog title">Title</h2></div>
+    <div class="toast" data-part="toast">Copied</div>
+  </body>
+</html>

@@ -274,7 +274,7 @@ html[data-canvas-tone="dark"] [data-on-canvas] { --muted-foreground: oklch(93.0%
 }
 @media (prefers-reduced-transparency: reduce) {
   :root, html[data-theme="dark"], html:not([data-theme]) {
-    --glass: var(--card); --glass-strong: var(--card); --blur: none; --blur-panel: none;
+    --glass: var(--card); --glass-strong: var(--card); --glass-panel: var(--card); --blur: none; --blur-panel: none;
   }
   [data-on-canvas][data-on-canvas][data-on-canvas] {
     --glass: var(--card); --glass-strong: var(--card); --glass-panel: var(--card);
