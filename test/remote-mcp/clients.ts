@@ -199,7 +199,7 @@ it("relays catalog metadata, instructions, a resource and live data through the 
   const { token } = await account();
   await bridge(token, async peer => {
     expect(peer.getInstructions()).toMatch(/^Reslope /);
-    expect(peer.getInstructions()).toContain("Reslope is the connected remote library");
+    expect(peer.getInstructions()).toContain("is a connected remote library");
     const { tools } = await peer.listTools();
     expect(tools.map(t => t.name).sort()).toEqual([...mcpTools, ...dataMcpTools].map(([name]) => name).sort());
     for (const [name, readOnly] of [["reslope_data_read", true], ["reslope_data_write", false]] as const) {

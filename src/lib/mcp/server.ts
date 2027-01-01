@@ -11,7 +11,7 @@ import { MAX_TAGS_PER_SITE } from "@reslope/contracts/tag-format";
 import { mcpTools, dataMcpTools, readOnlyMcpTools } from "@reslope/contracts/mcp-tools";
 import { grepRequestSchema, patchRequestSchema, type PatchEdit, renderRetrievalHttpCall, RETRIEVAL_NOTICE, readRequestSchema, findRequestSchema } from "@reslope/contracts/retrieval";
 import { SKILLS_EXTENSION } from "@/lib/agent-bundle";
-import { getAgentGuide, GUIDE_TOPICS, GUIDE_URI, serverInstructions } from "@/lib/agent-guide";
+import { getAgentGuide, GUIDE_TOPICS, GUIDE_URI, instanceLabel, instanceTitle, serverInstructions } from "@/lib/agent-guide";
 import { getPreviewSkill, getPreviewTemplate, PREVIEW_SKILL_URI, PREVIEW_TEMPLATE_URI } from "@/lib/agent-preview";
 import * as operations from "@/lib/application/agent-operations";
 import { config } from "@/lib/config";
@@ -22,6 +22,7 @@ import { previewCardSchema } from "@/lib/site-preview";
 import { mcpCapabilityField } from "@/lib/version-capabilities";
 import { agentVisibility } from "./agent-visibility";
 import { callApi, type Operation } from "./api";
+import { artifactTarget, OtherServerError } from "./artifact-address";
 import { prepareCommentImage } from "./comment-image";
 import { readFeedback, recordResult, setStatus } from "./feedback";
 import { cancelUpload, CHUNK_BYTES, writeFileChunk } from "./files";
@@ -36,7 +37,8 @@ type ToolName = (typeof mcpTools | typeof dataMcpTools)[number][0];
 type Tool = ToolName extends `reslope_${infer Key}` ? Key : never;
 const id = z.string().min(1).max(200);
 const SHELL_HANDOFF_GUIDANCE = "Next: in your own shell, create the archive with the pack command (replace <folder> with the local folder; skip it if the archive already exists), then run the curl command exactly as given. It prints {\"uploaded\":true,...}. Then call reslope_publish with upload_id and the access the user chose (or reslope_update with slug, upload_id and expected_version), and poll reslope_upload_status until completed before reporting the URL. Do not paste the ticket into chat or files; it is single-use and expires in 15 minutes.";
-const slug = { slug: id.describe("Artifact identifier returned by find/publish, or the slug in its /s/ URL. Not a local path.") };
+const artifact = z.string().min(1).max(2000);
+const slug = { slug: artifact.describe("Artifact identifier returned by find/publish, or its full /s/ URL on this server. A URL on another server is refused. Not a local path.") };
 const policies = z.enum(["public", "login", "people", "email", "passcode"]);
 const TAG_RULES = "Tags are flat (email) or grouped as group:value, where group is one of the groups reslope_tags lists (for example project:cloud, type:report). Call reslope_tags first and reuse an existing value when one fits; add a new value only when none does. Use one project and one type when they apply, plus a few flat tags for topics. Only administrators add groups; a group:value tag with an unknown group stays a flat tag.";
 const tagList = z.array(z.string().min(1).max(60)).max(MAX_TAGS_PER_SITE);
@@ -81,9 +83,20 @@ function direct<T>(operation: (request: Request, args: T) => unknown) {
   return (args: T, { request }: Context) => operation(request, args);
 }
 
-function prepare(source: Request, key: Tool, input: Record<string, unknown>) {
+/** Replaces addresses with slugs. The version in an address counts unless the call names one. */
+function resolveAddresses(base: string, fields: z.ZodRawShape, args: Record<string, unknown>) {
+  if (typeof args.replacement_slug === "string") args.replacement_slug = artifactTarget(base, args.replacement_slug).slug;
+  if (typeof args.slug !== "string") return;
+  const { slug, version } = artifactTarget(base, args.slug);
+  args.slug = slug;
+  const field = "source_version_id" in fields ? "source_version_id" : "version_id";
+  if (version && field in fields) args[field] ??= version;
+}
+
+function prepare(source: Request, key: Tool, input: Record<string, unknown>, base: string, fields: z.ZodRawShape) {
   source.signal.throwIfAborted();
   const { tenant_id, share_token, operation_key, ...args } = input;
+  resolveAddresses(base, fields, args);
   const headers = new Headers(source.headers);
   headers.delete("idempotency-key");
   headers.delete("x-artifact-operation-input");
@@ -114,19 +127,22 @@ export function createRemoteMcpServer(source: Request) {
   const url = new URL(source.url);
   const fallback = new Headers({ host: url.host, "x-forwarded-proto": url.protocol.slice(0, -1) });
   const base = resolvePublicBase({ get: field => source.headers.get(field) ?? fallback.get(field) });
-  const server = new McpServer({ name: "reslope", version: "0.6.2" }, { instructions: serverInstructions(), capabilities: { extensions: { [SKILLS_EXTENSION]: {} } } });
+  const server = new McpServer({ name: "reslope", title: instanceTitle(), version: "0.6.2", websiteUrl: base }, { instructions: serverInstructions(base), capabilities: { extensions: { [SKILLS_EXTENSION]: {} } } });
   function tool<S extends z.ZodRawShape>(key: Tool, description: string, fields: S, run: (args: z.infer<z.ZodObject<S>>, context: Context) => unknown) {
     const name = `reslope_${key}` as const;
     const inputSchema = z.strictObject({ ...fields, ...(keyed.has(key) && { operation_key: operationKey }), ...(key.startsWith("template_") ? templateContext : contextFields) });
     server.registerTool(name, {
-      title: titles.get(name), description, inputSchema, outputSchema: outputSchemas[name],
+      // Clients may show a tool without its server, so each one that can change something says where.
+      title: titles.get(name), description: readOnlyMcpTools.has(name) ? description : `${instanceLabel(base)}: ${description}`, inputSchema, outputSchema: outputSchemas[name],
       annotations: { idempotentHint: idempotent.has(key), readOnlyHint: readOnlyMcpTools.has(name), openWorldHint: external.has(key), destructiveHint: destructive.has(key) },
     }, async (input: unknown) => {
       try {
-        const call = prepare(source, key, input as Record<string, unknown>);
+        const call = prepare(source, key, input as Record<string, unknown>, base, fields);
         return response(key, await run(call.args as z.infer<z.ZodObject<S>>, call.context));
       } catch (cause) {
         const { statusCode, data, message } = cause as Error & { statusCode?: number; data?: unknown };
+        // Directions for connecting to this server would mislead here.
+        if (cause instanceof OtherServerError) return { isError: true, content: [text(JSON.stringify({ error: message, code: cause.code, status: cause.statusCode }))] };
         if (!statusCode) console.error("[mcp]", name, cause);
         const status = statusCode ?? 500;
         const failure = data ?? { error: statusCode ? message : "Operation failed", status };
@@ -153,7 +169,7 @@ export function createRemoteMcpServer(source: Request) {
     passages: range(findRequestSchema.properties.passages).describe("Passages per keyword hit (default 2)."),
     max_chars: range(findRequestSchema.properties.max_chars).describe("Keyword answer character budget (default 6000)."),
   }, direct(operations.find));
-  tool("tags", `List tag groups and the tags in use on artifacts you can find and on your own folders (most used first; count is artifacts, folders is your folders), read the tags of one artifact (slug) or of one of your folders (folder_id), or replace them (slug or folder_id, and tags; an artifact needs edit access). ${TAG_RULES} Setting returns newTags: values no other artifact uses yet; check they are not near-duplicates of listed ones. Publish and update also accept tags.`, { slug: id.optional().describe("Artifact identifier; omit slug and folder_id to list groups and tags in use."), folder_id: id.optional().describe("One of your folders, from reslope_folders. Exclusive with slug."), tags: tagList.optional().describe("With slug or folder_id: the complete new tag set (replaces the current tags; [] removes all).") }, async ({ slug, folder_id, tags }, { api }) => {
+  tool("tags", `List tag groups and the tags in use on artifacts you can find and on your own folders (most used first; count is artifacts, folders is your folders), read the tags of one artifact (slug) or of one of your folders (folder_id), or replace them (slug or folder_id, and tags; an artifact needs edit access). ${TAG_RULES} Setting returns newTags: values no other artifact uses yet; check they are not near-duplicates of listed ones. Publish and update also accept tags.`, { slug: artifact.optional().describe("Artifact identifier; omit slug and folder_id to list groups and tags in use."), folder_id: id.optional().describe("One of your folders, from reslope_folders. Exclusive with slug."), tags: tagList.optional().describe("With slug or folder_id: the complete new tag set (replaces the current tags; [] removes all).") }, async ({ slug, folder_id, tags }, { api }) => {
     if (slug && folder_id) throw new BadRequestError("pass slug or folder_id, not both");
     if (tags && !slug && !folder_id) throw new BadRequestError("tags requires slug or folder_id");
     if (folder_id) {
@@ -226,7 +242,7 @@ export function createRemoteMcpServer(source: Request) {
   tool("revoke_share", "Revoke one independent link by ID after the user asks to withdraw it. Inspect get_artifact include:[shares] for IDs. Does not change main-link visibility or delete discussion history.", { ...slug, share_id: id }, ({ slug, share_id }, { api }) => api("share_revoke", { slug, shareId: share_id }));
   tool("share", "Advanced sharing: create an independent reader link and isolated discussion only when requested. For ordinary sharing use reslope_set_visibility (team for colleagues, unlisted for anyone with the link) instead. Choose public, signed-in, email-restricted or passcode access explicitly. A public link opens only that share URL; the original artifact visibility stays unchanged. Returns the new link and any generated passcode; passcodes are shown once, while new link addresses can be retrieved later. Requires owner permission. Use get_artifact include:[shares] to inspect existing sharing records.", { ...slug, mode: z.enum(["view","comment","edit"]).default("view").describe("Share role; edit requires sign-in and the latest version."), versionId: id.optional().describe("Pin a view/comment link to this version; omit for latest."), policy: policies.describe("Required access policy: public, login, people, or passcode; email is a compatibility alias."), label: z.string().optional().describe("Optional name to distinguish this link."), expiresInDays: z.union([z.literal(7), z.literal(30), z.literal(90)]).optional().describe("Optional expiration in days."), passcode: z.string().optional().describe("Only for passcode policy; omitted means generate one.") }, ({ slug, ...body }, { api }) => api("share", { slug, body }));
   tool("set_lifecycle", "Retire, supersede or restore an artifact. Active can also mark or clear Draft. Use status.revision from get_artifact. A same-workspace replacement is required for superseded. A conflict returns the current status for review.", {
-    ...slug, state: lifecycleStateSchema, reason: lifecycleReasonSchema.optional(), replacement_slug: id.optional(),
+    ...slug, state: lifecycleStateSchema, reason: lifecycleReasonSchema.optional(), replacement_slug: artifact.optional(),
     expected_revision: z.number().int().nonnegative(), draft: z.boolean().optional(),
   }, ({ slug, replacement_slug, expected_revision, ...fields }, { api }) => api("lifecycle_set", { slug, body: { ...fields, replacementSlug: replacement_slug, expectedRevision: expected_revision } }));
   tool("set_official", "Designate a specific current or historical version as the only official version. Replaces the previous designation; latest and immutable contents do not change. Use expected_revision from get_artifact to reject stale changes.", { ...slug, version_id: id, expected_revision: z.number().int().nonnegative().optional() }, ({ slug, version_id, expected_revision }, { api }) => api("official_set", { slug, body: { versionId: version_id, expectedRevision: expected_revision } }));
@@ -252,7 +268,7 @@ export function createRemoteMcpServer(source: Request) {
   tool("operation_status", "Recover the outcome of a write by its operation_key, including after a lost response. Completed results are retained for seven days. Never start a new publication to recover an uncertain result.", { key: id.describe("The operation_key used for the original write.") }, (args, { api }) => api("operation_status", args));
   tool("upload_retry", "Retry a failed package task only when retryable is true. Reuses uploaded bytes and resumes the original publication or replacement, which can change a public or shared artifact. Poll upload_status until completed. Does not create a duplicate artifact.", { upload_id: id }, ({ upload_id }, { api }) => api("upload_retry", { versionId: upload_id }));
   tool("upload_status", "Inspect upload or durable package processing status: queued, processing, failed, completed. Poll every few seconds until completed before claiming publication succeeded; completed includes result and URL. Tasks survive disconnects and server restarts. Recovery expires after six hours.", { upload_id: id.describe("Upload session versionId returned by upload_start.") }, ({ upload_id }, { request }) => operations.uploadStatus(request, upload_id));
-  tool("upload_start", "For a new prototype, report or gallery, pack a suitable visual as root preview.png or static preview.html, or use reslope_set_preview after publishing. Prepare a multi-file website, built web app, archive or large document for remote publication when inline publish/update would exceed the 2 MiB MCP request limit or the content is already on disk. If you can run shell commands, pass shell:true: the bytes then go from your own shell straight to the server and never through this conversation, at any size (a built app with a JS bundle, fonts and images is fine). The result carries a single-use upload ticket valid for 15 minutes with ready-to-run pack and curl commands; run them, then publish with upload_id. Without a shell, send bytes with upload_write instead, never a path on your local machine. Returns versionId, used as upload_id in upload_write, upload_link and publish/update. Omit slug for a new artifact; include it for whole-content replacement of that artifact. Check connection for deployment limits. Incomplete uploads expire after six hours.", { slug: id.optional().describe("Existing artifact to replace; omit when creating a new artifact."), title: z.string().max(500).optional().describe("Optional title for the completed artifact."), package: z.object({ source: z.enum(["archive", "folder"]), name: z.string().optional().describe("Original ZIP/RAR/7z/TAR/TAR.GZ/TGZ filename. Send archive chunks to path original."), directories: z.array(z.string()).optional() }).optional().describe("Use for a directory-first file package; archive uploads preserve the original bytes. With shell:true it defaults to {source: \"archive\", name: \"site.zip\"}."), shell: z.boolean().optional().describe("True when you can run shell commands: also return a shell upload ticket and curl command (see upload_link). Needs an archive package.") }, direct(operations.start));
+  tool("upload_start", "For a new prototype, report or gallery, pack a suitable visual as root preview.png or static preview.html, or use reslope_set_preview after publishing. Prepare a multi-file website, built web app, archive or large document for remote publication when inline publish/update would exceed the 2 MiB MCP request limit or the content is already on disk. If you can run shell commands, pass shell:true: the bytes then go from your own shell straight to the server and never through this conversation, at any size (a built app with a JS bundle, fonts and images is fine). The result carries a single-use upload ticket valid for 15 minutes with ready-to-run pack and curl commands; run them, then publish with upload_id. Without a shell, send bytes with upload_write instead, never a path on your local machine. Returns versionId, used as upload_id in upload_write, upload_link and publish/update. Omit slug for a new artifact; include it for whole-content replacement of that artifact. Check connection for deployment limits. Incomplete uploads expire after six hours.", { slug: artifact.optional().describe("Existing artifact to replace; omit when creating a new artifact."), title: z.string().max(500).optional().describe("Optional title for the completed artifact."), package: z.object({ source: z.enum(["archive", "folder"]), name: z.string().optional().describe("Original ZIP/RAR/7z/TAR/TAR.GZ/TGZ filename. Send archive chunks to path original."), directories: z.array(z.string()).optional() }).optional().describe("Use for a directory-first file package; archive uploads preserve the original bytes. With shell:true it defaults to {source: \"archive\", name: \"site.zip\"}."), shell: z.boolean().optional().describe("True when you can run shell commands: also return a shell upload ticket and curl command (see upload_link). Needs an archive package.") }, direct(operations.start));
   tool("upload_link", "Get a fresh single-use shell upload ticket for an archive upload from upload_start: an HTTPS PUT URL, the X-Upload-Ticket header and a ready-to-run curl command. Use when you can run shell commands and the content is on local disk, so the bytes never pass through this conversation; also after a ticket expired (15 minutes) or a transfer failed. A new ticket replaces any unused one. The ticket writes only this upload's archive: it cannot publish, read or change access, and it is not your account token. After curl succeeds, publish with upload_id (or update with slug, upload_id and expected_version) and poll upload_status.", { upload_id: id.describe("versionId returned by upload_start with an archive package.") }, ({ upload_id }, { api }) => api("upload_handoff", { versionId: upload_id }));
   tool("upload_write", "Transfer one file's bytes into a remote upload. Use after upload_start; file creation and assembly are automatic. Send files and chunks sequentially, index starting at 0 for each relative path, at most 256 KiB decoded bytes per chunk. Set final:true on the last chunk of EVERY file (empty files use empty base64). Identical chunk retries are safe, including the final chunk; finalized files cannot be changed in this upload. After all files finish, use publish with upload_id or update with slug, upload_id and expected_version. Archive final chunks are sealed promptly; assembly runs in the background after publish/update. Does not publish by itself.", { upload_id: id.describe("versionId returned by upload_start."), path: filename.describe("Relative uploaded filename, e.g. assets/chart.png; never an absolute local path."), index: z.number().int().min(0).describe("Zero-based sequential chunk index within this file."), base64: z.string().max(349528).describe("Base64-encoded bytes, at most 262144 decoded bytes."), final: z.boolean().describe("True only for the last chunk of this file.") }, ({ upload_id, path, index, base64, final }, { request }) => writeFileChunk(request, upload_id, path, index, base64, final));
   tool("upload_cancel", "Abandon an unfinished remote upload when the user cancels publication or wants to restart it. Invalidates the upload and reclaims staged project bytes and temporary chunk parts. Does not delete a published artifact. Supply the upload ID from upload_start.", { upload_id: id.describe("versionId returned by upload_start, not a published artifact slug.") }, ({ upload_id }, { request }) => cancelUpload(request, upload_id));
