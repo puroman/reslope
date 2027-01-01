@@ -42,3 +42,9 @@ Use `git commit -s` every time. Promotion CI blocks changes missing a `Signed-of
 any commit. Keep titles in English under 72 characters and bodies brief. Put implementation
 notes, test output and review replies in the PR description. Before merging run
 `bun run check:commit-msg <base>`.
+
+## Agent-first principle
+
+Build every feature through HTTP, MCP and the CLI first. A browser UI is optional.
+Follow the [agent-first checks](CONTRIBUTING.md#agent-first-principle).
+CI enforces contract parity, web architecture and agent acceptance coverage.

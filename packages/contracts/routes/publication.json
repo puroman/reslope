@@ -3,6 +3,7 @@
     "/api/v1/publications": {
       "post": {
         "operationId": "publishArtifact",
+        "x-agent": {"mcp": "reslope_publish", "cli": "publish"},
         "summary": "Publish an artifact or update an existing artifact",
         "description": "Supply one content source to create a version. To replace content, include the slug and expected_version. To edit only the capability declaration, supply slug, capabilities and expected_version. To change only metadata or access, supply the slug and changed fields. Keep the same Idempotency-Key and inputs to recover a saved content operation after losing the response. A saved version can include dataNextSteps with advisory guidance and per-field errors if requested changes need a retry.",
         "security": [
@@ -176,6 +177,7 @@
     "/api/v1/uploads": {
       "get": {
         "operationId": "listOpenUploads",
+        "x-agent": {"exempt": {"reason": "CLI `reslope uploads list` covers this operation. No equivalent MCP tool.", "issue": 1257, "expires": "2027-04-01"}},
         "summary": "List the caller’s open uploads, newest first",
         "description": "Without an account, send the cookie that opening an upload set. Otherwise the list is empty.",
         "security": [
@@ -231,6 +233,7 @@
     "/api/v1/uploads/jobs": {
       "get": {
         "operationId": "listUploadJobs",
+        "x-agent": {"exempt": {"reason": "CLI `reslope uploads list` covers this operation. No equivalent MCP tool.", "issue": 1257, "expires": "2027-04-01"}},
         "summary": "List recent package processing tasks visible to this browser or account",
         "description": "Without an account, send the cookie that opening the upload set. Otherwise the list is empty.",
         "security": [
@@ -291,6 +294,7 @@
     "/api/v1/uploads/{versionId}": {
       "delete": {
         "operationId": "cancelUpload",
+        "x-agent": {"mcp": "reslope_upload_cancel", "cli": "uploads cancel"},
         "summary": "Give up an open upload",
         "description": "Without an account, send the cookie that opening the upload set. Otherwise nothing is cancelled.",
         "security": [
@@ -364,6 +368,7 @@
     "/api/v1/artifacts/{slug}/export": {
       "get": {
         "operationId": "exportArtifactVersion",
+        "x-agent": {"mcp": "reslope_export", "cli": "export"},
         "summary": "Download an authorized version's original files or read its export manifest",
         "security": [
           {}, { "AnonymousCookie": [] }, { "DevelopmentAnonymousCookie": [] },
@@ -489,6 +494,7 @@
     "/api/v1/artifacts/{slug}/preview-address": {
       "get": {
         "operationId": "readPreviewAddress",
+        "x-agent": {"exempt": {"reason": "No MCP tool provides “Get an address that shows one version in an app's web view”.", "issue": 1257, "expires": "2027-04-01"}},
         "summary": "Get an address that shows one version in an app's web view",
         "description": "The address works without cookies and is a secret until it ends. Send the web session cookie. A bearer token is refused.",
         "security": [
