@@ -273,20 +273,20 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 
 | Ability | Who | Command | Agent tool |
 | --- | --- | --- | --- |
-| List my workspaces | member | `reslope workspace list` |  |
-| See a workspace: artifacts, latest records | workspace admin | `reslope workspace show` |  |
-| Find an artifact in the workspace | workspace admin | `reslope workspace artifacts --query --cursor` |  |
-| Rename a workspace | workspace admin | `reslope workspace rename`, `reslope admin apply` |  |
-| List members and what blocks their removal | workspace admin | `reslope workspace members list`, `reslope admin export`, `reslope admin diff` |  |
-| Add a member | workspace admin | `reslope workspace members add`, `reslope admin apply` |  |
-| Change a member's role | workspace admin | `reslope workspace members set --role`, `reslope admin apply` |  |
-| Remove a member | workspace admin | `reslope workspace members remove`, `reslope admin apply --prune` |  |
-| See the workspace's sharing defaults | workspace admin | `reslope workspace defaults show` |  |
-| Set the default audience and comments | workspace admin | `reslope workspace defaults set --audience --comments --yes --dry-run` |  |
-| See and set whether viewers may edit, or follow the server | workspace admin | `reslope workspace defaults show`, `reslope workspace defaults set --viewers` |  |
+| List my workspaces | member | `reslope workspace list` | `reslope_workspaces` |
+| See a workspace: artifacts, latest records | workspace admin | `reslope workspace show` | `reslope_workspace_get` |
+| Find an artifact in the workspace | workspace admin | `reslope workspace artifacts --query --cursor` | `reslope_workspace_artifacts` |
+| Rename a workspace | workspace admin | `reslope workspace rename`, `reslope admin apply` | `reslope_workspace_update` |
+| List members and what blocks their removal | workspace admin | `reslope workspace members list`, `reslope admin export`, `reslope admin diff` | `reslope_workspace_members` |
+| Add a member | workspace admin | `reslope workspace members add`, `reslope admin apply` | `reslope_workspace_member_set` |
+| Change a member's role | workspace admin | `reslope workspace members set --role`, `reslope admin apply` | `reslope_workspace_member_set` |
+| Remove a member | workspace admin | `reslope workspace members remove`, `reslope admin apply --prune` | `reslope_workspace_member_set` |
+| See the workspace's sharing defaults | workspace admin | `reslope workspace defaults show` | `reslope_workspace_defaults` |
+| Set the default audience and comments | workspace admin | `reslope workspace defaults set --audience --comments --yes --dry-run` | `reslope_workspace_defaults_set` |
+| See and set whether viewers may edit, or follow the server | workspace admin | `reslope workspace defaults show`, `reslope workspace defaults set --viewers` | `reslope_workspace_defaults`, `reslope_workspace_defaults_set` |
 | Check whether an identifier is free | server admin | `reslope workspace create --dry-run` |  |
-| Create a workspace with its first administrator | server admin | `reslope workspace create --admin`, `reslope admin apply` |  |
-| Disable or enable a workspace | server admin | `reslope workspace disable`, `reslope workspace enable`, `reslope admin apply` |  |
+| Create a workspace with its first administrator | server admin | `reslope workspace create --admin`, `reslope admin apply` | `reslope_workspace_create` |
+| Disable or enable a workspace | server admin | `reslope workspace disable`, `reslope workspace enable`, `reslope admin apply` | `reslope_workspace_update` |
 
 ## Running the server
 

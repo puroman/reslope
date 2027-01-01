@@ -231,20 +231,20 @@ owner | Approve a new or changed connector | POST /api/v1/artifacts/{slug}/conne
 owner | Connect Google Docs or Linear (consent at the provider) | POST /api/v1/artifacts/{slug}/connectors/{name}/google, POST /api/v1/artifacts/{slug}/connectors/{name}/linear, GET /api/connectors/google-docs/callback, GET /api/connectors/linear/callback | exception E7 | -
 
 ## Workspaces
-member | List my workspaces | GET /api/v1/workspaces | workspace list | -
-workspace admin | See a workspace: artifacts, latest records | GET /api/v1/workspaces/{workspaceId} | workspace show | -
-workspace admin | Find an artifact in the workspace | GET /api/v1/workspaces/{workspaceId}/artifacts | workspace artifacts --query --cursor | -
-workspace admin | Rename a workspace | PATCH /api/v1/workspaces/{workspaceId} | workspace rename, admin apply | -
-workspace admin | List members and what blocks their removal | GET /api/v1/workspaces/{workspaceId}/members | workspace members list, admin export, admin diff | -
-workspace admin | Add a member | PUT /api/v1/workspaces/{workspaceId}/members | workspace members add, admin apply | -
-workspace admin | Change a member's role | PUT /api/v1/workspaces/{workspaceId}/members, POST /api/v1/authorization/bindings | workspace members set --role, admin apply | -
-workspace admin | Remove a member | PUT /api/v1/workspaces/{workspaceId}/members | workspace members remove, admin apply --prune | -
-workspace admin | See the workspace's sharing defaults | GET /api/v1/workspaces/{workspaceId}/sharing-defaults | workspace defaults show | -
-workspace admin | Set the default audience and comments | PUT /api/v1/workspaces/{workspaceId}/sharing-defaults | workspace defaults set --audience --comments --yes --dry-run | -
-workspace admin | See and set whether viewers may edit, or follow the server | GET /api/v1/workspaces/{workspaceId}/viewer-access, PUT /api/v1/workspaces/{workspaceId}/viewer-access | workspace defaults show, workspace defaults set --viewers | -
+member | List my workspaces | GET /api/v1/workspaces | workspace list | reslope_workspaces
+workspace admin | See a workspace: artifacts, latest records | GET /api/v1/workspaces/{workspaceId} | workspace show | reslope_workspace_get
+workspace admin | Find an artifact in the workspace | GET /api/v1/workspaces/{workspaceId}/artifacts | workspace artifacts --query --cursor | reslope_workspace_artifacts
+workspace admin | Rename a workspace | PATCH /api/v1/workspaces/{workspaceId} | workspace rename, admin apply | reslope_workspace_update
+workspace admin | List members and what blocks their removal | GET /api/v1/workspaces/{workspaceId}/members | workspace members list, admin export, admin diff | reslope_workspace_members
+workspace admin | Add a member | PUT /api/v1/workspaces/{workspaceId}/members | workspace members add, admin apply | reslope_workspace_member_set
+workspace admin | Change a member's role | PUT /api/v1/workspaces/{workspaceId}/members, POST /api/v1/authorization/bindings | workspace members set --role, admin apply | reslope_workspace_member_set
+workspace admin | Remove a member | PUT /api/v1/workspaces/{workspaceId}/members | workspace members remove, admin apply --prune | reslope_workspace_member_set
+workspace admin | See the workspace's sharing defaults | GET /api/v1/workspaces/{workspaceId}/sharing-defaults | workspace defaults show | reslope_workspace_defaults
+workspace admin | Set the default audience and comments | PUT /api/v1/workspaces/{workspaceId}/sharing-defaults | workspace defaults set --audience --comments --yes --dry-run | reslope_workspace_defaults_set
+workspace admin | See and set whether viewers may edit, or follow the server | GET /api/v1/workspaces/{workspaceId}/viewer-access, PUT /api/v1/workspaces/{workspaceId}/viewer-access | workspace defaults show, workspace defaults set --viewers | reslope_workspace_defaults, reslope_workspace_defaults_set
 server admin | Check whether an identifier is free | GET /api/v1/admin/workspaces/availability | workspace create --dry-run | -
-server admin | Create a workspace with its first administrator | POST /api/v1/workspaces | workspace create --admin, admin apply | -
-server admin | Disable or enable a workspace | PATCH /api/v1/workspaces/{workspaceId} | workspace disable, workspace enable, admin apply | -
+server admin | Create a workspace with its first administrator | POST /api/v1/workspaces | workspace create --admin, admin apply | reslope_workspace_create
+server admin | Disable or enable a workspace | PATCH /api/v1/workspaces/{workspaceId} | workspace disable, workspace enable, admin apply | reslope_workspace_update
 
 ## Running the server
 server admin | Overview: accounts, artifacts, storage, warnings, runtime | GET /api/v1/admin/overview | admin status | -

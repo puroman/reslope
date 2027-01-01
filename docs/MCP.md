@@ -99,9 +99,12 @@ The server sends each tool's full description and arguments to the client. In sh
 | Control access and ownership | `get_visibility`, `set_visibility`, `share`, `revoke_share`, `set_data_copy`, `transfer_ownership` |
 | Work with feedback | `feedback`, `comments_list`, `comment_read`, `comment_context`, `comment_image`, `comment_result`, `comment_status` |
 | Discover and run [named artifact actions](ARTIFACT-DATA.md#named-actions) | `actions_list`, `action_run` |
+| Manage workspaces | `workspaces`, `workspace_get`, `workspace_artifacts`, `workspace_members`, `workspace_member_set`, `workspace_defaults`, `workspace_defaults_set`, `workspace_create`, `workspace_update` |
 | Use live data | `data_read`, `data_write`, `connector_status`, `connector_run` |
 
 With `folder_id` in place of `slug`, `tags` shows or replaces the tags of one of your folders, which the pages call collections. `folders` lists them, and with `tags` only the folders that have every one.
+
+`workspaces` works for every connected account. The other workspace tools have the same rules as the [HTTP API](RBAC.md#http-api): an administrator's personal token with the scope `workspaces`, or `admin` to create or disable one. Get such a token with `reslope login --allow workspaces`. Connections made by signing in from the client are refused. The operator token works too, except for the defaults.
 
 Renamed in 0.2.0: `get_site` is now `get_artifact` and `rollback` is now `restore_version`. Calls with the old names stopped working in 0.4.
 

@@ -19,9 +19,9 @@ Other libraries can be connected with the same tools. Use the one the user named
   `{"title":"Q3 churn review","description":"Why Q3 churn rose and the three fixes we chose","files":[…],"tags":["project:cloud","type:report","churn"],"visibility":"team","operation_key":"q3-churn-2026-11-25"}`
 - After a lost response, reuse `operation_key` and check `reslope_operation_status`.
 - Find a passage with `reslope_grep`, read its range, then call `reslope_edit` with `edits` and `expected_version`. Use `reslope_update` for a whole tree. Metadata edits create no version.
-- `reslope_get_artifact` shows metadata and status. For current guidance, use `reslope_read` with the slug and exact `version_id` from `status.recommended`. Export with `reslope_export`, restore a version with `reslope_restore_version`, and delete only on request with `reslope_delete`. Use `reslope_set_official` or `reslope_clear_official` for Official. Use `reslope_set_lifecycle` to retire or supersede on request.
-- Organize personal folders with `reslope_folders` and `reslope_move`.
-- Use `reslope_connection` to check identity and limits. The host supplies credentials.
+- `reslope_get_artifact` shows metadata and status. For current guidance, use `reslope_read` with the slug and exact `version_id` from `status.recommended`. Export with `reslope_export`, restore with `reslope_restore_version`, delete only on request with `reslope_delete`. Official: `reslope_set_official`, `reslope_clear_official`. `reslope_set_lifecycle` retires or supersedes on request.
+- Personal folders: `reslope_folders`, `reslope_move`. Workspaces: `reslope_workspaces`, `reslope_workspace_*`.
+- `reslope_connection` checks identity and limits. The host supplies credentials.
 
 **Tags.** `reslope_tags` lists groups and values in use; reuse one before adding a new value. One `project:` and one `type:` tag plus two to five topic tags.
 

@@ -50,6 +50,15 @@ export const mcpTools = [
   ["reslope_upload_link", "Get a shell upload link"],
   ["reslope_upload_write", "Write upload content"],
   ["reslope_upload_cancel", "Cancel an upload"],
+  ["reslope_workspaces", "List workspaces"],
+  ["reslope_workspace_get", "Get a workspace"],
+  ["reslope_workspace_artifacts", "Find artifacts in a workspace"],
+  ["reslope_workspace_members", "List workspace members"],
+  ["reslope_workspace_defaults", "Get workspace defaults"],
+  ["reslope_workspace_create", "Create a workspace"],
+  ["reslope_workspace_update", "Rename, disable or enable a workspace"],
+  ["reslope_workspace_member_set", "Add, change or remove a workspace member"],
+  ["reslope_workspace_defaults_set", "Set workspace defaults"],
 ] as const;
 
 export const dataMcpTools = [
@@ -62,5 +71,6 @@ export const dataMcpTools = [
 export const readOnlyMcpTools: ReadonlySet<string> = new Set(["reslope_guide", "reslope_templates", "reslope_feedback", "reslope_comment_image", "reslope_comments_list", "reslope_comment_read", "reslope_comment_context",
   "reslope_get_visibility", "reslope_folders", "reslope_fork_options", "reslope_operation_status", "reslope_upload_status", "reslope_connection", "reslope_find", "reslope_get_artifact", "reslope_read", "reslope_grep", "reslope_export",
   "reslope_template_search", "reslope_template_get", "reslope_template_source",
+  "reslope_workspaces", "reslope_workspace_get", "reslope_workspace_artifacts", "reslope_workspace_members", "reslope_workspace_defaults",
   dataMcpTools[0][0], "reslope_actions_list", "reslope_connector_status",
 ]);
