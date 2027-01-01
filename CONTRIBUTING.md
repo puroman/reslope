@@ -40,6 +40,13 @@ a short way to verify the result, which checks ran and any limits you found.
 
 ### Quickstart for contributors
 
+For a test-only setup, open the `dev` branch in [GitHub Codespaces](https://github.com/puroman/reslope/blob/dev/.devcontainer/README.md).
+Wait for setup to finish, then run `bun run test` at the repository root.
+For PostgreSQL checks inside Codespaces, use `sh .devcontainer/test-pg.sh`.
+It uses the bundled service without starting Docker inside the workspace.
+
+#### Run the web app and API locally
+
 Install Git, [Bun 1.5](https://bun.com/docs/installation), Docker and a C compiler
 with libarchive headers. On Debian or Ubuntu, use `sudo apt install build-essential libarchive-dev`.
 On macOS, install the Xcode Command Line Tools and run `brew install libarchive`.
