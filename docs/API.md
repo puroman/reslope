@@ -638,7 +638,7 @@ Older servers omit this field. Ordinary links still work on those servers.
 
 An HTML page gets [`data-theme`](ARTIFACT-RUNTIME.md#where-a-page-runs) from `prefers-color-scheme` in your web view, also when that changes. Your app sends nothing for it.
 
-A document, such as a PDF or slides, comes as a page that fills the web view: no toolbar, no download links, and light or dark as the phone is. If the server could not turn the file into pages, its page only downloads the file. `uses` then has `downloads`, so the browser opens it.
+A document, such as a PDF or slides, embeds a PDF in the sandbox. The browser offers the original for download. The app preview omits that link. If the server could not turn the file into pages, its page only downloads the file. `uses` then has `downloads`, so the browser opens it.
 
 Check that `url` is on the server you asked, as `previewAddress` in `packages/client` does, and load it in the web view. The page stays in the same [sandbox](../SECURITY.md#uploaded-pages) as in the web app.
 
@@ -674,7 +674,7 @@ If the artifact opens another of its pages, that page starts from the beginning:
 3. Store the files under names of your own, because two paths can differ only in upper and lower case. HTML and CSS contain the path of the address, `/api/preview/…/`, without the server: put your own in its place.
 4. Show the copy in the same `sandbox`, and send each file with the headers it came with: `Content-Type`, `Content-Security-Policy`, `Access-Control-Allow-Origin`, `X-Content-Type-Options` and `Referrer-Policy`. Without the third one, scripts and fonts of the page do not load in the sandbox.
 
-- **What does not work offline.** What `uses` names needs the server. So does the page of a document, which loads its viewer from there. Keep the PDF and show it in a viewer of your own: `preview.pdf` if it is in the list, otherwise the PDF under `original/`. If there is neither, do not offer a copy.
+- **What does not work offline.** What `uses` names needs the server. Keep the PDF and show it in a viewer of your own: `preview.pdf` if it is in the list, otherwise the PDF under `original/`. If there is neither, do not offer a copy.
 - **When to delete it.** Delete all copies of an account when the person signs out, and when the server has ended the sign-in, for example because the account was disabled or the app's connection revoked. Being without a network is neither. For a single copy, ask for the address without `v` when the server can be reached again and the person is still signed in. If it answers 404, they can no longer open the artifact: delete the copy.
 - **Newer versions.** Another `versionId` in that answer means that they would now see another version. A copy does not change by itself: say that there is a newer version and offer it. The server may no longer open the old one for them.
 

@@ -9,7 +9,7 @@ import "./floating-reader.css";
 import { WearableDialog } from "./wearables/dialog";
 import { PersonalData, useShareReview } from "./personal-data";
 import { ReaderLivePanel } from "./reader-live-panel";
-import { aloneInPlay, popup as atBar, ReaderBar, type MenuPlace } from "./reader-bar";
+import { popup as atBar, ReaderBar, type MenuPlace } from "./reader-bar";
 import { menuClass, popup as atGroup, ReaderGroup } from "./reader-group";
 import { coverClass, stageWrapClass, viewerClass } from "./reader-frame";
 import { cloneElement, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type AnchorHTMLAttributes, type ComponentProps, type MouseEvent } from "react";
@@ -273,13 +273,6 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   const lost = arrival === "missing" || arrival === "failed" ? arrival : undefined;
   const sendPreviewTheme = useReaderCanvas(frameRef, frameKey, arrival === "silent" ? isPage(previewFile) ? "page" : "file" : undefined);
   useArtifactOnItsWay(!arrival);
-  /** The frame in which the document viewer shows one page at a time, as high as the frame. Any page can say so, which is harmless: it only gets a lower frame itself, and in the app no comments and no buttons beside it but Back, until the next page loads. */
-  const [slideshow, setSlideshow] = useState<string>();
-  useFrameMessage(frameRef, data => {
-    const { event, detail } = (data.artifactDocViewer ?? {}) as { event?: unknown; detail?: unknown };
-    if (event === "slideshow") setSlideshow(detail === "enter" ? frameKey : undefined);
-  });
-  const alone = aloneInPlay && !full && slideshow === frameKey;
   const fragmentBridge = useRef<ReturnType<typeof bindPreviewLocation>>(null);
   useLayoutEffect(() => {
     const frame = frameRef.current;
@@ -319,7 +312,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     <DataFreshness className={cn("reader-data-freshness inline-flex basis-full flex-wrap items-baseline gap-x-2", noteClass)} updatedAt={dataTime.time} />;
   const route = shareToken ? `/v/${encodeURIComponent(shareToken)}` : `/s/${encodeURIComponent(slug)}`;
   const preview = <iframe key={frameKey} className={cn("fs-frame", closed && "invisible")} ref={frameRef} aria-label={t("Preview of {artifact}", { artifact: title })} data-preview-src={src}
-    onLoad={() => { sendPreviewTheme(); setSlideshow(undefined); }} referrerPolicy="no-referrer" allow="fullscreen" sandbox={artifact.kind === "folder"
+    onLoad={() => sendPreviewTheme()} referrerPolicy="no-referrer" allow="fullscreen" sandbox={artifact.kind === "folder"
       ? "allow-forms allow-modals allow-scripts allow-popups" : "allow-forms allow-modals allow-scripts allow-popups allow-downloads"} />;
   const directoryAction = discussion?.packagePaths && <PackageNavigation
     key={JSON.stringify([src, frameGeneration])} frameRef={frameRef}
@@ -491,7 +484,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
         {wayOut && <VersionLink className="reader-way-out flex min-h-11 max-w-full min-w-0 items-center underline underline-offset-3" href={wayOut.href} title={wayOut.label} onClick={follow}><span className="truncate">{wayOut.label}</span></VersionLink>}
         {!wayOut && move?.word && <Button variant="ghost" size="sm" className="-me-3 min-h-11 px-3 text-[length:inherit] underline underline-offset-3" onClick={move.open}>{move.word.next}</Button>}
       </>;
-  return <div className={viewerClass} ref={viewerRef} data-floating data-bar={!full && !import.meta.env.VITE_DESKTOP || undefined} data-slideshow={slideshow === frameKey || undefined} data-artifact-version={version.id} data-reader-data={livePanel || undefined}>
+  return <div className={viewerClass} ref={viewerRef} data-floating data-bar={!full && !import.meta.env.VITE_DESKTOP || undefined} data-artifact-version={version.id} data-reader-data={livePanel || undefined}>
     {tracker}
     <PreviewNavigation frameRef={frameRef} files={closed ? undefined : { slug, versionId: selectedVersion, shareToken }} />
     {downloadQuestion}
@@ -543,7 +536,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     </div>
     <ReaderBar full={full} onFull={() => goFull(true)} title={title} toggle={toggle} back={back} sidebar={library} comments={Boolean(discussion) && !closed} share={!closed && shareButton} menu={place => !closed && menuAt(place)} first={first}
       line={line} news={message}
-      panel={{ word: older ? "older" : status?.draft ? "draft" : word ? "retired" : null, open: sharing ? "share" : covered || comparison || alone ? "dialog" : surface ? "more" : null, menu: surface === "menu",
+      panel={{ word: older ? "older" : status?.draft ? "draft" : word ? "retired" : null, open: sharing ? "share" : covered || comparison ? "dialog" : surface ? "more" : null, menu: surface === "menu",
         shares: !closed && !opened?.byLink, menus: !closed && menus, saving: savingShare,
         share: on => { if (on) share(); else setSharing(null); },
         more: on => {
@@ -579,7 +572,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     {discussion && <CommentSession.Provider value={{ auth: { loading: false, oidcEnabled: discussion.oidcEnabled,
       user: discussion.userId ? { id: discussion.userId } : null }, replaceBrowserUrl: replaceUrl }}>
       <CommentWorkspace key={JSON.stringify([discussion.siteId, discussion.shareId, discussion.userId])}
-        visible={!livePanel && controls && !sharing && !alone}
+        visible={!livePanel && controls && !sharing}
         floating={{ reveal, bar: !full, actionSlot, indicatorSlot, home: toggle, compare: setComparison }}
         slug={slug} scope={{ siteId: discussion.siteId, versionId: version.id,
           entry: discussion.shareId ? { kind: "share", shareId: discussion.shareId } : { kind: "main" } }}

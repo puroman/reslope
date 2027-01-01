@@ -1,5 +1,4 @@
 // Binds lib/documents to the conversion service and its settings.
-import { appBasePath } from "@/lib/app-path";
 import { config, limits } from "@/lib/config";
 import { addPreview, ConversionError, createQueue, type Converter } from "@/lib/documents/convert";
 import type { NormalizedUpload } from "@/lib/types";
@@ -26,7 +25,7 @@ const queue = createQueue();
 
 export async function applyDocumentConversion(upload: NormalizedUpload, converter = config.officePreviews ? gotenberg(config.gotenbergUrl) : null): Promise<NormalizedUpload> {
   return converter ? addPreview(upload, converter, {
-    mount: appBasePath(), queue, places: config.convertConcurrency, timeoutMs: config.convertTimeoutMs, limits,
+    queue, places: config.convertConcurrency, timeoutMs: config.convertTimeoutMs, limits,
     report: (problem, cause = "") => console.error(`[convert] ${problem}`, cause),
   }) : upload;
 }

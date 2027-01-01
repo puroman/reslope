@@ -15,7 +15,6 @@ export function bridgeAnchors(options: BridgeOptions, canonicalPath: CanonicalPa
   const view = (): Box => ({ left: 0, top: 0, width: width(), height: height() });
   const wholeFile = () => options.documentMode || Boolean(document.querySelector("#doc-config,meta[name='artifact-document']"));
 
-  const pageOf = (element: Element) => element instanceof HTMLCanvasElement && Number(element.dataset.commentPage) ? canonicalPath(element.dataset.commentFile ?? "", packagePaths) : null;
   function imageOf(element: Element) {
     if (!(element instanceof HTMLImageElement)) return null;
     try {
@@ -23,8 +22,7 @@ export function bridgeAnchors(options: BridgeOptions, canonicalPath: CanonicalPa
       return url.origin === base.origin && url.pathname.startsWith(base.pathname) ? canonicalPath(decodeURIComponent(url.pathname.slice(base.pathname.length)), packagePaths) : null;
     } catch { return null; }
   }
-  const measured = (element: Element) => Boolean(pageOf(element) || imageOf(element));
-  const angle = (element: Element) => Number((element as HTMLElement).dataset.commentRotation) || 0;
+  const measured = (element: Element) => Boolean(imageOf(element));
   function bounds(element: Element): Box {
     const outer = element.getBoundingClientRect();
     if (!(element instanceof HTMLImageElement) || !element.offsetWidth || !element.offsetHeight) return outer;
@@ -55,23 +53,15 @@ export function bridgeAnchors(options: BridgeOptions, canonicalPath: CanonicalPa
       ...(rect.width > 0 && rect.height > 0 ? { rect } : {}), viewport: { width: width(), height: height() } };
   }
   function capture(element: Element, start: Point, end: Point): CommentAnchor | null {
-    const pdf = pageOf(element), file = pdf ?? imageOf(element);
+    const file = imageOf(element);
     if (file) {
-      const region = geometry.region(start, end, bounds(element), shown(element), angle(element));
-      return region && (pdf ? { schemaVersion: 1, kind: "pdf", filePath: file, page: Number((element as HTMLElement).dataset.commentPage), region } : { schemaVersion: 1, kind: "image", filePath: file, region });
+      const region = geometry.region(start, end, bounds(element), shown(element));
+      return region && { schemaVersion: 1, kind: "image", filePath: file, region };
     }
     return wholeFile() ? { schemaVersion: 1, kind: "document", filePath } : { ...describe(element), filePath };
   }
   function captureText(range: Range, words: string): CommentAnchor | null {
     const elementOf = (node: Node) => node instanceof Element ? node : node.parentElement;
-    const layer = elementOf(range.startContainer)?.closest("[data-comment-text-page]");
-    if (layer) {
-      const canvas = layer.parentElement?.querySelector("canvas[data-comment-page]"), exact = words.replace(/\s+/g, " ").trim();
-      if (!canvas || !exact || elementOf(range.endContainer)?.closest("[data-comment-text-page]") !== layer) return null;
-      const box = geometry.overlap(range.getBoundingClientRect(), shown(canvas));
-      const anchor = capture(canvas, { x: box.left, y: box.top }, { x: box.left + box.width, y: box.top + box.height });
-      return anchor?.kind === "pdf" ? { ...anchor, quote: text.shorten(exact) } : null;
-    }
     const element = elementOf(range.commonAncestorContainer);
     if (!element || element === document.documentElement || wholeFile()) return null;
     const quote = text.quote(element, range);
@@ -93,7 +83,7 @@ export function bridgeAnchors(options: BridgeOptions, canonicalPath: CanonicalPa
   }
   function locate(anchor: CommentAnchor): Place | null {
     const visible = (element: Element) => element.checkVisibility({ visibilityProperty: true });
-    if (anchor.kind === "document") return null;
+    if (anchor.kind === "document" || anchor.kind === "pdf") return null;
     if (anchor.kind === "html") {
       if (anchor.filePath !== filePath) return null;
       const key = JSON.stringify([anchor.selector, anchor.quote]);
@@ -105,9 +95,8 @@ export function bridgeAnchors(options: BridgeOptions, canonicalPath: CanonicalPa
       }
       return place && visible(place.element) ? place : null;
     }
-    const candidates = anchor.kind === "pdf" ? [...document.querySelectorAll<HTMLCanvasElement>("canvas[data-comment-page]")].filter(item => Number(item.dataset.commentPage) === anchor.page) : [...document.images];
-    const element = candidates.find(item => (anchor.kind === "pdf" ? pageOf(item) : imageOf(item)) === anchor.filePath && visible(item) && item.getBoundingClientRect().width > 0);
-    return element ? { element, box: () => geometry.project(anchor.region, bounds(element), angle(element)) } : null;
+    const element = [...document.images].find(item => imageOf(item) === anchor.filePath && visible(item) && item.getBoundingClientRect().width > 0);
+    return element ? { element, box: () => geometry.project(anchor.region, bounds(element)) } : null;
   }
 
   /** The part of the window in which the target can be seen: scrolling ancestors cut it off. */

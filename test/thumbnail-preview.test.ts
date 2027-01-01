@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GET } from "@/lib/application/preview-file";
 import { closeDbForTests } from "@/lib/db";
-import { bundledPdfViewer, refreshDocumentWrapper } from "@/lib/documents/pages";
+import { bundledPdfPage, refreshDocumentWrapper } from "@/lib/documents/pages";
 import { createSite } from "@/lib/sites";
 import { stillPage } from "@/lib/viewing/still";
 
@@ -105,8 +105,8 @@ describe("PDF covers", () => {
   }
 
   it("the wrapper already contains a stage and escaped filename before the browser runs", () => {
-    const viewer = bundledPdfViewer("", "report<&.pdf");
-    const poster = refreshDocumentWrapper("", viewer, true)!;
+    const viewer = bundledPdfPage("report<&.pdf");
+    const poster = refreshDocumentWrapper(viewer, true)!;
     expectPoster(stillPage(poster), "report&lt;&amp;.pdf");
   });
 

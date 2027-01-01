@@ -43,12 +43,6 @@ test("the standalone artifact page can read metadata and sandboxed preview bytes
   assert.equal(directory.status, 200);
   assert.match(await directory.text(), /Nested report/);
 
-  const library = await http("/vendor/pdfjs/pdf.min.mjs", { method: "HEAD", token: null });
-  assert.equal(library.status, 200);
-  assert.match(library.headers.get("content-type")!, /javascript/);
-  assert.equal(library.headers.get("access-control-allow-origin"), "*");
-  assert.equal(library.headers.get("cache-control"), "public, max-age=3600");
-
   const partial = await http(preview + "/assets/sample.mp4", { headers: { range: "bytes=0-3" } });
   assert.equal(partial.status, 206);
   assert.equal(partial.headers.get("content-range"), "bytes 0-3/10");
