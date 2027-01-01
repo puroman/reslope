@@ -28,7 +28,7 @@ function instructions({ userAgent, maxTouchPoints }: Navigator, t: ReturnType<ty
 }
 
 function Install({ name, icon, prompt, close, children }: { children?: ReactNode; name: string; icon: ShortcutIcon; prompt?: Prompt; close: () => void }) {
-  const { t } = useUi();
+  const { t, siteName } = useUi();
   const [message, setMessage] = useState("");
   async function install(event: Prompt) {
     try {
@@ -48,18 +48,18 @@ function Install({ name, icon, prompt, close, children }: { children?: ReactNode
     {message && <div role="status">{message}</div>}
     <div>{instructions(navigator, t)}</div>
     {children}
-    {name !== "Reslope" && <span>{t("If you can rename the shortcut, enter the name shown above. The browser may keep its own icon.")}</span>}
+    {name !== siteName && <span>{t("If you can rename the shortcut, enter the name shown above. The browser may keep its own icon.")}</span>}
     <div className="text-sm text-muted-foreground">{t("If installation is unavailable, bookmark this page. To remove a shortcut, delete the icon or uninstall the web app. Your artifact stays in the library.")}</div>
   </Dialog>;
 }
 
 export function LaunchPage({ page: { result, address, icon }, basename }: { page: Launch; basename: string }) {
-  const { t } = useUi();
+  const { t, siteName } = useUi();
   const { revalidate } = useRevalidator();
   const [name, setName] = useState(() => {
     if (import.meta.env.VITE_DESKTOP || typeof location === "undefined" || location.hash !== "#install") return;
-    try { return sessionStorage.getItem("reslope:install:" + location.origin + address + iconQuery(icon)) || "Reslope"; }
-    catch { return "Reslope"; }
+    try { return sessionStorage.getItem("reslope:install:" + location.origin + address + iconQuery(icon)) || siteName; }
+    catch { return siteName; }
   });
   const [prompt, setPrompt] = useState<Prompt>();
   // A screen lock keeps the app mounted behind the access check. A real account change

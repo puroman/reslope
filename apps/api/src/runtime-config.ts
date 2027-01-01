@@ -5,6 +5,7 @@ import { connectionErrors, describeRuntime } from "@/lib/runtime";
 import { isIP } from "node:net";
 
 export function listenerConfig() {
+  void config.instanceLook;
   const host = config.apiHost;
   const value = config.apiPort;
   const port = Number(value);

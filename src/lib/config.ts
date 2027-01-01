@@ -1,3 +1,4 @@
+import { instanceLook } from "./instance-look";
 import path from "node:path";
 import { SITE_NAME } from "@reslope/contracts/brand-card";
 import { DEFAULT_RETRIEVAL_BUDGETS } from "@reslope/contracts/retrieval";
@@ -144,6 +145,10 @@ export const config = {
   get posthogIdentifyDomains(): readonly string[] { return csv("POSTHOG_IDENTIFY_DOMAINS").map(domain); },
   get posthogBrowser() { return lower("POSTHOG_BROWSER") !== "off"; },
   get instanceDisplayName() { return text("INSTANCE_DISPLAY_NAME") || SITE_NAME; },
+  get instanceColor() { return text("INSTANCE_COLOR"); },
+  get instanceTheme() { return text("INSTANCE_THEME"); },
+  get instanceMark() { return text("INSTANCE_MARK"); },
+  get instanceLook() { return instanceLook(this.instanceColor, this.instanceTheme, this.instanceMark); },
   get apiHost() { return text("API_HOST") || "127.0.0.1"; },
   get apiPort() { return text("API_PORT") || "4301"; },
   get packageWorkerEnabled() { return toggle("PACKAGE_WORKER", text("PACKAGE_WORKER") || "on"); },

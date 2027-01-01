@@ -9,6 +9,7 @@ export function readInstance(): Response {
   const signInEnabled = config.oidcEnabled && Boolean(config.publicUrl);
   return Response.json({ ...publicInstance({
     displayName: config.instanceDisplayName,
+    ...config.instanceLook.values,
     analytics: {
       ...(config.posthogKey && config.posthogBrowser && { posthog: { apiKey: config.posthogKey, host: config.posthogHost } }),
     },

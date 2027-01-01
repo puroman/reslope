@@ -119,3 +119,18 @@ export const missingPage = (name: string, start: string) => insteadPage("Page no
 /** Stands where a link in a package leads to a file that the preview does not open. */
 export const unopenedPage = (name: string, start: string) =>
   insteadPage("This file does not open here", `${name} does not open here. It is in the download of the whole artifact.`, start);
+
+/** Apply the installation's current colors when serving a generated page.
+ * Stored wrappers predate the setting, and an upload's own HTML keeps its own styles. */
+export function styleDocumentPage(html: string, look?: { tokens: string; styles: string }, directory = false): string {
+  if (!look?.styles) return html;
+  const base = directory ? "" : `<style>${look.tokens}
+body{background:var(--background);color:var(--foreground)}
+.card{background:var(--card);color:var(--card-foreground);border-color:var(--border)}
+.fmeta,.note{color:var(--muted-foreground)}
+a{color:var(--foreground);text-decoration-color:var(--ring)}
+.get{background:var(--primary);color:var(--primary-foreground)}
+.get:hover{background:var(--secondary);color:var(--secondary-foreground)}
+:focus-visible{outline-color:var(--ring)}</style>`;
+  return html.replace("</head>", () => `${base}<style>${look.styles}</style></head>`);
+}

@@ -21,6 +21,7 @@
     "./names": "./src/names.ts",
     "./instance": "./src/instance.ts",
     "./look": "./src/look.mjs",
+    "./icons": "./src/icons.mjs",
     "./browser-colors.json": "./src/browser-colors.json",
     "./launch": "./src/launch.ts",
     "./directory": "./src/directory.ts",

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { tint } from "../../apps/desktop/src/app/tint.ts";
-import { checkDesktop, checkPalettes, generate, themes } from "../../packages/contracts/src/look.mjs";
+import { checkDesktop, checkPalettes, generate, instanceStyles, themes } from "./palette.mjs";
 import { checkWebsite } from "./tokens.mjs";
 
 test("emits deterministic stylesheets for the approved palette", () => {
@@ -164,4 +164,17 @@ test("gives native screens the web's radii and phone type", () => {
 test("takes a look without a theme as neutral, and names the themes when one is unknown", () => {
   assert.deepEqual(generate({ accent: "#2563eb" }).files, generate({ accent: "#2563eb", theme: "neutral" }).files);
   assert.throws(() => generate({ accent: "#2563eb", theme: "beige" }), /There is no theme "beige"\. The themes are neutral, /);
+});
+
+test("the instance sheet adds precisely the changed colors to the bundled rules", () => {
+  assert.equal(instanceStyles(), "");
+  const rules = css => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selector, body]) =>
+    [selector.replace(/\s+/g, ""), Object.fromEntries(Object.entries(values(body)).map(([name, value]) => [name, value.replace(/\s+/g, "")]))]);
+  const defaults = rules(generate().colors);
+  for (const options of [{ color: "#1e3a8a" }, { theme: "cool" }, { color: "#1e3a8a", theme: "warm" }]) {
+    const full = rules(generate({ accent: options.color, theme: options.theme }).colors);
+    const changes = full.map(([selector, values], index) => [selector,
+      Object.fromEntries(Object.entries(values).filter(([name, value]) => value !== defaults[index][1][name]))]);
+    assert.deepEqual(rules(instanceStyles(options)), changes.filter(([, values]) => Object.keys(values).length));
+  }
 });

@@ -1,3 +1,5 @@
+import type { PublicInstance } from "@reslope/contracts/instance";
+import type { iconCache } from "./instance-icons";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import type { IncomingHttpHeaders } from "node:http";
@@ -37,13 +39,14 @@ type MetadataResponse = { status: number; type: string; body: string | Buffer; h
 
 export async function metadataResponse(
   path: string,
-  { basePath, base, indexingEnabled, clientDir, requestHeaders, displayName }: {
+  { basePath, base, indexingEnabled, clientDir, requestHeaders, readBrand, icon }: {
     basePath: string;
     base: string;
     indexingEnabled: boolean;
     clientDir: URL;
     requestHeaders: IncomingHttpHeaders;
-    displayName?: string;
+    readBrand: () => Promise<PublicInstance | undefined>;
+    icon: ReturnType<typeof iconCache>;
   },
 ): Promise<MetadataResponse | undefined> {
   let type: string;
@@ -57,13 +60,13 @@ export async function metadataResponse(
     body = sitemapXml(indexingEnabled, base);
   } else if (path === "/manifest.webmanifest") {
     type = "application/manifest+json";
-    body = JSON.stringify(platformManifest(basePath, displayName));
+    body = JSON.stringify(platformManifest(basePath, (await readBrand())?.displayName));
   } else if (/^\/launch\/icons\/(reslope|green|blue)-(192|512)\.png$/.test(path)) {
     type = "image/png";
-    body = await readFile(new URL(platformAssets.directory + path, clientDir));
+    body = await icon(path, await readBrand()) ?? await readFile(new URL(platformAssets.directory + path, clientDir));
   } else if (Object.hasOwn(platformAssets.files, path)) {
     type = platformAssets.files[path as keyof typeof platformAssets.files].type;
-    body = await readFile(new URL(platformAssets.directory + path, clientDir));
+    body = await icon(path, await readBrand()) ?? await readFile(new URL(platformAssets.directory + path, clientDir));
     if (path.startsWith("/brand/")) cache = "public, max-age=0";
   } else {
     return;

@@ -1,5 +1,7 @@
 import identity from "./identity.json";
 
+export const SITE_COLOR = identity.color;
+export const SITE_THEME = identity.theme;
 export const SITE_NAME = identity.name;
 /** The sign of an installation, in a box of 24 by 24: one SVG path in the color of the text, or paths with their own colors from back to front. */
 export type Mark = string | readonly { path: string; color: string }[];

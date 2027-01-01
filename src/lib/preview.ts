@@ -1,5 +1,6 @@
 // Binds lib/viewing to the database, storage and settings.
 import { appBasePath } from "@/lib/app-path";
+import { standaloneTokens } from "@/lib/standalone-page";
 import { config } from "@/lib/config";
 import { getSiteBySlug, getVersion } from "@/lib/db-sites";
 import { previewBaseHref } from "@/lib/preview-key";
@@ -21,6 +22,7 @@ export async function servePreviewFile(slug: string, path?: string[], ask: Parti
     readRange: (file, start, end) => storage.readRange(...at, file, start, end),
     digest: async file => storage.fileDigest?.(...at, file),
   } }, {
+    look: { tokens: standaloneTokens, styles: config.instanceLook.styles }, comment: config.instanceLook.comment,
     path, root: previewBaseHref(slug, null), mount: appBasePath(), connectSrc: config.cspConnectSrc,
     reader: config.publicUrl ? new URL(config.publicUrl).origin : "*", ...ask,
   });
