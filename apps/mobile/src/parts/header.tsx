@@ -1,3 +1,4 @@
+import type { InstanceLook } from "@reslope/client";
 import { Stack } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import type { ComponentProps } from "react";
@@ -13,6 +14,7 @@ import { headerMenu, type HeaderMenu } from "./header-menu";
 import { icons, type IconName } from "./icons";
 import { Icon } from "./icon";
 import { useServerIcon } from "./identity";
+import { ServerMark } from "./picture";
 import { Surface } from "./surface";
 
 type ButtonIcon = ComponentProps<typeof Stack.Toolbar.Button>["icon"];
@@ -20,7 +22,7 @@ type ButtonIcon = ComponentProps<typeof Stack.Toolbar.Button>["icon"];
 interface HeaderProps {
   title: string;
   /** A menu in place of the way back and the title, on a screen that has nothing before it. */
-  menu?: { library: Library; about: string; hideTitle: boolean; onPress: () => void };
+  menu?: { library: Library; look?: InstanceLook; about: string; hideTitle: boolean; onPress: () => void };
   /** A button to close the page, in place of the way back. */
   onCancel?: () => void;
   /** What finishes the page, beside Cancel. Only on an iPhone: Android has it below, as a button of the page. */
@@ -39,8 +41,19 @@ interface HeaderProps {
 }
 
 /** The system toolbar supplies the iPhone's glass, just like the bell on the right. */
-function ServerButton({ library, about, onPress }: NonNullable<HeaderProps["menu"]>) {
+function ServerButton({ library, look, about, onPress }: NonNullable<HeaderProps["menu"]>) {
   const { name, color, tint } = useServerIcon(library);
+  if (look && Platform.OS === "ios") return (
+    <Stack.Toolbar placement="left">
+      <Stack.Toolbar.View>
+        <ScrollToTopGuard>
+          <Pressable accessibilityRole="button" accessibilityLabel={about} onPress={onPress} className="size-11 items-center justify-center active:opacity-60">
+            <ServerMark look={look} />
+          </Pressable>
+        </ScrollToTopGuard>
+      </Stack.Toolbar.View>
+    </Stack.Toolbar>
+  );
   if (Platform.OS === "ios") return (
     <Stack.Toolbar placement="left">
       <Stack.Toolbar.Button icon={icons[name] as ButtonIcon} tintColor={tint} accessibilityLabel={about} onPress={onPress} />
@@ -48,8 +61,8 @@ function ServerButton({ library, about, onPress }: NonNullable<HeaderProps["menu
   );
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={about} onPress={onPress} className="mr-3 size-11 items-center justify-center active:opacity-60">
-      <Surface />
-      <Icon name={name} size={23} color={color} />
+      <Surface flat />
+      {look ? <ServerMark look={look} /> : <Icon name={name} size={24} color={color} />}
     </Pressable>
   );
 }

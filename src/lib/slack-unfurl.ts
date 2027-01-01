@@ -107,7 +107,7 @@ export async function unfurlFor(link: string, base: string): Promise<{ blocks: B
       type: "mrkdwn", text: `*${t("Live data")}* · ${t("Beta")} · ${t("Data updated · {time}", { time: date })}`,
     }] });
   }
-  const image = version.capabilities.db ? base + instanceBrand(config.instanceDisplayName).socialImage : key
+  const image = version.capabilities.db ? base + instanceBrand(config.instanceDisplayName, config.instanceLook.values.mark).socialImage : key
     ? signedCardImageUrl(base, slug, version.id === view.version.id ? undefined : version.id) : null;
   if (image) blocks.push({ type: "image", image_url: image, alt_text: title.slice(0, 200) });
   return { blocks };

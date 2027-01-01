@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { AGENT_PREVIEW_IMAGE, agentPreviewImagePage, findAgentPreview } from "@/lib/agent-preview";
-import { bundledPdfPage, missingPage, refreshDocumentWrapper, unopenedPage } from "@/lib/documents/pages";
+import { bundledPdfPage, missingPage, refreshDocumentWrapper, styleDocumentPage, unopenedPage } from "@/lib/documents/pages";
 import { BadRequestError } from "@/lib/errors";
 import { prepareRasterGallery, rasterBootstrap } from "@/lib/raster-gallery";
 import { StorageError } from "@/lib/storage/rules/objects";
@@ -30,7 +30,8 @@ export interface OpenVersion extends Pick<Version, "entry" | "packageMeta" | "ca
 }
 
 /** What the browser asked for, on behalf of a reader who may see this version. */
-export interface FileRequest extends Pick<PageFrame, "root" | "mount" | "reader" | "readerBinding" | "forApp"> {
+export interface FileRequest extends Pick<PageFrame, "root" | "mount" | "reader" | "readerBinding" | "forApp" | "comment"> {
+  styles?: string;
   /** Decoded path parts, not yet checked. None opens the entry page. */
   path?: string[];
   connectSrc?: readonly string[];
@@ -124,9 +125,10 @@ export async function openFile(version: OpenVersion, ask: FileRequest): Promise<
   const send = (status: number, body: ServedFile["body"], headers: Record<string, string>): ServedFile => ({ status, body, headers: { ...policy, ...headers } });
   const refuse = (status: number, error: string) => refusal(status, error, policy);
   const sendPage = (html: string, frame: Partial<PageFrame> & { path: string }, headers = {}) => {
-    const page = framePage(html, { root, mount, reader, packaged, forApp: ask.forApp, ...frame });
+    const page = framePage(html, { root, mount, reader, packaged, comment: ask.comment, forApp: ask.forApp, ...frame });
     return send(200, ask.thumbnail ? stillPage(page) : ask.captureScript ? insertInHead(page, ask.captureScript) : page, { "content-type": TYPES[".html"], "cache-control": NEVER, ...headers });
   };
+  const wrapper = (html: string) => styleDocumentPage(html, ask.styles);
   const listed = (name: string) => !packageMeta || packageMeta.files.some(file => file.path === name);
 
   async function open(): Promise<ServedFile> {
@@ -146,7 +148,7 @@ export async function openFile(version: OpenVersion, ask: FileRequest): Promise<
     if (found === "directory") found = await files.stat(target = `${asked}/index.html`);
     // A single-page app owns its addresses: one without an extension opens the entry page.
     if (!packaged && found !== "file" && !path.extname(asked)) found = await files.stat(target = entry);
-    const instead = (status: number, page: string) => send(status, page, { "content-type": TYPES[".html"], "cache-control": NEVER });
+    const instead = (status: number, page: string) => send(status, wrapper(page), { "content-type": TYPES[".html"], "cache-control": NEVER });
     const missing = () => ask.navigation ? instead(404, missingPage(asked, root)) : refuse(404, "file not found");
     if (found !== "file") return missing();
 
@@ -156,7 +158,7 @@ export async function openFile(version: OpenVersion, ask: FileRequest): Promise<
       if (!listed(target)) return missing();
       if (ask.navigation && !PAGE.test(target) && !shown && extension !== ".pdf") {
         const text = await readText(target);
-        return text === null ? instead(415, unopenedPage(target, root)) : sendPage(insertInHead(textPage(text), packageLocationScript(false, reader)), { path: target });
+        return text === null ? instead(415, unopenedPage(target, root)) : sendPage(insertInHead(wrapper(textPage(text)), packageLocationScript(false, reader)), { path: target });
       }
       if (!PACKAGE_FILE.test(target)) return refuse(415, "This package file is not a preview resource");
     }
@@ -164,9 +166,9 @@ export async function openFile(version: OpenVersion, ask: FileRequest): Promise<
     const original = version.kind === "document" && target.startsWith("original/");
     const location = packaged ? packageLocationScript(directory, reader) : "";
     if (ask.navigation && extension === ".pdf" && !ask.inlinePdf && !ask.download && !original) {
-      return sendPage(insertInHead(bundledPdfPage(target, { thumbnail: ask.thumbnail, packaged, forApp: ask.forApp }), location), { path: target, document: true });
+      return sendPage(insertInHead(wrapper(bundledPdfPage(target, { thumbnail: ask.thumbnail, packaged, forApp: ask.forApp })), location), { path: target, document: true });
     }
-    if (shown) return sendPage(insertInHead(mediaPage(target), location), { path: target });
+    if (shown) return sendPage(insertInHead(wrapper(mediaPage(target)), location), { path: target });
 
     const headers: Record<string, string> = { "content-type": TYPES[extension] ?? "application/octet-stream", "cache-control": SHARED };
     if (ask.download || (original && !(ask.inlinePdf && extension === ".pdf"))) Object.assign(headers, attachment(path.posix.basename(target)));
@@ -189,8 +191,8 @@ export async function openFile(version: OpenVersion, ask: FileRequest): Promise<
     const document = version.kind === "document" && target === entry;
     const fragment = !ask.download && (target === entry || target === index) ? completeFragment(html) : null;
     if (fragment) html = fragment.html;
-    if (directory) html = refreshDirectory(html, packageMeta!.files);
-    if (document) html = refreshDocumentWrapper(html, ask.thumbnail, ask.forApp) ?? html;
+    if (directory) html = wrapper(refreshDirectory(html, packageMeta!.files));
+    if (document) html = wrapper(refreshDocumentWrapper(html, ask.thumbnail, ask.forApp) ?? html);
     if (packaged && !directory) ({ html, base } = packageHtml(html, target, root));
     if (ask.gallery) html = prepareRasterGallery(html, base, root, () => { extra = rasterBootstrap(root) + location; });
     const page = sendPage(insertInHead(html, extra), {

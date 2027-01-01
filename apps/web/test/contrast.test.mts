@@ -89,3 +89,42 @@ for (const theme of ["light", "dark"]) test(`the sidebar of the library lets the
   }
   assert.deepEqual(found, []);
 });
+
+test("the button of the sidebar lies on nothing else, at every width, open and closed", { timeout: 120_000 }, async t => {
+  const api = await startFixtureApi(t);
+  api.routeWeb(await startWeb(t, api.apiUrl, { publicUrl: api.apiUrl }));
+  const browser = await openChromium(t), page = await browser.newPage(), found: string[] = [];
+  page.setDefaultTimeout(10_000);
+  await browser.setCookie({ name: "reslope_session", value: "member", domain: "127.0.0.1" });
+  await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
+  const open = () => page.$eval(".app-toggle button", button => button.getAttribute("aria-expanded") === "true");
+  for (const address of ["/?scope=owned", "/account"]) {
+    await page.goto(api.apiUrl + address);
+    await page.waitForSelector(".app-toggle button");
+    for (const width of [360, 480, 639, 640, 768, 834, 1023, 1024, 1100, 1440]) {
+      await page.setViewport({ width, height: 800 });
+      for (let turn = 0; turn < 2; turn++) {
+        await new Promise(resolve => setTimeout(resolve, 150));
+        const wrong = await page.evaluate(() => {
+          const toggle = document.querySelector(".app-toggle button")!, side = document.querySelector("#feed-filters")!;
+          const open = toggle.getAttribute("aria-expanded") === "true", at = toggle.getBoundingClientRect(), edge = side.getBoundingClientRect();
+          // A closed sidebar is not there. An open one covers the page on a narrow window.
+          const seen = [...document.querySelectorAll("a, button, h1, input")].filter(element => element !== toggle && element.checkVisibility({ visibilityProperty: true })
+            && !(open ? innerWidth < 1024 && element.closest("main") : element.closest("#feed-filters")));
+          const under = seen.filter(element => {
+            const { left, right, top, bottom, width } = element.getBoundingClientRect();
+            return width && left < at.right - 1 && right > at.left + 1 && top < at.bottom - 1 && bottom > at.top + 1;
+          }).map(element => `lies on ${element.getAttribute("aria-label") ?? element.textContent}`);
+          if (open && (at.right > edge.right || at.left < edge.left + edge.width / 2)) under.push("is not at the right edge of the sidebar");
+          if (!toggle.contains(document.elementFromPoint((at.left + at.right) / 2, (at.top + at.bottom) / 2))) under.push("cannot be pressed");
+          return under;
+        });
+        const before = await open();
+        found.push(...wrong.map(line => `${address} ${width} ${before ? "open" : "closed"}: ${line}`));
+        await page.$eval(".app-toggle button", button => (button as HTMLElement).click());
+        await page.waitForFunction(was => (document.querySelector(".app-toggle button")!.getAttribute("aria-expanded") === "true") !== was, {}, before);
+      }
+    }
+  }
+  assert.deepEqual(found, []);
+});

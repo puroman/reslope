@@ -21,6 +21,7 @@ export async function servePreviewFile(slug: string, path?: string[], ask: Parti
     readRange: (file, start, end) => storage.readRange(...at, file, start, end),
     digest: async file => storage.fileDigest?.(...at, file),
   } }, {
+    styles: config.instanceLook.styles, comment: config.instanceLook.comment,
     path, root: previewBaseHref(slug, null), mount: appBasePath(), connectSrc: config.cspConnectSrc,
     reader: config.publicUrl ? new URL(config.publicUrl).origin : "*", ...ask,
   });

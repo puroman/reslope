@@ -76,15 +76,21 @@ function measurementRules(properties) {
   };
 }
 
+/** What only an app has to keep to. */
+const freeOfApps = Object.fromEntries([MARKETING, "color-no-hex", "function-disallowed-list", "media-feature-name-value-allowed-list", "declaration-no-important", "selector-max-specificity"].map(name => [name, null]));
+
 /** The website shares the app's rules for type, space, corners, motion, layers and see-through surfaces. */
 export const marketingStylelint = files => ({
   files,
   rules: {
-    ...measurementRules([...measurements, "z-index"]),
+    ...freeOfApps, ...measurementRules([...measurements, "z-index"]),
     [GLASS]: true,
     [COLORS]: true, "color-named": "never", "selector-class-pattern": "^(?!ds-)[a-z][a-z0-9]*(?:-[a-z0-9]+)*$", "no-duplicate-selectors": true,
   },
 });
+
+/** The demo on the website. It lays its parts over the real pages of the apps by their ids and its own layers, so the rules about selectors and layers leave it alone. */
+export const demoStylelint = files => ({ files, rules: { ...freeOfApps, "selector-class-pattern": null, ...measurementRules(measurements), [GLASS]: true, [COLORS]: true, "color-named": "never", "no-duplicate-selectors": true } });
 
 export function designStylelint(files) {
   return {

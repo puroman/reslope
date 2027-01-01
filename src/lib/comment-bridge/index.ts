@@ -8,8 +8,8 @@ import { bridgeOverlay } from "./overlay";
 import { bridgeText } from "./text";
 
 /** An expression that starts the bridge in a preview page. Each part is self-contained because only its source is sent. */
-export function commentPreviewInvocation(filePath: string, parentOrigin: string, documentMode = false, previewRoot?: string, packagePaths = false): string {
-  const options: BridgeOptions = { comment: tokens.comment, filePath, parentOrigin, documentMode, flashMs: COMMENT_LOCATION_FLASH_MS, previewRoot, packagePaths };
+export function commentPreviewInvocation(filePath: string, parentOrigin: string, documentMode = false, previewRoot?: string, packagePaths = false, comment = tokens.comment): string {
+  const options: BridgeOptions = { comment, filePath, parentOrigin, documentMode, flashMs: COMMENT_LOCATION_FLASH_MS, previewRoot, packagePaths };
   const parts = [canonicalPreviewPath, bridgeGeometry, bridgeText, bridgeAnchors, bridgeOverlay].map(String).join(",");
   return `(${startCommentBridge.toString()})(${JSON.stringify(options).replaceAll("<", "\\u003c")},${parts})`;
 }

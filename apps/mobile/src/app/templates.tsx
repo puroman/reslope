@@ -3,6 +3,7 @@ import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
 import { isUsable, useData, type Library } from "@/data";
+import { useLibraryLook } from "@/theme";
 import { t } from "@/i18n";
 import { Button } from "@/parts/button";
 import { Centered } from "@/parts/centered";
@@ -17,6 +18,7 @@ export default function Templates() {
   const { library, id, workspace, slug } = useLocalSearchParams<{ library: string; id?: string; workspace?: string; slug?: string }>();
   const { accounts: { current }, allowsHttp } = useData();
   const [opened] = useState(current);
+  useLibraryLook(opened);
   if (!opened || !current || opened.id !== library || current.id !== library || current.baseUrl !== opened.baseUrl ||
       !isUsable(opened, allowsHttp)) return <Redirect href="/" />;
   // Keep the editor mounted, hidden and tied to the same account while the person signs in again.

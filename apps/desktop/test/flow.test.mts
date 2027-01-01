@@ -68,6 +68,21 @@ it("listens on this computer only, for one address, and only for the return it w
   assert.equal(await arrive(), null, "It still listens after the sign-in");
 });
 
+it("shows the server mark during sign-in and hands its look to the opened account", async () => {
+  const look = { color: "#123a56", theme: "warm", mark: "M2,4h20L12,22Z" } as const;
+  let opened;
+  const { flow, arrive } = setup(undefined, {
+    ask: async () => ({ can: "ready", look }),
+    show: async (_, found) => { opened = found; },
+  });
+  await flow.begin(target);
+  assert.deepEqual(flow.state()?.look, look);
+  assert.equal(opened, undefined);
+  await arrive();
+  await settled();
+  assert.deepEqual(opened, look);
+});
+
 it("says how each sign-in ended, and stops listening", async () => {
   for (const [failure, step, more] of [
     [{ reason: "declined" }, "declined"], [{ reason: "expired" }, "expired"], [{ reason: "signed-out" }, "expired"], [{ reason: "offline" }, "offline"], [{ reason: "offline", status: 503 }, "offline", { status: 503 }],

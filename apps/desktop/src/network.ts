@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { Platform } from "@reslope/connections/sign-in";
-import { createArtifactClient } from "@reslope/client";
+import { createArtifactClient, instanceLook } from "@reslope/client";
 import { app, autoUpdater, session } from "electron";
 import { read } from "./read";
 
@@ -48,5 +48,5 @@ export async function askSignIn(baseUrl: string) {
   if (apiVersions && !apiVersions.includes("1")) return { can: "too-new" as const };
   const can = await client.appSignIn(instance, "computer");
   // The interface needs a server of the same age, also where nobody signs in.
-  return { can: can === "off" && !await client.hasFeature(instance, "app-session") ? "too-old" as const : can, release };
+  return { can: can === "off" && !await client.hasFeature(instance, "app-session") ? "too-old" as const : can, release, look: instanceLook(instance) };
 }

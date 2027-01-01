@@ -1,0 +1,7 @@
+/* What the systems draw themselves, imitated for the demo: their letters, the green of an iPhone's switch, and the three buttons and the material of a Mac's window. */
+:root {
+  --system-font: -apple-system, BlinkMacSystemFont, "InterVariable", "Inter", "Roboto", system-ui, sans-serif;
+  --system-green: #34c759;
+  --system-close: #ff5f57; --system-minimize: #febc2e; --system-zoom: #28c840; --system-edge: rgb(0 0 0 / .18);
+  --system-material: color-mix(in oklch, var(--muted) 86%, transparent);
+}

@@ -16,12 +16,13 @@ export function h(tag: string, properties: Properties = {}, ...children: Child[]
   return element;
 }
 
+export function svg(tag: string, attributes: Record<string, string>) {
+  const element = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [key, value] of Object.entries(attributes)) if (key !== "key") element.setAttribute(key, value);
+  return element;
+}
+
 export function icon(name: string, size = 16, look = "") {
-  const svg = (tag: string, attributes: Record<string, string>) => {
-    const element = document.createElementNS("http://www.w3.org/2000/svg", tag);
-    for (const [key, value] of Object.entries(attributes)) if (key !== "key") element.setAttribute(key, value);
-    return element;
-  };
   const drawing = svg("svg", { width: String(size), height: String(size), viewBox: "0 0 24 24", fill: "none", stroke: "currentColor",
     "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true", class: look });
   drawing.append(...ICONS[name].map(([tag, attributes]) => svg(tag, attributes)));
