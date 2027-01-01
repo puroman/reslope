@@ -1,4 +1,5 @@
 /* Presses every link in the apps of the frames. Each one has to stay in its app and to find a page there.
+   On the phone, a press has to lead into full screen and out of it again.
    With the sidebar of the desktop app closed, the title has to stand beside the buttons of the window and not under them.
    `bun website/checks/frames.mts`, and `FRAMES="web desktop"` takes some of the apps. */
 import { join } from "node:path";
@@ -68,6 +69,22 @@ export async function pressLinks(browser: Awaited<ReturnType<typeof launch>>) {
     const title = await pages(page, "desktop")?.evaluate(() => document.querySelector(".app-heading")?.getBoundingClientRect().left);
     if (title === undefined) wrong.push("desktop: no title with the sidebar closed");
     else if (title < ends) wrong.push(`desktop: with the sidebar closed, the title begins at ${Math.round(title)} and the buttons of the window end at ${Math.round(ends)}`);
+    await page.close();
+  }
+  // On the phone, full screen has one floating button. Real presses, because a layer above it can take them.
+  for (const app of apps.filter(app => app === "ios" || app === "android")) {
+    const page = await open(app, "/");
+    for (const name of ["Weekly Metrics", "Full screen", "Show controls", "Exit full screen", "Full screen"]) {
+      const at = await pages(page, app)?.evaluate(name => {
+        const button = [...document.querySelectorAll<HTMLElement>("[aria-label]")].find(one => one.ariaLabel!.startsWith(name) && one.getClientRects().length > 0);
+        button?.scrollIntoView({ block: "center" });
+        const box = button?.getBoundingClientRect();
+        return box && { x: box.x + box.width / 2, y: box.y + box.height / 2, meets: !!button!.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)) };
+      }, name);
+      if (!at?.meets) { wrong.push(`${app}: a press ${at ? "does not reach" : "finds no"} "${name}"`); break; }
+      await page.mouse.click(at.x, at.y);
+      await wait(900);
+    }
     await page.close();
   }
   return { wrong, count: [...pressed.values()].reduce((sum, { size }) => sum + size, 0) };
