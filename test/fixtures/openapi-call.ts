@@ -3,7 +3,7 @@ import { expect } from "vitest";
 import { sha256hex } from "@/lib/crypto";
 import { insertOauthTokens } from "@/lib/db-accounts";
 import { createId } from "@/lib/metadata-model";
-import { routes } from "../../apps/api/src/http/listener";
+import { routes } from "./page-routes";
 // @ts-expect-error The generator is a plain script without types.
 import document from "../../scripts/migration/openapi.mjs";
 import { bearer, home, type Member } from "./agent-account";

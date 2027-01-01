@@ -7,9 +7,11 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { FIXTURE_CARD_PNG, startFixtureApi, startWeb } from "./fixtures.mts";
 
+const pagePolicy = "frame-ancestors 'none'; object-src 'none'; base-uri 'self'";
+
 function assertShellHeaders(response: any) {
-  assert.equal(response.headers.get("x-frame-options"), "SAMEORIGIN");
-  assert.equal(response.headers.get("content-security-policy"), "frame-ancestors 'self'");
+  assert.equal(response.headers.get("x-frame-options"), "DENY");
+  assert.equal(response.headers.get("content-security-policy"), pagePolicy);
   assert.equal(response.headers.get("referrer-policy"), "no-referrer");
   assert.equal(response.headers.get("x-content-type-options"), "nosniff");
 }
@@ -413,7 +415,7 @@ test("authorization pages are private and consume API outcomes", async t => {
   const consent = await fetch(web + "/oauth/authorize?client_id=fixture&state=client-state", { headers: cookie });
   assert.equal(consent.status, 200);
   assert.equal(consent.headers.get("x-frame-options"), "DENY");
-  assert.equal(consent.headers.get("content-security-policy"), "frame-ancestors 'none'");
+  assert.equal(consent.headers.get("content-security-policy"), pagePolicy);
   assert.equal(consent.headers.get("referrer-policy"), "same-origin");
   assert.equal(consent.headers.get("cache-control"), "private, no-store");
   assert.equal(consent.headers.get("x-robots-tag"), "noindex, nofollow");
@@ -447,7 +449,7 @@ test("authorization pages are private and consume API outcomes", async t => {
   const activate = await fetch(web + "/activate?code=ABCD-1234", { headers: cookie });
   assert.equal(activate.status, 200);
   assert.equal(activate.headers.get("x-frame-options"), "DENY");
-  assert.equal(activate.headers.get("content-security-policy"), "frame-ancestors 'none'");
+  assert.equal(activate.headers.get("content-security-policy"), pagePolicy);
   const activation = await activate.text();
   assert.match(activation, /Sample Member/);
   assert.match(activation, /name="user_code"[^>]+value="ABCD-1234"/);
@@ -603,7 +605,7 @@ for (const basePath of ["", "/team/artifacts"]) {
     assert.equal(publicLink.status, 200);
     assert.equal(publicLink.headers.get("cache-control"), "private, no-store");
     assert.equal(publicLink.headers.get("x-robots-tag"), "noindex, nofollow");
-    assert.equal(publicLink.headers.get("x-frame-options"), null);
+    assert.equal(publicLink.headers.get("x-frame-options"), "DENY");
     assert.equal(publicLink.headers.get("referrer-policy"), "no-referrer");
     const publicHtml = await publicLink.text();
     assert.match(publicHtml, /<meta property="og:title" content="Public field guide"/);
@@ -623,7 +625,7 @@ for (const basePath of ["", "/team/artifacts"]) {
     const gated = await fetch(base + "/v/share-passcode?e=wrong");
     assert.equal(gated.status, 200);
     assert.equal(gated.headers.get("x-frame-options"), "DENY");
-    assert.equal(gated.headers.get("content-security-policy"), "frame-ancestors 'none'");
+    assert.equal(gated.headers.get("content-security-policy"), pagePolicy);
     assert.equal(gated.headers.get("referrer-policy"), "same-origin");
     const gatedHtml = await gated.text();
     assert.match(gatedHtml, /cookie jar/);

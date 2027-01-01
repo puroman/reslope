@@ -7,7 +7,7 @@ import { flushAfterResponseForTests } from "@/lib/deferred-work";
 import { INIT_TENANT } from "@/lib/rbac";
 import { __resetRateLimitForTests } from "@/lib/ratelimit";
 import { putTenantAdmin } from "@/lib/role-bindings";
-import { routes } from "../../apps/api/src/http/listener";
+import { routes } from "./page-routes";
 import { bearer, draft, home, type Member } from "./agent-account";
 
 export const app = routes("", new AbortController().signal);

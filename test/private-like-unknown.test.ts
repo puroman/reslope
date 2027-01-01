@@ -4,7 +4,7 @@ import { expect, it, vi } from "vitest";
 import { rbacQuery } from "@/lib/db";
 import { GET as mcpGet, POST as mcp } from "@/lib/mcp/transport";
 import { __resetRateLimitForTests } from "@/lib/ratelimit";
-import { routes } from "../apps/api/src/http/listener";
+import { routes } from "./fixtures/page-routes";
 import { personalToken } from "./fixtures/administration";
 import { home, member, separateAccounts } from "./fixtures/agent-account";
 

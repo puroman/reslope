@@ -6,7 +6,7 @@ import { parseSkillText } from "@reslope/contracts/skill-text";
 import { browserRandomId } from "@reslope/ui/browser-random-id";
 import { marked } from "marked";
 import { data, redirect } from "react-router";
-import { localeFor, URL_LOCALE_COOKIE, type Locale } from "./i18n";
+import { localeCookies, localeFor, type Locale } from "./i18n";
 import { loginPath, mountedPath } from "./paths";
 import { READER_NAVIGATION_HEADER, sidebarOf, type PageName, type Presentation, type ShellPage } from "./presentation";
 import { launchAddress } from "./launch";
@@ -88,8 +88,8 @@ export function createPageLoader({ readLaunch, apiClient, basePath, publicBase, 
     const locale = queryLocale ?? requestLocale(request);
     const headers = new Headers();
     if (queryLocale) {
-      const secure = (publicBase ?? url).protocol === "https:" ? "; Secure" : "";
-      headers.set("Set-Cookie", `${URL_LOCALE_COOKIE}=${queryLocale}; Path=/; SameSite=Lax${secure}`);
+      const secure = (publicBase ?? url).protocol === "https:";
+      headers.set("Set-Cookie", `${localeCookies(secure).url}=${queryLocale}; Path=/; SameSite=Lax${secure ? "; Secure" : ""}`);
     }
     if (page === "not-found") return data<ShellPage>({ page, locale }, { status: 404, headers });
 

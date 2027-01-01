@@ -8,7 +8,7 @@ import { OAUTH_ACCESS_TOKEN_PREFIX } from "@/lib/publish-token";
 import { __resetRateLimitForTests } from "@/lib/ratelimit";
 import { createSite } from "@/lib/sites";
 import type { OauthToken } from "@/lib/types";
-import { routes } from "../apps/api/src/http/listener";
+import { routes } from "./fixtures/page-routes";
 import contract from "../packages/contracts/routes/account.json";
 import { configureLogin, operator, origin, personalToken, request, signIn, workspace, type Credentials } from "./fixtures/administration";
 

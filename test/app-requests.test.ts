@@ -686,7 +686,7 @@ describe("the proof of an entered passcode", () => {
     vi.stubEnv("RESLOPE_MODERATION", "off");
     const { server, fetch, kept, id } = await phone(baseUrl), ben = await server.person("Ben");
     const asBen = async (path: string, init: RequestInit) => {
-      const reply = await server.handle(new Request(baseUrl + "/api/v1/artifacts" + path, { ...init, headers: { ...ben.headers, "content-type": "application/json" } }));
+      const reply = await server.page(new Request(baseUrl + "/api/v1/artifacts" + path, { ...init, headers: { ...ben.headers, "content-type": "application/json" } }));
       expect(reply.status, path).toBe(200);
       return reply.json();
     };
@@ -704,13 +704,13 @@ describe("the proof of an entered passcode", () => {
   it("comes with an answer of the server that the phone's page understands, as every other one", async () => {
     vi.stubEnv("RESLOPE_MODERATION", "off");
     const { server, fetch } = await phone(), ben = await server.person("Ben");
-    const asBen = async (path: string, init: RequestInit) => (await server.handle(new Request(server.baseUrl + "/api/v1/artifacts" + path, { ...init, headers: { ...ben.headers, "content-type": "application/json" } }))).json();
+    const asBen = async (path: string, init: RequestInit) => (await server.page(new Request(server.baseUrl + "/api/v1/artifacts" + path, { ...init, headers: { ...ben.headers, "content-type": "application/json" } }))).json();
     const { slug } = await asBen("", publication("Dunes")), { passcode } = await asBen(`/${slug}/main-sharing`, json("PUT", { action: "custom", policy: { audience: "passcode", comments: true } }));
     const says = (code: string, of = slug) => fetch(unlocking(server, of), json("POST", { passcode: code })).then(readEntered).catch(error => whyNotEntered(error, false));
     expect({ right: await says(passcode), wrong: await says("WRONG1"), empty: await says(" "), gone: await says(passcode, "nowhere") }).toEqual({ right: "open", wrong: "wrong", empty: "problem", gone: "open" });
     // No guard in front of it answers 403, so without a code it is always the passcode.
     const past = async (headers: Record<string, string>) => {
-      const reply = await server.handle(new Request(unlocking(server, slug), { ...json("POST", { passcode: "WRONG1" }), headers: { "content-type": "application/json", ...headers } }));
+      const reply = await server.page(new Request(unlocking(server, slug), { ...json("POST", { passcode: "WRONG1" }), headers: { "content-type": "application/json", ...headers } }));
       return [reply.status, await readEntered(reply)];
     };
     expect([await past({}), await past({ origin: "https://elsewhere.example.org", "sec-fetch-site": "cross-site" }), await past({ [ACCOUNT_HEADER]: ben.id }), await past({ [ACCOUNT_HEADER]: ben.id, cookie: "__Host-reslope_session=ended" })])

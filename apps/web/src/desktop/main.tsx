@@ -3,6 +3,7 @@ import "../tailwind.css";
 import "@reslope/ui/design/tokens.css";
 import { createArtifactClient, instanceLook } from "@reslope/client";
 import { instanceStyles } from "@reslope/contracts/look";
+import { guardWrites } from "@reslope/ui/guard-writes";
 import { listenForBackSteps } from "@reslope/ui/comments/use-back-step";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, redirectDocument, type RouteObject } from "react-router";
@@ -22,6 +23,7 @@ import "../fonts.css";
 
 if (navigator.platform.startsWith("Mac")) document.documentElement.dataset.window = "mac";
 const basePath = document.querySelector<HTMLMetaElement>('meta[name="reslope-base-path"]')!.content;
+guardWrites(basePath);
 const publicBase = window.location.origin + basePath;
 // This page and the strip use the same checked values. The app supplies the last
 // colors in the document, before the first frame or any answer from the server.

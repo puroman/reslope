@@ -1,7 +1,8 @@
-import { LOCALE_COOKIE, URL_LOCALE_COOKIE, resolveLocale } from "@reslope/contracts/i18n";
-import { readCookie } from "./http";
+import { localeCookies, resolveLocale } from "@reslope/contracts/i18n";
+import { isSecureRequest, readCookie } from "./http";
 
 export function localeFromRequest(input: Request) {
-  const preference = readCookie(input, URL_LOCALE_COOKIE) ?? readCookie(input, LOCALE_COOKIE);
+  const names = localeCookies(isSecureRequest(input));
+  const preference = readCookie(input, names.url) ?? readCookie(input, names.locale);
   return resolveLocale(preference, input.headers.get("accept-language"));
 }

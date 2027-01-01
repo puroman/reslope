@@ -11,7 +11,7 @@ import { mintSession } from "@/lib/session";
 import { getSession, insertPublishToken, listOauthConnections, revokeBrowserSessions, revokeOauthGrant, revokePublishToken } from "@/lib/db-accounts";
 import { flushAfterResponseForTests } from "@/lib/deferred-work";
 import { __resetRateLimitForTests } from "@/lib/ratelimit";
-import { routes } from "../apps/api/src/http/listener";
+import { routes } from "./fixtures/page-routes";
 import { bearer, draft, home, member, separateAccounts, type Member } from "./fixtures/agent-account";
 import { apps, callback } from "./fixtures/oauth-app";
 
@@ -283,9 +283,9 @@ it("never answers a read with less when the session ends on the way", async () =
   const query = `?q=survey&versionId=${versionId}&version_id=${versionId}`;
   let refused = 0;
   // Without random keys and times.
-  const stable = (text: string) => text.replace(/~v3\.[^/"]+|[\da-f-]{6,}/g, "");
+  const stable = (text: string) => text.replace(/"csrfToken":"[^"]+"/, "").replace(/~v3\.[^/"]+|[\da-f-]{6,}/g, "");
   for (const { method, path } of table) {
-    if (method !== "GET" || !path.startsWith("/api/v1/") || path.endsWith("/events")) continue;
+    if (method !== "GET" || !path.startsWith("/api/v1/") || path.endsWith("/events") || path.endsWith("/auth/csrf")) continue;
     const call = { path: fill(path, items) + (/search|grep|comments/.test(path) ? query : "") };
     const full = await send(call, ada.headers, ada.id);
     for (let n = 1; ; n++) {

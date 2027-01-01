@@ -19,6 +19,8 @@ export type DocumentState = {
   styles: string[];
   fonts?: string[];
   hydration: HydrationState;
+  /** A script that adds the session's token to every write. */
+  guard?: string;
 };
 
 export const DocumentContext = createContext<DocumentState | null>(null);
@@ -93,6 +95,7 @@ export function Document({ data, children }: { data: ShellPage; children: ReactN
         {robots && <meta name="robots" content={robots} />}
         {(data.page === "authorize" || data.page === "activate" || share?.kind === "passcode") && <meta name="referrer" content="same-origin" />}
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+        {state.guard && <script dangerouslySetInnerHTML={{ __html: state.guard }} />}
         {reader && <script dangerouslySetInnerHTML={{ __html: previewLoadTrackerScript }} />}
         {reader && <script dangerouslySetInnerHTML={{ __html: earlyPressScript }} />}
         <title>{title}</title>

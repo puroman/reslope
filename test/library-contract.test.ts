@@ -1,7 +1,7 @@
 import { AjvJsonSchemaValidator } from "@modelcontextprotocol/sdk/validation/ajv";
 import { beforeEach, expect, it } from "vitest";
 import { rbacQuery } from "@/lib/db";
-import { routes } from "../apps/api/src/http/listener";
+import { routes } from "./fixtures/page-routes";
 // @ts-expect-error The generator is a plain script without types.
 import document from "../scripts/migration/openapi.mjs";
 import { artifactStatusSchema } from "@reslope/contracts/artifact-status";

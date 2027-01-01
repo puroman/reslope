@@ -67,7 +67,7 @@ it("clears secure cookies and revokes the proxied login", async () => {
   const result = await logout(request);
   expect(result.status).toBe(200);
   expect(await result.json()).toEqual({ ok: true });
-  expect(result.headers.getSetCookie()).toContain("reslope_auth_change=; Path=/; Max-Age=0");
+  expect(result.headers.getSetCookie()).toContainEqual(expect.stringMatching(/^__Host-reslope_auth_change=; Path=\/; .*Max-Age=0; Secure/));
   expect(result.headers.getSetCookie()).toContain("__Host-reslope_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Secure");
   expect(await resolveSession(request)).toBeNull();
 });

@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { previewSecret } from "@/lib/preview-secret";
 import { getCleanup } from "@/lib/storage";
-import { routes } from "../apps/api/src/http/listener";
+import { routes } from "./fixtures/page-routes";
 import { configureLogin, operator, personalToken, request, signIn, workspace, type Credentials } from "./fixtures/administration";
 import { expectFields } from "./fixtures/api-contract";
 
@@ -136,7 +136,7 @@ it("lets workspace and server administrators set the default for new artifacts",
   for (const answer of [saved, again, read]) expect(answer).toMatchObject({ policy, inherited: false });
   await call(token, "PUT", defaults, { ...policy, audience: "passcode" }, 400);
   await call(token, "PUT", defaults, null, 400);
-  await call({ cookie: manager.headers.cookie }, "PUT", defaults, policy, 403);
+  await call({ cookie: manager.headers.cookie }, "PUT", defaults, policy, 401);
   await call(admin, "GET", "tenants/missing/sharing-defaults", undefined, 404);
   for (const method of ["GET", "PUT"]) {
     const data = method === "PUT" ? policy : undefined;

@@ -4,7 +4,7 @@ import { rbacQuery } from "@/lib/db";
 import { flushAfterResponseForTests } from "@/lib/deferred-work";
 import { publicationPolicy } from "@/lib/publication-policy";
 import { createSite, replaceSiteContent } from "@/lib/sites";
-import { routes } from "../apps/api/src/http/listener";
+import { routes } from "./fixtures/page-routes";
 import { personalToken, request, signIn, workspace, type Credentials } from "./fixtures/administration";
 import { testAudit } from "./helpers";
 

@@ -18,7 +18,7 @@ import { changesTemplateMark, TEMPLATE_TAG } from "@/lib/templates";
 import { getSiteTags, setSiteTags } from "@/lib/tags";
 import { putTenantAdmin } from "@/lib/role-bindings";
 import { personalToken } from "./fixtures/administration";
-import { routes } from "../apps/api/src/http/listener";
+import { routes } from "./fixtures/page-routes";
 import { run } from "../cli/src/cli";
 import { ReslopeClient } from "../cli/src/client";
 import { keepPowers, select, signedIn } from "../cli/src/accounts";

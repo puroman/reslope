@@ -7,7 +7,7 @@ import { insertPublishToken } from "@/lib/db-accounts";
 import { runNextPackageJob } from "@/lib/package-jobs";
 import { publicationPolicy } from "@/lib/publication-policy";
 import { getDownloads } from "@/lib/storage";
-import { routes } from "../apps/api/src/http/listener";
+import { routes } from "./fixtures/page-routes";
 import { bearer, member, separateAccounts, type Member } from "./fixtures/agent-account";
 import { base, moveTo } from "./fixtures/oauth-app";
 

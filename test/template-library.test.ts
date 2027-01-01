@@ -5,7 +5,7 @@ import { getSiteSharing } from "@/lib/main-link";
 import { putTenantAdmin } from "@/lib/role-bindings";
 import { createSite } from "@/lib/sites";
 import { getPublisher, getStorage } from "@/lib/storage";
-import { routes } from "../apps/api/src/http/listener";
+import { routes } from "./fixtures/page-routes";
 import { personalToken, request, signIn, workspace, type Credentials } from "./fixtures/administration";
 
 workspace();

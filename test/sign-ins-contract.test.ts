@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import { routes } from "../apps/api/src/http/listener";
+import { routes } from "./fixtures/page-routes";
 import { configureLogin, connectApp, origin, personalToken, publication, request, signIn, workspace, type Credentials } from "./fixtures/administration";
 import { expectFields } from "./fixtures/api-contract";
 

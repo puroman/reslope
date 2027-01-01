@@ -70,7 +70,7 @@ it("answers of operations on the sharing of your own artifacts match their descr
   await call("POST", batch, [], { as, body: { ...change, expectedSnapshot: "old" }, status: 409 });
   await call("POST", batch, [], { as, body: { slugs: [slug, slug], changes: {} }, status: 400 });
   await call("POST", batch, [], { as, body: { slugs: ["absent"], changes: {} }, status: 404 });
-  await call("POST", batch, [], { as, body: change, headers: elsewhere, status: 403 });
+  await call("POST", batch, [], { as, body: change, headers: elsewhere, status: 401 });
   const admin = await member(), others = { slugs: [slug], changes: { comments: true } };
   await administers(admin);
   await call("POST", batch, [], { as: admin, body: others, status: 403 });
@@ -126,7 +126,7 @@ it("answers of notification and people operations match their description", asyn
   await call("POST", path, [], { as, body: {} });
   await call("POST", path, [], { as, body: { id: 7 }, status: 400 });
   await call("POST", path, [], { as, body: {}, query: "?all=1", status: 400 });
-  await call("POST", path, [], { as, body: {}, headers: elsewhere, status: 403 });
+  await call("POST", path, [], { as, body: {}, headers: elsewhere, status: 401 });
   await call("POST", path, [], { as, body: { id: "x".repeat(70_000) }, status: 413 });
   await call("DELETE", "artifacts/{slug}/comments/{threadId}/messages/{messageId}", [slug, thread.id, reply.id], { as: colleague, body: { expectedRevision: 1 } });
   expect((await call("GET", path, [], { as })).items[0].available).toBe(false);

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { appPath } from "@/lib/app-path";
-import { AUTH_CHANGE_COOKIE, authChangeCookiePath } from "@/lib/auth-change";
+import { authChangeMark } from "@/lib/auth-change";
 import { config } from "@/lib/config";
 import { rbacQuery } from "@/lib/db";
 import { upsertUser } from "@/lib/db-accounts";
@@ -46,9 +46,7 @@ async function signIn(request: Request, claims: OidcClaims) {
     properties: { automatic: !!silent, method: "oidc", new_user: !!user.created } });
 
   const url = destination(request, returnTo);
-  const expires = new Date(Date.now() + 120_000).toUTCString();
-  const marker = `${AUTH_CHANGE_COOKIE}=${randomUUID()}; Path=${authChangeCookiePath()}; Expires=${expires}; Max-Age=120`;
-  const cookies = [marker + (url.protocol === "https:" ? "; Secure" : "") + "; SameSite=lax", cookie, clearFlowCookie(request, silent)];
+  const cookies = [authChangeMark(url.protocol === "https:", randomUUID(), 120), cookie, clearFlowCookie(request, silent)];
   if (!silent) {
     await endSession(request, switchAccount ? "all" : "automatic");
     url.searchParams.set("welcome", "0");

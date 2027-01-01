@@ -3,6 +3,7 @@ import { agentRecovery, AGENT_HELP_HEADER } from "@reslope/contracts/agent-recov
 import { ACCOUNT_HEADER } from "@reslope/contracts/features";
 import { errorResponse, privateJson } from "@/lib/api-http";
 import { assertPresentedBearerAlive, assertTokenNotEnded } from "@/lib/auth";
+import { refuseForgedWrite } from "@/lib/csrf";
 import { requestCookies } from "@/lib/http";
 import { requestBase } from "@/lib/public-base";
 import { presentsToken } from "@/lib/publish-token";
@@ -44,6 +45,8 @@ export function routes(basePath: string, shutdown: AbortSignal) {
     }
     if (c.res.status >= 400) c.header(AGENT_HELP_HEADER, agentRecovery(requestBase(c.req.raw), c.res.status));
   });
+  // One check for every route, before any handler or other middleware can change something.
+  app.use(async (c, next) => await refuseForgedWrite(c.req.raw, c.req.path.slice(basePath.length)) ?? next());
   const misplaced = (error: string, code: string) => privateJson({ error, code }, 400);
   app.use(basePath + "/api/*", async (c, next) => {
     const address = replacedApiPath(c.req.path.slice(basePath.length));

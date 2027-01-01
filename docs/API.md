@@ -119,6 +119,17 @@ A request that a limit refuses gets `429`. `Retry-After` is the number of second
 - The passcode form and the consent page in the browser say it on the page.
 - Servers up to 0.3.9 send `Retry-After` only for connector runs. Wait a minute there.
 
+## Writes with a session cookie
+
+A program sends a token in `Authorization` and needs nothing from this section. A page that signs its requests with the session cookie has to prove two things with every `POST`, `PUT`, `PATCH` and `DELETE`:
+
+- `Origin` is exactly the address of the server. Otherwise the answer is `401` with the code `cross_site`.
+- The header `Reslope-CSRF` has the token of this session. A form can send it in the field `csrf_token`. Otherwise the answer is `403` with the code `csrf_token_required`, and nothing was changed. Ask for a new token and send the request once more.
+
+`GET /api/v1/auth/csrf` answers `{ "token": "…" }` to the server's own pages, and `GET /api/v1/auth/me` has the same value in `csrfToken`. It belongs to the cookie and changes only with it. Without a cookie it is `null` and is not needed.
+
+The session that an app opens with `POST /api/v1/auth/app-session` works without the token, because no browser holds its cookie.
+
 ## Public addresses
 
 ### Server and sign-in
@@ -127,6 +138,7 @@ A request that a limit refuses gets `429`. `Retry-After` is the number of second
 | --- | --- |
 | `GET /api/v1/instance` | Name, appearance, sign-in options, release, features and the API versions this server speaks |
 | `GET /api/v1/auth/me` | Who you are, which personal token you sent, and the limits for uploads and data |
+| `GET /api/v1/auth/csrf` | [The token for a write that is signed with a cookie](#writes-with-a-session-cookie) |
 | `POST /api/v1/auth/app-session` | [Open a web session in an app's own window](APP-SIGN-IN.md) |
 | `POST /api/v1/device/start` | Start a sign-in that a person approves in the browser |
 | `POST /api/v1/device/poll` | Collect the token once it is approved |

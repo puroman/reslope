@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { currentApiPath, previousApiPath, replacedApiPath } from "@reslope/contracts/api-paths";
 import { expect, it } from "vitest";
-import { routes } from "../apps/api/src/http/listener";
+import { routes } from "./fixtures/page-routes";
 import { ReslopeClient } from "../cli/src/client";
 import { listedAddresses } from "./fixtures/api-contract";
 
@@ -73,7 +73,7 @@ it("moves every served address except the ones that were already under /api/v1",
   }
   const before03 = all.filter(path => path.startsWith("/api/v1/") && previousApiPath(path) === path);
   expect([...new Set(before03)].sort()).toEqual([
-    "/api/v1/anonymous-feed", "/api/v1/auth/app-session", "/api/v1/explore", "/api/v1/feed", "/api/v1/instance", "/api/v1/launch/:id/:account",
+    "/api/v1/anonymous-feed", "/api/v1/auth/app-session", "/api/v1/auth/csrf", "/api/v1/explore", "/api/v1/feed", "/api/v1/instance", "/api/v1/launch/:id/:account",
     "/api/v1/oauth/authorize", "/api/v1/publications",
     "/api/v1/templates", "/api/v1/templates/:id", "/api/v1/templates/:id/use", "/api/v1/templates/source/:slug",
   ]);

@@ -6,7 +6,7 @@ import sharp from "sharp";
 import { expect, it, vi } from "vitest";
 import { rbacQuery } from "@/lib/db";
 import { runNextPackageJob } from "@/lib/package-jobs";
-import { routes } from "../apps/api/src/http/listener";
+import { routes } from "./fixtures/page-routes";
 // @ts-expect-error The generator is a plain script without types.
 import document from "../scripts/migration/openapi.mjs";
 import { home, member, separateAccounts, signInEnabled } from "./fixtures/agent-account";
@@ -355,7 +355,7 @@ it("answers of comment lists, changes, images and likes match their description"
   await call("GET", subscription, [slug, thread.id], { as });
   await call("GET", subscription, [slug, thread.id], { status: 401 });
   await call("POST", subscription, [slug, thread.id], { as, body: { following: false } });
-  await call("POST", subscription, [slug, thread.id], { as, headers: { origin: "http://elsewhere.example.org" }, body: { following: true }, status: 403 });
+  await call("POST", subscription, [slug, thread.id], { as, headers: { origin: "http://elsewhere.example.org" }, body: { following: true }, status: 401 });
 
   const status = one + "/status";
   await call("PATCH", status, [slug, thread.id], { as, body: { expectedRevision: 1, status: "resolved" } });

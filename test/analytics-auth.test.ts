@@ -36,9 +36,9 @@ function cookieFields(response: Response, name: string) {
 async function finish(request: Request) {
   const start = Date.now();
   const response = await handleOidcCallback(request);
-  const [change, path, expires, ...flags] = cookieFields(response, "reslope_auth_change");
-  expect(change).toMatch(/^reslope_auth_change=[a-f0-9-]{36}$/);
-  expect(path).toBe("Path=/artifacts");
+  const [change, path, expires, ...flags] = cookieFields(response, "__Host-reslope_auth_change");
+  expect(change).toMatch(/^__Host-reslope_auth_change=[a-f0-9-]{36}$/);
+  expect(path).toBe("Path=/");
   expect(expires).toMatch(/^Expires=.+$/);
   const expiry = Date.parse(expires.slice("Expires=".length));
   // HTTP dates omit the fractional second.

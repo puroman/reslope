@@ -1,4 +1,4 @@
-export { LOCALE_COOKIE, URL_LOCALE_COOKIE, translatorFor as translator, type Locale } from "@reslope/contracts/i18n";
+export { localeCookies, translatorFor as translator, type Locale } from "@reslope/contracts/i18n";
 
 export function localeFor(tag: string | null | undefined): "en" | undefined {
   const value = tag?.trim().toLowerCase();

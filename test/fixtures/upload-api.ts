@@ -1,4 +1,4 @@
-import { routes } from "../../apps/api/src/http/listener";
+import { routes } from "./page-routes";
 import { rbacQuery } from "@/lib/db";
 import { runNextPackageJob } from "@/lib/package-jobs";
 

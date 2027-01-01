@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { routes } from "../apps/api/src/http/listener";
+import { routes } from "./fixtures/page-routes";
 import { createSite } from "@/lib/sites";
 import { readSharePanel } from "@/lib/application/account/share-panel";
 import { siteSharingChange } from "@/lib/application/main-sharing";

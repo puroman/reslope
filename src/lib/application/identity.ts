@@ -3,6 +3,7 @@ import { errorResponse, json } from "../api-http";
 import { assertPresentedBearerAlive, isAdmin } from "../auth";
 import { config, dataLimits, limits } from "../config";
 import { sha256hex } from "../crypto";
+import { csrfToken } from "../csrf";
 import { getPublishToken, getUser } from "../db-accounts";
 import { scopeList } from "../delegation/token-scopes";
 import { tokenAccess } from "../sign-in/credentials";
@@ -36,7 +37,7 @@ async function profile(request: Request, powers: boolean) {
 }
 
 const answer = (powers: boolean) => async (request: Request) => {
-  const reply = await profile(request, powers).then(json).catch(errorResponse);
+  const reply = await profile(request, powers).then(async answer => json({ ...answer, csrfToken: await csrfToken(request) })).catch(errorResponse);
   reply.headers.set("cache-control", "private, no-store");
   reply.headers.set("vary", "Cookie, Authorization");
   return reply;
