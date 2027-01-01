@@ -56,9 +56,12 @@ function Panel({ title, toggle, sidebar, news, back, menu: draw, first, comments
     // A menu that closes is still drawn for a moment.
     const closing = menu ? null : menuBox?.querySelector("[role=menu][data-ending-style]");
     const ends = Math.max(0, ...closing?.getAnimations().map(({ effect, currentTime }) => Number(effect!.getComputedTiming().endTime) - Number(currentTime)) ?? []);
+    // The animation can finish a frame before React removes the menu. A resize in
+    // that frame must not announce a new menu without the closing deadline.
+    const gone = ends ? Math.round(Date.now() + ends) : closing && window.reslopeReader?.tab?.gone;
     const drawn = menu || Boolean(menuBox?.querySelector("[role=menu]"));
     tell({ title: title.slice(0, 200), comments: !may || comments === null ? null : { open: comments?.open ?? null, unread: comments?.unread ?? 0, ready: Boolean(comments) },
-      share: panel.shares, more: panel.menus || Boolean(first ?? like), word, open: shown, tab: drawn && left !== undefined ? { left, width: width!, ...ends && { gone: Math.round(Date.now() + ends) } } : null, home });
+      share: panel.shares, more: panel.menus || Boolean(first ?? like), word, open: shown, tab: drawn && left !== undefined ? { left, width: width!, ...gone && { gone } } : null, home });
   };
   useEffect(say);
   const resized = useEffectEvent(say);

@@ -1205,6 +1205,34 @@ it("takes the strip's part of the menu away with the last of the menu, and its c
   assert.equal(await ring("share"), "true " + await run(0, `{ const probe = document.body.appendChild(document.createElement("i")); probe.style.color = "var(--ring)"; const color = getComputedStyle(probe).color; probe.remove(); color; }`));
 });
 
+it("does not rejoin a closing menu between More and Versions", async () => {
+  await go(acme, "/s/" + (await publish(acme, "Versions")).slug);
+  await strips(...all);
+  await inStrip("more");
+  await sees(acme, pageMenu);
+  await pause(500);
+  // Force the strip's deadline to pass before the page removes the closing menu.
+  // A resize then reports the same menu again, with no animation time left.
+  await run(acme.view, `{
+    const menu = document.querySelector("${pageMenu}");
+    menu.getAnimations = () => window.finished ? [] : [{ effect: { getComputedTiming: () => ({ endTime: 1 }) }, currentTime: 0 }];
+    menu.style.transitionDuration = "5s";
+    void (window.closingMenu = menu);
+  }`);
+  await choose(acme, "Versions");
+  const joined = () => run<boolean>(0, 'document.documentElement.hasAttribute("data-tab")');
+  await until(async () => !await joined(), "The strip kept the menu");
+  assert.equal(await run(acme.view, `{
+    window.finished = true;
+    dispatchEvent(new Event("resize"));
+    window.closingMenu.isConnected;
+  }`), true, "The menu was already removed");
+  await pause(250);
+  assert.equal(await joined(), false);
+  assert.equal(await run(0, 'document.querySelector("#more").ariaExpanded'), "true");
+});
+
+
 it("does not bring the strip's part of the menu back when the page names a later time for the same end", async () => {
   await go(acme, "/s/" + (await publish(acme, "Plain page")).slug);
   await strips(...all);
