@@ -52,6 +52,7 @@ The static job checks this section before installing dependencies.
 
 | Workflow | Triggers and filters | Jobs and runners | Matrix by job |
 | --- | --- | --- | --- |
+| [Agent parity report](../.github/workflows/agent-parity-report.yml) | cron `0 6 * * 1`<br>`workflow_dispatch` | `report` → `ubuntu-latest` | — |
 | [Check](../.github/workflows/check.yml) | `workflow_dispatch`<br>`push` branches `main`<br>`pull_request` branches `main`<br>types `opened`, `synchronize`, `reopened`, `edited` | `static` → `ubuntu-latest`<br>`unit` → `ubuntu-latest`<br>`postgres` → `ubuntu-latest`<br>`electron` → `ubuntu-latest`<br>`integration` → `ubuntu-latest`<br>`ci-pass` → `ubuntu-latest` | `unit` → shard `1`, `2`, `3`<br>`electron` → include `{"group":"links","ignore":"**/{electron,sign-in,send}.test.mts"}`, `{"group":"sessions","ignore":"**/{local-screens,open}.test.mts"}` |
 | [Design](../.github/workflows/design.yml) | `workflow_dispatch`<br>`pull_request` branches `main`<br>types `opened`, `synchronize`, `reopened`, `edited`<br>`push` branches `main` | `rules` → `ubuntu-latest`<br>`components` → `ubuntu-latest`<br>`panels` → `ubuntu-latest`<br>`website` → `ubuntu-latest` | — |
 | [Desktop app on macOS](../.github/workflows/desktop-mac.yml) | `workflow_dispatch`<br>`pull_request` branches `main`<br>types `opened`, `synchronize`, `reopened`, `edited`<br>paths `apps/desktop/package/**`, `.github/workflows/desktop-*.yml` | `build` → `./.github/workflows/desktop-postgres.yml` (runners `["macos-15"]`) | — |
