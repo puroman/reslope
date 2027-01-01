@@ -4,7 +4,11 @@ Start with a person who needs help. Could an account, share, export or published
 already solve their problem? Keep a PR to one topic and send unrelated refactors separately.
 You are responsible for the result and the checks, including work done with a coding agent.
 
+Follow the [issue rules](docs/ISSUES.md) and [AI agent rules](docs/ISSUES.md#ai-agents) when opening, triaging or closing issues.
+
 ## Start with a small contribution
+
+[Good first issues](https://github.com/puroman/reslope/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) and [good second issues](https://github.com/puroman/reslope/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+second+issue%22) are reserved for outside contributors.
 
 - **Reproduce a bug.** Search [existing issues](https://github.com/puroman/reslope/issues)
   first. Report what you expected, the version and the smallest steps that fail.
@@ -15,7 +19,7 @@ You are responsible for the result and the checks, including work done with a co
   Run `bun run check:readme` for documentation links. The [developer site](website/README.md)
   has its own browser check.
 - **Propose a feature.** For a large change, describe the task, current workaround
-  and expected outcome in an issue first so maintainers can discuss the scope.
+  and expected outcome. From 1 February 2027, start new community ideas in Discussions.
   Explain how the change works for a person and their agent.
 
 Follow the [code of conduct](CODE_OF_CONDUCT.md). When you open a PR, include

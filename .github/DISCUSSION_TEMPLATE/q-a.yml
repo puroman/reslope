@@ -1,0 +1,13 @@
+body:
+  - type: textarea
+    attributes:
+      label: What is your question?
+      description: Include the version and environment without sharing secrets.
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: What have you tried?
+      description: Describe the results and link any relevant documentation.
+    validations:
+      required: true

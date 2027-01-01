@@ -79,10 +79,10 @@ Connect Claude, ChatGPT, Codex, Cursor, or any other agent over [MCP](./docs/MCP
 
 ## Contributing
 
-People and coding agents are both welcome.
+People and coding agents are both welcome. [Good first issues](https://github.com/puroman/reslope/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) and [good second issues](https://github.com/puroman/reslope/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+second+issue%22) are reserved for outside contributors.
 
 - Read [CONTRIBUTING.md](./CONTRIBUTING.md) before opening a pull request. Agents should also read [AGENTS.md](./AGENTS.md).
-- Search [existing issues](https://github.com/puroman/reslope/issues) first and describe large changes in an issue before implementing them.
+- Search [existing issues](https://github.com/puroman/reslope/issues) first and follow the [issue rules](docs/ISSUES.md) before starting work.
 - Report security issues privately via [SECURITY.md](./SECURITY.md).
 
 ## License
