@@ -46,7 +46,7 @@ export function Thread({ row: { thread, messages: { items, nextCursor }, permiss
   // Under a picture it stays where it is, also for later.
   const follow = useEffectEvent(() => { if (!opened) { kept.leave(thread.id); scroll.current?.scrollToEnd(); } });
   useEffect(() => { if (came) follow(); }, [came, sent]);
-  const found = goal && items.some(({ id }) => id === goal.message), arrived = useEffectEvent(() => goal?.onThere());
+  const found = goal && items.some(({ id }) => id === goal.message), arrived = useEffectEvent(() => goal?.onThere?.());
   useEffect(() => {
     if (!found) return;
     // Nobody sees it while the app is away.
@@ -57,7 +57,7 @@ export function Thread({ row: { thread, messages: { items, nextCursor }, permiss
   // Once: its pictures can move it later, under the hand of the person.
   const goGoal = (y: number) => {
     // A frame later: Android runs the order to scroll before it places the replies that just came, and would stop at the old end.
-    if (!kept.goes(goal!.message)) return;
+    if (!goal?.message || !kept.goes(goal.message)) return;
     kept.leave(thread.id);
     requestAnimationFrame(() => scroll.current?.scrollTo({ y: Math.max(0, y - 60), animated: false }));
   };

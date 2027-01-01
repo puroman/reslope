@@ -16,7 +16,7 @@ describe.each([["dev.reslope.desktop", undefined], ["dev.reslope.app", undefined
   it("names an artifact, its version and its discussion, and nothing else", () => {
     expect(read(link(`${page}?version=ver_1&thread=th-2&comments=all&share=secret&token=x#more=9`, { account: "maya", more: "x" })))
       .toEqual({ server: "https://pages.example.test", address: `${page}?version=ver_1&comments=all&thread=th-2`, account: "maya" });
-    expect(read(link("http://192.168.0.7:4310/tools/reslope/s/plan/"))).toEqual({ server: "http://192.168.0.7:4310/tools/reslope", address: "http://192.168.0.7:4310/tools/reslope/s/plan" });
+    if (scheme === "dev.reslope.desktop") expect(read(link("http://192.168.0.7:4310/tools/reslope/s/plan/"))).toEqual({ server: "http://192.168.0.7:4310/tools/reslope", address: "http://192.168.0.7:4310/tools/reslope/s/plan" });
     expect(read(link(`${page}?thread=th-1#comment=th-2`))!.address).toBe(`${page}?thread=th-2`);
     const markup = encodeURIComponent('"><script>');
     for (const more of [`#comment=${markup}`, `?version=${markup}`, `?thread=${markup}`]) expect(read(link(page + more))!.address, more).toBe(page);
@@ -57,4 +57,13 @@ it("chooses only among the accounts of exactly this server", async () => {
   // A name that is not there chooses nobody, also one of another server.
   expect(found(base, "eve")).toEqual([maya.id, leo.id]);
   for (const server of [`${base}s`, "https://other.example.test/team", "https://pages.example.test/TEAM"]) expect(found(server, "maya"), server).toEqual([]);
+});
+
+it("only hands off HTTPS artifacts without edit credentials on mobile", () => {
+  const read = (url: string) => readLink("dev.reslope.app:/open?" + new URLSearchParams({ url }), "dev.reslope.app");
+  for (const url of [page.replace("https:", "http:"), page + "?t=secret", page + "?collection=secret", page + "?browser=1", page + "#edit=secret", page + "?editToken=secret",
+    "https://pages.example.test/v/key/s/plan", "https://pages.example.test/c/key/s/plan", "https://pages.example.test/s/x/../plan"]) {
+    expect(read(url), url).toBeNull();
+  }
+  expect(read(page + "?thread=t1&message=m1&next=https://other.test")?.address).toBe(page + "?thread=t1&message=m1");
 });

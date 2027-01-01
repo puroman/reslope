@@ -16,6 +16,13 @@ export function artifactAt(baseUrl: string, address: string) {
   return slug === undefined ? undefined : { slug, version };
 }
 
+/** A deliberate trip to the browser must not bring the person straight back to the app. */
+export function stayInBrowser(address: string) {
+  const url = new URL(address);
+  url.searchParams.set("browser", "1");
+  return url.href;
+}
+
 /** One file of the artifact that the server shows at `root`. Its path is only a name in that folder, so it leads nowhere else. */
 export const fileIn = (root: string, path: string) => new URL(new URL(".", root).pathname + path.split("/").map(encodeURIComponent).join("/"), root).href;
 

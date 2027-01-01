@@ -14,7 +14,7 @@ import {
 import { __resetRateLimitForTests } from "@/lib/ratelimit";
 import { resolveSession } from "@/lib/session";
 import { bearer, member, separateAccounts, type Member } from "./fixtures/agent-account";
-import { apps, base, callback, notebook, promptFor } from "./fixtures/oauth-app";
+import { answer, apps, base, callback, notebook, promptFor } from "./fixtures/oauth-app";
 
 separateAccounts();
 apps();
@@ -383,4 +383,17 @@ it("a disabled account's unused approvals stay dead when it is enabled again", a
   expect(await listOauthConnections(user.id)).toEqual([]);
   expect(await redeemOauthCode(sha256hex(used.code))).toMatchObject({ reused: true });
   expect((await send("/oauth/token", other)).status).toBe(200);
+});
+
+it("marks only an approved phone browser and grants no session with the marker", async () => {
+  const user = await member();
+  const cookie = async (redirect: typeof phone, decision: "allow" | "deny") => {
+    const request = await promptFor(user, ask("v".repeat(43), redirect));
+    return (await answer(user.headers, request, decision)).headers.get("set-cookie");
+  };
+  expect(await cookie(app, "allow")).toBeNull();
+  expect(await cookie(phone, "deny")).toBeNull();
+  const marker = await cookie(phone, "allow");
+  expect(marker).toMatch(/^reslope_app=1; Path=\/[^;]*; Max-Age=31536000; HttpOnly; SameSite=Lax; Secure$/);
+  expect(await resolveSession(new Request(url("/"), { headers: { cookie: marker!.split(";")[0] } }))).toBeNull();
 });

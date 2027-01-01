@@ -1018,3 +1018,47 @@ test("Share creates a named app invitation, confirms revocation and lets a membe
   await page.waitForFunction(() => location.pathname === "/");
   assert.deepEqual(writes[2], { accountId });
 });
+
+test("mobile handoff offers the browser, remembers opt-out and never opens edit links", async t => {
+  const api = await startFixtureApi(t, { readerFixture: true });
+  const origin = "https://pages.example.test";
+  api.routeWeb(await startWeb(t, api.apiUrl, { publicUrl: origin }));
+  const browser = await openChromium(t, { bar: true });
+  const page = await browser.newPage();
+  page.setDefaultTimeout(8000);
+  await page.setViewport({ width: 390, height: 800, isMobile: true });
+  await page.setUserAgent({ userAgent: "Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 Mobile/15E148" });
+  await page.setRequestInterception(true);
+  page.on("request", async request => {
+    if (!request.url().startsWith(origin + "/")) return void request.abort();
+    const response = await fetch(api.apiUrl + request.url().slice(origin.length), { headers: request.headers() });
+    const headers = Object.fromEntries(response.headers);
+    delete headers["content-encoding"];
+    delete headers["content-length"];
+    await request.respond({ status: response.status, headers, body: Buffer.from(await response.arrayBuffer()) });
+  });
+  const client = await page.createCDPSession(), opens: string[] = [];
+  await client.send("Page.enable");
+  client.on("Page.frameRequestedNavigation", ({ url }) => { if (url.startsWith("dev.reslope.app:")) opens.push(url); });
+  const banner = 'aside[aria-label="Open in the app"]';
+  const visit = async (query = "") => {
+    await page.goto(origin + "/s/q3" + query);
+    await page.waitForSelector(".reader-bar");
+    await page.waitForFunction(() => !document.getElementById("web-state"));
+  };
+  await visit();
+  await page.waitForSelector(banner);
+  assert.equal(await page.$$eval(banner + " button", buttons => buttons.length), 2);
+  await page.click(banner + " button:nth-child(2)");
+  await page.waitForSelector(banner, { hidden: true });
+  await browser.setCookie({ name: "reslope_app", value: "1", domain: "pages.example.test", secure: true, httpOnly: true });
+  await visit("?t=secret");
+  assert.equal(await page.$(banner), null);
+  await visit();
+  await page.waitForSelector(banner + " button:nth-child(3)");
+  assert.deepEqual(opens.map(url => new URL(url).searchParams.get("url")), [origin + "/s/q3"]);
+  await page.click(banner + " button:nth-child(3)");
+  await visit();
+  assert.equal(opens.length, 1);
+  assert.equal(await page.$(banner), null);
+});

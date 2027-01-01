@@ -104,7 +104,7 @@ describe("signing in", () => {
     let options: unknown;
     phone.browser = (address: string, to: string, given: unknown) => { options = given; return returns()(address, to); };
     assert.ok((await signInTo(team).open()).ok);
-    assert.deepEqual(options, { createTask: false });
+    assert.deepEqual(options, { createTask: false, preferEphemeralSession: false });
   });
 
   it("says why nobody is signed in, and can be tried again", async () => {

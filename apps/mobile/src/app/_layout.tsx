@@ -24,6 +24,7 @@ import { recentsOf, rememberOpened, rememberWord } from "@/recents";
 import { loadFile } from "@/one-file";
 import { beginSave, dropSaves } from "@/saves";
 import { reloadFeeds } from "@/screens/feed";
+import { stayInBrowser } from "@/web-address";
 import { FromBrowser } from "@/screens/from-browser";
 import { Refused } from "@/screens/from-other-apps";
 import { setAllowsHttp, setAppearance, setControlsPlace, setLayout, setOfflineLimit, useAllowsHttp, useAppearance, useControlsPlace, useLayouts, useLayoutSetting, useOfflineLimit } from "@/settings";
@@ -66,7 +67,7 @@ const world: Omit<Data, "accounts" | "allowsHttp" | "layout" | "layouts" | "appe
     return outcome;
   }),
   readAccounts: () => void loadAccounts(),
-  openInBrowser: (baseUrl, page = "") => void Linking.openURL(baseUrl + page).catch(() => {}),
+  openInBrowser: (baseUrl, page = "") => void Linking.openURL(page.startsWith("/s/") ? stayInBrowser(baseUrl + page) : baseUrl + page).catch(() => {}),
   // While one is open, an iPhone refuses another.
   openLink: address => openBrowserAsync(address).then(() => {}, () => {}),
   // Android has no field for a link. There the title is also the subject of a mail.
