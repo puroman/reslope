@@ -13,7 +13,7 @@ const previewClass = "progressive-preview group/preview relative size-full after
 /* Every thumbnail lays the page out 1280px wide and scales it to fill the box edge to edge.
    The width is important because base.css caps every iframe at its box. */
 const frameClass = cn(
-  "pointer-events-none absolute start-0 top-0 h-[calc(100%/var(--thumb-scale,.5))] w-[1280px] max-w-none! origin-top-left scale-(--thumb-scale,.5) border-0 bg-(--color-preview-light)",
+  "pointer-events-none absolute start-0 top-0 h-[calc(100%/var(--thumb-scale,.5))] w-thumbnail max-w-none! origin-top-left scale-(--thumb-scale,.5) border-0 bg-(--color-preview-light)",
   "opacity-0 transition-opacity duration-(--duration-base) ease-out group-data-[preview-state=ready]/preview:opacity-100",
 );
 

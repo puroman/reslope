@@ -11,7 +11,7 @@ import { SidebarBrand, SidebarToggle, type Rail } from "./sidebar-controls";
 import { useWorkspaceAccount } from "./use-workspace-account";
 
 /** As the comments at the other side: below the bar, over the artifact, which shines through. */
-const sideClass = cn("reader-sidebar fixed top-(--reader-top) bottom-0 start-0 z-[calc(var(--layer-overlay)+2)] flex w-66 max-w-[calc(100vw-3rem)] flex-col border-e border-border px-2 pt-2 outline-none", panelSurface,
+const sideClass = cn("reader-sidebar fixed top-(--reader-top) bottom-0 start-0 z-[calc(var(--layer-overlay)+2)] flex w-66 max-w-[calc(100vw_-_--spacing(12))] flex-col border-e border-border px-2 pt-2 outline-none", panelSurface,
   "transition-[translate] inert:transition-[translate,visibility] duration-(--duration-slow) ease-out starting:-translate-x-full inert:invisible inert:-translate-x-full motion-reduce:transition-none");
 
 interface Props { instance?: PublicInstance; signInEnabled: boolean; over: RefObject<HTMLElement | null> }
