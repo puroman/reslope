@@ -28,6 +28,11 @@ A server can have its own colors and icon, in the browser, on the desktop and on
 - **The Mac app follows the system appearance again** when you switch back to System from Light or Dark.
 - **The phone apps keep the same measures everywhere.** Icons, pressed and switched-off buttons look the same on every screen. On Android the template cards stand out from the page again, and the shadow of the server's button is round. The first screen shows today's mark and not the old ring.
 - **Search for longer phrases on SQLite.** Searches with several terms, including Chinese phrases, could fail when checking access to shared apps.
+- **A damaged agent file no longer leaves its access behind.** The desktop app keeps the ID it needs to end the old access when you reconnect or disconnect.
+- **The desktop app checks for links inside database copies.** It explains when a link prevents a safe copy or restore and leaves the original files in place.
+- **The desktop app shows the current server error.** A background check can no longer supply the error number for a different failure.
+- **Signing in again keeps an unfinished title.** When a desktop session expires, the same account can continue editing the open page.
+- **The desktop menu closes smoothly when you open Versions.** A late resize no longer brings the top of the menu back for a frame.
 - **Stopping the development stack cleans up after itself.** Ctrl-C in `bun run dev` removes the temporary PostgreSQL and upload data even when the interrupt arrives twice. ([quickstart](CONTRIBUTING.md#quickstart-for-contributors))
 
 ## 0.6.3 (2027-01-01)
