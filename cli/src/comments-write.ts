@@ -123,7 +123,7 @@ export function commentWriting(session: Session) {
         if (scope.versionId !== versionId) linked(new CliError("Nothing was written. There is a new version meanwhile, so read it first.", EXIT.changed, { next: next("read", slug) }));
         entry = scope.entry;
       }
-      const scope: CommentScope = { siteId: discussion.siteId, versionId, entry }, { anchor, uniqueQuote } = await anchorOf(c, slug, versionId, filePath, file !== undefined, kind === "document", place);
+      const scope: CommentScope = { siteId: discussion.siteId, versionId, entry }, { anchor, uniqueQuote } = await anchorOf(c, slug, versionId, filePath, kind === "document", place);
       const mentions = await findMentions(c, slug, scope, body, mention);
       // With the ID of the link, the list fails without its token instead of showing the main discussion.
       const listing = next(["comments list --version-id=" + quote(versionId), ...entry.kind === "share" ? ["--share-id=" + quote(entry.shareId), ...shareId === undefined ? [] : ["--aggregate"]] : []].join(" "), slug);
@@ -134,7 +134,7 @@ export function commentWriting(session: Session) {
         throw !(error instanceof CliError) && answer(error)?.status === 404 ? refuse("The server does not let you comment here.", error) : error;
       });
       const passage = place.quote === undefined ? undefined : thread.context?.excerpt ?? null;
-      emit({ slug, threadId: thread.id, messageId: messages.items[0]?.id, versionId, file: anchor.filePath, shareId: entry.kind === "share" ? entry.shareId : null, passage, page: place.page, at: place.at, images: pictures.length || undefined, mentioned: mentions?.map(row => row.userId) },
+      emit({ slug, threadId: thread.id, messageId: messages.items[0]?.id, versionId, file: anchor.filePath, shareId: entry.kind === "share" ? entry.shareId : null, passage, at: place.at, images: pictures.length || undefined, mentioned: mentions?.map(row => row.userId) },
         () => say([t("Comment written about {file}. Thread: {thread}", { file: anchor.filePath, thread: thread.id }), ...passage === null ? [t("The server does not find the passage in what the page itself shows, so the website cannot mark it.")] : []]));
     });
 

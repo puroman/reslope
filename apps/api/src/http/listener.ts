@@ -124,7 +124,7 @@ export function routes(basePath: string, shutdown: AbortSignal) {
   mounted.get("/api/v1/explore", c => readExplore(c.req.raw));
   mounted.route("/", publicationRoutes(shutdown));
   mounted.route("/", compatibilityRoutes());
-  mounted.route("/", previewRoutes(basePath));
+  mounted.route("/", previewRoutes());
   mounted.route("/", agentDocumentRoutes());
   mounted.route("/", identityRoutes());
   mounted.route("/", discoveryRoutes());

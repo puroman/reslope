@@ -71,7 +71,12 @@ it("downloads the original from the viewer, wherever the upload put it", async (
   });
   const open = (path: string) => GET(new Request(new URL(path, `${origin}/api/preview/${slug}/`), { headers: { "sec-fetch-dest": "iframe" } }),
     { params: Promise.resolve({ slug, path: path ? path.split("?")[0].split("/") : undefined }) });
-  const link = /id="dl" href="([^"]+)"/.exec(await (await open("")).text())![1];
+  const html = await (await open("")).text();
+  const embedded = await open(/<iframe[^>]+src="([^"]+)"/.exec(html)![1]);
+  expect(embedded.headers.get("content-type")).toBe("application/pdf");
+  expect(embedded.headers.get("content-disposition")).toBeNull();
+  expect(await embedded.text()).toBe("%PDF-1.7 report");
+  const link = /<a href="([^"]+)">Download original/.exec(html)![1];
   const file = await open(link);
   expect(file.headers.get("content-type")).toBe("application/pdf");
   expect(file.headers.get("content-disposition")).toContain("attachment");

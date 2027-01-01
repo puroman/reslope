@@ -495,7 +495,7 @@ Send one PDF, PPTX, PPT, DOCX or DOC as `file`. Never unzip Office files or send
 aren't supported as document sites. The original filename, including non-ASCII characters, survives for
 download. Its stem supplies the default title unless overridden.
 
-The reader offers the original and displays a PDF or an Office layout converted synchronously to PDF. Older
+The reader offers the original and embeds the PDF or a converted Office preview where the browser supports sandboxed PDFs. Older
 formats are best effort and animations and native interactions won't survive conversion. A missing, timed-out or
 failed converter can produce a successful upload with a download card. Don't repeat publication to fix the card.
 
@@ -900,7 +900,7 @@ confirmation and open from the host in a fresh tab, including destinations that 
 `window.open()` and context-menu actions can bypass this route. If a new tab inherits sandbox restrictions,
 reopen from outside the preview. Reloading alone may preserve them.
 
-Link to a regular website's bundled PDF by relative path to use the PDF.js reader with download. Byte fetches
+Link to a regular website's bundled PDF by relative path to open a browser preview with download. Byte fetches
 and Range requests still retrieve the PDF. In a package, only a link with `download` saves a single file.
 
 ### Declare capabilities per version

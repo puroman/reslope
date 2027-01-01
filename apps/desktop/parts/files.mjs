@@ -6,7 +6,7 @@ import { basename, dirname, join, resolve } from "node:path";
 const { platform, arch } = process, mac = platform === "darwin", library = mac ? "dylib" : "so";
 export const nativePackages = [`@img/sharp-${platform}-${arch}`, `@img/sharp-libvips-${platform}-${arch}`];
 
-const packages = "server/app/node_modules/", shared = "postgres/share/postgresql/", pdf = "server/public/vendor/pdfjs/";
+const packages = "server/app/node_modules/", shared = "postgres/share/postgresql/";
 /** [path, how many files, how many kB they may have together]. With / at its end it is a folder, without what has a line of its own. */
 const expected = [
   ["LICENSES.txt", 1, 2000],
@@ -35,8 +35,7 @@ const expected = [
   [packages + "@img/colour/", 6, 100],
   [packages + "detect-libc/", 8, 40],
   [packages + "semver/", 54, 200],
-  [packages + "pdfjs-dist/", 4, 4500],
-  [pdf, 201, 6000],
+  [packages + "@hyzyla/pdfium/", 5, 6000],
   ["server/public/brand/og-badge.png", 1, 10],
   ["server/public/icon.png", 1, 10],
   ...["agent-guide.md", "agent-instructions.md", "llms.txt", "preview-skill.md", "preview-template.html", "publish-skill.md"].map(name => ["server/src/content/" + name, 1, 100]),

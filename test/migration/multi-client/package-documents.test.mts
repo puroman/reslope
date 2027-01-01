@@ -41,11 +41,8 @@ for (const mount of ["", "/migration"]) {
     assert.deepEqual(await frame.$$eval("#file-tree a .name", names => names.map(name => name.textContent).sort()), ["Read me.md", "Tide table.pdf"]);
 
     await open("Tide table.pdf");
-    await frame.waitForFunction(() => {
-      const canvas = document.querySelector<HTMLCanvasElement>("#stage canvas");
-      return canvas && canvas.width > 0 && canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height).data.some((value, at) => at % 4 === 0 && value < 100);
-    });
-    assert.equal(await frame.$("a[href*='download'], #dl, #err a"), null);
+    await frame.waitForSelector('iframe[src="docs/Tide%20table.pdf?__artifact_inline=1"]');
+    assert.equal(await frame.$("a[href*='download']"), null);
     await back();
 
     await open("Read me.md");

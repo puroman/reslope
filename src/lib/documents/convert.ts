@@ -37,8 +37,6 @@ export function createQueue() {
 }
 
 export interface PreviewOptions {
-  /** Where the platform is mounted, or an empty string. */
-  mount: string;
   queue: ReturnType<typeof createQueue>;
   places: number;
   /** For waiting and converting together. */
@@ -48,10 +46,10 @@ export interface PreviewOptions {
 }
 
 /** Adds a PDF preview to an office upload. When that fails the page offers the original, so publishing never depends on the converter. */
-export async function addPreview(upload: NormalizedUpload, converter: Converter, { mount, queue, places, timeoutMs, limits, report }: PreviewOptions): Promise<NormalizedUpload> {
+export async function addPreview(upload: NormalizedUpload, converter: Converter, { queue, places, timeoutMs, limits, report }: PreviewOptions): Promise<NormalizedUpload> {
   const meta = upload.document, original = meta && upload.files.find(file => file.relpath === meta.originalRelpath);
   if (!original || meta.format === "pdf") return upload;
-  const build = (pdf: Uint8Array | null, note?: string) => ({ ...upload, files: buildDocumentFiles(mount, meta, original.bytes, pdf, note) });
+  const build = (pdf: Uint8Array | null, note?: string) => ({ ...upload, files: buildDocumentFiles(meta, original.bytes, pdf, note) });
   const deadline = Date.now() + timeoutMs;
   try {
     const leave = await queue(places, timeoutMs);

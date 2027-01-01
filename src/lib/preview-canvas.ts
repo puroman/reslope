@@ -5,8 +5,6 @@ export { ARTIFACT_CANVAS_FIELD, canvasColorFromMessage } from "@reslope/contract
 
 /** For the app on Android. On an iPhone the app brings the same text itself. The page asks the system and not the request, because the app keeps copies of its pages. */
 export const ANDROID_KEEPS_PLACE = `/Android/.test(navigator.userAgent)&&${keepsPlace}`;
-/** For the document viewer in a browser, on whatever is held in the hand and can turn. */
-export const TOUCH_KEEPS_PLACE = `matchMedia("(pointer:coarse)").matches&&${keepsPlace}`;
 
 const FOLLOW_READER = `window.addEventListener("message", function (event) {
         if (event.source !== parent || (target !== "*" && event.origin !== target)) return;

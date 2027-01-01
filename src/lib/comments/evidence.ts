@@ -1,6 +1,5 @@
-import { createHash } from "node:crypto";
 import { parse, type DefaultTreeAdapterTypes } from "parse5";
-import { readEvidence, type PdfText } from "@/lib/discussions/evidence";
+import { readEvidence } from "@/lib/discussions/evidence";
 import { cut, fail } from "@/lib/discussions/model";
 import { CommentQuoteError } from "@/lib/errors";
 import { getStorage, safeRelativePath } from "@/lib/storage";
@@ -64,23 +63,6 @@ function assertOnce(readings: string[], quote: string) {
   if (found.length !== 1) throw new CommentQuoteError(found.length, found.slice(0, 5).map(at => cut(text.slice(Math.max(0, at - 40), at + exact.length + 40)).trim()));
 }
 
-async function pdfPage(bytes: Uint8Array, number: number): Promise<PdfText[] | null> {
-  const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
-  const task = getDocument({ data: new Uint8Array(bytes), disableFontFace: true, verbosity: 0 });
-  try {
-    const document = await task.promise;
-    if (number > document.numPages) return null;
-    const page = await document.getPage(number), view = page.getViewport({ scale: 1 });
-    return (await page.getTextContent()).items.flatMap(item => {
-      if (!("str" in item)) return [];
-      const [a, b, c, d, x, y] = item.transform, along = item.width / (Math.hypot(a, b) || 1), up = item.height / (Math.hypot(c, d) || 1);
-      const corners = [[0, 0], [along, 0], [0, up], [along, up]].map(([s, t]) => view.convertToViewportPoint(x + a * s + c * t, y + b * s + d * t));
-      const across = corners.map(corner => corner[0] / view.width), down = corners.map(corner => corner[1] / view.height);
-      return [{ text: item.str, left: Math.min(...across), right: Math.max(...across), top: Math.min(...down), bottom: Math.max(...down) }];
-    });
-  } finally { await task.destroy(); }
-}
-
 /** Call after the reader's access to the version has been checked. With `uniqueQuote`, throws unless the page has the quote exactly once. */
 export async function prepareCommentEvidence(site: Site, version: Version, anchor: CommentAnchor, uniqueQuote = false) {
   if (version.siteId !== site.id) fail(400, "Version does not belong to site");
@@ -99,6 +81,5 @@ export async function prepareCommentEvidence(site: Site, version: Version, ancho
       if (uniqueQuote && anchor.kind === "html") assertOnce([page.readings[1], page.apart], anchor.quote?.exact ?? "");
       return page;
     },
-    pdfPage, digest: bytes => createHash("sha256").update(bytes).digest("hex"),
   }, anchor, site.kind === "document" ? version : null);
 }
