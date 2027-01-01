@@ -14,7 +14,7 @@ const FIRST_LOAD = 1024 * 1024, sent = file => /\.(?:html|css|js|svg|txt)$/.test
 const ADDRESSES = ["index.html", "llms.txt", "traffic.html", "social.png", "icon.svg", "inter.woff2", "inter-license.txt", "licenses.txt", "robots.txt", "sitemap.xml", "analytics.js", "CNAME", ".nojekyll"];
 const ANCHORS = ["home", "main", "demo", "features", "agents", "start"];
 /** Words that only this screen of the app has. */
-const SCREENS = { library: "All artifacts", apps: "Interactive spec for iOS liquid glass", dashboards: "Sandboxed bridge latency", templates: "Launch slide deck", docs: "Commands, device sign-in" };
+const SCREENS = { library: "All artifacts", apps: "Espresso Dial-In", dashboards: "Sandboxed bridge latency", templates: "Launch slide deck", docs: "Commands, device sign-in" };
 
 const wrong = [];
 for (const address of ADDRESSES) {
