@@ -48,6 +48,15 @@ describe("the shape of the reader's group", () => {
     assert.equal(seen(0, 0, 0.5), 1);
   });
 
+  it("hides the menu before it crosses the buttons in either direction", () => {
+    for (const each of [parts, bare]) for (let frame = 0; frame <= 100; frame++) {
+      const { menu, button } = shape({ open: 1, more: 1, right: 1, down: frame / 100 }, each);
+      const overlaps = menu.y < button.y + size && menu.y + each.menu.height > button.y;
+      if (overlaps) assert.equal(menu.opacity, 0);
+      if (!frame || frame === 100) assert.equal(menu.opacity, 1);
+    }
+  });
+
   it("changes without a jump", () => {
     for (const way of sides) for (const from of ["open", "more"] as const) {
       let before = shape({ open: 1, more: 0, ...way, [from]: 0 }, parts);

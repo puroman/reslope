@@ -139,7 +139,7 @@ function Group({ screen: { width, height }, state, onState, buttons, badge, labe
   const faded = useAnimatedStyle(() => ({ opacity: fade.get() }));
   const wordsWidth = parts.tag?.width ?? 0;
   const tagPlace = useAnimatedStyle(() => ({ opacity: shows ? drawn.get().seen * seenWords(wordsWidth, tagWidth.get()) : 0, transform: [{ translateX: drawn.get().tag.x }, { translateY: drawn.get().tag.y }] }));
-  const menuPlace = useAnimatedStyle(() => ({ opacity: drawn.get().seen, width: drawn.get().menu.width, transform: [{ translateX: drawn.get().menu.x }, { translateY: drawn.get().menu.y }] }));
+  const menuPlace = useAnimatedStyle(() => ({ opacity: drawn.get().seen * drawn.get().menu.opacity, width: drawn.get().menu.width, transform: [{ translateX: drawn.get().menu.x }, { translateY: drawn.get().menu.y }] }));
   const pillPlace = useAnimatedStyle(() => { const { surface, button, seen } = drawn.get(); return { opacity: seen, transform: [{ translateX: pad + way.right.get() * (surface.width - 2 * pad - pill) }, { translateY: button.y }] }; });
   const badgePlace = useAnimatedStyle(() => { const { button, step } = drawn.get(), p = way.row.get(); return { transform: [{ translateX: button.x + step * (length + 1) * p + size - 14 - 5 * p }, { translateY: button.y - 5 * (1 - p) }] }; });
   const flipped = useAnimatedStyle(() => ({ transform: [{ rotate: `${180 * way.down.get()}deg` }] })), marked = useAnimatedStyle(() => ({ opacity: way.open.get() }));
