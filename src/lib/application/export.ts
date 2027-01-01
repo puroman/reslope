@@ -1,4 +1,6 @@
 import { errorResponse, privateJson } from "@/lib/api-http";
+import { contentFiles } from "@/lib/application/hosted-sites/transfer";
+import { config } from "@/lib/config";
 import { prepareArtifactDataZip } from "@/lib/artifact-data-zip";
 import { requirePermission } from "@/lib/authz";
 import { rbacTransaction } from "@/lib/db";
@@ -31,7 +33,7 @@ async function exportWithData(
   if (!latest?.readable || latest.site.id !== site.id) return privateJson({ error: "site not found" }, 404);
   const { viewer } = await requirePermission(request, latest.site, "site.source.export", undefined, false);
   if (!await canReadVersion(request, latest.site, version.id, viewer.session)) return privateJson({ error: "version not accessible" }, 404);
-  const response = new Response(pack(data.bytes), {
+  const response = new Response(pack(data.bytes, config.hostedSites ? await contentFiles(site) : []), {
     headers: { ...downloadHeaders({ ...zip(slug, version), versionId: version.id }), "x-content-type-options": "nosniff" },
   });
   await rbacTransaction(async q => {

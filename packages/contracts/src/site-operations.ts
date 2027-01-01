@@ -66,6 +66,33 @@ const expectedRevision = z.number().int().min(0).optional().describe("officialRe
 const audience = z.enum(["public", "anyone", "private"]).describe("public is listed too, anyone needs the link, and private takes the site offline.");
 const acknowledgeSameSite = z.boolean().optional().describe("Confirms the warning that the site and the app share a registrable domain.");
 
+const collection = z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/).describe("A collection that the rules declare, such as posts.");
+const record = z.string().regex(/^[A-Za-z0-9_.~:@+-]{1,200}$/, "may have up to 200 letters, digits and _ . ~ : @ + -").refine(value => value !== "." && value !== "..", "is not an ID.");
+const recordId = record.describe("The ID of the record.");
+const data = z.record(z.string().max(64), z.json()).describe("The fields of the record as JSON, such as {\"slug\": \"hello\", \"title\": \"Hello\"}.");
+const revision = id.describe("The exact revision of the record.");
+const locale = text(20).describe("A language of the site. The default is its main one.");
+const translationOf = recordId.nullable().optional().describe("The record that this one translates.");
+const note = text(500).optional().describe("A note for the history.");
+const expectedDraft = id.optional().describe("The latest revision that you read. If there is a newer one, nothing changes.");
+const schemaVersion = version.optional().describe("The version whose fields count. The default is the latest one.");
+const publication = {
+  publish: z.boolean().default(false).describe("Publish it at once as well. Needs sites:publish."),
+  publishAt: text(40).optional().describe("Publish exactly this revision at a time such as 2026-05-31T12:00:00Z. Needs sites:publish."),
+};
+/** What content_export returns. Fields that only describe are accepted and ignored. */
+const siteContent = z.object({
+  format: z.literal("reslope-site-content"), formatVersion: z.literal(1),
+  records: z.array(z.object({ collection, id: record, locale: locale.nullable().optional(), translationOf: record.nullable().optional(), data, published: data.nullable().optional() })).max(5000).default([]),
+  media: z.array(z.object({ id: text(128), name: text(300), alt: z.string().max(1000).default(""), base64: z.string().optional() })).max(2000).default([]),
+}).describe("The JSON of an export.");
+const media = text(128).regex(/^med_[A-Za-z0-9]+$/, "is not the ID of a media object.").describe("The ID of the media object, such as med_1a2b.");
+const mediaContent = z.string().min(1).describe("The file as base64.");
+const mediaName = text(300).optional().describe("The name of the file. It becomes part of its address.");
+const alt = z.string().trim().max(1000).describe("What the picture shows, for people who cannot see it.");
+const redirectOldSlug = z.boolean().default(false).describe("Redirect the earlier address when the slug changed.");
+const drafts = ["sites:write", "sites:publish", "sites:preview", "sites:review"] as const;
+
 const limits = z.strictObject(Object.fromEntries(Object.entries(GRANT_LIMITS).map(([name, { most }]) => [name, z.number().int().min(0).max(most).optional()])));
 const grant = {
   name: text(100).describe("What the token is for. It is shown in the audit log."),
@@ -179,7 +206,8 @@ export const siteOperations = define(
     scopes: ["sites:write", "sites:publish"], person: "member", folder: "set" },
   { name: "site_publish", method: "POST", path: "/api/v1/artifacts/{slug}/site/publish", cli: "sites publish",
     summary: "Make one exact version the official one. Every host name that is on shows it at once.",
-    input: z.strictObject({ slug, version, expectedRevision, audience: audience.exclude(["private"]).optional().describe("Also open the main link. A site is served only while its link is open.") }),
+    input: z.strictObject({ slug, version, expectedRevision, audience: audience.exclude(["private"]).optional().describe("Also open the main link. A site is served only while its link is open."),
+      records: z.array(z.strictObject({ collection, record: recordId, revision })).max(200).default([]).describe("Revisions to publish together with the version. They are checked against its fields.") }),
     scopes: ["sites:publish"], person: "member", limit: "publishesPerHour" },
   { name: "site_unpublish", method: "POST", path: "/api/v1/artifacts/{slug}/site/unpublish", cli: "sites unpublish",
     summary: "Clear the official version. The site is offline on every host name from the next request.", input: z.strictObject({ slug, expectedRevision }),
@@ -187,6 +215,79 @@ export const siteOperations = define(
   { name: "site_access", method: "PUT", path: "/api/v1/artifacts/{slug}/site/access", cli: "sites access",
     summary: "Open the main link of a site to everybody, or close it. A closed site is offline on every host name.", input: z.strictObject({ slug, audience }),
     scopes: ["sites:publish"], person: "member", destructive: true },
+  { name: "site_history", method: "GET", path: "/api/v1/artifacts/{slug}/site/history", cli: "sites history",
+    summary: "List every change that visitors saw: versions, records and who published them.", input: z.strictObject({ slug, limit, cursor }), scopes: drafts, person: "member" },
+  { name: "site_rollback", method: "POST", path: "/api/v1/artifacts/{slug}/site/rollback", cli: "sites rollback",
+    summary: "Go back to an earlier published version, and to the records of that moment if you ask for them.",
+    input: z.strictObject({ slug, version: version.optional().describe("A version that was official before."), publication: id.optional().describe("An entry of the history, in place of a version. The site goes back to the moment after it."),
+      records: z.boolean().default(false).describe("Also put every record back to what was published then."), expectedRevision }),
+    scopes: ["sites:publish"], person: "member", limit: "publishesPerHour", destructive: true },
+  { name: "record_list", method: "GET", path: "/api/v1/artifacts/{slug}/records", cli: "sites records list",
+    summary: "List the records of a site with their drafts and what is published.",
+    input: z.strictObject({ slug, collection: collection.optional(), state: z.enum(["draft", "review", "archived", "published", "changed"]).optional().describe("changed means published with a newer draft."), locale: locale.optional(), search: text(200).optional(), limit, cursor }),
+    scopes: drafts, person: "member" },
+  { name: "record_get", method: "GET", path: "/api/v1/artifacts/{slug}/records/{collection}/{record}", cli: "sites records get",
+    summary: "Read a record: its latest draft, or the revision that you name.", input: z.strictObject({ slug, collection, record: recordId, revision: revision.optional() }), scopes: drafts, person: "member" },
+  { name: "record_create", method: "POST", path: "/api/v1/artifacts/{slug}/records/{collection}", cli: "sites records create",
+    summary: "Write a new record, such as an article. It is a draft until it is published.",
+    input: z.strictObject({ slug, collection, id: record.optional().describe("An ID of your own. Without one the server makes it."), data, locale: locale.optional(), translationOf, note, version: schemaVersion, ...publication }),
+    scopes: ["sites:write"], person: "member" },
+  { name: "record_save", method: "PATCH", path: "/api/v1/artifacts/{slug}/records/{collection}/{record}", cli: "sites records save",
+    summary: "Save a new draft of a record. Fields that you leave out stay, null removes one, and visitors see no change.",
+    input: z.strictObject({ slug, collection, record: recordId, data, replace: z.boolean().default(false).describe("The fields that you send are all that stays."), expectedRevision: expectedDraft, translationOf, note, version: schemaVersion, ...publication, redirectOldSlug }),
+    scopes: ["sites:write"], person: "member" },
+  { name: "record_import", method: "POST", path: "/api/v1/artifacts/{slug}/site/records/import", cli: "sites records import",
+    summary: "Write up to 200 records at once. Either all of them are saved or none.",
+    input: z.strictObject({ slug, version: schemaVersion, records: z.array(z.strictObject({ collection, id: record.optional(), data, locale: locale.optional(), translationOf, note })).min(1).max(200),
+      publish: z.boolean().default(false).describe("Publish them at once as well. Needs sites:publish.") }),
+    scopes: ["sites:write"], person: "member" },
+  { name: "record_publish", method: "POST", path: "/api/v1/artifacts/{slug}/records/{collection}/{record}/publish", cli: "sites records publish",
+    summary: "Show one exact revision to visitors, now or at a time.", input: z.strictObject({ slug, collection, record: recordId, revision, publishAt: publication.publishAt, redirectOldSlug }),
+    scopes: ["sites:publish"], person: "member", limit: "publishesPerHour" },
+  { name: "record_unpublish", method: "POST", path: "/api/v1/artifacts/{slug}/records/{collection}/{record}/unpublish", cli: "sites records unpublish",
+    summary: "Take a record away from visitors. Its drafts and its history stay.", input: z.strictObject({ slug, collection, record: recordId }), scopes: ["sites:publish"], person: "member", destructive: true },
+  { name: "record_archive", method: "POST", path: "/api/v1/artifacts/{slug}/records/{collection}/{record}/archive", cli: "sites records archive",
+    summary: "Unpublish a record and put it away. A new draft brings it back.", input: z.strictObject({ slug, collection, record: recordId }), scopes: ["sites:publish"], person: "member", destructive: true },
+  { name: "record_delete", method: "DELETE", path: "/api/v1/artifacts/{slug}/records/{collection}/{record}", cli: "sites records delete",
+    summary: "Delete a record with its history. One that was published before needs sites:publish.", input: z.strictObject({ slug, collection, record: recordId }), scopes: ["sites:write"], person: "member", destructive: true },
+  { name: "record_revisions", method: "GET", path: "/api/v1/artifacts/{slug}/records/{collection}/{record}/revisions", cli: "sites records history",
+    summary: "List the revisions of a record, newest first.", input: z.strictObject({ slug, collection, record: recordId, limit, cursor }), scopes: drafts, person: "member" },
+  { name: "record_restore", method: "POST", path: "/api/v1/artifacts/{slug}/records/{collection}/{record}/restore", cli: "sites records restore",
+    summary: "Make a new draft from an earlier revision. Visitors see no change.", input: z.strictObject({ slug, collection, record: recordId, revision, expectedRevision: expectedDraft }), scopes: ["sites:write"], person: "member" },
+  { name: "record_rollback", method: "POST", path: "/api/v1/artifacts/{slug}/records/{collection}/{record}/rollback", cli: "sites records rollback",
+    summary: "Publish an earlier published revision again. It becomes a new revision, and your draft stays.", input: z.strictObject({ slug, collection, record: recordId, revision }),
+    scopes: ["sites:publish"], person: "member", limit: "publishesPerHour", destructive: true },
+  { name: "record_schedules", method: "GET", path: "/api/v1/artifacts/{slug}/site/schedules", cli: "sites records plans",
+    summary: "List the planned publications of a site and what became of them.", input: z.strictObject({ slug, state: z.enum(["waiting", "done", "cancelled", "failed"]).optional() }), scopes: drafts, person: "member" },
+  { name: "record_unschedule", method: "DELETE", path: "/api/v1/artifacts/{slug}/records/{collection}/{record}/schedule", cli: "sites records unplan",
+    summary: "Cancel the planned publication of a record.", input: z.strictObject({ slug, collection, record: recordId }), scopes: ["sites:publish"], person: "member" },
+  { name: "slug_release", method: "DELETE", path: "/api/v1/artifacts/{slug}/site/slugs/{collection}/{recordSlug}", cli: "sites records release-slug",
+    summary: "Free an earlier slug of a record, so that another record can have it. Its redirect ends.", input: z.strictObject({ slug, collection, recordSlug: text(200).describe("The slug, such as my-first-post."), locale: locale.optional() }),
+    scopes: ["sites:publish"], person: "member", destructive: true },
+  { name: "data_copies", method: "GET", path: "/api/v1/artifacts/{slug}/site/data-copies", cli: "sites records copies",
+    summary: "List the collections that moved from artifact data into records, and read the copy that was kept.", input: z.strictObject({ slug, collection: collection.optional() }), scopes: drafts, person: "member" },
+  { name: "data_copy_delete", method: "DELETE", path: "/api/v1/artifacts/{slug}/site/data-copies/{collection}", cli: "sites records delete-copy",
+    summary: "Delete the kept copy of a collection that moved into records.", input: z.strictObject({ slug, collection }), scopes: ["sites:publish"], person: "member", destructive: true },
+  { name: "media_upload", method: "POST", path: "/api/v1/artifacts/{slug}/site/media", cli: "sites media upload",
+    summary: "Add a picture or a document to the media store of a site. It is private until published content shows it.",
+    input: z.strictObject({ slug, content: mediaContent, name: mediaName, alt: alt.optional() }), scopes: ["sites:write"], person: "member", file: "content" },
+  { name: "media_list", method: "GET", path: "/api/v1/artifacts/{slug}/site/media", cli: "sites media list",
+    summary: "List the media store of a site.", input: z.strictObject({ slug, search: text(200).optional(), limit, cursor }), scopes: drafts, person: "member" },
+  { name: "media_get", method: "GET", path: "/api/v1/artifacts/{slug}/site/media/{media}", cli: "sites media show",
+    summary: "Show one object with its sizes and the published content that shows it.", input: z.strictObject({ slug, media }), scopes: drafts, person: "member" },
+  { name: "media_read", method: "GET", path: "/api/v1/artifacts/{slug}/site/media/{media}/content", cli: "sites media read",
+    summary: "Read the file of an object as base64.", input: z.strictObject({ slug, media, width: z.coerce.number().int().min(1).max(10_000).optional().describe("A smaller version, by its width.") }), scopes: drafts, person: "member" },
+  { name: "media_update", method: "PATCH", path: "/api/v1/artifacts/{slug}/site/media/{media}", cli: "sites media update",
+    summary: "Change the description of an object that is not published.", input: z.strictObject({ slug, media, alt }), scopes: ["sites:write"], person: "member" },
+  { name: "media_replace", method: "POST", path: "/api/v1/artifacts/{slug}/site/media/{media}/replace", cli: "sites media replace",
+    summary: "Add a new object in place of another. Content that names the old one keeps it until you change it.", input: z.strictObject({ slug, media, content: mediaContent, name: mediaName, alt: alt.optional() }), scopes: ["sites:write"], person: "member", file: "content" },
+  { name: "media_delete", method: "DELETE", path: "/api/v1/artifacts/{slug}/site/media/{media}", cli: "sites media delete",
+    summary: "Delete an object and its file. Published content must not show it any more.", input: z.strictObject({ slug, media }), scopes: ["sites:write"], person: "member", destructive: true },
+  { name: "content_export", method: "GET", path: "/api/v1/artifacts/{slug}/site/content", cli: "sites content export",
+    summary: "Read all records and the list of the media store as one JSON document, to copy or keep.", input: z.strictObject({ slug, media: z.stringbool().or(z.boolean()).default(false).describe("With the files of the media store as base64.") }), scopes: drafts, person: "member" },
+  { name: "content_import", method: "POST", path: "/api/v1/artifacts/{slug}/site/content", cli: "sites content import",
+    summary: "Write the records and media of an export into this site, as drafts unless you publish them. Either all of it is saved or none.",
+    input: z.strictObject({ slug, content: siteContent, publish: z.boolean().default(false).describe("Publish what was published in the export. Needs sites:publish.") }), scopes: ["sites:write"], person: "member", file: "content" },
   { name: "site_domains", method: "GET", path: "/api/v1/me/sites/domains", cli: "sites domains",
     summary: "List the domains whose host names you can bind.", input: z.strictObject({}), scopes: ["sites:bind", "sites:write"], person: "member" },
   { name: "host_bind", method: "POST", path: "/api/v1/artifacts/{slug}/hosts", cli: "sites bind",

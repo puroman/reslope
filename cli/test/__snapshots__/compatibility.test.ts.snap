@@ -3087,7 +3087,7 @@ Commands:
   show [options] <slug>               Show a site: its latest and its official
                                       version, who can open it, its rules,
                                       collections and host names.
-  files                               More about files
+  files                               The files of a version
   upload [options] <slug> <folder>    Save a new version made of exactly these
                                       files. Visitors see it only after you
                                       publish it.
@@ -3102,6 +3102,14 @@ Commands:
   access [options] <slug>             Open the main link of a site to everybody,
                                       or close it. A closed site is offline on
                                       every host name.
+  history [options] <slug>            List every change that visitors saw:
+                                      versions, records and who published them.
+  rollback [options] <slug>           Go back to an earlier published version,
+                                      and to the records of that moment if you
+                                      ask for them.
+  records                             The articles and other records of a site
+  media                               The pictures and documents of a site
+  content                             All content of a site as one file
   domains                             List the domains whose host names you can
                                       bind.
   bind [options] <slug>               Bind a host name from a verified domain to
@@ -3159,6 +3167,43 @@ Options:
   --acknowledge-same-site  Confirms the warning that the site and the app share
                            a registrable domain.
   -h, --help               display help for command",
+  "reslope sites content": "Usage: reslope sites content [options] [command]
+
+All content of a site as one file
+
+Options:
+  -h, --help                      display help for command
+
+Commands:
+  export [options] <slug>         Read all records and the list of the media
+                                  store as one JSON document, to copy or keep.
+  import [options] <slug> <file>  Write the records and media of an export into
+                                  this site, as drafts unless you publish them.
+                                  Either all of it is saved or none.
+  help [command]                  display help for command",
+  "reslope sites content export": "Usage: reslope sites content export [options] <slug>
+
+Read all records and the list of the media store as one JSON document, to copy
+or keep.
+
+Arguments:
+  slug             The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  --media <value>  With the files of the media store as base64.
+  -h, --help       display help for command",
+  "reslope sites content import": "Usage: reslope sites content import [options] <slug> <file>
+
+Write the records and media of an export into this site, as drafts unless you
+publish them. Either all of it is saved or none.
+
+Arguments:
+  slug        The artifact, by the last part of its address /s/<slug>.
+  file        the file to send; - reads standard input
+
+Options:
+  --publish   Publish what was published in the export. Needs sites:publish.
+  -h, --help  display help for command",
   "reslope sites create": "Usage: reslope sites create [options] [folder]
 
 Create a site from your files, or from a small starter. It is private and has no
@@ -3206,7 +3251,7 @@ Options:
   -h, --help               display help for command",
   "reslope sites files": "Usage: reslope sites files [options] [command]
 
-More about files
+The files of a version
 
 Options:
   -h, --help                        display help for command
@@ -3257,6 +3302,17 @@ Options:
   --expected-version <value>  The latest version that you read. If there is a
                               newer one, nothing changes.
   -h, --help                  display help for command",
+  "reslope sites history": "Usage: reslope sites history [options] <slug>
+
+List every change that visitors saw: versions, records and who published them.
+
+Arguments:
+  slug              The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  --limit <value>   limit
+  --cursor <value>  nextCursor of the previous page.
+  -h, --help        display help for command",
   "reslope sites host": "Usage: reslope sites host [options] <slug> <hostname>
 
 Make a host name the main address, or turn it into a staging address and back.
@@ -3278,6 +3334,103 @@ List your sites with their host names, what each serves, and why one is offline.
 
 Options:
   --slug <value>  The artifact, by the last part of its address /s/<slug>.
+  -h, --help      display help for command",
+  "reslope sites media": "Usage: reslope sites media [options] [command]
+
+The pictures and documents of a site
+
+Options:
+  -h, --help                               display help for command
+
+Commands:
+  upload [options] <slug> <file>           Add a picture or a document to the media store of a site. It is private until published content shows it.
+  list [options] <slug>                    List the media store of a site.
+  show <slug> <media>                      Show one object with its sizes and the published content that shows it.
+  read [options] <slug> <media>            Read the file of an object as base64.
+  update [options] <slug> <media>          Change the description of an object that is not published.
+  replace [options] <slug> <media> <file>  Add a new object in place of another. Content that names the old one keeps it until you change it.
+  delete <slug> <media>                    Delete an object and its file. Published content must not show it any more.
+  help [command]                           display help for command",
+  "reslope sites media delete": "Usage: reslope sites media delete [options] <slug> <media>
+
+Delete an object and its file. Published content must not show it any more.
+
+Arguments:
+  slug        The artifact, by the last part of its address /s/<slug>.
+  media       The ID of the media object, such as med_1a2b.
+
+Options:
+  -h, --help  display help for command",
+  "reslope sites media list": "Usage: reslope sites media list [options] <slug>
+
+List the media store of a site.
+
+Arguments:
+  slug              The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  --search <value>  search
+  --limit <value>   limit
+  --cursor <value>  nextCursor of the previous page.
+  -h, --help        display help for command",
+  "reslope sites media read": "Usage: reslope sites media read [options] <slug> <media>
+
+Read the file of an object as base64.
+
+Arguments:
+  slug             The artifact, by the last part of its address /s/<slug>.
+  media            The ID of the media object, such as med_1a2b.
+
+Options:
+  --width <value>  A smaller version, by its width.
+  -h, --help       display help for command",
+  "reslope sites media replace": "Usage: reslope sites media replace [options] <slug> <media> <file>
+
+Add a new object in place of another. Content that names the old one keeps it
+until you change it.
+
+Arguments:
+  slug            The artifact, by the last part of its address /s/<slug>.
+  media           The ID of the media object, such as med_1a2b.
+  file            the file to send; - reads standard input
+
+Options:
+  --name <value>  The name of the file. It becomes part of its address.
+  --alt <value>   What the picture shows, for people who cannot see it.
+  -h, --help      display help for command",
+  "reslope sites media show": "Usage: reslope sites media show [options] <slug> <media>
+
+Show one object with its sizes and the published content that shows it.
+
+Arguments:
+  slug        The artifact, by the last part of its address /s/<slug>.
+  media       The ID of the media object, such as med_1a2b.
+
+Options:
+  -h, --help  display help for command",
+  "reslope sites media update": "Usage: reslope sites media update [options] <slug> <media>
+
+Change the description of an object that is not published.
+
+Arguments:
+  slug           The artifact, by the last part of its address /s/<slug>.
+  media          The ID of the media object, such as med_1a2b.
+
+Options:
+  --alt <value>  What the picture shows, for people who cannot see it.
+  -h, --help     display help for command",
+  "reslope sites media upload": "Usage: reslope sites media upload [options] <slug> <file>
+
+Add a picture or a document to the media store of a site. It is private until
+published content shows it.
+
+Arguments:
+  slug            The artifact, by the last part of its address /s/<slug>.
+  file            the file to send; - reads standard input
+
+Options:
+  --name <value>  The name of the file. It becomes part of its address.
+  --alt <value>   What the picture shows, for people who cannot see it.
   -h, --help      display help for command",
   "reslope sites policy": "Usage: reslope sites policy [options] [command]
 
@@ -3327,6 +3480,292 @@ Options:
                                published since, nothing changes.
   --audience <value>           Also open the main link. A site is served only
                                while its link is open. (public, anyone)
+  --records <value>            Revisions to publish together with the version.
+                               They are checked against its fields.
+  -h, --help                   display help for command",
+  "reslope sites records": "Usage: reslope sites records [options] [command]
+
+The articles and other records of a site
+
+Options:
+  -h, --help                                                display help for command
+
+Commands:
+  list [options] <slug>                                     List the records of a site with their drafts and what is published.
+  get [options] <slug> <collection> <record>                Read a record: its latest draft, or the revision that you name.
+  create [options] <slug> <collection>                      Write a new record, such as an article. It is a draft until it is published.
+  save [options] <slug> <collection> <record>               Save a new draft of a record. Fields that you leave out stay, null removes one, and visitors see no change.
+  import [options] <slug>                                   Write up to 200 records at once. Either all of them are saved or none.
+  publish [options] <slug> <collection> <record>            Show one exact revision to visitors, now or at a time.
+  unpublish <slug> <collection> <record>                    Take a record away from visitors. Its drafts and its history stay.
+  archive <slug> <collection> <record>                      Unpublish a record and put it away. A new draft brings it back.
+  delete <slug> <collection> <record>                       Delete a record with its history. One that was published before needs sites:publish.
+  history [options] <slug> <collection> <record>            List the revisions of a record, newest first.
+  restore [options] <slug> <collection> <record>            Make a new draft from an earlier revision. Visitors see no change.
+  rollback [options] <slug> <collection> <record>           Publish an earlier published revision again. It becomes a new revision, and your draft stays.
+  plans [options] <slug>                                    List the planned publications of a site and what became of them.
+  unplan <slug> <collection> <record>                       Cancel the planned publication of a record.
+  release-slug [options] <slug> <collection> <record-slug>  Free an earlier slug of a record, so that another record can have it. Its redirect ends.
+  copies [options] <slug>                                   List the collections that moved from artifact data into records, and read the copy that was kept.
+  delete-copy <slug> <collection>                           Delete the kept copy of a collection that moved into records.
+  help [command]                                            display help for command",
+  "reslope sites records archive": "Usage: reslope sites records archive [options] <slug> <collection> <record>
+
+Unpublish a record and put it away. A new draft brings it back.
+
+Arguments:
+  slug        The artifact, by the last part of its address /s/<slug>.
+  collection  A collection that the rules declare, such as posts.
+  record      The ID of the record.
+
+Options:
+  -h, --help  display help for command",
+  "reslope sites records copies": "Usage: reslope sites records copies [options] <slug>
+
+List the collections that moved from artifact data into records, and read the
+copy that was kept.
+
+Arguments:
+  slug                  The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  --collection <value>  A collection that the rules declare, such as posts.
+  -h, --help            display help for command",
+  "reslope sites records create": "Usage: reslope sites records create [options] <slug> <collection>
+
+Write a new record, such as an article. It is a draft until it is published.
+
+Arguments:
+  slug                      The artifact, by the last part of its address
+                            /s/<slug>.
+  collection                A collection that the rules declare, such as posts.
+
+Options:
+  --id <value>              An ID of your own. Without one the server makes it.
+  --data <value>            The fields of the record as JSON, such as {"slug":
+                            "hello", "title": "Hello"}.
+  --locale <value>          A language of the site. The default is its main one.
+  --translation-of <value>  The record that this one translates.
+  --note <value>            A note for the history.
+  --version-id <value>      The version whose fields count. The default is the
+                            latest one.
+  --publish                 Publish it at once as well. Needs sites:publish.
+  --publish-at <value>      Publish exactly this revision at a time such as
+                            2026-05-31T12:00:00Z. Needs sites:publish.
+  -h, --help                display help for command",
+  "reslope sites records delete": "Usage: reslope sites records delete [options] <slug> <collection> <record>
+
+Delete a record with its history. One that was published before needs
+sites:publish.
+
+Arguments:
+  slug        The artifact, by the last part of its address /s/<slug>.
+  collection  A collection that the rules declare, such as posts.
+  record      The ID of the record.
+
+Options:
+  -h, --help  display help for command",
+  "reslope sites records delete-copy": "Usage: reslope sites records delete-copy [options] <slug> <collection>
+
+Delete the kept copy of a collection that moved into records.
+
+Arguments:
+  slug        The artifact, by the last part of its address /s/<slug>.
+  collection  A collection that the rules declare, such as posts.
+
+Options:
+  -h, --help  display help for command",
+  "reslope sites records get": "Usage: reslope sites records get [options] <slug> <collection> <record>
+
+Read a record: its latest draft, or the revision that you name.
+
+Arguments:
+  slug                The artifact, by the last part of its address /s/<slug>.
+  collection          A collection that the rules declare, such as posts.
+  record              The ID of the record.
+
+Options:
+  --revision <value>  The exact revision of the record.
+  -h, --help          display help for command",
+  "reslope sites records history": "Usage: reslope sites records history [options] <slug> <collection> <record>
+
+List the revisions of a record, newest first.
+
+Arguments:
+  slug              The artifact, by the last part of its address /s/<slug>.
+  collection        A collection that the rules declare, such as posts.
+  record            The ID of the record.
+
+Options:
+  --limit <value>   limit
+  --cursor <value>  nextCursor of the previous page.
+  -h, --help        display help for command",
+  "reslope sites records import": "Usage: reslope sites records import [options] <slug>
+
+Write up to 200 records at once. Either all of them are saved or none.
+
+Arguments:
+  slug                  The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  --version-id <value>  The version whose fields count. The default is the
+                        latest one.
+  --records <value>     records
+  --publish             Publish them at once as well. Needs sites:publish.
+  -h, --help            display help for command",
+  "reslope sites records list": "Usage: reslope sites records list [options] <slug>
+
+List the records of a site with their drafts and what is published.
+
+Arguments:
+  slug                  The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  --collection <value>  A collection that the rules declare, such as posts.
+  --state <value>       changed means published with a newer draft. (draft,
+                        review, archived, published, changed)
+  --locale <value>      A language of the site. The default is its main one.
+  --search <value>      search
+  --limit <value>       limit
+  --cursor <value>      nextCursor of the previous page.
+  -h, --help            display help for command",
+  "reslope sites records plans": "Usage: reslope sites records plans [options] <slug>
+
+List the planned publications of a site and what became of them.
+
+Arguments:
+  slug             The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  --state <value>  state (waiting, done, cancelled, failed)
+  -h, --help       display help for command",
+  "reslope sites records publish": "Usage: reslope sites records publish [options] <slug> <collection> <record>
+
+Show one exact revision to visitors, now or at a time.
+
+Arguments:
+  slug                  The artifact, by the last part of its address /s/<slug>.
+  collection            A collection that the rules declare, such as posts.
+  record                The ID of the record.
+
+Options:
+  --revision <value>    The exact revision of the record.
+  --publish-at <value>  Publish exactly this revision at a time such as
+                        2026-05-31T12:00:00Z. Needs sites:publish.
+  --redirect-old-slug   Redirect the earlier address when the slug changed.
+  -h, --help            display help for command",
+  "reslope sites records release-slug": "Usage: reslope sites records release-slug [options] <slug> <collection> <record-slug>
+
+Free an earlier slug of a record, so that another record can have it. Its
+redirect ends.
+
+Arguments:
+  slug              The artifact, by the last part of its address /s/<slug>.
+  collection        A collection that the rules declare, such as posts.
+  record-slug       The slug, such as my-first-post.
+
+Options:
+  --locale <value>  A language of the site. The default is its main one.
+  -h, --help        display help for command",
+  "reslope sites records restore": "Usage: reslope sites records restore [options] <slug> <collection> <record>
+
+Make a new draft from an earlier revision. Visitors see no change.
+
+Arguments:
+  slug                         The artifact, by the last part of its address
+                               /s/<slug>.
+  collection                   A collection that the rules declare, such as
+                               posts.
+  record                       The ID of the record.
+
+Options:
+  --revision <value>           The exact revision of the record.
+  --expected-revision <value>  The latest revision that you read. If there is a
+                               newer one, nothing changes.
+  -h, --help                   display help for command",
+  "reslope sites records rollback": "Usage: reslope sites records rollback [options] <slug> <collection> <record>
+
+Publish an earlier published revision again. It becomes a new revision, and your
+draft stays.
+
+Arguments:
+  slug                The artifact, by the last part of its address /s/<slug>.
+  collection          A collection that the rules declare, such as posts.
+  record              The ID of the record.
+
+Options:
+  --revision <value>  The exact revision of the record.
+  -h, --help          display help for command",
+  "reslope sites records save": "Usage: reslope sites records save [options] <slug> <collection> <record>
+
+Save a new draft of a record. Fields that you leave out stay, null removes one,
+and visitors see no change.
+
+Arguments:
+  slug                         The artifact, by the last part of its address
+                               /s/<slug>.
+  collection                   A collection that the rules declare, such as
+                               posts.
+  record                       The ID of the record.
+
+Options:
+  --data <value>               The fields of the record as JSON, such as
+                               {"slug": "hello", "title": "Hello"}.
+  --replace                    The fields that you send are all that stays.
+  --no-replace                 the opposite
+  --expected-revision <value>  The latest revision that you read. If there is a
+                               newer one, nothing changes.
+  --translation-of <value>     The record that this one translates.
+  --note <value>               A note for the history.
+  --version-id <value>         The version whose fields count. The default is
+                               the latest one.
+  --publish                    Publish it at once as well. Needs sites:publish.
+  --no-publish                 the opposite
+  --publish-at <value>         Publish exactly this revision at a time such as
+                               2026-05-31T12:00:00Z. Needs sites:publish.
+  --redirect-old-slug          Redirect the earlier address when the slug
+                               changed.
+  --no-redirect-old-slug       the opposite
+  -h, --help                   display help for command",
+  "reslope sites records unplan": "Usage: reslope sites records unplan [options] <slug> <collection> <record>
+
+Cancel the planned publication of a record.
+
+Arguments:
+  slug        The artifact, by the last part of its address /s/<slug>.
+  collection  A collection that the rules declare, such as posts.
+  record      The ID of the record.
+
+Options:
+  -h, --help  display help for command",
+  "reslope sites records unpublish": "Usage: reslope sites records unpublish [options] <slug> <collection> <record>
+
+Take a record away from visitors. Its drafts and its history stay.
+
+Arguments:
+  slug        The artifact, by the last part of its address /s/<slug>.
+  collection  A collection that the rules declare, such as posts.
+  record      The ID of the record.
+
+Options:
+  -h, --help  display help for command",
+  "reslope sites rollback": "Usage: reslope sites rollback [options] <slug>
+
+Go back to an earlier published version, and to the records of that moment if
+you ask for them.
+
+Arguments:
+  slug                         The artifact, by the last part of its address
+                               /s/<slug>.
+
+Options:
+  --version-id <value>         A version that was official before.
+  --publication <value>        An entry of the history, in place of a version.
+                               The site goes back to the moment after it.
+  --records                    Also put every record back to what was published
+                               then.
+  --expected-revision <value>  officialRevision as you read it. If somebody
+                               published since, nothing changes.
   -h, --help                   display help for command",
   "reslope sites schema": "Usage: reslope sites schema [options]
 

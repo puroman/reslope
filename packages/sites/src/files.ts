@@ -4,6 +4,8 @@ const types: Record<string, string> = {
   json: "application/json", xml: "application/xml; charset=utf-8", txt: "text/plain; charset=utf-8", md: "text/plain; charset=utf-8", webmanifest: "application/manifest+json",
   woff2: "font/woff2", woff: "font/woff", ttf: "font/ttf", otf: "font/otf", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", avif: "image/avif",
   gif: "image/gif", ico: "image/x-icon", svg: "image/svg+xml", mp4: "video/mp4", webm: "video/webm", mp3: "audio/mpeg", ogg: "audio/ogg", wav: "audio/wav", pdf: "application/pdf", wasm: "application/wasm",
+  zip: "application/zip", epub: "application/epub+zip", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
 };
 export const typeOf = (path: string) => types[/\.([a-z0-9]+)$/i.exec(path)?.[1].toLowerCase() ?? ""] ?? "application/octet-stream";
 

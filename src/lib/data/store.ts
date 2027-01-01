@@ -15,6 +15,7 @@ import { getGenerations, newDataGenerationKey, type Generations } from "@/lib/st
 import {
   DocumentEngine, DocumentEngineError, prepareDocumentBatch, type DescribeOptions, type DocumentList, type DocumentQuery,
   type DocumentReadContext, type DocumentWrite,
+  type DataDocument,
 } from "./engine";
 import { exportDataSqlite } from "./export";
 import { scheduleDataRetention } from "./retention";
@@ -148,8 +149,9 @@ export class ArtifactDataStore {
     }));
   }
 
-  exportSqlite(siteId: string, canRead: (path: string) => boolean) {
-    return this.#read(siteId, engine => exportDataSqlite(engine.documents(canRead)));
+  /** `more` are documents that live elsewhere, such as the records of a site. */
+  exportSqlite(siteId: string, canRead: (path: string) => boolean, more: readonly DataDocument[] = []) {
+    return this.#read(siteId, engine => exportDataSqlite([...engine.documents(canRead), ...more]));
   }
 
   describeCopy(siteId: string, canRead: (path: string) => boolean) {

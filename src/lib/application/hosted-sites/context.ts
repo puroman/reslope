@@ -1,5 +1,5 @@
 // What a handler of Sites gets and returns. Handlers import this file and never the dispatcher, which imports them.
-import type { siteOperations, SiteOperationName } from "@reslope/contracts/site-operations";
+import type { GrantLimit, siteOperations, SiteOperationName } from "@reslope/contracts/site-operations";
 import type { z } from "zod";
 import type { Interface } from "@/lib/hosted-sites/ledger";
 import type { RbacQuery } from "@/lib/rbac-store";
@@ -29,6 +29,8 @@ export interface Context extends Preparation {
   /** Writes the entry of the log in the same transaction as the change. */
   record(change: Change): Promise<void>;
   notify(userId: string | null | undefined, message: string, siteId?: string | null): Promise<void>;
+  /** Counts this change against a limit of the token, for an operation that has one only with some of its inputs. */
+  spend(limit: GrantLimit): Promise<void>;
   /** Runs after the change is saved. */
   after(work: () => Promise<unknown>): void;
 }

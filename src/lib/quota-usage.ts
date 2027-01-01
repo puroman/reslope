@@ -7,6 +7,10 @@ export function storedBytesSql(where: string): string {
       WHERE s.purged_at IS NULL AND (${where}))
     + (SELECT COALESCE(SUM(d.byte_size), 0) FROM sites s JOIN site_data d ON d.site_id=s.id
       WHERE s.purged_at IS NULL AND (${where}))
+    + (SELECT COALESCE(SUM(m.bytes), 0) FROM sites s JOIN hosted_sites_media m ON m.site_id=s.id
+      WHERE m.deleted_at IS NULL AND s.purged_at IS NULL AND (${where}))
+    + (SELECT COALESCE(SUM(LENGTH(r.data)), 0) FROM sites s JOIN hosted_sites_revisions r ON r.site_id=s.id
+      WHERE s.purged_at IS NULL AND (${where}))
   )`;
 }
 

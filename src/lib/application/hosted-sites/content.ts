@@ -6,19 +6,22 @@ import { saveGrant } from "@/lib/hosted-sites/grants";
 import { readSetting } from "@/lib/hosted-sites/ledger";
 import { bump, isApproved, liveHosts, readState, recordPublication, setState } from "@/lib/hosted-sites/publishing";
 import { changeMainLink, getSiteSharing } from "@/lib/main-link";
+import { recordOf, revisionOf, stateAt } from "@/lib/hosted-sites/records";
 import { createId, toSite } from "@/lib/metadata-model";
 import { writeCommitAudit } from "@/lib/publication-commit";
 import { auditRow } from "@/lib/audit";
 import { changeOfficial } from "@/lib/sharing/official";
 import { actingAs, afterCommit, commitFiles, commitSite, discard, previewChange, stageChange, stageFiles, versionExists, type Staged } from "@/lib/site-content";
 import { assertMayPublish, followOfficial } from "@/lib/site-publishing";
+import { adopt, assertRecordsFit, publishOne } from "@/lib/site-records";
 import { checkRules, jsonSchema, starter, typeOf, versionManifest, versionRules, type SiteRules } from "@/lib/site-rules";
 import { getStorage, safeRelativePath } from "@/lib/storage";
 import type { Site } from "@/lib/types";
-import { openArtifact, requireHosts } from "./artifact";
+import { lockSuffix, openArtifact, requireHosts } from "./artifact";
 import type { Caller } from "./caller";
 import { handle, type Context } from "./context";
 import { hostViews } from "./hosts";
+import { restoreRecords } from "./records";
 
 const credentialOf = (caller: Caller | null) => ({ id: caller!.credentialId, userId: caller!.userId! });
 /** Read before the transaction, where the files are made ready. The transaction asks again. */
@@ -56,7 +59,7 @@ async function versionFor(site: Site, version: string | undefined) {
 async function assertPublishable({ q, caller }: Context, site: Site, version: string) {
   const { activated, requireReview } = await readState(q, site.id);
   if (activated) return assertMayPublish(q, site, credentialOf(caller), version);
-  await versionRules(site.id, version);
+  await assertRecordsFit(q, site.id, version, await versionRules(site.id, version));
   if (requireReview && !await isApproved(q, site.id, "version:" + version)) throw forbidden("review_required", "This site needs an approval of the exact version before it can be published.", { version });
 }
 async function setOfficial(context: Context, site: Site & { ownerId: string }, version: string | null, expectedRevision: number | undefined) {
@@ -69,6 +72,23 @@ async function setOfficial(context: Context, site: Site & { ownerId: string }, v
   else await recordPublication(q, site.id, "version", { before, after: version }, { userId: credential.userId, credentialId: credential.id }, now);
   await writeCommitAudit(q, auditRow(actingAs(credential, request).audit, site.id, version ?? before, version ? "official.set" : "official.clear"), now);
   return changed;
+}
+/** Revisions that go out together with a version are checked against the new one. All of it is one transaction. */
+async function prepareRecords(context: Context, site: Site & { ownerId: string }, version: string, records: { collection: string; record: string; revision: string }[]) {
+  const { q, caller, now } = context, rules = await versionRules(site.id, version), credential = credentialOf(caller), by = { userId: credential.userId, credentialId: credential.id };
+  await adopt(q, site, version, rules, Object.keys(rules.collections), by, now);
+  for (const { collection, record, revision } of records) {
+    const key = { siteId: site.id, collection, id: record };
+    await publishOne(q, site, await recordOf(q, key, lockSuffix(true)), await revisionOf(q, key, revision), { rules, by, now });
+  }
+}
+/** The last moment at which a version was official, or the moment after an entry of the history. */
+async function momentOf(q: Context["q"], siteId: string, version: string | undefined, publication: string | undefined) {
+  const [row] = await q(`SELECT generation FROM hosted_sites_publications WHERE site_id=$1 AND ${publication ? "id=$2" : "kind='version' AND after_id=$2"} ORDER BY generation DESC LIMIT 1`, [siteId, publication ?? version!]);
+  if (!row) throw conflict("never_published", publication ? "The history has no such entry." : "Only a version that was published before can come back this way.");
+  if (publication) return Number(row.generation);
+  const [next] = await q("SELECT MIN(generation) AS generation FROM hosted_sites_publications WHERE site_id=$1 AND kind='version' AND generation>$2", [siteId, Number(row.generation)]);
+  return next?.generation == null ? Number.MAX_SAFE_INTEGER : Number(next.generation) - 1;
 }
 async function openLink(context: Context, site: Site, audience: "public" | "anyone" | "private") {
   const { q, caller, request } = context, { policy } = await getSiteSharing(site, q);
@@ -141,19 +161,36 @@ export const contentHandlers = {
     },
   }),
   site_publish: handle("site_publish", {
-    async run(context, { slug, version, expectedRevision, audience }) {
+    async run(context, { slug, version, expectedRevision, audience, records }) {
       const { q, caller, now, record, notify } = context, site = await openArtifact(context, slug, "publish", { lock: true }), hosts = await liveHosts(q, site.id);
       requireHosts(caller, hosts);
       if (!await versionExists(site.id, version, q)) throw missing("Version");
+      await prepareRecords(context, site, version, records);
       await assertPublishable(context, site, version);
       const changed = await setOfficial(context, site, version, expectedRevision), before = audience && await openLink(context, changed, audience);
       // The link was opened by a folder or a default before. Somebody with the permission has decided now.
       if ((await readState(q, site.id)).held) { await setState(q, site.id, "held", false); await bump(q, site.id); }
-      await record({ site, target: version, before: { version: site.officialVersionId ?? null, ...(before && { access: before }) }, after: { version, ...(audience && { access: audience }), hosts } });
+      await record({ site, target: version, before: { version: site.officialVersionId ?? null, ...(before && { access: before }) }, after: { version, ...(audience && { access: audience }), hosts, ...(records.length && { records: records.map(one => `${one.collection}/${one.record}`) }) } });
       await notify(site.ownerId, `A version of "${site.title}" was published${hosts.length ? ` on ${hosts.join(", ")}` : ""}.`, site.id);
       const now2 = await reload(context, site.id), access = (await getSiteSharing(now2, q)).policy.audience;
       return { site: { ...about(now2), access, hosts: await hostViews(q, site.id, now) }, version,
         warnings: [...(["public", "anyone"].includes(access) ? [] : ["Only people with access can open the site. Publish with an audience, or open the main link, before a host name can serve it."])] };
+    },
+  }),
+  site_rollback: handle("site_rollback", {
+    async run(context, { slug, version, publication, records: withRecords, expectedRevision }) {
+      const { q, caller, now, record, notify } = context, site = await openArtifact(context, slug, "publish", { lock: true }), hosts = await liveHosts(q, site.id);
+      requireHosts(caller, hosts);
+      if (!version === !publication) throw invalid("invalid_input", "Name either a version or an entry of the history.");
+      const generation = await momentOf(q, site.id, version, publication), then = await stateAt(q, site.id, generation), target = then.version;
+      if (!target || !await versionExists(site.id, target, q)) throw conflict("no_version_then", "No version was published at that moment.");
+      // Records first: they are checked against the earlier version, and the version then against all records.
+      const records = withRecords ? await restoreRecords(context, site, await versionRules(site.id, target), then.records) : [];
+      await assertPublishable(context, site, target);
+      const changed = await setOfficial(context, site, target, expectedRevision);
+      await record({ site, target, before: { version: site.officialVersionId ?? null }, after: { version: target, generation, hosts, records: records.map(one => one.record) } });
+      await notify(site.ownerId, `"${site.title}" was rolled back to an earlier version${withRecords ? " and its records of that moment" : ""}.`, site.id);
+      return { site: { ...about(changed), hosts: await hostViews(q, site.id, now) }, version: target, records };
     },
   }),
   site_unpublish: handle("site_unpublish", {

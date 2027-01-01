@@ -9,6 +9,7 @@ import { shareTokenFromRequest } from "@/lib/share";
 import type { Session, Site } from "@/lib/types";
 import { createDataPolicy } from "./policy";
 import { getDataStore } from "./store";
+import { recordCollections } from "@/lib/application/hosted-sites/data-bridge";
 
 export type StagedForkData = {
   snapshot: SiteDataSnapshot | null;
@@ -38,13 +39,19 @@ async function copyAdmission(request: Request, sourceId: string, currentId: stri
   return admission;
 }
 
+/** The kept copy of a collection that became records is old. Records are copied with the export of the site content. */
+async function withoutRecords(siteId: string, allowed: (path: string) => boolean) {
+  const records = await recordCollections(siteId);
+  return (path: string) => allowed(path) && !records.has(path.slice(0, path.lastIndexOf("/")));
+}
+
 export async function inspectForkData(request: Request, source: Site, servedId?: string) {
   const admission = await runtimeAdmission(request, source.id, servedId);
   if (!admission || !hasData(admission)) return { state: "empty" as const };
   if (admission.current.id !== source.currentVersionId) throw new SourceChangedError();
   if (!await dataCopyAllowed(source.id)) return { state: "disabled" as const };
   const { canCopy } = createDataPolicy({ served: admission.served.capabilities, current: admission.current.capabilities, viewer: admission.access });
-  const { sourceKey, collections } = await getDataStore().describeCopy(source.id, canCopy);
+  const { sourceKey, collections } = await getDataStore().describeCopy(source.id, await withoutRecords(source.id, canCopy));
   const live = await copyAdmission(request, source.id, source.currentVersionId, servedId);
   if (live.servedVersionId !== admission.servedVersionId || live.access.level !== admission.access.level ||
       ((await readSiteDataPointer(rbacQuery, source.id))?.objectKey ?? null) !== sourceKey) throw new SourceChangedError();
@@ -55,7 +62,7 @@ export async function stageForkData(request: Request, source: Site, siteId: stri
   const admission = await copyAdmission(request, source.id, source.currentVersionId, servedId);
   const { canCopy } = createDataPolicy({ served: admission.served.capabilities, current: admission.current.capabilities, viewer: admission.access });
   const store = getDataStore();
-  const { sourceKey, snapshot } = await store.stageCopy(source.id, siteId, canCopy);
+  const { sourceKey, snapshot } = await store.stageCopy(source.id, siteId, await withoutRecords(source.id, canCopy));
   return {
     snapshot,
     async authorize() {

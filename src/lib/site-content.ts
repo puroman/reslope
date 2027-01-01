@@ -3,6 +3,7 @@ import { bindBackgroundSession } from "@/lib/background-session";
 import { apiAuditContext, auditRow } from "@/lib/audit";
 import { versionDeclares } from "@/lib/artifact-file";
 import { limits } from "@/lib/config";
+import type { CapabilityDeclaration } from "@reslope/contracts/capabilities";
 import { rbacQuery } from "@/lib/db";
 import { invalid } from "@/lib/hosted-sites/errors";
 import { createId, createSlug, type InsertVersionInput } from "@/lib/metadata-model";
@@ -42,6 +43,11 @@ function entryOf(rules: SiteRules): string {
   return entry;
 }
 
+/** Records answer to the data tools too. An author who declares no rules for them keeps them to the editors. */
+function withRecords(capabilities: CapabilityDeclaration | undefined, rules: SiteRules): CapabilityDeclaration | undefined {
+  return !Object.keys(rules.collections).length || capabilities?.db ? capabilities : { ...capabilities, db: { rules: [{ path: "", read: "admin", write: "admin" }] } };
+}
+
 async function store(siteId: string, files: Map<string, Uint8Array>, base: { version: string; files: string[]; drop: ReadonlySet<string> } | null, rules: SiteRules): Promise<Staged> {
   const storage = getPublisher(), id = createId("ver"), entry = entryOf(rules);
   try {
@@ -53,7 +59,7 @@ async function store(siteId: string, files: Map<string, Uint8Array>, base: { ver
     assertProjectSize(byteSize, limits.maxBytes);
     if (fileCount > limits.maxFiles) throw invalid("too_many_files", `A version may have up to ${limits.maxFiles} files.`);
     const { declared } = await versionDeclares(storage, siteId, id);
-    return { siteId, rules, version: { id, siteId, entry, byteSize, fileCount, source: base ? "edit" : "upload", ...declared } };
+    return { siteId, rules, version: { id, siteId, entry, byteSize, fileCount, source: base ? "edit" : "upload", ...declared, capabilities: withRecords(declared.capabilities, rules) } };
   } catch (error) {
     await storage.removeVersion(siteId, id).catch(() => {});
     throw error;

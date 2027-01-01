@@ -99,6 +99,21 @@ export type HostState =
 /** The rules and the names of the files of one version. Neither ever changes. */
 export interface SiteManifest { rules: string | null; files: string[] }
 
+/** A published record with its public fields alone. Times are ISO dates. */
+export interface PublicRecord {
+  id: string; collection: string; slug: string | null; locale: string; data: Record<string, unknown>; createdAt: string; updatedAt: string; publishedAt: string;
+  /** The published versions of it in each language, its own included. */
+  translations: { locale: string; slug: string | null }[];
+}
+export interface RecordQuery {
+  collection: string; locale?: string; slug?: string; filter?: { field: string; op: "eq" | "array-contains"; value: string | number | boolean };
+  orderBy?: [field: string, direction: "asc" | "desc"]; limit: number; offset: number;
+}
+/** An object of the media store that a published record shows. */
+export interface PublicMedia { id: string; url: string; type: string; width: number | null; height: number | null; alt: string; variants: { url: string; width: number; height: number }[] }
+/** `moved` is the slug that an old one redirects to. */
+export interface RecordAnswer { items: PublicRecord[]; total: number; moved?: string; media?: Record<string, PublicMedia> }
+
 /** The host and version have already been authorized. No request credentials cross this boundary. */
 export interface ApprovedPage {
   readonly version: string;

@@ -3,7 +3,7 @@ import { config } from "@/lib/config";
 import { VersionedS3Storage } from "@/lib/versioned-s3";
 import { openBucket, settings } from "./connect";
 import { Disk } from "./disk";
-import { attachments, generations, thumbnails } from "./rules/assets";
+import { attachments, generations, siteMedia, thumbnails } from "./rules/assets";
 import { generationKey, type StoragePathMode } from "./rules/paths";
 import { Versions } from "./rules/versions";
 
@@ -36,11 +36,12 @@ function connection(mode: StoragePathMode = "website") {
 
 function assets() {
   const { io } = connection();
-  return { attachments: attachments(io), thumbnails: thumbnails(io), generations: generations(io) };
+  return { attachments: attachments(io), thumbnails: thumbnails(io), generations: generations(io), media: siteMedia(io) };
 }
 let files: ReturnType<typeof assets> | undefined;
 export const getAttachments = () => (files ??= assets()).attachments;
 export const getThumbnails = () => (files ??= assets()).thumbnails;
+export const getMedia = () => (files ??= assets()).media;
 export const getGenerations = () => (files ??= assets()).generations;
 
 type RemoteExtras = Partial<Pick<VersionedS3Storage, "fileDigest" | "downloadUrl" | "exportDownloadUrl" | "reconcileContent">>;

@@ -1,12 +1,12 @@
 // Binds the rules of packages/sites to the files of a version. No other server file imports that package.
 import { config } from "@/lib/config";
-import { conflict, invalid } from "@/lib/hosted-sites/errors";
+import { invalid } from "@/lib/hosted-sites/errors";
 import { makeCanonical } from "@/lib/hosted-sites/hosts";
 import type { RbacQuery } from "@/lib/rbac-store";
 import { getStorage } from "@/lib/storage";
-import { jsonSchema, readRules, RULES_FILE, starter, typeOf, type SiteRules } from "@reslope/sites";
+import { addressOf, assetsOf, checkRecord, isMedia, jsonSchema, readRules, RULES_FILE, servesFile, spokenLocale, starter, storedLocale, typeOf, type SiteRules } from "@reslope/sites";
 
-export { jsonSchema, RULES_FILE, starter, typeOf, type SiteRules };
+export { addressOf, assetsOf, checkRecord, isMedia, jsonSchema, RULES_FILE, servesFile, spokenLocale, starter, storedLocale, typeOf, type SiteRules };
 const app = () => config.hostedSites?.app;
 
 export function checkRules(source: string | null, files: Iterable<string>): SiteRules {
@@ -19,9 +19,15 @@ export async function versionManifest(siteId: string, versionId: string): Promis
   const storage = getStorage(), files = await storage.list(siteId, versionId);
   return { rules: files.includes(RULES_FILE) ? Buffer.from(await storage.read(siteId, versionId, RULES_FILE)).toString("utf8") : null, files };
 }
+/** The files of a version never change, so neither do its rules. */
+const known = new Map<string, SiteRules>();
 export async function versionRules(siteId: string, versionId: string): Promise<SiteRules> {
-  const { rules, files } = await versionManifest(siteId, versionId);
-  return checkRules(rules, files);
+  const key = `${siteId}/${versionId}`, cached = known.get(key);
+  if (cached) return cached;
+  const { rules, files } = await versionManifest(siteId, versionId), checked = checkRules(rules, files);
+  if (known.size >= 200) known.delete(known.keys().next().value!);
+  known.set(key, checked);
+  return checked;
 }
 /** Refuses an upload with rules that could never be served. One without the file is an ordinary artifact. */
 export async function assertUploadRules(siteId: string, versionId: string): Promise<void> {
@@ -29,14 +35,6 @@ export async function assertUploadRules(siteId: string, versionId: string): Prom
   if (await getStorage().stat(siteId, versionId, RULES_FILE) === "file") await versionRules(siteId, versionId);
 }
 
-/** What has to hold before visitors see a version: valid rules, and a main address that belongs to this site. */
-export async function assertServable(q: RbacQuery, siteId: string, versionId: string): Promise<SiteRules> {
-  const rules = await versionRules(siteId, versionId), host = rules.site.canonicalHost;
-  if (host && !(await q("SELECT host FROM hosted_sites_bindings WHERE site_id=$1 AND host=$2 AND state IN ('on','off') AND staging=0", [siteId, host])).length) {
-    throw conflict("canonical_host_not_bound", `The rules name ${host} as the main address, and it is not bound to this site. Bind it first, without switching it on.`, { hostname: host });
-  }
-  return rules;
-}
 /** The main address that the rules of the live version name, if they name one. */
 export async function applyCanonical(q: RbacQuery, siteId: string, rules: SiteRules) {
   if (rules.site.canonicalHost) await makeCanonical(q, siteId, rules.site.canonicalHost);

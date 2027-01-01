@@ -48,7 +48,7 @@ export function siteHandler(config: SiteConfig, token: string, internal: string,
     throw new Error("Sites requires a private API address and RESLOPE_INTERNAL_TOKEN");
   }
   const ask = (path: string, query: Record<string, string>, signal: AbortSignal, headers = {}) => get(new URL(`/internal/sites/${path}?${new URLSearchParams(query)}`, base), {
-    headers: { ...headers, "X-Reslope-Internal": token }, redirect: "error", signal: AbortSignal.any([signal, AbortSignal.timeout(path === "file" ? 60_000 : 5000)]),
+    headers: { ...headers, "X-Reslope-Internal": token }, redirect: "error", signal: AbortSignal.any([signal, AbortSignal.timeout(path === "file" || path === "media" ? 60_000 : 5000)]),
   });
   /** Nothing means that the site is gone, which is not the same as an API that does not answer. */
   const given = async (answer: Response) => {
@@ -81,21 +81,25 @@ export function siteHandler(config: SiteConfig, token: string, internal: string,
   async function send(live: Live, page: Page, etag: string, visitor: Visitor) {
     const headers = new Headers({ ...page.headers, ETag: etag, ...(live.clear && CLEAR) });
     const asked = visitor.headers["if-none-match"];
-    if (page.status === 200 && asked?.split(",").some(one => one.trim().replace(/^W\//, "") === etag)) return new Response(null, { status: 304, headers });
-    if (!page.file) return new Response(visitor.method === "HEAD" ? null : page.body as BodyInit, { status: page.status, headers });
+    const path = page.file ?? page.media, same = page.status === 200 && asked?.split(",").some(one => one.trim().replace(/^W\//, "") === etag);
+    // An object can have gone offline. That it did not change is an answer only while it is still shown.
+    if (same && (!page.media || (await ask("media", { host: live.host, version: live.version, path: page.media }, visitor.signal, { Range: "bytes=0-0" })).ok)) return new Response(null, { status: 304, headers });
+    if (path === undefined || path === null) return new Response(visitor.method === "HEAD" ? null : page.body as BodyInit, { status: page.status, headers });
     headers.set("Accept-Ranges", "bytes");
     if (page.headers["Content-Type"] === "image/svg+xml") {
       headers.set("Vary", "Sec-Fetch-Dest");
       if (["document", "iframe", "frame", "embed", "object"].includes(String(visitor.headers["sec-fetch-dest"]))) headers.set("Content-Disposition", "attachment");
     }
-    if (visitor.method === "HEAD") return new Response(null, { headers });
-    const key = `${live.site} ${live.version} ${page.file}`, known = files.get(key), { range } = visitor.headers;
+    // The generation is part of the key of an object, because it can go offline while the version stays.
+    const key = page.media ? `${live.site} ${live.generation} media ${path}` : `${live.site} ${live.version} ${path}`, known = files.get(key), { range } = visitor.headers;
     const part = range && (!visitor.headers["if-range"] || visitor.headers["if-range"] === etag) ? { Range: range } : undefined;
-    if (known && !part) return new Response(known as BodyInit, { headers });
-    const answer = await ask("file", { host: live.host, version: live.version, path: page.file }, visitor.signal, part);
+    if (known && !part) return new Response(visitor.method === "HEAD" ? null : known as BodyInit, { headers });
+    if (visitor.method === "HEAD" && !page.media) return new Response(null, { headers });
+    const answer = await ask(page.media ? "media" : "file", { host: live.host, version: live.version, path }, visitor.signal, part);
     if (answer.status === 416) return new Response(null, { status: 416, headers: { "Content-Range": answer.headers.get("Content-Range") ?? "bytes */*", "Cache-Control": "no-store" } });
     const found = await given(answer), length = Number(found?.headers.get("Content-Length"));
     if (!found) return unavailable(404);
+    if (visitor.method === "HEAD") { await found.body?.cancel(); return new Response(null, { headers }); }
     if (found.status === 206) {
       headers.set("Content-Range", found.headers.get("Content-Range")!);
       return new Response(found.body, { status: 206, headers });
@@ -125,7 +129,7 @@ export function siteHandler(config: SiteConfig, token: string, internal: string,
       if (!own) return unavailable(404);
       const page = await serve(own, { file: path => fileOf(state, path, signal) }, { target: url, app: config.app, noindex: state.staging });
       if (page.status !== 200) return new Response(visitor.method === "HEAD" ? null : page.body as BodyInit, { status: page.status, headers: { ...page.headers, ...(state.clear && CLEAR) } });
-      const etag = page.file ? await tag(state.version, page.file, JSON.stringify(page.headers)) : await tag(page.body!, JSON.stringify(page.headers));
+      const etag = page.file || page.media ? await tag(page.media ?? state.version, page.file ?? "", JSON.stringify(page.headers)) : await tag(page.body!, JSON.stringify(page.headers));
       pages.set(key, { page, etag }, (page.body?.length ?? 0) + 1000);
       return await send(state, page, etag, visitor);
     } catch (error) {

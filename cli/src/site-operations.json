@@ -1349,6 +1349,39 @@
      "public",
      "anyone"
     ]
+   },
+   "records": {
+    "default": [],
+    "description": "Revisions to publish together with the version. They are checked against its fields.",
+    "maxItems": 200,
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "collection": {
+       "type": "string",
+       "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+       "description": "A collection that the rules declare, such as posts."
+      },
+      "record": {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9_.~:@+-]{1,200}$",
+       "description": "The ID of the record."
+      },
+      "revision": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 128,
+       "description": "The exact revision of the record."
+      }
+     },
+     "required": [
+      "collection",
+      "record",
+      "revision"
+     ],
+     "additionalProperties": false
+    }
    }
   },
   "required": [
@@ -1422,6 +1455,1505 @@
   "required": [
    "slug",
    "audience"
+  ]
+ },
+ {
+  "name": "site_history",
+  "summary": "List every change that visitors saw: versions, records and who published them.",
+  "method": "GET",
+  "path": "/api/v1/artifacts/{slug}/site/history",
+  "cli": "sites history",
+  "person": "member",
+  "scopes": [
+   "sites:write",
+   "sites:publish",
+   "sites:preview",
+   "sites:review"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "limit": {
+    "default": 50,
+    "type": "integer",
+    "minimum": 1,
+    "maximum": 200
+   },
+   "cursor": {
+    "description": "nextCursor of the previous page.",
+    "type": "string",
+    "maxLength": 500
+   }
+  },
+  "required": [
+   "slug"
+  ]
+ },
+ {
+  "name": "site_rollback",
+  "summary": "Go back to an earlier published version, and to the records of that moment if you ask for them.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/site/rollback",
+  "cli": "sites rollback",
+  "person": "member",
+  "scopes": [
+   "sites:publish"
+  ],
+  "destructive": true,
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "version": {
+    "description": "A version that was official before.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   },
+   "publication": {
+    "description": "An entry of the history, in place of a version. The site goes back to the moment after it.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   },
+   "records": {
+    "default": false,
+    "description": "Also put every record back to what was published then.",
+    "type": "boolean"
+   },
+   "expectedRevision": {
+    "description": "officialRevision as you read it. If somebody published since, nothing changes.",
+    "type": "integer",
+    "minimum": 0,
+    "maximum": 9007199254740991
+   }
+  },
+  "required": [
+   "slug"
+  ]
+ },
+ {
+  "name": "record_list",
+  "summary": "List the records of a site with their drafts and what is published.",
+  "method": "GET",
+  "path": "/api/v1/artifacts/{slug}/records",
+  "cli": "sites records list",
+  "person": "member",
+  "scopes": [
+   "sites:write",
+   "sites:publish",
+   "sites:preview",
+   "sites:review"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "collection": {
+    "type": "string",
+    "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+    "description": "A collection that the rules declare, such as posts."
+   },
+   "state": {
+    "description": "changed means published with a newer draft.",
+    "type": "string",
+    "enum": [
+     "draft",
+     "review",
+     "archived",
+     "published",
+     "changed"
+    ]
+   },
+   "locale": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 20,
+    "description": "A language of the site. The default is its main one."
+   },
+   "search": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 200
+   },
+   "limit": {
+    "default": 50,
+    "type": "integer",
+    "minimum": 1,
+    "maximum": 200
+   },
+   "cursor": {
+    "description": "nextCursor of the previous page.",
+    "type": "string",
+    "maxLength": 500
+   }
+  },
+  "required": [
+   "slug"
+  ]
+ },
+ {
+  "name": "record_get",
+  "summary": "Read a record: its latest draft, or the revision that you name.",
+  "method": "GET",
+  "path": "/api/v1/artifacts/{slug}/records/{collection}/{record}",
+  "cli": "sites records get",
+  "person": "member",
+  "scopes": [
+   "sites:write",
+   "sites:publish",
+   "sites:preview",
+   "sites:review"
+  ],
+  "address": [
+   "slug",
+   "collection",
+   "record"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "collection": {
+    "type": "string",
+    "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+    "description": "A collection that the rules declare, such as posts."
+   },
+   "record": {
+    "type": "string",
+    "pattern": "^[A-Za-z0-9_.~:@+-]{1,200}$",
+    "description": "The ID of the record."
+   },
+   "revision": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The exact revision of the record."
+   }
+  },
+  "required": [
+   "slug",
+   "collection",
+   "record"
+  ]
+ },
+ {
+  "name": "record_create",
+  "summary": "Write a new record, such as an article. It is a draft until it is published.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/records/{collection}",
+  "cli": "sites records create",
+  "person": "member",
+  "scopes": [
+   "sites:write"
+  ],
+  "address": [
+   "slug",
+   "collection"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "collection": {
+    "type": "string",
+    "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+    "description": "A collection that the rules declare, such as posts."
+   },
+   "id": {
+    "description": "An ID of your own. Without one the server makes it.",
+    "type": "string",
+    "pattern": "^[A-Za-z0-9_.~:@+-]{1,200}$"
+   },
+   "data": {
+    "type": "object",
+    "propertyNames": {
+     "type": "string",
+     "maxLength": 64
+    },
+    "additionalProperties": {
+     "$ref": "#/$defs/__schema0"
+    },
+    "description": "The fields of the record as JSON, such as {\"slug\": \"hello\", \"title\": \"Hello\"}."
+   },
+   "locale": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 20,
+    "description": "A language of the site. The default is its main one."
+   },
+   "translationOf": {
+    "description": "The record that this one translates.",
+    "anyOf": [
+     {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.~:@+-]{1,200}$",
+      "description": "The ID of the record."
+     },
+     {
+      "type": "null"
+     }
+    ]
+   },
+   "note": {
+    "description": "A note for the history.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 500
+   },
+   "version": {
+    "description": "The version whose fields count. The default is the latest one.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   },
+   "publish": {
+    "default": false,
+    "description": "Publish it at once as well. Needs sites:publish.",
+    "type": "boolean"
+   },
+   "publishAt": {
+    "description": "Publish exactly this revision at a time such as 2026-05-31T12:00:00Z. Needs sites:publish.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 40
+   }
+  },
+  "required": [
+   "slug",
+   "collection",
+   "data"
+  ]
+ },
+ {
+  "name": "record_save",
+  "summary": "Save a new draft of a record. Fields that you leave out stay, null removes one, and visitors see no change.",
+  "method": "PATCH",
+  "path": "/api/v1/artifacts/{slug}/records/{collection}/{record}",
+  "cli": "sites records save",
+  "person": "member",
+  "scopes": [
+   "sites:write"
+  ],
+  "address": [
+   "slug",
+   "collection",
+   "record"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "collection": {
+    "type": "string",
+    "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+    "description": "A collection that the rules declare, such as posts."
+   },
+   "record": {
+    "type": "string",
+    "pattern": "^[A-Za-z0-9_.~:@+-]{1,200}$",
+    "description": "The ID of the record."
+   },
+   "data": {
+    "type": "object",
+    "propertyNames": {
+     "type": "string",
+     "maxLength": 64
+    },
+    "additionalProperties": {
+     "$ref": "#/$defs/__schema0"
+    },
+    "description": "The fields of the record as JSON, such as {\"slug\": \"hello\", \"title\": \"Hello\"}."
+   },
+   "replace": {
+    "default": false,
+    "description": "The fields that you send are all that stays.",
+    "type": "boolean"
+   },
+   "expectedRevision": {
+    "description": "The latest revision that you read. If there is a newer one, nothing changes.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   },
+   "translationOf": {
+    "description": "The record that this one translates.",
+    "anyOf": [
+     {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.~:@+-]{1,200}$",
+      "description": "The ID of the record."
+     },
+     {
+      "type": "null"
+     }
+    ]
+   },
+   "note": {
+    "description": "A note for the history.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 500
+   },
+   "version": {
+    "description": "The version whose fields count. The default is the latest one.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   },
+   "publish": {
+    "default": false,
+    "description": "Publish it at once as well. Needs sites:publish.",
+    "type": "boolean"
+   },
+   "publishAt": {
+    "description": "Publish exactly this revision at a time such as 2026-05-31T12:00:00Z. Needs sites:publish.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 40
+   },
+   "redirectOldSlug": {
+    "default": false,
+    "description": "Redirect the earlier address when the slug changed.",
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "slug",
+   "collection",
+   "record",
+   "data"
+  ]
+ },
+ {
+  "name": "record_import",
+  "summary": "Write up to 200 records at once. Either all of them are saved or none.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/site/records/import",
+  "cli": "sites records import",
+  "person": "member",
+  "scopes": [
+   "sites:write"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "version": {
+    "description": "The version whose fields count. The default is the latest one.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   },
+   "records": {
+    "minItems": 1,
+    "maxItems": 200,
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "collection": {
+       "type": "string",
+       "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+       "description": "A collection that the rules declare, such as posts."
+      },
+      "id": {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9_.~:@+-]{1,200}$"
+      },
+      "data": {
+       "type": "object",
+       "propertyNames": {
+        "type": "string",
+        "maxLength": 64
+       },
+       "additionalProperties": {
+        "$ref": "#/$defs/__schema0"
+       },
+       "description": "The fields of the record as JSON, such as {\"slug\": \"hello\", \"title\": \"Hello\"}."
+      },
+      "locale": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 20,
+       "description": "A language of the site. The default is its main one."
+      },
+      "translationOf": {
+       "description": "The record that this one translates.",
+       "anyOf": [
+        {
+         "type": "string",
+         "pattern": "^[A-Za-z0-9_.~:@+-]{1,200}$",
+         "description": "The ID of the record."
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "note": {
+       "description": "A note for the history.",
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 500
+      }
+     },
+     "required": [
+      "collection",
+      "data"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "publish": {
+    "default": false,
+    "description": "Publish them at once as well. Needs sites:publish.",
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "slug",
+   "records"
+  ]
+ },
+ {
+  "name": "record_publish",
+  "summary": "Show one exact revision to visitors, now or at a time.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/records/{collection}/{record}/publish",
+  "cli": "sites records publish",
+  "person": "member",
+  "scopes": [
+   "sites:publish"
+  ],
+  "address": [
+   "slug",
+   "collection",
+   "record"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "collection": {
+    "type": "string",
+    "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+    "description": "A collection that the rules declare, such as posts."
+   },
+   "record": {
+    "type": "string",
+    "pattern": "^[A-Za-z0-9_.~:@+-]{1,200}$",
+    "description": "The ID of the record."
+   },
+   "revision": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The exact revision of the record."
+   },
+   "publishAt": {
+    "description": "Publish exactly this revision at a time such as 2026-05-31T12:00:00Z. Needs sites:publish.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 40
+   },
+   "redirectOldSlug": {
+    "default": false,
+    "description": "Redirect the earlier address when the slug changed.",
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "slug",
+   "collection",
+   "record",
+   "revision"
+  ]
+ },
+ {
+  "name": "record_unpublish",
+  "summary": "Take a record away from visitors. Its drafts and its history stay.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/records/{collection}/{record}/unpublish",
+  "cli": "sites records unpublish",
+  "person": "member",
+  "scopes": [
+   "sites:publish"
+  ],
+  "destructive": true,
+  "address": [
+   "slug",
+   "collection",
+   "record"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "collection": {
+    "type": "string",
+    "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+    "description": "A collection that the rules declare, such as posts."
+   },
+   "record": {
+    "type": "string",
+    "pattern": "^[A-Za-z0-9_.~:@+-]{1,200}$",
+    "description": "The ID of the record."
+   }
+  },
+  "required": [
+   "slug",
+   "collection",
+   "record"
+  ]
+ },
+ {
+  "name": "record_archive",
+  "summary": "Unpublish a record and put it away. A new draft brings it back.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/records/{collection}/{record}/archive",
+  "cli": "sites records archive",
+  "person": "member",
+  "scopes": [
+   "sites:publish"
+  ],
+  "destructive": true,
+  "address": [
+   "slug",
+   "collection",
+   "record"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "collection": {
+    "type": "string",
+    "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+    "description": "A collection that the rules declare, such as posts."
+   },
+   "record": {
+    "type": "string",
+    "pattern": "^[A-Za-z0-9_.~:@+-]{1,200}$",
+    "description": "The ID of the record."
+   }
+  },
+  "required": [
+   "slug",
+   "collection",
+   "record"
+  ]
+ },
+ {
+  "name": "record_delete",
+  "summary": "Delete a record with its history. One that was published before needs sites:publish.",
+  "method": "DELETE",
+  "path": "/api/v1/artifacts/{slug}/records/{collection}/{record}",
+  "cli": "sites records delete",
+  "person": "member",
+  "scopes": [
+   "sites:write"
+  ],
+  "destructive": true,
+  "address": [
+   "slug",
+   "collection",
+   "record"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "collection": {
+    "type": "string",
+    "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+    "description": "A collection that the rules declare, such as posts."
+   },
+   "record": {
+    "type": "string",
+    "pattern": "^[A-Za-z0-9_.~:@+-]{1,200}$",
+    "description": "The ID of the record."
+   }
+  },
+  "required": [
+   "slug",
+   "collection",
+   "record"
+  ]
+ },
+ {
+  "name": "record_revisions",
+  "summary": "List the revisions of a record, newest first.",
+  "method": "GET",
+  "path": "/api/v1/artifacts/{slug}/records/{collection}/{record}/revisions",
+  "cli": "sites records history",
+  "person": "member",
+  "scopes": [
+   "sites:write",
+   "sites:publish",
+   "sites:preview",
+   "sites:review"
+  ],
+  "address": [
+   "slug",
+   "collection",
+   "record"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "collection": {
+    "type": "string",
+    "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+    "description": "A collection that the rules declare, such as posts."
+   },
+   "record": {
+    "type": "string",
+    "pattern": "^[A-Za-z0-9_.~:@+-]{1,200}$",
+    "description": "The ID of the record."
+   },
+   "limit": {
+    "default": 50,
+    "type": "integer",
+    "minimum": 1,
+    "maximum": 200
+   },
+   "cursor": {
+    "description": "nextCursor of the previous page.",
+    "type": "string",
+    "maxLength": 500
+   }
+  },
+  "required": [
+   "slug",
+   "collection",
+   "record"
+  ]
+ },
+ {
+  "name": "record_restore",
+  "summary": "Make a new draft from an earlier revision. Visitors see no change.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/records/{collection}/{record}/restore",
+  "cli": "sites records restore",
+  "person": "member",
+  "scopes": [
+   "sites:write"
+  ],
+  "address": [
+   "slug",
+   "collection",
+   "record"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "collection": {
+    "type": "string",
+    "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+    "description": "A collection that the rules declare, such as posts."
+   },
+   "record": {
+    "type": "string",
+    "pattern": "^[A-Za-z0-9_.~:@+-]{1,200}$",
+    "description": "The ID of the record."
+   },
+   "revision": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The exact revision of the record."
+   },
+   "expectedRevision": {
+    "description": "The latest revision that you read. If there is a newer one, nothing changes.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   }
+  },
+  "required": [
+   "slug",
+   "collection",
+   "record",
+   "revision"
+  ]
+ },
+ {
+  "name": "record_rollback",
+  "summary": "Publish an earlier published revision again. It becomes a new revision, and your draft stays.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/records/{collection}/{record}/rollback",
+  "cli": "sites records rollback",
+  "person": "member",
+  "scopes": [
+   "sites:publish"
+  ],
+  "destructive": true,
+  "address": [
+   "slug",
+   "collection",
+   "record"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "collection": {
+    "type": "string",
+    "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+    "description": "A collection that the rules declare, such as posts."
+   },
+   "record": {
+    "type": "string",
+    "pattern": "^[A-Za-z0-9_.~:@+-]{1,200}$",
+    "description": "The ID of the record."
+   },
+   "revision": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The exact revision of the record."
+   }
+  },
+  "required": [
+   "slug",
+   "collection",
+   "record",
+   "revision"
+  ]
+ },
+ {
+  "name": "record_schedules",
+  "summary": "List the planned publications of a site and what became of them.",
+  "method": "GET",
+  "path": "/api/v1/artifacts/{slug}/site/schedules",
+  "cli": "sites records plans",
+  "person": "member",
+  "scopes": [
+   "sites:write",
+   "sites:publish",
+   "sites:preview",
+   "sites:review"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "state": {
+    "type": "string",
+    "enum": [
+     "waiting",
+     "done",
+     "cancelled",
+     "failed"
+    ]
+   }
+  },
+  "required": [
+   "slug"
+  ]
+ },
+ {
+  "name": "record_unschedule",
+  "summary": "Cancel the planned publication of a record.",
+  "method": "DELETE",
+  "path": "/api/v1/artifacts/{slug}/records/{collection}/{record}/schedule",
+  "cli": "sites records unplan",
+  "person": "member",
+  "scopes": [
+   "sites:publish"
+  ],
+  "address": [
+   "slug",
+   "collection",
+   "record"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "collection": {
+    "type": "string",
+    "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+    "description": "A collection that the rules declare, such as posts."
+   },
+   "record": {
+    "type": "string",
+    "pattern": "^[A-Za-z0-9_.~:@+-]{1,200}$",
+    "description": "The ID of the record."
+   }
+  },
+  "required": [
+   "slug",
+   "collection",
+   "record"
+  ]
+ },
+ {
+  "name": "slug_release",
+  "summary": "Free an earlier slug of a record, so that another record can have it. Its redirect ends.",
+  "method": "DELETE",
+  "path": "/api/v1/artifacts/{slug}/site/slugs/{collection}/{recordSlug}",
+  "cli": "sites records release-slug",
+  "person": "member",
+  "scopes": [
+   "sites:publish"
+  ],
+  "destructive": true,
+  "address": [
+   "slug",
+   "collection",
+   "recordSlug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "collection": {
+    "type": "string",
+    "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+    "description": "A collection that the rules declare, such as posts."
+   },
+   "recordSlug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 200,
+    "description": "The slug, such as my-first-post."
+   },
+   "locale": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 20,
+    "description": "A language of the site. The default is its main one."
+   }
+  },
+  "required": [
+   "slug",
+   "collection",
+   "recordSlug"
+  ]
+ },
+ {
+  "name": "data_copies",
+  "summary": "List the collections that moved from artifact data into records, and read the copy that was kept.",
+  "method": "GET",
+  "path": "/api/v1/artifacts/{slug}/site/data-copies",
+  "cli": "sites records copies",
+  "person": "member",
+  "scopes": [
+   "sites:write",
+   "sites:publish",
+   "sites:preview",
+   "sites:review"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "collection": {
+    "type": "string",
+    "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+    "description": "A collection that the rules declare, such as posts."
+   }
+  },
+  "required": [
+   "slug"
+  ]
+ },
+ {
+  "name": "data_copy_delete",
+  "summary": "Delete the kept copy of a collection that moved into records.",
+  "method": "DELETE",
+  "path": "/api/v1/artifacts/{slug}/site/data-copies/{collection}",
+  "cli": "sites records delete-copy",
+  "person": "member",
+  "scopes": [
+   "sites:publish"
+  ],
+  "destructive": true,
+  "address": [
+   "slug",
+   "collection"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "collection": {
+    "type": "string",
+    "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+    "description": "A collection that the rules declare, such as posts."
+   }
+  },
+  "required": [
+   "slug",
+   "collection"
+  ]
+ },
+ {
+  "name": "media_upload",
+  "summary": "Add a picture or a document to the media store of a site. It is private until published content shows it.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/site/media",
+  "cli": "sites media upload",
+  "person": "member",
+  "scopes": [
+   "sites:write"
+  ],
+  "file": "content",
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "content": {
+    "type": "string",
+    "minLength": 1,
+    "description": "The file as base64."
+   },
+   "name": {
+    "description": "The name of the file. It becomes part of its address.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 300
+   },
+   "alt": {
+    "type": "string",
+    "maxLength": 1000,
+    "description": "What the picture shows, for people who cannot see it."
+   }
+  },
+  "required": [
+   "slug",
+   "content"
+  ]
+ },
+ {
+  "name": "media_list",
+  "summary": "List the media store of a site.",
+  "method": "GET",
+  "path": "/api/v1/artifacts/{slug}/site/media",
+  "cli": "sites media list",
+  "person": "member",
+  "scopes": [
+   "sites:write",
+   "sites:publish",
+   "sites:preview",
+   "sites:review"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "search": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 200
+   },
+   "limit": {
+    "default": 50,
+    "type": "integer",
+    "minimum": 1,
+    "maximum": 200
+   },
+   "cursor": {
+    "description": "nextCursor of the previous page.",
+    "type": "string",
+    "maxLength": 500
+   }
+  },
+  "required": [
+   "slug"
+  ]
+ },
+ {
+  "name": "media_get",
+  "summary": "Show one object with its sizes and the published content that shows it.",
+  "method": "GET",
+  "path": "/api/v1/artifacts/{slug}/site/media/{media}",
+  "cli": "sites media show",
+  "person": "member",
+  "scopes": [
+   "sites:write",
+   "sites:publish",
+   "sites:preview",
+   "sites:review"
+  ],
+  "address": [
+   "slug",
+   "media"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "media": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "pattern": "^med_[A-Za-z0-9]+$",
+    "description": "The ID of the media object, such as med_1a2b."
+   }
+  },
+  "required": [
+   "slug",
+   "media"
+  ]
+ },
+ {
+  "name": "media_read",
+  "summary": "Read the file of an object as base64.",
+  "method": "GET",
+  "path": "/api/v1/artifacts/{slug}/site/media/{media}/content",
+  "cli": "sites media read",
+  "person": "member",
+  "scopes": [
+   "sites:write",
+   "sites:publish",
+   "sites:preview",
+   "sites:review"
+  ],
+  "address": [
+   "slug",
+   "media"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "media": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "pattern": "^med_[A-Za-z0-9]+$",
+    "description": "The ID of the media object, such as med_1a2b."
+   },
+   "width": {
+    "description": "A smaller version, by its width.",
+    "type": "integer",
+    "minimum": 1,
+    "maximum": 10000
+   }
+  },
+  "required": [
+   "slug",
+   "media"
+  ]
+ },
+ {
+  "name": "media_update",
+  "summary": "Change the description of an object that is not published.",
+  "method": "PATCH",
+  "path": "/api/v1/artifacts/{slug}/site/media/{media}",
+  "cli": "sites media update",
+  "person": "member",
+  "scopes": [
+   "sites:write"
+  ],
+  "address": [
+   "slug",
+   "media"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "media": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "pattern": "^med_[A-Za-z0-9]+$",
+    "description": "The ID of the media object, such as med_1a2b."
+   },
+   "alt": {
+    "type": "string",
+    "maxLength": 1000,
+    "description": "What the picture shows, for people who cannot see it."
+   }
+  },
+  "required": [
+   "slug",
+   "media",
+   "alt"
+  ]
+ },
+ {
+  "name": "media_replace",
+  "summary": "Add a new object in place of another. Content that names the old one keeps it until you change it.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/site/media/{media}/replace",
+  "cli": "sites media replace",
+  "person": "member",
+  "scopes": [
+   "sites:write"
+  ],
+  "file": "content",
+  "address": [
+   "slug",
+   "media"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "media": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "pattern": "^med_[A-Za-z0-9]+$",
+    "description": "The ID of the media object, such as med_1a2b."
+   },
+   "content": {
+    "type": "string",
+    "minLength": 1,
+    "description": "The file as base64."
+   },
+   "name": {
+    "description": "The name of the file. It becomes part of its address.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 300
+   },
+   "alt": {
+    "type": "string",
+    "maxLength": 1000,
+    "description": "What the picture shows, for people who cannot see it."
+   }
+  },
+  "required": [
+   "slug",
+   "media",
+   "content"
+  ]
+ },
+ {
+  "name": "media_delete",
+  "summary": "Delete an object and its file. Published content must not show it any more.",
+  "method": "DELETE",
+  "path": "/api/v1/artifacts/{slug}/site/media/{media}",
+  "cli": "sites media delete",
+  "person": "member",
+  "scopes": [
+   "sites:write"
+  ],
+  "destructive": true,
+  "address": [
+   "slug",
+   "media"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "media": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "pattern": "^med_[A-Za-z0-9]+$",
+    "description": "The ID of the media object, such as med_1a2b."
+   }
+  },
+  "required": [
+   "slug",
+   "media"
+  ]
+ },
+ {
+  "name": "content_export",
+  "summary": "Read all records and the list of the media store as one JSON document, to copy or keep.",
+  "method": "GET",
+  "path": "/api/v1/artifacts/{slug}/site/content",
+  "cli": "sites content export",
+  "person": "member",
+  "scopes": [
+   "sites:write",
+   "sites:publish",
+   "sites:preview",
+   "sites:review"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "media": {
+    "description": "With the files of the media store as base64.",
+    "type": [
+     "string",
+     "boolean"
+    ]
+   }
+  },
+  "required": [
+   "slug"
+  ]
+ },
+ {
+  "name": "content_import",
+  "summary": "Write the records and media of an export into this site, as drafts unless you publish them. Either all of it is saved or none.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/site/content",
+  "cli": "sites content import",
+  "person": "member",
+  "scopes": [
+   "sites:write"
+  ],
+  "file": "content",
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "content": {
+    "type": "object",
+    "properties": {
+     "format": {
+      "type": "string",
+      "const": "reslope-site-content"
+     },
+     "formatVersion": {
+      "type": "number",
+      "const": 1
+     },
+     "records": {
+      "default": [],
+      "maxItems": 5000,
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "collection": {
+         "type": "string",
+         "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+         "description": "A collection that the rules declare, such as posts."
+        },
+        "id": {
+         "type": "string",
+         "pattern": "^[A-Za-z0-9_.~:@+-]{1,200}$"
+        },
+        "locale": {
+         "anyOf": [
+          {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 20,
+           "description": "A language of the site. The default is its main one."
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "translationOf": {
+         "anyOf": [
+          {
+           "type": "string",
+           "pattern": "^[A-Za-z0-9_.~:@+-]{1,200}$"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "data": {
+         "type": "object",
+         "propertyNames": {
+          "type": "string",
+          "maxLength": 64
+         },
+         "additionalProperties": {
+          "$ref": "#/$defs/__schema0"
+         },
+         "description": "The fields of the record as JSON, such as {\"slug\": \"hello\", \"title\": \"Hello\"}."
+        },
+        "published": {
+         "anyOf": [
+          {
+           "type": "object",
+           "propertyNames": {
+            "type": "string",
+            "maxLength": 64
+           },
+           "additionalProperties": {
+            "$ref": "#/$defs/__schema0"
+           },
+           "description": "The fields of the record as JSON, such as {\"slug\": \"hello\", \"title\": \"Hello\"}."
+          },
+          {
+           "type": "null"
+          }
+         ]
+        }
+       },
+       "required": [
+        "collection",
+        "id",
+        "data"
+       ]
+      }
+     },
+     "media": {
+      "default": [],
+      "maxItems": 2000,
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 128
+        },
+        "name": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 300
+        },
+        "alt": {
+         "default": "",
+         "type": "string",
+         "maxLength": 1000
+        },
+        "base64": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "id",
+        "name"
+       ]
+      }
+     }
+    },
+    "required": [
+     "format",
+     "formatVersion"
+    ],
+    "description": "The JSON of an export."
+   },
+   "publish": {
+    "default": false,
+    "description": "Publish what was published in the export. Needs sites:publish.",
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "slug",
+   "content"
   ]
  },
  {

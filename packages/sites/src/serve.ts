@@ -23,6 +23,8 @@ export interface Page {
   /** The page itself, or the file that the caller sends. */
   body: Uint8Array | null;
   file: string | null;
+  /** The address below /_media/ of an object that the caller sends. */
+  media?: string;
 }
 
 const age = (seconds: number) => seconds ? `public, max-age=${seconds}` : "public, max-age=0, no-cache";
@@ -56,6 +58,12 @@ export async function serve(rules: SiteRules, source: Source, visit: Visit): Pro
     return { status: answer.status, headers: { Location: to, "Cache-Control": visit.preview ? "no-store" : "public, max-age=0, no-cache" }, body: null, file: null };
   }
   if (answer.kind === "gone") return absent(410);
+  if (answer.kind === "media") {
+    // It stops with the last publication that shows it, so a browser always asks again.
+    const type = typeOf(answer.path), result: Page = { status: 200, headers: headers(type, "public, max-age=0, no-cache"), body: null, file: null, media: answer.path };
+    if (!/^image\/|\/pdf$/.test(type)) result.headers["Content-Disposition"] = "attachment";
+    return result;
+  }
   if (answer.kind !== "file") return absent(404);
   const type = typeOf(answer.file);
   if (isPage(type)) {

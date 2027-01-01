@@ -14,6 +14,7 @@ import { allowsArtifactPublish, declaresArtifact, declaresComments, declaresDown
 import { z } from "zod";
 import { errorResponse, privateJson, PayloadTooLargeError, readBodyWithinUploadLimit } from "@/lib/api-http";
 import { checkConnectorRunLimit, runConnector } from "@/lib/application/connector-runner";
+import { recordCollections, recordDocuments, withRecords, writeRecords, writesRecords } from "@/lib/application/hosted-sites/data-bridge";
 import { connectorRunResponse } from "@/lib/application/site-connectors";
 import { assertSessionCurrent } from "@/lib/authorized-commit";
 import { connectorStatus, readSiteConnectors } from "@/lib/site-connectors";
@@ -40,6 +41,7 @@ import { publicationPolicy } from "@/lib/publication-policy";
 import { isTokenSession, presentsToken } from "@/lib/publish-token";
 import { memberRole, recordRbacAudit } from "@/lib/rbac-access";
 import type { RbacQuery } from "@/lib/rbac-store";
+import type { Site } from "@/lib/types";
 import { checkRateLimit, clientKey, RateLimitError, withRetryAfter } from "@/lib/ratelimit";
 import { csrfSafe, isSameOrigin } from "@/lib/session";
 import { canReadVersion, requestShareAccess } from "@/lib/share";
@@ -260,8 +262,12 @@ export const describe = dataHandler(async (request, siteId) => {
   limitAnonymousRead(request, admission);
   const { canRead, manager } = accessPolicy(request, admission, queryLevel(request));
   await auditManagement(request, admission, "site.data.read");
+  const moved = await recordCollections(siteId), records = await recordDocuments(admission.site, moved, manager, canRead);
+  const stored = await getDataStore().describe(siteId, { canRead, includeTotalBytes: manager });
   const description: ArtifactDataDescription = {
-    ...await getDataStore().describe(siteId, { canRead, includeTotalBytes: manager }),
+    ...stored,
+    collections: [...stored.collections.filter(({ path }) => !moved.has(path)),
+      ...Array.from(moved, path => ({ path, count: records.filter(one => one.path.startsWith(path + "/")).length })).filter(({ count }) => count)],
     rules: {
       served: admission.served.capabilities.db?.rules ?? [],
       current: admission.current.capabilities.db?.rules ?? [],
@@ -299,21 +305,24 @@ export const read = dataHandler(async (request, siteId) => {
     const result: ArtifactDataProfiles = { profiles: await scopedProfileRead(request, admission, { ids: input.ids ?? [] }) };
     return privateJson(result);
   }
-  const response = await readDocuments(siteId, input, context);
+  const response = await readDocuments(admission.site, input, context);
   if (!await stillAdmitted(request, admission)) notFound();
   return response;
 });
 
-async function readDocuments(siteId: string, input: Exclude<z.infer<typeof dataReadRequest>, { action: "profiles" }>,
+async function readDocuments(site: Site, input: Exclude<z.infer<typeof dataReadRequest>, { action: "profiles" }>,
   context: ReturnType<typeof accessPolicy>) {
+  const siteId = site.id;
   if (input.action === "get") {
-    const key = logicalPath(input.path, parseDocumentPath);
-    const result: ArtifactDataGet = { document: context.canRead(key) ? await getDataStore().get(siteId, key) : null };
-    return privateJson(result);
+    const key = logicalPath(input.path, parseDocumentPath), collection = key.slice(0, key.lastIndexOf("/"));
+    const document = !context.canRead(key) ? null : (await recordCollections(siteId)).has(collection) ? await withRecords(site, collection, context.manager, engine => engine.get(key)) : await getDataStore().get(siteId, key);
+    return privateJson({ document } satisfies ArtifactDataGet);
   }
   const { action, path, as_level: _asLevel, ...options } = input;
   const store = getDataStore();
-  const page: ArtifactDataPage = action === "list"
+  const page: ArtifactDataPage = (await recordCollections(siteId)).has(path)
+    ? await withRecords(site, path, context.manager, engine => engine[action](path, options, context))
+    : action === "list"
     ? await store.list(siteId, path, options, context)
     : await store.query(siteId, path, options, context);
   return privateJson(page);
@@ -524,7 +533,7 @@ export const runAction = dataHandler(async (request, siteId) => {
     return writeDocuments(request, admission, { name: input.name, operation: resolved });
   }
   await auditManagement(request, admission, "site.data.read");
-  const response = await readDocuments(siteId, resolved, accessPolicy(request, admission));
+  const response = await readDocuments(admission.site, resolved, accessPolicy(request, admission));
   if (!await stillAdmitted(request, admission)) notFound();
   return response;
 });
@@ -628,7 +637,9 @@ async function writeDocuments(request: Request, admission: Admission, named?: Na
   const callerId = named ? `action:${named.name}:${viewerId}` : page && key?.startsWith("page:") ? `page:${viewerId}` : viewerId;
   let result: DataWriteResult;
   try {
-    result = await getDataStore().write(siteId, {
+    const records = await writesRecords(admission.site, writes.map(({ path }) => path));
+    if (records && !isDataManager(as_level ?? admission.access.level)) throw new DocumentEngineError("invalid_argument", "Only editors can write to a content collection.");
+    result = records ? await writeRecords(siteId, input, session, async () => { await authorize(); }) : await getDataStore().write(siteId, {
       ...input, updatedBy: viewerId,
       idempotency: key === null ? undefined : { key, callerId },
       authorizeCommit: async () => { await authorize(); },
@@ -658,9 +669,10 @@ export async function prepareArtifactDataExport(
   if (!manager || !admission.session) throw new DataHttpError(403, "not_granted", "Data manager access required.");
   if (format !== "json" && (format !== "sqlite" || collection !== undefined)) invalid("Invalid data export format.");
   const key = format === "json" ? logicalPath(collection, parseCollectionPath) : undefined;
+  const moved = await recordCollections(siteId), records = await recordDocuments(admission.site, key === undefined ? moved : moved.has(key) ? [key] : [], true, canRead);
   const bytes = key === undefined
-    ? await getDataStore().exportSqlite(siteId, canRead)
-    : Buffer.from(JSON.stringify(await getDataStore().exportCollection(siteId, key, canRead) satisfies ArtifactDataCollection));
+    ? await getDataStore().exportSqlite(siteId, path => !moved.has(path.slice(0, path.lastIndexOf("/"))) && canRead(path), records)
+    : Buffer.from(JSON.stringify((moved.has(key) ? { collection: key, generation: 0, documents: records } : await getDataStore().exportCollection(siteId, key, canRead)) satisfies ArtifactDataCollection));
 
   const refreshed = accessPolicy(request, await admit(request, siteId, versionId), asLevel, includeSelf);
   if (!refreshed.manager) throw new DataHttpError(403, "not_granted", "Data manager access required.");

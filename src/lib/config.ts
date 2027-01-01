@@ -45,6 +45,11 @@ export const limits = {
   get archiveReader() { return raw("ARCHIVE_READER") || "dist-archive/reader"; },
   get archiveMaxBytes() { return positive("ARCHIVE_MAX_BYTES", 100 * 1024 ** 2); },
   get maxBytes() { return positive("MAX_BYTES", DEFAULT_UPLOAD_LIMITS.maxBytes); },
+  get siteMediaBytes() { return positive("SITES_MEDIA_MAX_BYTES", 20 * 1024 ** 2, 1, true); },
+  /** How long an object stays that nothing names any more. */
+  get siteMediaDays() { return positive("SITES_MEDIA_RETENTION_DAYS", 30, 1, true); },
+  /** How many drafts of one record stay. Published revisions always do. */
+  get siteDrafts() { return positive("SITES_DRAFT_REVISIONS", 100, 1, true); },
   get maxFiles() { return positive("MAX_FILES", DEFAULT_UPLOAD_LIMITS.maxFiles); },
   get maxFileBytes() { return positive("MAX_FILE_BYTES", DEFAULT_UPLOAD_LIMITS.maxFileBytes); },
   get inlineUploadMaxBytes() { return positive("INLINE_UPLOAD_MAX_BYTES", DEFAULT_INLINE_BODY_MAX_BYTES); },

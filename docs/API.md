@@ -364,6 +364,34 @@ They answer 404 `sites_disabled` while `RESLOPE_SITES` is off.
 | `POST /api/v1/artifacts/<slug>/site/publish` | Make one exact version the official one. Every host name that is on shows it at once. | `sites:publish`, the owner in person |
 | `POST /api/v1/artifacts/<slug>/site/unpublish` | Clear the official version. The site is offline on every host name from the next request. | `sites:publish`, the owner in person |
 | `PUT /api/v1/artifacts/<slug>/site/access` | Open the main link of a site to everybody, or close it. A closed site is offline on every host name. | `sites:publish`, the owner in person |
+| `GET /api/v1/artifacts/<slug>/site/history` | List every change that visitors saw: versions, records and who published them. | `sites:write`, `sites:publish`, `sites:preview`, `sites:review`, the owner in person |
+| `POST /api/v1/artifacts/<slug>/site/rollback` | Go back to an earlier published version, and to the records of that moment if you ask for them. | `sites:publish`, the owner in person |
+| `GET /api/v1/artifacts/<slug>/records` | List the records of a site with their drafts and what is published. | `sites:write`, `sites:publish`, `sites:preview`, `sites:review`, the owner in person |
+| `GET /api/v1/artifacts/<slug>/records/<collection>/<record>` | Read a record: its latest draft, or the revision that you name. | `sites:write`, `sites:publish`, `sites:preview`, `sites:review`, the owner in person |
+| `POST /api/v1/artifacts/<slug>/records/<collection>` | Write a new record, such as an article. It is a draft until it is published. | `sites:write`, the owner in person |
+| `PATCH /api/v1/artifacts/<slug>/records/<collection>/<record>` | Save a new draft of a record. Fields that you leave out stay, null removes one, and visitors see no change. | `sites:write`, the owner in person |
+| `POST /api/v1/artifacts/<slug>/site/records/import` | Write up to 200 records at once. Either all of them are saved or none. | `sites:write`, the owner in person |
+| `POST /api/v1/artifacts/<slug>/records/<collection>/<record>/publish` | Show one exact revision to visitors, now or at a time. | `sites:publish`, the owner in person |
+| `POST /api/v1/artifacts/<slug>/records/<collection>/<record>/unpublish` | Take a record away from visitors. Its drafts and its history stay. | `sites:publish`, the owner in person |
+| `POST /api/v1/artifacts/<slug>/records/<collection>/<record>/archive` | Unpublish a record and put it away. A new draft brings it back. | `sites:publish`, the owner in person |
+| `DELETE /api/v1/artifacts/<slug>/records/<collection>/<record>` | Delete a record with its history. One that was published before needs sites:publish. | `sites:write`, the owner in person |
+| `GET /api/v1/artifacts/<slug>/records/<collection>/<record>/revisions` | List the revisions of a record, newest first. | `sites:write`, `sites:publish`, `sites:preview`, `sites:review`, the owner in person |
+| `POST /api/v1/artifacts/<slug>/records/<collection>/<record>/restore` | Make a new draft from an earlier revision. Visitors see no change. | `sites:write`, the owner in person |
+| `POST /api/v1/artifacts/<slug>/records/<collection>/<record>/rollback` | Publish an earlier published revision again. It becomes a new revision, and your draft stays. | `sites:publish`, the owner in person |
+| `GET /api/v1/artifacts/<slug>/site/schedules` | List the planned publications of a site and what became of them. | `sites:write`, `sites:publish`, `sites:preview`, `sites:review`, the owner in person |
+| `DELETE /api/v1/artifacts/<slug>/records/<collection>/<record>/schedule` | Cancel the planned publication of a record. | `sites:publish`, the owner in person |
+| `DELETE /api/v1/artifacts/<slug>/site/slugs/<collection>/<recordSlug>` | Free an earlier slug of a record, so that another record can have it. Its redirect ends. | `sites:publish`, the owner in person |
+| `GET /api/v1/artifacts/<slug>/site/data-copies` | List the collections that moved from artifact data into records, and read the copy that was kept. | `sites:write`, `sites:publish`, `sites:preview`, `sites:review`, the owner in person |
+| `DELETE /api/v1/artifacts/<slug>/site/data-copies/<collection>` | Delete the kept copy of a collection that moved into records. | `sites:publish`, the owner in person |
+| `POST /api/v1/artifacts/<slug>/site/media` | Add a picture or a document to the media store of a site. It is private until published content shows it. | `sites:write`, the owner in person |
+| `GET /api/v1/artifacts/<slug>/site/media` | List the media store of a site. | `sites:write`, `sites:publish`, `sites:preview`, `sites:review`, the owner in person |
+| `GET /api/v1/artifacts/<slug>/site/media/<media>` | Show one object with its sizes and the published content that shows it. | `sites:write`, `sites:publish`, `sites:preview`, `sites:review`, the owner in person |
+| `GET /api/v1/artifacts/<slug>/site/media/<media>/content` | Read the file of an object as base64. | `sites:write`, `sites:publish`, `sites:preview`, `sites:review`, the owner in person |
+| `PATCH /api/v1/artifacts/<slug>/site/media/<media>` | Change the description of an object that is not published. | `sites:write`, the owner in person |
+| `POST /api/v1/artifacts/<slug>/site/media/<media>/replace` | Add a new object in place of another. Content that names the old one keeps it until you change it. | `sites:write`, the owner in person |
+| `DELETE /api/v1/artifacts/<slug>/site/media/<media>` | Delete an object and its file. Published content must not show it any more. | `sites:write`, the owner in person |
+| `GET /api/v1/artifacts/<slug>/site/content` | Read all records and the list of the media store as one JSON document, to copy or keep. | `sites:write`, `sites:publish`, `sites:preview`, `sites:review`, the owner in person |
+| `POST /api/v1/artifacts/<slug>/site/content` | Write the records and media of an export into this site, as drafts unless you publish them. Either all of it is saved or none. | `sites:write`, the owner in person |
 | `GET /api/v1/me/sites/domains` | List the domains whose host names you can bind. | `sites:bind`, `sites:write`, the owner in person |
 | `POST /api/v1/artifacts/<slug>/hosts` | Bind a host name from a verified domain to your artifact. It serves nothing until it is switched on. | `sites:bind`, `domains:admin`, the owner in person |
 | `PATCH /api/v1/artifacts/<slug>/hosts/<hostname>` | Make a host name the main address, or turn it into a staging address and back. | `sites:bind`, the owner in person |

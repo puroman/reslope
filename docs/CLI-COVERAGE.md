@@ -17,8 +17,8 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Shared data and live connectors | 18 | 3 | 0 |
 | Workspaces | 14 | 0 | 0 |
 | Running the server | 29 | 0 | 0 |
-| Sites on their own host names | 41 | 0 | 0 |
-| **All** | 280 | 9 | 0 |
+| Sites on their own host names | 69 | 0 | 0 |
+| **All** | 308 | 9 | 0 |
 
 ## Signing in and accounts
 
@@ -362,6 +362,34 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Make one exact version the official one | site owner | `reslope sites publish` | `reslope_sites_write` |
 | Clear the official version | site owner | `reslope sites unpublish` | `reslope_sites_write` |
 | Open the main link of a site to everybody, or close it | site owner | `reslope sites access` | `reslope_sites_write` |
+| List every change that visitors saw: versions, records and who published them | site owner | `reslope sites history` | `reslope_sites_read` |
+| Go back to an earlier published version, and to the records of that moment if you ask for them | site owner | `reslope sites rollback` | `reslope_sites_write` |
+| List the records of a site with their drafts and what is published | site owner | `reslope sites records list` | `reslope_sites_read` |
+| Read a record: its latest draft, or the revision that you name | site owner | `reslope sites records get` | `reslope_sites_read` |
+| Write a new record, such as an article | site owner | `reslope sites records create` | `reslope_sites_write` |
+| Save a new draft of a record | site owner | `reslope sites records save` | `reslope_sites_write` |
+| Write up to 200 records at once | site owner | `reslope sites records import` | `reslope_sites_write` |
+| Show one exact revision to visitors, now or at a time | site owner | `reslope sites records publish` | `reslope_sites_write` |
+| Take a record away from visitors | site owner | `reslope sites records unpublish` | `reslope_sites_write` |
+| Unpublish a record and put it away | site owner | `reslope sites records archive` | `reslope_sites_write` |
+| Delete a record with its history | site owner | `reslope sites records delete` | `reslope_sites_write` |
+| List the revisions of a record, newest first | site owner | `reslope sites records history` | `reslope_sites_read` |
+| Make a new draft from an earlier revision | site owner | `reslope sites records restore` | `reslope_sites_write` |
+| Publish an earlier published revision again | site owner | `reslope sites records rollback` | `reslope_sites_write` |
+| List the planned publications of a site and what became of them | site owner | `reslope sites records plans` | `reslope_sites_read` |
+| Cancel the planned publication of a record | site owner | `reslope sites records unplan` | `reslope_sites_write` |
+| Free an earlier slug of a record, so that another record can have it | site owner | `reslope sites records release-slug` | `reslope_sites_write` |
+| List the collections that moved from artifact data into records, and read the copy that was kept | site owner | `reslope sites records copies` | `reslope_sites_read` |
+| Delete the kept copy of a collection that moved into records | site owner | `reslope sites records delete-copy` | `reslope_sites_write` |
+| Add a picture or a document to the media store of a site | site owner | `reslope sites media upload` | `reslope_sites_write` |
+| List the media store of a site | site owner | `reslope sites media list` | `reslope_sites_read` |
+| Show one object with its sizes and the published content that shows it | site owner | `reslope sites media show` | `reslope_sites_read` |
+| Read the file of an object as base64 | site owner | `reslope sites media read` | `reslope_sites_read` |
+| Change the description of an object that is not published | site owner | `reslope sites media update` | `reslope_sites_write` |
+| Add a new object in place of another | site owner | `reslope sites media replace` | `reslope_sites_write` |
+| Delete an object and its file | site owner | `reslope sites media delete` | `reslope_sites_write` |
+| Read all records and the list of the media store as one JSON document, to copy or keep | site owner | `reslope sites content export` | `reslope_sites_read` |
+| Write the records and media of an export into this site, as drafts unless you publish them | site owner | `reslope sites content import` | `reslope_sites_write` |
 | List the domains whose host names you can bind | site owner | `reslope sites domains` | `reslope_sites_read` |
 | Bind a host name from a verified domain to your artifact | site owner | `reslope sites bind` | `reslope_sites_write` |
 | Make a host name the main address, or turn it into a staging address and back | site owner | `reslope sites host` | `reslope_sites_write` |

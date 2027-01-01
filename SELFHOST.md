@@ -367,6 +367,8 @@ by default, and then nothing in the proxy or the app changes.
 | `RESLOPE_SITES_SAME_SITE` | `deny` keeps sites off the app's registrable domain. `allow` works only on a server with one account, and a stored choice of an administrator wins. |
 | `RESLOPE_SITES_DNS_SERVERS`, `RESLOPE_SITES_ADDRESSES` | The DNS servers that answer the domain checks, and the public addresses of this server, both with commas. Empty uses the server's DNS and the addresses of `RESLOPE_DOMAIN`. |
 | `RESLOPE_SITES_TLS_ADDRESS` | Where the API can read the certificates in use, `caddy:443` by default. |
+| `RESLOPE_SITES_DRAFT_REVISIONS` | How many drafts of one record stay, 100 by default. Published revisions always do. |
+| `RESLOPE_SITES_MEDIA_MAX_BYTES`, `RESLOPE_SITES_MEDIA_RETENTION_DAYS` | The largest picture or document of a site, 20 MiB by default, and after how many days one that nothing uses is removed, 30 by default. |
 | `RESLOPE_MANAGEMENT_OIDC_AUDIENCE`, `RESLOPE_MANAGEMENT_OIDC_SCOPE` | Let an agent exchange a token of your OIDC provider for a management credential of the same person. The audience must differ from `RESLOPE_OIDC_CLIENT_ID`. |
 
 Use other registrable domains than the app's for these three domains. Previews

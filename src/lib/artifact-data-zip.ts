@@ -6,6 +6,8 @@ import type { Version } from "@/lib/types";
 
 const DATA_DIRECTORY = ".artifact-data";
 const DATA_FILE = `${DATA_DIRECTORY}/snapshot.sqlite`;
+/** A file that goes next to the data, such as the records of a site. */
+export interface Extra { path: string; size: number; read(): Promise<Uint8Array> }
 const CHUNK_BYTES = 1024 * 1024;
 
 export async function prepareArtifactDataZip(siteId: string, version: Version) {
@@ -25,7 +27,7 @@ export async function prepareArtifactDataZip(siteId: string, version: Version) {
   const source = files.map(file => ({ ...file, path: safePath(file.path) }));
   const folders = directories.map(safePath);
   const pathCount = source.length + folders.length;
-  async function* chunks(data: Uint8Array) {
+  async function* chunks(data: Uint8Array, more: readonly Extra[]) {
     const pending: Uint8Array[] = [];
     const zip = new Zip((error, bytes) => {
       if (error) throw error;
@@ -58,6 +60,10 @@ export async function prepareArtifactDataZip(siteId: string, version: Version) {
         add(`${directory}/`).push(new Uint8Array(), true);
         yield* pending.splice(0);
       }
+      for (const extra of more) {
+        add(`${DATA_DIRECTORY}/${extra.path}`).push(await extra.read(), true);
+        yield* pending.splice(0);
+      }
       add(DATA_FILE).push(data, true);
       zip.end();
       yield* pending.splice(0);
@@ -66,12 +72,12 @@ export async function prepareArtifactDataZip(siteId: string, version: Version) {
     }
   }
 
-  return (data: Uint8Array) => {
-    if (pathCount >= 0xffff || version.byteSize + data.length + (pathCount + 1) * 4096 > 0xffffffff) {
+  return (data: Uint8Array, more: readonly Extra[] = []) => {
+    if (pathCount + more.length >= 0xffff || version.byteSize + data.length + more.reduce((sum, { size }) => sum + size, 0) + (pathCount + more.length + 1) * 4096 > 0xffffffff) {
       throw new BadRequestError("This version and its data exceed the ZIP size limit");
     }
 
-    const output = chunks(data);
+    const output = chunks(data, more);
     return new ReadableStream<Uint8Array>({
       async pull(controller) {
         const next = await output.next();

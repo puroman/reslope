@@ -8,7 +8,7 @@ import type { Permission, ResourceRole } from "@/lib/rbac";
 import { tenantActive } from "@/lib/rbac-access";
 import type { RbacQuery } from "@/lib/rbac-store";
 import { databaseRoleAllows } from "@/lib/role-bindings";
-import { roleOf } from "@/lib/site-publishing";
+import { roleOf } from "@/lib/site-rights";
 import type { Site } from "@/lib/types";
 import type { Caller } from "./caller";
 

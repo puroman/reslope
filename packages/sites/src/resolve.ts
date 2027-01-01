@@ -1,5 +1,6 @@
 // What an address of a site opens, in this order: redirects, the slash at the end, pages that are gone, routes, files of the static root.
 import { bare, hasExtension, match, type Params } from "./paths";
+import { requestPath } from "./files";
 import { canonicalPath, own, redirected, type Moved, type SiteRoute, type SiteRules } from "./rules";
 
 export type Generated = { kind: "sitemap" } | { kind: "robots" } | { kind: "feed"; index: number } | { kind: "json"; collection: string };
@@ -32,6 +33,12 @@ export function resolve(rules: SiteRules, path: string): Answer {
   }
   return fileAt(rules, rules.static.root, path, null) ?? MISSING;
 }
+
+/** Whether an address of a record opens a file of this version. */
+export const servesFile = (rules: SiteRules, address: string) => {
+  const path = requestPath(address.replace(/#.*$/, ""));
+  return path !== null && resolve(rules, path).kind === "file";
+};
 
 function fileAt(rules: SiteRules, root: string, path: string, route: SiteRoute | null): Answer | null {
   const named = root + path, options = path.endsWith("/") ? [named + rules.static.index] : hasExtension(path) ? [named] : [named, `${named}/${rules.static.index}`];

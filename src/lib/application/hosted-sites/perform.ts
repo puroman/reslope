@@ -1,5 +1,5 @@
 // Runs one operation of Sites. HTTP, MCP and the CLI all end here, so the rules, the limits and the log are the same for each of them.
-import { GRANT_LIMITS, siteOperation, type SiteOperation } from "@reslope/contracts/site-operations";
+import { GRANT_LIMITS, siteOperation, type GrantLimit, type SiteOperation } from "@reslope/contracts/site-operations";
 import { config } from "@/lib/config";
 import { rbacQuery, rbacTransaction } from "@/lib/db";
 import { missing, SiteError } from "@/lib/hosted-sites/errors";
@@ -19,13 +19,20 @@ function parse(operation: SiteOperation, raw: unknown) {
   throw new SiteError(400, "invalid_input", issues.map(({ field, message }) => field ? `${field}: ${message}` : message).join("; "), { issues });
 }
 
-async function within(context: Base, operation: SiteOperation, caller: Caller | null) {
-  if (!operation.limit || caller?.kind !== "grant") return;
-  const name = operation.limit, allowed = caller.grant.limits[name] ?? GRANT_LIMITS[name].normal;
+async function within(context: Base, name: GrantLimit | undefined, caller: Caller | null) {
+  if (!name || caller?.kind !== "grant") return;
+  const allowed = caller.grant.limits[name] ?? GRANT_LIMITS[name].normal;
   const until = await limitReached(rbacQuery, caller.credentialId, name, allowed, context.now);
   if (until === null) return;
   const error = new SiteError(429, "limit_reached", `This token may do ${allowed} of these in ${GRANT_LIMITS[name].window / 3_600_000} hours.`, { limit: name, allowed, until });
   throw Object.assign(error, { retryAfter: Math.max(1, Math.ceil((until - context.now) / 1000)) });
+}
+
+/** Two requests at once must not both take the last place, and the lock on the grant is shared. */
+async function withinAlone(q: RbacQuery, base: Base, name: GrantLimit | undefined, caller: Caller | null) {
+  if (!name || caller?.kind !== "grant") return;
+  if (config.dbDriver === "postgres") await q("SELECT pg_advisory_xact_lock(hashtext($1))", [caller.grant.id + name]);
+  await within(base, name, caller);
 }
 
 /** A refused attempt changes nothing else, so it is written on its own. The owner hears about a limit once, not at every try. */
@@ -49,18 +56,14 @@ export async function perform(name: string, request: Request, raw: unknown, via:
   try {
     await admit(operation, caller);
     const input = parse(operation, raw) as never;
-    if (operation.method !== "GET") await within(base, operation, caller);
+    if (operation.method !== "GET") await within(base, operation.limit, caller);
     const prepared = await handler.prepare?.({ ...base, caller }, input) as never;
     if (handler.undo) undo = () => handler.undo!(prepared);
     if (operation.method === "GET") return await handler.run(contextFor(base, operation, caller, rbacQuery, []), input, prepared);
     const after: (() => Promise<unknown>)[] = [];
     const result = await rbacTransaction(async q => {
       const current = await readmit(q, operation, caller, base.now);
-      // Two requests at once must not both take the last place, and the lock on the grant is shared.
-      if (operation.limit && current?.kind === "grant" && config.dbDriver === "postgres") {
-        await q("SELECT pg_advisory_xact_lock(hashtext($1))", [current.grant.id + operation.limit]);
-        await within(base, operation, current);
-      }
+      await withinAlone(q, base, operation.limit, current);
       return handler.run(contextFor(base, operation, current, q, after), input, prepared);
     });
     for (const work of after) await work();
@@ -73,7 +76,7 @@ export async function perform(name: string, request: Request, raw: unknown, via:
 }
 
 function contextFor(base: Base, operation: SiteOperation, caller: Caller | null, q: RbacQuery, after: (() => Promise<unknown>)[]): Context {
-  let counted = false;
+  let limit: GrantLimit | null = operation.limit ?? null;
   return {
     ...base, caller, q,
     async record({ site, ownerId, action = operation.name, ...change }) {
@@ -81,12 +84,13 @@ function contextFor(base: Base, operation: SiteOperation, caller: Caller | null,
         ...change, action, via: base.via, requestId: base.requestId, result: "done", siteId: site?.id ?? null,
         userId: caller?.userId ?? null, ownerId: site?.ownerId ?? ownerId ?? caller?.userId ?? null,
         credentialId: caller?.credentialId ?? null, credentialName: caller?.credentialName ?? null,
-        counted: counted ? null : operation.limit ?? null,
+        counted: limit,
       };
-      counted = true;
+      limit = null;
       await writeAudit(q, entry, base.now);
     },
     notify: (userId, message, siteId = null) => notify(q, userId ?? null, message, siteId, base.now),
+    async spend(name) { await withinAlone(q, base, name, caller); limit = name; },
     after: work => { after.push(work); },
   };
 }

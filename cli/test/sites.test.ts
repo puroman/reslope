@@ -60,6 +60,15 @@ describe("the commands for sites", () => {
     expect((await reslope(server, "sites", "files", "get", "one", "--path", "public/index.html")).out).toBe("first\nsecond");
   });
 
+  it("send a picture with its name, and a JSON file as what it says", async ({ server, dir }) => {
+    const picture = join(dir, "Office.png"), content = join(dir, "content.json"), broken = join(dir, "broken.json");
+    writeFileSync(picture, "picture"); writeFileSync(content, '{"records":[]}'); writeFileSync(broken, "{");
+    expect((await reslope(server, "sites", "media", "upload", "one", picture, "--alt", "Our office")).sent).toMatchObject({ name: "media_upload", input: { name: "Office.png", alt: "Our office", content: Buffer.from("picture").toString("base64") } });
+    expect((await reslope(server, "sites", "media", "upload", "one", picture, "--name", "a.png")).sent!.input).toMatchObject({ name: "a.png" });
+    expect((await reslope(server, "sites", "content", "import", "one", content, "--publish")).sent).toMatchObject({ name: "content_import", input: { content: { records: [] }, publish: true } });
+    expect((await reslope(server, "sites", "content", "import", "one", broken)).code).toBe(2);
+  });
+
   it("send the identity token from standard input or a file, without the token of the connection", async ({ server, dir }) => {
     const file = join(dir, "token");
     writeFileSync(file, "from.a.file\n");

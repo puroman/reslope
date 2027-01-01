@@ -16,7 +16,14 @@ export interface SiteRules extends Omit<RulesFile, "routes" | "redirects" | "gon
 }
 /** What every record has without declaring it. */
 export const SYSTEM_FIELDS = ["id", "locale", "createdAt", "updatedAt", "publishedAt"];
-export const languages = (rules: RulesFile) => rules.site.locales ? [rules.site.locales.default, ...rules.site.locales.others] : [];
+export const languages = (rules: Pick<RulesFile, "site">) => rules.site.locales ? [rules.site.locales.default, ...rules.site.locales.others] : [];
+
+/** How the language of a record is stored. The main language is the empty text, so a site that gets a second one keeps its records. Null for a language that the site does not have. */
+export function storedLocale(rules: Pick<RulesFile, "site">, locale?: string): string | null {
+  const { locales, language } = rules.site, main = locales?.default ?? language;
+  return !locale || locale === main ? "" : locales?.others.includes(locale) ? locale : null;
+}
+export const spokenLocale = (rules: Pick<RulesFile, "site">, stored: string) => stored || (rules.site.locales?.default ?? rules.site.language ?? "");
 
 const hidden = (path: string) => path.split("/").some(part => part.startsWith(".") || !part);
 const unsafe = (path: string) => path.startsWith("/") || path.includes("\\") || /[\0-\x1f\x7f]/.test(path) || hidden(path);

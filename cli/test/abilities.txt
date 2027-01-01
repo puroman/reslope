@@ -314,6 +314,34 @@ site owner | Check the rules of a version, or of your changes to it, without sav
 site owner | Make one exact version the official one | POST /api/v1/artifacts/{slug}/site/publish | sites publish | reslope_sites_write
 site owner | Clear the official version | POST /api/v1/artifacts/{slug}/site/unpublish | sites unpublish | reslope_sites_write
 site owner | Open the main link of a site to everybody, or close it | PUT /api/v1/artifacts/{slug}/site/access | sites access | reslope_sites_write
+site owner | List every change that visitors saw: versions, records and who published them | GET /api/v1/artifacts/{slug}/site/history | sites history | reslope_sites_read
+site owner | Go back to an earlier published version, and to the records of that moment if you ask for them | POST /api/v1/artifacts/{slug}/site/rollback | sites rollback | reslope_sites_write
+site owner | List the records of a site with their drafts and what is published | GET /api/v1/artifacts/{slug}/records | sites records list | reslope_sites_read
+site owner | Read a record: its latest draft, or the revision that you name | GET /api/v1/artifacts/{slug}/records/{collection}/{record} | sites records get | reslope_sites_read
+site owner | Write a new record, such as an article | POST /api/v1/artifacts/{slug}/records/{collection} | sites records create | reslope_sites_write
+site owner | Save a new draft of a record | PATCH /api/v1/artifacts/{slug}/records/{collection}/{record} | sites records save | reslope_sites_write
+site owner | Write up to 200 records at once | POST /api/v1/artifacts/{slug}/site/records/import | sites records import | reslope_sites_write
+site owner | Show one exact revision to visitors, now or at a time | POST /api/v1/artifacts/{slug}/records/{collection}/{record}/publish | sites records publish | reslope_sites_write
+site owner | Take a record away from visitors | POST /api/v1/artifacts/{slug}/records/{collection}/{record}/unpublish | sites records unpublish | reslope_sites_write
+site owner | Unpublish a record and put it away | POST /api/v1/artifacts/{slug}/records/{collection}/{record}/archive | sites records archive | reslope_sites_write
+site owner | Delete a record with its history | DELETE /api/v1/artifacts/{slug}/records/{collection}/{record} | sites records delete | reslope_sites_write
+site owner | List the revisions of a record, newest first | GET /api/v1/artifacts/{slug}/records/{collection}/{record}/revisions | sites records history | reslope_sites_read
+site owner | Make a new draft from an earlier revision | POST /api/v1/artifacts/{slug}/records/{collection}/{record}/restore | sites records restore | reslope_sites_write
+site owner | Publish an earlier published revision again | POST /api/v1/artifacts/{slug}/records/{collection}/{record}/rollback | sites records rollback | reslope_sites_write
+site owner | List the planned publications of a site and what became of them | GET /api/v1/artifacts/{slug}/site/schedules | sites records plans | reslope_sites_read
+site owner | Cancel the planned publication of a record | DELETE /api/v1/artifacts/{slug}/records/{collection}/{record}/schedule | sites records unplan | reslope_sites_write
+site owner | Free an earlier slug of a record, so that another record can have it | DELETE /api/v1/artifacts/{slug}/site/slugs/{collection}/{recordSlug} | sites records release-slug | reslope_sites_write
+site owner | List the collections that moved from artifact data into records, and read the copy that was kept | GET /api/v1/artifacts/{slug}/site/data-copies | sites records copies | reslope_sites_read
+site owner | Delete the kept copy of a collection that moved into records | DELETE /api/v1/artifacts/{slug}/site/data-copies/{collection} | sites records delete-copy | reslope_sites_write
+site owner | Add a picture or a document to the media store of a site | POST /api/v1/artifacts/{slug}/site/media | sites media upload | reslope_sites_write
+site owner | List the media store of a site | GET /api/v1/artifacts/{slug}/site/media | sites media list | reslope_sites_read
+site owner | Show one object with its sizes and the published content that shows it | GET /api/v1/artifacts/{slug}/site/media/{media} | sites media show | reslope_sites_read
+site owner | Read the file of an object as base64 | GET /api/v1/artifacts/{slug}/site/media/{media}/content | sites media read | reslope_sites_read
+site owner | Change the description of an object that is not published | PATCH /api/v1/artifacts/{slug}/site/media/{media} | sites media update | reslope_sites_write
+site owner | Add a new object in place of another | POST /api/v1/artifacts/{slug}/site/media/{media}/replace | sites media replace | reslope_sites_write
+site owner | Delete an object and its file | DELETE /api/v1/artifacts/{slug}/site/media/{media} | sites media delete | reslope_sites_write
+site owner | Read all records and the list of the media store as one JSON document, to copy or keep | GET /api/v1/artifacts/{slug}/site/content | sites content export | reslope_sites_read
+site owner | Write the records and media of an export into this site, as drafts unless you publish them | POST /api/v1/artifacts/{slug}/site/content | sites content import | reslope_sites_write
 site owner | List the domains whose host names you can bind | GET /api/v1/me/sites/domains | sites domains | reslope_sites_read
 site owner | Bind a host name from a verified domain to your artifact | POST /api/v1/artifacts/{slug}/hosts | sites bind | reslope_sites_write
 site owner | Make a host name the main address, or turn it into a staging address and back | PATCH /api/v1/artifacts/{slug}/hosts/{hostname} | sites host | reslope_sites_write

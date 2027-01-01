@@ -1,9 +1,12 @@
 // Runs the upkeep of Sites in the API process. Each task claims its rows, so several servers can run it at once.
+import { sweepMedia } from "@/lib/site-media";
+import { runDue } from "@/lib/site-records";
 import { checkTraffic, endSameSite, recheckDomains } from "@/lib/application/hosted-sites/upkeep";
 
 const TICK = 20_000, MINUTE = 60_000;
 /** A task and how often it runs. One that fails does not stop the others. */
 const tasks: [name: string, every: number, run: (now: number) => Promise<unknown>][] = [
+  ["schedules", 0, runDue], ["media", 60 * MINUTE, sweepMedia],
   ["domains", 5 * MINUTE, recheckDomains], ["same-site", 5 * MINUTE, endSameSite], ["traffic", 2 * MINUTE, checkTraffic],
 ];
 

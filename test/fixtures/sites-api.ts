@@ -11,6 +11,7 @@ import { createId } from "@/lib/metadata-model";
 import { mintSession } from "@/lib/session";
 import { createSite } from "@/lib/sites";
 import { __resetRateLimitForTests } from "@/lib/ratelimit";
+import { isolatePostgres } from "./isolated-postgres";
 import { routes } from "./page-routes";
 import { siteConfig } from "@reslope/contracts/hosted-sites";
 import { hostedSiteReader } from "@/lib/hosted-site-reader";
@@ -18,6 +19,7 @@ import { internalSites } from "../../apps/api/src/http/internal-sites";
 import { siteHandler } from "../../apps/web/src/hosted-sites";
 
 export const origin = "https://app.example.org";
+isolatePostgres();
 let dir = "";
 /** A server with Sites on, as an operator would configure it, with nothing in it yet. */
 export function sitesOn(env: Record<string, string> = {}) {
@@ -27,7 +29,13 @@ export function sitesOn(env: Record<string, string> = {}) {
   })) vi.stubEnv(name, value);
 }
 
+/** PostgreSQL keeps its rows between tests, where SQLite starts with a new file. */
+async function emptyPostgres() {
+  const names = (await rbacQuery("SELECT tablename FROM pg_tables WHERE schemaname=current_schema() AND schemaname LIKE 'test_%' AND (tablename LIKE 'hosted_sites_%' OR tablename IN ('users','sites','sessions','settings','audit_log','rbac_audit'))")).map(row => String(row.tablename));
+  if (names.length) await rbacQuery(`TRUNCATE ${names.join(",")} CASCADE`);
+}
 export async function sitesOff() {
+  if (process.env.RESLOPE_DB_DRIVER === "postgres") await emptyPostgres();
   await closeDbForTests();
   __resetRateLimitForTests();
   rmSync(dir, { recursive: true, force: true });
@@ -91,3 +99,21 @@ export async function grant(managing: string, terms: Record<string, unknown>) {
 }
 export const notices = async (of: Account) => (await rbacQuery("SELECT message FROM hosted_sites_notices WHERE user_id=$1 ORDER BY created_at,id", [of.id])).map(row => String(row.message));
 export const audited = async (action: string) => rbacQuery("SELECT * FROM hosted_sites_audit WHERE action=$1 ORDER BY at", [action]);
+
+export const AGENT_SCOPES = ["sites:write", "sites:publish", "sites:bind", "sites:unsandbox"];
+export const verified = (pattern: string) => rbacQuery("INSERT INTO hosted_sites_domains(id,pattern,trust,challenge,added_at,verified_at) VALUES($1,$2,'verified','x',1,1)", [createId("sdm"), pattern]);
+/** A site that an agent made, published and switched on. */
+export async function liveSite(owner: Account, files: Record<string, unknown>, host = "www.example.dev", terms: Record<string, unknown> = {}) {
+  const managing = await manager(owner), { token } = await grant(managing, { scopes: AGENT_SCOPES, allowCreate: true, hostnames: [host], ...terms });
+  const ask = async (method: string, path: string, body?: unknown) => {
+    const answer = await call(token, method, path, body);
+    if (answer.status !== 200) throw new Error(`${method} ${path}: ${answer.text}`);
+    return answer.json;
+  };
+  const { site, version } = await ask("POST", "/api/v1/sites", { title: "My site", files }), at = `/api/v1/artifacts/${site.slug}`;
+  await verified(host);
+  await ask("POST", at + "/site/publish", { version, audience: "anyone" });
+  await ask("POST", at + "/hosts", { hostname: host, enable: version });
+  const [{ id }] = await rbacQuery("SELECT id FROM sites WHERE slug=$1", [site.slug]);
+  return { id: String(id), slug: String(site.slug), version: String(version), token, managing, at, host, ask };
+}

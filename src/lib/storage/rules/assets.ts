@@ -27,6 +27,16 @@ export function thumbnails(io: Files) {
   };
 }
 
+/** The media objects of sites. Each has a folder of its own with the file and its smaller versions, and none is ever written twice. */
+export function siteMedia(io: Files & Pick<Objects, "scan">) {
+  const folder = (site: string, media?: string) => `site-media/${safeRelativePath(site)}/` + (media ? safeRelativePath(media) + "/" : "");
+  return {
+    async write(site: string, media: string, name: string, bytes: Uint8Array, mime: string) { await io.put(folder(site, media) + safeRelativePath(name), bytes, { mime, private: true }); },
+    read: (site: string, media: string, name: string, range?: [number, number]) => io.get(folder(site, media) + safeRelativePath(name), { root: folder(site), range }),
+    remove: (site: string, media?: string) => io.remove(folder(site, media)),
+  };
+}
+
 export function generations(io: Files & Pick<Objects, "scan" | "missing">) {
   return {
     async writeDataGeneration(site: string, key: string, bytes: Uint8Array) {

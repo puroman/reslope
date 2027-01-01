@@ -10,7 +10,7 @@ import { readAudit } from "@/lib/hosted-sites/ledger";
 import { readState, setState } from "@/lib/hosted-sites/publishing";
 import { createId, toSite } from "@/lib/metadata-model";
 import type { RbacQuery } from "@/lib/rbac-store";
-import { roleOf } from "@/lib/site-publishing";
+import { roleOf } from "@/lib/site-rights";
 import { holds, openArtifact, type Right } from "./artifact";
 import { handle, type Context } from "./context";
 

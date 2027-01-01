@@ -1,7 +1,7 @@
 /** `reslope sites`, `reslope grants` and their part of `reslope admin`. They are made from the list of operations that the server and the MCP tools use too. */
 import { readFileSync } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
-import { join, relative } from "node:path";
+import { basename, join, relative } from "node:path";
 import { InvalidArgumentError, type Command } from "commander";
 import { reads } from "./arguments.js";
 import type { Session } from "./cli.js";
@@ -17,6 +17,7 @@ interface Operation {
 export const siteOperations = JSON.parse(readFileSync(new URL("../src/site-operations.json", import.meta.url), "utf8")) as Operation[];
 const GROUPS: Record<string, string> = {
   "sites": "Sites on their own host names, for people and agents", "grants": "Restricted tokens for agents that run your sites. Needs the management credential",
+  "sites records": "The articles and other records of a site", "sites media": "The pictures and documents of a site", "sites content": "All content of a site as one file", "sites files": "The files of a version",
   "grants credential": "The management credential of your own account", "admin domains": "The domains of this server for sites", "admin grants": "The agent tokens of every account",
 };
 /** The name of an option. `--version` belongs to reslope itself. */
@@ -110,7 +111,10 @@ export function runningSites(session: Session) {
           else usage(t("{file} is not a folder, and not a file below this folder", { file: place }));
         } else {
           const bytes = place === "-" ? Buffer.from(await io.stdin()) : await readFile(place).catch(() => usage(t("The file {file} cannot be read", { file: place })));
-          body[source!] = operation.properties[source!].type === "string" && !/base64/i.test(operation.properties[source!].description ?? "") ? bytes.toString("utf8").trim() : bytes.toString("base64");
+          if (properties.name && source === "content" && body.name === undefined && place !== "-") body.name = basename(place);
+          if (properties[source!].type !== "string") {
+            try { body[source!] = JSON.parse(bytes.toString("utf8")); } catch { usage(t("{file} is not JSON", { file: place })); }
+          } else body[source!] = !/base64/i.test(operation.properties[source!].description ?? "") ? bytes.toString("utf8").trim() : bytes.toString("base64");
         }
       }
       const out = flags.out ? await placeFor(String(flags.out)) : undefined;
