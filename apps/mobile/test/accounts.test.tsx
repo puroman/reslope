@@ -656,8 +656,11 @@ describe("the pages", () => {
     await act(async () => openLibrary(one));
     assert.deepEqual(currentLook(), navy);
     check(navy);
+    const button = () => [...document.querySelectorAll('button[aria-label^="Open sidebar"] svg path')].map(path => path.getAttribute("d"));
+    assert.deepEqual(button(), [navy.mark]);
     await act(async () => openLibrary(two));
     check(rose);
+    assert.deepEqual(button(), [rose.mark]);
     assert.deepEqual(currentLook(), rose);
     await act(async () => { await settled(); await loadAccounts(); });
     assert.deepEqual(currentLook(), rose);

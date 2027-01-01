@@ -1,3 +1,4 @@
+import type { InstanceLook } from "@reslope/client";
 import { Stack } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import type { ComponentProps } from "react";
@@ -21,7 +22,7 @@ type ButtonIcon = ComponentProps<typeof Stack.Toolbar.Button>["icon"];
 interface HeaderProps {
   title: string;
   /** A menu in place of the way back and the title, on a screen that has nothing before it. */
-  menu?: { library: Library; about: string; hideTitle: boolean; onPress: () => void };
+  menu?: { library: Library; look?: InstanceLook; about: string; hideTitle: boolean; onPress: () => void };
   /** A button to close the page, in place of the way back. */
   onCancel?: () => void;
   /** What finishes the page, beside Cancel. Only on an iPhone: Android has it below, as a button of the page. */
@@ -40,8 +41,8 @@ interface HeaderProps {
 }
 
 /** The system toolbar supplies the iPhone's glass, just like the bell on the right. */
-function ServerButton({ library, about, onPress }: NonNullable<HeaderProps["menu"]>) {
-  const { name, color, tint, look } = useServerIcon(library);
+function ServerButton({ library, look, about, onPress }: NonNullable<HeaderProps["menu"]>) {
+  const { name, color, tint } = useServerIcon(library);
   if (look && Platform.OS === "ios") return (
     <Stack.Toolbar placement="left">
       <Stack.Toolbar.View>

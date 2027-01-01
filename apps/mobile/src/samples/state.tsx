@@ -146,6 +146,7 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "first-done": { screen: <Current signedIn /> },
   "server-library": { screen: <Current />, data: custom },
   "server-drawer": { screen: <Current />, data: custom, tap: ["Open sidebar. Team, alex@example.test", "Settings"] },
+  "server-settings": { screen: <Settings onAccount={() => {}} onAddServer={() => {}} onLicenses={() => {}} />, data: custom },
   "accounts-one": { screen: <Current />, tap: ["Open sidebar. Team, alex@example.test", "Settings"] },
   "accounts-two": { screen: <Current />, data: two, tap: ["Open sidebar. Team, alex@example.test", "Settings"] },
   "accounts-long": { screen: <Current />, data: long },
