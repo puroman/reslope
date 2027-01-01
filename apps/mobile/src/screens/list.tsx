@@ -10,7 +10,7 @@ import { Loading } from "@/parts/loading";
 import { Message } from "@/parts/message";
 import { endsOf, type Ends } from "@/parts/rows";
 import type { useFeed } from "@/screens/feed";
-import { useColors } from "@/theme";
+import { seen, spaceStep, useColors } from "@/theme";
 
 type Pull = ReactElement<React.ComponentProps<typeof RefreshControl>>;
 
@@ -76,7 +76,7 @@ export function List<T>({ library: { name }, feed, tabs, shelf, item, empty, qui
             </View>
           )}
           className="flex-1"
-          contentContainerStyle={{ paddingTop: space.top + 14, paddingHorizontal: wide ? 0 : 16, paddingBottom: space.bottom + 24 }}
+          contentContainerStyle={{ paddingTop: space.top + spaceStep(3.5), paddingHorizontal: wide ? 0 : spaceStep(4), paddingBottom: space.bottom + spaceStep(6) }}
           // An iPhone puts the spinner below its header only if the system itself keeps that space free.
           contentInsetAdjustmentBehavior="automatic"
           refreshControl={pull}

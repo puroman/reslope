@@ -6,6 +6,7 @@ import { Sheet } from "@/parts/sheet";
 import { Comments, type Goal } from "@/screens/comment-list";
 import { useComments } from "@/screens/comments";
 import { EmojiList } from "@/screens/emoji-list";
+import { spaceStep } from "@/theme";
 import { team } from "./data";
 import { useMarker } from "./marker";
 
@@ -43,7 +44,7 @@ export const AllEmoji = ({ state }: { state: string }) => <><Report /><Sheet ope
 function Report() {
   const { top } = useSafeAreaInsets();
   return (
-    <ScrollView className="flex-1" contentContainerStyle={{ paddingTop: top + 56, paddingBottom: 160 }} contentContainerClassName="gap-4 px-5">
+    <ScrollView className="flex-1" contentContainerStyle={{ paddingTop: top + spaceStep(14), paddingBottom: spaceStep(40) }} contentContainerClassName="gap-4 px-5">
       <Text accessibilityRole="header" className="text-2xl font-semibold text-foreground">Q3 revenue review</Text>
       {Array.from({ length: 12 }, (_, index) => <Text key={index} className="text-base text-foreground">Net revenue closed at $4.82M, 9% above plan. Expansion in existing accounts carried the quarter, while new business slipped two weeks on average.</Text>)}
     </ScrollView>

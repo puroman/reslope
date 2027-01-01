@@ -33,7 +33,7 @@ export function Drafts({ comments, drafts, onVisit, over = false }: { over?: boo
               {whole ? <View className="flex-1"><Text className="text-md/5.25 font-medium text-foreground">{t("Draft")}</Text><Text selectable className="text-md/5.25 text-text-secondary">{draft.body.trim() || text}</Text></View>
                 : <Text numberOfLines={1} className="flex-1 text-md/5.25 text-text-secondary"><Text className="font-medium text-foreground">{t("Draft")}</Text>{` · ${text}`}</Text>}
             </Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel={`${t("Discard draft")}, ${text}`} onPress={() => setAsked({ draft, open: true })} className="size-12 items-center justify-center active:opacity-60"><Icon name="close" size={18} color="text-secondary" /></Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={`${t("Discard draft")}, ${text}`} onPress={() => setAsked({ draft, open: true })} className="size-12 items-center justify-center active:opacity-60"><Icon name="close" size={20} color="text-secondary" /></Pressable>
           </View>
         );
       })}

@@ -27,7 +27,7 @@ const BlurDrawerView = ({ children, open, onNativeStateChange, gestureEnabled, b
             position: "absolute",
             inset: 0,
             zIndex: 60,
-            background: `linear-gradient(to right, ${tintNear ?? "rgba(220,222,222,0.82)"} 0%, ${tintNear ?? "rgba(220,222,222,0.78)"} 78%, ${tintFar ?? "rgba(249,251,251,0.45)"} 100%)`,
+            background: `linear-gradient(to right, ${tintNear ?? "var(--color-drawer-near)"} 0%, ${tintNear ?? "var(--color-drawer-near)"} 78%, ${tintFar ?? "var(--color-drawer-far)"} 100%)`,
             backdropFilter: `saturate(1.5) blur(${blurRadius}px)`,
             WebkitBackdropFilter: `saturate(1.5) blur(${blurRadius}px)`,
             animation: "fade-in 160ms ease-out",
@@ -42,7 +42,7 @@ const BlurDrawerView = ({ children, open, onNativeStateChange, gestureEnabled, b
           />
           <div style={{ position: "relative", zIndex: 1, width: "100%", height: "100%", pointerEvents: "none" }}>
             {/* As the native view does: what scrolls fades before it reaches the buttons. */}
-            <div style={{ pointerEvents: "auto", width: "100%", height: "100%", maskImage: `linear-gradient(to top, transparent ${bottomFade * 0.55}px, #000 ${bottomFade}px)` }}>{panel}</div>
+            <div style={{ pointerEvents: "auto", width: "100%", height: "100%", maskImage: `linear-gradient(to top, transparent ${bottomFade * 0.55}px, var(--color-ink) ${bottomFade}px)` }}>{panel}</div>
             {footer}
           </div>
         </div>
@@ -216,7 +216,7 @@ export const WebView = forwardRef<any, any>(function WebView({ source, onLoad, o
       if (ev.source !== frameRef.current?.contentWindow || !ev.data || typeof ev.data !== "object") return;
       if (ev.data.type === "reslope:mock-edges" && ev.data.top) {
         const hex = rgbToHex(ev.data.top);
-        onPageEdges?.({ nativeEvent: { top: hex, bottom: hex } });
+        if (hex) onPageEdges?.({ nativeEvent: { top: hex, bottom: hex } });
       }
     };
     window.addEventListener("message", onMsg);
@@ -240,10 +240,10 @@ export const WebView = forwardRef<any, any>(function WebView({ source, onLoad, o
   );
 });
 
-function rgbToHex(rgb: string): string {
+function rgbToHex(rgb: string) {
   if (/^#[0-9a-f]{6}$/i.test(rgb)) return rgb;
   const m = rgb.match(/\d+/g);
-  if (!m || m.length < 3) return "#ffffff";
+  if (!m || m.length < 3) return;
   return "#" + m.slice(0, 3).map(n => Number(n).toString(16).padStart(2, "0")).join("");
 }
 

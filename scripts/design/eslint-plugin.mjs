@@ -1,16 +1,19 @@
 import namedColors from "color-name";
 
-const colorLiteral = /#(?:[\da-f]{3,4}|[\da-f]{6}(?:[\da-f]{2})?)(?![\w-])|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\s*\(/i;
+const colorLiteral = /(?<!\w)#(?:[\da-f]{3,4}|[\da-f]{6}(?:[\da-f]{2})?)(?![\w-])|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\s*\(/i;
 const colorProperty = /color|^(?:background|fill|stroke|border|outline|shadow)$/i;
 /** What a phone's style, and the systems' own parts, call a type step or a corner. */
 const sizeProperty = /^(?:fontSize|lineHeight|letterSpacing|cornerRadi(?:us|i)|border\w*Radius)$/;
+/** What a phone's style, and the systems' own parts, call space, motion and how much one sees of something. */
+const spaceProperty = /^(?:padding|margin)\w*$|^(?:gap|rowGap|columnGap|spacing|spacedBy|contentPadding)$/, motionProperty = /^(?:duration|delay|stiffness|damping|mass)$/;
+const phoneIcon = /^(?:Surface|Native)?Icon$/, iconSteps = [16, 20, 24], typedOpacity = /(?:^|[\s:])opacity-(?!(?:0|60|64|80|100)(?![\w.]))[\d[]/;
 const typedSize = /\b(?:font-size|line-height|letter-spacing|border-radius)\s*:[^;]*?\d(?:px|rem|em)\b/;
 /** Classes that take a color, a type step or a corner, with a value in brackets or a color of Tailwind's own. */
 const typedClass = new RegExp(`(?:^|[\\s:!-])(?:${[
-  "(?:text|leading|tracking|font|rounded(?:-[a-z]{1,2})?)-\\[", "text-[\\w-]+/\\[",
+  "(?:text|leading|tracking|font|rounded(?:-[a-z]{1,2})?)-\\[(?!(?:length:)?(?:inherit|[\\d.]+em)\\]|color-mix\\(in_\\w+,var)", "text-[\\w-]+/\\[",
   "(?:bg|border(?:-[a-z])?|outline|ring|shadow|fill|stroke|accent|caret|decoration|divide|from|via|to)-\\[(?:#|[a-z]+\\()",
   "(?:bg|text|border(?:-[a-z])?|outline|ring|shadow|fill|stroke|accent|caret|decoration|divide|from|via|to)-(?:white|black|(?:slate|gray|zinc|neutral|stone|mauve|olive|mist|taupe|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\\d+)(?![\\w-])",
-  "\\[(?:color|background|font|line-height|letter-spacing|border-radius)[\\w-]*:",
+  "\\[(?:color|background|font|line-height|letter-spacing|border-radius)[\\w-]*:(?!inherit\\])",
 ].join("|")})`);
 /** What lies over a page or an artifact, and a fill through which neither can be seen. What covers the whole screen has nothing beside it. */
 const overPage = /(?:^|[\s:])!?fixed(?![\w-])/, wholeScreen = /(?:^|[\s:])!?inset-0(?![\w-])/;
@@ -182,6 +185,34 @@ const plugin = {
         TemplateElement(node) { text(node, node.value.raw); },
       };
     }),
+    "native-steps": rule("Use spaceStep(), motion and seen of the phone's theme, an icon of 16, 20 or 24, and opacity-60 (pressed), opacity-80 (a filled one pressed) or opacity-64 (disabled).", (context, report) => {
+      const typed = node => isTypedSize(context, node);
+      const text = (node, value) => { if (typedOpacity.test(value)) report(node); };
+      return {
+        Property(node) {
+          const name = !node.computed && nameOf(node.key), steps = name === "opacity" && unwrap(node.value);
+          if (node.parent.type !== "ObjectExpression") return;
+          if ((spaceProperty.test(name) || motionProperty.test(name)) && typed(node.value)) report(node);
+          if (steps && context.sourceCode.getText(steps).match(/(?<![\w.])(?:0?\.\d+|\d+)(?![\w.])/g)?.some(value => ![0, 1].includes(Number(value))) && ["Literal", "ConditionalExpression", "LogicalExpression"].includes(steps.type)) report(node);
+        },
+        CallExpression(node) {
+          const name = nameOf(node.callee.type === "MemberExpression" ? node.callee.property : node.callee);
+          if (["duration", "delay", "padding"].includes(name) && node.arguments.some(typed)) report(node);
+          // Without a second argument it takes the library's own time.
+          if (name === "withTiming" && node.arguments.length < 2) report(node);
+        },
+        JSXOpeningElement(node) {
+          if (!phoneIcon.test(nameOf(node.name))) return;
+          for (const attribute of node.attributes) {
+            if (attribute.type !== "JSXAttribute" || nameOf(attribute.name) !== "size" || attribute.value?.type !== "JSXExpressionContainer") continue;
+            const value = unwrap(attribute.value.expression), each = value.type === "ConditionalExpression" ? [value.consequent, value.alternate] : [value];
+            if (each.some(part => part.type === "Literal" && !iconSteps.includes(part.value))) report(attribute);
+          }
+        },
+        Literal(node) { if (typeof node.value === "string") text(node, node.value); },
+        TemplateElement(node) { text(node, node.value.raw); },
+      };
+    }),
     "no-raw-class": rule("Use a color, a type step or a corner of the design system in this class.", (_context, report) => ({
       Literal(node) { if (typeof node.value === "string" && typedClass.test(node.value)) report(node); },
       TemplateElement(node) { if (typedClass.test(node.value.raw)) report(node); },
@@ -302,7 +333,7 @@ export function websiteEslint(files, { kit = false } = {}) {
   return {
     files,
     plugins: { "design-system": plugin },
-    rules: { "design-system/no-drawn-app": ["error", { kit }], "design-system/no-raw-color": "error", "design-system/icon-props": "error", "design-system/no-blocking-dialogs": "error" },
+    rules: { "design-system/no-drawn-app": ["error", { kit }], "design-system/icon-props": "error", "design-system/no-blocking-dialogs": "error" },
   };
 }
 
@@ -314,6 +345,7 @@ export function designEslint(files, { catalogue = false } = {}) {
       "design-system/no-inline-style": "error",
       "design-system/see-through": "error",
       "design-system/no-raw-color": "error",
+      "design-system/no-raw-size": "error",
       "design-system/icon-props": ["error", { catalogue }],
       "design-system/use-components": ["error", { catalogue }],
       "design-system/no-blocking-dialogs": "error",
@@ -326,17 +358,23 @@ export function desktopEslint(files) {
   return {
     files,
     plugins: { "design-system": plugin },
-    rules: { "design-system/no-raw-color": "error", "design-system/no-raw-size": "error", "design-system/no-raw-class": "error", "design-system/no-blocking-dialogs": "error" },
+    rules: { "design-system/see-through": "error", "design-system/no-blocking-dialogs": "error" },
+  };
+}
+
+/** What holds for all code: no color, type step or corner is typed in. */
+export function sharedEslint(files, ignores = []) {
+  return {
+    files,
+    ignores,
+    plugins: { "design-system": plugin },
+    rules: { "design-system/no-raw-color": "error", "design-system/no-raw-size": "error", "design-system/no-raw-class": "error" },
   };
 }
 
 /** The rules for React Native, whose styles are objects and classes and whose controls are not a browser's. */
-export function nativeDesignEslint(files) {
-  return {
-    files,
-    plugins: { "design-system": plugin },
-    rules: { "design-system/no-raw-color": "error", "design-system/no-raw-size": "error", "design-system/no-raw-class": "error" },
-  };
+export function phoneEslint(files) {
+  return { files, plugins: { "design-system": plugin }, rules: { "design-system/native-steps": "error" } };
 }
 
 export default plugin;

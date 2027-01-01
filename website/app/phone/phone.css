@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "../shared/system.css";
 @source "../../../apps/mobile/src";
 @source "./";
 
@@ -65,7 +66,7 @@
     overflow: hidden;
     background: var(--color-background);
     color: var(--color-foreground);
-    font-family: -apple-system, BlinkMacSystemFont, "InterVariable", "Inter", "Roboto", system-ui, sans-serif;
+    font-family: var(--system-font);
     -webkit-font-smoothing: antialiased;
   }
 
@@ -176,6 +177,6 @@
 
 /* What a resizable sheet holds is as high as the sheet. */
 .sheet-body > * { flex: 1; min-height: 0; }
-.sheet-body > * > :first-child:not(:last-child) { flex: none !important; padding-block: 8px; }
+.sheet-body > * > :first-child:not(:last-child) { flex: none !important; padding-block: calc(var(--spacing) * 2); }
 
-.menu-part + .studio-menu-part { border-top: 1px solid var(--color-border); padding-top: 4px; }
+.menu-part + .studio-menu-part { border-top: 1px solid var(--color-border); padding-top: var(--spacing); }

@@ -65,8 +65,8 @@ function Tile({ address, busy, again, onAgain, onRemove, onError }: { address?: 
           {busy && <ActivityIndicator colorClassName={address ? "accent-paper" : "accent-text-secondary"} />}
         </View>
       )}
-      <Pressable accessibilityRole="button" accessibilityLabel={t("Remove picture")} disabled={!onRemove} onPress={onRemove} className="absolute top-0 right-0 size-11 items-end p-1.5 active:opacity-60 disabled:opacity-40 android:size-12">
-        <View className="size-6 items-center justify-center rounded-full bg-ink/80"><Icon name="close" size={14} color="on-avatar" /></View>
+      <Pressable accessibilityRole="button" accessibilityLabel={t("Remove picture")} disabled={!onRemove} onPress={onRemove} className="absolute top-0 right-0 size-11 items-end p-1.5 active:opacity-60 disabled:opacity-64 android:size-12">
+        <View className="size-6 items-center justify-center rounded-full bg-ink/80"><Icon name="close" size={16} color="on-avatar" /></View>
       </Pressable>
     </View>
   );

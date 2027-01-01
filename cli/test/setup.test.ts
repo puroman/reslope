@@ -10,11 +10,11 @@ import { it as base, put } from "./workspace.js";
 const start = process.cwd();
 let home: string, project: string;
 /** Every test has its own home and project folder. */
-const it = base.extend<{ place: void }>({ place: [async ({ dir }, use) => {
+const it = base.extend<{ place: void }>({ place: [async ({ dir }, run) => {
   [home, project] = ["home", "project"].map(name => { mkdirSync(join(dir, name)); return realpathSync(join(dir, name)); });
   vi.stubEnv("HOME", home);
   process.chdir(project);
-  try { await use(); } finally { process.chdir(start); }
+  try { await run(); } finally { process.chdir(start); }
 }, { auto: true }] });
 beforeEach(() => { for (const key of ["RESLOPE_SHARE_TOKEN", "RESLOPE_TENANT"]) vi.stubEnv(key, undefined); });
 afterEach(() => process.chdir(start));

@@ -11,6 +11,7 @@ import { Header, useScrollSpace } from "@/parts/header";
 import { Message } from "@/parts/message";
 import { Initial } from "@/screens/comment-parts";
 import { markNotice } from "@/screens/marked";
+import { seen } from "@/theme";
 
 /** The browser's page that leads there. */
 export const noticePage = (id: string) => `/notifications/${encodeURIComponent(id)}`;
