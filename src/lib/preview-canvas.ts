@@ -1,3 +1,4 @@
+import tokens from "@/lib/server-tokens.generated.json" with { type: "json" };
 import { keepsPlace } from "@reslope/contracts/page-place";
 import { ARTIFACT_CANVAS_FIELD, FRAME_MESSAGES, renewedAddress, topSpace } from "@reslope/contracts/preview-canvas";
 
@@ -26,8 +27,8 @@ export function previewCanvasBootstrap(targetOrigin: string, forApp = false): st
     const field = ${field};
     const root = document.documentElement;
 
-    /** What the reader understands. Chrome gives a colour such as oklch() back as it is written, so a pixel says what it is in rgb(). */
-    function rgb(color) {
+    /** What the reader understands. Chrome gives some colors back as written. Read a pixel to get the RGB channels. */
+    function pixelColor(color) {
       if (/^rgb/.test(color)) return color;
       try {
         // The pen would stay black.
@@ -37,11 +38,13 @@ export function previewCanvasBootstrap(targetOrigin: string, forApp = false): st
         pen.fillStyle = color;
         pen.fillRect(0, 0, 1, 1);
         const [red, green, blue, alpha] = pen.getImageData(0, 0, 1, 1).data;
-        return alpha === 255 ? "rgb(" + [red, green, blue].join(", ") + ")" : "rgba(" + [red, green, blue, (alpha / 255).toFixed(2)].join(", ") + ")";
+        const channels = [red, green, blue];
+        if (alpha !== 255) channels.push((alpha / 255).toFixed(2));
+        return (channels.length === 3 ? "rgb" : "rgba") + "(" + channels.join(", ") + ")";
       } catch { return ""; }
     }
     function plain(node) {
-      const color = rgb(getComputedStyle(node).backgroundColor);
+      const color = pixelColor(getComputedStyle(node).backgroundColor);
       return /^rgba\\(.*, 0(\\.0+)?\\)$/.test(color) ? "" : color;
     }
     function opaque(color) { return /^rgb\\(/.test(color) && color; }
@@ -52,7 +55,7 @@ export function previewCanvasBootstrap(targetOrigin: string, forApp = false): st
     function gradient(node, whole) {
       const image = getComputedStyle(node).backgroundImage.replace(/url\\("(?:[^"\\\\]|\\\\.)*"\\)/g, "");
       const layers = Array.from(image.matchAll(/-gradient(\\((?:[^()]|\\((?:[^()]|\\([^()]*\\))*\\))*\\))/g), function ([, inside]) {
-        return Array.from(inside.matchAll(/[a-z]+\\([^()]*\\)/g), function ([part]) { return rgb(part); }).filter(Boolean);
+        return Array.from(inside.matchAll(/[a-z]+\\([^()]*\\)/g), function ([part]) { return pixelColor(part); }).filter(Boolean);
       });
       return layers.find(function (colors) { return colors.length && colors.every(opaque); })?.[0] || !whole && layers.flat().find(opaque) || "";
     }
@@ -73,8 +76,8 @@ export function previewCanvasBootstrap(targetOrigin: string, forApp = false): st
           if (color) return color;
         }
       } catch {}
-      // Not "#ffffff", which older servers say when they do not know the colour.
-      return "rgb(255, 255, 255)";
+      // Use RGB instead of hex, which older servers say when they do not know the colour.
+      return ${JSON.stringify(tokens.whitePixel)};
     }
     function send() {
       try { parent.postMessage({ [field]: pick() }, target); } catch {}

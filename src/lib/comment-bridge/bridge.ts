@@ -13,7 +13,7 @@ export function startCommentBridge(options: BridgeOptions, canonicalPath: Canoni
   // Captured before the page runs: a script may declare its own `parent`.
   const reader = window.parent;
   const geometry = geometryPart(), anchors = anchorsPart(options, canonicalPath, geometry, textPart());
-  const overlay = overlayPart(geometry, anchors.view);
+  const overlay = overlayPart(geometry, anchors.view, options.comment);
 
   let channel: { id: string; scope: CommentScope } | null = null;
   let markers: { threadId: string; anchor: CommentAnchor }[] = [], visible = false;

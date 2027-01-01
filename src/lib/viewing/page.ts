@@ -1,3 +1,4 @@
+import tokens from "@/lib/server-tokens.generated.json" with { type: "json" };
 import { defaultTreeAdapter, parse, type DefaultTreeAdapterTypes } from "parse5";
 import { dataRuntimeBootstrap } from "@/lib/artifact-data-runtime";
 import { commentPreviewBootstrap, commentPreviewInvocation } from "@/lib/comment-bridge";
@@ -171,12 +172,12 @@ const inDark = (style: string) => `html[data-theme="dark"]{color-scheme:dark;${s
 const filePage = (style: string, body: string) => `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="artifact-document"><style>${style}</style></head><body>${body}</body></html>`;
 
 /** Shows a file as it is written. */
-export const textPage = (text: string) => filePage(`${inDark("--behind:#16181c;--ink:#e8e6e1")}body{margin:0;padding:24px;background:var(--behind,#fff);color:var(--ink,#1b1b1f)}pre{margin:0;font:13px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4}`,
+export const textPage = (text: string) => filePage(`${inDark(`--behind:${tokens.codeBackground};--ink:${tokens.lightText}`)}body{margin:0;padding:24px;background:var(--behind,${tokens.paper});color:var(--ink,${tokens.text})}pre{margin:0;font:${tokens.viewer.body}/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4}`,
   `<pre>\n${escapeHtml(text)}</pre>`); // a browser drops one line break after the tag
 
 /** A page around one picture, video or sound. */
 export function mediaPage(file: string): string {
   const parts = file.split("/"), source = `src="${escapeHtml(parts.map(encodeURIComponent).join("/"))}"`, name = escapeHtml(parts.at(-1)!), tag = mediaTag(file);
   const element = tag === "img" ? `<img ${source} alt="${name}">` : `<${tag} ${source} aria-label="${name}" controls playsinline preload="metadata"></${tag}>`;
-  return filePage(`${inDark("--behind:#000")}body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--behind,#f4f5f1)}img,video{max-width:100%;max-height:100vh;object-fit:contain}audio{width:min(480px,90%)}`, element);
+  return filePage(`${inDark(`--behind:${tokens.black}`)}body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--behind,${tokens.mediaBackground})}img,video{max-width:100%;max-height:100vh;object-fit:contain}audio{width:min(480px,90%)}`, element);
 }
