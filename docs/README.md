@@ -13,4 +13,4 @@
 
 ## Working on Reslope
 
-[Contributing](../CONTRIBUTING.md) · [Architecture](ARCHITECTURE.md) · [Artifact runtime](ARTIFACT-RUNTIME.md) · [App sign-in](APP-SIGN-IN.md) · [Publication boundary](publication-boundary.md) · [Benchmarks](BENCHMARKS.md) · [Security](../SECURITY.md)
+[Contributing](../CONTRIBUTING.md) · [Branches and CI](CI.md) · [Architecture](ARCHITECTURE.md) · [Artifact runtime](ARTIFACT-RUNTIME.md) · [App sign-in](APP-SIGN-IN.md) · [Publication boundary](publication-boundary.md) · [Benchmarks](BENCHMARKS.md) · [Security](../SECURITY.md)
