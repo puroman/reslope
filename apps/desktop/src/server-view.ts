@@ -1,5 +1,6 @@
 import { setTimeout as pause } from "node:timers/promises";
 import type { Connection } from "@reslope/connections";
+import colors from "@reslope/ui/design/window-colors.json" with { type: "json" };
 import { session, WebContentsView, type WebPreferences } from "electron";
 import type { ReaderAct, Reading, Trouble } from "./app/calls";
 import { endPage } from "./end-page";
@@ -144,12 +145,12 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   const reader = createReader(async script => contents.mainFrame.executeJavaScript(script), says, onHome);
   /** Another number on each page, and how many pages have begun to load. */
   let at = 0, left = 0, path = "";
-  let stood: { place: "top" | "below"; zoom: number } | null = null, documents = 0, ground = "#00000000";
-  const paint = () => view.setBackgroundColor(stood?.place === "top" ? "#00000000" : ground);
+  let stood: { place: "top" | "below"; zoom: number } | null = null, documents = 0, ground = colors.light.clear;
+  const paint = () => view.setBackgroundColor(stood?.place === "top" ? colors.light.clear : ground);
   async function stand(place: "top" | "below", zoom: number) {
     if (stood?.place === place && stood.zoom === zoom || contents.isDestroyed()) return false;
     const mine = documents, before = stood;
-    if (place === "top") view.setBackgroundColor("#00000000");
+    if (place === "top") view.setBackgroundColor(colors.light.clear);
     // A page that hangs shows itself after a moment: see base.css of apps/web.
     await Promise.race([pause(1000), contents.mainFrame.executeJavaScript(scripts.stand(place, zoom)).catch(() => {})]);
     if (mine !== documents || contents.isDestroyed()) return false;

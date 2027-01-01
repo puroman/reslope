@@ -180,12 +180,15 @@ function ringOf(brand, surfaces) {
   return ring;
 }
 
+/** The same as a color code, for what cannot read OKLCH. */
+const toHex = color => "#" + oklchToLinear(color).map(channel => Math.round(255 * (channel <= .0031308 ? channel * 12.92 : 1.055 * channel ** (1 / 2.4) - .055)).toString(16).padStart(2, "0")).join("");
+
 /** The accent as it shows on the dark tile, and with dark text on it: a dark one is lifted. */
 const lifted = accent => { const hue = hexToOklch(accent); return { ...hue, L: Math.max(hue.L, .72) }; };
 /** The same as a color code, for the icons. */
 export function markColor(accent) {
   if (hexToOklch(accent).L >= .72) return accent;
-  return "#" + oklchToLinear(lifted(accent)).map(channel => Math.round(255 * (channel <= .0031308 ? channel * 12.92 : 1.055 * channel ** (1 / 2.4) - .055)).toString(16).padStart(2, "0")).join("");
+  return toHex(lifted(accent));
 }
 
 /** The theme in shadcn's names, plus the brand and status colors those names lack. */
@@ -243,8 +246,8 @@ const steps = {
   },
 };
 
-/** A panel over an artifact: how much of it is its own surface, and its one quiet text color. Whatever is behind the panel, black and white
-    too, that text reaches WCAG AA on it. The artifact lends its color through the rest. */
+/** A see-through panel, over an artifact, a page or a picture on the desk: how much of it is its own surface, and its one quiet text color. Whatever
+    is behind the panel, black and white too, that text reaches WCAG AA on it. What is behind lends its color through the rest. */
 const panels = { light: { own: .66, quiet: { ...zinc[600], L: .33 } }, dark: { own: .68, quiet: { ...zinc[300], L: .93 } } };
 
 /** [text, surface] pairs that must reach WCAG AA. */
@@ -353,12 +356,15 @@ function colorDeclarations(colors, mode, extra) {
 
 function effectDeclarations(mode) {
   const light = mode === "light";
+  const over = opacity => `oklch(0% 0 0 / ${opacity})`;
   const shade = opacity => `oklch(${light ? "14.1% 0.005 286" : "0% 0 0"} / ${opacity})`;
   return [
     `--shadow-xs: 0 1px 2px ${shade(light ? .06 : .4)};`,
     `--shadow-sm: 0 1px 3px ${shade(light ? .08 : .45)}, 0 0 0 1px ${shade(light ? .03 : .2)};`,
     `--shadow-md: 0 4px 16px ${shade(light ? .1 : .5)}, 0 1px 3px ${shade(light ? .06 : .3)};`,
     `--shadow-lg: 0 16px 48px ${shade(light ? .16 : .6)}, 0 2px 6px ${shade(light ? .06 : .3)};`,
+    // Around what opens over a page: a menu, a tooltip, a notice.
+    `--shadow-overlay: 0 16px 40px -18px ${over(light ? .4 : .9)}, 0 2px 8px -2px ${over(light ? .08 : .5)};`,
     `--chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='${light ? "%23777" : "%23aaa"}' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");`,
     `--glass: color-mix(in oklch, var(--card) ${light ? 76 : 86}%, transparent);`,
     `--glass-strong: color-mix(in oklch, var(--card) ${light ? 92 : 95}%, transparent);`,
@@ -379,11 +385,14 @@ function renderColors(modes, themed) {
   const dark = declarations("dark");
   // A panel over an artifact is light or dark as the artifact is, whatever the theme.
   const over = tone => `html[data-canvas-tone="${tone}"] [data-on-canvas]`;
-  const quiet = mode => { const color = formatColor(tinted(panels[mode], themed).quiet); return `${over(mode)} { --muted-foreground: ${color}; --color-text-secondary: ${color}; }\n`; };
+  const quiet = (mode, where) => { const color = formatColor(tinted(panels[mode], themed).quiet); return `${where} { --muted-foreground: ${color}; --color-text-secondary: ${color}; }\n`; };
   return `${over("light")}, :root {\n  ${light.join("\n  ")}\n}\n` +
     `${over("dark")}, html[data-theme="dark"] {\n  ${dark.join("\n  ")}\n}\n` +
     `@media (prefers-color-scheme: dark) {\n  html:not([data-theme]) {\n    ${dark.join("\n    ")}\n  }\n}\n` +
-    quiet("light") + quiet("dark");
+    // Without an artifact it is light or dark as the page.
+    quiet("light", "[data-on-canvas]") + quiet("dark", 'html[data-theme="dark"] [data-on-canvas]') +
+    `@media (prefers-color-scheme: dark) { ${quiet("dark", "html:not([data-theme]) [data-on-canvas]").trim()} }\n` +
+    quiet("light", over("light")) + quiet("dark", over("dark"));
 }
 
 /** Tailwind's text steps by web role, at the web's phone sizes. */
@@ -431,6 +440,55 @@ const phonePairs = [
 
 const androidOf = (mode, theme) => theme === "neutral" ? androidColors[mode]
   : Object.fromEntries(Object.entries(tinted(Object.fromEntries(Object.entries(androidColors[mode]).map(([name, hex]) => [name, hexToOklch(hex)])), theme)).map(([name, color]) => [name, formatColor(color)]));
+
+/** The desktop app's own view: its strip, its rows and its screens. Most of it uses the web's tokens as they are. This is what those cannot give: type that
+    does not grow in a narrow view, because this view is often only as wide as the sidebar, the sizes that the main process shares with it, and the fills
+    of a control, which the web has as classes with a share of a color (`button.tsx`, `switch.tsx`, `banner.tsx`). */
+const windowSizes = { strip: 44, row: 40, rail: 244 };
+const windowShares = { light: { hover: .05, highlight: .08, press: .1 }, dark: { hover: .07, highlight: .08, press: .14 } };
+const windowType = { small: "small", body: "body", "body-strong": "body-strong", micro: "micro", code: "code", "title-3": "title-3", "title-2": "title-2" };
+function renderWindow() {
+  const tokens = declared(type), share = (color, light, dark) => `light-dark(color-mix(in oklch, var(--${color}) ${light}%, transparent), color-mix(in oklch, var(--${color}) ${dark}%, transparent))`;
+  const fill = name => share("foreground", ...["light", "dark"].map(mode => Math.round(windowShares[mode][name] * 100)));
+  return `${header}:root {
+  ${Object.entries(windowType).map(([name, role]) => `--window-${name}: ${tokens[`type-${role}`]};`).join("\n  ")}
+  --window-label: 600 14px/20px var(--font-ui);
+  --window-line: ${tokens["type-body"].match(/\/(\d+px)/)[1]};
+  ${Object.entries(windowSizes).map(([name, size]) => `--window-${name}: ${size}px;`).join("\n  ")}
+  --window-ground: var(--muted);
+  --window-hover: ${fill("hover")};
+  --window-press: ${fill("press")};
+  --window-highlight: color-mix(in oklch, var(--foreground) 8%, transparent);
+  --window-control: light-dark(var(--card), color-mix(in oklch, var(--input) 32%, transparent));
+  --window-control-hover: light-dark(var(--accent), color-mix(in oklch, var(--input) 64%, transparent));
+  --window-selected: light-dark(var(--card), var(--input));
+  --window-success: ${share("success", 9, 16)};
+  --window-warning: ${share("warning", 12, 16)};
+  --window-danger: ${share("destructive", 8, 16)};
+  --window-tab-shadow: 0 0 8px light-dark(oklch(14.1% 0.005 286 / 0.1), oklch(0% 0 0 / 0.5));
+  --window-round: 50%;
+}
+`;
+}
+/** Colors for the main process, which draws before there is a page: the page itself, the window behind it, and the signs of the window's buttons. */
+function windowColors(modes) {
+  return Object.fromEntries(Object.entries(modes).map(([mode, colors]) => [mode, { clear: "#00000000", page: toHex(rounded(colors.background)), ground: toHex(rounded(colors.muted)), sign: toHex(rounded(colors.foreground)) }]));
+}
+/** Every text on the window's ground and on a card, also under the pointer and while it is pressed. */
+function checkWindow(modes, themed) {
+  const encode = channel => channel <= .0031308 ? channel * 12.92 : 1.055 * channel ** (1 / 2.4) - .055, decode = channel => channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4;
+  const luminance = ([r, g, b]) => .2126 * r + .7152 * g + .0722 * b, channels = color => oklchToLinear(rounded(color)).map(encode);
+  return Object.entries(modes).flatMap(([mode, colors]) => {
+    const secondary = tinted(steps[mode], themed)["text-secondary"], over = channels(colors.foreground);
+    return ["muted", "card", "popover"].flatMap(surface => Object.entries({ rest: 0, ...windowShares[mode] }).flatMap(([state, share]) => {
+      const back = luminance(channels(colors[surface]).map((channel, at) => decode(channel + (over[at] - channel) * share)));
+      return Object.entries({ foreground: colors.foreground, "text-secondary": secondary }).flatMap(([name, color]) => {
+        const text = relativeLuminance(rounded(color)), ratio = (Math.max(text, back) + .05) / (Math.min(text, back) + .05);
+        return ratio < 4.5 ? [`Desktop ${mode} ${name} on ${surface} (${state}): ${ratio.toFixed(2)}:1 (requires 4.5:1)`] : [];
+      });
+    }));
+  });
+}
 
 const declared = css => Object.fromEntries([...css.matchAll(/--([\w-]+):\s*([^;]+);/g)].map(([, name, value]) => [name, value]));
 
@@ -489,11 +547,11 @@ export function generate({ accent = inputs.accent, theme: themed = inputs.theme 
   const compact = css.slice(header.length);
   const min = header + compact.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ")
     .replace(/\s*([{};:,])\s*/g, "$1").trim() + "\n";
-  const files = { "tokens.css": css, "tokens.min.css": min, "native.css": renderNative(modes, themed) };
+  const files = { "tokens.css": css, "tokens.min.css": min, "native.css": renderNative(modes, themed), "window.css": renderWindow(), "window-colors.json": JSON.stringify(windowColors(modes), null, 2) + "\n" };
   return {
     files,
     /** The part of `tokens.css` that depends on the choice. */
     colors,
-    contrastFailures: checkPalettes(files).concat(checkPanels(modes, themed)),
+    contrastFailures: checkPalettes(files).concat(checkPanels(modes, themed), checkWindow(modes, themed)),
   };
 }

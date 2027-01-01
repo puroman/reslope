@@ -10,7 +10,7 @@ test("emits deterministic stylesheets for the approved palette", () => {
   assert.deepEqual(files, generate().files);
   for (const [name, contents] of Object.entries(files)) {
     assert.equal(contents, readFileSync(new URL(`../../packages/ui/design/${name}`, import.meta.url), "utf8"));
-    if (name === "native.css") continue;
+    if (!name.startsWith("tokens")) continue;
     assert.match(contents, /html\[data-theme="dark"\]\s*\{\s*--background:\s*oklch\(0\.0% 0\.000 0\)/);
     assert.match(contents, /--type-body:/);
   }
@@ -132,7 +132,7 @@ test("gives an iPhone the web's colors and shadows, and Android the same but for
   const [light, dark] = [["light", ":root"], ["dark", 'html[data-theme="dark"]']].map(([mode, selector]) => {
     const tokens = values(block(web, selector));
     const expected = Object.fromEntries(Object.entries(tokens)
-      .filter(([name]) => !/^(chevron|glass|glass-strong|glass-panel)$/.test(name))
+      .filter(([name]) => !/^(chevron|glass|glass-strong|glass-panel|shadow-overlay)$/.test(name))
       .map(([name, value]) => [/^(color|shadow)-/.test(name) ? name : `color-${name}`, value.replace(/var\(--([\w-]+)\)/g, (_, source) => tokens[source])]));
     const shared = values(block(native, `@variant ${mode}`));
     const [ios, android] = systems.map(system => Object.fromEntries(Object.entries(shared)

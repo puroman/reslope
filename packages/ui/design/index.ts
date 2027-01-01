@@ -17,7 +17,7 @@ export * from "./kbd";
 export * from "./lucide-provider";
 export * from "./menu";
 export * from "./nav-item";
-export { panelSurface } from "./overlay";
+export { overlaySurface, panelSurface } from "./overlay";
 export * from "./panel";
 export * from "./popover";
 export * from "./pressable";

@@ -1,0 +1,14 @@
+{
+  "light": {
+    "clear": "#00000000",
+    "page": "#fcfcfc",
+    "ground": "#f7f7f7",
+    "sign": "#18181b"
+  },
+  "dark": {
+    "clear": "#00000000",
+    "page": "#000000",
+    "ground": "#0a0a0b",
+    "sign": "#f4f4f5"
+  }
+}

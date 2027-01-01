@@ -55,6 +55,7 @@ html[data-canvas-tone="light"] [data-on-canvas], :root {
   --shadow-sm: 0 1px 3px oklch(14.1% 0.005 286 / 0.08), 0 0 0 1px oklch(14.1% 0.005 286 / 0.03);
   --shadow-md: 0 4px 16px oklch(14.1% 0.005 286 / 0.1), 0 1px 3px oklch(14.1% 0.005 286 / 0.06);
   --shadow-lg: 0 16px 48px oklch(14.1% 0.005 286 / 0.16), 0 2px 6px oklch(14.1% 0.005 286 / 0.06);
+  --shadow-overlay: 0 16px 40px -18px oklch(0% 0 0 / 0.4), 0 2px 8px -2px oklch(0% 0 0 / 0.08);
   --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23777' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --glass: color-mix(in oklch, var(--card) 76%, transparent);
   --glass-strong: color-mix(in oklch, var(--card) 92%, transparent);
@@ -117,6 +118,7 @@ html[data-canvas-tone="dark"] [data-on-canvas], html[data-theme="dark"] {
   --shadow-sm: 0 1px 3px oklch(0% 0 0 / 0.45), 0 0 0 1px oklch(0% 0 0 / 0.2);
   --shadow-md: 0 4px 16px oklch(0% 0 0 / 0.5), 0 1px 3px oklch(0% 0 0 / 0.3);
   --shadow-lg: 0 16px 48px oklch(0% 0 0 / 0.6), 0 2px 6px oklch(0% 0 0 / 0.3);
+  --shadow-overlay: 0 16px 40px -18px oklch(0% 0 0 / 0.9), 0 2px 8px -2px oklch(0% 0 0 / 0.5);
   --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23aaa' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --glass: color-mix(in oklch, var(--card) 86%, transparent);
   --glass-strong: color-mix(in oklch, var(--card) 95%, transparent);
@@ -180,6 +182,7 @@ html[data-canvas-tone="dark"] [data-on-canvas], html[data-theme="dark"] {
     --shadow-sm: 0 1px 3px oklch(0% 0 0 / 0.45), 0 0 0 1px oklch(0% 0 0 / 0.2);
     --shadow-md: 0 4px 16px oklch(0% 0 0 / 0.5), 0 1px 3px oklch(0% 0 0 / 0.3);
     --shadow-lg: 0 16px 48px oklch(0% 0 0 / 0.6), 0 2px 6px oklch(0% 0 0 / 0.3);
+    --shadow-overlay: 0 16px 40px -18px oklch(0% 0 0 / 0.9), 0 2px 8px -2px oklch(0% 0 0 / 0.5);
     --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23aaa' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
     --glass: color-mix(in oklch, var(--card) 86%, transparent);
     --glass-strong: color-mix(in oklch, var(--card) 95%, transparent);
@@ -187,6 +190,9 @@ html[data-canvas-tone="dark"] [data-on-canvas], html[data-theme="dark"] {
     color-scheme: dark;
   }
 }
+[data-on-canvas] { --muted-foreground: oklch(33.0% 0.017 286); --color-text-secondary: oklch(33.0% 0.017 286); }
+html[data-theme="dark"] [data-on-canvas] { --muted-foreground: oklch(93.0% 0.006 286); --color-text-secondary: oklch(93.0% 0.006 286); }
+@media (prefers-color-scheme: dark) { html:not([data-theme]) [data-on-canvas] { --muted-foreground: oklch(93.0% 0.006 286); --color-text-secondary: oklch(93.0% 0.006 286); } }
 html[data-canvas-tone="light"] [data-on-canvas] { --muted-foreground: oklch(33.0% 0.017 286); --color-text-secondary: oklch(33.0% 0.017 286); }
 html[data-canvas-tone="dark"] [data-on-canvas] { --muted-foreground: oklch(93.0% 0.006 286); --color-text-secondary: oklch(93.0% 0.006 286); }
 

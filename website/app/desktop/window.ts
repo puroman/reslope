@@ -1,6 +1,7 @@
 import "../shared/memory-storage";
 import "./on-a-mac";
 import "@reslope/ui/design/tokens.css";
+import "@reslope/ui/design/window.css";
 import "../../../apps/web/src/fonts.css";
 import "../../../apps/desktop/src/app/app.css";
 import type { Bridge, LibraryFacts, Offer, ReaderAct, Show, State } from "../../../apps/desktop/src/app/calls";

@@ -3,7 +3,7 @@ import { useLocation } from "react-router";
 import { Inbox, Search, Settings } from "lucide-react";
 import type { BrowserAccount } from "@reslope/contracts/browser";
 import { cn } from "@reslope/ui/cn";
-import { Button, ButtonLink, Count, Dot, NavItem, Tooltip } from "@reslope/ui/design";
+import { Button, ButtonLink, Count, Dot, NavItem, panelSurface, Tooltip } from "@reslope/ui/design";
 import { headClass } from "@reslope/ui/feed/classes";
 import { ConnectAgent } from "@reslope/ui/guide/connect-agent";
 import { useUi } from "@reslope/ui/runtime";
@@ -21,7 +21,8 @@ type Shell = {
 const ShellContext = createContext<Shell & { notifications: InboxBadge } | null>(null);
 const RAIL_INIT_SCRIPT = `(function(){try{var h=document.documentElement;if(localStorage.getItem("reslope:rail-collapsed")==="1")h.setAttribute("data-rail-pref","closed");var v=localStorage.getItem("reslope:view");if(localStorage.getItem("reslope:views")||v&&v!=="grid"&&v!=="small")h.setAttribute("data-view-pref","")}catch(e){}})()`;
 /* The sidebar and the page lie side by side with one line between them.
-   Up to the `lg` breakpoint the sidebar is a drawer over the panel, which then fills the screen. */
+   Up to the `lg` breakpoint the sidebar is a see-through drawer over the panel, which then fills the screen. In the desktop app it has no fill at
+   all: what shows there is the window, whose material on macOS lets the desk through. */
 const shellClass = cn(
   "app-shell group/shell relative grid h-dvh grid-cols-[244px_minmax(0,1fr)] text-foreground",
   import.meta.env.VITE_DESKTOP ? "bg-transparent [--head:--spacing(11)]" : "bg-muted [--head:--spacing(13)] max-sm:[--head:--spacing(14)]",
@@ -31,7 +32,7 @@ const shellClass = cn(
 );
 const sideClass = cn(
   "flex min-h-0 flex-col border-e border-border px-2 pt-1.5 outline-none lg:rail-closed:invisible",
-  "max-lg:fixed max-lg:inset-y-0 max-lg:start-0 max-lg:z-[calc(var(--layer-overlay)+2)] max-lg:w-66 max-sm:w-76 max-lg:max-w-[calc(100vw-3rem)] max-lg:bg-muted max-lg:shadow-(--shadow-lg)",
+  "max-lg:fixed max-lg:inset-y-0 max-lg:start-0 max-lg:z-[calc(var(--layer-overlay)+2)] max-lg:w-66 max-sm:w-76 max-lg:max-w-[calc(100vw-3rem)] max-lg:shadow-(--shadow-lg)",
   // Closing keeps it visible to the end. Opening shows it at once, because nothing in a hidden element can take the keyboard.
   "max-lg:transition-[translate] max-lg:group-not-data-drawer/shell:transition-[translate,visibility] max-lg:duration-(--duration-slow) max-lg:ease-out max-lg:motion-reduce:transition-none",
   "max-lg:group-not-data-drawer/shell:invisible max-lg:group-not-data-drawer/shell:-translate-x-full",
@@ -107,7 +108,7 @@ export function AppShell({ rail, account, hasSessionHint, refreshAuth, side, sea
       {/* Both are above what stays on the page, such as the progress of an upload. */}
       {rail.drawer && <div className="fixed inset-0 z-[calc(var(--layer-overlay)+1)] bg-(--color-scrim)" onClick={() => rail.setMobileRailOpen(false)} aria-hidden="true" />}
       {!import.meta.env.VITE_DESKTOP && <div className={toggleClass}><Toggle /></div>}
-      <aside className={cn(sideClass, rail.phone && phoneClass, import.meta.env.VITE_DESKTOP && "pt-23 max-lg:w-61")} id="feed-filters" aria-label={t("Filters")} tabIndex={-1} inert={!rail.expanded}>
+      <aside data-on-canvas={rail.narrow || import.meta.env.VITE_DESKTOP || undefined} className={cn(sideClass, rail.narrow && panelSurface, rail.phone && phoneClass, import.meta.env.VITE_DESKTOP && "pt-23 max-lg:w-61")} id="feed-filters" aria-label={t("Filters")} tabIndex={-1} inert={!rail.expanded}>
         <SideBody search={search}>{side}</SideBody>
       </aside>
       <main className={panelClass} id="main" tabIndex={-1} inert={rail.drawer}>
