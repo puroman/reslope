@@ -24,7 +24,7 @@ jobs:
     if: github.event.action != 'edited' || github.event.changes.base != null
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       - run: bun run check:tokens
@@ -44,12 +44,12 @@ jobs:
       LC_ALL: C.UTF-8
       CHROME: chrome-headless-shell@159.0.8154.112
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # The Playwright image includes git and curl. Bun setup also needs unzip.
       - run: apt-get update && apt-get install -y --no-install-recommends unzip
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: /tmp/gallery-chrome
           key: gallery-linux-amd64-${{ env.CHROME }}
@@ -59,7 +59,7 @@ jobs:
           echo "E2E_CHROME=$chrome" >> "$GITHUB_ENV"
       - run: bun run check:gallery
       - if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: gallery
           path: test-results/gallery
@@ -68,7 +68,7 @@ jobs:
     if: github.event.action != 'edited' || github.event.changes.base != null
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       - run: bun run --cwd apps/web build
@@ -77,7 +77,7 @@ jobs:
     if: github.event.action != 'edited' || github.event.changes.base != null
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       # People react with emoji in the pictures of the app.
@@ -86,7 +86,7 @@ jobs:
       - run: bun run website
       - run: bun run check:website
       # The folder that gets published, to look at.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: website
           path: website/dist
