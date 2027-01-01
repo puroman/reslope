@@ -4,19 +4,25 @@ updates:
     # The root lockfile covers apps/* and packages/*. The CLI has its own.
     directories: ["/", "/cli"]
     target-branch: dev
+    open-pull-requests-limit: 2
     schedule:
       interval: weekly
     groups:
       bun-dependencies:
         patterns: ["*"]
-        update-types: ["minor", "patch"]
+      bun-security-dependencies:
+        applies-to: security-updates
+        patterns: ["*"]
 
   - package-ecosystem: github-actions
     directory: "/"
     target-branch: dev
+    open-pull-requests-limit: 2
     schedule:
       interval: weekly
     groups:
       actions-dependencies:
         patterns: ["*"]
-        update-types: ["minor", "patch"]
+      actions-security-dependencies:
+        applies-to: security-updates
+        patterns: ["*"]
