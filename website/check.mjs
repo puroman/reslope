@@ -14,7 +14,7 @@ const FIRST_LOAD = 1024 * 1024, sent = file => /\.(?:html|css|js|svg|txt)$/.test
 const ADDRESSES = ["index.html", "neon-reaper.html", "llms.txt", "traffic.html", "social.png", "icon.svg", "inter.woff2", "inter-license.txt", "licenses.txt", "robots.txt", "sitemap.xml", "analytics.js", "CNAME", ".nojekyll"];
 const ANCHORS = ["home", "main", "demo", "features", "agents", "start"];
 /** Words that only this screen of the app has. */
-const SCREENS = { library: "All artifacts", apps: "Espresso Dial-In", games: "Neon Reaper", dashboards: "Sandboxed bridge latency", templates: "Launch slide deck", docs: "Commands, device sign-in" };
+const SCREENS = { library: "All artifacts", apps: "Espresso Dial-In", games: "Sunset Sprint", dashboards: "Sandboxed bridge latency", templates: "Launch slide deck", docs: "Commands, device sign-in" };
 
 const wrong = [];
 for (const address of ADDRESSES) {
@@ -89,7 +89,7 @@ await each(CASES, async ({ width, theme, name }) => {
     if (!await startApps(page)) say("no app to start");
   } catch { say("an app does not open"); await page.close(); return; }
   const inFrames = async test => {
-    for (const frame of page.frames()) if (frame !== page.mainFrame()) {
+    for (const frame of page.frames()) if (frame !== page.mainFrame() && (!test.parent || test.parent.test(frame.parentFrame()?.url()))) {
       // An artifact in the app can close its frame at any moment.
       try { if (await frame.evaluate(test.run, test.with)) return true; } catch { /* the next one */ }
     }
@@ -101,7 +101,16 @@ await each(CASES, async ({ width, theme, name }) => {
     if (!await until({ run: text => document.body.innerText.includes(text), with: SCREENS[screen] })) say(`${label} does not show in the app`);
     if (screen === "games") {
       if (!await page.$('#demo a[href="neon-reaper.html"]')) say("the full game is unreachable");
-      if (!await until({ run: () => !!document.querySelector("#enter-run") })) say("the game did not open in the reader");
+      // A phone on the same page may already have the game open. Check the desktop or web reader separately.
+      const opened = await until({ run: () => {
+        const cards = document.querySelectorAll("#feed-results [data-artifact-id]");
+        const game = cards[0]?.querySelector('a[href="/s/neon-reaper"]');
+        if (!game || cards.length < 2 || !game.getClientRects().length || !document.querySelector(".app-heading")?.textContent.includes("Games")) return false;
+        game.click();
+        return true;
+      } });
+      if (!opened) say("the Games collection does not lead with a playable Neon Reaper card");
+      else if (!await until({ parent: /\/app\/(desktop-page|web)\.html/, run: () => !!document.querySelector("#enter-run") })) say("the game did not open in the reader");
     }
   }
   if (width > 720) {

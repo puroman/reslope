@@ -24,6 +24,7 @@ pictures of the last build.
 - [scenes](scenes): the painted slopes, and the script that painted them.
 
 Link to a specific story with its headline word, for example [Games](https://reslope.dev/?demo=games).
+The desktop step opens the Games collection with Neon Reaper first. The phone opens Neon Reaper directly.
 The [Neon Reaper showcase](public/neon-reaper.html) and the sample library both load
 [the same game](app/shared/neon-reaper.html) in a sandbox. The game needs WebGL 2, including
 when Chrome takes the pictures for a build. The home page loads pictures until someone opens a demo.

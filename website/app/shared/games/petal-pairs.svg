@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" width="640" height="400">
+  <defs>
+    <g id="petals">
+      <ellipse ry="94" rx="35"/><ellipse ry="94" rx="35" transform="rotate(45)"/><ellipse ry="94" rx="35" transform="rotate(90)"/><ellipse ry="94" rx="35" transform="rotate(135)"/>
+      <circle r="38" fill="#ffce31"/><path d="M-17 -9V1M17 -9V1M-9 11Q0 20 9 11" fill="none" stroke="#4a2338" stroke-linecap="round" stroke-width="6"/>
+    </g>
+    <g id="leaves" fill="#207c51"><path d="M0 0Q-5 -84 -89 -97Q-88 -9 0 0M0 0Q13 -82 85 -79Q78 -10 0 0"/></g>
+  </defs>
+  <rect width="640" height="400" fill="#ffb9cd"/>
+  <use href="#leaves" transform="translate(112 301) rotate(-39)"/>
+  <use href="#leaves" transform="translate(569 272) rotate(23) scale(1.3)"/>
+  <use href="#leaves" transform="translate(337 65) rotate(161) scale(.57)"/>
+  <use href="#petals" transform="translate(36 23) scale(1.42)" fill="#ff5127"/>
+  <use href="#petals" transform="translate(168 8) rotate(18) scale(.76)" fill="#fff4df"/>
+  <use href="#petals" transform="translate(457 -16) scale(.93)" fill="#fe5433"/>
+  <use href="#petals" transform="translate(612 53) rotate(-12) scale(1.32)" fill="#fff8da"/>
+  <use href="#petals" transform="translate(77 365) rotate(23) scale(1.46)" fill="#fff6d5"/>
+  <use href="#petals" transform="translate(252 420) scale(.91)" fill="#ff5824"/>
+  <use href="#petals" transform="translate(510 370) rotate(-11) scale(1.25)" fill="#ff4739"/>
+  <use href="#petals" transform="translate(641 310) scale(.63)" fill="#fff8da"/>
+  <g font-family="Georgia,DejaVu Serif,serif" font-weight="bold" text-anchor="middle" font-size="132" letter-spacing="-9" fill="#143d2c" stroke="#ffe8ac" stroke-width="13" stroke-linejoin="round" paint-order="stroke" transform="rotate(-8 320 199)">
+    <text x="315" y="191">Petal</text><text x="315" y="297">Pairs</text>
+  </g>
+</svg>

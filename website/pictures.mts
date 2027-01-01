@@ -36,10 +36,10 @@ async function playGame(page: Page) {
 }
 
 const TAKES: Take[] = [
-  ...MODES.flatMap(({ screen, to }): Take[] => {
-    const act = screen === "games" ? playGame : undefined;
-    return [{ name: `desktop-${screen}`, page: "desktop", to, act }, { name: `web-${screen}`, page: "web", to, act }];
-  }),
+  ...MODES.flatMap(({ screen, to }): Take[] => [
+    { name: `desktop-${screen}`, page: "desktop", to },
+    { name: `web-${screen}`, page: "web", to },
+  ]),
   { name: "phone-ios", page: "ios" },
   { name: "phone-android", page: "android" },
   { name: "phone-library", page: "ios", to: "/s/croissant-cup", act: async page => { await pressAria(page, "Full screen"); } },
@@ -127,8 +127,8 @@ export async function takePictures(app: string, out: string) {
       } finally { await page.close(); }
     };
     // Only run one software-rendered game at a time. Other tabs share its GPU process.
-    await each(shots.filter(shot => !shot.name.endsWith("-games")), capture);
-    await each(shots.filter(shot => shot.name.endsWith("-games")), capture, 1);
+    await each(shots.filter(shot => shot.name !== "phone-games"), capture);
+    await each(shots.filter(shot => shot.name === "phone-games"), capture, 1);
   } finally {
     await browser.close();
     rmSync(copy, { recursive: true, force: true });

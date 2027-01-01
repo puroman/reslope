@@ -9,7 +9,7 @@ import type { Page } from "puppeteer-core";
 import { each, launch, openPage, report, SITE, type Theme, wait } from "./browser.mts";
 
 type App = "web" | "desktop" | "ios" | "android";
-const SCREENS = ["/", "/?scope=collections", "/?folder=fld_design", "/#templates", "/s/q4-design-review", "/inbox", "/account", "/for-agents", "/for-agents/reference", "/no-such-page"];
+const SCREENS = ["/", "/?scope=collections", "/?folder=fld_design", "/?folder=fld_games", "/#templates", "/s/q4-design-review", "/inbox", "/account", "/for-agents", "/for-agents/reference", "/no-such-page"];
 const all: App[] = ["web", "desktop", "ios", "android"], asked = process.env.FRAMES?.split(" ");
 const apps = asked ? all.filter(app => asked.includes(app)) : all;
 /** The phone apps have buttons and no links, and no address for a screen. A link that comes to them is pressed as well. */

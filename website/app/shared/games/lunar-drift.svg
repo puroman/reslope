@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" width="640" height="400">
+  <defs>
+    <pattern id="stars" width="119" height="83" patternUnits="userSpaceOnUse">
+      <circle cx="5" cy="33" r="1.6" fill="#b3d7ff"/><circle cx="78" cy="8" r="1.1" fill="white"/><circle cx="89" cy="63" r="2.2" fill="#92b6df"/>
+    </pattern>
+    <radialGradient id="moon" cx=".6" cy="0"><stop stop-color="#edfcfc"/><stop offset=".6" stop-color="#82bddf"/><stop offset="1" stop-color="#344576"/></radialGradient>
+  </defs>
+  <rect width="640" height="400" fill="#0d1644"/>
+  <rect width="640" height="400" fill="url(#stars)"/>
+  <circle cx="532" cy="127" r="184" fill="#ee673d"/>
+  <path fill="#ffa65e" d="M353 86Q435 129 640 77V145Q468 188 350 119ZM350 144Q456 200 640 167V183Q448 217 352 158Z"/>
+  <ellipse cx="532" cy="127" rx="316" ry="32" transform="rotate(-27 532 127)" fill="none" stroke="#f2deae" stroke-width="7"/>
+  <g font-family="Inter,Arial,sans-serif" fill="#f4fbff" font-size="92" font-weight="900" letter-spacing="-6">
+    <text x="30" y="124">LUNAR</text><text x="30" y="209" letter-spacing="2">DRIFT</text>
+  </g>
+  <path d="M31 253H325" stroke="#879ac9" stroke-width="2"/><path d="M31 253H124" stroke="#ff8356" stroke-width="8"/>
+  <path d="M0 396Q233 236 640 300V400H0Z" fill="url(#moon)"/>
+  <path d="M0 388Q251 230 640 297" fill="none" stroke="#f7ffff" stroke-width="9"/>
+  <g transform="rotate(-6 317 364)" fill="#5273a3">
+    <ellipse cx="229" cy="339" rx="60" ry="10"/><ellipse cx="312" cy="367" rx="29" ry="7"/><ellipse cx="582" cy="351" rx="97" ry="19"/>
+    <ellipse cx="127" cy="359" rx="26" ry="5"/><ellipse cx="425" cy="323" rx="29" ry="5"/>
+  </g>
+  <g transform="rotate(14 458 194)">
+    <path fill="#ffb948" d="M419 231L482 231L450 376Z"/><path fill="#fffacc" d="M429 239L470 239L452 325Z"/>
+    <path stroke="#0f1d4b" stroke-width="9" fill="none" d="M407 197L371 258H343M494 197L532 258H560M475 141V52"/>
+    <circle cx="475" cy="52" r="8" fill="#fff"/>
+    <path d="M382 172L414 115H487L518 172V213L481 240H418L382 213Z" fill="#edfaff" stroke="#121e44" stroke-width="8"/>
+    <path d="M486 124L507 173V207L478 234H454L472 194V144Z" fill="#96bddc"/>
+    <path d="M382 192H518V212H382Z" fill="#263566"/>
+    <circle cx="441" cy="156" r="29" fill="#324d86" stroke="#0d1b47" stroke-width="6"/>
+    <path d="M427 158L439 144" stroke="#b3f4ff" stroke-width="9" stroke-linecap="round"/>
+    <path d="M414 233H484L495 253H403Z" fill="#111c47"/>
+  </g>
+</svg>

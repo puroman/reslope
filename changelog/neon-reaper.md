@@ -1,3 +1,3 @@
 ### Added
 
-- **Play Neon Reaper on [reslope.dev](https://reslope.dev/?demo=games).** Choose Games beside Apps to try the cyberpunk game with touch controls or a keyboard. Open the [full showcase](https://reslope.dev/neon-reaper.html) to copy the prompt.
+- **Play Neon Reaper on [reslope.dev](https://reslope.dev/?demo=games).** Browse six playable games in the desktop collection or jump straight into Neon Reaper in the phone preview. Open the [full showcase](https://reslope.dev/neon-reaper.html) to copy the prompt.

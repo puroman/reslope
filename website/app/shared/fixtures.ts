@@ -236,6 +236,7 @@ export const SERVERS: MockServerAccount[] = [
 
 export const INITIAL_FOLDERS: MockFolder[] = [
   { id: "fld_apps", name: "My Sloppy Apps", tags: ["type:app"], createdAt: NOW - 10 * DAY, pinnedMobile: true },
+  { id: "fld_games", name: "Games", tags: ["type:game"], createdAt: NOW - 9 * DAY },
   { id: "fld_design", name: "Product Design", tags: ["project:reslope", "navigation"], createdAt: NOW - 40 * DAY, sharedAudience: "team", pinnedMobile: true },
   { id: "fld_eng", name: "Engineering", tags: ["project:reslope", "performance"], createdAt: NOW - 28 * DAY, sharedAudience: "team", pinnedMobile: true },
   { id: "fld_mkt", name: "Brand & Launch", tags: ["design-system"], createdAt: NOW - 14 * DAY },
@@ -561,13 +562,28 @@ const more = (like: string, slug: string, title: string, folderId: string | null
   return { ...base, siteId: `site_${slug}`, slug, title, folderId, pinned: false, officialVersionId: null, draft: false, updatedAt: NOW - age, createdAt: NOW - age, thumbnailVersion: id, desktopMove: undefined,
     versions: [{ ...base.versions[0], id, number: 1, createdAt: NOW - age, official: false, note: undefined }], ...look };
 };
+const arcadeGame = (slug: string, title: string, description: string, genre: string, days: number, color: string, accent: string) =>
+  more("croissant-cup", slug, title, "fld_games", days * DAY, {
+    description, tags: ["type:game", genre], uses: ["comments"], iconVersion: `ic_${slug}`,
+    canvasColor: color, canvasDarkColor: color, accentHex: accent, accentSecondaryHex: color,
+  });
+
+export const ARCADE_GAMES = [
+  arcadeGame("sunset-sprint", "Sunset Sprint", "Dodge traffic on the coast highway.", "racing", 1, "#211338", "#ff9562"),
+  arcadeGame("lunar-drift", "Lunar Drift", "Land softly on the moon with a single tank of fuel.", "space", 3, "#0d1644", "#91d7ff"),
+  arcadeGame("petal-pairs", "Petal Pairs", "Find six matching pairs in the garden.", "puzzle", 5, "#143d2c", "#ffb9cd"),
+  arcadeGame("stack-city", "Stack City", "Time each drop to build a ten-story tower.", "arcade", 6, "#102b5c", "#ffbd41"),
+  arcadeGame("echo-loop", "Echo Loop", "Watch the lights and play back the pattern.", "memory", 8, "#121513", "#cfff34"),
+];
+
 INITIAL_ARTIFACTS.push(
-  more("croissant-cup", "neon-reaper", "Neon Reaper", "fld_apps", 12 * MIN, {
+  more("croissant-cup", "neon-reaper", "Neon Reaper", "fld_games", 12 * MIN, {
     description: "Fight through the night market with a red mech. Destroy three ICE pylons and face KRONOS-IX.",
     canvasColor: "#061319", canvasDarkColor: "#061319", accentHex: "#ff783e", accentSecondaryHex: "#09545c",
     tags: ["type:game", "cyberpunk", "mobile"], uses: ["comments"], iconVersion: "ic_neon",
     versions: [{ id: "ver_neon-reaper", number: 1, createdAt: NOW - 12 * MIN, authorId: USERS.maya.id, authorName: USERS.maya.displayName, official: false, byteSize: 2_494_642, fileCount: 1, entry: "index.html" }],
   }),
+  ...ARCADE_GAMES,
   more("croissant-cup", "espresso-dial", "Espresso Dial-In", "fld_apps", 14 * HOUR, { description: "Shot timer, grind clicks, and roast notes for morning espresso.", canvasColor: "#1c1410", canvasDarkColor: "#1c1410", accentHex: "#f59e0b", accentSecondaryHex: "#b45309", tags: ["type:app", "coffee"] }),
   more("croissant-cup", "split-tab", "Split the Tab", "fld_apps", 2 * DAY, { description: "Quick dinner receipt splitter with tip presets and Venmo links.", canvasColor: "#ecfdf5", canvasDarkColor: "#0f1c17", accentHex: "#10b981", accentSecondaryHex: "#047857", tags: ["type:app", "utility"] }),
   more("croissant-cup", "weekend-vinyl", "Weekend Vinyl", "fld_apps", 4 * DAY, { description: "Crate shelf and random Side-A record picker for Sunday mornings.", canvasColor: "#1e1b4b", canvasDarkColor: "#141232", accentHex: "#fb7185", accentSecondaryHex: "#be123c", tags: ["type:app", "music"] }),

@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{title}}</title>
+<style>
+  :root { --bg: {{color}}; --ink: {{accent}}; font: 500 clamp(14px, 3.4vmin, 19px)/1.35 system-ui, sans-serif; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: white; display: grid; min-height: 100svh; place-items: center; }
+  main { width: min(94vw, max(290px, 100svh - 9rem), 560px); padding: .5rem 0; text-align: center; }
+  h1 { margin: 0; letter-spacing: -.045em; font-size: 1.6rem; }
+  p { margin: .5rem 0; min-height: 2.7em; text-wrap: balance; }
+  output { display: block; margin: .25rem; color: var(--ink); font-weight: 700; font-variant-numeric: tabular-nums; }
+  section { aspect-ratio: 1; display: grid; position: relative; background: #0003; border-radius: 5%; overflow: hidden; }
+  canvas, #tiles { width: 100%; height: 100%; position: absolute; inset: 0; touch-action: none; cursor: pointer; }
+  canvas:focus-visible { outline: 3px solid white; outline-offset: -5px; }
+  #tiles { display: grid; gap: 3%; padding: 3%; }
+  button { cursor: pointer; border: 0; font: inherit; font-weight: 800; border-radius: .65em; background: var(--ink); color: var(--bg); touch-action: manipulation; }
+  button:focus-visible { outline: 3px solid white; outline-offset: 3px; }
+  #tiles button { font-size: clamp(1rem, 6vmin, 2rem); }
+  #tiles button.lit { box-shadow: inset 0 0 0 .2em white; filter: brightness(1.7); transform: scale(.9); }
+  #tiles button.matched { opacity: .55; }
+  #intro { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; gap: 6%; background: var(--bg); }
+  #intro svg { width: 100%; height: auto; border-radius: 1em; }
+  #start { padding: .65em 2em; border-radius: 5em; }
+  [hidden] { display: none !important; }
+</style>
+<main>
+  <h1>{{title}}</h1>
+  <output></output>
+  <section>
+    <canvas width="480" height="480" tabindex="0" hidden></canvas>
+    <div id="tiles" hidden></div>
+    <div id="intro">{{cover}}<button id="start">Play</button></div>
+  </section>
+  <p></p>
+</main>
+<script>
+const game = "{{slug}}";
+const start = document.querySelector("#start");
+const intro = document.querySelector("#intro");
+const tiles = document.querySelector("#tiles");
+const board = document.querySelector("canvas");
+const ctx = board.getContext("2d");
+const statusLine = document.querySelector("output");
+const hint = document.querySelector("p");
+const score = text => { statusLine.value = text; };
+const random = limit => Math.floor(Math.random() * limit);
+const rect = (color, x, y, w, h) => { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); };
+const instructions = {
+  "sunset-sprint": "Pass 12 cars. Tap a lane or use the left and right arrow keys to steer.",
+  "lunar-drift": "Hold the screen or Space to brake. Touch down below 5 m/s before fuel runs out.",
+  "petal-pairs": "Flip two tiles at a time to find all six pairs. Tap or use Tab and Enter.",
+  "stack-city": "Tap or press Space to drop a floor. Overhanging edges fall away. Stack 10 floors.",
+  "echo-loop": "Watch the lights, then tap the same pattern or use keys 1–4. Finish six rounds.",
+};
+hint.textContent = instructions[game];
+board.setAttribute("aria-label", hint.textContent);
+score("Ready to play");
+function finish(message) {
+  score(message);
+  board.hidden = tiles.hidden = true;
+  intro.hidden = false;
+  start.textContent = "Play again";
+  start.focus({ preventScroll: true });
+}
+function animate(draw) {
+  board.hidden = false;
+  board.focus({ preventScroll: true });
+  let last = performance.now();
+  function step(now) {
+    ctx.clearRect(0, 0, 480, 480);
+    draw(Math.min(.05, (now - last) / 1000));
+    last = now;
+    if (!board.hidden) requestAnimationFrame(step);
+  }
+  step(last);
+}
+function makeTiles(count, columns) {
+  tiles.hidden = false;
+  tiles.replaceChildren();
+  tiles.style.gridTemplateColumns = "repeat(" + columns + ", 1fr)";
+  tiles.style.gridTemplateRows = "repeat(" + count / columns + ", 1fr)";
+  const buttons = Array.from({ length: count }, () => tiles.appendChild(document.createElement("button")));
+  buttons[0].focus({ preventScroll: true });
+  return buttons;
+}
+
+function race() {
+  let lane = 1, obstacle = random(3), passed = 0, y = -90;
+  const car = (lane, top, color) => {
+    const x = 160 * lane + 37;
+    rect("#160d25", x - 4, top + 9, 94, 76);
+    rect(color, x, top, 86, 92);
+    rect("#2f1538", x + 7, top + 19, 72, 25);
+    rect("#ffed92", x + 5, top + 75, 21, 8);
+    rect("#ffed92", x + 60, top + 75, 21, 8);
+  };
+  board.onpointerdown = e => { lane = Math.min(2, Math.floor(3 * e.offsetX / board.clientWidth)); };
+  board.onkeydown = e => {
+    if (e.key === "ArrowLeft") lane = Math.max(0, lane - 1);
+    if (e.key === "ArrowRight") lane = Math.min(2, lane + 1);
+  };
+  score("0 / 12 passed");
+  animate(dt => {
+    y += (315 + 24 * passed) * dt;
+    rect("#523259", 0, 0, 480, 480);
+    for (const x of [157, 317]) for (let i = y % 75 - 75; i < 480; i += 75) rect("#ffebbc", x, i, 6, 42);
+    car(obstacle, y, "#48d2bc");
+    car(lane, 366, "#ff5238");
+    if (lane === obstacle && y > 274 && y < 458) return finish("Crash · " + passed + " passed");
+    if (y > 480) {
+      if (++passed === 12) return finish("Finish line · 12 passed!");
+      score(passed + " / 12 passed");
+      obstacle = (obstacle + 1 + random(2)) % 3;
+      y = -90;
+    }
+  });
+}
+
+function land() {
+  let y = 35, speed = 0, fuel = 3, braking = false;
+  board.onpointerdown = e => { board.setPointerCapture(e.pointerId); braking = true; };
+  board.onpointerup = board.onpointercancel = board.onblur = () => { braking = false; };
+  board.onkeydown = board.onkeyup = e => {
+    if (e.code === "Space") { e.preventDefault(); braking = e.type === "keydown"; }
+  };
+  animate(dt => {
+    const burn = braking && fuel > 0;
+    if (burn) fuel = Math.max(0, fuel - dt);
+    speed = Math.max(-12, speed + (burn ? -14 : 6) * dt);
+    y = Math.max(0, y + speed * dt * 8);
+    if (y === 0) speed = 0;
+    score(speed.toFixed(1) + " m/s · Fuel " + Math.ceil(fuel * 100 / 3) + "%");
+    for (let i = 1; i < 45; i++) rect("#91d7ff", i * 89 % 480, i * i * 31 % 425, 3, 3);
+    rect("#809fcb", 0, 435, 480, 45);
+    rect("#e3f8ff", 155, 424, 170, 11);
+    if (burn) rect("#ff8b41", 227, y + 50, 26, 46);
+    rect("#ecfaff", 204, y, 72, 48);
+    rect("#36559b", 223, y + 8, 34, 22);
+    for (const x of [204, 266]) rect("#ffb845", x, y + 48, 10, 16);
+    if (y >= 360) finish((speed < 5 ? "Soft landing!" : "Hard landing") + " · " + speed.toFixed(1) + " m/s");
+  });
+}
+
+function pairs() {
+  const cards = makeTiles(12, 4);
+  const flowers = Array.from("🌼🌹🌻🌷🪷🌺".repeat(2));
+  for (let i = flowers.length - 1; i > 0; i--) {
+    const j = random(i + 1);
+    [flowers[i], flowers[j]] = [flowers[j], flowers[i]];
+  }
+  let first, locked = false, moves = 0, found = 0;
+  score("0 / 6 pairs");
+  cards.forEach((card, i) => {
+    card.textContent = "?";
+    card.onclick = () => {
+      if (locked || card === first) return;
+      card.textContent = flowers[i];
+      if (!first) { first = card; return; }
+      moves++;
+      if (first.textContent === card.textContent) {
+        for (const el of [first, card]) { el.disabled = true; el.classList.add("matched"); }
+        first = null;
+        if (++found === 6) return finish("All six pairs in " + moves + " moves!");
+      } else {
+        locked = true;
+        setTimeout(() => { first.textContent = card.textContent = "?"; first = null; locked = false; }, 700);
+      }
+      score(found + " / 6 pairs · " + moves + " moves");
+    };
+  });
+}
+
+function stack() {
+  const floors = [{ x: 125, w: 230 }];
+  let x = 0, direction = 1;
+  function drop() {
+    const top = floors.at(-1);
+    const left = Math.max(top.x, x), width = top.w - Math.abs(top.x - x);
+    if (width <= 0) return finish("Missed · " + (floors.length - 1) + " floors");
+    floors.push({ x: left, w: width });
+    if (floors.length === 11) return finish("Tower complete!");
+    score(floors.length - 1 + " / 10 floors");
+    direction = floors.length % 2 ? 1 : -1;
+    x = direction === 1 ? 0 : 480 - width;
+  }
+  board.onpointerdown = drop;
+  board.onkeydown = e => { if (e.code === "Space") { e.preventDefault(); if (!e.repeat) drop(); } };
+  score("0 / 10 floors");
+  animate(dt => {
+    const w = floors.at(-1).w;
+    x += dt * direction * (185 + floors.length * 14);
+    if (x <= 0 || x + w >= 480) direction = x <= 0 ? 1 : -1;
+    x = Math.max(0, Math.min(x, 480 - w));
+    floors.forEach((floor, i) => {
+      const y = 438 - i * 42;
+      rect(i % 2 ? "#53c3d3" : "#ffbd41", floor.x, y, floor.w, 40);
+      for (let j = 8; j < floor.w - 20; j += 32) rect("#163962", floor.x + j, y + 9, 16, 22);
+    });
+    rect("#fff3b0", x, 438 - floors.length * 42, w, 40);
+  });
+}
+
+function echo() {
+  const notes = makeTiles(4, 2), sequence = [];
+  let turn = 0, watching = true;
+  const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+  async function flash(i) {
+    notes[i].classList.add("lit");
+    await pause(350);
+    notes[i].classList.remove("lit");
+  }
+  async function play() {
+    sequence.push(random(4));
+    turn = 0;
+    score("Watch · Round " + sequence.length + " / 6");
+    await pause(600);
+    for (const i of sequence) { await flash(i); await pause(200); }
+    watching = false;
+    score("Your turn · " + sequence.length + " lights");
+  }
+  notes.forEach((note, i) => {
+    note.style.background = ["#cfff34", "#a386ff", "#ff643c", "#25ddd3"][i];
+    note.textContent = i + 1;
+    note.onclick = async () => {
+      if (watching) return;
+      if (sequence[turn++] !== i) return finish("Missed · " + (sequence.length - 1) + " rounds");
+      watching = true;
+      await flash(i);
+      if (turn < sequence.length) { watching = false; return; }
+      if (turn === 6) return finish("Perfect loop!");
+      play();
+    };
+  });
+  tiles.onkeydown = e => { if (!e.repeat && /^[1-4]$/.test(e.key)) notes[e.key - 1].click(); };
+  play();
+}
+
+start.onclick = () => {
+  intro.hidden = true;
+  ({ "sunset-sprint": race, "lunar-drift": land, "petal-pairs": pairs, "stack-city": stack, "echo-loop": echo })[game]();
+};
+</script>
+</html>

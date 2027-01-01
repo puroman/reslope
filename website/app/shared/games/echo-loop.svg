@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" width="640" height="400">
+  <defs>
+    <g id="loop" stroke-width="34" fill="none">
+      <path d="M-119 0A119 119 0 0 1 0 -119" stroke="#cfff34"/>
+      <path d="M0 -119A119 119 0 0 1 119 0" stroke="#8658ff"/>
+      <path d="M119 0A119 119 0 0 1 0 119" stroke="#ff643c"/>
+      <path d="M0 119A119 119 0 0 1 -119 0" stroke="#25ddd3"/>
+    </g>
+  </defs>
+  <rect width="640" height="400" fill="#121513"/>
+  <g transform="translate(540 120) rotate(-35)">
+    <use href="#loop" transform="scale(1.91)"/>
+    <use href="#loop" transform="rotate(90) scale(1.36)"/>
+    <use href="#loop" transform="rotate(180) scale(.96)"/>
+    <use href="#loop" transform="rotate(270) scale(.67)"/>
+    <circle r="46" fill="#cfff34"/>
+  </g>
+  <path d="M39 54V31H58V54ZM68 54V23H87V54ZM97 54V35H116V54ZM126 54V30H145V54Z" fill="#cfff34"/>
+  <g font-family="Inter,Arial,sans-serif" font-weight="1000" fill="#fff" font-size="116" letter-spacing="-8" stroke="#121513" stroke-width="12" paint-order="stroke">
+    <text x="30" y="187">ECHO</text><text x="30" y="290" fill="#cfff34">LOOP</text>
+  </g>
+  <path d="M33 348H603M33 360H603M33 372H603" stroke="#fff" stroke-opacity=".5" stroke-width="3"/>
+</svg>

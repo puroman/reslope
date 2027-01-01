@@ -102,7 +102,7 @@ export const MODES: readonly Mode[] = [
     ground: "night",
     scene: "dusk",
     screen: "games",
-    to: "/s/neon-reaper",
+    to: "/?folder=fld_games",
     phoneTo: "/s/neon-reaper",
     showcase: { href: "neon-reaper.html", label: "Full game & prompt" },
     story: {
@@ -113,7 +113,7 @@ export const MODES: readonly Mode[] = [
         built: "Break three pylons in the night market to reach the boss.",
         artifact: "Neon Reaper",
         send: "Add touch controls and share it with the crew",
-        done: "Shared in Reslope. Play by touch or with a keyboard.",
+        done: "Saved to Games and shared. Play by touch or with a keyboard.",
       },
       mobile: { caption: "Dash and slash by touch" },
     },

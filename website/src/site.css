@@ -27,7 +27,7 @@ code { font-family: var(--font-mono); font-size: var(--mkt-code-size); }
 .stage { padding: var(--mkt-stage-top) var(--mkt-stage-inline) var(--mkt-stage-bottom); }
 .hero-choices { display: flex; justify-content: center; margin-top: var(--mkt-space-14); }
 /* On a portrait game preview, keep the start button above the thumb controls. */
-.stage :is([data-picture="phone-games"], [data-picture="web-games"]) { --mkt-start-inset: 55%; }
+.stage [data-picture="phone-games"] { --mkt-start-inset: 55%; }
 @container (max-width: 640px) {
   .hero-choices .mkt-choices { display: grid; grid-template-columns: repeat(3, 1fr); }
 }

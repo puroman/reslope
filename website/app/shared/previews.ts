@@ -1,11 +1,12 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { INITIAL_ARTIFACTS, type MockArtifact } from "./fixtures.ts";
+import { ARCADE_GAMES, INITIAL_ARTIFACTS, type MockArtifact } from "./fixtures.ts";
 
 const MASCOT_DATA_URI = `data:image/webp;base64,${readFileSync(join(import.meta.dirname, "croissant-mascot.webp")).toString("base64")}`;
 const CROISSANT_HTML = readFileSync(join(import.meta.dirname, "croissant-cup.html"), "utf8");
-const GAME_COVER = readFileSync(join(import.meta.dirname, "neon-reaper.webp")).toString("base64");
+const GAME_COVER = readFileSync(join(import.meta.dirname, "../../public/neon-reaper.webp")).toString("base64");
 const GAME_HTML = readFileSync(join(import.meta.dirname, "neon-reaper.html"), "utf8");
+const ARCADE_HTML = readFileSync(join(import.meta.dirname, "games/arcade.html"), "utf8");
 
 function esc(s: string): string {
   return s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
@@ -259,13 +260,22 @@ export function writePreviews(out: string, font = "") {
   for (const art of INITIAL_ARTIFACTS) {
     const dir = join(out, art.slug);
     mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, "thumb.svg"), buildThumbSvg(art, face));
+    const arcade = ARCADE_GAMES.includes(art);
+    const thumb = arcade
+      ? readFileSync(join(import.meta.dirname, "games", `${art.slug}.svg`), "utf8").replace(">", `><style>${face}</style>`)
+      : buildThumbSvg(art, face);
+    writeFileSync(join(dir, "thumb.svg"), thumb);
     writeFileSync(join(dir, "icon.svg"), buildIconSvg(art));
     if (art.slug === "croissant-cup") {
       const varFace = face ? `${face}\n${face.replace("font-family:Inter;", "font-family:InterVariable;")}` : "";
       writeFileSync(join(dir, "index.html"), CROISSANT_HTML.replace("/*FACE_SLOT*/", varFace));
     } else if (art.slug === "neon-reaper") {
       writeFileSync(join(dir, "index.html"), GAME_HTML);
+    } else if (arcade) {
+      writeFileSync(join(dir, "index.html"), ARCADE_HTML
+        .replaceAll("{{title}}", esc(art.title)).replace("{{slug}}", art.slug)
+        .replace("{{color}}", art.canvasColor).replace("{{accent}}", art.accentHex)
+        .replace("{{cover}}", () => thumb));
     } else {
       writeFileSync(join(dir, "index.html"), buildPreviewHtml(art, face));
     }
