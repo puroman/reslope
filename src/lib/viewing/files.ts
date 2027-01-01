@@ -31,7 +31,7 @@ export interface OpenVersion extends Pick<Version, "entry" | "packageMeta" | "ca
 
 /** What the browser asked for, on behalf of a reader who may see this version. */
 export interface FileRequest extends Pick<PageFrame, "root" | "mount" | "reader" | "readerBinding" | "forApp" | "comment"> {
-  look?: Parameters<typeof styleDocumentPage>[1];
+  styles?: string;
   /** Decoded path parts, not yet checked. None opens the entry page. */
   path?: string[];
   connectSrc?: readonly string[];
@@ -128,7 +128,7 @@ export async function openFile(version: OpenVersion, ask: FileRequest): Promise<
     const page = framePage(html, { root, mount, reader, packaged, comment: ask.comment, forApp: ask.forApp, ...frame });
     return send(200, ask.thumbnail ? stillPage(page) : ask.captureScript ? insertInHead(page, ask.captureScript) : page, { "content-type": TYPES[".html"], "cache-control": NEVER, ...headers });
   };
-  const wrapper = (html: string) => styleDocumentPage(html, ask.look);
+  const wrapper = (html: string) => styleDocumentPage(html, ask.styles);
   const listed = (name: string) => !packageMeta || packageMeta.files.some(file => file.path === name);
 
   async function open(): Promise<ServedFile> {
@@ -191,7 +191,7 @@ export async function openFile(version: OpenVersion, ask: FileRequest): Promise<
     const document = version.kind === "document" && target === entry;
     const fragment = !ask.download && (target === entry || target === index) ? completeFragment(html) : null;
     if (fragment) html = fragment.html;
-    if (directory) html = styleDocumentPage(refreshDirectory(html, packageMeta!.files), ask.look, true);
+    if (directory) html = wrapper(refreshDirectory(html, packageMeta!.files));
     if (document) html = wrapper(refreshDocumentWrapper(html, ask.thumbnail, ask.forApp) ?? html);
     if (packaged && !directory) ({ html, base } = packageHtml(html, target, root));
     if (ask.gallery) html = prepareRasterGallery(html, base, root, () => { extra = rasterBootstrap(root) + location; });

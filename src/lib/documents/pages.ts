@@ -21,24 +21,26 @@ function sizeLabel(bytes: number): string {
   return bytes < 1048576 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1048576).toFixed(1)} MB`;
 }
 
+const sizes = tokens.page;
+
+const styled = (style: string) => `<style>
+${sizes.style}
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; background: var(--background); color: var(--foreground); font-family: -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; }
+${style}</style>`;
+
 const page = (title: string, style: string, body: string) => `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(title)}</title>
-<style>
-:root { color-scheme: light dark; }
-* { box-sizing: border-box; }
-body { margin: 0; min-height: 100vh; background: ${tokens.viewer.canvas}; color: ${tokens.lightText}; font-family: -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; }
-${style}</style>
+${styled(style)}
 </head>
 <body>
 ${body}
 </body>
 </html>`;
-
-const viewer = tokens.viewer;
 
 /** Use relative URLs so the preview's version and access key stay in the base path. */
 function pdfFrame(name: string, original: string, file: string, packaged = false, forApp = false): string {
@@ -46,8 +48,8 @@ function pdfFrame(name: string, original: string, file: string, packaged = false
   const help = forApp ? "If the preview is blank, open the artifact in your browser." : packaged ? "If the preview is blank, open the PDF from the downloaded package." : "If the preview is blank, download the original.";
   const record = JSON.stringify({ file: encodePath(file), original: encodePath(original), name }).replaceAll("<", "\\u003c");
   return page(name, `body { display: flex; flex-direction: column; height: 100vh; }
-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; font-size: ${viewer.label}; }
-a { flex: none; color: ${viewer.link}; }
+header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; font-size: ${sizes.label}; }
+a { flex: none; color: inherit; }
 iframe { flex: 1; border: 0; width: 100%; }
 `, `<header>${help}${download}</header>
 <iframe title="${escapeHtml(name)}" src="${escapeHtml(encodePath(file))}?__artifact_inline=1"></iframe>
@@ -56,18 +58,21 @@ iframe { flex: 1; border: 0; width: 100%; }
 
 /** Cards use a static cover instead of loading the entire PDF. */
 const posterPage = (name: string) => page(name, `#stage { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; min-height: 100vh; padding: 16px; text-align: center; }
-.glyph { font-size: ${viewer.posterGlyph}; }
-.name { max-width: 90%; font-size: ${viewer.posterTitle}; font-weight: 600; line-height: 1.5; word-break: break-all; }
+.glyph { font-size: ${sizes.posterGlyph}; }
+.name { max-width: 90%; font-size: ${sizes.posterTitle}; font-weight: 600; line-height: 1.5; word-break: break-all; }
 `, `<div id="stage"><div class="glyph" aria-hidden="true">📄</div><div class="name">${escapeHtml(name)}</div></div>`);
 
-const downloadPage = ({ originalName, originalRelpath, format }: DocumentMeta, size: number, note?: string) => page(originalName, `.card { max-width: 460px; margin: 16vh auto 0; padding: 34px 34px 30px; border: 1px solid ${viewer.border}; border-radius: ${viewer.small}; background: ${viewer.panel}; text-align: center; }
-.glyph { margin-bottom: 14px; font-size: ${viewer.glyph}; }
-.fname { font-size: ${viewer.filename}; font-weight: 650; line-height: 1.5; word-break: break-all; }
-.fmeta { margin: 8px 0 22px; color: ${viewer.quiet}; font-size: ${viewer.metadata}; }
-.get { display: inline-block; padding: 9px 26px; border-radius: ${viewer.radius}; background: ${viewer.action}; color: ${tokens.paper}; font-size: ${viewer.label}; font-weight: 600; text-decoration: none; }
-.get:hover { background: ${viewer.actionHover}; }
-.note { margin-top: 20px; color: ${viewer.quiet}; font-size: ${viewer.small}; line-height: 1.7; }
-`, `<div class="card">
+const downloadStyle = `.card { max-width: 460px; margin: 16vh auto 0; padding: 34px 34px 30px; border: 1px solid var(--border); border-radius: ${sizes.cardRadius}; background: var(--card); text-align: center; }
+.glyph { margin-bottom: 14px; font-size: ${sizes.glyph}; }
+.fname { font-size: ${sizes.filename}; font-weight: 650; line-height: 1.5; word-break: break-all; }
+.fmeta { margin: 8px 0 22px; color: var(--muted-foreground); font-size: ${sizes.body}; }
+.get { display: inline-block; padding: 9px 26px; border-radius: ${sizes.radius}; background: var(--primary); color: var(--primary-foreground); font-size: ${sizes.label}; font-weight: 600; text-decoration: none; }
+.get:hover { background: color-mix(in oklab, var(--primary) 90%, transparent); }
+.get:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.note { margin-top: 20px; color: var(--muted-foreground); font-size: ${sizes.small}; line-height: 1.7; }
+`;
+
+const downloadPage = ({ originalName, originalRelpath, format }: DocumentMeta, size: number, note?: string) => page(originalName, downloadStyle, `<div class="card">
 <div class="glyph" aria-hidden="true">📄</div>
 <div class="fname">${escapeHtml(originalName)}</div>
 <div class="fmeta">${LABELS[format]} · ${sizeLabel(size)}</div>
@@ -93,7 +98,8 @@ export function buildDocumentFiles(meta: DocumentMeta, original: Uint8Array, pre
 /** Rebuilds old and new document pages from their stored records. Null for any other page. */
 export function refreshDocumentWrapper(html: string, thumbnail = false, forApp = false): string | null {
   const record = /<script\b[^>]*\bid="doc-config"[^>]*>([\s\S]*?)<\/script>/.exec(html)?.[1];
-  if (!record) return null;
+  // A page that only offers the original keeps its text, and gets the look of today.
+  if (!record) return html.includes('<a class="get" ') ? html.replace(/<style>[\s\S]*?<\/style>/, () => styled(downloadStyle)) : null;
   try {
     const { file, original, name } = JSON.parse(record) as Record<string, unknown>;
     if (typeof file !== "string" || typeof original !== "string" || typeof name !== "string") return null;
@@ -111,7 +117,7 @@ export function bundledPdfPage(path: string, { thumbnail = false, packaged = fal
 
 const insteadPage = (title: string, text: string, start: string) => page(title, `body { display: grid; place-content: center; gap: 12px; padding: 24px; text-align: center; }
 p { margin: 0; overflow-wrap: anywhere; }
-a { color: ${viewer.fallbackLink}; padding: 12px; }
+a { color: inherit; padding: 12px; }
 `, `<p>${escapeHtml(text)}</p>
 <a href="${escapeHtml(start)}">Open the start page</a>`);
 /** Stands where a link in an artifact leads to a page that the artifact does not have. */
@@ -122,15 +128,6 @@ export const unopenedPage = (name: string, start: string) =>
 
 /** Apply the installation's current colors when serving a generated page.
  * Stored wrappers predate the setting, and an upload's own HTML keeps its own styles. */
-export function styleDocumentPage(html: string, look?: { tokens: string; styles: string }, directory = false): string {
-  if (!look?.styles) return html;
-  const base = directory ? "" : `<style>${look.tokens}
-body{background:var(--background);color:var(--foreground)}
-.card{background:var(--card);color:var(--card-foreground);border-color:var(--border)}
-.fmeta,.note{color:var(--muted-foreground)}
-a{color:var(--foreground);text-decoration-color:var(--ring)}
-.get{background:var(--primary);color:var(--primary-foreground)}
-.get:hover{background:var(--secondary);color:var(--secondary-foreground)}
-:focus-visible{outline-color:var(--ring)}</style>`;
-  return html.replace("</head>", () => `${base}<style>${look.styles}</style></head>`);
+export function styleDocumentPage(html: string, styles?: string): string {
+  return styles ? html.replace("</head>", () => `<style>${styles}</style></head>`) : html;
 }
