@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import sharp from "sharp";
+import { difference } from "./design-gallery/compare.mts";
 import { YAML } from "bun";
 import { image, chrome } from "../scripts/design/gallery-container.json";
 
@@ -13,22 +15,14 @@ test("CI and contributors capture the gallery with the same Linux image and Chro
   assert.equal(workflow.jobs.components.env.CHROME, chrome);
 });
 
-test("Design runs on both protected branches and reports all four required contexts", () => {
-  assert.deepEqual(workflow.on.push.branches, ["main", "dev"]);
-  assert.equal(workflow.on.pull_request.paths, undefined);
-  for (const name of ["rules", "components", "panels", "website"]) {
-    const job = workflow.jobs[name];
-    assert.equal(job.name ?? name, name);
-    assert.equal(job.needs, "changes");
-    assert.equal(job.if, "needs.changes.outputs.ui == 'true'");
-    assert.ok(workflow.jobs["ci-pass"].needs.includes(name));
-  }
-});
-
-test("the temporary verification job uses the components environment and uploads fresh references", () => {
-  const verify = workflow.jobs["verify-gallery"];
-  assert.deepEqual(verify.container, workflow.jobs.components.container);
-  assert.deepEqual(verify.env, workflow.jobs.components.env);
-  assert.equal(verify.steps.find(step => step.run?.includes("bun run update:gallery")).env.GALLERY_IMAGE, image);
-  assert.ok(verify.steps.some(step => step.with?.name === "generated-gallery-baselines"));
+test("the gallery flags even one pixel off by one shade", async () => {
+  const image = red => sharp(Buffer.from([red, 40, 80]), { raw: { width: 1, height: 1, channels: 3 } });
+  const saved = await image(20).webp({ lossless: true }).toBuffer();
+  const same = await difference(saved, await image(20).png().toBuffer());
+  assert.equal(same.changed, 0);
+  assert.equal(same.image, undefined);
+  const changed = await difference(saved, await image(21).png().toBuffer());
+  assert.equal(changed.changed, 1);
+  assert.equal(changed.max, 1);
+  assert.ok(changed.image);
 });

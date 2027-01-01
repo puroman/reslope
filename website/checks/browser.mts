@@ -21,6 +21,7 @@ export async function launch() {
     // Chrome draws a frame from another process at half its size when the picture is taken at 2x.
     args: [
       "--disable-features=IsolateSandboxedIframes",
+      "--disable-gpu-compositing", "--disable-partial-raster", "--disable-checker-imaging", "--num-raster-threads=1",
       "--disable-gpu", "--disable-skia-runtime-opts", "--force-color-profile=srgb",
       "--font-render-hinting=none", "--disable-lcd-text", "--disable-dev-shm-usage", "--lang=en-US",
       ...(process.env.E2E_CHROME_NO_SANDBOX === "1" ? ["--no-sandbox"] : []),

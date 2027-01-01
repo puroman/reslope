@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { scripts } from "../apps/desktop/package.json";
 
-const workflow = Bun.YAML.parse(await Bun.file(".github/workflows/design.yml").text());
+const workflow = Bun.YAML.parse(await Bun.file(".github/workflows/check.yml").text());
 const shards = workflow.jobs.electron.strategy.matrix.include;
 const files = scripts["test:electron"].split(/\s+/).filter(arg => arg.endsWith(".test.mts"));
 assert(files.length && new Set(files).size === files.length, "Expected distinct Electron test files");

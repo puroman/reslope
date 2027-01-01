@@ -61,6 +61,5 @@ test("whole pages of the apps match their pictures in light and dark", async t =
     await page.close();
   });
   assert.deepEqual(errors, []);
-  // Chrome smooths the edges of a few icons differently each time: up to 13 pixels of a page. A moved or recolored part is hundreds.
-  await compare(pictures, join(import.meta.dirname, "pictures/pages"), "test-results/gallery/pages", { shades: 3, pixels: 60 });
+  await compare(pictures, join(import.meta.dirname, "pictures/pages"), "test-results/gallery/pages");
 });
