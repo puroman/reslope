@@ -53,7 +53,7 @@ On macOS, install the Xcode Command Line Tools and run `brew install libarchive`
 Check that `bun --version` prints 1.5.x and `docker info` can reach the daemon.
 
 ```sh
-git clone --branch dev https://github.com/puroman/reslope.git
+git clone https://github.com/puroman/reslope.git
 cd reslope
 bun install
 bun install --cwd cli
@@ -190,11 +190,14 @@ regular expression's `source`. Remove it when either project fixes this.
 
 ## Submit a pull request
 
-Target the default branch, `dev`, for all pull requests from people and agents.
-Only release promotions and hotfixes go to `main`, which requires a pull request,
-a green `ci-pass` and a merge commit. For PRs into `main`, `ci-pass` accepts only
-`dev` or a branch in this repository starting with `promote/` or `hotfix/` followed
-by a name. Promote `dev` to `main` and merge hotfixes back into `dev`.
+Fork Reslope, create a branch from `main` in your fork and open a pull request
+into `puroman/reslope:main`, the default branch.
+
+[CI](docs/CI.md) runs Check (static, unit, postgres, electron, integration and
+`ci-pass`) and Design. Desktop changes matching the workflow paths also build
+on Linux x64 and ARM64. Packaging changes add macOS. If a job fails, open the
+red check in the PR to see the failing step and logs. Push a fix to the same
+branch to run the checks again. A missing or failing `ci-pass` blocks merging.
 
 AI-assisted contributions are welcome. Use the name and email of the person running
 the agent as the Git author. Reserve `Co-authored-by:` trailers for human collaborators.
