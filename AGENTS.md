@@ -25,6 +25,7 @@ Run `bun run check:readme` after editing the README.
 If people will notice the change, add a file to `changelog/`. Its README shows the
 format. Only a release edits `CHANGELOG.md`.
 
+Credit the human running the agent as author. Never add an AI author or co-author.
 Use `git commit -s` every time. CI blocks PRs missing a `Signed-off-by:` trailer on
 any commit. Keep titles in English under 72 characters and bodies brief. Put implementation
 notes, test output and review replies in the PR description. Before merging run
