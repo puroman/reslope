@@ -267,10 +267,11 @@ test("listening feed preserves the authorized directory and public browse", { ti
 
   await t.test("starts at the root and reports sign-in unavailable without a public URL", async () => {
     assert.deepEqual(await api.stop(), [0, null], api.log());
-    api = await startApi(env);
+    const mark = "M2 2H22L12 22Z";
+    api = await startApi({ ...env, RESLOPE_INSTANCE_COLOR: "#1E3A8A", RESLOPE_INSTANCE_THEME: "warm", RESLOPE_INSTANCE_MARK: mark });
     assert.equal((await request("/healthz")).status, 200);
     assert.deepEqual(await json(await request("/api/v1/instance"), 200),
-      { displayName: "Fixture Hub", signInEnabled: false, guestSignInEnabled: false, ...build });
+      { displayName: "Fixture Hub", color: "#1e3a8a", theme: "warm", mark, signInEnabled: false, guestSignInEnabled: false, ...build });
     const login = await request("/api/auth/login", { redirect: "manual" });
     assert.match((await json(login, 400)).error, /Set RESLOPE_PUBLIC_URL to configure the callback/);
   });

@@ -269,10 +269,10 @@ describe("design Stylelint fixtures", () => {
     expect(await lintCss(invalid)).toContain(rule);
   });
 
-  it("keeps the ds prefix out of stylesheets and skips other directories", async () => {
+  it("keeps the ds prefix out of stylesheets in every directory", async () => {
     expect(await lintCss(".row-item { display: flex; }", "fixture/area.css")).toEqual([]);
     expect(await lintCss(".ds-button { color: red; }", "fixture/area.css")).toContain("selector-class-pattern");
-    expect(await lintCss(".btn { color: red; }", "legacy/area.css")).toEqual([]);
+    expect(await lintCss(".btn { color: red; }", "legacy/area.css")).toContain("color-named");
     expect(await lintCss(":root { --test: #fff; }", "packages/ui/design/tokens.css")).toEqual([]);
   });
 

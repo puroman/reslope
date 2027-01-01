@@ -1,4 +1,5 @@
-import { readdir, readFile, rm } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { readdir, readFile, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { partition } from "./rules";
 import { replaceFile } from "./store";
@@ -14,12 +15,25 @@ export type Ending = typeof endings[number];
  */
 export async function createCleanUp(path: string) {
   const left = new Map<string, Ending>();
-  try {
-    for (const [id, ending] of JSON.parse(await readFile(path, "utf8"))) if (endings.includes(ending)) left.set(String(id), ending);
-  } catch { /* There is none, or it is damaged. */ }
+  let writable = true;
+  const text = await readFile(path, "utf8").catch(error => {
+    writable = error.code === "ENOENT";
+    return undefined;
+  });
+  if (text !== undefined) {
+    try {
+      const rows = JSON.parse(text);
+      if (!Array.isArray(rows) || !rows.every(row => Array.isArray(row) && row.length === 2 &&
+        typeof row[0] === "string" && endings.includes(row[1]))) throw new Error("Unknown clean-up list");
+      for (const [id, ending] of rows) left.set(id, ending);
+    } catch {
+      // Never replace the only copy, even if setting it aside fails.
+      await rename(path, `${path}.damaged-${randomUUID()}`).catch(() => { writable = false; });
+    }
+  }
 
   let saved: Promise<unknown> = Promise.resolve();
-  const save = () => saved = saved.then(() => left.size ? replaceFile(path, JSON.stringify([...left])) : rm(path, { force: true })).catch(() => {});
+  const save = () => !writable ? undefined : saved = saved.then(() => left.size ? replaceFile(path, JSON.stringify([...left])) : rm(path, { force: true })).catch(() => {});
 
   return {
     left: () => [...left],

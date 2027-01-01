@@ -41,6 +41,28 @@ curl -sS https://your-server/for-agents.md | grep -m1 'Base URL'      # your own
 
 Then publish an HTML file in the browser. Open its link in another browser where you are not signed in, and check that it shows only what you expect. `make doctor` shows which database and file storage are in use. `reslope admin status` shows warnings about the settings.
 
+## Give the server its own look
+
+Set any of these in the API environment and run `make up` to apply the changes. The web app reads the public settings from the API. You can use the same build for several installations.
+
+| Setting | What people see |
+| --- | --- |
+| `RESLOPE_INSTANCE_DISPLAY_NAME` | The name of the library. The default is Reslope. |
+| `RESLOPE_INSTANCE_COLOR` | An accent in `#rrggbb` form. Quote it in `.env`. The default is `#76ded3`. The palette adjusts lightness for focus rings and dark tiles. |
+| `RESLOPE_INSTANCE_THEME` | `neutral` (default), `warm` or `cool` grays. People can still choose light or dark. |
+| `RESLOPE_INSTANCE_MARK` | The `d` value of one filled SVG path in a 24 by 24 viewBox, up to 4000 characters. Omit the SVG tags. The default is the Reslope mark. |
+
+For example, this library has a navy accent and warm grays in [light](docs/instance-look/library-light.png) and [dark](docs/instance-look/library-dark.png) mode.
+
+```dotenv
+RESLOPE_INSTANCE_DISPLAY_NAME=Harbor
+RESLOPE_INSTANCE_COLOR="#1e3a8a"
+RESLOPE_INSTANCE_THEME=warm
+RESLOPE_INSTANCE_MARK="M12 1L23 21H1ZM12 8L8 17H16Z"
+```
+
+The API checks the values and the resulting contrast before it starts. If a check fails, correct the named setting or remove it to restore the default. The mark and name are public, including on installed web shortcuts.
+
 ## Choose storage and previews
 
 | In `.env` | Result |

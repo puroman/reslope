@@ -16,7 +16,7 @@ export function Round({ icon, label, onPress, page }: RoundProps) {
   const [pressed, setPressed] = useState(false);
   return (
     // Glass that is a little transparent is not drawn as glass any more, so there it grows, as the system's own does.
-    <View className={pressed ? "ios:scale-110 android:opacity-70" : ""}>
+    <View className={pressed ? "ios:scale-110 android:opacity-60" : ""}>
       <Surface page={page} />
       <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} onPressIn={() => setPressed(true)} onPressOut={() => setPressed(false)}><SurfaceIcon icon={icon} page={page} /></Pressable>
     </View>

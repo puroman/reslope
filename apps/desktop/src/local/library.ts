@@ -39,6 +39,16 @@ const names = (folder: string): Promise<string[]> => readdir(folder).catch(error
   throw error;
 });
 
+/** Never follow a link into the live database when copying or restoring a library. */
+async function checkTree(folder: string, reason: "linked" | "linked-restore") {
+  if ((await lstat(folder)).isSymbolicLink()) throw new Ended(reason, `${folder} is a link`);
+  for (const entry of await readdir(folder, { withFileTypes: true })) {
+    const path = join(folder, entry.name);
+    if (entry.isSymbolicLink()) throw new Ended(reason, `${path} is a link`);
+    if (entry.isDirectory()) await checkTree(path, reason);
+  }
+}
+
 /** A new private folder for the database's socket. All those of a library are in one folder, and no other library's. */
 async function socketFolder(folder: string) {
   const own = "reslope-" + createHash("sha256").update(folder).digest("hex").slice(0, 12);
@@ -130,8 +140,7 @@ export function createLibrary({ parts, folder, log, open }: Options): Start {
       signal.addEventListener("abort", leave);
       try { if (await program.end !== 0) throw await program.failure; } finally { signal.removeEventListener("abort", leave); }
     };
-    // A copy of a link still leads to the files that the next version changes, and a link cannot make room for a copy that is put back.
-    for (const path of [data, join(data, "pg_wal")]) if ((await lstat(path).catch(() => null))?.isSymbolicLink()) throw new Ended("linked", `There is no copy of the database: ${path} is a link`);
+    await checkTree(data, "linked");
     await removeCopies(data, copy);
     const next = await mkdtemp(data + ".copy-");
     try {
@@ -279,6 +288,8 @@ export function createLibrary({ parts, folder, log, open }: Options): Start {
       let copied = !!kept?.copy && there.includes(basename(copy));
       if (copied && choice === "put-back") {
         await alone(data, signal, async () => {
+          if ((await lstat(data)).isSymbolicLink()) throw new Ended("linked-restore", `${data} is a link`);
+          await checkTree(copy, "linked-restore");
           await putAside(data, data);
           await rename(copy, data);
           await keep(folder);

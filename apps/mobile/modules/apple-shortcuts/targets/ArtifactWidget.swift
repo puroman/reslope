@@ -56,7 +56,9 @@ struct ArtifactView: View {
   let entry: ArtifactEntry
 
   private func icon(_ choice: ShortcutRecord) -> some View {
-    let color: Color = choice.icon == "blue" ? .blue : choice.icon == "green" ? .green : .primary
+    // As in `packages/contracts/src/launch.ts`.
+    let color = choice.icon == "blue" ? Color(red: 0x25 / 255, green: 0x63 / 255, blue: 0xEB / 255)
+      : choice.icon == "green" ? Color(red: 0x15 / 255, green: 0x80 / 255, blue: 0x3D / 255) : .primary
     return Image(systemName: choice.symbol).foregroundStyle(color).widgetAccentable()
   }
 

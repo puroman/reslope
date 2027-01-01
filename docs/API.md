@@ -14,6 +14,8 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 
 ### What a server can do
 
+`GET /api/v1/instance` includes the public `displayName` and, only where they differ from Reslope's defaults, `color` (six-digit `#rrggbb`), `theme` (`neutral`, `warm` or `cool`) and `mark` (one filled SVG path in a 24 by 24 box). Clients validate each value independently and generate the colors locally. [Server settings](../SELFHOST.md#give-the-server-its-own-look) include an example.
+
 `GET /api/v1/instance` also has the server's `release` and a list of `features`. A feature is something that 0.3.0 could not do and that an app needs to know about before it offers it:
 
 | Name | What you can rely on |
@@ -123,7 +125,7 @@ A request that a limit refuses gets `429`. `Retry-After` is the number of second
 
 | Address | What it does |
 | --- | --- |
-| `GET /api/v1/instance` | Name, sign-in options, release, features and the API versions this server speaks |
+| `GET /api/v1/instance` | Name, appearance, sign-in options, release, features and the API versions this server speaks |
 | `GET /api/v1/auth/me` | Who you are, which personal token you sent, and the limits for uploads and data |
 | `POST /api/v1/auth/app-session` | [Open a web session in an app's own window](APP-SIGN-IN.md) |
 | `POST /api/v1/device/start` | Start a sign-in that a person approves in the browser |

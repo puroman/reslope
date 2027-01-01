@@ -1,5 +1,6 @@
 import { lookupPath, readLaunchLookup, type LaunchTarget } from "@reslope/contracts/launch";
-import { ArtifactApiError, type BrowserRequestOptions, type createArtifactClient } from "@reslope/client";
+import type { BrowserRequestOptions, createArtifactClient } from "@reslope/client";
+import { ArtifactApiError } from "@reslope/client/error";
 import { browserRandomId } from "@reslope/ui/browser-random-id";
 import type { LaunchResult } from "./presentation";
 

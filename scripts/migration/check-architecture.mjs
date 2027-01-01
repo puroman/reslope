@@ -41,6 +41,9 @@ const guarded = { "src/lib/publishing": [], "src/lib/uploads": ["src/lib/errors.
     "src/lib/viewing/package-directory.ts", "@reslope/contracts/package-contract", "@reslope/contracts/package-job"],
   "src/lib/errors.ts": [], "packages/contracts/src/portable": [],
   "packages/connections/src": [], "apps/desktop/src/rules.ts": ["@reslope/connections", "@reslope/contracts/launch"],
+  "packages/contracts/src/instance-look.ts": ["./instance", "./look.mjs", "./brand-card", "./portable/mark"],
+  "packages/contracts/src/icons.mjs": ["packages/contracts/src/identity.json", "./look.mjs"],
+  "packages/contracts/src/look.mjs": ["packages/contracts/src/identity.json", "packages/contracts/src/browser-colors.json"],
   "packages/contracts/src/launch.ts": [],
   "apps/desktop/src/servers": ["@reslope/connections", "@reslope/connections/check"],
   "apps/desktop/src/agents": ["apps/desktop/src/store.ts", "node:fs/promises", "node:path"],
@@ -201,7 +204,15 @@ function violations(file, source) {
     else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) spec = node.argument.literal;
     else if (ts.isExternalModuleReference(node)) spec = node.expression;
     else if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
-             ts.isIdentifier(node.expression) && node.expression.text === "require")) spec = node.arguments[0];
+             ts.isIdentifier(node.expression) && node.expression.text === "require")) {
+      spec = node.arguments[0];
+      while (spec && (ts.isParenthesizedExpression(spec) || ts.isAsExpression(spec) || ts.isSatisfiesExpression(spec))) spec = spec.expression;
+      // Build scripts and test fixtures load tools and examples by computed paths.
+      const product = !/(^|\/)tests?\//.test(file) && (!file.startsWith("apps/") || file.split("/")[2] === "src");
+      if (product && (!spec || !ts.isStringLiteralLike(spec))) {
+        problems.push(`${file}:${tree.getLineAndCharacterOfPosition(node.getStart()).line + 1} — import and require need a literal address`);
+      }
+    }
     if (spec && ts.isStringLiteralLike(spec)) {
       const error = violation(file, spec.text);
       if (error) problems.push(`${file}:${tree.getLineAndCharacterOfPosition(spec.getStart()).line + 1} ${spec.text} — ${error}`);
@@ -234,6 +245,7 @@ function violations(file, source) {
 }
 
 for (const [file, source] of [
+  ["packages/contracts/src/instance-look.ts", 'import "zod"'],
   ["src/lib/standalone-page.ts", 'import "../../packages/ui/runtime"'],
   ["src/lib/preview.ts", 'import "@reslope/ui/reader"'],
   ["src/lib/publication-service.ts", 'import("../../test/publication-fixtures")'],
@@ -257,6 +269,8 @@ for (const [file, source] of [
   ["apps/desktop/src/probe.ts", 'import { API_VERSION } from "@reslope/contracts/api-paths"'],
   ["apps/desktop/src/probe.ts", 'import { Button } from "@reslope/ui/design"'],
   ["apps/web/src/probe.ts", 'import type X from "../../../packages/core/src/domain"'],
+  ["packages/contracts/src/icons.mjs", 'import "sharp"'],
+  ["packages/contracts/src/look.mjs", 'import "zod"'],
   ["packages/contracts/src/portable/probe.ts", 'export * from "zod"'],
   ["packages/contracts/src/portable/probe.ts", 'export const raw = window.location'],
   ["src/lib/errors.ts", 'import "./auth"'],
@@ -267,6 +281,11 @@ for (const [file, source] of [
   ["src/lib/template-library/probe.ts", 'import "@/lib/db"'],
   ["src/lib/template-library/probe.ts", 'import "@/lib/api-http"'],
   ["packages/ui/templates/model.ts", 'import "react-dom"'],
+  ["apps/mobile/src/probe.ts", 'import(("@reslope/ui/comments/presentation"))'],
+  ["apps/mobile/src/probe.ts", 'require("@reslope/ui/runtime" as string)'],
+  ["apps/mobile/src/probe.ts", 'import(("@reslope/ui/runtime" satisfies string))'],
+  ["apps/mobile/src/probe.ts", 'import(address)'],
+  ["apps/mobile/src/probe.ts", 'require(address)'],
   ["apps/mobile/src/probe.ts", 'import "@reslope/ui/runtime"'],
   ["src/lib/retrieval/probe.ts", 'import "../api-http/body"'],
   ["packages/contracts/src/catalog/probe.ts", 'import { z } from "zod"'],

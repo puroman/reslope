@@ -1,6 +1,9 @@
+import type { PublicInstance } from "@reslope/contracts/instance";
+import { iconCache } from "./instance-icons";
 import { agentRecovery, AGENT_HELP_HEADER } from "@reslope/contracts/agent-recovery";
 import type { IncomingHttpHeaders } from "node:http";
 import { readFileSync } from "node:fs";
+import { setTimeout } from "node:timers/promises";
 import { readFile } from "node:fs/promises";
 import { extname } from "node:path";
 import { ARTIFACT_READER_HEADERS, CLIENT_ADDRESS_HEADERS, createArtifactClient, SHARE_READER_HEADERS } from "@reslope/client";
@@ -26,7 +29,7 @@ const manifest = JSON.parse(readFileSync(new URL(".vite/manifest.json", clientDi
   assets?: string[];
 }>;
 const entry = manifest["src/entry.client.tsx"];
-const offlineWorker = launchWorker(readFileSync(new URL("launch-unlock.js", clientDir), "utf8"));
+const offlineReader = readFileSync(new URL("launch-unlock.js", clientDir), "utf8");
 const assetTypes: Record<string, string> = {
   ".js": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
@@ -95,6 +98,18 @@ export function createWebHandler({
 }: WebOptions = {}) {
   const apiBaseUrlValue = readWebApiBaseUrl(apiBaseUrl);
   const apiClient = createArtifactClient({ baseUrl: apiBaseUrlValue, fetch: apiFetch });
+  // Keep only public appearance for shortcuts and for errors during an API outage.
+  const icon = iconCache();
+  let lastBrand: PublicInstance | undefined;
+  function remember({ displayName, color, theme, mark }: PublicInstance) {
+    return lastBrand = { displayName, color, theme, mark };
+  }
+  let reading: Promise<PublicInstance | undefined> | undefined;
+  /** Requests at the same time share one question. Once the look is known, a slow API holds nothing up. */
+  function readBrand() {
+    reading ??= apiClient.instance(AbortSignal.timeout(5000)).then(remember).catch(() => lastBrand).finally(() => { reading = undefined; });
+    return lastBrand ? Promise.race([reading, setTimeout(300).then(() => lastBrand)]) : reading;
+  }
   const indexingEnabled = process.env.RESLOPE_INDEXING?.trim().toLowerCase() !== "off";
   const configuredHsts = process.env.RESLOPE_HSTS?.trim();
   const hsts = configuredHsts?.toLowerCase() === "off" ? null : configuredHsts || "max-age=31536000";
@@ -176,13 +191,13 @@ export function createWebHandler({
             return new Response(null, { status: 303, headers: responseHeaders });
           }
         }
-        if (localPath === "/launch/offline.js") return send(200, "text/javascript; charset=utf-8", offlineWorker);
+        if (localPath === "/launch/offline.js") return send(200, "text/javascript; charset=utf-8", launchWorker(offlineReader, await readBrand()));
         const suffix = "/manifest.webmanifest";
         if (localPath.endsWith(suffix)) {
           url.pathname = path.slice(0, -suffix.length);
           const launch = launchAddress(url, basePath);
           if (!launch) return send(404, "text/plain", "Page not found");
-          return send(200, "application/manifest+json", JSON.stringify(launchManifest(launch.target, launch.icon, basePath)));
+          return send(200, "application/manifest+json", JSON.stringify(launchManifest(launch.target, launch.icon, basePath, (await readBrand())?.displayName)));
         }
       }
       if (publicBase && incomingHost !== publicBase.hostname && retiredHosts.has(incomingHost) &&
@@ -197,9 +212,7 @@ export function createWebHandler({
       const metadata = await metadataResponse(localPath, {
         basePath, base: origin + basePath,
         indexingEnabled, clientDir, requestHeaders: request.headers,
-        displayName: localPath === "/manifest.webmanifest"
-          ? await apiClient.instance(AbortSignal.timeout(5000)).then(instance => instance.displayName).catch(() => undefined)
-          : undefined,
+        readBrand, icon,
       });
       if (metadata) {
         for (const [name, value] of Object.entries(metadata.headers)) responseHeaders.set(name, value);
@@ -244,8 +257,13 @@ export function createWebHandler({
       if (cookie) responseHeaders.set("Set-Cookie", cookie);
       const page = context.loaderData[pageId] as ShellPage;
       if (routeId === "artifact") page.appConnected = requestCookies({ headers }).get("reslope_app") === "1";
-      if (!("instance" in page) && routeId !== "not-found" && page.page !== "unavailable") {
-        page.instance = await apiClient.instance(AbortSignal.any([signal, AbortSignal.timeout(5000)])).catch(() => undefined);
+      if (page.instance) remember(page.instance);
+      else if (page.page === "launch" || routeId === "not-found") page.instance = await readBrand();
+      // The API has just failed to answer this page, so do not wait for it again.
+      else if (page.page === "unavailable" || "instance" in page) page.instance = lastBrand;
+      else {
+        page.instance = await apiClient.instance(AbortSignal.any([signal, AbortSignal.timeout(5000)])).catch(() => lastBrand);
+        if (page.instance) remember(page.instance);
       }
       responseHeaders.set("Content-Language", page.locale);
       if (page.page === "share") {

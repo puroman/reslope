@@ -71,7 +71,7 @@ function rnStyleToCss(input: unknown, extra?: CSSProperties): CSSProperties | un
     const r = Number(flat.shadowRadius ?? (flat.elevation ? flat.elevation * 2 : 6));
     const y = Number(flat.shadowOffset?.height ?? Math.round(r / 2));
     const op = Number(flat.shadowOpacity ?? 0.14);
-    css.boxShadow = `0 ${y}px ${r * 2}px rgba(0, 0, 0, ${op})`;
+    css.boxShadow = `0 ${y}px ${r * 2}px color-mix(in srgb, var(--color-ink) ${op * 100}%, transparent)`;
   }
   if (extra) Object.assign(css, extra);
   return css;
@@ -649,7 +649,7 @@ export const Share = {
   },
 };
 
-export const PlatformColor = (name: string) => (name === "systemGreen" ? "#34c759" : name);
+export const PlatformColor = (name: string) => (name === "systemGreen" ? "var(--system-green)" : name);
 
 const absoluteFillObject = { position: "absolute" as const, left: 0, right: 0, top: 0, bottom: 0 };
 export const StyleSheet = {

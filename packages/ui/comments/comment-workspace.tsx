@@ -120,6 +120,7 @@ function explanation(cause: unknown, reading: boolean) {
   const { status = 0, reason } = cause instanceof CommentRequestError ? cause : {};
   if (reason) return "An attached image is unavailable. Remove it and upload it again.";
   if (!status && !navigator.onLine) return "You are offline. Try again once you are connected.";
+  if (status === 401 && !reading && import.meta.env.VITE_DESKTOP) return "Your comment was not sent. Try again.";
   if (refusals[status]) return refusals[status];
   if (reading) return "Could not load the comments.";
   return [0, 502, 504].includes(status) ? "No answer from the server. The change may have been saved." : "Could not save the change.";
@@ -673,7 +674,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
       let opened: CommentThreadDetail | null | undefined;
       try { opened = await composer.send(); }
       catch (cause) {
-        if (cause instanceof CommentRequestError && cause.status === 401) setSignedOut({ access: feed.getState().access });
+        if (!import.meta.env.VITE_DESKTOP && cause instanceof CommentRequestError && cause.status === 401) setSignedOut({ access: feed.getState().access });
         setUnsentCause(cause);
         // The comment is there after all, and the text has become an edit of it.
         const { target: now } = composer.getState();
@@ -871,7 +872,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     filters={filters} change={changeFilters} unread={unread.threads.size} answered={answered} searching={searching} closeSearch={closeSearch} />;
   const saved = !target && offered && offered.length > 0 && <SavedDrafts drafts={offered} page={appPath(`/s/${encodeURIComponent(slug)}`)} scope={scope}
     here={draft => movesHere(draft) || (draft.kind === "create" && draft.scope.versionId === scope.versionId)} onLeave={composer.save} onOpen={goOn} />;
-  const footer = <div className={cn("comment-panel-footer grid flex-none grid-cols-[minmax(0,1fr)] gap-2 border-t border-border p-3 empty:hidden max-sm:pb-[max(var(--space-3),env(safe-area-inset-bottom))]", low && "-mx-4 mt-auto -mb-2", low && target?.kind === "create" && !pinned && "sticky -bottom-2 z-1 bg-card")}>
+  const footer = <div className={cn("comment-panel-footer grid flex-none grid-cols-[minmax(0,1fr)] gap-2 border-t border-border p-3 empty:hidden max-sm:pb-[max(var(--space-3),env(safe-area-inset-bottom))]", low && "-mx-4 mt-auto -mb-2", low && (target?.kind === "create" || import.meta.env.VITE_DESKTOP) && !pinned && "sticky -bottom-2 z-1 bg-card")}>
     {!sheet && handedOver.length > 0 && <AgentHandoff pins={handedOver} slug={slug} address={window.location.origin + appPath(`/s/${encodeURIComponent(slug)}`)} />}
     {canCreate || ((outlasting || held) && target?.kind === "create" && !pinned) ? <ComposerForm {...box} kind="create" target={target?.kind === "create" && !pinned ? target : null} placeholder={t("Comment on the whole page…")}
       onStart={() => begin({ kind: "create", anchor: wholePage, scope })} />
