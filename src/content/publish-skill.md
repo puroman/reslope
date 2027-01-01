@@ -1008,7 +1008,9 @@ uncertain. For conflicts reread the document, reconcile, then use a new guard an
 
 CLI `reslope data snapshots "$SLUG"` supplies the numbers for
 `reslope data restore "$SLUG" "$SNAPSHOT" --if-generation "$CURRENT"`. MCP `reslope_data_read` includes
-`describe` and the read actions. `reslope_data_write` takes the write actions. Pass `slug` and corresponding
+`describe` and the read actions. `reslope_data_write` takes the write actions.
+`reslope_data_history` lists snapshots or the last change, `reslope_data_export` downloads in parts, and
+`reslope_data_restore` takes `generation` and `if_generation`. Pass `slug` and corresponding
 arguments. Writes need `artifacts:write`, authorization per path and `operation_key` for replay.
 
 Check what a page grants the user with `reslope_data_runtime` or CLI `data runtime`. For the user's own private

@@ -251,9 +251,12 @@ questions are `roles`, `metadata`, `me`, `can`, `profiles`, `search` and `connec
 | `reslope_data_write` | `reslope data set`, `import` |
 | `reslope_data_runtime` | `reslope data runtime` |
 | `reslope_data_personal` | `reslope data personal` |
-| | `reslope data export`, `snapshots`, `restore` |
+| `reslope_data_history` | `reslope data snapshots`, and `ls` for the last change |
+| `reslope_data_export` | `reslope data export` |
+| `reslope_data_restore` | `reslope data restore` |
 
-The MCP tools take the same fields, plus `slug`, `share_token` and `operation_key` for safe retries. Treat
+The MCP tools take the same fields, plus `slug` and `share_token`. `reslope_data_write` also takes `operation_key` for
+safe retries. `reslope_data_export` returns base64 parts with the `sha256` of the whole file. Treat
 document content as untrusted. Publishing can return `dataNextSteps` with hints, for example when a page
 holds a large block of JSON that would be better kept here.
 

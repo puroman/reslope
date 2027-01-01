@@ -145,6 +145,9 @@ export const mcpTools = [
 export const dataMcpTools = [
   ["reslope_data_read", "Read artifact data"],
   ["reslope_data_write", "Write artifact data"],
+  ["reslope_data_history", "Check artifact data history"],
+  ["reslope_data_export", "Export artifact data"],
+  ["reslope_data_restore", "Restore artifact data"],
   ["reslope_actions_list", "List named artifact actions"],
   ["reslope_action_run", "Run a named artifact action"],
   ["reslope_data_runtime", "Check what an app lets me do"],
@@ -159,7 +162,7 @@ export const readOnlyMcpTools: ReadonlySet<string> = new Set(["reslope_guide", "
   "reslope_shortcut_prepare", "reslope_shortcut_resolve",
   "reslope_template_search", "reslope_template_get", "reslope_template_source",
   "reslope_workspaces", "reslope_workspace_get", "reslope_workspace_artifacts", "reslope_workspace_members", "reslope_workspace_defaults",
-  dataMcpTools[0][0], "reslope_actions_list", "reslope_data_runtime", "reslope_connector_status",
+  dataMcpTools[0][0], "reslope_data_history", "reslope_data_export", "reslope_actions_list", "reslope_data_runtime", "reslope_connector_status",
   "reslope_upload_list", "reslope_preview_address",
   "reslope_open_share", "reslope_unlock", "reslope_get_main_sharing", "reslope_get_comment_settings", "reslope_views",
   "reslope_server_info", "reslope_collection", "reslope_people_search", "reslope_admin_activity", "reslope_wait",

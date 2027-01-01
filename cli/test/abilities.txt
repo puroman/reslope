@@ -225,9 +225,9 @@ writer | Delete a document | POST /api/v1/artifacts/{slug}/data/write | data del
 writer | Write several changes as one | POST /api/v1/artifacts/{slug}/data/write | data batch --yes --dry-run | reslope_data_write
 writer | Reserve a document for a time | POST /api/v1/artifacts/{slug}/data/write | data acquire --for | -
 writer | Import JSON or JSONL | POST /api/v1/artifacts/{slug}/data/write | data import | -
-editor | Export as SQLite or JSON | GET /api/v1/artifacts/{slug}/data/export | data export | -
-editor | List and restore earlier states | GET /api/v1/artifacts/{slug}/data/snapshots, POST /api/v1/artifacts/{slug}/data/restore | data snapshots, data restore | -
-reader | See when the data last changed | GET /api/v1/artifacts/{slug}/data/freshness | data ls | -
+editor | Export as SQLite or JSON | GET /api/v1/artifacts/{slug}/data/export | data export | reslope_data_export
+editor | List and restore earlier states | GET /api/v1/artifacts/{slug}/data/snapshots, POST /api/v1/artifacts/{slug}/data/restore | data snapshots, data restore | reslope_data_history, reslope_data_restore
+reader | See when the data last changed | GET /api/v1/artifacts/{slug}/data/freshness | data ls | reslope_data_history
 editor | See connector state | GET /api/v1/artifacts/{slug}/connectors | connectors status | reslope_connector_status
 editor | See the full connector declaration before approval | GET /api/v1/artifacts/{slug}/connectors | connectors show | -
 editor | Run an approved connector | POST /api/v1/artifacts/{slug}/connectors/{name}/run | connectors run | reslope_connector_run
