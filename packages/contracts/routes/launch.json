@@ -3,6 +3,7 @@
     "/api/v1/artifacts/{slug}/launch": {
       "get": {
         "operationId": "prepareArtifactShortcut",
+        "x-agent": {"exempt": {"reason": "No MCP tool provides “Bind a personal shortcut to the current account and artifact”.", "issue": 1255, "expires": "2027-04-01"}},
         "summary": "Bind a personal shortcut to the current account and artifact",
         "description": "Requires an authenticated reader. A share key, edit token or version parameter cannot be used. Keep the server base URL with the artifact ID and account discriminator. Never store the session in a shortcut.",
         "security": [
@@ -59,6 +60,7 @@
     "/api/v1/launch/{id}/{account}": {
       "get": {
         "operationId": "resolveArtifactShortcut",
+        "x-agent": {"exempt": {"reason": "No MCP tool provides “Look up the latest accessible version for a saved shortcut”.", "issue": 1255, "expires": "2027-04-01"}},
         "summary": "Look up the latest accessible version for a saved shortcut",
         "description": "Requires an authenticated reader. A share key, edit token or version parameter cannot be used. Keep the server base URL with the artifact ID and account discriminator. Never store the session in a shortcut.",
         "security": [

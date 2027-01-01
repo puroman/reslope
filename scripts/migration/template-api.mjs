@@ -36,8 +36,17 @@ const path = name => [{ name, in: "path", required: true, schema: string }];
 const id = path("id");
 const query = Object.entries(schema(searchInput).properties).map(([name, schema]) => ({ name, in: "query", schema }));
 const json = schema => ({ content: { "application/json": { schema } } });
+const templateCommands = {
+  listTemplates: "search", saveTemplate: "save", reviewTemplateSource: "source",
+  inspectTemplate: "show", updateTemplate: "update", deleteTemplate: "delete", useTemplate: "use",
+};
+
 function operation(operationId, summary, parameters, answer, input) {
   return {
+    "x-agent": {
+      mcp: "reslope_template_" + (operationId === "inspectTemplate" ? "get" : templateCommands[operationId]),
+      cli: "templates " + templateCommands[operationId],
+    },
     operationId, summary, parameters: [...parameters, { name: "x-artifact-tenant", in: "header", schema: string }],
     security: [{ UserBearer: [] }, { SessionCookie: [] }, { DevelopmentSessionCookie: [] }, { AutomaticSessionCookie: [] }, { DevelopmentAutomaticSessionCookie: [] }],
     ...(input && { requestBody: { required: true, ...json(schema(input)) } }),
