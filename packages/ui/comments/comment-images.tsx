@@ -54,10 +54,10 @@ export function CommentImage({ attachment: { id, name, width, height }, endpoint
           <Pressable ref={small} className="comment-image-preview grid place-items-center overflow-hidden rounded-lg border border-border hover:opacity-90 pointer-coarse:min-h-11" aria-label={t("Preview image")} aria-describedby={named} onClick={() => large.current?.showModal()}>
             <img className="h-10 w-14 object-cover" src={picture.url} alt={name} width={width} height={height} />
           </Pressable>
-          <NativeDialog ref={large} className="comment-image-dialog max-h-[calc(100dvh-24px)] max-w-[calc(100vw-24px)] rounded-xl border border-border bg-card px-3 pt-11 pb-3 text-foreground shadow-(--shadow-lg) backdrop:bg-(--color-scrim)" aria-label={t("Preview image")} aria-describedby={named} onClose={() => small.current?.focus()}
+          <NativeDialog ref={large} className="comment-image-dialog max-h-[calc(100dvh_-_--spacing(6))] max-w-[calc(100vw_-_--spacing(6))] rounded-xl border border-border bg-card px-3 pt-11 pb-3 text-foreground shadow-(--shadow-lg) backdrop:bg-(--color-scrim)" aria-label={t("Preview image")} aria-describedby={named} onClose={() => small.current?.focus()}
             onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close(); }} onKeyDown={event => event.stopPropagation()}>
             <Button variant="ghost" size="sm" iconOnly className="absolute top-2 right-2 pointer-coarse:top-0 pointer-coarse:right-0 pointer-coarse:size-11" aria-label={t("Close image preview")} onClick={() => large.current?.close()}><X /></Button>
-            <img className="max-h-[calc(100dvh-90px)] rounded-sm object-contain" src={picture.url} alt={name} />
+            <img className="max-h-[calc(100dvh_-_--spacing(22.5))] rounded-sm object-contain" src={picture.url} alt={name} />
           </NativeDialog>
         </>}
   </span>;

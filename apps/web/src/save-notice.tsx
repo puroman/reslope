@@ -29,7 +29,7 @@ export function SaveNotice({ state, phone, bridge }: {
   }
   const title = state === "synced" ? t("Synced") : conflict ? t("Save conflict") :
     state === "blocked" ? t("Couldn’t confirm write access") : phone ? t("Saved on this phone") : t("Saved on this device");
-  return <div className="fixed inset-x-3 top-[calc(var(--reader-top,0px)+max(1rem,env(safe-area-inset-top)))] z-(--layer-toast) mx-auto w-fit max-w-md rounded-box bg-card shadow-(--shadow-md)">
+  return <div className="fixed inset-x-3 top-[calc(var(--reader-top,--spacing(0))+max(--spacing(4),env(safe-area-inset-top)))] z-(--layer-toast) mx-auto w-fit max-w-md rounded-box bg-(--glass-strong) shadow-(--shadow-md) [backdrop-filter:var(--blur)]">
     <Banner title={title} announce="polite" tone={state === "synced" ? "success" : state === "pending" ? "neutral" : "warning"}
       actions={<>
         {state !== "synced" && <Button size="sm" busy={busy} disabled={busy} onClick={() => void act()}>{conflict ? t("Download local edits") : t("Retry")}</Button>}

@@ -51,7 +51,7 @@ export function replacing({ kind, lone }: NextVersion): { accept: string; refusa
   return { accept: [media ? MEDIA[media] : ending, ARCHIVES].filter(Boolean).join(), refusal: "This artifact is one file. Choose a file of the same kind, or an archive." };
 }
 
-const feedbackClass = cn("inline-upload-feedback fixed end-4 bottom-[calc(var(--reader-bottom-end,0px)+1rem+env(safe-area-inset-bottom,0px))] z-(--layer-overlay) grid w-max max-w-[min(27.5rem,calc(100%-2rem))] gap-2 p-3 text-base/6 sm:text-sm/5",
+const feedbackClass = cn("inline-upload-feedback fixed end-4 bottom-[calc(var(--reader-bottom-end,--spacing(0))_+_--spacing(4)+env(safe-area-inset-bottom,--spacing(0)))] z-(--layer-overlay) grid w-max max-w-[min(--spacing(110),calc(100%_-_--spacing(8)))] gap-2 p-3 text-base/6 sm:text-sm/5",
   // A problem alone is its own card.
   "has-[>.ds-banner:only-child]:border-0 has-[>.ds-banner:only-child]:p-0", overlaySurface);
 

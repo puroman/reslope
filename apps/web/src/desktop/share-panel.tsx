@@ -15,7 +15,7 @@ export default function DesktopSharePanel(props: Props) {
 function OnlyHere({ slug, artifactTitle: title, anchor, onClose }: Props) {
   const { t } = useUi(), move = useMoves()(slug), server = window.reslopeMoves?.[slug]?.server;
   const [open, setOpen] = useState(true);
-  return <Dialog open={open} placement="top" className="[&_.ds-dialog-title]:truncate sm:w-[min(26rem,100%)]" title={server ? t("Share “{title}”", { title }) : t("Only on this computer")}
+  return <Dialog open={open} placement="top" className="[&_.ds-dialog-title]:truncate sm:w-[min(--spacing(104),100%)]" title={server ? t("Share “{title}”", { title }) : t("Only on this computer")}
     onOpenChange={setOpen} onOpenChangeComplete={shown => { if (!shown) onClose(); }}
     finalFocus={() => anchor.isConnected ? anchor : document.querySelector<HTMLElement>("h1[tabindex]") ?? true}
     footer={<Button variant="primary" onClick={() => { setOpen(false); move?.open(); }}>{server ? t("Share it on {server}", { server }) : t("Send to a server")}</Button>}>

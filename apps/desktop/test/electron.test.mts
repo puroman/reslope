@@ -2144,7 +2144,7 @@ it("shows its strip and screens in the theme that the person has chosen in the i
   /** As the switch in the interface's Settings does, in another tab. */
   const choose = (view: number, theme: string) => ask("run", view, `{ localStorage.setItem("reslope:theme", "${theme}"); void dispatchEvent(new StorageEvent("storage", { key: "reslope:theme" })); }`);
   const look = async () => [await ask("run", 0, `getComputedStyle(document.documentElement).colorScheme + " " + getComputedStyle(document.querySelector(".strip")).backgroundColor`), await ask("background")];
-  const light = ["light oklch(0.964 0.002 286)", "#F7F7F7"], dark = ["dark oklch(0.155 0 0)", "#0A0A0B"];
+  const light = ["light oklch(0.975 0.001 286)", "#F7F7F7"], dark = ["dark oklch(0.145 0.003 286)", "#0A0A0B"];
   await eventually(look, light);
   await choose(2, "dark");
   await eventually(look, dark);

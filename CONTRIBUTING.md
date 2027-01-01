@@ -95,17 +95,24 @@ Tailwind does not know, that conflict or that repeat. A class that only marks an
 stylesheet, script or test goes into the list in `scripts/design/tailwind-lint.mjs`. Confirm
 destructive actions with the in-app dialog.
 
+Use Tailwind’s spacing scale for padding, margins, gaps, dimensions, offsets and
+translations. At the default size, `p-1.25` is 5px. In brackets, use `--spacing()`
+or named tokens for fixed lengths, including inside `calc()`, `min()` and fallbacks.
+Percentages, viewport units such as `100dvh`, container units and text-relative
+`em` remain available. Give a fixed viewport or other intrinsic size a theme name.
+
 Generate tokens with `bun scripts/design/tokens.mjs`. Run `bun run lint` and
 `bun run check:tokens`. Stylelint checks color, type, spacing, shape, layers and
 motion, limits breakpoints and selector specificity, and keeps `ds-*` classes
 out of stylesheets.
 
 On Linux, set `E2E_CHROME` to the Chrome executable and run `bun run check:gallery`.
-It compares the full gallery in light and dark, pixel by pixel. If it fails, look in
+It compares the full gallery, the pages that the server writes itself and whole pages of
+the four apps in light and dark. If it fails, look in
 `test-results/gallery/` for the saved and current pictures and the changes in pink.
 Use the same Linux fonts and Chrome version (Chrome Headless Shell 159.0.8154.112)
 when comparing or renewing pictures. For an intentional change, run `bun run update:gallery`
-and review both files in `test/design-gallery/pictures/` before committing.
+and review the changed files in `test/design-gallery/pictures/` before committing.
 
 ## Verify the affected components
 

@@ -11,7 +11,7 @@ import { typedMention } from "./core/mentions";
 import { scopeQuery } from "./core/view";
 import { useT } from "./locale";
 
-const menuClass = cn("comment-mention-menu absolute bottom-[calc(100%+var(--space-2))] z-(--layer-overlay) grid max-h-[min(260px,40dvh)] w-[min(280px,70vw)] gap-1 data-inline:inset-x-0 data-inline:w-auto overflow-auto overscroll-contain p-1.5", overlaySurface, bodyText,
+const menuClass = cn("comment-mention-menu absolute bottom-[calc(100%+var(--space-2))] z-(--layer-overlay) grid max-h-[min(--spacing(65),40dvh)] w-[min(--spacing(70),70vw)] gap-1 data-inline:inset-x-0 data-inline:w-auto overflow-auto overscroll-contain p-1.5", overlaySurface, bodyText,
   "data-below:top-[calc(100%+var(--space-2))] data-below:bottom-auto");
 type Person = MentionCandidatePage["items"][number];
 const PAUSE = 180;

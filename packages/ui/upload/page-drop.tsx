@@ -24,7 +24,7 @@ export function PageDrop({ busy, dropped }: { busy: boolean; dropped: (files: Da
   if (!dragging) return null;
   const hover = (inside: boolean) => (event: ReactDragEvent) => { event.preventDefault(); setOver(inside && !busy); };
   return createPortal(<div className={cn(
-    "page-drop fixed inset-2 z-(--layer-overlay) grid place-items-center rounded-2xl border-2 border-dashed border-(--color-border-strong) bg-background/88 p-4 text-center text-base/6 backdrop-blur-[2px] solid:bg-background solid:backdrop-blur-none motion-safe:animate-fade-in sm:text-sm/5",
+    "page-drop fixed inset-2 z-(--layer-overlay) grid place-items-center rounded-2xl border-2 border-dashed border-(--color-border-strong) bg-(--glass-strong) p-4 text-center text-base/6 [backdrop-filter:var(--blur)] motion-safe:animate-fade-in sm:text-sm/5",
     over && "is-drag border-brand bg-[color-mix(in_oklab,var(--brand)_12%,var(--background)_80%)] solid:bg-[color-mix(in_oklab,var(--brand)_12%,var(--background))]")} onDragOver={hover(true)} onDragLeave={hover(false)}
     onDrop={event => { hover(false)(event); if (!busy) dropped(event.dataTransfer); }}>
     <div className="page-drop-inner grid justify-items-center gap-1 rounded-2xl border border-border bg-card px-8 py-7 text-(--color-text-secondary) shadow-(--shadow-lg)">
