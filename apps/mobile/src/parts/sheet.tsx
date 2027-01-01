@@ -4,7 +4,7 @@ import { useEffect, useState, type ComponentProps, type ComponentRef, type React
 import { Dimensions, Keyboard, Platform, ScrollView, useWindowDimensions, View, type ScrollViewProps } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { t } from "@/i18n";
-import { typeStep, useColors } from "@/theme";
+import { spaceStep, typeStep, useColors } from "@/theme";
 import { useBusy } from "./busy";
 import { icons, type IconName } from "./icons";
 import { MenuItems, type MenuGroup } from "./menu";
@@ -91,7 +91,7 @@ export function Sheet({ open, onClose, title, count, button, resizable, scrolls,
             ignoreSafeArea({ regions: "container", edges: "bottom" }),
           ] : []),
         ]}>
-          <HStack modifiers={[padding({ horizontal: 16, top: resizable ? 20 : 16, bottom: 8 })]}>
+          <HStack modifiers={[padding({ horizontal: spaceStep(4), top: spaceStep(resizable ? 5 : 4), bottom: spaceStep(2) })]}>
             {over ? round({ icon: "back", label: over.back, onPress: over.onBack }) : button ? round(button) : <Spacer modifiers={[frame({ width: 44 })]} />}
             <Spacer />
             <HStack spacing={6} modifiers={[accessibilityAddTraits(["isHeader"])]}>

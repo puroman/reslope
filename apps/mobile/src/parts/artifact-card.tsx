@@ -69,13 +69,13 @@ function Card({ library, artifact, onPress, onPin, onShare, words, dots, classNa
 export const ArtifactCard = memo(function ArtifactCard({ half, ...props }: Props & { half?: boolean }) {
   const { artifact } = props, { who, when, words } = about(artifact), copy = useCopy(artifact);
   return (
-    <Card {...props} words={words} dots className={`${ground} active:opacity-70`}>
+    <Card {...props} words={words} dots className={`${ground} active:opacity-60`}>
       <Cover {...props} />
       <View className="android:pr-9">
         <Text numberOfLines={2} className={`font-medium text-foreground ${half ? "mt-2 text-md" : "mt-2.5 text-lg/5.75"}`}>{artifact.title}</Text>
         <By who={who} when={when}>
-          {artifact.official && <View className="ml-2"><Icon name="official" size={17} color="success" /></View>}
-          {copy && <View className="ml-2"><Icon name="kept" size={17} color="muted-foreground" /></View>}
+          {artifact.official && <View className="ml-2"><Icon name="official" size={16} color="success" /></View>}
+          {copy && <View className="ml-2"><Icon name="kept" size={16} color="muted-foreground" /></View>}
         </By>
       </View>
     </Card>
@@ -100,7 +100,7 @@ export const ArtifactRow = memo(function ArtifactRow({ first, last, ...props }: 
 export const PinnedCard = memo(function PinnedCard(props: Props) {
   const { title, official } = props.artifact;
   return (
-    <Card {...props} words={official ? `${title}, ${t("Has an official version")}` : title} className={`${ground} w-35 ios:w-39 active:opacity-70`}>
+    <Card {...props} words={official ? `${title}, ${t("Has an official version")}` : title} className={`${ground} w-35 ios:w-39 active:opacity-60`}>
       <Cover {...props} small="shelf" />
       <Text numberOfLines={1} className="mt-1.5 text-sm/4.5 font-medium text-foreground">{title}</Text>
     </Card>

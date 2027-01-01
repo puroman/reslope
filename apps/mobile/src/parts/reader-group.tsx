@@ -5,7 +5,7 @@ import Animated, { interpolate, ReduceMotion, useAnimatedStyle, useDerivedValue,
 import { scheduleOnRN } from "react-native-worklets";
 import type { Place } from "@/data";
 import { t } from "@/i18n";
-import { useColors } from "@/theme";
+import { motion, seen, spaceStep, useColors } from "@/theme";
 import { Appear } from "./appear";
 import { clear, fit, gap, pad, seenWords, shape, within, type Area, type Box } from "./group-shape";
 import type { IconName } from "./icons";
@@ -70,13 +70,12 @@ interface Props {
 // Android's gesture for back begins at both sides.
 const { size, side } = Platform.OS === "ios" ? { size: 44, side: 16 } : { size: 48, side: 24 };
 /** It settles after about a third of a second, and goes on with its speed if it has to turn round. */
-const spring = { mass: 1, stiffness: 340, damping: 30 };
 const hidden = { "aria-hidden": true, pointerEvents: "none" } as const;
 
 /** A value that follows its target on the thread that draws. */
 function useSpring(to: number, still: boolean) {
   const value = useSharedValue(to);
-  useEffect(() => { value.set(still ? to : withSpring(to, spring)); }, [value, to, still]);
+  useEffect(() => { value.set(still ? to : withSpring(to, motion.spring)); }, [value, to, still]);
   return value;
 }
 
@@ -121,8 +120,8 @@ function Group({ screen: { width, height }, state, onState, buttons, badge, labe
   // After a drag too, which has left it anywhere.
   useEffect(() => {
     if (held.get()) return;
-    x.set(still ? corner.x : withSpring(corner.x, spring));
-    y.set(still ? corner.y : withSpring(corner.y, spring));
+    x.set(still ? corner.x : withSpring(corner.x, motion.spring));
+    y.set(still ? corner.y : withSpring(corner.y, motion.spring));
   }, [x, y, held, corner.x, corner.y, still, drops]);
   const first = useRef(state);
   useEffect(() => {
@@ -130,7 +129,7 @@ function Group({ screen: { width, height }, state, onState, buttons, badge, labe
     first.current = state;
     if (!still) return;
     fade.set(0);
-    fade.set(withTiming(1, { duration: 140, reduceMotion: ReduceMotion.Never }));
+    fade.set(withTiming(1, { duration: motion.fast, reduceMotion: ReduceMotion.Never }));
   }, [state, still, fade]);
 
   const drawn = useDerivedValue(() => shape({ open: way.open.get(), more: way.more.get(), right: way.right.get(), down: way.down.get() },
@@ -242,8 +241,8 @@ function Group({ screen: { width, height }, state, onState, buttons, badge, labe
                 )}
                 <Animated.View style={[{ position: "absolute", top: 0, left: 0, height: parts.menu.height }, menuPlace]}>
                   <Part from={0.2} to={1} way={way.more} shown={more} style={{ flex: 1 }}>
-                    <ScrollView scrollEnabled={list > longest} onContentSizeChange={(_, next) => setList(Math.ceil(next))} alwaysBounceVertical={false} contentContainerStyle={{ paddingHorizontal: 6, paddingTop: 4, paddingBottom: 4 }}>
-                      {menu.title && <View accessible className="flex-row items-center gap-2 px-3 pt-2 pb-1.5"><View style={{ opacity: 0.72 }}><SurfaceIcon icon="people" page={page} size={22} /></View><Text className="shrink text-xs" style={{ color: ink, opacity: 0.72 }}>{menu.title}</Text></View>}
+                    <ScrollView scrollEnabled={list > longest} onContentSizeChange={(_, next) => setList(Math.ceil(next))} alwaysBounceVertical={false} contentContainerStyle={{ paddingHorizontal: spaceStep(1.5), paddingVertical: spaceStep(1) }}>
+                      {menu.title && <View accessible className="flex-row items-center gap-2 px-3 pt-2 pb-1.5"><View style={{ opacity: seen.quiet }}><SurfaceIcon icon="people" page={page} size={20} /></View><Text className="shrink text-xs" style={{ color: ink, opacity: seen.quiet }}>{menu.title}</Text></View>}
                       {menu.items.map((item, index) => <Entry key={item.id ?? item.title} {...item} onPlace={place => { entries.current[index] = place; }} ink={ink} press={press} page={page} />)}
                     </ScrollView>
                     <View className="absolute inset-x-3.5 h-px" style={{ [down ? "top" : "bottom"]: 0, backgroundColor: press }} />
@@ -278,16 +277,16 @@ function Spot({ at, drawn, children }: { at: number; drawn: SharedValue<ReturnTy
 function Push({ ref, label, disabled, expanded, press, onPress, children }: Pick<GroupButton, "label" | "disabled" | "onPress"> & { ref?: React.Ref<HostInstance>; expanded?: boolean; press: string; children: ReactNode }) {
   return (
     <Pressable ref={ref} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ expanded, disabled }} disabled={disabled} onPress={onPress}
-      style={({ pressed }) => ({ width: size, height: size, borderRadius: size, opacity: disabled ? 0.34 : 1, backgroundColor: pressed ? press : "transparent" })}>{children}</Pressable>
+      style={({ pressed }) => ({ width: size, height: size, borderRadius: size, opacity: disabled ? seen.disabled : 1, backgroundColor: pressed ? press : "transparent" })}>{children}</Pressable>
   );
 }
 
 function Entry({ title, subtitle, icon, disabled, onPress, onPlace, ink, press, page }: MenuItem & { onPlace: (place: { y: number; height: number }) => void; ink: string; press: string; page?: PageBehind }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={subtitle ? `${title}, ${subtitle}` : title} accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} onLayout={({ nativeEvent }) => onPlace(nativeEvent.layout)} className="flex-row items-center gap-2 rounded-group pr-3"
-      style={({ pressed }) => ({ minHeight: size, opacity: disabled ? 0.38 : 1, backgroundColor: pressed ? press : "transparent" })}>
+      style={({ pressed }) => ({ minHeight: size, opacity: disabled ? seen.disabled : 1, backgroundColor: pressed ? press : "transparent" })}>
       {icon && <SurfaceIcon icon={icon} page={page} size={size} />}
-      <View className="shrink py-1.5"><Text className="text-base" style={{ color: ink }}>{title}</Text>{subtitle && <Text className="text-xs" style={{ color: ink, opacity: 0.72 }}>{subtitle}</Text>}</View>
+      <View className="shrink py-1.5"><Text className="text-base" style={{ color: ink }}>{title}</Text>{subtitle && <Text className="text-xs" style={{ color: ink, opacity: seen.quiet }}>{subtitle}</Text>}</View>
     </Pressable>
   );
 }

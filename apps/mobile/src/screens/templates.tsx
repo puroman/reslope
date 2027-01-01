@@ -98,7 +98,7 @@ function List({ library, select }: Props) {
     {!value ? <Loading problem={problem} retry={() => { setWorkspaceId(undefined); refresh(); }} /> : <>
       {!value.templates.length && <Text className="text-lg font-medium text-foreground">{t("No templates found")}</Text>}
       {value.templates.map(item => { const card = templateCard(item, value.workspaceId); return card && <Pressable key={item.id} accessibilityRole="button" onPress={() => select(item.id, value.workspaceId)}
-        className="gap-2 rounded-2xl bg-grouped p-4 active:opacity-70">
+        className="gap-2 rounded-2xl bg-grouped android:bg-card p-4 active:opacity-60">
         <View className="flex-row items-center gap-3">
           {card.picture.cover && <View className="w-18"><Cover library={library} artifact={card.picture} queue={queue} round={0} small="row" /></View>}
           <View className="flex-1">
@@ -119,7 +119,7 @@ function List({ library, select }: Props) {
 function Files({ item }: { item: TemplateDetail }) {
   const [show, setShow] = useState(50);
   return <>
-    <View className="gap-1 rounded-xl bg-grouped p-3">
+    <View className="gap-1 rounded-xl bg-grouped android:bg-card p-3">
       <Text className="text-base font-semibold text-foreground">{item.fileCount === 1 ? t("1 file") : t("{count} files", { count: item.fileCount })} · {bytesText(item.byteSize)}</Text>
       {item.files.slice(0, show).map(file => {
         const { name, escaped } = reviewFile(file, cleanName);
@@ -230,9 +230,9 @@ function Editor({ source, item, library, workspaceId, close, done }: Pick<Props,
       {scope === "workspace" && <Text className="text-base font-medium text-foreground">{t("New artifact for {name}", { name: source.data.workspaceName })}</Text>}
       <Text className={secondary}>{t(scope === "workspace" ? sharingWarning : privateNotice)}</Text>
       <Pressable accessible accessibilityRole="checkbox" accessibilityLabel={agreement} aria-checked={confirmed}
-        disabled={busy} onPress={() => setConfirmed(previous => !previous)} className="min-h-12 flex-row items-center gap-3 rounded-2xl bg-grouped px-4 py-3 active:opacity-70">
+        disabled={busy} onPress={() => setConfirmed(previous => !previous)} className="min-h-12 flex-row items-center gap-3 rounded-2xl bg-grouped android:bg-card px-4 py-3 active:opacity-60">
         <View className={`size-6 items-center justify-center rounded-md border ${confirmed ? "border-primary bg-primary" : "border-border-field bg-card"}`}>
-          {confirmed && <Icon name="check" size={18} color="primary-foreground" />}
+          {confirmed && <Icon name="check" size={20} color="primary-foreground" />}
         </View>
         <Text className="flex-1 text-base text-foreground">{agreement}</Text>
       </Pressable>

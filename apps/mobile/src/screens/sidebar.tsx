@@ -67,7 +67,7 @@ function Row({ icon, label, pin, selected, unread, onPress }: { icon: IconName |
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={unread ? t("Inbox, unread") : label} aria-selected={selected} onPress={onPress}
       className={`flex-row items-center rounded-2xl px-3 py-2 active:bg-bg-active ${pin ? "min-h-12 gap-3" : "min-h-13 gap-4"}`}>
-      {typeof icon === "string" ? <Icon name={icon} size={pin ? 21 : 24} color={selected || pin ? "accent-text" : "foreground"} /> : icon}
+      {typeof icon === "string" ? <Icon name={icon} size={pin ? 20 : 24} color={selected || pin ? "accent-text" : "foreground"} /> : icon}
       <Text numberOfLines={pin ? 1 : 2} maxFontSizeMultiplier={2} className={`shrink font-medium text-foreground ${pin ? "text-place/5.75" : "text-place-lg"}`}>{label}</Text>
       {unread && <View className="-ml-2 size-2 rounded-full bg-accent-text" />}
     </Pressable>
@@ -145,11 +145,11 @@ function Tools({ onSearch, onSettings }: { onSearch?: () => void; onSettings: ()
   return (
     <View pointerEvents="box-none" className="absolute inset-x-5 flex-row items-center justify-between gap-4" style={{ bottom: bottom + 12 }}>
       {onSearch && <Pressable accessibilityRole="button" accessibilityLabel={t("Search")} onPress={onSearch}
-        className="min-h-12 shrink flex-row items-center gap-2.5 rounded-full bg-foreground px-5 active:opacity-70">
-        <Icon name="search" size={22} color="background" />
+        className="min-h-12 shrink flex-row items-center gap-2.5 rounded-full bg-foreground px-5 active:opacity-60">
+        <Icon name="search" size={24} color="background" />
         <Text className="shrink text-plain-base font-semibold text-background">{t("Search")}</Text>
       </Pressable>}
-      <Pressable accessibilityRole="button" accessibilityLabel={t("Settings")} onPress={onSettings} className="ml-auto size-12 items-center justify-center rounded-full bg-card active:opacity-70">
+      <Pressable accessibilityRole="button" accessibilityLabel={t("Settings")} onPress={onSettings} className="ml-auto size-12 items-center justify-center rounded-full bg-card active:opacity-60">
         <Icon name="settings" />
       </Pressable>
     </View>

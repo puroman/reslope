@@ -8,6 +8,7 @@ import { openCopy } from "@/copy";
 import { ArtifactView } from "@/parts/artifact-view";
 import { Sheet } from "@/parts/sheet";
 import { sender } from "@/request";
+import { spaceStep } from "@/theme";
 
 /** The page of `scripts/hostile.mjs`, with a line above it that says what came through. `as` is one of the runs there:
     `busy` leaves the app no time to answer the library, `library` and `bare` go around the part and ask for messages,
@@ -69,7 +70,7 @@ function Kept({ address }: { address: string }) {
     Delete: () => { const folder = new Directory(copies(), name); folder.moveSync(new Directory(copies(), "trash")); new Directory(copies(), "trash").delete(); },
   };
   return (
-    <View className="flex-1" style={{ paddingTop: top, paddingBottom: small ? 120 : 0 }}>
+    <View className="flex-1" style={{ paddingTop: top, paddingBottom: small ? spaceStep(30) : 0 }}>
       <Text className="p-2 text-plain-xs text-foreground">{`stops ${stops}, messages not measured, links ${links.length}: ${links.at(-1) ?? "none"}`}</Text>
       <View className="flex-row">{Object.entries(buttons).map(([label, act]) => <Pressable key={label} className="p-3" onPress={() => { act(); setSmall(true); setTimeout(() => setSmall(false), 400); }}><Text className="text-foreground">{label}</Text></Pressable>)}</View>
       {!!failed && <Text className="p-2 text-foreground">{`failed: ${failed}`}</Text>}
