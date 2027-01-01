@@ -41,9 +41,9 @@ describe.skipIf(!url)("Office preview service", () => {
     expect(site.kind).toBe("document");
     expect(version.fileCount).toBe(3);
     const wrapper = await readVersionFile(site.id, version.id, "index.html");
-    expect(wrapper).toContain("/vendor/pdfjs/pdf.min.mjs");
-    expect(wrapper).toContain("preview.pdf");
-    const pdf = await servePreviewFile(site.slug, ["preview.pdf"]);
+    expect(wrapper).toContain("<iframe");
+    expect(wrapper).toContain('src="preview.pdf?__artifact_inline=1"');
+    const pdf = await servePreviewFile(site.slug, ["preview.pdf"], { navigation: true, inlinePdf: true });
     expect(pdf.status).toBe(200);
     expect(pdf.headers["content-type"]).toBe("application/pdf");
     expectPdf(pdf.body as Uint8Array);

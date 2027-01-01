@@ -25,7 +25,7 @@ on:
       - src/content/**
       - public/**
       - skills/**
-      # New versions of Bun, sharp or pdf.js.
+      # New versions of Bun, sharp or PDFium.
       - package.json
       - bun.lock
       - .github/workflows/desktop-*.yml

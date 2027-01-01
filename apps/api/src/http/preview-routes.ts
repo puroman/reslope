@@ -1,11 +1,10 @@
-import { serveStatic } from "hono/bun";
 import { Hono, type Context } from "hono";
 import { GET as thumbnail } from "@/lib/application/thumbnail";
 import { GET as artifactIcon } from "@/lib/application/artifact-icon";
 import { thumbnailRender } from "@/lib/application/thumbnail-render";
 import { GET as preview } from "@/lib/application/preview-file";
 
-export function previewRoutes(basePath: string) {
+export function previewRoutes() {
   const app = new Hono();
   const entry = "/api/preview/:slug";
   for (const path of [entry, entry + "/", entry + "/:asset{.+}"]) {
@@ -23,17 +22,5 @@ export function previewRoutes(basePath: string) {
   app.get("/api/icons/:slug", c => artifactIcon(c.req.raw, c.req.param("slug")));
   app.get("/api/thumbnails/:slug", c => thumbnail(c.req.raw, { params: Promise.resolve({ slug: c.req.param("slug") }) }));
 
-  const vendor = "/vendor/pdfjs";
-  app.use(vendor + "/*", async (c, next) => {
-    await next();
-    if (!c.res.ok) return;
-    c.header("Access-Control-Allow-Origin", "*");
-    c.header("Cache-Control", "public, max-age=3600");
-    c.header("X-Content-Type-Options", "nosniff");
-  });
-  app.get(vendor + "/*", serveStatic({
-    root: "./public/vendor/pdfjs",
-    rewriteRequestPath: path => path.slice((basePath + vendor).length),
-  }));
   return app;
 }

@@ -5,12 +5,6 @@ type Region = { kind: "point"; point: Point } | { kind: "rect"; rect: Point & { 
 /** Pure arithmetic. Like every factory in this folder it is serialised into the page, so it may not use its module's scope. */
 export function bridgeGeometry() {
   const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(value, high));
-  /** Turns a normalised point back by a clockwise page rotation. */
-  function unrotate(point: Point, angle: number): Point {
-    for (let turns = ((angle / 90) % 4 + 4) % 4; turns >= 1; turns--) point = { x: point.y, y: 1 - point.x };
-    return point;
-  }
-  const rotate = (point: Point, angle: number) => unrotate(point, 360 - angle % 360);
   function overlap(a: Box, b: Box): Box {
     const left = Math.max(a.left, b.left), top = Math.max(a.top, b.top);
     return { left, top, width: Math.min(a.left + a.width, b.left + b.width) - left, height: Math.min(a.top + a.height, b.top + b.height) - top };
@@ -28,19 +22,19 @@ export function bridgeGeometry() {
     return { left: content.left + x(content.width - width), top: content.top + y(content.height - height), width, height };
   }
   /** `shown` is the part of `whole` that the reader can see. A press outside it is no location; a drag may end outside it. */
-  function region(start: Point, end: Point, whole: Box, shown: Box, angle: number): Region | null {
+  function region(start: Point, end: Point, whole: Box, shown: Box): Region | null {
     const inside = { x: clamp(end.x, shown.left, shown.left + shown.width), y: clamp(end.y, shown.top, shown.top + shown.height) };
     if (shown.width <= 0 || shown.height <= 0 || start.x !== clamp(start.x, shown.left, shown.left + shown.width) || start.y !== clamp(start.y, shown.top, shown.top + shown.height)) return null;
-    const normal = (point: Point) => unrotate({ x: (point.x - whole.left) / whole.width, y: (point.y - whole.top) / whole.height }, angle);
+    const normal = (point: Point) => ({ x: (point.x - whole.left) / whole.width, y: (point.y - whole.top) / whole.height });
     const point = normal(inside), rect = between(normal(start), point);
     return Math.hypot(start.x - end.x, start.y - end.y) < 5 || !rect.width || !rect.height
       ? { kind: "point", point } : { kind: "rect", rect: { x: rect.left, y: rect.top, width: rect.width, height: rect.height } };
   }
-  function project(value: Region, whole: Box, angle: number): Box {
+  function project(value: Region, whole: Box): Box {
     const corner = value.kind === "point" ? value.point : value.rect;
     const far = value.kind === "point" ? value.point : { x: value.rect.x + value.rect.width, y: value.rect.y + value.rect.height };
-    const box = between(rotate(corner, angle), rotate(far, angle));
+    const box = between(corner, far);
     return { left: whole.left + box.left * whole.width, top: whole.top + box.top * whole.height, width: box.width * whole.width, height: box.height * whole.height };
   }
-  return { clamp, unrotate, rotate, overlap, between, picture, region, project };
+  return { clamp, overlap, between, picture, region, project };
 }

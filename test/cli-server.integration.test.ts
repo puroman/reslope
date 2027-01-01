@@ -250,11 +250,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     for (const quote of ["tide", "Secret words", "Copy"]) expect(await reslope("team", "comments", "add", slug, "x", "--file", "index.html", "--quote", quote), quote).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("does not have this passage") });
     const point = await comments("team", "add", slug, "Here", "--file", "chart.png", "--at", "40,25");
     expect((await read(point.threadId)).anchor).toEqual({ kind: "image", schemaVersion: 1, filePath: "chart.png", region: { kind: "point", point: { x: .4, y: .25 } } });
-    expect((await read((await comments("team", "add", slug, "Old", "--file", "guide.pdf", "--page", "2")).threadId)).context).toMatchObject({ excerpt: "Page 2 of 3", rendition: { filePath: "guide.pdf" } });
-    expect(await reslope("team", "comments", "add", slug, "x", "--file", "guide.pdf", "--page", "4")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("page does not exist") });
-    const { slug: single } = await done("owner", "publish", join(folder, "guide.pdf"), "--title", "Guide alone");
-    const alone = await comments("owner", "add", single, "x", "--page", "3", "--at", "0,0,100,50");
-    expect((await comments("owner", "read", single, alone.threadId)).thread.context.excerpt).toBe("Page 3 of 3");
+    expect((await read((await comments("team", "add", slug, "Old", "--file", "guide.pdf")).threadId)).anchor).toMatchObject({ kind: "document", filePath: "guide.pdf" });
 
     // A picture goes up and comes down as the server keeps it, and a mention arrives.
     const requestId = crypto.randomUUID(), looking = ["add", slug, "@Fixture Owner, look", "--mention", "OWNER@team.example.test", "--image", chart, "--image", chart, "--request-id", requestId];

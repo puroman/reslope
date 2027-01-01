@@ -24,7 +24,7 @@ function fallback(site: NormalizedUpload, reason: string) {
   expect(site.files[1].bytes).toEqual(packed);
   expect(page(site)).toContain("Download file");
   expect(page(site)).toContain(reason);
-  expect(page(site)).not.toContain("/vendor/pdfjs/");
+  expect(page(site)).not.toContain("<iframe");
 }
 
 describe("Adding a printable copy to an upload", () => {
@@ -35,7 +35,7 @@ describe("Adding a printable copy to an upload", () => {
     expect(result.files.map(part => part.relpath)).toEqual(["index.html", "preview.pdf", "original/" + slides]);
     expect(result.files[1].bytes).toEqual(print);
     expect(result.files[2].bytes).toEqual(packed);
-    expect(page(result)).toContain("/vendor/pdfjs/pdf.min.mjs");
+    expect(page(result)).toContain("<iframe");
     expect(page(result)).toContain("preview.pdf");
   });
 
@@ -101,7 +101,7 @@ describe("Adding a printable copy to an upload", () => {
     vi.stubEnv("RESLOPE_MAX_BYTES", String(total * 1024));
     vi.stubEnv("RESLOPE_MAX_FILE_BYTES", String(individual * 1024));
     vi.spyOn(console, "error").mockImplementation(() => {});
-    const bytes = new Uint8Array(60 * 1024);
+    const bytes = new Uint8Array(64 * 1024);
     bytes.set(print);
     fallback(await render(async () => bytes), "preview is too large");
   });

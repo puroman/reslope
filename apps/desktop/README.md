@@ -96,8 +96,6 @@ The app never shows a web page of a server. `build.mjs` builds the [desktop vers
 | **Scripts, styles, fonts and the icon** | The app, at `reslope-ui:` addresses. Only the files in a fixed list exist there, and only the interface can load them |
 | **Data and previews** | The server, at addresses under its `/api/`. The interface can ask it for nothing else, not even an icon |
 
-One thing from the server is not under `/api/`: the document viewer in a preview, for example for a PDF, loads its scripts from the server's `/vendor/`. It runs inside the sandboxed preview, not in the interface, and sends no cookie.
-
 The app takes the place of the server for one page load at a time. Two locks keep it that way:
 
 1. **One prepared load.** When a page load of the window starts, the app notes its exact address. That holds for every load: from the app, from the page itself, and Back and Forward. The app answers only that load of the window. Before it sends the answer, it forgets the address and gives the network back to the page. If the load ends in any other way, gets no answer within five seconds, or another one starts, the app forgets the address too. Until then no other request can go to it. Every page load that is not prepared is cancelled.
@@ -136,7 +134,7 @@ The rules are in [`src/rules.ts`](src/rules.ts), and [`src/guard.ts`](src/guard.
 
 - **"Switch account" on a page that you may not open.** It signs you out first, as in the browser. The one in the menu under your picture does not.
 - **Links to other sites from a touch screen.** Only a mouse and the keyboard count as a click.
-- **Full-screen presentations.** Play shows one page at a time inside the app window. The top bar stays visible. For a document on a server, you can use Play in a browser to hide the bar.
+- **Documents.** Inline previews depend on the browser’s PDF support inside a sandbox. Use **Download original** if a preview is unavailable.
 
 ## Known limits
 
@@ -203,7 +201,7 @@ bun run --cwd apps/desktop parts
 | `bin/reader`, which opens uploaded archives | `parts/reader.sh`, for libarchive |
 | `bin/keeper`, which runs PostgreSQL | `keeper/keeper.c`, part of this repository |
 | `postgres/` | `postgres/build.sh` |
-| `server/`: the server and the web app, sharp, PDF.js and the files that the server reads | `bun.lock` |
+| `server/`: the server and the web app, sharp, PDFium and the files that the server reads | `bun.lock` |
 | `LICENSES.txt`, the terms of all of them | `licenses/`, `parts/licenses/` and the packages |
 
 The packed app carries the folder beside its archive. PostgreSQL, the keeper and the reader are built only when their sources have changed. On Linux the reader needs Debian or Ubuntu with `zlib1g-dev`, `libbz2-dev` and `liblzma-dev`, because libarchive is linked into it. On macOS it uses the system's.

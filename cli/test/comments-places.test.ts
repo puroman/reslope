@@ -83,36 +83,21 @@ it("reads and comments on the same version when somebody publishes meanwhile", a
   expect(await cli("add", slug, "x", "--quote", "Tide table", "--json")).toMatchObject({ code: 0, value: { versionId: version.id } });
 });
 
-it("--at and --page are for pictures and PDFs, and each kind of file names what fits", async ({ server }) => {
+it("--at is for pictures, and each kind of file names what fits", async ({ server }) => {
   const { slug } = await fixture(server), cli = comments(server), add = (...args: string[]) => cli("add", slug, "x", ...args, "--json");
-  const target = (filePath: string) => ({ schemaVersion: 1, filePath }), whole = { kind: "rect", rect: { x: 0, y: 0, width: 1, height: 1 } };
+  const target = (filePath: string) => ({ schemaVersion: 1, filePath });
   expect((await add("--file", "map.png", "--at", "40, 25.5")).value).toMatchObject({ file: "map.png", at: [40, 25.5] });
   expect(last(server).anchor).toEqual({ kind: "image", ...target("map.png"), region: { kind: "point", point: { x: .4, y: .255 } } });
   await add("--file", "map.png", "--at", "70,10,30,20");
   expect(last(server).anchor.region).toEqual({ kind: "rect", rect: { x: .7, y: .1, width: expect.closeTo(.3), height: .2 } });
   expect(last(server).anchor.region.rect.width + .7).toBeLessThanOrEqual(1);
-  await add("--file", "guide.pdf", "--page", "3");
-  expect(last(server).anchor).toEqual({ kind: "pdf", ...target("guide.pdf"), page: 3, region: whole });
-  await add("--file", "guide.pdf", "--page", "3", "--at", "0,100");
-  expect(last(server).anchor.region).toEqual({ kind: "point", point: { x: 0, y: 1 } });
 
   server.state.requests = [];
-  for (const [args, names] of [[["--at", "1,1"], "--quote"], [["--page", "1"], "--quote"], [["--file", "map.png", "--quote", "x"], "--at"], [["--file", "map.png", "--page", "1", "--at", "1,1"], "--at only"], [["--file", "guide.pdf", "--at", "1,1"], "--page"],
-    [["--file", "notes.md", "--quote", "Notes"], "all of it"], [["--quote", "x", "--page", "1"], "--page"], [["--quote", "x", "--at", "1,1"], "--at"]] as const)
+  for (const [args, names] of [[["--at", "1,1"], "--quote"], [["--file", "map.png", "--quote", "x"], "--at"], [["--file", "guide.pdf", "--at", "1,1"], "all of it"],
+    [["--file", "notes.md", "--quote", "Notes"], "all of it"], [["--quote", "x", "--at", "1,1"], "--at"]] as const)
     expect(await add(...args), args.join(" ")).toMatchObject({ code: 2, value: undefined, error: { code: "usage", message: expect.stringContaining(names) } });
   for (const at of ["101,1", "-1,5", "1", "1,2,3", "a,b", ",", "1e1,2", "1,1,0,5", "80,1,30,5"]) expect(await add("--file", "map.png", "--at=" + at), at).toMatchObject({ code: 2 });
-  for (const page of ["0", "1.5"]) expect(await add("--file", "guide.pdf", "--page", page)).toMatchObject({ code: 2 });
   expect(sent(server)).toEqual([]);
-});
-
-it("--page of a document finds its PDF", async ({ server }) => {
-  const { slug, version } = await fixture(server), page = server.state.sites.get(slug)!, cli = comments(server);
-  page.kind = "document";
-  version.files = { "index.html": new Uint8Array(), "preview.pdf": png };
-  expect((await cli("add", slug, "x", "--page", "2", "--json")).value).toMatchObject({ file: "preview.pdf", page: 2 });
-  expect(await cli("add", slug, "x", "--quote", "Tide", "--json")).toMatchObject({ code: 2, error: { message: expect.stringContaining("--page") } });
-  version.files = { "index.html": new Uint8Array(), "original/talk.docx": png };
-  expect(await cli("add", slug, "x", "--page", "2", "--json")).toMatchObject({ code: 2, error: { message: expect.stringContaining("no PDF pages") } });
 });
 
 it("pictures are checked before anything is sent, then uploaded, then written", async ({ server, dir }) => {

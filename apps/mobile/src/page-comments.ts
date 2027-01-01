@@ -113,7 +113,7 @@ export function followPlaces({ newId, post, patient = false, show, end }: { newI
     const { ready, filePath, unavailable } = preview.getState();
     if (unavailable) return end();
     if (!ready) return;
-    const here = wanted.filter(({ anchor }) => anchor.kind === "pdf" || anchor.filePath === filePath).slice(0, mostPins);
+    const here = wanted.filter(({ anchor }) => anchor.kind !== "pdf" && anchor.filePath === filePath).slice(0, mostPins);
     for (const { threadId } of here) if (!given.has(threadId)) given.set(threadId, newId());
     preview.showMarkers(here.map(({ threadId, anchor }) => ({ threadId: given.get(threadId)!, anchor })), true);
   }
@@ -177,7 +177,7 @@ export function wayToPage(run: (script: string) => void, views = false) {
   return { post: (command: PreviewCommentCommand) => run(saying(command)), close() { clearInterval(timer); run(finish); } };
 }
 
-/** Around a point of a picture or of a PDF's page, which has no size of its own. */
+/** Around a point of a picture, which has no size of its own. */
 const ring = 28;
 export interface MarkLook { line: string; fill: string; corner: number }
 /** Draws over the page where a place is, as the web does, or nothing any more. A page that publishes itself leaves it out. For the window of the web view.
