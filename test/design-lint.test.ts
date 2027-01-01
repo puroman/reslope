@@ -94,6 +94,15 @@ describe("the marketing kit and the apps stay apart", () => {
   });
 });
 
+describe("server-rendered pages", () => {
+  const eslint = new ESLint();
+  it.each(["src/lib/probe.ts", "apps/api/src/server.ts", "src/lib/template-library/probe.ts"])("checks product styles only in %s", async filePath => {
+    const [result] = await eslint.lintText('const page = `color:#abc;border-radius:7px;`;', { filePath });
+    expect(result.messages.map(message => message.ruleId).sort()).toEqual(filePath.includes("template-library")
+      ? [] : ["design-system/no-raw-color", "design-system/no-raw-size"]);
+  });
+});
+
 describe("the phone apps under the design rules", () => {
   const eslint = new ESLint();
   /** With the repository's own configuration, as a file of the app would be. */
@@ -234,6 +243,14 @@ describe("design Stylelint fixtures", () => {
     expect(await lintCss(":root { --test: #fff; }", "packages/ui/design/tokens.css")).toEqual([]);
   });
 
+  it.each(["website/src/fixture.css", "packages/ui/design/marketing.css"])("checks website measurements and motion in %s", async file => {
+    expect(await lintCss(".row { gap: var(--space-2); padding: var(--mkt-gutter); transition: scale var(--mkt-time-press) var(--mkt-spring); }", file)).toEqual([]);
+    for (const value of ["font-size: 15px", "gap: 11px", "margin: calc(var(--space-1) + 2px)", "border-radius: 7px", "transition: opacity 120ms ease", "animation-duration: 1s"]) {
+      expect(await lintCss(`.row { ${value}; }`, file), value).toContain("declaration-property-value-disallowed-list");
+    }
+    expect(await lintCss(".row { font-weight: 550; }", file)).toContain("scale-unlimited/declaration-strict-value");
+  });
+
   it("keeps the marketing kit out of the apps and its colors in tokens", async () => {
     const app = "apps/web/src/fixture.css", kit = "packages/ui/design/marketing.css", site = "website/src/fixture.css";
     for (const wrong of ['@import "@reslope/ui/design/marketing.css";', ".mkt-pill { display: flex; }", ".row-a { color: var(--mkt-paper); }", ":root { --mkt-paper: none; }"]) {
@@ -241,7 +258,7 @@ describe("design Stylelint fixtures", () => {
       expect(await lintCss(wrong, kit), wrong).not.toContain("design-system/no-marketing");
     }
     for (const file of [kit, site]) {
-      expect(await lintCss(":root { --mkt-sky: oklch(95% .03 240); } .mkt-row { padding: 12px; color: var(--mkt-sky); }", file)).toEqual([]);
+      expect(await lintCss(":root { --mkt-sky: oklch(95% .03 240); } .mkt-row { padding: var(--space-3); color: var(--mkt-sky); }", file)).toEqual([]);
       expect(await lintCss(".mkt-row { background: #fff; }", file)).toContain("design-system/marketing-colors");
       expect(await lintCss(".ds-button { display: flex; }", file)).toContain("selector-class-pattern");
     }
