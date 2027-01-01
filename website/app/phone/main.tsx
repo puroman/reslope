@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState, useSyncExternalStore } from "r
 import { createRoot } from "react-dom/client";
 import { ArrowLeft, ChevronLeft, Signal, Wifi, BatteryFull } from "lucide-react";
 import { DataProvider } from "../../../apps/mobile/src/data";
+import { isDark } from "../../../apps/mobile/src/parts/contrast";
 import { DrawerHost } from "../../../apps/mobile/src/parts/drawer";
 import { ShortcutProvider } from "../../../apps/mobile/src/parts/shortcut-provider";
 import { Library } from "../../../apps/mobile/src/screens/library";
@@ -135,7 +136,7 @@ function PhoneHeaderBar({
         alignItems: "center",
         gap: 8,
         borderBottom: chrome.solid ? "1px solid var(--bar-line, var(--color-border))" : undefined,
-        ...(chrome.ink && { "--bar-line": `color-mix(in oklch, ${chrome.ink} 14%, transparent)`, "--bar-glass": chrome.ink === "#ffffff" ? "rgb(255 255 255 / .1)" : "rgb(255 255 255 / .6)" }),
+        ...(chrome.ink && { "--bar-line": `color-mix(in oklch, ${chrome.ink} 14%, transparent)`, "--bar-glass": chrome.back && isDark(chrome.back) ? "rgb(255 255 255 / .1)" : "rgb(255 255 255 / .6)" }),
         background: isIos && !chrome.solid
           ? "linear-gradient(to bottom, var(--color-background) 70%, transparent 100%)"
           : chrome.back ?? "var(--color-background)",
