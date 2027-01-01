@@ -23,33 +23,28 @@ function onlyDependabot() {
 }
 const botUpdate = checking && onlyDependabot();
 
-async function registryLicense(name, version) {
+// The lockfile holds no licenses, and packages for other platforms are not installed here.
+async function licenseOf(key, name, version, folder, known) {
+  const manifest = new URL(folder + "node_modules/" + key.match(/@[^/]+\/[^/]+|[^/]+/g).join("/node_modules/") + "/package.json", root);
+  if (existsSync(manifest)) {
+    const installed = JSON.parse(readFileSync(manifest, "utf8"));
+    if (installed.name === name && installed.version === version) return installed.license;
+  }
+  if (known !== undefined || (checking && !botUpdate)) return known;
   const response = await fetch(`https://registry.npmjs.org/${name}/${version}`);
   if (!response.ok) throw new Error(`Cannot read the license of ${name}@${version}: HTTP ${response.status}`);
   return (await response.json()).license;
 }
 
-// The lockfile holds no licenses, and packages for other platforms are not installed here.
-async function licenseOf(key, name, version, scope, folder) {
-  const known = recorded.get([name, version, scope].join("\t"));
-  if (botUpdate && known === undefined) {
-    const license = await registryLicense(name, version);
-    if (typeof license !== "string" || !license.trim() || /^(unknown|unlicensed|none|noassertion)$/i.test(license.trim()))
-      throw new Error(`Cannot read the license of ${name}@${version}`);
-    if (licenses.has(name) && !licenses.get(name).has(license))
-      throw new Error(`License changed for ${name}@${version} to ${license}`);
-    return license;
+function checkBotLicense(name, version, license, known) {
+  if (known !== undefined) {
+    if (license !== known) throw new Error(`License changed for ${name}@${version}`);
+    return;
   }
-  const manifest = new URL(folder + "node_modules/" + key.match(/@[^/]+\/[^/]+|[^/]+/g).join("/node_modules/") + "/package.json", root);
-  if (existsSync(manifest)) {
-    const installed = JSON.parse(readFileSync(manifest, "utf8"));
-    if (installed.name === name && installed.version === version) {
-      if (botUpdate && (installed.license ?? "") !== known) throw new Error(`License changed for ${name}@${version}`);
-      return installed.license;
-    }
-  }
-  if (known !== undefined || checking) return known;
-  return registryLicense(name, version);
+  if (!license.trim() || /^(unknown|unlicensed|none|noassertion)$/i.test(license.trim()))
+    throw new Error(`Cannot read the license of ${name}@${version}`);
+  if (licenses.has(name) && !licenses.get(name).has(license))
+    throw new Error(`License changed for ${name}@${version} to ${license}`);
 }
 
 const rows = new Set();
@@ -58,8 +53,11 @@ for (const [scope, lock, folder] of [["workspace", workspace, ""], ["cli", cli, 
     const at = id.lastIndexOf("@");
     const name = id.slice(0, at), version = id.slice(at + 1);
     if (version.startsWith("workspace:")) continue;
-    const license = await licenseOf(key, name, version, scope, folder);
-    rows.add([name, version, typeof license === "string" ? license : "", scope].join("\t"));
+    const known = recorded.get([name, version, scope].join("\t"));
+    const declared = await licenseOf(key, name, version, folder, known);
+    const license = typeof declared === "string" ? declared : "";
+    if (botUpdate) checkBotLicense(name, version, license, known);
+    rows.add([name, version, license, scope].join("\t"));
   }
 }
 const output = [header, ...Array.from(rows).sort(), ""].join("\n");

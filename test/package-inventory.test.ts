@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 
-test("only all-Dependabot PRs can check new versions against registry licenses", () => {
+test("only all-Dependabot PRs can check new versions against installed or registry licenses", () => {
   const cwd = mkdtempSync(join(tmpdir(), "inventory-"));
   const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=Pat", "-c", "user.email=pat@example.org", "-c", "commit.gpgSign=false", ...args], { cwd }).toString().trim();
   const bot = "--author=dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>";
@@ -14,7 +14,10 @@ test("only all-Dependabot PRs can check new versions against registry licenses",
     copyFileSync("scripts/package-inventory.mjs", join(cwd, "scripts/package-inventory.mjs"));
     writeFileSync(join(cwd, "docs/npm-packages.tsv"), inventory);
     writeFileSync(join(cwd, "bun.lock"), '{"lockfileVersion":1,"workspaces":{},"packages":{}}');
-    writeFileSync(join(cwd, "cli/bun.lock"), '{"lockfileVersion":1,"workspaces":{},"packages":{"example":["example@1.0.1","",{}]}}');
+    const lock = (name: string, version: string) => writeFileSync(join(cwd, "cli/bun.lock"), JSON.stringify({
+      lockfileVersion: 1, workspaces: {}, packages: { [name]: [name + "@" + version, "", {}] },
+    }));
+    lock("example", "1.0.1");
     writeFileSync(join(cwd, "registry.js"), `
       globalThis.fetch = async url => {
         if (url !== "https://registry.npmjs.org/example/1.0.1") throw new Error(url);
@@ -41,6 +44,25 @@ test("only all-Dependabot PRs can check new versions against registry licenses",
     expect(() => check()).not.toThrow();
     expect(() => check("ISC")).toThrow(/license changed/i);
     for (const license of ["", "UNKNOWN", "offline"]) expect(() => check(license)).toThrow(/license of example@1.0.1/i);
+    const install = (name: string, version: string, license?: string) => {
+      const folder = join(cwd, "cli/node_modules", name);
+      mkdirSync(folder, { recursive: true });
+      writeFileSync(join(folder, "package.json"), JSON.stringify({ name, version, license }));
+    };
+    install("example", "1.0.1", "ISC");
+    expect(() => check("MIT")).toThrow(/license changed/i);
+    install("example", "1.0.1", "MIT");
+    expect(() => check("offline")).not.toThrow();
+    for (const license of [undefined, "UNKNOWN"]) {
+      install("example", "1.0.1", license);
+      expect(() => check()).toThrow(/license of example@1.0.1/i);
+    }
+    lock("new-package", "2.0.0");
+    install("new-package", "2.0.0", "ISC");
+    expect(() => check("offline")).not.toThrow();
+    lock("example", "1.0.0");
+    install("example", "1.0.0", "MIT");
+    expect(() => check("offline")).not.toThrow();
     expect(readFileSync(join(cwd, "docs/npm-packages.tsv"), "utf8")).toBe(inventory);
   } finally {
     rmSync(cwd, { recursive: true, force: true });
