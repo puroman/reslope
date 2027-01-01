@@ -74,10 +74,17 @@ export async function frameOf(iframe: ElementHandle | null) {
 /** The button of the reader's controls at rest, and their row while it is open. */
 export const restingReader = ".reader-indicator[data-placed]", openReader = '.reader-group:not([data-stage="rest"]) #reader-tools';
 
-export async function revealReader(page: Page) {
-  const found = await page.waitForSelector(`${restingReader}, ${openReader}`, { visible: true });
-  if (await found!.evaluate(node => node.matches(".reader-indicator"))) await page.locator(restingReader).click();
-  await page.waitForSelector(openReader, { visible: true });
+export async function revealReader(page: Page, back?: string) {
+  // Back can change the address before replacing the previous reader.
+  await page.waitForFunction((resting, open, expected) => {
+    const button = document.querySelector<HTMLElement>(resting);
+    if (button?.checkVisibility()) {
+      button.click();
+      return false;
+    }
+    return document.querySelector(open)?.checkVisibility() &&
+      (!expected || document.querySelector<HTMLAnchorElement>("[data-viewer-return]")?.href === expected);
+  }, {}, restingReader, openReader, back);
 }
 
 /** The menu of the reader and one of its lines. */
