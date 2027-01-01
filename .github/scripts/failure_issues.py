@@ -10,7 +10,7 @@ from pathlib import Path
 def eligible(run):
     return (run["name"] in {"Check", "Desktop app on macOS", "Local library of the desktop app"}
             and run["event"] == "push" and run["conclusion"] == "failure"
-            and run["head_branch"] in {"dev", "main"})
+            and run["head_branch"] == "main")
 
 
 def titles(log):

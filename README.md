@@ -79,7 +79,7 @@ Connect Claude, ChatGPT, Codex, Cursor, or any other agent over [MCP](./docs/MCP
 
 ## Contributing
 
-[![Check on dev](https://github.com/puroman/reslope/actions/workflows/check.yml/badge.svg?branch=dev)](https://github.com/puroman/reslope/actions/workflows/check.yml?query=branch%3Adev)
+[![Check on main](https://github.com/puroman/reslope/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/puroman/reslope/actions/workflows/check.yml?query=branch%3Amain)
 
 - Start with the [contributor quickstart](./CONTRIBUTING.md#quickstart-for-contributors). Coding agents should also read [AGENTS.md](./AGENTS.md).
 - [Good first issues](https://github.com/puroman/reslope/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) and [good second issues](https://github.com/puroman/reslope/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+second+issue%22) are reserved for outside contributors.

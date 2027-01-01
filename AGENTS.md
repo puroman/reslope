@@ -18,11 +18,16 @@ Keep deployment-specific notes with the operator.
 
 ## Before handoff
 
-Target the default branch, `dev`, for all pull requests from people and agents.
-Only release promotions and hotfixes go to `main`, which requires a pull request,
-a green `ci-pass` and a merge commit. For PRs into `main`, `ci-pass` accepts only
-`dev` or a branch in this repository starting with `promote/` or `hotfix/` followed
-by a name. Promote `dev` to `main` and merge hotfixes back into `dev`.
+Branch internal work from the latest `dev` and open PRs into `dev`. Run the
+checks below locally before opening a PR. No CI starts on pushes or PRs to `dev`.
+External contributors open fork PRs into the default branch, `main`.
+
+Every six hours a workflow checks for changes to promote from `dev` to `main`.
+Promotion PRs from `dev` or `promote/*` run full CI and merge by merge commit
+once `ci-pass` is green. Use `hotfix/*` for urgent fixes to `main` and merge
+them back into `dev`. Other same-repository branches fail [the CI guard](docs/CI.md).
+
+> Internal PRs target dev. Retarget this PR to dev; it reaches main through a promotion.
 
 Run `bun run test` without services and `make test-pg` for PostgreSQL. For browser and
 conversion checks use `E2E_CHROME=… bun --bun vitest run test/comment-preview.browser.test.ts`
@@ -33,7 +38,7 @@ If people will notice the change, add a file to `changelog/`. Its README shows t
 format. Only a release edits `CHANGELOG.md`.
 
 Credit the human running the agent as author. Never add an AI author or co-author.
-Use `git commit -s` every time. CI blocks PRs missing a `Signed-off-by:` trailer on
+Use `git commit -s` every time. Promotion CI blocks changes missing a `Signed-off-by:` trailer on
 any commit. Keep titles in English under 72 characters and bodies brief. Put implementation
 notes, test output and review replies in the PR description. Before merging run
 `bun run check:commit-msg <base>`.

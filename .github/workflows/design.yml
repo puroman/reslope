@@ -1,19 +1,27 @@
 name: Design
 # What keeps every screen on the design system. Quick, and apart from check.yml, so that it also runs while that one is off.
+run-name: >-
+  ${{ github.event.action == 'edited' && !github.event.changes.base && 'Metadata only' ||
+      github.event_name == 'pull_request' && format('PR #{0} into main', github.event.number) ||
+      github.event.head_commit.message || github.ref_name }}
 on:
+  workflow_dispatch:
   pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, edited]
   push:
     branches: [main]
 permissions:
   contents: read
 concurrency:
-  group: design-${{ github.ref }}
+  group: design-${{ github.event.action == 'edited' && !github.event.changes.base && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 env:
   E2E_CHROME: /usr/bin/google-chrome
   E2E_CHROME_NO_SANDBOX: 1
 jobs:
   rules:
+    if: github.event.action != 'edited' || github.event.changes.base != null
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -26,6 +34,7 @@ jobs:
       - run: bun test ./test/theme.test.mts
         working-directory: apps/mobile
   components:
+    if: github.event.action != 'edited' || github.event.changes.base != null
     runs-on: ubuntu-latest
     container:
       image: mcr.microsoft.com/playwright:v1.52.0-noble@sha256:891f067b28ce2b6ee763aca5ec49b16cede0c87eb35bf01c4f2d86d52cbf3af7
@@ -56,6 +65,7 @@ jobs:
           path: test-results/gallery
           if-no-files-found: ignore
   panels:
+    if: github.event.action != 'edited' || github.event.changes.base != null
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -64,6 +74,7 @@ jobs:
       - run: bun run --cwd apps/web build
       - run: bun test --timeout 120000 ./apps/web/test/contrast.test.mts
   website:
+    if: github.event.action != 'edited' || github.event.changes.base != null
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
