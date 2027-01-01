@@ -202,7 +202,7 @@ reader | React to a message | PUT /api/v1/artifacts/{slug}/comments/{threadId}/m
 reader | Follow or unfollow a thread | GET /api/v1/artifacts/{slug}/comments/{threadId}/subscription, POST /api/v1/artifacts/{slug}/comments/{threadId}/subscription | comments follow, comments unfollow | -
 reader | See unread comments, mark them read | GET /api/v1/artifacts/{slug}/comments/unread, POST /api/v1/artifacts/{slug}/comments/unread | comments unread, comments mark-read | -
 reader | Find people to mention | GET /api/v1/artifacts/{slug}/comments/mentions | comments add --mention, comments reply --mention | -
-reader | Like or unlike, see likes | GET /api/v1/artifacts/{slug}/likes, PUT /api/v1/artifacts/{slug}/likes | like, unlike, likes | -
+reader | Like or unlike, see likes | GET /api/v1/artifacts/{slug}/likes, PUT /api/v1/artifacts/{slug}/likes | like, unlike, likes | reslope_likes, reslope_like
 reader | See versions, likes and comments as one history | GET /api/v1/artifacts/{slug}/versions, GET /api/v1/artifacts/{slug}/likes, GET /api/v1/artifacts/{slug}/comments | activity --limit | -
 signed-in person | Read my notifications | GET /api/v1/notifications | notifications list --unread --limit --cursor | -
 signed-in person | Mark notifications read | POST /api/v1/notifications | notifications mark-read --all | -

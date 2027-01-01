@@ -46,6 +46,8 @@ const ranked = listed.extend({
 });
 const thread = loose({ threadId: text, revision: num, filePath: text, excerpt: text, status: text, summary: text, originalVersionId: text, resultVersionId: text, messages: z.array(loose({ id: text, author: text, isRoot: flag, body: text, attachmentIds: strings })).nullish() });
 
+const likes = loose({ count: z.number().describe("Total likes."), liked: z.boolean().describe("Whether the connected account likes it.") });
+
 const template = loose({
   id: z.string(), title: z.string(), description: z.string(), scope: z.enum(["builtin", "personal", "workspace"]),
   kind: z.enum(["single", "folder", "document"]), aliases: z.array(z.string()), capabilities: z.array(z.string()),
@@ -97,6 +99,8 @@ export const outputSchemas: Record<string, z.ZodType<Record<string, unknown>>> =
     newTags: strings,
   }),
   reslope_comments_list: loose({ dataTrust: text, slug: text, scope: z.looseObject({}).nullish(), items: z.array(thread).nullish(), nextCursor: text, hasMore: flag, total: num }),
+  reslope_likes: likes.extend({ activity: z.array(loose({ id: text, name: text.describe("Null if hidden or unset."), createdAt: num, own: flag })).optional() }),
+  reslope_like: likes,
   reslope_feedback: loose({ dataTrust: text, slug: text, versionId: text, latestVersionId: text.describe("expected_version for update/edit."), canEditContent: flag, threads: z.array(thread).nullish(), nextCursor: text, hasMore: flag, checklist: text }),
 };
 

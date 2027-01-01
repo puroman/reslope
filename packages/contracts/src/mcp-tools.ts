@@ -43,6 +43,8 @@ export const mcpTools = [
   ["reslope_comment_result", "Link a comment result"],
   ["reslope_comment_status", "Resolve or reopen a discussion"],
   ["reslope_comment_context", "Read comment context"],
+  ["reslope_likes", "Read likes"],
+  ["reslope_like", "Like or unlike an artifact"],
   ["reslope_operation_status", "Publication status"],
   ["reslope_upload_retry", "Retry package processing"],
   ["reslope_upload_status", "Upload progress"],
@@ -68,7 +70,7 @@ export const dataMcpTools = [
   ["reslope_action_run", "Run a named artifact action"],
 ] as const;
 
-export const readOnlyMcpTools: ReadonlySet<string> = new Set(["reslope_guide", "reslope_templates", "reslope_feedback", "reslope_comment_image", "reslope_comments_list", "reslope_comment_read", "reslope_comment_context",
+export const readOnlyMcpTools: ReadonlySet<string> = new Set(["reslope_guide", "reslope_templates", "reslope_feedback", "reslope_comment_image", "reslope_comments_list", "reslope_comment_read", "reslope_comment_context", "reslope_likes",
   "reslope_get_visibility", "reslope_folders", "reslope_fork_options", "reslope_operation_status", "reslope_upload_status", "reslope_connection", "reslope_find", "reslope_get_artifact", "reslope_read", "reslope_grep", "reslope_export",
   "reslope_template_search", "reslope_template_get", "reslope_template_source",
   "reslope_workspaces", "reslope_workspace_get", "reslope_workspace_artifacts", "reslope_workspace_members", "reslope_workspace_defaults",
