@@ -1,6 +1,14 @@
+External contributors target `main`. Internal work targets `dev`.
+
 ## What changes for the person using Reslope?
 
 <!-- Link a related issue if there is one. Explain how a reviewer can try it. -->
+
+Use `Closes #N` for each issue this resolves or `Refs #N` for related work.
+
+## AI assistance
+
+<!-- Say what AI helped with and what you verified, or write None. -->
 
 ## Checks and evidence
 

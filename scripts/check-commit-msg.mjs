@@ -18,7 +18,8 @@ for (let i = 0; i < fields.length - 1; i += 3) {
     process.exitCode = 1;
   }
   if (parents.includes(" ")) continue;
-  if (title.length >= 72 || !/^Signed-off-by: .+ <[^<>]+>$/mi.test(message)) {
+  const dependabot = author === "dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>";
+  if ((!dependabot && title.length >= 72) || !/^Signed-off-by: .+ <[^<>]+>$/mi.test(message)) {
     console.error("Use a title under 72 characters and sign off with git commit -s.", title);
     process.exitCode = 1;
   }

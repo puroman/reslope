@@ -1,0 +1,13 @@
+body:
+  - type: textarea
+    attributes:
+      label: What are you trying to do?
+      description: Describe who needs this and the current workaround.
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: What would help?
+      description: Give an example of the outcome.
+    validations:
+      required: true

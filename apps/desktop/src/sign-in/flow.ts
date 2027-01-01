@@ -52,7 +52,7 @@ export interface Host {
   /** The end of a sign-in, from the return of the browser on. The app does not quit in the middle, and the next sign-in to this server waits for it. */
   hold(target: Target, work: Promise<unknown>): void;
   /** Runs once the tokens are stored, and opens the person's session. */
-  open(connection: Connection, target: Target, added: boolean): Promise<Outcome<AppSession>>;
+  open(connection: Connection): Promise<Outcome<AppSession>>;
   /** Shows the server. Never runs for a sign-in that was cancelled. */
   show(connection: Connection): Promise<unknown>;
   /** Whether the person of a connection has to sign in to it again. */
@@ -131,7 +131,7 @@ export function createSignInFlow(host: Host) {
       const cancelled = new Promise<null>(done => { mine.close = () => done(null); });
       let failure: Failure | null = null;
       try {
-        const opened = now === mine ? await Promise.race([cancelled, host.open(connection, target, added)]) : null;
+        const opened = now === mine ? await Promise.race([cancelled, host.open(connection)]) : null;
         if (opened?.ok && now === mine) {
           await host.show(connection);
           if (now === mine) return set({ step: "done", account: host.nameOf(connection.account), release: server.release });
@@ -154,7 +154,7 @@ export function createSignInFlow(host: Host) {
     };
     try {
       attempt = await host.signIn.start({
-        baseUrl, allowInsecureHttp, redirectUri: listener.address, connectionId, chooseAccount,
+        baseUrl, allowInsecureHttp, redirectUri: listener.address, connectionId, chooseAccount, label: name,
         onlyNew: another, acceptAccount: target.acceptAccount,
       });
     } catch (error) {

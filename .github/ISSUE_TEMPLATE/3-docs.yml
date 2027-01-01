@@ -1,0 +1,50 @@
+name: Documentation change
+description: Report missing or unclear documentation
+labels: [needs-triage, documentation]
+body:
+  - type: markdown
+    attributes:
+      value: Use a plain English title. Use synthetic examples and omit secrets, personal data and private links.
+  - type: textarea
+    id: current
+    attributes:
+      label: What happens today?
+      description: Link the page and describe the gap or error.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What should happen?
+      description: Describe what the reader should learn.
+    validations:
+      required: true
+  - type: textarea
+    id: verification
+    attributes:
+      label: How can we check it?
+      description: Give a concrete example and the expected result.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - ci
+        - server
+        - desktop
+        - web
+        - cli
+        - mobile
+        - mcp
+        - self-hosting
+        - site
+        - Unsure
+    validations:
+      required: true
+  - type: textarea
+    id: assistance
+    attributes:
+      label: AI assistance
+      description: If you used AI, say what it helped with and what you verified.
