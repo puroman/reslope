@@ -3,6 +3,7 @@
     "/api/v1/artifacts/{slug}/comments": {
       "get": {
         "operationId": "getDiscussionThreads",
+        "x-agent": {"mcp": "reslope_comments_list", "cli": "comments list"},
         "summary": "List the threads of one version's discussion",
         "security": [
           {}, { "AnonymousCookie": [] }, { "DevelopmentAnonymousCookie": [] },
@@ -95,6 +96,7 @@
       },
       "post": {
         "operationId": "postDiscussionThreads",
+        "x-agent": {"exempt": {"reason": "CLI `reslope comments add` covers this operation. No equivalent MCP tool.", "issue": 1249, "expires": "2027-04-01"}},
         "summary": "Start a thread",
         "description": "A message needs text or an image. Upload images first, at comments/attachments. Unknown fields are refused.",
         "security": [
@@ -207,6 +209,7 @@
     "/api/v1/artifacts/{slug}/comments/aggregate": {
       "get": {
         "operationId": "getDiscussionAggregate",
+        "x-agent": {"mcp": "reslope_comments_list", "cli": "comments list"},
         "summary": "List threads across discussions, for a manager of the artifact",
         "security": [
           {},
@@ -293,6 +296,7 @@
     "/api/v1/artifacts/{slug}/comments/options": {
       "get": {
         "operationId": "getDiscussionOptions",
+        "x-agent": {"exempt": {"reason": "CLI `reslope comments summary` covers this operation. No equivalent MCP tool.", "issue": 1249, "expires": "2027-04-01"}},
         "summary": "List the versions, share links and authors to filter by",
         "security": [
           {},
@@ -394,6 +398,7 @@
     "/api/v1/artifacts/{slug}/comments/overview": {
       "get": {
         "operationId": "getDiscussionOverview",
+        "x-agent": {"exempt": {"reason": "CLI `reslope comments summary` covers this operation. No equivalent MCP tool.", "issue": 1249, "expires": "2027-04-01"}},
         "summary": "Count the threads, and place the open ones",
         "description": "The totals count every thread. The places are those of the 300 open threads with the latest activity. Send at most one of shareId, aggregate and history.",
         "security": [
@@ -505,6 +510,7 @@
     "/api/v1/artifacts/{slug}/comments/permissions": {
       "get": {
         "operationId": "getDiscussionPermissions",
+        "x-agent": {"exempt": {"reason": "CLI `reslope access explain` covers this operation. No equivalent MCP tool.", "issue": 1249, "expires": "2027-04-01"}},
         "summary": "Read what the caller may do in one discussion",
         "security": [
           {}, { "AnonymousCookie": [] }, { "DevelopmentAnonymousCookie": [] },
@@ -597,6 +603,7 @@
     "/api/v1/artifacts/{slug}/comments/unread": {
       "get": {
         "operationId": "getDiscussionUnread",
+        "x-agent": {"exempt": {"reason": "CLI `reslope comments unread` covers this operation. No equivalent MCP tool.", "issue": 1249, "expires": "2027-04-01"}},
         "summary": "List the unread messages of one discussion",
         "security": [
           {}, { "AnonymousCookie": [] }, { "DevelopmentAnonymousCookie": [] },
@@ -677,6 +684,7 @@
       },
       "post": {
         "operationId": "markDiscussionRead",
+        "x-agent": {"exempt": {"reason": "CLI `reslope comments mark-read` covers this operation. No equivalent MCP tool.", "issue": 1249, "expires": "2027-04-01"}},
         "summary": "Save what the caller has read",
         "security": [
           { "SessionCookie": [] },
@@ -761,6 +769,7 @@
     "/api/v1/artifacts/{slug}/comments/mentions": {
       "get": {
         "operationId": "getDiscussionMentions",
+        "x-agent": {"exempt": {"reason": "CLI `reslope comments add` covers this operation. No equivalent MCP tool.", "issue": 1249, "expires": "2027-04-01"}},
         "summary": "Find people to mention",
         "security": [
           { "SessionCookie": [] },
@@ -835,6 +844,7 @@
     "/api/v1/artifacts/{slug}/comments/attachments": {
       "post": {
         "operationId": "postDiscussionAttachments",
+        "x-agent": {"exempt": {"reason": "CLI `reslope comments add` covers this operation. No equivalent MCP tool.", "issue": 1249, "expires": "2027-04-01"}},
         "summary": "Upload an image for a comment",
         "description": "The image is encoded again, which drops its metadata. A WebP becomes a PNG.",
         "security": [
@@ -916,6 +926,7 @@
     "/api/v1/artifacts/{slug}/comments/attachments/{id}": {
       "get": {
         "operationId": "getDiscussionAttachmentsId",
+        "x-agent": {"mcp": "reslope_comment_image", "cli": "comments image"},
         "summary": "Read a comment image",
         "security": [
           {}, { "AnonymousCookie": [] }, { "DevelopmentAnonymousCookie": [] },
@@ -975,6 +986,7 @@
       },
       "delete": {
         "operationId": "deleteDiscussionAttachmentsId",
+        "x-agent": {"exempt": {"reason": "CLI `reslope comments add` covers this operation. No equivalent MCP tool.", "issue": 1249, "expires": "2027-04-01"}},
         "summary": "Remove an image that is in no comment yet",
         "security": [
           { "SessionCookie": [] },
@@ -1031,6 +1043,7 @@
     "/api/v1/artifacts/{slug}/comments/{threadId}/status": {
       "patch": {
         "operationId": "patchDiscussionStatus",
+        "x-agent": {"mcp": "reslope_comment_status", "cli": "comments resolve"},
         "summary": "Resolve or reopen a thread",
         "security": [
           { "SessionCookie": [] },
@@ -1108,6 +1121,7 @@
     "/api/v1/artifacts/{slug}/comments/{threadId}/subscription": {
       "get": {
         "operationId": "getDiscussionSubscription",
+        "x-agent": {"exempt": {"reason": "CLI `reslope comments follow` covers this operation. No equivalent MCP tool.", "issue": 1249, "expires": "2027-04-01"}},
         "summary": "Read whether the caller follows a thread",
         "security": [
           { "SessionCookie": [] },
@@ -1153,6 +1167,7 @@
       },
       "post": {
         "operationId": "postDiscussionSubscription",
+        "x-agent": {"exempt": {"reason": "CLI `reslope comments follow` covers this operation. No equivalent MCP tool.", "issue": 1249, "expires": "2027-04-01"}},
         "summary": "Follow or unfollow a thread",
         "security": [
           { "SessionCookie": [] },
@@ -1221,6 +1236,7 @@
     "/api/v1/artifacts/{slug}/comments/{threadId}/messages/{messageId}": {
       "patch": {
         "operationId": "patchDiscussionMessage",
+        "x-agent": {"exempt": {"reason": "CLI `reslope comments edit` covers this operation. No equivalent MCP tool.", "issue": 1249, "expires": "2027-04-01"}},
         "summary": "Edit a message of your own",
         "description": "This replaces the text. Without mentions the message has none afterwards, and without bodyFormat it is plain. Without attachmentIds it keeps its images.",
         "security": [
@@ -1322,6 +1338,7 @@
       },
       "delete": {
         "operationId": "deleteDiscussionMessage",
+        "x-agent": {"exempt": {"reason": "CLI `reslope comments delete` covers this operation. No equivalent MCP tool.", "issue": 1249, "expires": "2027-04-01"}},
         "summary": "Delete a message",
         "description": "The request has a body.",
         "security": [
@@ -1401,6 +1418,7 @@
     "/api/v1/artifacts/{slug}/comments/{threadId}/messages/{messageId}/reactions": {
       "put": {
         "operationId": "putDiscussionReactions",
+        "x-agent": {"exempt": {"reason": "CLI `reslope comments react` covers this operation. No equivalent MCP tool.", "issue": 1249, "expires": "2027-04-01"}},
         "summary": "Set or clear the caller's reaction to a message",
         "description": "Repeating the request changes nothing.",
         "security": [
@@ -1483,6 +1501,7 @@
     "/api/v1/artifacts/{slug}/likes": {
       "get": {
         "operationId": "getDiscussionLikes",
+        "x-agent": {"exempt": {"reason": "CLI `reslope likes` covers this operation. No equivalent MCP tool.", "issue": 1250, "expires": "2027-04-01"}},
         "summary": "Read the likes of an artifact",
         "security": [
           {}, { "AnonymousCookie": [] }, { "DevelopmentAnonymousCookie": [] }, { "OperatorBearer": [] }, { "EditToken": [] },
@@ -1518,6 +1537,7 @@
       },
       "put": {
         "operationId": "putDiscussionLikes",
+        "x-agent": {"exempt": {"reason": "CLI `reslope like` covers this operation. No equivalent MCP tool.", "issue": 1250, "expires": "2027-04-01"}},
         "summary": "Like an artifact, or take the like back",
         "security": [
           {}, { "AnonymousCookie": [] }, { "DevelopmentAnonymousCookie": [] }, { "OperatorBearer": [] }, { "EditToken": [] },
@@ -1583,6 +1603,7 @@
     "/api/v1/artifacts/{slug}/comments/{threadId}": {
       "get": {
         "operationId": "getDiscussionThread",
+        "x-agent": {"mcp": "reslope_comment_read", "cli": "comments read"},
         "summary": "Read one thread with its first messages",
         "security": [
           {}, { "AnonymousCookie": [] }, { "DevelopmentAnonymousCookie": [] },
@@ -1637,6 +1658,7 @@
     "/api/v1/artifacts/{slug}/comments/{threadId}/messages": {
       "get": {
         "operationId": "listDiscussionMessages",
+        "x-agent": {"mcp": "reslope_comment_read", "cli": "comments read"},
         "summary": "List the messages of a thread, oldest first",
         "security": [
           {}, { "AnonymousCookie": [] }, { "DevelopmentAnonymousCookie": [] },
@@ -1708,6 +1730,7 @@
       },
       "post": {
         "operationId": "replyToDiscussion",
+        "x-agent": {"mcp": "reslope_comment_result", "cli": "comments reply"},
         "summary": "Reply to a thread",
         "description": "A message needs text or an image. Upload images first, at comments/attachments.",
         "security": [
@@ -1800,6 +1823,7 @@
     "/api/v1/artifacts/{slug}/comments/{threadId}/result": {
       "get": {
         "operationId": "listDiscussionResultOptions",
+        "x-agent": {"exempt": {"reason": "CLI `reslope comments result` covers this operation. No equivalent MCP tool.", "issue": 1249, "expires": "2027-04-01"}},
         "summary": "List the versions that can be linked as the answer to a thread",
         "security": [
           { "SessionCookie": [] },
@@ -1867,6 +1891,7 @@
       },
       "patch": {
         "operationId": "setDiscussionResult",
+        "x-agent": {"mcp": "reslope_comment_result", "cli": "comments result"},
         "summary": "Link the version that answers a thread, or remove the link",
         "security": [
           { "SessionCookie": [] },
@@ -1938,6 +1963,7 @@
     "/api/v1/artifacts/{slug}/comments/{threadId}/agent-context": {
       "get": {
         "operationId": "getAgentThreadContext",
+        "x-agent": {"mcp": "reslope_comment_context", "cli": "comments context"},
         "summary": "Read a thread with its evidence, for an agent",
         "security": [
           {}, { "AnonymousCookie": [] }, { "DevelopmentAnonymousCookie": [] },
@@ -1992,6 +2018,7 @@
     "/api/v1/artifacts/{slug}/comments/agent-list": {
       "get": {
         "operationId": "listAgentThreads",
+        "x-agent": {"mcp": "reslope_comments_list", "cli": "comments list"},
         "summary": "List short summaries of threads, for an agent",
         "security": [
           {}, { "AnonymousCookie": [] }, { "DevelopmentAnonymousCookie": [] },

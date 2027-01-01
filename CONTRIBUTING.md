@@ -235,3 +235,36 @@ Write what they can do now or what stopped going wrong, and link the PR. Skip re
    publish: every desktop app looks for `releases.json` in the latest release, and finds no
    update when it is not there. Only until the first release with the app you can publish without it.
 6. Paste the section of the changelog into the draft, mark it as the latest release and publish it.
+
+## Agent-first principle
+
+Build HTTP, MCP and CLI access first. A UI is optional. CI enforces this in three ways.
+
+- `bun run check:agent-parity` checks each operation's `x-agent` against the MCP
+  manifest and live CLI help. Map the same user outcome, including options and
+  steps of a larger command. Reusing a command is fine. Repeating an operation
+  ID or method and path is an error. The weekly percentage counts operations
+  with both surfaces divided by JSON route operations excluding permanent
+  exceptions. Expiring exemptions stay in the denominator.
+  The generator also checks retrieval and template mappings separately.
+  `reslope_feedback` and `reslope_templates` specialize thread listing and search.
+  `reslope_guide` serves the standalone `reslope://guide` resource.
+- `bun run check:architecture` checks web and shared client requests against
+  OpenAPI. Keep browser navigation within the router. Use the client for API
+  calls and avoid server actions. A missing surface, session-only operation or
+  private web endpoint needs a reason, positive issue number and UTC expiry
+  date. Replace the exemption with a mapping before it expires.
+- `bun run check:agent-acceptance-changed` requires changes under
+  `packages/contracts/routes/**`, `src/lib/**` or `apps/api/src/**` to add or
+  modify a scenario or harness under `test/agent-acceptance/**/*.ts` or the
+  shared `test/remote-mcp/session.ts` harness. Deletions do not count. Run
+  `bun run test:agent-acceptance` locally. CI compares the PR head with its
+  merge base, pushes with the prior tip, and manual promotions with main.
+  On main a manual run checks the last commit. There is no opt-out.
+
+Keep permanent exceptions rare. Use `x-agent.permanent` with exactly a short
+`reason` and a `category` of `protocol`, `provider-callback`, `browser-redirect`
+or `public-asset`. Session-cookie-only operations still require an expiring
+exemption. CI checks the exact count across route files and generated operations
+against `permanentLimit` in [agent-exceptions.json](packages/contracts/agent-exceptions.json).
+Update that pin in the same PR whenever the count increases or decreases.

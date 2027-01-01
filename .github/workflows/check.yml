@@ -40,6 +40,13 @@ jobs:
       - run: bun audit --prod --ignore=GHSA-g3hv-75wg-m249 --ignore=GHSA-c859-jr93-m5j4 && bun audit --prod --cwd cli
       - run: sh scripts/check-cli-install.sh
       - run: bun run check:readme && bun run check:tokens && bun run generate:openapi && bun run check:architecture
+      - run: bun test test/agent-checks.test.mjs
+      - run: bun run check:agent-parity
+      - run: bun run check:agent-acceptance-changed
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
       - run: bun run typecheck && bun run lint
       - run: sudo apt-get update && sudo apt-get install -y libarchive-dev
       - run: bun run build:archive && bun run build

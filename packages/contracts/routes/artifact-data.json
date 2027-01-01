@@ -3,6 +3,7 @@
     "/api/v1/artifacts/{slug}/data": {
       "get": {
         "operationId": "describeArtifactData",
+        "x-agent": {"mcp": "reslope_data_read", "cli": "data ls"},
         "tags": [
           "Artifact data"
         ],
@@ -126,6 +127,7 @@
     "/api/v1/artifacts/{slug}/data/freshness": {
       "get": {
         "operationId": "readArtifactDataFreshness",
+        "x-agent": {"exempt": {"reason": "CLI `reslope data ls` covers this operation. No equivalent MCP tool.", "issue": 1247, "expires": "2027-04-01"}},
         "tags": [
           "Artifact data"
         ],
@@ -255,6 +257,7 @@
     "/api/v1/artifacts/{slug}/data/read": {
       "post": {
         "operationId": "readArtifactData",
+        "x-agent": {"mcp": "reslope_data_read", "cli": "data get"},
         "tags": [
           "Artifact data"
         ],
@@ -433,6 +436,7 @@
     "/api/v1/artifacts/{slug}/data/write": {
       "post": {
         "operationId": "writeArtifactData",
+        "x-agent": {"mcp": "reslope_data_write", "cli": "data set"},
         "tags": [
           "Artifact data"
         ],
@@ -640,6 +644,7 @@
     "/api/v1/artifacts/{slug}/data/export": {
       "get": {
         "operationId": "exportArtifactData",
+        "x-agent": {"exempt": {"reason": "CLI `reslope data export` covers this operation. No equivalent MCP tool.", "issue": 1247, "expires": "2027-04-01"}},
         "tags": [
           "Artifact data"
         ],
@@ -810,6 +815,7 @@
     "/api/v1/artifacts/{slug}/data/snapshots": {
       "get": {
         "operationId": "listArtifactDataSnapshots",
+        "x-agent": {"exempt": {"reason": "CLI `reslope data snapshots` covers this operation. No equivalent MCP tool.", "issue": 1247, "expires": "2027-04-01"}},
         "tags": [
           "Artifact data"
         ],
@@ -940,6 +946,7 @@
     "/api/v1/artifacts/{slug}/data/restore": {
       "post": {
         "operationId": "restoreArtifactData",
+        "x-agent": {"exempt": {"reason": "CLI `reslope data restore` covers this operation. No equivalent MCP tool.", "issue": 1247, "expires": "2027-04-01"}},
         "tags": [
           "Artifact data"
         ],
