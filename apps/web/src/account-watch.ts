@@ -45,3 +45,14 @@ export function watchAccount(check: (certain: boolean) => void): () => void {
     for (const name of events) window.removeEventListener(name, look);
   };
 }
+
+/** The desktop app checks the session before each identity request. It can expire just after that check. */
+export async function checkIdentity(request: typeof fetch, path: string, signal?: AbortSignal) {
+  const read = async () => {
+    const response = await request(path, { cache: "no-store", signal });
+    if (!response.ok) throw new Error("Identity unavailable");
+    return response.json();
+  };
+  const body = await read();
+  return import.meta.env.VITE_DESKTOP && body?.user === null ? read() : body;
+}

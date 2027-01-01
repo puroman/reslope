@@ -120,6 +120,7 @@ function explanation(cause: unknown, reading: boolean) {
   const { status = 0, reason } = cause instanceof CommentRequestError ? cause : {};
   if (reason) return "An attached image is unavailable. Remove it and upload it again.";
   if (!status && !navigator.onLine) return "You are offline. Try again once you are connected.";
+  if (status === 401 && !reading && import.meta.env.VITE_DESKTOP) return "Your comment was not sent. Try again.";
   if (refusals[status]) return refusals[status];
   if (reading) return "Could not load the comments.";
   return [0, 502, 504].includes(status) ? "No answer from the server. The change may have been saved." : "Could not save the change.";
@@ -673,7 +674,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
       let opened: CommentThreadDetail | null | undefined;
       try { opened = await composer.send(); }
       catch (cause) {
-        if (cause instanceof CommentRequestError && cause.status === 401) setSignedOut({ access: feed.getState().access });
+        if (!import.meta.env.VITE_DESKTOP && cause instanceof CommentRequestError && cause.status === 401) setSignedOut({ access: feed.getState().access });
         setUnsentCause(cause);
         // The comment is there after all, and the text has become an edit of it.
         const { target: now } = composer.getState();
