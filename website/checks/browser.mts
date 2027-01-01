@@ -19,7 +19,12 @@ export async function launch() {
   return await puppeteer.launch({
     executablePath: process.env.E2E_CHROME,
     // Chrome draws a frame from another process at half its size when the picture is taken at 2x.
-    args: ["--disable-features=IsolateSandboxedIframes", ...(process.env.E2E_CHROME_NO_SANDBOX === "1" ? ["--no-sandbox"] : [])],
+    args: [
+      "--disable-features=IsolateSandboxedIframes",
+      "--disable-gpu", "--disable-skia-runtime-opts", "--force-color-profile=srgb",
+      "--font-render-hinting=none", "--disable-lcd-text", "--disable-dev-shm-usage", "--lang=en-US",
+      ...(process.env.E2E_CHROME_NO_SANDBOX === "1" ? ["--no-sandbox"] : []),
+    ],
   });
 }
 

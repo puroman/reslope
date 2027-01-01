@@ -2,6 +2,7 @@ name: Design
 # What keeps every screen on the design system. Quick, and apart from check.yml, so that it also runs while that one is off.
 on:
   pull_request:
+  workflow_dispatch:
   push:
     branches: [main]
 permissions:
@@ -13,7 +14,34 @@ env:
   E2E_CHROME: /usr/bin/google-chrome
   E2E_CHROME_NO_SANDBOX: 1
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      ui: ${{ steps.paths.outputs.ui }}
+    steps:
+      # The PR merge commit and its parents include the exact base, even on forks.
+      - uses: actions/checkout@v4
+        if: github.event_name == 'pull_request' && github.base_ref != 'main'
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: paths
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          ui=true
+          if [[ "$GITHUB_EVENT_NAME" == pull_request && "$GITHUB_BASE_REF" != main ]]; then
+            files=$(git diff --name-only --no-renames "$BASE" HEAD -- \
+              apps/ packages/ src/lib/documents/ src/lib/standalone-page.ts src/lib/viewing/ \
+              src/lib/site-preview.ts src/styles/ public/ website/ test/design-gallery/ 'test/design-*' \
+              scripts/design/ .github/workflows/design.yml package.json bun.lock stylelint.config.mjs \
+              eslint.config.mjs 'tsconfig*')
+            if [[ -z "$files" ]]; then ui=false; fi
+          fi
+          echo "ui=$ui" >> "$GITHUB_OUTPUT"
   rules:
+    needs: changes
+    if: needs.changes.outputs.ui == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -22,17 +50,33 @@ jobs:
       - run: bun run check:tokens
       - run: bun run lint
       - run: bun --bun vitest run test/design-lint.test.ts test/design-catalogue.test.ts
-      - run: bun test ./apps/desktop/test/style.test.mts
+      - run: bun test ./test/design-workflow.test.mjs ./apps/desktop/test/style.test.mts
       - run: bun test ./test/theme.test.mts
         working-directory: apps/mobile
   components:
+    needs: changes
+    if: needs.changes.outputs.ui == 'true'
     runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.52.0-noble@sha256:891f067b28ce2b6ee763aca5ec49b16cede0c87eb35bf01c4f2d86d52cbf3af7
+    env:
+      TZ: UTC
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
+      CHROME: chrome-headless-shell@159.0.8154.112
     steps:
       - uses: actions/checkout@v4
+      # The Playwright image includes git and curl. Bun setup also needs unzip.
+      - run: apt-get update && apt-get install -y --no-install-recommends unzip
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
-      # The pictures were taken with this Chrome. Another one places the letters differently. Change it together with the pictures.
-      - run: echo "E2E_CHROME=$(bunx @puppeteer/browsers install chrome-headless-shell@159.0.8154.112 --path "$RUNNER_TEMP/chrome" --format '{{path}}')" >> "$GITHUB_ENV"
+      - uses: actions/cache@v4
+        with:
+          path: /tmp/gallery-chrome
+          key: gallery-linux-amd64-${{ env.CHROME }}
+      - run: |
+          chrome=$(bun node_modules/.bin/browsers install "$CHROME" --path /tmp/gallery-chrome --format '{{path}}')
+          echo "E2E_CHROME=$chrome" >> "$GITHUB_ENV"
       - run: bun run check:gallery
       - if: failure()
         uses: actions/upload-artifact@v4
@@ -41,6 +85,8 @@ jobs:
           path: test-results/gallery
           if-no-files-found: ignore
   panels:
+    needs: changes
+    if: needs.changes.outputs.ui == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -49,6 +95,8 @@ jobs:
       - run: bun run --cwd apps/web build
       - run: bun test --timeout 120000 ./apps/web/test/contrast.test.mts
   website:
+    needs: changes
+    if: needs.changes.outputs.ui == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

@@ -11,24 +11,27 @@ const update = process.env.UPDATE_GALLERY === "1";
 async function difference(expected: Buffer, actual: Buffer, { shades, pixels }: Slack) {
   const decode = (image: Buffer) => sharp(image).removeAlpha().raw().toBuffer({ resolveWithObject: true });
   const [a, b] = await Promise.all([decode(expected), decode(actual)]);
-  if (a.info.width === b.info.width && a.info.height === b.info.height && a.data.equals(b.data)) return;
+  if (a.info.width === b.info.width && a.info.height === b.info.height && a.data.equals(b.data)) return { changed: 0, max: 0 };
   const width = Math.max(a.info.width, b.info.width), height = Math.max(a.info.height, b.info.height);
   const data = Buffer.alloc(width * height * 3);
-  let changed = 0;
+  let changed = 0, max = 0;
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
     const i = (y * width + x) * 3;
     if (x < a.info.width && x < b.info.width && y < a.info.height && y < b.info.height) {
       const left = (y * a.info.width + x) * 3, right = (y * b.info.width + x) * 3;
-      if ([0, 1, 2].every(part => Math.abs(a.data[left + part] - b.data[right + part]) <= shades)) {
+      let delta = 0;
+      for (let part = 0; part < 3; part++) delta = Math.max(delta, Math.abs(a.data[left + part] - b.data[right + part]));
+      max = Math.max(max, delta);
+      if (delta <= shades) {
         data.fill(190 + Math.floor(b.data[right] / 4), i, i + 3);
         continue;
       }
-    }
+    } else max = 255;
     changed++;
     data.writeUIntBE(0xff0066, i, 3);
   }
-  if (changed <= pixels) return;
-  return { changed, image: sharp(data, { raw: { width, height, channels: 3 } }).png() };
+  if (changed <= pixels && a.info.width === b.info.width && a.info.height === b.info.height) return { changed, max };
+  return { changed, max, image: sharp(data, { raw: { width, height, channels: 3 } }).png() };
 }
 
 /** Compares pictures with the saved ones in `baselines`, or saves them with UPDATE_GALLERY=1. What differs goes to `output`.
@@ -38,6 +41,7 @@ export async function compare(pictures: Map<string, Buffer>, baselines: string, 
   await rm(output, { recursive: true, force: true });
   if (update) await mkdir(baselines, { recursive: true });
   const failures: string[] = [];
+  let maxChanged = 0, maxChannel = 0;
   for (const [mode, actual] of pictures) {
     const file = join(baselines, mode + ".webp");
     if (update) {
@@ -47,17 +51,20 @@ export async function compare(pictures: Map<string, Buffer>, baselines: string, 
     const expected = await readFile(file).catch(() => undefined);
     if (!expected) { failures.push(`${mode} has no saved picture`); continue; }
     const diff = await difference(expected, actual, slack);
-    if (!diff) continue;
+    maxChanged = Math.max(maxChanged, diff.changed);
+    maxChannel = Math.max(maxChannel, diff.max);
+    if (!diff.image) continue;
     await mkdir(output, { recursive: true });
     await Promise.all([
       sharp(expected).png().toFile(join(output, mode + "-expected.png")),
       diff.image.toFile(join(output, mode + "-diff.png")),
     ]);
-    failures.push(`${mode} changed by ${diff.changed} pixels`);
+    failures.push(`${mode} ${diff.changed} changed pixels, max channel diff=${diff.max}/255`);
   }
+  console.log(`[gallery] ${output}: ${pictures.size} pictures ${update ? "updated" : "checked"}, max changed pixels=${maxChanged}, max channel diff=${maxChannel}/255 (threshold: shades=${slack.shades}, pixels=${slack.pixels})`);
   if (failures.length) {
     await mkdir(output, { recursive: true });
     for (const [mode, actual] of pictures) await writeFile(join(output, mode + "-actual.png"), actual);
+    assert.fail([...failures, `Inspect ${output}/ (CI artifact: gallery).`, "For intentional changes run: bun run design:update"].join("\n"));
   }
-  assert.ok(!failures.length, `${failures.join(", ")}. Inspect ${output}/. Run bun run update:gallery only for an intentional change.`);
 }
