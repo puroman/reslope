@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
+import { createLibrary } from "../src/local/library";
+import { pretend } from "./local-programs.mts";
 import { createLog } from "../src/local/log";
 import { firstLine, run } from "../src/local/programs";
 import { reasons } from "../src/local/reasons";
@@ -322,4 +324,29 @@ it("keeps one log file for this user, in lines, with a limit", async t => {
   const lost = createLog(join(folder, "nowhere/log.txt"));
   lost.write("app", "Starting");
   await lost.written();
+});
+
+it("keeps links out of a library copy and refuses to restore over a link", async () => {
+  const root = mkdtempSync(join(tmpdir(), "reslope-links-")), parts = join(root, "parts"), folder = join(root, "library");
+  const data = join(folder, "database-18"), copy = data + ".before-update", opened = join(folder, "opened-by.json");
+  const log = createLog(join(root, "log"));
+  try {
+    pretend(parts);
+    const start = createLibrary({ parts, folder, log, open: async () => {} });
+    mkdirSync(join(data, "base/1"), { recursive: true });
+    writeFileSync(opened, JSON.stringify({ release: "0.9.0" }));
+    writeFileSync(join(parts, "fail-server"), "Stop");
+    symlinkSync(root, join(data, "base/1/linked"));
+    await assert.rejects(start(() => {}, new AbortController().signal), { reason: "linked" });
+    assert.equal(existsSync(copy), false);
+    renameSync(data, data + ".elsewhere");
+    symlinkSync(data + ".elsewhere", data);
+    mkdirSync(copy);
+    writeFileSync(opened, JSON.stringify({ release: "0.9.0", copy: true }));
+    await assert.rejects(start(() => {}, new AbortController().signal, "put-back"), { reason: "linked-restore" });
+    assert.ok(existsSync(copy) && existsSync(join(data, "base/1/linked")));
+  } finally {
+    await log.written();
+    rmSync(root, { recursive: true, force: true });
+  }
 });
