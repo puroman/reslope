@@ -7644,6 +7644,388 @@
           }
         },
         {
+          "name": "reslope_access_explain",
+          "title": "Explain my access",
+          "description": "Explain what the connected account may do with an artifact and which roles give it that, or its role in a workspace. Read-only.",
+          "inputSchema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "properties": {
+              "slug": {
+                "description": "Artifact identifier or its /s/ URL. Exclusive with workspace_id.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              },
+              "workspace_id": {
+                "description": "Workspace ID, for its administrators. Exclusive with slug.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "tenant_id": {
+                "description": "Destination tenant for creation; defaults to the account tenant.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "share_token": {
+                "description": "Token from a user-provided share URL; carries only that share permission.",
+                "type": "string",
+                "maxLength": 512
+              }
+            },
+            "additionalProperties": false
+          },
+          "annotations": {
+            "idempotentHint": false,
+            "readOnlyHint": true,
+            "openWorldHint": false,
+            "destructiveHint": false
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "reslope_access_managed",
+          "title": "List what I can manage",
+          "description": "List the artifacts whose roles the connected account can manage, or the workspaces it administers, 50 at a time. Artifacts it can only edit are not listed.",
+          "inputSchema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "properties": {
+              "type": {
+                "default": "site",
+                "description": "site for artifacts, tenant for workspaces.",
+                "type": "string",
+                "enum": [
+                  "site",
+                  "tenant"
+                ]
+              },
+              "query": {
+                "description": "Part of the title or name.",
+                "type": "string",
+                "maxLength": 100
+              },
+              "cursor": {
+                "description": "nextCursor of the previous page of 50.",
+                "type": "string",
+                "pattern": "^\\d{1,6}$"
+              },
+              "tenant_id": {
+                "description": "Destination tenant for creation; defaults to the account tenant.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "share_token": {
+                "description": "Token from a user-provided share URL; carries only that share permission.",
+                "type": "string",
+                "maxLength": 512
+              }
+            },
+            "additionalProperties": false
+          },
+          "annotations": {
+            "idempotentHint": false,
+            "readOnlyHint": true,
+            "openWorldHint": false,
+            "destructiveHint": false
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "reslope_access_people",
+          "title": "List given roles",
+          "description": "List the roles given on an artifact or workspace: id (binding_id), subject, roleId and revision, 50 at a time. Use before changing or removing a role. The owner has no role here. The main link and independent links can let in others: see get_visibility and get_artifact include:[shares]. Requires the right to manage members.",
+          "inputSchema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "properties": {
+              "slug": {
+                "description": "Artifact identifier or its /s/ URL. Exclusive with workspace_id.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              },
+              "workspace_id": {
+                "description": "Workspace ID, for its administrators. Exclusive with slug.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "cursor": {
+                "description": "nextCursor of the previous page of 50.",
+                "type": "string",
+                "pattern": "^\\d{1,6}$"
+              },
+              "tenant_id": {
+                "description": "Destination tenant for creation; defaults to the account tenant.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "share_token": {
+                "description": "Token from a user-provided share URL; carries only that share permission.",
+                "type": "string",
+                "maxLength": 512
+              }
+            },
+            "additionalProperties": false
+          },
+          "annotations": {
+            "idempotentHint": false,
+            "readOnlyHint": true,
+            "openWorldHint": false,
+            "destructiveHint": false
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "reslope_access_roles",
+          "title": "List roles I can give",
+          "description": "List the roles the connected account can give on an artifact or workspace, with the permissions of each.",
+          "inputSchema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "properties": {
+              "slug": {
+                "description": "Artifact identifier or its /s/ URL. Exclusive with workspace_id.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              },
+              "workspace_id": {
+                "description": "Workspace ID, for its administrators. Exclusive with slug.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "subject_type": {
+                "default": "user",
+                "description": "Who would get the role: a user, the whole workspace (tenant) or everyone.",
+                "type": "string",
+                "enum": [
+                  "user",
+                  "tenant",
+                  "everyone"
+                ]
+              },
+              "tenant_id": {
+                "description": "Destination tenant for creation; defaults to the account tenant.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "share_token": {
+                "description": "Token from a user-provided share URL; carries only that share permission.",
+                "type": "string",
+                "maxLength": 512
+              }
+            },
+            "additionalProperties": false
+          },
+          "annotations": {
+            "idempotentHint": false,
+            "readOnlyHint": true,
+            "openWorldHint": false,
+            "destructiveHint": false
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "reslope_access_candidates",
+          "title": "Find who can get a role",
+          "description": "Find the active members who can get a role on an artifact or workspace, by part of their name or address. Returns the IDs for access_grant. An address here may be unconfirmed, so check the person with the user when several match. type:tenant returns the workspace itself.",
+          "inputSchema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "properties": {
+              "slug": {
+                "description": "Artifact identifier or its /s/ URL. Exclusive with workspace_id.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              },
+              "workspace_id": {
+                "description": "Workspace ID, for its administrators. Exclusive with slug.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "type": {
+                "default": "user",
+                "type": "string",
+                "enum": [
+                  "user",
+                  "tenant"
+                ]
+              },
+              "query": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "cursor": {
+                "description": "nextCursor of the previous page of 50.",
+                "type": "string",
+                "pattern": "^\\d{1,6}$"
+              },
+              "tenant_id": {
+                "description": "Destination tenant for creation; defaults to the account tenant.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "share_token": {
+                "description": "Token from a user-provided share URL; carries only that share permission.",
+                "type": "string",
+                "maxLength": 512
+              }
+            },
+            "additionalProperties": false
+          },
+          "annotations": {
+            "idempotentHint": false,
+            "readOnlyHint": true,
+            "openWorldHint": false,
+            "destructiveHint": false
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "reslope_access_grant",
+          "title": "Give or change a role",
+          "description": "artifact (https://library.example.test): Give a role to a person, the artifact's workspace or everyone, or change a given one, only when the user explicitly asks. To give, pass slug or workspace_id with subject_type and subject_id. To change, pass binding_id and expected_revision from access_people instead. Giving the same role again changes nothing. A different existing role is refused with 409 until changed by binding_id. People outside the workspace need an independent link instead: see share.",
+          "inputSchema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "properties": {
+              "slug": {
+                "description": "Artifact identifier or its /s/ URL. Exclusive with workspace_id.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              },
+              "workspace_id": {
+                "description": "Workspace ID, for its administrators. Exclusive with slug.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "role_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "description": "viewer, commenter, editor or site-admin on an artifact. tenant-admin on a workspace. See access_roles."
+              },
+              "subject_type": {
+                "type": "string",
+                "enum": [
+                  "user",
+                  "tenant",
+                  "everyone"
+                ]
+              },
+              "subject_id": {
+                "description": "User or workspace ID from access_candidates. Omit for everyone.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "binding_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "expected_revision": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "tenant_id": {
+                "description": "Destination tenant for creation; defaults to the account tenant.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "share_token": {
+                "description": "Token from a user-provided share URL; carries only that share permission.",
+                "type": "string",
+                "maxLength": 512
+              }
+            },
+            "required": [
+              "role_id"
+            ],
+            "additionalProperties": false
+          },
+          "annotations": {
+            "idempotentHint": true,
+            "readOnlyHint": false,
+            "openWorldHint": true,
+            "destructiveHint": true
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "reslope_access_revoke",
+          "title": "Remove a role",
+          "description": "artifact (https://library.example.test): Remove one given role when the user explicitly asks. Get binding_id and expected_revision from access_people. Other roles, the main link and independent links can still let the same person in.",
+          "inputSchema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "properties": {
+              "binding_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "expected_revision": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "tenant_id": {
+                "description": "Destination tenant for creation; defaults to the account tenant.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "share_token": {
+                "description": "Token from a user-provided share URL; carries only that share permission.",
+                "type": "string",
+                "maxLength": 512
+              }
+            },
+            "required": [
+              "binding_id",
+              "expected_revision"
+            ],
+            "additionalProperties": false
+          },
+          "annotations": {
+            "idempotentHint": true,
+            "readOnlyHint": false,
+            "openWorldHint": true,
+            "destructiveHint": true
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
           "name": "reslope_set_lifecycle",
           "title": "Set artifact lifecycle",
           "description": "artifact (https://library.example.test): Retire, supersede or restore an artifact. Active can also mark or clear Draft. Use status.revision from get_artifact. A same-workspace replacement is required for superseded. A conflict returns the current status for review.",

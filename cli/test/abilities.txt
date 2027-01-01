@@ -105,7 +105,7 @@ reader | Open a share link from its address alone: what it is, what it allows | 
 reader | Read through a passcode (main link or share link) | POST /api/v1/shares/{token}/unlock, POST /api/v1/artifacts/{slug}/main-sharing/unlock | info --passcode-file, read --passcode-file, export --passcode-file, pull --passcode-file, comments list --passcode-file | reslope_unlock
 reader | List a shared folder or library by its link | GET /api/v1/collections/{token} | find --collection | -
 reader | Wait for a new version, or for a change of the data | GET /api/v1/artifacts/{slug}/events | versions wait --after --data --timeout | -
-reader | What may I do with this artifact, and why | GET /api/v1/authorization/effective, GET /api/v1/artifacts/{slug}/permissions | access explain | -
+reader | What may I do with this artifact, and why | GET /api/v1/authorization/effective, GET /api/v1/artifacts/{slug}/permissions | access explain | reslope_access_explain
 signed-in person | Look at an artifact with the eyes: full screen, phone size, side by side | - | exception E8 | -
 signed-in person | Browser-only habits: theme, grid or list, recently viewed, unsent drafts | - | exception E10 | -
 
@@ -129,14 +129,14 @@ editor | Choose who may comment: signed-in readers or members | GET /api/v1/arti
 editor | See where the current access comes from | GET /api/v1/artifacts/{slug}/main-sharing, GET /api/v1/me/sharing/summary | access show | reslope_get_main_sharing
 editor | Follow the folder or default sharing again | PUT /api/v1/artifacts/{slug}/main-sharing | access follow --yes --dry-run | reslope_set_main_sharing
 owner | Stop all sharing at once | PUT /api/v1/artifacts/{slug}/main-sharing | access stop --yes --dry-run | reslope_set_main_sharing
-editor | See who has access | GET /api/v1/artifacts/{slug}/sharing, GET /api/v1/authorization/bindings | access people | -
-editor | Give a person a role | POST /api/v1/authorization/bindings, GET /api/v1/authorization/subjects | access grant --to --role --yes --dry-run | -
-editor | Give the workspace or everyone a role | POST /api/v1/authorization/bindings | access grant --to --role | -
-owner | Appoint an artifact administrator | POST /api/v1/authorization/bindings | access grant --role | -
-editor | Change a role | PATCH /api/v1/authorization/bindings/{id} | access grant --role | -
-editor | Remove a role | DELETE /api/v1/authorization/bindings/{id} | access revoke --from --yes --dry-run | -
-editor | List the roles I can give | GET /api/v1/authorization/roles | access roles | -
-editor | List what I can manage | GET /api/v1/authorization/resources | access managed | -
+editor | See who has access | GET /api/v1/artifacts/{slug}/sharing, GET /api/v1/authorization/bindings | access people | reslope_access_people
+editor | Give a person a role | POST /api/v1/authorization/bindings, GET /api/v1/authorization/subjects | access grant --to --role --yes --dry-run | reslope_access_grant, reslope_access_candidates
+editor | Give the workspace or everyone a role | POST /api/v1/authorization/bindings | access grant --to --role | reslope_access_grant
+owner | Appoint an artifact administrator | POST /api/v1/authorization/bindings | access grant --role | reslope_access_grant
+editor | Change a role | PATCH /api/v1/authorization/bindings/{id} | access grant --role | reslope_access_people, reslope_access_grant
+editor | Remove a role | DELETE /api/v1/authorization/bindings/{id} | access revoke --from --yes --dry-run | reslope_access_people, reslope_access_revoke
+editor | List the roles I can give | GET /api/v1/authorization/roles | access roles | reslope_access_roles
+editor | List what I can manage | GET /api/v1/authorization/resources | access managed | reslope_access_managed
 workspace admin | See and change who can open someone else's artifact, with a recorded reason | GET /api/v1/artifacts/{slug}/sharing | admin artifacts access show --reason --cursor, admin artifacts access set --audience --comments --viewers --out --show-passcode, admin artifacts access passcode --reset --out --show-passcode, admin artifacts access follow, admin artifacts access stop, admin artifacts access grant --to --role, admin artifacts access revoke --from, admin artifacts access links list, admin artifacts access links create, admin artifacts access links update, admin artifacts access links revoke | -
 signed-in person | Look up a person by name or address | GET /api/v1/users/search | people search | -
 editor | Invite someone to use one private app | POST /api/v1/artifacts/{slug}/app-access | access app invite | reslope_app_invite

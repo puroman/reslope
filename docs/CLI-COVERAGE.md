@@ -129,7 +129,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Read through a passcode (main link or share link) | reader | `reslope info --passcode-file`, `reslope read --passcode-file`, `reslope export --passcode-file`, `reslope pull --passcode-file`, `reslope comments list --passcode-file` | `reslope_unlock` |
 | List a shared folder or library by its link | reader | `reslope find --collection` |  |
 | Wait for a new version, or for a change of the data | reader | `reslope versions wait --after --data --timeout` |  |
-| What may I do with this artifact, and why | reader | `reslope access explain` |  |
+| What may I do with this artifact, and why | reader | `reslope access explain` | `reslope_access_explain` |
 | Look at an artifact with the eyes: full screen, phone size, side by side | signed-in person | Only in a browser |  |
 | Browser-only habits: theme, grid or list, recently viewed, unsent drafts | signed-in person | Only in a browser |  |
 
@@ -159,14 +159,14 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | See where the current access comes from | editor | `reslope access show` | `reslope_get_main_sharing` |
 | Follow the folder or default sharing again | editor | `reslope access follow --yes --dry-run` | `reslope_set_main_sharing` |
 | Stop all sharing at once | owner | `reslope access stop --yes --dry-run` | `reslope_set_main_sharing` |
-| See who has access | editor | `reslope access people` |  |
-| Give a person a role | editor | `reslope access grant --to --role --yes --dry-run` |  |
-| Give the workspace or everyone a role | editor | `reslope access grant --to --role` |  |
-| Appoint an artifact administrator | owner | `reslope access grant --role` |  |
-| Change a role | editor | `reslope access grant --role` |  |
-| Remove a role | editor | `reslope access revoke --from --yes --dry-run` |  |
-| List the roles I can give | editor | `reslope access roles` |  |
-| List what I can manage | editor | `reslope access managed` |  |
+| See who has access | editor | `reslope access people` | `reslope_access_people` |
+| Give a person a role | editor | `reslope access grant --to --role --yes --dry-run` | `reslope_access_grant`, `reslope_access_candidates` |
+| Give the workspace or everyone a role | editor | `reslope access grant --to --role` | `reslope_access_grant` |
+| Appoint an artifact administrator | owner | `reslope access grant --role` | `reslope_access_grant` |
+| Change a role | editor | `reslope access grant --role` | `reslope_access_people`, `reslope_access_grant` |
+| Remove a role | editor | `reslope access revoke --from --yes --dry-run` | `reslope_access_people`, `reslope_access_revoke` |
+| List the roles I can give | editor | `reslope access roles` | `reslope_access_roles` |
+| List what I can manage | editor | `reslope access managed` | `reslope_access_managed` |
 | See and change who can open someone else's artifact, with a recorded reason | workspace admin | `reslope admin artifacts access show --reason --cursor`, `reslope admin artifacts access set --audience --comments --viewers --out --show-passcode`, `reslope admin artifacts access passcode --reset --out --show-passcode`, `reslope admin artifacts access follow`, `reslope admin artifacts access stop`, `reslope admin artifacts access grant --to --role`, `reslope admin artifacts access revoke --from`, `reslope admin artifacts access links list`, `reslope admin artifacts access links create`, `reslope admin artifacts access links update`, `reslope admin artifacts access links revoke` |  |
 | Look up a person by name or address | signed-in person | `reslope people search` |  |
 | Invite someone to use one private app | editor | `reslope access app invite` | `reslope_app_invite` |
