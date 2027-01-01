@@ -157,6 +157,8 @@ editor | See who opened an artifact, and how often | GET /api/v1/artifacts/{slug
 editor | See what administrators did to an artifact | GET /api/v1/artifacts/{slug}/admin-activity | audit | -
 
 ## Folders, pins, sharing defaults
+signed-in person | Prepare a personal shortcut to an artifact | GET /api/v1/artifacts/{slug}/launch | shortcuts prepare | reslope_shortcut_prepare
+signed-in person | See what a personal shortcut opens now | GET /api/v1/launch/{id}/{account} | shortcuts resolve | reslope_shortcut_resolve
 signed-in person | List folders | GET /api/v1/me/folders | folders list | reslope_folders
 signed-in person | Move an artifact to a folder | PUT /api/v1/me/folders/assignments | set --folder | reslope_move
 signed-in person | Create a folder | POST /api/v1/me/folders | folders create | -
@@ -281,7 +283,6 @@ server admin | Check that the server is up and ready | GET /healthz, GET /readyz
 ## Not abilities
 - | Protocol: OAuth and discovery, spoken by programs | GET /.well-known/oauth-authorization-server, GET /.well-known/oauth-protected-resource, GET /.well-known/oauth-protected-resource/api, GET /.well-known/oauth-protected-resource/mcp, GET /.well-known/openid-configuration, GET /oauth/jwks, GET /oauth/register, POST /oauth/register, GET /oauth/revoke, POST /oauth/revoke, GET /oauth/token, POST /oauth/token, GET /oauth/userinfo, POST /oauth/userinfo, GET /oauth/decision, POST /api/auth/backchannel-logout | not an ability | -
 - | Protocol: agent tools, reached with reslope mcp | GET /mcp, DELETE /mcp | not an ability | -
-- | App protocol for preparing and reopening an OS shortcut in its reader account | GET /api/v1/artifacts/{slug}/launch, GET /api/v1/launch/{id}/{account} | not an ability | -
 - | Browser session: the web app's own cookie | POST /api/v1/auth/app-session, POST /api/v1/auth/logout, POST /api/v1/me/tokens, GET /api/v1/notifications/{id}, POST /api/v1/artifacts/{slug}/permissions | not an ability | -
 - | Reader protocol for a signed-in person's own data and sharing confirmation | POST /api/v1/artifacts/{slug}/data/personal | not an ability | -
 - | Runtime: called by a published page itself | POST /api/v1/artifacts/{slug}/data/runtime, POST /api/v1/artifacts/{slug}/data/runtime/publish | not an ability | -

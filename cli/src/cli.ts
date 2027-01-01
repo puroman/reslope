@@ -39,6 +39,7 @@ import { advice, answer, CliError, describe, EXIT, input, notAdmitted, usage } f
 import { allowPowers, empower, ending, parsePowers, powerList, powersLine, programName, type Power } from "./powers.js";
 import { serverInfo } from "./server-info.js";
 import { settingUp } from "./setup.js";
+import { shortcuts } from "./shortcuts.js";
 import { signIns } from "./sign-ins.js";
 import { opening, readable, saveOriginal, savePicture } from "./saved-files.js";
 import { uploading } from "./uploads.js";
@@ -1524,6 +1525,7 @@ function assemble(io: Io = terminal, factory: Factory = (baseUrl, token) => new 
   uploading(s);
   signIns(s);
   notifying(s);
+  shortcuts(s);
   administration(s);
   serverInfo(s);
   readingLinks(s);

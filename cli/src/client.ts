@@ -207,6 +207,8 @@ export type DevicePoll =
 export interface DeviceApproval { status: "approved"; token: string; user: { email?: string; id?: string }; access?: "full" | "read"; scopes?: string[]; expiresAt?: number | null }
 
 /** `tags` needs the feature `folder-tags`. */
+/** `account` tells the accounts of a server apart for this artifact. It grants no access. */
+export interface Shortcut { id: string; account: string; slug: string; versionId: string }
 export interface Folder { id: string; name: string; createdAt: number; tags?: string[] }
 /** My folders, and the folder of each artifact that is in one. */
 export interface FolderState { folders: Folder[]; assign: Record<string, string> }
@@ -910,6 +912,9 @@ export class ReslopeClient {
   adopt(choice: { tenantId: string; accountId: string; siteIds: string[] }) { return this.request<{ slugs?: string[] }>("POST", "/api/v1/me/adopt", { body: choice, retry: false }); }
   feed(params: URLSearchParams) { return this.get<FeedAnswer>("/api/v1/feed?" + params); }
   collection(token: string) { return this.get<SharedCollection>("/api/v1/collections/" + enc(token)); }
+  /** A 404 also stands for another account, a removed artifact or lost access. */
+  prepareShortcut(slug: string) { return this.get<Shortcut>("/api/v1/artifacts/" + enc(slug) + "/launch"); }
+  resolveShortcut(id: string, account: string) { return this.get<Shortcut & { title?: string; kind?: string }>("/api/v1/launch/" + enc(id) + "/" + enc(account)); }
   listFolders() { return this.get<FolderState>("/api/v1/me/folders"); }
   createFolder(name: string) { return this.post<{ folder: Folder }>("/api/v1/me/folders", { name }); }
   renameFolder(id: string, name: string) { return this.request<{ ok: boolean }>("PATCH", "/api/v1/me/folders/" + enc(id), { body: { name } }); }

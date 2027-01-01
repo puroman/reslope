@@ -47,6 +47,10 @@ const ranked = listed.extend({
 const thread = loose({ threadId: text, revision: num, filePath: text, excerpt: text, status: text, summary: text, originalVersionId: text, resultVersionId: text, messages: z.array(loose({ id: text, author: text, isRoot: flag, body: text, attachmentIds: strings })).nullish() });
 
 const likes = loose({ count: z.number().describe("Total likes."), liked: z.boolean().describe("Whether the connected account likes it.") });
+const shortcut = loose({
+  id: z.string().describe("Immutable artifact ID."), account: z.string().describe("Account discriminator for this artifact. It grants no access."),
+  slug: z.string(), versionId: z.string(),
+});
 
 const template = loose({
   id: z.string(), title: z.string(), description: z.string(), scope: z.enum(["builtin", "personal", "workspace"]),
@@ -91,6 +95,8 @@ export const outputSchemas: Record<string, z.ZodType<Record<string, unknown>>> =
   reslope_template_update: detail,
   reslope_template_delete: loose({ ok: z.literal(true), grantRetained: z.boolean().optional(), warning: z.string().optional() }),
   reslope_fork: loose({ slug: text, url: text, title: text, kind: text, status }),
+  reslope_shortcut_prepare: shortcut,
+  reslope_shortcut_resolve: shortcut.extend({ title: text, kind: text }),
   reslope_get_visibility: loose({ visibility: text, access, mainAudience: text, audienceLabel: text, url: text, viewerAccess: loose({ choice: text, effective: text, inherited: text, source: text }) }),
   reslope_tags: loose({
     groups: z.array(loose({ name: text, label: text })).nullish(),
