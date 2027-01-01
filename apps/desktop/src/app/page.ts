@@ -274,7 +274,7 @@ function addScreen() {
 }
 
 /** What a sign-in that did not work, or a session that cannot be used, looks like. `declined` and `expired` are one screen in the prototype. */
-function reason(step: Exclude<Step, "starting" | "waiting" | "finishing" | "done">, { name, address, account = "", expected, release, status, isNew, there }: Omit<SigningIn, "step">): Child[] {
+function reason(step: Exclude<Step, "starting" | "waiting" | "finishing" | "done">, { name, address, account = "", expected, release, status, isNew, there }: Omit<SigningIn<InstanceLook>, "step">): Child[] {
   const say = (drawing: string, tone: string, title: string, text: string) => [glyph(drawing, tone), h("h1", {}, title), h("p", {}, text)];
   const added = isNew ? " " + t("Nothing was added.") : "";
   switch (step) {

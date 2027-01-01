@@ -12,7 +12,8 @@ import { isDark } from "./contrast";
 import { headerMenu, type HeaderMenu } from "./header-menu";
 import { icons, type IconName } from "./icons";
 import { Icon } from "./icon";
-import { ServerMark, useServerIcon } from "./identity";
+import { useServerIcon } from "./identity";
+import { ServerMark } from "./picture";
 import { Surface } from "./surface";
 
 type ButtonIcon = ComponentProps<typeof Stack.Toolbar.Button>["icon"];

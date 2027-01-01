@@ -2,7 +2,7 @@ import Constants from "expo-constants";
 import { appearances, layouts, offlineLimits, tellApart, useData } from "@/data";
 import { t } from "@/i18n";
 import { Group, GroupedPage } from "@/parts/groups";
-import { ServerMark } from "@/parts/identity";
+import { ServerMark } from "@/parts/picture";
 import { Header } from "@/parts/header";
 import { bytesText } from "@/size";
 
