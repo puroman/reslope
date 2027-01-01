@@ -36,7 +36,7 @@ export function Document({ data, children }: { data: ShellPage; children: ReactN
   const hydrated = useSyncExternalStore(subscribeToHydration, () => true, () => false);
   if (!state) throw new Error("Missing document state");
   const t = translator(data.locale);
-  const brand = instanceBrand(data.instance?.displayName);
+  const brand = instanceBrand(data.instance?.displayName, data.instance?.mark);
   const name = brand.displayName;
   const styles = instanceStyles(data.instance);
   const share = data.page === "share" ? data.share : undefined;
