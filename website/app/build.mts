@@ -217,7 +217,9 @@ export async function buildApps(out: string): Promise<License[]> {
     [at("packages/ui/sharing/share-panel.tsx"), web("desktop/share-panel.tsx")],
     [at("packages/ui/user-avatar.tsx"), web("desktop/user-avatar.tsx")],
     [at("packages/ui/account/switch-account.ts"), shared("desktop-switch.ts")],
-  ], desktop), ...tailwindcss(), localEmoji], { "import.meta.env.VITE_DESKTOP": "true" });
+  ], desktop), ...tailwindcss(), localEmoji], { "import.meta.env.VITE_DESKTOP": "true" },
+    // As in apps/web/src/desktop/index.html. With it, the bar of the page leaves room for the buttons of the window.
+    ` data-window="mac"`);
 
   const font = at("node_modules/inter-ui/variable/InterVariable.woff2");
   await page("desktop", "Reslope for macOS", "desktop/window.ts", [{
