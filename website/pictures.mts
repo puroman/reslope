@@ -18,17 +18,42 @@ interface Take {
 }
 
 const press = async (page: Page, selector: string) => { await page.locator(selector).setTimeout(6000).click(); await wait(500); };
+const pressAria = async (page: Page, prefix: string) => {
+  await page.evaluate(name => {
+    const button = [...document.querySelectorAll<HTMLElement>("[aria-label]")].find(one => one.ariaLabel!.startsWith(name) && one.getClientRects().length > 0);
+    if (!button) throw new Error(`No control "${name}"`);
+    button.click();
+  }, prefix);
+  await wait(700);
+};
 
 const TAKES: Take[] = [
   ...MODES.flatMap(({ screen, to }): Take[] => [{ name: `desktop-${screen}`, page: "desktop", to }, { name: `web-${screen}`, page: "web", to }]),
   { name: "phone-ios", page: "ios" },
   { name: "phone-android", page: "android" },
+  { name: "phone-library", page: "ios", to: "/s/croissant-cup", act: async page => { await pressAria(page, "Full screen"); } },
+  {
+    name: "phone-apps", page: "ios", to: "/s/croissant-cup", act: async page => {
+      await pressAria(page, "Full screen");
+      const preview = page.frames().find(frame => frame.url().includes("/previews/croissant-cup/"));
+      if (!preview) throw new Error("Croissant Cup preview frame not found");
+      await preview.evaluate(() => {
+        const cup = document.querySelector<HTMLButtonElement>('button[data-page="cup"]');
+        if (!cup) throw new Error("Cup tab not found");
+        cup.click();
+      });
+      await wait(600);
+    },
+  },
+  { name: "phone-dashboards", page: "ios", to: "/s/dark-canvas-telemetry", act: async page => { await pressAria(page, "Full screen"); } },
+  { name: "phone-templates", page: "ios", to: "/s/launch-checklist-live" },
+  { name: "phone-docs", page: "ios", to: "/s/cli-reference-guide", act: async page => { await pressAria(page, "Full screen"); } },
   { name: "reader", page: "web", to: "/s/q4-design-review" },
   { name: "templates", page: "web", to: "/#templates" },
   { name: "search", page: "web", to: "/?q=re" },
   { name: "allow", page: "web", to: "/oauth/authorize" },
   { name: "live", page: "web", to: "/s/launch-checklist-live?panel=live", size: [1240, 780], act: async () => ".reader-data-panel" },
-  { name: "share", page: "web", to: "/s/q4-design-review", size: [1240, 780], act: async page => { await press(page, ".reader-share"); return "[role=dialog]"; } },
+  { name: "share", page: "web", to: "/s/croissant-cup", size: [1240, 780], act: async page => { await press(page, ".reader-share"); return "[role=dialog]"; } },
   {
     name: "comments", page: "web", to: "/notifications/ntf_1", size: [1240, 780], act: async page => {
       const lost = () => page.evaluate(() => document.body.innerText.includes("Could not find the place"));
