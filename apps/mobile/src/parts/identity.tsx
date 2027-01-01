@@ -1,7 +1,8 @@
+import type { InstanceLook } from "@reslope/client";
 import { useTheme } from "expo-router/react-navigation";
 import { Text, View } from "react-native";
 import { ServerMark } from "./picture";
-import { useData, type Library } from "@/data";
+import type { Library } from "@/data";
 import { useColors } from "@/theme";
 import { Icon } from "./icon";
 
@@ -17,13 +18,11 @@ const symbol = (server: number) => marks[server % marks.length]!;
 export function useServerIcon(library: Library) {
   const colors = useColors(), { dark } = useTheme(), server = serverOf(library);
   const color = dark ? "foreground" : tintOf(server);
-  const look = useData().accounts.looks?.get(library.baseUrl);
-  return { name: symbol(server), color, tint: colors[color], look } as const;
+  return { name: symbol(server), color, tint: colors[color] } as const;
 }
 
-export function Identity({ library }: { library: Library }) {
+export function Identity({ library, look }: { library: Library; look?: InstanceLook }) {
   const colors = useColors(), { person, email } = library, server = serverOf(library);
-  const look = useData().accounts.looks?.get(library.baseUrl);
   const account = (tone(email || person) + 4) % tones.length, avatar = account === server ? (account + 1) % tones.length : account;
   const initials = (person.split("@")[0] || person).trim().split(/\s+/u).slice(0, 2).map(word => [...word][0]).join("").toUpperCase();
   return (
