@@ -9,7 +9,7 @@ import { router } from "expo-router";
 import { fetchFor } from "@/accounts";
 import { readBytes } from "@/answer";
 import { keepCover, keepIcon, tidyCovers } from "@/covers";
-import { versionOf, type Artifact, type Data, type Folder, type Hit, type Library, type Page, type Pictured, type Unopened, type Version, type Where } from "@/data";
+import { versionOf, type Artifact, type Data, type Folder, type Hit, type Library, type LinkedDiscussion, type Page, type Pictured, type Unopened, type Version, type Where } from "@/data";
 import { folderGone } from "@/gone-folders";
 import { t } from "@/i18n";
 import { renewOpened, renewPin } from "@/recents";
@@ -182,8 +182,8 @@ export function openArtifact(artifact: Artifact, fromPin = artifact.pinned) {
 }
 
 /** One that a link names, with the account of the page that has the link. It opens over that page, so the way back leads there. */
-export function openLinked({ id }: Library, { slug, title, kind }: Parameters<Data["openLinked"]>[1], version?: string) {
-  router.push({ pathname: "/artifact/[slug]", params: { slug, title, kind, library: id, ...(version && { version }) } });
+export function openLinked({ id }: Library, { slug, title, kind }: Parameters<Data["openLinked"]>[1], version?: string, discussion?: LinkedDiscussion) {
+  router.push({ pathname: "/artifact/[slug]", params: { slug, title, kind, library: id, ...discussion, ...(version && { version }) } });
 }
 
 /** What came of a question about one artifact. */

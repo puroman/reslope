@@ -214,8 +214,8 @@ accountsFor(link, await connections.list());   // all accounts of exactly this s
 ```
 
 Each app names its own `scheme`; there is no default. The link is
-`<scheme>:/open?url=<artifact>&account=<subject>`. Only `version`, `comments` and `thread`
-of the artifact's address remain. `account` only chooses among the accounts of that server.
+`<scheme>:/open?url=<artifact>&account=<subject>`. Only `version`, `comments`, `thread` and `message`
+of the artifact's address remain. Desktop uses `account` only among accounts of that server. Mobile requires HTTPS and always asks when several accounts match.
 
 ## Compatibility with the current command line
 

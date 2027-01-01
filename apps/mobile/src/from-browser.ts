@@ -2,9 +2,10 @@ import { accountsFor, readLink, type BrowserLink } from "@reslope/connections/br
 import { dismissBrowser } from "expo-web-browser";
 import { Platform } from "react-native";
 import { connections } from "@/connections";
+import type { LinkedDiscussion } from "@/data";
 
 /** "Open in the app" on a page in the phone's browser. `text` is the link again, made from the checked parts: as it came it can hold the key of a share link. */
-export interface FromBrowser { link: BrowserLink; text: string; slug: string; version?: string; /** The person has just added its server, for this link. */ added: boolean }
+export interface FromBrowser { link: BrowserLink; text: string; slug: string; version?: string; discussion?: LinkedDiscussion; /** The person has just added its server, for this link. */ added: boolean }
 
 type Take = (link: FromBrowser) => void;
 /** The first link comes before the app has a page. */
@@ -21,17 +22,21 @@ export function listenForLinks(listener: Take) {
 }
 
 function checked(text: string) {
-  const link = readLink(text, "dev.reslope.app");
+  const incoming = /^https:\/\//i.test(text) ? "dev.reslope.app:/open?" + new URLSearchParams({ url: text }) : text;
+  const link = readLink(incoming, "dev.reslope.app");
   return link && { link, text: `dev.reslope.app:/open?url=${encodeURIComponent(link.address)}${link.account ? `&account=${encodeURIComponent(link.account)}` : ""}` };
 }
 
-/** Takes a link, if it is one of ours. A discussion in it is left out: the reader cannot open one from here yet. */
+/** Takes a link, if it is one of ours. */
 export function takeLink(text: string, added = false) {
   const link = checked(text);
   if (!link) return;
   last = link.text;
   const { pathname, searchParams } = new URL(link.link.address);
-  take({ ...link, slug: pathname.split("/").at(-1)!, version: searchParams.get("version") ?? undefined, added });
+  const thread = searchParams.get("thread") ?? undefined, comments = searchParams.get("comments") ?? undefined;
+  const message = thread && searchParams.get("message");
+  const discussion = thread || comments ? { ...(thread && { thread }), ...(message && { message }), ...(comments && { comments }) } : undefined;
+  take({ ...link, discussion, slug: pathname.split("/").at(-1)!, version: searchParams.get("version") ?? undefined, added });
 }
 
 /** The link that the page starts with. Android names it again when it draws the app anew, for example after another text size, also if other links
@@ -55,5 +60,5 @@ export function onTop(says: Shows) {
 }
 export const isOnTop: Shows = (...what) => shows?.(...what) ?? false;
 
-/** The ids of the accounts that can open it. */
-export const accountsOf = async ({ link }: FromBrowser) => accountsFor(link, await connections.list()).map(({ id }) => id);
+/** A browser hint must never skip the account chooser on the phone. */
+export const accountsOf = async ({ link }: FromBrowser) => accountsFor({ ...link, account: undefined }, await connections.list()).map(({ id }) => id);

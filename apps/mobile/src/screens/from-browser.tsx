@@ -30,13 +30,13 @@ export function FromBrowser() {
     setAnswer({ link, id: library.id, card: details?.card });
   };
   /** The account can have ended with the question. A file from another app goes first. */
-  const show = useEffectEvent(({ link: { slug, version }, id, card }: NonNullable<typeof answer>) => {
+  const show = useEffectEvent(({ link: { slug, version, discussion }, id, card }: NonNullable<typeof answer>) => {
     const library = libraries.find(each => each.id === id);
     if (!library || isBusy() || hasFile()) return;
     if (!isUsable(library, allowsHttp)) return start(id);
-    if (isOnTop(id, slug, version)) return;
+    if (!discussion && isOnTop(id, slug, version)) return;
     // The page itself says why, if the server refuses or does not answer.
-    openLinked(library, card ?? { slug, title: "" }, version);
+    openLinked(library, card ?? { slug, title: "" }, version, discussion);
   });
   useEffect(() => { if (answer) show(answer); }, [answer]);
   const choose = useEffectEvent(async (link: Link, ids: string[]) => {
