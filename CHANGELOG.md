@@ -2,9 +2,9 @@
 
 This file lists the changes people notice in each release: what is new, what is faster, what is fixed and what to do when upgrading. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). While Reslope is below 1.0, a minor version may contain breaking changes, and they always come first. Changes for the next release are in [changelog](changelog).
 
-## 0.6.1 (2027-01-01)
+## 0.6.2 (2027-01-01)
 
-The first desktop app with the new design of 0.6.0, and one fix for it. Servers can stay on 0.6.0.
+The first desktop app with the new design of 0.6.0, and one fix for it. Servers can stay on 0.6.0. There is no 0.6.1: its build stopped before anything was published.
 
 ### Fixed
 
