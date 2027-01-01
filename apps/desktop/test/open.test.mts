@@ -87,8 +87,8 @@ async function signIn({ server, person }: Place) {
   await until(async () => await front() !== old && (await app.ask<string>("address", await front())).startsWith(server.address), "The server is not there");
   return front();
 }
-/** Clicks with the mouse, as a person does. `inside` finds it in the page of the artifact, whose frame has a place of its own. */
-async function click(view: number, find: string, inside = false) {
+/** Waits for a painted, stationary target before either a click or a held press. */
+async function clickPoint(view: number, find: string, inside = false) {
   const point = `(element => { element?.scrollIntoView({ block: "center" }); const box = element?.getBoundingClientRect(); return box?.width ? [box.x + box.width / 2, box.y + box.height / 2] : null; })(${find})`;
   let at: [number, number] | null = null;
   // Chromium drops clicks until a page has drawn something.
@@ -96,7 +96,12 @@ async function click(view: number, find: string, inside = false) {
   // It has to stay in one place, because a page moves while it is built.
   await until(async () => { const last = String(at); return (at = await app.ask<[number, number] | null>(inside ? "runInUpload" : "run", view, point).catch(() => null)) && String(at) === last; }, "There is nothing to click: " + find);
   const [left, top] = inside ? await run<[number, number]>(view, `(({ x, y }) => [x, y])(document.querySelector("main iframe").getBoundingClientRect())`) : [0, 0];
-  const press = () => app.ask("click", view, at![0] + left, at![1] + top);
+  return [at![0] + left, at![1] + top] as const;
+}
+/** Clicks with the mouse, as a person does. `inside` finds it in the page of the artifact, whose frame has a place of its own. */
+async function click(view: number, find: string, inside = false) {
+  const [x, y] = await clickPoint(view, find, inside);
+  const press = () => app.ask("click", view, x, y);
   if (!inside) return press();
   // Right after a switch to the server, Chromium can drop a click for the frame. One that the artifact has seen is never repeated.
   await app.ask("runInUpload", view, `void addEventListener("click", () => { document.documentElement.dataset.clicked = "yes"; }, { capture: true, once: true })`);
@@ -1390,9 +1395,11 @@ it("takes a press on the bar of an artifact also when the button of the sidebar 
   const { slug } = await publish(acme, "Being discussed");
   await go(acme, "/s/" + slug);
   await strips(...all);
-  const [x, y] = await run<number[]>(0, `(box => [box.x + box.width / 2, box.y + box.height / 2])(document.querySelector("#comments").getBoundingClientRect())`), now = await run<object>(0, "reslope.state()");
   await run(acme.view, `{ window.presses = 0; addEventListener("reslope:reader-act", () => { window.presses++; }); }`);
+  const [x, y] = await clickPoint(0, `document.querySelector("#comments:enabled")`);
   await app.ask("mouse", 0, "mousePressed", x, y);
+  assert.ok(await run(0, `!!document.querySelector("#comments:active")`), "The press did not start on Comments");
+  const now = await run<object>(0, "reslope.state()");
   for (const sidebar of [null, "closed"]) {
     // A state of the app itself can come in between.
     await until(async () => {
