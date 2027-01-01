@@ -368,7 +368,7 @@
     "/api/v1/artifacts/{slug}/fork": {
       "get": {
         "operationId": "readForkOptions",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Read what a copy of the artifact can take with it”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope fork` covers this operation. No equivalent MCP tool.", "issue": 1258, "expires": "2027-04-01"}},
         "summary": "Read what a copy of the artifact can take with it",
         "security": [
           {},
@@ -515,7 +515,7 @@
       },
       "patch": {
         "operationId": "setForkDataCopy",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Allow or stop copying of the shared data”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope set` covers this operation. No equivalent MCP tool.", "issue": 1258, "expires": "2027-04-01"}},
         "summary": "Allow or stop copying of the shared data",
         "security": [
           {"SessionCookie": []},
@@ -558,7 +558,7 @@
     "/api/v1/artifacts/{slug}/download": {
       "get": {
         "operationId": "downloadArtifact",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Download a version as it was uploaded”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_export", "cli": "export"},
         "summary": "Download a version as it was uploaded",
         "security": [
           {},
@@ -1087,7 +1087,7 @@
     "/api/v1/artifacts/{slug}/ownership": {
       "post": {
         "operationId": "transferArtifactOwnership",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Make another member the owner”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope transfer` covers this operation. No equivalent MCP tool.", "issue": 1258, "expires": "2027-04-01"}},
         "summary": "Make another member the owner",
         "security": [
           {"SessionCookie": []},

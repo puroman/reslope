@@ -1,5 +1,5 @@
 export const webExemption = {
-  issue: 0, expires: "2027-04-01", reason: "Web requests without contract operations",
+  issue: 1260, expires: "2027-04-01", reason: "Web requests without contract operations",
   routes: [
     "GET /api/auth/login", "GET /api/desktop/sign-out", "GET /api/desktop/create-shortcut", "GET /api/desktop/move",
     "GET /api/preview/{}", "GET /s/{}/og-image.png", "GET /v/{}/og-image.png", "GET /for-agents.md",

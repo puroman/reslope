@@ -10,17 +10,11 @@ const screens = ["/", ...Array.from(readFileSync("apps/web/src/routes.tsx", "utf
 const artifact = "/api/v1/artifacts/{}";
 // Delegating transports. Validate their callers, or the constrained destination for server-issued addresses.
 const delegates = new Map([
-  ["packages/client/src/index.ts:fetcher:url", []],
-  ["packages/client/src/templates.ts:read:root + path", []],
-  ["apps/web/src/launch-copy.ts:fetch:url", []],
   ["apps/web/src/launch-copy.ts:fetch:preview.url", ["GET /api/preview/{}"]],
   ["apps/web/src/card-image-proxy.ts:fetch:apiBaseUrl + localPath", ["GET /s/{}/og-image.png", "GET /v/{}/og-image.png"]],
   ["apps/web/src/raster-gallery.ts:fetch:endpoint", ["GET /api/preview/{}"]],
   ["apps/web/src/use-preview-arrival.ts:fetch:src", ["GET /api/preview/{}"]],
-  ["apps/web/src/entry.client.tsx:fetch:request.url", []], // React Router loader for the current page.
-  ["apps/web/src/use-same-viewer.ts:request:...args", []],
-  ["apps/web/src/desktop/passcode-submit.ts:fetch:action", []], // The two forms in browser-pages.tsx.
-  ["apps/web/src/wearables/connection.ts:request:url", []],
+  ["apps/web/src/desktop/passcode-submit.ts:fetch:action", ["POST " + artifact + "/main-sharing/unlock", "POST /api/v1/shares/{}/unlock"]],
 ]);
 
 // These values carry router state, approved redirects or client-generated reader links.
@@ -56,6 +50,7 @@ export function webViolations(tree, today = new Date().toISOString().slice(0, 10
   const templates = file === "packages/client/src/templates.ts";
   const copy = file === "apps/web/src/launch-copy.ts";
   const wearable = file === "apps/web/src/wearables/connection.ts";
+  const viewerRequests = new Set();
   const text = node => node?.getText(tree) ?? "";
   function fail(node, reason) {
     problems.push(file + ":" + (tree.getLineAndCharacterOfPosition(node.getStart()).line + 1) + " " + reason);
@@ -115,8 +110,25 @@ export function webViolations(tree, today = new Date().toISOString().slice(0, 10
     if (templates && name === "send") return check(first, args[2] ? resolve(args[2]) : "GET", "/api/v1/templates" + resolve(first));
     if (wearable && name === "post") return check(first, "POST", artifact + "/data/" + resolve(first));
     if (copy && name === "get") return check(first, args[1] ? "POST" : "GET", resolve(first));
+    if (name === "checkIdentity" && args[1]) return target(args[1], "GET");
     if (name === "submitCode") return target(first, "POST");
-    if (!/^(?:(?:window|globalThis)\.)?fetch$|^(request|json)$/.test(name) && !(client && ["read", "fetcher"].includes(name))) return;
+    // Only the original transport expression inside its wrapper can defer to
+    // the caller checks above (or the shared client read() check below).
+    const wrapper = ts.findAncestor(node, ts.isFunctionDeclaration)?.name?.text;
+    // The router reloads its current screen. The viewer wrapper forwards the
+    // caller's arguments unchanged and tracks 401s. Check its bound names below.
+    if (file === "apps/web/src/entry.client.tsx" && name === "fetch" && text(first) === "request.url" &&
+        ts.findAncestor(node, parent => ts.isCallExpression(parent) && text(parent.expression) === "keepLibrary")) return;
+    if (file === "apps/web/src/use-same-viewer.ts" && wrapper === "useSameViewer" && text(node) === "request(...args)") return;
+    if (file === "packages/client/src/index.ts" && wrapper === "read" && name === "fetcher" &&
+        text(first) === "url" && text(values.get("url")) === "new URL(path, base)") return;
+    if (templates && wrapper === "send" && name === "read" && text(first) === "root + path" &&
+        resolve(values.get("root")) === "api/v1/templates") return;
+    if (copy && wrapper === "get" && name === "fetch" && text(first) === "url") return;
+    if (wearable && wrapper === "post" && name === "request" && text(first) === "url" &&
+        resolve(first).split("?")[0] === artifact + "/data/{}") return;
+    if (file === "apps/web/src/account-watch.ts" && wrapper === "checkIdentity" && name === "request" && text(first) === "path") return;
+    if (!viewerRequests.has(name) && !/^(?:(?:window|globalThis)\.)?fetch$|^(request|json)$/.test(name) && !(client && ["read", "fetcher"].includes(name))) return;
     const delegated = delegates.get(file + ":" + name + ":" + text(first));
     if (delegated) {
       for (const route of delegated) check(first, ...route.split(" "));
@@ -137,7 +149,12 @@ export function webViolations(tree, today = new Date().toISOString().slice(0, 10
     } else target(first, method ? resolve(verb).toUpperCase() : "GET");
   }
   function visit(node) {
-    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name)) values.set(node.name.text, node.initializer);
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name)) {
+      values.set(node.name.text, node.initializer);
+      if (node.initializer && ts.isCallExpression(node.initializer) && text(node.initializer.expression) === "useSameViewer") {
+        viewerRequests.add(node.name.text);
+      }
+    }
     if (ts.isStringLiteralLike(node) && /^\/?api\//.test(node.text) && !ts.isCallExpression(node.parent)) {
       // Endpoint constants passed to UI helpers may never reach a local fetch call.
       const path = "/" + node.text.replace(/^\//, "").split(/[?#]/)[0];

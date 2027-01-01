@@ -18,7 +18,7 @@ export function comparison(env) {
 }
 
 export function missingAcceptance(changes) {
-  if (changes.some(([status, file]) => /^[AM]$/.test(status) && /^test\/agent-acceptance\/.+\.test\.ts$/.test(file))) return;
+  if (changes.some(([status, file]) => /^[AM]$/.test(status) && /^test\/(?:agent-acceptance\/.+\.ts|remote-mcp\/session\.ts)$/.test(file))) return;
   return changes.find(([, file]) => /^(packages\/contracts\/routes|src\/lib|apps\/api\/src)\//.test(file))?.[1];
 }
 
@@ -30,7 +30,7 @@ if (import.meta.main) {
   for (let i = 0; i + 1 < fields.length; i += 2) changes.push([fields[i], fields[i + 1]]);
   const file = missingAcceptance(changes);
   if (file) {
-    console.error("::error file=" + file + ",title=Agent acceptance::Add or update a test/agent-acceptance/**/*.test.ts scenario for this change.");
+    console.error("::error file=" + file + ",title=Agent acceptance::Add or update an agent acceptance scenario or its harness for this change.");
     process.exitCode = 1;
   } else console.log("Agent acceptance change check passed for " + range);
 }

@@ -3,7 +3,7 @@
     "/api/v1/collections/{token}": {
       "get": {
         "operationId": "readSharedCollection",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Read the documents accessible to the current viewer through a collection link”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope find` covers this operation. No equivalent MCP tool.", "issue": 1248, "expires": "2027-04-01"}},
         "summary": "Read the documents accessible to the current viewer through a collection link",
         "parameters": [
           {

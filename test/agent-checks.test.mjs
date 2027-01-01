@@ -76,3 +76,42 @@ test("web requests must match both the contract path and method", () => {
   expect(inspect('fetch(mountedPath(base, `/api/v1/artifacts/${slug}?v=1`))')).toEqual([]);
   expect(inspect('navigate("/account")')).toEqual([]);
 });
+
+test("specialized MCP tools require their backing operation, except the standalone guide", () => {
+  for (const [tool, operation] of [["reslope_feedback", "listAgentThreads"], ["reslope_templates", "searchArtifacts"]]) {
+    const tools = new Set([agent.mcp, tool, "reslope_guide"]);
+    expect(checkParity([{ ...entry, operation }], tools, new Set(["find"]), today).failures).toEqual([]);
+    expect(checkParity([entry], tools, new Set(["find"]), today).failures).toMatchObject([{ operation: tool }]);
+  }
+});
+
+test("missing or public security is distinct from requiring a session", () => {
+  for (const security of [undefined, [], [{}]]) expect(check({ ...entry, security }).failures).toEqual([]);
+  const restricted = { ...entry, path: "/approve", operation: "approve", security: [{ SessionCookie: [] }] };
+  expect(check(entry, { ...restricted, agent: { exempt } }).failures).toEqual([]);
+  expect(check(entry, { ...restricted, agent: { exempt: { ...exempt, issue: 0 } } }).failures).toHaveLength(1);
+});
+
+test("only additions and modifications to the acceptance harness count", () => {
+  const change = ["M", "src/lib/example.ts"];
+  for (const file of ["test/agent-acceptance/helpers.ts", "test/remote-mcp/session.ts"]) {
+    expect(missingAcceptance([change, ["M", file]])).toBeUndefined();
+    expect(missingAcceptance([change, ["D", file]])).toBe(change[1]);
+  }
+});
+
+test("web transports validate their callers and reject lookalike calls", () => {
+  for (const [file, code] of [
+    ["packages/client/src/index.ts", 'read("private")'],
+    ["packages/client/src/index.ts", 'const url = "private"; fetcher(url)'],
+    ["packages/client/src/templates.ts", 'send("/private/extra")'],
+    ["apps/web/src/launch-copy.ts", 'get("/private")'],
+    ["apps/web/src/launch-copy.ts", 'const url = "/private"; fetch(url)'],
+    ["apps/web/src/wearables/connection.ts", 'post("private")'],
+    ["apps/web/src/session-guard.tsx", 'checkIdentity(request, "/private")'],
+    ["apps/web/src/reader.tsx", 'const send = useSameViewer(user); send("/private")'],
+  ]) {
+    const tree = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true);
+    expect(webViolations(tree, today)[0], code).toStartWith(file + ":1 ");
+  }
+});

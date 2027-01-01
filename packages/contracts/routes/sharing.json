@@ -13,7 +13,7 @@
       ],
       "get": {
         "operationId": "readMainSharing",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Read the main link, passcode and sharing choices”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope access show` covers this operation. No equivalent MCP tool.", "issue": 1259, "expires": "2027-04-01"}},
         "summary": "Read the main link, passcode and sharing choices",
         "security": [
           {
@@ -80,7 +80,7 @@
       },
       "put": {
         "operationId": "setMainSharing",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Set the main link, follow a rule, stop sharing or reset the passcode”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope access set` covers this operation. No equivalent MCP tool.", "issue": 1259, "expires": "2027-04-01"}},
         "summary": "Set the main link, follow a rule, stop sharing or reset the passcode",
         "security": [
           {
@@ -197,7 +197,7 @@
       ],
       "post": {
         "operationId": "inviteToShare",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Invite a person to a separate link by account id or email”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope access links update` covers this operation. No equivalent MCP tool.", "issue": 1259, "expires": "2027-04-01"}},
         "summary": "Invite a person to a separate link by account id or email",
         "security": [
           {
@@ -394,7 +394,7 @@
       },
       "delete": {
         "operationId": "removeFromShare",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Remove an invitation by account id or email”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope access links update` covers this operation. No equivalent MCP tool.", "issue": 1259, "expires": "2027-04-01"}},
         "summary": "Remove an invitation by account id or email",
         "security": [
           {
@@ -514,7 +514,7 @@
       ],
       "get": {
         "operationId": "readCommentSettings",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Read who may comment through the main link”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope comments policy` covers this operation. No equivalent MCP tool.", "issue": 1259, "expires": "2027-04-01"}},
         "summary": "Read who may comment through the main link",
         "security": [
           {
@@ -602,7 +602,7 @@
       },
       "patch": {
         "operationId": "setCommentSettings",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Choose who may comment through the main link”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope comments policy` covers this operation. No equivalent MCP tool.", "issue": 1259, "expires": "2027-04-01"}},
         "summary": "Choose who may comment through the main link",
         "security": [
           {
@@ -718,7 +718,7 @@
     "/api/v1/artifacts/{slug}/views": {
       "get": {
         "operationId": "listArtifactViews",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “List visits and count the audience over the last seven days”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope views` covers this operation. No equivalent MCP tool.", "issue": 1259, "expires": "2027-04-01"}},
         "summary": "List visits and count the audience over the last seven days",
         "security": [
           {
@@ -1578,7 +1578,7 @@
     "/api/v1/artifacts/{slug}/shares/{shareId}": {
       "patch": {
         "operationId": "updateShare",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Change a separate link”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope access links update` covers this operation. No equivalent MCP tool.", "issue": 1259, "expires": "2027-04-01"}},
         "summary": "Change a separate link",
         "description": "A field that is left out keeps its value.",
         "security": [

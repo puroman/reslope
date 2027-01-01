@@ -3,7 +3,7 @@
     "/api/v1/anonymous-feed": {
       "get": {
         "operationId": "readAnonymousFeed",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “List artifacts published with this browser's anonymous cookie”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope find` covers this operation. No equivalent MCP tool.", "issue": 1254, "expires": "2027-04-01"}},
         "summary": "List artifacts published with this browser's anonymous cookie",
         "responses": {
           "200": {
@@ -103,7 +103,7 @@
     "/api/v1/users/search": {
       "get": {
         "operationId": "searchWorkspacePeople",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Find people in a shared workspace by name or verified email prefix”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope people search` covers this operation. No equivalent MCP tool.", "issue": 1248, "expires": "2027-04-01"}},
         "summary": "Find people in a shared workspace by name or verified email prefix",
         "security": [{ "SessionCookie": [] }, { "DevelopmentSessionCookie": [] }, { "AutomaticSessionCookie": [] }, { "DevelopmentAutomaticSessionCookie": [] }, { "UserBearer": [] }],
         "parameters": [{ "name": "q", "in": "query", "required": true, "schema": { "type": "string", "minLength": 2 }, "description": "The start of a name or of a verified email address. Spaces around it do not count." }],
@@ -119,7 +119,7 @@
     "/api/v1/artifacts/{slug}/admin-activity": {
       "get": {
         "operationId": "readArtifactAdminActivity",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Read administrator actions on an artifact without identifying the administrators”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope audit` covers this operation. No equivalent MCP tool.", "issue": 1248, "expires": "2027-04-01"}},
         "summary": "Read administrator actions on an artifact without identifying the administrators",
         "security": [
           {
@@ -250,7 +250,7 @@
     "/api/v1/artifacts/{slug}/events": {
       "get": {
         "operationId": "watchArtifact",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Watch for changes to the current version or visible shared data”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope versions wait` covers this operation. No equivalent MCP tool.", "issue": 1248, "expires": "2027-04-01"}},
         "summary": "Watch for changes to the current version or visible shared data",
         "security": [{}, { "SessionCookie": [] }, { "DevelopmentSessionCookie": [] }, { "AutomaticSessionCookie": [] }, { "DevelopmentAutomaticSessionCookie": [] }, { "UserBearer": [] }],
         "parameters": [
@@ -269,7 +269,7 @@
     "/api/v1/artifacts/{slug}/main-sharing/unlock": {
       "post": {
         "operationId": "unlockMainLink",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Submit the main link passcode”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope info` covers this operation. No equivalent MCP tool.", "issue": 1259, "expires": "2027-04-01"}},
         "summary": "Submit the main link passcode",
         "parameters": [
           {
@@ -445,7 +445,7 @@
     "/api/v1/notifications/{id}": {
       "get": {
         "operationId": "readNotificationTarget",
-        "x-agent": {"exempt": {"reason": "Session cookie required. No MCP tool provides “Open a notification in the recipient's browser without marking it read”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "Session cookie required. No MCP tool provides “Open a notification in the recipient's browser without marking it read”.", "issue": 1245, "expires": "2027-04-01"}},
         "summary": "Open a notification in the recipient's browser without marking it read",
         "security": [{ "SessionCookie": [] }, { "DevelopmentSessionCookie": [] }, { "AutomaticSessionCookie": [] }, { "DevelopmentAutomaticSessionCookie": [] }],
         "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
