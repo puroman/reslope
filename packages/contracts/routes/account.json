@@ -3,7 +3,7 @@
     "/api/v1/admin/log": {
       "get": {
         "operationId": "readAdminLog",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Read what administrators did”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope admin log` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
         "summary": "Read what administrators did",
         "security": [
           {
@@ -104,7 +104,7 @@
     "/api/v1/admin/maintenance": {
       "post": {
         "operationId": "runAdminMaintenance",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Run an existing administrator maintenance task”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope admin maintenance run` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
         "summary": "Run an existing administrator maintenance task",
         "security": [
           {
@@ -419,7 +419,7 @@
     "/api/v1/admin/overview": {
       "get": {
         "operationId": "readAdminOverview",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Read the state of the server”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope admin status` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
         "summary": "Read the state of the server",
         "security": [
           {
@@ -488,7 +488,7 @@
     "/api/v1/admin/preview-key": {
       "get": {
         "operationId": "readAdminPreviewKey",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Read the preview signing key revision”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope admin preview-key status` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
         "summary": "Read the preview signing key revision",
         "security": [
           {
@@ -567,7 +567,7 @@
       },
       "post": {
         "operationId": "createAdminPreviewKey",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Rotate the preview signing key once per revision”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope admin preview-key rotate` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
         "summary": "Rotate the preview signing key once per revision",
         "security": [
           {
@@ -688,7 +688,7 @@
     "/api/v1/admin/reconcile": {
       "post": {
         "operationId": "reconcileAdminStorage",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Reconcile unreferenced artifact versions in storage”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope admin maintenance run` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
         "summary": "Reconcile unreferenced artifact versions in storage",
         "security": [
           {
@@ -812,7 +812,7 @@
     "/api/v1/admin/settings": {
       "get": {
         "operationId": "readAdminSettings",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Read platform settings”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope admin config get` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
         "summary": "Read platform settings",
         "security": [
           {
@@ -948,7 +948,7 @@
       },
       "put": {
         "operationId": "setAdminSettings",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Set platform settings”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope admin config set` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
         "summary": "Set platform settings",
         "security": [
           {
@@ -1129,7 +1129,7 @@
     "/api/v1/admin/artifacts": {
       "get": {
         "operationId": "readAdminSites",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Read the administrator artifact listing”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope admin artifacts list` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
         "summary": "Read the administrator artifact listing",
         "security": [
           {
@@ -1296,7 +1296,7 @@
     "/api/v1/admin/artifacts/{slug}": {
       "patch": {
         "operationId": "updateAdminSite",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Take an artifact down or bring one back”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope admin artifacts take-down` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
         "summary": "Take an artifact down or bring one back",
         "security": [
           {
@@ -1393,7 +1393,7 @@
       },
       "delete": {
         "operationId": "deleteAdminSite",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Delete any artifact”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope admin artifacts delete` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
         "summary": "Delete any artifact",
         "security": [
           {
@@ -1492,7 +1492,7 @@
     "/api/v1/admin/artifacts/{slug}/download": {
       "get": {
         "operationId": "downloadAdminSite",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Download any artifact, with a reason that is recorded”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope admin artifacts export` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
         "summary": "Download any artifact, with a reason that is recorded",
         "security": [
           {
@@ -1644,7 +1644,7 @@
     "/api/v1/admin/artifacts/{slug}/versions": {
       "get": {
         "operationId": "listAdminSiteVersions",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “List the versions of any artifact, with a reason that is recorded”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope admin artifacts versions` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
         "summary": "List the versions of any artifact, with a reason that is recorded",
         "security": [
           {
@@ -1806,7 +1806,7 @@
     "/api/v1/admin/artifacts/{slug}/sharing": {
       "get": {
         "operationId": "readAdminSharing",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “See who can open any artifact, for an administrator with a reason”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope admin artifacts access show` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
         "summary": "See who can open any artifact, for an administrator with a reason",
         "security": [
           {
@@ -1968,7 +1968,7 @@
       },
       "put": {
         "operationId": "changeAdminSharing",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Set the access level of any artifact, for an administrator with a reason”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope admin artifacts access set` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
         "summary": "Set the access level of any artifact, for an administrator with a reason",
         "security": [
           {
@@ -2143,7 +2143,7 @@
     "/api/v1/admin/artifacts/{slug}/main-sharing": {
       "get": {
         "operationId": "readAdminMainSharing",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “See the main link of any artifact, for an administrator with a reason”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope admin artifacts access show` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
         "summary": "See the main link of any artifact, for an administrator with a reason",
         "security": [
           {
@@ -2418,7 +2418,7 @@
       },
       "put": {
         "operationId": "changeAdminMainSharing",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Change the main link of any artifact, for an administrator with a reason”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope admin artifacts access set` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
         "summary": "Change the main link of any artifact, for an administrator with a reason",
         "security": [
           {
@@ -2557,7 +2557,7 @@
     "/api/v1/admin/artifacts/{slug}/shares": {
       "get": {
         "operationId": "listAdminShares",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “List the separate links of any artifact, for an administrator with a reason”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope admin artifacts access links list` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
         "summary": "List the separate links of any artifact, for an administrator with a reason",
         "security": [
           {
@@ -2685,7 +2685,7 @@
       },
       "post": {
         "operationId": "createAdminShare",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Create a separate link to any artifact, for an administrator with a reason”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope admin artifacts access links create` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
         "summary": "Create a separate link to any artifact, for an administrator with a reason",
         "security": [
           {
@@ -2898,7 +2898,7 @@
     "/api/v1/admin/artifacts/{slug}/shares/{shareId}": {
       "patch": {
         "operationId": "changeAdminShare",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Change a separate link of any artifact, for an administrator with a reason”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope admin artifacts access links update` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
         "summary": "Change a separate link of any artifact, for an administrator with a reason",
         "security": [
           {
@@ -3132,7 +3132,7 @@
       },
       "delete": {
         "operationId": "revokeAdminShare",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Revoke a separate link of any artifact, for an administrator with a reason”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope admin artifacts access links revoke` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
         "summary": "Revoke a separate link of any artifact, for an administrator with a reason",
         "security": [
           {
@@ -3275,7 +3275,7 @@
     "/api/v1/admin/artifacts/{slug}/shares/{shareId}/grants": {
       "post": {
         "operationId": "inviteToAdminShare",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Invite somebody to a separate link of any artifact, for an administrator with a reason”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope admin artifacts access links update` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
         "summary": "Invite somebody to a separate link of any artifact, for an administrator with a reason",
         "security": [
           {
@@ -3520,7 +3520,7 @@
       },
       "delete": {
         "operationId": "removeFromAdminShare",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Remove somebody from a separate link of any artifact, for an administrator with a reason”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope admin artifacts access links update` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
         "summary": "Remove somebody from a separate link of any artifact, for an administrator with a reason",
         "security": [
           {
@@ -3678,7 +3678,7 @@
     "/api/v1/admin/artifacts/{slug}/bindings": {
       "get": {
         "operationId": "listAdminSiteBindings",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “List the roles on any artifact, for an administrator with a reason”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope admin artifacts access show` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
         "summary": "List the roles on any artifact, for an administrator with a reason",
         "security": [
           {
@@ -3821,7 +3821,7 @@
       },
       "post": {
         "operationId": "createAdminSiteBinding",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Give a role on any artifact, for an administrator with a reason”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope admin artifacts access grant` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
         "summary": "Give a role on any artifact, for an administrator with a reason",
         "security": [
           {
@@ -4026,7 +4026,7 @@
     "/api/v1/admin/artifacts/{slug}/bindings/{id}": {
       "patch": {
         "operationId": "changeAdminSiteBinding",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Change a role on any artifact, for an administrator with a reason”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope admin artifacts access grant` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
         "summary": "Change a role on any artifact, for an administrator with a reason",
         "security": [
           {
@@ -4188,7 +4188,7 @@
       },
       "delete": {
         "operationId": "deleteAdminSiteBinding",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Take away a role on any artifact, for an administrator with a reason”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope admin artifacts access revoke` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
         "summary": "Take away a role on any artifact, for an administrator with a reason",
         "security": [
           {
@@ -4353,7 +4353,7 @@
     "/api/v1/admin/artifacts/{slug}/owner": {
       "post": {
         "operationId": "createAdminSiteOwner",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Create an artifact's account ownership”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope admin artifacts set-owner` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
         "summary": "Create an artifact's account ownership",
         "security": [
           {
@@ -4509,7 +4509,7 @@
     "/api/v1/admin/tag-groups": {
       "get": {
         "operationId": "readAdminTagGroups",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Read platform tag groups”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope admin tag-groups list` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
         "summary": "Read platform tag groups",
         "security": [
           {
@@ -4603,7 +4603,7 @@
       },
       "post": {
         "operationId": "createAdminTagGroups",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Create a tag group or replace its label”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope admin tag-groups add` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
         "summary": "Create a tag group or replace its label",
         "security": [
           {
@@ -4751,7 +4751,7 @@
       },
       "delete": {
         "operationId": "deleteAdminTagGroups",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Delete platform tag groups”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope admin tag-groups remove` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
         "summary": "Delete platform tag groups",
         "security": [
           {
@@ -4867,7 +4867,7 @@
     "/api/v1/admin/workspaces/availability": {
       "get": {
         "operationId": "readAdminTenantAvailability",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Read workspace identifier availability”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope workspace create` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
         "summary": "Read workspace identifier availability",
         "security": [
           {
@@ -4960,7 +4960,7 @@
     "/api/v1/admin/users": {
       "get": {
         "operationId": "readAdminUsers",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “List accounts”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope admin users list` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
         "summary": "List accounts",
         "security": [
           {
@@ -5096,7 +5096,7 @@
     "/api/v1/admin/users/{id}": {
       "patch": {
         "operationId": "updateAdminUser",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Disable or enable an account”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope admin users disable` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
         "summary": "Disable or enable an account",
         "security": [
           {
@@ -5195,7 +5195,7 @@
     "/api/v1/admin/users/{id}/workspace": {
       "patch": {
         "operationId": "updateAdminUserTenant",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Set an account's default workspace”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope admin users set-workspace` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
         "summary": "Set an account's default workspace",
         "security": [
           {
@@ -5284,7 +5284,7 @@
     "/api/v1/authorization/bindings": {
       "get": {
         "operationId": "readBindings",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Read authorization bindings”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope access people` covers this operation. No equivalent MCP tool.", "issue": 1241, "expires": "2027-04-01"}},
         "summary": "Read authorization bindings",
         "security": [
           {
@@ -5413,7 +5413,7 @@
       },
       "post": {
         "operationId": "createBindings",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Create authorization bindings”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope access grant` covers this operation. No equivalent MCP tool.", "issue": 1241, "expires": "2027-04-01"}},
         "summary": "Create authorization bindings",
         "security": [
           {
@@ -5611,7 +5611,7 @@
     "/api/v1/authorization/bindings/{id}": {
       "patch": {
         "operationId": "updateBinding",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Update an authorization binding”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope access grant` covers this operation. No equivalent MCP tool.", "issue": 1241, "expires": "2027-04-01"}},
         "summary": "Update an authorization binding",
         "security": [
           {
@@ -5746,7 +5746,7 @@
       },
       "delete": {
         "operationId": "deleteBinding",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Delete an authorization binding”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope access revoke` covers this operation. No equivalent MCP tool.", "issue": 1241, "expires": "2027-04-01"}},
         "summary": "Delete an authorization binding",
         "security": [
           {
@@ -5884,7 +5884,7 @@
     "/api/v1/authorization/effective": {
       "get": {
         "operationId": "readEffective",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Read effective authorization”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope access explain` covers this operation. No equivalent MCP tool.", "issue": 1241, "expires": "2027-04-01"}},
         "summary": "Read effective authorization",
         "security": [
           {},
@@ -6049,7 +6049,7 @@
     "/api/v1/authorization/resources": {
       "get": {
         "operationId": "readResources",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Read authorization resources”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope access managed` covers this operation. No equivalent MCP tool.", "issue": 1241, "expires": "2027-04-01"}},
         "summary": "Read authorization resources",
         "security": [
           {
@@ -6181,7 +6181,7 @@
     "/api/v1/authorization/roles": {
       "get": {
         "operationId": "readRoles",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Read authorization roles”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope access roles` covers this operation. No equivalent MCP tool.", "issue": 1241, "expires": "2027-04-01"}},
         "summary": "Read authorization roles",
         "security": [
           {
@@ -6324,7 +6324,7 @@
     "/api/v1/authorization/subjects": {
       "get": {
         "operationId": "readSubjects",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Read authorization subjects”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope access grant` covers this operation. No equivalent MCP tool.", "issue": 1241, "expires": "2027-04-01"}},
         "summary": "Read authorization subjects",
         "security": [
           {
@@ -6668,7 +6668,7 @@
       },
       "delete": {
         "operationId": "deleteFolder",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Delete a folder”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope folders delete` covers this operation. No equivalent MCP tool.", "issue": 1242, "expires": "2027-04-01"}},
         "summary": "Delete a folder",
         "security": [
           {
@@ -6777,7 +6777,7 @@
     "/api/v1/me/folders/import": {
       "post": {
         "operationId": "createFolderImport",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Add folders that were kept in a browser”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope folders import` covers this operation. No equivalent MCP tool.", "issue": 1242, "expires": "2027-04-01"}},
         "summary": "Add folders that were kept in a browser",
         "security": [
           {
@@ -6945,7 +6945,7 @@
     "/api/v1/me/pins": {
       "get": {
         "operationId": "readPins",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Read your pinned artifacts”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope pins list` covers this operation. No equivalent MCP tool.", "issue": 1243, "expires": "2027-04-01"}},
         "summary": "Read your pinned artifacts",
         "security": [
           {
@@ -7011,7 +7011,7 @@
       },
       "post": {
         "operationId": "createPins",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Pin several artifacts”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope pins add` covers this operation. No equivalent MCP tool.", "issue": 1243, "expires": "2027-04-01"}},
         "summary": "Pin several artifacts",
         "security": [
           {
@@ -7110,7 +7110,7 @@
     "/api/v1/me/pins/{slug}": {
       "put": {
         "operationId": "setPin",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Pin an artifact, or move its pin to the front”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope pins add` covers this operation. No equivalent MCP tool.", "issue": 1243, "expires": "2027-04-01"}},
         "summary": "Pin an artifact, or move its pin to the front",
         "security": [
           {
@@ -7207,7 +7207,7 @@
       },
       "delete": {
         "operationId": "deletePin",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Unpin an artifact”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope pins remove` covers this operation. No equivalent MCP tool.", "issue": 1243, "expires": "2027-04-01"}},
         "summary": "Unpin an artifact",
         "security": [
           {
@@ -7295,7 +7295,7 @@
     "/api/v1/me/sharing/batch": {
       "post": {
         "operationId": "createSharingBatch",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Preview or change sharing for up to 12 artifacts”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope access set` covers this operation. No equivalent MCP tool.", "issue": 1244, "expires": "2027-04-01"}},
         "summary": "Preview or change sharing for up to 12 artifacts",
         "security": [
           {
@@ -7461,7 +7461,7 @@
     "/api/v1/me/sharing/move": {
       "post": {
         "operationId": "createSharingMove",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Preview or move up to 100 artifacts into or out of a folder”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope set` covers this operation. No equivalent MCP tool.", "issue": 1244, "expires": "2027-04-01"}},
         "summary": "Preview or move up to 100 artifacts into or out of a folder",
         "security": [
           {
@@ -7585,7 +7585,7 @@
     "/api/v1/me/sharing/preferences": {
       "get": {
         "operationId": "readSharingPreferences",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Read sharing preferences”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope defaults show` covers this operation. No equivalent MCP tool.", "issue": 1244, "expires": "2027-04-01"}},
         "summary": "Read sharing preferences",
         "security": [
           {
@@ -7721,7 +7721,7 @@
       },
       "put": {
         "operationId": "setSharingPreferences",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Set or clear your sharing default in a workspace”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope defaults set` covers this operation. No equivalent MCP tool.", "issue": 1244, "expires": "2027-04-01"}},
         "summary": "Set or clear your sharing default in a workspace",
         "security": [
           {
@@ -7863,7 +7863,7 @@
     "/api/v1/me/sharing/scopes": {
       "get": {
         "operationId": "readSharingScopes",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Read sharing scopes”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope folders sharing` covers this operation. No equivalent MCP tool.", "issue": 1244, "expires": "2027-04-01"}},
         "summary": "Read sharing scopes",
         "security": [
           {
@@ -7916,7 +7916,7 @@
       },
       "post": {
         "operationId": "createSharingScopes",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Preview or change sharing for a folder or the whole collection”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope folders share` covers this operation. No equivalent MCP tool.", "issue": 1244, "expires": "2027-04-01"}},
         "summary": "Preview or change sharing for a folder or the whole collection",
         "security": [
           {
@@ -8063,7 +8063,7 @@
     "/api/v1/me/sharing/summary": {
       "get": {
         "operationId": "readSharingSummary",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Read the account's sharing summary”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope access show` covers this operation. No equivalent MCP tool.", "issue": 1244, "expires": "2027-04-01"}},
         "summary": "Read the account's sharing summary",
         "security": [
           {
@@ -8157,7 +8157,7 @@
     "/api/v1/notifications": {
       "get": {
         "operationId": "readNotifications",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Read your notifications, the newest first”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope notifications list` covers this operation. No equivalent MCP tool.", "issue": 1245, "expires": "2027-04-01"}},
         "summary": "Read your notifications, the newest first",
         "security": [
           {
@@ -8314,7 +8314,7 @@
       },
       "post": {
         "operationId": "createNotifications",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Mark the account's notifications as read”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope notifications mark-read` covers this operation. No equivalent MCP tool.", "issue": 1245, "expires": "2027-04-01"}},
         "summary": "Mark the account's notifications as read",
         "security": [
           {
@@ -8422,7 +8422,7 @@
     "/api/v1/workspaces": {
       "get": {
         "operationId": "readTenants",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Read workspaces visible to the caller”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope workspace list` covers this operation. No equivalent MCP tool.", "issue": 1246, "expires": "2027-04-01"}},
         "summary": "Read workspaces visible to the caller",
         "security": [
           {
@@ -8490,7 +8490,7 @@
       },
       "post": {
         "operationId": "createTenants",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Create workspaces visible to the caller”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope workspace create` covers this operation. No equivalent MCP tool.", "issue": 1246, "expires": "2027-04-01"}},
         "summary": "Create workspaces visible to the caller",
         "security": [
           {
@@ -8629,7 +8629,7 @@
     "/api/v1/workspaces/{workspaceId}": {
       "patch": {
         "operationId": "updateTenant",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Update workspace details”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope workspace rename` covers this operation. No equivalent MCP tool.", "issue": 1246, "expires": "2027-04-01"}},
         "summary": "Update workspace details",
         "security": [
           {
@@ -8749,7 +8749,7 @@
       },
       "get": {
         "operationId": "readTenant",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Read workspace details”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope workspace show` covers this operation. No equivalent MCP tool.", "issue": 1246, "expires": "2027-04-01"}},
         "summary": "Read workspace details",
         "security": [
           {
@@ -8939,7 +8939,7 @@
     "/api/v1/workspaces/{workspaceId}/artifacts": {
       "get": {
         "operationId": "findTenantArtifacts",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Find an artifact in a workspace, for its administrator”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope workspace artifacts` covers this operation. No equivalent MCP tool.", "issue": 1246, "expires": "2027-04-01"}},
         "summary": "Find an artifact in a workspace, for its administrator",
         "security": [
           {
@@ -9088,7 +9088,7 @@
     "/api/v1/workspaces/{workspaceId}/members": {
       "get": {
         "operationId": "readTenantMembers",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Read workspace membership”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope workspace members list` covers this operation. No equivalent MCP tool.", "issue": 1246, "expires": "2027-04-01"}},
         "summary": "Read workspace membership",
         "security": [
           {
@@ -9229,7 +9229,7 @@
       },
       "put": {
         "operationId": "setTenantMembers",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Set workspace membership”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope workspace members add` covers this operation. No equivalent MCP tool.", "issue": 1246, "expires": "2027-04-01"}},
         "summary": "Set workspace membership",
         "security": [
           {
@@ -9389,7 +9389,7 @@
     "/api/v1/workspaces/{workspaceId}/sharing-defaults": {
       "get": {
         "operationId": "readTenantSharingDefaults",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Read workspace sharing defaults”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope workspace defaults show` covers this operation. No equivalent MCP tool.", "issue": 1246, "expires": "2027-04-01"}},
         "summary": "Read workspace sharing defaults",
         "security": [
           {
@@ -9492,7 +9492,7 @@
       },
       "put": {
         "operationId": "setTenantSharingDefaults",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Set workspace sharing defaults”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope workspace defaults set` covers this operation. No equivalent MCP tool.", "issue": 1246, "expires": "2027-04-01"}},
         "summary": "Set workspace sharing defaults",
         "security": [
           {
@@ -9637,7 +9637,7 @@
     "/api/v1/workspaces/{workspaceId}/viewer-access": {
       "get": {
         "operationId": "readTenantViewerAccess",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Read whether viewers may edit a workspace's artifacts”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope workspace defaults show` covers this operation. No equivalent MCP tool.", "issue": 1246, "expires": "2027-04-01"}},
         "summary": "Read whether viewers may edit a workspace's artifacts",
         "security": [
           {
@@ -9750,7 +9750,7 @@
       },
       "put": {
         "operationId": "setTenantViewerAccess",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Set whether viewers may edit a workspace's artifacts”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope workspace defaults set` covers this operation. No equivalent MCP tool.", "issue": 1246, "expires": "2027-04-01"}},
         "summary": "Set whether viewers may edit a workspace's artifacts",
         "security": [
           {
@@ -9978,7 +9978,7 @@
       },
       "post": {
         "operationId": "createFolders",
-        "x-agent": {"exempt": {"reason": "No MCP tool provides “Create a folder”.", "issue": 0, "expires": "2027-04-01"}},
+        "x-agent": {"exempt": {"reason": "CLI `reslope folders create` covers this operation. No equivalent MCP tool.", "issue": 1242, "expires": "2027-04-01"}},
         "summary": "Create a folder",
         "security": [
           {

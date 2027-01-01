@@ -21,7 +21,10 @@ export function validExemption(value, today) {
   return Number.isFinite(+date) && day(date) === value.expires && value.expires >= today;
 }
 
-export function checkParity(entries, tools, commands, today, aliases = {}) {
+// These tools specialize the same operation. The guide is a local MCP resource.
+const aliases = { reslope_feedback: "listAgentThreads", reslope_templates: "searchArtifacts" };
+
+export function checkParity(entries, tools, commands, today) {
   const failures = [], exemptions = [], seen = new Set(), mapped = new Set();
   let covered = 0;
   for (const { file, operation, method, path, security, agent } of entries) {
@@ -50,7 +53,7 @@ export function checkParity(entries, tools, commands, today, aliases = {}) {
   for (const operation of tools) {
     if (mapped.has(operation)) continue;
     const target = aliases[operation];
-    if (target && (target === "/for-agents.md" || entries.some(e => e.operation === target && mapped.has(e.agent?.mcp)))) continue;
+    if (operation === "reslope_guide" || (target && entries.some(e => e.operation === target && mapped.has(e.agent?.mcp)))) continue;
     failures.push({ file: manifest, operation, reason: "Orphan MCP tool" });
   }
   return { covered, total: entries.length, coverage: entries.length ? +(100 * covered / entries.length).toFixed(2) : 0, failures, exemptions };
@@ -78,14 +81,13 @@ async function main() {
   // Run the source CLI, so a stale distribution cannot keep a removed command alive.
   const help = execFileSync(process.execPath, ["-e", 'import {run} from "./cli/src/cli.ts"; await run(["help","--json"])'], { encoding: "utf8" });
   const commands = new Set(JSON.parse(help).commands.map(item => item.command));
-  const aliases = { reslope_guide: "/for-agents.md", reslope_feedback: "listAgentThreads", reslope_templates: "searchArtifacts" };
-  const report = checkParity(entries, tools, commands, today, aliases);
+  const report = checkParity(entries, tools, commands, today);
   // Report duplicate fragment routes before the OpenAPI generator asserts on them.
   if (report.failures.some(f => f.reason.includes("duplicate"))) return print(report, today);
   const { default: document } = await import("./migration/openapi.mjs");
   const fragments = new Set(entries.map(e => e.method + " " + e.path));
   const generated = operations("scripts/migration/openapi.mjs", document.paths).filter(e => !fragments.has(e.method + " " + e.path));
-  const all = checkParity([...entries, ...generated], tools, commands, today, aliases);
+  const all = checkParity([...entries, ...generated], tools, commands, today);
   report.failures = all.failures;
   report.generated = { covered: all.covered - report.covered, total: generated.length };
   report.exemptions = all.exemptions;
@@ -98,8 +100,9 @@ function print(report, today) {
     console.error("::error file=" + file + ",title=Agent parity::" + (operation + " — " + reason).replaceAll("%", "%25").replaceAll("\n", "%0A").replaceAll("\r", "%0D"));
   }
   const message = summary(report, today);
-  if (process.argv.includes("--summary")) appendFileSync(process.env.GITHUB_STEP_SUMMARY, message);
-  console.log(process.argv.includes("--json") ? JSON.stringify(report) : message.split("\n")[2]);
+  const summarize = process.argv.includes("--summary");
+  if (summarize && process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, message);
+  console.log(process.argv.includes("--json") ? JSON.stringify(report) : summarize ? message : message.split("\n")[2]);
   if (report.failures.length) process.exitCode = 1;
 }
 

@@ -247,7 +247,7 @@ Build HTTP, MCP and CLI access first. A UI is optional. CI enforces this in thre
   with both surfaces divided by all JSON route operations, including exemptions.
   The generator also checks retrieval and template mappings separately.
   `reslope_feedback` and `reslope_templates` specialize thread listing and search.
-  `reslope_guide` reads the standalone publishing guide.
+  `reslope_guide` serves the standalone `reslope://guide` resource.
 - `bun run check:architecture` checks web and shared client requests against
   OpenAPI. Keep browser navigation within the router. Use the client for API
   calls and avoid server actions. A missing surface, session-only operation or
@@ -255,7 +255,8 @@ Build HTTP, MCP and CLI access first. A UI is optional. CI enforces this in thre
   date. Replace the exemption with a mapping before it expires.
 - `bun run check:agent-acceptance-changed` requires changes under
   `packages/contracts/routes/**`, `src/lib/**` or `apps/api/src/**` to add or
-  modify a `test/agent-acceptance/**/*.test.ts` scenario. Run
+  modify a scenario or harness under `test/agent-acceptance/**/*.ts` or the
+  shared `test/remote-mcp/session.ts` harness. Deletions do not count. Run
   `bun run test:agent-acceptance` locally. CI compares the PR head with its
   merge base, pushes with the prior tip, and manual promotions with main.
   On main a manual run checks the last commit. There is no opt-out.

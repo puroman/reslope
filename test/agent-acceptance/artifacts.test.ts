@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
-import { member } from "../remote-mcp/session";
+import { createComment } from "@/lib/comments/service";
+import { member, origin } from "../remote-mcp/session";
 
 async function publish() {
   const owner = await member("author");
@@ -26,7 +27,31 @@ it("grants and withdraws another reader's access through MCP", async () => {
   await reader.refused("read", { slug });
 });
 
-it("shows an empty discussion for a new publication", async () => {
+it("updates the same address and keeps the previous version readable", async () => {
   const { owner, slug } = await publish();
-  expect(await owner.ok("comments_list", { slug })).toMatchObject({ slug, items: [], total: 0 });
+  const before = await owner.ok("read", { slug });
+  const after = await owner.ok("update", { slug, expected_version: before.versionId, html: "<h1>Salt marsh</h1>" });
+  expect(after.versionId).not.toBe(before.versionId);
+  expect(await owner.ok("read", { slug })).toMatchObject({ versionId: after.versionId, text: expect.stringContaining("Salt marsh") });
+  expect((await owner.ok("read", { slug, version_id: before.versionId })).text).toContain("Marsh orchids");
+});
+
+it("finds a reader's comment, resolves it and reopens it through MCP", async () => {
+  const { owner, slug } = await publish();
+  const info = await owner.ok("get_artifact", { slug });
+  // Thread creation is still CLI/HTTP only (#1249). Seed the incoming review.
+  const request = new Request(origin + "/api/v1/artifacts/" + slug + "/comments", { method: "POST", headers: owner.headers });
+  const { detail } = await createComment(request, slug, {
+    scope: { siteId: info.site.id, versionId: info.version.id, entry: { kind: "main" } },
+    body: "Check the species name", clientRequestId: crypto.randomUUID(),
+    anchor: { schemaVersion: 1, filePath: "index.html", kind: "document" },
+  });
+  const { items } = await owner.ok("comments_list", { slug, aggregate: true });
+  expect(items).toMatchObject([{ threadId: detail.thread.id }]);
+  const thread = { slug, thread_id: items[0].threadId };
+  for (const status of ["resolved", "open"]) {
+    const before = await owner.ok("comment_read", thread);
+    await owner.ok("comment_status", { ...thread, status, expected_revision: before.thread.revision });
+    expect((await owner.ok("comment_read", thread)).thread.resolution.status).toBe(status);
+  }
 });
