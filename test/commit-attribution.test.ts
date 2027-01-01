@@ -1,0 +1,29 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { resolve } from "node:path";
+import { expect, test } from "vitest";
+
+test("commit checks allow human collaborators and reject agent attribution", () => {
+  const cwd = mkdtempSync(resolve(tmpdir(), "attribution-"));
+  const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=Pat", "-c", "user.email=pat@example.org", "-c", "commit.gpgSign=false", ...args], { cwd });
+  const check = () => execFileSync(process.execPath, [resolve("scripts/check-commit-msg.mjs"), "HEAD^"], { cwd, stdio: "pipe" });
+  try {
+    git("init", "-q");
+    git("commit", "--allow-empty", "-sm", "Base");
+    git("branch", "side");
+    git("commit", "--allow-empty", "-sm", "Document Claude", "-m", "Co-authored-by: Alex <alex@example.org>");
+    expect(check).not.toThrow();
+    git("switch", "-q", "side");
+    git("commit", "--allow-empty", "-sm", "Side");
+    git("switch", "-q", "-");
+    git("merge", "-q", "side", "-m", "Merge side", "-m", "Co-Authored-By: Claude Code <noreply@anthropic.com>");
+    expect(check).toThrow(/human/i);
+    git("commit", "--allow-empty", "-sm", "Change", "-m", "Co-authored-by: Claude <noreply@anthropic.com>");
+    expect(check).toThrow(/human/i);
+    git("commit", "--allow-empty", "-sm", "Change", "--author=Codex <codex@openai.com>");
+    expect(check).toThrow(/human/i);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});

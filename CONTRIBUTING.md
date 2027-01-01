@@ -145,6 +145,10 @@ regular expression's `source`. Remove it when either project fixes this.
 
 ## Submit a pull request
 
+AI-assisted contributions are welcome. Use the name and email of the person running
+the agent as the Git author. Reserve `Co-authored-by:` trailers for human collaborators.
+You can describe how you used AI in the PR.
+
 Use `git commit -s -m "fix: …"` to add your name and email in a `Signed-off-by:`
 trailer to every commit. This certifies under the
 [Developer Certificate of Origin](https://developercertificate.org) that you wrote
