@@ -1,18 +1,16 @@
-name: Design
-# What keeps every screen on the design system. Quick, and apart from check.yml, so that it also runs while that one is off.
+# Keep Check for push failure tracking. Direct dependencies preserve the required job names.
+name: Check
 on:
   pull_request:
+    types: [opened, synchronize, reopened, edited]
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, dev]
 permissions:
   contents: read
 concurrency:
-  group: design-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-env:
-  E2E_CHROME: /usr/bin/google-chrome
-  E2E_CHROME_NO_SANDBOX: 1
 jobs:
   changes:
     runs-on: ubuntu-latest
@@ -31,10 +29,10 @@ jobs:
         run: |
           ui=true
           if [[ "$GITHUB_EVENT_NAME" == pull_request && "$GITHUB_BASE_REF" != main ]]; then
+            if git rev-parse --verify -q HEAD^1 >/dev/null; then BASE=HEAD^1; fi
             files=$(git diff --name-only --no-renames "$BASE" HEAD -- \
-              apps/ packages/ src/lib/documents/ src/lib/standalone-page.ts src/lib/viewing/ \
-              src/lib/site-preview.ts src/styles/ public/ website/ test/design-gallery/ 'test/design-*' \
-              scripts/design/ .github/workflows/design.yml package.json bun.lock stylelint.config.mjs \
+              apps/ packages/ src/ public/ website/ test/design-gallery/ 'test/design-*' \
+              scripts/design/ .github/workflows/ package.json bun.lock bunfig.toml stylelint.config.mjs \
               eslint.config.mjs 'tsconfig*')
             if [[ -z "$files" ]]; then ui=false; fi
           fi
@@ -57,24 +55,34 @@ jobs:
     needs: changes
     if: needs.changes.outputs.ui == 'true'
     runs-on: ubuntu-latest
-    container:
-      image: mcr.microsoft.com/playwright:v1.52.0-noble@sha256:891f067b28ce2b6ee763aca5ec49b16cede0c87eb35bf01c4f2d86d52cbf3af7
-    env:
+    container: &gallery-container
+      image: &gallery-image mcr.microsoft.com/playwright:v1.52.0-noble@sha256:891f067b28ce2b6ee763aca5ec49b16cede0c87eb35bf01c4f2d86d52cbf3af7
+    env: &gallery-env
+      E2E_CHROME_NO_SANDBOX: 1
       TZ: UTC
       LANG: C.UTF-8
       LC_ALL: C.UTF-8
       CHROME: chrome-headless-shell@159.0.8154.112
     steps:
-      - uses: actions/checkout@v4
+      - &gallery-checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       # The Playwright image includes git and curl. Bun setup also needs unzip.
-      - run: apt-get update && apt-get install -y --no-install-recommends unzip
-      - uses: oven-sh/setup-bun@v2
-      - run: bun install --frozen-lockfile
-      - uses: actions/cache@v4
+      - &unzip
+        run: apt-get update && apt-get install -y --no-install-recommends unzip
+      - &bun
+        uses: oven-sh/setup-bun@v2
+      - &install
+        run: bun install --frozen-lockfile
+      - &chrome-cache
+        uses: actions/cache@v4
         with:
           path: /tmp/gallery-chrome
           key: gallery-linux-amd64-${{ env.CHROME }}
-      - run: |
+      - &chrome-install
+        run: |
+          test -x node_modules/.bin/browsers || { echo "::error::Missing @puppeteer/browsers binary"; exit 1; }
           chrome=$(bun node_modules/.bin/browsers install "$CHROME" --path /tmp/gallery-chrome --format '{{path}}')
           echo "E2E_CHROME=$chrome" >> "$GITHUB_ENV"
       - run: bun run check:gallery
@@ -84,7 +92,51 @@ jobs:
           name: gallery
           path: test-results/gallery
           if-no-files-found: ignore
+  # Temporary evidence for #1202. Remove this job and its gate entry after verification.
+  verify-gallery:
+    if: github.event.pull_request.number == 1202 && github.head_ref == 'ci/design-deterministic'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    container: *gallery-container
+    env: *gallery-env
+    steps:
+      - *gallery-checkout
+      - *unzip
+      - *bun
+      - *install
+      - *chrome-cache
+      - *chrome-install
+      - name: Generate a fresh reference set
+        env:
+          GALLERY_IMAGE: *gallery-image
+        run: |
+          rm -rf test/design-gallery/pictures
+          bun run update:gallery
+      - uses: actions/upload-artifact@v4
+        with:
+          name: generated-gallery-baselines
+          path: test/design-gallery/pictures
+          if-no-files-found: error
+      - name: Require five independent passes against the generated set
+        run: |
+          failed=0
+          for pass in 1 2 3 4 5; do
+            echo "::group::Pass $pass/5 vs generated-gallery-baselines (env -i, no secrets or tokens)"
+            if env -i PATH="$PATH" HOME="$HOME" TZ=UTC LANG=C.UTF-8 LC_ALL=C.UTF-8 \
+                E2E_CHROME="$E2E_CHROME" E2E_CHROME_NO_SANDBOX=1 bun run check:gallery; then
+              echo "Pass $pass/5 succeeded"
+            else
+              failed=$((failed + 1))
+              echo "::error::Pass $pass/5 failed"
+            fi
+            echo "::endgroup::"
+          done
+          echo "$((5 - failed))/5 passed against generated-gallery-baselines"
+          test "$failed" -eq 0
   panels:
+    env: &host-chrome
+      E2E_CHROME: /usr/bin/google-chrome
+      E2E_CHROME_NO_SANDBOX: 1
     needs: changes
     if: needs.changes.outputs.ui == 'true'
     runs-on: ubuntu-latest
@@ -95,6 +147,7 @@ jobs:
       - run: bun run --cwd apps/web build
       - run: bun test --timeout 120000 ./apps/web/test/contrast.test.mts
   website:
+    env: *host-chrome
     needs: changes
     if: needs.changes.outputs.ui == 'true'
     runs-on: ubuntu-latest
@@ -113,3 +166,167 @@ jobs:
           name: website
           path: website/dist
           include-hidden-files: true
+
+  static:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Reads the version from packageManager in package.json.
+      - uses: oven-sh/setup-bun@v2
+      - if: github.event_name == 'pull_request'
+        run: bun run check:commit-msg "${{ github.event.pull_request.base.sha }}"
+      - run: bun scripts/check-fork-ci.mjs
+      - run: bun install --frozen-lockfile
+      - run: bun install --frozen-lockfile --cwd cli
+      # Both advisories are in minimatch 10, which Expo's fingerprint tool uses on a developer's computer. No version in its range
+      # has the fix. Remove them when Expo moves to minimatch 11.
+      - run: bun audit --prod --ignore=GHSA-g3hv-75wg-m249 --ignore=GHSA-c859-jr93-m5j4 && bun audit --prod --cwd cli
+      - run: sh scripts/check-cli-install.sh
+      - run: bun run check:readme && bun run check:tokens && bun run generate:openapi && bun run check:architecture
+      - run: bun run typecheck && bun run lint
+      - run: sudo apt-get update && sudo apt-get install -y libarchive-dev
+      - run: bun run build:archive && bun run build
+      - run: bun run check:licenses
+        env:
+          # Use the actual PR head, excluding GitHub's synthetic merge commit.
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+
+  unit:
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Reads the version from packageManager in package.json.
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun install --frozen-lockfile --cwd cli
+      - run: sudo apt-get update && sudo apt-get install -y libarchive-dev
+      - run: bun run build:archive
+      # Generate the mobile types normally prepared by prelint.
+      - run: bun run --cwd apps/mobile types
+      # Without E2E_CHROME the browser tests are skipped.
+      - run: bun scripts/unit-shards.mjs ${{ strategy.job-total }} ${{ strategy.job-index }}
+        env:
+          E2E_CHROME: /usr/bin/google-chrome
+
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Reads the version from packageManager in package.json.
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun install --frozen-lockfile --cwd cli
+      - run: sudo apt-get update && sudo apt-get install -y libarchive-dev
+      - run: bun run build:archive
+      - run: make test-pg
+
+  electron:
+    name: electron (${{ matrix.group }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Keep test:electron as the complete list. Each runner excludes the other runner's files.
+          - group: links
+            ignore: '**/{electron,sign-in,send}.test.mts'
+          - group: sessions
+            ignore: '**/{local-screens,open}.test.mts'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Reads the version from packageManager in package.json.
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun install --frozen-lockfile --cwd cli
+      - run: sudo apt-get update && sudo apt-get install -y libarchive-dev
+      - run: bun run build:archive
+      - run: bun scripts/check-electron-shards.mjs
+      # Openbox is for the test that minimises the window.
+      - run: sudo apt-get install -y --no-install-recommends openbox
+      # Ubuntu blocks the user namespaces that Chromium's sandbox needs. The test must run with that sandbox.
+      # This step stays last, because it lifts the limit for the rest of the job.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 && xvfb-run -a bun run --cwd apps/desktop test:electron --path-ignore-patterns='${{ matrix.ignore }}'
+
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Reads the version from packageManager in package.json.
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun install --frozen-lockfile --cwd cli
+      - run: sudo apt-get update && sudo apt-get install -y libarchive-dev
+      # Packing the CLI in the static job builds it only on that runner.
+      - run: bun run --cwd cli build
+      - run: bun run build:archive && bun run build
+      - run: bun run --cwd apps/api test:transport
+      - run: RESLOPE_CLI_SERVER_TEST=1 bun --bun vitest run test/cli-server.integration.test.ts
+      - run: RESLOPE_RELEASED_SERVERS_TEST=1 bun --bun vitest run test/released-servers.integration.test.ts
+      - run: bun run --cwd cli test
+      - run: bun run --cwd apps/web test:ssr
+      - run: bun run --cwd apps/web test:desktop
+        env:
+          E2E_CHROME: /usr/bin/google-chrome
+          E2E_CHROME_NO_SANDBOX: 1
+      - run: bun run --cwd apps/desktop typecheck && bun run --cwd apps/desktop test
+      # Expo's command line runs on the Node.js of the runner image.
+      - run: bun run --cwd apps/mobile typecheck && bun run --cwd apps/mobile test
+
+  ci-pass:
+    if: always()
+    needs: [static, unit, postgres, electron, integration, changes, rules, components, panels, website, verify-gallery]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Summarize required jobs
+        env:
+          VERIFY: ${{ github.event.pull_request.number == 1202 && github.head_ref == 'ci/design-deterministic' }}
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          summary=$(jq '
+            .changes.outputs.ui as $ui |
+            def expected:
+              if .key == "verify-gallery" and env.VERIFY == "false" then "skipped"
+              elif (.key | IN("rules","components","panels","website")) and $ui == "false" then "skipped"
+              else "success" end;
+            {
+            jobs: map_values(.result),
+            failed_jobs: [to_entries[] | select(.value.result != expected or (.key == "changes" and ($ui | IN("true","false") | not))) | .key]
+          }' <<< "$NEEDS")
+          printf "\`\`\`json\n%s\n\`\`\`\n" "$summary" >> "$GITHUB_STEP_SUMMARY"
+          jq -r '.failed_jobs[] as $job | "::error::\($job) ended with \(.jobs[$job])"' <<< "$summary"
+          jq -e '.failed_jobs == []' <<< "$summary" > /dev/null
+      - name: Check the source of PRs into main
+        if: always() && github.event_name == 'pull_request'
+        env:
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          if [[ "$GITHUB_BASE_REF" == main ]]; then
+            if [[ "$HEAD_REPO" == "$GITHUB_REPOSITORY" ]]; then
+              case "$GITHUB_HEAD_REF" in
+                dev|promote/?*|hotfix/?*) exit 0 ;;
+              esac
+            fi
+            echo "::error::PRs into main must come from dev, promote/* or hotfix/* in this repository. Retarget this PR to dev."
+            exit 1
+          fi

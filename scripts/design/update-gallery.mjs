@@ -11,7 +11,7 @@ execFileSync("docker", [
   "-v", root + ":/repo:ro", "-v", resolve(root, pictures) + ":/pictures",
   "-v", "reslope-design-cache:/cache", "-w", "/work",
   "-e", "TZ=UTC", "-e", "LANG=C.UTF-8", "-e", "LC_ALL=C.UTF-8",
-  "-e", "E2E_CHROME_NO_SANDBOX=1", "-e", "CHROME=" + chrome,
+  "-e", "GALLERY_IMAGE=" + image, "-e", "E2E_CHROME_NO_SANDBOX=1", "-e", "CHROME=" + chrome,
   "-e", "VERSION=" + packageManager.replace("bun@", ""),
   image, "bash", "-euo", "pipefail", "-c", `
     export PATH="/cache/bun-$VERSION:$PATH" BUN_INSTALL_CACHE_DIR=/cache/packages

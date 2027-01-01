@@ -21,9 +21,6 @@ const PAGES: { name: string; app: string; size: readonly [number, number]; query
   ...Object.entries({ library: "/", inbox: "/notifications", templates: "/templates", settings: "/settings" })
     .flatMap(([name, screen]) => ["ios", "android"].map(app => ({ name, app, size: PHONE, query: { screen } }))),
 ];
-/** The sample data counts back from now. */
-const NOON = Date.UTC(2027, 0, 1, 12);
-
 /** Takes pictures until two in a row are the same. */
 async function still(page: Page) {
   let last = Buffer.alloc(0);
@@ -52,13 +49,7 @@ test("whole pages of the apps match their pictures in light and dark", async t =
   await each(THEMES.flatMap(theme => PAGES.map(each => ({ theme, ...each }))), async ({ theme, name, app, size: [width, height], query, show }) => {
     const page = await browser.newPage({ type: "window" }), id = `${app}-${name}-${theme}`;
     page.on("pageerror", error => errors.push(`${id}: ${error}`));
-    await page.setViewport({ width, height });
-    await setGalleryMedia(page, theme);
-    await page.evaluateOnNewDocument(noon => {
-      const Real = Date;
-      // For the page it is always the same moment.
-      Date = class extends Real { constructor(...at: []) { super(...(at.length ? at : [noon] as unknown as [])); } static now() { return noon; } } as DateConstructor;
-    }, NOON);
+    await setGalleryMedia(page, theme, { width, height });
     const address = new URL(app.replace("-phone", "") + ".html", pathToFileURL(apps + "/"));
     address.search = String(new URLSearchParams({ theme, ...query }));
     await page.goto(address.href);

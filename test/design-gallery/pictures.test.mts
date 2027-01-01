@@ -17,8 +17,7 @@ test("the gallery matches its Linux Chrome pictures in light and dark", async t 
   await page.evaluateOnNewDocument(trackGallery);
   const pictures = new Map<string, Buffer>();
   for (const mode of ["light", "dark"]) {
-    await page.setViewport({ width: 1120, height: 900, deviceScaleFactor: 1 });
-    await setGalleryMedia(page, mode);
+    await setGalleryMedia(page, mode, { width: 1120, height: 900 });
     await page.goto(url);
     await page.waitForSelector(".gallery-columns");
     await page.addStyleTag({ content: stillStyle });
@@ -30,7 +29,7 @@ test("the gallery matches its Linux Chrome pictures in light and dark", async t 
     const panel = await page.waitForSelector('.gallery-artifact[data-tone="dark"]');
     pictures.set(mode + "-dark-artifact", Buffer.from(await panel!.screenshot()));
 
-    await page.setViewport({ width: 800, height: 480 });
+    await page.setViewport({ width: 800, height: 480, deviceScaleFactor: 1 });
     await page.evaluate(tone => {
       window.scrollTo(0, 0);
       document.body.classList.add("gallery-stage");
@@ -77,6 +76,5 @@ test("the gallery matches its Linux Chrome pictures in light and dark", async t 
     assert.deepEqual(await page.evaluate(() => window.recordGallery()), [], "Unpictured design components");
   }
   assert.deepEqual(errors, []);
-  // Allow only isolated antialiasing differences along curved edges.
-  await compare(pictures, baselines, output, { shades: 3, pixels: 8 });
+  await compare(pictures, baselines, output);
 });

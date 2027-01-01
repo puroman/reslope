@@ -20,8 +20,8 @@ for (const path of new Bun.Glob(".github/workflows/*.{yml,yaml}").scanSync()) {
   assert(!/\bsecrets\s*[.\[]|\$\{\{[^}]*\bsecrets\b/i.test(content), `${path}: PRs cannot depend on secrets`);
 }
 
-// There are no optional jobs. A skip must never silently remove a required check.
-const { jobs } = Bun.YAML.parse(await Bun.file(".github/workflows/check.yml").text());
+// Exercise the actual summary script, including the two intentional skip conditions.
+const { jobs } = Bun.YAML.parse(await Bun.file(".github/workflows/design.yml").text());
 const gate = jobs["ci-pass"];
 assert.equal(gate.if, "always()");
 const required = Object.keys(jobs).filter(name => name !== "ci-pass");
@@ -29,13 +29,23 @@ assert.deepEqual(gate.needs.toSorted(), required.toSorted());
 const summary = gate.steps.find(step => step.name === "Summarize required jobs");
 assert(!summary.if && !summary["continue-on-error"], "ci-pass must enforce the summary");
 assert.equal(summary.env.NEEDS, "${{ toJSON(needs) }}");
-const needs = Object.fromEntries(required.map(name => [name, { result: "success" }]));
-for (const name of required) {
-  for (const result of ["skipped", "failure", "cancelled", "success"]) {
-    needs[name].result = result;
-    const run = Bun.spawnSync(["bash", "-e", "-c", summary.run], {
-      env: { PATH: process.env.PATH, NEEDS: JSON.stringify(needs), GITHUB_STEP_SUMMARY: "/dev/null" },
-    });
-    assert.equal(run.success, result === "success", `ci-pass mishandled ${name} ${result}: ${run.stderr}`);
+const design = ["rules", "components", "panels", "website"];
+assert.equal(summary.env.VERIFY, "${{ " + jobs["verify-gallery"].if + " }}");
+for (const ui of ["true", "false"]) for (const verify of ["true", "false"]) {
+  const needs = Object.fromEntries(required.map(name => {
+    const skip = design.includes(name) && ui === "false" || name === "verify-gallery" && verify === "false";
+    return [name, { result: skip ? "skipped" : "success" }];
+  }));
+  const passes = (outputs = { ui }) => Bun.spawnSync(["bash", "-e", "-c", summary.run], {
+    env: { PATH: process.env.PATH, VERIFY: verify, NEEDS: JSON.stringify({ ...needs, changes: { ...needs.changes, outputs } }), GITHUB_STEP_SUMMARY: "/dev/null" },
+  }).success;
+  assert(!passes({ ui: "" }), "changes must emit a decision");
+  for (const name of required) {
+    const expected = needs[name].result;
+    for (const result of ["skipped", "failure", "cancelled", "success"]) {
+      needs[name].result = result;
+      assert.equal(passes(), result === expected, `ci-pass mishandled ${name} ${result} (ui=${ui}, verify=${verify})`);
+    }
+    needs[name].result = expected;
   }
 }
