@@ -1,13 +1,5 @@
-import { themes, type InstanceTheme } from "./look.mjs";
-export { isInstanceMark } from "./portable/mark";
-
-export function isInstanceColor(value: unknown): value is string {
-  return typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value);
-}
-
-export function isInstanceTheme(value: unknown): value is InstanceTheme {
-  return typeof value === "string" && Object.hasOwn(themes, value);
-}
+import type { InstanceTheme } from "./look.mjs";
+export { isInstanceColor, isInstanceMark, isInstanceTheme } from "./instance-look";
 
 export type BrowserAnalytics = {
   posthog?: { apiKey: string; host: string };

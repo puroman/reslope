@@ -19,6 +19,7 @@
     "./features": "./src/features.ts",
     "./templates": "./src/templates.ts",
     "./names": "./src/names.ts",
+    "./instance-look": "./src/instance-look.ts",
     "./instance": "./src/instance.ts",
     "./look": "./src/look.mjs",
     "./icons": "./src/icons.mjs",

@@ -131,6 +131,15 @@ describe("card pictures", () => {
 describe("doctor.sh", () => {
   const doctor = () => run("scripts/deploy/doctor.sh");
 
+  it("checks the look without installed workspace dependencies", () => {
+    cpSync("packages/contracts/src", at("packages/contracts/src"), { recursive: true });
+    const settings = read(".env") + 'RESLOPE_INSTANCE_COLOR="#1e3a8a"\nRESLOPE_INSTANCE_THEME=warm\n';
+    env(settings + 'RESLOPE_INSTANCE_MARK="M2 2H22L12 22Z"\n');
+    expect(doctor()).toMatchObject({ status: 0 });
+    env(settings + 'RESLOPE_INSTANCE_MARK="M1"\n');
+    expect(doctor()).toMatchObject({ status: 1, output: expect.stringContaining("RESLOPE_INSTANCE_MARK") });
+  });
+
   it("accepts a complete .env and checks the gateway", () => {
     expect(doctor()).toMatchObject({ status: 0 });
     expect(calls()).toContain("gateway caddy validate");
