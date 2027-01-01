@@ -323,6 +323,10 @@ To file new work, publish first. To move existing work, skip publication. Use `r
 Reuse IDs only on the same deployment and account. Call `reslope_move` with `slug` and `folder_id` (null for
 Unfiled). Check `ok`, `slug` and `folderId`.
 
+If no folder fits, create one with `reslope_folder_create` and `name`. `reslope_folder_import` adds several folders
+and files artifacts in one call; check its `report`. Delete a folder only on request, with `reslope_folder_delete`.
+Its artifacts stay.
+
 ```bash
 reslope folders list --json
 reslope set "<artifact-slug>" --folder "<folder-id>"

@@ -6668,7 +6668,7 @@
       },
       "delete": {
         "operationId": "deleteFolder",
-        "x-agent": {"exempt": {"reason": "CLI `reslope folders delete` covers this operation. No equivalent MCP tool.", "issue": 1242, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_folder_delete", "cli": "folders delete"},
         "summary": "Delete a folder",
         "security": [
           {
@@ -6777,7 +6777,7 @@
     "/api/v1/me/folders/import": {
       "post": {
         "operationId": "createFolderImport",
-        "x-agent": {"exempt": {"reason": "CLI `reslope folders import` covers this operation. No equivalent MCP tool.", "issue": 1242, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_folder_import", "cli": "folders import"},
         "summary": "Add folders that were kept in a browser",
         "security": [
           {
@@ -9978,7 +9978,7 @@
       },
       "post": {
         "operationId": "createFolders",
-        "x-agent": {"exempt": {"reason": "CLI `reslope folders create` covers this operation. No equivalent MCP tool.", "issue": 1242, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_folder_create", "cli": "folders create"},
         "summary": "Create a folder",
         "security": [
           {

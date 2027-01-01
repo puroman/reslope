@@ -96,7 +96,7 @@ The server sends each tool's full description and arguments to the client. In sh
 | Publish and change | `publish`, `update`, `edit`, `fork_options`, `fork`, `restore_version`, `delete`, `set_preview` |
 | Upload files | `upload_start`, `upload_link`, `upload_write`, `upload_list`, `upload_status`, `upload_retry`, `upload_cancel`, `operation_status` |
 | Use and manage the template library | `template_search`, `template_get`, `template_use`, `template_source`, `template_save`, `template_update`, `template_delete` |
-| Organize | `tags`, `templates`, `folders`, `move`, `pins`, `pin`, `unpin`, `set_lifecycle`, `set_official`, `clear_official` |
+| Organize | `tags`, `templates`, `folders`, `folder_create`, `folder_delete`, `folder_import`, `move`, `pins`, `pin`, `unpin`, `set_lifecycle`, `set_official`, `clear_official` |
 | Control access and ownership | `get_visibility`, `set_visibility`, `get_main_sharing`, `set_main_sharing`, `get_comment_settings`, `set_comment_settings`, `views`, `set_data_copy`, `transfer_ownership` |
 | Manage separate links | `share`, `update_share`, `share_invite`, `share_uninvite`, `revoke_share` |
 | Open links and passcodes | `open_share`, `unlock` |
@@ -108,7 +108,7 @@ The server sends each tool's full description and arguments to the client. In sh
 
 To read through a passcode, call `unlock` with it once, then pass the returned `unlock_proof` to the reading tools. For a separate link, pass its token as `share_token` too. The proof works for 12 hours, or until the passcode is replaced.
 
-With `folder_id` in place of `slug`, `tags` shows or replaces the tags of one of your folders, which the pages call collections. `folders` lists them, and with `tags` only the folders that have every one.
+With `folder_id` in place of `slug`, `tags` shows or replaces the tags of one of your folders, which the pages call collections. `folders` lists them, and with `tags` only the folders that have every one. `folder_create` adds one, `folder_delete` removes one that is not shared and leaves its artifacts unfiled, and `folder_import` adds several and files artifacts in them.
 
 `workspaces` works for every connected account. The other workspace tools have the same rules as the [HTTP API](RBAC.md#http-api): an administrator's personal token with the scope `workspaces`, or `admin` to create or disable one. Get such a token with `reslope login --allow workspaces`. Connections made by signing in from the client are refused. The operator token works too, except for the defaults.
 

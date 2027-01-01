@@ -161,12 +161,12 @@ signed-in person | Prepare a personal shortcut to an artifact | GET /api/v1/arti
 signed-in person | See what a personal shortcut opens now | GET /api/v1/launch/{id}/{account} | shortcuts resolve | reslope_shortcut_resolve
 signed-in person | List folders | GET /api/v1/me/folders | folders list | reslope_folders
 signed-in person | Move an artifact to a folder | PUT /api/v1/me/folders/assignments | set --folder | reslope_move
-signed-in person | Create a folder | POST /api/v1/me/folders | folders create | -
+signed-in person | Create a folder | POST /api/v1/me/folders | folders create | reslope_folder_create
 signed-in person | Rename a folder | PATCH /api/v1/me/folders/{id} | folders rename | -
 signed-in person | Show and replace the tags of a folder | GET /api/v1/me/folders, PATCH /api/v1/me/folders/{id} | folders tags --clear | reslope_tags
 signed-in person | Find folders by tag | GET /api/v1/me/folders | folders list --tag | reslope_folders
-signed-in person | Delete a folder | DELETE /api/v1/me/folders/{id} | folders delete --yes --dry-run | -
-signed-in person | Restore folders from a file | POST /api/v1/me/folders/import | folders import --dry-run | -
+signed-in person | Delete a folder | DELETE /api/v1/me/folders/{id} | folders delete --yes --dry-run | reslope_folder_delete
+signed-in person | Restore folders from a file | POST /api/v1/me/folders/import | folders import --dry-run | reslope_folder_import
 signed-in person | Save folders and what is in them to a file | GET /api/v1/me/folders | folders export --out | -
 signed-in person | List pinned artifacts | GET /api/v1/me/pins | pins list | reslope_pins
 signed-in person | Pin or unpin | PUT /api/v1/me/pins/{slug}, DELETE /api/v1/me/pins/{slug}, POST /api/v1/me/pins | pins add, pins remove | reslope_pin, reslope_unpin
