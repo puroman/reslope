@@ -12,7 +12,7 @@ const folderOf = (name: string) => dirname(createRequire(join(app, "package.json
 const library = folderOf("react-native-webview");
 const patches = (await json(join(repository, "package.json"))).patchedDependencies as Record<string, string>;
 
-for (const [name, files] of [["react-native-webview", 6], ["expo-sharing", 2], ["@expo/ui", 3]] as const) {
+for (const [name, files] of [["react-native-webview", 6], ["expo-sharing", 2], ["expo-navigation-bar", 1], ["@expo/ui", 3]] as const) {
   const library = folderOf(name), { version } = await json(join(library, "package.json"));
 
   it(`patches exactly the installed version of ${name}, which is Expo's`, async () => {

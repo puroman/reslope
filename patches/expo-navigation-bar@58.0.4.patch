@@ -1,0 +1,14 @@
+diff --git a/android/src/main/java/expo/modules/navigationbar/NavigationBarModule.kt b/android/src/main/java/expo/modules/navigationbar/NavigationBarModule.kt
+--- a/android/src/main/java/expo/modules/navigationbar/NavigationBarModule.kt
++++ b/android/src/main/java/expo/modules/navigationbar/NavigationBarModule.kt
+@@ -43,7 +43,9 @@ internal fun Window.setNavigationBarStyle(
+       hasLightBackground -> LightNavigationBarColor
+       else -> DarkNavigationBarColor
+     }
+-  } else {
++  } else if (isNavigationBarContrastEnforced) {
++    // PageEdges disables contrast while the artifact draws behind the buttons.
++    // Keep it off across icon changes. PageEdges restores it on detach.
+     isNavigationBarContrastEnforced = isContrastEnforced
+   }
+ 

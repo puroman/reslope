@@ -215,6 +215,7 @@
     },
   },
   "patchedDependencies": {
+    "expo-navigation-bar@58.0.4": "patches/expo-navigation-bar@58.0.4.patch",
     "expo-sharing@58.0.25": "patches/expo-sharing@58.0.25.patch",
     "@expo/ui@58.2.1": "patches/@expo%2Fui@58.2.1.patch",
     "react-native-webview@14.0.1": "patches/react-native-webview@14.0.1.patch",
