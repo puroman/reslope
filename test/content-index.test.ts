@@ -11,7 +11,7 @@ import { indexCurrentContent, maintainContentIndex } from "@/lib/retrieval/conte
 import * as extractors from "@/lib/retrieval/extract";
 import { commitUploadedVersion, createSite, editSite, forkSite, renameSite, replaceSiteContent, rollbackTo } from "@/lib/sites";
 import { setDescription } from "@/lib/site-details";
-import { getStorage } from "@/lib/storage";
+import { __resetStorageForTests, getStorage } from "@/lib/storage";
 import { setSiteTags } from "@/lib/tags";
 import { completeUploadSession, createUploadSession } from "@/lib/upload-session";
 import { folderFiles, minimalPdf, testAudit } from "./helpers";
@@ -39,6 +39,7 @@ afterEach(async () => {
   for (const id of siteIds) await rbacQuery("DELETE FROM sites WHERE id=$1", [id]);
   if (siteIds.length) await pruneContentTexts(500);
   await closeDbForTests();
+  __resetStorageForTests();
   rmSync(dir, { recursive: true, force: true });
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
