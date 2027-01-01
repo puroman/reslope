@@ -3,6 +3,7 @@
     "/api/v1/artifacts/{slug}/lifecycle": {
       "put": {
         "operationId": "setArtifactLifecycle",
+        "x-agent": {"mcp": "reslope_set_lifecycle", "cli": "lifecycle set"},
         "summary": "Set artifact lifecycle or Draft",
         "parameters": [
           {
@@ -86,6 +87,7 @@
     "/api/v1/artifacts/{slug}": {
       "get": {
         "operationId": "getArtifact",
+        "x-agent": {"mcp": "reslope_get_artifact", "cli": "info"},
         "summary": "Read artifact metadata and status",
         "description": "A bare request selects the latest version, subject to the reader’s access.",
         "parameters": [
@@ -144,6 +146,7 @@
     "/api/v1/artifacts/{slug}/official": {
       "get": {
         "operationId": "getArtifactOfficialVersion",
+        "x-agent": {"mcp": "reslope_get_artifact", "cli": "versions list"},
         "summary": "Read visible Official version metadata",
         "parameters": [
           {
@@ -186,6 +189,7 @@
     "/api/v1/search": {
       "get": {
         "operationId": "searchArtifacts",
+        "x-agent": {"mcp": "reslope_find", "cli": "find"},
         "summary": "Search discoverable artifacts with status",
         "description": "Full matches rank ahead of partial matches. Each passage belongs to the hit's versionId, which can differ from the recommended version. Send next as cursor with the same query to continue.",
         "parameters": [
@@ -268,6 +272,7 @@
     "/api/v1/artifacts": {
       "get": {
         "operationId": "listPublicArtifacts",
+        "x-agent": {"mcp": "reslope_find", "cli": "find"},
         "summary": "Read the public artifact catalog",
         "responses": {
           "200": {

@@ -3,6 +3,7 @@
     "/api/v1/feed": {
       "get": {
         "operationId": "getFeed",
+        "x-agent": {"mcp": "reslope_find", "cli": "find"},
         "summary": "Read the authenticated artifact directory",
         "description": "Uses the signed-in account’s directory, including its authorized artifacts, counts and filters. It does not accept operator credentials as a user identity.",
         "security": [
@@ -301,6 +302,7 @@
     "/api/v1/explore": {
       "get": {
         "operationId": "getExplore",
+        "x-agent": {"mcp": "reslope_find", "cli": "find"},
         "summary": "Browse publicly listed artifacts",
         "description": "Returns the same public directory for every caller. Cookies and bearer credentials do not affect the results.",
         "security": [],
