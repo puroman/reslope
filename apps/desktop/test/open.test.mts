@@ -1670,6 +1670,8 @@ it("leaves nothing of a signed-out person in a file after the next start, also w
   await says("Signed out of");
   acme.view = north.view + 1;
   await signInAgain(acme);
+  // The view is in front before its initial navigation has finished.
+  await atHome(acme);
   await go(acme, "/s/" + slug);
   assert.equal(await openField(acme), "");
 });
