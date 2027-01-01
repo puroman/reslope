@@ -11,13 +11,13 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Templates | 8 | 0 | 0 |
 | Finding and reading | 28 | 2 | 0 |
 | Versions and status | 6 | 0 | 0 |
-| Access to one artifact | 34 | 0 | 0 |
+| Access to one artifact | 37 | 0 | 0 |
 | Folders, pins, sharing defaults | 23 | 0 | 0 |
 | Comments, likes, notifications | 25 | 0 | 0 |
-| Shared data and live connectors | 16 | 3 | 0 |
+| Shared data and live connectors | 18 | 3 | 0 |
 | Workspaces | 14 | 0 | 0 |
 | Running the server | 29 | 0 | 0 |
-| **All** | 234 | 9 | 0 |
+| **All** | 239 | 9 | 0 |
 
 ## Signing in and accounts
 
@@ -168,6 +168,9 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | List what I can manage | editor | `reslope access managed` |  |
 | See and change who can open someone else's artifact, with a recorded reason | workspace admin | `reslope admin artifacts access show --reason --cursor`, `reslope admin artifacts access set --audience --comments --viewers --out --show-passcode`, `reslope admin artifacts access passcode --reset --out --show-passcode`, `reslope admin artifacts access follow`, `reslope admin artifacts access stop`, `reslope admin artifacts access grant --to --role`, `reslope admin artifacts access revoke --from`, `reslope admin artifacts access links list`, `reslope admin artifacts access links create`, `reslope admin artifacts access links update`, `reslope admin artifacts access links revoke` |  |
 | Look up a person by name or address | signed-in person | `reslope people search` |  |
+| Invite someone to use one private app | editor | `reslope access app invite` |  |
+| List invited people and revoke app access | editor | `reslope access app list`, `reslope access app revoke` |  |
+| Accept an app invitation or leave the app | signed-in person | `reslope access app join`, `reslope access app leave` |  |
 | List separate links | editor | `reslope access links list` | `reslope_get_artifact` |
 | Create a separate link (audience, mode, expiry, version, label) | editor | `reslope access links create` | `reslope_share` |
 | Invite people when creating a link | editor | `reslope access links create --to` |  |
@@ -244,6 +247,8 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 
 | Ability | Who | Command | Agent tool |
 | --- | --- | --- | --- |
+| Discover named artifact actions and their inputs | signed-in person | `reslope actions ls` | `reslope_actions_list` |
+| Run a named artifact action | signed-in person | `reslope actions run --input --operation-key` | `reslope_action_run` |
 | List collections, limits and rules | reader | `reslope data ls` | `reslope_data_read` |
 | Get, list and query documents | reader | `reslope data get`, `reslope data query` | `reslope_data_read` |
 | Look up the people behind the data | reader | `reslope data profiles` | `reslope_data_read` |

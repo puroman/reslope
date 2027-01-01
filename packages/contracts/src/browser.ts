@@ -112,6 +112,8 @@ export interface ArtifactMetadata {
   discussion?: ReaderDiscussion;
   dataLevel?: "admin" | "owner";
   liveSetup?: true;
+  /** This account joined the app through an invitation. */
+  appMember?: true;
   /** As in `PreviewAddress`. Missing from servers before 0.3.12. */
   uses?: string[];
   publicCard?: { description: string | null; imageKey: string | null };
@@ -147,7 +149,9 @@ export type BrowserShare =
     cardImageKey?: string | null;
     discussion?: ReaderDiscussion;
   }
-  | { kind: "login" | "passcode" | "forbidden" | "gone" };
+  | { kind: "invitation"; title: string; inviter: string | null; account: string; accountId: string; joined: boolean }
+  | { kind: "forbidden"; account?: string }
+  | { kind: "login" | "passcode" | "blocked" | "gone" };
 
 export type CollectionReader = {
   state: "ready" | "login" | "empty" | "unavailable";

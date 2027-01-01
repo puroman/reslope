@@ -301,11 +301,11 @@ const bridge: Bridge = {
     if (!state.updates) return;
     emitState({ updates: { ...state.updates, is: "looking" } });
     setTimeout(() => {
-      emitState({ updates: { is: "ready", version: "0.6.0", next: "0.6.2", on: state.updates?.on ?? true } });
+      emitState({ updates: { is: "ready", version: "0.6.0", next: "0.6.3", on: state.updates?.on ?? true } });
     }, 900);
   },
   async getUpdate() {
-    emitState({ updates: { is: "newest", version: "0.6.2", on: state.updates?.on ?? true, at: Date.now() } });
+    emitState({ updates: { is: "newest", version: "0.6.3", on: state.updates?.on ?? true, at: Date.now() } });
   },
   async openAtLogin(on) {
     loginAtStart = on ? "on" : "off";

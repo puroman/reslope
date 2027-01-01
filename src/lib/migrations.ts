@@ -76,4 +76,20 @@ CREATE TABLE template_requests (
     sql: `CREATE TABLE IF NOT EXISTS folder_tags (folder_id TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE,
   tag TEXT NOT NULL, added_at BIGINT NOT NULL, PRIMARY KEY (folder_id, tag));`,
   },
+  {
+    id: "0010-app-invitations",
+    sql: `CREATE TABLE app_invitations (
+  id TEXT PRIMARY KEY, token TEXT NOT NULL UNIQUE,
+  site_id TEXT NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+  invited_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+  email TEXT NOT NULL, user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+  expires_at BIGINT NOT NULL, joined_at BIGINT,
+  UNIQUE(site_id,email), CHECK (joined_at IS NULL OR user_id IS NOT NULL));
+CREATE UNIQUE INDEX app_invitations_user ON app_invitations(user_id,site_id) WHERE joined_at IS NOT NULL;
+CREATE VIEW app_members AS SELECT i.site_id,i.user_id FROM app_invitations i
+  JOIN sites s ON s.id=i.site_id AND s.deleted_at IS NULL AND s.taken_down_at IS NULL
+  JOIN tenants t ON t.id=s.tenant_id AND t.disabled_at IS NULL
+  JOIN users u ON u.id=i.user_id AND u.disabled_at IS NULL
+  WHERE i.joined_at IS NOT NULL;`,
+  },
 ];

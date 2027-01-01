@@ -5,7 +5,8 @@ import type { Administered } from "./admin-access.js";
 import { quote, reads } from "./arguments.js";
 import type { Session } from "./cli.js";
 import type { LinkMode, ReslopeClient, ShareLink, SharePolicy } from "./client.js";
-import { t } from "./i18n.js";
+import { oneLine, t } from "./i18n.js";
+import { appInvitationToken } from "./read-link.js";
 import { tools } from "./library.js";
 import { CliError, EXIT, usage } from "./outcome.js";
 import { assertPeopleFit, linkLine, linkView, moreAccess, newPasscode, passcodeOptions, personName, planLink, writePasscode, type LinkRequest, type PasscodePlace } from "./share-links.js";
@@ -34,6 +35,7 @@ export const link = (share: { url: string; passcode?: string }) =>
 
 export function linkCommands(s: Session, access: Command, admin?: Administered) {
   const { io, emit, out, err, client, next, repair } = s, { save, look } = tools(s), listing = (slug: string) => next("access links list", slug);
+  if (!admin) appCommands(s, access);
   const links = access.command("links").description(t("Advanced: independent links with their own access and isolated discussion"));
   // For an administrator each look is recorded.
   (admin ? (command: Command) => command : reads)(links.command("list")).description(t("Show the independent links of an artifact: name, who can open it, what they may do, version, expiry and people. Leaves out the secret addresses"))
@@ -149,5 +151,45 @@ export function linkCommands(s: Session, access: Command, admin?: Administered) 
         if (file !== undefined) io.out(t("The new passcode is in {file}", { file }));
         if (showPasscode) io.out(t("New passcode: {passcode}", { passcode }));
       }
+    });
+}
+
+function appCommands(s: Session, access: Command) {
+  const app = access.command("app").description(t("Named invitations to use a private app without editing it"));
+  const { client, emit, out, next } = s, { save, look } = tools(s);
+  const review = (slug: string) => look(next("access app list", slug));
+  app.command("invite").description(t("Create a seven-day invitation and print its private address"))
+    .argument("<slug>").argument("<email>").action(async (slug: string, email: string) => {
+      const { id, url } = await save(() => client().inviteToApp(slug, email), { need: ["id", "url"], ...review(slug) });
+      emit({ id, url }, () => out(oneLine(url)));
+    });
+  reads(app.command("list")).description(t("List invitations and members without their private addresses"))
+    .argument("<slug>").action(async (slug: string) => {
+      const { appInvitations } = await client().sharePanel(slug);
+      if (!appInvitations) throw new CliError("App invitations are unavailable. You need permission to manage sharing.");
+      const rows = appInvitations.map(({ id, email, joined, expiresAt }) => ({ id, email, joined, expiresAt }));
+      emit({ invitations: rows }, () => {
+        if (!rows.length) out("No app invitations.");
+        for (const row of rows) out([oneLine(row.id), oneLine(row.email), t(row.joined ? "Joined" : "Invited")].join("\t"));
+      });
+    });
+  app.command("revoke").description(t("End a pending invitation or membership"))
+    .argument("<slug>").argument("<invite-id>").action(async (slug: string, inviteId: string) => {
+      emit(await save(() => client().endAppAccess(slug, { inviteId }), { need: ["ok"], ...review(slug) }), () => out("App access revoked."));
+    });
+  app.command("join").description(t("Join a private app with the invited account and add it to the library"))
+    .argument("<address>").action(async (address: string) => {
+      const token = appInvitationToken(s.base(), address), c = client();
+      await c.me();
+      const invite = await c.shared(token);
+      if (invite.kind !== "invitation" || !invite.accountId) throw new CliError("This invitation is unavailable for this account. Check the address and sign-in.");
+      const accountId = invite.accountId;
+      emit(await save(() => c.joinApp(token, accountId), { need: ["slug"], ...look(next("find --shared-with-me")) }), row => out(oneLine(row.slug)));
+    });
+  app.command("leave").description(t("End your app membership. Past records remain. Export or remove them first."))
+    .argument("<slug>").action(async (slug: string) => {
+      const c = client(), { appMember, viewerId } = await c.sharePanel(slug);
+      if (!appMember || !viewerId) throw new CliError("No app membership found for this account.");
+      emit(await save(() => c.endAppAccess(slug, { accountId: viewerId }), { need: ["ok"], ...look(next("find --shared-with-me")) }), () => out("You left the app."));
     });
 }

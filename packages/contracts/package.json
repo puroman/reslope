@@ -10,6 +10,7 @@
     "./agent-recovery": "./src/agent-recovery.ts",
     "./api-names": "./src/api-names.ts",
     "./api-paths": "./src/api-paths.ts",
+    "./artifact-actions": "./src/artifact-actions.ts",
     "./artifact-data": "./src/artifact-data.ts",
     "./artifact-file": "./src/artifact-file.ts",
     "./artifact-status": "./src/artifact-status.ts",
