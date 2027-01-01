@@ -430,10 +430,7 @@ async function start() {
     openBrowser: address => void shell.openExternal(address),
     changed: () => void state().then(ownView.sendState),
     hold: ({ baseUrl }, work) => void leave(baseUrl, work),
-    open: async (connection, { name }, added) => {
-      if (added) await servers.kept.rename(connection.id, name);
-      return openSession(connection);
-    },
+    open: connection => openSession(connection),
     show: async (connection, look) => {
       if (look && updateLook(looks, connection.baseUrl, look)) saveLooks();
       // The sign-out can have failed to clear it. Only now is nobody writing there who would lose something.
@@ -445,7 +442,10 @@ async function start() {
       }
       // Not earlier, because a sign-in that does not work out leaves the person signed out.
       await cleanUp.done(connection.id, "sign-out", "undo");
-      views.get(connection.id)?.reload();
+      const page = views.get(connection.id);
+      // An expired connection still owns its page. Retry keeps it only if it finished loading.
+      if (page && troubles.get(connection.id) === "expired") await page.retry();
+      else page?.reload();
       await settled(await servers.settle(connection));
     },
     hasEnded: async ({ id }) => ["signed-out", "expired"].includes(await sessionOf(id) ?? ""),

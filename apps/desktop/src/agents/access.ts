@@ -41,7 +41,20 @@ const quote = (word: string) => /^[\w@%+=:,./-]+$/.test(word) ? word : `'${word.
 /** The accesses of agents to the library on this computer. Each is a personal token in a file of its own that only this person can read. */
 export function createAccess({ library, command, name, ask, say }: Options) {
   const folder = accessFolder(library), file = (agent: Agent) => join(folder, agent + ".json");
-  const read = (agent: Agent) => readAccess(file(agent));
+  // Keep the revocation id independently of the bridge file. Names are not unique.
+  const receipt = (agent: Agent) => join(folder, agent + ".receipt");
+  const digest = async (token: string) => Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token))).toString("hex");
+  async function read(agent: Agent) {
+    const kept = await readAccess(file(agent));
+    const saved = await readKept<{ id: string; digest: string }>(receipt(agent), { id: "string", digest: "string" });
+    if (!saved) {
+      // Upgrade an existing access while its bridge file is still intact.
+      if (kept) await replaceFile(receipt(agent), JSON.stringify({ id: kept.id, digest: await digest(kept.token) }))
+        .catch(() => say("Could not keep the revocation id of an agent"));
+      return kept;
+    }
+    return { id: saved.id, token: kept?.id === saved.id && await digest(kept.token) === saved.digest ? kept.token : undefined };
+  }
   let last: Promise<unknown> = Promise.resolve();
   /** One after the other, so that no list is older than a token that is just made. */
   const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
@@ -56,10 +69,14 @@ export function createAccess({ library, command, name, ask, say }: Options) {
     return (body as { tokens: Token[] }).tokens;
   }
   /** Tidies up after a token that has ended. In a folder that nobody may change, the file can still be emptied. */
-  const forget = (agent: Agent) => rm(file(agent), { force: true }).catch(error => {
+  const forget = (agent: Agent) => Promise.all([file(agent), receipt(agent)].map(path => rm(path, { force: true }).catch(error => {
     say(`The file of an agent without access is still there: ${error.message}`);
-    return writeFile(file(agent), "").catch(() => {});
-  });
+    return writeFile(path, "").catch(() => {});
+  })));
+  async function revoke(id: string) {
+    const { status } = await ask("DELETE", id);
+    if (status !== 200 && status !== 404) throw new Error(`The library did not end the access of the agent (${status})`);
+  }
   function textFor(agent: Agent) {
     const [program, ...values] = [...command, file(agent)];
     if (agent === "cursor") return JSON.stringify({ mcpServers: { [name]: { command: program, args: values } } }, null, 2);
@@ -71,7 +88,7 @@ export function createAccess({ library, command, name, ask, say }: Options) {
       const tokens = await known().catch(() => null), found: Access[] = [];
       for (const agent of names) {
         const kept = await read(agent).catch(error => say(`The file of an agent cannot be read: ${error.message}`));
-        if (!kept) continue;
+        if (!kept?.token) continue;
         const token = tokens?.find(({ id }) => id === kept.id);
         // Its token has ended in the library itself, or the database is an older one now.
         if (tokens && !token) await forget(agent);
@@ -81,12 +98,16 @@ export function createAccess({ library, command, name, ask, say }: Options) {
     }),
     connect: (agent: Agent) => inTurn(async () => {
       const kept = await read(agent);
-      if (kept && (await known()).some(({ id }) => id === kept.id)) return;
+      if (kept && (await known()).some(({ id }) => id === kept.id)) {
+        if (kept.token) return;
+        await revoke(kept.id);
+      }
       const { status, body } = await ask("POST", undefined, { name: agents[agent] });
       if (status !== 201) throw new Error(`The library made no access for the agent (${status})`);
       const { id, token } = body as { id: string; token: string };
       try {
         await mkdir(folder, { recursive: true, mode: 0o700 });
+        await replaceFile(receipt(agent), JSON.stringify({ id, digest: await digest(token) }));
         await replaceFile(file(agent), JSON.stringify({ id, token }));
       } catch (error) {
         // Nobody could use it, or end it here.
@@ -98,8 +119,7 @@ export function createAccess({ library, command, name, ask, say }: Options) {
     disconnect: (agent: Agent) => inTurn(async () => {
       const kept = await read(agent);
       if (!kept) return;
-      const { status } = await ask("DELETE", kept.id);
-      if (status !== 200 && status !== 404) throw new Error(`The library did not end the access of the agent (${status})`);
+      await revoke(kept.id);
       await forget(agent);
     }),
   };

@@ -59,6 +59,7 @@ it("listens on this computer only, for one address, and only for the return it w
   for (const at of others) assert.equal(await call(right, { at, host }), null, at);
   assert.equal(flow.state()?.step, "waiting");
   assert.equal(seen.finished, 0);
+  assert.equal(seen.starts[0].label, target.name);
 
   assert.deepEqual(await arrive(), [200, "Welcome back"]);
   await settled();

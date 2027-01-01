@@ -23,7 +23,9 @@ for (const path of new Bun.Glob(".github/workflows/*.{yml,yaml}").scanSync()) {
 // There are no optional jobs. A skip must never silently remove a required check.
 const { jobs } = Bun.YAML.parse(await Bun.file(".github/workflows/check.yml").text());
 const gate = jobs["ci-pass"];
-assert.equal(gate.if, "always()");
+// Only metadata edits opt out of the entire suite, under a different check name.
+assert.equal(gate.name, "${{ github.event.action == 'edited' && !github.event.changes.base && 'metadata-only' || 'ci-pass' }}");
+assert.equal(gate.if, "always() && (github.event.action != 'edited' || github.event.changes.base != null)");
 const required = Object.keys(jobs).filter(name => name !== "ci-pass");
 assert.deepEqual(gate.needs.toSorted(), required.toSorted());
 const summary = gate.steps.find(step => step.name === "Summarize required jobs");

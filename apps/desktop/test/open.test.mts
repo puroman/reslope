@@ -2070,3 +2070,14 @@ it("keeps the field for a search near the top of the sidebar in every window, wi
   assert.equal((await typed())[0], "harbor lights");
   await only();
 });
+
+it("keeps a typed title when the same account signs in again", async () => {
+  const { slug } = await publish(acme, "Original title");
+  await go(acme, "/s/" + slug);
+  await typeNewTitle(acme);
+  for (const { id } of await acme.person.connections()) await acme.person.disconnect(id);
+  await run(acme.view, 'void fetch("/api/v1/auth/me").catch(() => {})');
+  await says("Sign in to Reslope again");
+  await signInAgain(acme);
+  assert.equal(await run(acme.view, 'document.querySelector(".reader-title-input")?.value'), "New title");
+});
