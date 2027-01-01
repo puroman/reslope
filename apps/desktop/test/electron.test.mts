@@ -2366,7 +2366,8 @@ it("keeps the names of servers with and without a look on one line", async () =>
     await eventually(() => off(".conn", "b"), [true, true]);
     assert.equal(await ask("run", 0, 'new Set([...document.querySelectorAll(".conn b")].map(name => name.getBoundingClientRect().left)).size'), 1);
     await click(".menu button", "Settings");
-    await eventually(() => off(".sec", "div"), [true]);
+    await eventually(() => off(".sec", "div"), [true, true]);
+    assert.equal(await ask("run", 0, 'new Set([...document.querySelectorAll(".sec h3")].map(name => name.getBoundingClientRect().left)).size'), 1);
   } finally { looks.clear(); }
 });
 
