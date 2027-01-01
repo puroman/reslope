@@ -1983,10 +1983,11 @@ it("shows letters for a server that knows no icons, and asks it for none", async
   const view = await front(), before = acme.server.calls.length;
   await load(view, "/");
   await pins(view, "Zebra: Z");
+  await until(() => run(view, `!!document.querySelector("#feed-inbox")`), "The inbox is not in the sidebar");
   await pause(500);
   acme.server.answerInstead(null);
   assert.deepEqual(acme.server.calls.slice(before).filter(({ path }) => path.startsWith("/api/icons")), []);
-  assert.deepEqual([await run(view, `!!document.querySelector("#feed-templates")`), await run(view, `!!document.querySelector("#feed-inbox")`)], [false, true]);
+  assert.equal(await run(view, `!!document.querySelector("#feed-templates")`), false);
 });
 
 it("starts without a server and shows none of its pins until it answers", async () => {
