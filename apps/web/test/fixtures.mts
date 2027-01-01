@@ -236,6 +236,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
   let displayName = "Sample Workspace";
   let look = {};
   const requests: RecordedRequest[] = [];
+  let instanceWait: Promise<void> | undefined;
   const approvals: any[] = [];
   const unlocks: any[] = [];
   const shareReads: any[] = [];
@@ -330,6 +331,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
       return response.writeHead(404, { "content-type": "image/png" }).end();
     }
     if (url.pathname === apiPath + "/api/v1/instance") {
+      await instanceWait;
       response.writeHead(status);
       return response.end(JSON.stringify(status === 200 ? {
         displayName, ...look, signInEnabled, ...((templateLibrary || mixedFeed || librarySearch || collectionEntries) && { features: [...templateLibrary ? templateLibrary === "existing" ? ["template-library"] : ["template-library", "start-private", ...templateLibrary === "records" ? ["template-records", "template-address"] : []] : [], ...mixedFeed ? ["mixed-feed"] : [], ...librarySearch ? ["library-search"] : [], ...collectionEntries ? ["collection-entries"] : []] }), ...(signInProvider && { signInProvider }), guestSignInEnabled: signInEnabled,
@@ -783,6 +785,8 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
     publish(slug: string, title: string) { published.unshift({ ...memberSites[1], slug, title, updatedAt: Date.now() }); },
     fail() { status = 503; },
     recover() { status = 200; },
+    /** Holds back what the server says about itself. */
+    holdInstance(wait?: Promise<void>) { instanceWait = wait; },
     setLook(value: { color?: string; theme?: string; mark?: string }) { look = value; },
     setDisplayName(value: string) { displayName = value; },
   };
