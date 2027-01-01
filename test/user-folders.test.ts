@@ -1,3 +1,4 @@
+import { __resetStorageForTests } from "@/lib/storage";
 import { beforeEach, expect, it, vi } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -22,6 +23,7 @@ beforeEach(() => {
   vi.stubEnv("RESLOPE_RATE_LIMIT", "off");
   return async () => {
     await closeDbForTests();
+    __resetStorageForTests();
     vi.unstubAllEnvs();
     rmSync(root, { force: true, recursive: true });
   };

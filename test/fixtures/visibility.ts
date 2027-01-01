@@ -1,3 +1,4 @@
+import { __resetStorageForTests } from "@/lib/storage";
 import { beforeEach, vi } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -17,6 +18,7 @@ export function visibilityDatabase(oidc = false) {
     else for (const key of ["RESLOPE_OIDC_ISSUER", "RESLOPE_OIDC_CLIENT_ID", "RESLOPE_OIDC_CLIENT_SECRET"]) vi.stubEnv(key, undefined);
     return async () => {
       await closeDbForTests();
+      __resetStorageForTests();
       vi.unstubAllEnvs();
       rmSync(dir, { recursive: true, force: true });
     };
