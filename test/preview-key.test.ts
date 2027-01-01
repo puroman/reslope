@@ -1,3 +1,4 @@
+import { __resetStorageForTests } from "@/lib/storage";
 import { createHmac } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -12,7 +13,10 @@ import { issue, keyed, origin, preview } from "./preview-fixture";
 
 beforeEach(async () => {
   const data = await mkdtemp(join(tmpdir(), "exhibit-"));
-  onTestFinished(() => rm(data, { recursive: true, force: true }));
+  onTestFinished(async () => {
+    __resetStorageForTests();
+    await rm(data, { recursive: true, force: true });
+  });
   vi.stubEnv("RESLOPE_DATA_DIR", data);
   vi.stubEnv("RESLOPE_PUBLIC_URL", origin);
 });
