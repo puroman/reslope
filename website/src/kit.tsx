@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from "react";
-import { Check, Copy, Play } from "lucide-react";
+import { ArrowUp, Check, CheckCircle2, ChevronRight, Copy, Mic, Pause, Play, Plus } from "lucide-react";
+import type { Mode } from "./content";
 import { LARGE, PICTURES, pictureFile, sceneFile, SMALL, type Picture, type SceneName } from "./pictures";
 
 /* The parts of the marketing kit, with the styles of packages/ui/design/marketing.css. What shows the app is either the app
@@ -11,6 +12,7 @@ export type Screen = "library" | "apps" | "dashboards" | "templates" | "docs";
 type Vars = CSSProperties & Record<`--${string}`, string | number>;
 
 const DARK = "(prefers-color-scheme: dark)";
+const REDUCED = "(prefers-reduced-motion: reduce)";
 /** What a media query says. On the server and in the first render it says no. */
 function useMedia(query: string) {
   return useSyncExternalStore(change => {
@@ -91,8 +93,8 @@ export function Shot({ name, alt, width, className = "", style }: { name: Pictur
 
 /** The app itself in a frame. Until somebody asks for it, a picture of the same screen, which costs kilobytes and not megabytes.
  *  `to` is the screen that it opens, and another `turn` opens it once more. */
-function LiveApp({ page, title, picture, start, to, turn = 0, className = "" }: {
-  page: "desktop" | "web" | "ios" | "android"; title: string; picture: Picture; /** The words on the button. */ start: string; to?: string; turn?: number; className?: string;
+function LiveApp({ page, title, picture, start, to, turn = 0, className = "", onStart }: {
+  page: "desktop" | "web" | "ios" | "android"; title: string; picture: Picture; /** The words on the button. */ start: string; to?: string; turn?: number; className?: string; onStart?: () => void;
 }) {
   const box = useRef<HTMLDivElement>(null), frame = useRef<HTMLIFrameElement>(null), shown = useRef(turn);
   const [state, setState] = useState<"picture" | "loading" | "live">("picture"), [src, setSrc] = useState(""), [scale, setScale] = useState(1);
@@ -116,7 +118,12 @@ function LiveApp({ page, title, picture, start, to, turn = 0, className = "" }: 
     shown.current = turn;
     frame.current?.contentWindow?.postMessage({ type: "site:navigate", to }, "*");
   }, [state, to, turn]);
-  const open = () => { shown.current = turn; setSrc(`app/${page}.html?${new URLSearchParams({ theme, ...(to && { path: to }) })}`); setState("loading"); };
+  const open = () => {
+    shown.current = turn;
+    setSrc(`app/${page}.html?${new URLSearchParams({ theme, ...(to && { path: to }) })}`);
+    setState("loading");
+    onStart?.();
+  };
   return <div ref={box} className={`mkt-app ${className}`} data-state={state} style={{ "--app-w": w, "--app-h": h, "--app-scale": scale, "--app-corner": round, "--corner": corner(PICTURES[picture]) } as Vars}>
     {state !== "live" && <picture>
       <source media={DARK} srcSet={pictureFile(picture, "dark")} />
@@ -130,8 +137,8 @@ function LiveApp({ page, title, picture, start, to, turn = 0, className = "" }: 
 }
 
 /** The desktop app in its window, and on a narrow screen the web app. The style sheet shows the one that fits, and a picture that is not shown is not loaded. */
-export function AppWindow({ screen, to, turn }: { screen: Screen; to: string; turn: number }) {
-  const each = { start: "Try it here", to, turn, className: "mkt-window" };
+export function AppWindow({ screen, to, turn, onStart }: { screen: Screen; to: string; turn: number; onStart?: () => void }) {
+  const each = { start: "Try it here", to, turn, className: "mkt-window", onStart };
   return <>
     <div className="mkt-wide"><LiveApp {...each} page="desktop" title="Reslope for macOS" picture={`desktop-${screen}`} /></div>
     <div className="mkt-narrow"><LiveApp {...each} page="web" title="Reslope in the browser" picture={`web-${screen}`} /></div>
@@ -141,6 +148,156 @@ export function AppWindow({ screen, to, turn }: { screen: Screen; to: string; tu
 /** The phone app, running in a frame. */
 export function LivePhone({ platform }: { platform: "ios" | "android" }) {
   return <div className="mkt-phone"><LiveApp page={platform} title={platform === "ios" ? "Reslope on iPhone" : "Reslope on Android"} picture={`phone-${platform}`} start="Try it" /></div>;
+}
+
+const STEP_LABELS = ["1. Chat", "2. Desktop", "3. Mobile"] as const;
+const STEP_MS = [4400, 3800, 3400] as const;
+
+/** Animated 3-step hero story: AI chat -> Reslope desktop (with feature highlight) -> Reslope on iPhone. */
+export function HeroStory({ mode, turn }: { mode: Mode; turn: number }) {
+  const reduced = useMedia(REDUCED);
+  const [auto, setAuto] = useState(true);
+  const [chosen, setChosen] = useState<0 | 1 | 2>(0);
+  const [picked, setPicked] = useState<0 | 1 | 2 | null>(null);
+  const [lastTurn, setLastTurn] = useState(turn);
+  const [replay, setReplay] = useState(0);
+  const [beat, setBeat] = useState<1 | 2 | 3 | 4>(1);
+  const [featureReady, setFeatureReady] = useState(false);
+  const [desktopLive, setDesktopLive] = useState(false);
+
+  // Restart the 3-step story from Chat whenever the visitor picks a new mode (unless Desktop is already live).
+  if (lastTurn !== turn) {
+    setLastTurn(turn);
+    if (!desktopLive) {
+      setPicked(null);
+      setChosen(0);
+      setAuto(true);
+      setBeat(1);
+      setFeatureReady(false);
+    }
+  }
+
+  const playing = !reduced && auto;
+  const step: 0 | 1 | 2 = picked !== null ? picked : reduced ? 1 : chosen;
+  const shownBeat = reduced || step !== 0 ? 4 : beat;
+  const showFeature = !reduced && step === 1 && !desktopLive && featureReady;
+
+  // Auto-advance step 0 -> 1 -> 2 -> 0 while playing.
+  useEffect(() => {
+    if (!playing) return;
+    const timer = setTimeout(() => {
+      const next = ((step + 1) % 3) as 0 | 1 | 2;
+      setPicked(null);
+      setChosen(next);
+      setBeat(next === 0 ? 1 : 4);
+      setFeatureReady(false);
+    }, STEP_MS[step]);
+    return () => clearTimeout(timer);
+  }, [playing, step, turn]);
+
+  // Animate conversation beats inside Step 0 (Chat).
+  useEffect(() => {
+    if (reduced || step !== 0) return;
+    const timers = [
+      setTimeout(() => setBeat(2), 700),
+      setTimeout(() => setBeat(3), 1750),
+      setTimeout(() => setBeat(4), 2550),
+    ];
+    return () => { for (const timer of timers) clearTimeout(timer); };
+  }, [step, turn, replay, reduced]);
+
+  // Reveal the real Desktop feature Shot smoothly during Step 1 (Desktop).
+  useEffect(() => {
+    if (reduced || step !== 1 || desktopLive) return;
+    const timer = setTimeout(() => setFeatureReady(true), 420);
+    return () => clearTimeout(timer);
+  }, [step, turn, replay, reduced, desktopLive]);
+
+  const chooseStep = (next: 0 | 1 | 2) => {
+    setPicked(next);
+    setChosen(next);
+    setAuto(false);
+    setBeat(next === 0 ? 1 : 4);
+    setFeatureReady(false);
+    setReplay(count => count + 1);
+  };
+
+  const togglePlay = () => {
+    if (reduced) return;
+    if (!auto) {
+      setPicked(null);
+      setChosen(step);
+    }
+    setAuto(was => !was);
+  };
+
+  const { chat, desktop, mobile } = mode.story;
+  const stepName = step === 0 ? "chat" : step === 1 ? "desktop" : "phone";
+
+  return <div className="mkt-story" data-step={stepName} data-playing={playing ? "on" : "off"} style={{ "--mkt-step-ms": `${STEP_MS[step]}ms` } as Vars}>
+    <div className="mkt-story-grid">
+      {/* Step 1: Animated AI chat */}
+      <div className="mkt-story-slot mkt-story-chat" data-focus={step === 0 ? "on" : "off"} onClick={() => chooseStep(0)}>
+        <div className="mkt-chat" aria-label={`${chat.agent} conversation`}>
+          <div className="mkt-chat-bar">
+            <span className="mkt-chat-lights" aria-hidden="true"><i /><i /><i /></span>
+            <span className="mkt-chat-agent">{chat.agent}<ChevronRight size={14} /></span>
+          </div>
+          <div className="mkt-chat-thread" key={`${mode.word}-${step === 0 ? replay : "idle"}`}>
+            <p className="mkt-chat-msg mkt-chat-user" data-shown={shownBeat >= 1 ? "on" : "off"}>{chat.ask}</p>
+            <p className="mkt-chat-thought" data-shown={shownBeat >= 2 ? "on" : "off"}>{chat.thought}<ChevronRight size={14} /></p>
+            <p className="mkt-chat-msg mkt-chat-bot" data-shown={shownBeat >= 2 ? "on" : "off"}>{chat.built}</p>
+            <p className="mkt-chat-task" data-shown={shownBeat >= 2 ? "on" : "off"}><CheckCircle2 size={14} /><span>{chat.artifact}</span></p>
+            <p className="mkt-chat-msg mkt-chat-user" data-shown={shownBeat >= 3 ? "on" : "off"}>{chat.send}</p>
+            <p className="mkt-chat-msg mkt-chat-bot" data-shown={shownBeat >= 4 ? "on" : "off"}>{chat.done}</p>
+          </div>
+          <div className="mkt-chat-compose" aria-hidden="true">
+            <span className="mkt-chat-placeholder">Send a message</span>
+            <span className="mkt-chat-tools">
+              <Plus size={14} />
+              <span className="mkt-chat-tools-right"><Mic size={14} /><span className="mkt-chat-send"><ArrowUp size={14} /></span></span>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Step 2: Real Reslope Desktop App + animated feature overlay */}
+      <div className="mkt-story-slot mkt-story-desktop" data-focus={step === 1 ? "on" : "off"} onClick={() => { if (step !== 1) chooseStep(1); }}>
+        <div className="mkt-story-desktop-frame">
+          <AppWindow screen={mode.screen} to={mode.to} turn={turn} onStart={() => { setDesktopLive(true); setAuto(false); setPicked(1); setChosen(1); setFeatureReady(false); }} />
+          {showFeature && <div className="mkt-story-pop" data-kind={desktop.kind} aria-hidden="true">
+            <span className="mkt-story-tag">{desktop.caption}</span>
+            <div className="mkt-story-feature-wrap">
+              <Shot className="mkt-story-feature" name={desktop.feature} alt={desktop.alt} width="100%" />
+            </div>
+          </div>}
+        </div>
+      </div>
+
+      {/* Step 3: Real Reslope iPhone App with that artifact opened */}
+      <div className="mkt-story-slot mkt-story-phone" data-focus={step === 2 ? "on" : "off"} onClick={() => { if (step !== 2) chooseStep(2); }}>
+        <div className="mkt-story-phone-frame">
+          {step === 2 && !reduced && <span className="mkt-story-tag mkt-story-phone-tag" aria-hidden="true">{mobile.caption}</span>}
+          <LiveApp page="ios" title="Reslope on iPhone" picture={`phone-${mode.screen}`} start="Try it" to={mode.phoneTo} turn={turn} className="mkt-hero-phone" onStart={() => { setAuto(false); setPicked(2); setChosen(2); }} />
+        </div>
+      </div>
+    </div>
+
+    {/* 3-step controls + play/pause */}
+    <div className="mkt-story-nav">
+      <div className="mkt-choices mkt-story-steps" role="group" aria-label="Story steps">
+        {STEP_LABELS.map((label, at) => (
+          <button key={label} type="button" aria-pressed={step === at} onClick={() => chooseStep(at as 0 | 1 | 2)}>
+            <span>{label}</span>
+            {step === at && playing && <i className="mkt-story-bar" key={`${mode.word}-${step}-${replay}`} aria-hidden="true" />}
+          </button>
+        ))}
+      </div>
+      {!reduced && <button type="button" className="mkt-story-play" onClick={togglePlay} aria-label={playing ? "Pause story" : "Play story"}>
+        {playing ? <Pause size={16} /> : <Play size={16} />}
+      </button>}
+    </div>
+  </div>;
 }
 
 export function Panel({ ground, span, id, title, text, height, children }: { ground: Ground; span: 4 | 5 | 7; id?: string; height: number; title: ReactNode; text: ReactNode; children: ReactNode }) {
