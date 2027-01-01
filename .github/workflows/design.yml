@@ -21,7 +21,7 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run check:tokens
       - run: bun run lint
-      - run: bun --bun vitest run test/design-lint.test.ts test/design-catalogue.test.ts
+      - run: bun --bun vitest run test/design-lint.test.ts test/design-coverage.test.ts test/design-catalogue.test.ts
       - run: bun test ./apps/desktop/test/style.test.mts
       - run: bun test ./test/theme.test.mts
         working-directory: apps/mobile

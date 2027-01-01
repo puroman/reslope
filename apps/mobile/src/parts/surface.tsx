@@ -13,7 +13,7 @@ const glass = Number.parseInt(String(Platform.Version), 10) >= 26;
 const free = { ignoreSafeArea: "all", pointerEvents: "none" } as const;
 
 /** What floats over a page lies on this. It fills its parent and keeps up with it while that changes its size. It takes no touches. */
-export function Surface({ page }: { page?: PageBehind }) {
+export function Surface({ page }: { page?: PageBehind; flat?: boolean }) {
   // Half of what is highest without a menu. The ends of all that is lower are round by that.
   const colors = useColors(), cornerRadius = corner("panel");
   return (
