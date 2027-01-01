@@ -6,6 +6,8 @@ import { siteSharingChange } from "@/lib/application/main-sharing";
 import { describePermissions } from "@/lib/authz";
 import { readDirectory } from "@/lib/browse-service";
 import { resolveDataAdmission } from "@/lib/data/levels";
+import { searchSites } from "@/lib/lookup";
+import { flushAfterResponseForTests } from "@/lib/deferred-work";
 import { rbacQuery } from "@/lib/db";
 import { getSite, listSitesForCollaborator } from "@/lib/db-sites";
 import { parseDirectoryQuery } from "@/lib/directory-query";
@@ -18,10 +20,10 @@ const api = routes("", new AbortController().signal);
 const call = (path: string, headers?: Credentials, method?: string, body?: unknown) =>
   api.request(request("/api/v1/" + path, headers, method, body));
 
-async function club() {
+async function club(title = "Club") {
   configureLogin();
   const owner = await signIn(), friend = await signIn(), other = await signIn();
-  const { site: { id, slug } } = await createSite({ mode: "paste", html: "<h1>Club</h1>", capabilities: { db: {} } }, {
+  const { site: { id, slug } } = await createSite({ mode: "paste", title, html: "<h1>Club</h1>", capabilities: { db: {} } }, {
     ownerId: owner.id, tenantId: "init",
   });
   await siteSharingChange(request("/", owner.headers), id, { action: "custom", policy: { audience: "private", comments: false } });
@@ -40,6 +42,20 @@ async function club() {
   }
   return { owner, friend, other, site, endpoint, issue, access, library, invite };
 }
+
+it("finds a six-term private app only while its invitation is accepted", async () => {
+  const title = "紫色灯塔七十四";
+  const { owner, friend, other, site, endpoint, invite } = await club(title);
+  await flushAfterResponseForTests();
+  const { inviteId, join } = await invite();
+  const find = (userId: string) => searchSites({ userId }, title, 10);
+  expect(await find(friend.id)).toEqual([]);
+  expect((await join()).ok).toBe(true);
+  expect(await find(friend.id)).toMatchObject([{ slug: site.slug, matched: "all", relationship: "collaborating" }]);
+  expect(await find(other.id)).toEqual([]);
+  expect((await call(endpoint, owner.headers, "DELETE", { inviteId })).ok).toBe(true);
+  expect(await find(friend.id)).toEqual([]);
+});
 
 it("asks the named account to join, gives just one app and removes access on revocation", async () => {
   const { owner, friend, other, site, endpoint, invite, access, library } = await club();

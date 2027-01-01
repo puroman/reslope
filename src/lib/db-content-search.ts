@@ -55,7 +55,7 @@ export async function contentCandidates(
   const gatedFiles = `f.chars>0 AND (f.kind<>'meta' OR a.indexed_at<>0)
     ${readerSource ? "" : "AND (f.gate='text' OR a.source_allowed)"}`;
   const pgTerm = (param: string) => `t.tokens @@ to_tsquery('simple', ${param})`;
-  const terms = params.map((param, i) => ({
+  const terms = dialect === "postgres" ? params.map((param, i) => ({
     probe: `probe_${i} AS MATERIALIZED (
       SELECT t.hash, t.chars FROM texts t WHERE ${pgTerm(param)} LIMIT 4001
     ), frequency_${i} AS MATERIALIZED (SELECT COUNT(*)>4000 AS common FROM probe_${i}),
@@ -64,19 +64,26 @@ export async function contentCandidates(
       JOIN LATERAL (SELECT * FROM site_files WHERE hash=m.hash AND chars>=m.chars OFFSET 0) f ON true
       WHERE NOT (SELECT common FROM frequency_${i})
     )`,
-    query: dialect === "postgres" ? `(
+    query: `(
       SELECT DISTINCT f.site_id, ${i} AS term FROM probe_files_${i} f
       JOIN admitted a ON a.id=f.site_id WHERE ${gatedFiles}
       UNION ALL
       SELECT a.id AS site_id, ${i} AS term FROM admitted a WHERE (SELECT common FROM frequency_${i})
         AND EXISTS (SELECT 1 FROM site_files f JOIN texts t ON t.hash=f.hash
           WHERE f.site_id=a.id AND f.chars>=t.chars AND ${gatedFiles} AND ${pgTerm(param)} OFFSET 0)
-    )` : `SELECT DISTINCT f.site_id, ${i} AS term
-      FROM texts_fts JOIN texts t ON t.rowid=texts_fts.rowid
+    )`,
+  })) : [];
+  // SQLite expands the admission views once per reference, even for a materialized CTE.
+  // Combine the text matches first so adding search terms never repeats the access checks.
+  const probes = dialect === "postgres" ? terms.map(term => term.probe).join(",") + "," :
+    `text_hits(text_id, term) AS MATERIALIZED (
+      ${params.map((param, i) => `SELECT rowid, ${i} FROM texts_fts WHERE texts_fts MATCH ${param}`).join(" UNION ALL ")}
+    ),`;
+  const siteTerms = dialect === "postgres" ? terms.map(term => term.query).join(" UNION ALL ") :
+    `SELECT DISTINCT f.site_id, h.term
+      FROM text_hits h JOIN texts t ON t.rowid=h.text_id
       JOIN site_files f ON f.hash=t.hash JOIN admitted a ON a.id=f.site_id
-      WHERE texts_fts MATCH ${param} AND f.chars>=t.chars AND ${gatedFiles}`,
-  }));
-  const probes = dialect === "postgres" ? terms.map(term => term.probe).join(",") + "," : "";
+      WHERE f.chars>=t.chars AND ${gatedFiles}`;
   const rankedFiles = dialect === "postgres"
     ? `JOIN LATERAL (
       SELECT f.*, octet_length(t.body) AS body_bytes, score.covered
@@ -91,8 +98,7 @@ export async function contentCandidates(
   const sqliteFiles = dialect === "sqlite" ? `, file_counts AS (
       SELECT f.site_id, f.kind, f.path, f.hash, f.chars, COUNT(*) AS covered
       FROM finalists a JOIN site_files f ON f.site_id=a.id JOIN texts t ON t.hash=f.hash
-      JOIN (${params.map(param => `SELECT rowid FROM texts_fts WHERE texts_fts MATCH ${param}`).join(" UNION ALL ")}) terms
-        ON terms.rowid=t.rowid
+      JOIN text_hits h ON h.text_id=t.rowid
       WHERE ${gatedFiles} AND f.chars>=t.chars GROUP BY f.site_id, f.kind, f.path, f.hash, f.chars
     ), files AS (
       SELECT *, ROW_NUMBER() OVER (PARTITION BY site_id ORDER BY
@@ -114,7 +120,7 @@ export async function contentCandidates(
         AND (i.version_id=s.current_version_id OR i.version_id=s.official_version_id OR (s.tenant_id='anonymous' AND ${anonymous}) OR ${permission("site.history.read")})
         ${discovery}${allSearchTagsSql(tags.length, 4)}
     ), ${probes} site_terms AS (
-      ${terms.map(term => term.query).join(" UNION ALL ")}
+      ${siteTerms}
     ), coverage AS (
       SELECT site_id, ${aggregate}(term) AS terms, COUNT(*) AS covered
       FROM site_terms GROUP BY site_id
