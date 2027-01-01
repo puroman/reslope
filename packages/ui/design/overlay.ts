@@ -19,7 +19,7 @@ export const smallText = "text-note sm:text-xs/4";
 export const popupPositioner = { positionMethod: "fixed", className: "z-(--layer-popover) in-[body:has(.ds-dialog[data-open])]:z-(--layer-toast)" } as const;
 
 export const popupVariants = cva(["ds-popover", overlaySurface,
-  "max-h-(--available-height) min-w-[min(12.5rem,var(--available-width))] max-w-(--available-width) overflow-auto text-base/6 sm:text-sm/5",
+  "max-h-(--available-height) min-w-[min(--spacing(50),var(--available-width))] max-w-(--available-width) overflow-auto text-base/6 sm:text-sm/5",
   "origin-(--transform-origin) transition-[opacity,scale] duration-(--duration-base) ease-(--ease-out) data-ending-style:duration-(--duration-fast)",
   "data-starting-style:scale-96 data-starting-style:opacity-0 data-ending-style:scale-96 data-ending-style:opacity-0",
 ], {

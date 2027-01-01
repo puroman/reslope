@@ -95,6 +95,12 @@ Tailwind does not know, that conflict or that repeat. A class that only marks an
 stylesheet, script or test goes into the list in `scripts/design/tailwind-lint.mjs`. Confirm
 destructive actions with the in-app dialog.
 
+Use Tailwind’s spacing scale for padding, margins, gaps, dimensions, offsets and
+translations. At the default size, `p-1.25` is 5px. In brackets, use `--spacing()`
+or named tokens for fixed lengths, including inside `calc()`, `min()` and fallbacks.
+Percentages, viewport units such as `100dvh`, container units and text-relative
+`em` remain available. Give a fixed viewport or other intrinsic size a theme name.
+
 Generate tokens with `bun scripts/design/tokens.mjs`. Run `bun run lint` and
 `bun run check:tokens`. Stylelint checks color, type, spacing, shape, layers and
 motion, limits breakpoints and selector specificity, and keeps `ds-*` classes
