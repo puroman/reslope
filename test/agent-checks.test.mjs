@@ -115,3 +115,36 @@ test("web transports validate their callers and reject lookalike calls", () => {
     expect(webViolations(tree, today)[0], code).toStartWith(file + ":1 ");
   }
 });
+
+const protocol = { category: "protocol", reason: "Publishes discovery metadata." };
+function inspectPermanent(permanent, pin, security = []) {
+  const discovery = { ...entry, path: "/discovery", operation: "discover", security, agent: { permanent } };
+  return checkParity([entry, discovery], new Set([agent.mcp]), new Set([agent.cli]), today, pin);
+}
+
+test("only approved permanent categories and exactly two fields are accepted", () => {
+  for (const category of ["protocol", "browser-redirect", "provider-callback", "public-asset"]) {
+    expect(inspectPermanent({ ...protocol, category }, { permanentLimit: 1 }).failures).toEqual([]);
+  }
+  for (const value of [null, {}, { category: "protocol" }, { ...protocol, reason: " " }, { ...protocol, reason: 1 },
+    { ...protocol, category: "internal" }, { ...protocol, issue: 10 }, { ...protocol, expires: today }]) {
+    expect(inspectPermanent(value, { permanentLimit: 0 }).failures[0]).toMatchObject({ file: "a.json", operation: "discover" });
+  }
+});
+
+test("permanent exceptions require an exact pin and leave the coverage denominator", () => {
+  const result = inspectPermanent(protocol, { permanentLimit: 1 });
+  expect(result).toMatchObject({ permanentCount: 1, permanentLimit: 1, covered: 1, total: 2, eligible: 1, coverage: 100,
+    permanent: [{ ...protocol, operation: "discover" }], exemptions: [], failures: [] });
+  expect(summary(result, today)).toContain("GET /discovery");
+  for (const pin of [null, {}, { permanentLimit: 0 }, { permanentLimit: 2 }, { permanentLimit: "1" },
+    { permanentLimit: -1 }, { permanentLimit: 1.5 }, { permanentLimit: 1, other: true }]) {
+    expect(inspectPermanent(protocol, pin).failures).toMatchObject([{ operation: "permanentLimit" }]);
+  }
+});
+
+test("permanent exceptions cannot bypass a session cookie requirement", () => {
+  const result = inspectPermanent(protocol, { permanentLimit: 0 }, [{ SessionCookie: [] }]);
+  expect(result.failures[0].reason).toContain("Session cookie");
+  expect(result.permanentCount).toBe(0);
+});

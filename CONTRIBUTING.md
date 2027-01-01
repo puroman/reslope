@@ -244,7 +244,8 @@ Build HTTP, MCP and CLI access first. A UI is optional. CI enforces this in thre
   manifest and live CLI help. Map the same user outcome, including options and
   steps of a larger command. Reusing a command is fine. Repeating an operation
   ID or method and path is an error. The weekly percentage counts operations
-  with both surfaces divided by all JSON route operations, including exemptions.
+  with both surfaces divided by JSON route operations excluding permanent
+  exceptions. Expiring exemptions stay in the denominator.
   The generator also checks retrieval and template mappings separately.
   `reslope_feedback` and `reslope_templates` specialize thread listing and search.
   `reslope_guide` serves the standalone `reslope://guide` resource.
@@ -260,3 +261,10 @@ Build HTTP, MCP and CLI access first. A UI is optional. CI enforces this in thre
   `bun run test:agent-acceptance` locally. CI compares the PR head with its
   merge base, pushes with the prior tip, and manual promotions with main.
   On main a manual run checks the last commit. There is no opt-out.
+
+Keep permanent exceptions rare. Use `x-agent.permanent` with exactly a short
+`reason` and a `category` of `protocol`, `provider-callback`, `browser-redirect`
+or `public-asset`. Session-cookie-only operations still require an expiring
+exemption. CI checks the exact count across route files and generated operations
+against `permanentLimit` in [agent-exceptions.json](packages/contracts/agent-exceptions.json).
+Update that pin in the same PR whenever the count increases or decreases.
