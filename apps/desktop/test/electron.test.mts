@@ -995,6 +995,10 @@ it("opens and closes the sidebar of the page from the strip", async () => {
 
   // In a narrow window it lies over the page. Escape closes it.
   await makeSmall();
+  // The strip and the page resize separately. Let the page process its media query before the click.
+  await eventually(() => ask("run", 2, "innerWidth <= 480"), true);
+  await ask("run", 2, "new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))");
+  await sidebarIs(2, "closed");
   assert.deepEqual(await outOfReach("#sidebar, .switch"), []);
   await click("#sidebar");
   await sidebarIs(2, "open");
