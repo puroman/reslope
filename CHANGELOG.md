@@ -4,7 +4,7 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ## 0.6.3 (2027-01-01)
 
-Invite friends to a private app, save progress from your phone or chat, and choose which results to share. Start with Saturday Club, a weekly activity challenge.
+Invite friends to a private app, save progress from your phone or chat, and choose which results to share. Start with Saturday Club, a weekly activity challenge. ([#1115](https://github.com/puroman/reslope/pull/1115))
 
 ### Added
 
