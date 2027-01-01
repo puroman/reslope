@@ -60,6 +60,8 @@ def report(api, run):
             continue
         log = api.logs(job)
         parsed = titles(log)
+        if job["name"] == "ci-pass" and not parsed:
+            continue  # Check already reports the individual jobs behind this summary.
         for test in parsed or [None]:
             key = ("test", test) if test else ("job", run["name"], job["name"])
             failures.setdefault(key, []).append(job)

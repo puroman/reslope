@@ -22,6 +22,7 @@ jobs:
       group: test-failure-issues
       queue: max
     steps:
+      # Use anonymous downloads to avoid granting checkout contents: read.
       # GITHUB_SHA is the default branch snapshot for workflow_run. Fetch only
       # these public files anonymously, never the triggering run's head or artifacts.
       - name: Load trusted reporter and tests
