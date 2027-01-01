@@ -198,8 +198,8 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Delete a folder | signed-in person | `reslope folders delete --yes --dry-run` |  |
 | Restore folders from a file | signed-in person | `reslope folders import --dry-run` |  |
 | Save folders and what is in them to a file | signed-in person | `reslope folders export --out` |  |
-| List pinned artifacts | signed-in person | `reslope pins list` |  |
-| Pin or unpin | signed-in person | `reslope pins add`, `reslope pins remove` |  |
+| List pinned artifacts | signed-in person | `reslope pins list` | `reslope_pins` |
+| Pin or unpin | signed-in person | `reslope pins add`, `reslope pins remove` | `reslope_pin`, `reslope_unpin` |
 | See my sharing defaults and where they come from | signed-in person | `reslope defaults show` |  |
 | Set or clear my default audience and comments | signed-in person | `reslope defaults set --audience --comments --yes --dry-run`, `reslope defaults clear` |  |
 | See which folders are shared | signed-in person | `reslope folders list` |  |

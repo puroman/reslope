@@ -1,6 +1,6 @@
 # {{INSTANCE_NAME}}: the short agent guide
 
-Full reference at `https://reslope.example.com/for-agents.md`. Short guide via `reslope_guide` or `reslope://guide`.
+Full reference: `https://reslope.example.com/for-agents.md`. Short guide via `reslope_guide` or `reslope://guide`.
 
 Other libraries can be connected with the same tools. Use the one the user named, then the one in the link, then the one their rules choose. If it is missing or fails, say so and stop.
 
@@ -15,15 +15,15 @@ Other libraries can be connected with the same tools. Use the one the user named
 
 - `reslope_publish` accepts single-page `html`, `files` with `index.html`, or an `upload_id` for a folder, built app or archive.
 - For larger files on disk, call `reslope_upload_start` with `shell: true` and run its `pack` and `curl` commands. `reslope_upload_link` renews the 15-minute ticket. Without a shell, use `reslope_upload_write` chunks. Publish with `upload_id` and poll `reslope_upload_status`.
-- Example with agreed access.
+- With agreed access:
   `{"title":"Q3 churn review","description":"Why Q3 churn rose and the three fixes we chose","files":[…],"tags":["project:cloud","type:report","churn"],"visibility":"team","operation_key":"q3-churn-2026-11-25"}`
 - After a lost response, reuse `operation_key` and check `reslope_operation_status`.
 - Find a passage with `reslope_grep`, read its range, then call `reslope_edit` with `edits` and `expected_version`. Use `reslope_update` for a whole tree. Metadata edits create no version.
 - `reslope_get_artifact` shows metadata and status. For current guidance, use `reslope_read` with the slug and exact `version_id` from `status.recommended`. Export with `reslope_export`, restore with `reslope_restore_version`, delete only on request with `reslope_delete`. Official: `reslope_set_official`, `reslope_clear_official`. `reslope_set_lifecycle` retires or supersedes on request.
-- Personal folders: `reslope_folders`, `reslope_move`. Workspaces: `reslope_workspaces`, `reslope_workspace_*`.
-- `reslope_connection` checks identity and limits. The host supplies credentials.
+- Folders: `reslope_folders`, `reslope_move`. Pins: `reslope_pins`, `reslope_pin`, `reslope_unpin`. Workspaces: `reslope_workspaces`, `reslope_workspace_*`.
+- `reslope_connection`: identity and limits. The host supplies credentials.
 
-**Tags.** `reslope_tags` lists groups and values in use; reuse one before adding a new value. One `project:` and one `type:` tag plus two to five topic tags.
+**Tags.** `reslope_tags` lists groups and values in use; reuse before adding. One `project:` and one `type:` tag plus two to five topic tags.
 
 ## share
 
@@ -38,7 +38,7 @@ Other libraries can be connected with the same tools. Use the one the user named
 - `reslope_get_visibility` reads the current access. `viewerAccess.effective: edit` means signed-in viewers may edit. Owners change it with `viewer_access` (`edit`, `view`, `inherit`) on `reslope_set_visibility`.
 - Edit someone else's artifact only when the user asks to change that one; otherwise fork it.
 - `reslope_share` makes an advanced independent link (its own audience, expiry, passcode and discussion) only on request; `reslope_revoke_share` withdraws one. Setting `private` does not revoke independent links.
-- If access fails after creation, retry the access call on the same artifact.
+- If access fails after creation, retry it on the same artifact.
 - Guest artifacts stay private. Guests may share by email with `policy: people`.
 
 ## preview

@@ -11,6 +11,9 @@ export const mcpTools = [
   ["reslope_set_preview", "Set feed preview"],
   ["reslope_folders", "List my folders"],
   ["reslope_move", "Move to folder"],
+  ["reslope_pins", "List my pins"],
+  ["reslope_pin", "Pin artifacts"],
+  ["reslope_unpin", "Unpin an artifact"],
   ["reslope_get_artifact", "Get an artifact"],
   ["reslope_read", "Read an artifact"],
   ["reslope_grep", "Grep an artifact"],
@@ -71,7 +74,7 @@ export const dataMcpTools = [
 ] as const;
 
 export const readOnlyMcpTools: ReadonlySet<string> = new Set(["reslope_guide", "reslope_templates", "reslope_feedback", "reslope_comment_image", "reslope_comments_list", "reslope_comment_read", "reslope_comment_context", "reslope_likes",
-  "reslope_get_visibility", "reslope_folders", "reslope_fork_options", "reslope_operation_status", "reslope_upload_status", "reslope_connection", "reslope_find", "reslope_get_artifact", "reslope_read", "reslope_grep", "reslope_export",
+  "reslope_get_visibility", "reslope_folders", "reslope_pins", "reslope_fork_options", "reslope_operation_status", "reslope_upload_status", "reslope_connection", "reslope_find", "reslope_get_artifact", "reslope_read", "reslope_grep", "reslope_export",
   "reslope_template_search", "reslope_template_get", "reslope_template_source",
   "reslope_workspaces", "reslope_workspace_get", "reslope_workspace_artifacts", "reslope_workspace_members", "reslope_workspace_defaults",
   dataMcpTools[0][0], "reslope_actions_list", "reslope_connector_status",

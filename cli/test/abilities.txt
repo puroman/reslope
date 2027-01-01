@@ -165,8 +165,8 @@ signed-in person | Find folders by tag | GET /api/v1/me/folders | folders list -
 signed-in person | Delete a folder | DELETE /api/v1/me/folders/{id} | folders delete --yes --dry-run | -
 signed-in person | Restore folders from a file | POST /api/v1/me/folders/import | folders import --dry-run | -
 signed-in person | Save folders and what is in them to a file | GET /api/v1/me/folders | folders export --out | -
-signed-in person | List pinned artifacts | GET /api/v1/me/pins | pins list | -
-signed-in person | Pin or unpin | PUT /api/v1/me/pins/{slug}, DELETE /api/v1/me/pins/{slug}, POST /api/v1/me/pins | pins add, pins remove | -
+signed-in person | List pinned artifacts | GET /api/v1/me/pins | pins list | reslope_pins
+signed-in person | Pin or unpin | PUT /api/v1/me/pins/{slug}, DELETE /api/v1/me/pins/{slug}, POST /api/v1/me/pins | pins add, pins remove | reslope_pin, reslope_unpin
 signed-in person | See my sharing defaults and where they come from | GET /api/v1/me/sharing/preferences | defaults show | -
 signed-in person | Set or clear my default audience and comments | PUT /api/v1/me/sharing/preferences | defaults set --audience --comments --yes --dry-run, defaults clear | -
 signed-in person | See which folders are shared | GET /api/v1/me/sharing/summary | folders list | -
