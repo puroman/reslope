@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, before, it } from "node:test";
 import { isDeepStrictEqual } from "node:util";
-import { build } from "../build.mjs";
+import { buildDesktop } from "./build.mts";
 import { answerApi, listen, pathOf, sendJson, sendUpload } from "./server.mts";
 import { quietElectron } from "../parts/quiet-electron.mts";
 
@@ -242,7 +242,7 @@ async function stop() {
 }
 
 before(async () => {
-  await build();
+  await buildDesktop();
   neighbourAddress = await listen(neighbour);
   installationsAddress = await listen(installations);
   shippedFile = "reslope-ui://files/assets/" + readdirSync(join(import.meta.dirname, "../dist/interface/assets")).find(name => name.endsWith(".png"));

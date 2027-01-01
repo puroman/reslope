@@ -1,12 +1,11 @@
 /** Every kind of artifact opens inside the app, from wherever a person opens it. With two real servers that the person is signed in to. */
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { after, afterEach, before, beforeEach, it } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
-import { build } from "../build.mjs";
+import { buildWithApi } from "./build.mts";
 import { openApp, type App } from "../parts/open-app.mts";
 import { contrast } from "../src/app/tint.ts";
 import { pretend } from "./local-programs.mts";
@@ -45,9 +44,7 @@ async function comment({ ask }: Pick<Place, "ask">, slug: string, versionId: str
 }
 
 before(async () => {
-  await build();
-  const { status, stderr } = spawnSync(process.execPath, ["run", "build"], { cwd: join(import.meta.dirname, "../../api"), encoding: "utf8" });
-  assert.equal(status, 0, stderr);
+  await buildWithApi();
   [acme, north] = await Promise.all([place(), place()]);
 });
 after(async () => { await Promise.all([acme?.server.stop(), north?.server.stop()]); });
@@ -526,6 +523,9 @@ it("asks which account opens the link, and takes the one that the page names", a
   assert.deepEqual([await front(), await app.ask("address", view)], [view, acme.server.address + "/"]);
 });
 
+// A link temporarily blocks the primary button so a press meant for another window cannot accept it.
+const continueReady = () => until(() => run(0, `document.querySelector(".btn.primary")?.ariaDisabled === null`), "Continue stays blocked");
+
 it("fills in the address of a server that is not in the app, and asks it nothing before the press", async () => {
   const { slug } = await publish(acme, "On a new server"), address = `${acme.server.address}/s/${slug}`;
   await restart(true);
@@ -546,8 +546,7 @@ it("fills in the address of a server that is not in the app, and asks it nothing
   await press("Continue");
   // The button shows that it does nothing yet.
   assert.equal(await run(0, `document.querySelector(".btn.primary").ariaDisabled`), "true");
-  await pause(1100);
-  assert.equal(await run(0, `document.querySelector(".btn.primary").ariaDisabled`), null);
+  await continueReady();
   assert.deepEqual(acme.server.calls, []);
   assert.deepEqual(opened, []);
   await press("Continue");
@@ -579,7 +578,7 @@ it("opens the artifact after its server was added, also when the link starts the
   const { slug } = await publish(acme, "From the start"), address = `${acme.server.address}/s/${slug}`;
   await restart(true, linkTo(address));
   await says("Add a server");
-  await pause(1100);
+  await continueReady();
   await press("Continue");
   await until(() => opened.length, "The browser does not open");
   assert.equal((await fetch(await acme.person.approve(opened.at(-1)!))).status, 200);
@@ -687,7 +686,7 @@ it("opens a link that comes while the app says that the person is signed in", as
   await restart(true);
   await app.ask("link", linkTo(first));
   await says("Add a server");
-  await pause(1100);
+  await continueReady();
   await press("Continue");
   await until(() => opened.length, "The browser does not open");
   assert.equal((await fetch(await acme.person.approve(opened.at(-1)!))).status, 200);
