@@ -14,7 +14,7 @@ import { apiRequest, ApplicationResponseError, callApi } from "./api-dispatch";
 import { publishArtifact } from "./publication";
 import { applyPublicationEffects, pendingPublication, type PublicationInput } from "./publication-effects";
 import { publicationPreview } from "./publication-preview";
-import { openExport } from "./source-export";
+import { chunk, openExport, versionFiles } from "./source-export";
 import { CHUNK_BYTES } from "./staged-upload";
 
 export { MAX_TITLE_LENGTH } from "@/lib/sites";
@@ -171,10 +171,6 @@ export async function fork(request: Request, { slug, title, folder_id, tags, vis
 
 type Download = { slug: string; version_id?: string; path?: string; original?: boolean; offset?: number; length?: number };
 const DOWNLOAD_AUTHORIZATION = "Send your configured Bearer token; it is not embedded in the URL.";
-function chunk(versionId: string, offset: number, { bytes, total }: { bytes: Uint8Array; total: number }) {
-  const nextOffset = offset + bytes.length;
-  return { versionId, offset, total, base64: Buffer.from(bytes).toString("base64"), nextOffset, done: nextOffset >= total };
-}
 
 /** The version as it was uploaded, with the access checks and the log entry of the download address. */
 async function downloadOriginal(request: Request, base: string, { slug, version_id, path, offset, length = CHUNK_BYTES }: Download) {
@@ -204,13 +200,8 @@ export async function download(request: Request, base: string, input: Download) 
   const source = apiRequest(request, route + (version_id ? "?version_id=" + encodeURIComponent(version_id) : ""));
   const view = await getReadableView(source, slug);
   if (!view?.readable) throw Object.assign(new Error("Site or requested version not accessible"), { statusCode: 404 });
-  const { site, version } = view, versionId = version.id;
-  if (path === undefined) {
-    const files = version.packageMeta?.files.map(entry => entry.path) ?? await getStorage().list(site.id, versionId);
-    return { slug, versionId, files, ...versionCapabilities(version.capabilities), downloadUrl: base + route + "?version_id=" + encodeURIComponent(versionId), authorization: DOWNLOAD_AUTHORIZATION };
-  }
-  const kind = version.packageMeta ? "package" : "website";
-  return { path, ...chunk(versionId, offset, await getStorage(kind).readRange(site.id, versionId, safeRelativePath(path, kind), offset, offset + length - 1)) };
+  const files = await versionFiles(view.site, view.version, { path, offset, length });
+  return path === undefined ? { ...files, slug, downloadUrl: base + route + "?version_id=" + encodeURIComponent(files.versionId), authorization: DOWNLOAD_AUTHORIZATION } : files;
 }
 
 export async function image(request: Request, slug: string, id: string) {

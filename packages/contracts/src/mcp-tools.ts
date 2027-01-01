@@ -131,6 +131,15 @@ export const mcpTools = [
   ["reslope_people_search", "Find people"],
   ["reslope_admin_activity", "Read administrator actions"],
   ["reslope_wait", "Wait for a change"],
+  ["reslope_admin_read", "Read server administration"],
+  ["reslope_admin_artifact_read", "Inspect any artifact as an administrator"],
+  ["reslope_admin_settings_set", "Change server settings"],
+  ["reslope_admin_maintenance", "Run server maintenance"],
+  ["reslope_admin_preview_key_rotate", "Replace the preview key"],
+  ["reslope_admin_tag_group", "Add or remove a tag group"],
+  ["reslope_admin_user_update", "Manage an account"],
+  ["reslope_admin_artifact_update", "Moderate any artifact"],
+  ["reslope_admin_artifact_access", "Change who can open any artifact"],
 ] as const;
 
 export const dataMcpTools = [
@@ -155,4 +164,5 @@ export const readOnlyMcpTools: ReadonlySet<string> = new Set(["reslope_guide", "
   "reslope_open_share", "reslope_unlock", "reslope_get_main_sharing", "reslope_get_comment_settings", "reslope_views",
   "reslope_server_info", "reslope_collection", "reslope_people_search", "reslope_admin_activity", "reslope_wait",
   "reslope_tokens", "reslope_connected_apps",
+  "reslope_admin_read", "reslope_admin_artifact_read",
 ]);

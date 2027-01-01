@@ -248,39 +248,39 @@ workspace admin | Remove a member | PUT /api/v1/workspaces/{workspaceId}/members
 workspace admin | See the workspace's sharing defaults | GET /api/v1/workspaces/{workspaceId}/sharing-defaults | workspace defaults show | reslope_workspace_defaults
 workspace admin | Set the default audience and comments | PUT /api/v1/workspaces/{workspaceId}/sharing-defaults | workspace defaults set --audience --comments --yes --dry-run | reslope_workspace_defaults_set
 workspace admin | See and set whether viewers may edit, or follow the server | GET /api/v1/workspaces/{workspaceId}/viewer-access, PUT /api/v1/workspaces/{workspaceId}/viewer-access | workspace defaults show, workspace defaults set --viewers | reslope_workspace_defaults, reslope_workspace_defaults_set
-server admin | Check whether an identifier is free | GET /api/v1/admin/workspaces/availability | workspace create --dry-run | -
+server admin | Check whether an identifier is free | GET /api/v1/admin/workspaces/availability | workspace create --dry-run | reslope_admin_read
 server admin | Create a workspace with its first administrator | POST /api/v1/workspaces | workspace create --admin, admin apply | reslope_workspace_create
 server admin | Disable or enable a workspace | PATCH /api/v1/workspaces/{workspaceId} | workspace disable, workspace enable, admin apply | reslope_workspace_update
 
 ## Running the server
-server admin | Overview: accounts, artifacts, storage, warnings, runtime | GET /api/v1/admin/overview | admin status | -
-server admin | Read the administrator log | GET /api/v1/admin/log | admin log | -
-server admin | Find accounts, with storage and workspaces | GET /api/v1/admin/users | admin users list | -
-server admin | Disable an account, with a reason | PATCH /api/v1/admin/users/{id} | admin users disable --reason | -
-server admin | Enable an account | PATCH /api/v1/admin/users/{id} | admin users enable | -
-server admin | Change an account's default workspace | PATCH /api/v1/admin/users/{id}/workspace | admin users set-workspace | -
-server admin | Find any artifact: live, taken down, deleted, anonymous | GET /api/v1/admin/artifacts | admin artifacts list --state --without-owner --owner | -
-server admin | Take an artifact down, with a reason | PATCH /api/v1/admin/artifacts/{slug} | admin artifacts take-down --reason | -
-server admin | Bring a taken-down artifact back | PATCH /api/v1/admin/artifacts/{slug} | admin artifacts restore | -
-server admin | Delete any artifact, with a reason | DELETE /api/v1/admin/artifacts/{slug} | admin artifacts delete --reason | -
-server admin | Recover a deleted artifact | PATCH /api/v1/admin/artifacts/{slug} | admin artifacts undelete | -
-server admin | Give an ownerless artifact an owner | POST /api/v1/admin/artifacts/{slug}/owner | admin artifacts set-owner | -
-server admin | Download any artifact with a recorded reason | GET /api/v1/admin/artifacts/{slug}/download | admin artifacts export --reason --version-id --out | -
-server admin | List the versions of any artifact with a recorded reason | GET /api/v1/admin/artifacts/{slug}/versions | admin artifacts versions --reason | -
-server admin | See and change who can open any artifact with a recorded reason | GET /api/v1/admin/artifacts/{slug}/sharing, PUT /api/v1/admin/artifacts/{slug}/sharing, GET /api/v1/admin/artifacts/{slug}/main-sharing, PUT /api/v1/admin/artifacts/{slug}/main-sharing, GET /api/v1/admin/artifacts/{slug}/shares, POST /api/v1/admin/artifacts/{slug}/shares, PATCH /api/v1/admin/artifacts/{slug}/shares/{shareId}, DELETE /api/v1/admin/artifacts/{slug}/shares/{shareId}, POST /api/v1/admin/artifacts/{slug}/shares/{shareId}/grants, DELETE /api/v1/admin/artifacts/{slug}/shares/{shareId}/grants, GET /api/v1/admin/artifacts/{slug}/bindings, POST /api/v1/admin/artifacts/{slug}/bindings, PATCH /api/v1/admin/artifacts/{slug}/bindings/{id}, DELETE /api/v1/admin/artifacts/{slug}/bindings/{id} | admin artifacts access show --reason --cursor, admin artifacts access set --audience --comments --viewers --out --show-passcode, admin artifacts access passcode --reset --out --show-passcode, admin artifacts access follow, admin artifacts access stop, admin artifacts access grant --to --role, admin artifacts access revoke --from, admin artifacts access links list, admin artifacts access links create, admin artifacts access links update, admin artifacts access links revoke | -
-server admin | Read the live settings and where each value comes from | GET /api/v1/admin/settings | admin config get, admin export, admin diff | -
-server admin | Change live settings, or return one to the environment value | PUT /api/v1/admin/settings, setting createPolicy, setting anonymousSites, setting defaultVisibility, setting defaultViewerAccess, setting builtinTemplates, setting defaultComments, setting anonSiteTtlDays, setting notificationRetentionDays, setting auditRetentionDays, setting quotaSitesPerUser, setting quotaBytesPerUser, setting quotaSitesPerAnon, setting quotaBytesPerAnon, setting oauthClientHosts, setting oauthDcr, setting oauthAppSchemes, setting signInPolicy, setting signInDomains, setting signInEmails | admin config set, admin config unset, admin apply | -
-server admin | See the age of the preview key | GET /api/v1/admin/preview-key | admin preview-key status | -
-server admin | Replace the preview key | POST /api/v1/admin/preview-key | admin preview-key rotate | -
-server admin | List tag groups with their labels | GET /api/v1/admin/tag-groups | admin tag-groups list, admin export, admin diff | -
-server admin | Add a tag group | POST /api/v1/admin/tag-groups | admin tag-groups add, admin apply | -
-server admin | Remove a tag group | DELETE /api/v1/admin/tag-groups | admin tag-groups remove, admin apply --prune | -
-server admin | Run maintenance: purge deleted | POST /api/v1/admin/maintenance | admin maintenance run | -
-server admin | Run maintenance: expire unclaimed | POST /api/v1/admin/maintenance | admin maintenance run | -
-server admin | Run maintenance: prune the audit log | POST /api/v1/admin/maintenance | admin maintenance run | -
-server admin | Run maintenance: sweep uploads | POST /api/v1/admin/maintenance | admin maintenance run | -
-server admin | Run maintenance: index text | POST /api/v1/admin/maintenance | admin maintenance run | -
-server admin | Find unused stored files, then remove them | POST /api/v1/admin/reconcile, POST /api/v1/admin/maintenance | admin maintenance run --dry-run | -
+server admin | Overview: accounts, artifacts, storage, warnings, runtime | GET /api/v1/admin/overview | admin status | reslope_admin_read
+server admin | Read the administrator log | GET /api/v1/admin/log | admin log | reslope_admin_read
+server admin | Find accounts, with storage and workspaces | GET /api/v1/admin/users | admin users list | reslope_admin_read
+server admin | Disable an account, with a reason | PATCH /api/v1/admin/users/{id} | admin users disable --reason | reslope_admin_user_update
+server admin | Enable an account | PATCH /api/v1/admin/users/{id} | admin users enable | reslope_admin_user_update
+server admin | Change an account's default workspace | PATCH /api/v1/admin/users/{id}/workspace | admin users set-workspace | reslope_admin_user_update
+server admin | Find any artifact: live, taken down, deleted, anonymous | GET /api/v1/admin/artifacts | admin artifacts list --state --without-owner --owner | reslope_admin_read
+server admin | Take an artifact down, with a reason | PATCH /api/v1/admin/artifacts/{slug} | admin artifacts take-down --reason | reslope_admin_artifact_update
+server admin | Bring a taken-down artifact back | PATCH /api/v1/admin/artifacts/{slug} | admin artifacts restore | reslope_admin_artifact_update
+server admin | Delete any artifact, with a reason | DELETE /api/v1/admin/artifacts/{slug} | admin artifacts delete --reason | reslope_admin_artifact_update
+server admin | Recover a deleted artifact | PATCH /api/v1/admin/artifacts/{slug} | admin artifacts undelete | reslope_admin_artifact_update
+server admin | Give an ownerless artifact an owner | POST /api/v1/admin/artifacts/{slug}/owner | admin artifacts set-owner | reslope_admin_artifact_update
+server admin | Download any artifact with a recorded reason | GET /api/v1/admin/artifacts/{slug}/download | admin artifacts export --reason --version-id --out | reslope_admin_artifact_read
+server admin | List the versions of any artifact with a recorded reason | GET /api/v1/admin/artifacts/{slug}/versions | admin artifacts versions --reason | reslope_admin_artifact_read
+server admin | See and change who can open any artifact with a recorded reason | GET /api/v1/admin/artifacts/{slug}/sharing, PUT /api/v1/admin/artifacts/{slug}/sharing, GET /api/v1/admin/artifacts/{slug}/main-sharing, PUT /api/v1/admin/artifacts/{slug}/main-sharing, GET /api/v1/admin/artifacts/{slug}/shares, POST /api/v1/admin/artifacts/{slug}/shares, PATCH /api/v1/admin/artifacts/{slug}/shares/{shareId}, DELETE /api/v1/admin/artifacts/{slug}/shares/{shareId}, POST /api/v1/admin/artifacts/{slug}/shares/{shareId}/grants, DELETE /api/v1/admin/artifacts/{slug}/shares/{shareId}/grants, GET /api/v1/admin/artifacts/{slug}/bindings, POST /api/v1/admin/artifacts/{slug}/bindings, PATCH /api/v1/admin/artifacts/{slug}/bindings/{id}, DELETE /api/v1/admin/artifacts/{slug}/bindings/{id} | admin artifacts access show --reason --cursor, admin artifacts access set --audience --comments --viewers --out --show-passcode, admin artifacts access passcode --reset --out --show-passcode, admin artifacts access follow, admin artifacts access stop, admin artifacts access grant --to --role, admin artifacts access revoke --from, admin artifacts access links list, admin artifacts access links create, admin artifacts access links update, admin artifacts access links revoke | reslope_admin_artifact_read, reslope_admin_artifact_access
+server admin | Read the live settings and where each value comes from | GET /api/v1/admin/settings | admin config get, admin export, admin diff | reslope_admin_read
+server admin | Change live settings, or return one to the environment value | PUT /api/v1/admin/settings, setting createPolicy, setting anonymousSites, setting defaultVisibility, setting defaultViewerAccess, setting builtinTemplates, setting defaultComments, setting anonSiteTtlDays, setting notificationRetentionDays, setting auditRetentionDays, setting quotaSitesPerUser, setting quotaBytesPerUser, setting quotaSitesPerAnon, setting quotaBytesPerAnon, setting oauthClientHosts, setting oauthDcr, setting oauthAppSchemes, setting signInPolicy, setting signInDomains, setting signInEmails | admin config set, admin config unset, admin apply | reslope_admin_settings_set
+server admin | See the age of the preview key | GET /api/v1/admin/preview-key | admin preview-key status | reslope_admin_read
+server admin | Replace the preview key | POST /api/v1/admin/preview-key | admin preview-key rotate | reslope_admin_preview_key_rotate
+server admin | List tag groups with their labels | GET /api/v1/admin/tag-groups | admin tag-groups list, admin export, admin diff | reslope_admin_read
+server admin | Add a tag group | POST /api/v1/admin/tag-groups | admin tag-groups add, admin apply | reslope_admin_tag_group
+server admin | Remove a tag group | DELETE /api/v1/admin/tag-groups | admin tag-groups remove, admin apply --prune | reslope_admin_tag_group
+server admin | Run maintenance: purge deleted | POST /api/v1/admin/maintenance | admin maintenance run | reslope_admin_maintenance
+server admin | Run maintenance: expire unclaimed | POST /api/v1/admin/maintenance | admin maintenance run | reslope_admin_maintenance
+server admin | Run maintenance: prune the audit log | POST /api/v1/admin/maintenance | admin maintenance run | reslope_admin_maintenance
+server admin | Run maintenance: sweep uploads | POST /api/v1/admin/maintenance | admin maintenance run | reslope_admin_maintenance
+server admin | Run maintenance: index text | POST /api/v1/admin/maintenance | admin maintenance run | reslope_admin_maintenance
+server admin | Find unused stored files, then remove them | POST /api/v1/admin/reconcile, POST /api/v1/admin/maintenance | admin maintenance run --dry-run | reslope_admin_maintenance
 server admin | Check that the server is up and ready | GET /healthz, GET /readyz | server info --check | -
 
 ## Not abilities

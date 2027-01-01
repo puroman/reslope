@@ -3,7 +3,10 @@
     "/api/v1/admin/log": {
       "get": {
         "operationId": "readAdminLog",
-        "x-agent": {"exempt": {"reason": "CLI `reslope admin log` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
+        "x-agent": {
+          "mcp": "reslope_admin_read",
+          "cli": "admin log"
+        },
         "summary": "Read what administrators did",
         "security": [
           {
@@ -104,7 +107,10 @@
     "/api/v1/admin/maintenance": {
       "post": {
         "operationId": "runAdminMaintenance",
-        "x-agent": {"exempt": {"reason": "CLI `reslope admin maintenance run` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
+        "x-agent": {
+          "mcp": "reslope_admin_maintenance",
+          "cli": "admin maintenance run"
+        },
         "summary": "Run an existing administrator maintenance task",
         "security": [
           {
@@ -419,7 +425,10 @@
     "/api/v1/admin/overview": {
       "get": {
         "operationId": "readAdminOverview",
-        "x-agent": {"exempt": {"reason": "CLI `reslope admin status` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
+        "x-agent": {
+          "mcp": "reslope_admin_read",
+          "cli": "admin status"
+        },
         "summary": "Read the state of the server",
         "security": [
           {
@@ -488,7 +497,10 @@
     "/api/v1/admin/preview-key": {
       "get": {
         "operationId": "readAdminPreviewKey",
-        "x-agent": {"exempt": {"reason": "CLI `reslope admin preview-key status` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
+        "x-agent": {
+          "mcp": "reslope_admin_read",
+          "cli": "admin preview-key status"
+        },
         "summary": "Read the preview signing key revision",
         "security": [
           {
@@ -567,7 +579,10 @@
       },
       "post": {
         "operationId": "createAdminPreviewKey",
-        "x-agent": {"exempt": {"reason": "CLI `reslope admin preview-key rotate` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
+        "x-agent": {
+          "mcp": "reslope_admin_preview_key_rotate",
+          "cli": "admin preview-key rotate"
+        },
         "summary": "Rotate the preview signing key once per revision",
         "security": [
           {
@@ -688,7 +703,10 @@
     "/api/v1/admin/reconcile": {
       "post": {
         "operationId": "reconcileAdminStorage",
-        "x-agent": {"exempt": {"reason": "CLI `reslope admin maintenance run` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
+        "x-agent": {
+          "mcp": "reslope_admin_maintenance",
+          "cli": "admin maintenance run"
+        },
         "summary": "Reconcile unreferenced artifact versions in storage",
         "security": [
           {
@@ -812,7 +830,10 @@
     "/api/v1/admin/settings": {
       "get": {
         "operationId": "readAdminSettings",
-        "x-agent": {"exempt": {"reason": "CLI `reslope admin config get` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
+        "x-agent": {
+          "mcp": "reslope_admin_read",
+          "cli": "admin config get"
+        },
         "summary": "Read platform settings",
         "security": [
           {
@@ -948,7 +969,10 @@
       },
       "put": {
         "operationId": "setAdminSettings",
-        "x-agent": {"exempt": {"reason": "CLI `reslope admin config set` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
+        "x-agent": {
+          "mcp": "reslope_admin_settings_set",
+          "cli": "admin config set"
+        },
         "summary": "Set platform settings",
         "security": [
           {
@@ -1129,7 +1153,10 @@
     "/api/v1/admin/artifacts": {
       "get": {
         "operationId": "readAdminSites",
-        "x-agent": {"exempt": {"reason": "CLI `reslope admin artifacts list` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
+        "x-agent": {
+          "mcp": "reslope_admin_read",
+          "cli": "admin artifacts list"
+        },
         "summary": "Read the administrator artifact listing",
         "security": [
           {
@@ -1296,7 +1323,10 @@
     "/api/v1/admin/artifacts/{slug}": {
       "patch": {
         "operationId": "updateAdminSite",
-        "x-agent": {"exempt": {"reason": "CLI `reslope admin artifacts take-down` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
+        "x-agent": {
+          "mcp": "reslope_admin_artifact_update",
+          "cli": "admin artifacts take-down"
+        },
         "summary": "Take an artifact down or bring one back",
         "security": [
           {
@@ -1393,7 +1423,10 @@
       },
       "delete": {
         "operationId": "deleteAdminSite",
-        "x-agent": {"exempt": {"reason": "CLI `reslope admin artifacts delete` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
+        "x-agent": {
+          "mcp": "reslope_admin_artifact_update",
+          "cli": "admin artifacts delete"
+        },
         "summary": "Delete any artifact",
         "security": [
           {
@@ -1492,7 +1525,10 @@
     "/api/v1/admin/artifacts/{slug}/download": {
       "get": {
         "operationId": "downloadAdminSite",
-        "x-agent": {"exempt": {"reason": "CLI `reslope admin artifacts export` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
+        "x-agent": {
+          "mcp": "reslope_admin_artifact_read",
+          "cli": "admin artifacts export"
+        },
         "summary": "Download any artifact, with a reason that is recorded",
         "security": [
           {
@@ -1644,7 +1680,10 @@
     "/api/v1/admin/artifacts/{slug}/versions": {
       "get": {
         "operationId": "listAdminSiteVersions",
-        "x-agent": {"exempt": {"reason": "CLI `reslope admin artifacts versions` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
+        "x-agent": {
+          "mcp": "reslope_admin_artifact_read",
+          "cli": "admin artifacts versions"
+        },
         "summary": "List the versions of any artifact, with a reason that is recorded",
         "security": [
           {
@@ -1806,7 +1845,10 @@
     "/api/v1/admin/artifacts/{slug}/sharing": {
       "get": {
         "operationId": "readAdminSharing",
-        "x-agent": {"exempt": {"reason": "CLI `reslope admin artifacts access show` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
+        "x-agent": {
+          "mcp": "reslope_admin_artifact_read",
+          "cli": "admin artifacts access show"
+        },
         "summary": "See who can open any artifact, for an administrator with a reason",
         "security": [
           {
@@ -1968,7 +2010,10 @@
       },
       "put": {
         "operationId": "changeAdminSharing",
-        "x-agent": {"exempt": {"reason": "CLI `reslope admin artifacts access set` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
+        "x-agent": {
+          "mcp": "reslope_admin_artifact_access",
+          "cli": "admin artifacts access set"
+        },
         "summary": "Set the access level of any artifact, for an administrator with a reason",
         "security": [
           {
@@ -2143,7 +2188,10 @@
     "/api/v1/admin/artifacts/{slug}/main-sharing": {
       "get": {
         "operationId": "readAdminMainSharing",
-        "x-agent": {"exempt": {"reason": "CLI `reslope admin artifacts access show` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
+        "x-agent": {
+          "mcp": "reslope_admin_artifact_read",
+          "cli": "admin artifacts access show"
+        },
         "summary": "See the main link of any artifact, for an administrator with a reason",
         "security": [
           {
@@ -2418,7 +2466,10 @@
       },
       "put": {
         "operationId": "changeAdminMainSharing",
-        "x-agent": {"exempt": {"reason": "CLI `reslope admin artifacts access set` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
+        "x-agent": {
+          "mcp": "reslope_admin_artifact_access",
+          "cli": "admin artifacts access set"
+        },
         "summary": "Change the main link of any artifact, for an administrator with a reason",
         "security": [
           {
@@ -2557,7 +2608,10 @@
     "/api/v1/admin/artifacts/{slug}/shares": {
       "get": {
         "operationId": "listAdminShares",
-        "x-agent": {"exempt": {"reason": "CLI `reslope admin artifacts access links list` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
+        "x-agent": {
+          "mcp": "reslope_admin_artifact_read",
+          "cli": "admin artifacts access links list"
+        },
         "summary": "List the separate links of any artifact, for an administrator with a reason",
         "security": [
           {
@@ -2685,7 +2739,10 @@
       },
       "post": {
         "operationId": "createAdminShare",
-        "x-agent": {"exempt": {"reason": "CLI `reslope admin artifacts access links create` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
+        "x-agent": {
+          "mcp": "reslope_admin_artifact_access",
+          "cli": "admin artifacts access links create"
+        },
         "summary": "Create a separate link to any artifact, for an administrator with a reason",
         "security": [
           {
@@ -2898,7 +2955,10 @@
     "/api/v1/admin/artifacts/{slug}/shares/{shareId}": {
       "patch": {
         "operationId": "changeAdminShare",
-        "x-agent": {"exempt": {"reason": "CLI `reslope admin artifacts access links update` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
+        "x-agent": {
+          "mcp": "reslope_admin_artifact_access",
+          "cli": "admin artifacts access links update"
+        },
         "summary": "Change a separate link of any artifact, for an administrator with a reason",
         "security": [
           {
@@ -3132,7 +3192,10 @@
       },
       "delete": {
         "operationId": "revokeAdminShare",
-        "x-agent": {"exempt": {"reason": "CLI `reslope admin artifacts access links revoke` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
+        "x-agent": {
+          "mcp": "reslope_admin_artifact_access",
+          "cli": "admin artifacts access links revoke"
+        },
         "summary": "Revoke a separate link of any artifact, for an administrator with a reason",
         "security": [
           {
@@ -3275,7 +3338,10 @@
     "/api/v1/admin/artifacts/{slug}/shares/{shareId}/grants": {
       "post": {
         "operationId": "inviteToAdminShare",
-        "x-agent": {"exempt": {"reason": "CLI `reslope admin artifacts access links update` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
+        "x-agent": {
+          "mcp": "reslope_admin_artifact_access",
+          "cli": "admin artifacts access links update"
+        },
         "summary": "Invite somebody to a separate link of any artifact, for an administrator with a reason",
         "security": [
           {
@@ -3520,7 +3586,10 @@
       },
       "delete": {
         "operationId": "removeFromAdminShare",
-        "x-agent": {"exempt": {"reason": "CLI `reslope admin artifacts access links update` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
+        "x-agent": {
+          "mcp": "reslope_admin_artifact_access",
+          "cli": "admin artifacts access links update"
+        },
         "summary": "Remove somebody from a separate link of any artifact, for an administrator with a reason",
         "security": [
           {
@@ -3678,7 +3747,10 @@
     "/api/v1/admin/artifacts/{slug}/bindings": {
       "get": {
         "operationId": "listAdminSiteBindings",
-        "x-agent": {"exempt": {"reason": "CLI `reslope admin artifacts access show` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
+        "x-agent": {
+          "mcp": "reslope_admin_artifact_read",
+          "cli": "admin artifacts access show"
+        },
         "summary": "List the roles on any artifact, for an administrator with a reason",
         "security": [
           {
@@ -3821,7 +3893,10 @@
       },
       "post": {
         "operationId": "createAdminSiteBinding",
-        "x-agent": {"exempt": {"reason": "CLI `reslope admin artifacts access grant` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
+        "x-agent": {
+          "mcp": "reslope_admin_artifact_access",
+          "cli": "admin artifacts access grant"
+        },
         "summary": "Give a role on any artifact, for an administrator with a reason",
         "security": [
           {
@@ -4026,7 +4101,10 @@
     "/api/v1/admin/artifacts/{slug}/bindings/{id}": {
       "patch": {
         "operationId": "changeAdminSiteBinding",
-        "x-agent": {"exempt": {"reason": "CLI `reslope admin artifacts access grant` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
+        "x-agent": {
+          "mcp": "reslope_admin_artifact_access",
+          "cli": "admin artifacts access grant"
+        },
         "summary": "Change a role on any artifact, for an administrator with a reason",
         "security": [
           {
@@ -4188,7 +4266,10 @@
       },
       "delete": {
         "operationId": "deleteAdminSiteBinding",
-        "x-agent": {"exempt": {"reason": "CLI `reslope admin artifacts access revoke` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
+        "x-agent": {
+          "mcp": "reslope_admin_artifact_access",
+          "cli": "admin artifacts access revoke"
+        },
         "summary": "Take away a role on any artifact, for an administrator with a reason",
         "security": [
           {
@@ -4353,7 +4434,10 @@
     "/api/v1/admin/artifacts/{slug}/owner": {
       "post": {
         "operationId": "createAdminSiteOwner",
-        "x-agent": {"exempt": {"reason": "CLI `reslope admin artifacts set-owner` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
+        "x-agent": {
+          "mcp": "reslope_admin_artifact_update",
+          "cli": "admin artifacts set-owner"
+        },
         "summary": "Create an artifact's account ownership",
         "security": [
           {
@@ -4509,7 +4593,10 @@
     "/api/v1/admin/tag-groups": {
       "get": {
         "operationId": "readAdminTagGroups",
-        "x-agent": {"exempt": {"reason": "CLI `reslope admin tag-groups list` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
+        "x-agent": {
+          "mcp": "reslope_admin_read",
+          "cli": "admin tag-groups list"
+        },
         "summary": "Read platform tag groups",
         "security": [
           {
@@ -4603,7 +4690,10 @@
       },
       "post": {
         "operationId": "createAdminTagGroups",
-        "x-agent": {"exempt": {"reason": "CLI `reslope admin tag-groups add` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
+        "x-agent": {
+          "mcp": "reslope_admin_tag_group",
+          "cli": "admin tag-groups add"
+        },
         "summary": "Create a tag group or replace its label",
         "security": [
           {
@@ -4751,7 +4841,10 @@
       },
       "delete": {
         "operationId": "deleteAdminTagGroups",
-        "x-agent": {"exempt": {"reason": "CLI `reslope admin tag-groups remove` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
+        "x-agent": {
+          "mcp": "reslope_admin_tag_group",
+          "cli": "admin tag-groups remove"
+        },
         "summary": "Delete platform tag groups",
         "security": [
           {
@@ -4867,7 +4960,10 @@
     "/api/v1/admin/workspaces/availability": {
       "get": {
         "operationId": "readAdminTenantAvailability",
-        "x-agent": {"exempt": {"reason": "CLI `reslope workspace create` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
+        "x-agent": {
+          "mcp": "reslope_admin_read",
+          "cli": "workspace create"
+        },
         "summary": "Read workspace identifier availability",
         "security": [
           {
@@ -4960,7 +5056,10 @@
     "/api/v1/admin/users": {
       "get": {
         "operationId": "readAdminUsers",
-        "x-agent": {"exempt": {"reason": "CLI `reslope admin users list` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
+        "x-agent": {
+          "mcp": "reslope_admin_read",
+          "cli": "admin users list"
+        },
         "summary": "List accounts",
         "security": [
           {
@@ -5096,7 +5195,10 @@
     "/api/v1/admin/users/{id}": {
       "patch": {
         "operationId": "updateAdminUser",
-        "x-agent": {"exempt": {"reason": "CLI `reslope admin users disable` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
+        "x-agent": {
+          "mcp": "reslope_admin_user_update",
+          "cli": "admin users disable"
+        },
         "summary": "Disable or enable an account",
         "security": [
           {
@@ -5195,7 +5297,10 @@
     "/api/v1/admin/users/{id}/workspace": {
       "patch": {
         "operationId": "updateAdminUserTenant",
-        "x-agent": {"exempt": {"reason": "CLI `reslope admin users set-workspace` covers this operation. No equivalent MCP tool.", "issue": 1240, "expires": "2027-04-01"}},
+        "x-agent": {
+          "mcp": "reslope_admin_user_update",
+          "cli": "admin users set-workspace"
+        },
         "summary": "Set an account's default workspace",
         "security": [
           {

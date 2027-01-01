@@ -20,10 +20,10 @@ Other libraries can have the same tools. Use the one the user named, then the li
 - Lost response: reuse `operation_key`; check `reslope_operation_status`.
 - Find text with `reslope_grep`, read its range, then `reslope_edit` with `edits` and `expected_version`. `reslope_update` replaces the tree. Metadata edits add no version.
 - `reslope_get_artifact`: metadata and status. For current guidance, `reslope_read` the exact `version_id` from `status.recommended`. Export: `reslope_export`. Restore: `reslope_restore_version`. Delete on request: `reslope_delete`. Official: `reslope_set_official`, `reslope_clear_official`. `reslope_set_lifecycle` retires or supersedes on request.
-- Folders: `reslope_folders`, `reslope_folder_*`, `reslope_move`. Pins: `reslope_pins`, `reslope_pin`, `reslope_unpin`. Workspaces: `reslope_workspaces`, `reslope_workspace_*`. Claim work: `reslope_claim_list`, `reslope_claim`.
+- Folders: `reslope_folders`, `reslope_folder_*`, `reslope_move`. Pins: `reslope_pins`, `reslope_pin`, `reslope_unpin`. Workspaces: `reslope_workspaces`, `reslope_workspace_*`. Admin: `reslope_admin_*`. Claim work: `reslope_claim_list`, `reslope_claim`.
 - Launchers: `reslope_shortcut_*`.
 - `reslope_connection`: identity and limits. On request: `reslope_sign_in_*`, `reslope_app_review`, `reslope_app_decide`, `reslope_tokens`, `reslope_token_*`, `reslope_sign_out`, `reslope_connected_apps`, `reslope_disconnect_app`.
-- Also: `reslope_server_info`, `reslope_collection`, `reslope_wait`, `reslope_people_search`, `reslope_admin_activity`.
+- Also: `reslope_server_info`, `reslope_collection`, `reslope_wait`, `reslope_people_search`.
 
 **Tags.** `reslope_tags` lists groups and values; reuse first. One `project:`, one `type:`, 2-5 topics.
 
