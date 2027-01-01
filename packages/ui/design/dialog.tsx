@@ -25,13 +25,13 @@ const dialogVariants = cva("", {
   variants: {
     size: {
       default: "",
-      wide: "sm:w-[min(32.5rem,100%)]",
-      expanded: "sm:w-[min(55rem,100%)]",
+      wide: "sm:w-[min(--spacing(130),100%)]",
+      expanded: "sm:w-[min(--spacing(220),100%)]",
       drawer: ["self-stretch sm:-my-4 sm:-me-4 sm:max-h-none sm:self-stretch sm:justify-self-end sm:rounded-e-none",
         "data-starting-style:translate-x-6 data-starting-style:translate-y-0 data-ending-style:translate-x-6 data-ending-style:translate-y-0",
         "sm:data-starting-style:scale-100 sm:data-ending-style:scale-100"],
     },
-    placement: { center: "", top: "sm:self-start sm:[@media(min-height:40rem)]:mt-16 sm:[@media(min-height:40rem)]:max-h-[calc(100%-4rem)]" },
+    placement: { center: "", top: "sm:self-start sm:[@media(min-height:40rem)]:mt-16 sm:[@media(min-height:40rem)]:max-h-[calc(100%_-_--spacing(16))]" },
   },
 });
 
@@ -45,7 +45,7 @@ export function Dialog({ title, description, footer, children, trigger, alert, i
   const content = <AlertDialogContent className={cn(dialogVariants({ size, placement }), className)} initialFocus={initialFocus} finalFocus={finalFocus} data-size={size}
     data-placement={placement === "top" ? "top" : undefined}>
     <header className="ds-dialog-head flex items-start gap-2 ps-5 pe-4 pt-4 pb-2">
-      <BaseDialog.Title className="ds-dialog-title m-0 max-h-[40dvh] min-w-0 flex-1 overflow-y-auto py-1 text-title font-semibold wrap-anywhere sm:py-[3px] sm:text-md">{title}</BaseDialog.Title>
+      <BaseDialog.Title className="ds-dialog-title m-0 max-h-[40dvh] min-w-0 flex-1 overflow-y-auto py-1 text-title font-semibold wrap-anywhere sm:py-0.75 sm:text-md">{title}</BaseDialog.Title>
       {!alert && <BaseDialog.Close disabled={closeDisabled} render={<Button variant="ghost" size="sm" iconOnly aria-label={t("Close")} />}>
         <X aria-hidden="true" />
       </BaseDialog.Close>}

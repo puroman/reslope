@@ -2,11 +2,11 @@ import { AlertCircle, File, Globe, Grid2X2, Hash, Heart, Inbox, Info, List, More
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Avatar, Banner, Button, ButtonLink, Card, Checkbox, Chip, ConfirmProvider, Count, Dialog,
-  Dot, EmptyState, Field, Hint, Input, Kbd, Label, LucideProvider, Menu, MenuCheckboxItem,
-  MenuItem, MenuRadioGroup, MenuRadioItem, NavButton, NavGroup, NavItem, Panel, Popover, Pressable,
+  Dot, EmptyState, Field, FocusCard, Hint, InlineMenu, Input, Kbd, Label, LucideProvider, Menu, MenuCheckboxItem,
+  MenuGroup, MenuItem, MenuLinkItem, MenuRadioGroup, MenuRadioItem, NavButton, NavGroup, NavItem, NativeDialog, NativePopover, Popover, PopoverClose, Pressable,
   Progress, SearchField, Segmented, Select, Separator, SettingsItem, SettingsItemSkeleton, SettingsRows,
   Skeleton, Submenu, Switch, Tab, TabList, Tabs, Textarea, Tile, ToastRegion, Tooltip, TooltipProvider,
-  panelSurface, useConfirm, useToast,
+  Waiting, panelSurface, useConfirm, useToast,
 } from "@reslope/ui/design";
 
 function Specimen({ children }: { children: ReactNode }) {
@@ -76,6 +76,7 @@ function Feedback() {
     <Banner title="Storage limit reached" icon={<AlertCircle />} tone="danger">You've used 5 GB of 5 GB.</Banner>
     <Progress label="Uploading" value={62} />
     <Skeleton width="65%" />
+    <Waiting rows={1} picture />
     <Specimen>
       <Button onClick={() => add({ title: "Link copied", type: "success" })}>Show toast</Button>
       <Button onClick={() => add({ id: "move", title: "Moved to Launch", type: "success",
@@ -86,6 +87,8 @@ function Feedback() {
 
 function Overlays() {
   const [audience, setAudience] = useState("private"), [tags, setTags] = useState(["report"]);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [container, setContainer] = useState<HTMLDivElement | null>(null);
   const [response, setResponse] = useState("");
   const { confirm, prompt } = useConfirm();
   return <>
@@ -101,6 +104,16 @@ function Overlays() {
       <Button onClick={async () => setResponse(await prompt({
         title: "Edit title", label: "Title", defaultValue: "Q3 pricing review", required: true,
       }) ?? "Cancelled")}>Prompt</Button>
+      <Button onClick={() => dialog.current?.showModal()}>Native dialog</Button>
+      <NativeDialog ref={dialog} aria-label="Preview" className="gallery-native">
+        <strong>Preview</strong>
+        <Button onClick={() => dialog.current?.close()}>Done</Button>
+      </NativeDialog>
+      <Button popoverTarget="gallery-details">Native popover</Button>
+      <NativePopover id="gallery-details" className="gallery-native">Updated 2 hours ago</NativePopover>
+      <InlineMenu trigger={<Button>Inline menu</Button>} container={container}>
+        <MenuGroup label="Workspace"><MenuLinkItem href="#artifacts" label="Artifacts" icon={<File />} /></MenuGroup>
+      </InlineMenu>
       <Menu trigger={<Button>Menu</Button>}>
         <MenuItem label="Open" icon={<File />} />
         <MenuItem label="Pin" icon={<Pin />} />
@@ -122,12 +135,14 @@ function Overlays() {
       </Menu>
       <Popover trigger={<Button>Display popover</Button>} label="Display">
         <Field label="Sort"><Select><option>Recently updated</option><option>Title A–Z</option></Select></Field>
+        <PopoverClose render={<Button size="sm" />}>Done</PopoverClose>
       </Popover>
       <Tooltip label="More actions"><Button variant="glass" iconOnly aria-label="More actions"><MoreHorizontal aria-hidden="true" /></Button></Tooltip>
       <Tooltip label="Focus title search" shortcut="/">
         <Button variant="ghost" aria-keyshortcuts="/" onClick={() => document.getElementById("gallery-search")?.focus()}>Focus title search</Button>
       </Tooltip>
     </Specimen>
+    <div ref={setContainer} className="gallery-inline" />
     {response && <output aria-label="Dialog result">{response}</output>}
   </>;
 }
@@ -183,23 +198,26 @@ export function Gallery() {
         <Group title="Feedback"><Feedback /></Group>
         <Group title="Overlays"><Overlays /></Group>
         <Group title="Empty state">
-          <Panel><EmptyState title="No artifacts yet" heading="h3" icon={<Inbox size={20} />}
+          <EmptyState title="No artifacts yet" heading="h3" icon={<Inbox size={20} />}
             actions={<Button variant="primary"><Upload aria-hidden="true" /> Upload</Button>}>
             Drop an HTML file, a build folder, a zip or a PDF anywhere on this page.
-          </EmptyState></Panel>
+          </EmptyState>
         </Group>
         <Group title="Navigation">
-          <Panel aria-label="Workspace">
-            <nav aria-label="Workspace"><NavItem href="#artifacts" aria-current="page" icon={<Grid2X2 />}
-              trailing={<Count>48</Count>}>Artifacts</NavItem>
-              <NavGroup id="gallery-formats" heading="Format" folded={formatsFolded} onToggleFold={() => setFormatsFolded(value => !value)}>
-                <NavButton current trailing={<Count>31</Count>}>Web pages</NavButton>
-                <NavButton trailing={<Count>9</Count>}>Packages</NavButton>
-              </NavGroup></nav>
-          </Panel>
+          <nav aria-label="Workspace"><NavItem href="#artifacts" aria-current="page" icon={<Grid2X2 />}
+            trailing={<Count>48</Count>}>Artifacts</NavItem>
+            <NavGroup id="gallery-formats" heading="Format" folded={formatsFolded} onToggleFold={() => setFormatsFolded(value => !value)}>
+              <NavButton current trailing={<Count>31</Count>}>Web pages</NavButton>
+              <NavButton trailing={<Count>9</Count>}>Packages</NavButton>
+            </NavGroup></nav>
         </Group>
         <Group title="Settings rows"><SettingsSpecimen /></Group>
         <Group title="Panel over an artifact"><OverArtifact /></Group>
+        <Group title="Focus card">
+          <FocusCard title="Access denied" description="Sign in with a different account.">
+            <ButtonLink href="#home" variant="primary">Back to home</ButtonLink>
+          </FocusCard>
+        </Group>
         <Group title="Card">
           <Card title="Launch" href="#collection" cover={<div className="gallery-cover" aria-hidden="true"><Tile size="lg" /></div>} behind={[<div key="next" />, <div key="last" />]} meta={<span>3 artifacts</span>} />
           {(["grid", "list"] as const).map(layout => <Card key={layout} layout={layout} title="Q3 pricing review" href="#artifacts" cover={<div className="gallery-cover" aria-hidden="true"><Tile size="lg" /></div>}

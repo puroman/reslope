@@ -124,7 +124,7 @@ export function ComposerForm({ composer, writing, kind, target, busy, dropping, 
         </> : <Button variant="primary" size="sm" iconOnly type="submit" className={sendClass} aria-label={t(underway ? "Sending…" : "Send")} title={t("Send (Ctrl or ⌘ + Enter)")}
           aria-disabled={busy || undefined} disabled={held || uploading || !written || conflict !== null}>{underway ? <Sending /> : <ArrowUp />}</Button>}
       </div>
-      {dropping && (target || !writing.target) && <div className={cn("comment-drop pointer-events-none absolute -inset-px grid place-items-center rounded-box outline-2 outline-dashed outline-ring bg-card/92 font-medium", bodyText)}>{t("Drop to attach")}</div>}
+      {dropping && (target || !writing.target) && <div className={cn("comment-drop pointer-events-none absolute -inset-px grid place-items-center rounded-box outline-2 outline-dashed outline-ring bg-(--glass-strong) font-medium", bodyText)}>{t("Drop to attach")}</div>}
     </div>
     {body.length >= COMMENT_LIMITS.body * 0.9 && <small className={cn("text-right text-muted-foreground", microText)}>{body.length} / {COMMENT_LIMITS.body}</small>}
     {target && notices}

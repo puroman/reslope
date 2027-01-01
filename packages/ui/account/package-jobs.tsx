@@ -61,7 +61,7 @@ export function PackageUploadHint({ versionId, model }: { model: PackageJobsMode
   if (!job) return model.error ? <p className={hint} role="status">{t(model.error)}</p> : null;
   return <div className={hint}>
     <span className={cn("inline-flex max-w-full min-w-0 items-center gap-2", stateDot)} data-job-state={taskState(job)} role="status">
-      <span className="package-upload-title max-w-[min(240px,35vw)] truncate" title={job.title}>{job.title}</span><span className="flex-none">{t(stageLabel(job))}</span>
+      <span className="package-upload-title max-w-[min(--spacing(60),35vw)] truncate" title={job.title}>{job.title}</span><span className="flex-none">{t(stageLabel(job))}</span>
     </span>
     <TaskAction model={model} job={job} />
     {model.error && <span role="alert" className={errorText}>{t(model.error)}</span>}

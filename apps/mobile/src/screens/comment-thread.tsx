@@ -149,7 +149,7 @@ function Message({ message, reader, load, held, isGoal, isEdited, may, reacting,
   const signs: HeldMenuProps["signs"] & {} = onReact && content.state === "visible" ? [...COMMENT_EMOJI.map(emoji => ({ id: emoji, title: emoji, on: reactions.some(each => each.emoji === emoji && each.reacted) })), { id: "all", title: t("More emoji"), icon: "emoji" }] : [];
   const all = (
     <Pressable accessible={false} className={`flex-row gap-3 px-5 py-3 ${isMarked ? "bg-accent-subtle" : "ios:bg-sheet"}`}>
-      {isMarked && <View className="absolute inset-y-0 left-0 w-[3px] bg-accent-text" />}
+      {isMarked && <View className="absolute inset-y-0 left-0 w-0.75 bg-accent-text" />}
       <Beside {...author}>
         <View accessible accessibilityLabel={[author.spoken, words, isEditedBefore && t("edited")].filter(Boolean).join(", ")} aria-selected={isMarked || undefined} className={items.length + signs.length ? "pr-10" : ""}><Author {...author} when={short} edited={isEditedBefore} /></View>
         {plainText(content) !== "" && (

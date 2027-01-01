@@ -1,11 +1,12 @@
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { session, WebContentsView, type IpcMainEvent, type WebPreferences } from "electron";
+import colors from "@reslope/ui/design/window-colors.json" with { type: "json" };
 import { validArguments, type Calls, type Offer, type Show, type State } from "./calls";
 
 const folder = join(import.meta.dirname, "app");
 const address = pathToFileURL(join(folder, "index.html")).href;
-const files = ["index.html", "page.js", "app.css", "tokens.css", "InterVariable.woff2"].map(name => pathToFileURL(join(folder, name)).href);
+const files = ["index.html", "page.js", "app.css", "tokens.css", "window.css", "InterVariable.woff2"].map(name => pathToFileURL(join(folder, name)).href);
 
 const size = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0 && (value as number) < 100_000;
 
@@ -19,7 +20,7 @@ export function createAppView(isolated: WebPreferences, handlers: Calls) {
   // It draws what comes next while a page still covers it, and Chromium would stop that.
   const view = new WebContentsView({ webPreferences: { ...isolated, session: own, backgroundThrottling: false, preload: join(folder, "preload.cjs") } });
   // The page below stays visible around an open menu.
-  view.setBackgroundColor("#00000000");
+  view.setBackgroundColor(colors.light.clear);
   const contents = view.webContents;
   contents.setWindowOpenHandler(() => ({ action: "deny" }));
   contents.on("will-frame-navigate", event => event.preventDefault());
