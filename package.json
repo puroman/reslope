@@ -30,6 +30,7 @@
     "check:commit-msg": "bun scripts/check-commit-msg.mjs",
     "check:licenses": "bun scripts/check-licenses.mjs",
     "changelog": "bun scripts/changelog.mts",
+    "ci:docs": "bun scripts/ci-docs.mjs",
     "check:readme": "bun scripts/changelog.mts --check && bun scripts/check-readme-links.mjs *.md changelog/*.md docs/*.md apps/*/README.md cli/README.md skills/reslope/SKILL.md",
     "check:gallery": "bun test --timeout 60000 ./test/design-gallery/pictures.test.mts ./test/design-gallery/desktop.test.mts ./test/design-gallery/server.test.mts && bun test --timeout 180000 ./test/design-gallery/pages.test.mts",
     "design:update": "bun scripts/design/update-gallery.mjs",
