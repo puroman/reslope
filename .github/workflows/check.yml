@@ -22,6 +22,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - if: github.event_name == 'pull_request'
         run: bun run check:commit-msg "${{ github.event.pull_request.base.sha }}"
+      - run: bun scripts/check-fork-ci.mjs
       - run: bun install --frozen-lockfile
       - run: bun install --frozen-lockfile --cwd cli
       # Both advisories are in minimatch 10, which Expo's fingerprint tool uses on a developer's computer. No version in its range
