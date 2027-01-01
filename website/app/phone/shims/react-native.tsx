@@ -83,6 +83,9 @@ function pointerStyle(pointerEvents?: string): CSSProperties | undefined {
   return undefined;
 }
 
+/** In React Native, a press goes through a "box-none" layer and still meets what is on it. In CSS "none" counts for everything inside: phone.css gives it back to the layer's own children. */
+export const through = (pointerEvents?: string) => pointerEvents === "box-none" ? { "data-through": "" } : undefined;
+
 function useMeasureLayout(onLayout: ((e: any) => void) | undefined) {
   const innerRef = useRef<HTMLElement | null>(null);
   const onLayoutRef = useRef(onLayout);
@@ -145,6 +148,7 @@ export const View = forwardRef<any, any>(function View(
       role={accessibilityRole === "header" ? "heading" : undefined}
       className={className ? `rn-view ${className}` : "rn-view"}
       style={rnStyleToCss(style, pointerStyle(pointerEvents))}
+      {...through(pointerEvents)}
       {...rest}
     >
       {children}
