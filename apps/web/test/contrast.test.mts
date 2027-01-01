@@ -50,6 +50,17 @@ async function weak(page: Page, place: string) {
   }, picture, lines);
 }
 
+/** What lies over a page or an artifact lets it through: its fill is not solid, and what is behind it is blurred. */
+async function solid(page: Page, place: string) {
+  const { fill, blur } = await page.$eval(place, element => {
+    const style = getComputedStyle(element), canvas = document.createElement("canvas").getContext("2d")!;
+    canvas.fillStyle = style.backgroundColor;
+    canvas.fillRect(0, 0, 1, 1);
+    return { fill: canvas.getImageData(0, 0, 1, 1).data[3]! / 255, blur: style.backdropFilter };
+  });
+  return fill < .9 && /blur\((?!0)/.test(blur) ? [] : [`${place} does not let the page through: ${Math.round(fill * 100)}% filled, ${blur}`];
+}
+
 /** Wide stripes, so that the blur does not mix them, on the color that the artifact reports. */
 const striped = (canvas: string, stripes: string[]) => `<script>parent.postMessage({ __artifactCanvas: "${canvas}" }, "*")</script>
   <style>html{height:100%;background:repeating-linear-gradient(100deg,${stripes.map((color, at) => `${color} ${at * 90}px ${(at + 1) * 90}px`).join(",")})}</style>`;
@@ -73,6 +84,8 @@ for (const [name, canvas] of [["light", "rgb(255, 255, 255)"], ["dark", "rgb(9, 
     const look = async (what: string, place: string) => {
       await new Promise(resolve => setTimeout(resolve, 400));
       if (process.env.CONTRAST_PICTURES) await page.screenshot({ path: `${process.env.CONTRAST_PICTURES}/${name}-${theme}-${what.replaceAll(" ", "-")}.png` as `${string}.png` });
+      // The bar has the color of the artifact, and nothing lies behind it. The versions are a dialog, over a page that is dimmed.
+      if (place !== ".reader-bar" && !place.startsWith("[role=dialog]")) found.push(...await solid(page, place));
       found.push(...(await weak(page, place)).map(line => `${what}: ${line}`));
     };
     for (const width of [1280, 390]) {
@@ -102,3 +115,22 @@ for (const [name, canvas] of [["light", "rgb(255, 255, 255)"], ["dark", "rgb(9, 
     assert.deepEqual(found, []);
   });
 }
+
+for (const theme of ["light", "dark"]) test(`the sidebar of the library lets the page through and can be read where it lies over it, in the ${theme} theme`, { timeout: 120_000 }, async t => {
+  const api = await startFixtureApi(t);
+  api.routeWeb(await startWeb(t, api.apiUrl, { publicUrl: api.apiUrl }));
+  const browser = await openChromium(t), page = await browser.newPage(), found: string[] = [];
+  page.setDefaultTimeout(10_000);
+  await browser.setCookie({ name: "reslope_session", value: "member", domain: "127.0.0.1" });
+  await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }, { name: "prefers-color-scheme", value: theme }]);
+  for (const width of [820, 390]) {
+    await page.setViewport({ width, height: 800 });
+    await page.goto(api.apiUrl + "/?scope=owned");
+    await page.locator("[aria-controls=feed-filters]").click();
+    await page.waitForSelector("#feed-filters:not([inert]) a", { visible: true });
+    await new Promise(resolve => setTimeout(resolve, 400));
+    if (process.env.CONTRAST_PICTURES) await page.screenshot({ path: `${process.env.CONTRAST_PICTURES}/library-${theme}-${width}.png` });
+    found.push(...await solid(page, "#feed-filters"), ...(await weak(page, "#feed-filters")).map(line => `${width}: ${line}`));
+  }
+  assert.deepEqual(found, []);
+});

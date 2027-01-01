@@ -178,7 +178,7 @@ section { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space
 .pick b { display: block; font: var(--window-body-strong); }
 .pick small { color: var(--color-text-secondary); font: var(--window-body); }
 
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1-5); min-width: 0; min-height: 32px; padding: var(--space-1-5) var(--space-3); border: 1px solid var(--input); border-radius: var(--radius); background: var(--window-control); font: var(--window-body-strong); overflow-wrap: anywhere; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1-5); min-width: 0; min-height: 32px; padding: var(--space-1) var(--space-3); border: 1px solid var(--input); border-radius: var(--radius); background: var(--window-control); font: var(--window-body-strong); overflow-wrap: anywhere; }
 .btn:hover { background: var(--window-control-hover); }
 .btn.primary { border-color: transparent; background: var(--primary); color: var(--primary-foreground); box-shadow: var(--shadow-xs); }
 .btn.primary:hover { background: color-mix(in oklch, var(--primary) 88%, transparent); }
@@ -187,11 +187,11 @@ section { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space
 .btn.ghost:hover { background: var(--window-hover); }
 .btn.sm { min-height: 28px; padding: 0 var(--space-2); }
 .btn.icon { width: 28px; min-height: 28px; padding: 0; color: var(--color-text-secondary); }
-.btn:disabled, [aria-disabled="true"] { opacity: .5; }
+.btn:disabled, [aria-disabled="true"] { opacity: .64; }
 .acts { display: flex; flex-wrap: wrap; gap: var(--space-2); scroll-margin-bottom: var(--space-4); }
 .field { display: grid; gap: var(--space-1-5); }
-.field label { font: var(--window-body-strong); }
-.field input { width: 100%; height: 36px; padding: 0 var(--space-3); border: 1px solid var(--color-border-field); border-radius: var(--radius); background: var(--window-control); }
+.field label { color: var(--color-text-secondary); font: var(--window-small-strong); }
+.field input { width: 100%; height: 32px; padding: 0 var(--space-3); border: 1px solid var(--color-border-field); border-radius: var(--radius); background: var(--window-field); }
 .field input[aria-invalid] { border-color: var(--destructive); }
 .field input::placeholder { color: var(--muted-foreground); }
 .msg { display: flex; gap: var(--space-2); padding: var(--space-3) var(--space-3); border-radius: var(--radius); background: var(--accent); font: var(--window-body); overflow-wrap: anywhere; }
@@ -217,7 +217,7 @@ section { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space
 .sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: var(--window-round); background: var(--color-preview-light); box-shadow: var(--shadow-xs); transition: left var(--duration-fast) var(--ease-out); }
 .sw[aria-checked="true"] { background: var(--primary); }
 .sw[aria-checked="true"]::after { left: 12px; background: var(--primary-foreground); }
-.sw:disabled { opacity: .5; }
+.sw:disabled { opacity: .64; }
 .main.whole small { white-space: normal; }
 /* With little room the button is below the text, and the switch stays beside it. */
 @media (max-width: 720px) {
@@ -228,7 +228,7 @@ section { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space
   .row:where(:has(.btn + #update)) .main { flex-basis: 100%; }
 }
 .seg { display: inline-flex; justify-self: start; max-width: 100%; padding: var(--space-0-5); border-radius: var(--radius); background: var(--accent); }
-.seg button { min-height: 28px; padding: 0 var(--space-3); border: 0; border-radius: calc(var(--radius) * .75); background: transparent; color: var(--color-text-secondary); font: var(--window-body-strong); }
+.seg button { min-height: 24px; padding: 0 var(--space-2); border: 0; border-radius: calc(var(--radius) * .75); background: transparent; color: var(--color-text-secondary); font: var(--window-small-strong); }
 .seg button[aria-pressed="true"] { background: var(--window-selected); color: var(--foreground); box-shadow: var(--shadow-xs); }
 .code { position: relative; border: 1px solid var(--border); border-radius: var(--radius); background: var(--window-ground); }
 .code pre { margin: 0; padding: var(--space-3) var(--space-12) var(--space-3) var(--space-3); font: var(--window-code); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
@@ -289,7 +289,7 @@ section { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space
 /* A long name or address scrolls above the buttons, which always stay in view. */
 .dialog { width: min(420px, 100%); max-height: 100%; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-5); border: 1px solid var(--border); border-radius: calc(var(--radius) * 2); background: var(--card); box-shadow: var(--shadow-lg); }
 .dialog .body { min-height: 0; overflow-y: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
-.dialog h2 { font: var(--window-title-3); overflow-wrap: anywhere; }
+.dialog h2 { font: var(--window-title-dialog); overflow-wrap: anywhere; }
 .dialog ul { display: grid; gap: var(--space-2); color: var(--color-text-secondary); font: var(--window-body); }
 .dialog li { display: flex; gap: var(--space-2); }
 .dialog li svg { margin-top: var(--space-0-5); color: var(--muted-foreground); }
@@ -360,7 +360,7 @@ section { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space
 }
 @media (prefers-reduced-motion: reduce) { .going progress, .going progress:indeterminate { animation: none; } }
 
-.toast { position: fixed; z-index: calc(var(--layer-raised) * 3); bottom: 20px; left: 50%; translate: -50%; width: max-content; max-width: calc(100% - 32px); padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--glass-strong); backdrop-filter: var(--blur); color: var(--popover-foreground); box-shadow: var(--shadow-overlay); font: var(--window-body); overflow-wrap: anywhere; }
+.toast { position: fixed; z-index: calc(var(--layer-raised) * 3); bottom: 20px; left: 50%; translate: -50%; width: max-content; max-width: calc(100% - 32px); padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--glass-strong); backdrop-filter: var(--blur); color: var(--popover-foreground); box-shadow: var(--shadow-overlay); font: var(--window-body-strong); overflow-wrap: anywhere; }
 /* On a screen of the app it has a place of its own, so that it lies on no button. A card in the middle stays where it is while there is room. */
 body:has(> :is(.center, .page) ~ .toast) { background: var(--background); }
 .page ~ .toast { position: relative; bottom: 0; flex: none; margin: var(--space-2) 0 var(--space-3); }

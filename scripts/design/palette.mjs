@@ -86,7 +86,7 @@ const motionAndTransparency = `
 }
 @media (prefers-reduced-transparency: reduce) {
   :root, html[data-theme="dark"], html:not([data-theme]) {
-    --glass: var(--card); --glass-strong: var(--card); --blur: none; --blur-panel: none;
+    --glass: var(--card); --glass-strong: var(--card); --glass-panel: var(--card); --blur: none; --blur-panel: none;
   }
   [data-on-canvas][data-on-canvas][data-on-canvas] {
     --glass: var(--card); --glass-strong: var(--card); --glass-panel: var(--card);
@@ -453,6 +453,8 @@ function renderWindow() {
   return `${header}:root {
   ${Object.entries(windowType).map(([name, role]) => `--window-${name}: ${tokens[`type-${role}`]};`).join("\n  ")}
   --window-label: 600 14px/20px var(--font-ui);
+  --window-small-strong: 500 12px/16px var(--font-ui);
+  --window-title-dialog: 600 15px/22px var(--font-ui);
   --window-line: ${tokens["type-body"].match(/\/(\d+px)/)[1]};
   ${Object.entries(windowSizes).map(([name, size]) => `--window-${name}: ${size}px;`).join("\n  ")}
   --window-ground: var(--muted);
@@ -460,6 +462,7 @@ function renderWindow() {
   --window-press: ${fill("press")};
   --window-highlight: color-mix(in oklch, var(--foreground) 8%, transparent);
   --window-control: light-dark(var(--card), color-mix(in oklch, var(--input) 32%, transparent));
+  --window-field: light-dark(var(--background), color-mix(in oklch, var(--input) 32%, transparent));
   --window-control-hover: light-dark(var(--accent), color-mix(in oklch, var(--input) 64%, transparent));
   --window-selected: light-dark(var(--card), var(--input));
   --window-success: ${share("success", 9, 16)};

@@ -21,3 +21,8 @@ it("uses only values that the web interface or the app defines", () => {
   const defined = new Set(Array.from((own + tokens).matchAll(/(--[\w-]+)\s*:/g), match => match[1]));
   assert.deepEqual(Array.from(own.matchAll(/var\((--[\w-]+)/g), match => match[1]).filter(name => !defined.has(name)), []);
 });
+
+// Else the material behind the sidebar has the light or dark of the system, and the sidebar's text that of the app. Only a Mac has the material.
+it("gives the material of a Mac window the theme of the app", () => {
+  assert.match(readFileSync(new URL("../src/main.ts", import.meta.url), "utf8"), /if \(mac\) nativeTheme\.themeSource = theme;/);
+});
