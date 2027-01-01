@@ -37,6 +37,7 @@ pictures of the last build.
 | Command | What it looks at |
 | --- | --- |
 | `bun website/check.mjs` | Addresses, links, first load, other servers, errors, both ways to copy, the apps, their screens and theme |
+| `bun website/checks/frames.mts` | Every link in the apps of the frames, and the title beside the window's buttons. `check.mjs` runs it too |
 | `bun website/checks/contrast.mts` | Every text against the pixels behind it |
 | `bun website/checks/headline.mts` | The two lines |
 | `bun website/checks/corners.mts` | Round corners around the app, as a picture and running |

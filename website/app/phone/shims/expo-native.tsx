@@ -1,6 +1,6 @@
 import { setClock } from "./expo-router";
 import React, { createContext, forwardRef, useContext, useEffect, useImperativeHandle, useLayoutEffect, useReducer, useRef, useState } from "react";
-import { Platform, View } from "./react-native";
+import { Platform, through, View } from "./react-native";
 
 // ---------- BlurDrawer native views (apps/mobile/src/parts/drawer.tsx) ----------
 const BlurDrawerView = ({ children, open, onNativeStateChange, gestureEnabled, blurRadius = 24, bottomFade = 0, tintNear, tintFar, style }: any) => {
@@ -86,7 +86,7 @@ export const useSafeAreaInsets = () => useContext(SafeAreaInsetsContext);
 
 // ---------- react-native-screens/experimental ----------
 export const ScrollToTopGuard = ({ children, style, pointerEvents }: any) => (
-  <div style={{ position: style?.position, inset: style === undefined ? undefined : 0, pointerEvents: pointerEvents === "box-none" ? "none" : undefined, ...style }}>
+  <div {...through(pointerEvents)} style={{ position: style?.position, inset: style === undefined ? undefined : 0, pointerEvents: pointerEvents === "box-none" ? "none" : undefined, ...style }}>
     {children}
   </div>
 );

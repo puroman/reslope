@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import { CASES, each, HOME, launch, openPage, report, SITE, startApps, wait } from "./checks/browser.mts";
+import { pressLinks } from "./checks/frames.mts";
 import { AGENT_LINK, HOST, MODES } from "./src/content.ts";
 
 /** What GitHub Pages sends: text is compressed, pictures and fonts are already. */
@@ -113,6 +114,8 @@ await each(CASES, async ({ width, theme, name }) => {
 
 const table = await openPage(browser, new URL("traffic.html", HOME).href, { width: 390, height: 800, theme: "light" });
 if (await table.$$eval("meter", meters => meters.slice(-2).reduce((sum, meter) => sum + meter.value, 0)) !== 1340) wrong.push("The sample report has other numbers");
+// One run for all widths: the apps in the frames have their own.
+if (!process.env.ONLY) { const links = await pressLinks(browser); wrong.push(...links.wrong); console.log(`${links.count} links in the frames`); }
 await browser.close();
 console.log(`The first load is ${Math.round(heaviest / 1024)} KB at most`);
 report(`${CASES.length} pages`, wrong);

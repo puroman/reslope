@@ -18,7 +18,7 @@ const style = (css: string): Break => site => appendFileSync(join(site, "site.cs
 const gone = (file: string): Break => site => rmSync(join(site, file));
 const all = (...breaks: Break[]): Break => site => { for (const one of breaks) one(site); };
 
-const PAGE = "../check.mjs";
+const PAGE = "../check.mjs", LINKS = "frames.mts";
 const CASES: [what: string, check: string, only: string, says: RegExp, doing: Break][] = [
   ["a pale text", "contrast.mts", "768 light", /for "Agents make pages/, style(".mkt .mkt-lead{color:#aaa}")],
   ["a headline that is too large", "headline.mts", "", /a line breaks|leaves the page/, style(".mkt .mkt-hero{font-size:90px}")],
@@ -38,6 +38,9 @@ const CASES: [what: string, check: string, only: string, says: RegExp, doing: Br
   ["an app that stays in the old theme", PAGE, "390 light", /an app keeps the old theme/, change("app/ios.js", "site:theme", "site:nothing")],
   ["a missing picture", PAGE, "390 light", /a picture without a file|not loaded/, gone("img/share-light.webp")],
   ["an error in the script", PAGE, "390 light", /error on the page/, site => appendFileSync(join(site, "site.js"), ";undefined.broken")],
+  ["a link that leaves its app", LINKS, "web", /to \/s\/.*leaves the app/, all(change("app/web.js", "a[href]:not([href^='#'])", "a[nowhere]"), change("app/web.js", "addEventListener(`navigate`", "addEventListener(`nothing`"))],
+  ["a floating button that no press reaches", LINKS, "ios", /a press does not reach "Show controls"/, change("app/ios.css", "data-through", "data-nothing")],
+  ["a title under the buttons of the window", LINKS, "desktop", /the title begins at/, change("app/desktop-page.html", ' data-window="mac"', "")],
 ];
 
 const wrong: string[] = [];
@@ -46,7 +49,7 @@ for (const [what, check, only, says, doing] of CASES) {
   try {
     cpSync(dist, site, { recursive: true });
     doing(site);
-    const { status: code, stdout, stderr } = spawnSync(process.execPath, [join(here, check)], { env: { ...process.env, SITE: site, ONLY: only, CAPTURES: "" }, encoding: "utf8" }), said = stdout + stderr;
+    const { status: code, stdout, stderr } = spawnSync(process.execPath, [join(here, check)], { env: { ...process.env, SITE: site, [check === LINKS ? "FRAMES" : "ONLY"]: only, CAPTURES: "" }, encoding: "utf8" }), said = stdout + stderr;
     const noticed = code !== 0 && says.test(said);
     console.log(`${noticed ? "noticed" : "MISSED "} ${what}`);
     if (!noticed) wrong.push(`${what}: exit ${code}, ${said.trim().slice(0, 400)}`);

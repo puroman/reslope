@@ -17,6 +17,7 @@ import { DocumentContext } from "../../../apps/web/src/desktop/document";
 import { Loading } from "../../../apps/web/src/desktop/loading";
 import { sha256Hex } from "../../../apps/web/src/sha256";
 import { INITIAL_ARTIFACTS } from "../shared/fixtures";
+import { keepLinksInside } from "../shared/links";
 import { createMockReslopeApi, installMockEventSource } from "../shared/mock-api";
 
 for (const method of ["replaceState", "pushState"] as const) {
@@ -27,6 +28,8 @@ for (const method of ["replaceState", "pushState"] as const) {
 }
 
 const PUBLIC_BASE = "https://studio.reslope.test";
+// The window here has every page in its place from the start, so none has to wait unseen for it: see base.css of apps/web.
+document.documentElement.style.setProperty("--window-wait", "0ms");
 installMockEventSource();
 try {
   if (!localStorage.getItem("reslope:pinned-folders")) {
@@ -154,6 +157,7 @@ document.addEventListener("click", event => {
   }
 }, true);
 
+keepLinksInside(PUBLIC_BASE, to => void router.navigate(to));
 listenForBackSteps();
 createRoot(document.getElementById("app")!).render(
   <DocumentContext.Provider value={{ basename: "/", publicBase: PUBLIC_BASE }}>
