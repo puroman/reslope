@@ -307,6 +307,9 @@ On older servers or for tagged artifacts, check `reslope_templates` for reports,
 `GET /api/v1/search?tag=type:template&q=…` or attach `reslope://templates/<slug>`. Only owners and administrators
 can add or remove `type:template`. Readers can fork a template. The independent copy drops that tag.
 
+Before copying shared data, check `reslope_fork_options` or `reslope fork <slug> --check`. Only the owner can allow
+or stop it, with `reslope_set_data_copy` or `reslope set <slug> --data-copy on|off`.
+
 Give `reslope_fork` the new `title`, `tags`, `folder_id` and agreed `visibility`. A `titleError`, `tagsError`,
 `folderError` or `visibilityError` leaves an existing copy. Retry just the failed change.
 
@@ -1335,9 +1338,11 @@ belongs to `anonymous`.
   active account and cannot overwrite an owner. An administrator runs it after `reslope login --allow admin`,
   without `RESLOPE_PUBLISH_API_TOKEN`. Personal credentials without the power `admin` cannot do this. See
   `SELFHOST.md` for administrator APIs.
-- An existing owner transfers with `POST /api/v1/artifacts/<slug>/ownership` and `{"email":"<verified email>"}` to an
-  active non-guest member of the same tenant. Check any owner-linked services again after transfer. The slug,
-  versions, visibility and shares survive. Anonymous credentials retire. Never replace transfer with a fork and
+- An existing owner transfers only on explicit request, with `reslope_transfer_ownership`,
+  `reslope transfer <slug> --to <email>` or `POST /api/v1/artifacts/<slug>/ownership` and
+  `{"email":"<verified email>"}`, to an active non-guest member of the same tenant. Check any owner-linked
+  services again after transfer. The slug, versions, visibility and shares survive. Anonymous credentials
+  retire. Never replace transfer with a fork and
   deletion. It would lose history and break links.
 
 Disown and address-based claiming are retired (410). Don't send `/me#claim=…` or call

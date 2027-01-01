@@ -75,9 +75,9 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Delete an artifact | owner | `reslope delete` | `reslope_delete` |
 | Save a copy as my own artifact | reader | `reslope fork` | `reslope_fork` |
 | Copy a chosen version, or copy including its shared data | reader | `reslope fork --version-id --with-data` | `reslope_fork` |
-| See whether data can be copied, and how much | reader | `reslope fork --check` |  |
-| Allow or forbid copying the data | owner | `reslope set --data-copy` |  |
-| Transfer an artifact to another member | owner | `reslope transfer SLUG --to EMAIL` |  |
+| See whether data can be copied, and how much | reader | `reslope fork --check` | `reslope_fork_options` |
+| Allow or forbid copying the data | owner | `reslope set --data-copy` | `reslope_set_data_copy` |
+| Transfer an artifact to another member | owner | `reslope transfer SLUG --to EMAIL` | `reslope_transfer_ownership` |
 | Read the publishing guide | author | `reslope skill` | `reslope_guide` |
 | Get the agent skill, editor rule or project instructions as files | author | `reslope setup agent --write --out --user --project --dry-run --force` |  |
 | Get the set-up for connecting an agent | anyone | `reslope setup mcp` |  |
@@ -118,7 +118,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Search inside one artifact | reader | `reslope grep` | `reslope_grep` |
 | Download a version as ZIP, or its manifest | reader | `reslope export` | `reslope_export` |
 | Download a public artifact without signing in | reader | `reslope export` |  |
-| Download the original file byte for byte | reader | `reslope export --original` |  |
+| Download the original file byte for byte | reader | `reslope export --original` | `reslope_export` |
 | Download a version together with its data | editor | `reslope export --with-data` |  |
 | Save the picture of an artifact, to look at it without a browser | reader | `reslope preview --save` |  |
 | Save the picture that chats show for a link | reader | `reslope preview --save --for` |  |
