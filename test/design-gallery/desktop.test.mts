@@ -14,7 +14,8 @@ const parts: Record<string, string[]> = {
   label: text, input: [...text, ...box, ...line, ...height],
   banner: [...text, ...box, ...line], "banner title": text, "banner good": box, "banner bad": box,
   rows: [...box, ...line, "boxShadow"], "row title": text, "row note": text,
-  menu: [...box, ...line, "backdropFilter", "boxShadow"], "menu item": [...text, "borderTopLeftRadius", "height"],
+  // In the window the menu lies over the view of a page, which it cannot blur, so there it is not see-through.
+  menu: ["borderTopLeftRadius", ...line, "boxShadow"], "menu item": [...text, "borderTopLeftRadius", "height"],
   dialog: [...box, ...line], "dialog title": text,
   toast: [...box, ...line, "backdropFilter", "boxShadow", "fontSize", "fontWeight", "color"],
 };

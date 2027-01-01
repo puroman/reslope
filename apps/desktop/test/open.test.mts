@@ -87,8 +87,8 @@ async function signIn({ server, person }: Place) {
   await until(async () => await front() !== old && (await app.ask<string>("address", await front())).startsWith(server.address), "The server is not there");
   return front();
 }
-/** Clicks with the mouse, as a person does. `inside` finds it in the page of the artifact, whose frame has a place of its own. */
-async function click(view: number, find: string, inside = false) {
+/** Waits for a painted, stationary target before either a click or a held press. */
+async function clickPoint(view: number, find: string, inside = false) {
   const point = `(element => { element?.scrollIntoView({ block: "center" }); const box = element?.getBoundingClientRect(); return box?.width ? [box.x + box.width / 2, box.y + box.height / 2] : null; })(${find})`;
   let at: [number, number] | null = null;
   // Chromium drops clicks until a page has drawn something.
@@ -96,7 +96,12 @@ async function click(view: number, find: string, inside = false) {
   // It has to stay in one place, because a page moves while it is built.
   await until(async () => { const last = String(at); return (at = await app.ask<[number, number] | null>(inside ? "runInUpload" : "run", view, point).catch(() => null)) && String(at) === last; }, "There is nothing to click: " + find);
   const [left, top] = inside ? await run<[number, number]>(view, `(({ x, y }) => [x, y])(document.querySelector("main iframe").getBoundingClientRect())`) : [0, 0];
-  const press = () => app.ask("click", view, at![0] + left, at![1] + top);
+  return [at![0] + left, at![1] + top] as const;
+}
+/** Clicks with the mouse, as a person does. `inside` finds it in the page of the artifact, whose frame has a place of its own. */
+async function click(view: number, find: string, inside = false) {
+  const [x, y] = await clickPoint(view, find, inside);
+  const press = () => app.ask("click", view, x, y);
   if (!inside) return press();
   // Right after a switch to the server, Chromium can drop a click for the frame. One that the artifact has seen is never repeated.
   await app.ask("runInUpload", view, `void addEventListener("click", () => { document.documentElement.dataset.clicked = "yes"; }, { capture: true, once: true })`);
@@ -985,6 +990,73 @@ it("has the reader's buttons in the strip, with the mouse and the keyboard", asy
 /** The view that has the keyboard. */
 const keyboardIn = async () => (await Promise.all([0, acme.view].map(async view => await app.ask("hasKeyboard", view) ? view : -1))).find(view => view >= 0);
 
+it("keeps the comment field in view and brings the keyboard into Comments", async () => {
+  const { slug, versionId } = await publish(acme, "Short window");
+  await comment(acme, slug, versionId, "One comment");
+  await go(acme, "/s/" + slug);
+  await strips(...all);
+  await app.ask("size", 480, 360);
+  await app.ask("focus", 0);
+  await run(0, 'document.querySelector("#comments").focus()');
+  await app.ask("enter", 0);
+  await sees(acme, ".comment-panel");
+  await pause(600);
+  assert.equal(await run(acme.view, '!!document.activeElement.closest(".activity-panel")'), true);
+  assert.equal(await run(acme.view, `${field}.getBoundingClientRect().bottom <= innerHeight`), true);
+});
+
+it("returns from the start of the page to the strip on Shift+Tab", async () => {
+  await go(acme, "/s/" + (await publish(acme, "Keyboard")).slug);
+  await strips(...all);
+  await app.ask("focus", acme.view);
+  await run(acme.view, "document.activeElement.blur()");
+  // A background macOS test window can have no system keyboard. The strip
+  // still receives the focus request, and an active window must act on it.
+  const active = await keyboardIn() === acme.view;
+  const home = () => run<number>(0, "reslope.state().then(state => state.reader.said.home)");
+  const before = await home();
+  await app.ask("key", acme.view, "Tab", ["shift"]);
+  await until(async () => await home() > before, "The page did not return the keyboard");
+  if (active) await until(async () => await keyboardIn() === 0, "The keyboard stayed on the page");
+});
+
+it("keeps Back in reach above a wide menu", async () => {
+  await go(acme, "/s/" + (await publish(acme, "Zoom")).slug);
+  await strips(...all);
+  await app.ask("size", 480, 360);
+  await app.ask("zoomTo", acme.view, 2);
+  await inStrip("more");
+  await sees(acme, pageMenu);
+  await pause(500);
+  // Hit testing should also count the opaque tab that normally lets clicks pass through.
+  await run(0, 'void (document.querySelector(".tab").style.pointerEvents = "auto")');
+  assert.equal(await run(0, `[...document.querySelectorAll("#back, #account")].filter(b => b.checkVisibility()).every(b => {
+    const r = b.getBoundingClientRect();
+    return b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+  })`), true);
+});
+
+it("asks before Back leaves a pending change to sharing", async () => {
+  await go(acme, "/s/" + (await publish(acme, "Sharing")).slug);
+  await strips(...all);
+  await inStrip("share");
+  await run(acme.view, `{
+    const send = window.fetch;
+    window.fetch = async (...args) => {
+      if (args[1]?.method === "PUT" && String(args[0]).endsWith("/main-sharing")) await new Promise(resolve => { window.releaseShare = resolve; });
+      return send(...args);
+    };
+  }`);
+  for (const selector of [".unified-share [data-ask=audience]", "[role=menuitemradio][aria-checked=false]", ".unified-share .ds-dialog-foot button:last-child"]) {
+    await click(acme.view, `document.querySelector("${selector}")`);
+  }
+  await until(() => run(acme.view, "!!window.releaseShare"), "No change to save");
+  await inStrip("back");
+  await says("Leave this page?");
+  await run(acme.view, "window.releaseShare()");
+});
+
+
 it("gives the keyboard to the question about a new version, and switches the strip off meanwhile", async () => {
   const { slug } = await publish(acme, "Price list");
   await go(acme, "/s/" + slug);
@@ -1200,6 +1272,34 @@ it("takes the strip's part of the menu away with the last of the menu, and its c
   assert.equal(await ring("share"), "true " + await run(0, `{ const probe = document.body.appendChild(document.createElement("i")); probe.style.color = "var(--ring)"; const color = getComputedStyle(probe).color; probe.remove(); color; }`));
 });
 
+it("does not rejoin a closing menu between More and Versions", async () => {
+  await go(acme, "/s/" + (await publish(acme, "Versions")).slug);
+  await strips(...all);
+  await inStrip("more");
+  await sees(acme, pageMenu);
+  await pause(500);
+  // Force the strip's deadline to pass before the page removes the closing menu.
+  // A resize then reports the same menu again, with no animation time left.
+  await run(acme.view, `{
+    const menu = document.querySelector("${pageMenu}");
+    menu.getAnimations = () => window.finished ? [] : [{ effect: { getComputedTiming: () => ({ endTime: 1 }) }, currentTime: 0 }];
+    menu.style.transitionDuration = "5s";
+    void (window.closingMenu = menu);
+  }`);
+  await choose(acme, "Versions");
+  const joined = () => run<boolean>(0, 'document.documentElement.hasAttribute("data-tab")');
+  await until(async () => !await joined(), "The strip kept the menu");
+  assert.equal(await run(acme.view, `{
+    window.finished = true;
+    dispatchEvent(new Event("resize"));
+    window.closingMenu.isConnected;
+  }`), true, "The menu was already removed");
+  await pause(250);
+  assert.equal(await joined(), false);
+  assert.equal(await run(0, 'document.querySelector("#more").ariaExpanded'), "true");
+});
+
+
 it("does not bring the strip's part of the menu back when the page names a later time for the same end", async () => {
   await go(acme, "/s/" + (await publish(acme, "Plain page")).slug);
   await strips(...all);
@@ -1355,6 +1455,42 @@ async function openField(at: Place) {
 async function write(at: Place, text: string) {
   await until(() => run(at.view, `{ const field = ${field}; field.focus(); field.select(); document.execCommand("insertText", false, ${JSON.stringify(text)}); field.value === ${JSON.stringify(text)}; }`), "The comment is not typed");
 }
+it("checks a nameless desktop answer again before replacing the page", async () => {
+  const { slug } = await publish(acme, "Same reader");
+  for (const path of ["/", "/s/" + slug]) {
+    await go(acme, path);
+    await pause(500);
+    await run(acme.view, `{
+      const original = window.fetch;
+      window.identityChecks = 0;
+      window.fetch = async (...args) => {
+        if (String(args[0]?.url ?? args[0]).includes("/api/v1/auth/me") && ++window.identityChecks === 1) return Response.json({ user: null });
+        return original(...args);
+      };
+      void dispatchEvent(new Event("focus"));
+    }`);
+    // Read from the current document. A promise in the original one would vanish on reload.
+    await pause(1500);
+    const count = await run(acme.view, "window.identityChecks");
+    assert.ok(Number(count) >= 2, path + ": " + count);
+  }
+});
+
+it("invites another send after a desktop comment is refused", async () => {
+  const { slug } = await publish(acme, "Same reader");
+  await go(acme, "/s/" + slug);
+  await openField(acme);
+  await write(acme, thought);
+  acme.server.answerInstead((path, response, request) => request.method === "POST" && path.endsWith("/comments") &&
+    !!response.writeHead(401, { "content-type": "application/json" }).end("{}"));
+  try {
+    await click(acme.view, 'document.querySelector(".comment-composer button[type=submit]")');
+    await sees(acme, ".comment-error");
+    assert.match(await run<string>(acme.view, 'document.querySelector(".comment-error").innerText'), /not sent.*Try again/);
+    assert.equal(await run(acme.view, field + ".value"), thought);
+  } finally { acme.server.answerInstead(null); }
+});
+
 const stored = (at: Place) => run<string[]>(at.view, "Object.keys(localStorage).sort()");
 const drafts = async (at: Place) => (await stored(at)).filter(key => key.startsWith("artifact:comment-drafts:"));
 
@@ -1390,9 +1526,11 @@ it("takes a press on the bar of an artifact also when the button of the sidebar 
   const { slug } = await publish(acme, "Being discussed");
   await go(acme, "/s/" + slug);
   await strips(...all);
-  const [x, y] = await run<number[]>(0, `(box => [box.x + box.width / 2, box.y + box.height / 2])(document.querySelector("#comments").getBoundingClientRect())`), now = await run<object>(0, "reslope.state()");
   await run(acme.view, `{ window.presses = 0; addEventListener("reslope:reader-act", () => { window.presses++; }); }`);
+  const [x, y] = await clickPoint(0, `document.querySelector("#comments:enabled")`);
   await app.ask("mouse", 0, "mousePressed", x, y);
+  assert.ok(await run(0, `!!document.querySelector("#comments:active")`), "The press did not start on Comments");
+  const now = await run<object>(0, "reslope.state()");
   for (const sidebar of [null, "closed"]) {
     // A state of the app itself can come in between.
     await until(async () => {
@@ -2062,4 +2200,15 @@ it("keeps the field for a search near the top of the sidebar in every window, wi
   await sidebar(false);
   assert.equal((await typed())[0], "harbor lights");
   await only();
+});
+
+it("keeps a typed title when the same account signs in again", async () => {
+  const { slug } = await publish(acme, "Original title");
+  await go(acme, "/s/" + slug);
+  await typeNewTitle(acme);
+  for (const { id } of await acme.person.connections()) await acme.person.disconnect(id);
+  await run(acme.view, 'void fetch("/api/v1/auth/me").catch(() => {})');
+  await says("Sign in to Reslope again");
+  await signInAgain(acme);
+  assert.equal(await run(acme.view, 'document.querySelector(".reader-title-input")?.value'), "New title");
 });

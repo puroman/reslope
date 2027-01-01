@@ -77,8 +77,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const resolved: ResolvedTheme = mode === "system" ? (systemDark ? "dark" : "light") : mode;
 
   useEffect(() => {
+    // The desktop app observes data-theme to release its native override when
+    // switching to System, even if the resolved colour is still the same.
     applyResolved(resolved);
-  }, [resolved]);
+  }, [mode, resolved]);
 
   const setMode = useCallback((next: ThemeMode) => {
     try {

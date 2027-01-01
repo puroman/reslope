@@ -1,0 +1,7 @@
+{
+  "name": "Reslope",
+  "dockerComposeFile": "compose.yaml",
+  "service": "workspace",
+  "workspaceFolder": "/workspaces/reslope",
+  "postCreateCommand": "bun install --frozen-lockfile && bun install --frozen-lockfile --cwd cli && bun run build:archive && bun run --cwd apps/mobile types"
+}

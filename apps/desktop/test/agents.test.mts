@@ -173,3 +173,19 @@ it("sends the token only to the library itself, and never on to another address"
   await assert.rejects(post(), /Reslope is not open/);
   assert.ok(existsSync(path));
 });
+
+it("can end or replace access after its file is damaged", async () => {
+  const path = join(library, "agents/claude.json");
+  for (const action of ["disconnect", "connect"] as const) {
+    for (const broken of ["{", "wrong token"]) {
+      await access().connect("claude");
+      const { id } = tokens[0];
+      writeFileSync(path, broken === "{" ? broken : JSON.stringify({ id, token: broken }));
+      assert.deepEqual(await access().list(), []);
+      await access()[action]("claude");
+      assert.ok(!tokens.some(token => token.id === id));
+      assert.equal(tokens.length, action === "connect" ? 1 : 0);
+      await access().disconnect("claude");
+    }
+  }
+});

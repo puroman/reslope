@@ -914,12 +914,15 @@ it("starts with a clean-up list that is damaged or cannot be written, and still 
   await signIn();
   await stop();
   const list = join(profile, "clean-up.json");
-  writeFileSync(list, `[["${listed()[0].id}","sign-`);
+  const damaged = `[["${listed()[0].id}","sign-`;
+  writeFileSync(list, damaged);
   await start();
   await showsPage(1, "Owned 13");
   assert.equal(await personIn(1), "owner@team.example.test");
   await stop();
-  rmSync(list);
+  const saved = readdirSync(profile).filter(name => name.startsWith("clean-up.json.damaged-"));
+  assert.equal(saved.length, 1);
+  assert.equal(readFileSync(join(profile, saved[0]), "utf8"), damaged);
   mkdirSync(join(list, "in the way"), { recursive: true });
   await start();
   await showsPage(1, "Owned 13");
@@ -1983,4 +1986,25 @@ it("removes one account and then the last one, and the server with it", async ()
   await eventually(() => shows("h1"), "Welcome to Reslope");
   await eventually(kept, 0);
   assert.deepEqual([(await other.connections()).length, leftToDo(), await ask("jar", 2)], [theirs.length - 1, false, []]);
+});
+
+it("shows only the error of the latest session check on retry", async () => {
+  await startFresh();
+  await signIn();
+  await press("Open Reslope");
+  await showsPage(1, "Owned 13");
+  await quiet();
+  await endSession();
+  let status = 503;
+  server.answerInstead((path, response) => path === "/api/v1/auth/app-session" && !!response.writeHead(status).end("{}"));
+  try {
+    // A failed background identity check leaves the current page in place.
+    await ask("run", 1, 'fetch("/api/v1/auth/me").catch(() => null).then(() => true)');
+    assert.deepEqual(await ask("run", 0, "reslope.state().then(({ trouble, status }) => [trouble, status ?? null])"), [null, null]);
+    await ask("run", 1, readFeed);
+    await eventually(() => shows("h1"), host() + " answers with error 503");
+    status = 502;
+    await press("Try again");
+    await eventually(() => shows("h1"), host() + " answers with error 502");
+  } finally { server.answerInstead(null); }
 });

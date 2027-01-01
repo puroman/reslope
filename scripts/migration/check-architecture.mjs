@@ -201,7 +201,15 @@ function violations(file, source) {
     else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) spec = node.argument.literal;
     else if (ts.isExternalModuleReference(node)) spec = node.expression;
     else if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
-             ts.isIdentifier(node.expression) && node.expression.text === "require")) spec = node.arguments[0];
+             ts.isIdentifier(node.expression) && node.expression.text === "require")) {
+      spec = node.arguments[0];
+      while (spec && (ts.isParenthesizedExpression(spec) || ts.isAsExpression(spec) || ts.isSatisfiesExpression(spec))) spec = spec.expression;
+      // Build scripts and test fixtures load tools and examples by computed paths.
+      const product = !/(^|\/)tests?\//.test(file) && (!file.startsWith("apps/") || file.split("/")[2] === "src");
+      if (product && (!spec || !ts.isStringLiteralLike(spec))) {
+        problems.push(`${file}:${tree.getLineAndCharacterOfPosition(node.getStart()).line + 1} — import and require need a literal address`);
+      }
+    }
     if (spec && ts.isStringLiteralLike(spec)) {
       const error = violation(file, spec.text);
       if (error) problems.push(`${file}:${tree.getLineAndCharacterOfPosition(spec.getStart()).line + 1} ${spec.text} — ${error}`);
@@ -267,6 +275,11 @@ for (const [file, source] of [
   ["src/lib/template-library/probe.ts", 'import "@/lib/db"'],
   ["src/lib/template-library/probe.ts", 'import "@/lib/api-http"'],
   ["packages/ui/templates/model.ts", 'import "react-dom"'],
+  ["apps/mobile/src/probe.ts", 'import(("@reslope/ui/comments/presentation"))'],
+  ["apps/mobile/src/probe.ts", 'require("@reslope/ui/runtime" as string)'],
+  ["apps/mobile/src/probe.ts", 'import(("@reslope/ui/runtime" satisfies string))'],
+  ["apps/mobile/src/probe.ts", 'import(address)'],
+  ["apps/mobile/src/probe.ts", 'require(address)'],
   ["apps/mobile/src/probe.ts", 'import "@reslope/ui/runtime"'],
   ["src/lib/retrieval/probe.ts", 'import "../api-http/body"'],
   ["packages/contracts/src/catalog/probe.ts", 'import { z } from "zod"'],

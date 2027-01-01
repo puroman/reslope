@@ -4,7 +4,11 @@ Start with a person who needs help. Could an account, share, export or published
 already solve their problem? Keep a PR to one topic and send unrelated refactors separately.
 You are responsible for the result and the checks, including work done with a coding agent.
 
+Follow the [issue rules](docs/ISSUES.md) and [AI agent rules](docs/ISSUES.md#ai-agents) when opening, triaging or closing issues.
+
 ## Start with a small contribution
+
+[Good first issues](https://github.com/puroman/reslope/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) and [good second issues](https://github.com/puroman/reslope/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+second+issue%22) are reserved for outside contributors.
 
 - **Reproduce a bug.** Search [existing issues](https://github.com/puroman/reslope/issues)
   first. Report what you expected, the version and the smallest steps that fail.
@@ -15,7 +19,7 @@ You are responsible for the result and the checks, including work done with a co
   Run `bun run check:readme` for documentation links. The [developer site](website/README.md)
   has its own browser check.
 - **Propose a feature.** For a large change, describe the task, current workaround
-  and expected outcome in an issue first so maintainers can discuss the scope.
+  and expected outcome. From 1 February 2027, start new community ideas in Discussions.
   Explain how the change works for a person and their agent.
 
 Follow the [code of conduct](CODE_OF_CONDUCT.md). When you open a PR, include
@@ -34,22 +38,50 @@ a short way to verify the result, which checks ran and any limits you found.
 
 ## Try a change locally
 
-For a lasting installation see [server setup](SELFHOST.md). For development install
-Bun 1.5, Docker for PostgreSQL 18, a C compiler and libarchive headers.
-Run from the repository root.
+### Quickstart for contributors
+
+For a test-only setup, open the `dev` branch in [GitHub Codespaces](https://github.com/puroman/reslope/blob/dev/.devcontainer/README.md).
+Wait for setup to finish, then run `bun run test` at the repository root.
+For PostgreSQL checks inside Codespaces, use `sh .devcontainer/test-pg.sh`.
+It uses the bundled service without starting Docker inside the workspace.
+
+#### Run the web app and API locally
+
+Install Git, [Bun 1.5](https://bun.com/docs/installation), Docker and a C compiler
+with libarchive headers. On Debian or Ubuntu, use `sudo apt install build-essential libarchive-dev`.
+On macOS, install the Xcode Command Line Tools and run `brew install libarchive`.
+Check that `bun --version` prints 1.5.x and `docker info` can reach the daemon.
 
 ```sh
+git clone https://github.com/puroman/reslope.git
+cd reslope
 bun install
 bun install --cwd cli
 bun run dev
 ```
 
-If an install stalls, stop it and run it again with `BUN_FEATURE_FLAG_DISABLE_IPV6=1`.
+Wait for the `Web` line, then open [Reslope](http://127.0.0.1:4310/) and sign in
+as **Fixture Owner**. The first run builds the archive reader, API and web app
+and pulls `postgres:18` if needed. One loopback gateway serves the web app, API
+and MCP (`/mcp`). No `.env`, credentials or separate Compose step is needed.
+Ctrl-C removes the temporary database and uploads. Restart to rebuild after edits.
 
-Open `http://127.0.0.1:4310/` and sign in with a fixture account. One loopback gateway
-serves the built web app, API and MCP (`/mcp`). The web process gets only its connection
-settings. Each run starts a local identity provider with fresh database and artifact
-storage. Ctrl-C removes the disposable data.
+### Troubleshooting
+
+- **Install stalls.** Stop it and retry with `BUN_FEATURE_FLAG_DISABLE_IPV6=1 bun install`.
+  Add `--cwd cli` for the CLI. A blocked `core-js` postinstall can stay blocked.
+- **Missing `archive.h` or archive reader.** Install the headers above, then run
+  `bun run build:archive` from the repository root.
+- **Port 4310 in use.** Run `PORT=4311 bun run dev` and use the printed URL.
+- **`no such service: postgres`.** For a persistent [self-hosted installation](README.md#self-host),
+  follow the README in a separate checkout. `make doctor` saves a database password in
+  the new `.env`. `make up` combines `docker-compose.yml` with `compose/postgres.yml`
+  for the bundled database. Visit `http://127.0.0.1:4300/`. `make down` keeps local data.
+- **PostgreSQL enters recovery during `make test-pg`.** The test database lives in
+  memory. If Docker logs show a killed PostgreSQL process, check Docker’s memory
+  limit and retry when other database tests have finished.
+
+### Gateway and CLI options
 
 - Choose the gateway port with `PORT` and a mount prefix with `RESLOPE_BASE_PATH`.
 - To be an administrator, start with `RESLOPE_ADMIN_EMAILS=owner@team.example.test bun run dev`,
@@ -60,7 +92,9 @@ storage. Ctrl-C removes the disposable data.
 
 ```sh
 bun run --cwd cli build
-RESLOPE_URL=http://127.0.0.1:4310 bun cli/bin/reslope.js login
+export RESLOPE_CONFIG_DIR="$(mktemp -d)"
+export RESLOPE_URL=http://127.0.0.1:4310
+bun cli/bin/reslope.js login
 ```
 
 The [multi-client test](test/migration/multi-client/README.md) checks the installed CLI,
@@ -110,9 +144,8 @@ On Linux, set `E2E_CHROME` to the Chrome executable and run `bun run check:galle
 It compares the full gallery, the pages that the server writes itself and whole pages of
 the four apps in light and dark. If it fails, look in
 `test-results/gallery/` for the saved and current pictures and the changes in pink.
-Use the same Linux fonts and Chrome version (Chrome Headless Shell 159.0.8154.112)
-when comparing or renewing pictures. For an intentional change, run `bun run update:gallery`
-and review the changed files in `test/design-gallery/pictures/` before committing.
+For an intentional change, run `bun run design:update` with Docker running. It uses
+the same Linux image and Chrome as CI. Review the changed files in `test/design-gallery/pictures/` before committing.
 
 ## Verify the affected components
 
@@ -120,10 +153,15 @@ Bun runs the scripts, tests and both servers. Use the package scripts to build a
 `typescript-compiler` in the workspace and directly in the CLI. Lint and
 architecture checks use the TypeScript 6 API.
 
+Run these from the repository root, one at a time. Lint generates the mobile types.
+The unit suite uses SQLite and needs no running services. `make test-pg` starts
+its own PostgreSQL container and removes it on exit.
+
 ```sh
+bun run build:archive
+bun run lint
 bun run test
 bun run typecheck
-bun run lint
 bun run --cwd cli test
 make test-pg
 ```
@@ -151,6 +189,15 @@ The patch in `patches/` lets Puppeteer parse its own selectors, because Bun esca
 regular expression's `source`. Remove it when either project fixes this.
 
 ## Submit a pull request
+
+Fork Reslope, create a branch from `main` in your fork and open a pull request
+into `puroman/reslope:main`, the default branch.
+
+[CI](docs/CI.md) runs Check (static, unit, postgres, electron, integration and
+`ci-pass`) and Design. Desktop changes matching the workflow paths also build
+on Linux x64 and ARM64. Packaging changes add macOS. If a job fails, open the
+red check in the PR to see the failing step and logs. Push a fix to the same
+branch to run the checks again. A missing or failing `ci-pass` blocks merging.
 
 AI-assisted contributions are welcome. Use the name and email of the person running
 the agent as the Git author. Reserve `Co-authored-by:` trailers for human collaborators.

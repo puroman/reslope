@@ -1,0 +1,42 @@
+name: Issue hygiene
+on:
+  issues:
+    types: [opened, reopened, transferred, edited, labeled, unlabeled, milestoned, demilestoned, closed]
+  issue_comment:
+    types: [created, edited]
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Preview only, even when enforcement is enabled
+        type: boolean
+        default: true
+
+permissions:
+  issues: write
+
+concurrency:
+  group: issue-hygiene-${{ github.event.issue.number || github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  hygiene:
+    if: >-
+      github.event_name != 'issue_comment' ||
+      (!github.event.issue.pull_request &&
+      (contains(github.event.issue.labels.*.name, 'needs-close-note') ||
+      contains(github.event.issue.labels.*.name, 'needs-info')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - run: python3 -B -m unittest discover -s .github/scripts
+      - run: python3 .github/scripts/issue_hygiene.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ENFORCE: ${{ vars.ISSUE_HYGIENE_MODE == 'enforce' && !inputs.dry_run }}
