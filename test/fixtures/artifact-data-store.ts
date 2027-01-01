@@ -28,7 +28,7 @@ export function dataStoreFixture(options: Pick<DataStoreOptions, "pointer" | "on
   const onCommit = vi.fn(options.onCommit);
   const store = new ArtifactDataStore({ cursorKey: Buffer.alloc(32, 12), ...options, storage, onCommit });
 
-  async function inspect(siteId: string) {
+  async function inspect(siteId: string, checkCopy?: (db: DatabaseSync) => void) {
     const pointer = await readSiteDataPointer(options.pointer?.rbacQuery ?? rbacQuery, siteId);
     expect(pointer).not.toBeNull();
     const bytes = (await objects.readDataGeneration(siteId, pointer!.objectKey))!;
@@ -36,8 +36,9 @@ export function dataStoreFixture(options: Pick<DataStoreOptions, "pointer" | "on
     const file = path.join(dir, "snapshot.sqlite");
     try {
       writeFileSync(file, bytes);
-      const db = new DatabaseSync(file, { readOnly: true });
+      const db = new DatabaseSync(file, { readOnly: !checkCopy });
       try {
+        checkCopy?.(db);
         const meta = db.prepare("SELECT value FROM meta WHERE key = ?").get("snapshot");
         return {
           bytes,

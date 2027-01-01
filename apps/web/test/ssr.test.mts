@@ -644,6 +644,12 @@ for (const basePath of ["", "/team/artifacts"]) {
     assert.equal(protectedRead!.cookie, "fixture_share=admitted");
     assert.equal(protectedRead!.authorization, undefined);
 
+    const inviteHtml = await (await fetch(base + "/v/app-invite")).text();
+    assert.match(inviteHtml, /Lee invited you to Field club/);
+    assert.match(inviteHtml, /maya@example.test/);
+    assert.match(inviteHtml, /Join app/);
+    assert.match(inviteHtml, /Switch account/);
+    assert.doesNotMatch(inviteHtml, /<iframe/);
     const login = await fetch(base + "/v/share-login?version=ver-older");
     assert.equal(login.status, 200);
     assert.equal(login.headers.get("x-frame-options"), "DENY");

@@ -55,6 +55,12 @@ async function readPasscode({ io }: Session, file: string) {
   return passcode;
 }
 
+export function appInvitationToken(base: string, address: string) {
+  const { token, version } = parse(base, address);
+  if (!token || version) usage("Use the app invitation address on this server.");
+  return token;
+}
+
 const gone = () => new CliError("This link opens nothing. It was ended, has expired or is not complete, or the artifact or this version is not there any more. Ask the person who shared it.", EXIT.failed, { code: "link_unavailable" });
 const signIn = (cause?: unknown) => new CliError("This link opens only for people who are signed in.", EXIT.signIn, { cause, code: "sign_in_required", denied: true });
 const otherAccount = (cause?: unknown) => new CliError("This link does not open for the account of this call. It is for other people. Use another account with --account, or ask the person who shared it.", EXIT.failed, { cause, code: "other_account", denied: true });
@@ -91,6 +97,8 @@ async function openShare(session: Session, token: string, version?: string) {
   if (found.kind === "login") throw signIn();
   if (found.kind === "forbidden") throw otherAccount();
   if (found.kind === "gone") throw gone();
+  if (found.kind === "blocked") throw new CliError("This server does not allow sign-in with the invited address.");
+  if (found.kind === "invitation") throw new CliError("This is an app invitation. Open it in a browser or run reslope access app join ADDRESS.");
   // The slug also names files here.
   if (found.kind !== "read" || !/^[\w-]+$/.test(found.slug ?? "")) throw new CliError("The server did not say what this link opens.");
   unused(opened);

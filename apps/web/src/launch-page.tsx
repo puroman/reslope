@@ -1,9 +1,10 @@
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { useRevalidator } from "react-router";
 import { LockKeyhole, WifiOff } from "lucide-react";
 import { Button, Dialog, FocusCard } from "@reslope/ui/design";
 import { useUi } from "@reslope/ui/runtime";
+import { ProtectedLaunch } from "./launch-protection";
 import { watchAccount } from "./account-watch";
 import { focusStack } from "./focus-classes";
 import type { ShellPage } from "./presentation";
@@ -26,7 +27,7 @@ function instructions({ userAgent, maxTouchPoints }: Navigator, t: ReturnType<ty
   return t("If your browser offers Install or Create shortcut, choose it from the menu.");
 }
 
-function Install({ name, icon, prompt, close }: { name: string; icon: ShortcutIcon; prompt?: Prompt; close: () => void }) {
+function Install({ name, icon, prompt, close, children }: { children?: ReactNode; name: string; icon: ShortcutIcon; prompt?: Prompt; close: () => void }) {
   const { t } = useUi();
   const [message, setMessage] = useState("");
   async function install(event: Prompt) {
@@ -46,6 +47,7 @@ function Install({ name, icon, prompt, close }: { name: string; icon: ShortcutIc
     <ShortcutPreview icon={icon} title={name} />
     {message && <div role="status">{message}</div>}
     <div>{instructions(navigator, t)}</div>
+    {children}
     {name !== "Reslope" && <span>{t("If you can rename the shortcut, enter the name shown above. The browser may keep its own icon.")}</span>}
     <div className="text-sm text-muted-foreground">{t("If installation is unavailable, bookmark this page. To remove a shortcut, delete the icon or uninstall the web app. Your artifact stays in the library.")}</div>
   </Dialog>;
@@ -60,6 +62,12 @@ export function LaunchPage({ page: { result, address, icon }, basename }: { page
     catch { return "Reslope"; }
   });
   const [prompt, setPrompt] = useState<Prompt>();
+  // A screen lock keeps the app mounted behind the access check. A real account change
+  // or pagehide still discards it, even if a previous check completes while hidden.
+  const [covered, cover] = useState<string | null>();
+  const coverPage = useEffectEvent(() => {
+    if (result.state === "ready") cover(document.hidden ? null : result.readerBinding);
+  });
   const [blocked, block] = useState<string | null>();
   // A restored page must not briefly show the previous account while checking the next.
   const hide = useEffectEvent(() => block(result.state === "ready" ? result.readerBinding : undefined));
@@ -84,48 +92,59 @@ export function LaunchPage({ page: { result, address, icon }, basename }: { page
     let suspended = false;
     const hidePage = () => {
       suspended = true;
-      flushSync(() => block(null));
+      flushSync(() => { block(null); cover(undefined); });
     };
     const resume = () => {
       if (document.hidden) return hidePage();
       suspended = false;
-      flushSync(() => hide());
+      flushSync(() => { hide(); cover(undefined); });
       refresh();
     };
     const visibilityChanged = () => {
-      // A new desktop reader can finish both access checks behind the shell.
-      // Recheck on its first reveal without restarting an already running app.
-      // A real hide or account change still discards the previous frame.
-      if (import.meta.env.VITE_DESKTOP && !document.hidden && !suspended) refresh();
-      else resume();
+      if (import.meta.env.VITE_DESKTOP || suspended) {
+        if (!document.hidden && !suspended) refresh();
+        else resume();
+        return;
+      }
+      flushSync(() => coverPage());
+      refresh();
     };
     const stop = watchAccount(certain => { if (certain || suspended) resume(); else refresh(); });
     if (!import.meta.env.VITE_DESKTOP) window.addEventListener("beforeinstallprompt", offered);
     window.addEventListener("pagehide", hidePage);
-    window.addEventListener("online", resume);
+    window.addEventListener("online", visibilityChanged);
     document.addEventListener("visibilitychange", visibilityChanged);
     if (!import.meta.env.VITE_DESKTOP) refresh();
     return () => {
       stop();
       window.removeEventListener("beforeinstallprompt", offered);
       window.removeEventListener("pagehide", hidePage);
-      window.removeEventListener("online", resume);
+      window.removeEventListener("online", visibilityChanged);
       document.removeEventListener("visibilitychange", visibilityChanged);
     };
   }, [address, basename, icon]);
+  const checking = <p role="status" className="fixed inset-0 grid animate-late place-items-center text-sm text-muted-foreground">{t("Checking access…")}</p>;
   if (blocked === null || result.state === "checking" || result.state === "ready" && blocked === result.readerBinding) {
-    return <p role="status" className="fixed inset-0 grid animate-late place-items-center text-sm text-muted-foreground">{t("Checking access…")}</p>;
+    return checking;
   }
-  if (result.state === "ready") return <>
-    <ArtifactPage artifact={result.artifact} readerBinding={result.readerBinding} />
-    {name && <Install name={name} icon={icon} prompt={prompt} close={() => setName(undefined)} />}
-  </>;
+  if (result.state === "ready") {
+    const waiting = covered === null || covered === result.readerBinding;
+    return <ProtectedLaunch key={result.artifact.discussion?.userId} artifact={result.artifact}>
+      {(protection, setup, checks) => <>
+        <div hidden={waiting} inert={waiting}>
+          <ArtifactPage key={protection?.id} artifact={result.artifact} readerBinding={result.readerBinding} protection={protection} offlineChecks={checks} />
+        </div>
+        {waiting ? checking : name && <Install name={name} icon={icon} prompt={prompt} close={() => setName(undefined)}>{setup}</Install>}
+      </>}
+    </ProtectedLaunch>;
+  }
   const offline = result.state === "offline";
   return <FocusCard title={offline ? t("Could not connect") : t("Can’t open this shortcut")}
     glyph={offline ? <WifiOff size={20} /> : <LockKeyhole size={20} />}
     description={offline ? t("Reconnect to check access, then try again.") : t("Use the original server and account. The artifact may have been removed or access may have changed.")}>
     <div className={focusStack}>
-      {result.state === "denied" && result.canSignIn && <SignInButton another={result.signedIn} returnTo={address + iconQuery(icon)} basename={basename} t={t} variant="primary" />}
+      {/* The account may be outside the workspace. The server applies its sign-in policy before omitting a domain hint. */}
+      {result.state === "denied" && result.canSignIn && <SignInButton guest another={result.signedIn} returnTo={address + iconQuery(icon)} basename={basename} t={t} variant="primary" />}
       <Button onClick={() => void revalidate()}>{t("Try again")}</Button>
     </div>
   </FocusCard>;

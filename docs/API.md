@@ -227,6 +227,8 @@ While a job holds a publication key, `GET /api/v1/operations/<key>` returns `sta
 | --- | --- |
 | `GET, PUT /api/v1/artifacts/<slug>/sharing` | Who can open the main link |
 | `GET, PUT /api/v1/artifacts/<slug>/main-sharing` | [Manage the main link](#manage-the-main-link) |
+| `POST, DELETE /api/v1/artifacts/<slug>/app-access` | [Invite, revoke or leave](#use-a-private-app) |
+| `POST /api/v1/shares/<token>/join` | [Accept a named app invitation](#use-a-private-app) |
 | `GET /api/v1/shares/<token>` | [Open a separate link](#open-a-separate-link) |
 | `POST /api/v1/shares/<token>/unlock` | [Unlock a separate link](#unlock-a-link) |
 | `POST /api/v1/artifacts/<slug>/main-sharing/unlock` | [Unlock the main link](#unlock-a-link) |
@@ -272,6 +274,8 @@ While a job holds a publication key, `GET /api/v1/operations/<key>` returns `sta
 
 | Address | What it does |
 | --- | --- |
+| `GET /api/v1/artifacts/<slug>/actions` | List [named actions](ARTIFACT-DATA.md#named-actions) and inputs |
+| `POST /api/v1/artifacts/<slug>/actions/run` | Run one action as the signed-in user |
 | `GET /api/v1/artifacts/<slug>/data` | Collections, counts, limits and rules |
 | `POST /api/v1/artifacts/<slug>/data/read` | Read or query |
 | `POST /api/v1/artifacts/<slug>/data/write` | Write |
@@ -1057,6 +1061,22 @@ On a server with `notification-artifact`, a readable notification in `GET /api/v
 | `threadId` | string | Discussion |
 | `messageId` | string | Comment in it |
 
+### Use a private app
+
+A sharing manager sends `{"email":"friend@example.org"}` to `POST /api/v1/artifacts/<slug>/app-access`.
+The 201 answer contains `id`, `token` and a private `url` to send to the person. Repeating this returns the same pending invitation.
+On `GET /api/v1/artifacts/<slug>/sharing?panel=1`, managers can see `appInvitations` with `id`, `email`, `joined` and, while pending,
+`token` and `expiresAt` in milliseconds. A participant sees `appMember: true`.
+
+An app invitation also opens at `/v/<token>`. On `GET /api/v1/shares/<token>`, `kind: "invitation"` includes
+`title`, `inviter` (possibly null), `account`, `accountId` and `joined`. Only the invited account sees these details.
+A server policy refusal returns `blocked`. Other decisions include `login`, `forbidden` and `gone`.
+After consent, POST the displayed `{"accountId":"…"}` to `/api/v1/shares/<token>/join`. This is safe to retry.
+Open `/s/<slug>` with the returned `slug` and the same account. The invitation token cannot authorize a read or write.
+
+Send `DELETE /api/v1/artifacts/<slug>/app-access` with `{"inviteId":"…"}` as a manager or
+`{"accountId":"…"}` to leave as that account. Both return `{"ok":true}`. See [Can use app](RBAC.md#can-use-app) for retention and permissions.
+
 ### Open a separate link
 
 Anyone with the token from `/v/<token>` can call `GET /api/v1/shares/<token>`. Keep it private. Use `version` to request a particular version. The answer is 200 even when access is denied. A successful read can record a visit on each call.
@@ -1535,6 +1555,7 @@ Other services, stored pages or browsers hold these, so they stay outside the ve
 
 Only the web app uses these. They can change in any release. If you need one, [open an issue](https://github.com/puroman/reslope/issues) and we can make it public.
 
+- `POST /api/v1/artifacts/<slug>/data/personal`
 - `POST /api/v1/artifacts/<slug>/data/runtime`
 - `POST /api/v1/artifacts/<slug>/data/runtime/publish`
 - `POST /api/v1/artifacts/<slug>/permissions`

@@ -246,6 +246,7 @@ describe("a new version that the page publishes", () => {
 
 describe("the operations", () => {
   const at = `${baseUrl}/api/v1/artifacts/a%20trip%2F..`, json = { accept: "application/json" }, body = { ...json, "content-type": "application/json" };
+  const batch = { action: "batch", writes: [set, { action: "delete", path: "votes/old", if_version: 1 }] };
   const operations: [object, string, string, object, object?][] = [
     [{ op: "discover" }, "GET", "/data", json],
     [{ op: "freshness" }, "GET", "/data/freshness", json],
@@ -255,6 +256,7 @@ describe("the operations", () => {
     ...["permissions", "roles", "metadata", "me"].map(action => ({ action })).concat({ action: "connector_status" } as never, { action: "connector_run", name: "mail" } as never, { action: "can", operation: "read", path: "votes" } as never, { action: "profiles", ids: ["u1"] } as never, { action: "search", query: "Zoë" } as never)
       .map((asked): [object, string, string, object, object] => [{ op: "runtime", body: asked }, "POST", "/data/runtime", body, asked]),
     ...["<h1>Mine</h1>", [{ path: "more.html", content: "", ifMatch: binding }]].map((asked): [object, string, string, object, object] => [{ op: "publish", body: asked }, "POST", "/data/runtime/publish", body, asked as object]),
+    [{ op: "write", body: batch, binding, key: "page:cast" }, "POST", "/data/write", { ...body, "x-artifact-data-page-write": binding, "idempotency-key": "page:cast" }, batch],
     [{ op: "write", body: set, binding, key }, "POST", "/data/write", { ...body, "x-artifact-data-page-write": binding, "idempotency-key": key }, set],
   ];
   for (const [message, method, path, headers, asked] of operations) {
@@ -308,7 +310,7 @@ describe("a message that is refused", () => {
     "another operation": { op: "restore", body: "v1" }, "a new version without a page": { op: "publish" }, "a new version of no files": { op: "publish", body: [] }, "a new version with other rights": { op: "publish", body: [{ path: "a.html", content: "", capabilities: { db: {} } }] }, "a path as operation": { op: "/data/restore" }, "a name that every object has": { op: "constructor" },
     "a connector with something else": { op: "runtime", body: { action: "connector_run", name: "mail", key: "x" } }, "a connector without a name": { op: "runtime", body: { action: "connector_run" } }, "a connector's key": { op: "runtime", body: { action: "connector_key", name: "mail" } },
     "something else in the body": { op: "read", body: { ...get.body, slug: "other" } }, "another level": { op: "read", body: { ...get.body, as_level: "owner" } }, "people as data": { op: "read", body: { action: "profiles" } },
-    "a body that is text": { op: "read", body: JSON.stringify(get.body) }, "several writes": { ...write, body: { action: "batch", writes: [set] } },
+    "a body that is text": { op: "read", body: JSON.stringify(get.body) }, "a batch with a level": { ...write, body: { action: "batch", writes: [{ ...set, as_level: "owner" }] } },
     "a comment's text": { op: "compose", file: "index.html", body: "Mine" }, "a comment on no file": { op: "compose" }, "a comment on a file outside": { op: "compose", file: "../other/index.html" },
     "a place in another file": { op: "compose", file: "index.html", target: { ...place, filePath: "other.html" } }, "a place of another kind": { op: "compose", file: "index.html", target: { ...place, kind: "document" } }, "a quote without an end": { op: "compose", file: "index.html", target: { ...place, quote: { exact: "a".repeat(2001) } } },
     ...Object.fromEntries(["../votes.csv", "a/votes.csv", "a\\votes.csv", ".votes.csv", "votes\n.csv", "votes\u202evsc.exe.csv", "votes", "votes.exe", "vote\u0301s.csv", " votes.csv", "con.txt", ""].map(name => [`a file with the name ${JSON.stringify(name)}`, { ...file, name }])),
@@ -339,6 +341,11 @@ describe("a message that is refused", () => {
     assert.equal(count(), 1);
     await say(write(270 * 1024));
     assert.equal(count(), 1);
+    const batch = (size: number) => ({ op: "write", body: { action: "batch", writes: Array(size).fill(write(200 * 1024).body) }, binding, key });
+    await say(batch(5));
+    assert.equal(count(), 2);
+    await say(batch(6));
+    assert.equal(count(), 2);
   });
 
   it("is too long for a new version, which may be as long as a file", async () => {

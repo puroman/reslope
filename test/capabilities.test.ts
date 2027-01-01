@@ -252,3 +252,11 @@ it("parses whole minute, hour and day intervals and bounds their duration", () =
   }
   expect(() => validateCapabilityDeclaration({ connectors: { events: { ...base, every: "1m", run: "self" } } })).toThrow();
 });
+
+it("accepts only explicit flat fields in personal sharing declarations", () => {
+  const share = { collection: "activities", target: "scores", fields: ["sport", "day", "minutes"] };
+  expect(validateCapabilityDeclaration({ db: { sharing: [share] } }).warnings).toEqual([]);
+  for (const change of [{ target: "data" }, { target: "scores/other" }, { fields: ["*"] }, { fields: ["nested.key"] }, { fields: [] }]) {
+    expect(capabilityDeclarationSchema.safeParse({ db: { sharing: [{ ...share, ...change }] } }).success).toBe(false);
+  }
+});

@@ -138,6 +138,9 @@ editor | List the roles I can give | GET /api/v1/authorization/roles | access ro
 editor | List what I can manage | GET /api/v1/authorization/resources | access managed | -
 workspace admin | See and change who can open someone else's artifact, with a recorded reason | GET /api/v1/artifacts/{slug}/sharing | admin artifacts access show --reason --cursor, admin artifacts access set --audience --comments --viewers --out --show-passcode, admin artifacts access passcode --reset --out --show-passcode, admin artifacts access follow, admin artifacts access stop, admin artifacts access grant --to --role, admin artifacts access revoke --from, admin artifacts access links list, admin artifacts access links create, admin artifacts access links update, admin artifacts access links revoke | -
 signed-in person | Look up a person by name or address | GET /api/v1/users/search | people search | -
+editor | Invite someone to use one private app | POST /api/v1/artifacts/{slug}/app-access | access app invite | -
+editor | List invited people and revoke app access | GET /api/v1/artifacts/{slug}/sharing, DELETE /api/v1/artifacts/{slug}/app-access | access app list, access app revoke | -
+signed-in person | Accept an app invitation or leave the app | POST /api/v1/shares/{token}/join, DELETE /api/v1/artifacts/{slug}/app-access | access app join, access app leave | -
 editor | List separate links | GET /api/v1/artifacts/{slug}/shares | access links list | reslope_get_artifact
 editor | Create a separate link (audience, mode, expiry, version, label) | POST /api/v1/artifacts/{slug}/shares | access links create | reslope_share
 editor | Invite people when creating a link | POST /api/v1/artifacts/{slug}/shares, PATCH /api/v1/artifacts/{slug}/shares/{shareId} | access links create --to | -
@@ -205,6 +208,8 @@ signed-in person | Read my notifications | GET /api/v1/notifications | notificat
 signed-in person | Mark notifications read | POST /api/v1/notifications | notifications mark-read --all | -
 
 ## Shared data and live connectors
+signed-in person | Discover named artifact actions and their inputs | GET /api/v1/artifacts/{slug}/actions | actions ls | reslope_actions_list
+signed-in person | Run a named artifact action | POST /api/v1/artifacts/{slug}/actions/run | actions run --input --operation-key | reslope_action_run
 reader | List collections, limits and rules | GET /api/v1/artifacts/{slug}/data | data ls | reslope_data_read
 reader | Get, list and query documents | POST /api/v1/artifacts/{slug}/data/read | data get, data query | reslope_data_read
 reader | Look up the people behind the data | POST /api/v1/artifacts/{slug}/data/read | data profiles | reslope_data_read
@@ -277,6 +282,7 @@ server admin | Check that the server is up and ready | GET /healthz, GET /readyz
 - | Protocol: agent tools, reached with reslope mcp | GET /mcp, DELETE /mcp | not an ability | -
 - | App protocol for preparing and reopening an OS shortcut in its reader account | GET /api/v1/artifacts/{slug}/launch, GET /api/v1/launch/{id}/{account} | not an ability | -
 - | Browser session: the web app's own cookie | POST /api/v1/auth/app-session, POST /api/v1/auth/logout, POST /api/v1/me/tokens, GET /api/v1/notifications/{id}, POST /api/v1/artifacts/{slug}/permissions, GET /api/v1/artifacts/{slug}/preview-address | not an ability | -
+- | Reader protocol for a signed-in person's own data and sharing confirmation | POST /api/v1/artifacts/{slug}/data/personal | not an ability | -
 - | Runtime: called by a published page itself | POST /api/v1/artifacts/{slug}/data/runtime, POST /api/v1/artifacts/{slug}/data/runtime/publish | not an ability | -
 - | Pictures and files for link previews and pages | GET /api/thumbnail-render/{slug}, POST /api/thumbnail-render/{slug}, GET /api/icons/{slug}, GET /vendor/pdfjs/* | not an ability | -
 - | Called by Slack | POST /api/slack/events | not an ability | -

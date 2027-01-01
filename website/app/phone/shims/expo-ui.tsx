@@ -210,6 +210,7 @@ function mergeModifiers(modifiers?: any[]): Record<string, any> {
 export const Host = ({ children, style, colorScheme, pointerEvents }: any) => (
   <div
     data-host-scheme={colorScheme}
+    data-theme={colorScheme || undefined}
     style={{
       display: "flex",
       flexDirection: "column",

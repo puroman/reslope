@@ -1,6 +1,7 @@
 import type { EffectiveShareRole, ShareAccess, ShareBinding, ShareMemberResult, SharePanelData, SharePerson, ShareRole } from "@reslope/contracts/share-panel";
 import { authorizationSourcesByUser } from "@/lib/authorization";
 import { describePermissions, resolveAuthority, resolveViewer } from "@/lib/authz";
+import { config } from "@/lib/config";
 import { rbacQuery } from "@/lib/db";
 import type { Row } from "@/lib/metadata-model";
 import { BadRequestError } from "@/lib/errors";
@@ -10,6 +11,7 @@ import { memberRole, memberRoles } from "@/lib/rbac-access";
 import { artifactDirectoryPage } from "@/lib/rbac-store";
 import { resolveSession } from "@/lib/session";
 import { canReadSite } from "@/lib/share";
+import { appInvitations, isAppMember } from "@/lib/sharing/app-access";
 import { getSiteSharing, mainSharingActive, mainSharingRoles } from "@/lib/main-link";
 import type { Site } from "@/lib/types";
 
@@ -103,6 +105,11 @@ export async function readSharePanel(request: Request, site: Site): Promise<Shar
   const page = rows.slice(0, PAGE_SIZE);
   const access = await accessByUser(page.filter(row => row.user_id).map(row => String(row.user_id)));
   return {
+    ...session && await isAppMember(rbacQuery, site.id, session.userId) && { appMember: true },
+    ...permissions.canManageSharing && site.ownerId && {
+      appInvitations: await appInvitations(rbacQuery, site.id),
+      canInviteToApp: !!session && config.oidcEnabled && policy.audience === "private",
+    },
     siteId: site.id, viewerId: session?.userId ?? null, owner: owners[0] ? person(owners[0], canManageMembers) : null,
     visibility: site.visibility, audience: policy.audience,
     canManageSharing: permissions.canManageSharing, canManageMembers,

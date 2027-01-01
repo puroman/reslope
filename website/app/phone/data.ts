@@ -77,7 +77,7 @@ export function useMockMobileData(initialTheme: "light" | "dark") {
   const [appearance, setAppearanceState] = useState<Appearance>(initialTheme);
   const [offlineLimit, setOfflineLimit] = useState<number>(1024 ** 3);
   const [allowsHttp, setAllowsHttp] = useState(false);
-  const [controlsPlace, setControlsPlace] = useState<Place>({ side: "right", height: 0.78 });
+  const [controlsPlace, setControlsPlace] = useState<Place>({ side: "right", height: 0.63 });
 
   const setAppearance = (next: Appearance) => {
     setAppearanceState(next);

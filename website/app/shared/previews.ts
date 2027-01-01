@@ -1,6 +1,9 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { INITIAL_ARTIFACTS, type MockArtifact } from "./fixtures.ts";
+
+const MASCOT_DATA_URI = `data:image/webp;base64,${readFileSync(join(import.meta.dirname, "croissant-mascot.webp")).toString("base64")}`;
+const CROISSANT_HTML = readFileSync(join(import.meta.dirname, "croissant-cup.html"), "utf8");
 
 function esc(s: string): string {
   return s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
@@ -19,6 +22,28 @@ function buildThumbSvg(art: MockArtifact, face: string): string {
   const accent = art.accentHex, deep = art.accentSecondaryHex;
   const ink = "#18181b", soft = "#a1a1aa", line = "#ececee";
   const pictures: Record<string, () => [background: string, content: string]> = {
+    "croissant-cup": () => ["#f5f2ea",
+      `<text x="44" y="102" fill="#b45309" font-size="18" font-weight="700" letter-spacing="1.2" ${SANS}>4 FRIENDS · WORKOUT RACE</text>`
+      + `<text x="44" y="176" fill="#141416" font-size="60" font-weight="900" letter-spacing="-2.4" ${SANS}>CROISSANT</text>`
+      + `<text x="44" y="234" fill="#141416" font-size="60" font-weight="900" letter-spacing="-2.4" ${SANS}>CUP</text>`
+      + block(44, 268, 108, 36, "#141416", 1, 18) + words(64, 292, 17, "#f5f2ea", "5/7 sets")
+      + block(162, 268, 112, 36, "#facc15", 1, 18) + words(181, 292, 17, "#141416", "Live race")
+      + `<image href="${MASCOT_DATA_URI}" x="366" y="76" width="236" height="236" preserveAspectRatio="xMidYMid meet"/>`],
+    "espresso-dial": () => ["#1c1410",
+      words(48, 80, 20, "#d6b89c", "Ethiopia · Washed") + words(48, 146, 56, "#fef3c7", "18g → 38g")
+      + block(48, 184, 152, 36, "#f59e0b", 1, 18) + words(68, 208, 17, "#1c1410", "29s · sweet")
+      + `<path d="M48 336C120 330 190 282 290 264S460 278 592 246" fill="none" stroke="#f59e0b" stroke-width="6" stroke-linecap="round"/>`
+      + `<circle cx="320" cy="264" r="10" fill="#fef3c7" stroke="#f59e0b" stroke-width="4"/>`],
+    "split-tab": () => ["#ecfdf5",
+      words(48, 84, 20, "#047857", "Friday Ramen · 4 friends") + words(48, 154, 60, "#064e3b", "£24.50") + words(260, 154, 22, "#059669", "each")
+      + [0, 1, 2, 3].map(i => `<circle cx="${74 + i * 56}" cy="242" r="22" fill="${["#047857", "#0d9488", "#2563eb", "#d97706"][i]}"/>`).join("")
+      + block(48, 298, 240, 44, "#064e3b", 1, 22) + words(88, 326, 18, "#ecfdf5", "Copy split link")],
+    "weekend-vinyl": () => ["#1e1b4b",
+      `<circle cx="476" cy="204" r="136" fill="#0f0d26" stroke="#312e81" stroke-width="6"/>`
+      + `<circle cx="476" cy="204" r="96" fill="none" stroke="#4338ca" stroke-width="2" opacity=".6"/>`
+      + `<circle cx="476" cy="204" r="46" fill="#fb7185"/>` + `<circle cx="476" cy="204" r="10" fill="#1e1b4b"/>`
+      + words(48, 118, 20, "#a5b4fc", "Side A · 42 min") + words(48, 178, 44, "#ffffff", "Weekend") + words(48, 226, 44, "#ffffff", "Vinyl")
+      + block(48, 272, 166, 38, "#fb7185", 1, 19) + words(74, 297, 17, "#ffffff", "Spin random")],
     "dark-canvas-telemetry": () => ["#0d1117", words(48, 76, 22, "#a1a1aa", "First paint") + words(48, 142, 60, "#f4f4f5", "84 ms")
       + `<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop stop-color="${accent}" stop-opacity=".32"/><stop offset="1" stop-color="${accent}" stop-opacity="0"/></linearGradient></defs>`
       + `<path d="M0 330C70 318 110 322 170 292S280 300 340 262 450 268 510 226 600 214 640 200V400H0Z" fill="url(#g)"/>`
@@ -57,6 +82,12 @@ function buildThumbSvg(art: MockArtifact, face: string): string {
 }
 
 function buildIconSvg(art: MockArtifact): string {
+  if (art.slug === "croissant-cup") {
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+      <rect width="64" height="64" rx="14" fill="#18181b"/>
+      <image href="${MASCOT_DATA_URI}" x="6" y="6" width="52" height="52" preserveAspectRatio="xMidYMid meet"/>
+    </svg>`;
+  }
   const letter = art.title.trim()[0]?.toUpperCase() ?? "R";
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
     <rect width="64" height="64" rx="14" fill="${art.accentSecondaryHex}"/>
@@ -227,6 +258,11 @@ export function writePreviews(out: string, font = "") {
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "thumb.svg"), buildThumbSvg(art, face));
     writeFileSync(join(dir, "icon.svg"), buildIconSvg(art));
-    writeFileSync(join(dir, "index.html"), buildPreviewHtml(art, face));
+    if (art.slug === "croissant-cup") {
+      const varFace = face ? `${face}\n${face.replace("font-family:Inter;", "font-family:InterVariable;")}` : "";
+      writeFileSync(join(dir, "index.html"), CROISSANT_HTML.replace("/*FACE_SLOT*/", varFace));
+    } else {
+      writeFileSync(join(dir, "index.html"), buildPreviewHtml(art, face));
+    }
   }
 }

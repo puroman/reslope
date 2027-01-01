@@ -297,7 +297,13 @@ export function createArtifactClient(options: { baseUrl: string; fetch?: typeof 
       if (discussion) params.set("controls", "discussion");
       const data: BrowserShare = await read(`api/v1/shares/${token}`, "Unable to load the share",
         protectedRead(options, readerHeaders, SHARE_READER_HEADERS), params);
-      if (data?.kind === "gone" || data?.kind === "login" || data?.kind === "passcode" || data?.kind === "forbidden") {
+      if (data?.kind === "invitation" && typeof data.title === "string" && typeof data.account === "string" &&
+          typeof data.accountId === "string" && data.accountId && typeof data.joined === "boolean") {
+        const { title, account, accountId, joined } = data;
+        return { kind: "invitation", title, account, accountId, joined, inviter: typeof data.inviter === "string" ? data.inviter : null };
+      }
+      if (data?.kind === "forbidden") return { kind: "forbidden", ...typeof data.account === "string" && { account: data.account } };
+      if (data?.kind === "gone" || data?.kind === "login" || data?.kind === "passcode" || data?.kind === "blocked") {
         return { kind: data.kind };
       }
       if (data?.kind !== "read" || typeof data.slug !== "string" || !/^[A-Za-z0-9_-]+$/.test(data.slug) ||
@@ -379,6 +385,7 @@ export function createArtifactClient(options: { baseUrl: string; fetch?: typeof 
         ...(status && { status }), ...(controls === "reader" && usedCapabilities(data.uses)),
         ...(publicCard ? { publicCard } : {}),
         ...(details ? { details } : {}), ...(visit ? { visit } : {}), ...(scope ? { discussion: scope } : {}),
+        ...(scope && scope.userId && data.appMember === true ? { appMember: true as const } : {}),
         ...(controls === "reader" && data.liveSetup === true ? { liveSetup: true as const } : {}),
         ...(controls === "reader" && (data.dataLevel === "admin" || data.dataLevel === "owner") ? { dataLevel: data.dataLevel } : {}),
         ...(permissions ? { permissions } : {}), ...(management ? { management } : {}) };

@@ -25,6 +25,7 @@ import { resolveSession } from "@/lib/session";
 import { policy } from "@/lib/settings";
 import { logSiteOpen } from "@/lib/share";
 import { anonymousCanRead, isLinkPreviewBot, readCardDescription, thumbnailKeyFor } from "@/lib/share-card";
+import { isAppMember } from "@/lib/sharing/app-access";
 import { readerVisit } from "@/lib/site-author";
 import { getDescription } from "@/lib/site-details";
 import { readSiteConnectors } from "@/lib/site-connectors";
@@ -83,9 +84,10 @@ async function readerCard(request: Request, { site, version }: View, description
 /** What the reader page shows around the artifact and lets this reader do. */
 async function readerControls(request: Request, view: View, permissions: Permissions, description: string | null) {
   const { site, version, session } = view;
-  const [details, visit, data, card, liveSetup] = await Promise.all([
+  const [details, visit, data, card, appMember, liveSetup] = await Promise.all([
     readerDetails(site, session), readerVisit(site, version.entry, countVersions(site.id)), readerData(request, view),
     readerCard(request, view, description),
+    session !== null && !isTokenSession(session) && isAppMember(rbacQuery, site.id, session.userId),
     // A publish token cannot open the setup screens, whoever owns it. They list the connectors of the current version.
     session !== null && !isTokenSession(session) && accountSiteRole(site, session).then(async role =>
       role === "owner" && Boolean((await readSiteConnectors(rbacQuery, site.id))?.connectors.length)),
@@ -94,6 +96,7 @@ async function readerControls(request: Request, view: View, permissions: Permiss
   const editable = canEditContent && site.kind !== "document" && !version.packageMeta;
   return {
     ...data, ...card, details, visit, uses: usedCapabilities(version.capabilities),
+    ...(appMember && { appMember: true }),
     ...(liveSetup && { liveSetup: true }),
     canFork: !site.takenDownAt,
     ...(config.oidcEnabled && policy.createPolicy === "login" && !session && { forkNeedsLogin: true }),

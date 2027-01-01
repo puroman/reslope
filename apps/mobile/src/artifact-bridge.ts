@@ -1,4 +1,4 @@
-import { MAX_DOCUMENT_BYTES } from "@reslope/contracts/artifact-data";
+import { DATA_BATCH_MAX_BYTES, MAX_DOCUMENT_BYTES } from "@reslope/contracts/artifact-data";
 import { dataPageWriteHeader, dataPageWriteRequest, dataReadRequest, dataRuntimeRequest, runtimePublishRequest } from "@reslope/contracts/artifact-data-http";
 import { dataRuntimeProtocol, downloadLimits, validateDownload } from "@reslope/contracts/artifact-data-runtime";
 import type { PreviewAddress } from "@reslope/contracts/browser";
@@ -13,6 +13,7 @@ import { isPreview, web } from "./web-address";
 const { maxSubscriptions, dbDisabledHeader } = dataRuntimeProtocol;
 /** A document of the largest size, with its path and what goes around it. */
 const longestMessage = MAX_DOCUMENT_BYTES + 8 * 1024;
+const longestBatch = DATA_BATCH_MAX_BYTES + 8 * 1024;
 /** A new version with all its text, as long as a file may be. It counts characters and only spares the phone's memory: the page counts the bytes. */
 const longestVersion = downloadLimits.maxBytes + 8 * 1024;
 const largestAnswer = 8 * 1024 * 1024;
@@ -41,7 +42,7 @@ const common = { nonce: z.string(), id: z.number() };
 const message = z.discriminatedUnion("op", [
   z.strictObject({ ...common, op: z.enum(["discover", "freshness", "events"]) }),
   z.strictObject({ ...common, op: z.literal("read"), body: dataReadRequest.refine(({ action, as_level }) => action !== "profiles" && !as_level) }),
-  z.strictObject({ ...common, op: z.literal("write"), body: dataPageWriteRequest, binding: z.string().regex(/^[a-f\d]{64}$/), key: z.string().regex(/^[a-f\d]{32}$/) }),
+  z.strictObject({ ...common, op: z.literal("write"), body: dataPageWriteRequest, binding: z.string().regex(/^[a-f\d]{64}$/), key: z.string().regex(new RegExp(`^(?:[a-f0-9]{32}|page:${dataRuntimeProtocol.operationKeyPattern})$`)) }),
   z.strictObject({ ...common, op: z.literal("runtime"), body: dataRuntimeRequest.refine(({ action }) => runtimeActions.includes(action)) }),
   z.strictObject({ ...common, op: z.literal("publish"), body: runtimePublishRequest }),
   z.strictObject({ ...common, op: z.literal("shown") }),
@@ -239,7 +240,8 @@ export function openBridge({ baseUrl, slug, address, nonce, send, run, onLink, o
       let said;
       try { said = JSON.parse(text); } catch { return; }
       // Each number counts once, so nothing can be said again.
-      if (said?.nonce !== nonce || text.length > longestMessage && said.op !== "publish" || !Number.isSafeInteger(said.id) || said.id <= last) return;
+      const limit = said?.op === "publish" ? longestVersion : said?.op === "write" && said.body?.action === "batch" ? longestBatch : longestMessage;
+      if (said?.nonce !== nonce || text.length > limit || !Number.isSafeInteger(said.id) || said.id <= last) return;
       const id: number = last = said.id, asked = message.safeParse(said).data;
       if (!asked) return tell({ id });
       switch (asked.op) {

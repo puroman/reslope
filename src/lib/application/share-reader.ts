@@ -1,3 +1,4 @@
+import { readAppInvitation } from "@/lib/application/app-access";
 import { usedCapabilities } from "@reslope/contracts/capabilities";
 import { readerVisit } from "@/lib/site-author";
 import { projectStatus } from "@/lib/artifact-status";
@@ -35,7 +36,8 @@ export async function GET(request: Request, context: { params: Promise<{ token: 
     const { token } = await context.params;
     const requestedVersion = new URL(request.url).searchParams.get("version") ?? undefined;
     const reader = new Request(request.url, { method: request.method, headers: request.headers, signal: request.signal });
-    const result = await openSharedReader(reader, token, requestedVersion);
+    const result = /^app_[\w-]{32}$/.test(token)
+      ? { kind: "invite" as const } : await openSharedReader(reader, token, requestedVersion);
     if (result.kind === "read") {
       const { site, version, share } = result;
       const anonymous = new Request(request.url, { headers: { "x-artifact-share": token } });
@@ -61,6 +63,8 @@ export async function GET(request: Request, context: { params: Promise<{ token: 
           userId: result.userId, oidcEnabled: config.oidcEnabled,
         } } : {}),
       });
+    } else if (result.kind === "invite") {
+      response = privateJson(await readAppInvitation(reader, token));
     } else {
       const reason = result.kind === "denied" ? result.reason : "notFound";
       const kind = reason === "needsLogin" ? "login" : reason === "notInvited" ? "forbidden" :

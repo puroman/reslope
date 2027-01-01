@@ -1,10 +1,11 @@
 import { isDeepStrictEqual } from "node:util";
 import { createHash } from "node:crypto";
+import { actionRunRequest } from "@reslope/contracts/artifact-actions";
 import {
   DATA_BATCH_MAX_BYTES, parseCollectionPath, parseDocumentPath,
 } from "@reslope/contracts/artifact-data";
 import {
-  dataPageWriteHeader, dataPageWriteRequest, dataReadRequest, dataRequestLevel, dataRestoreRequest, dataRuntimeRequest, dataWriteRequest, runtimePublishRequest,
+  dataPageWriteHeader, dataPageWriteRequest, dataReadRequest, dataRequestLevel, dataRestoreRequest, dataRuntimeRequest, dataWriteRequest, personalDataRequest, runtimePublishRequest,
   type ArtifactDataCollection, type ArtifactDataDescription, type ArtifactDataGet,
   type ArtifactDataPage, type ArtifactDataProfiles, type ArtifactDataRestore, type ArtifactDataSnapshots, type ArtifactDataWrite,
 } from "@reslope/contracts/artifact-data-http";
@@ -24,12 +25,15 @@ import { describeCommentPermissions } from "@/lib/comments/permissions";
 import { config, rateLimit } from "@/lib/config";
 import { rbacQuery } from "@/lib/db";
 import { getSiteBySlug, getVersion } from "@/lib/db-sites";
+import { activeActions, resolveAction } from "@/lib/data/actions";
 import { DocumentEngineError } from "@/lib/data/engine";
 import { admissionBatch, resolveRuntimeAdmission } from "@/lib/data/levels";
+import { personalReview } from "@/lib/data/personal";
 import { createDataPolicy } from "@/lib/data/policy";
 import { discoverProfiles, identityScopes, ownProfile } from "@/lib/data/profiles";
 import { getDataStore, type DataWriteResult } from "@/lib/data/store";
 import { BadRequestError, QuotaExceededError } from "@/lib/errors";
+import { isAppMember } from "@/lib/sharing/app-access";
 import { isGuestUser } from "@/lib/guest";
 import { managementReason } from "@/lib/management-reason";
 import { publicationPolicy } from "@/lib/publication-policy";
@@ -39,6 +43,7 @@ import type { RbacQuery } from "@/lib/rbac-store";
 import { checkRateLimit, clientKey, RateLimitError, withRetryAfter } from "@/lib/ratelimit";
 import { csrfSafe, isSameOrigin } from "@/lib/session";
 import { canReadVersion, requestShareAccess } from "@/lib/share";
+import { safeRelativePath } from "@/lib/storage/rules/paths";
 import { editSite } from "@/lib/sites";
 import { auditor } from "@/lib/token-powers";
 import { authoredSource } from "@/lib/viewing/page";
@@ -74,7 +79,7 @@ export function respondArtifactDataError(error: unknown, canRead?: (path: string
   if (error instanceof PayloadTooLargeError) {
     return privateJson({ error: "Data request exceeds 1 MiB.", code: "quota_exceeded" }, 413);
   }
-  if (error instanceof TokenRejectedError) return errorResponse(error);
+  if (error instanceof TokenRejectedError || error instanceof AuthError) return errorResponse(error);
   if (error instanceof RateLimitError) return withRetryAfter(privateJson({ error: error.message, code: "resource_exhausted" }, 429), error);
   console.error("[artifact data] request failed:", error);
   return privateJson({ error: "Artifact data is unavailable.", code: "unavailable" }, 503);
@@ -262,6 +267,7 @@ export const describe = dataHandler(async (request, siteId) => {
       current: admission.current.capabilities.db?.rules ?? [],
     },
   };
+  if (!await stillAdmitted(request, admission)) notFound();
   const response = privateJson(description);
   if (browserWritable(admission)) response.headers.set(dataPageWriteHeader, pageWriteBinding(admission));
   return response;
@@ -293,6 +299,13 @@ export const read = dataHandler(async (request, siteId) => {
     const result: ArtifactDataProfiles = { profiles: await scopedProfileRead(request, admission, { ids: input.ids ?? [] }) };
     return privateJson(result);
   }
+  const response = await readDocuments(siteId, input, context);
+  if (!await stillAdmitted(request, admission)) notFound();
+  return response;
+});
+
+async function readDocuments(siteId: string, input: Exclude<z.infer<typeof dataReadRequest>, { action: "profiles" }>,
+  context: ReturnType<typeof accessPolicy>) {
   if (input.action === "get") {
     const key = logicalPath(input.path, parseDocumentPath);
     const result: ArtifactDataGet = { document: context.canRead(key) ? await getDataStore().get(siteId, key) : null };
@@ -304,7 +317,7 @@ export const read = dataHandler(async (request, siteId) => {
     ? await store.list(siteId, path, options, context)
     : await store.query(siteId, path, options, context);
   return privateJson(page);
-});
+}
 
 async function scopedProfileRead(request: Request, admission: Admission, lookup: { ids: string[] } | { query: string }) {
   const scopes = await identityScopes(admission, admission.current.capabilities, admission.served.capabilities);
@@ -335,6 +348,12 @@ function pageConnectors(admission: Admission) {
   return Object.keys(admission.served.capabilities.connectors ?? {}).filter(name => pageConnector(admission, name));
 }
 
+// A guest can opt in to personal app features only for an invitation they accepted.
+async function personalAccess({ session, shareId, site }: Admission) {
+  if (!session || shareId || isTokenSession(session)) return false;
+  return (!session.guest && !await isGuestUser(session.userId)) || isAppMember(rbacQuery, site.id, session.userId);
+}
+
 function assertPageConnectorRun(admission: Admission | null, name: string, sessionId: string) {
   const declaration = admission && pageConnector(admission, name);
   if (!admission || admission.session?.id !== sessionId || !declaration ||
@@ -355,6 +374,8 @@ export const runtime = dataHandler(async (request, siteId) => {
       const result: RuntimePermissionMap = {
         user: "granted", permissions: "granted", ...(hasData(admission) && { db: "granted" }),
         ...(hasArtifact(admission) && { artifact: "granted", self: "granted" }),
+        ...(current.capabilities.alerts === true && served.capabilities.alerts === true &&
+          await personalAccess(admission) && { alerts: "granted" }),
         ...(declaresDownloads(current.capabilities) && declaresDownloads(served.capabilities) && { downloads: "granted" }),
         ...(pageConnectors(admission).length > 0 && { connectors: "granted" }),
         ...(await canOpenCommentComposer(request, admission) && { comments: "granted" }),
@@ -466,19 +487,110 @@ export const runtimePublish = dataHandler(async (request, siteId) => {
   }
 });
 
-function assertWritable(writes: readonly { path: string }[], canWrite: (path: string) => boolean, page: boolean) {
+function assertWritable(writes: readonly { path: string }[], canWrite: (path: string) => boolean, forbidden: boolean) {
   for (const { path } of writes) {
     if (canWrite(logicalPath(path, parseDocumentPath))) continue;
-    if (page) throw new DataHttpError(403, "not_granted", "Data write is not allowed.");
+    if (forbidden) throw new DataHttpError(403, "not_granted", "Data write is not allowed.");
     invalid("Data write is not allowed.");
   }
 }
 
-export const write = dataHandler(async (request, siteId) => {
+function actionsFor({ served, current }: Admission) {
+  return activeActions(served.capabilities.db?.actions, current.capabilities.db?.actions);
+}
+
+export const listActions = dataHandler(async (request, siteId) => {
   const admission = await admit(request, siteId);
-  const { session } = admission;
+  if (!admission.access.viewerId) notFound();
+  await auditManagement(request, admission, "site.data.read");
+  return privateJson({ versionId: admission.served.id, actions: actionsFor(admission), dataTrust: "untrusted" });
+});
+
+export const runAction = dataHandler(async (request, siteId) => {
+  const admission = await admit(request, siteId);
   const { viewerId } = admission.access;
-  const page = request.headers.has(dataPageWriteHeader);
+  if (!viewerId) notFound();
+  const input = await readInput(request, actionRunRequest);
+  const actions = actionsFor(admission);
+  if (!Object.hasOwn(actions, input.name)) notFound();
+  const resolved = resolveAction(actions[input.name], viewerId, input);
+  if (resolved.error !== undefined) invalid(resolved.error);
+  try { safeRelativePath(resolved.path); }
+  catch { invalid("Invalid action path."); }
+  if (resolved.action === "set") {
+    if (!/^[!-~]{1,256}$/.test(request.headers.get("idempotency-key") ?? "")) {
+      invalid("A create action requires an Idempotency-Key of 1–256 printable ASCII characters without spaces.");
+    }
+    return writeDocuments(request, admission, { name: input.name, operation: resolved });
+  }
+  await auditManagement(request, admission, "site.data.read");
+  const response = await readDocuments(siteId, resolved, accessPolicy(request, admission));
+  if (!await stillAdmitted(request, admission)) notFound();
+  return response;
+});
+
+/** Browser controls only. No page operation can supply an approval, a viewer or a summary. */
+export const personal = dataHandler(async (request, siteId) => {
+  const admission = await admit(request, siteId);
+  const { session, access: { viewerId }, current, served } = admission;
+  if (!isSameOrigin(request) || !session || !viewerId || request.headers.has(dataPageWriteHeader) ||
+      !await personalAccess(admission)) {
+    throw new DataHttpError(403, "not_granted", "Open the app directly with your signed-in account.");
+  }
+  const input = await readInput(request, personalDataRequest);
+  const writable = browserWritable(admission);
+  const mutate = input.action !== "review" && input.action !== "export";
+  if (mutate && !writable) throw new DataHttpError(403, "not_granted", "Data write is not allowed.");
+  if ("path" in input) {
+    try { safeRelativePath(input.path); }
+    catch { invalid("Invalid personal record path."); }
+    logicalPath(input.path, parseDocumentPath);
+  }
+  checkRateLimit(request, Date.now(), `data:personal:${viewerId}`);
+  const store = getDataStore();
+  const { sources, generation } = await store.personalData(siteId, viewerId);
+  const authorizeCommit = async () => {
+    const live = await admit(request, siteId);
+    if (live.session?.id !== session.id || live.access.viewerId !== viewerId || live.shareId ||
+        live.access.level !== admission.access.level || live.current.id !== current.id || live.served.id !== served.id) notFound();
+  };
+  await authorizeCommit();
+  if (input.action === "export") return privateJson({ documents: sources.map(row => row.document) });
+  const { canRead, canShare } = accessPolicy(request, admission);
+  const state = personalReview(sources, {
+    viewerId, siteId, versionId: current.id, generation, writable, canRead, canShare,
+    sharing: current.id === served.id ? current.capabilities.db?.sharing : undefined,
+  });
+  if (!("review" in input)) return privateJson(state);
+  const stale = () => new DataHttpError(409, "conflict", "The record or sharing options changed. Review them again.");
+  const commit = { updatedBy: viewerId, ifGeneration: generation, authorizeCommit };
+  if (input.action === "delete_all") {
+    if (input.review !== state.review || !state.records.length) throw stale();
+    await store.changePersonal(siteId, { ...commit, change: { action: "delete", paths: state.records.map(row => row.path) } });
+  } else {
+    const record = state.records.find(row => row.path === input.path);
+    if (!record || input.review !== record.review) throw stale();
+    if (input.action === "share") {
+      if (!record.preview || record.shared) throw stale();
+      await store.changePersonal(siteId, { ...commit, change: { action: "share", source: record.path, ...record.preview } });
+    } else if (input.action === "withdraw") {
+      if (!record.shared) throw stale();
+      await store.changePersonal(siteId, { ...commit, change: { action: "withdraw", path: record.shared.path } });
+    } else {
+      await store.changePersonal(siteId, { ...commit, change: { action: "delete", paths: [record.path] } });
+    }
+  }
+  return privateJson({ ok: true });
+});
+
+export const write = dataHandler(async (request, siteId) => writeDocuments(request, await admit(request, siteId)));
+
+type NamedCreate = { name: string; operation: Extract<ReturnType<typeof resolveAction>, { action: "set" }> };
+
+async function writeDocuments(request: Request, admission: Admission, named?: NamedCreate) {
+  const { session, site: { id: siteId } } = admission;
+  const { viewerId } = admission.access;
+  const page = !named && request.headers.has(dataPageWriteHeader);
   const key = request.headers.get("idempotency-key");
   if (page) {
     requirePageWrite(request, admission);
@@ -486,35 +598,39 @@ export const write = dataHandler(async (request, siteId) => {
       invalid("A page write requires a served version and idempotency key.");
     }
   }
+  if (named && admission.access.level === "view") throw new DataHttpError(403, "not_granted", "Data write is not allowed.");
   if (!session || !viewerId || admission.access.level === "view") invalid("Data write is not allowed.");
   if (!csrfSafe(request)) throw new DataHttpError(403, "not_granted", "Cross-site request rejected");
   const now = Date.now();
   checkRateLimit(request, now, `data:write:caller:${viewerId}`);
   checkRateLimit(request, now, `data:write:site:${siteId}`, rateLimit.burst * 4, rateLimit.perMin * 4);
-  const { as_level, ...operation } = page
+  const { as_level, ...operation } = named ? { ...named.operation, as_level: undefined } : page
     ? { ...await readInput(request, dataPageWriteRequest), as_level: undefined }
     : await readInput(request, dataWriteRequest);
   const input = operation.action === "acquire"
     ? { acquire: operation, requireVersion: isTokenSession(session) }
-    : { writes: operation.action === "batch" ? operation.writes : [operation], requireVersion: !page };
+    : { writes: operation.action === "batch" ? operation.writes : [operation], requireVersion: !page || operation.action === "batch" };
   const writes = input.writes ?? [input.acquire];
-  assertWritable(writes, accessPolicy(request, admission, as_level).canWrite, page);
+  assertWritable(writes, accessPolicy(request, admission, as_level).canWrite, page || !!named);
   await auditManagement(request, admission, "site.data.write");
 
   async function authorize() {
     const current = await admit(request, siteId);
     if (current.access.viewerId !== viewerId || current.shareId !== admission.shareId) notFound();
+    if (named && (current.served.id !== admission.served.id || current.current.id !== admission.current.id)) notFound();
     if (page) requirePageWrite(request, current);
     const policy = accessPolicy(request, current, as_level);
-    assertWritable(writes, policy.canWrite, page);
+    assertWritable(writes, policy.canWrite, page || !!named);
     return policy;
   }
 
+  // Keep page-chosen keys separate from agent receipts, preserving existing host-generated retries.
+  const callerId = named ? `action:${named.name}:${viewerId}` : page && key?.startsWith("page:") ? `page:${viewerId}` : viewerId;
   let result: DataWriteResult;
   try {
     result = await getDataStore().write(siteId, {
       ...input, updatedBy: viewerId,
-      idempotency: key === null ? undefined : { key, callerId: viewerId },
+      idempotency: key === null ? undefined : { key, callerId },
       authorizeCommit: async () => { await authorize(); },
     });
   } catch (error) {
@@ -527,7 +643,7 @@ export const write = dataHandler(async (request, siteId) => {
     writes: result.writes.map(write => canRead(write.path) ? write : { path: write.path }),
   };
   return privateJson(response);
-});
+}
 
 export async function prepareArtifactDataExport(
   request: Request,

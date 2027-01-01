@@ -1,4 +1,4 @@
-import type { CapabilityDeclaration, DataLevel, DataRule } from "@reslope/contracts/capabilities";
+import { personalSharingSchema, type CapabilityDeclaration, type DataLevel, type DataRule } from "@reslope/contracts/capabilities";
 
 type Action = "read" | "write";
 
@@ -53,6 +53,9 @@ export function createDataPolicy({ served, current, viewer }: {
   const servedRules = compileRules(servedDb?.rules ?? []);
   const currentRules = currentDb === servedDb ? undefined : compileRules(currentDb?.rules ?? []);
   const { level, viewerId } = viewer;
+  const targets = new Set([servedDb, currentDb].flatMap(db =>
+    personalSharingSchema.safeParse(db?.sharing).data?.map(rule => rule.target) ?? []));
+  const managed = (path: string) => targets.size > 0 && targets.has(path.split("/", 1)[0]);
 
   function allows(path: string, action: Action): boolean {
     if (!enabled) return false;
@@ -69,13 +72,14 @@ export function createDataPolicy({ served, current, viewer }: {
   return {
     enabled,
     canRead: (path: string) => allows(path, "read"),
-    canWrite: (path: string) => allows(path, "write"),
+    canWrite: (path: string) => !managed(path) && allows(path, "write"),
+    canShare: (path: string) => managed(path) && allows(path, "write"),
     canCopy: (path: string) => {
       const segments = path.split("/");
       const hasSelfGate = (rules: ReturnType<typeof compileRules>) => rules.some(rule =>
         rule.self &&
         rule.depth <= segments.length && matchesPrefix(segments, rule.prefix));
-      return !matchesPrefix(segments, privatePrefix) && !hasSelfGate(servedRules) &&
+      return !managed(path) && !matchesPrefix(segments, privatePrefix) && !hasSelfGate(servedRules) &&
         !(currentRules && hasSelfGate(currentRules)) && allows(path, "read");
     },
   };

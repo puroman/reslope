@@ -65,7 +65,8 @@ export async function accountSiteRole(site: Site, session: Pick<Session, "userId
   if (!await tenantActive(site.tenantId)) return null;
   const [active] = await rbacQuery("SELECT id FROM users WHERE id=$1 AND disabled_at IS NULL", [userId]);
   if (!active) return null;
-  const grants = await rbacQuery("SELECT role FROM authorization_site_members WHERE site_id=$1 AND user_id=$2", [site.id, userId]);
+  const grants = await rbacQuery(`SELECT role FROM authorization_site_members WHERE site_id=$1 AND user_id=$2
+    UNION ALL SELECT 'viewer' AS role FROM app_members WHERE site_id=$1 AND user_id=$2`, [site.id, userId]);
   return strongestGrant(grants);
 }
 
