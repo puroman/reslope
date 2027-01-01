@@ -1,5 +1,6 @@
 import { limits } from "@/lib/config";
 import { trackResponseWork, withAfterResponse } from "@/lib/deferred-work";
+import { setTimeout as delay } from "node:timers/promises";
 import { routes } from "./listener";
 
 declare const Bun: {
@@ -10,7 +11,7 @@ declare const Bun: {
     idleTimeout: number;
     maxRequestBodySize: number;
     fetch(request: Request): Promise<Response>;
-  }): { url: URL; stop(force: boolean): Promise<void> };
+  }): { url: URL; pendingRequests: number; stop(force: boolean): Promise<void> };
 };
 
 export async function dispatch(request: Request, fetch: (request: Request) => Response | Promise<Response>) {
@@ -75,8 +76,10 @@ export function listenBun(hostname: string, port: number, basePath: string, fron
     async close() {
       const stopped = server.stop(false);
       shutdown.abort();
-      await stopped;
+      // Bun also waits for connections that never sent a request, and browsers keep such ones ready. Answers on their way count as requests.
+      while (await Promise.race([stopped, delay(50, true)]) && server.pendingRequests);
       await Promise.allSettled(pending);
+      await server.stop(true);
     },
   };
 }

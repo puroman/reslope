@@ -3,6 +3,7 @@ import { spawn, type StdioOptions } from "node:child_process";
 import { once } from "node:events";
 import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { request } from "node:http";
+import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -222,6 +223,21 @@ test("a server that waits for the library stops at once and leaves the running o
   assert.ok(signalled < 1500, `${signalled} ms after SIGTERM`);
   t.diagnostic(`stopped ${orphan} ms after the app died, ${signalled} ms after SIGTERM`);
   assert.equal((await fetch(first.url, { headers: { cookie } })).status, 200, "The first session goes on");
+});
+
+test("a stop does not wait for a connection that never sent a request", async t => {
+  const { env } = await library(t);
+  const server = await open(env);
+  t.after(() => { server.child.kill("SIGKILL"); });
+  await (await server.exchange()).text();
+  // A browser opens such connections ahead of its next request.
+  const spare = connect(Number(new URL(server.url).port), "127.0.0.1").on("error", () => {});
+  t.after(() => spare.destroy());
+  await once(spare, "connect");
+  const asked = Date.now();
+  server.child.kill("SIGTERM");
+  assert.deepEqual(await server.exited, [0, null], server.log());
+  assert.ok(Date.now() - asked < 2000, `${Date.now() - asked} ms`);
 });
 
 test("a stop ends within a known time even when a worker hangs", async t => {

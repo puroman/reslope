@@ -2,6 +2,14 @@
 
 This file lists the changes people notice in each release: what is new, what is faster, what is fixed and what to do when upgrading. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). While Reslope is below 1.0, a minor version may contain breaking changes, and they always come first. Changes for the next release are in [changelog](changelog).
 
+## 0.6.5 (2027-01-01)
+
+The desktop app of 0.6.4, with one fix. 0.6.4 itself has no downloads.
+
+### Fixed
+
+- **The desktop app quits at once.** With a library on your computer, a quit could take five seconds and count as an unclean stop, because the app's browser kept an unused connection open. Servers stop faster for the same reason.
+
 ## 0.6.4 (2027-01-01)
 
 A server can have its own colors and icon, in the browser, on the desktop and on phones. The sidebar of the Mac app is see-through again, and every screen now follows the same design rules.
