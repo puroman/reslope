@@ -26,3 +26,11 @@ it("uses only values that the web interface or the app defines", () => {
 it("gives the material of a Mac window the theme of the app", () => {
   assert.match(readFileSync(new URL("../src/main.ts", import.meta.url), "utf8"), /if \(mac\) nativeTheme\.themeSource = theme;/);
 });
+
+// A filter reaches only what is in the same view, and under the menu is the page of a server, in another one.
+it("lets no words of the page through the server menu, and keeps its shortcuts on the line of the names", () => {
+  const css = readFileSync(new URL("../src/app/app.css", import.meta.url), "utf8"), rule = (selector: string) => css.split("\n").find(line => line.startsWith(selector + " {")) ?? "";
+  assert.match(rule(".menu"), /background: var\(--popover\);/);
+  assert.doesNotMatch(rule(".menu"), /--glass|backdrop-filter/);
+  assert.match(rule(".menu .conn kbd"), /line-height: var\(--window-line\);/);
+});
