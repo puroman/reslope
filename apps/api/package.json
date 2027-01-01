@@ -19,7 +19,7 @@
     "emoji-regex": "11.0.0",
     "fflate": "0.8.3",
     "graphql": "16.15.0",
-    "hono": "4.13.28",
+    "hono": "5.0.6",
     "jose": "6.2.12",
     "parse5": "8.1.1",
     "@hyzyla/pdfium": "3.0.1",
