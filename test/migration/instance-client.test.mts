@@ -27,7 +27,7 @@ test("the client accepts only independent look values, never markup or styles", 
   }).instance();
   const look = { displayName: "Sample", mark: "M2 4h20L12 22Z", color: "#123A56", theme: "warm" };
   assert.deepEqual(await read({ ...look, css: "body{}" }), look);
-  for (const mark of ["hello", "M0", "M1 2", "M0,0L2", "M1 2Z3", "M1 2L3 4,", "M0 0A2 3 0 2 0 4 5", "M0 0L1e999 2", "<path/>", "M0 0" + "h1".repeat(2000), 1])
+  for (const mark of ["hello", "M0", "M1 2", "M0,0L2", "M1 2Z3", "M1 2L3 4,", "M0 0A2 3 0 2 0 4 5", "M0 0L1e999 2", "M1e39 0L1 1", "M0 0h-10000", "M2 12a6 6 0 0 , 1 12 0z", "M2 12a6 6 0 0 1 , 12 0z", "<path/>", "M0 0" + "h1".repeat(2000), 1])
     assert.deepEqual(await read({ ...look, mark }), { displayName: "Sample", theme: "warm", color: look.color });
   for (const color of ["#fff", "123abc", "#12345678", "#abcdeG", "red", "#123abc;", ["#123456"]])
     assert.deepEqual(await read({ ...look, color }), { displayName: "Sample", theme: "warm", mark: look.mark });
