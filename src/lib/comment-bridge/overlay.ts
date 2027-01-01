@@ -1,18 +1,20 @@
+import type tokens from "@/lib/server-tokens.generated.json";
 import type { bridgeGeometry, Box, Point } from "./geometry";
+
+export type CommentLook = typeof tokens.comment;
 
 /**
  * Everything the bridge draws on the page. `revert` keeps the page's own button styles off it. The reader draws the pins
  * and the commented place over the frame. While a place is being picked its mark is here, and it looks the same.
  */
-export function bridgeOverlay(geometry: ReturnType<typeof bridgeGeometry>, view: () => Box) {
-  const teal = "#23988f", brand = "#76ded340";
+export function bridgeOverlay(geometry: ReturnType<typeof bridgeGeometry>, view: () => Box, look: CommentLook) {
   const layer = document.createElement("div"), highlight = document.createElement("div"), style = document.createElement("style");
   layer.dataset.artifactCommentOverlay = "true";
   layer.dataset.artifactBootstrap = style.dataset.artifactBootstrap = ""; // A page that publishes itself leaves both out.
   layer.style.cssText = "all:revert;position:fixed;inset:0;pointer-events:none;z-index:2147483646;overflow:hidden";
-  highlight.style.cssText = `all:revert;position:absolute;box-sizing:border-box;border-bottom:2px solid ${teal};border-radius:4px 4px 0 0;background:${brand};display:none`;
+  highlight.style.cssText = `all:revert;position:absolute;box-sizing:border-box;border-bottom:2px solid ${look.mark};border-radius:${look.markRadius} ${look.markRadius} 0 0;background:${look.tint};display:none`;
   layer.append(highlight);
-  const bubble = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><path d="M7 24l-2 5 7-3c13 4 22-12 12-20C13-3 0 8 5 19z" fill="white" stroke="${teal}" stroke-width="2" stroke-linejoin="round"/><path d="M11 14h10m-5-5v10" stroke="${teal}" stroke-width="2" stroke-linecap="round"/></svg>`;
+  const bubble = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><path d="M7 24l-2 5 7-3c13 4 22-12 12-20C13-3 0 8 5 19z" fill="${look.paper}" stroke="${look.mark}" stroke-width="2" stroke-linejoin="round"/><path d="M11 14h10m-5-5v10" stroke="${look.mark}" stroke-width="2" stroke-linecap="round"/></svg>`;
   // An embedded frame would take the press for itself.
   style.textContent = `html[data-artifact-comment-select],html[data-artifact-comment-select] *{cursor:url("data:image/svg+xml,${encodeURIComponent(bubble)}") 5 29,crosshair!important}html[data-artifact-comment-select] :is(iframe,embed,object){pointer-events:none!important}`;
   function button(css: string) {
@@ -24,7 +26,7 @@ export function bridgeOverlay(geometry: ReturnType<typeof bridgeGeometry>, view:
 
   layer.addEventListener("click", event => { event.preventDefault(); event.stopPropagation(); });
 
-  const offer = button("padding:7px 12px;min-height:44px;border:0;border-radius:18px;background:#fff;color:#36502a;font:600 14px system-ui;box-shadow:0 2px 6px #0003;max-width:calc(100vw - 16px)");
+  const offer = button(`padding:7px 12px;min-height:44px;border:0;border-radius:${look.radius};background:${look.paper};color:${look.text};font:600 ${look.label} system-ui;box-shadow:0 2px 6px ${look.shadow};max-width:calc(100vw - 16px)`);
   offer.dataset.commentSelection = "true";
   const svg = (tag: string, attributes: Record<string, string>) => {
     const element = document.createElementNS("http://www.w3.org/2000/svg", tag);

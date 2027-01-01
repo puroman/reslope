@@ -1,8 +1,9 @@
 import type { CommentAnchor, CommentComposerTarget } from "@reslope/contracts/discussions/contracts";
+import type { CommentLook } from "./overlay";
 import type { bridgeGeometry, Box, Point } from "./geometry";
 import type { bridgeText, Quote } from "./text";
 
-export type BridgeOptions = { filePath: string; parentOrigin: string; documentMode: boolean; flashMs: number; previewRoot?: string; packagePaths: boolean };
+export type BridgeOptions = { comment: CommentLook; filePath: string; parentOrigin: string; documentMode: boolean; flashMs: number; previewRoot?: string; packagePaths: boolean };
 export type CanonicalPath = (input: string, packagePaths?: boolean) => string | null;
 export type Place = { element: Element; box: () => Box };
 
