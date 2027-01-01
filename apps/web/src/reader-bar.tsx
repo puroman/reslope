@@ -56,7 +56,7 @@ export function ReaderBar({ full, onFull, title, sidebar, back, comments, share,
     {back}
     <h1 className="m-0 ms-1.5 min-w-0 truncate text-title font-semibold sm:text-base" title={title}>{title}</h1>
     <div className="reader-line ms-1.5 flex min-w-0 flex-none items-center gap-3 text-sm/5 max-sm:[&_.reader-way-out]:hidden" role="status">{news || line}</div>
-    <div role="group" aria-label={t("Artifact actions")} className="ms-auto flex flex-none items-center gap-1">
+    <div role="group" aria-label={t("Artifact actions")} className="ms-auto flex flex-none items-center gap-(--space-1)">
       {shows && (said.comments ? <CommentsButton {...said} comments={said.comments} /> : <Button variant="ghost" size="sm" iconOnly disabled aria-label={t("Comments")}><MessageCircle /></Button>)}
       {share}
       <Button variant="ghost" size="sm" iconOnly aria-label={t("Full screen")} title={t("Full screen")} onClick={onFull}><Maximize2 /></Button>

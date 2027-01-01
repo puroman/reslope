@@ -34,7 +34,7 @@ it("keeps the standalone error page in step with the compact FocusCard and its l
   compare(".ds-focus-heading h1", { "text-lg/6.5": "font: var(--type-title-2)" }, "header h1");
   compare(".ds-focus-heading p", { "text-(--color-text-secondary)": "color: var(--color-text-secondary)" }, "header p");
   compare(".ds-focus-glyph", { "bg-muted": "background: var(--muted)", "rounded-box": "border-radius: var(--radius-md)" }, '[aria-hidden="true"]');
-  compare(".ds-button", { "inline-flex": "display: inline-flex", "rounded-lg": "border-radius: var(--radius)", "px-2.75": "padding: 0 11px" });
+  compare(".ds-button", { "inline-flex": "display: inline-flex", "rounded-lg": "border-radius: var(--radius)", "px-(--control-pad-md)": "padding: 0 var(--control-pad-md)" });
   compare('.ds-button[data-variant="primary"]', { "bg-primary": "background: var(--primary)", "text-primary-foreground": "color: var(--primary-foreground)" });
   compare('.ds-button[data-variant="secondary"]', { "bg-card": "background: var(--card)", "shadow-xs": "box-shadow: var(--shadow-xs)" });
 });
