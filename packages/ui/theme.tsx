@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode } from "react";
-import browserColors from "./design/browser-colors.json" with { type: "json" };
+import browserColors from "@reslope/contracts/browser-colors.json" with { type: "json" };
 
 export const INITIAL_THEME_COLOR = browserColors.themeLight;
 export const MINIMAL_STATUS_COLOR = browserColors.previewLight;

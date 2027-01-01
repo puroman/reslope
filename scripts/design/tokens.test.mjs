@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { tint } from "../../apps/desktop/src/app/tint.ts";
-import { checkDesktop, checkPalettes, generate, themes } from "./palette.mjs";
+import { checkDesktop, checkPalettes, generate, themes } from "../../packages/contracts/src/look.mjs";
 import { checkWebsite } from "./tokens.mjs";
 
 test("emits deterministic stylesheets for the approved palette", () => {
