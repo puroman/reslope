@@ -549,8 +549,8 @@ it("gates host writes separately, requires same-origin sessions and keeps agent 
   const otherBinding = (await f.request(describe, undefined, other.cookie)).headers.get("x-artifact-data-page-write");
   expect(otherBinding).toMatch(/^[a-f0-9]{64}$/);
   expect(otherBinding).not.toBe(binding);
-  expect((await f.request(route, { ...set("docs/live"), if_version: 1 }, f.owner.cookie, page)).status).toBe(400);
-  expect((await f.request(route, { action: "batch", writes: [set("docs/live")] }, f.owner.cookie, page)).status).toBe(400);
+  expect((await f.request(route, { ...set("docs/live"), if_version: 0 }, f.owner.cookie, page)).status).toBe(400);
+  expect((await f.request(route, { action: "batch", writes: [{ ...set("docs/live"), as_level: "owner" }] }, f.owner.cookie, page)).status).toBe(400);
 
   const update = { action: "update", path: "docs/live", data: { other: true } };
   const committed = await json(await f.request(route, update, f.owner.cookie, page));
@@ -560,6 +560,34 @@ it("gates host writes separately, requires same-origin sessions and keeps agent 
     .toMatchObject({ code: "invalid_argument" });
   expect(await json(await f.request("/read", { action: "get", path: "docs/live" })))
     .toMatchObject({ document: { data: { value: 1, other: true } } });
+});
+
+it("applies every page guard and permission atomically and checks them again on replay", async () => {
+  const f = await fixture({ db: { rules: [{ path: "docs/private", write: "owner" }] } });
+  const editor = await account();
+  await putUserSiteRole(rbacQuery, f.site.id, editor.user.id, "editor", null);
+  const at = `?version_id=${f.version.id}`;
+  const binding = (await f.request(at, undefined, editor.cookie)).headers.get("x-artifact-data-page-write")!;
+  const send = (body: unknown, key: string) => f.request("/write" + at, body, editor.cookie,
+    { "x-artifact-data-page-write": binding, "idempotency-key": "page:" + key });
+  // A page cannot claim a receipt created by an agent for the same person.
+  await json(await f.request("/write", set("docs/agent"), editor.cookie, { "idempotency-key": "page:first" }));
+  const first = await json(await send(set("docs/live"), "first"));
+  const version = first.writes[0].version;
+  const update = { action: "update", path: "docs/live", data: { value: 2 }, if_version: version };
+  const batch = (last: unknown) => ({ action: "batch", writes: [set("runs/one"), last] });
+  expect((await send(batch(set("docs/private")), "blocked")).status).toBe(403);
+  expect((await send(batch(set("docs/live")), "already-exists")).status).toBe(400);
+  expect((await send(batch({ action: "delete", path: "docs/live" }), "unguarded")).status).toBe(400);
+  expect((await send(batch({ ...update, if_version: version + 1 }), "stale")).status).toBe(409);
+  expect(await json(await f.request("/read", { action: "get", path: "runs/one" }))).toEqual({ document: null });
+  const saved = await json(await send(batch(update), "run"));
+  expect(saved.writes).toMatchObject([{ path: "runs/one" }, { path: "docs/live", version: version + 1 }]);
+  expect(await json(await send(batch(update), "run"))).toEqual(saved);
+  expect((await send(batch(set("docs/other")), "run")).status).toBe(400);
+  expect((await send({ action: "delete", path: "docs/live", if_version: version }, "remove")).status).toBe(409);
+  await f.publish({ db: { rules: [{ path: "runs", write: "owner" }] } });
+  expect((await send(batch(update), "run")).status).toBe(403);
 });
 
 it("lets an open page write on after the same person's session was renewed, and repeats a write only once", async () => {
@@ -1381,4 +1409,115 @@ it("reuses card activity only for the same generation and readable policy", asyn
   const read = vi.spyOn(getGenerations(), "readDataGeneration");
   expect(await feed(f.owner.cookie)).toBeUndefined();
   expect(read).not.toHaveBeenCalled();
+});
+
+it("offers app alerts only to signed-in direct readers while both versions declare them", async () => {
+  const f = await fixture({ alerts: true });
+  const permissions = async (cookie = f.owner.cookie, headers?: Record<string, string>) =>
+    json(await f.request("/runtime?version_id=" + f.version.id, { action: "permissions" }, cookie, headers));
+  expect(await permissions()).toHaveProperty("alerts", "granted");
+  expect(await permissions("")).not.toHaveProperty("alerts");
+  expect(await permissions(f.owner.cookie, (await f.share("view")).headers)).not.toHaveProperty("alerts");
+  await f.publish({});
+  expect(await permissions()).not.toHaveProperty("alerts");
+});
+
+const sharing = [{ collection: "activities", target: "scores", fields: ["day", "sport", "minutes"] }];
+const sharedDb: CapabilityDeclaration = { db: { sharing, rules: [{ path: "scores/{self}", write: "interact" }] } };
+
+it("personal data controls bind consent to the exact person, app version, record and fields", async () => {
+  const f = await fixture(sharedDb);
+  const player = await account();
+  const id = await opaqueViewerId(f.site.tenantId, player.user.id);
+  const path = `data/users/${id}/private/activities/run`;
+  const score = `scores/${id}/activities/run`;
+  const summary = { day: "Monday", sport: "Run", minutes: 23 };
+  const data = { ...summary, notes: "private", weight: 82 };
+  const personal = async (body: object, status = 200) => json(await f.request("/personal", body, player.cookie), status);
+  const review = async () => (await personal({ action: "review" })).records[0];
+  await json(await f.request("/write", { action: "set", path, data }, player.cookie));
+  expect((await json(await f.request("/personal", { action: "export" }))).documents).toEqual([]);
+  expect((await personal({ action: "export" })).documents).toMatchObject([{ path, data }]);
+  const record = await review();
+  expect(record).toMatchObject({ path, shared: null, preview: { path: score, data: summary } });
+  expect(JSON.stringify(record)).not.toContain("notes");
+  const approval = { action: "share", path, review: record.review };
+  await json(await f.request("/personal", approval), 409);
+  await json(await f.request("/personal", approval, player.cookie, { origin: "https://other.test" }), 403);
+  await personal({ ...approval, data }, 400);
+  await json(await f.request("/write", { action: "set", path: score, data }, player.cookie), 400);
+  await personal(approval);
+  expect((await json(await f.request("/read", { action: "get", path: score }))).document.data).toEqual(summary);
+  const shared = await review();
+  expect(shared.shared.data).toEqual(summary);
+  await f.publish({ db: { ...sharedDb.db, sharing: [{ ...sharing[0], fields: ["day", "notes"] }] } });
+  await personal({ ...approval, review: shared.review }, 409);
+  expect((await review()).shared.data).toEqual(summary);
+  await f.publish({ db: {} });
+  await json(await f.request("/write", { action: "update", path: score, data, if_version: 2 }, player.cookie), 400);
+  await personal({ action: "withdraw", path, review: (await review()).review });
+  expect((await json(await f.request("/read", { action: "get", path: score }))).document).toBeNull();
+  expect((await review()).shared).toBeNull();
+  await personal(approval, 409);
+});
+
+it("personal data corrections, deletion and withdrawal remove scores atomically and preserve other accounts", async () => {
+  const f = await fixture(sharedDb);
+  const id = await opaqueViewerId(f.site.tenantId, f.owner.user.id);
+  const path = `data/users/${id}/private/activities/run`;
+  const other = await account();
+  const otherPath = `data/users/${await opaqueViewerId(f.site.tenantId, other.user.id)}/settings`;
+  const personal = async (body: object, status = 200) => json(await f.request("/personal", body), status);
+  const review = async () => (await personal({ action: "review" })).records[0];
+  const data = { day: "Monday", sport: "Run", minutes: 23 };
+  await json(await f.request("/write", set(otherPath), other.cookie));
+  const saved = await json(await f.request("/write", { action: "set", path, data }));
+  const stale = await review();
+  await personal({ action: "share", path, review: stale.review });
+  const correction = { action: "update", path, data: { minutes: 24 }, if_version: saved.writes[0].version };
+  await json(await f.request("/write", { action: "batch", writes: [correction, { action: "delete", path: "missing/item" }] }), 400);
+  expect((await review()).shared.data).toEqual(data);
+  const result = await json(await f.request("/write", correction));
+  expect(result.writes).toHaveLength(1);
+  expect((await review()).shared).toBeNull();
+  await personal({ action: "share", path, review: stale.review }, 409);
+  await personal({ action: "share", path, review: (await review()).review });
+  await personal({ action: "delete", path, review: (await review()).review });
+  expect((await personal({ action: "review" })).records).toEqual([]);
+  expect(await getDataStore().get(f.site.id, `scores/${id}/activities/run`)).toBeNull();
+  expect(await getDataStore().get(f.site.id, otherPath)).not.toBeNull();
+});
+
+it("personal data rejects nested fields, read-only writes and unbound host requests", async () => {
+  const f = await fixture(sharedDb);
+  const path = `data/users/${await opaqueViewerId(f.site.tenantId, f.owner.user.id)}/private/activities/run`;
+  await json(await f.request("/write", { action: "set", path, data: { sport: { note: "hidden" }, minutes: 3, day: "Today" } }));
+  const [record] = (await json(await f.request("/personal", { action: "review" }))).records;
+  expect(record.preview).toBeNull();
+  await json(await f.request("/personal", { action: "share", path, review: record.review }), 409);
+  const link = await f.share("view");
+  await json(await f.request("/personal", { action: "delete", path, review: record.review }, f.owner.cookie, link.headers), 403);
+  await json(await f.request("/personal", { action: "export" }, ""), 403);
+});
+
+it("deletes a whole personal journal beyond the public batch limit and blocks replay after withdrawal", async () => {
+  const f = await fixture(sharedDb);
+  const id = await opaqueViewerId(f.site.tenantId, f.owner.user.id);
+  const path = `data/users/${id}/private/activities/first`;
+  const personal = async (body: object, status = 200) => json(await f.request("/personal", body), status);
+  await json(await f.request("/write", { action: "set", path, data: { day: "Friday", sport: "Run", minutes: 5 } }));
+  const first = (await personal({ action: "review" })).records[0];
+  const share = { action: "share", path, review: first.review };
+  await personal(share);
+  await personal({ action: "withdraw", path, review: (await personal({ action: "review" })).records[0].review });
+  await personal(share, 409);
+  await personal({ ...share, review: (await personal({ action: "review" })).records[0].review });
+  const old = await personal({ action: "review" });
+  await json(await f.request("/write", { action: "batch", writes: Array.from({ length: 50 }, (_, i) => set(`data/users/${id}/draft-${i}`)) }));
+  await personal({ action: "delete_all", review: old.review }, 409);
+  expect((await personal({ action: "export" })).documents).toHaveLength(51);
+  await personal({ action: "delete_all", review: (await personal({ action: "review" })).review });
+  expect((await personal({ action: "export" })).documents).toEqual([]);
+  expect(await getDataStore().get(f.site.id, first.preview.path)).toBeNull();
+  await json(await f.request("/restore", { generation: 4, if_generation: 6 }), 400);
 });

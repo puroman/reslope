@@ -3,6 +3,7 @@ import { cn } from "../cn";
 
 /** A small illustration of the layout. Nothing in a saved file is read to draw it. */
 const shapes = {
+  "builtin-activity-club": "chart",
   "builtin-crm": "board",
   "builtin-slide-deck": "deck",
   "builtin-report": "report",
@@ -18,6 +19,7 @@ const shapes = {
   "builtin-linear-triage": "board",
 } as const;
 const tones = {
+  "builtin-activity-club": "text-(--color-avatar-5)",
   "builtin-crm": "text-(--color-avatar-2)",
   "builtin-slide-deck": "text-(--color-avatar-1)",
   "builtin-report": "text-(--color-avatar-3)",

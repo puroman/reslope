@@ -505,3 +505,25 @@ it("rejects empty writes without consuming a snapshot or emitting an event", asy
   expect(storage.writeDataGeneration).toHaveBeenCalledTimes(1);
   expect(onCommit).toHaveBeenCalledTimes(1);
 });
+
+it("a legacy writer cannot edit an approved source or restore a withdrawn score", async () => {
+  const id = await site(), { store, inspect } = fixture();
+  const source = "data/users/player/private/activities/run", path = "scores/player/activities/run";
+  await store.write(id, set(source, 1));
+  const auth = { updatedBy: "player", authorizeCommit: async () => {} };
+  await store.changePersonal(id, { ...auth, ifGeneration: 1, change: { action: "share", source, path, data: { minutes: 25 } } });
+  await inspect(id, db => {
+    expect(() => db.exec("UPDATE docs SET body='{}' WHERE collection='data/users/player/private/activities'")).toThrow(/compatible server/);
+    expect(() => db.exec("DELETE FROM docs")).toThrow(/compatible server/);
+  });
+  await store.changePersonal(id, { ...auth, ifGeneration: 2, change: { action: "withdraw", path } });
+  await inspect(id, db => {
+    // The old restore path flushes docs and re-inserts each row in a transaction.
+    db.exec("BEGIN IMMEDIATE; DELETE FROM docs");
+    expect(() => db.exec(`INSERT INTO docs (collection,id,body,version,created_at,updated_at)
+      VALUES ('scores/player/activities','run','{}',5,1,1)`)).toThrow(/compatible server/);
+    db.exec("ROLLBACK");
+  });
+  await store.write(id, set(source, 2));
+  expect(await store.get(id, path)).toBeNull();
+});

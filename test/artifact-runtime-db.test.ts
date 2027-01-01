@@ -1,3 +1,5 @@
+import { drainAfterResponseWork } from "@/lib/deferred-work";
+import { dataRuntimeBootstrap } from "@/lib/artifact-data-runtime";
 import { createContext, runInContext } from "node:vm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { dataPageWriteRequest } from "@reslope/contracts/artifact-data-http";
@@ -32,6 +34,7 @@ type Query = Read<QuerySnapshot> & {
   limit(value: number): Query;
 };
 type Db = {
+  batch(writes?: unknown[]): Promise<void>;
   doc(path: unknown): Read<Snapshot> & Record<"set" | "update" | "delete" | "acquire", () => Promise<never>>;
   collection(path: unknown): Query & { add(): Promise<never> };
 };
@@ -113,9 +116,10 @@ function load(html: string, topLevel = false, ready = true) {
   return { window, namespace, claudeNamespace, sent, announce, deliver, reply, update, evaluate, hide: () => listeners.get("pagehide")?.({}) };
 }
 
-afterEach(() => {
+afterEach(async () => {
   vi.unstubAllEnvs();
   vi.useRealTimers();
+  await drainAfterResponseWork();
 });
 
 it("runs the publishing reference's page recipes through the SDK and the declared data rules", async () => {
@@ -162,7 +166,7 @@ it("runs the publishing reference's page recipes through the SDK and the declare
     expect(write.rpc.method).toBe("db.write");
     const operation = dataPageWriteRequest.parse(write.rpc.params);
     expect(operation).toEqual(expected);
-    expect(policy(level).canWrite(operation.path)).toBe(true);
+    expect(operation.action !== "batch" && policy(level).canWrite(operation.path)).toBe(true);
     frame.reply(write, {});
     await pending;
     expect(frame.evaluate("output.textContent")).toBe("Saved.");
@@ -415,16 +419,65 @@ describe("artifact runtime database reads", () => {
     frame.reply(frame.sent[2], null);
     frame.reply(frame.sent[1], row("one"));
     const existingSnap = await existing;
-    expect(existingSnap).toMatchObject({ id: "one", exists: true, metadata: { version: 1, hasPendingWrites: false } });
+    expect(existingSnap).toMatchObject({ id: "one", exists: true, version: 1, metadata: { version: 1, hasPendingWrites: false } });
     expect(existingSnap.data()).toEqual({ score: 1 });
     expect(Object.isFrozen(existingSnap.data())).toBe(true);
     const missingSnap = await missing;
     expect(missingSnap).toMatchObject({ id: "one", exists: false, metadata: { hasPendingWrites: false } });
     expect(missingSnap.data()).toBeUndefined();
-    for (const verb of [doc.set, doc.update, doc.delete, doc.acquire, db.collection("scores").add]) {
+    expect(missingSnap).toHaveProperty("version", undefined);
+    for (const verb of [doc.set, doc.update, doc.delete, doc.acquire, db.collection("scores").add, db.batch]) {
       await expect(verb()).rejects.toMatchObject({ code: "not_granted" });
     }
     expect(frame.sent).toHaveLength(3);
+  });
+
+  it("projects the entire batch at once and rolls it back on a version conflict", async () => {
+    const frame = load(await fixture());
+    const use = frame.evaluate('window.reslope.use("db").then(value => { window.db = value; })');
+    frame.reply(frame.sent[0], { write: true });
+    await use;
+    const db = await frame.window.reslope.use("db");
+    const next = vi.fn<(snapshot: QuerySnapshot) => void>();
+    db!.collection("scores").onSnapshot(next);
+    frame.reply(frame.sent.at(-1)!, { documents: [row("a", 3), row("b")] });
+    await flush();
+    const writes = [
+      { action: "update", path: "scores/a", data: { score: 7 }, if_version: 3 },
+      { action: "delete", path: "scores/b", if_version: 1 },
+      { action: "set", path: "scores/c", data: { score: 9 } },
+    ];
+    const pending = frame.evaluate(`window.db.batch(${JSON.stringify(writes)}, {operationKey: "round-1"})`);
+    await flush();
+    const sent = frame.sent.at(-1)!;
+    expect(sent.rpc).toMatchObject({ method: "db.write", params: { action: "batch", writes, operationKey: "round-1" } });
+    expect(next).toHaveBeenCalledTimes(2);
+    expect(next.mock.calls[1][0].docs.map(doc => [doc.id, doc.data()?.score, doc.metadata.hasPendingWrites]))
+      .toEqual([["a", 7, true], ["c", 9, true]]);
+    frame.deliver(sent, { id: sent.rpc.id, error: { code: -32000, message: "Conflict", data: { code: "conflict" } } });
+    await expect(pending).rejects.toMatchObject({ code: "conflict" });
+    expect(next.mock.calls.at(-1)![0].docs.map(doc => doc.id)).toEqual(["a", "b"]);
+    const remove = frame.evaluate('window.db.doc("scores/a").delete({if_version: 3, operationKey: "remove-a"})');
+    await flush();
+    expect(frame.sent.at(-1)!.rpc.params).toEqual({ action: "delete", path: "scores/a", if_version: 3, operationKey: "remove-a" });
+    frame.reply(frame.sent.at(-1)!, true);
+    await remove;
+  });
+
+  it("rejects malformed page batches before sending or projecting them", async () => {
+    const frame = load(await fixture());
+    const use = frame.evaluate('window.reslope.use("db").then(value => { window.db = value; })');
+    frame.reply(frame.sent[0], { write: true });
+    await use;
+    const remove = { action: "delete", path: "scores/a" };
+    for (const writes of [[], Array(51).fill(remove), [remove, { ...remove, as_level: "admin" }],
+      [{ ...remove, if_version: 0 }], [{ ...remove, action: "acquire" }], [{ ...remove, path: "one" }]]) {
+      await expect(frame.evaluate(`window.db.batch(${JSON.stringify(writes)})`)).rejects.toMatchObject({ code: "invalid_argument" });
+    }
+    await expect(frame.evaluate('window.db.doc("scores/a").set({}, {operationKey: "a b"})')).rejects.toMatchObject({ code: "invalid_argument" });
+    await expect(frame.evaluate('window.db.batch(Array(5).fill({action:"set",path:"scores/a",data:{text:"x".repeat(240000)}}))'))
+      .rejects.toMatchObject({ code: "quota_exceeded" });
+    expect(frame.sent).toHaveLength(1);
   });
 
   it("diffs query updates, keeps unchanged rows stable, and unsubscribes only once", async () => {
@@ -562,4 +615,52 @@ it("discovers and calls the page connectors capability on the bound channel", as
   expect(run.rpc).toMatchObject({ method: "runtime.call", params: { action: "connector_run", name: "status" } });
   frame.deliver(run, { id: run.rpc.id, error: { code: 403, message: "not_granted", data: { code: "not_granted" } } });
   await expect(refresh).rejects.toMatchObject({ code: "not_granted" });
+});
+
+it("discovers app alerts independently of db and exposes no permission prompt", async () => {
+  const frame = load(dataRuntimeBootstrap(origin, binding, false));
+  const use = frame.evaluate('window.reslope.use("alerts")');
+  expect(frame.sent[0]?.rpc.params).toMatchObject({ name: "alerts" });
+  frame.reply(frame.sent.shift()!, true);
+  const alerts = await use;
+  expect(Object.keys(alerts).sort()).toEqual(["cancel", "schedule", "status"]);
+  const spec = { kind: "rest", at: Date.now() + 5000, id: "pause" };
+  const scheduled = alerts.schedule(spec);
+  expect(frame.sent[0].rpc).toMatchObject({ method: "alerts.call", params: { action: "schedule", ...spec } });
+  frame.reply(frame.sent.shift()!, true);
+  expect(await scheduled).toBe(true);
+  const cancel = alerts.cancel("pause");
+  expect(frame.sent[0].rpc.params).toEqual({ action: "cancel", id: "pause" });
+  frame.reply(frame.sent.shift()!, true);
+  expect(await cancel).toBe(true);
+});
+
+it("asks the trusted host to review one private record and returns only its decision", async () => {
+  const frame = load(dataRuntimeBootstrap(origin, binding, true));
+  const db = await grant(frame) as Db & { requestShare(path: string): Promise<boolean> };
+  const path = "data/users/u_0123456789abcdefghijkl/private/activities/run";
+  const result = db.requestShare(path);
+  const call = frame.sent.at(-1)!;
+  expect(call.rpc).toMatchObject({ method: "db.requestShare", params: { path } });
+  frame.reply(call, true);
+  expect(await result).toBe(true);
+});
+
+it("sends local drafts over the private database channel only after a write grant", async () => {
+  const frame = load(await fixture());
+  const opening = frame.window.reslope.use("db");
+  frame.reply(frame.sent[0], { write: true });
+  const db = await opening as Db & { local: { saveDraft(key: string, data: unknown): Promise<unknown>; getDraft(key: string): Promise<unknown> } };
+  const data = frame.evaluate("({ set: 2, resumeAt: 123456 })");
+  const saving = db.local.saveDraft("session", data);
+  expect(frame.sent[1].rpc).toMatchObject({ method: "db.local", params: { action: "saveDraft", key: "session", data } });
+  frame.reply(frame.sent[1], { local: true });
+  expect(await saving).toBe(true);
+  const reading = db.local.getDraft("session");
+  frame.reply(frame.sent[2], { local: data });
+  expect(await reading).toEqual(data);
+  const readonly = load(await fixture());
+  const viewer = await grant(readonly) as typeof db;
+  await expect(viewer.local.getDraft("session")).rejects.toMatchObject({ code: "not_granted" });
+  expect(readonly.sent).toHaveLength(1);
 });

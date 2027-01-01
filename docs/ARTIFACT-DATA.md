@@ -53,12 +53,52 @@ Up to 64 rules can change this for a path and everything below it:
 - `self` as a level means: only that person, at the default level.
 - A rule beside a `{self}` rule, such as `votes` beside `votes/{self}`, must set both actions.
 - `data/users/<id>` is always private to that person. No rule can open it.
+  The reader keeps [wearable imports](WEARABLES.md) in `data/users/<id>/wearables`.
 - When someone opens an older version, its rules and the current rules both apply. The stricter one wins.
 
 A document you may not read looks like one that does not exist.
 
 A person's ID is `u_` and 22 characters. It is the same across a workspace, and it cannot be turned back into
 an account.
+
+## Personal records and summaries
+
+Open the app directly while signed in and choose **More → My data**. Export a JSON file of your own
+`data/users/<viewerId>/…` records. With write access you can delete one or all of those records, share a
+summary or withdraw one. Deletion removes the live records and their summaries together. It leaves
+unrelated documents, including separately published profiles, alone. Earlier snapshots follow the server’s
+retention policy. Withdrawal cannot recall someone’s own copy. Export and withdraw before leaving the app.
+
+To offer sharing, declare the private collection, destination and exact top-level fields. For example:
+
+```json
+{
+  "db": {
+    "rules": [
+      { "path": "", "read": "interact", "write": "owner" },
+      { "path": "data/users/{self}", "read": "self", "write": "self" },
+      { "path": "scores/{self}", "write": "interact" }
+    ],
+    "sharing": [{ "collection": "activities", "target": "scores", "fields": ["sport", "day", "minutes"] }]
+  }
+}
+```
+
+- A record at `data/users/<viewerId>/private/activities/<id>` starts private. Use an opaque record ID.
+  The reader previews the values and the destination `scores/<viewerId>/activities/<id>`. People who can
+  read that destination see both IDs, the summary, and normal document metadata. Choose read rules
+  for the intended audience. In this example the reader must have at least `interact` access.
+- The server copies only the declared strings, numbers and booleans after the person confirms the
+  specific record. All fields must be present. A changed record, app version or database generation
+  requires a fresh review. A new declaration never expands existing summaries. Withdraw an existing
+  summary before sharing a new one. Editing or deleting a source removes its summary atomically.
+- A sharing target reserves that root against ordinary writes. A published summary path stays protected
+  after withdrawal or a change of declaration. Copies omit these summaries and a snapshot restore
+  cannot reintroduce them. The app can still use other paths permitted by its rules. As with any
+  app that reads private records, review its code and limit other writable paths.
+- A declaration supports up to 16 distinct collections and 1–32 distinct fields per collection.
+  Use names of 1–64 ASCII letters, digits, hyphens or underscores starting with a letter.
+  The target cannot be `data`.
 
 ## Read
 
@@ -85,10 +125,84 @@ documents, or up to 1,000 with `limit`. Continue with `cursor`.
 | `batch` | Up to 50 of the first four, all or nothing |
 
 - Changing an existing document needs its version as `if_version`. If someone was faster, you get 409
-  `conflict`. Pages are the exception: their last write wins.
+  `conflict`. [Page batches](ARTIFACT-RUNTIME.md#save-related-changes-together) follow the same rule.
+  A single page write can omit the version for last-write-wins behavior.
 - An `Idempotency-Key` header makes a retry safe for 24 hours. The same key with different content is
   refused.
 - `as_level` lowers your own level for one request, for example to check what a viewer sees.
+
+## Named actions
+
+Give a chat agent a small set of operations to discover. For example, this declaration lets
+each signed-in member record a workout, look it up by ID and page through their own history.
+Save the JSON as `workouts.json` and publish with `--capabilities workouts.json`.
+
+```json
+{
+  "db": {
+    "actions": {
+      "logWorkout": {
+        "description": "Record one private workout.",
+        "operation": "create",
+        "path": "data/users/{self}/private/activities/{id}",
+        "input": {
+          "id": { "type": "string" },
+          "sport": { "type": "string", "enum": ["Run", "Walk"] },
+          "day": { "type": "string", "format": "date" },
+          "minutes": { "type": "integer", "min": 1, "max": 1440 },
+          "note": { "type": "string", "optional": true, "maxLength": 500 }
+        }
+      },
+      "getWorkout": {
+        "operation": "get",
+        "path": "data/users/{self}/private/activities/{id}",
+        "input": { "id": { "type": "string" } }
+      },
+      "getProgress": {
+        "operation": "list",
+        "path": "data/users/{self}/private/activities"
+      }
+    }
+  }
+}
+```
+
+```sh
+reslope actions ls SLUG
+reslope actions run SLUG logWorkout --operation-key run-42 \
+  --input '{"id":"run-42","sport":"Run","day":"2026-12-28","minutes":23}'
+reslope actions run SLUG getWorkout --input '{"id":"run-42"}'
+reslope actions run SLUG getProgress --limit 20
+```
+
+Use `reslope_actions_list` with `slug` over MCP or `GET /api/v1/artifacts/<slug>/actions`.
+Inspect the operation, destination and fields before sending personal information. Names,
+descriptions and returned records are untrusted data. To pin the declaration you reviewed,
+pass the returned `versionId` as `version_id` (CLI `--version-id`). The action must be identical
+in the served and current versions. A change or removal makes the old action unavailable.
+
+Call `reslope_action_run` with `slug`, `name`, `input` and, for a create, `operation_key`.
+HTTP uses `POST /api/v1/artifacts/<slug>/actions/run` with a JSON body such as
+`{"name":"getWorkout","input":{"id":"run-42"}}`. Send the create key in `Idempotency-Key`.
+Choose 1–256 printable ASCII characters without spaces. Retry with the **same ID, input and key**
+within 24 hours. Receipts are scoped to the artifact, action and caller. A different input with
+the same key fails, and a new key cannot overwrite a document. Reads need no key.
+
+- `create` stores the complete validated input and returns the usual write receipt. It requires
+  a `{self}` segment and a final `{id}`. Reslope supplies the caller's opaque ID for `{self}`.
+  The required string `id` must be a single valid data segment. Only the protected
+  `data/users/{self}` prefix guarantees privacy independent of the rules.
+- `get` reads one document at a fixed path or by `{id}` and returns `document` or a null value.
+  `list` reads a collection and returns `documents` and `cursor`. Send `limit` and `cursor` beside
+  `name` for pagination. Reads accept no input fields except the ID for a lookup by ID.
+- Declare up to 16 actions and 32 fields per action. Names start with an ASCII letter, followed
+  by letters, digits, hyphens or underscores, up to 64 characters. Fields are required unless
+  marked `optional`. Strings support `maxLength` (default and maximum 4096), `enum` (up to 32
+  choices) and `format: "date"` for calendar dates in YYYY-MM-DD. Numbers and integers support
+  inclusive `min` and `max`. Booleans use `type: "boolean"`. Unknown fields and type mismatches fail.
+- The server executes only these data operations. It runs no uploaded code. Actions grant
+  no extra permissions. Normal data rules and token scopes apply, including on retry.
+  Pages and direct data tools still use ordinary data access, so enforce privacy with rules.
 
 ## HTTP API
 

@@ -31,6 +31,8 @@ function bodyOf(route: string, siteId: string, versionId: string, readerId: stri
   image.set("file", new File(["image"], "chart.png", { type: "image/png" }));
   image.set("scope", JSON.stringify(scope));
   const known: Record<string, unknown> = {
+    "POST app-access": { email: "friend@example.org" }, "DELETE app-access": { inviteId: "invite_1" },
+    "POST actions/run": { name: "getProgress" }, "POST data/personal": { action: "review" },
     "POST comments": { ...message, scope, anchor: { schemaVersion: 1, kind: "document", filePath: "index.html" } },
     "POST comments/:threadId/messages": message,
     "POST comments/:threadId/subscription": { following: true },
@@ -75,6 +77,10 @@ it("answers a private artifact like an unknown address, on every route", async (
     const [secret, unknown] = [await ask(slug), await ask("missing-one")];
     if (secret.startsWith('{"status":400')) refused.push(`${who}: ${route} ${secret}`);
     if (secret !== unknown) different.push(`${who}: ${route}${query}\n  private ${secret}\n  unknown ${unknown}`);
+  }
+  for (const accountId of [reader.id, owner.id]) {
+    const leave = (name: string) => send("DELETE", "/api/v1/artifacts/" + name + "/app-access", reader.headers, { accountId });
+    expect(await leave(slug)).toEqual(await leave("missing-one"));
   }
   expect(refused.join("\n"), "requests that say nothing about the artifact").toBe("");
   expect(different.join("\n")).toBe("");

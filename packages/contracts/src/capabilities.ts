@@ -1,3 +1,4 @@
+import { actionsSchema } from "./artifact-actions";
 import { parseCollectionPath, parseDocumentPath } from "@reslope/contracts/artifact-data";
 import { z } from "zod";
 
@@ -202,8 +203,15 @@ export const connectorsSchema = z.record(connectorNameSchema, connectorSchema)
   .refine(connectors => Object.keys(connectors).length <= 4, "Declare at most 4 connectors per artifact.")
   .meta({ maxProperties: 4, description: "Scheduled connector declarations. The artifact owner approves each connection." });
 
+const sharingName = z.string().regex(/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/);
+export const personalSharingSchema = z.array(z.strictObject({
+  collection: sharingName,
+  target: sharingName.refine(name => name !== "data"),
+  fields: z.array(sharingName).min(1).max(32).refine(fields => new Set(fields).size === fields.length),
+})).max(16).refine(entries => new Set(entries.map(entry => entry.collection)).size === entries.length);
+
 export const capabilityDeclarationSchema = z.object({
-  db: z.object({ rules: rulesSchema.optional() }).catchall(json).optional(),
+  db: z.object({ rules: rulesSchema.optional(), sharing: personalSharingSchema.optional(), actions: actionsSchema.optional() }).catchall(json).optional(),
   user: z.object({ scopes: z.array(z.enum(["profile", "email"])).optional() }).catchall(json).optional(),
   artifact: artifactConfigSchema.optional(),
   self: artifactConfigSchema.optional(),
@@ -234,6 +242,7 @@ export function declaresArtifact(declaration: CapabilityDeclaration): boolean {
 export function usedCapabilities(declaration: CapabilityDeclaration): string[] {
   const uses = {
     db: declaration.db, user: declaration.user, comments: declaresComments(declaration), downloads: declaresDownloads(declaration),
+    alerts: declaration.alerts === true,
     artifact: declaresArtifact(declaration), connectors: Object.keys(declaration.connectors ?? {}).length,
   };
   return Object.entries(uses).filter(([, used]) => used).map(([name]) => name);
@@ -243,7 +252,7 @@ export function allowsArtifactPublish(declaration: CapabilityDeclaration): boole
   return declaresArtifact(declaration) && declaration.artifact?.publish !== false && declaration.self?.publish !== false;
 }
 
-const plannedCapabilities = new Set(["db", "user", "artifact", "self", "assets", "comments", "downloads", "connectors"]);
+const plannedCapabilities = new Set(["db", "user", "artifact", "self", "assets", "comments", "downloads", "alerts", "connectors"]);
 
 export type CapabilityWarning =
   | { capability: string; code: "inert_capability" }
@@ -271,7 +280,7 @@ export function capabilityWarnings(declaration: CapabilityDeclaration): Capabili
     const option = knownOptions.get(capability);
     if (option) {
       for (const key of Object.keys(config)) {
-        if (key !== option) warnings.push({ capability, option: key, code: "inert_option" });
+        if (key !== option && !(capability === "db" && (key === "actions" || key === "sharing"))) warnings.push({ capability, option: key, code: "inert_option" });
       }
     }
     if (capability === "room" && "topics" in config && !roomTopicsSchema.safeParse(config.topics).success) {
