@@ -13,6 +13,9 @@ import type { Headers } from "./scoped-tokens";
 /** The operations whose success answer a test file has checked. */
 export const covered = new Set<string>();
 
+/** The operations of Sites come from one list, and the tests of Sites call each of them. */
+export const notOfSites = ({ operationId }: { operationId: string }) => !/^sites[A-Z]/.test(operationId);
+
 type Options = { as?: Member; body?: unknown; headers?: Record<string, string>; query?: string; status?: number; sent?: { cookie?: string } };
 
 /** Sends a request to the real handlers and holds the success answer against the description of the operation. */

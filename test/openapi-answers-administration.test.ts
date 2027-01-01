@@ -3,7 +3,7 @@ import { rbacQuery } from "@/lib/db";
 // @ts-expect-error The generator is a plain script without types.
 import document from "../scripts/migration/openapi.mjs";
 import { bearer, home, member, separateAccounts } from "./fixtures/agent-account";
-import { appToken, call, covered } from "./fixtures/openapi-call";
+import { appToken, call, covered, notOfSites } from "./fixtures/openapi-call";
 import { send, serverAdmins, token, type Headers } from "./fixtures/scoped-tokens";
 
 separateAccounts();
@@ -111,7 +111,7 @@ type Operation = { operationId: string; security: Record<string, string[]>[] };
 const older = /\/admin\/(users|overview|log)|\/(download|versions)$|artifacts\/\{slug\}$/;
 const operations = Object.entries(document.paths as Record<string, Record<string, Operation>>)
   .filter(([path]) => path.startsWith("/api/v1/admin/") && !older.test(path))
-  .flatMap(([path, row]) => Object.entries(row).map(([method, operation]) => ({ method: method.toUpperCase(), path, ...operation })));
+  .flatMap(([path, row]) => Object.entries(row).map(([method, operation]) => ({ method: method.toUpperCase(), path, ...operation }))).filter(notOfSites);
 
 it("has sent a request for every operation of the administration", () => {
   expect(operations.filter(({ operationId }) => !covered.has(operationId)).map(({ method, path }) => method + " " + path)).toEqual([]);

@@ -4,7 +4,7 @@ import { rbacQuery } from "@/lib/db";
 // @ts-expect-error The generator is a plain script without types.
 import document from "../scripts/migration/openapi.mjs";
 import { bearer, home, member, separateAccounts, signInEnabled, type Member } from "./fixtures/agent-account";
-import { appToken, call, covered } from "./fixtures/openapi-call";
+import { appToken, call, covered, notOfSites } from "./fixtures/openapi-call";
 import { schemaProblems } from "./fixtures/openapi-schema";
 import { administers, send, token, type Headers } from "./fixtures/scoped-tokens";
 
@@ -173,6 +173,8 @@ it("answers of sign-in operations match their description", async () => {
   expect(opened.status, opened.text).toBe(200);
   expect(schemaProblems(document, document.paths["/api/v1/" + open].post.responses[200].content["application/json"].schema, opened.json)).toEqual([]);
   covered.add("openAppSession");
+  expect((await call("GET", "auth/csrf", [], { as })).token).toBeTruthy();
+  expect((await call("GET", "auth/csrf")).token).toBeNull();
   await call("POST", "auth/logout", [], { as, sent });
   await call("POST", "auth/logout", [], {});
   await call("POST", "auth/logout", [], { as, headers: elsewhere, status: 401 });
@@ -192,11 +194,11 @@ it("answers of operations that claim what a browser published match their descri
   expect((await call("POST", path, [], { as, headers: both, body: claim })).adopted).toBe(1);
 });
 
-const mine = ["me/folders", "me/pins", "me/sharing/", "me/tokens", "me/connections", "me/adopt", "notifications", "users/search", "auth/app-session", "auth/logout"];
+const mine = ["me/folders", "me/pins", "me/sharing/", "me/tokens", "me/connections", "me/adopt", "notifications", "users/search", "auth/app-session", "auth/csrf", "auth/logout"];
 type Operation = { operationId: string; security: Record<string, string[]>[]; responses: Record<string, { content?: object }> };
 const account = Object.entries(document.paths as Record<string, Record<string, Operation>>)
   .filter(([path]) => mine.some(start => path.startsWith("/api/v1/" + start)))
-  .flatMap(([path, item]) => Object.entries(item).map(([method, operation]) => ({ method: method.toUpperCase(), path, ...operation })));
+  .flatMap(([path, item]) => Object.entries(item).map(([method, operation]) => ({ method: method.toUpperCase(), path, ...operation }))).filter(notOfSites);
 
 it("has sent a request for every operation on a person's own account", () => {
   expect(account.filter(({ operationId }) => !covered.has(operationId)).map(({ method, path }) => method + " " + path)).toEqual([]);
