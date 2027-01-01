@@ -7,7 +7,7 @@ import { useUi } from "../runtime";
 
 /* The same surface and place as a message from ToastRegion. */
 const toast = cn("toast show", overlaySurface,
-  "fixed inset-x-0 bottom-[max(1.5rem,env(safe-area-inset-bottom,0px))] z-(--layer-toast) mx-auto flex min-h-10 w-max max-w-[calc(100%-2rem)] items-center px-3 py-1 text-base/6 font-medium sm:text-sm/5",
+  "fixed inset-x-0 bottom-[max(--spacing(6),env(safe-area-inset-bottom,--spacing(0)))] z-(--layer-toast) mx-auto flex min-h-10 w-max max-w-[calc(100%_-_--spacing(8))] items-center px-3 py-1 text-base/6 font-medium sm:text-sm/5",
   "transition-[opacity,translate] duration-(--duration-slow) ease-(--ease-out) starting:translate-y-2 starting:opacity-0");
 
 export default function WelcomeNotice({ arrival }: { arrival: string | null }) {

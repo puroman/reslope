@@ -32,7 +32,7 @@ const shellClass = cn(
 );
 const sideClass = cn(
   "flex min-h-0 flex-col border-e border-border px-2 pt-1.5 outline-none lg:rail-closed:invisible",
-  "max-lg:fixed max-lg:inset-y-0 max-lg:start-0 max-lg:z-[calc(var(--layer-overlay)+2)] max-lg:w-66 max-sm:w-76 max-lg:max-w-[calc(100vw-3rem)] max-lg:shadow-(--shadow-lg)",
+  "max-lg:fixed max-lg:inset-y-0 max-lg:start-0 max-lg:z-[calc(var(--layer-overlay)+2)] max-lg:w-66 max-sm:w-76 max-lg:max-w-[calc(100vw_-_--spacing(12))] max-lg:shadow-(--shadow-lg)",
   // Closing keeps it visible to the end. Opening shows it at once, because nothing in a hidden element can take the keyboard.
   "max-lg:transition-[translate] max-lg:group-not-data-drawer/shell:transition-[translate,visibility] max-lg:duration-(--duration-slow) max-lg:ease-out max-lg:motion-reduce:transition-none",
   "max-lg:group-not-data-drawer/shell:invisible max-lg:group-not-data-drawer/shell:-translate-x-full",
@@ -55,7 +55,7 @@ const panelClass = cn(
 );
 /** The button of the sidebar: at the right end of its first row, and at the start of the bar while the sidebar is closed. A drawer brings it along. */
 const toggleClass = cn("app-toggle absolute start-2 top-0 z-[calc(var(--layer-header)+1)] flex h-(--head) items-center sm:start-4.5 lg:start-52 lg:rail-closed:start-3",
-  "max-lg:in-data-drawer:z-[calc(var(--layer-overlay)+3)] max-lg:in-data-drawer:h-22 max-sm:in-data-drawer:start-[calc(min(19rem,100vw-3rem)-2.75rem)] sm:max-lg:in-data-drawer:start-55",
+  "max-lg:in-data-drawer:z-[calc(var(--layer-overlay)+3)] max-lg:in-data-drawer:h-22 max-sm:in-data-drawer:start-[calc(min(--spacing(76),100vw_-_--spacing(12))_-_--spacing(11))] sm:max-lg:in-data-drawer:start-55",
   "max-lg:transition-[inset-inline-start,height] max-lg:duration-(--duration-slow) max-lg:ease-out motion-reduce:transition-none");
 /** The room that the bar of the page leaves for it. */
 const headStart = import.meta.env.VITE_DESKTOP ? "" : "max-sm:ps-12.5 sm:ps-14 lg:ps-6 lg:rail-closed:ps-12.5";
@@ -87,7 +87,7 @@ export function SideBody({ search, children }: { search?: ReactNode; children: R
         {!rail.phone && settings && <NavItem href="/account" icon={<Settings />} aria-current={pathname === "/account" ? "page" : undefined}>{t("Settings")}</NavItem>}
       </nav>
     </div>
-    {rail.phone && (search || settings) && <div className="app-side-tools flex flex-none items-center justify-between gap-4 px-2 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+    {rail.phone && (search || settings) && <div className="app-side-tools flex flex-none items-center justify-between gap-4 px-2 pt-3 pb-[max(--spacing(4),env(safe-area-inset-bottom))]">
       {search && <Button variant="primary" className="min-h-12 rounded-full px-5 text-base sm:min-h-12 sm:text-base" onClick={() => rail.openSearch()}><Search aria-hidden="true" />{t("Search")}</Button>}
       {settings && <ButtonLink href={path("/account")} iconOnly aria-label={t("Settings")} className="ms-auto size-12 rounded-full sm:size-12"><Settings aria-hidden="true" /></ButtonLink>}
     </div>}
@@ -124,7 +124,7 @@ export function AppShell({ rail, account, hasSessionHint, refreshAuth, side, sea
 
 export function AccountCluster({ account, hasSessionHint, refreshAuth, notifications }: Pick<Shell, "account" | "hasSessionHint" | "refreshAuth"> & { notifications: InboxBadge }) {
   const { t } = useUi(), { unread } = notifications;
-  return <div className="app-account flex flex-none items-center gap-1 pointer-coarse:gap-[8px] pointer-coarse:[&_.app-inbox]:mx-[8px]">
+  return <div className="app-account flex flex-none items-center gap-1 pointer-coarse:gap-2 pointer-coarse:[&_.app-inbox]:mx-2">
     {/* The inbox arrives with the account: hold its place so the head never shifts. */}
     <span className="inline-flex data-reserved:min-w-7 pointer-coarse:data-reserved:min-w-11" data-reserved={account.loading || undefined}>
       {notifications.signedIn && <Tooltip label={t("Inbox")}><ButtonLink component={RouterLink} href="/inbox" variant="ghost" size="sm" iconOnly className="app-inbox relative" aria-label={t(unread ? "Inbox, some unread" : "Inbox")}>
@@ -137,7 +137,7 @@ export function AccountCluster({ account, hasSessionHint, refreshAuth, notificat
 }
 
 /** Under a finger the buttons after the title stand 44px apart, so that none takes a press meant for the next. */
-const apart = "pointer-coarse:[&>.ds-button]:mx-[4px] pointer-coarse:sm:[&>.ds-button]:mx-[8px]";
+const apart = "pointer-coarse:[&>.ds-button]:mx-1 pointer-coarse:sm:[&>.ds-button]:mx-2";
 
 export function AppHead({ title, count, menu, actions }: { title: ReactNode; count?: ReactNode; menu?: ReactNode; actions?: ReactNode }) {
   const { rail, ...account } = useShell(), { user, loading } = account.account;
@@ -150,7 +150,7 @@ export function AppHead({ title, count, menu, actions }: { title: ReactNode; cou
       {count}
       {menu && <span className={cn("contents", apart)}>{menu}</span>}
     </div>
-    <div className={cn("ms-auto flex max-w-full flex-wrap items-center justify-end gap-[4px]", apart)}>
+    <div className={cn("ms-auto flex max-w-full flex-wrap items-center justify-end gap-1", apart)}>
       {actions}
       {!covered && <AccountCluster {...account} />}
     </div>

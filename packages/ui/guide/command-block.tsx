@@ -25,7 +25,7 @@ export default function CommandBlock({ command, copyLabel }: { command: string; 
   const { t } = useUi();
   const { copy, copied } = useCopy(command);
   return <div className="command flex min-w-0 flex-wrap items-start gap-3 rounded-box border border-border bg-muted py-1.5 ps-3 pe-1.5 text-start text-foreground">
-    <code className={cn(code, "min-w-0 flex-1 py-1.5 whitespace-pre-wrap sm:py-[5px]")}>{command}</code>
+    <code className={cn(code, "min-w-0 flex-1 py-1.5 whitespace-pre-wrap sm:py-1.25")}>{command}</code>
     <Button size="sm" aria-label={copyLabel} onClick={copy}>{copied ? t("Copied") : t("Copy")}</Button>
     {copied === false && <p role="alert" className="m-0 basis-full pb-1 text-destructive">{t("Could not copy. Select the text and copy it yourself.")}</p>}
   </div>;
