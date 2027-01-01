@@ -9,7 +9,7 @@ A server can have its own colors and icon, in the browser, on the desktop and on
 ### Added
 
 - **Give your library its own look.** Administrators can [set a server accent, theme and icon](SELFHOST.md#give-the-server-its-own-look) for the web app, sign-in page and browser tabs. ([#1163](https://github.com/puroman/reslope/pull/1163))
-- **Recognize each server on your desktop or phone.** The app switches colors and icons when you switch servers and remembers them offline.
+- **Recognize each server on your desktop or phone.** The app switches colors and icons when you switch servers and remembers them offline. In the desktop menu every server then has an icon.
 - **Choose a layout in shared collections.** Switch between Large grid, Small grid and Table. Your browser remembers the choice for each link, even when signed out.
 
 ### Changed
@@ -28,6 +28,7 @@ A server can have its own colors and icon, in the browser, on the desktop and on
 - **The Mac app follows the system appearance again** when you switch back to System from Light or Dark.
 - **The phone apps keep the same measures everywhere.** Icons, pressed and switched-off buttons look the same on every screen. On Android the template cards stand out from the page again, and the shadow of the server's button is round. The first screen shows today's mark and not the old ring.
 - **Search for longer phrases on SQLite.** Searches with several terms, including Chinese phrases, could fail when checking access to shared apps.
+- **Stopping the development stack cleans up after itself.** Ctrl-C in `bun run dev` removes the temporary PostgreSQL and upload data even when the interrupt arrives twice. ([quickstart](CONTRIBUTING.md#quickstart-for-contributors))
 
 ## 0.6.3 (2027-01-01)
 
