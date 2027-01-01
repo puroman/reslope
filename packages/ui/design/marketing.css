@@ -44,6 +44,11 @@
   --mkt-terminal-quiet: oklch(74% .03 220);
   --mkt-phone: oklch(16% .01 260);
 
+  /* See-through: what stays while the page goes on below it, and the material behind the window of the desktop app */
+  --mkt-glass-paper: color-mix(in oklab, var(--mkt-paper) 84%, transparent);
+  --mkt-blur-window: blur(40px) saturate(1.6);
+  --mkt-window-back: none;
+
   /* Shape and space */
   --mkt-space-5: 5px;
   --mkt-space-7: 7px;
@@ -109,6 +114,13 @@
   }
 }
 
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --mkt-glass-paper: var(--mkt-paper); --mkt-dusk-glass: var(--mkt-dusk); --mkt-midnight-glass: var(--mkt-midnight);
+    --mkt-blur-window: none; --mkt-window-back: var(--mkt-paper);
+  }
+}
+
 /* ---------- Page and grounds ---------- */
 
 .mkt {
@@ -168,7 +180,7 @@ button.mkt-label { cursor: pointer; }
   font: var(--mkt-type-action); text-decoration: none; cursor: pointer;
 }
 .mkt-pill[data-look="paper"] { background: var(--mkt-paper); color: var(--mkt-paper-ink); box-shadow: var(--mkt-lift); }
-.mkt-pill[data-look="glass"] { background: var(--mkt-glass, color-mix(in oklab, var(--on-ground) 13%, transparent)); color: inherit; backdrop-filter: blur(14px) saturate(1.4); }
+.mkt-pill[data-look="glass"] { background: var(--mkt-glass, color-mix(in oklab, var(--on-ground) 13%, transparent)); color: inherit; backdrop-filter: var(--blur); }
 .mkt-pill[data-size="small"] { min-height: 40px; padding: 0 var(--mkt-space-18); font: var(--mkt-type-action-small); }
 
 /* A row of choices in one pill. */
@@ -176,8 +188,8 @@ button.mkt-label { cursor: pointer; }
   --on-ground: var(--mkt-paper-ink);
   display: inline-flex; gap: var(--space-0-5); max-width: 100%; padding: var(--mkt-space-5); border-radius: var(--mkt-radius-choices);
   overflow-x: auto; scrollbar-width: none;
-  background: color-mix(in oklab, var(--mkt-paper) 84%, transparent); color: var(--mkt-paper-ink);
-  backdrop-filter: blur(18px) saturate(1.5);
+  background: var(--mkt-glass-paper); color: var(--mkt-paper-ink);
+  backdrop-filter: var(--blur);
 }
 .mkt-choices button { min-height: 40px; padding: 0 var(--space-4); border: 0; border-radius: var(--mkt-radius-pill); background: none; color: inherit; font: var(--mkt-type-action-small); white-space: nowrap; cursor: pointer; }
 .mkt-choices button[aria-pressed="true"] { background: var(--mkt-paper-ink); color: var(--mkt-paper); }
@@ -195,7 +207,7 @@ button.mkt-label { cursor: pointer; }
   .mkt-scene[data-dark="dusk"] { --on-ground: var(--mkt-dusk-ink); --ground: var(--mkt-dusk); --mkt-glass: var(--mkt-dusk-glass); --shade: var(--mkt-dusk-shade); background: var(--mkt-dusk); }
   .mkt-scene[data-dark="night"] { --on-ground: var(--mkt-midnight-ink); --ground: var(--mkt-midnight); --mkt-glass: var(--mkt-midnight-glass); --shade: var(--mkt-midnight-shade); background: var(--mkt-midnight); }
 }
-.mkt-scene-sky { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.mkt-scene-sky { position: absolute; inset: 0; z-index: calc(-1 * var(--layer-raised)); pointer-events: none; }
 .mkt-scene-sky img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% var(--mkt-horizon, 50%); transition: opacity var(--mkt-time-scene) var(--mkt-ease); }
 .mkt-scene-sky [data-waits] img { opacity: 0; }
 .mkt-scene-sky::after { content: ""; position: absolute; inset: 0; background: var(--shade, none); }
@@ -214,12 +226,12 @@ button.mkt-label { cursor: pointer; }
 .mkt-app img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; border-radius: inherit; }
 .mkt-app iframe { position: absolute; inset: 0 auto auto 0; display: block; width: calc(var(--app-w) * 1px); height: calc(var(--app-h) * 1px); border: 0; clip-path: inset(0 round calc(var(--app-corner) * 1px)); will-change: opacity; transform: scale(var(--app-scale, 1)); transform-origin: 0 0; }
 .mkt-app[data-state="loading"] iframe { opacity: 0; }
-.mkt-app-start { position: absolute; inset: 0; z-index: 1; display: grid; place-items: end center; width: 100%; padding: 0 0 var(--mkt-start-inset); border: 0; border-radius: inherit; background: none; color: inherit; cursor: pointer; }
+.mkt-app-start { position: absolute; inset: 0; z-index: var(--layer-raised); display: grid; place-items: end center; width: 100%; padding: 0 0 var(--mkt-start-inset); border: 0; border-radius: inherit; background: none; color: inherit; cursor: pointer; }
 @media (max-width: 720px) { .mkt-wide { display: none; } }
 @media (width > 720px) { .mkt-narrow { display: none; } }
 /* The open sidebar of the desktop app lets the picture behind it through, as the material of macOS does. */
 .mkt-window { box-shadow: var(--mkt-lift-window); }
-.mkt-window::before { content: ""; position: absolute; inset: 0; border-radius: inherit; backdrop-filter: blur(40px) saturate(1.6); }
+.mkt-window::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--mkt-window-back); backdrop-filter: var(--mkt-blur-window); }
 .mkt-phone { flex: none; width: 415px; padding: var(--mkt-space-11); border-radius: var(--mkt-radius-phone); background: var(--mkt-phone); box-shadow: var(--mkt-lift); }
 
 /* ---------- Panels ---------- */
