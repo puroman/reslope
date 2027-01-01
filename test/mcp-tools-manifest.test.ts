@@ -80,6 +80,8 @@ it.each([
   ["template_save", false, true, true],
   ["template_update", false, true, true],
   ["template_delete", false, true, true],
+  ["claim_list", true, false, false],
+  ["claim", false, true, false],
   ["set_visibility", false, true, true],
   ["access_people", true, false, false],
   ["access_grant", false, true, true],

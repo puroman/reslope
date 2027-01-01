@@ -165,6 +165,9 @@ It shows the titles, the workspace and what changes, then asks. Without a termin
   `reslope access YOUR_SLUG --viewers view` stops that. The proof no longer counts for it, so leave out `--anonymous`.
 - **Exit code 5** means that some were not added; it names them. A repeat is safe. Guests and the operator token cannot claim.
 
+Agents connected through `reslope mcp` can do the same with `reslope_claim_list`, `reslope_claim` and `reslope_find` with `scope: "anonymous"`.
+The local server sends the proof of this computer to its server along with your sign-in, and never shows it to the agent.
+
 ## Find and file work
 
 | Command | JSON `scope` | Contents |

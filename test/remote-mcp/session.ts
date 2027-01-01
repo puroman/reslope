@@ -63,11 +63,12 @@ export async function account(name = "curator") {
   return { headers, userId: user.id, token, id };
 }
 
-export async function open(token: string) {
+/** `cookie` is the proof of anonymous work that `reslope mcp` sends along. */
+export async function open(token: string, cookie?: string) {
   const sdk = new Client({ name: "bookshelf", version: "2" });
   peers.add(sdk);
   await sdk.connect(new StreamableHTTPClientTransport(new URL(endpoint), {
-    requestInit: { headers: bearer(token) },
+    requestInit: { headers: { ...bearer(token), ...cookie && { cookie } } },
     fetch: async (url, options) => {
       const request = new Request(url, options);
       return request.method === "POST" ? POST(request) : GET();

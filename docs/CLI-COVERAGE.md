@@ -53,8 +53,8 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Publish a file, folder, ZIP or HTML from stdin | author | `reslope publish` | `reslope_publish`, `reslope_upload_start`, `reslope_upload_write` |
 | Publish with tags and a card in the same call | author | `reslope publish --tag --card --card-png --card-html` | `reslope_publish` |
 | Publish straight into a folder | author | `reslope publish --folder` |  |
-| Publish without an account, keep the proof, claim it after signing in | anyone | `reslope publish --anonymous`, `reslope claim` |  |
-| List and edit what I published without an account | anyone | `reslope find --anonymous`, `reslope edit --anonymous` |  |
+| Publish without an account, keep the proof, claim it after signing in | anyone | `reslope publish --anonymous`, `reslope claim` | `reslope_claim_list`, `reslope_claim` |
+| List and edit what I published without an account | anyone | `reslope find --anonymous`, `reslope edit --anonymous` | `reslope_find` |
 | Replace the content as a new version | author | `reslope update` | `reslope_update` |
 | Edit one file (replacement or patch) | author | `reslope edit` | `reslope_edit` |
 | Edit on top of an earlier version | author | `reslope edit --from-version` |  |

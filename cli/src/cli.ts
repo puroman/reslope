@@ -1545,7 +1545,11 @@ function assemble(io: Io = terminal, factory: Factory = (baseUrl, token) => new 
       const baseError = unselected ? (unselected as Error).message : undefined;
       const eof = new Promise<void>(resolve => process.stdin.once("end", resolve).once("close", resolve));
       const tenantId = baseUrl && token ? await s.client().tenant() : undefined;
-      await serveMcp({ version, baseUrl, token, tenantId, baseError, log: io.err }, new StdioServerTransport(), eof);
+      // Only the claim tools need it, so the others keep working without.
+      const proof = () => {
+        try { return baseUrl && storedProof(baseUrl); } catch (error) { io.err((error as Error).message); return null; }
+      };
+      await serveMcp({ version, baseUrl, token, tenantId, baseError, proof, log: io.err }, new StdioServerTransport(), eof);
     });
   reads(program.command("skill")).description(t("Print the platform's publishing guide for agents (/for-agents.md)"))
     .action(async () => emit({ content: await client(false).skill() }, r => out(r.content)));

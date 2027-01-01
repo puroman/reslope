@@ -313,6 +313,11 @@ or stop it, with `reslope_set_data_copy` or `reslope set <slug> --data-copy on|o
 Give `reslope_fork` the new `title`, `tags`, `folder_id` and agreed `visibility`. A `titleError`, `tagsError`,
 `folderError` or `visibilityError` leaves an existing copy. Retry just the failed change.
 
+To add work published without an account to an account, connect through `reslope mcp` on the computer that published it. Call
+`reslope_claim_list {}`, show the titles and `workspace`, and pass the agreed IDs to `reslope_claim` as `artifact_ids`. `tenant_id`
+chooses another workspace. In a shell use `reslope claim`. HTTP clients send the publication's cookie with a Bearer token to
+`/api/v1/me/adopt`. Never print that cookie.
+
 To file new work, publish first. To move existing work, skip publication. Use `reslope_folders {}` to get
 `scope:"mine"` and `folders` with `id`, `name`, `createdAt` and `tags`. Match names locally. Resolve duplicates by ID.
 Reuse IDs only on the same deployment and account. Call `reslope_move` with `slug` and `folder_id` (null for
