@@ -97,7 +97,10 @@ async function change(slug: string, method: string, path: string, data: object) 
   const result = await local(artifact(slug) + path, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(data) });
   expect(result.status).toBe(200);
 }
-it.each([["page", page], ["archive", archive]] as const)("survives a restart before and after each request for a %s", async (_, content) => {
+it.each([
+  ["page", page, "before"], ["page", page, "after"],
+  ["archive", archive, "before"], ["archive", archive, "after"],
+] as const)("survives a restart $2 each request for $0", async (_, content, when) => {
   const first = await publish(content("First"));
   const second = await publish(content("Second"), first);
   await publish(content("Third"), second);
@@ -144,7 +147,7 @@ it.each([["page", page], ["archive", archive]] as const)("survives a restart bef
   }
   await attempt();
   expect(count).toBeGreaterThan(5);
-  for (let i = 1; i <= count; i++) for (const after of [false, true]) await attempt(i, after);
+  for (let i = 1; i <= count; i++) await attempt(i, when === "after");
 });
 
 async function pair() {
