@@ -1,4 +1,5 @@
-import { ArtifactApiError, type BrowserRequestOptions, type createArtifactClient } from "@reslope/client";
+import type { BrowserRequestOptions, createArtifactClient } from "@reslope/client";
+import { ArtifactApiError } from "@reslope/client/error";
 import { DIRECTORY_PAGE_SIZES, parseDirectoryPageSize, type ExplorePage, type FeedPage } from "@reslope/contracts/directory";
 import { canonicalPreviewPath } from "@reslope/contracts/discussions/preview-path";
 import { parseSkillText } from "@reslope/contracts/skill-text";

@@ -124,9 +124,12 @@ for (const basePath of ["", "/team/artifacts"]) {
     const missing = await fetch(base + "/missing");
     assert.equal(missing.status, 404);
     assertShellHeaders(missing);
-    assert.equal(api.requests.length, beforeMissing);
+    const missingReads = api.requests.slice(beforeMissing);
+    assert.deepEqual(missingReads.map(request => request.path), ["/internal/api/v1/instance"]);
+    assert.ok(!missingReads[0]!.cookie && !missingReads[0]!.authorization);
     assert.equal(missing.headers.get("x-robots-tag"), "noindex");
     const missingHtml = await missing.text();
+    assert.ok(missingHtml.includes("Sample Workspace"));
     assert.match(missingHtml, /<h1[^>]*>Page not found<\/h1>/);
     assert.ok(missingHtml.includes(`href="${basePath || "/"}"`));
     assert.equal((await fetch(base + "/publish")).status, 404);

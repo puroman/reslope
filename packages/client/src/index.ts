@@ -10,17 +10,8 @@ export { generate, markColor, type InstanceTheme } from "@reslope/contracts/look
 import { browserAnalytics, type PublicInstance } from "@reslope/contracts/instance";
 import { isInstanceColor, isInstanceMark, isInstanceTheme } from "@reslope/contracts/instance-look";
 
-export class ArtifactApiError extends Error {
-  readonly status: number;
-  readonly code?: string;
-
-  constructor(status: number, message: string, code?: string) {
-    super(message);
-    this.name = "ArtifactApiError";
-    this.status = status;
-    this.code = code;
-  }
-}
+import { ArtifactApiError } from "./error";
+export { ArtifactApiError };
 
 type BrowserSession = { cookie: string; protocol: "http" | "https" };
 
