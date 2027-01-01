@@ -6,6 +6,7 @@
   "exports": {
     "./hosted-sites": "./src/hosted-sites.ts",
     "./csrf": "./src/csrf.ts",
+    "./site-operations": "./src/site-operations.ts",
     "./i18n": "./src/portable/language.ts",
     "./mount-path": "./src/portable/paths.ts",
     "./session-change": "./src/session-change.ts",

@@ -4,6 +4,7 @@ import { useUi } from "../runtime";
 import { MARKED } from "./badge";
 
 export type Show = "all" | "unread";
+interface Notice { id: string; text: string }
 type Cursor = NotificationPage["nextCursor"];
 
 /** The part of the inbox that is on screen, newest first. `unread` is the sign in the sidebar: when it comes on, there is something new. */
@@ -11,10 +12,11 @@ export function useInbox(show: Show, unread: boolean) {
   const { json } = useUi();
   const [page, setPage] = useState<{ items: ReadableNotification[]; next: Cursor } | null>(null);
   const [busy, setBusy] = useState(true), [failed, setFailed] = useState<{ text: string; again: () => void } | null>(null);
+  const [notices, setNotices] = useState<Notice[]>([]);
   const latest = useRef(0);
 
   const read = useCallback(async function read(after: Cursor = null) {
-    const turn = ++latest.current, found: ReadableNotification[] = [];
+    const turn = ++latest.current, found: ReadableNotification[] = [], told: Notice[] = [];
     setBusy(true);
     setFailed(null);
     let next = after;
@@ -27,10 +29,14 @@ export function useInbox(show: Show, unread: boolean) {
         setBusy(false);
         return setFailed({ text: "Could not load the inbox.", again: () => void read(after) });
       }
-      found.push(...answer.items.filter(item => item.available));
+      for (const item of answer.items) {
+        if (item.available) found.push(item);
+        else if (item.notice && !item.readAt) told.push({ id: item.id, text: item.notice });
+      }
       next = answer.nextCursor;
     } while (!found.length && next);
     setBusy(false);
+    setNotices(old => [...old.filter(({ id }) => !told.some(notice => notice.id === id)), ...told]);
     setPage(old => {
       const there = new Set(found.map(({ id }) => id)), kept = old?.items.filter(({ id }) => !there.has(id)) ?? [];
       if (after) return { items: [...kept, ...found], next };
@@ -48,6 +54,7 @@ export function useInbox(show: Show, unread: boolean) {
 
   /** Opening one is reading it. It keeps its place, also among the unread ones. */
   const markRead = useCallback((id: string) => {
+    setNotices(old => old.filter(notice => notice.id !== id));
     setPage(old => old && { ...old, items: old.items.map(item => item.id === id ? { ...item, readAt: item.readAt ?? Date.now() } : item) });
     void json("/api/v1/notifications", { method: "POST", body: { id } }).then(() => window.dispatchEvent(new Event(MARKED)), () => {});
   }, [json]);
@@ -70,7 +77,7 @@ export function useInbox(show: Show, unread: boolean) {
 
   const items = page?.items ?? [];
   return {
-    items, busy, failed, markRead, loaded: page !== null,
+    items, notices, busy, failed, markRead, loaded: page !== null,
     markAllRead: page && (page.next || items.some(item => !item.readAt)) ? () => void markAllRead() : undefined,
     more: page?.next ? () => void read(page.next) : undefined,
   };

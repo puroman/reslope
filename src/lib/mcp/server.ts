@@ -15,6 +15,7 @@ import { SKILLS_EXTENSION } from "@/lib/agent-bundle";
 import { getAgentGuide, GUIDE_TOPICS, GUIDE_URI, instanceLabel, instanceTitle, serverInstructions } from "@/lib/agent-guide";
 import { getPreviewSkill, getPreviewTemplate, PREVIEW_SKILL_URI, PREVIEW_TEMPLATE_URI } from "@/lib/agent-preview";
 import * as operations from "@/lib/application/agent-operations";
+import { presentsAgentToken } from "@/lib/application/hosted-sites/http";
 import { config } from "@/lib/config";
 import { sha256hex } from "@/lib/crypto";
 import { BadRequestError } from "@/lib/errors";
@@ -29,6 +30,7 @@ import { readFeedback, recordResult, setStatus } from "./feedback";
 import { cancelUpload, CHUNK_BYTES, writeFileChunk } from "./files";
 import { outputSchemas, structured } from "./output-schemas";
 import { registerWorkflowPrompts } from "./prompts";
+import { registerSiteTools } from "./sites";
 import { registerSkill } from "./skills";
 import { listTemplates, registerLibraryResource, registerTemplateResource, templateCard } from "./templates";
 
@@ -151,6 +153,8 @@ export function createRemoteMcpServer(source: Request) {
       }
     });
   }
+  if (config.hostedSites) registerSiteTools(server, source, base, instanceLabel(base));
+  if (presentsAgentToken(source) || /^Bearer eyJ/.test(source.headers.get("authorization") ?? "")) return server;
   tool("guide", "The short guide to using this library well: the find, publish, access and iterate loop, access levels, tag and preview rules, shared artifact data, and this deployment's agent policy. Call it once before your first publish or share in a session. Use topic data to publish a UI once and seed or refresh its data separately. Read-only; the whole guide is also the reslope://guide resource.", { topic: z.enum(GUIDE_TOPICS).optional().describe("Choose publish, share, preview, templates, comments, data (persistent JSON), workflows (the steps behind the slash-command prompts), or import (host a full copy of work from Claude, ChatGPT, Grok, Gemini, v0, Lovable and other providers). Omit for the whole guide (under 8 KB).") }, ({ topic }) => getAgentGuide(base, topic));
   tool("connection", `Check which remote ${config.instanceDisplayName} account/server is connected, diagnose authentication, or check upload size limits. Returns identity, operator status and transfer limits. Authentication is already configured; do not request a token in chat. Operator credentials have no personal library. This is optional diagnostics, not a prerequisite for finding or publishing artifacts.`, {}, (_, { request }) => operations.connection(request, base));
   tool("publish", "Publish a new artifact and get its address. For each new prototype, report or gallery, finish publishing by supplying one representative feed visual before returning the link. Show the interaction itself, a chart of the finding, or paired frames. A title and row of chips repeat the feed listing. Reuse a suitable visual as root preview.png or static preview.html in a folder, or call reslope_set_preview after publication. Keep automatic capture when the user asks for a quick upload, or when it already clearly shows your chosen subject. Documents use their cover. Use for 'publish this report' or 'give this page a link', or after the user said yes to your offer to keep reusable work here; never publish unasked. Supply inline HTML, a UTF-8/base64 file tree, or a completed upload_id. For a multi-file site or app already on disk, or anything over 2 MiB, use upload_start first: with shell:true if you can run commands (the bytes skip the conversation), otherwise upload_write. Creates a private artifact by default without an independent share link. Giving the user a link does not authorize opening access: pass the visibility the user chose; if this deployment's agent policy sets a default (for example team) follow it, otherwise keep it private until the owner agreed to share, and public only on an explicit ask. To change an existing artifact at the same URL, use update or edit instead. Packages return processing status and upload ID first; poll reslope_upload_status until completed, then return result and URL. Other uploads return the artifact, main URL and actual visibility. Explicit advanced share requests also return their link; retry a failed access/share operation rather than publishing again. Always pass a one-line description: search matches it and link previews show it.", { ...publication(newAccess), draft: z.boolean().optional().describe("Mark new work as Draft for review. Main-link access is set separately."), ...upload, share: z.union([policies, z.literal(false)]).default(false).describe("Deprecated explicit advanced-share policy; default false. A non-false value creates an independent link and discussion. Prefer set_visibility for ordinary sharing.") }, direct(operations.publish));

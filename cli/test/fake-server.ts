@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import { Readable } from "node:stream";
 import { unzipSync, zipSync } from "fflate";
 import { API_VERSION, API_VERSION_HEADER } from "../src/api-paths.js";
+import { siteOperations } from "../src/sites.js";
 import type { UploadLimits } from "../src/upload-contract.js";
 import type { CommentMention } from "../src/mention-types.js";
 import type { AdminAccount, AdminArtifact, AdminLogRow, AdminSetting, AppRow, ConnectorKey, DataLimits, Folder, LinkPerson, LiveNextSteps, Notification, PackageJob, ShareLink, SharedCollection, SiteKind, TagGroup, Workspace, WorkspaceDetails, WorkspaceMember } from "../src/client.js";
@@ -219,6 +220,7 @@ export class Library {
   requests: { method: string; path: string; auth: string | null }[] = [];
   /** "METHOD path" and the reason of an administrator, for each request that had one. */
   reasons: [call: string, reason: string][] = [];
+  siteCalls: { name: string; path: string; input: Record<string, unknown>; interface: string | null; auth: string | null }[] = [];
   /** "METHOD path" and the cookie that came with it, for each request that had one. */
   cookies: [call: string, cookie: string][] = [];
   /** With sign-in the server lists nothing by a cookie. */
@@ -1476,9 +1478,19 @@ export class Library {
     return json({ items: rows.slice(0, 3), nextCursor: rows.length > 3 ? { time: last.createdAt, id: last.id } : null });
   }
 
+  private async siteOperation(request: Request, path: string, { name, secret, person }: typeof siteOperations[number], identity?: Identity) {
+    const auth = request.headers.get("authorization"), slug = /^\/api\/v1\/artifacts\/([^/]+)/.exec(path)?.[1], input = await request.text();
+    if (person !== "open" && !identity && !this.isOperator(request)) fail(401, "This token is not valid");
+    if (slug && slug !== "one" && !this.sites.has(slug)) fail(404, "artifact not found", { code: "not_found" });
+    this.siteCalls.push({ name, path: decodeURIComponent(path), input: input ? JSON.parse(input) : {}, interface: request.headers.get("x-reslope-interface"), auth });
+    return json({ done: name, ...secret && { [secret === "idToken" ? "credential" : secret]: "a-secret" } });
+  }
+
   private async route(request: Request, url: URL, identity?: Identity, anon?: string) {
     const { origin, pathname } = url;
     const owner = identity?.id ?? null, author = owner ?? anon ?? null;
+    const operation = siteOperations.find(({ method, path }) => method === request.method && new RegExp(`^${path.replace(/\{\w+\}/g, "([^/]+)")}$`).test(pathname));
+    if (operation) return this.siteOperation(request, pathname, operation, identity);
     // Most reads answer an unknown token as if none had been sent. These say so.
     const unknown = !identity && /^Bearer ah[po]_/.test(request.headers.get("authorization") ?? "");
     if (unknown && /^\/api\/v1\/(auth\/me|me\/.*|search|templates(\/.*)?|publications|uploads(\/.*)?|operations\/.*|notifications)$/.test(pathname))

@@ -8,6 +8,7 @@ import { ReslopeClient } from "../src/client.js";
 import { signedIn, useAccount } from "../src/accounts.js";
 import { writeStoredConfig, writeToken } from "../src/config.js";
 import { LINK_FILE } from "../src/link.js";
+import { siteOperations } from "../src/sites.js";
 import { it, put } from "./workspace.js";
 import { startFakeServer, type FakeServer } from "./fake-server.js";
 
@@ -240,6 +241,14 @@ const commands: Record<string, { args?: string[]; refused: number | string; miss
   "setup mcp": { refused: local, missing: none },
   "mcp": { refused: "keeps running and answers each call with the reason", missing: none },
   "skill": { refused: 0, missing: none },
+  ...Object.fromEntries(siteOperations.map(({ cli, address, required, properties, person, file }) => {
+    const samples: Record<string, string> = { slug: "SLUG", artifact: "SLUG", scopes: "sites:write", version: "ver_1", hostname: "blog.example.com", domain: "example.com", reason: "Found again" };
+    const options = required.filter(name => !address.includes(name) && name !== file).flatMap(name => {
+      const flag = name === "version" ? "--version-id" : "--" + name.replaceAll("_", "-");
+      return properties[name].type === "boolean" ? [flag] : [flag, samples[name] ?? "one"];
+    });
+    return [cli, { args: [...address.map(name => samples[name] ?? "one"), ...file ? ["FILE"] : [], ...options], refused: person === "open" ? local : 3, missing: address.includes("slug") ? 1 : none }];
+  })),
 };
 
 function visible() {

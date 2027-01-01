@@ -30,6 +30,7 @@
     "dist",
     "examples",
     "src/mcp-tools.json",
+    "src/site-operations.json",
     "README.md",
     "LICENSE",
     "THIRD-PARTY.txt",

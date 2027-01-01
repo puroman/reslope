@@ -275,7 +275,7 @@ export interface AppRow { id: string; clientName: string; clientHost: string | n
 /** `addedAt` is null when no key or connection is stored. The answer also has `hint`, the last characters of the key, and `addedBy`: never show them. */
 export interface ConnectorKey extends Partial<ConnectorStatus> { name: string; host: string; state: string; addedAt: number | null; declaration?: Record<string, unknown>; stoppedReason?: string | null }
 /** Without `available`, the discussion cannot be opened any more, and the texts are missing. */
-export type Notification = { id: string; createdAt: number; readAt: number | null } & ({ available: false } | {
+export type Notification = { id: string; createdAt: number; readAt: number | null } & ({ available: false; notice?: string } | {
   available: true; threadId: string; messageId: string; author: string | null; agent: boolean; mentioned: boolean; excerpt: string;
   siteTitle: string; versionNumber: number; shared: boolean; shareLabel: string | null;
   /** From servers with `notification-artifact`, while I can open the artifact at its main address. */
@@ -547,6 +547,12 @@ export class ReslopeClient {
 
   // Keep body consumption inside the attempt. An interrupted response is uncertain
   // for every POST except a data write protected by a server receipt.
+  /** An operation of Sites. A lost answer is not sent again, unless it only reads. */
+  site<T>(method: string, path: string, fields: Record<string, unknown>) {
+    const headers = { "x-reslope-interface": "cli" };
+    return method === "GET" ? this.request<T>(method, path, { headers, query: fields as Record<string, string> }) : this.request<T>(method, path, { headers, body: fields, retry: false });
+  }
+
   private async request<T>(method: string, path: string, opts: Options = {}, decode?: (res: Response) => Promise<T>): Promise<T> {
     if (this.anonymous && method === "POST" && !opts.first && /^\/api\/v1\/(artifacts|uploads|artifacts\/[^/]+\/fork)$/.test(path)) {
       await this.prove();

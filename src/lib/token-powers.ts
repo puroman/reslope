@@ -40,5 +40,10 @@ export function requirePeopleScope(session: Pick<Session, "scopes"> | null) {
 }
 
 /** Who made a change, for the log. */
-export interface Auditor { userId: string | null; tokenId?: string | null }
-export const auditor = (session: Caller | null): Auditor => ({ userId: session?.userId ?? null, tokenId: personalTokenId(session) });
+export interface Auditor {
+  userId: string | null;
+  tokenId?: string | null;
+  /** The sign-in or token itself, where the change may also need a right that only some credentials have. */
+  credential?: { id: string; userId: string } | null;
+}
+export const auditor = (session: Caller | null): Auditor => ({ userId: session?.userId ?? null, tokenId: personalTokenId(session), credential: session && { id: session.id, userId: session.userId } });

@@ -17,7 +17,8 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Shared data and live connectors | 18 | 3 | 0 |
 | Workspaces | 14 | 0 | 0 |
 | Running the server | 29 | 0 | 0 |
-| **All** | 239 | 9 | 0 |
+| Sites on their own host names | 12 | 0 | 0 |
+| **All** | 251 | 9 | 0 |
 
 ## Signing in and accounts
 
@@ -321,6 +322,23 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Run maintenance: index text | server admin | `reslope admin maintenance run` |  |
 | Find unused stored files, then remove them | server admin | `reslope admin maintenance run --dry-run` |  |
 | Check that the server is up and ready | server admin | `reslope server info --check` |  |
+
+## Sites on their own host names
+
+| Ability | Who | Command | Agent tool |
+| --- | --- | --- | --- |
+| Exchange a token of the sign-in provider, made for this purpose, for the management credential of your own account | anyone | `reslope grants credential create` | `reslope_sites_write` |
+| End the management credential that sends this request | site owner | `reslope grants credential revoke` | `reslope_sites_write` |
+| Give an agent a restricted token for listed artifacts, host names and scopes | site owner | `reslope grants create` | `reslope_sites_write` |
+| List your agent grants and what each one may do | site owner | `reslope grants list` | `reslope_sites_read` |
+| Change the scopes, artifacts, host names, limits or end of a grant | site owner | `reslope grants update` | `reslope_sites_write` |
+| End a grant at once | site owner | `reslope grants revoke` | `reslope_sites_write` |
+| Give the same rights to an app that is already connected, such as an MCP client | site owner | `reslope grants connect` | `reslope_sites_write` |
+| List the agent grants of every account on this server | server admin | `reslope admin grants list` | `reslope_sites_read` |
+| End anybody's agent grant as a safety action | server admin | `reslope admin grants revoke` | `reslope_sites_write` |
+| Read what was changed on your sites, by whom and with which credential, including refused attempts | site owner | `reslope sites audit` | `reslope_sites_read` |
+| Show whether publications of this site need a second approval | site owner | `reslope sites policy show` | `reslope_sites_read` |
+| Turn the second approval for publications of this site on or off | site owner | `reslope sites policy set` | `reslope_sites_write` |
 
 ## Only in a browser
 

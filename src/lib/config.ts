@@ -82,8 +82,21 @@ function readLook(color: string, theme: string, mark: string) {
 }
 let look: ReturnType<typeof readLook> | undefined;
 export const config = {
+  get internalPort() { return positive("INTERNAL_PORT", 4302); },
   get internalToken() { return text("INTERNAL_TOKEN"); },
   get sitesAskToken() { return text("SITES_ASK_TOKEN"); },
+  /** What the sign-in provider puts into a token that may be exchanged for a management credential. Never the client id of the sign-in itself. */
+  get managementOidc() {
+    const audience = text("MANAGEMENT_OIDC_AUDIENCE");
+    return audience && audience !== text("OIDC_CLIENT_ID") ? { issuer: url("OIDC_ISSUER"), audience, scope: text("MANAGEMENT_OIDC_SCOPE") || "reslope:management" } : null;
+  },
+  /** The DNS servers that answer for the domains of sites. Empty for those of the machine. */
+  get siteDnsServers() { return csv("SITES_DNS_SERVERS"); },
+  /** The public addresses or names of this server. Empty for the address of the app. */
+  get siteAddresses() { return csv("SITES_ADDRESSES"); },
+  /** Where the web server with the certificates listens, as the API reaches it. */
+  get siteTlsAddress() { return text("SITES_TLS_ADDRESS") || "caddy:443"; },
+  get cloud() { return lower("CLOUD") === "on"; },
   get hostedSites() { return siteConfig(process.env); },
   get localMode() { return local; },
   get createPolicy() { return defaults.createPolicy; },

@@ -29,7 +29,8 @@ for (const file of globSync(workspaces.map(pattern => pattern + "/package.json")
 }
 const inside = (file, directory) => file === directory || file.startsWith(directory + "/");
 /** Cores that receive storage, the database and the clients from their caller, with the few files they may import. */
-const guarded = { "packages/sites/src": ["@reslope/contracts/hosted-sites", "zod"], "src/lib/publishing": [], "src/lib/uploads": ["src/lib/errors.ts"], "src/lib/archives": ["src/lib/errors.ts", "node:buffer", "node:zlib"],
+const guarded = { "packages/sites/src": ["@reslope/contracts/hosted-sites", "zod"], "src/lib/publishing": [],
+  "src/lib/hosted-sites": ["@reslope/contracts/site-operations", "@reslope/contracts/hosted-sites", "src/lib/metadata-model.ts", "src/lib/rbac-store.ts", "src/lib/sharing-sql.ts"], "src/lib/uploads": ["src/lib/errors.ts"], "src/lib/archives": ["src/lib/errors.ts", "node:buffer", "node:zlib"],
   "src/lib/data/personal.ts": ["@reslope/contracts/artifact-data-http", "@reslope/contracts/capabilities", "node:crypto"],
   "src/lib/data/actions.ts": ["@reslope/contracts/artifact-actions", "@reslope/contracts/artifact-data", "node:util"],
   "src/lib/template-library": ["@reslope/contracts/templates", "@reslope/contracts/capabilities", "src/lib/errors.ts", "zod"],
@@ -420,6 +421,9 @@ for (const [file, source] of [
   ["src/lib/notifications/probe.ts", 'import { resolveSession } from "../session"'],
   ["src/lib/notifications/probe.ts", 'import("@/lib/comments/access")'],
   ["src/lib/notifications/probe.ts", 'export * from "./receipts"'],
+  ["src/lib/hosted-sites/probe.ts", 'import { rbacQuery } from "@/lib/db"'],
+  ["src/lib/hosted-sites/probe.ts", 'import { resolveSession } from "../session"'],
+  ["src/lib/hosted-sites/probe.ts", 'export type Input = { request: Request }'],
   ["src/lib/publishing/probe.ts", 'import { json } from "@/lib/api-http"'],
   ["src/lib/publishing/probe.ts", 'export * from "../db.js"'],
   ["src/lib/publishing/probe.ts", 'import type { Storage } from "@/lib/storage"'],

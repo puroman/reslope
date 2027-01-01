@@ -1,0 +1,593 @@
+[
+ {
+  "name": "management_credential_create",
+  "summary": "Exchange a token of the sign-in provider, made for this purpose, for the management credential of your own account.",
+  "method": "POST",
+  "path": "/api/v1/auth/management-credential",
+  "cli": "grants credential create",
+  "person": "open",
+  "scopes": [],
+  "file": "idToken",
+  "secret": "credential",
+  "address": [],
+  "properties": {
+   "idToken": {
+    "type": "string",
+    "minLength": 20,
+    "maxLength": 16384,
+    "description": "A short-lived token with the management audience and scope."
+   }
+  },
+  "required": [
+   "idToken"
+  ]
+ },
+ {
+  "name": "management_credential_revoke",
+  "summary": "End the management credential that sends this request.",
+  "method": "DELETE",
+  "path": "/api/v1/auth/management-credential",
+  "cli": "grants credential revoke",
+  "person": "manager",
+  "scopes": [],
+  "destructive": true,
+  "address": [],
+  "properties": {},
+  "required": []
+ },
+ {
+  "name": "grant_create",
+  "summary": "Give an agent a restricted token for listed artifacts, host names and scopes. The secret is shown once.",
+  "method": "POST",
+  "path": "/api/v1/me/agent-grants",
+  "cli": "grants create",
+  "person": "manager",
+  "scopes": [],
+  "secret": "token",
+  "address": [],
+  "properties": {
+   "name": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 100,
+    "description": "What the token is for. It is shown in the audit log."
+   },
+   "scopes": {
+    "minItems": 1,
+    "maxItems": 9,
+    "type": "array",
+    "items": {
+     "type": "string",
+     "enum": [
+      "sites:write",
+      "sites:publish",
+      "sites:bind",
+      "sites:unsandbox",
+      "sites:preview",
+      "sites:review",
+      "domains:admin",
+      "plugins:admin",
+      "tenants:admin"
+     ]
+    }
+   },
+   "artifacts": {
+    "default": [],
+    "description": "The artifacts that the token may change, by slug.",
+    "maxItems": 200,
+    "type": "array",
+    "items": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 128,
+     "description": "The artifact, by the last part of its address /s/<slug>."
+    }
+   },
+   "allowCreate": {
+    "default": false,
+    "description": "Lets the token create sites. Each one belongs to you and joins the artifacts of the token.",
+    "type": "boolean"
+   },
+   "hostnames": {
+    "default": [],
+    "description": "The host names that the token may bind and publish to.",
+    "maxItems": 200,
+    "type": "array",
+    "items": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 253,
+     "description": "A host name such as www.example.com, without https:// and without a port."
+    }
+   },
+   "adminOptions": {
+    "default": {},
+    "type": "object",
+    "properties": {
+     "unlockHostnameReuse": {
+      "type": "boolean"
+     },
+     "trustLocal": {
+      "type": "boolean"
+     },
+     "configurePolicy": {
+      "type": "boolean"
+     },
+     "migrateAppHost": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   },
+   "appHost": {
+    "description": "With the option migrateAppHost: the one address that the app may move to.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 253
+   },
+   "expiresInDays": {
+    "default": 30,
+    "type": "number",
+    "exclusiveMinimum": 0,
+    "maximum": 90
+   },
+   "limits": {
+    "default": {},
+    "type": "object",
+    "properties": {
+     "publishesPerHour": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 600
+     },
+     "bindingsPerDay": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 200
+     },
+     "domainsPerDay": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+     },
+     "sitesPerDay": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  "required": [
+   "name",
+   "scopes"
+  ]
+ },
+ {
+  "name": "grant_list",
+  "summary": "List your agent grants and what each one may do.",
+  "method": "GET",
+  "path": "/api/v1/me/agent-grants",
+  "cli": "grants list",
+  "person": "manager",
+  "scopes": [],
+  "address": [],
+  "properties": {},
+  "required": []
+ },
+ {
+  "name": "grant_update",
+  "summary": "Change the scopes, artifacts, host names, limits or end of a grant. It counts from the next request.",
+  "method": "PATCH",
+  "path": "/api/v1/me/agent-grants/{grantId}",
+  "cli": "grants update",
+  "person": "manager",
+  "scopes": [],
+  "address": [
+   "grantId"
+  ],
+  "properties": {
+   "grantId": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   },
+   "name": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 100,
+    "description": "What the token is for. It is shown in the audit log."
+   },
+   "scopes": {
+    "minItems": 1,
+    "maxItems": 9,
+    "type": "array",
+    "items": {
+     "type": "string",
+     "enum": [
+      "sites:write",
+      "sites:publish",
+      "sites:bind",
+      "sites:unsandbox",
+      "sites:preview",
+      "sites:review",
+      "domains:admin",
+      "plugins:admin",
+      "tenants:admin"
+     ]
+    }
+   },
+   "artifacts": {
+    "maxItems": 200,
+    "type": "array",
+    "items": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 128,
+     "description": "The artifact, by the last part of its address /s/<slug>."
+    }
+   },
+   "allowCreate": {
+    "type": "boolean"
+   },
+   "hostnames": {
+    "maxItems": 200,
+    "type": "array",
+    "items": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 253,
+     "description": "A host name such as www.example.com, without https:// and without a port."
+    }
+   },
+   "adminOptions": {
+    "type": "object",
+    "properties": {
+     "unlockHostnameReuse": {
+      "type": "boolean"
+     },
+     "trustLocal": {
+      "type": "boolean"
+     },
+     "configurePolicy": {
+      "type": "boolean"
+     },
+     "migrateAppHost": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   },
+   "appHost": {
+    "description": "With the option migrateAppHost: the one address that the app may move to.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 253
+   },
+   "expiresInDays": {
+    "type": "number",
+    "exclusiveMinimum": 0,
+    "maximum": 90
+   },
+   "limits": {
+    "type": "object",
+    "properties": {
+     "publishesPerHour": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 600
+     },
+     "bindingsPerDay": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 200
+     },
+     "domainsPerDay": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+     },
+     "sitesPerDay": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  "required": [
+   "grantId"
+  ]
+ },
+ {
+  "name": "grant_revoke",
+  "summary": "End a grant at once. Its scheduled publications are cancelled and its previews stop. Published content stays.",
+  "method": "DELETE",
+  "path": "/api/v1/me/agent-grants/{grantId}",
+  "cli": "grants revoke",
+  "person": "manager",
+  "scopes": [],
+  "destructive": true,
+  "address": [
+   "grantId"
+  ],
+  "properties": {
+   "grantId": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   }
+  },
+  "required": [
+   "grantId"
+  ]
+ },
+ {
+  "name": "connection_grant",
+  "summary": "Give the same rights to an app that is already connected, such as an MCP client. It keeps its own token.",
+  "method": "PUT",
+  "path": "/api/v1/me/connections/{connectionId}/agent-grant",
+  "cli": "grants connect",
+  "person": "manager",
+  "scopes": [],
+  "address": [
+   "connectionId"
+  ],
+  "properties": {
+   "connectionId": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   },
+   "name": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 100,
+    "description": "What the token is for. It is shown in the audit log."
+   },
+   "scopes": {
+    "minItems": 1,
+    "maxItems": 9,
+    "type": "array",
+    "items": {
+     "type": "string",
+     "enum": [
+      "sites:write",
+      "sites:publish",
+      "sites:bind",
+      "sites:unsandbox",
+      "sites:preview",
+      "sites:review",
+      "domains:admin",
+      "plugins:admin",
+      "tenants:admin"
+     ]
+    }
+   },
+   "artifacts": {
+    "default": [],
+    "description": "The artifacts that the token may change, by slug.",
+    "maxItems": 200,
+    "type": "array",
+    "items": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 128,
+     "description": "The artifact, by the last part of its address /s/<slug>."
+    }
+   },
+   "allowCreate": {
+    "default": false,
+    "description": "Lets the token create sites. Each one belongs to you and joins the artifacts of the token.",
+    "type": "boolean"
+   },
+   "hostnames": {
+    "default": [],
+    "description": "The host names that the token may bind and publish to.",
+    "maxItems": 200,
+    "type": "array",
+    "items": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 253,
+     "description": "A host name such as www.example.com, without https:// and without a port."
+    }
+   },
+   "adminOptions": {
+    "default": {},
+    "type": "object",
+    "properties": {
+     "unlockHostnameReuse": {
+      "type": "boolean"
+     },
+     "trustLocal": {
+      "type": "boolean"
+     },
+     "configurePolicy": {
+      "type": "boolean"
+     },
+     "migrateAppHost": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   },
+   "appHost": {
+    "description": "With the option migrateAppHost: the one address that the app may move to.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 253
+   },
+   "expiresInDays": {
+    "default": 30,
+    "type": "number",
+    "exclusiveMinimum": 0,
+    "maximum": 90
+   },
+   "limits": {
+    "default": {},
+    "type": "object",
+    "properties": {
+     "publishesPerHour": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 600
+     },
+     "bindingsPerDay": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 200
+     },
+     "domainsPerDay": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+     },
+     "sitesPerDay": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  "required": [
+   "connectionId",
+   "name",
+   "scopes"
+  ]
+ },
+ {
+  "name": "admin_grant_list",
+  "summary": "List the agent grants of every account on this server.",
+  "method": "GET",
+  "path": "/api/v1/admin/agent-grants",
+  "cli": "admin grants list",
+  "person": "admin",
+  "scopes": [],
+  "address": [],
+  "properties": {},
+  "required": []
+ },
+ {
+  "name": "admin_grant_revoke",
+  "summary": "End anybody's agent grant as a safety action.",
+  "method": "DELETE",
+  "path": "/api/v1/admin/agent-grants/{grantId}",
+  "cli": "admin grants revoke",
+  "person": "admin",
+  "scopes": [],
+  "destructive": true,
+  "address": [
+   "grantId"
+  ],
+  "properties": {
+   "grantId": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   },
+   "reason": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 500
+   }
+  },
+  "required": [
+   "grantId",
+   "reason"
+  ]
+ },
+ {
+  "name": "audit_list",
+  "summary": "Read what was changed on your sites, by whom and with which credential, including refused attempts.",
+  "method": "GET",
+  "path": "/api/v1/me/sites/audit",
+  "cli": "sites audit",
+  "person": "member",
+  "scopes": [],
+  "address": [],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "grantId": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   },
+   "limit": {
+    "default": 50,
+    "type": "integer",
+    "minimum": 1,
+    "maximum": 200
+   },
+   "cursor": {
+    "description": "nextCursor of the previous page.",
+    "type": "string",
+    "maxLength": 500
+   }
+  },
+  "required": []
+ },
+ {
+  "name": "policy_get",
+  "summary": "Show whether publications of this site need a second approval.",
+  "method": "GET",
+  "path": "/api/v1/artifacts/{slug}/site-policy",
+  "cli": "sites policy show",
+  "person": "member",
+  "scopes": [
+   "sites:write",
+   "sites:publish",
+   "sites:review"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   }
+  },
+  "required": [
+   "slug"
+  ]
+ },
+ {
+  "name": "policy_set",
+  "summary": "Turn the second approval for publications of this site on or off.",
+  "method": "PUT",
+  "path": "/api/v1/artifacts/{slug}/site-policy",
+  "cli": "sites policy set",
+  "person": "manager",
+  "scopes": [],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "require_review": {
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "slug",
+   "require_review"
+  ]
+ }
+]

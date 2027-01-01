@@ -25,6 +25,8 @@ import { agentDocumentRoutes } from "./agent-document-routes";
 import { previewRoutes } from "./preview-routes";
 import { accountRoutes } from "./account-routes";
 import { shareReaderRoutes } from "./share-reader-routes";
+import { siteRoutes } from "./site-routes";
+import { restrictAgentToken } from "@/lib/application/hosted-sites/http";
 import { discoveryRoutes, identityRoutes } from "./identity-routes";
 import { publicationRoutes } from "./publication-routes";
 import { compatibilityRoutes } from "./compatibility-routes";
@@ -47,6 +49,7 @@ export function routes(basePath: string, shutdown: AbortSignal) {
   });
   // One check for every route, before any handler or other middleware can change something.
   app.use(async (c, next) => await refuseForgedWrite(c.req.raw, c.req.path.slice(basePath.length)) ?? next());
+  app.use(async (c, next) => restrictAgentToken(c.req.raw, c.req.path.slice(basePath.length)) ?? next());
   const misplaced = (error: string, code: string) => privateJson({ error, code }, 400);
   app.use(basePath + "/api/*", async (c, next) => {
     const address = replacedApiPath(c.req.path.slice(basePath.length));
@@ -132,6 +135,7 @@ export function routes(basePath: string, shutdown: AbortSignal) {
   mounted.route("/", identityRoutes());
   mounted.route("/", discoveryRoutes());
   if (basePath) app.route("/", discoveryRoutes(basePath));
+  mounted.route("/", siteRoutes());
   mounted.route("/", accountRoutes());
   mounted.route("/", shareReaderRoutes());
   mounted.get("/api/auth/login", c => startBrowserLogin(c.req.raw));

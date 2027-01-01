@@ -321,6 +321,28 @@ While a job holds a publication key, `GET /api/v1/operations/<key>` returns `sta
 | `GET /api/v1/authorization/roles` | Roles you can give |
 | `GET /api/v1/authorization/subjects` | Who can get a role |
 
+### [Sites](SITES.md)
+
+Each address is also an operation of the MCP tools `reslope_sites_read` and `reslope_sites_write`, and a command of the CLI. All three take the same fields and need the same rights.
+They answer 404 `sites_disabled` while `RESLOPE_SITES` is off.
+
+<!-- sites:start -->
+| Address | What it does | Who |
+| --- | --- | --- |
+| `POST /api/v1/auth/management-credential` | Exchange a token of the sign-in provider, made for this purpose, for the management credential of your own account. | no account |
+| `DELETE /api/v1/auth/management-credential` | End the management credential that sends this request. | management credential |
+| `POST /api/v1/me/agent-grants` | Give an agent a restricted token for listed artifacts, host names and scopes. The secret is shown once. | management credential |
+| `GET /api/v1/me/agent-grants` | List your agent grants and what each one may do. | management credential |
+| `PATCH /api/v1/me/agent-grants/<grantId>` | Change the scopes, artifacts, host names, limits or end of a grant. It counts from the next request. | management credential |
+| `DELETE /api/v1/me/agent-grants/<grantId>` | End a grant at once. Its scheduled publications are cancelled and its previews stop. Published content stays. | management credential |
+| `PUT /api/v1/me/connections/<connectionId>/agent-grant` | Give the same rights to an app that is already connected, such as an MCP client. It keeps its own token. | management credential |
+| `GET /api/v1/admin/agent-grants` | List the agent grants of every account on this server. | server administrator |
+| `DELETE /api/v1/admin/agent-grants/<grantId>` | End anybody's agent grant as a safety action. | server administrator |
+| `GET /api/v1/me/sites/audit` | Read what was changed on your sites, by whom and with which credential, including refused attempts. | management credential |
+| `GET /api/v1/artifacts/<slug>/site-policy` | Show whether publications of this site need a second approval. | `sites:write`, `sites:publish`, `sites:review`, management credential |
+| `PUT /api/v1/artifacts/<slug>/site-policy` | Turn the second approval for publications of this site on or off. | management credential |
+<!-- sites:end -->
+
 ### [Running a server](../SELFHOST.md)
 
 | Address | What it does |

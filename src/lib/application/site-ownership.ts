@@ -11,6 +11,7 @@ import { detachMainLink } from "@/lib/main-link";
 import { recordRbacAudit } from "@/lib/rbac-access";
 import { csrfSafe, resolveSession } from "@/lib/session";
 import { couldReadSite } from "@/lib/share";
+import { handOver } from "@/lib/hosted-sites/publishing";
 import { SharingRuleError } from "@/lib/sharing/links";
 import { clearGoogleDocsOwnership } from "@/lib/site-connectors";
 import { getSiteView } from "@/lib/sites";
@@ -44,6 +45,7 @@ function transfer(request: Request, session: Session | null, id: string, email: 
       for (const name of await clearGoogleDocsOwnership(q, id)) {
         await record("site.connector.google.disconnected", JSON.stringify({ name, reason: "owner_transfer" }));
       }
+      await handOver(q, site, ownerId, Date.now());
     }
     await q("UPDATE sites SET owner_id=$1,edit_token='',anon_owner_id=NULL,updated_at=$2 WHERE id=$3", [ownerId, Date.now(), id]);
     await detachMainLink(q, { ...site, ownerId }, {}, null);

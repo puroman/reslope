@@ -277,6 +277,22 @@ server admin | Run maintenance: index text | POST /api/v1/admin/maintenance | ad
 server admin | Find unused stored files, then remove them | POST /api/v1/admin/reconcile, POST /api/v1/admin/maintenance | admin maintenance run --dry-run | -
 server admin | Check that the server is up and ready | GET /healthz, GET /readyz | server info --check | -
 
+## Sites on their own host names
+# sites:start
+anyone | Exchange a token of the sign-in provider, made for this purpose, for the management credential of your own account | POST /api/v1/auth/management-credential | grants credential create | reslope_sites_write
+site owner | End the management credential that sends this request | DELETE /api/v1/auth/management-credential | grants credential revoke | reslope_sites_write
+site owner | Give an agent a restricted token for listed artifacts, host names and scopes | POST /api/v1/me/agent-grants | grants create | reslope_sites_write
+site owner | List your agent grants and what each one may do | GET /api/v1/me/agent-grants | grants list | reslope_sites_read
+site owner | Change the scopes, artifacts, host names, limits or end of a grant | PATCH /api/v1/me/agent-grants/{grantId} | grants update | reslope_sites_write
+site owner | End a grant at once | DELETE /api/v1/me/agent-grants/{grantId} | grants revoke | reslope_sites_write
+site owner | Give the same rights to an app that is already connected, such as an MCP client | PUT /api/v1/me/connections/{connectionId}/agent-grant | grants connect | reslope_sites_write
+server admin | List the agent grants of every account on this server | GET /api/v1/admin/agent-grants | admin grants list | reslope_sites_read
+server admin | End anybody's agent grant as a safety action | DELETE /api/v1/admin/agent-grants/{grantId} | admin grants revoke | reslope_sites_write
+site owner | Read what was changed on your sites, by whom and with which credential, including refused attempts | GET /api/v1/me/sites/audit | sites audit | reslope_sites_read
+site owner | Show whether publications of this site need a second approval | GET /api/v1/artifacts/{slug}/site-policy | sites policy show | reslope_sites_read
+site owner | Turn the second approval for publications of this site on or off | PUT /api/v1/artifacts/{slug}/site-policy | sites policy set | reslope_sites_write
+# sites:end
+
 ## Not abilities
 - | Protocol: OAuth and discovery, spoken by programs | GET /.well-known/oauth-authorization-server, GET /.well-known/oauth-protected-resource, GET /.well-known/oauth-protected-resource/api, GET /.well-known/oauth-protected-resource/mcp, GET /.well-known/openid-configuration, GET /oauth/jwks, GET /oauth/register, POST /oauth/register, GET /oauth/revoke, POST /oauth/revoke, GET /oauth/token, POST /oauth/token, GET /oauth/userinfo, POST /oauth/userinfo, GET /oauth/decision, POST /api/auth/backchannel-logout | not an ability | -
 - | Pages of the server ask for the token that proves a write signed with a session cookie | GET /api/v1/auth/csrf | not an ability | -

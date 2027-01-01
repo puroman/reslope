@@ -73,7 +73,7 @@ describe("writes signed with a cookie", () => {
 
   it("leaves bearer tokens and released apps as they were", async () => {
     const headers = await session();
-    expect(await code(await call("/api/v1/me/pins", { method: "POST", body: "{}", headers: { ...headers, authorization: "Bearer not-a-token" } }))).not.toBe(CSRF_REQUIRED);
+    expect(await code(await call("/api/v1/me/pins", { method: "POST", body: "{}", headers: { ...headers, authorization: "Bearer ahp_not-a-token" } }))).not.toBe(CSRF_REQUIRED);
     // Only the app opens a session that is bound to its OAuth grant.
     await rbacQuery("UPDATE sessions SET grant_id='app'");
     await rbacQuery(`INSERT INTO oauth_tokens (id,kind,grant_id,user_id,client_id,client_name,scope,resource,grant_created_at,created_at,expires_at,absolute_expires_at)

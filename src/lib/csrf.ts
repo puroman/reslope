@@ -8,7 +8,7 @@ import { safeEqual, sha256hex } from "@/lib/crypto";
 import { rbacQuery } from "@/lib/db";
 import { requestCookies } from "@/lib/http";
 import { previewSecret } from "@/lib/preview-secret";
-import { presentsToken } from "@/lib/publish-token";
+import { presentsKnownToken } from "@/lib/publish-token";
 import { isSameOrigin } from "@/lib/session";
 import { standaloneErrorPage } from "@/lib/standalone-page";
 
@@ -78,7 +78,7 @@ export async function refuseForgedWrite(request: Request, path: string): Promise
   const { method } = request;
   if (safe.test(method) || exempt.some(route => route.method === method && route.path.test(path))) return null;
   // With a token of its own a request never falls back to a cookie.
-  if (presentsToken(request) || isAdmin(request)) return null;
+  if (presentsKnownToken(request) || isAdmin(request)) return null;
   const expected = await csrfToken(request);
   if (!expected) return null;
   if (!isSameOrigin(request)) return privateJson({ error: "The request must come from this site", code: "cross_site" }, 401);

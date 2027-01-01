@@ -1,5 +1,5 @@
 import { globSync, readFileSync, writeFileSync } from "node:fs";
-import { dataMcpTools, mcpTools } from "@reslope/contracts/mcp-tools";
+import { dataMcpTools, mcpTools, siteMcpTools } from "@reslope/contracts/mcp-tools";
 import { expect, it } from "vitest";
 import { definitions } from "@/lib/administration/policy";
 import { routes } from "./fixtures/page-routes";
@@ -55,7 +55,7 @@ function registered() {
       walk(command, name + " ");
     }
   })(program, "");
-  return { uses: [...new Set(served), ...settings.map(key => "setting " + key)], tools: [...mcpTools, ...dataMcpTools].map(([name]) => name as string), commands };
+  return { uses: [...new Set(served), ...settings.map(key => "setting " + key)], tools: [...mcpTools, ...dataMcpTools, ...siteMcpTools].map(([name]) => name as string), commands };
 }
 type Registered = ReturnType<typeof registered>;
 

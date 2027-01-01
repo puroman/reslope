@@ -29,6 +29,8 @@ live in the database, so a change counts from the next request, on every server.
 | Commenter | Read and comment | No | No |
 | Viewer | Read | No | No |
 
+- Once an artifact is served on its own host name or on the domain for public shares, only its owner and administrators can
+  change what the public sees there (`site.publish`). Editors still upload versions. See [Sites](SITES.md).
 - Owners, administrators and editors can open every version. Commenters and viewers can open the latest
   and the official version.
 - A role can go to one member of the artifact's workspace, to the whole workspace, or to everyone.

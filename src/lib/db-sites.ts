@@ -2,6 +2,7 @@ import { config } from "@/lib/config";
 import { first, joinTransaction, rbacQuery, rbacTransaction, siteDataTransaction } from "@/lib/db";
 import { insertAdminLog } from "@/lib/db-admin";
 import { assertMayOwn } from "@/lib/guest";
+import { deactivate } from "@/lib/hosted-sites/publishing";
 import { toAudit, toSite, toSummary, toVersion, type InsertAuditInput, type ListViewer } from "@/lib/metadata-model";
 import type { ListingPageParams } from "@/lib/listing-page";
 import { moveRevision } from "@/lib/sharing/main";
@@ -22,7 +23,9 @@ const opens = `(SELECT COUNT(*) FROM site_views o WHERE o.site_id=s.id) + (SELEC
 const inserted = () => config.dbDriver === "postgres" ? "seq" : "rowid";
 
 const purgedTables = ["site_data", "site_connectors", "reactions", "comment_read_scopes", "comment_spaces", "site_comment_settings",
-  "site_files", "site_index", "site_texts"];
+  "site_files", "site_index", "site_texts", "hosted_sites_state", "hosted_sites_bindings", "hosted_sites_reviews", "hosted_sites_authors", "hosted_sites_publications",
+  "hosted_sites_records", "hosted_sites_revisions", "hosted_sites_slugs", "hosted_sites_schedules", "hosted_sites_media", "hosted_sites_media_uses",
+  "hosted_sites_previews", "hosted_sites_webhooks", "hosted_sites_data_moves", "hosted_sites_notes"];
 
 export function getSite(id: string): Promise<Site | null> {
   return first(toSite, "SELECT * FROM sites WHERE id=$1", id);
@@ -62,6 +65,8 @@ export async function softDeleteSite(id: string): Promise<void> {
 
 /** False once the purge has started: files may be gone already. */
 export async function restoreDeletedSite(id: string): Promise<boolean> {
+  // While it is still deleted nothing serves it, so it can never come back on a host name by itself.
+  await deactivate(rbacQuery, id, "restored", Date.now());
   const restored = await rbacQuery(
     `UPDATE sites SET deleted_at=NULL, updated_at=$1
      WHERE id=$2 AND deleted_at IS NOT NULL AND purge_started_at IS NULL AND purged_at IS NULL RETURNING id`, [Date.now(), id]);

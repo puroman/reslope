@@ -1,10 +1,13 @@
 import { ACCOUNT_HEADER } from "@reslope/contracts/features";
 import { errorResponse } from "@/lib/api-http";
+import { resolveCaller } from "@/lib/application/hosted-sites/caller";
+import { presentsAgentToken } from "@/lib/application/hosted-sites/http";
 import { assertPresentedBearerAlive, InsufficientScopeError, isAdmin, TokenRejectedError } from "@/lib/auth";
-import { rateLimit } from "@/lib/config";
+import { config, rateLimit } from "@/lib/config";
 import { sha256hex } from "@/lib/crypto";
 import { bearerChallenge, issuerFor } from "@/lib/bearer";
 import { artifactConsentScope, requiredScopeForTool, SCOPE_READ } from "@/lib/delegation/scopes";
+import { SiteError } from "@/lib/hosted-sites/errors";
 import { captureMcpMessage } from "@/lib/product-analytics";
 import { checkRateLimit, clientKey } from "@/lib/ratelimit";
 import { isSameOrigin, resolveSession } from "@/lib/session";
@@ -28,6 +31,16 @@ async function refusal(identity: Request) {
   return { code: "invalid_token", error: "The Bearer token is invalid, expired or revoked" };
 }
 
+/**
+ * An agent token or a management credential opens Sites alone. So does a token of the sign-in provider, which is how somebody gets their management
+ * credential over MCP: nothing but that exchange works with it, and the exchange checks it.
+ */
+async function admitsSites(identity: Request) {
+  if (!config.hostedSites) return false;
+  if (presentsAgentToken(identity)) return resolveCaller(identity, Date.now()).then(Boolean, error => { if (error instanceof SiteError) return false; throw error; });
+  return !!config.managementOidc && /^Bearer eyJ[\w-]+\.[\w-]+\.[\w-]+$/.test(identity.headers.get("authorization") ?? "");
+}
+
 export async function admitAgent(request: Request) {
   const { headers } = request;
   if (headers.has("origin") && !isSameOrigin(request)) return Response.json({ error: "Cross-site request rejected" }, { status: 403 });
@@ -37,9 +50,9 @@ export async function admitAgent(request: Request) {
   if (!authorization?.startsWith("Bearer ")) return challenge(request, 401, { code: "unauthorized", error: "A Bearer token is required: an OAuth access token, a personal token or the operator token" });
   const identity = new Request(request.url, { headers: { authorization } });
   for (const key of [ACCOUNT_HEADER, "host", "x-forwarded-proto"]) if (headers.has(key)) identity.headers.set(key, headers.get(key)!);
-  const operator = isAdmin(identity);
-  const session = operator ? null : await resolveSession(identity);
-  if (!operator && !session) return challenge(request, 401, await refusal(identity));
+  const operator = isAdmin(identity), agent = await admitsSites(identity);
+  const session = operator || agent ? null : await resolveSession(identity);
+  if (!operator && !agent && !session) return challenge(request, 401, await refusal(identity));
   type Message = { method?: string; params?: { name?: string; arguments?: { path?: unknown; operation_key?: unknown } } } | null;
   return (body: Message | Message[]) => {
     const tools = [body].flat().map(message => message?.method === "tools/call" ? message.params : undefined); // A batch gets the same checks as separate calls.

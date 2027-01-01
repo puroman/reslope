@@ -82,8 +82,9 @@ COPY LICENSE NOTICE ./
 COPY licenses/ ./licenses/
 # Some PaaS builders (DigitalOcean App Platform) ignore COPY --chmod, so set the bit explicitly.
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+RUN printf '#!/bin/sh\nexec bun /app/apps/api/dist/reslope-server.mjs "$@"\n' > /usr/local/bin/reslope-server
 # A checkout made with umask 077 must still work for the non-root runtime.
-RUN chmod 755 /usr/local/bin/docker-entrypoint.sh \
+RUN chmod 755 /usr/local/bin/docker-entrypoint.sh /usr/local/bin/reslope-server \
     && chmod a+r public/brand/og-badge.png public/icon.png skills/reslope/SKILL.md LICENSE NOTICE \
     && chmod -R a+rX src/content licenses
 EXPOSE 4301

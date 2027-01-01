@@ -40,6 +40,7 @@ import { allowPowers, empower, ending, parsePowers, powerList, powersLine, progr
 import { serverInfo } from "./server-info.js";
 import { settingUp } from "./setup.js";
 import { signIns } from "./sign-ins.js";
+import { runningSites } from "./sites.js";
 import { opening, readable, saveOriginal, savePicture } from "./saved-files.js";
 import { uploading } from "./uploads.js";
 import { authorText, comparing, withAuthor } from "./versions.js";
@@ -1525,6 +1526,7 @@ function assemble(io: Io = terminal, factory: Factory = (baseUrl, token) => new 
   signIns(s);
   notifying(s);
   administration(s);
+  runningSites(s);
   serverInfo(s);
   readingLinks(s);
   deleting(s);

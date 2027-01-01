@@ -7,7 +7,7 @@ export const API_VERSION_HEADER = "Reslope-Api-Version";
 export const API_VERSION = "1";
 
 const MOVED = /^\/api\/(?:admin|auth\/(?:me|logout)|authorization|collections|device|grep|me|notifications|operations|search|shares|sites|tags|tenants|uploads|users)(?=[/?]|$)/;
-const ALWAYS_V1 = /^\/api\/v1\/(?:anonymous-feed|auth\/app-session|auth\/csrf|explore|feed|instance|launch|oauth|publications|templates)(?=[/?]|$)/;
+const ALWAYS_V1 = /^\/api\/v1\/(?:anonymous-feed|auth\/app-session|auth\/csrf|explore|feed|instance|launch|oauth|publications|templates|sites|auth\/management-credential|me\/(?:agent-grants|sites|connections\/[^/]+\/agent-grant)|admin\/(?:agent-grants|domains|certificates|sites?-[a-z-]+|site-plugins|app-host)|artifacts\/[^/]+\/(?:hosts|site|site-[a-z-]+|records|media|webhooks|previews))(?=[/?]|$)/;
 
 /** Turns an address from before 0.4, such as /api/v1/tenants, into today's. Others stay as they are. */
 export function currentApiPath(path: string): string {
