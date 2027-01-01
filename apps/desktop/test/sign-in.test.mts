@@ -914,12 +914,15 @@ it("starts with a clean-up list that is damaged or cannot be written, and still 
   await signIn();
   await stop();
   const list = join(profile, "clean-up.json");
-  writeFileSync(list, `[["${listed()[0].id}","sign-`);
+  const damaged = `[["${listed()[0].id}","sign-`;
+  writeFileSync(list, damaged);
   await start();
   await showsPage(1, "Owned 13");
   assert.equal(await personIn(1), "owner@team.example.test");
   await stop();
-  rmSync(list);
+  const saved = readdirSync(profile).filter(name => name.startsWith("clean-up.json.damaged-"));
+  assert.equal(saved.length, 1);
+  assert.equal(readFileSync(join(profile, saved[0]), "utf8"), damaged);
   mkdirSync(join(list, "in the way"), { recursive: true });
   await start();
   await showsPage(1, "Owned 13");
