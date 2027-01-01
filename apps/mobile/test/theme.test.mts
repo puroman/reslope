@@ -30,7 +30,7 @@ async function compile(platform: string): Promise<Compiled> {
 
 // The colors of `native.css` as a phone gets them.
 const fixed = { paper: "#ffffff", ink: "#000000", "on-light": "#18181b", glass: "#1c1c1eb3", mark: "#23988f" };
-const shared = { light: { ...fixed, logo: "#18181b", "drawer-near": "#dcdedec9", "drawer-far": "#f9fbfb70", "drawer-solid": "#f5f6f6ef", foreground: "#18181b", primary: "#18181b", ring: "#23988f", "accent-text": "#006d66" }, dark: { ...fixed, logo: "#27272a", "drawer-near": "#101112d9", "drawer-far": "#090a0b87", "drawer-solid": "#131415ef", foreground: "#f4f4f5", primary: "#fafafa", ring: "#75ded4", "accent-text": "#75ded4" } };
+const shared = { light: { ...fixed, "drawer-near": "#dcdedec9", "drawer-far": "#f9fbfb70", "drawer-solid": "#f5f6f6ef", foreground: "#18181b", primary: "#18181b", ring: "#23988f", "accent-text": "#006d66" }, dark: { ...fixed, "drawer-near": "#101112d9", "drawer-far": "#090a0b87", "drawer-solid": "#131415ef", foreground: "#f4f4f5", primary: "#fafafa", ring: "#75ded4", "accent-text": "#75ded4" } };
 const shadows = { light: ["#09090b1a", "#09090b0f"], dark: ["#00000080", "#0000004d"] };
 // Each system's own colors.
 const own = {

@@ -1,5 +1,5 @@
 import { instanceBrand } from "@reslope/contracts/brand-card";
-import browserColors from "./design/browser-colors.json" with { type: "json" };
+import browserColors from "@reslope/contracts/browser-colors.json" with { type: "json" };
 import { mountPath } from "@reslope/contracts/mount-path";
 
 export const platformCopy = {

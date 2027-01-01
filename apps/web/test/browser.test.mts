@@ -1605,7 +1605,7 @@ test("private shortcuts open the intended reader, recover without disclosing it 
   const ready = async (title: string) => {
     const frame = await frameOf(await page.waitForSelector(`iframe[aria-label="Preview of ${title}"]`));
     await frame.waitForSelector("h1");
-    assert.equal(await page.title(), "Reslope");
+    assert.equal(await page.title(), "Sample Workspace");
     assert.equal(await page.$(".lib-grid"), null);
     assert.equal(await page.$eval("iframe", item => item.getAttribute("sandbox")!.includes("allow-same-origin")), false);
   };
@@ -1644,7 +1644,7 @@ test("private shortcuts open the intended reader, recover without disclosing it 
   assert.equal(await page.$eval("[role=dialog] bdi", element => element.textContent), "My dashboard");
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
   const manifest = await page.evaluate(async () => (await fetch(document.querySelector<HTMLLinkElement>('[rel=manifest]')!.href)).json());
-  assert.equal(manifest.name, "Reslope");
+  assert.equal(manifest.name, "Sample Workspace");
   assert.equal(manifest.start_url, new URL(launch).pathname + "?icon=blue");
   assert.match(manifest.icons[0].src, /blue-192\.png$/);
   assert.ok(!JSON.stringify(manifest).includes("My dashboard"));

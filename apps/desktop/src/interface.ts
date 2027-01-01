@@ -37,8 +37,9 @@ export function serveFiles({ protocol }: Session, { origin }: Server) {
 }
 
 /** The page itself. It learns where the server is mounted, for example at /tools. */
-export function interfacePage({ base }: Server) {
+export function interfacePage({ base }: Server, colors: string) {
   const path = base.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
-  const html = page.replace('name="reslope-base-path" content=""', () => `name="reslope-base-path" content="${path}"`);
+  const html = page.replace('name="reslope-base-path" content=""', () => `name="reslope-base-path" content="${path}"`)
+    .replace("</head>", () => `<style id="server-look">${colors}</style></head>`);
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": policy, "cache-control": "no-store" } });
 }

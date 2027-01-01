@@ -21,6 +21,7 @@
     "./sharing/share-panel": "./sharing/share-panel.tsx",
     "./cn": "./cn.ts",
     "./design": "./design/index.ts",
+    "./design/tokens.min.css": "./design/tokens.min.css",
     "./design/tokens.css": "./design/tokens.css",
     "./design/native.css": "./design/native.css",
     "./design/window.css": "./design/window.css",

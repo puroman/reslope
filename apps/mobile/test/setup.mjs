@@ -1,6 +1,7 @@
 // Bun cannot read React Native's own source, so component tests draw with its web version in jsdom.
 // They prove what a screen shows and does. How it looks and feels on a phone needs a device.
 import { mock } from "bun:test";
+import { plugin } from "bun";
 import { JSDOM } from "jsdom";
 import { cloneElement, createContext, createElement, useContext, useEffect, useImperativeHandle, useLayoutEffect, useReducer, useRef } from "react";
 
@@ -9,6 +10,8 @@ Object.assign(globalThis, { window, document: window.document, IS_REACT_ACT_ENVI
 for (const name of ["navigator", "Node", "HTMLElement", "ShadowRoot", "Event", "MouseEvent", "ResizeObserver", "getComputedStyle"]) {
   if (window[name]) globalThis[name] ??= window[name];
 }
+// Metro gives a picture as what Image takes.
+plugin({ name: "pictures", setup: build => { build.onLoad({ filter: /\.png$/ }, ({ path: uri }) => ({ loader: "object", exports: { uri } })); } });
 const web = await import("react-native-web");
 // As a phone names it.
 window.HTMLTextAreaElement.prototype.setSelection = window.HTMLTextAreaElement.prototype.setSelectionRange;
@@ -328,7 +331,8 @@ globalThis.theme = { asked: undefined, behind: undefined, dark: false };
 mock.module("expo-system-ui", () => ({ setBackgroundColorAsync: async () => { theme.behind = theme.asked; } }));
 /** A color is its name here. The two that a system makes its own bars by are real. */
 const variable = name => name.startsWith("--color-") ? { "--color-paper": "#ffffff", "--color-ink": "#000000" }[name] ?? name.replace("--color-", "") : 16;
-mock.module("uniwind", () => ({ Uniwind: { setTheme: name => { theme.asked = name; }, getCSSVariable: variable }, useCSSVariable: names => names.map(variable) }));
+mock.module("react-native-svg", () => ({ default: "svg", Path: "path" }));
+mock.module("uniwind", () => ({ Uniwind: { updateCSSVariables: (mode, values) => { (theme.variables ??= {})[mode] = values; }, setTheme: name => { theme.asked = name; }, getCSSVariable: variable }, useCSSVariable: names => names.map(variable) }));
 
 /** What the web view was told last. */
 globalThis.webView = { scripts: [] };

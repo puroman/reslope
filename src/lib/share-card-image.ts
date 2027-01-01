@@ -6,11 +6,14 @@ import { rbacQuery } from "@/lib/db";
 import { thumbnailCardKey } from "@/lib/share-card";
 import { getThumbnails } from "@/lib/storage";
 import { config } from "@/lib/config";
+import { instanceIcons } from "@reslope/contracts/icons";
 import { BRAND_CARD_SIZE, SITE_NAME } from "@reslope/contracts/brand-card";
 
 let badge: Promise<Buffer> | null = null;
 let icon: Promise<Buffer> | null = null;
 function badgeImage() {
+  const { mark, color } = config.instanceLook.values;
+  if (mark) return sharp(Buffer.from(instanceIcons({ mark, color }).square(64))).png().toBuffer();
   if (config.instanceDisplayName === SITE_NAME) return badge ??= readFile(join(process.cwd(), "public/brand/og-badge.png"));
   return icon ??= sharp(join(process.cwd(), "public/icon.png")).resize(64, 64).png().toBuffer();
 }

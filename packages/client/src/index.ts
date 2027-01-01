@@ -6,19 +6,14 @@ import type { ArtifactMetadata, BrowserAuthorization, BrowserAccount, BrowserIde
 import { commentScopeSchema } from "@reslope/contracts/discussions/contracts";
 import type { AnonymousFeedPage, ExploreFilters, ExplorePage, FeedFilters, FeedPage } from "@reslope/contracts/directory";
 import { serverVersion, type ServerFeature } from "@reslope/contracts/features";
+export { generate, instanceStyles, markColor, type InstanceTheme } from "@reslope/contracts/look";
+export { BRAND_MARK, SITE_COLOR as BRAND_COLOR } from "@reslope/contracts/brand-card";
+export { instanceLook, readLooks, updateLook, type InstanceLook } from "./looks";
+import { instanceLook } from "./looks";
 import { browserAnalytics, type PublicInstance } from "@reslope/contracts/instance";
 
-export class ArtifactApiError extends Error {
-  readonly status: number;
-  readonly code?: string;
-
-  constructor(status: number, message: string, code?: string) {
-    super(message);
-    this.name = "ArtifactApiError";
-    this.status = status;
-    this.code = code;
-  }
-}
+import { ArtifactApiError } from "./error";
+export { ArtifactApiError };
 
 type BrowserSession = { cookie: string; protocol: "http" | "https" };
 
@@ -195,8 +190,7 @@ export function createArtifactClient(options: { baseUrl: string; fetch?: typeof 
       const analytics = browserAnalytics(data.analytics);
       return {
         displayName: data.displayName,
-        // The path of a drawing and nothing else.
-        ...(typeof data.mark === "string" && /^[\d\s,.a-zA-Z+-]{1,4000}$/.test(data.mark) ? { mark: data.mark } : {}),
+        ...instanceLook(data),
         ...serverVersion(data),
         ...(analytics ? { analytics } : {}),
         ...(typeof data.signInEnabled === "boolean" ? { signInEnabled: data.signInEnabled } : {}),

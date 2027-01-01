@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { tint } from "../../apps/desktop/src/app/tint.ts";
-import { checkDesktop, checkPalettes, generate, themes } from "./palette.mjs";
+import { checkDesktop, checkPalettes, generate, instanceStyles, themes } from "./palette.mjs";
 import { checkWebsite } from "./tokens.mjs";
 
 test("emits deterministic stylesheets for the approved palette", () => {
@@ -137,7 +137,7 @@ test("gives an iPhone the web's colors and shadows, and Android the same but for
     const shared = values(block(native, `@variant ${mode}`));
     const [ios, android] = systems.map(system => Object.fromEntries(Object.entries(shared)
       .map(([name, value]) => [name, value.replace(/var\(--([\w-]+)\)/, (_, source) => system[source])])));
-    const phoneOnly = Object.fromEntries(["accent-text", "sheet", "grouped", "tone", "paper", "ink", "on-light", "glass", "mark", "logo", "drawer-near", "drawer-far", "drawer-solid"].map(name => [`color-${name}`, ios[`color-${name}`]]));
+    const phoneOnly = Object.fromEntries(["accent-text", "sheet", "grouped", "tone", "paper", "ink", "on-light", "glass", "mark", "drawer-near", "drawer-far", "drawer-solid"].map(name => [`color-${name}`, ios[`color-${name}`]]));
     assert.deepEqual(ios, { ...expected, ...phoneOnly, "shadow-float": ios["shadow-float"] });
     assert.equal(phoneOnly["color-sheet"], expected["color-card"]);
     for (const name of ["background", "muted", "bg-active", "sheet", "grouped", "tone"]) assert.notEqual(android[`color-${name}`], ios[`color-${name}`], `${mode} ${name}`);
@@ -164,4 +164,28 @@ test("gives native screens the web's radii and phone type", () => {
 test("takes a look without a theme as neutral, and names the themes when one is unknown", () => {
   assert.deepEqual(generate({ accent: "#2563eb" }).files, generate({ accent: "#2563eb", theme: "neutral" }).files);
   assert.throws(() => generate({ accent: "#2563eb", theme: "beige" }), /There is no theme "beige"\. The themes are neutral, /);
+});
+
+test("the instance sheet adds precisely the changed colors to the bundled rules", () => {
+  assert.equal(instanceStyles(), "");
+  const rules = css => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selector, body]) =>
+    [selector.replace(/\s+/g, ""), Object.fromEntries(Object.entries(values(body)).map(([name, value]) => [name, value.replace(/\s+/g, "")]))]);
+  const defaults = rules(generate().colors);
+  for (const options of [{ color: "#1e3a8a" }, { theme: "cool" }, { color: "#1e3a8a", theme: "warm" }]) {
+    const full = rules(generate({ accent: options.color, theme: options.theme }).colors);
+    const changes = full.map(([selector, values], index) => [selector,
+      Object.fromEntries(Object.entries(values).filter(([name, value]) => value !== defaults[index][1][name]))]);
+    assert.deepEqual(rules(instanceStyles(options)), changes.filter(([, values]) => Object.keys(values).length));
+  }
+});
+
+test("gives the server's own pages the colors of the web and no others", () => {
+  const { files, server } = generate(), web = files["tokens.css"], tokens = JSON.parse(server);
+  const [light, dark] = [":root", 'html[data-theme="dark"]'].map(selector => values(block(web, selector)));
+  const named = [...tokens.page.style.matchAll(/--([\w-]+):([^;}]+)/g)].map(([, name, value]) => [name, value]), once = named.length / 3;
+  named.forEach(([name, value], at) => assert.equal(value, (at < once ? light : dark)[name], name));
+  // White paper, no color at all, the pixels that scripts compare, and the mark of a comment with its shadow.
+  const known = new Set(["#ffffff", "#0000", "rgba(0, 0, 0, 0)", "rgb(255, 255, 255)", "#0003", tokens.comment.tint, light.ring, light.foreground]);
+  const colors = JSON.stringify({ ...tokens, page: { ...tokens.page, style: "" } }).match(/#[\da-f]{3,8}\b|(?:rgba?|oklch)\([^)]*\)/gi);
+  assert.deepEqual(colors.filter(color => !known.has(color)), []);
 });

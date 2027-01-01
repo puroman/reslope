@@ -1,3 +1,5 @@
+import { instanceLook } from "@reslope/contracts/instance-look";
+import tokens from "./server-tokens.generated.json" with { type: "json" };
 import path from "node:path";
 import { SITE_NAME } from "@reslope/contracts/brand-card";
 import { DEFAULT_RETRIEVAL_BUDGETS } from "@reslope/contracts/retrieval";
@@ -71,6 +73,13 @@ const defaults = policyView(environmentValue);
 let local = false;
 /** Called by the local entry only. No setting can switch a hosted server into local mode. */
 export function enterLocalMode(on = true) { local = on; }
+// Validate before listening and reuse the checked palette across requests.
+function readLook(color: string, theme: string, mark: string) {
+  const { values, styles, serverTokens } = instanceLook(color, theme, mark);
+  const comment: typeof tokens.comment = serverTokens ? JSON.parse(serverTokens).comment : tokens.comment;
+  return { color, theme, mark, values, styles, comment };
+}
+let look: ReturnType<typeof readLook> | undefined;
 export const config = {
   get localMode() { return local; },
   get createPolicy() { return defaults.createPolicy; },
@@ -144,6 +153,14 @@ export const config = {
   get posthogIdentifyDomains(): readonly string[] { return csv("POSTHOG_IDENTIFY_DOMAINS").map(domain); },
   get posthogBrowser() { return lower("POSTHOG_BROWSER") !== "off"; },
   get instanceDisplayName() { return text("INSTANCE_DISPLAY_NAME") || SITE_NAME; },
+  get instanceColor() { return text("INSTANCE_COLOR"); },
+  get instanceTheme() { return text("INSTANCE_THEME"); },
+  get instanceMark() { return text("INSTANCE_MARK"); },
+  get instanceLook() {
+    const { instanceColor: color, instanceTheme: theme, instanceMark: mark } = this;
+    if (!look || look.color !== color || look.theme !== theme || look.mark !== mark) look = readLook(color, theme, mark);
+    return look;
+  },
   get apiHost() { return text("API_HOST") || "127.0.0.1"; },
   get apiPort() { return text("API_PORT") || "4301"; },
   get packageWorkerEnabled() { return toggle("PACKAGE_WORKER", text("PACKAGE_WORKER") || "on"); },

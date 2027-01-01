@@ -5,7 +5,7 @@ import { GestureDetector, GestureHandlerRootView, usePanGesture, usePinchGesture
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { t } from "@/i18n";
-import { fixedColor } from "@/theme";
+import { fixedColor, motion } from "@/theme";
 import { Again } from "./again";
 import { Picture } from "./picture";
 import { Round } from "./round";
@@ -61,7 +61,7 @@ function Zoomed({ address, label, size, room, bars, sides, onError }: Omit<FullP
     maxDistance: 30,
     onActivate: ({ x, y }) => {
       const at = { x: x - room.width / 2, y: y - room.height / 2 }, now = place.get();
-      place.set(withTiming(zoom(now, now.scale > 1 ? 0 : 2.5, at, at, fitted, room, most)));
+      place.set(withTiming(zoom(now, now.scale > 1 ? 0 : 2.5, at, at, fitted, room, most), { duration: motion.slow }));
     },
   });
   const look = useAnimatedStyle(() => { const { scale, x, y } = place.get(); return { transform: [{ translateX: x }, { translateY: y }, { scale: scale * fitted.width / drawn }] }; });

@@ -1,12 +1,18 @@
-import { appStylelint, designStylelint, designStylelintPlugins, marketingStylelint } from "./scripts/design/stylelint.mjs";
+import { ownStyles } from "./scripts/design/exceptions.mjs";
+import { appStylelint, demoStylelint, designStylelint, designStylelintPlugins, marketingStylelint } from "./scripts/design/stylelint.mjs";
 
 export default {
   plugins: designStylelintPlugins,
   rules: {},
-  ignoreFiles: ["**/node_modules/**", "**/dist/**", "packages/ui/design/{tokens,tokens.min,native,window}.css"],
+  ignoreFiles: ["**/node_modules/**", "**/dist/**", "public/vendor/**", "apps/mobile/{android,ios}/**", ...Object.keys(ownStyles)],
   overrides: [
-    designStylelint(["apps/{web,desktop}/src/**/*.css", "packages/ui/**/!(marketing).css"]),
-    appStylelint(["{apps,packages}/**/!(marketing).css"]),
-    marketingStylelint(["packages/ui/design/marketing.css", "website/src/*.css"]),
+    // Every stylesheet, so that a new folder is under the rules from its first file.
+    designStylelint(["**/*.css"]),
+    appStylelint(["**/*.css"]),
+    // The website has the same measurements and its own kit.
+    marketingStylelint(["packages/ui/design/marketing.css", "website/src/**/*.css"]),
+    demoStylelint(["website/app/**/*.css"]),
+    // The parts of the catalogue for a page that the server draws alone. They carry its names.
+    { files: ["src/lib/standalone-page.css"], rules: { "selector-class-pattern": null } },
   ],
 };

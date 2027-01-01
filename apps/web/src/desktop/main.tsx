@@ -1,7 +1,8 @@
 import "virtual:page-start";
 import "../tailwind.css";
 import "@reslope/ui/design/tokens.css";
-import { createArtifactClient } from "@reslope/client";
+import { createArtifactClient, instanceLook } from "@reslope/client";
+import { instanceStyles } from "@reslope/contracts/look";
 import { listenForBackSteps } from "@reslope/ui/comments/use-back-step";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, redirectDocument, type RouteObject } from "react-router";
@@ -22,6 +23,23 @@ import "../fonts.css";
 if (navigator.platform.startsWith("Mac")) document.documentElement.dataset.window = "mac";
 const basePath = document.querySelector<HTMLMetaElement>('meta[name="reslope-base-path"]')!.content;
 const publicBase = window.location.origin + basePath;
+// This page and the strip use the same checked values. The app supplies the last
+// colors in the document, before the first frame or any answer from the server.
+let sheet: CSSStyleSheet | undefined;
+function showLook(instance: unknown) {
+  const look = instanceLook(instance), value = JSON.stringify(look);
+  if (document.documentElement.dataset.look === value) return;
+  if (look.color || look.theme) {
+    if (!sheet) {
+      sheet = new CSSStyleSheet();
+      document.adoptedStyleSheets.push(sheet);
+    }
+    sheet.replaceSync(instanceStyles(look));
+  } else sheet?.replaceSync("");
+  document.getElementById("server-look")?.remove();
+  document.documentElement.dataset.look = value;
+}
+
 const apiClient = createArtifactClient({ baseUrl: publicBase });
 const loadPage = createPageLoader({
   // The agent guide and the approvals open in the browser, so their text, settings and requests are not read.
@@ -46,7 +64,10 @@ const router = createBrowserRouter(routes(keepLibrary(async (request, page, ...r
   if (!("instance" in data) && data.page !== "not-found" && data.page !== "unavailable") {
     data.instance = await apiClient.instance(AbortSignal.any([request.signal, AbortSignal.timeout(5000)])).catch(() => undefined);
   }
-  if (!request.signal.aborted) opened ??= page;
+  if (!request.signal.aborted) {
+    if (data.instance) showLook(data.instance);
+    opened ??= page;
+  }
   return data;
 }, () => router)).map(route => ({ ...route, HydrateFallback: Loading } as RouteObject)), { basename: basePath || "/" });
 

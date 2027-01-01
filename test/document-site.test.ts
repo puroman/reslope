@@ -187,6 +187,12 @@ describe("Stored viewer upgrades", () => {
     ["invalid fields", record('{"file":1}')],
   ])("declines to rebuild a page with %s", (_, source) => expect(refreshDocumentWrapper(source)).toBeNull());
 
+  it("gives an older download page the colors of today and keeps its words", () => {
+    const [{ bytes }] = buildDocumentWrapperFiles({ format: "docx", originalName: "Plan.docx", originalRelpath: "original/Plan.docx" } as never, 2048, null, "No preview.");
+    const today = new TextDecoder().decode(bytes), older = today.replace(/<style>[\s\S]*?<\/style>/, "<style>\nbody { background: navy; }\n</style>");
+    expect(refreshDocumentWrapper(older)).toBe(today);
+  });
+
   it("upgrades an archived entry at read time and injects its base", async () => {
     const name = "渡轮.pdf";
     const { site, version } = await createSite(file(name));

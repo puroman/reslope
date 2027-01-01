@@ -37,6 +37,8 @@ export function ShortcutPreview({ icon, title }: { icon: ShortcutIcon; title: st
 }
 
 function Artwork({ icon, small }: { icon: ShortcutIcon; small?: boolean }) {
+  const { mark, path } = useUi();
+  if (!import.meta.env.VITE_DESKTOP && icon === "reslope" && typeof mark === "string") return <img width={small ? 32 : 64} height={small ? 32 : 64} alt="" src={path("/icon.png")} />;
   return <img width={small ? 32 : 64} height={small ? 32 : 64} alt=""
     src={"data:image/svg+xml," + encodeURIComponent(shortcutArtwork(icon, 192))} />;
 }
@@ -44,17 +46,18 @@ function Artwork({ icon, small }: { icon: ShortcutIcon; small?: boolean }) {
 export function ShortcutEditor({ slug, viewer, close, finalFocus }: {
   slug: string; viewer: { identityDigest: string } | { userId: string; siteId: string }; close: () => void; finalFocus?: RefObject<HTMLElement | null>;
 }) {
-  const { t, request } = useUi(), { add } = useToast();
+  const { t, request, siteName, mark } = useUi(), { add } = useToast();
   const { create, platform } = useContext(DesktopShortcut) ?? {};
   const label = useShortcutLabel();
   const state = useContext(DocumentContext);
   const [personalized, personalize] = useState(false);
-  const [name, rename] = useState("Reslope");
+  const defaultName = create ? "Reslope" : siteName;
+  const [name, rename] = useState(defaultName);
   const [choice, choose] = useState<ShortcutIcon>("reslope");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
-  const icon = personalized ? choice : "reslope", title = personalized ? name.trim() : "Reslope";
-  const labels = { reslope: t("Reslope ring"), blue: t("Blue graph"), green: t("Green check") };
+  const icon = personalized ? choice : "reslope", title = personalized ? name.trim() : defaultName;
+  const labels = { reslope: typeof mark === "string" ? siteName : t("Reslope ring"), blue: t("Blue graph"), green: t("Green check") };
   async function submit() {
     if (!title || busy) return;
     setBusy(true);
@@ -92,7 +95,7 @@ export function ShortcutEditor({ slug, viewer, close, finalFocus }: {
       if (!ticket || ticket.slug !== slug || "siteId" in viewer && ticket.id !== viewer.siteId) throw new Error();
       const address = launchUrl({ server, id: ticket.id, account: ticket.account }) + iconQuery(icon);
       // The browser's rename field is local. Never send the suggested name in a link, manifest or request.
-      if (personalized && title !== "Reslope") sessionStorage.setItem("reslope:install:" + address, title);
+      if (personalized && title !== defaultName) sessionStorage.setItem("reslope:install:" + address, title);
       if (location.origin + location.pathname + location.search === address) {
         // Setting just the fragment would leave the editor open and forward the hint to the preview.
         history.replaceState(history.state, "", address + "#install");

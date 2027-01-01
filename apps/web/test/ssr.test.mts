@@ -124,9 +124,12 @@ for (const basePath of ["", "/team/artifacts"]) {
     const missing = await fetch(base + "/missing");
     assert.equal(missing.status, 404);
     assertShellHeaders(missing);
-    assert.equal(api.requests.length, beforeMissing);
+    const missingReads = api.requests.slice(beforeMissing);
+    assert.deepEqual(missingReads.map(request => request.path), ["/internal/api/v1/instance"]);
+    assert.ok(!missingReads[0]!.cookie && !missingReads[0]!.authorization);
     assert.equal(missing.headers.get("x-robots-tag"), "noindex");
     const missingHtml = await missing.text();
+    assert.ok(missingHtml.includes("Sample Workspace"));
     assert.match(missingHtml, /<h1[^>]*>Page not found<\/h1>/);
     assert.ok(missingHtml.includes(`href="${basePath || "/"}"`));
     assert.equal((await fetch(base + "/publish")).status, 404);
@@ -862,14 +865,14 @@ test("shortcut manifests distinguish mounts, accounts and artifacts without read
     assert.equal(page.headers.get("x-robots-tag"), "noindex, nofollow");
     assert.match(page.headers.get("cache-control")!, /no-store/);
     const html = await page.text();
-    assert.match(html, /<title>Reslope<\/title>/);
-    assert.doesNotMatch(html, /Sample Workspace|Planning notes|Sample Member|reslope_session|\/api\/preview/);
+    assert.match(html, /<title>Sample Workspace<\/title>/);
+    assert.doesNotMatch(html, /Planning notes|Sample Member|reslope_session|signInDomains|analytics|\/api\/preview/);
     const href = html.match(/rel="manifest" href="([^"]+)"/)?.[1];
     assert.equal(href, launch + "/manifest.webmanifest");
     const response = await fetch(origin + href);
     assert.match(response.headers.get("content-type")!, /application\/manifest\+json/);
     const manifest = await response.json();
-    assert.equal(manifest.name, "Reslope");
+    assert.equal(manifest.name, "Sample Workspace");
     assert.equal(manifest.start_url, launch);
     assert.equal(manifest.scope, launch);
     assert.equal(manifest.id, launch);
@@ -884,7 +887,7 @@ test("shortcut manifests distinguish mounts, accounts and artifacts without read
   }
   assert.equal(ids.size, 3);
   assert.equal((await fetch(origin + basePath + "/launch/wrong/account/manifest.webmanifest")).status, 404);
-  assert.deepEqual(api.requests, []);
+  assert.ok(api.requests.every(r => r.path === "/api/v1/instance" && !r.cookie && !r.authorization));
 });
 
 test("the shortcut reader rejects stale versions, substituted metadata and mismatched bindings", async t => {

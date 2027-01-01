@@ -1,3 +1,10 @@
+import identity from "./identity.json" with { type: "json" };
+import { markColor } from "./look.mjs";
+
+export function instanceIcons({ mark, color = identity.color, displayName = identity.name }) {
+  return drawings({ ...identity, name: displayName, mark, color: markColor(color) });
+}
+
 /** The drawings with the installation's mark, as SVG. `scripts/brand-assets.mjs` writes them to files. */
 const TILE = "#18171a";
 const TILE_DARK_MODE = "#2b2a2e"; // the tile on a dark browser tab, lifted so its edge still reads

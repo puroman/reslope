@@ -1,3 +1,4 @@
+import { config } from "@/lib/config";
 import tokens from "@/lib/server-tokens.generated.json" with { type: "json" };
 import { z } from "zod";
 import { rbacQuery } from "@/lib/db";
@@ -111,20 +112,22 @@ export function autoCard(site: { title: string; description?: string | null; tag
 const preview = tokens.preview;
 
 export function renderCardHtml(card: PreviewCard): string {
-  const accent = card.accent ?? preview.accent;
+  const { styles } = config.instanceLook;
+  const accent = card.accent ?? "var(--ring)";
   const image = card.image ? `<figure class="visual"><img src="data:${imageMime(card.image)};base64,${card.image}" alt=""></figure>` : "";
   const facts = card.facts?.length ? `<ul class="facts">${card.facts.map((fact) => `<li>${escape(fact)}</li>`).join("")}</ul>` : "";
   const size = card.headline.length > 48 ? preview.longTitle : preview.title;
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=1280"><style>
-*{box-sizing:border-box}html,body{margin:0;background:${preview.canvas};color:${preview.text};overflow:hidden}
+  return `<!doctype html><html lang="en" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=1280"><style>
+${tokens.page.style}
+*{box-sizing:border-box}html,body{margin:0;background:var(--background);color:var(--foreground);overflow:hidden}
 body{font:400 22px/1.4 ui-sans-serif,-apple-system,"Segoe UI",system-ui,"Noto Sans",sans-serif}
 .frame{width:1280px;height:800px;padding:80px 88px;display:grid;grid-template-columns:${image ? "1fr 1fr" : "1fr"};gap:64px;align-items:center;border-top:14px solid ${accent}}
-.kind{font-size:${preview.label};font-weight:600;letter-spacing:${preview.tracking};text-transform:uppercase;color:${accent}}
+.kind{font-size:${preview.label};font-weight:600;letter-spacing:${preview.tracking};text-transform:uppercase;color:${card.accent ?? "var(--foreground)"}}
 h1{margin:16px 0 24px;font-size:${size};line-height:1.05;font-weight:700;letter-spacing:${preview.titleTracking};overflow-wrap:anywhere}
-.summary{margin:0;font-size:${preview.summary};color:${preview.quiet};max-width:${image ? 520 : 1000}px}
+.summary{margin:0;font-size:${preview.summary};color:var(--muted-foreground);max-width:${image ? 520 : 1000}px}
 .facts{display:flex;flex-wrap:wrap;gap:12px;margin:40px 0 0;padding:0;list-style:none}
-.facts li{padding:8px 18px;border:2px solid ${preview.border};border-radius:${preview.pill};font-size:${preview.label};color:${preview.quiet}}
-.visual{margin:0;height:600px;border-radius:${preview.radius};background:${tokens.paper};border:1px solid ${preview.border};overflow:hidden}
+.facts li{padding:8px 18px;border:2px solid var(--border);border-radius:${preview.pill};font-size:${preview.label};color:var(--muted-foreground)}
+.visual{margin:0;height:600px;border-radius:${preview.radius};background:${tokens.paper};border:1px solid var(--border);overflow:hidden}
 .visual img{width:100%;height:100%;object-fit:cover;object-position:top center}
-</style></head><body><main class="frame"><section>${card.kind ? `<div class="kind">${escape(card.kind)}</div>` : ""}<h1>${escape(card.headline)}</h1>${card.summary ? `<p class="summary">${escape(card.summary)}</p>` : ""}${facts}</section>${image}</main></body></html>`;
+</style>${styles ? `<style>${styles}</style>` : ""}</head><body><main class="frame"><section>${card.kind ? `<div class="kind">${escape(card.kind)}</div>` : ""}<h1>${escape(card.headline)}</h1>${card.summary ? `<p class="summary">${escape(card.summary)}</p>` : ""}${facts}</section>${image}</main></body></html>`;
 }

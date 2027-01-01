@@ -1,4 +1,6 @@
-import { ArtifactApiError } from "@reslope/client";
+import { useLibraryLook } from "@/theme";
+import looks from "./server-looks.json";
+import { ArtifactApiError, instanceLook } from "@reslope/client";
 import { Directory, File, Paths } from "expo-file-system";
 import { Link, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useState, type ComponentProps, type ReactElement, type ReactNode } from "react";
@@ -43,6 +45,7 @@ const waiting = (reason: "closed" | "declined" | "offline") => <SignInWaiting ad
 function Current({ signedIn, searchFor, collections }: { signedIn?: boolean; searchFor?: string; collections?: boolean }) {
   const { current } = useData().accounts;
   const [adding, setAdding] = useState(false);
+  useLibraryLook(adding ? undefined : current);
   if (adding) return <SignIn adding={{ onCancel: () => setAdding(false), onSignedIn: () => setAdding(false) }} />;
   return <Library key={current!.id} library={current!} signedIn={signedIn} searchFor={searchFor} initialCollections={collections} onAddServer={() => setAdding(true)} onAccount={() => {}} onSettings={() => {}} onNotifications={() => {}} onTemplate={() => {}} onFolder={() => {}} onOffline={() => {}} onCopy={() => {}} />;
 }
@@ -59,6 +62,9 @@ function Leaving() {
 const only = (library: Shown) => ({ libraries: [library], current: library });
 const expired = { accounts: only({ ...team, expired: true }), copies: { ...sampleData.copies, count: () => 0 } };
 const two = { accounts: { libraries: [team, studio], current: team } };
+const custom = { accounts: { ...two.accounts, looks: new Map([
+  [team.baseUrl, instanceLook(looks.team)], [studio.baseUrl, instanceLook(looks.studio)],
+]) } };
 /** Not in the prototype. */
 const long = { accounts: only({ ...team, name: "Harbour Print and Northwind Supplies, shared library" }) };
 
@@ -138,6 +144,9 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "first-declined": { screen: waiting("declined") },
   "first-no-answer": { screen: waiting("offline") },
   "first-done": { screen: <Current signedIn /> },
+  "server-library": { screen: <Current />, data: custom },
+  "server-drawer": { screen: <Current />, data: custom, tap: ["Open sidebar. Team, alex@example.test", "Settings"] },
+  "server-settings": { screen: <Settings onAccount={() => {}} onAddServer={() => {}} onLicenses={() => {}} />, data: custom },
   "accounts-one": { screen: <Current />, tap: ["Open sidebar. Team, alex@example.test", "Settings"] },
   "accounts-two": { screen: <Current />, data: two, tap: ["Open sidebar. Team, alex@example.test", "Settings"] },
   "accounts-long": { screen: <Current />, data: long },
@@ -176,19 +185,19 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "library-none": { screen: <Current searchFor="inventory" />, tap: [search, "No results for “inventory”"] },
   // Short, so that the end is on the screen.
   "library-tail": { screen: <Current />, data: { readArtifacts: async (_, page) => page ? { ok: false, reason: "offline" } : { ok: true, more: true, pinned: [], items: library("team").items.slice(-1) } } },
-  "reader-controls": { screen: artifact, data: preview(served), tap: ["Show controls, 2 unread", "Back"] },
-  "reader-controls-over-dark": { screen: artifact, data: preview(`${served}dark/`), tap: ["Show controls, 2 unread", "Back"] },
+  "reader-controls": { screen: artifact, data: preview(served), tap: ["Full screen", "Show controls, 2 unread"] },
+  "reader-controls-over-dark": { screen: artifact, data: preview(`${served}dark/`), tap: ["Full screen", "Show controls, 2 unread"] },
   // "Like" is in the menu behind "More".
-  "reader-like": { screen: artifact, data: preview(served), tap: ["Show controls, 2 unread", "Back"] },
-  "reader-like-failed": { screen: artifact, data: { ...preview(served), ...comments({ likes: { read: async () => ({ count: 12, liked: false }), save: async () => { throw new Error("No route"); } } }) }, tap: ["Show controls, 2 unread", "Back"] },
+  "reader-like": { screen: artifact, data: preview(served), tap: ["More", "Keep offline"] },
+  "reader-like-failed": { screen: artifact, data: { ...preview(served), ...comments({ likes: { read: async () => ({ count: 12, liked: false }), save: async () => { throw new Error("No route"); } } }) }, tap: ["More", "Keep offline"] },
   "reader-official": { screen: report("v3"), data: preview(served), tap: ["Q3 revenue review", "Official · v3. Versions"] },
   "reader-older": { screen: report("v2"), data: preview(served), tap: ["Q3 revenue review", "Older · v2. Versions"] },
   "reader-versions": { screen: report("v3"), data: preview(served), tap: ["Official · v3. Versions", "Version 4, You, 2 hours ago"] },
-  "reader-versions-noanswer": { screen: report("v3"), data: { ...preview(served), readVersions: async () => ({ ok: false, reason: "unreachable" }) }, tap: ["Show controls, 2 unread", "More"] },
+  "reader-versions-noanswer": { screen: report("v3"), data: { ...preview(served), readVersions: async () => ({ ok: false, reason: "unreachable" }) }, tap: ["More", "Versions"] },
   // Without an address there is no page to show either.
   "reader-stopped": { screen: <ArtifactView address="" page="" onLink={() => {}} onFail={() => {}} /> },
   // A tap on the page does nothing here. The picture waits for the button then.
-  "reader-artifact": { screen: artifact, data: preview(served), tap: ["Q3 revenue review", "Show controls, 2 unread"] },
+  "reader-artifact": { screen: artifact, data: preview(served), tap: ["Q3 revenue review", "Full screen"] },
   "reader-missing": unopened("missing"),
   "reader-passcode": { screen: artifact, data: asksPasscode },
   "reader-empty": { screen: artifact, data: asksPasscode, tap: ["Open", "Enter the passcode."] },
@@ -200,7 +209,7 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "reader-deadlink": { screen: artifact, data: preview(served), tap: ["Next page", "Go to the first page"] },
   "reader-dialog": { screen: <ArtifactView address={served} page="sample" onLink={() => {}} onFail={() => {}} />, tap: ["Remove row", "Message from this artifact"] },
   "offline-copy": { screen: artifact, data: kept },
-  "offline-copycontrols": { screen: artifact, data: kept, tap: ["Show controls", "Share, not available offline"] },
+  "offline-copycontrols": { screen: artifact, data: kept, tap: ["Full screen", "Show controls"] },
   "offline-library": { screen: <Current />, ...answer("offline", {}) },
   "offline-problem": { screen: <Current />, ...answer("refused", {}) },
   "offline-list": { screen: <Offline onOpen={() => {}} />, data: two },

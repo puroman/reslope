@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useRef, type ComponentRef, type ReactNode, type RefObject } from "react";
 import { Platform, ScrollView, Text, useWindowDimensions, View, type LayoutRectangle, type ScrollViewProps } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { spaceStep } from "@/theme";
 import { usePageStart, useTopSpace } from "./header";
 import { Icon } from "./icon";
 import type { IconName } from "./icons";
@@ -40,7 +41,7 @@ export function Centered({ icon, kind, title, text, refreshControl, reveal, fiel
   return (
     // With large text it does not fit on the screen.
     <ScrollView ref={page} onLayout={({ nativeEvent }) => { room.current = nativeEvent.layout.height; /* The keyboard takes from it. */ show(); }} refreshControl={refreshControl} keyboardShouldPersistTaps="handled" className="flex-1 bg-background" style={{ marginTop: start }} contentInsetAdjustmentBehavior={free ? "automatic" : "never"} contentContainerClassName={`items-center justify-center px-7 ${free ? "" : "grow"}`}
-      contentContainerStyle={free ? { minHeight: height - top - bottom, paddingVertical: 24 } : { paddingTop: top + 24, paddingBottom: bottom + 24 }}>
+      contentContainerStyle={free ? { minHeight: height - top - bottom, paddingVertical: spaceStep(6) } : { paddingTop: top + spaceStep(6), paddingBottom: bottom + spaceStep(6) }}>
       <View className={`size-13 items-center justify-center rounded-field ${look.box}`}><Icon name={icon} color={look.icon} /></View>
       <Text accessibilityRole="header" className="mt-4 text-center text-xl/6.75 font-semibold text-foreground">{title}</Text>
       <Text className="mt-2.5 text-center text-base text-text-secondary">{text}</Text>
