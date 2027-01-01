@@ -3,7 +3,7 @@ import { CONTENT_EXTRACTOR_VERSION } from "@/lib/db-content-index";
 import { allSearchTagsSql, discoveryStatusSql, lifecycleRankSql } from "@/lib/discovery-status";
 import type { ListViewer, Row, SearchFilters, SearchToken, SiteRelationship } from "@/lib/metadata-model";
 import type { RbacQuery } from "@/lib/rbac-store";
-import { publicDiscoverySql, teamReadableSql, viewerEditSql } from "@/lib/sharing-sql";
+import { collaboratorSql, publicDiscoverySql, teamReadableSql, viewerEditSql } from "@/lib/sharing-sql";
 import type { SiteKind, Visibility } from "@/lib/types";
 import type { TextKind } from "@reslope/contracts/retrieval";
 
@@ -40,7 +40,7 @@ export async function contentCandidates(
   const params = tokens.map((_, i) => "$" + (i + 4 + tags.length));
   const owner = "(s.owner_id=$1 AND EXISTS (SELECT 1 FROM authorization_tenant_members tm WHERE tm.tenant_id=s.tenant_id AND tm.user_id=s.owner_id))";
   const anonymous = "(s.owner_id IS NULL AND s.anon_owner_id=$2)";
-  const member = "EXISTS (SELECT 1 FROM authorization_site_members c WHERE c.site_id=s.id AND c.subject_type<>'everyone' AND c.user_id=$1)";
+  const member = collaboratorSql("$1");
   const role = `CASE WHEN ${owner} THEN 'owner'
     ${anonymousSource ? `WHEN ${anonymous} AND s.tenant_id='anonymous' THEN 'owner'` : ""}
     ELSE (SELECT CASE WHEN c.role='admin' THEN 'site-admin' ELSE c.role END

@@ -3,13 +3,14 @@ import MainPasscodeForm from "@reslope/ui/reader/main-passcode-entry";
 import { ForgetUnavailableVisit } from "./recent-directory";
 import { ArtifactPage } from "./reader";
 import type { BrowserIdentity } from "@reslope/contracts/browser";
-import { SignInLinks } from "./approval";
+import { useState } from "react";
+import type { BrowserShare } from "@reslope/contracts/browser";
 import { FileX, History, LockKeyhole, UserX } from "lucide-react";
 import { focusFeedback, focusStack } from "./focus-classes";
 import { HomeLink } from "./home-link";
 import type { translator } from "./i18n";
 import { usePasscodeSubmit } from "./passcode-submit";
-import { mountedPath } from "./paths";
+import { loginPath, mountedPath } from "./paths";
 import type { ShellPage } from "./presentation";
 import { SignInButton } from "./sign-in-button";
 import { useWholeAddress } from "./use-whole-address";
@@ -64,8 +65,43 @@ export function NoAccess({ title, opens, identity, basename, t }: { title: strin
 }
 
 /** Signs in and comes back to this whole address. */
-function SignInBack({ t }: { t: Translator }) {
-  return <SignInLinks returnTo={useWholeAddress()} t={t} />;
+function SignInBack({ t, basename, guest }: { t: Translator; basename: string; guest?: boolean }) {
+  const returnTo = useWholeAddress();
+  // The identity provider needs a document navigation through the login endpoint.
+  return <>
+    <ButtonLink variant="primary" size="lg" href={mountedPath(basename, loginPath(returnTo))}>{t("Sign in")}</ButtonLink>
+    {guest && <ButtonLink variant="ghost" size="lg" href={mountedPath(basename, loginPath(returnTo, true))}>{t("Sign in as a guest")}</ButtonLink>}
+  </>;
+}
+
+function AppInvitation({ share, token, basename, t, guest }: {
+  share: Extract<BrowserShare, { kind: "invitation" }>; token: string; basename: string; t: Translator; guest?: boolean;
+}) {
+  const [state, setState] = useState<"idle" | "joining" | "failed" | "denied">("idle");
+  async function join() {
+    setState("joining");
+    try {
+      const response = await fetch(mountedPath(basename, `/api/v1/shares/${encodeURIComponent(token)}/join`), {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ accountId: share.accountId }),
+      });
+      if (!response.ok) return setState(response.status >= 500 ? "failed" : "denied");
+      const { slug } = await response.json();
+      if (typeof slug !== "string" || !/^[\w-]+$/.test(slug)) return setState("failed");
+      location.replace(mountedPath(basename, "/s/" + slug));
+    } catch { setState("failed"); }
+  }
+  return <FocusCard title={share.joined ? share.title : share.inviter
+    ? t("{name} invited you to {title}", { name: share.inviter, title: share.title })
+    : t("You’re invited to {title}", { title: share.title })}
+    description={<>{t("You are signed in as {account}.", { account: share.account })}{" "}
+      {t("The app can save data for you. Other participants may see your name and anything you share.")}</>}>
+    <div className={focusStack}>
+      {state === "failed" && <p role="alert">{t("Could not confirm access. Try again.")}</p>}
+      {state === "denied" ? <p role="alert">{t("Your account or access changed, or the invitation expired. Reload to check.")}</p> :
+        <Button variant="primary" size="lg" busy={state === "joining"} onClick={() => void join()}>{t(share.joined ? "Open app" : "Join app")}</Button>}
+      <SignInButton another basename={basename} t={t} guest={guest} variant="ghost" />
+    </div>
+  </FocusCard>;
 }
 
 export function SharePage({ page, basename, t }: { page: Extract<ShellPage, { page: "share" }>; basename: string; t: Translator }) {
@@ -78,6 +114,9 @@ export function SharePage({ page, basename, t }: { page: Extract<ShellPage, { pa
     return <ArtifactPage artifact={{ slug, title, description, kind: artifactKind, version, visit, discussion, status, uses }}
       shareToken={token} shareMode={mode} readerBinding={page.readerBinding} />;
   }
+  if (share.kind === "invitation") return <AppInvitation share={share} token={token} basename={basename} t={t} guest={instance?.guestSignInEnabled} />;
+  if (share.kind === "blocked") return <FocusCard title={t("Sign-in restricted")}
+    description={t("This server doesn’t allow the invited address. Ask an administrator to allow it before joining.")}><HomeLink t={t} /></FocusCard>;
   if (share.kind === "passcode") {
     const messages = {
       wrong: t("Incorrect passcode. Try again."),
@@ -100,14 +139,18 @@ export function SharePage({ page, basename, t }: { page: Extract<ShellPage, { pa
   if (share.kind === "login") {
     return <FocusCard title={t("Sign in to view")} glyph={<LockKeyhole size={20} />}
       description={t("Sign in with your account to open this artifact.")}>
-      {instance?.signInEnabled ? <div className={focusStack}><SignInBack t={t} /></div>
+      {instance?.signInEnabled ? <div className={focusStack}><SignInBack t={t} basename={basename} guest={instance.guestSignInEnabled} /></div>
         : <p className="m-0">{t("Nobody can sign in on this server yet. Ask the person who shared it for another link.")}</p>}
     </FocusCard>;
   }
   if (share.kind === "gone") return <LinkGone t={t} />;
   return <FocusCard title={t("Access denied")} glyph={<UserX size={20} />}
-    description={t("Your account is not on this link's access list. Ask the person who shared this artifact for access.")}>
-    <HomeLink t={t} />
+    description={<>{share.kind === "forbidden" && share.account && t("You are signed in as {account}.", { account: share.account })}{" "}
+      {t("Your account is not on this link's access list. Ask the person who shared this artifact for access.")}</>}>
+    <div className={focusStack}>
+      {instance?.signInEnabled && <SignInButton another basename={basename} t={t} guest={instance.guestSignInEnabled} />}
+      <HomeLink t={t} />
+    </div>
   </FocusCard>;
 }
 

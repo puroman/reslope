@@ -32,6 +32,27 @@ describe.skipIf(!process.env.E2E_CHROME)("What a press in the page tells the rea
   };
   const words = async () => (await (await frame.$("p"))!.boundingBox())!;
 
+  it("reports trusted app controls and edits separately from selection, Escape and scripted clicks", async () => {
+    await page.evaluate(() => {
+      window.addEventListener("message", event => {
+        if (event.data.activity === true) document.body.dataset.activity = "yes";
+      });
+    });
+    await frame.evaluate(() => {
+      document.body.insertAdjacentHTML("beforeend", "<button>Start</button><input>");
+      document.querySelector("button")!.click();
+    });
+    await frame.click("p");
+    await page.keyboard.press("Escape");
+    await dismissed();
+    expect(await page.evaluate(() => document.body.dataset.activity)).toBeUndefined();
+    await frame.click("button");
+    await page.waitForSelector("body[data-activity]");
+    await page.evaluate(() => { delete document.body.dataset.activity; });
+    await frame.type("input", "1");
+    await page.waitForSelector("body[data-activity]");
+  });
+
   it("dismisses the bar with a plain click", async () => {
     const { x, y } = await words();
     await page.mouse.click(x + 20, y + 8);

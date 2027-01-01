@@ -1379,6 +1379,20 @@ function sharedData(s: Session) {
     .helpOption("-h, --help", t("display help for command"))
     .helpCommand("help [command]", t("display help for command"));
   const dataVersion = (c: Command) => c.option("--version-id <id>", t("use this served content version; current rules still apply"));
+  const actions = program.command("actions").description(t("Discover and run named artifact actions"));
+  dataVersion(reads(actions.command("ls")).description(t("List declared actions and their inputs")).argument("<slug>"))
+    .action(async (slug: string, flags: Read) => {
+      emit(await client().listActions(slug, flags.versionId), result => out(jsonText(result, 2)));
+    });
+  dataVersion(actions.command("run").description(t("Run an action as the signed-in user")).argument("<slug>").argument("<name>"))
+    .option("--input <json>", t("JSON object of declared fields, or - for stdin"), "{}")
+    .option("--operation-key <key>", t("required for create, reuse on retry within 24 hours"))
+    .option("--limit <n>", t("maximum documents per page (1–1000)"), positiveInteger)
+    .option("--cursor <cursor>", t("continue a list action"))
+    .action(async (slug: string, name: string, flags: Page & { input: string; operationKey?: string }) => {
+      const fields = await documentArgument(s, flags.input);
+      emit(await client().runAction(slug, name, fields, flags), result => out(jsonText(result, 2)));
+    });
   const dataReadOptions = (c: Command) => dataVersion(c)
     .addOption(new Option("--as <level>", t("narrow your data access")).choices(["view", "interact", "admin"]));
   const dataPageOptions = (c: Command) => dataReadOptions(c)
