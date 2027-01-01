@@ -817,7 +817,11 @@ it("comes back to the same place in the library with Back in the strip", async (
 });
 
 it("brings news into the library without taking the keyboard or the menu, and asks nothing for a server behind", async () => {
-  // Both show their library since the sign-in. A load of the same address would only begin when this goes on.
+  // The server is shared across tests. Wait for this window's delayed account check.
+  const session = north.server.calls.findLastIndex(call => call.path === "/api/v1/auth/app-session");
+  assert.ok(session >= 0);
+  await until(() => north.server.calls.slice(session).some(call => call.path === "/api/v1/auth/me" && call.query === "controls=feed" && call.status === 200),
+    "The second library has not loaded its account controls");
   await inMenu(acme);
   await until(async () => await front() === acme.view, "The server is not in front");
   await atHome(acme);
