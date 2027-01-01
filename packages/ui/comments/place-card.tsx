@@ -12,7 +12,7 @@ import type { CommentPlaces } from "./use-comment-preview";
 import "./motion.css";
 
 /* The script below sets left, top and max-height. */
-const cardClass = cn("place-card fixed top-0 left-0 z-[calc(var(--layer-overlay)+1)] flex w-[min(360px,calc(100vw-var(--space-4)))] flex-col rounded-xl", cardSurface, bodyText,
+const cardClass = cn("place-card fixed top-0 left-0 z-[calc(var(--layer-overlay)+1)] flex w-[min(--spacing(90),calc(100vw-var(--space-4)))] flex-col rounded-xl", cardSurface, bodyText,
   "transition-[opacity,scale,visibility] duration-(--duration-fast) ease-(--ease-out) starting:scale-98 starting:opacity-0 in-data-leaving:scale-98 in-data-leaving:opacity-0");
 
 /** How long the page may take to scroll to the place before the card opens without it. */
@@ -35,7 +35,7 @@ export function dockOf(within: Element) {
 /** The card fades while its place is away, and a small button at the same edge brings both back. */
 const awayClass = "data-away:invisible data-away:opacity-0 data-arriving:pointer-events-none data-arriving:opacity-0";
 const returnClass = cn("place-return fixed left-(--return-left) z-[calc(var(--layer-overlay)+1)] rounded-full", cardSurface,
-  "data-[to=up]:top-[calc(var(--reader-top,0px)+var(--space-2))] data-[to=down]:bottom-[calc(var(--reader-bottom,0px)+var(--space-2))] animate-[place-card-enter_var(--duration-fast)_var(--ease-out)]");
+  "data-[to=up]:top-[calc(var(--reader-top,--spacing(0))+var(--space-2))] data-[to=down]:bottom-[calc(var(--reader-bottom,--spacing(0))+var(--space-2))] animate-[place-card-enter_var(--duration-fast)_var(--ease-out)]");
 
 /** A card over the page that stands next to one place, follows it, and leaves and returns with it. */
 export function PlaceCard({ places, id, position, label, stays, onReturn, children }: {

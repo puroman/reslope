@@ -27,7 +27,7 @@ export const menuButton = "w-full justify-start gap-2 px-2 font-normal max-sm:mi
 /** The square buttons at the top right of a message. */
 export const messageTool = cn(touchLink, "grid size-8 cursor-pointer place-items-center rounded-lg p-0 text-muted-foreground hover:bg-accent hover:text-foreground sm:size-7");
 /** Buttons side by side: under a finger an icon button is 44px wide, and none reaches over the next. */
-export const touchRow = "pointer-coarse:[&>button]:before:min-w-0 pointer-coarse:[&>button[aria-label]]:w-[44px]";
+export const touchRow = "pointer-coarse:[&>button]:before:min-w-0 pointer-coarse:[&>button[aria-label]]:w-11";
 /** What went wrong, as a line of text. */
 export const errorText = cn("m-0 text-destructive wrap-anywhere", bodyText);
 
@@ -36,7 +36,7 @@ export const cardSurface = "border border-border bg-card text-foreground shadow-
 /** What scrolls in the sheet does not count for its lowest height. */
 export const givesWay = "[[data-mode=sheet]:not([data-detent=typing])_&]:basis-0";
 /** A sheet at the bottom of a phone, above an on-screen keyboard. */
-export const sheetPlace = "fixed inset-x-0 top-auto bottom-[var(--comment-keyboard-inset,0px)] rounded-t-2xl border-b-0";
+export const sheetPlace = "fixed inset-x-0 top-auto bottom-[var(--comment-keyboard-inset,--spacing(0))] rounded-t-2xl border-b-0";
 
 /** The buttons that the comments add to the reader's bar. A pressed one takes a teal that stays readable. */
 export const barButton = cn("tabular-nums max-sm:min-w-0 max-sm:gap-1 max-sm:px-1",

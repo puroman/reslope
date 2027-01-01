@@ -31,7 +31,7 @@ export function ImageUploads({ composer, writing, endpoint, shareToken, disabled
   const take = (away: () => void) => { flushSync(away); add.current?.focus(); };
   const progress = ({ percent, problem }: Upload) => problem ? t(problems[problem]) : percent === 100 ? t("Processing image…") : t("Uploading {percent}%", { percent });
   const pending = (upload: Upload) => <div key={upload.id} className={cn("comment-upload-pending flex w-full min-w-0 flex-wrap items-center gap-1.5 rounded-lg border border-border p-2", smallText)}>
-    <span className={cn("min-w-0 truncate", upload.problem ? "grow basis-[calc(100%-3.5rem)]" : "flex-1")} title={upload.name}>{upload.name}</span><small className={upload.problem ? "order-1 grow text-destructive" : "text-muted-foreground"} role={upload.problem ? "alert" : "status"}>{progress(upload)}</small>
+    <span className={cn("min-w-0 truncate", upload.problem ? "grow basis-[calc(100%_-_--spacing(14))]" : "flex-1")} title={upload.name}>{upload.name}</span><small className={upload.problem ? "order-1 grow text-destructive" : "text-muted-foreground"} role={upload.problem ? "alert" : "status"}>{progress(upload)}</small>
     {upload.problem ? <Button variant="ghost" size="xs" className="order-1 pointer-coarse:min-h-11" onClick={() => composer.retryUpload(upload.id)}>{t("Try again")}</Button>
       : <progress className="order-1 h-1 w-full accent-brand" max={100} value={upload.percent} aria-label={t("Image upload progress")} />}
     <Button variant="ghost" size="xs" iconOnly className="pointer-coarse:size-11" aria-label={t("Remove image")} onClick={() => take(() => composer.cancelUpload(upload.id))}><X size={14} /></Button>
