@@ -71,6 +71,7 @@ function phone(platform: "ios" | "android"): Plugin {
       // Virtual wrappers for subpaths & default exports
       if (source === "@expo/ui/swift-ui/modifiers") return "\0swift-ui-modifiers";
       if (source === "@expo/ui/jetpack-compose/modifiers") return "\0compose-modifiers";
+      if (source === "react-native-svg") return "\0svg";
       if (source === "react-native-reanimated") return "\0reanimated";
       if (source === "react-native-gesture-handler/ReanimatedSwipeable") return "\0swipeable";
       if (source === "expo-status-bar") return "\0expo-status-bar";
@@ -117,6 +118,7 @@ function phone(platform: "ios" | "android"): Plugin {
       const natPath = JSON.stringify(join(shimsDir, "expo-native.tsx"));
       if (id === "\0swift-ui-modifiers") return `import { swiftUiModifiers as m } from ${uiPath}; export const { accessibilityAddTraits, accessibilityElement, accessibilityHidden, accessibilityHint, accessibilityLabel, background, buttonBorderShape, buttonStyle, contentShape, controlSize, disabled, font, foregroundStyle, frame, glassEffect, ignoreSafeArea, labelStyle, lineLimit, listRowBackground, listRowInsets, menuOrder, menuStyle, multilineTextAlignment, offset, padding, pickerStyle, presentationBackground, presentationBackgroundInteraction, presentationDetents, presentationDragIndicator, scrollContentBackground, scrollEdgeEffectStyle, shapes, tag, tint } = m;`;
       if (id === "\0compose-modifiers") return `import { composeModifiers as m } from ${uiPath}; export const { animateContentSize, fillMaxHeight, fillMaxSize, fillMaxWidth, height, width, size, padding, clickable, toggleable, background, clip, weight, verticalScroll, testID, semantics, IntrinsicSize, Shapes } = m;`;
+      if (id === "\0svg") return 'export default "svg"; export const Path = "path";';
       if (id === "\0reanimated") return `export { ReanimatedDefault as default, useSharedValue, useDerivedValue, useAnimatedStyle, withTiming, withSpring, interpolate, FadeIn, FadeOut, FadeInDown, FadeOutDown, Keyframe, ReduceMotion, useReducedMotion } from ${natPath};`;
       if (id === "\0swipeable") return `export { ReanimatedSwipeable as default } from ${natPath};`;
       if (id === "\0expo-status-bar") return `export { StatusBarExpo as StatusBar } from ${natPath};`;

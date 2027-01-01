@@ -1,6 +1,7 @@
 import { Redirect, router, useIsFocused } from "expo-router";
 import { useState } from "react";
 import { useData, type Library as Shown } from "@/data";
+import { useLibraryLook } from "@/theme";
 import { awaitingShortcut } from "@/shortcut-wakes";
 import { useFromOtherApps } from "@/screens/from-other-apps";
 import { Library } from "@/screens/library";
@@ -12,6 +13,7 @@ export default function Start() {
   // An external shortcut has this screen behind it. Leave the feed asleep until the first visit,
   // and keep its scroll position on later visits while the account stays the same.
   const focused = useIsFocused(), [seen, setSeen] = useState<string>();
+  useLibraryLook(current);
   if (focused && seen !== current?.id) setSeen(current?.id);
   if (awaitingShortcut() || !focused && (!current || current.id !== seen)) return null;
   if (unreadable) return <Unreadable />;

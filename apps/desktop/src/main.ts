@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import { parseArgs } from "node:util";
+import { generate, readLooks, updateLook, type InstanceLook } from "@reslope/client";
 import type { Connection } from "@reslope/connections";
 import { createRequests, RequestError } from "@reslope/connections/requests";
 import { createSignIn, type Outcome, type Send } from "@reslope/connections/sign-in";
@@ -48,11 +49,22 @@ const day = 86_400_000;
 const releases = "https://github.com/puroman/reslope/releases";
 const documentation = "https://github.com/puroman/reslope/blob/main/apps/desktop/README.md";
 const isDark = (theme: Theme) => theme === "system" ? nativeTheme.shouldUseDarkColors : theme === "dark";
-const colorsOf = (theme: Theme) => colors[isDark(theme) ? "dark" : "light"];
+const palettes = new WeakMap<InstanceLook, { window: typeof colors; css: string }>();
+function palette(look?: InstanceLook) {
+  if (!look?.color && !look?.theme) return { window: colors, css: "" };
+  let saved = palettes.get(look);
+  if (!saved) {
+    const generated = generate({ accent: look.color, theme: look.theme });
+    saved = { window: JSON.parse(generated.files["window-colors.json"]), css: generated.colors };
+    palettes.set(look, saved);
+  }
+  return saved;
+}
+const colorsOf = (theme: Theme, look?: InstanceLook) => palette(look).window[isDark(theme) ? "dark" : "light"];
 /** What shows before a page has drawn anything: `--background` in tokens.css. */
-const background = (theme: Theme) => colorsOf(theme).page;
+const background = (theme: Theme, look?: InstanceLook) => colorsOf(theme, look).page;
 /** The window itself, which is the ground of a sidebar: `--muted` there. On macOS the system draws its material above it. */
-const ground = (theme: Theme) => colorsOf(theme).ground;
+const ground = (theme: Theme, look?: InstanceLook) => colorsOf(theme, look).ground;
 
 // Without the system's own spell checker, Chromium loads a dictionary for each language from a Google server, even with the checker off.
 if (!mac) app.on("session-created", session => session.setSpellCheckerLanguages([]));
@@ -98,6 +110,17 @@ async function start() {
   const servers = await createServers(nameOf, store, secrets, removed, parts ? { connection: library, about: t("Local library"), shown: before.here === true } : undefined);
   // Not after a damaged list, which somebody can still repair.
   if (existsSync(join(data, "servers.json"))) void servers.kept.list().then(list => removeLeftFolders(data, list.map(({ id }) => id)));
+  const lookFile = join(data, "looks.json");
+  const looks = readLooks(() => readFileSync(lookFile, "utf8"), await servers.connections());
+  let saving = Promise.resolve();
+  function saveLooks() {
+    // Never keep a server that was added only for this run.
+    saving = saving.then(async () => {
+      const kept = await servers.kept.list();
+      const entries = [...looks].filter(([url]) => kept.some(item => item.baseUrl === url));
+      await replaceFile(lookFile, JSON.stringify(Object.fromEntries(entries)));
+    }).catch(() => {});
+  }
   const signIn = createSignIn({ connections: servers.kept, platform });
   /** What the app itself asks for an account goes through its browser session, as what its page asks does. */
   const requests = createRequests({ connections: servers.kept, network: { send: (id, url, init) => fetchIn(partition({ id }, true))(url, init) }, signIn: {
@@ -140,6 +163,8 @@ async function start() {
   let movesOn = here, tellings = 0;
 
   const views = new Map<string, ServerView>();
+  let selected = (await servers.current())?.baseUrl;
+  const activeLook = () => selected ? looks.get(selected) : undefined;
   const troubles = new Map<string, Trouble>();
   /** Until when a server wants no more requests for a session, by its address. */
   const waits = new Map<string, number>();
@@ -152,7 +177,7 @@ async function start() {
   /** Maximising shows a window, so it waits until there is one to show. */
   let maximize = before.maximized;
   let shown: WebContentsView | undefined, onHere = false, covered = false, covering = false, covers = 0;
-  let found: Found & { signIn: boolean } | null = null, checks = 0, signIns = 0, states = 0;
+  let found: Found & { signIn: boolean; look: InstanceLook } | null = null, checks = 0, signIns = 0, states = 0;
   /** The artifact of a link from the browser, while the person adds its server. */
   let wanted = "";
   let shortcutTurn = 0;
@@ -166,7 +191,7 @@ async function start() {
   }
 
   /** The buttons of the window on Windows and Linux. They stand on whatever is there, so only their signs have a colour. */
-  const buttons = (color?: string) => ({ color: colorsOf(theme).clear, symbolColor: color ? tint(color).text : colorsOf(theme).sign, height: strip });
+  const buttons = (color?: string) => ({ color: colorsOf(theme).clear, symbolColor: color ? tint(color).text : colorsOf(theme, activeLook()).sign, height: strip });
   let marked = "";
   function markButtons() {
     if (mac || window.isDestroyed()) return;
@@ -188,7 +213,7 @@ async function start() {
   hidden = atLogin;
   const window = new BaseWindow({
     ...place, show: !atLogin,
-    minWidth: smallest.width, minHeight: smallest.height, title: "Reslope", backgroundColor: ground(theme), titleBarStyle: "hidden",
+    minWidth: smallest.width, minHeight: smallest.height, title: "Reslope", backgroundColor: ground(theme, activeLook()), titleBarStyle: "hidden",
     // The window has no bar of its own. Its buttons stand in the first 44 pixels, on the left on macOS and else where the system has them.
     ...mac ? { trafficLightPosition: lights, vibrancy: "sidebar", visualEffectState: "followWindow" } as const : { titleBarOverlay: buttons() },
   });
@@ -254,7 +279,7 @@ async function start() {
         return { problem: answer ? "old" : "unreachable", address: shortAddress(result.found), release: answer?.release };
       }
       const canSignIn = answer.can === "ready";
-      if (turn === checks) found = { ...result.found, signIn: canSignIn };
+      if (turn === checks) found = { ...result.found, signIn: canSignIn, look: answer.look };
       return { name, signIn: canSignIn };
     },
     add: async () => {
@@ -266,7 +291,9 @@ async function start() {
         return beginSignIn({ ...server, reconnect: wanted });
       }
       if (server.signIn) return beginSignIn(server);
-      await settled(await servers.add(server));
+      const added = await servers.add(server);
+      if (updateLook(looks, server.baseUrl, server.look)) saveLooks();
+      await settled(added);
     },
     remove: id => {
       // Also a sign-in to it that still waits for the server.
@@ -407,7 +434,8 @@ async function start() {
       if (added) await servers.kept.rename(connection.id, name);
       return openSession(connection);
     },
-    show: async connection => {
+    show: async (connection, look) => {
+      if (look && updateLook(looks, connection.baseUrl, look)) saveLooks();
       // The sign-out can have failed to clear it. Only now is nobody writing there who would lose something.
       if (cleanUp.get(connection.id) === "sign-out") {
         await forgetWork(connection.id).catch(() => {});
@@ -592,9 +620,10 @@ async function start() {
     if (startingShortcut || clearingStrip?.turn === shortcutTurn) return neutral(number);
     const entries = await servers.entries(), at = flow.server() ?? (await servers.current())?.baseUrl ?? "";
     const accounts = await Promise.all(entries.map(async entry => {
-      const { id } = entry, person = (await servers.kept.get(id))?.account.subject;
+      const { id } = entry, connection = await servers.kept.get(id), person = connection?.account.subject;
+      const look = looks.get(connection?.baseUrl ?? views.get(id)?.baseUrl ?? "");
       const signedIn = person ? await isSignedIn(id) : undefined;
-      return { ...entry, signedIn, expired: signedIn === false && cleanUp.get(id) !== "sign-out", unread: signedIn || id === here ? unread.of(id) : undefined };
+      return { ...entry, look, signedIn, expired: signedIn === false && cleanUp.get(id) !== "sign-out", unread: signedIn || id === here ? unread.of(id) : undefined };
     }));
     const shownId = entries.find(entry => entry.current)?.id ?? "", trouble = troubleOf(shownId) ?? null, page = trouble ? undefined : views.get(shownId);
     const { slug = "", ...reading } = page?.reading() ?? {}, copies = shownId === here ? moves?.words() : undefined;
@@ -655,8 +684,8 @@ async function start() {
   }
   function paint() {
     if (window.isDestroyed()) return;
-    window.setBackgroundColor(ground(theme));
-    for (const page of views.values()) page.ground(background(theme));
+    window.setBackgroundColor(ground(theme, activeLook()));
+    for (const page of views.values()) page.ground(background(theme, looks.get(page.baseUrl)));
     markButtons();
   }
 
@@ -719,6 +748,7 @@ async function start() {
     if (current && !views.has(current.id) && !(onHere && !hereRuns())) {
       const { id } = current;
       const server: ServerView = createServerView(isolated, { ...current }, id === here ? herePartition : partition(current, kept), {
+        colors: () => palette(looks.get(current.baseUrl)).css,
         initialPage: start?.id === id ? start.address : undefined,
         shortcut: (input, active) => saveShortcut(input, current, id === here, data, async address => {
           const send = id === here ? fetchIn(herePartition) : requests.fetchFor(id);
@@ -756,6 +786,11 @@ async function start() {
         },
         onPage: () => {
           if (views.get(id) !== server || server.view !== shown) return;
+          const look = server.sidebar.lookOfServer();
+          if (id !== here && look && updateLook(looks, current.baseUrl, look)) {
+            if (kept) saveLooks();
+            paint();
+          }
           takeTheme();
           // A page that loads again gives its place to the waiting screen.
           if (front() !== inUse) arrange();
@@ -779,7 +814,7 @@ async function start() {
         },
       });
       const { view } = server;
-      server.ground(background(theme));
+      server.ground(background(theme, looks.get(current.baseUrl)));
       view.webContents.on("before-input-event", shortcut);
       // A page that loads again after a crash takes the keyboard, even from behind.
       // Linux ignores a focus change made during the event, so it comes right after.
@@ -804,8 +839,10 @@ async function start() {
     }
     const before = shown;
     shown = current ? views.get(current.id)?.view : undefined;
+    selected = current?.baseUrl;
     watchPage();
     takeTheme();
+    if (before !== shown) paint();
     setMenu(await servers.entries());
     if (start?.turn === shortcutTurn) {
       startingShortcut = false;
@@ -1039,6 +1076,7 @@ async function start() {
     stored.webRequest.onHeadersReceived((_details, done) => done({ cancel: true }));
     // One that has just begun would still ask where to save it.
     stored.on("will-download", event => event.preventDefault());
+    const baseUrl = views.get(id)?.baseUrl ?? (await servers.kept.get(id))?.baseUrl;
     const view = views.get(id)?.view;
     views.delete(id);
     troubles.delete(id);
@@ -1055,6 +1093,7 @@ async function start() {
     // Also if the keychain does not open and nobody could sign out.
     await secrets.remove(id);
     await servers.forget(id);
+    if (baseUrl && !(await servers.keptAt(baseUrl)).length && looks.delete(baseUrl)) saveLooks();
   }
 
   function go(opening: Promise<Connection | null>) {
@@ -1294,7 +1333,7 @@ async function start() {
     event.preventDefault();
     if (moves) void leave("moves", moves.end());
     // The library has a limit of its own.
-    void Promise.all([Promise.race([Promise.all(leaving.values()), new Promise(done => setTimeout(done, 3000))]), local?.stop()]).then(() => setImmediate(() => {
+    void Promise.all([Promise.race([Promise.all([...leaving.values(), saving]), new Promise(done => setTimeout(done, 3000))]), local?.stop()]).then(() => setImmediate(() => {
       // One step later, because Electron ignores this while it still handles a quit that a signal of the system started.
       finished = true;
       if (!installing) return app.quit();

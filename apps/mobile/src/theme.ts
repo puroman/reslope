@@ -1,3 +1,9 @@
+import { generate, type InstanceLook } from "@reslope/client";
+import { nativeColors } from "@reslope/contracts/look";
+import { useIsFocused } from "expo-router";
+import { useLayoutEffect } from "react";
+import { Platform } from "react-native";
+import { useData, type Library } from "@/data";
 import { Uniwind, useCSSVariable } from "uniwind";
 
 const names = ["background", "foreground", "card", "primary", "primary-foreground", "muted-foreground", "border", "bg-active",
@@ -24,3 +30,41 @@ export const typeStep = (step: "2xs" | "sm" | "md" | "base" | "lg" | "xl" | "she
 };
 
 export const corner = (name: "sm" | "lg" | "panel") => Number(Uniwind.getCSSVariable(`--radius-${name}`));
+
+/** Uniwind accepts literal colors at runtime. The generator's translucent mixes
+    are a single color over transparent, so the percentage is its alpha. */
+export function phonePalette(look: InstanceLook, system: "ios" | "android") {
+  const { files } = generate({ accent: look.color, theme: look.theme });
+  const variables = (mode: "light" | "dark") => Object.fromEntries(
+    Object.entries(nativeColors(files["native.css"], system, mode)).map(([name, value]) => [
+      `--color-${name}`, value.replace(/^color-mix\(in oklch, oklch\(([^)]+)\) (\d+%), transparent\)$/, "oklch($1 / $2%)"),
+    ]));
+  return { light: variables("light"), dark: variables("dark") };
+}
+
+const defaults = {}, palettes = {
+  ios: new WeakMap<InstanceLook, ReturnType<typeof phonePalette>>(),
+  android: new WeakMap<InstanceLook, ReturnType<typeof phonePalette>>(),
+};
+let applied: InstanceLook = defaults;
+function apply(look: InstanceLook = defaults) {
+  if (applied === look) return;
+  const system = Platform.OS === "ios" ? "ios" : "android";
+  const palette = palettes[system].get(look) ?? phonePalette(look, system);
+  palettes[system].set(look, palette);
+  applied = look;
+  for (const mode of ["light", "dark"] as const) Uniwind.updateCSSVariables(mode, palette[mode]);
+}
+
+/** Only the focused screen owns the palette. A reader opened from a notification,
+    a copy or a shortcut can belong to a different account than the library below. */
+export function useLibraryLook(library?: Library) {
+  const { accounts } = useData(), focused = useIsFocused();
+  const look = library && accounts.looks?.get(library.baseUrl);
+  useLayoutEffect(() => {
+    if (focused) apply(look);
+  }, [focused, look]);
+  useLayoutEffect(() => {
+    if (focused) return () => apply();
+  }, [focused]);
+}

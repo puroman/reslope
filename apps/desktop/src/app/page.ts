@@ -1,3 +1,5 @@
+import { BRAND_COLOR, BRAND_MARK, markColor, type InstanceLook } from "@reslope/client";
+import { instanceStyles } from "@reslope/contracts/look";
 import { translatorFor } from "@reslope/contracts/i18n";
 import { agents, names, type Access, type Agent } from "../agents/names";
 import type { Account, Bridge, Leaving, LibraryFacts, Offer, ReaderAct, Screen, State, Trouble } from "./calls";
@@ -5,7 +7,7 @@ import type { SigningIn, Step } from "../sign-in/flow";
 import type { Problem } from "../servers/check";
 import { reasons, type Reason } from "../local/reasons";
 import type { Updates } from "../updates";
-import { button, h, icon, type Child } from "./elements";
+import { button, h, icon, svg, type Child } from "./elements";
 import { moveWindow } from "./move";
 import { differsAtEnd } from "./namesake";
 import type { Word } from "../links/moves";
@@ -86,7 +88,7 @@ async function signIn(start: () => Promise<void>, account?: Account, another = f
   const mine = ++turn;
   form = { ...form, checking: true };
   if (account) {
-    form.starting = { step: "starting", name: account.name, address: account.address, expected: another ? undefined : account.account, another, isNew: false };
+    form.starting = { look: account.look, step: "starting", name: account.name, address: account.address, expected: another ? undefined : account.account, another, isNew: false };
     screen = "sign-in";
     menu = false;
   }
@@ -329,18 +331,25 @@ const mainButton = (label: string, click: () => void, waits = false, look = "btn
 const signInButton = () => mainButton(t("Sign in"), () => void signIn(() => app.signIn(current()?.id ?? ""), current()));
 const retryButton = (label: string, waits = false) => mainButton(label, () => void tryAgain(), waits);
 
+function signInLook() {
+  const now = signingIn();
+  return now ? now.look ?? state.servers.find(item => item.address === now.address)?.look : current()?.look;
+}
+
 function signInScreen() {
+  const look = signInLook();
+  const symbol = look && Object.keys(look).length ? serverMark(look) : glyph("globe");
   const back = button(t("Cancel"), "btn ghost", () => go(null));
   const now = signingIn();
   if (!now) {
     const { name = "", address = "" } = current() ?? {};
-    return card(glyph("globe"), h("h1", {}, t("Sign in to {name}", { name })), h("p", {}, t("Your browser opens {address}. Sign in there and approve full access for Reslope. Then you return here.", { address })),
+    return card(symbol, h("h1", {}, t("Sign in to {name}", { name })), h("p", {}, t("Your browser opens {address}. Sign in there and approve full access for Reslope. Then you return here.", { address })),
       h("div", { class: "acts" }, signInButton(), back));
   }
   const { step, name, address, expected, account = "", release, another, there } = now;
   if (step === "starting" || step === "waiting") {
     const open = step === "waiting";
-    return card(glyph("globe"), h("h1", { ...!open && onTitle }, another ? t("Add another account on {name}", { name }) : open ? t("Finish signing in with your browser") : t("Preparing sign-in")),
+    return card(symbol, h("h1", { ...!open && onTitle }, another ? t("Add another account on {name}", { name }) : open ? t("Finish signing in with your browser") : t("Preparing sign-in")),
       h("p", {}, link?.shortcut ? t("Sign in with the account that created this shortcut. Reslope will check your access before opening it.")
         : another ? t("Sign in as the other account in your browser and approve full access for Reslope. Then you return here.")
         : expected ? t("Sign in to {name} as {expected} and approve full access for Reslope. Then you return here.", { name, expected })
@@ -351,7 +360,7 @@ function signInScreen() {
         !expected && button(t("Copy link"), "btn ghost", () => void app.copyAddress().then(done => tell(done ? t("Copied") : t("This link no longer works. Start the sign-in again."))), { disabled: !open }), back));
   }
   if (step === "finishing") {
-    return card(glyph("globe"), h("h1", onTitle, t("Finishing your sign-in")), h("p", {}, t("You’re back from your browser. Opening your account on {name}.", { name })),
+    return card(symbol, h("h1", onTitle, t("Finishing your sign-in")), h("p", {}, t("You’re back from your browser. Opening your account on {name}.", { name })),
       h("div", { class: "msg", role: "status" }, icon("loader-circle", 16, "spin"), h("span", {}, t("Waiting for {address}…", { address }))), h("div", { class: "acts" }, back));
   }
   if (step === "done") {
@@ -575,7 +584,7 @@ const screens = {
 /** A server with its accounts. */
 function serverSection(accounts: Account[]) {
   const [first] = accounts, { id, name, address } = first;
-  return h("section", {}, h("div", { class: "sec" }, h("div", {}, h("h3", {}, name), h("p", {}, address)),
+  return h("section", {}, h("div", { class: "sec" }, first.look && serverMark(first.look), h("div", {}, h("h3", {}, name), h("p", {}, address)),
     h("button", { type: "button", class: "btn sm", "aria-label": t("Add account on {address}", { address }), click: () => void signIn(() => app.addAccount(id), first, true) }, icon("user-plus"), t("Add account"))),
   h("div", { class: "rows" }, ...accounts.map(entry => {
     const { id, account, title, signedIn, saved } = entry;
@@ -610,7 +619,20 @@ function aboutCopies({ server, state = "same", move, n, total = 1 }: Word): Chil
   return text && h("span", { class: state !== "not-sent" && state !== "newer-there" && "alert" }, text);
 }
 
-const who = ({ here, name, account, shared }: Account) => h("i", { class: "who" }, here ? icon("laptop", 14) : [...shared && account || name][0]?.toUpperCase());
+/** A server supplies only a path, never an image or markup. */
+function serverMark({ color = BRAND_COLOR, mark: path }: InstanceLook) {
+  const mark = path ?? BRAND_MARK;
+  const tile = h("i", { class: "who", "aria-hidden": "true", "data-mark": true });
+  tile.style.setProperty("--server-accent", markColor(color));
+  const drawing = svg("svg", { viewBox: "0 0 24 24", width: "16", height: "16" });
+  for (const part of typeof mark === "string" ? [{ path: mark, color: "currentColor" }] : mark) {
+    drawing.append(svg("path", { d: part.path, fill: part.color }));
+  }
+  tile.append(drawing);
+  return tile;
+}
+
+const who = ({ here, name, account, shared, look }: Account) => look ? serverMark(look) : h("i", { class: "who" }, here ? icon("laptop", 14) : [...shared && account || name][0]?.toUpperCase());
 /** The server and its menu are in the sidebar. Without one the bar has nothing about them, except a sign on the button that opens it. */
 const away = () => Boolean(state.reader || state.rail === "closed");
 /** The version that waits, if there is one. */
@@ -682,7 +704,7 @@ function switcher() {
         shared && list[index - 1]?.address !== address && h("div", { class: "server", role: "presentation" }, h("b", {}, name), about),
         h("button", { type: "button", class: shared ? "conn under" : "conn", role: "menuitemradio", "data-id": id, "aria-checked": String(current), "aria-label": shared && title, title: inFull(server),
           click: () => openServer(id) },
-        icon("check", 16, current ? "on" : "off"), h("span", { class: "what" }, h("span", { class: "line" }, ...shared ? [h("span", {}, ...breakable(account ?? address))] : [h("b", {}, name), about]), h("i", { class: "news" })),
+        icon("check", 16, current ? "on" : "off"), server.look && serverMark(server.look), h("span", { class: "what" }, h("span", { class: "line" }, ...shared ? [h("span", {}, ...breakable(account ?? address))] : [h("b", {}, name), about]), h("i", { class: "news" })),
         index < 9 && h("kbd", {}, key + (index + 1))),
       ];
     }),
@@ -890,10 +912,23 @@ function renewBar(bar: Element, next: Element) {
     gone.remove();
   }
 }
+let sheet: CSSStyleSheet | undefined, palette = "";
+function showLook({ color, theme }: InstanceLook = {}) {
+  const key = (color ?? "") + (theme ?? "");
+  if (key === palette) return;
+  palette = key;
+  if (!sheet) {
+    sheet = new CSSStyleSheet();
+    document.adoptedStyleSheets.push(sheet);
+  }
+  sheet.replaceSync(instanceStyles({ color, theme }));
+}
+
 let covered = false, drawn: ReturnType<typeof showing> = null, drawnStep: string | undefined, drawnHere: string | undefined;
 /** Parts that look the same stay in place, so that a message from the main process does not take a click or the focus away. */
 function draw() {
   const name = showing(), asks = dialog() ?? (leaving ? leavingDialog() : linkAsks() ? linkDialog(link!) : state.move ? moveWindow(state.move, { mac: state.mac, act: (act, value = "", state = "", seen = "", here = "") => void app.move(act, value, state, seen, here), close: () => { closeMove(); draw(); }, signIn: signInFor, settings: () => go("servers"), draw }) : null);
+  showLook(screen === "sign-in" ? signInLook() : screen ? undefined : current()?.look);
   // Without a screen its place stays, so that the menu keeps its own when a screen comes or goes.
   const under = [strip(), name ? screens[name]() : h("div")];
   // The cards of two servers can look the same, and the buttons of each mean its own server.

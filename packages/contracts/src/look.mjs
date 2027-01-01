@@ -291,22 +291,27 @@ export function checkPairs(label, colors, pairs, required = 4.5) {
   return failures;
 }
 
-// Resolve the system-specific variables the way the two phone themes consume them.
+function block(css, selector) {
+  const start = css.indexOf(selector + " {");
+  if (start < 0) throw new Error(`Missing palette for ${selector}`);
+  return declared(css.slice(start, css.indexOf("}", start)));
+}
+
+/** Resolve exactly the same platform overrides for contrast checks and runtime changes on a phone. */
+export function nativeColors(native, system, mode) {
+  const overrides = block(native, "@variant " + system);
+  return Object.fromEntries(Object.entries(block(native, "@variant " + mode))
+    .filter(([name]) => name.startsWith("color-"))
+    .map(([name, value]) => [name.slice(6), value.replace(/^var\(--([\w-]+)\)$/, (_, key) => overrides[key])]));
+}
+
 export function checkPalettes(files) {
-  const block = (css, selector) => {
-    const start = css.indexOf(selector + " {");
-    if (start < 0) throw new Error(`Missing palette for ${selector}`);
-    return declared(css.slice(start, css.indexOf("}", start)));
-  };
-  const native = files["native.css"];
   const failures = [];
   for (const mode of ["light", "dark"]) {
     const web = block(files["tokens.css"], mode === "light" ? ":root" : 'html[data-theme="dark"]');
-    const shared = block(native, "@variant " + mode);
     for (const [surface, system] of [["Web"], ["iPhone", "ios"], ["Android", "android"]]) {
-      const overrides = system ? block(native, "@variant " + system) : {};
-      const colors = Object.fromEntries(Object.entries(system ? shared : web).map(([name, value]) =>
-        [name.replace(/^color-/, ""), value.replace(/^var\(--([\w-]+)\)$/, (_, key) => overrides[key])]));
+      const colors = system ? nativeColors(files["native.css"], system, mode)
+        : Object.fromEntries(Object.entries(web).map(([name, value]) => [name.replace(/^color-/, ""), value]));
       const label = surface + " " + mode;
       failures.push(...checkPairs(label, colors, [...textPairs, ...avatarPairs, ...(system ? phonePairs : [])]),
         ...checkPairs(label, colors, edgePairs, 3));

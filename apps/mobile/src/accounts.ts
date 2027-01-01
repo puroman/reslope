@@ -1,4 +1,4 @@
-import { createArtifactClient } from "@reslope/client";
+import { createArtifactClient, readLooks, updateLook, type InstanceLook } from "@reslope/client";
 import type { Connection } from "@reslope/connections";
 import type { Found } from "@reslope/connections/check";
 import { RequestError } from "@reslope/connections/requests";
@@ -9,6 +9,8 @@ import { dropCopies } from "@/copies";
 import { allowCovers, dropCovers } from "@/covers";
 import { nameAmong, type Accounts, type Library, type SigningIn } from "@/data";
 import { allowDrafts, dropDrafts } from "@/drafts";
+import { jsonFile } from "@/files";
+import { sender } from "@/request";
 import { dropPictures } from "@/pictures";
 import { dropPins } from "@/pins";
 import { allowRecents, dropRecents } from "@/recents";
@@ -29,8 +31,36 @@ let kept = 0;
 const leaving = new Map<string, Promise<boolean>>(), returning = new Map<string, SigningIn>();
 const listeners = new Set<() => void>();
 
+const lookFile = jsonFile("looks.json");
+let looks = new Map<string, InstanceLook>();
+const learning = new Map<string, AbortController>();
+
+function saveLooks() {
+  try { lookFile.write(JSON.stringify(Object.fromEntries(looks))); } catch { /* Keep the colors in memory. */ }
+}
+
+function learn(baseUrl: string) {
+  if (learning.has(baseUrl)) return;
+  const controller = new AbortController();
+  learning.set(baseUrl, controller);
+  const timer = setTimeout(() => controller.abort(), 10_000);
+  // Public settings need no session. A timeout or a permission change leaves the cache alone.
+  const client = createArtifactClient({ baseUrl, fetch: sender(baseUrl) as typeof fetch });
+  void client.instance(controller.signal).then(instance => {
+    if (controller.signal.aborted || !accounts?.libraries.some(each => each.baseUrl === baseUrl)) return;
+    const next = new Map(looks);
+    if (!updateLook(next, baseUrl, instance)) return;
+    looks = next;
+    saveLooks();
+    show(accounts);
+  }).catch(() => {}).finally(() => {
+    clearTimeout(timer);
+    if (learning.get(baseUrl) === controller) learning.delete(baseUrl);
+  });
+}
+
 function show(next: Accounts) {
-  accounts = next;
+  accounts = next.unreadable ? next : { ...next, looks };
   for (const listener of listeners) listener();
 }
 
@@ -54,7 +84,9 @@ export async function loadAccounts() {
   const expired = await Promise.all(all.map(({ id }) => connections.readTokens(id).then(tokens => !tokens, () => false)));
   const libraries = all.map((connection, index) => library(connection, expired[index]));
   for (const account of libraries) if (account.expired) void clearLabels(account.id);
+  looks = readLooks(lookFile.read, libraries);
   show({ libraries, current: libraries.find(({ id }) => id === last?.id) });
+  for (const { baseUrl } of libraries) learn(baseUrl);
   void keepAlive();
   greet();
   void dropUnnamedSecrets();
@@ -105,6 +137,7 @@ export const useAccounts = () => useSyncExternalStore(subscribe, accountsNow);
 /** Shown at once and kept after that. A phone that cannot keep it opens with the earlier one next time. */
 function bring(libraries: Library[], current: Library, arrival?: number) {
   show({ libraries, current, arrival });
+  learn(current.baseUrl);
   void connections.setCurrent(current.id).catch(() => {});
   greet();
 }
@@ -149,6 +182,12 @@ async function leave(id: string) {
     return false;
   }
   const libraries = accounts!.libraries.filter(each => each.id !== id);
+  if (!libraries.some(each => each.baseUrl === baseUrl)) {
+    learning.get(baseUrl)?.abort();
+    learning.delete(baseUrl);
+    looks = new Map(looks);
+    if (looks.delete(baseUrl)) saveLooks();
+  }
   // Over another "Team", "Signed out of Team" would look as if nothing had happened.
   const left = { name: nameAmong(library, libraries), baseUrl, confirmed };
   if (accounts!.current?.id !== id) show({ ...accounts, libraries, left });

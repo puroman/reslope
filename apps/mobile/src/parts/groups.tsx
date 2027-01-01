@@ -15,6 +15,7 @@ interface BaseRow {
 
 /** A row that only shows something, beside its title or below it. */
 type PlainRow = BaseRow & {
+  leading?: never;
   icon?: never;
   kind?: never;
   opens?: never;
@@ -24,6 +25,7 @@ type PlainRow = BaseRow & {
 
 /** A row to tap, with either a second line or a value. */
 type ActionRow = BaseRow & {
+  leading?: ReactElement;
   icon?: IconName;
   /** `action` adds something, `danger` takes something away. */
   kind?: "action" | "danger";
@@ -113,7 +115,7 @@ function GroupRow(row: Row) {
     );
   }
 
-  const { title, value, icon, kind, opens, hint, onPress }: PlainRow | ActionRow = "options" in row
+  const { title, value, leading, icon, kind, opens, hint, onPress }: PlainRow | ActionRow = "options" in row
     ? { title: row.title, ...(row.subtitle ? { subtitle: row.subtitle } : { value: row.value ?? row.options[row.chosen] }), opens: "choice", onPress() {} } : row;
   const quiet = foregroundStyle(colors["muted-foreground"]);
   const strong = [
@@ -131,6 +133,7 @@ function GroupRow(row: Row) {
   if (!onPress) return <HStack modifiers={[card, accessibilityElement("combine")]}>{texts}</HStack>;
   const label = (
     <HStack spacing={12}>
+      {leading && <RNHostView matchContents>{leading}</RNHostView>}
       {icon && <Image systemName={icons[icon] as SymbolName} modifiers={[...strong, accessibilityHidden(true)]} />}
       {texts}
       <Spacer />

@@ -66,7 +66,7 @@ function listItem(row: Exclude<Row, { options: string[] }>, colors: Colors, stac
       key={row.id ?? title}
       colors={card}
       modifiers={onPress && [clickable(onPress), semantics({ role: "button", ...(hint && { contentDescription: `${title}, ${hint}` }) })]}
-      leading={icon && <Icon name={icons[icon]} size={24} color={color} />}
+      leading={row.leading ? <RNHostView matchContents>{row.leading}</RNHostView> : icon && <Icon name={icons[icon]} size={24} color={color} />}
       supportingText={subtitle && <Text textStyle={{ ...typeStep("sm"), color: quiet }}>{subtitle}</Text>}
       trailing={(value || opens === "choice" || opens === "browser") && (
         <ComposeRow verticalAlignment="center" horizontalArrangement={{ spacedBy: 8 }}>
