@@ -165,3 +165,14 @@ test("takes a look without a theme as neutral, and names the themes when one is 
   assert.deepEqual(generate({ accent: "#2563eb" }).files, generate({ accent: "#2563eb", theme: "neutral" }).files);
   assert.throws(() => generate({ accent: "#2563eb", theme: "beige" }), /There is no theme "beige"\. The themes are neutral, /);
 });
+
+test("gives the server's own pages the colors of the web and no others", () => {
+  const { files, server } = generate(), web = files["tokens.css"], tokens = JSON.parse(server);
+  const [light, dark] = [":root", 'html[data-theme="dark"]'].map(selector => values(block(web, selector)));
+  const named = [...tokens.page.style.matchAll(/--([\w-]+):([^;}]+)/g)].map(([, name, value]) => [name, value]), once = named.length / 3;
+  named.forEach(([name, value], at) => assert.equal(value, (at < once ? light : dark)[name], name));
+  // White paper, no color at all, the pixels that scripts compare, and the mark of a comment with its shadow.
+  const known = new Set(["#ffffff", "#0000", "rgba(0, 0, 0, 0)", "rgb(255, 255, 255)", "#0003", tokens.comment.tint, light.ring, light.foreground]);
+  const colors = JSON.stringify({ ...tokens, page: { ...tokens.page, style: "" } }).match(/#[\da-f]{3,8}\b|(?:rgba?|oklch)\([^)]*\)/gi);
+  assert.deepEqual(colors.filter(color => !known.has(color)), []);
+});

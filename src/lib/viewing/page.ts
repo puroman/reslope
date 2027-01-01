@@ -166,18 +166,16 @@ export function completeFragment(source: string): { html: string; defaults: stri
   };
 }
 
-/** Style for the dark theme, which follows the reader and otherwise the system. */
-const inDark = (style: string) => `html[data-theme="dark"]{color-scheme:dark;${style}}@media(prefers-color-scheme:dark){html:not([data-theme]){color-scheme:dark;${style}}}`;
 /** A page that the server makes around one file. Its `artifact-document` makes a comment belong to the whole file, unless it is on a picture. */
-const filePage = (style: string, body: string) => `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="artifact-document"><style>${style}</style></head><body>${body}</body></html>`;
+const filePage = (style: string, body: string) => `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="artifact-document"><style>${tokens.page.style}body{margin:0;background:var(--background);color:var(--foreground)}${style}</style></head><body>${body}</body></html>`;
 
 /** Shows a file as it is written. */
-export const textPage = (text: string) => filePage(`${inDark(`--behind:${tokens.codeBackground};--ink:${tokens.lightText}`)}body{margin:0;padding:24px;background:var(--behind,${tokens.paper});color:var(--ink,${tokens.text})}pre{margin:0;font:${tokens.viewer.body}/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4}`,
+export const textPage = (text: string) => filePage(`body{padding:24px}pre{margin:0;font:${tokens.page.body}/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4}`,
   `<pre>\n${escapeHtml(text)}</pre>`); // a browser drops one line break after the tag
 
 /** A page around one picture, video or sound. */
 export function mediaPage(file: string): string {
   const parts = file.split("/"), source = `src="${escapeHtml(parts.map(encodeURIComponent).join("/"))}"`, name = escapeHtml(parts.at(-1)!), tag = mediaTag(file);
   const element = tag === "img" ? `<img ${source} alt="${name}">` : `<${tag} ${source} aria-label="${name}" controls playsinline preload="metadata"></${tag}>`;
-  return filePage(`${inDark(`--behind:${tokens.black}`)}body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--behind,${tokens.mediaBackground})}img,video{max-width:100%;max-height:100vh;object-fit:contain}audio{width:min(480px,90%)}`, element);
+  return filePage(`body{min-height:100vh;display:grid;place-items:center}img,video{max-width:100%;max-height:100vh;object-fit:contain}audio{width:min(480px,90%)}`, element);
 }
