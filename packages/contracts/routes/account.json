@@ -7295,7 +7295,7 @@
     "/api/v1/me/sharing/batch": {
       "post": {
         "operationId": "createSharingBatch",
-        "x-agent": {"exempt": {"reason": "CLI `reslope access set` covers this operation. No equivalent MCP tool.", "issue": 1244, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_sharing_batch", "cli": "access set"},
         "summary": "Preview or change sharing for up to 12 artifacts",
         "security": [
           {
@@ -7461,7 +7461,7 @@
     "/api/v1/me/sharing/move": {
       "post": {
         "operationId": "createSharingMove",
-        "x-agent": {"exempt": {"reason": "CLI `reslope set` covers this operation. No equivalent MCP tool.", "issue": 1244, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_sharing_move", "cli": "set"},
         "summary": "Preview or move up to 100 artifacts into or out of a folder",
         "security": [
           {
@@ -7585,7 +7585,7 @@
     "/api/v1/me/sharing/preferences": {
       "get": {
         "operationId": "readSharingPreferences",
-        "x-agent": {"exempt": {"reason": "CLI `reslope defaults show` covers this operation. No equivalent MCP tool.", "issue": 1244, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_sharing_defaults", "cli": "defaults show"},
         "summary": "Read sharing preferences",
         "security": [
           {
@@ -7721,7 +7721,7 @@
       },
       "put": {
         "operationId": "setSharingPreferences",
-        "x-agent": {"exempt": {"reason": "CLI `reslope defaults set` covers this operation. No equivalent MCP tool.", "issue": 1244, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_set_sharing_defaults", "cli": "defaults set"},
         "summary": "Set or clear your sharing default in a workspace",
         "security": [
           {
@@ -7863,7 +7863,7 @@
     "/api/v1/me/sharing/scopes": {
       "get": {
         "operationId": "readSharingScopes",
-        "x-agent": {"exempt": {"reason": "CLI `reslope folders sharing` covers this operation. No equivalent MCP tool.", "issue": 1244, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_sharing_scope", "cli": "folders sharing"},
         "summary": "Read sharing scopes",
         "security": [
           {
@@ -7916,7 +7916,7 @@
       },
       "post": {
         "operationId": "createSharingScopes",
-        "x-agent": {"exempt": {"reason": "CLI `reslope folders share` covers this operation. No equivalent MCP tool.", "issue": 1244, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_set_sharing_scope", "cli": "folders share"},
         "summary": "Preview or change sharing for a folder or the whole collection",
         "security": [
           {
@@ -8063,7 +8063,7 @@
     "/api/v1/me/sharing/summary": {
       "get": {
         "operationId": "readSharingSummary",
-        "x-agent": {"exempt": {"reason": "CLI `reslope access show` covers this operation. No equivalent MCP tool.", "issue": 1244, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_sharing_summary", "cli": "access show"},
         "summary": "Read the account's sharing summary",
         "security": [
           {

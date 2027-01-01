@@ -150,13 +150,13 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | --- | --- | --- | --- |
 | See and set who can open the main link | editor | `reslope access` | `reslope_get_visibility`, `reslope_set_visibility` |
 | Let viewers edit, view only, or inherit | editor | `reslope access --viewers` | `reslope_set_visibility` |
-| Open to every signed-in person, not only the workspace | editor | `reslope access set --audience` | `reslope_set_main_sharing` |
+| Open to every signed-in person, not only the workspace | editor | `reslope access set --audience` | `reslope_set_main_sharing`, `reslope_sharing_batch` |
 | Protect the main link with a passcode | editor | `reslope access set --audience --out --show-passcode` | `reslope_set_main_sharing` |
 | Read the main passcode again | editor | `reslope access passcode --out --show-passcode` | `reslope_get_main_sharing` |
 | Replace the main passcode | editor | `reslope access passcode --reset --yes --dry-run` | `reslope_set_main_sharing` |
 | Turn comments on or off for one artifact | editor | `reslope comments policy` | `reslope_set_comment_settings` |
 | Choose who may comment: signed-in readers or members | editor | `reslope comments policy` | `reslope_get_comment_settings`, `reslope_set_comment_settings` |
-| See where the current access comes from | editor | `reslope access show` | `reslope_get_main_sharing` |
+| See where the current access comes from | editor | `reslope access show` | `reslope_get_main_sharing`, `reslope_sharing_summary` |
 | Follow the folder or default sharing again | editor | `reslope access follow --yes --dry-run` | `reslope_set_main_sharing` |
 | Stop all sharing at once | owner | `reslope access stop --yes --dry-run` | `reslope_set_main_sharing` |
 | See who has access | editor | `reslope access people` | `reslope_access_people` |
@@ -203,17 +203,17 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Save folders and what is in them to a file | signed-in person | `reslope folders export --out` |  |
 | List pinned artifacts | signed-in person | `reslope pins list` | `reslope_pins` |
 | Pin or unpin | signed-in person | `reslope pins add`, `reslope pins remove` | `reslope_pin`, `reslope_unpin` |
-| See my sharing defaults and where they come from | signed-in person | `reslope defaults show` |  |
-| Set or clear my default audience and comments | signed-in person | `reslope defaults set --audience --comments --yes --dry-run`, `reslope defaults clear` |  |
-| See which folders are shared | signed-in person | `reslope folders list` |  |
-| See how a folder or the library is shared, and its link | signed-in person | `reslope folders sharing` |  |
-| Share a folder or the library, with a preview first | signed-in person | `reslope folders share --audience --comments --yes --dry-run` |  |
-| Stop sharing a folder or the library | signed-in person | `reslope folders unshare --yes --dry-run` |  |
-| Delete a shared folder | signed-in person | `reslope folders delete --yes --dry-run` |  |
-| Move artifacts when sharing changes with the move | signed-in person | `reslope set --folder --confirm --dry-run` |  |
-| Change access or comments of several artifacts at once | signed-in person | `reslope access set --audience --comments --yes --dry-run` |  |
-| See how several artifacts are shared, in one call | signed-in person | `reslope access show` |  |
-| Show or hide several artifacts in Discover | signed-in person | `reslope access set --discover --no-discover` |  |
+| See my sharing defaults and where they come from | signed-in person | `reslope defaults show` | `reslope_sharing_defaults` |
+| Set or clear my default audience and comments | signed-in person | `reslope defaults set --audience --comments --yes --dry-run`, `reslope defaults clear` | `reslope_set_sharing_defaults` |
+| See which folders are shared | signed-in person | `reslope folders list` | `reslope_sharing_summary` |
+| See how a folder or the library is shared, and its link | signed-in person | `reslope folders sharing` | `reslope_sharing_scope` |
+| Share a folder or the library, with a preview first | signed-in person | `reslope folders share --audience --comments --yes --dry-run` | `reslope_set_sharing_scope` |
+| Stop sharing a folder or the library | signed-in person | `reslope folders unshare --yes --dry-run` | `reslope_set_sharing_scope` |
+| Delete a shared folder | signed-in person | `reslope folders delete --yes --dry-run` | `reslope_set_sharing_scope` |
+| Move artifacts when sharing changes with the move | signed-in person | `reslope set --folder --confirm --dry-run` | `reslope_sharing_move` |
+| Change access or comments of several artifacts at once | signed-in person | `reslope access set --audience --comments --yes --dry-run` | `reslope_sharing_batch` |
+| See how several artifacts are shared, in one call | signed-in person | `reslope access show` | `reslope_sharing_summary` |
+| Show or hide several artifacts in Discover | signed-in person | `reslope access set --discover --no-discover` | `reslope_sharing_batch` |
 | Move or delete several artifacts at once | signed-in person | `reslope set SLUG... --folder`, `reslope delete SLUG... --yes --dry-run` |  |
 
 ## Comments, likes, notifications

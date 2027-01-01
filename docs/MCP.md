@@ -101,6 +101,7 @@ The server sends each tool's full description and arguments to the client. In sh
 | Manage separate links | `share`, `update_share`, `share_invite`, `share_uninvite`, `revoke_share` |
 | Open links and passcodes | `open_share`, `unlock` |
 | Share a private app | `app_invite`, `app_join`, `app_end` |
+| Share in bulk and choose defaults | `sharing_summary`, `sharing_batch`, `sharing_move`, `sharing_scope`, `set_sharing_scope`, `sharing_defaults`, `set_sharing_defaults` |
 | Work with feedback | `feedback`, `comments_list`, `comment_read`, `comment_context`, `comment_image`, `comment_result`, `comment_status`, `likes`, `like` |
 | Discover and run [named artifact actions](ARTIFACT-DATA.md#named-actions) | `actions_list`, `action_run` |
 | Manage workspaces | `workspaces`, `workspace_get`, `workspace_artifacts`, `workspace_members`, `workspace_member_set`, `workspace_defaults`, `workspace_defaults_set`, `workspace_create`, `workspace_update` |
