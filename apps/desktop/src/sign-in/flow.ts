@@ -17,7 +17,7 @@ export interface Target {
 export type Step = "starting" | "waiting" | "finishing" | "timed-out" | "done" | "off" | "too-new" | "unsaved" | Exclude<Reason, "invalid-return" | "signed-out">;
 
 /** What the screen may know. The address that the browser opens is not part of it. */
-export interface SigningIn<Look = unknown> {
+export interface SigningIn<Look = never> {
   look?: Look;
   step: Step;
   name: string;

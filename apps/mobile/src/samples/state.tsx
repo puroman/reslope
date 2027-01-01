@@ -1,4 +1,6 @@
-import { ArtifactApiError } from "@reslope/client";
+import { useLibraryLook } from "@/theme";
+import looks from "./server-looks.json";
+import { ArtifactApiError, instanceLook } from "@reslope/client";
 import { Directory, File, Paths } from "expo-file-system";
 import { Link, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useState, type ComponentProps, type ReactElement, type ReactNode } from "react";
@@ -43,6 +45,7 @@ const waiting = (reason: "closed" | "declined" | "offline") => <SignInWaiting ad
 function Current({ signedIn, searchFor, collections }: { signedIn?: boolean; searchFor?: string; collections?: boolean }) {
   const { current } = useData().accounts;
   const [adding, setAdding] = useState(false);
+  useLibraryLook(adding ? undefined : current);
   if (adding) return <SignIn adding={{ onCancel: () => setAdding(false), onSignedIn: () => setAdding(false) }} />;
   return <Library key={current!.id} library={current!} signedIn={signedIn} searchFor={searchFor} initialCollections={collections} onAddServer={() => setAdding(true)} onAccount={() => {}} onSettings={() => {}} onNotifications={() => {}} onTemplate={() => {}} onFolder={() => {}} onOffline={() => {}} onCopy={() => {}} />;
 }
@@ -59,6 +62,9 @@ function Leaving() {
 const only = (library: Shown) => ({ libraries: [library], current: library });
 const expired = { accounts: only({ ...team, expired: true }), copies: { ...sampleData.copies, count: () => 0 } };
 const two = { accounts: { libraries: [team, studio], current: team } };
+const custom = { accounts: { ...two.accounts, looks: new Map([
+  [team.baseUrl, instanceLook(looks.team)], [studio.baseUrl, instanceLook(looks.studio)],
+]) } };
 /** Not in the prototype. */
 const long = { accounts: only({ ...team, name: "Harbour Print and Northwind Supplies, shared library" }) };
 
@@ -138,6 +144,8 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "first-declined": { screen: waiting("declined") },
   "first-no-answer": { screen: waiting("offline") },
   "first-done": { screen: <Current signedIn /> },
+  "server-library": { screen: <Current />, data: custom },
+  "server-drawer": { screen: <Current />, data: custom, tap: ["Open sidebar. Team, alex@example.test", "Settings"] },
   "accounts-one": { screen: <Current />, tap: ["Open sidebar. Team, alex@example.test", "Settings"] },
   "accounts-two": { screen: <Current />, data: two, tap: ["Open sidebar. Team, alex@example.test", "Settings"] },
   "accounts-long": { screen: <Current />, data: long },
