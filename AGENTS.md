@@ -1,6 +1,7 @@
 # Working in this repository
 
 Start with [CONTRIBUTING.md](CONTRIBUTING.md) for product goals, design and checks.
+Follow the [issue rules](docs/ISSUES.md) and [AI agent rules](docs/ISSUES.md#ai-agents) when opening, triaging or closing issues.
 Keep deployment-specific notes with the operator.
 
 ## While coding
