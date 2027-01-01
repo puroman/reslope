@@ -31,7 +31,7 @@ const navigationValues = {
   "open-in-app.tsx": ['appLink(location.origin + path("/s/" + encodeURIComponent(slug)), location, version, account)'],
   "reader.tsx": ["href", "backHref.slice(basePath.length)", "({ id }) => versionHref(id)", "route", "wayOut.href", "versionHref(selectedVersion)", "listing"],
   "router-link.tsx": ["href"],
-  "routes.tsx": ['reader + (version ? "?" + new URLSearchParams({ version }) : "")', "meRedirectTarget(new URL(request.url).searchParams)"],
+  "routes.tsx": ["meRedirectTarget(new URL(request.url).searchParams)"],
   "shell.tsx": ["lastListing(basePath)", "path(pathname + search)"],
   "shortcut-editor.tsx": ['address + "#install"'],
   "desktop/main.tsx": ["link.href"],
@@ -87,7 +87,46 @@ export function webViolations(tree, today = new Date().toISOString().slice(0, 10
     if (validExemption(webExemption, today) && webExemption.routes.some(route => matches(route, method + " " + path))) return;
     fail(node, "No contract for " + method + " " + path);
   }
+  // The mobile helper returns a custom app URL or null. Only trust its
+  // lazy state binding while every use of the setter simply clears it.
+  function mobileLink(node) {
+    if (file !== "apps/web/src/open-in-app.tsx" || !ts.isIdentifier(node)) return false;
+    const owner = ts.findAncestor(node, ts.isFunctionDeclaration);
+    if (!owner?.body || !tree.statements.some(statement => ts.isImportDeclaration(statement) &&
+        statement.moduleSpecifier.text === "./mobile-handoff" &&
+        statement.importClause?.namedBindings?.elements?.some(item => !item.propertyName && item.name.text === "mobileHandoff"))) return false;
+    for (const statement of owner.body.statements) {
+      if (!ts.isVariableStatement(statement)) continue;
+      for (const { name, initializer } of statement.declarationList.declarations) {
+        if (!(statement.declarationList.flags & ts.NodeFlags.Const) || !ts.isArrayBindingPattern(name) || name.elements[0]?.name?.text !== node.text ||
+            !initializer || !ts.isCallExpression(initializer) || text(initializer.expression) !== "useState") continue;
+        const init = initializer.arguments[0], setter = name.elements[1]?.name;
+        if (!setter || !init || !ts.isArrowFunction(init) || !ts.isCallExpression(init.body) ||
+            text(init.body.expression) !== "mobileHandoff") return false;
+        function unsafeUse(child) {
+          if ((ts.isVariableDeclaration(child) || ts.isParameter(child)) &&
+              [node.text, "mobileHandoff"].includes(child.name?.text)) return true;
+          if (ts.isIdentifier(child) && child !== setter && child.text === setter.text) {
+            const call = child.parent;
+            return !ts.isCallExpression(call) || call.expression !== child || call.arguments.length !== 1 ||
+              call.arguments[0].kind !== ts.SyntaxKind.NullKeyword;
+          }
+          return ts.forEachChild(child, unsafeUse);
+        }
+        return !unsafeUse(owner.body);
+      }
+    }
+    return false;
+  }
   function target(node, method, navigation = false) {
+    if (navigation && mobileLink(node)) return;
+    // A query-only suffix cannot change the destination. Check both arms
+    // of a conditional reader URL independently against the router.
+    if (navigation && ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken &&
+        ts.isIdentifier(node.left) && resolve(node.right) === "") {
+      const base = values.get(node.left.text);
+      if (base && ts.isConditionalExpression(base)) return target(base, method, true);
+    }
     if (ts.isConditionalExpression(node)) {
       target(node.whenTrue, method, navigation);
       target(node.whenFalse, method, navigation);
@@ -149,6 +188,11 @@ export function webViolations(tree, today = new Date().toISOString().slice(0, 10
     } else target(first, method ? resolve(verb).toUpperCase() : "GET");
   }
   function visit(node) {
+    if (file === "apps/web/src/mobile-handoff.ts" && ts.isReturnStatement(node) &&
+        ts.findAncestor(node, ts.isFunctionDeclaration)?.name?.text === "mobileHandoff" &&
+        node.expression?.kind !== ts.SyntaxKind.NullKeyword && !resolve(node.expression).startsWith("dev.reslope.app:/open?")) {
+      fail(node, "Mobile handoff must return the app scheme or null");
+    }
     if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name)) {
       values.set(node.name.text, node.initializer);
       if (node.initializer && ts.isCallExpression(node.initializer) && text(node.initializer.expression) === "useSameViewer") {
