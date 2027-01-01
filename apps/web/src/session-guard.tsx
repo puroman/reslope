@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Banner, Button } from "@reslope/ui/design";
 import { useUi } from "@reslope/ui/runtime";
-import { allowReload, nameAccount, reloadForAccount, watchAccount } from "./account-watch";
+import { allowReload, checkIdentity, nameAccount, reloadForAccount, watchAccount } from "./account-watch";
 
 export function SessionGuard({ feedIdentityDigest, children }: { feedIdentityDigest: string; children: ReactNode }) {
   const { request, t } = useUi();
@@ -17,11 +17,8 @@ export function SessionGuard({ feedIdentityDigest, children }: { feedIdentityDig
       controller = current;
       if (identityUnconfirmed) setState("checking");
       try {
-        const response = await request("/api/v1/auth/me?controls=feed", {
-          cache: "no-store", signal: AbortSignal.any([current.signal, AbortSignal.timeout(10000)]),
-        });
-        if (!response.ok) throw new Error("Identity unavailable");
-        const { user, identityDigest } = await response.json();
+        const { user, identityDigest } = await checkIdentity(request, "/api/v1/auth/me?controls=feed",
+          AbortSignal.any([current.signal, AbortSignal.timeout(10000)]));
         if (current.signal.aborted) return;
         if (user !== null && (typeof user?.id !== "string" || typeof identityDigest !== "string")) {
           throw new Error("Missing identity");

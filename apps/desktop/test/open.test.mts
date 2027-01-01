@@ -1388,6 +1388,42 @@ async function openField(at: Place) {
 async function write(at: Place, text: string) {
   await until(() => run(at.view, `{ const field = ${field}; field.focus(); field.select(); document.execCommand("insertText", false, ${JSON.stringify(text)}); field.value === ${JSON.stringify(text)}; }`), "The comment is not typed");
 }
+it("checks a nameless desktop answer again before replacing the page", async () => {
+  const { slug } = await publish(acme, "Same reader");
+  for (const path of ["/", "/s/" + slug]) {
+    await go(acme, path);
+    await pause(500);
+    await run(acme.view, `{
+      const original = window.fetch;
+      window.identityChecks = 0;
+      window.fetch = async (...args) => {
+        if (String(args[0]?.url ?? args[0]).includes("/api/v1/auth/me") && ++window.identityChecks === 1) return Response.json({ user: null });
+        return original(...args);
+      };
+      void dispatchEvent(new Event("focus"));
+    }`);
+    // Read from the current document. A promise in the original one would vanish on reload.
+    await pause(1500);
+    const count = await run(acme.view, "window.identityChecks");
+    assert.ok(Number(count) >= 2, path + ": " + count);
+  }
+});
+
+it("invites another send after a desktop comment is refused", async () => {
+  const { slug } = await publish(acme, "Same reader");
+  await go(acme, "/s/" + slug);
+  await openField(acme);
+  await write(acme, thought);
+  acme.server.answerInstead((path, response, request) => request.method === "POST" && path.endsWith("/comments") &&
+    !!response.writeHead(401, { "content-type": "application/json" }).end("{}"));
+  try {
+    await click(acme.view, 'document.querySelector(".comment-composer button[type=submit]")');
+    await sees(acme, ".comment-error");
+    assert.match(await run<string>(acme.view, 'document.querySelector(".comment-error").innerText'), /not sent.*Try again/);
+    assert.equal(await run(acme.view, field + ".value"), thought);
+  } finally { acme.server.answerInstead(null); }
+});
+
 const stored = (at: Place) => run<string[]>(at.view, "Object.keys(localStorage).sort()");
 const drafts = async (at: Place) => (await stored(at)).filter(key => key.startsWith("artifact:comment-drafts:"));
 
