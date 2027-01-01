@@ -45,7 +45,6 @@
   --radius-xl: 12px;
   --radius-2xl: 16px;
   --radius-file: 10px;
-  --radius-logo: 13px;
   --radius-field: 14px;
   --radius-note: 18px;
   --radius-group: 20px;
@@ -172,7 +171,6 @@
       --color-on-light: oklch(21.0% 0.006 286);
       --color-glass: oklch(22.7% 0.004 286 / 0.702);
       --color-mark: oklch(61.5% 0.099 187);
-      --color-logo: oklch(21.0% 0.006 286);
       --color-drawer-near: oklch(89.9% 0.002 197 / 0.788);
       --color-drawer-far: oklch(98.7% 0.002 197 / 0.439);
       --color-drawer-solid: oklch(97.2% 0.001 197 / 0.937);
@@ -244,7 +242,6 @@
       --color-on-light: oklch(21.0% 0.006 286);
       --color-glass: oklch(22.7% 0.004 286 / 0.702);
       --color-mark: oklch(61.5% 0.099 187);
-      --color-logo: oklch(27.4% 0.006 286);
       --color-drawer-near: oklch(17.7% 0.003 248 / 0.851);
       --color-drawer-far: oklch(14.4% 0.003 247 / 0.529);
       --color-drawer-solid: oklch(19.1% 0.003 248 / 0.937);

@@ -8,6 +8,7 @@ import { t } from "@/i18n";
 import { Button } from "@/parts/button";
 import { usePageStart } from "@/parts/header";
 import { Notice, type NoticeProps } from "@/parts/notice";
+import { Mark } from "@/parts/picture";
 import { SwitchCard } from "@/parts/switch";
 import { spaceStep } from "@/theme";
 
@@ -75,9 +76,7 @@ export function OpenLibrary({ initialAddress = "", initialProblem, onFound, sign
       <View style={{ paddingTop: spaceStep(adding ? 2 : typing ? 6 : problem ? 9 : 16) }}>
         {!adding && (
           <>
-            <View className="mb-5.5 size-14 items-center justify-center rounded-logo bg-logo">
-              <View className="size-8 rounded-full border-7 border-brand" />
-            </View>
+            <Mark className="mb-5.5 size-14" />
             <Text accessibilityRole="header" className="mb-2 text-hero font-semibold tracking-hero text-foreground">{t("Open your library")}</Text>
           </>
         )}
