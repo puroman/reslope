@@ -37,7 +37,7 @@ export function phonePalette(look: InstanceLook, system: "ios" | "android") {
   const { files } = generate({ accent: look.color, theme: look.theme });
   const variables = (mode: "light" | "dark") => Object.fromEntries(
     Object.entries(nativeColors(files["native.css"], system, mode)).map(([name, value]) => [
-      `--color-${name}`, value.replace(/^color-mix\(in oklch, oklch\(([^)]+)\) (\d+%), transparent\)$/, "oklch($1 / $2%)"),
+      `--color-${name}`, value.replace(/^color-mix\(in oklch, oklch\(([^)]+)\) (\d+%), transparent\)$/, "oklch($1 / $2)"),
     ]));
   return { light: variables("light"), dark: variables("dark") };
 }
