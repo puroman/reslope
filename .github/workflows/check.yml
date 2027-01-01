@@ -3,6 +3,8 @@ on:
   push:
     branches: [main, dev]
   pull_request:
+    # Retargeting a PR changes the source policy without changing its head SHA.
+    types: [opened, synchronize, reopened, edited]
 permissions:
   contents: read
 concurrency:
@@ -147,3 +149,17 @@ jobs:
           printf "\`\`\`json\n%s\n\`\`\`\n" "$summary" >> "$GITHUB_STEP_SUMMARY"
           jq -r '.failed_jobs[] as $job | "::error::\($job) ended with \(.jobs[$job])"' <<< "$summary"
           jq -e '.failed_jobs == []' <<< "$summary" > /dev/null
+      - name: Check the source of PRs into main
+        if: always() && github.event_name == 'pull_request'
+        env:
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          if [[ "$GITHUB_BASE_REF" == main ]]; then
+            if [[ "$HEAD_REPO" == "$GITHUB_REPOSITORY" ]]; then
+              case "$GITHUB_HEAD_REF" in
+                dev|promote/?*|hotfix/?*) exit 0 ;;
+              esac
+            fi
+            echo "::error::PRs into main must come from dev, promote/* or hotfix/* in this repository. Retarget this PR to dev."
+            exit 1
+          fi
