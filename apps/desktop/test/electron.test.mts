@@ -204,15 +204,24 @@ const installations = createServer((request, response) => {
 const waiting = new Map<number, { resolve(result: unknown): void; reject(error: Error): void }>();
 let asked = 0;
 /** Runs one of the actions in app.mjs. View 0 is the app's own, and the servers follow. */
-function ask(action: string, ...values: unknown[]): Promise<any> {
+function ask(action: string, ...values: unknown[]) {
+  return request(8000, action, ...values);
+}
+
+/** Only repeatable observations may time out early. A replaced page can lose a reply. */
+function probe(action: string, ...values: unknown[]) {
+  return request(1500, action, ...values);
+}
+
+function request(timeout: number, action: string, ...values: unknown[]): Promise<any> {
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`No answer to ${action} ${values.join(" ").slice(0, 200)}`)), 8000);
-    const answered = <T,>(settle: (value: T) => void) => (value: T) => {
-      clearTimeout(timer);
-      settle(value);
-    };
-    waiting.set(++asked, { resolve: answered(resolve), reject: answered(reject) });
-    app.send([asked, action, ...values]);
+    const id = ++asked;
+    const timer = setTimeout(() => {
+      waiting.delete(id);
+      reject(new Error(`No answer to ${action} ${values.join(" ").slice(0, 200)}`));
+    }, timeout);
+    waiting.set(id, { resolve(result) { clearTimeout(timer); resolve(result); }, reject(error) { clearTimeout(timer); reject(error); } });
+    app.send([id, action, ...values]);
   });
 }
 
@@ -228,8 +237,9 @@ function start(...options: string[]) {
       if (download) return void downloads.push(download);
       if (load) return void loads.push(new URL(load).pathname.split("/")[1]);
       if (id) {
-        if (error) waiting.get(id)!.reject(new Error(error));
-        else waiting.get(id)!.resolve(result);
+        if (error) waiting.get(id)?.reject(new Error(error));
+        else waiting.get(id)?.resolve(result);
+        waiting.delete(id);
         return;
       }
       if (address) opened.push(new URL(address).pathname);
@@ -385,7 +395,7 @@ const pagesAddress = () => "http://" + pagesName();
 /** Starts the app and waits for its own view. A script sent to a page that is still loading can get lost. */
 async function startAgain(...options: string[]) {
   start(...options);
-  await eventually(() => ask("ready").catch(() => false), true, 45_000);
+  await eventually(() => probe("ready").catch(() => false), true, 45_000);
 }
 /** What the app has said in place of a page since its start, without "Loading…". */
 const troubles = async () => [...(await ask("spoken") as string).matchAll(/"trouble":"([^"]+)"/g)].map(([, trouble]) => trouble).filter(trouble => trouble !== "loading");
@@ -552,7 +562,7 @@ it("adds servers and switches without loading a page again", async () => {
 });
 
 /** What the page in a server's view shows. */
-const reading = (view: number) => ask("run", view, "document.body.innerText").catch(() => "");
+const reading = (view: number) => probe("run", view, "document.body.innerText").catch(() => "");
 const showsPage = (view: number, text: string) => eventually(async () => (await reading(view)).includes(text), true);
 /** On the start page of a server, without an account. */
 const home = "Sign in to see the artifacts shared with you.";
