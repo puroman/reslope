@@ -70,14 +70,25 @@ export function readRequest({ action, path, ...options }: Fields): ReadRequest |
   if (new TextEncoder().encode(body).length <= DATA_BATCH_MAX_BYTES) return { action: read.action, path: read.path, body };
 }
 
-export function writeRequest(params: Fields) {
+export type WriteTarget = { path: string; collection: string };
+const validKey = new RegExp("^" + dataRuntimeProtocol.operationKeyPattern + "$");
+
+export function writeRequest({ operationKey, ...params }: Fields) {
   const input = dataPageWriteRequest.safeParse(params);
   if (!input.success) return { error: errors.invalid };
   const write = input.data;
+  if (operationKey !== undefined && (write.action === "acquire" || typeof operationKey !== "string" || !validKey.test(operationKey))) {
+    return { error: errors.invalid };
+  }
   try {
-    const { collection } = parseDocumentPath(write.path);
-    if ("data" in write && !(write.action === "acquire" && write.data === undefined)) validateDocumentBody(write.data);
-    return { action: write.action, path: write.path, collection, body: JSON.stringify(write) };
+    const targets = (write.action === "batch" ? write.writes : [write]).map(item => {
+      const { collection, path } = parseDocumentPath(item.path);
+      if ("data" in item && !(item.action === "acquire" && item.data === undefined)) validateDocumentBody(item.data);
+      return { path, collection };
+    });
+    const body = JSON.stringify(write);
+    if (new TextEncoder().encode(body).length > DATA_BATCH_MAX_BYTES) return { error: errors.quota };
+    return { action: write.action, targets, body, operationKey: operationKey === undefined ? undefined : "page:" + operationKey };
   } catch (error) {
     return { error: error instanceof RangeError ? errors.quota : errors.invalid };
   }
@@ -97,14 +108,14 @@ export function readResult(action: DataRead["action"], data: unknown): RuntimeRe
 }
 
 /** What a confirmed write reports to the page, or undefined when the answer does not confirm this write. */
-export function writeResult(action: string, path: string, reply: SiteReply | null): true | { acquired: boolean } | undefined {
+export function writeResult(action: string, targets: WriteTarget[], reply: SiteReply | null): true | { acquired: boolean } | undefined {
   const data = reply?.data;
   if (reply?.status !== 200 || !record(data) || !requestId(data.generation) || !Array.isArray(data.writes)) return;
   const { acquired, writes } = data;
-  if (action === "acquire" && typeof acquired !== "boolean") return;
-  const confirmed = acquired === false ? writes.length === 0
-    : writes.length === 1 && record(writes[0]) && writes[0].path === path;
-  if (confirmed) return typeof acquired === "boolean" ? { acquired } : true;
+  if (action === "acquire" ? typeof acquired !== "boolean" : acquired !== undefined) return;
+  if (acquired === false) return writes.length === 0 ? { acquired } : undefined;
+  if (writes.length !== targets.length || !targets.every(({ path }, i) => record(writes[i]) && writes[i].path === path)) return;
+  return acquired === true ? { acquired } : true;
 }
 
 export function writeError(reply: SiteReply | null): RuntimeRpcError {

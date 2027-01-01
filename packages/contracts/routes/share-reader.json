@@ -54,7 +54,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The authorized artifact projection or an access decision with no artifact metadata. Missing, expired, deleted and revoked resources all return gone.",
+            "description": "The authorized artifact, an invitation for this account, or an access decision. Missing, expired, deleted and revoked resources all return gone.",
             "content": {
               "application/json": {
                 "schema": {
@@ -180,6 +180,295 @@
           },
           "413": {
             "description": "Request exceeds 4096 bytes."
+          }
+        }
+      }
+    },
+    "/api/v1/artifacts/{slug}/app-access": {
+      "post": {
+        "operationId": "inviteToApp",
+        "summary": "Invite a verified address to use a private app",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {
+            "UserBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "email"
+                ],
+                "properties": {
+                  "email": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Invite a verified address to use a private app",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "token",
+                    "url"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "token": {
+                      "type": "string"
+                    },
+                    "url": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request."
+          },
+          "401": {
+            "description": "The token no longer works, or the account that the request names is signed out."
+          },
+          "403": {
+            "description": "Access denied by the current account, scope or sign-in policy."
+          },
+          "404": {
+            "description": "Artifact unavailable."
+          },
+          "409": {
+            "description": "Account or sharing settings changed, or this person has joined already."
+          }
+        }
+      },
+      "delete": {
+        "operationId": "endAppAccess",
+        "summary": "Revoke an invitation by ID or leave with your account ID",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {
+            "UserBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "inviteId"
+                    ],
+                    "properties": {
+                      "inviteId": {
+                        "type": "string"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "accountId"
+                    ],
+                    "properties": {
+                      "accountId": {
+                        "type": "string"
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Revoke an invitation by ID or leave with your account ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request."
+          },
+          "401": {
+            "description": "The token no longer works, or the account that the request names is signed out."
+          },
+          "403": {
+            "description": "Access denied by the current account, scope or sign-in policy."
+          },
+          "404": {
+            "description": "Artifact unavailable."
+          },
+          "409": {
+            "description": "Account or sharing settings changed, or this person has joined already."
+          }
+        }
+      }
+    },
+    "/api/v1/shares/{token}/join": {
+      "post": {
+        "operationId": "joinApp",
+        "summary": "Accept an invitation with the account shown",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {
+            "UserBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "accountId"
+                ],
+                "properties": {
+                  "accountId": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Accept an invitation with the account shown",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "slug"
+                  ],
+                  "properties": {
+                    "slug": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request."
+          },
+          "401": {
+            "description": "The token no longer works, or the account that the request names is signed out."
+          },
+          "403": {
+            "description": "Access denied by the current account, scope or sign-in policy."
+          },
+          "404": {
+            "description": "Artifact unavailable."
+          },
+          "409": {
+            "description": "Account or sharing settings changed, or this person has joined already."
+          },
+          "410": {
+            "description": "This invitation expired or is unavailable."
           }
         }
       }
@@ -328,6 +617,9 @@
           "properties": {
             "kind": {
               "const": "forbidden"
+            },
+            "account": {
+              "type": "string"
             }
           },
           "additionalProperties": false
@@ -340,6 +632,53 @@
           "properties": {
             "kind": {
               "const": "gone"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "blocked"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "title",
+            "account",
+            "accountId",
+            "inviter",
+            "joined"
+          ],
+          "properties": {
+            "kind": {
+              "const": "invitation"
+            },
+            "title": {
+              "type": "string"
+            },
+            "account": {
+              "type": "string"
+            },
+            "accountId": {
+              "type": "string"
+            },
+            "inviter": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "joined": {
+              "type": "boolean"
             }
           },
           "additionalProperties": false

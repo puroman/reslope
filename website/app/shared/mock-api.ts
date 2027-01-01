@@ -138,6 +138,28 @@ export function createMockReslopeApi(options: MockApiOptions = {}): MockApiContr
   let defaultComments = true;
 
   const shareBindings = new Map<string, ShareBinding[]>([
+    ["site_croissant", [
+      {
+        id: "bnd_cr_leo",
+        subject: { type: "user", id: USERS.leo.id },
+        subjectName: USERS.leo.displayName,
+        roleId: "editor",
+        revision: 1,
+        canEdit: true,
+        person: { id: USERS.leo.id, name: USERS.leo.displayName, email: USERS.leo.email, avatarUrl: null },
+        access: { inheritedRole: "viewer", opensMainLink: true },
+      },
+      {
+        id: "bnd_cr_priya",
+        subject: { type: "user", id: USERS.priya.id },
+        subjectName: USERS.priya.displayName,
+        roleId: "editor",
+        revision: 1,
+        canEdit: true,
+        person: { id: USERS.priya.id, name: USERS.priya.displayName, email: USERS.priya.email, avatarUrl: null },
+        access: { inheritedRole: "viewer", opensMainLink: true },
+      },
+    ]],
     ["site_q4_nav", [
       {
         id: "bnd_leo",
@@ -163,6 +185,9 @@ export function createMockReslopeApi(options: MockApiOptions = {}): MockApiContr
   ]);
 
   const independentShares = new Map<string, Array<{ id: string; token: string; name: string | null; policy: string; mode: string; createdAt: number; expiresAt: number | null; versionId: string | null }>>([
+    ["croissant-cup", [
+      { id: "shr_cr1", token: "croissant-club", name: "Hackney Breakfast Club", policy: "public", mode: "edit", createdAt: Date.now() - 8 * 60_000, expiresAt: null, versionId: null },
+    ]],
     ["q4-design-review", [
       { id: "shr_ext1", token: "q4-review-link", name: "External Design Critique", policy: "public", mode: "comment", createdAt: Date.now() - 2 * 86_400_000, expiresAt: null, versionId: null },
     ]],

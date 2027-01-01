@@ -36,6 +36,9 @@ export interface ShareMemberResult {
 export interface SharePanelData {
   siteId: string;
   viewerId: string | null;
+  appMember?: boolean;
+  appInvitations?: { id: string; email: string; joined: boolean; token?: string; expiresAt?: number }[];
+  canInviteToApp?: boolean;
   owner: SharePerson | null;
   visibility: Visibility;
   audience: SharingPolicy["audience"];

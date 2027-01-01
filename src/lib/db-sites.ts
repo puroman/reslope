@@ -5,7 +5,7 @@ import { assertMayOwn } from "@/lib/guest";
 import { toAudit, toSite, toSummary, toVersion, type InsertAuditInput, type ListViewer } from "@/lib/metadata-model";
 import type { ListingPageParams } from "@/lib/listing-page";
 import { moveRevision } from "@/lib/sharing/main";
-import { publicDiscoverySql } from "@/lib/sharing-sql";
+import { collaboratorSql, publicDiscoverySql } from "@/lib/sharing-sql";
 import type { AuditEntry, NewAdminLogEntry, Site, SiteSummary, Version } from "@/lib/types";
 
 // Who sees a site in a list: `s` is the site, $1 the person and $2 the browser.
@@ -13,7 +13,7 @@ const listed = `s.deleted_at IS NULL AND s.current_version_id IS NOT NULL
   AND EXISTS (SELECT 1 FROM tenants t WHERE t.id=s.tenant_id AND t.disabled_at IS NULL)`;
 const owned = "(s.owner_id=$1 AND EXISTS (SELECT 1 FROM authorization_tenant_members m WHERE m.tenant_id=s.tenant_id AND m.user_id=s.owner_id))";
 const claimable = "(s.owner_id IS NULL AND s.anon_owner_id=$2)";
-const shared = "EXISTS (SELECT 1 FROM authorization_site_members c WHERE c.site_id=s.id AND c.user_id=$1 AND c.subject_type<>'everyone')";
+const shared = collaboratorSql("$1");
 
 const opens = `(SELECT COUNT(*) FROM site_views o WHERE o.site_id=s.id) + (SELECT COUNT(*) FROM share_views o WHERE o.site_id=s.id)
   + COALESCE((SELECT o.opens FROM archived_view_counts o WHERE o.site_id=s.id), 0)`;

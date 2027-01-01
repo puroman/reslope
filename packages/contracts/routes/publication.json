@@ -1194,6 +1194,8 @@
         "db": {
           "type": "object",
           "properties": {
+            "actions": { "$ref": "#/components/schemas/ArtifactActions" },
+            "sharing": { "$ref": "#/components/schemas/PersonalSharing" },
             "rules": {
               "type": "array",
               "maxItems": 64,

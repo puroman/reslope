@@ -37,6 +37,7 @@ works only if the version being shown and the current version both declare it.
 | [`user`](#people) | Nothing for roles, `"user": {}` for more | Who is looking |
 | [`permissions`](#permissions) | Nothing | What is available |
 | [`comments`](#comments) | `"comments": {}` | Open the comment box |
+| [`alerts`](#app-alerts) | `"alerts": true` | Schedule a timer, group alert or reminder for this reader |
 | [`downloads`](#downloads) | `"downloads": true` | Offer a generated file |
 | [`artifact`, `self`](#self-publishing) | `"artifact": {}` or `"self": {}` | Publish the next version |
 | [`connectors`](#connectors) | See [live artifacts](LIVE-ARTIFACTS.md) | Refresh live data |
@@ -64,14 +65,110 @@ await db.doc("votes/" + myId).set({ option: "tea" });
 
 - A document reference has `get`, `onSnapshot`, `set`, `update`, `delete` and `acquire({ttlMs, data})`.
 - A collection has `get`, `onSnapshot`, `where`, `orderBy`, `limit` and `add`, which picks a random ID.
-- A document snapshot has `id`, `exists`, `data()` and `metadata`. A query snapshot has `docs`, `size`,
+- A document snapshot has `id`, `exists`, `version`, `data()` and `metadata`. A query snapshot has `docs`, `size`,
   `empty`, `metadata` and `docChanges()`.
 - `onSnapshot` calls you now and after every change, and returns a function that stops it. A page can have
   64 of them.
 - Your own change shows at once, with `metadata.hasPendingWrites`. It disappears again if the server
-  refuses it. The last write wins.
+  refuses it. A batch appears or rolls back as one change in each subscription.
 - Failed calls reject with a `code`, such as `not_granted`, `invalid_argument`, `quota_exceeded`,
   `resource_exhausted` or `unavailable`. An invalid path throws a `TypeError`.
+
+### Review a personal summary
+
+With [`db.sharing`](ARTIFACT-DATA.md#personal-records-and-summaries), save the private record first.
+On a user action in the web reader, call `await db.requestShare(privatePath)`. Reslope shows the
+destination and exact fields for review. For an existing summary it offers withdrawal. The page
+cannot approve a share or supply its contents. The result is `true` for confirmed sharing and `false`
+for cancellation, withdrawal or an unavailable control. Read the summary again to establish visibility.
+If the connection fails, keep the last confirmed status and offer a retry. **More → My data** works
+independently of the page.
+
+### Save related changes together
+
+Use one batch to publish a draft and remove it from the drafts list. Choose a unique operation key
+when the person starts the save. Keep the key and the original writes together until the save is confirmed.
+
+```js
+const draft = await db.doc("drafts/one").get();
+if (draft.exists && !draft.metadata.hasPendingWrites) {
+  const writes = [
+    { action: "set", path: "posts/one", data: draft.data() },
+    { action: "delete", path: "drafts/one", if_version: draft.version },
+  ];
+  const operationKey = crypto.randomUUID();
+  const save = () => db.batch(writes, { operationKey });
+  await save(); // Call save() again if the response is lost.
+}
+```
+
+- A batch accepts 1–50 `set`, `update` or `delete` operations within 1 MiB. Every path must allow the
+  write. If any check fails, nothing changes.
+- For an existing document, pass its last confirmed `version` (also available as `metadata.version`) as
+  `if_version`. A batch `set` without it can only create a new document. A missing document has no version.
+- Single writes take the same options in `doc.set(data, options)`, `doc.update(data, options)` and
+  `doc.delete(options)`. For example, use `doc.update({ done: true }, { if_version: saved.version })`.
+  Single writes without a version still use the last write. On `conflict`, keep the edit, reread the
+  document and reconcile the two versions before making a new request.
+- The optional `operationKey` takes 1–128 letters (A–Z, a–z), digits or `_ . : -`. After a lost response,
+  resend the same writes and key within 24 hours. A key belongs to one person and artifact. Reusing it
+  with changed writes fails.
+
+### Resume work on this device
+
+In the web reader, a signed-in writer on the app’s regular address or authenticated shortcut
+can keep a JSON draft and queue a batch. Save the stable record ID and operation key as soon as
+the person starts. Checkpoint each step, including absolute deadlines for timers.
+
+```js
+const draft = await db.local.getDraft("session") ?? {
+  id: crypto.randomUUID(), key: crypto.randomUUID(), completed: 0,
+};
+draft.completed += 1;
+draft.restUntil = Date.now() + 60000;
+await db.local.saveDraft("session", draft);
+```
+
+To finish, call `db.batch(writes, { operationKey: draft.key })`. The reader stores the batch in
+IndexedDB before sending it. A successful call confirms the server save. On `pending`, keep the
+draft and tell the person that the change is saved on this device. A removal can still be visible
+to other people. The reader retries on reconnect, when the page becomes visible and when the app
+reopens. Each attempt checks the account, current app version and write permission and sends the
+original key, paths, values and version conditions. Single writes and unkeyed batches stay online only.
+
+- `await db.local.status(key)` returns `"pending"`, `"blocked"`, `"conflict"`, `"synced"` or
+  `null` for an unknown key. A confirmed receipt is kept for up to 24 hours from the first attempt.
+  Call `await db.local.clearDraft("session")` after confirmation. If the receipt expired, check
+  the record by ID before offering a new save.
+- `await db.local.retry(key)` requests another attempt and returns the status. A blocked save
+  requires an explicit retry with write access. Never generate a second ID to retry a save.
+- A changed app version, a failed version check or an uncertain attempt past the 24-hour retry
+  window keeps the local change for review. Get the original batch with
+  `await db.local.getPending(key)`, compare it with current records and let the person reconcile.
+  Use a new key and fresh version checks for a changed batch. After reconciliation,
+  `await db.local.resolve(key)` removes only the conflicted local copy. The reader also offers
+  a JSON download of conflicting edits.
+
+Draft names follow the operation key format. Each draft must fit the document limits. Each
+account and artifact has space for 16 named drafts and 512 operations including recent receipts,
+with 4 MiB of draft and pending data combined. Handle storage failures before reporting a local
+save. Drafts are local to the browser profile and available to subsequent versions of this app.
+Clearing site data or browser eviction can remove them. Share links, historical previews and
+visitors have no draft access.
+
+For a [protected web shortcut](../apps/web/README.md#open-a-single-file-app-offline), a person can
+opt into an encrypted single-file copy and a separate encrypted set of drafts and batches.
+The service worker carries only the generic reader. The browser uses WebCrypto with PBKDF2
+and AES-GCM to seal the copy and edits in IndexedDB. It keeps no passphrase, reusable server
+grant or live database snapshot in the copy. Unlocking checks the shortcut address and local
+account-change marker. A server refusal disables the copy for offline launches.
+
+When `db.local.offline` is true, use drafts and keyed batches. Skip live reads, subscriptions,
+alerts and sharing. Only the previously granted app-specific user ID is available. At setup
+the reader can recheck up to eight successful personal write probes under
+`data/users/<id>/private/`. Only those exact probes can answer true offline. A pending batch
+still requires an online unlock, the original account, current version and fresh write access.
+Server policy applies again to every write.
 
 ## People
 
@@ -119,6 +216,40 @@ call rejects with `not_writer`. If another version was published meanwhile, or `
 with `conflict`. Reload the page and try again. Declare `"publish": false` to offer `metadata()` only.
 
 Uploaded documents and packages cannot be changed this way.
+
+## App alerts
+
+Declare `"alerts": true`. Signed-in readers who open the app directly in a web browser can choose
+**More → App alerts**. Rest timers, group activity and reminders start off and have separate controls.
+Each choice belongs to one account and app in this browser. Turning a category off cancels its pending
+alerts. Readers can also cancel one scheduled alert in the same dialog. Share links and unsupported
+hosts return `null`.
+
+```js
+const alerts = await window.reslope?.use("alerts");
+const until = Date.now() + 60_000;
+const secondsLeft = () => Math.max(0, Math.ceil((until - Date.now()) / 1000));
+const accepted = await alerts?.schedule({ id: "break", kind: "rest", at: until });
+// On a change, schedule the same id again. On Skip, await alerts?.cancel("break").
+```
+
+- Keep the deadline in the app's saved state. Use `secondsLeft()` to render the countdown on each tick
+  and when the page becomes visible again, even if access is denied or the device is offline.
+- `await alerts.status()` returns booleans for `rest`, `group`, `reminder` and `background`.
+  A grant from `permissions.state("alerts")` only means the host offers these controls.
+- Use `group` for relevant new events from a subscription, skipping the initial snapshot. Use
+  `reminder` for a future deadline. All alerts go only to the current reader. The host supplies
+  fixed text and accepts no message, recipient, URL or device identifier.
+- `schedule` returns true when queued. Muted, invalid, unavailable or over-limit requests return false.
+  Use a stable ID of 1–64 ASCII letters, digits, underscores or hyphens. The time is Unix milliseconds,
+  up to seven days ahead, with five seconds of tolerance for a just-arrived event. At most 16 alerts
+  may wait per app and account. `cancel(id)` returns true even if the alert is already gone.
+- Keep the app open and online. The host checks the account and access to the scheduling version
+  again before delivery. A visible reader gets an in-app message. Background delivery also requires
+  a separate opt-in and browser permission. A running hidden tab can use a system notification.
+  A closed or suspended browser cannot be relied on to wake up. On return the reader checks missed
+  deadlines, dropping rest timers over five minutes late and other alerts over an hour late.
+  Only one rest alert per ten seconds and one of each other type per minute is shown.
 
 ## Downloads
 

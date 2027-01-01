@@ -72,6 +72,11 @@ const commands: Record<string, { args?: string[]; refused: number | string; miss
   "access managed": { refused: 3, missing: none },
   "people search": { args: ["Ann"], refused: 3, missing: none },
   "audit": { args: ["SLUG"], refused: 3, missing: 1 },
+  "access app invite": { args: ["SLUG", "friend@example.com"], refused: 3, missing: 1 },
+  "access app list": { args: ["SLUG"], refused: 3, missing: 1 },
+  "access app revoke": { args: ["SLUG", "invite_1"], refused: 3, missing: 1 },
+  "access app join": { args: ["INVITATION"], refused: 3, missing: none },
+  "access app leave": { args: ["SLUG"], refused: 3, missing: 1 },
   "access links create": { args: ["SLUG"], refused: 3, missing: 1 },
   "access links list": { args: ["SLUG"], refused: 3, missing: 1 },
   "access links update": { args: ["SLUG", "share_1", "--label", "Board"], refused: 3, missing: 1 },
@@ -164,6 +169,8 @@ const commands: Record<string, { args?: string[]; refused: number | string; miss
   "apps disconnect": { args: ["app_1", "--yes"], refused: 3, missing: none },
   "notifications list": { refused: 3, missing: none },
   "notifications mark-read": { args: ["--all"], refused: 3, missing: none },
+  "actions ls": { args: ["SLUG"], refused: 3, missing: 1 },
+  "actions run": { args: ["SLUG", "getProgress"], refused: 3, missing: 1 },
   "data ls": { args: ["SLUG"], refused: 3, missing: 1 },
   "data get": { args: ["SLUG", "docs/one"], refused: 3, missing: 1 },
   "data query": { args: ["SLUG", "docs"], refused: 3, missing: 1 },
@@ -254,6 +261,7 @@ function fill(dir: string, server: FakeServer, slug: string, args: string[] = []
   put(folder, "index.html", html);
   put(folder, LINK_FILE, JSON.stringify({ base: server.url, slug, versionId: "ver_1", kind: "single", files: {} }));
   const words: Record<string, string> = { SLUG: slug, FOLDER: folder, NEW: join(dir, "new"), FILE: put(dir, "page.html", html), ROWS: put(dir, "rows.json", '[{"id":1}]'), BATCH: put(dir, "batch.json", '[{"action":"delete","path":"docs/one"}]'), CONFIG: put(dir, "server.yaml", "version: 1\n"),
+    INVITATION: server.url + "/v/app_12345678901234567890123456789012",
     FILING: put(dir, "folders.json", '{"v":1,"folders":[],"assign":{}}') };
   return args.map(arg => words[arg] ?? arg);
 }

@@ -4,7 +4,7 @@ import { rbacQuery } from "./db";
 import { allSearchTagsSql, discoveryStatusSql, lifecycleRankSql } from "./discovery-status";
 import type { ListViewer, SearchFilters } from "./metadata-model";
 import { rankContent } from "./retrieval/find";
-import { teamReadableSql } from "./sharing-sql";
+import { collaboratorSql, teamReadableSql } from "./sharing-sql";
 import { descriptionsForSlugs } from "./site-details";
 import { siteUrl } from "./sites";
 import { findableSitesSql } from "./tags";
@@ -22,7 +22,7 @@ export type SearchResult = Match & Partial<Pick<Hit, "matched" | "matches" | "mi
 async function tagged(user: string | null, tags: readonly string[], filters: Filters, limit: number): Promise<Match[]> {
   const rows = await rbacQuery(`SELECT s.slug,s.kind,s.title,s.updated_at,s.taken_down_at,s.visibility,
     CASE WHEN s.owner_id=$1 THEN 'owned'
-      WHEN EXISTS (SELECT 1 FROM authorization_site_members a WHERE a.user_id=$1 AND a.site_id=s.id AND a.subject_type<>'everyone')
+      WHEN ${collaboratorSql("$1")}
       THEN 'collaborating' WHEN ${teamReadableSql("$1")} THEN 'team' ELSE 'public' END AS relation
     FROM sites s WHERE ${findableSitesSql("$1")}${discoveryStatusSql("s.owner_id=$1", filters)}${allSearchTagsSql(tags.length, 2)}
     ORDER BY ${lifecycleRankSql},s.updated_at DESC,s.slug LIMIT $${tags.length + 2}`, [user, ...tags, Math.min(50, Math.max(1, Math.trunc(limit)))]);
