@@ -134,6 +134,10 @@ Commands:
                                    but the list needs extra powers (reslope
                                    login --allow) or the operator token of the
                                    server
+  grants                           Restricted tokens for agents that run your
+                                   sites. Needs the management credential
+  sites                            Sites on their own host names, for people and
+                                   agents
   server                           What the server says about itself
   delete [options] <slug...>       Delete artifacts you own. Several are shown
                                    first, and need a yes
@@ -608,6 +612,9 @@ Commands:
                           Changes nothing
   apply [options] <file>  Change the server to what a file of "admin export"
                           says. Without --prune it removes nobody
+  grants                  The agent tokens of every account
+  sites-policy            More about sites-policy
+  domains                 The domains of this server for sites
   help [command]          display help for command",
   "reslope admin apply": "Usage: reslope admin apply [options] <file>
 
@@ -1058,6 +1065,140 @@ Arguments:
 Options:
   -h, --help  display help for command
 Exit codes: 0 no differences, 6 differences, 2 the file is wrong; then every problem is named with its place. What the file does not mention is not a difference: it is listed as only on the server. The file has names of workspaces and email addresses of members. In signInDomains and signInEmails it also has the domains and addresses that are allowed to sign in, also of people without an account. It has no secret: no token, passcode, key or address of a link.",
+  "reslope admin domains": "Usage: reslope admin domains [options] [command]
+
+The domains of this server for sites
+
+Options:
+  -h, --help                         display help for command
+
+Commands:
+  add [options]                      Add a domain or a pattern such as
+                                     *.sites.example.com to the pool. The answer
+                                     holds the DNS record that proves control.
+  list                               List the domains of the pool with their DNS
+                                     record, their state and their host names.
+  verify <domain>                    Look the DNS record up now and trust the
+                                     domain if it is there.
+  suspend [options] <domain>         Stop trusting a domain at once. Each of its
+                                     host names goes offline.
+  restore <domain>                   Trust a suspended domain again after a
+                                     successful DNS check. Its host names return
+                                     to their earlier state.
+  remove <domain>                    Remove a domain from the pool. Each of its
+                                     host names goes offline and is unbound.
+  unlock-reuse [options] <hostname>  Let a host name that served another
+                                     artifact be bound to this one, once, within
+                                     24 hours.
+  certificate <hostname>             Show the certificate that this server
+                                     presents for a host name, before or after
+                                     its DNS moves.
+  issue-certificate <hostname>       Ask the web server in front for the
+                                     certificate of a bound host name now,
+                                     before its first visitor.
+  help [command]                     display help for command",
+  "reslope admin domains add": "Usage: reslope admin domains add [options]
+
+Add a domain or a pattern such as *.sites.example.com to the pool. The answer
+holds the DNS record that proves control.
+
+Options:
+  --domain <value>         A domain such as example.com, or a pattern such as
+                           *.sites.example.com.
+  --include-subdomains     Every name below the domain can be used too.
+  --workspace <value>      The ID of the only workspace that may use it.
+  --trust-local            Trust it without DNS, for an internal network. Needs
+                           the option trustLocal.
+  --auto-restore           Trust it again by itself when a failed DNS check
+                           succeeds later.
+  --acknowledge-same-site  Confirms the warning that the site and the app share
+                           a registrable domain.
+  -h, --help               display help for command",
+  "reslope admin domains certificate": "Usage: reslope admin domains certificate [options] <hostname>
+
+Show the certificate that this server presents for a host name, before or after
+its DNS moves.
+
+Arguments:
+  hostname    A host name such as www.example.com, without https:// and without
+              a port.
+
+Options:
+  -h, --help  display help for command",
+  "reslope admin domains issue-certificate": "Usage: reslope admin domains issue-certificate [options] <hostname>
+
+Ask the web server in front for the certificate of a bound host name now, before
+its first visitor.
+
+Arguments:
+  hostname    A host name such as www.example.com, without https:// and without
+              a port.
+
+Options:
+  -h, --help  display help for command",
+  "reslope admin domains list": "Usage: reslope admin domains list [options]
+
+List the domains of the pool with their DNS record, their state and their host
+names.
+
+Options:
+  -h, --help  display help for command",
+  "reslope admin domains remove": "Usage: reslope admin domains remove [options] <domain>
+
+Remove a domain from the pool. Each of its host names goes offline and is
+unbound.
+
+Arguments:
+  domain      A domain such as example.com, or a pattern such as
+              *.sites.example.com.
+
+Options:
+  -h, --help  display help for command",
+  "reslope admin domains restore": "Usage: reslope admin domains restore [options] <domain>
+
+Trust a suspended domain again after a successful DNS check. Its host names
+return to their earlier state.
+
+Arguments:
+  domain      A domain such as example.com, or a pattern such as
+              *.sites.example.com.
+
+Options:
+  -h, --help  display help for command",
+  "reslope admin domains suspend": "Usage: reslope admin domains suspend [options] <domain>
+
+Stop trusting a domain at once. Each of its host names goes offline.
+
+Arguments:
+  domain            A domain such as example.com, or a pattern such as
+                    *.sites.example.com.
+
+Options:
+  --reason <value>  reason
+  -h, --help        display help for command",
+  "reslope admin domains unlock-reuse": "Usage: reslope admin domains unlock-reuse [options] <hostname>
+
+Let a host name that served another artifact be bound to this one, once, within
+24 hours.
+
+Arguments:
+  hostname            A host name such as www.example.com, without https:// and
+                      without a port.
+
+Options:
+  --artifact <value>  The artifact, by the last part of its address /s/<slug>.
+  --reason <value>    reason
+  -h, --help          display help for command",
+  "reslope admin domains verify": "Usage: reslope admin domains verify [options] <domain>
+
+Look the DNS record up now and trust the domain if it is there.
+
+Arguments:
+  domain      A domain such as example.com, or a pattern such as
+              *.sites.example.com.
+
+Options:
+  -h, --help  display help for command",
   "reslope admin export": "Usage: reslope admin export [options]
 
 Write the settings, tag groups, workspaces and members of the server as YAML.
@@ -1069,6 +1210,31 @@ Options:
   --force       replace the file if it exists
   -h, --help    display help for command
 The file has names of workspaces and email addresses of members. In signInDomains and signInEmails it also has the domains and addresses that are allowed to sign in, also of people without an account. It has no secret: no token, passcode, key or address of a link. A setting is null when the environment decides. With --json the same content is one JSON value; with --out too, the file is YAML and the answer names it.",
+  "reslope admin grants": "Usage: reslope admin grants [options] [command]
+
+The agent tokens of every account
+
+Options:
+  -h, --help                   display help for command
+
+Commands:
+  list                         List the agent grants of every account on this
+                               server.
+  revoke [options] <grant-id>  End anybody's agent grant as a safety action.
+  help [command]               display help for command",
+  "reslope admin grants list": "Usage: reslope admin grants list [options]
+
+List the agent grants of every account on this server.
+
+Options:
+  -h, --help  display help for command",
+  "reslope admin grants revoke": "Usage: reslope admin grants revoke [options] <grant-id>
+
+End anybody's agent grant as a safety action.
+
+Options:
+  --reason <value>  reason
+  -h, --help        display help for command",
   "reslope admin log": "Usage: reslope admin log [options]
 
 Show what administrators did on this server, newest first
@@ -1139,6 +1305,42 @@ Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and wi
 
 Show the revision of the key and when it was made. The secret itself is never
 shown
+
+Options:
+  -h, --help  display help for command",
+  "reslope admin sites-policy": "Usage: reslope admin sites-policy [options] [command]
+
+More about sites-policy
+
+Options:
+  -h, --help      display help for command
+
+Commands:
+  show            Show the policy of this server for sites: same-site host names
+                  and the default for second approvals.
+  set [options]   Change the policy of this server for sites. Each loosened rule
+                  comes back as a warning.
+  help [command]  display help for command",
+  "reslope admin sites-policy set": "Usage: reslope admin sites-policy set [options]
+
+Change the policy of this server for sites. Each loosened rule comes back as a
+warning.
+
+Options:
+  --same-site <value>             Whether sites may share the registrable domain
+                                  of the app. Only for a server with a single
+                                  account. (allow, deny)
+  --require-review-by-default     Whether a new site needs a second approval to
+                                  publish.
+  --no-require-review-by-default  the opposite
+  --acknowledge-same-site         Confirms the warning that the site and the app
+                                  share a registrable domain.
+  --no-acknowledge-same-site      the opposite
+  -h, --help                      display help for command",
+  "reslope admin sites-policy show": "Usage: reslope admin sites-policy show [options]
+
+Show the policy of this server for sites: same-site host names and the default
+for second approvals.
 
 Options:
   -h, --help  display help for command",
@@ -2238,6 +2440,148 @@ Options:
                      much; copies nothing
   -h, --help         display help for command
 Without --with-data the copy starts with empty data. With it, the copy gets the shared data that you can read. Values that belong to one person are never copied. If the data cannot be copied, nothing is copied. If the answer is lost, look with reslope find before you repeat the command: a repeat makes one more copy.",
+  "reslope grants": "Usage: reslope grants [options] [command]
+
+Restricted tokens for agents that run your sites. Needs the management
+credential
+
+Options:
+  -h, --help                         display help for command
+
+Commands:
+  credential                         The management credential of your own
+                                     account
+  create [options]                   Give an agent a restricted token for listed
+                                     artifacts, host names and scopes. The
+                                     secret is shown once.
+  list                               List your agent grants and what each one
+                                     may do.
+  update [options] <grant-id>        Change the scopes, artifacts, host names,
+                                     limits or end of a grant. It counts from
+                                     the next request.
+  revoke <grant-id>                  End a grant at once. Its scheduled
+                                     publications are cancelled and its previews
+                                     stop. Published content stays.
+  connect [options] <connection-id>  Give the same rights to an app that is
+                                     already connected, such as an MCP client.
+                                     It keeps its own token.
+  help [command]                     display help for command",
+  "reslope grants connect": "Usage: reslope grants connect [options] <connection-id>
+
+Give the same rights to an app that is already connected, such as an MCP client.
+It keeps its own token.
+
+Options:
+  --name <value>           What the token is for. It is shown in the audit log.
+  --scopes <value>         scopes (sites:write, sites:publish, sites:bind,
+                           sites:unsandbox, sites:preview, sites:review,
+                           domains:admin, plugins:admin, tenants:admin)
+  --artifacts <value>      The artifacts that the token may change, by slug.
+  --allow-create           Lets the token create sites. Each one belongs to you
+                           and joins the artifacts of the token.
+  --no-allow-create        the opposite
+  --hostnames <value>      The host names that the token may bind and publish
+                           to.
+  --admin-options <value>  admin options (unlockHostnameReuse, trustLocal,
+                           configurePolicy, migrateAppHost)
+  --app-host <value>       With the option migrateAppHost: the one address that
+                           the app may move to.
+  --expires <value>        expires in days
+  --limits <value>         limits (publishesPerHour, bindingsPerDay,
+                           domainsPerDay, sitesPerDay)
+  -h, --help               display help for command",
+  "reslope grants create": "Usage: reslope grants create [options]
+
+Give an agent a restricted token for listed artifacts, host names and scopes.
+The secret is shown once.
+
+Options:
+  --name <value>           What the token is for. It is shown in the audit log.
+  --scopes <value>         scopes (sites:write, sites:publish, sites:bind,
+                           sites:unsandbox, sites:preview, sites:review,
+                           domains:admin, plugins:admin, tenants:admin)
+  --artifacts <value>      The artifacts that the token may change, by slug.
+  --allow-create           Lets the token create sites. Each one belongs to you
+                           and joins the artifacts of the token.
+  --hostnames <value>      The host names that the token may bind and publish
+                           to.
+  --admin-options <value>  admin options (unlockHostnameReuse, trustLocal,
+                           configurePolicy, migrateAppHost)
+  --app-host <value>       With the option migrateAppHost: the one address that
+                           the app may move to.
+  --expires <value>        expires in days
+  --limits <value>         limits (publishesPerHour, bindingsPerDay,
+                           domainsPerDay, sitesPerDay)
+  --out <file>             write the secret to this new file, readable only by
+                           you, instead of showing it
+  -h, --help               display help for command",
+  "reslope grants credential": "Usage: reslope grants credential [options] [command]
+
+The management credential of your own account
+
+Options:
+  -h, --help               display help for command
+
+Commands:
+  create [options] <file>  Exchange a token of the sign-in provider, made for
+                           this purpose, for the management credential of your
+                           own account.
+  revoke                   End the management credential that sends this
+                           request.
+  help [command]           display help for command",
+  "reslope grants credential create": "Usage: reslope grants credential create [options] <file>
+
+Exchange a token of the sign-in provider, made for this purpose, for the
+management credential of your own account.
+
+Arguments:
+  file          the file to send; - reads standard input
+
+Options:
+  --out <file>  write the secret to this new file, readable only by you, instead
+                of showing it
+  -h, --help    display help for command",
+  "reslope grants credential revoke": "Usage: reslope grants credential revoke [options]
+
+End the management credential that sends this request.
+
+Options:
+  -h, --help  display help for command",
+  "reslope grants list": "Usage: reslope grants list [options]
+
+List your agent grants and what each one may do.
+
+Options:
+  -h, --help  display help for command",
+  "reslope grants revoke": "Usage: reslope grants revoke [options] <grant-id>
+
+End a grant at once. Its scheduled publications are cancelled and its previews
+stop. Published content stays.
+
+Options:
+  -h, --help  display help for command",
+  "reslope grants update": "Usage: reslope grants update [options] <grant-id>
+
+Change the scopes, artifacts, host names, limits or end of a grant. It counts
+from the next request.
+
+Options:
+  --name <value>           What the token is for. It is shown in the audit log.
+  --scopes <value>         scopes (sites:write, sites:publish, sites:bind,
+                           sites:unsandbox, sites:preview, sites:review,
+                           domains:admin, plugins:admin, tenants:admin)
+  --artifacts <value>      artifacts
+  --allow-create           allow create
+  --no-allow-create        the opposite
+  --hostnames <value>      hostnames
+  --admin-options <value>  admin options (unlockHostnameReuse, trustLocal,
+                           configurePolicy, migrateAppHost)
+  --app-host <value>       With the option migrateAppHost: the one address that
+                           the app may move to.
+  --expires <value>        expires in days
+  --limits <value>         limits (publishesPerHour, bindingsPerDay,
+                           domainsPerDay, sitesPerDay)
+  -h, --help               display help for command",
   "reslope grep": "Usage: reslope grep [options] <pattern> <slug>
 
 Find literal text inside one remote artifact
@@ -2721,6 +3065,168 @@ Renamed: use access links create
 
 Options:
   -h, --help  display help for command",
+  "reslope sites": "Usage: reslope sites [options] [command]
+
+Sites on their own host names, for people and agents
+
+Options:
+  -h, --help                          display help for command
+
+Commands:
+  audit [options]                     Read what was changed on your sites, by
+                                      whom and with which credential, including
+                                      refused attempts.
+  policy                              More about policy
+  list [options]                      List your sites with their host names,
+                                      what each serves, and why one is offline.
+  domains                             List the domains whose host names you can
+                                      bind.
+  bind [options] <slug>               Bind a host name from a verified domain to
+                                      your artifact. It serves nothing until it
+                                      is switched on.
+  host [options] <slug> <hostname>    Make a host name the main address, or turn
+                                      it into a staging address and back.
+  unbind [options] <slug> <hostname>  Take a host name off the artifact. It can
+                                      redirect to the main address for a while.
+  enable [options] <slug> <hostname>  Serve the exact official version on this
+                                      host name, without the sandbox of the app.
+  disable <slug> <hostname>           Take a host name offline from the next
+                                      request. It stays bound.
+  help [command]                      display help for command",
+  "reslope sites audit": "Usage: reslope sites audit [options]
+
+Read what was changed on your sites, by whom and with which credential,
+including refused attempts.
+
+Options:
+  --slug <value>      The artifact, by the last part of its address /s/<slug>.
+  --grant-id <value>  grant id
+  --limit <value>     limit
+  --cursor <value>    nextCursor of the previous page.
+  -h, --help          display help for command",
+  "reslope sites bind": "Usage: reslope sites bind [options] <slug>
+
+Bind a host name from a verified domain to your artifact. It serves nothing
+until it is switched on.
+
+Arguments:
+  slug                     The artifact, by the last part of its address
+                           /s/<slug>.
+
+Options:
+  --hostname <value>       A host name such as www.example.com, without https://
+                           and without a port.
+  --canonical              The main address. The others redirect to it. The
+                           first host name becomes it by itself.
+  --staging                Serves the same content, hidden from search engines.
+  --enable <value>         Switch it on as well, for this exact official
+                           version. Needs sites:unsandbox.
+  --acknowledge-same-site  Confirms the warning that the site and the app share
+                           a registrable domain.
+  -h, --help               display help for command",
+  "reslope sites disable": "Usage: reslope sites disable [options] <slug> <hostname>
+
+Take a host name offline from the next request. It stays bound.
+
+Arguments:
+  slug        The artifact, by the last part of its address /s/<slug>.
+  hostname    A host name such as www.example.com, without https:// and without
+              a port.
+
+Options:
+  -h, --help  display help for command",
+  "reslope sites domains": "Usage: reslope sites domains [options]
+
+List the domains whose host names you can bind.
+
+Options:
+  -h, --help  display help for command",
+  "reslope sites enable": "Usage: reslope sites enable [options] <slug> <hostname>
+
+Serve the exact official version on this host name, without the sandbox of the
+app.
+
+Arguments:
+  slug                     The artifact, by the last part of its address
+                           /s/<slug>.
+  hostname                 A host name such as www.example.com, without https://
+                           and without a port.
+
+Options:
+  --version-id <value>     The exact version of the artifact.
+  --acknowledge-same-site  Confirms the warning that the site and the app share
+                           a registrable domain.
+  -h, --help               display help for command",
+  "reslope sites host": "Usage: reslope sites host [options] <slug> <hostname>
+
+Make a host name the main address, or turn it into a staging address and back.
+
+Arguments:
+  slug            The artifact, by the last part of its address /s/<slug>.
+  hostname        A host name such as www.example.com, without https:// and
+                  without a port.
+
+Options:
+  --canonical     Make it the main address.
+  --no-canonical  the opposite
+  --staging       staging
+  --no-staging    the opposite
+  -h, --help      display help for command",
+  "reslope sites list": "Usage: reslope sites list [options]
+
+List your sites with their host names, what each serves, and why one is offline.
+
+Options:
+  --slug <value>  The artifact, by the last part of its address /s/<slug>.
+  -h, --help      display help for command",
+  "reslope sites policy": "Usage: reslope sites policy [options] [command]
+
+More about policy
+
+Options:
+  -h, --help            display help for command
+
+Commands:
+  show <slug>           Show whether publications of this site need a second
+                        approval.
+  set [options] <slug>  Turn the second approval for publications of this site
+                        on or off.
+  help [command]        display help for command",
+  "reslope sites policy set": "Usage: reslope sites policy set [options] <slug>
+
+Turn the second approval for publications of this site on or off.
+
+Arguments:
+  slug                 The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  --require-review     require review
+  --no-require-review  the opposite
+  -h, --help           display help for command",
+  "reslope sites policy show": "Usage: reslope sites policy show [options] <slug>
+
+Show whether publications of this site need a second approval.
+
+Arguments:
+  slug        The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  -h, --help  display help for command",
+  "reslope sites unbind": "Usage: reslope sites unbind [options] <slug> <hostname>
+
+Take a host name off the artifact. It can redirect to the main address for a
+while.
+
+Arguments:
+  slug                     The artifact, by the last part of its address
+                           /s/<slug>.
+  hostname                 A host name such as www.example.com, without https://
+                           and without a port.
+
+Options:
+  --redirect               Redirect to the main address.
+  --redirect-days <value>  redirect days
+  -h, --help               display help for command",
   "reslope skill": "Usage: reslope skill [options]
 
 Print the platform's publishing guide for agents (/for-agents.md)

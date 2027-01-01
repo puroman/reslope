@@ -1,0 +1,11 @@
+# Added for RESLOPE_SITES=on with the bundled Caddy: a certificate for each host name of a site when its first visitor comes.
+services:
+  caddy:
+    environment:
+      RESLOPE_SITES_ASK_TOKEN: ${RESLOPE_SITES_ASK_TOKEN:-}
+      # Only Caddy gets the credential for the DNS.
+      RESLOPE_DNS_API_TOKEN: ${RESLOPE_DNS_API_TOKEN:-}
+    volumes:
+      - ./deploy/generated/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./deploy/sites.caddy:/etc/caddy/sites.caddy:ro
+      - ./deploy/previews.caddy:/etc/caddy/previews.caddy:ro

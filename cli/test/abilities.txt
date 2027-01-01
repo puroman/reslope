@@ -291,6 +291,24 @@ server admin | End anybody's agent grant as a safety action | DELETE /api/v1/adm
 site owner | Read what was changed on your sites, by whom and with which credential, including refused attempts | GET /api/v1/me/sites/audit | sites audit | reslope_sites_read
 site owner | Show whether publications of this site need a second approval | GET /api/v1/artifacts/{slug}/site-policy | sites policy show | reslope_sites_read
 site owner | Turn the second approval for publications of this site on or off | PUT /api/v1/artifacts/{slug}/site-policy | sites policy set | reslope_sites_write
+server admin | Show the policy of this server for sites: same-site host names and the default for second approvals | GET /api/v1/admin/sites-policy | admin sites-policy show | reslope_sites_read
+server admin | Change the policy of this server for sites | PUT /api/v1/admin/sites-policy | admin sites-policy set | reslope_sites_write
+server admin | Add a domain or a pattern such as *.sites.example.com to the pool | POST /api/v1/admin/domains | admin domains add | reslope_sites_write
+server admin | List the domains of the pool with their DNS record, their state and their host names | GET /api/v1/admin/domains | admin domains list | reslope_sites_read
+server admin | Look the DNS record up now and trust the domain if it is there | POST /api/v1/admin/domains/{domain}/verify | admin domains verify | reslope_sites_write
+server admin | Stop trusting a domain at once | POST /api/v1/admin/domains/{domain}/suspend | admin domains suspend | reslope_sites_write
+server admin | Trust a suspended domain again after a successful DNS check | POST /api/v1/admin/domains/{domain}/restore | admin domains restore | reslope_sites_write
+server admin | Remove a domain from the pool | DELETE /api/v1/admin/domains/{domain} | admin domains remove | reslope_sites_write
+server admin | Let a host name that served another artifact be bound to this one, once, within 24 hours | POST /api/v1/admin/domains/hostnames/{hostname}/unlock-reuse | admin domains unlock-reuse | reslope_sites_write
+server admin | Show the certificate that this server presents for a host name, before or after its DNS moves | GET /api/v1/admin/certificates/{hostname} | admin domains certificate | reslope_sites_read
+server admin | Ask the web server in front for the certificate of a bound host name now, before its first visitor | POST /api/v1/admin/certificates/{hostname} | admin domains issue-certificate | reslope_sites_write
+site owner | List your sites with their host names, what each serves, and why one is offline | GET /api/v1/me/sites | sites list | reslope_sites_read
+site owner | List the domains whose host names you can bind | GET /api/v1/me/sites/domains | sites domains | reslope_sites_read
+site owner | Bind a host name from a verified domain to your artifact | POST /api/v1/artifacts/{slug}/hosts | sites bind | reslope_sites_write
+site owner | Make a host name the main address, or turn it into a staging address and back | PATCH /api/v1/artifacts/{slug}/hosts/{hostname} | sites host | reslope_sites_write
+site owner | Take a host name off the artifact | DELETE /api/v1/artifacts/{slug}/hosts/{hostname} | sites unbind | reslope_sites_write
+site owner | Serve the exact official version on this host name, without the sandbox of the app | POST /api/v1/artifacts/{slug}/hosts/{hostname}/enable | sites enable | reslope_sites_write
+site owner | Take a host name offline from the next request | POST /api/v1/artifacts/{slug}/hosts/{hostname}/disable | sites disable | reslope_sites_write
 # sites:end
 
 ## Not abilities

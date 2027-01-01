@@ -589,5 +589,568 @@
    "slug",
    "require_review"
   ]
+ },
+ {
+  "name": "site_policy_get",
+  "summary": "Show the policy of this server for sites: same-site host names and the default for second approvals.",
+  "method": "GET",
+  "path": "/api/v1/admin/sites-policy",
+  "cli": "admin sites-policy show",
+  "person": "admin",
+  "scopes": [
+   "domains:admin"
+  ],
+  "address": [],
+  "properties": {},
+  "required": []
+ },
+ {
+  "name": "site_policy_set",
+  "summary": "Change the policy of this server for sites. Each loosened rule comes back as a warning.",
+  "method": "PUT",
+  "path": "/api/v1/admin/sites-policy",
+  "cli": "admin sites-policy set",
+  "person": "admin",
+  "scopes": [
+   "domains:admin"
+  ],
+  "address": [],
+  "properties": {
+   "sameSite": {
+    "description": "Whether sites may share the registrable domain of the app. Only for a server with a single account.",
+    "type": "string",
+    "enum": [
+     "allow",
+     "deny"
+    ]
+   },
+   "requireReviewByDefault": {
+    "description": "Whether a new site needs a second approval to publish.",
+    "type": "boolean"
+   },
+   "acknowledgeSameSite": {
+    "description": "Confirms the warning that the site and the app share a registrable domain.",
+    "type": "boolean"
+   }
+  },
+  "required": []
+ },
+ {
+  "name": "domain_add",
+  "summary": "Add a domain or a pattern such as *.sites.example.com to the pool. The answer holds the DNS record that proves control.",
+  "method": "POST",
+  "path": "/api/v1/admin/domains",
+  "cli": "admin domains add",
+  "person": "admin",
+  "scopes": [
+   "domains:admin"
+  ],
+  "address": [],
+  "properties": {
+   "domain": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 255,
+    "description": "A domain such as example.com, or a pattern such as *.sites.example.com."
+   },
+   "includeSubdomains": {
+    "default": false,
+    "description": "Every name below the domain can be used too.",
+    "type": "boolean"
+   },
+   "workspace": {
+    "description": "The ID of the only workspace that may use it.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   },
+   "trustLocal": {
+    "default": false,
+    "description": "Trust it without DNS, for an internal network. Needs the option trustLocal.",
+    "type": "boolean"
+   },
+   "autoRestore": {
+    "default": false,
+    "description": "Trust it again by itself when a failed DNS check succeeds later.",
+    "type": "boolean"
+   },
+   "acknowledgeSameSite": {
+    "description": "Confirms the warning that the site and the app share a registrable domain.",
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "domain"
+  ]
+ },
+ {
+  "name": "domain_list",
+  "summary": "List the domains of the pool with their DNS record, their state and their host names.",
+  "method": "GET",
+  "path": "/api/v1/admin/domains",
+  "cli": "admin domains list",
+  "person": "admin",
+  "scopes": [
+   "domains:admin"
+  ],
+  "address": [],
+  "properties": {},
+  "required": []
+ },
+ {
+  "name": "domain_verify",
+  "summary": "Look the DNS record up now and trust the domain if it is there.",
+  "method": "POST",
+  "path": "/api/v1/admin/domains/{domain}/verify",
+  "cli": "admin domains verify",
+  "person": "admin",
+  "scopes": [
+   "domains:admin"
+  ],
+  "address": [
+   "domain"
+  ],
+  "properties": {
+   "domain": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 255,
+    "description": "A domain such as example.com, or a pattern such as *.sites.example.com."
+   }
+  },
+  "required": [
+   "domain"
+  ]
+ },
+ {
+  "name": "domain_suspend",
+  "summary": "Stop trusting a domain at once. Each of its host names goes offline.",
+  "method": "POST",
+  "path": "/api/v1/admin/domains/{domain}/suspend",
+  "cli": "admin domains suspend",
+  "person": "admin",
+  "scopes": [
+   "domains:admin"
+  ],
+  "destructive": true,
+  "address": [
+   "domain"
+  ],
+  "properties": {
+   "domain": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 255,
+    "description": "A domain such as example.com, or a pattern such as *.sites.example.com."
+   },
+   "reason": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 500
+   }
+  },
+  "required": [
+   "domain",
+   "reason"
+  ]
+ },
+ {
+  "name": "domain_restore",
+  "summary": "Trust a suspended domain again after a successful DNS check. Its host names return to their earlier state.",
+  "method": "POST",
+  "path": "/api/v1/admin/domains/{domain}/restore",
+  "cli": "admin domains restore",
+  "person": "admin",
+  "scopes": [
+   "domains:admin"
+  ],
+  "address": [
+   "domain"
+  ],
+  "properties": {
+   "domain": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 255,
+    "description": "A domain such as example.com, or a pattern such as *.sites.example.com."
+   }
+  },
+  "required": [
+   "domain"
+  ]
+ },
+ {
+  "name": "domain_remove",
+  "summary": "Remove a domain from the pool. Each of its host names goes offline and is unbound.",
+  "method": "DELETE",
+  "path": "/api/v1/admin/domains/{domain}",
+  "cli": "admin domains remove",
+  "person": "admin",
+  "scopes": [
+   "domains:admin"
+  ],
+  "destructive": true,
+  "address": [
+   "domain"
+  ],
+  "properties": {
+   "domain": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 255,
+    "description": "A domain such as example.com, or a pattern such as *.sites.example.com."
+   }
+  },
+  "required": [
+   "domain"
+  ]
+ },
+ {
+  "name": "hostname_unlock",
+  "summary": "Let a host name that served another artifact be bound to this one, once, within 24 hours.",
+  "method": "POST",
+  "path": "/api/v1/admin/domains/hostnames/{hostname}/unlock-reuse",
+  "cli": "admin domains unlock-reuse",
+  "person": "admin",
+  "scopes": [
+   "domains:admin"
+  ],
+  "destructive": true,
+  "address": [
+   "hostname"
+  ],
+  "properties": {
+   "hostname": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 253,
+    "description": "A host name such as www.example.com, without https:// and without a port."
+   },
+   "artifact": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "reason": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 500
+   }
+  },
+  "required": [
+   "hostname",
+   "artifact",
+   "reason"
+  ]
+ },
+ {
+  "name": "certificate_check",
+  "summary": "Show the certificate that this server presents for a host name, before or after its DNS moves.",
+  "method": "GET",
+  "path": "/api/v1/admin/certificates/{hostname}",
+  "cli": "admin domains certificate",
+  "person": "admin",
+  "scopes": [
+   "domains:admin"
+  ],
+  "address": [
+   "hostname"
+  ],
+  "properties": {
+   "hostname": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 253,
+    "description": "A host name such as www.example.com, without https:// and without a port."
+   }
+  },
+  "required": [
+   "hostname"
+  ]
+ },
+ {
+  "name": "certificate_issue",
+  "summary": "Ask the web server in front for the certificate of a bound host name now, before its first visitor.",
+  "method": "POST",
+  "path": "/api/v1/admin/certificates/{hostname}",
+  "cli": "admin domains issue-certificate",
+  "person": "admin",
+  "scopes": [
+   "domains:admin"
+  ],
+  "address": [
+   "hostname"
+  ],
+  "properties": {
+   "hostname": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 253,
+    "description": "A host name such as www.example.com, without https:// and without a port."
+   }
+  },
+  "required": [
+   "hostname"
+  ]
+ },
+ {
+  "name": "site_list",
+  "summary": "List your sites with their host names, what each serves, and why one is offline.",
+  "method": "GET",
+  "path": "/api/v1/me/sites",
+  "cli": "sites list",
+  "person": "member",
+  "scopes": [
+   "sites:write",
+   "sites:publish",
+   "sites:bind",
+   "sites:unsandbox",
+   "sites:preview",
+   "sites:review"
+  ],
+  "address": [],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   }
+  },
+  "required": []
+ },
+ {
+  "name": "site_domains",
+  "summary": "List the domains whose host names you can bind.",
+  "method": "GET",
+  "path": "/api/v1/me/sites/domains",
+  "cli": "sites domains",
+  "person": "member",
+  "scopes": [
+   "sites:bind",
+   "sites:write"
+  ],
+  "address": [],
+  "properties": {},
+  "required": []
+ },
+ {
+  "name": "host_bind",
+  "summary": "Bind a host name from a verified domain to your artifact. It serves nothing until it is switched on.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/hosts",
+  "cli": "sites bind",
+  "person": "member",
+  "scopes": [
+   "sites:bind",
+   "domains:admin"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "hostname": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 253,
+    "description": "A host name such as www.example.com, without https:// and without a port."
+   },
+   "canonical": {
+    "description": "The main address. The others redirect to it. The first host name becomes it by itself.",
+    "type": "boolean"
+   },
+   "staging": {
+    "default": false,
+    "description": "Serves the same content, hidden from search engines.",
+    "type": "boolean"
+   },
+   "enable": {
+    "description": "Switch it on as well, for this exact official version. Needs sites:unsandbox.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   },
+   "acknowledgeSameSite": {
+    "description": "Confirms the warning that the site and the app share a registrable domain.",
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "slug",
+   "hostname"
+  ]
+ },
+ {
+  "name": "host_update",
+  "summary": "Make a host name the main address, or turn it into a staging address and back.",
+  "method": "PATCH",
+  "path": "/api/v1/artifacts/{slug}/hosts/{hostname}",
+  "cli": "sites host",
+  "person": "member",
+  "scopes": [
+   "sites:bind"
+  ],
+  "address": [
+   "slug",
+   "hostname"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "hostname": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 253,
+    "description": "A host name such as www.example.com, without https:// and without a port."
+   },
+   "canonical": {
+    "description": "Make it the main address.",
+    "type": "boolean",
+    "const": true
+   },
+   "staging": {
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "slug",
+   "hostname"
+  ]
+ },
+ {
+  "name": "host_unbind",
+  "summary": "Take a host name off the artifact. It can redirect to the main address for a while.",
+  "method": "DELETE",
+  "path": "/api/v1/artifacts/{slug}/hosts/{hostname}",
+  "cli": "sites unbind",
+  "person": "member",
+  "scopes": [
+   "sites:bind",
+   "domains:admin"
+  ],
+  "destructive": true,
+  "address": [
+   "slug",
+   "hostname"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "hostname": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 253,
+    "description": "A host name such as www.example.com, without https:// and without a port."
+   },
+   "redirect": {
+    "default": false,
+    "description": "Redirect to the main address.",
+    "type": "boolean"
+   },
+   "redirectDays": {
+    "default": 90,
+    "type": "integer",
+    "minimum": 1,
+    "maximum": 3650
+   }
+  },
+  "required": [
+   "slug",
+   "hostname"
+  ]
+ },
+ {
+  "name": "host_enable",
+  "summary": "Serve the exact official version on this host name, without the sandbox of the app.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/hosts/{hostname}/enable",
+  "cli": "sites enable",
+  "person": "member",
+  "scopes": [
+   "sites:unsandbox"
+  ],
+  "address": [
+   "slug",
+   "hostname"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "hostname": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 253,
+    "description": "A host name such as www.example.com, without https:// and without a port."
+   },
+   "version": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The exact version of the artifact."
+   },
+   "acknowledgeSameSite": {
+    "description": "Confirms the warning that the site and the app share a registrable domain.",
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "slug",
+   "hostname",
+   "version"
+  ]
+ },
+ {
+  "name": "host_disable",
+  "summary": "Take a host name offline from the next request. It stays bound.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/hosts/{hostname}/disable",
+  "cli": "sites disable",
+  "person": "member",
+  "scopes": [
+   "sites:unsandbox",
+   "domains:admin"
+  ],
+  "destructive": true,
+  "address": [
+   "slug",
+   "hostname"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "hostname": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 253,
+    "description": "A host name such as www.example.com, without https:// and without a port."
+   }
+  },
+  "required": [
+   "slug",
+   "hostname"
+  ]
  }
 ]

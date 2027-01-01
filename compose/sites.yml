@@ -1,0 +1,12 @@
+# Added for RESLOPE_SITES=on. The gateway separates the host name of the app from those of sites.
+services:
+  api:
+    environment:
+      # The API reads .env, and only Caddy may hold the credential for the DNS.
+      RESLOPE_DNS_API_TOKEN: ''
+
+  gateway:
+    volumes:
+      - ./deploy/generated/Gatewayfile:/etc/caddy/Caddyfile:ro
+      - ./deploy/sites.caddy:/etc/caddy/sites.caddy:ro
+      - ./deploy/previews.caddy:/etc/caddy/previews.caddy:ro

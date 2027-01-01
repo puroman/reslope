@@ -1,46 +1,55 @@
-import { extname } from "node:path";
+// What a visitor of a host name may get. Every request asks again, so a change counts from the next one. Nothing here knows drafts.
+import { sameSite, type HostState } from "@reslope/contracts/hosted-sites";
+import { sameSitePolicy } from "@/lib/application/hosted-sites/same-site";
+import { config } from "./config";
 import { rbacQuery } from "./db";
-import { mainSharingActiveSql } from "./sharing-sql";
-import { getStorage, safeRelativePath } from "./storage";
+import { hostStateSql, whyOffline } from "./hosted-sites/hosts";
+import type { Row } from "./metadata-model";
+import type { Value } from "./rbac-store";
+import { getStorage } from "./storage";
 
-const types = new Map(Object.entries({
-  ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
-  ".json": "application/json", ".txt": "text/plain; charset=utf-8", ".woff2": "font/woff2", ".woff": "font/woff",
-  ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".avif": "image/avif",
-  ".gif": "image/gif", ".ico": "image/x-icon", ".svg": "image/svg+xml",
-}));
+const sameSiteServed = async (host: string, now: number) => !sameSite(host, config.hostedSites!.app) || (await sameSitePolicy(rbacQuery, now)).serves;
+const id = (value: unknown) => value as Value;
+const find = async (host: string): Promise<Row | undefined> => (await rbacQuery(`${hostStateSql} WHERE b.host=$1`, [host]))[0];
 
-const verified = `FROM hosted_sites_bindings b
-  JOIN hosted_sites_domains d ON b.domain_id=d.id AND d.trust='verified'
-  JOIN sites s ON s.id=b.site_id AND (d.tenant_id IS NULL OR d.tenant_id=s.tenant_id)
-  JOIN tenants t ON s.tenant_id=t.id AND t.disabled_at IS NULL`;
+/** Answers of the last seconds, because a web server asks for each new connection. A removed host name keeps its certificate that long. */
+const asked = new Map<string, { until: number; allowed: boolean }>();
+export function __resetCertificatesForTests() { asked.clear(); }
 
 export const hostedSiteReader = {
-  async allowCertificate(host: string) {
-    const rows = await rbacQuery(`SELECT b.host ${verified} WHERE b.host=$1 AND b.state<>'suspended'
-      AND s.deleted_at IS NULL AND s.taken_down_at IS NULL`, [host]);
-    return rows.length === 1;
+  async allowCertificate(host: string, now = Date.now()) {
+    const known = asked.get(host);
+    if (known && known.until > now) return known.allowed;
+    const row = await find(host);
+    const allowed = !!row && row.trust === "verified" && row.state !== "suspended" && Number(row.present) === 1 && (row.domain_tenant == null || row.domain_tenant === row.tenant_id)
+      && (row.state !== "redirect" || Number(row.redirect_until) > now) && await sameSiteServed(host, now);
+    if (asked.size > 5000) asked.clear();
+    asked.set(host, { allowed, until: now + 5000 });
+    return allowed;
   },
-  async read(host: string, path: string) {
-    const [page] = await rbacQuery(`SELECT s.id,s.official_version_id,b.generation,b.noindex
-      ${verified}
-      JOIN versions v ON v.site_id=s.id AND v.id=s.official_version_id
-      JOIN users u ON u.id=s.owner_id AND u.disabled_at IS NULL
-      WHERE b.host=$1 AND b.state='on' AND b.activated_by=s.owner_id
-        AND b.approved_version=s.official_version_id AND b.approved_revision=s.official_revision
-        AND s.deleted_at IS NULL AND s.taken_down_at IS NULL AND s.purged_at IS NULL
-        AND s.draft=FALSE AND s.visibility IN ('public','unlisted') AND ${mainSharingActiveSql}`, [host]);
-    const missing = () => new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
-    if (!page) return missing();
-    const site = String(page.id), version = String(page.official_version_id);
-    const file = safeRelativePath("public/" + path);
+
+  async state(host: string, now = Date.now()): Promise<HostState> {
+    const row = await find(host);
+    if (!row) return { kind: "missing", clear: (await rbacQuery("SELECT 1 AS known FROM hosted_sites_host_history WHERE host=$1 LIMIT 1", [host])).length > 0 };
+    if (!await sameSiteServed(host, now)) return { kind: "missing", clear: false };
+    if (row.state === "redirect") {
+      const [main] = Number(row.redirect_until) > now ? await rbacQuery("SELECT host FROM hosted_sites_bindings WHERE site_id=$1 AND canonical=1 AND state='on'", [id(row.site_id)]) : [];
+      // It ends with the public access of the site, so an old address never tells where a closed one is.
+      return main && !whyOffline({ ...row, state: "on", activated_by: row.owner_id, approved_version: row.official_version_id, approved_revision: row.official_revision }).length
+        ? { kind: "redirect", to: String(main.host) } : { kind: "missing", clear: true };
+    }
+    if (row.state !== "on" || whyOffline(row).length) return { kind: "missing", clear: row.state === "off" };
+    const [main] = await rbacQuery("SELECT host FROM hosted_sites_bindings WHERE site_id=$1 AND canonical=1 AND state='on'", [id(row.site_id)]);
+    const canonical = main ? String(main.host) : null, staging = Number(row.staging) === 1;
+    if (canonical && canonical !== host && !staging) return { kind: "redirect", to: canonical };
+    return { kind: "site", site: String(row.site_id), version: String(row.official_version_id), generation: `${row.official_revision}.${row.generation}`, host, canonical, staging, clear: Number(row.clear_until ?? 0) > now };
+  },
+
+  /** One file of the version that the host name serves now. */
+  async file(host: string, version: string, path: string): Promise<{ bytes: Uint8Array } | null> {
+    const state = await this.state(host);
+    if (state.kind !== "site" || state.version !== version) return null;
     const storage = getStorage();
-    if (await storage.stat(site, version, file) !== "file") return missing();
-    const body = await storage.read(site, version, file);
-    return new Response(body as BodyInit, { headers: {
-      "Cache-Control": "no-store", "Content-Type": types.get(extname(file).toLowerCase()) ?? "application/octet-stream",
-      "X-Reslope-Version": version, "X-Reslope-Generation": String(page.generation),
-      "X-Reslope-Index": Number(page.noindex) === 0 ? "on" : "off",
-    } });
+    return await storage.stat(state.site, version, path) === "file" ? { bytes: await storage.read(state.site, version, path) } : null;
   },
 };

@@ -19,6 +19,16 @@ export function sameSite(a: string, b: string) {
   });
 }
 
+/** Whether a pattern of the pool covers a host name. `*` stands for one label. */
+export function covers(pattern: string, host: string, includeSubdomains = false) {
+  if (pattern.startsWith("*.")) return host.endsWith(pattern.slice(1)) && !host.slice(0, -pattern.length + 1).includes(".");
+  return host === pattern || (includeSubdomains && host.endsWith("." + pattern));
+}
+/** Whether anybody can register names directly below it, such as co.uk or github.io. */
+export const isPublicSuffix = (host: string) => getDomain(host, { allowPrivateDomains: true }) === null;
+/** The lists of some browsers keep the two apart and the lists of others do not yet. */
+export const suffixListed = (a: string, b: string) => sameSite(a, b) && getDomain(a, { allowPrivateDomains: true }) !== getDomain(b, { allowPrivateDomains: true });
+
 export function siteConfig(env: Environment) {
   if (!env.RESLOPE_SITES || env.RESLOPE_SITES === "off") return null;
   if (env.RESLOPE_SITES !== "on") throw new Error("Invalid RESLOPE_SITES");
@@ -65,7 +75,8 @@ export function classifyHost(config: SiteConfig, authority: string) {
     if (host !== domain && host.slice(0, -domain.length - 1).includes(".")) return "reject";
     return kind;
   }
-  return config.policy === "deny" && sameSite(host, config.app) ? "reject" : "site";
+  // Whether it may share the registrable domain of the app is a policy that can change while the server runs. The API decides it with each request.
+  return "site";
 }
 
 export function hostGate(config: SiteConfig, authority: string, path: string, method: string) {
@@ -78,6 +89,12 @@ export function hostGate(config: SiteConfig, authority: string, path: string, me
   if (/^127\.0\.0\.1(?::\d+)?$/.test(authority) && ["/healthz", "/readyz"].includes(path) && method === "GET") return null;
   return new Response(null, { status: 404, headers });
 }
+
+/** The answer for one host name. `clear` tells the browser to forget what an earlier site stored there. */
+export type HostState =
+  | { kind: "missing"; clear: boolean }
+  | { kind: "redirect"; to: string }
+  | { kind: "site"; site: string; version: string; generation: string; host: string; canonical: string | null; staging: boolean; clear: boolean };
 
 /** The host and version have already been authorized. No request credentials cross this boundary. */
 export interface ApprovedPage {

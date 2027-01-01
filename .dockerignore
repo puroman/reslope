@@ -37,6 +37,7 @@ scripts/deploy
 data
 pgdata
 caddy
+deploy/generated
 backups
 dist
 

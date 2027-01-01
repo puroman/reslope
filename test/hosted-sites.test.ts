@@ -1,4 +1,5 @@
-import { publicPath, internalSites } from "../apps/api/src/http/internal-sites";
+import { internalSites } from "../apps/api/src/http/internal-sites";
+import { publicPath } from "@reslope/sites";
 import { describe, expect, test } from "vitest";
 import { classifyHost, hostname, hostGate, sameSite, siteConfig } from "@reslope/contracts/hosted-sites";
 
@@ -48,13 +49,16 @@ test("only public site paths reach the approved version", () => {
 test("private listener authenticates reads and isolates TLS decisions", async () => {
   const handle = internalSites(siteConfig(env)!, "internal", "ask", {
     allowCertificate: async () => true,
-    read: async () => new Response("public"),
+    state: async () => ({ kind: "redirect", to: "www.example.dev" }),
+    file: async (_host, version, path) => version === "v1" ? { bytes: new TextEncoder().encode(path) } : null,
   });
   const send = (path: string, token = "") => handle(new Request("http://api:4302/internal/sites/" + path,
     { headers: { "X-Reslope-Internal": token } }));
-  const path = "public-read?host=example.dev&path=/";
-  expect((await send(path)).status).toBe(403);
-  expect(await (await send(path, "internal")).text()).toBe("public");
+  expect((await send("state?host=example.dev")).status).toBe(403);
+  expect(await (await send("state?host=example.dev", "internal")).json()).toEqual({ kind: "redirect", to: "www.example.dev" });
+  expect((await send("state?host=app.example.org", "internal")).status).toBe(404);
+  expect(await (await send("file?host=example.dev&version=v1&path=public/a.css", "internal")).text()).toBe("public/a.css");
+  for (const path of ["file?host=example.dev&version=v2&path=public/a.css", "file?host=example.dev&version=v1&path=../a", "other?host=example.dev"]) expect((await send(path, "internal")).status, path).toBe(404);
   for (const domain of ["app.example.org", "old.example.org", "one.drafts.example.com", "shares.example.net", "one.shares.example.net"]) {
     expect((await send("tls-ask?token=ask&domain=" + domain)).status).toBe(403);
   }

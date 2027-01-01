@@ -83,7 +83,7 @@ export function listenBun(hostname: string, port: number, basePath: string, fron
     },
   });
   const internal = sites && Bun.serve({
-    hostname, port: 4302, development: false, idleTimeout: 10, maxRequestBodySize: 8192,
+    hostname, port: config.internalPort, development: false, idleTimeout: 10, maxRequestBodySize: 8192,
     fetch: internalSites(sites, config.internalToken, config.sitesAskToken, hostedSiteReader),
   });
   return {

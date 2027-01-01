@@ -341,6 +341,24 @@ They answer 404 `sites_disabled` while `RESLOPE_SITES` is off.
 | `GET /api/v1/me/sites/audit` | Read what was changed on your sites, by whom and with which credential, including refused attempts. | management credential |
 | `GET /api/v1/artifacts/<slug>/site-policy` | Show whether publications of this site need a second approval. | `sites:write`, `sites:publish`, `sites:review`, management credential |
 | `PUT /api/v1/artifacts/<slug>/site-policy` | Turn the second approval for publications of this site on or off. | management credential |
+| `GET /api/v1/admin/sites-policy` | Show the policy of this server for sites: same-site host names and the default for second approvals. | `domains:admin`, server administrator |
+| `PUT /api/v1/admin/sites-policy` | Change the policy of this server for sites. Each loosened rule comes back as a warning. | `domains:admin` with `configurePolicy`, server administrator |
+| `POST /api/v1/admin/domains` | Add a domain or a pattern such as *.sites.example.com to the pool. The answer holds the DNS record that proves control. | `domains:admin`, server administrator |
+| `GET /api/v1/admin/domains` | List the domains of the pool with their DNS record, their state and their host names. | `domains:admin`, server administrator |
+| `POST /api/v1/admin/domains/<domain>/verify` | Look the DNS record up now and trust the domain if it is there. | `domains:admin`, server administrator |
+| `POST /api/v1/admin/domains/<domain>/suspend` | Stop trusting a domain at once. Each of its host names goes offline. | `domains:admin`, server administrator |
+| `POST /api/v1/admin/domains/<domain>/restore` | Trust a suspended domain again after a successful DNS check. Its host names return to their earlier state. | `domains:admin`, server administrator |
+| `DELETE /api/v1/admin/domains/<domain>` | Remove a domain from the pool. Each of its host names goes offline and is unbound. | `domains:admin`, server administrator |
+| `POST /api/v1/admin/domains/hostnames/<hostname>/unlock-reuse` | Let a host name that served another artifact be bound to this one, once, within 24 hours. | `domains:admin` with `unlockHostnameReuse`, server administrator |
+| `GET /api/v1/admin/certificates/<hostname>` | Show the certificate that this server presents for a host name, before or after its DNS moves. | `domains:admin`, server administrator |
+| `POST /api/v1/admin/certificates/<hostname>` | Ask the web server in front for the certificate of a bound host name now, before its first visitor. | `domains:admin`, server administrator |
+| `GET /api/v1/me/sites` | List your sites with their host names, what each serves, and why one is offline. | `sites:write`, `sites:publish`, `sites:bind`, `sites:unsandbox`, `sites:preview`, `sites:review`, management credential |
+| `GET /api/v1/me/sites/domains` | List the domains whose host names you can bind. | `sites:bind`, `sites:write`, the owner in person |
+| `POST /api/v1/artifacts/<slug>/hosts` | Bind a host name from a verified domain to your artifact. It serves nothing until it is switched on. | `sites:bind`, `domains:admin`, the owner in person |
+| `PATCH /api/v1/artifacts/<slug>/hosts/<hostname>` | Make a host name the main address, or turn it into a staging address and back. | `sites:bind`, the owner in person |
+| `DELETE /api/v1/artifacts/<slug>/hosts/<hostname>` | Take a host name off the artifact. It can redirect to the main address for a while. | `sites:bind`, `domains:admin`, the owner in person |
+| `POST /api/v1/artifacts/<slug>/hosts/<hostname>/enable` | Serve the exact official version on this host name, without the sandbox of the app. | `sites:unsandbox`, the owner in person |
+| `POST /api/v1/artifacts/<slug>/hosts/<hostname>/disable` | Take a host name offline from the next request. It stays bound. | `sites:unsandbox`, `domains:admin`, the owner in person |
 <!-- sites:end -->
 
 ### [Running a server](../SELFHOST.md)

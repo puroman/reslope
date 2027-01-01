@@ -17,8 +17,8 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Shared data and live connectors | 18 | 3 | 0 |
 | Workspaces | 14 | 0 | 0 |
 | Running the server | 29 | 0 | 0 |
-| Sites on their own host names | 12 | 0 | 0 |
-| **All** | 251 | 9 | 0 |
+| Sites on their own host names | 30 | 0 | 0 |
+| **All** | 269 | 9 | 0 |
 
 ## Signing in and accounts
 
@@ -339,6 +339,24 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Read what was changed on your sites, by whom and with which credential, including refused attempts | site owner | `reslope sites audit` | `reslope_sites_read` |
 | Show whether publications of this site need a second approval | site owner | `reslope sites policy show` | `reslope_sites_read` |
 | Turn the second approval for publications of this site on or off | site owner | `reslope sites policy set` | `reslope_sites_write` |
+| Show the policy of this server for sites: same-site host names and the default for second approvals | server admin | `reslope admin sites-policy show` | `reslope_sites_read` |
+| Change the policy of this server for sites | server admin | `reslope admin sites-policy set` | `reslope_sites_write` |
+| Add a domain or a pattern such as *.sites.example.com to the pool | server admin | `reslope admin domains add` | `reslope_sites_write` |
+| List the domains of the pool with their DNS record, their state and their host names | server admin | `reslope admin domains list` | `reslope_sites_read` |
+| Look the DNS record up now and trust the domain if it is there | server admin | `reslope admin domains verify` | `reslope_sites_write` |
+| Stop trusting a domain at once | server admin | `reslope admin domains suspend` | `reslope_sites_write` |
+| Trust a suspended domain again after a successful DNS check | server admin | `reslope admin domains restore` | `reslope_sites_write` |
+| Remove a domain from the pool | server admin | `reslope admin domains remove` | `reslope_sites_write` |
+| Let a host name that served another artifact be bound to this one, once, within 24 hours | server admin | `reslope admin domains unlock-reuse` | `reslope_sites_write` |
+| Show the certificate that this server presents for a host name, before or after its DNS moves | server admin | `reslope admin domains certificate` | `reslope_sites_read` |
+| Ask the web server in front for the certificate of a bound host name now, before its first visitor | server admin | `reslope admin domains issue-certificate` | `reslope_sites_write` |
+| List your sites with their host names, what each serves, and why one is offline | site owner | `reslope sites list` | `reslope_sites_read` |
+| List the domains whose host names you can bind | site owner | `reslope sites domains` | `reslope_sites_read` |
+| Bind a host name from a verified domain to your artifact | site owner | `reslope sites bind` | `reslope_sites_write` |
+| Make a host name the main address, or turn it into a staging address and back | site owner | `reslope sites host` | `reslope_sites_write` |
+| Take a host name off the artifact | site owner | `reslope sites unbind` | `reslope_sites_write` |
+| Serve the exact official version on this host name, without the sandbox of the app | site owner | `reslope sites enable` | `reslope_sites_write` |
+| Take a host name offline from the next request | site owner | `reslope sites disable` | `reslope_sites_write` |
 
 ## Only in a browser
 
