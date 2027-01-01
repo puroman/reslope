@@ -123,7 +123,7 @@ const downloadPage = ({ originalName, originalRelpath, format }: DocumentMeta, s
 .fmeta { margin: 8px 0 22px; color: ${viewer.quiet}; font-size: ${viewer.metadata}; }
 .get { display: inline-block; padding: 9px 26px; border-radius: ${viewer.radius}; background: ${viewer.action}; color: ${tokens.paper}; font-size: ${viewer.label}; font-weight: 600; text-decoration: none; }
 .get:hover { background: ${viewer.actionHover}; }
-.note { margin-top: 20px; color: ${viewer.note}; font-size: ${viewer.small}; line-height: 1.7; }
+.note { margin-top: 20px; color: ${viewer.quiet}; font-size: ${viewer.small}; line-height: 1.7; }
 `, `<div class="card">
 <div class="glyph" aria-hidden="true">📄</div>
 <div class="fname">${escapeHtml(originalName)}</div>

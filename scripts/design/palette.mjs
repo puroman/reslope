@@ -552,7 +552,7 @@ const serverTokens = (modes, accent) => ({
   text: "#1b1b1f", lightText: "#e8e6e1", codeBackground: "#16181c", mediaBackground: "#f4f5f1",
   viewer: {
     canvas: "#22252a", lightCanvas: "#e4e4e6", panel: "#2c3037", border: "#3a3f47",
-    quiet: "#9aa0a8", lightQuiet: "#55555c", note: "#8a9098", link: "#9ec2e8", fallbackLink: "#8fc1f0",
+    quiet: "#9aa0a8", lightQuiet: "#55555c", link: "#9ec2e8", fallbackLink: "#8fc1f0",
     buttonBorder: "#4a505a", button: "#343943", buttonHover: "#3d434e",
     downloadBorder: "#5a80a8", download: "#33455c", downloadText: "#cfe0f2", downloadHover: "#3a4a5e",
     action: "#4a6d96", actionHover: "#557aa6", linkHover: "rgba(60,120,200,.18)", focus: "#3c78c8",
