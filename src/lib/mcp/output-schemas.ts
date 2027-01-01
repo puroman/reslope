@@ -112,6 +112,17 @@ export const outputSchemas: Record<string, z.ZodType<Record<string, unknown>>> =
   reslope_comments_list: loose({ dataTrust: text, slug: text, scope: z.looseObject({}).nullish(), items: z.array(thread).nullish(), nextCursor: text, hasMore: flag, total: num }),
   reslope_likes: likes.extend({ activity: z.array(loose({ id: text, name: text.describe("Null if hidden or unset."), createdAt: num, own: flag })).optional() }),
   reslope_like: likes,
+  reslope_notifications_list: loose({
+    items: z.array(loose({
+      id: z.string(), createdAt: z.number(), readAt: num, available: z.boolean(), mentioned: flag.describe("A mention; otherwise a reply."),
+      author: text, agent: flag, excerpt: text, siteTitle: text, artifact: loose({ slug: text, versionId: text }).nullish(), threadId: text, messageId: text,
+    })),
+    nextCursor: loose({ time: z.number(), id: z.string() }).nullable(),
+  }),
+  reslope_notification_target: loose({
+    slug: z.string(), title: z.string(), scope: loose({ siteId: z.string(), versionId: z.string(), entry: z.looseObject({}) }),
+    filePath: z.string(), packagePaths: z.boolean(), threadId: z.string(), messageId: z.string(),
+  }),
   reslope_feedback: loose({ dataTrust: text, slug: text, versionId: text, latestVersionId: text.describe("expected_version for update/edit."), canEditContent: flag, threads: z.array(thread).nullish(), nextCursor: text, hasMore: flag, checklist: text }),
 };
 

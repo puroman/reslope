@@ -32,6 +32,7 @@ export const serverFeatures = {
   "template-address": "`GET /api/v1/templates/<id>` without `x-artifact-tenant` finds a saved template in any workspace of the person, and names the workspace in `workspaceId`",
   "template-library": "`/api/v1/templates` supports task search, inspection, private copies and saving personal or workspace templates",
   "template-records": "A saved template in `/api/v1/templates` has `sourceSlug`, `authorName` and `versionCreatedAt` of its version, and `thumbnailVersion` once there is a picture of it",
+  "token-notification-target": "`GET /api/v1/notifications/<id>` also accepts a token of the person",
   "token-notifications": "`GET` and `POST /api/v1/notifications` also accept a token of the person",
   "token-read": "A personal token can be made that only reads: with `access: \"read\"` in `POST /api/v1/me/tokens`, or with `scopes: [\"read\"]` in `POST /api/v1/device/start`. The answer, the list and `GET /api/v1/auth/me` name the `access`. A server without this name can ignore `access` and make a token with full access",
   "token-scopes": "`scopes` in `POST /api/v1/device/start` asks for a personal token with extra powers: `sign-ins`, `workspaces` or `admin`",

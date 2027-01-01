@@ -445,13 +445,14 @@
     "/api/v1/notifications/{id}": {
       "get": {
         "operationId": "readNotificationTarget",
-        "x-agent": {"exempt": {"reason": "Session cookie required. No MCP tool provides “Open a notification in the recipient's browser without marking it read”.", "issue": 1245, "expires": "2027-04-01"}},
-        "summary": "Open a notification in the recipient's browser without marking it read",
-        "security": [{ "SessionCookie": [] }, { "DevelopmentSessionCookie": [] }, { "AutomaticSessionCookie": [] }, { "DevelopmentAutomaticSessionCookie": [] }],
+        "x-agent": {"mcp": "reslope_notification_target", "cli": "notifications show"},
+        "summary": "Find where a notification leads without marking it read",
+        "security": [{ "SessionCookie": [] }, { "DevelopmentSessionCookie": [] }, { "AutomaticSessionCookie": [] }, { "DevelopmentAutomaticSessionCookie": [] }, { "UserBearer": [] }],
         "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
         "responses": {
           "200": {"description": "Where to go.", "content": {"application/json": {"schema": {"type": "object", "required": ["slug", "title", "scope", "filePath", "packagePaths", "threadId", "messageId"], "properties": {"slug": {"type": "string"}, "title": {"type": "string"}, "scope": {"$ref": "#/components/schemas/CommentScope"}, "filePath": {"type": "string", "description": "The entry file."}, "packagePaths": {"type": "boolean"}, "threadId": {"type": "string"}, "messageId": {"type": "string"}}}}}},
-          "401": {"description": "A browser session is required. A token does not count. Also another account than the request names.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AccountError"}}}},
+          "401": {"description": "Not signed in. Also a token or session that has ended, or another account than the request names.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AccountError"}}}},
+          "403": {"description": "An app without the artifacts:read scope: `insufficient_scope`.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AccountError"}}}},
           "404": {"description": "No such notification, or its discussion cannot be opened now.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AccountError"}}}}
         }
       }

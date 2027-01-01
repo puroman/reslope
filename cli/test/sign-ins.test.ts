@@ -359,6 +359,21 @@ it("notifications list goes through the pages with the everyday sign-in", async 
   expect(await cli("notifications", "list", "--json")).toMatchObject({ code: 1, error: { code: "not_supported" } });
 });
 
+it("notifications show says where one leads and leaves it unread", async ({ server }) => {
+  const { cli, everyday } = await ann(server), { state } = server;
+  state.notifications = [message(3, { artifact: { slug: "report", versionId: "ver_2" } }), message(2, { shared: true, siteTitle: nasty }), { id: "ntf_1", createdAt: 1000, readAt: null, available: false }];
+  expect((await cli("notifications", "show", "ntf_3", "--json")).value).toEqual({ id: "ntf_3", slug: "report", title: "Report", versionId: "ver_2", shareId: null, filePath: "index.html", threadId: "thr_1", messageId: "msg_3" });
+  expect(state.requests.at(-1)).toMatchObject({ path: expect.stringMatching(/\/notifications\/ntf_3$/), auth: "Bearer " + everyday });
+  expect((await cli("notifications", "show", "ntf_2", "--json")).value).toMatchObject({ shareId: "shr_1" });
+  const { out } = await cli("notifications", "show", "ntf_2");
+  expect(out).toContain("Thread: thr_1");
+  expect(out).not.toMatch(/[\x00-\x09\x0b-\x1f\x7f-\x9f]/);
+  for (const id of ["ntf_1", "ntf_9"]) expect(await cli("notifications", "show", id, "--json")).toMatchObject({ value: undefined, error: { message: expect.stringContaining("Notification not available") } });
+  expect(state.notifications.every(row => row.readAt === null)).toBe(true);
+  state.features = ["token-notifications"];
+  expect(await cli("notifications", "show", "ntf_3", "--json")).toMatchObject({ code: 1, error: { code: "not_supported" } });
+});
+
 it("notifications mark-read marks what was named, or all that were there when it looked", async ({ server }) => {
   const { cli, terminal } = await ann(server), { state } = server, unread = () => state.notifications.filter(row => row.readAt === null).map(row => row.id);
   state.notifications = [message(5), message(4), message(3), message(2), message(1, { readAt: 9 })];

@@ -284,6 +284,10 @@ export type Notification = { id: string; createdAt: number; readAt: number | nul
   siteTitle: string; versionNumber: number; shared: boolean; shareLabel: string | null;
   /** From servers with `notification-artifact`, while I can open the artifact at its main address. */
   artifact?: { slug: string; versionId: string } });
+export interface NotificationTarget {
+  slug: string; title: string; filePath: string; packagePaths: boolean; threadId: string; messageId: string;
+  scope: { siteId: string; versionId: string; entry: { kind: "main" } | { kind: "share"; shareId: string } };
+}
 export interface Me { token?: { id?: string; access?: "full" | "read"; scopes?: string[]; expiresAt?: number | null }; operator?: boolean; isAdmin?: boolean; uploadLimits?: UploadLimits; dataLimits?: DataLimits; user: { id: string; email?: string; displayName?: string; guest?: boolean } | null; oidcEnabled: boolean }
 
 /**
@@ -690,6 +694,8 @@ export class ReslopeClient {
   notifications(query: { unread?: 1; before?: number; id?: string } = {}) {
     return this.get<{ items: Notification[]; nextCursor: { time: number; id: string } | null }>("/api/v1/notifications", query);
   }
+  /** Where one leads. Needs the feature `token-notification-target`. */
+  notificationTarget(id: string) { return this.get<NotificationTarget>("/api/v1/notifications/" + enc(id)); }
   /** One, or all up to a time. The server also confirms an ID that it does not know. */
   markRead(which: { id: string } | { through: number }) { return this.confirmed("POST", "/api/v1/notifications", which); }
   skill() { return this.request("GET", "/for-agents.md", {}, res => res.text()); }

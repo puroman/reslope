@@ -13,11 +13,11 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Versions and status | 6 | 0 | 0 |
 | Access to one artifact | 37 | 0 | 0 |
 | Folders, pins, sharing defaults | 25 | 0 | 0 |
-| Comments, likes, notifications | 25 | 0 | 0 |
+| Comments, likes, notifications | 26 | 0 | 0 |
 | Shared data and live connectors | 18 | 3 | 0 |
 | Workspaces | 14 | 0 | 0 |
 | Running the server | 29 | 0 | 0 |
-| **All** | 242 | 9 | 0 |
+| **All** | 243 | 9 | 0 |
 
 ## Signing in and accounts
 
@@ -243,8 +243,9 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Find people to mention | reader | `reslope comments add --mention`, `reslope comments reply --mention` | `reslope_comment_people` |
 | Like or unlike, see likes | reader | `reslope like`, `reslope unlike`, `reslope likes` | `reslope_likes`, `reslope_like` |
 | See versions, likes and comments as one history | reader | `reslope activity --limit` |  |
-| Read my notifications | signed-in person | `reslope notifications list --unread --limit --cursor` |  |
-| Mark notifications read | signed-in person | `reslope notifications mark-read --all` |  |
+| Read my notifications | signed-in person | `reslope notifications list --unread --limit --cursor` | `reslope_notifications_list` |
+| See where a notification leads | signed-in person | `reslope notifications show` | `reslope_notification_target` |
+| Mark notifications read | signed-in person | `reslope notifications mark-read --all` | `reslope_notifications_mark_read` |
 
 ## Shared data and live connectors
 

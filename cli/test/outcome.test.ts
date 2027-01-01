@@ -169,6 +169,7 @@ const commands: Record<string, { args?: string[]; refused: number | string; miss
   "apps list": { refused: 3, missing: none },
   "apps disconnect": { args: ["app_1", "--yes"], refused: 3, missing: none },
   "notifications list": { refused: 3, missing: none },
+  "notifications show": { args: ["ntf_1"], refused: 3, missing: none },
   "notifications mark-read": { args: ["--all"], refused: 3, missing: none },
   "actions ls": { args: ["SLUG"], refused: 3, missing: 1 },
   "actions run": { args: ["SLUG", "getProgress"], refused: 3, missing: 1 },
