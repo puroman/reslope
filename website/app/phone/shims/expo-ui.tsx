@@ -19,7 +19,6 @@ import {
   CloudOff,
   Download,
   Ellipsis,
-  EllipsisVertical,
   ExternalLink,
   FileText,
   FileX,
@@ -29,10 +28,12 @@ import {
   Heart,
   History,
   Image as ImageIcon,
+  Inbox,
   KeyRound,
   Layers,
   LayoutGrid,
   ListFilter,
+  Lock,
   LockOpen,
   MailOpen,
   MessageCircle,
@@ -54,9 +55,11 @@ import {
   type LucideIcon, SlidersHorizontal, Maximize2, Minimize2, Rows2, List
 } from "lucide-react";
 
-/** Maps every SF Symbol and Material Symbol used by apps/mobile/src/parts/icons.ts to crisp Lucide glyphs. */
-const SYMBOL_MAP: Record<string, { Icon: LucideIcon; fill?: boolean }> = {
-  // SF Symbols (iOS)
+declare const __MOBILE_PLATFORM__: "ios" | "android";
+
+/** A Lucide drawing for every SF Symbol of apps/mobile/src/parts/icons.ts: Apple's own may not be on a website. Android's are the
+    app's own files, see build.mts. */
+export const symbols: Record<string, { Icon: LucideIcon; fill?: boolean; dot?: boolean }> = {
   plus: { Icon: Plus },
   "square.grid.2x2": { Icon: LayoutGrid },
   "chevron.left": { Icon: ChevronLeft },
@@ -102,6 +105,10 @@ const SYMBOL_MAP: Record<string, { Icon: LucideIcon; fill?: boolean }> = {
   "pin.slash": { Icon: PinOff },
   "exclamationmark.circle": { Icon: AlertCircle },
   "envelope.open": { Icon: MailOpen },
+  tray: { Icon: Inbox },
+  "tray.badge": { Icon: Inbox, dot: true },
+  "tray.full": { Icon: Inbox, dot: true },
+  lock: { Icon: Lock },
   magnifyingglass: { Icon: Search },
   "arrow.up": { Icon: ArrowUp },
   gearshape: { Icon: Settings },
@@ -115,59 +122,11 @@ const SYMBOL_MAP: Record<string, { Icon: LucideIcon; fill?: boolean }> = {
   "arrow.down.right.and.arrow.up.left": { Icon: Minimize2 },
   "rectangle.grid.1x2": { Icon: Rows2 },
   "list.bullet": { Icon: List },
-  // Material Symbols (Android)
-  add: { Icon: Plus },
-  grid_view: { Icon: LayoutGrid },
-  arrow_back: { Icon: ChevronLeft },
-  language: { Icon: Globe },
-  check: { Icon: Check },
-  arrow_drop_down: { Icon: ChevronDown },
-  close: { Icon: X },
-  layers: { Icon: Layers },
-  add_comment: { Icon: MessageSquarePlus },
-  chat_bubble: { Icon: MessageCircle },
-  delete: { Icon: Trash2 },
-  description: { Icon: FileText },
-  edit: { Icon: Pencil },
-  add_reaction: { Icon: SmilePlus },
-  package_2: { Icon: Package },
-  open_in_new: { Icon: ExternalLink },
-  filter_list: { Icon: ListFilter },
-  folder_off: { Icon: FolderMinus },
-  chevron_right: { Icon: ChevronRight },
-  history: { Icon: History },
-  offline_pin: { Icon: ArrowDownCircle },
-  favorite: { Icon: Heart },
-  heart_check: { Icon: Heart, fill: true },
-  scan_delete: { Icon: FileX },
-  more_horiz: { Icon: Ellipsis },
-  more_vert: { Icon: EllipsisVertical },
-  cloud_off: { Icon: CloudOff },
-  notifications: { Icon: Bell },
-  notifications_unread: { Icon: BellRing },
-  verified: { Icon: BadgeCheck },
-  download: { Icon: ArrowDownToLine },
-  file_download_off: { Icon: Download },
-  arrow_circle_up: { Icon: ArrowUpCircle },
-  image: { Icon: ImageIcon },
-  group: { Icon: Users },
-  keep: { Icon: Pin },
-  keep_off: { Icon: PinOff },
-  error: { Icon: AlertCircle },
-  mark_email_read: { Icon: MailOpen },
-  search: { Icon: Search },
-  arrow_upward: { Icon: ArrowUp },
-  settings: { Icon: Settings },
-  dns: { Icon: Server },
-  share: { Icon: Share2 },
-  refresh: { Icon: RefreshCw },
-  lock_open: { Icon: LockOpen },
-  warning: { Icon: AlertTriangle },
 };
 
-export function renderGlyph(name: unknown, size = 20, color?: string) {
-  const key = typeof name === "string" ? name : (name as any)?.default ?? "";
-  if (typeof key === "string" && key.endsWith(".circle.fill") && key.length === 13) {
+export function renderGlyph(key: string | { path: string }, size = 20, color?: string) {
+  if (typeof key === "object") return <svg width={size} height={size} viewBox="0 0 960 960" fill={color ?? "currentColor"} aria-hidden="true"><path d={key.path} /></svg>;
+  if (key.endsWith(".circle.fill") && key.length === 13) {
     return (
       <span
         style={{
@@ -187,9 +146,11 @@ export function renderGlyph(name: unknown, size = 20, color?: string) {
       </span>
     );
   }
-  const entry = SYMBOL_MAP[key] ?? { Icon: FileText };
+  const entry = symbols[key];
+  if (!entry) throw new Error(`The demo has no drawing for the icon "${key}"`);
   const Comp = entry.Icon;
-  return <Comp size={size} strokeWidth={1.85} color={color ?? "currentColor"} fill={entry.fill ? (color ?? "currentColor") : "none"} />;
+  const drawing = <Comp size={size} strokeWidth={1.85} color={color ?? "currentColor"} fill={entry.fill ? (color ?? "currentColor") : "none"} />;
+  return entry.dot ? <span style={{ position: "relative", display: "inline-flex" }}>{drawing}<span style={{ position: "absolute", top: 0, right: 0, width: "30%", height: "30%", borderRadius: 999, background: color ?? "currentColor" }} /></span> : drawing;
 }
 
 // ---------- Modifier helper ----------
@@ -255,11 +216,7 @@ export const Icon = Object.assign(
     </span>
   ),
   {
-    select: ({ ios, android }: { ios?: string; android?: any }) => {
-      // On web both map cleanly through SYMBOL_MAP!
-      if (typeof ios === "string") return ios;
-      return typeof android === "string" ? android : "doc.text";
-    },
+    select: ({ ios, android }: { ios: string; android: unknown }) => __MOBILE_PLATFORM__ === "android" ? android : ios,
   },
 );
 
