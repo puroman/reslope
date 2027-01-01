@@ -18,6 +18,12 @@ Keep deployment-specific notes with the operator.
 
 ## Before handoff
 
+Target the default branch, `dev`, for all pull requests from people and agents.
+Only release promotions and hotfixes go to `main`, which requires a pull request,
+a green `ci-pass` and a merge commit. For PRs into `main`, `ci-pass` accepts only
+`dev` or a branch in this repository starting with `promote/` or `hotfix/` followed
+by a name. Promote `dev` to `main` and merge hotfixes back into `dev`.
+
 Run `bun run test` without services and `make test-pg` for PostgreSQL. For browser and
 conversion checks use `E2E_CHROME=… bun --bun vitest run test/comment-preview.browser.test.ts`
 and `RESLOPE_GOTENBERG_URL=… bun --bun vitest run test/document-convert.integration.test.ts`.
