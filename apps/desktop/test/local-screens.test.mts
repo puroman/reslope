@@ -443,6 +443,8 @@ it("cuts a long name in the strip, and no short one", async () => {
   rmSync(join(profile, "window.json"));
   app = openApp(profile, parts);
   await until(async () => await inFront() === 1, "The server is not there");
+  // The server can be there before the app's own page.
+  await until(() => app.ask("ready").catch(() => false), "The app's own page is not there");
   await small();
   // Beside its address it gets half of the space, and alone all of it.
   assert.deepEqual(await strip(), { name: other, cut: true, fits: true });
