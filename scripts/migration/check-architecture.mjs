@@ -1,3 +1,4 @@
+import { webViolations } from "./web-contracts.mjs";
 import assert from "node:assert/strict";
 import { existsSync, globSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, relative, resolve, sep } from "node:path";
@@ -533,10 +534,14 @@ for (const file of globSync("packages/contracts/routes/*.json")) {
 }
 for (const directory of [...roots, "src"]) {
   for (const file of ts.sys.readDirectory(directory, [".ts", ".tsx", ".js", ".jsx", ".mjs", ".mts", ".cts", ".cjs"], ["**/node_modules/**", "**/dist/**", "**/build/**", "**/.react-router/**"])) {
-    problems.push(...violations(file, readFileSync(file, "utf8")));
+    const source = readFileSync(file, "utf8");
+    problems.push(...violations(file, source));
+    if (/^(apps\/web|packages\/client)\/(src\/|server\.mjs)/.test(file)) {
+      problems.push(...webViolations(ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true)));
+    }
   }
 }
 if (problems.length) {
-  console.error(problems.join("\n"));
+  for (const problem of problems) console.error("::error file=" + problem.split(/[: ]/)[0] + ",title=Architecture::" + problem);
   process.exitCode = 1;
 }

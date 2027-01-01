@@ -3,6 +3,7 @@
     "/api/v1/artifacts/{slug}/connectors": {
       "get": {
         "operationId": "listLiveConnectors",
+        "x-agent": {"mcp": "reslope_connector_status", "cli": "connectors status"},
         "tags": [
           "Live connectors"
         ],
@@ -79,6 +80,7 @@
     "/api/v1/artifacts/{slug}/connectors/{name}/secret": {
       "put": {
         "operationId": "setLiveConnectorKey",
+        "x-agent": {"exempt": {"reason": "Session cookie required. No MCP tool provides “Store or replace a connector key”.", "issue": 0, "expires": "2027-04-01"}},
         "tags": [
           "Live connectors"
         ],
@@ -212,6 +214,7 @@
       },
       "delete": {
         "operationId": "removeLiveConnectorKey",
+        "x-agent": {"exempt": {"reason": "No MCP tool provides “Remove a connector key or Google Docs authorization”.", "issue": 0, "expires": "2027-04-01"}},
         "tags": [
           "Live connectors"
         ],
@@ -301,6 +304,7 @@
     "/api/v1/artifacts/{slug}/connectors/{name}/approve": {
       "post": {
         "operationId": "approveLiveConnectorDeclaration",
+        "x-agent": {"exempt": {"reason": "Session cookie required. No MCP tool provides “Approve the reviewed declaration for a connector”.", "issue": 0, "expires": "2027-04-01"}},
         "tags": [
           "Live connectors"
         ],
@@ -426,6 +430,7 @@
     "/api/v1/artifacts/{slug}/connectors/{name}/run": {
       "post": {
         "operationId": "runLiveConnector",
+        "x-agent": {"mcp": "reslope_connector_run", "cli": "connectors run"},
         "tags": [
           "Live connectors"
         ],
@@ -535,6 +540,7 @@
     "/api/v1/artifacts/{slug}/connectors/{name}/google": {
       "post": {
         "operationId": "startGoogleDocsConnection",
+        "x-agent": {"exempt": {"reason": "Session cookie required. No MCP tool provides “Start Google Docs authorization”.", "issue": 0, "expires": "2027-04-01"}},
         "tags": [
           "Live connectors"
         ],
@@ -635,6 +641,7 @@
     "/api/connectors/google-docs/callback": {
       "get": {
         "operationId": "finishGoogleDocsConnection",
+        "x-agent": {"exempt": {"reason": "Session cookie required. No MCP tool provides “Return from Google Docs authorization”.", "issue": 0, "expires": "2027-04-01"}},
         "tags": [
           "Live connectors"
         ],
@@ -728,6 +735,7 @@
     "/api/v1/artifacts/{slug}/connectors/{name}/linear": {
       "post": {
         "operationId": "startLinearConnection",
+        "x-agent": {"exempt": {"reason": "Session cookie required. No MCP tool provides “Start Linear authorization”.", "issue": 0, "expires": "2027-04-01"}},
         "tags": [
           "Live connectors"
         ],
@@ -828,6 +836,7 @@
     "/api/connectors/linear/callback": {
       "get": {
         "operationId": "finishLinearConnection",
+        "x-agent": {"exempt": {"reason": "Session cookie required. No MCP tool provides “Return from Linear authorization”.", "issue": 0, "expires": "2027-04-01"}},
         "tags": [
           "Live connectors"
         ],

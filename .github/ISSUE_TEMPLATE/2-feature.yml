@@ -48,3 +48,9 @@ body:
     attributes:
       label: AI assistance
       description: If you used AI, say what it helped with and what you verified.
+  - type: textarea
+    id: agent
+    attributes:
+      label: How does an agent do this? (MCP tool / CLI / API)
+    validations:
+      required: true

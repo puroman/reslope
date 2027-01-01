@@ -3,6 +3,7 @@
 Search open and closed issues first. [Report vulnerabilities privately](../SECURITY.md#reporting-a-vulnerability).
 Use a plain English title describing the problem or outcome. Say what happens,
 what should happen and how to check it. Use synthetic examples.
+For features, explain the [agent-first workflow](../CONTRIBUTING.md#agent-first-principle).
 
 From **1 February 2027**, start new community feature ideas in Discussions
 under **Ideas**. Use **Q&A** for usage questions. Open an issue for agreed work.
