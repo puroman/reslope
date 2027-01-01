@@ -148,3 +148,36 @@ test("permanent exceptions cannot bypass a session cookie requirement", () => {
   expect(result.failures[0].reason).toContain("Session cookie");
   expect(result.permanentCount).toBe(0);
 });
+
+test("mobile navigation accepts only state initialized by the imported handoff and cleared with null", () => {
+  const inspect = (initial, update = "null", source = "./mobile-handoff") => webViolations(ts.createSourceFile(
+    "apps/web/src/open-in-app.tsx", `
+      import { mobileHandoff } from "${source}";
+      function Offer() {
+        const [destination, setDestination] = useState(() => ${initial});
+        useEffect(() => location.assign(destination), [destination]);
+        return <button onClick={() => setDestination(${update})} />;
+      }`, ts.ScriptTarget.Latest, true), today);
+  const helper = url => webViolations(ts.createSourceFile("apps/web/src/mobile-handoff.ts",
+    `function mobileHandoff() { return "${url}" + new URLSearchParams(); }`, ts.ScriptTarget.Latest, true), today);
+  expect(helper("dev.reslope.app:/open?")).toEqual([]);
+  expect(helper("/private?")).not.toEqual([]);
+  const handoff = "mobileHandoff(new URL(location.href), server, slug, account)";
+  expect(inspect(handoff)).toEqual([]);
+  expect(inspect('"/private"')).not.toEqual([]);
+  expect(inspect(handoff, '"/private"')).not.toEqual([]);
+  expect(inspect(handoff, "null", "./other")).not.toEqual([]);
+});
+
+test("reader redirects check both destinations before an optional query string", () => {
+  const inspect = (shared, own, suffix = "?") => webViolations(ts.createSourceFile(
+    "apps/web/src/routes.tsx", `
+      const reader = share ? "${shared}" + encodeURIComponent(share) : "${own}" + encodeURIComponent(slug);
+      const next = new URLSearchParams();
+      redirect(reader + (next.size ? "${suffix}" + next : ""), 307);
+    `, ts.ScriptTarget.Latest, true), today);
+  expect(inspect("/v/", "/s/")).toEqual([]);
+  expect(inspect("/private/", "/s/")).not.toEqual([]);
+  expect(inspect("/v/", "/private/")).not.toEqual([]);
+  expect(inspect("/v/", "/s/", "/private/")).not.toEqual([]);
+});
