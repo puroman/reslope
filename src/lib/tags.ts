@@ -4,7 +4,7 @@ import type { RbacQuery } from "@/lib/rbac-store";
 import { config } from "@/lib/config";
 import { rbacQuery, rbacTransaction } from "@/lib/db";
 import { BadRequestError } from "@/lib/errors";
-import { publicDiscoverySql, teamReadableSql } from "@/lib/sharing-sql";
+import { collaboratorSql, publicDiscoverySql, teamReadableSql } from "@/lib/sharing-sql";
 import { MAX_TAGS_PER_SITE, normalizeGroupName, normalizeTag } from "@reslope/contracts/tag-format";
 
 export interface TagGroup { name: string; label: string; position: number }
@@ -93,7 +93,7 @@ export function findableSitesSql(user: string): string {
     AND EXISTS (SELECT 1 FROM tenants rt WHERE rt.id=s.tenant_id AND rt.disabled_at IS NULL)
     AND ((${publicDiscoverySql})
       OR (s.owner_id=${user} AND EXISTS (SELECT 1 FROM authorization_tenant_members tm WHERE tm.tenant_id=s.tenant_id AND tm.user_id=s.owner_id))
-      OR EXISTS (SELECT 1 FROM authorization_site_members c WHERE c.site_id=s.id AND c.subject_type<>'everyone' AND c.user_id=${user})
+      OR ${collaboratorSql(user)}
       OR ${teamReadableSql(user)}))`;
 }
 

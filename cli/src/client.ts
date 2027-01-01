@@ -260,6 +260,8 @@ export interface OtherAccess { inheritedRole: RoleId | "owner" | "tenant-admin" 
 export interface RoleRow { id: string; subject: RoleSubject; subjectName: string | null; roleId: RoleId; revision: number; person: RolePerson | null; access: OtherAccess | null }
 /** The Share dialog. `owner` and `bindings` are only there for whoever may see the people of the artifact. */
 export interface SharePanel {
+  appMember?: boolean;
+  appInvitations?: { id: string; email: string; joined: boolean; expiresAt?: number }[];
   siteId: string; viewerId: string | null; owner: RolePerson | null; audience: string; canManageSharing: boolean; canManageMembers: boolean; canManageAdmins: boolean;
   bindings: RoleRow[]; bindingCount: number; nextCursor: string | null;
 }
@@ -353,7 +355,7 @@ export interface PasscodeProof { cookie: string; for: string[] }
 /** The cookie that proves what was published without an account, if there is one yet. `keep` stores a first one and returns the one that counts. */
 export interface AnonymousProof { cookie: string | null; keep?(cookie: string): Promise<string> }
 /** What a separate link opens, or what is missing. */
-export interface SharedArtifact { kind: "read" | "login" | "forbidden" | "passcode" | "gone"; slug?: string; mode?: LinkMode }
+export interface SharedArtifact { kind: "read" | "login" | "forbidden" | "passcode" | "gone" | "invitation" | "blocked"; accountId?: string; slug?: string; mode?: LinkMode }
 /** The artifact that a path of the server names. */
 const named = (pathname: string) => /\/(?:artifacts|sites|s)\/([^/]+)/.exec(pathname)?.[1];
 /** Whether a path of the server is about one of these. */
@@ -997,6 +999,18 @@ export class ReslopeClient {
     return this.request<{ code: "ok"; fetchedAt: string }>("POST", site(slug) + "/connectors/" + enc(name) + "/run", { retry: false });
   }
 
+  listActions(slug: string, version_id?: string) {
+    return this.get<{ versionId: string; actions: Record<string, unknown> }>(site(slug) + "/actions", { version_id });
+  }
+  runAction(slug: string, name: string, input: Record<string, unknown>, options: {
+    versionId?: string; operationKey?: string; limit?: number; cursor?: string;
+  } = {}) {
+    const { versionId: version_id, operationKey: receipt, limit, cursor } = options;
+    if (receipt !== undefined && !/^[!-~]{1,256}$/.test(receipt)) throw new Error(t("The data operation key must contain 1–256 printable ASCII characters without spaces."));
+    return this.request<DataGet | DataPage | DataWriteResult>("POST", site(slug) + "/actions/run", {
+      body: { name, input, limit, cursor }, receipt, query: { version_id },
+    });
+  }
   dataDescribe(slug: string, { versionId: version_id, asLevel: as_level }: DataReadOptions = {}) {
     return this.get<DataDescription>(site(slug) + "/data", { version_id, as_level });
   }
@@ -1086,6 +1100,9 @@ export class ReslopeClient {
   getVisibility(slug: string) { return this.get<VisibilityResult>(site(slug) + "/sharing"); }
   setVisibility(slug: string, visibility: AccessLevel) { return this.put<VisibilityResult>(site(slug) + "/sharing", { visibility }); }
   setViewerAccess(slug: string, viewerAccess: ViewerAccess, visibility?: AccessLevel, expectedRevision?: number) { return this.put<VisibilityResult>(site(slug) + "/sharing", { viewerAccess, visibility, expectedRevision }); }
+  inviteToApp(slug: string, email: string) { return this.post<{ id: string; url: string }>(site(slug) + "/app-access", { email }); }
+  joinApp(token: string, accountId: string) { return this.post<{ slug: string }>(shared(token) + "/join", { accountId }); }
+  endAppAccess(slug: string, body: { inviteId: string } | { accountId: string }) { return this.confirmed("DELETE", site(slug) + "/app-access", body); }
   revokeShare(slug: string, id: string) { return this.request<{ ok: boolean }>("DELETE", site(slug) + "/shares/" + enc(id)); }
   listShares(slug: string) { return this.get<{ shares: ShareLink[] }>(site(slug) + "/shares"); }
   /** Saves all of it or nothing. Refused with 409 if the link is no longer at this revision. */

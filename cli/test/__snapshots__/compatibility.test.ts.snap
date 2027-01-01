@@ -112,6 +112,7 @@ Commands:
                                    an artifact, newest first
   data                             Inspect, write, import, export and restore
                                    shared artifact data
+  actions                          Discover and run named artifact actions
   uploads                          See what became of an upload, try a failed
                                    one again, give one up, or let another
                                    machine send the files
@@ -220,6 +221,8 @@ Commands:
                                role
   explain <slug>               Show what I may do with an artifact and why, and
                                what I may do with its comments
+  app                          Named invitations to use a private app without
+                               editing it
   links                        Advanced: independent links with their own access
                                and isolated discussion
   people <slug>                Show who has a role on an artifact: its owner,
@@ -234,6 +237,54 @@ Commands:
   managed [options] [text...]  List the artifacts that I own or where I have the
                                role admin
 For an artifact outside the workspace of an organization, team means every signed-in person except guests. access set and folders share call these people login, and refuse team without an organization.",
+  "reslope access app": "Usage: reslope access app [options] [command]
+
+Named invitations to use a private app without editing it
+
+Options:
+  -h, --help                 display help for command
+
+Commands:
+  invite <slug> <email>      Create a seven-day invitation and print its private
+                             address
+  list <slug>                List invitations and members without their private
+                             addresses
+  revoke <slug> <invite-id>  End a pending invitation or membership
+  join <address>             Join a private app with the invited account and add
+                             it to the library
+  leave <slug>               End your app membership. Past records remain.
+                             Export or remove them first.
+  help [command]             display help for command",
+  "reslope access app invite": "Usage: reslope access app invite [options] <slug> <email>
+
+Create a seven-day invitation and print its private address
+
+Options:
+  -h, --help  display help for command",
+  "reslope access app join": "Usage: reslope access app join [options] <address>
+
+Join a private app with the invited account and add it to the library
+
+Options:
+  -h, --help  display help for command",
+  "reslope access app leave": "Usage: reslope access app leave [options] <slug>
+
+End your app membership. Past records remain. Export or remove them first.
+
+Options:
+  -h, --help  display help for command",
+  "reslope access app list": "Usage: reslope access app list [options] <slug>
+
+List invitations and members without their private addresses
+
+Options:
+  -h, --help  display help for command",
+  "reslope access app revoke": "Usage: reslope access app revoke [options] <slug> <invite-id>
+
+End a pending invitation or membership
+
+Options:
+  -h, --help  display help for command",
   "reslope access explain": "Usage: reslope access explain [options] <slug>
 
 Show what I may do with an artifact and why, and what I may do with its comments
@@ -481,6 +532,37 @@ Make a connection current for later calls
 
 Options:
   -h, --help  display help for command",
+  "reslope actions": "Usage: reslope actions [options] [command]
+
+Discover and run named artifact actions
+
+Options:
+  -h, --help                   display help for command
+
+Commands:
+  ls [options] <slug>          List declared actions and their inputs
+  run [options] <slug> <name>  Run an action as the signed-in user
+  help [command]               display help for command",
+  "reslope actions ls": "Usage: reslope actions ls [options] <slug>
+
+List declared actions and their inputs
+
+Options:
+  --version-id <id>  use this served content version; current rules still apply
+  -h, --help         display help for command",
+  "reslope actions run": "Usage: reslope actions run [options] <slug> <name>
+
+Run an action as the signed-in user
+
+Options:
+  --version-id <id>      use this served content version; current rules still
+                         apply
+  --input <json>         JSON object of declared fields, or - for stdin
+                         (default: "{}")
+  --operation-key <key>  required for create, reuse on retry within 24 hours
+  --limit <n>            maximum documents per page (1–1000)
+  --cursor <cursor>      continue a list action
+  -h, --help             display help for command",
   "reslope activity": "Usage: reslope activity [options] <slug>
 
 Show versions, likes and comments as one history, newest first

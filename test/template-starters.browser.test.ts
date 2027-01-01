@@ -133,6 +133,21 @@ async function exercise(id: string, frame: Frame) {
       await click("#reset-scenario");
       expect(await read("#balance")).toBe("$1,500 left");
       break;
+    case "activity-club":
+      await choose("#sport", "Strength");
+      await click("#complete");
+      expect(await read("#sets")).toContain("1 set");
+      await fill("#minutes", "24");
+      await click("#save");
+      expect(await read("#history")).toContain("Strength");
+      expect(await read("#history")).toContain("24 min");
+      expect(await read("#history")).toContain("Private");
+      await click("#history button");
+      await fill("#minutes", "19");
+      await click("#save");
+      expect(await read("#history")).toContain("19 min");
+      expect(await read("#history")).not.toContain("24 min");
+      break;
     case "service-intake":
       await fill("#request", "Replace <screen>");
       await choose("#category", "Hardware");
@@ -180,6 +195,70 @@ describe.skipIf(!process.env.E2E_CHROME)("starter previews", () => {
         await frame.page().screenshot({ path: evidence + "/" + starter.id + "-preview.png" });
       }
     }, true);
+  });
+
+  it("keeps a set on reload and reconciles a queued workout without submitting another one", async () => {
+    const html = withBridge("activity-club", `
+      const drafts = new Map([["activity",{id:"abc", dirty:true, day:"2026-12-28", sport:"Strength", minutes:21,
+        sets:[{lift:"Squat",weight:25,reps:8,seconds:90}], until:Date.now()+90000}]]);
+      window.savedWrites = [];
+      const live = {
+        user:{ id:async()=>"player",can:async()=>true },
+        db:{
+          local:{getDraft:async k=>drafts.get(k), clearDraft:async k=>drafts.delete(k),
+            saveDraft:async(k,d)=>drafts.set(k,d), status:async()=>window.confirmed ? "synced" : "pending"},
+          collection:()=>({orderBy(){return this},where(){return this},limit(){return this},onSnapshot(next){next({docs:[]});return ()=>{}}}),
+          doc:()=>({onSnapshot:()=>()=>{}}),
+          batch:async(writes, options)=>{window.savedWrites.push({writes,options});throw {code:"pending"}}
+        }
+      };
+      window.reslope={use:async name=>live[name] || null};
+    `);
+    await inSandbox(browser, html, 375, async frame => {
+      await frame.waitForSelector("#workout fieldset:enabled");
+      expect(await frame.$eval("#sets", el => el.textContent)).toContain("1 set");
+      await frame.click("#save");
+      await frame.waitForSelector("#retry:not([hidden])");
+      await frame.evaluate(() => {
+        Object.assign(window, { confirmed: true });
+        window.dispatchEvent(new Event("online"));
+      });
+      await frame.waitForSelector("#workout fieldset:enabled");
+      expect(await frame.evaluate(() => Reflect.get(window, "savedWrites"))).toMatchObject([{
+        writes: [{ path: "data/users/player/private/activities/abc", data: { minutes: 21, sets: [{ reps: 8 }] } }],
+      }]);
+      expect(await frame.$eval("#sets", el => el.textContent)).toBe("0 sets");
+    });
+  });
+
+  it.each([null, "conflict"])("reviews a saved workout with receipt %s without recreating a deleted entry", async state => {
+    const html = withBridge("activity-club", `
+      const item = {id:"run",sport:"Run",day:"2020-01-01",minutes:24,dirty:true};
+      const earlier = {id:"earlier", data:()=>({...item, id:"earlier"})};
+      const receipt = {key:"saved-one",write:{path:"data/users/player/private/activities/run",data:item}};
+      window.calls = [];
+      const live = {
+        user:{id:async()=>"player", can:async()=>true},
+        db:{
+          local:{getDraft:async()=>({...item,operation:receipt}), clearDraft:async()=>window.calls.push("clear"),
+            resolve:async()=>window.calls.push("resolve"),status:async()=>${JSON.stringify(state)}},
+          collection:path=>({orderBy(){return this},limit(){return this},onSnapshot(next){
+            next({docs:path==="profile" ? [] : [earlier]});return ()=>{};
+          }}),
+          doc:()=>({onSnapshot:()=>()=>{},get:async()=>({data:()=>undefined})}),
+          batch:async()=>window.calls.push("unexpected write")
+        }
+      };
+      window.reslope={use:async name=>live[name] || null};
+    `);
+    await inSandbox(browser, html, 375, async frame => {
+      await frame.waitForSelector("#reconcile:not([hidden])");
+      expect(await frame.$eval("#comparison", el=>el.textContent)).toContain("No entry");
+      expect(await frame.$eval("#history", el=>el.textContent)).toContain("Shared");
+      await frame.click("#discardLocal");
+      await frame.waitForSelector("#workout fieldset:enabled");
+      expect(await frame.evaluate(()=>Reflect.get(window, "calls"))).toEqual(state ? ["resolve","clear"] : ["clear"]);
+    });
   });
 
   it("shows a Linear snapshot safely, handles refresh throttling and accepts an empty snapshot", async () => {

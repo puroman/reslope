@@ -4,7 +4,7 @@ import { assertPresentedBearerAlive, InsufficientScopeError, isAdmin, TokenRejec
 import { rateLimit } from "@/lib/config";
 import { sha256hex } from "@/lib/crypto";
 import { bearerChallenge, issuerFor } from "@/lib/bearer";
-import { artifactConsentScope, requiredScopeForTool } from "@/lib/delegation/scopes";
+import { artifactConsentScope, requiredScopeForTool, SCOPE_READ } from "@/lib/delegation/scopes";
 import { captureMcpMessage } from "@/lib/product-analytics";
 import { checkRateLimit, clientKey } from "@/lib/ratelimit";
 import { isSameOrigin, resolveSession } from "@/lib/session";
@@ -40,12 +40,14 @@ export async function admitAgent(request: Request) {
   const operator = isAdmin(identity);
   const session = operator ? null : await resolveSession(identity);
   if (!operator && !session) return challenge(request, 401, await refusal(identity));
-  type Message = { method?: string; params?: { name?: string; arguments?: { path?: unknown } } } | null;
+  type Message = { method?: string; params?: { name?: string; arguments?: { path?: unknown; operation_key?: unknown } } } | null;
   return (body: Message | Message[]) => {
     const tools = [body].flat().map(message => message?.method === "tools/call" ? message.params : undefined); // A batch gets the same checks as separate calls.
     const scopes = session?.scopes;
     for (const tool of scopes ? tools : []) {
-      const scope = tool && requiredScopeForTool(String(tool.name ?? ""));
+      // An unkeyed action can only read. The handler independently requires a key and write access for create.
+      const scope = tool?.name === "reslope_action_run" && tool.arguments?.operation_key === undefined
+        ? SCOPE_READ : tool && requiredScopeForTool(String(tool.name ?? ""));
       if (scope && !scopes!.includes(scope)) return challenge(request, 403, {
         code: "insufficient_scope", scope, error: `This connection was authorized for reading only; authorize it again with ${scope} to use this tool`,
       }, scopes);

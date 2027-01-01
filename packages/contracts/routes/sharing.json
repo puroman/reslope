@@ -2284,6 +2284,41 @@
             "string",
             "null"
           ]
+        },
+        "appMember": {
+          "type": "boolean"
+        },
+        "canInviteToApp": {
+          "type": "boolean"
+        },
+        "appInvitations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "email",
+              "joined"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "email": {
+                "type": "string"
+              },
+              "joined": {
+                "type": "boolean"
+              },
+              "token": {
+                "type": "string"
+              },
+              "expiresAt": {
+                "type": "integer"
+              }
+            },
+            "additionalProperties": false
+          }
         }
       }
     },

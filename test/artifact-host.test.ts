@@ -27,8 +27,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function fixture({ pageWrites = false, commentComposer, confirmDownload, save, shareToken, account, runtime, discovery }: {
-  runtime?: (url: URL, init: RequestInit) => Response;
+function fixture({ onSaved, requestShare, alerts, pageWrites = false, commentComposer, confirmDownload, save, shareToken, account, runtime, discovery }: {
+  onSaved?: () => void;
+  alerts?: Parameters<typeof bindArtifactHost>[1]["alerts"];
+  requestShare?: Parameters<typeof bindArtifactHost>[1]["requestShare"];
+  runtime?: (url: URL, init: RequestInit) => Response | Promise<Response>;
   discovery?: Response;
   pageWrites?: boolean;
   shareToken?: string;
@@ -52,7 +55,7 @@ function fixture({ pageWrites = false, commentComposer, confirmDownload, save, s
     close: vi.fn(),
     onmessage: undefined as ((event: MessageEvent) => void) | undefined,
   };
-  const reads: { path: string; signal: AbortSignal; resolve: (response: Response) => void }[] = [];
+  const reads: { path: string; key: string | null; signal: AbortSignal; resolve: (response: Response) => void }[] = [];
   const events: AbortSignal[] = [];
   const times: ((answer: number | Response) => void)[] = [];
   const replies = () => port.postMessage.mock.calls.map(([message]) => message.rpc);
@@ -81,7 +84,7 @@ function fixture({ pageWrites = false, commentComposer, confirmDownload, save, s
     });
     if (path.endsWith("/data")) return discovery ?? Response.json({}, { headers: pageWrites ? { [dataPageWriteHeader]: "session-write-binding" } : {} });
     return new Promise((resolve, reject) => {
-      reads.push({ path: JSON.parse(String(init!.body)).path, signal, resolve });
+      reads.push({ path: JSON.parse(String(init!.body)).path, key: new Headers(init?.headers).get("idempotency-key"), signal, resolve });
       if (!holdReads) resolve(snapshot());
       else signal.addEventListener("abort", () => reject(signal.reason), { once: true });
     });
@@ -107,7 +110,7 @@ function fixture({ pageWrites = false, commentComposer, confirmDownload, save, s
   };
   async function connect(name: RuntimeCapability) {
     const reader = bindArtifactHost(frame as unknown as HTMLIFrameElement, {
-      binding, slug: "site", versionId: "version", commentComposer, confirmDownload, save, shareToken, account,
+      binding, slug: "site", versionId: "version", onSaved, requestShare, alerts, commentComposer, confirmDownload, save, shareToken, account,
     }, request);
     dispose = reader.dispose;
     frame.dispatchEvent(new Event("load"));
@@ -486,6 +489,37 @@ it("reports a full reader before it looks at a write", async () => {
   expect(replies().at(-1)).toMatchObject({ id: 130, error: { data: { code: "resource_exhausted" } } });
 });
 
+it("retries a batch with one key and refreshes each affected subscription before confirming", async () => {
+  const { reads, replies, send, subscribe } = fixture({ pageWrites: true });
+  await subscribe(3, false);
+  const writes = [0, 2].map(i => ({ action: "delete" as const, path: `scores/${i}`, if_version: 5 }));
+  send({ id: 5, method: "db.write", params: { action: "batch", writes, operationKey: "finish" } }, true);
+  reads[0].resolve(new Response(null, { status: 503 }));
+  await tick();
+  expect(reads.map(r => r.key)).toEqual(["page:finish", "page:finish"]);
+  reads[1].resolve(Response.json({ generation: 5, writes }));
+  await tick();
+  expect(reads.slice(2).map(r => r.path)).toEqual(["scores/0", "scores/2"]);
+  for (const read of reads.slice(2)) read.resolve(snapshot());
+  await tick();
+  expect(replies().at(-1)).toMatchObject({ id: 5, result: true });
+});
+
+it("reports app use to the reader only after a confirmed save", async () => {
+  const onSaved = vi.fn();
+  const { reads, send, subscribe } = fixture({ pageWrites: true, onSaved });
+  await subscribe(0, false);
+  const write = { id: 2, method: "db.write", params: { action: "delete", path: "scores/open" } } as const;
+  send(write, true);
+  reads[0].resolve(Response.json({}, { status: 409 }));
+  await tick();
+  expect(onSaved).not.toHaveBeenCalled();
+  send({ ...write, id: 3 }, true);
+  reads[1].resolve(Response.json({ generation: 3, writes: [{ path: "scores/open" }] }));
+  await tick();
+  expect(onSaved).toHaveBeenCalledOnce();
+});
+
 it("still reads why a write was refused when the session changed", async () => {
   const { reads, replies, send, subscribe } = fixture({ pageWrites: true });
   await subscribe(0, false);
@@ -596,4 +630,66 @@ it("routes connector calls through the reader's bound version and relays a denie
     { id: 4, result: { code: "ok", fetchedAt } },
     { id: 5, result: { connectors: [{ name: "status", state: "live" }] } },
   ]);
+});
+
+it("checks app alerts on the private channel and never accepts consent, recipients or text from the app", async () => {
+  let allowed = true;
+  const alerts = vi.fn(() => Promise.resolve(true));
+  const runtime = () => Response.json(allowed ? { alerts: "granted" } : {});
+  const { connect, replies, send } = fixture({ account: "account", alerts, runtime });
+  await connect("alerts");
+  expect(replies()[0]).toMatchObject({ result: true });
+  const params = { action: "schedule", id: "stretch", kind: "rest", at: start + 5000 } as const;
+  const schedule = { method: "alerts.call", params, id: 2 } as const;
+  send(schedule);
+  send({ ...schedule, params: { ...params, body: "spoof", account: "other" } } as unknown as RuntimeRequest, true);
+  send({ ...schedule, id: 3, params: { action: "allow" } } as unknown as RuntimeRequest, true);
+  await tick();
+  expect(alerts).not.toHaveBeenCalled();
+  expect(replies().slice(1)).toMatchObject([2, 3].map(id => ({ id, error: { data: { code: "invalid_argument" } } })));
+  send({ ...schedule, id: 4 }, true);
+  await tick();
+  expect(alerts).toHaveBeenCalledOnce();
+  expect(alerts.mock.calls[0]).toMatchObject([params, expect.any(AbortSignal)]);
+  allowed = false;
+  send({ ...schedule, id: 5 }, true);
+  await tick();
+  expect(alerts).toHaveBeenCalledOnce();
+  expect(replies().at(-1)).toMatchObject({ id: 5, error: { data: { code: "unavailable" } } });
+});
+
+it("hides alerts on hosts without controls", async () => {
+  const { connect, replies } = fixture({ runtime: () => Response.json({ alerts: "granted" }) });
+  await connect("alerts");
+  expect(replies()[0]).toMatchObject({ result: false });
+});
+
+it("opens a personal sharing review only on the granted private port and closes it with the frame", async () => {
+  const requestShare = vi.fn((_path: string, _signal: AbortSignal) => new Promise<boolean>(() => {}));
+  const f = fixture({ requestShare, pageWrites: true });
+  await f.connect("db");
+  const call = { id: 2, method: "db.requestShare", params: { path: "data/users/me/private/activities/run" } } as const;
+  f.send(call);
+  expect(requestShare).not.toHaveBeenCalled();
+  f.send(call, true);
+  expect(requestShare).toHaveBeenCalledWith(call.params.path, expect.anything());
+  f.unbind();
+  expect(requestShare.mock.calls[0][1].aborted).toBe(true);
+});
+
+it("does not resurrect a cancelled app alert if the earlier permission check finishes last", async () => {
+  const alerts = vi.fn(async (_request: unknown) => true);
+  const answer = () => Response.json({ alerts: "granted" });
+  let resume!: (value: Response) => void;
+  let calls = 0;
+  const runtime = () => ++calls === 2 ? new Promise<Response>(resolve => { resume = resolve; }) : answer();
+  const { connect, send, replies } = fixture({ account: "person", alerts, runtime });
+  await connect("alerts");
+  send({ id: 2, method: "alerts.call", params: { action: "schedule", id: "rest", kind: "rest", at: start + 10000 } }, true);
+  send({ id: 3, method: "alerts.call", params: { action: "cancel", id: "rest" } }, true);
+  await tick();
+  resume(answer());
+  await tick();
+  expect(alerts.mock.calls.map(([request]) => request)).toEqual([{ action: "cancel", id: "rest" }]);
+  expect(replies()).toContainEqual(expect.objectContaining({ id: 2, result: false }));
 });

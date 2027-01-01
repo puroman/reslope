@@ -917,3 +917,104 @@ test("a screen that fails gives way to a page with a way to try again", async t 
   await page.locator("::-p-text(Try again)").click();
   await page.waitForSelector(".reader-indicator[data-placed]");
 });
+
+test("a named invitation returns through sign-in, asks before joining and opens the regular reader", async t => {
+  const { page, api } = await start(t, { bar: true });
+  const root = api.apiUrl, logins: string[] = [], joined: string[] = [];
+  await page.setRequestInterception(true);
+  page.on("request", req => {
+    const url = new URL(req.url());
+    if (url.pathname === "/api/auth/login") {
+      logins.push(url.search);
+      void req.respond({ status: 200, contentType: "text/html", body: "Provider" });
+    } else if (url.pathname === "/api/v1/shares/app-invite/join") {
+      joined.push(req.postData()!);
+      void req.respond({ status: 200, contentType: "application/json", body: JSON.stringify({ slug: "q3" }) });
+    } else void req.continue();
+  });
+  await page.goto(root + "/v/share-login");
+  await page.waitForFunction(() => !document.getElementById("web-state"));
+  await Promise.all([page.waitForNavigation(), page.locator("::-p-text(Sign in as a guest)").click()]);
+  assert.deepEqual(logins, ["?return_to=%2Fv%2Fshare-login&guest=1"]);
+  await page.browserContext().setCookie({ name: "reslope_session", value: "member", domain: "127.0.0.1" });
+  const invite = await page.goto(root + "/v/app-invite");
+  assert.equal(invite?.headers()["x-frame-options"], "DENY");
+  await page.waitForFunction(() => !document.getElementById("web-state"));
+  assert.equal(await page.$("iframe"), null);
+  assert.deepEqual(joined, []);
+  await Promise.all([page.waitForNavigation(), page.locator("::-p-text(Join app)").click()]);
+  assert.deepEqual(joined.map(row => JSON.parse(row)), [{ accountId: "member" }]);
+  assert.equal(page.url(), root + "/s/q3");
+  await page.waitForSelector(".fs-frame");
+});
+
+test("a signed-in reader reviews private data on a phone before publishing a summary", async t => {
+  const { api, page, open } = await start(t, { bar: true });
+  await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+  api.changeReader({ uses: ["db"], permissions: { canEditContent: false } });
+  const path = "data/users/me/private/activities/Monday";
+  const preview = { path: "scores/me/activities/Monday", data: { minutes: 23, sport: "Run" } };
+  const calls: string[] = [];
+  let shared = false;
+  await page.setRequestInterception(true);
+  page.on("request", req => {
+    if (!req.url().includes("/data/personal?")) return void req.continue();
+    const input = JSON.parse(req.postData()!);
+    calls.push(input.action);
+    if (input.action === "share") shared = true;
+    const records = [{ path, review: "reviewed", preview, shared: shared ? preview : null }];
+    void req.respond({ status: 200, contentType: "application/json", body: JSON.stringify(input.action === "share" ? { ok: true } : { writable: true, records }) });
+  });
+  await open("/s/q3", "member");
+  await page.locator('.reader-bar button[aria-label="More"]').click();
+  await page.locator(readerItem("My data")).click();
+  await page.waitForSelector('[role="dialog"] code');
+  assert.match(await page.$eval('[role="dialog"] code', code => code.textContent!), /"minutes": 23/);
+  await page.locator('::-p-aria([name="Share summary"][role="button"])').click();
+  await page.waitForSelector('[role="alertdialog"]');
+  assert.deepEqual(calls, ["review"]);
+  await page.locator('[role="alertdialog"] button[type="submit"]').click();
+  await page.waitForSelector('::-p-aria([name="Withdraw summary"][role="button"])');
+  assert.deepEqual(calls, ["review", "share", "review"]);
+});
+
+test("Share creates a named app invitation, confirms revocation and lets a member leave", async t => {
+  const { page, open } = await start(t, { bar: true });
+  const email = "friend@example.test", accountId = "synthetic-private-user-id";
+  let manager = true, invited = false;
+  const writes: unknown[] = [];
+  await page.setRequestInterception(true);
+  page.on("request", req => {
+    const url = new URL(req.url());
+    const reply = (value: object) => req.respond({ status: 200, contentType: "application/json", body: JSON.stringify(value) });
+    if (url.pathname.endsWith("/artifacts/q3/sharing")) {
+      void reply({ siteId: "one", viewerId: accountId, owner: null, canManageSharing: manager, canManageMembers: false,
+        audience: "private", visibility: "private", bindings: [], bindingCount: 0, nextCursor: null, appMember: !manager,
+        canInviteToApp: manager, appInvitations: invited ? [{ id: "inv", email, joined: false, token: "app_one" }] : [] });
+    } else if (url.pathname.endsWith("/artifacts/q3/main-sharing")) {
+      void reply({ policy: { audience: "private", comments: false }, revision: 1, links: 0, members: 0 });
+    } else if (url.pathname.endsWith("/artifacts/q3/app-access")) {
+      writes.push(JSON.parse(req.postData()!));
+      invited = req.method() === "POST";
+      void reply(invited ? { token: "app_one" } : { ok: true });
+    } else void req.continue();
+  });
+  await open("/s/q3", "member");
+  await page.locator(".reader-share").click();
+  await page.locator('[aria-label="Invite by email"]').fill(email);
+  await page.locator("::-p-text(Create invite link)").click();
+  await page.waitForSelector("::-p-text(Copy invite)");
+  await page.locator("::-p-text(Revoke access)").click();
+  assert.deepEqual(writes, [{ email }]);
+  await page.locator('[role="alertdialog"] button ::-p-text(Revoke access)').click();
+  await page.waitForSelector("::-p-text(Copy invite)", { hidden: true });
+  assert.deepEqual(writes[1], { inviteId: "inv" });
+  manager = false;
+  await open("/s/q3", "player");
+  await page.locator(".reader-share").click();
+  await page.locator("::-p-text(Leave app)").click();
+  await page.waitForSelector("::-p-text(past scores can stay visible)");
+  await page.locator('[role="alertdialog"] button ::-p-text(Leave app)').click();
+  await page.waitForFunction(() => location.pathname === "/");
+  assert.deepEqual(writes[2], { accountId });
+});
