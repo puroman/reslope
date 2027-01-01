@@ -3,6 +3,7 @@
     "/api/v1/oauth/authorize": {
       "get": {
         "operationId": "prepareBrowserAuthorization",
+        "x-agent": {"exempt": {"reason": "No MCP tool implements prepareBrowserAuthorization.", "issue": 0, "expires": "2027-04-01"}},
         "responses": {
           "200": {
             "description": "Validated and private browser presentation. The login return path is application-relative.",
@@ -115,6 +116,7 @@
     "/api/v1/auth/me": {
       "get": {
         "operationId": "readBrowserIdentity",
+        "x-agent": {"mcp": "reslope_connection", "cli": "whoami"},
         "responses": {
           "200": {
             "description": "Current viewer or null and deployment capabilities.",
@@ -159,6 +161,7 @@
     "/api/v1/auth/app-session": {
       "post": {
         "operationId": "openAppSession",
+        "x-agent": {"exempt": {"reason": "No MCP tool provides “Open a browser session for a connected app”.", "issue": 0, "expires": "2027-04-01"}},
         "responses": {
           "200": {
             "description": "Sets the browser session cookie of the account that approved the app. It replaces the previous session of the same connection.",
@@ -242,6 +245,7 @@
     "/api/v1/auth/logout": {
       "post": {
         "operationId": "endBrowserSession",
+        "x-agent": {"exempt": {"reason": "No MCP tool provides “Sign this browser out”.", "issue": 0, "expires": "2027-04-01"}},
         "responses": {
           "200": {
             "description": "Browser session revoked and session cookies cleared.",
@@ -302,6 +306,7 @@
     "/api/auth/backchannel-logout": {
       "post": {
         "operationId": "endIdentityProviderSession",
+        "x-agent": {"exempt": {"reason": "No MCP tool implements endIdentityProviderSession.", "issue": 0, "expires": "2027-04-01"}},
         "responses": {
           "200": {
             "description": "Sessions with this verified OIDC sid were revoked.",
@@ -349,6 +354,7 @@
     "/api/v1/device/start": {
       "post": {
         "operationId": "startDeviceAuthorization",
+        "x-agent": {"exempt": {"reason": "No MCP tool implements startDeviceAuthorization.", "issue": 0, "expires": "2027-04-01"}},
         "responses": {
           "200": {
             "description": "Device code and browser verification URL.",
@@ -403,6 +409,7 @@
     "/api/v1/device/poll": {
       "post": {
         "operationId": "pollDeviceAuthorization",
+        "x-agent": {"exempt": {"reason": "No MCP tool implements pollDeviceAuthorization.", "issue": 0, "expires": "2027-04-01"}},
         "responses": {
           "200": {
             "description": "Pending, expired or redeemed device authorization.",
@@ -442,6 +449,7 @@
     "/api/v1/device/approve": {
       "post": {
         "operationId": "approveDeviceAuthorization",
+        "x-agent": {"exempt": {"reason": "Session cookie required. No MCP tool implements approveDeviceAuthorization.", "issue": 0, "expires": "2027-04-01"}},
         "responses": {
           "200": {
             "description": "Approved for the signed-in account.",
@@ -527,6 +535,7 @@
     "/oauth/decision": {
       "post": {
         "operationId": "decideBrowserAuthorization",
+        "x-agent": {"exempt": {"reason": "Session cookie required. No MCP tool implements decideBrowserAuthorization.", "issue": 0, "expires": "2027-04-01"}},
         "responses": {
           "303": {
             "description": "Redirect to the validated client with the single-use code or denial.",
@@ -612,6 +621,7 @@
     "/oauth/register": {
       "post": {
         "operationId": "registerOauthClient",
+        "x-agent": {"exempt": {"reason": "No MCP tool implements registerOauthClient.", "issue": 0, "expires": "2027-04-01"}},
         "responses": {
           "201": {
             "description": "The client as registered.",
@@ -771,6 +781,7 @@
     "/oauth/token": {
       "post": {
         "operationId": "exchangeOauthToken",
+        "x-agent": {"exempt": {"reason": "No MCP tool implements exchangeOauthToken.", "issue": 0, "expires": "2027-04-01"}},
         "responses": {
           "200": {
             "description": "Access and, where applicable, refresh token.",
@@ -854,6 +865,7 @@
     "/oauth/revoke": {
       "post": {
         "operationId": "revokeOauthToken",
+        "x-agent": {"exempt": {"reason": "No MCP tool implements revokeOauthToken.", "issue": 0, "expires": "2027-04-01"}},
         "responses": {
           "200": {
             "description": "An empty answer, also for an unknown token or one of another client."
@@ -942,6 +954,7 @@
     "/oauth/userinfo": {
       "get": {
         "operationId": "readOauthUserInfo",
+        "x-agent": {"exempt": {"reason": "No MCP tool implements readOauthUserInfo.", "issue": 0, "expires": "2027-04-01"}},
         "responses": {
           "200": {
             "description": "Claims bound to the granted identity scopes.",
@@ -982,6 +995,7 @@
       },
       "post": {
         "operationId": "requestOauthUserInfo",
+        "x-agent": {"exempt": {"reason": "No MCP tool implements requestOauthUserInfo.", "issue": 0, "expires": "2027-04-01"}},
         "responses": {
           "200": {
             "description": "Claims bound to the granted identity scopes.",
@@ -1035,6 +1049,7 @@
     "/.well-known/oauth-authorization-server": {
       "get": {
         "operationId": "discoverAuthorizationServer",
+        "x-agent": {"exempt": {"reason": "No MCP tool implements discoverAuthorizationServer.", "issue": 0, "expires": "2027-04-01"}},
         "responses": {
           "200": {
             "description": "OAuth Authorization Server Metadata.",
@@ -1053,6 +1068,7 @@
     "/.well-known/openid-configuration": {
       "get": {
         "operationId": "discoverOpenIdConfiguration",
+        "x-agent": {"exempt": {"reason": "No MCP tool implements discoverOpenIdConfiguration.", "issue": 0, "expires": "2027-04-01"}},
         "responses": {
           "200": {
             "description": "OpenID discovery for the site's authorization server.",
@@ -1071,6 +1087,7 @@
     "/.well-known/oauth-protected-resource": {
       "get": {
         "operationId": "discoverLegacyMcpResource",
+        "x-agent": {"exempt": {"reason": "No MCP tool implements discoverLegacyMcpResource.", "issue": 0, "expires": "2027-04-01"}},
         "responses": {
           "200": {
             "description": "The legacy MCP protected resource metadata.",
@@ -1089,6 +1106,7 @@
     "/.well-known/oauth-protected-resource/mcp": {
       "get": {
         "operationId": "discoverMcpResource",
+        "x-agent": {"exempt": {"reason": "No MCP tool implements discoverMcpResource.", "issue": 0, "expires": "2027-04-01"}},
         "responses": {
           "200": {
             "description": "MCP audience and recognized authorization server.",
@@ -1107,6 +1125,7 @@
     "/.well-known/oauth-protected-resource/api": {
       "get": {
         "operationId": "discoverApiResource",
+        "x-agent": {"exempt": {"reason": "No MCP tool implements discoverApiResource.", "issue": 0, "expires": "2027-04-01"}},
         "responses": {
           "200": {
             "description": "Explicit API audience and recognized authorization server for native clients.",
@@ -1125,6 +1144,7 @@
     "/oauth/jwks": {
       "get": {
         "operationId": "readOauthKeys",
+        "x-agent": {"exempt": {"reason": "No MCP tool implements readOauthKeys.", "issue": 0, "expires": "2027-04-01"}},
         "responses": {
           "200": {
             "description": "Public keys for the authorization server. Access tokens are opaque.",
@@ -1143,6 +1163,7 @@
     "/api/v1/me/tokens": {
       "get": {
         "operationId": "listPersonalTokens",
+        "x-agent": {"exempt": {"reason": "No MCP tool provides “List your personal tokens”.", "issue": 0, "expires": "2027-04-01"}},
         "responses": {
           "200": {
             "description": "Personal tokens of the account that have not ended, the newest first.",
@@ -1264,6 +1285,7 @@
       },
       "post": {
         "operationId": "createPersonalToken",
+        "x-agent": {"exempt": {"reason": "Session cookie required. No MCP tool provides “Create a personal token”.", "issue": 0, "expires": "2027-04-01"}},
         "responses": {
           "201": {
             "description": "The new token. Its secret is shown this once.",
@@ -1401,6 +1423,7 @@
     "/api/v1/me/tokens/current": {
       "delete": {
         "operationId": "endCurrentPersonalToken",
+        "x-agent": {"exempt": {"reason": "No MCP tool provides “End the personal token that the request carries”.", "issue": 0, "expires": "2027-04-01"}},
         "summary": "End the personal token that the request carries",
         "responses": {
           "200": {
@@ -1452,6 +1475,7 @@
     "/api/v1/me/tokens/{id}": {
       "delete": {
         "operationId": "deletePersonalToken",
+        "x-agent": {"exempt": {"reason": "No MCP tool provides “End one of your personal tokens”.", "issue": 0, "expires": "2027-04-01"}},
         "responses": {
           "200": {
             "description": "Personal token revoked.",
@@ -1536,6 +1560,7 @@
     "/api/v1/me/connections": {
       "get": {
         "operationId": "listOauthConnections",
+        "x-agent": {"exempt": {"reason": "No MCP tool provides “List the apps you have connected”.", "issue": 0, "expires": "2027-04-01"}},
         "responses": {
           "200": {
             "description": "Connections that can still be renewed, the newest first.",
@@ -1646,6 +1671,7 @@
     "/api/v1/me/connections/{id}": {
       "delete": {
         "operationId": "disconnectOauthConnection",
+        "x-agent": {"exempt": {"reason": "No MCP tool provides “Disconnect an app”.", "issue": 0, "expires": "2027-04-01"}},
         "responses": {
           "200": {
             "description": "The connection has ended.",
@@ -1736,6 +1762,7 @@
     "/api/v1/me/adopt": {
       "get": {
         "operationId": "readAdoptableArtifacts",
+        "x-agent": {"exempt": {"reason": "No MCP tool provides “List what this browser published without an account”.", "issue": 0, "expires": "2027-04-01"}},
         "responses": {
           "200": {
             "description": "Artifacts that can be claimed.",
@@ -1817,6 +1844,7 @@
       },
       "post": {
         "operationId": "adoptBrowserArtifacts",
+        "x-agent": {"exempt": {"reason": "No MCP tool provides “Claim artifacts that this browser published without an account”.", "issue": 0, "expires": "2027-04-01"}},
         "responses": {
           "200": {
             "description": "What now belongs to the account.",

@@ -3,6 +3,7 @@
     "/api/v1/artifacts/{slug}/actions": {
       "get": {
         "operationId": "listArtifactActions",
+        "x-agent": {"mcp": "reslope_actions_list", "cli": "actions ls"},
         "tags": ["Artifact data"],
         "summary": "Discover named actions common to the served and current versions",
         "security": [{"UserBearer":[]},{"SessionCookie":[]},{"DevelopmentSessionCookie":[]},{"AutomaticSessionCookie":[]},{"DevelopmentAutomaticSessionCookie":[]}],
@@ -34,6 +35,7 @@
     "/api/v1/artifacts/{slug}/actions/run": {
       "post": {
         "operationId": "runArtifactAction",
+        "x-agent": {"mcp": "reslope_action_run", "cli": "actions run"},
         "tags": ["Artifact data"],
         "summary": "Run one named action as the signed-in user under both versions' data rules",
         "security": [{"UserBearer":[]},{"SessionCookie":[]},{"DevelopmentSessionCookie":[]},{"AutomaticSessionCookie":[]},{"DevelopmentAutomaticSessionCookie":[]}],

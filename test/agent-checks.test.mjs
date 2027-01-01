@@ -1,0 +1,78 @@
+import { expect, test } from "bun:test";
+import ts from "typescript";
+import { checkParity, operations, summary } from "../scripts/check-agent-parity.mjs";
+import { comparison, missingAcceptance } from "../scripts/check-agent-acceptance-changed.mjs";
+import { webViolations } from "../scripts/migration/web-contracts.mjs";
+
+const today = "2027-01-01", agent = { mcp: "reslope_find", cli: "find" };
+const entry = { file: "a.json", path: "/items", method: "GET", operation: "list", agent };
+const check = (...items) => checkParity(items, new Set([agent.mcp]), new Set([agent.cli]), today);
+const exempt = { issue: 1, reason: "Requires browser approval", expires: today };
+
+test("only operations count, not path parameters", () => {
+  expect(operations("a.json", { "/items": { parameters: [], get: { operationId: "list", "x-agent": agent } } })).toEqual([entry]);
+});
+
+test("shared commands are fine, duplicate operations and routes fail", () => {
+  const second = { ...entry, operation: "search", path: "/search" };
+  expect(check(entry, second).failures).toEqual([]);
+  expect(check(entry, { ...second, path: entry.path }).failures).toHaveLength(1);
+  expect(check(entry, { ...second, operation: entry.operation }).failures).toHaveLength(1);
+});
+
+test("unknown commands, incomplete mappings and orphan tools fail", () => {
+  for (const mapping of [undefined, {}, { cli: "find" }, { ...agent, cli: "fake" }, { ...agent, mcp: "fake" }, { ...agent, exempt }]) {
+    const result = check({ ...entry, agent: mapping });
+    expect(result.coverage).toBe(0);
+    expect(result.failures[0]).toMatchObject({ file: "a.json", operation: "list" });
+  }
+  expect(check().failures[0].reason).toContain("Orphan");
+});
+
+test("exemptions require a positive issue, explanation and a real date through the end of today", () => {
+  const inspect = change => check(entry, { ...entry, path: "/new", operation: "new", agent: { exempt: { ...exempt, ...change } } });
+  expect(inspect({})).toMatchObject({ failures: [], coverage: 50 });
+  for (const change of [{ issue: 0 }, { issue: "#1" }, { issue: 1.5 }, { reason: " " }, { expires: "2026-12-31" },
+    { expires: "2027-02-29" }, { expires: "2027-2-1" }, { expires: undefined }]) expect(inspect(change).failures).toHaveLength(1);
+});
+
+test("a cookie required in every alternative needs an exemption", () => {
+  const security = [{ SessionCookie: [] }, { DevelopmentAutomaticSessionCookie: [] }];
+  expect(check({ ...entry, security }).failures[0].reason).toContain("Session cookie");
+  for (const other of [{}, { UserBearer: [] }, { OperatorBearer: [] }, { AppBearer: [] }, { AnonymousCookie: [] }]) {
+    expect(check({ ...entry, security: [...security, other] }).failures).toEqual([]);
+  }
+});
+
+test("summary includes expired and day 30 but excludes day 31", () => {
+  const exemptions = ["2026-12-31", "2027-01-31", "2027-02-01"].map(expires => ({ ...exempt, expires, operation: "new" }));
+  const text = summary({ ...check(entry), exemptions }, today);
+  expect(text).toContain("expired 2026-12-31");
+  expect(text).toContain("expires 2027-01-31");
+  expect(text).not.toContain("2027-02-01");
+});
+
+test("compare PR merge base, pushed range or promotion branch", () => {
+  expect(comparison({ GITHUB_EVENT_NAME: "pull_request", PR_BASE_SHA: "base", PR_HEAD_SHA: "tip" })).toBe("base...tip");
+  expect(comparison({ GITHUB_EVENT_NAME: "push", PUSH_BEFORE: "old" })).toBe("old..HEAD");
+  expect(comparison({ GITHUB_EVENT_NAME: "workflow_dispatch", GITHUB_REF: "refs/heads/dev" })).toBe("origin/main...HEAD");
+  for (const file of ["src/lib/new.ts", "apps/api/src/routes.ts", "packages/contracts/routes/a.json"]) {
+    const change = ["D", file], scenario = "test/agent-acceptance/feature.test.ts";
+    expect(missingAcceptance([change, ["D", scenario]])).toBe(file);
+    expect(missingAcceptance([change, ["A", scenario]])).toBeUndefined();
+    expect(missingAcceptance([change, ["M", scenario]])).toBeUndefined();
+  }
+  expect(missingAcceptance([["M", "docs/ISSUES.md"]])).toBeUndefined();
+});
+
+test("web requests must match both the contract path and method", () => {
+  const inspect = (source, file = "apps/web/src/example.tsx") => webViolations(ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true), today);
+  for (const code of ['"use server";', 'fetch("/private")', 'fetch("/api/v1/instance", {method:"POST"})',
+    'const url = "/api/internal"; window.fetch(url)', 'new XMLHttpRequest()', '<form action="/private" />',
+    'location.href = "/private"', 'navigate("/internal")', '<a href="/secret" />', 'request(unknown)']) {
+    expect(inspect(code).length, code).toBeGreaterThan(0);
+  }
+  expect(inspect('read("api/v1/private")', "packages/client/src/example.ts")).toHaveLength(1);
+  expect(inspect('fetch(mountedPath(base, `/api/v1/artifacts/${slug}?v=1`))')).toEqual([]);
+  expect(inspect('navigate("/account")')).toEqual([]);
+});

@@ -3,6 +3,7 @@
     "/api/v1/shares/{token}": {
       "get": {
         "operationId": "readSharedArtifact",
+        "x-agent": {"exempt": {"reason": "No MCP tool provides “Prepare an independent share reader”.", "issue": 0, "expires": "2027-04-01"}},
         "summary": "Prepare an independent share reader",
         "parameters": [
           {
@@ -75,6 +76,7 @@
     "/api/v1/shares/{token}/unlock": {
       "post": {
         "operationId": "unlockSharedArtifact",
+        "x-agent": {"exempt": {"reason": "No MCP tool provides “Submit a share passcode”.", "issue": 0, "expires": "2027-04-01"}},
         "summary": "Submit a share passcode",
         "parameters": [
           {
@@ -187,6 +189,7 @@
     "/api/v1/artifacts/{slug}/app-access": {
       "post": {
         "operationId": "inviteToApp",
+        "x-agent": {"exempt": {"reason": "No MCP tool provides “Invite a verified address to use a private app”.", "issue": 0, "expires": "2027-04-01"}},
         "summary": "Invite a verified address to use a private app",
         "parameters": [
           {
@@ -281,6 +284,7 @@
       },
       "delete": {
         "operationId": "endAppAccess",
+        "x-agent": {"exempt": {"reason": "No MCP tool provides “Revoke an invitation by ID or leave with your account ID”.", "issue": 0, "expires": "2027-04-01"}},
         "summary": "Revoke an invitation by ID or leave with your account ID",
         "parameters": [
           {
@@ -385,6 +389,7 @@
     "/api/v1/shares/{token}/join": {
       "post": {
         "operationId": "joinApp",
+        "x-agent": {"exempt": {"reason": "No MCP tool provides “Accept an invitation with the account shown”.", "issue": 0, "expires": "2027-04-01"}},
         "summary": "Accept an invitation with the account shown",
         "parameters": [
           {

@@ -3,6 +3,7 @@
     "/api/v1/artifacts": {
       "post": {
         "operationId": "createArtifact",
+        "x-agent": {"mcp": "reslope_publish", "cli": "publish"},
         "summary": "Publish a new artifact from the uploaded content",
         "security": [
           {},
@@ -82,6 +83,7 @@
     "/api/v1/artifacts/{slug}": {
       "patch": {
         "operationId": "renameArtifact",
+        "x-agent": {"mcp": "reslope_update", "cli": "set"},
         "summary": "Rename an artifact",
         "security": [
           {"SessionCookie": []},
@@ -122,6 +124,7 @@
       },
       "delete": {
         "operationId": "deleteArtifact",
+        "x-agent": {"mcp": "reslope_delete", "cli": "delete"},
         "summary": "Delete an artifact",
         "security": [
           {"SessionCookie": []},
@@ -160,6 +163,7 @@
     "/api/v1/artifacts/{slug}/versions": {
       "get": {
         "operationId": "listArtifactVersions",
+        "x-agent": {"mcp": "reslope_get_artifact", "cli": "versions list"},
         "summary": "List the versions the caller may read, newest first",
         "security": [
           {},
@@ -211,6 +215,7 @@
       },
       "post": {
         "operationId": "createArtifactVersion",
+        "x-agent": {"mcp": "reslope_update", "cli": "update"},
         "summary": "Replace all files with a new version",
         "security": [
           {"SessionCookie": []},
@@ -299,6 +304,7 @@
     "/api/v1/artifacts/{slug}/rollback": {
       "post": {
         "operationId": "rollbackArtifact",
+        "x-agent": {"mcp": "reslope_restore_version", "cli": "versions restore"},
         "summary": "Restore an earlier version as a new version",
         "security": [
           {"SessionCookie": []},
@@ -362,6 +368,7 @@
     "/api/v1/artifacts/{slug}/fork": {
       "get": {
         "operationId": "readForkOptions",
+        "x-agent": {"exempt": {"reason": "No MCP tool provides “Read what a copy of the artifact can take with it”.", "issue": 0, "expires": "2027-04-01"}},
         "summary": "Read what a copy of the artifact can take with it",
         "security": [
           {},
@@ -422,6 +429,7 @@
       },
       "post": {
         "operationId": "forkArtifact",
+        "x-agent": {"mcp": "reslope_fork", "cli": "fork"},
         "summary": "Copy an artifact into a new one",
         "security": [
           {},
@@ -507,6 +515,7 @@
       },
       "patch": {
         "operationId": "setForkDataCopy",
+        "x-agent": {"exempt": {"reason": "No MCP tool provides “Allow or stop copying of the shared data”.", "issue": 0, "expires": "2027-04-01"}},
         "summary": "Allow or stop copying of the shared data",
         "security": [
           {"SessionCookie": []},
@@ -549,6 +558,7 @@
     "/api/v1/artifacts/{slug}/download": {
       "get": {
         "operationId": "downloadArtifact",
+        "x-agent": {"exempt": {"reason": "No MCP tool provides “Download a version as it was uploaded”.", "issue": 0, "expires": "2027-04-01"}},
         "summary": "Download a version as it was uploaded",
         "security": [
           {},
@@ -633,6 +643,7 @@
     "/api/v1/artifacts/{slug}/official": {
       "put": {
         "operationId": "setOfficialVersion",
+        "x-agent": {"mcp": "reslope_set_official", "cli": "versions official"},
         "summary": "Mark a version as Official",
         "security": [
           {"SessionCookie": []},
@@ -676,6 +687,7 @@
       },
       "delete": {
         "operationId": "clearOfficialVersion",
+        "x-agent": {"mcp": "reslope_clear_official", "cli": "versions official"},
         "summary": "Remove the Official mark",
         "security": [
           {"SessionCookie": []},
@@ -717,6 +729,7 @@
     "/api/v1/artifacts/{slug}/tags": {
       "get": {
         "operationId": "getArtifactTags",
+        "x-agent": {"mcp": "reslope_tags", "cli": "tags"},
         "summary": "Read the tags of an artifact",
         "security": [
           {},
@@ -767,6 +780,7 @@
       },
       "put": {
         "operationId": "setArtifactTags",
+        "x-agent": {"mcp": "reslope_tags", "cli": "tags"},
         "summary": "Replace the tags of an artifact",
         "security": [
           {"SessionCookie": []},
@@ -823,6 +837,7 @@
     "/api/v1/artifacts/{slug}/description": {
       "get": {
         "operationId": "getArtifactDescription",
+        "x-agent": {"mcp": "reslope_get_artifact", "cli": "info"},
         "summary": "Read the description",
         "security": [
           {},
@@ -857,6 +872,7 @@
       },
       "put": {
         "operationId": "setArtifactDescription",
+        "x-agent": {"mcp": "reslope_update", "cli": "set"},
         "summary": "Change or clear the description",
         "security": [
           {"SessionCookie": []},
@@ -908,6 +924,7 @@
     "/api/v1/artifacts/{slug}/preview": {
       "get": {
         "operationId": "getFeedPreview",
+        "x-agent": {"mcp": "reslope_get_artifact", "cli": "info"},
         "summary": "Read the picture the feed shows",
         "security": [
           {},
@@ -941,6 +958,7 @@
       },
       "put": {
         "operationId": "setFeedPreview",
+        "x-agent": {"mcp": "reslope_set_preview", "cli": "preview"},
         "summary": "Choose the picture the feed shows",
         "security": [
           {"SessionCookie": []},
@@ -1027,6 +1045,7 @@
       },
       "delete": {
         "operationId": "resetFeedPreview",
+        "x-agent": {"mcp": "reslope_set_preview", "cli": "preview"},
         "summary": "Go back to the automatic picture",
         "security": [
           {"SessionCookie": []},
@@ -1068,6 +1087,7 @@
     "/api/v1/artifacts/{slug}/ownership": {
       "post": {
         "operationId": "transferArtifactOwnership",
+        "x-agent": {"exempt": {"reason": "No MCP tool provides “Make another member the owner”.", "issue": 0, "expires": "2027-04-01"}},
         "summary": "Make another member the owner",
         "security": [
           {"SessionCookie": []},
@@ -1109,6 +1129,7 @@
     "/api/v1/operations/{key}": {
       "get": {
         "operationId": "getPublishOperation",
+        "x-agent": {"mcp": "reslope_operation_status", "cli": "uploads operation"},
         "summary": "Find out what a request with an Idempotency-Key did",
         "security": [
           {"AnonymousCookie": []},
@@ -1194,6 +1215,7 @@
     "/api/v1/tags": {
       "get": {
         "operationId": "listTags",
+        "x-agent": {"mcp": "reslope_tags", "cli": "tags"},
         "summary": "List the tags of the artifacts the caller can find, and of the caller's own folders",
         "security": [
           {},
@@ -1242,6 +1264,7 @@
     "/api/v1/uploads": {
       "post": {
         "operationId": "openUpload",
+        "x-agent": {"mcp": "reslope_upload_start", "cli": "publish"},
         "summary": "Open an upload for large files or packages",
         "security": [
           {},
@@ -1328,6 +1351,7 @@
     "/api/v1/uploads/{versionId}": {
       "get": {
         "operationId": "getUpload",
+        "x-agent": {"mcp": "reslope_upload_status", "cli": "uploads status"},
         "summary": "Read the progress of an upload or of its package job",
         "security": [
           {"AnonymousCookie": []},
@@ -1371,6 +1395,7 @@
     "/api/v1/uploads/{versionId}/files/{relpath}": {
       "put": {
         "operationId": "putUploadFile",
+        "x-agent": {"mcp": "reslope_upload_write", "cli": "publish"},
         "summary": "Send one file of an upload",
         "security": [
           {"AnonymousCookie": []},
@@ -1431,6 +1456,7 @@
     "/api/v1/uploads/{versionId}/chunks": {
       "put": {
         "operationId": "putUploadChunk",
+        "x-agent": {"mcp": "reslope_upload_write", "cli": "publish"},
         "summary": "Send one chunk of an archive",
         "security": [
           {"AnonymousCookie": []},
@@ -1497,6 +1523,7 @@
     "/api/v1/uploads/{versionId}/commit": {
       "post": {
         "operationId": "commitUpload",
+        "x-agent": {"mcp": "reslope_publish", "cli": "publish"},
         "summary": "Publish what an upload has received",
         "security": [
           {"AnonymousCookie": []},
@@ -1590,6 +1617,7 @@
     "/api/v1/uploads/{versionId}/retry": {
       "post": {
         "operationId": "retryUpload",
+        "x-agent": {"mcp": "reslope_upload_retry", "cli": "uploads retry"},
         "summary": "Try a failed package job again",
         "security": [
           {"AnonymousCookie": []},
@@ -1635,6 +1663,7 @@
     "/api/v1/uploads/{versionId}/handoff": {
       "post": {
         "operationId": "createUploadTicket",
+        "x-agent": {"mcp": "reslope_upload_link", "cli": "uploads handoff"},
         "summary": "Get a one-time ticket to send an archive from a shell",
         "description": "Takes no body. The upload must have been started with a `package` whose `source` is `archive`, and a `name` for the archive.",
         "security": [
@@ -1692,6 +1721,7 @@
       },
       "put": {
         "operationId": "putUploadByTicket",
+        "x-agent": {"mcp": "reslope_upload_start", "cli": "uploads publish"},
         "summary": "Send the archive with a one-time ticket",
         "security": [{}],
         "parameters": [

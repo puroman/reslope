@@ -22,3 +22,4 @@ upgrades and HTTP, CLI or MCP clients. -->
 
 - [ ] I signed off each commit with `git commit -s`.
 - [ ] I added a changelog entry for a user-visible change or explained why it doesn't need one.
+- [ ] Agents can use new or changed features through MCP, CLI and HTTP. I updated the contract's `x-agent` mapping and agent acceptance tests where applicable.
