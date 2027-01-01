@@ -155,6 +155,7 @@ html[data-rail="open"] .menu { top: calc(86px * var(--zoom)); left: 8px; max-hei
 .col { max-width: 720px; margin: 0 auto; display: grid; gap: var(--space-3); }
 .sec { display: flex; align-items: end; gap: var(--space-3); }
 .sec > div { flex: 1; min-width: 0; }
+.sec > .who { align-self: center; }
 .sec h2, .sec h3 { font: var(--window-label); overflow-wrap: anywhere; }
 .sec .btn { flex: none; }
 section { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); margin-top: var(--space-3); }
@@ -263,11 +264,13 @@ section { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space
 .menu button { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: 30px; padding: 0 var(--space-2); border: 0; border-radius: var(--radius); background: none; font: var(--window-body); text-align: left; }
 .menu button:hover { background: var(--window-highlight); }
 .menu button:focus-visible { outline-offset: -2px; }
-.menu svg, .menu kbd { color: var(--muted-foreground); }
+.menu button > svg, .menu kbd { color: var(--muted-foreground); }
 .menu span { flex: 1; min-width: 0; }
 .menu kbd { font: var(--window-small); }
 .menu .conn { align-items: flex-start; padding: var(--space-1-5) var(--space-2); }
-.menu .conn svg { margin-top: var(--space-0-5); }
+.menu .conn > svg { margin-top: var(--space-0-5); }
+/* The mark is higher than the line of the name, and keeps its middle on it. */
+.menu .conn .who { margin-block: calc(-1 * var(--space-0-5)); }
 .menu .conn kbd { line-height: var(--window-line); }
 .menu .on { color: var(--foreground); }
 .menu .off { visibility: hidden; }
