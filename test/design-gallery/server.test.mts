@@ -52,5 +52,7 @@ test("the pages of the server match their pictures and can be read in light and 
     await page.close();
   });
   assert.deepEqual(faint, []);
-  await compare(pictures, join(import.meta.dirname, "pictures/server"), "test-results/gallery/server");
+  // Chrome smooths the rounded directory buttons differently between renders: six pixels varied by 3–5 shades.
+  // Moving one button by 1px changes over 600 pixels.
+  await compare(pictures, join(import.meta.dirname, "pictures/server"), "test-results/gallery/server", { shades: 3, pixels: 8 });
 });
