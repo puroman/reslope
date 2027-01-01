@@ -269,7 +269,7 @@
     "/api/v1/artifacts/{slug}/main-sharing/unlock": {
       "post": {
         "operationId": "unlockMainLink",
-        "x-agent": {"exempt": {"reason": "CLI `reslope info` covers this operation. No equivalent MCP tool.", "issue": 1259, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_unlock", "cli": "info"},
         "summary": "Submit the main link passcode",
         "parameters": [
           {

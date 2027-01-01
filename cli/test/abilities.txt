@@ -101,8 +101,8 @@ reader | Save the picture that chats show for a link | GET /s/{slug}/og-image.pn
 reader | Open an artifact or version in the browser, or print its address | GET /api/preview/{slug}, GET /api/preview/{slug}/, GET /api/preview/{slug}/{asset} | open --version-id --print | -
 reader | Get a temporary address that shows one version without signing in | GET /api/v1/artifacts/{slug}/preview-address | preview-url --version-id --binding | reslope_preview_address
 reader | Read through a share link | GET /api/v1/artifacts/{slug}/text | --share-token | reslope_read
-reader | Open a share link from its address alone: what it is, what it allows | GET /api/v1/shares/{token} | info ADDRESS | -
-reader | Read through a passcode (main link or share link) | POST /api/v1/shares/{token}/unlock, POST /api/v1/artifacts/{slug}/main-sharing/unlock | info --passcode-file, read --passcode-file, export --passcode-file, pull --passcode-file, comments list --passcode-file | -
+reader | Open a share link from its address alone: what it is, what it allows | GET /api/v1/shares/{token} | info ADDRESS | reslope_open_share
+reader | Read through a passcode (main link or share link) | POST /api/v1/shares/{token}/unlock, POST /api/v1/artifacts/{slug}/main-sharing/unlock | info --passcode-file, read --passcode-file, export --passcode-file, pull --passcode-file, comments list --passcode-file | reslope_unlock
 reader | List a shared folder or library by its link | GET /api/v1/collections/{token} | find --collection | -
 reader | Wait for a new version, or for a change of the data | GET /api/v1/artifacts/{slug}/events | versions wait --after --data --timeout | -
 reader | What may I do with this artifact, and why | GET /api/v1/authorization/effective, GET /api/v1/artifacts/{slug}/permissions | access explain | -
@@ -120,15 +120,15 @@ editor | Draft, retired, superseded, active again | PUT /api/v1/artifacts/{slug}
 ## Access to one artifact
 editor | See and set who can open the main link | GET /api/v1/artifacts/{slug}/sharing, PUT /api/v1/artifacts/{slug}/sharing | access | reslope_get_visibility, reslope_set_visibility
 editor | Let viewers edit, view only, or inherit | PUT /api/v1/artifacts/{slug}/sharing | access --viewers | reslope_set_visibility
-editor | Open to every signed-in person, not only the workspace | PUT /api/v1/artifacts/{slug}/main-sharing, POST /api/v1/me/sharing/batch | access set --audience | -
-editor | Protect the main link with a passcode | PUT /api/v1/artifacts/{slug}/main-sharing | access set --audience --out --show-passcode | -
-editor | Read the main passcode again | GET /api/v1/artifacts/{slug}/main-sharing | access passcode --out --show-passcode | -
-editor | Replace the main passcode | PUT /api/v1/artifacts/{slug}/main-sharing | access passcode --reset --yes --dry-run | -
-editor | Turn comments on or off for one artifact | PATCH /api/v1/artifacts/{slug}/comment-settings, PUT /api/v1/artifacts/{slug}/main-sharing | comments policy | -
-editor | Choose who may comment: signed-in readers or members | GET /api/v1/artifacts/{slug}/comment-settings, PATCH /api/v1/artifacts/{slug}/comment-settings | comments policy | -
-editor | See where the current access comes from | GET /api/v1/artifacts/{slug}/main-sharing, GET /api/v1/me/sharing/summary | access show | -
-editor | Follow the folder or default sharing again | PUT /api/v1/artifacts/{slug}/main-sharing | access follow --yes --dry-run | -
-owner | Stop all sharing at once | PUT /api/v1/artifacts/{slug}/main-sharing | access stop --yes --dry-run | -
+editor | Open to every signed-in person, not only the workspace | PUT /api/v1/artifacts/{slug}/main-sharing, POST /api/v1/me/sharing/batch | access set --audience | reslope_set_main_sharing
+editor | Protect the main link with a passcode | PUT /api/v1/artifacts/{slug}/main-sharing | access set --audience --out --show-passcode | reslope_set_main_sharing
+editor | Read the main passcode again | GET /api/v1/artifacts/{slug}/main-sharing | access passcode --out --show-passcode | reslope_get_main_sharing
+editor | Replace the main passcode | PUT /api/v1/artifacts/{slug}/main-sharing | access passcode --reset --yes --dry-run | reslope_set_main_sharing
+editor | Turn comments on or off for one artifact | PATCH /api/v1/artifacts/{slug}/comment-settings, PUT /api/v1/artifacts/{slug}/main-sharing | comments policy | reslope_set_comment_settings
+editor | Choose who may comment: signed-in readers or members | GET /api/v1/artifacts/{slug}/comment-settings, PATCH /api/v1/artifacts/{slug}/comment-settings | comments policy | reslope_get_comment_settings, reslope_set_comment_settings
+editor | See where the current access comes from | GET /api/v1/artifacts/{slug}/main-sharing, GET /api/v1/me/sharing/summary | access show | reslope_get_main_sharing
+editor | Follow the folder or default sharing again | PUT /api/v1/artifacts/{slug}/main-sharing | access follow --yes --dry-run | reslope_set_main_sharing
+owner | Stop all sharing at once | PUT /api/v1/artifacts/{slug}/main-sharing | access stop --yes --dry-run | reslope_set_main_sharing
 editor | See who has access | GET /api/v1/artifacts/{slug}/sharing, GET /api/v1/authorization/bindings | access people | -
 editor | Give a person a role | POST /api/v1/authorization/bindings, GET /api/v1/authorization/subjects | access grant --to --role --yes --dry-run | -
 editor | Give the workspace or everyone a role | POST /api/v1/authorization/bindings | access grant --to --role | -
@@ -139,21 +139,21 @@ editor | List the roles I can give | GET /api/v1/authorization/roles | access ro
 editor | List what I can manage | GET /api/v1/authorization/resources | access managed | -
 workspace admin | See and change who can open someone else's artifact, with a recorded reason | GET /api/v1/artifacts/{slug}/sharing | admin artifacts access show --reason --cursor, admin artifacts access set --audience --comments --viewers --out --show-passcode, admin artifacts access passcode --reset --out --show-passcode, admin artifacts access follow, admin artifacts access stop, admin artifacts access grant --to --role, admin artifacts access revoke --from, admin artifacts access links list, admin artifacts access links create, admin artifacts access links update, admin artifacts access links revoke | -
 signed-in person | Look up a person by name or address | GET /api/v1/users/search | people search | -
-editor | Invite someone to use one private app | POST /api/v1/artifacts/{slug}/app-access | access app invite | -
-editor | List invited people and revoke app access | GET /api/v1/artifacts/{slug}/sharing, DELETE /api/v1/artifacts/{slug}/app-access | access app list, access app revoke | -
-signed-in person | Accept an app invitation or leave the app | POST /api/v1/shares/{token}/join, DELETE /api/v1/artifacts/{slug}/app-access | access app join, access app leave | -
+editor | Invite someone to use one private app | POST /api/v1/artifacts/{slug}/app-access | access app invite | reslope_app_invite
+editor | List invited people and revoke app access | GET /api/v1/artifacts/{slug}/sharing, DELETE /api/v1/artifacts/{slug}/app-access | access app list, access app revoke | reslope_get_main_sharing, reslope_app_end
+signed-in person | Accept an app invitation or leave the app | POST /api/v1/shares/{token}/join, DELETE /api/v1/artifacts/{slug}/app-access | access app join, access app leave | reslope_app_join, reslope_app_end
 editor | List separate links | GET /api/v1/artifacts/{slug}/shares | access links list | reslope_get_artifact
 editor | Create a separate link (audience, mode, expiry, version, label) | POST /api/v1/artifacts/{slug}/shares | access links create | reslope_share
-editor | Invite people when creating a link | POST /api/v1/artifacts/{slug}/shares, PATCH /api/v1/artifacts/{slug}/shares/{shareId} | access links create --to | -
-editor | Rename a link | PATCH /api/v1/artifacts/{slug}/shares/{shareId} | access links update --label | -
-editor | Change who can open a link | PATCH /api/v1/artifacts/{slug}/shares/{shareId} | access links update --policy | -
-editor | Change view, comment or edit on a link | PATCH /api/v1/artifacts/{slug}/shares/{shareId} | access links update --mode | -
-editor | Change or remove the expiry of a link | PATCH /api/v1/artifacts/{slug}/shares/{shareId} | access links update --expires | -
-editor | Fix a link to one version, or let it follow the newest | PATCH /api/v1/artifacts/{slug}/shares/{shareId} | access links update --version-id | -
-editor | Change the passcode of a link | PATCH /api/v1/artifacts/{slug}/shares/{shareId} | access links update --new-passcode | -
-editor | Add or remove people on a link | PATCH /api/v1/artifacts/{slug}/shares/{shareId}, POST /api/v1/artifacts/{slug}/shares/{shareId}/grants, DELETE /api/v1/artifacts/{slug}/shares/{shareId}/grants | access links update --add --remove | -
+editor | Invite people when creating a link | POST /api/v1/artifacts/{slug}/shares, PATCH /api/v1/artifacts/{slug}/shares/{shareId} | access links create --to | reslope_share_invite
+editor | Rename a link | PATCH /api/v1/artifacts/{slug}/shares/{shareId} | access links update --label | reslope_update_share
+editor | Change who can open a link | PATCH /api/v1/artifacts/{slug}/shares/{shareId} | access links update --policy | reslope_update_share
+editor | Change view, comment or edit on a link | PATCH /api/v1/artifacts/{slug}/shares/{shareId} | access links update --mode | reslope_update_share
+editor | Change or remove the expiry of a link | PATCH /api/v1/artifacts/{slug}/shares/{shareId} | access links update --expires | reslope_update_share
+editor | Fix a link to one version, or let it follow the newest | PATCH /api/v1/artifacts/{slug}/shares/{shareId} | access links update --version-id | reslope_update_share
+editor | Change the passcode of a link | PATCH /api/v1/artifacts/{slug}/shares/{shareId} | access links update --new-passcode | reslope_update_share
+editor | Add or remove people on a link | PATCH /api/v1/artifacts/{slug}/shares/{shareId}, POST /api/v1/artifacts/{slug}/shares/{shareId}/grants, DELETE /api/v1/artifacts/{slug}/shares/{shareId}/grants | access links update --add --remove | reslope_share_invite, reslope_share_uninvite, reslope_update_share
 editor | Revoke a link | DELETE /api/v1/artifacts/{slug}/shares/{shareId} | access links revoke | reslope_revoke_share
-editor | See who opened an artifact, and how often | GET /api/v1/artifacts/{slug}/views | views | -
+editor | See who opened an artifact, and how often | GET /api/v1/artifacts/{slug}/views | views | reslope_views
 editor | See what administrators did to an artifact | GET /api/v1/artifacts/{slug}/admin-activity | audit | -
 
 ## Folders, pins, sharing defaults

@@ -4,20 +4,35 @@ import { requestBase } from "@/lib/public-base";
 import { ANALYTICS_CLIENT_HEADER } from "@/lib/product-analytics";
 
 type Arguments = {
-  slug?: string; versionId?: string; file?: string; shareId?: string; threadId?: string; messageId?: string; key?: string; name?: string;
+  slug?: string; versionId?: string; file?: string; shareId?: string; threadId?: string; messageId?: string; key?: string; name?: string; token?: string;
   query?: Record<string, string | string[]>; raw?: BodyInit; body?: unknown;
 };
 export type DispatchOptions = { http?: boolean; observe?: (response: Response) => void };
 export type Operation = keyof ReturnType<typeof routes>;
 
-function routes({ slug, versionId, file, threadId, messageId, shareId, key, name }: Required<Omit<Arguments, "query" | "raw" | "body">>) {
+function routes({ slug, versionId, file, threadId, messageId, shareId, key, name, token }: Required<Omit<Arguments, "query" | "raw" | "body">>) {
   const templates = "/api/v1/templates", template = templates + "/" + encodeURIComponent(slug);
   const item = "/api/v1/artifacts/" + encodeURIComponent(slug);
   const thread = item + "/comments/" + encodeURIComponent(threadId);
   const workspace = "/api/v1/workspaces/" + encodeURIComponent(key);
   const message = thread + "/messages/" + encodeURIComponent(messageId);
+  const link = `${item}/shares/${encodeURIComponent(shareId)}`, shared = "/api/v1/shares/" + encodeURIComponent(token);
   return {
-    share_revoke: async () => ["DELETE", `${item}/shares/${encodeURIComponent(shareId)}`, (await import("./share-item")).DELETE] as const,
+    share_revoke: async () => ["DELETE", link, (await import("./share-item")).DELETE] as const,
+    share_update: async () => ["PATCH", link, (await import("./share-item")).PATCH] as const,
+    share_invite: async () => ["POST", `${link}/grants`, (await import("./share-grants")).POST] as const,
+    share_uninvite: async () => ["DELETE", `${link}/grants`, (await import("./share-grants")).DELETE] as const,
+    share_open: async () => ["GET", shared, (await import("./share-reader")).GET] as const,
+    share_unlock: async () => ["POST", `${shared}/unlock`, (await import("./share-unlock")).POST] as const,
+    app_join: async () => ["POST", `${shared}/join`, (await import("./app-access")).joinApp] as const,
+    app_invite: async () => ["POST", `${item}/app-access`, (await import("./app-access")).changeAppAccess] as const,
+    app_end: async () => ["DELETE", `${item}/app-access`, (await import("./app-access")).changeAppAccess] as const,
+    main_sharing: async () => ["GET", `${item}/main-sharing`, (await import("./main-sharing")).GET] as const,
+    main_sharing_set: async () => ["PUT", `${item}/main-sharing`, (await import("./main-sharing")).PUT] as const,
+    main_unlock: async () => ["POST", `${item}/main-sharing/unlock`, (await import("./main-passcode-unlock")).POST] as const,
+    comment_settings: async () => ["GET", `${item}/comment-settings`, (await import("./comment-settings")).GET] as const,
+    comment_settings_set: async () => ["PATCH", `${item}/comment-settings`, (await import("./comment-settings")).PATCH] as const,
+    views: async () => ["GET", `${item}/views`, (await import("./site-views")).GET] as const,
     visibility: async () => ["GET", `${item}/sharing`, (await import("./sharing")).GET] as const,
     visibility_set: async () => ["PUT", `${item}/sharing`, (await import("./sharing")).PUT] as const,
     public_list: async () => ["GET", "/api/v1/artifacts", (await import("./site-collection")).GET] as const,
@@ -138,6 +153,9 @@ export function copyRequestContext(from: Request, to: Request) {
 const common = ["authorization", ACCOUNT_HEADER, "host", "x-forwarded-proto", "x-real-ip", "x-forwarded-for", "x-artifact-share", "x-artifact-tenant", "idempotency-key", "x-artifact-operation-input"];
 const browser = [...common, "origin", "cookie", "x-edit-token", "x-management-reason", "x-management-reason-encoding", "user-agent", "accept-language", ANALYTICS_CLIENT_HEADER];
 
+/** The proof that a passcode was accepted. An agent passes it on, but never a browser's session. */
+export const passcodeProof = /^(?:__Host-)?ah_(?:main|pass)_[\w-]+=[^;,\s]+$/;
+
 export function apiRequest(source: Request, route: string, method = "GET", body?: BodyInit, { http }: DispatchOptions = {}) {
   const url = new URL(requestBase(source) + route);
   const headers = new Headers();
@@ -146,6 +164,8 @@ export function apiRequest(source: Request, route: string, method = "GET", body?
     const query = new URL(source.url).searchParams;
     for (const name of ["t", "share"]) if (query.has(name)) url.searchParams.set(name, query.get(name)!);
   } else {
+    const proofs = source.headers.get("cookie")?.split(";").map(part => part.trim()).filter(part => passcodeProof.test(part));
+    if (proofs?.length) headers.set("cookie", proofs.join("; "));
     headers.set(ANALYTICS_CLIENT_HEADER, "mcp");
     headers.set("origin", url.origin);
   }
@@ -155,8 +175,8 @@ export function apiRequest(source: Request, route: string, method = "GET", body?
 }
 
 export async function callApi(source: Request, op: Operation, args: Arguments = {}, options?: DispatchOptions) {
-  const { slug = "", versionId = "", file = "", threadId = "", messageId = "", shareId = "", name = "", key = "" } = args;
-  const params = { slug, versionId, threadId, messageId, shareId, key };
+  const { slug = "", versionId = "", file = "", threadId = "", messageId = "", shareId = "", name = "", key = "", token = "" } = args;
+  const params = { slug, versionId, threadId, messageId, shareId, key, token };
   const [method, path, handle] = await routes({ ...params, name, file })[op]();
   const query = new URLSearchParams();
   for (const [field, values] of Object.entries(args.query ?? {})) for (const value of [values].flat()) query.append(field, value);
