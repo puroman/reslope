@@ -2145,8 +2145,28 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     const template = await mine("templates", "save", ...saveTemplate);
     expect(await done(reader, "templates", "show", template.id)).toMatchObject({ versionId: version });
     expect(await done(reader, "templates", "source", slug)).toMatchObject({ versionId: version });
+    // This fixture also serves anonymous flows, so OIDC is off. Seed only the
+    // pending invitations. The actual join and every permission check use HTTP.
+    const invite = async (name: string, from: FeedAccount, to: FeedAccount) => {
+      await done(from, "access", "set", name, "--audience", "private", "--yes");
+      const id = "invite_" + randomBytes(16).toString("hex"), token = "app_" + randomBytes(24).toString("base64url");
+      await database!.pool.query(`INSERT INTO app_invitations(id, token, site_id, invited_by, email, user_id, expires_at)
+        SELECT $1,$2,s.id,$3,u.email,u.id,$4 FROM sites s CROSS JOIN users u WHERE u.id=$5 AND s.slug=$6`,
+        [id, token, actors[from].id, Date.now() + 60_000, actors[to].id, name]);
+      return { slug: name, id, url: server!.base + "/v/" + token };
+    };
+    const teamClub = async (title: string) => invite((await done("team", "publish", page, "--title", title)).slug, "team", "owner");
+    const joined = await teamClub("Club I joined"), pending = await teamClub("Other club");
+    expect(await mine("access", "app", "join", joined.url)).toEqual({ slug: joined.slug });
+    const invitation = await invite(other, "owner", "team");
+    const club = await mine("templates", "use", "builtin-activity-club");
+    expect((await done(reader, "actions", "ls", club.slug)).actions.logWorkout.operation).toBe("create");
+    expect((await done(reader, "actions", "run", club.slug, "getProgress")).documents).toEqual([]);
     const was = await state(), rows = json("rows.json", [{ id: "2", n: 1 }]);
     const refused: Record<string, string[][]> = {
+      "access app invite": [[other, "collaborator@team.example.test"]], "access app revoke": [[other, invitation.id]],
+      "access app join": [[pending.url]], "access app leave": [[joined.slug]],
+      "actions run": [[club.slug, "logWorkout", "--input", JSON.stringify({ id: "mon", sport: "Run", minutes: 25, day: "2026-12-28" }), "--operation-key", "monday-1"]],
       "templates use": [[template.id]], "templates save": [saveTemplate],
       "templates update": [[template.id, "--title", "X"]], "templates delete": [[template.id, "--yes"]],
       publish: [[page]], update: [[slug, page, "--expected-version", version]], fork: [[slug]], delete: [[slug], [slug, other, "--yes"]], transfer: [[slug, "--to", member, "--yes"]],

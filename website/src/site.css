@@ -22,9 +22,9 @@ code { font-family: var(--font-mono); font-size: var(--mkt-code-size); }
 .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--mkt-space-10); }
 
 .hero { padding-top: var(--mkt-hero-inset); }
-.hero-words { display: grid; justify-items: center; gap: var(--space-5); margin-bottom: var(--mkt-hero-gap); text-align: center; }
+.hero-words { display: grid; justify-items: center; gap: var(--mkt-space-18); margin-bottom: var(--mkt-hero-gap); text-align: center; }
 .hero-words .mkt-lead { max-width: 38rem; }
-.stage { padding: var(--mkt-stage-block) var(--mkt-stage-inline); }
+.stage { padding: var(--mkt-stage-top) var(--mkt-stage-inline) var(--mkt-stage-bottom); }
 .hero-choices { display: flex; justify-content: center; margin-top: var(--mkt-space-14); }
 
 .mkt .features-title { margin-bottom: var(--mkt-features-gap); }

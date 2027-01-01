@@ -322,3 +322,28 @@ it("passes on the refusal for somebody who does not manage the artifact", async 
     expect(await cli(["access", "links", ...args])).toMatchObject({ code: 1, out: "", err: "error 403: forbidden" });
   expect(link.mode).toBe("view");
 });
+
+it("invites one account, joins by address, leaves and revokes without changing the main link", async ({ server }) => {
+  const { slug } = await linked(server);
+  const link = server.url + "/v/app_test";
+  const writes: unknown[] = [];
+  const exec = (...args: string[]) => cli(["access", "app", ...args, "--json"], (method, path, body) => {
+    if (method === "GET" && path.endsWith("/shares/app_test")) return Response.json({ kind: "invitation", accountId: "player" });
+    if (method === "GET" && path.endsWith("/sharing")) return Response.json({ appMember: true, viewerId: "player",
+      appInvitations: [{ id: "inv", email: "friend@example.org", token: "app_test", joined: false }] });
+    if (method !== "GET") {
+      writes.push([method, path, JSON.parse(body)]);
+      return Response.json(method === "DELETE" ? { ok: true } : path.endsWith("/join") ? { slug } : { id: "inv", url: link });
+    }
+  });
+  expect((await exec("invite", slug, "friend@example.org")).value.url).toBe(link);
+  expect((await exec("list", slug)).out).not.toContain("app_test");
+  expect((await exec("join", link)).value.slug).toBe(slug);
+  expect((await exec("leave", slug)).value.ok).toBe(true);
+  expect((await exec("revoke", slug, "inv")).value.ok).toBe(true);
+  const path = "/api/v1/artifacts/" + slug + "/app-access";
+  expect(writes).toEqual([
+    ["POST", path, { email: "friend@example.org" }], ["POST", "/api/v1/shares/app_test/join", { accountId: "player" }],
+    ["DELETE", path, { accountId: "player" }], ["DELETE", path, { inviteId: "inv" }],
+  ]);
+});

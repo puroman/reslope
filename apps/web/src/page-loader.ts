@@ -176,7 +176,7 @@ export function createPageLoader({ readLaunch, apiClient, basePath, publicBase, 
           : new URL(mountedPath(basename, `/v/${encodeURIComponent(token)}`), url).href;
         return data<ShellPage>({ page, locale, instance, canonicalUrl, share: result.share, token, version, unlockError,
           readerBinding: result.share.kind === "read" ? browserRandomId() : undefined,
-          errorStatus: result.share.kind === "read" ? undefined : result.share.kind === "gone" ? 410 : 403 },
+          errorStatus: result.share.kind === "read" || result.share.kind === "invitation" ? undefined : result.share.kind === "gone" ? 410 : 403 },
           { headers, status: result.status });
       }
       if (page === "artifact") {

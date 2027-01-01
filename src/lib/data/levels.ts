@@ -13,6 +13,7 @@ import { publicationPolicy } from "@/lib/publication-policy";
 import type { ResourceRole } from "@/lib/rbac";
 import { accountSiteRole, managementRole, memberRole } from "@/lib/rbac-access";
 import { rolePermissions } from "@/lib/role-bindings";
+import { isAppMember } from "@/lib/sharing/app-access";
 import { resolveSession } from "@/lib/session";
 import { canReadVersion, readAccess, requestShareAccess, shareTokenFromRequest } from "@/lib/share";
 import type { Session, ShareRow, Site } from "@/lib/types";
@@ -136,15 +137,19 @@ export async function resolveRuntimeAdmission(
 async function dataRole(
   request: Request, site: Site, version: string, session: Session | null, share: ShareRow | null,
 ): Promise<ResourceRole> {
-  if (!session || site.takenDownAt || isAdmin(request) || session.guest || await isGuestUser(session.userId))
+  if (!session || site.takenDownAt || isAdmin(request))
     return "viewer";
   if (share && (share.mode !== "edit" || share.versionId !== null)) return "viewer";
 
+  // The data permissions of a participant end at this app. Never confer a workspace role.
+  const participant = async () => !share && await isAppMember(rbacQuery, site.id, session.userId);
+  if (session.guest || await isGuestUser(session.userId)) return await participant() ? "tenant-member" : "viewer";
   const account = await accountSiteRole(site, session);
   if (account === "owner") return account;
   const management = await managementRole(request, site, session);
   if (management) return management;
 
+  if ((account === "viewer" || account === "commenter") && await participant()) return "tenant-member";
   if (!await memberRole(site.tenantId, session.userId)) return "viewer";
   if (account) return account;
   if (share) return "tenant-member";

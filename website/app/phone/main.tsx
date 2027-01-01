@@ -34,6 +34,7 @@ import {
   useClock,
 } from "./shims/expo-router";
 import { useMockMobileData } from "./data";
+import { INITIAL_ARTIFACTS } from "../shared/fixtures";
 
 declare const __MOBILE_PLATFORM__: "ios" | "android";
 const platform: "ios" | "android" = typeof __MOBILE_PLATFORM__ !== "undefined" ? __MOBILE_PLATFORM__ : "ios";
@@ -41,10 +42,34 @@ const qs = new URLSearchParams(window.location.search);
 const initialTheme = qs.get("theme") === "dark" ? "dark" : "light";
 const initialScreen = qs.get("screen") || "/";
 
+function routeEntriesForPath(to: string) {
+  const clean = to.trim();
+  const artifactMatch = /^\/s\/([^/?#]+)/.exec(clean);
+  if (artifactMatch) {
+    const slug = decodeURIComponent(artifactMatch[1]);
+    const art = INITIAL_ARTIFACTS.find(a => a.slug === slug);
+    if (art) {
+      return [
+        { pathname: "/", params: {} },
+        { pathname: "/artifact/[slug]", params: { slug: art.slug, title: art.title, kind: art.kind } },
+      ];
+    }
+  }
+  if (clean === "/#templates" || clean === "/templates") {
+    return [
+      { pathname: "/", params: {} },
+      { pathname: "/templates", params: {} },
+    ];
+  }
+  return [{ pathname: "/", params: {} }];
+}
+
 document.documentElement.dataset.platform = platform;
 document.documentElement.dataset.theme = initialTheme;
 
+const initialPath = qs.get("path");
 const store = createMobileRouter({ pathname: initialScreen, params: {} });
+if (initialPath && initialPath !== "/") store.resetTo(routeEntriesForPath(initialPath));
 
 function PhoneStatusBar({ dark: theme }: { dark: boolean }) {
   const clock = useClock(), dark = clock ? clock === "light" : theme;
@@ -237,6 +262,9 @@ function MobileApp() {
       const msg = event.data;
       if (msg?.type === "site:theme" && (msg.theme === "light" || msg.theme === "dark")) {
         setAppearance(msg.theme);
+      }
+      if (msg?.type === "site:navigate" && typeof msg.to === "string") {
+        store.resetTo(routeEntriesForPath(msg.to));
       }
     };
     window.addEventListener("message", onMsg);

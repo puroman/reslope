@@ -968,6 +968,21 @@ Nothing is published until you run `uploads publish`. It is only for uploads tha
 `--official`, and the same default access as `publish`. To replace an artifact, use `handoff --update SLUG`; the printed `publish`
 command then has the `--update` and `--expected-version` it needs. For shared links or capabilities, use `access links create` and `update` afterwards.
 
+## Named artifact actions
+
+Sign in and inspect the destination and inputs before running an action. For example, in the
+activity club template each person can log a private workout and read their own history.
+
+```bash
+reslope actions ls SLUG --json
+reslope actions run SLUG logWorkout --operation-key run-42 --input '{"id":"run-42","day":"2026-12-28","sport":"Run","minutes":23}'
+reslope actions run SLUG getProgress --limit 20 --json
+```
+
+Use `--input -` to read JSON from stdin. For a create, keep the ID and operation key and
+repeat the same command within 24 hours if the response is lost. Use `--cursor` to continue
+a list. Pin either command to the version you inspected with `--version-id`.
+
 ## Shared artifact data
 
 Data remains live across versions. The served version (`--version-id`) and current version must both

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Banner, Button, ButtonLink, Dialog, Input, Skeleton, ToastProvider, ToastViewport, useToast, Waiting } from "../design";
 import { cn } from "../cn";
 import { useUi } from "../runtime";
+import { AppAccess } from "./app-access";
 import { useAudienceText } from "./audience-text";
 import { hint } from "./classes";
 import { copyText } from "./copy-text";
@@ -129,6 +130,7 @@ function ShareDialog({ slug, artifactTitle, anchor, onClose, independent, linkPa
               : t("Only the owner and people who can edit or manage it can add people or change link access.")}
           </Banner>}
           <SharePeople panel={panel} controller={controller} searchRef={searchRef} onStart={() => setCopied(null)} />
+          <AppAccess panel={panel} controller={controller} />
           <ShareLink panel={panel} link={link ?? null} onAsk={start} />
         </>}
     </div>

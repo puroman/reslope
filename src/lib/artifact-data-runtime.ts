@@ -1,6 +1,6 @@
 import { createDataValidators, dataValidationLimits, type DataQueryOperator, type DocumentQuery, type JsonObject, type JsonValue } from "@reslope/contracts/artifact-data";
 import { createDataQueryTools } from "@reslope/contracts/artifact-data-query";
-import { dataRuntimeProtocol, downloadLimits, validateDownload, type DataRead, type DataWrite, type RuntimeAction, type RuntimeEnvelope, type RuntimeProfile, type RuntimePublishInput, type RuntimeRequest } from "@reslope/contracts/artifact-data-runtime";
+import { dataRuntimeProtocol, downloadLimits, validateDownload, type AppAlert, type DataRead, type DataWrite, type DataMutation, type PageWrite, type RuntimeAction, type LocalRequest, type RuntimeEnvelope, type RuntimeProfile, type RuntimePublishInput, type RuntimeRequest } from "@reslope/contracts/artifact-data-runtime";
 import { canonicalPreviewPath } from "@reslope/contracts/discussions/preview-path";
 
 import type { CommentComposerTarget } from "@reslope/contracts/discussions/contracts";
@@ -8,6 +8,7 @@ import type { CommentComposerTarget } from "@reslope/contracts/discussions/contr
 type DocumentSnapshot = Readonly<{
   id: string;
   exists: boolean;
+  version?: number;
   data(): JsonObject | undefined;
   metadata: Readonly<{ hasPendingWrites: boolean; version?: number; createdAt?: number; updatedAt?: number }>;
 }>;
@@ -49,12 +50,16 @@ function installDataRuntime(
   const subscriptions = new Map<number, {
     receive: (reply: Result) => void;
     fail: (error: DataError) => void;
-    projectWrite: (path: string, collection: string) => void;
+    projectWrite: (affected: Set<string>) => void;
   }>();
-  const writes = new Map<number, DataWrite>();
+  const writes = new Map<number, DataWrite[]>();
+  function* pendingWrites() {
+    for (const group of writes.values()) yield* group;
+  }
   let writeQueue = Promise.resolve();
   let writeEpoch = 0;
   let writable = false;
+  let offline = false;
   let needsWriteDiscovery = false;
   let lastId = 0;
   let closed = false;
@@ -88,7 +93,7 @@ function installDataRuntime(
 
   function post(rpc: RuntimeRequest) {
     const message = envelope(rpc);
-    if (rpc.method === "db.write" || rpc.method === "runtime.call" || rpc.method === "comments.openComposer" || rpc.method === "downloads.save" || rpc.method === "artifact.publish") {
+    if (rpc.method === "db.requestShare" || rpc.method === "db.local" || rpc.method === "db.write" || rpc.method === "runtime.call" || rpc.method === "comments.openComposer" || rpc.method === "alerts.call" || rpc.method === "downloads.save" || rpc.method === "artifact.publish") {
       if (!replyPort) throw error("not_granted");
       replyPort.postMessage(message);
     } else host.postMessage(message, parentOrigin);
@@ -137,9 +142,9 @@ function installDataRuntime(
       const send = () => {
         clearTimeout(timer);
         introductions.delete(rpc.id);
-        if (rpc.method !== "downloads.save") {
+        if (rpc.method !== "downloads.save" && rpc.method !== "db.requestShare") {
           const deadline = rpc.method === "runtime.call" && rpc.params.action === "connector_run" ? connectorTimeoutMs
-            : rpc.method === "db.write" || rpc.method === "artifact.publish" ? writeTimeoutMs : timeoutMs;
+            : rpc.method === "db.local" || rpc.method === "db.write" || rpc.method === "artifact.publish" ? writeTimeoutMs : timeoutMs;
           timer = setTimeout(() => finish(unavailable), deadline);
         }
         try {
@@ -220,7 +225,7 @@ function installDataRuntime(
   }
 
   function makeDocument(id: string, data: JsonObject | undefined, metadata: DocumentSnapshot["metadata"]): DocumentSnapshot {
-    return Object.freeze({ id, exists: data !== undefined, data: () => data, metadata: Object.freeze(metadata) });
+    return Object.freeze({ id, exists: data !== undefined, version: metadata.version, data: () => data, metadata: Object.freeze(metadata) });
   }
 
   function documentSnapshot(path: string, id: string, row: unknown, previous?: DocumentSnapshot): DocumentSnapshot {
@@ -242,7 +247,7 @@ function installDataRuntime(
   function optimisticDocument(path: string, base: DocumentSnapshot, previous?: DocumentSnapshot): DocumentSnapshot {
     let data = base.data();
     let hasPendingWrites = false;
-    for (const operation of writes.values()) {
+    for (const operation of pendingWrites()) {
       if (operation.path !== path) continue;
       hasPendingWrites = true;
       switch (operation.action) {
@@ -303,7 +308,7 @@ function installDataRuntime(
   ) {
     const before = previous?.docs ?? [];
     const ids = new Set<string>();
-    for (const operation of writes.values()) {
+    for (const operation of pendingWrites()) {
       const key = parseDocumentPath(operation.path);
       if (key.collection === path) ids.add(key.id);
     }
@@ -376,8 +381,8 @@ function installDataRuntime(
         };
         subscriptions.set(id, {
           fail,
-          projectWrite(path, collection) {
-            if (read.path === (read.action === "get" ? path : collection)) emit();
+          projectWrite(affected) {
+            if (affected.has(read.path)) emit();
           },
           receive(reply) {
             if (base === undefined) return;
@@ -396,19 +401,57 @@ function installDataRuntime(
     catch (failure) { throw error(failure instanceof RangeError ? "quota_exceeded" : "invalid_argument"); }
   }
 
-  async function write(path: string, makeOperation: () => DataWrite) {
+  const keyPattern = new RegExp("^" + protocol.operationKeyPattern + "$");
+  function versionGuard(version: unknown) {
+    if (version === undefined) return {};
+    if (typeof version !== "number" || !Number.isSafeInteger(version) || version < 1) throw error("invalid_argument");
+    return { if_version: version };
+  }
+
+  function writeOptions(options: unknown = {}, batch = false) {
+    if (!record(options) || Object.keys(options).some(key => key !== "operationKey" && (batch || key !== "if_version"))) {
+      throw error("invalid_argument");
+    }
+    const { operationKey } = options;
+    if (operationKey !== undefined && (typeof operationKey !== "string" || !keyPattern.test(operationKey))) throw error("invalid_argument");
+    return { ...(!batch && versionGuard(options.if_version)), ...(operationKey !== undefined && { operationKey }) };
+  }
+
+  function mutation(item: unknown): DataMutation {
+    if (!record(item)) throw error("invalid_argument");
+    const { action, path, if_version } = item;
+    if (typeof path !== "string" || Object.keys(item).some(key =>
+      !["action", "path", "if_version"].includes(key) && (action === "delete" || key !== "data"))) throw error("invalid_argument");
+    const guard = versionGuard(if_version);
+    if (action === "delete") return { action, path, ...guard };
+    if (action !== "set" && action !== "update") throw error("invalid_argument");
+    return { action, path, data: writeBody(item.data), ...guard };
+  }
+
+  async function batch(items: unknown, options?: unknown) {
+    await write(() => {
+      if (!Array.isArray(items) || !items.length || items.length > protocol.maxBatchWrites) throw error("invalid_argument");
+      const operation = { action: "batch" as const, writes: Array.from(items, mutation) };
+      if (new TextEncoder().encode(JSON.stringify(operation)).length > protocol.maxBatchBytes) throw error("quota_exceeded");
+      return { ...operation, ...writeOptions(options, true) };
+    });
+  }
+
+  async function write(makeOperation: () => PageWrite) {
     if (needsWriteDiscovery && !closed) await discoverCapability("db");
     if (closed) throw error("unavailable");
     if (!writable) throw error("not_granted");
     if (writes.size >= maxSubscriptions) throw error("resource_exhausted");
-    let collection: string;
-    try { collection = parseDocumentPath(path).collection; }
-    catch { throw error("invalid_argument"); }
     const params = makeOperation();
+    const operations = params.action === "batch" ? params.writes : [params];
+    const affected = new Set<string>();
+    try {
+      for (const { path } of operations) affected.add(path).add(parseDocumentPath(path).collection);
+    } catch { throw error("invalid_argument"); }
     const epoch = writeEpoch;
     const id = ++lastId;
-    const emit = () => { for (const subscription of subscriptions.values()) subscription.projectWrite(path, collection); };
-    writes.set(id, params);
+    const emit = () => { for (const subscription of subscriptions.values()) subscription.projectWrite(affected); };
+    writes.set(id, operations);
     emit();
     const commit = writeQueue.then(async () => {
       try {
@@ -432,11 +475,11 @@ function installDataRuntime(
       ...readers({ action: "get", path },
         (result, previous?: DocumentSnapshot) => documentSnapshot(path, id, result, previous),
         (base, previous?: DocumentSnapshot) => optimisticDocument(path, base, previous)),
-      async set(data: unknown) { await write(path, () => ({ action: "set", path, data: writeBody(data) })); },
-      async update(data: unknown) { await write(path, () => ({ action: "update", path, data: writeBody(data) })); },
-      async delete() { await write(path, () => ({ action: "delete", path })); },
+      async set(data: unknown, options?: unknown) { await write(() => ({ action: "set", path, data: writeBody(data), ...writeOptions(options) })); },
+      async update(data: unknown, options?: unknown) { await write(() => ({ action: "update", path, data: writeBody(data), ...writeOptions(options) })); },
+      async delete(options?: unknown) { await write(() => ({ action: "delete", path, ...writeOptions(options) })); },
       async acquire(options?: { ttlMs?: number; data?: unknown }) {
-        const result = await write(path, () => {
+        const result = await write(() => {
           const { ttlMs, data } = options ?? {};
           if (ttlMs !== undefined && !Number.isFinite(ttlMs)) throw error("invalid_argument");
           return { action: "acquire", path, ...(ttlMs !== undefined && { ttl_ms: ttlMs }), ...(data !== undefined && { data: writeBody(data) }) };
@@ -477,13 +520,36 @@ function installDataRuntime(
       path, ...query(path, {}, "list"),
       async add(data: unknown) {
         const documentPath = path + "/" + randomId();
-        await write(documentPath, () => ({ action: "set", path: documentPath, data: writeBody(data) }));
+        await write(() => ({ action: "set", path: documentPath, data: writeBody(data) }));
         return doc(documentPath);
       },
     });
   }
 
-  const db = Object.freeze({ doc, collection });
+  async function locally(params: LocalRequest) {
+    if (!writable || closed) throw error("not_granted");
+    const reply = await request({ id: ++lastId, method: "db.local", params });
+    if (!record(reply) || !Object.hasOwn(reply, "local")) throw error("unavailable");
+    return reply.local;
+  }
+
+  const local = Object.freeze({
+    get offline() { return offline; },
+    async saveDraft(key: string, data: unknown) { return locally({ action: "saveDraft", key, data: writeBody(data) }); },
+    getDraft: (key: string) => locally({ action: "getDraft", key }),
+    clearDraft: (key: string) => locally({ action: "clearDraft", key }),
+    getPending: (key: string) => locally({ action: "getPending", key }),
+    status: (key: string) => locally({ action: "status", key }),
+    retry: (key: string) => locally({ action: "retry", key }),
+    resolve: (key: string) => locally({ action: "resolve", key }),
+  });
+
+  async function requestShare(input: string) {
+    const { path } = parseDocumentPath(input);
+    return await request({ id: ++lastId, method: "db.requestShare", params: { path } }) === true;
+  }
+
+  const db = Object.freeze({ doc, collection, requestShare, batch, local });
 
   function call(input: RuntimeAction) {
     return request({ id: ++lastId, method: "runtime.call", params: input }).catch(() => null);
@@ -579,6 +645,14 @@ function installDataRuntime(
   }
 
   let saving = false;
+  const alerts = Object.freeze({
+    status: () => request({ id: ++lastId, method: "alerts.call", params: { action: "status" } }),
+    schedule: (input: AppAlert) => request({ id: ++lastId, method: "alerts.call", params: { ...input, action: "schedule" } })
+      .catch(() => false),
+    cancel: (id: string) => request({ id: ++lastId, method: "alerts.call", params: { action: "cancel", id } })
+      .catch(() => false),
+  });
+
   const downloads = Object.freeze({
     async save(input: unknown) {
       if (closed) throw error("unavailable");
@@ -623,8 +697,8 @@ function installDataRuntime(
     if (closed || host === window) return null;
     const discoveryName = name === "self" ? "artifact" : name;
     const capability = discoveryName === "artifact" ? artifact : name === "user" ? user : name === "permissions" ? permissions :
-      name === "connectors" ? connectors : name === "downloads" ? downloads : name === "comments" && makeCommentTarget ? comments : null;
-    if (capability && (discoveryName === "artifact" || discoveryName === "user" || discoveryName === "permissions" || discoveryName === "comments" || discoveryName === "downloads" || discoveryName === "connectors")) {
+      name === "alerts" ? alerts : name === "connectors" ? connectors : name === "downloads" ? downloads : name === "comments" && makeCommentTarget ? comments : null;
+    if (capability && (discoveryName === "alerts" || discoveryName === "artifact" || discoveryName === "user" || discoveryName === "permissions" || discoveryName === "comments" || discoveryName === "downloads" || discoveryName === "connectors")) {
       const granted = await request({ id: ++lastId, method: "runtime.use", params: { name: discoveryName, readerBinding } }).catch(() => false);
       return !closed && granted === true ? capability : null;
     }
@@ -632,6 +706,7 @@ function installDataRuntime(
     discovery ??= request({ id: ++lastId, method: "runtime.use", params: { name: "db", readerBinding } })
       .then(granted => {
         writable = Boolean(replyPort && record(granted) && granted.write === true);
+        offline = writable && record(granted) && granted.offline === true;
         if (granted === true || granted === false || writable) needsWriteDiscovery = false;
         if (granted === true || writable) return db;
         if (granted !== false) discovery = undefined;

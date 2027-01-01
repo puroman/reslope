@@ -7,6 +7,14 @@ function interactionRuntime(type: string, scrollType: string) {
   const onCommentPin = (event: Event) =>
     event.target instanceof Element && event.target.closest("[data-artifact-comment-overlay]");
   const report = (dismissReader: boolean) => parent.postMessage({ type, dismissReader }, origin);
+  // Only an actual control activation or edit counts as using the app. A scroll, selection or Escape does not.
+  const activity = (event: Event) => {
+    if (!event.isTrusted || onCommentPin(event) || document.documentElement.dataset.artifactCommentSelect !== undefined) return;
+    if (event.type === "click" && !(event.target instanceof Element && event.target.closest("button, [role=button], canvas, input[type=submit]"))) return;
+    parent.postMessage({ type, activity: true }, origin);
+  };
+  window.addEventListener("input", activity, true);
+  window.addEventListener("click", activity, true);
   // A press may be the start of a selection, which the reader can comment on. Only a press that selects nothing dismisses it.
   const hasSelected = () => window.getSelection()?.isCollapsed === false;
   let awaitingTap = false;

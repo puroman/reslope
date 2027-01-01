@@ -28,6 +28,8 @@ for (const file of globSync(workspaces.map(pattern => pattern + "/package.json")
 const inside = (file, directory) => file === directory || file.startsWith(directory + "/");
 /** Cores that receive storage, the database and the clients from their caller, with the few files they may import. */
 const guarded = { "src/lib/publishing": [], "src/lib/uploads": ["src/lib/errors.ts"], "src/lib/archives": ["src/lib/errors.ts", "node:buffer", "node:zlib"],
+  "src/lib/data/personal.ts": ["@reslope/contracts/artifact-data-http", "@reslope/contracts/capabilities", "node:crypto"],
+  "src/lib/data/actions.ts": ["@reslope/contracts/artifact-actions", "@reslope/contracts/artifact-data", "node:util"],
   "src/lib/template-library": ["@reslope/contracts/templates", "@reslope/contracts/capabilities", "src/lib/errors.ts", "zod"],
   "packages/ui/templates/model.ts": ["react", "@reslope/contracts/templates"],
   "src/lib/editing": ["src/lib/errors.ts"],
@@ -70,6 +72,7 @@ const guarded = { "src/lib/publishing": [], "src/lib/uploads": ["src/lib/errors.
   "src/lib/sharing": ["node:crypto", "@reslope/contracts/bulk-sharing", "@reslope/contracts/sharing-policy", "src/lib/crypto.ts", "src/lib/metadata-model.ts", "src/lib/rbac-store.ts", "src/lib/sharing-sql.ts", "src/lib/types.ts"],
   "packages/ui/comments/core": ["zod", "@reslope/contracts/discussions/contracts", "@reslope/contracts/discussions/mention-types", "@reslope/contracts/discussions/permissions"],
   "packages/ui/upload/core": ["@reslope/contracts/i18n", "@reslope/contracts/package-contract", "@reslope/contracts/package-job", "@reslope/contracts/upload-contract"],
+  "apps/web/src/wearables/model.ts": ["sax"],
   "apps/web/src/data-view.ts": ["@reslope/contracts/artifact-data-http"],
   "apps/web/src/live-view.ts": ["@reslope/contracts/capabilities", "@reslope/contracts/i18n"],
   "apps/mobile/src/artifact-bridge.ts": ["zod", "apps/mobile/src/answer.ts", "apps/mobile/src/artifact-page.ts", "apps/mobile/src/web-address.ts", "@reslope/connections/requests",
@@ -293,6 +296,8 @@ for (const [file, source] of [
   ["src/lib/application/probe.ts", 'import { useState } from "react"'],
   ["src/lib/administration/probe.ts", 'import { json } from "@/lib/api-http"'],
   ["src/lib/administration/probe.ts", 'export * from "../db.js"'],
+  ["src/lib/data/personal.ts", 'import { getDataStore } from "./store"'],
+  ["src/lib/data/actions.ts", 'import { getDataStore } from "./store"'],
   ["src/lib/retrieval/probe.ts", 'import { useState } from "react"'],
   ["src/lib/retrieval/probe.ts", 'import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"'],
   ["src/lib/retrieval/probe.ts", 'import("hono")'],
@@ -474,6 +479,7 @@ for (const [file, source] of [
   ["packages/ui/upload/core/probe.ts", 'export const go = (slug: string) => { location.pathname = slug }'],
   ["packages/ui/upload/core/probe.ts", 'export const later = (run: () => void) => setTimeout(run, 10)'],
   ["packages/ui/upload/core/probe.ts", 'export const form = () => new FormData()'],
+  ["apps/web/src/wearables/model.ts", 'import { Button } from "@reslope/ui/design"'],
   ["apps/web/src/data-view.ts", 'import { Button } from "@reslope/ui/design"'],
   ["apps/web/src/data-view.ts", 'export const read = (url: string) => fetch(url)'],
   ["apps/web/src/live-view.ts", 'import { useUi } from "@reslope/ui/runtime"'],

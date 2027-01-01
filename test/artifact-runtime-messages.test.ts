@@ -35,24 +35,44 @@ it("passes on reads and writes without anything that widens them", () => {
   expect(readRequest({ action: "get", path: "scores/../one" })).toBeUndefined();
   expect(readRequest({ action: "query", path: "scores", where: Array(10).fill({ field: "a", op: "==", value: "x".repeat(2 ** 20) }) })).toBeUndefined();
 
-  expect(writeRequest({ action: "acquire", path: "locks/one" })).toMatchObject({ collection: "locks" });
-  expect(writeRequest({ action: "set", path: "scores/one", data: {}, if_version: 1 })).toMatchObject({ error: { data: { code: "invalid_argument" } } });
+  expect(writeRequest({ action: "acquire", path: "locks/one" })).toMatchObject({ targets: [{ path: "locks/one", collection: "locks" }] });
+  expect(writeRequest({ action: "set", path: "scores/one", data: {}, if_version: 0 })).toMatchObject({ error: { data: { code: "invalid_argument" } } });
   expect(writeRequest({ action: "set", path: "scores/one", data: "text" })).toMatchObject({ error: { data: { code: "invalid_argument" } } });
   expect(writeRequest({ action: "set", path: "scores/one", data: { text: "x".repeat(2 ** 21) } })).toMatchObject({ error: { data: { code: "quota_exceeded" } } });
 });
 
-it("confirms a write only from an answer about that write", () => {
-  const written = { generation: 2, writes: [{ path: "scores/one" }] };
-  expect(writeResult("set", "scores/one", reply(200, written))).toBe(true);
-  expect(writeResult("acquire", "scores/one", reply(200, { ...written, acquired: true }))).toEqual({ acquired: true });
-  expect(writeResult("acquire", "scores/one", reply(200, { generation: 2, writes: [], acquired: false }))).toEqual({ acquired: false });
-  for (const data of [null, {}, { ...written, writes: [] }, { ...written, generation: 0 }, { ...written, acquired: false }]) {
-    expect(writeResult("set", "scores/one", reply(200, data))).toBeUndefined();
+it("separates the retry key and confirms all batch targets in order", () => {
+  const writes = [{ action: "set", path: "runs/a", data: {} }, { action: "delete", path: "drafts/a", if_version: 5 }];
+  const batch = { action: "batch", writes };
+  const targets = [{ path: "runs/a", collection: "runs" }, { path: "drafts/a", collection: "drafts" }];
+  const request = writeRequest({ ...batch, operationKey: "save-42" });
+  expect(request).toMatchObject({ action: "batch", targets, operationKey: "page:save-42" });
+  expect(JSON.parse(request.body!)).toEqual(batch);
+  for (const extra of [{ as_level: "owner" }, { operationKey: "nested" }, { action: "acquire" }, { action: "str_replace" }, { path: "../bad" }]) {
+    expect(writeRequest({ ...batch, writes: [writes[0], { ...writes[1], ...extra }] }).error).toBeDefined();
   }
-  expect(writeResult("set", "scores/two", reply(200, written))).toBeUndefined();
-  expect(writeResult("acquire", "scores/one", reply(200, written))).toBeUndefined();
-  expect(writeResult("set", "scores/one", reply(503, written))).toBeUndefined();
-  expect(writeResult("set", "scores/one", null)).toBeUndefined();
+  for (const operationKey of ["", "bad key", "key\n", "a".repeat(129), 1]) {
+    expect(writeRequest({ ...batch, operationKey }).error).toBeDefined();
+  }
+  const confirm = (writes: unknown[]) => writeResult("batch", targets, reply(200, { generation: 2, writes }));
+  expect(confirm(targets)).toBe(true);
+  expect(confirm(targets.slice(0, 1))).toBeUndefined();
+  expect(confirm([...targets].reverse())).toBeUndefined();
+});
+
+it("confirms a write only from an answer about that write", () => {
+  const one = [{ path: "scores/one", collection: "scores" }];
+  const written = { generation: 2, writes: [{ path: "scores/one" }] };
+  expect(writeResult("set", one, reply(200, written))).toBe(true);
+  expect(writeResult("acquire", one, reply(200, { ...written, acquired: true }))).toEqual({ acquired: true });
+  expect(writeResult("acquire", one, reply(200, { generation: 2, writes: [], acquired: false }))).toEqual({ acquired: false });
+  for (const data of [null, {}, { ...written, writes: [] }, { ...written, generation: 0 }, { ...written, acquired: false }]) {
+    expect(writeResult("set", one, reply(200, data))).toBeUndefined();
+  }
+  expect(writeResult("set", [{ path: "scores/two", collection: "scores" }], reply(200, written))).toBeUndefined();
+  expect(writeResult("acquire", one, reply(200, written))).toBeUndefined();
+  expect(writeResult("set", one, reply(503, written))).toBeUndefined();
+  expect(writeResult("set", one, null)).toBeUndefined();
 });
 
 it("asks for a new write grant only when the server says the session changed", () => {

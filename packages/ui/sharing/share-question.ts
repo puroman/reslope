@@ -81,6 +81,7 @@ export function question(ask: Ask, { panel, link }: { panel: Sharing["panel"]; l
   const losing = [
     ...from === "private" ? [] : [audience.label(from)],
     ...named.map(binding => audience.subject(binding)),
+    ...(panel.appInvitations ?? []).map(invite => invite.email),
     ...more > 0 ? [countText(t, more, "{n} more person or group", "{n} more people or groups")] : [],
   ];
   return asked(t("Stop all sharing?"), t("Stop all sharing"), [

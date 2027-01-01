@@ -1,15 +1,18 @@
-import type { DocumentQuery, JsonObject } from "./artifact-data";
+import { DATA_BATCH_MAX_BYTES, DATA_BATCH_MAX_WRITES, type DocumentQuery, type JsonObject, type JsonValue } from "./artifact-data";
 import type { CommentComposerTarget } from "./discussions/contracts";
 
 export const dataRuntimeProtocol = {
   protocol: "artifact-runtime",
   schemaVersion: 1,
-  capabilities: ["db", "user", "permissions", "comments", "downloads", "artifact", "self", "connectors"],
+  capabilities: ["db", "user", "permissions", "comments", "downloads", "alerts", "artifact", "self", "connectors"],
   timeoutMs: 10_000,
   readerReadyTimeoutMs: 30_000,
   writeTimeoutMs: 35_000,
   connectorTimeoutMs: 300_000,
   maxSubscriptions: 64,
+  maxBatchWrites: DATA_BATCH_MAX_WRITES,
+  maxBatchBytes: DATA_BATCH_MAX_BYTES,
+  operationKeyPattern: "[a-zA-Z0-9_.:-]{1,128}",
   pollMs: 30_000,
   readerBindingParam: "__artifact_data_reader",
   readerReady: "artifact-data-reader-ready",
@@ -23,6 +26,10 @@ export const downloadLimits = {
     "png", "pptx", "svg", "ttf", "txt", "webm", "webp", "xlsx", "zip",
   ],
 } as const;
+
+export type AppAlert = { id: string; kind: "rest" | "group" | "reminder"; at: number };
+export type AlertRequest = { action: "status" } | { action: "cancel"; id: string } | ({ action: "schedule" } & AppAlert);
+export type AlertStatus = Record<AppAlert["kind"] | "background", boolean>;
 
 export type RuntimeDownload = { filename: string; data: Blob };
 type DownloadValidationError = "bad_request" | "rejected_extension" | "request_unknown";
@@ -64,11 +71,13 @@ export function validateDownload(
 export type DataRead = { action: "get" | "list"; path: string } |
   ({ action: "query"; path: string } & Omit<DocumentQuery, "cursor">);
 
-export type DataWrite = { path: string } & (
-  { action: "set" | "update"; data: JsonObject } |
-  { action: "delete" } |
-  { action: "acquire"; data?: JsonObject; ttl_ms?: number }
+export type DataMutation = { path: string; if_version?: number } & (
+  { action: "set" | "update"; data: JsonObject } | { action: "delete" }
 );
+export type DataWrite = DataMutation | { action: "acquire"; path: string; data?: JsonObject; ttl_ms?: number };
+export type PageWrite = (DataMutation & { operationKey?: string }) |
+  { action: "batch"; writes: DataMutation[]; operationKey?: string } |
+  Extract<DataWrite, { action: "acquire" }>;
 
 export type RuntimeDocument = {
   path: string;
@@ -99,23 +108,31 @@ export type RuntimeConnectorStatus = {
   nextRunAt: number | null;
   lastTrigger: "schedule" | "owner" | "editor" | "agent" | "page" | null;
 };
-export type RuntimeResult = { connectors: RuntimeConnectorStatus[] } | { code: "ok"; fetchedAt: string } | { title: string } | { versionId: string } | RuntimePermissionMap | RuntimeRoles | RuntimeProfile | (RuntimeProfile | null)[] | boolean | null;
+export type RuntimeResult = AlertStatus | { connectors: RuntimeConnectorStatus[] } | { code: "ok"; fetchedAt: string } | { title: string } | { versionId: string } | RuntimePermissionMap | RuntimeRoles | RuntimeProfile | (RuntimeProfile | null)[] | boolean | null;
 export type RuntimeRpcError = { code: number; message: string; data?: { code: string; refreshBinding?: true } };
 
+export type LocalRequest = { key: string } & (
+  { action: "saveDraft"; data: JsonObject } |
+  { action: "getDraft" | "clearDraft" | "getPending" | "status" | "retry" | "resolve" }
+);
+
 export type RuntimeRequest =
+  | { id: number; method: "db.local"; params: LocalRequest }
   | { id: number; method: "runtime.use"; params: { name: RuntimeCapability; readerBinding: string } }
   | { id: number; method: "runtime.call"; params: RuntimeAction }
   | { id: number; method: "comments.openComposer"; params: { target?: CommentComposerTarget } }
   | { id: number; method: "artifact.publish"; params: RuntimePublishInput }
+  | { id: number; method: "alerts.call"; params: AlertRequest }
   | { id: number; method: "downloads.save"; params: RuntimeDownload }
   | { id: number; method: "db.get" | "db.subscribe"; params: DataRead }
-  | { id: number; method: "db.write"; params: DataWrite }
+  | { id: number; method: "db.requestShare"; params: { path: string } }
+  | { id: number; method: "db.write"; params: PageWrite }
   | { method: "db.unsubscribe"; params: { subscriptionId: number } }
   | { method: "runtime.close" };
 
 type Result<T> = { result: T; error?: never } | { error: RuntimeRpcError; result?: never };
 export type RuntimeReply =
-  | ({ id: number } & Result<RuntimeResult | { write: true } | { acquired: boolean } | { status: "saved" } | RuntimeReadResult>)
+  | ({ id: number } & Result<{ local: JsonValue } | RuntimeResult | { write: true; offline?: true } | { acquired: boolean } | { status: "saved" } | RuntimeReadResult>)
   | { method: "db.snapshot"; params: { subscriptionId: number } & Result<RuntimeReadResult> }
   | { method: "runtime.retire"; params: { publicationIds: number[] } }
   | { method: "runtime.invalidate" | "db.invalidate" };

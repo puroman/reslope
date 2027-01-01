@@ -69,6 +69,8 @@ function routes({ slug, versionId, file, threadId, shareId, key, name }: Require
     grep: async () => ["GET", `${item}/grep`, (await import("./find-in-files")).GET] as const,
     connector_status: async () => ["GET", `${item}/connectors?view=status`, async (request: Request) => (await import("./site-connectors")).status(request, slug)] as const,
     connector_run: async () => ["POST", `${item}/connectors/${encodeURIComponent(name)}/run`, async (request: Request) => (await import("./site-connectors")).runNow(request, slug, name)] as const,
+    actions_list: async () => ["GET", `${item}/actions`, (await import("./artifact-data")).listActions] as const,
+    action_run: async () => ["POST", `${item}/actions/run`, (await import("./artifact-data")).runAction] as const,
     data_describe: async () => ["GET", `${item}/data`, (await import("./artifact-data")).describe] as const,
     data_read: async () => ["POST", `${item}/data/read`, (await import("./artifact-data")).read] as const,
     data_write: async () => ["POST", `${item}/data/write`, (await import("./artifact-data")).write] as const,
