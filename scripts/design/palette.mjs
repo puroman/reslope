@@ -170,8 +170,10 @@ export const themes = {
   warm: gray => ({ ...gray, C: gray.C * 1.6 + .004, H: 70 }),
   cool: gray => ({ ...gray, C: gray.C * 2 + .003, H: 255 }),
 };
-const tinted = (colors, theme) => Object.fromEntries(Object.entries(colors)
-  .map(([name, color]) => [name, color.C < .02 && color.L > 0 && color.L < 1 ? themes[theme](color) : color]));
+function tinted(colors, theme = "neutral") {
+  if (!Object.hasOwn(themes, theme)) throw new Error(`There is no theme "${theme}". The themes are ${Object.keys(themes).join(", ")}.`);
+  return Object.fromEntries(Object.entries(colors).map(([name, color]) => [name, color.C < .02 && color.L > 0 && color.L < 1 ? themes[theme](color) : color]));
+}
 
 /** A focus ring keeps the accent's hue, and gets darker until it shows on every surface below it. */
 function ringOf(brand, surfaces) {

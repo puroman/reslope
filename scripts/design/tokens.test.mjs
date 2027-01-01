@@ -160,3 +160,8 @@ test("gives native screens the web's radii and phone type", () => {
   const sizes = ["2xs", "xs", "base", "lg", "2xl", "3xl"].map(step => `${theme[`text-${step}`]}/${theme[`text-${step}--line-height`]}`);
   assert.deepEqual(sizes, ["11px/16px", "13px/18px", "16px/24px", "17px/24px", "24px/32px", "30px/36px"]);
 });
+
+test("takes a look without a theme as neutral, and names the themes when one is unknown", () => {
+  assert.deepEqual(generate({ accent: "#2563eb" }).files, generate({ accent: "#2563eb", theme: "neutral" }).files);
+  assert.throws(() => generate({ accent: "#2563eb", theme: "beige" }), /There is no theme "beige"\. The themes are neutral, /);
+});
