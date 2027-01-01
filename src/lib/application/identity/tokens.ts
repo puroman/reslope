@@ -7,7 +7,7 @@ import { checkRateLimit } from "@/lib/ratelimit";
 import { resolveSession } from "@/lib/session";
 import { personalTokens } from "@/lib/sign-in/accounts";
 import { tokenAccess } from "@/lib/sign-in/credentials";
-import { browserAccount, endSignIn, endSignInOf, signInsSession } from "./boundary";
+import { browserAccount, changeSignIn, endSignIn, signInsSession } from "./boundary";
 
 const create = personalTokens(accounts, createPublishTokenSecret, personalTokenIdOf, () => Date.now());
 
@@ -55,7 +55,7 @@ export async function endCurrent(request: Request) {
     if (session.id.startsWith("oat:")) throw appToken();
     if (!session.id.startsWith("pt:")) throw new EditForbiddenError("This is a browser session. End it with POST /api/v1/auth/logout");
     const id = session.id.slice(3);
-    await endSignInOf(session, "token.end", id, owner => accounts.revokePublishToken(id, owner));
+    await changeSignIn(session, "token.end", id, owner => accounts.revokePublishToken(id, owner));
     return json({ ok: true });
   } catch (error) { return errorResponse(error); }
 }

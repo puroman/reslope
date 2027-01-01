@@ -94,6 +94,8 @@ export interface OauthAuthorization extends Created, ClientAccess {
   state: string | null; codeChallenge: string;
   codeHash: string | null; grantId: string | null;
   expiresAt: number; approvedAt: number | null; consumedAt: number | null;
+  /** The latest end of the connection, if a personal token approved it. */
+  grantExpiresAt: number | null;
 }
 export interface OauthToken extends Credential, ClientAccess {
   kind: "access" | "refresh";

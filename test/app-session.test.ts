@@ -11,6 +11,7 @@ import { rbacQuery } from "@/lib/db";
 import {
   approveOauthAuthorization, insertPublishToken, listOauthConnections, pruneOauth, redeemOauthCode, repeatOauthRefreshToken, touchOauthToken,
 } from "@/lib/db-accounts";
+import { personalTokenIdOf } from "@/lib/publish-token";
 import { __resetRateLimitForTests } from "@/lib/ratelimit";
 import { resolveSession } from "@/lib/session";
 import { bearer, member, separateAccounts, type Member } from "./fixtures/agent-account";
@@ -56,6 +57,17 @@ it("opens a window session for the member who approved", async () => {
   const session = await (await window(tokens.access_token))();
   expect(session).toMatchObject({ userId: user.id });
   expect(session!.scopes).toBeUndefined();
+});
+
+it("gives a full browser session only by a browser, never by a token with sign-ins", async () => {
+  const user = await member(), secret = "ahp_" + randomBytes(24).toString("base64url"), headers = bearer(secret), now = Date.now();
+  await insertPublishToken({ id: personalTokenIdOf(secret), userId: user.id, name: "Agent", createdAt: now, scopes: "sign-ins", expiresAt: now + 60_000 });
+  const session = await resolveSession(new Request(url("/"), { headers }));
+  expect(await prepareAuthorization(ask("v".repeat(43)), session, base())).toMatchObject({ kind: "invalid", title: "Browser sign-in required" });
+  // Also when a browser has prepared the request.
+  const request = await promptFor(user, ask("v".repeat(43)));
+  expect((await answer(headers, request, "allow")).status).toBe(403);
+  expect((await answer(user.headers, request, "allow")).status).toBe(303);
 });
 
 it("lists a computer and a phone under different names, also after a renewal", async () => {

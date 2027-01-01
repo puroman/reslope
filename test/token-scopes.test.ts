@@ -109,17 +109,20 @@ describe("approving", () => {
     finally { await rbacQuery("UPDATE tenants SET disabled_at=NULL WHERE id=$1", [INIT_TENANT]); }
   });
 
-  it("takes only a browser session on this site", async () => {
+  it("takes a browser session only on this site, and no token without sign-ins", async () => {
     const ada = await member();
     await administers(ada);
     serverAdmins(ada);
     const { headers } = await token(ada, TOKEN_SCOPES.join(" ")), scopes = ["sign-ins"], { device_code, user_code } = (await ask({ scopes })).json;
-    for (const refused of [{}, headers, { ...headers, origin: home }, { ...ada.headers, ...headers }, { ...ada.headers, origin: "https://other.example" }, { cookie: ada.headers.cookie }]) {
+    for (const refused of [{}, { ...ada.headers, origin: "https://other.example" }, { cookie: ada.headers.cookie }] as Record<string, string>[]) {
       for (const confirmed of [undefined, scopes]) {
         const answer = await approve(user_code, { headers: refused }, confirmed);
         expect([answer.status, answer.text.includes("sign-ins")]).toEqual([401, false]);
       }
     }
+    const without = (await token(ada, TOKEN_SCOPES.filter(name => name !== "sign-ins").join(" "))).headers;
+    for (const refused of [without, { ...without, origin: home }, { ...ada.headers, ...without }])
+      expect((await approve(user_code, { headers: refused }, scopes)).json).toMatchObject({ code: "insufficient_scope", scope: "sign-ins" });
     expect((await poll(device_code)).json).toEqual({ status: "pending" });
     expect((await send("POST", "/api/v1/me/tokens", { ...headers, origin: home }, { name: "Another" })).status).toBe(401);
   });

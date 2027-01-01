@@ -1,8 +1,8 @@
 # {{INSTANCE_NAME}}: the short agent guide
 
-Full reference: `https://reslope.example.com/for-agents.md`. Short guide via `reslope_guide` or `reslope://guide`.
+Full reference: `https://reslope.example.com/for-agents.md`. Short guide: `reslope_guide`.
 
-Other libraries can have the same tools. Use the one the user named, then the one in the link, then the one their rules choose. If it is missing or fails, say so and stop.
+Other libraries can have the same tools. Use the one the user named, then the link's, then their rules'. If it is missing or fails, say so and stop.
 
 ## The loop
 
@@ -14,17 +14,17 @@ Other libraries can have the same tools. Use the one the user named, then the on
 ## publish
 
 - `reslope_publish` accepts `html`, `files` with `index.html`, or an `upload_id` for a folder, built app or archive.
-- For larger files on disk, `reslope_upload_start` with `shell: true` gives `pack` and `curl` commands. `reslope_upload_link` renews the 15-minute ticket. Without a shell, use `reslope_upload_write` chunks. Publish with `upload_id` and poll `reslope_upload_status`.
+- For larger files, `reslope_upload_start` with `shell: true` gives `pack` and `curl` commands. `reslope_upload_link` renews the 15-minute ticket. Without a shell, use `reslope_upload_write`. Publish with `upload_id` and poll `reslope_upload_status`.
 - Example:
   `{"title":"Q3 churn review","description":"Why churn rose","files":[…],"tags":["project:cloud","type:report","churn"],"visibility":"team","operation_key":"q3-churn-1"}`
-- After a lost response, reuse `operation_key` and check `reslope_operation_status`.
-- Find a passage with `reslope_grep`, read its range, then `reslope_edit` with `edits` and `expected_version`. `reslope_update` replaces the tree. Metadata edits create no version.
+- After a lost response, reuse `operation_key`; check `reslope_operation_status`.
+- Find a passage with `reslope_grep`, read its range, then `reslope_edit` with `edits` and `expected_version`. `reslope_update` replaces the tree. Metadata edits add no version.
 - `reslope_get_artifact` shows metadata and status. For current guidance, `reslope_read` the exact `version_id` from `status.recommended`. Export: `reslope_export`. Restore: `reslope_restore_version`. Delete only on request: `reslope_delete`. Official: `reslope_set_official`, `reslope_clear_official`. `reslope_set_lifecycle` retires or supersedes on request.
 - Folders: `reslope_folders`, `reslope_move`. Pins: `reslope_pins`, `reslope_pin`, `reslope_unpin`. Workspaces: `reslope_workspaces`, `reslope_workspace_*`. Claim anonymous work: `reslope_claim_list`, `reslope_claim`.
 - Launchers: `reslope_shortcut_prepare`, `reslope_shortcut_resolve`.
-- `reslope_connection`: identity and limits. Host supplies credentials.
+- `reslope_connection`: identity and limits. Host supplies credentials. On request: `reslope_sign_in_*`, `reslope_app_review`, `reslope_app_decide`.
 
-**Tags.** `reslope_tags` lists groups and values in use; reuse before adding. One `project:` and one `type:` tag plus 2-5 topic tags.
+**Tags.** `reslope_tags` lists groups and values; reuse before adding. One `project:` and one `type:` tag plus 2-5 topics.
 
 ## share
 
@@ -41,7 +41,7 @@ Other libraries can have the same tools. Use the one the user named, then the on
 - `reslope_open_share` inspects a `/v/` link. `reslope_unlock` turns a passcode into `unlock_proof` for reading.
 - Main link and comments: `reslope_get_main_sharing`, `reslope_set_main_sharing`, `reslope_get_comment_settings`, `reslope_set_comment_settings`. Visits: `reslope_views`.
 - Private apps: `reslope_app_invite`, `reslope_app_join`, `reslope_app_end`.
-- Guest artifacts stay private. Guests may share by email with `policy: people`.
+- Guest artifacts stay private; share by email with `policy: people`.
 
 ## preview
 

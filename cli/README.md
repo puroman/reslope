@@ -1077,7 +1077,7 @@ reslope logout --powers                    # ends them; you stay signed in
 | `admin` | Every command of `admin` and `workspace`. That includes [downloading anybody's artifact](#download-anybodys-artifact) and [changing who can open it](#change-who-can-open-anybodys-artifact), for a reason that is recorded | An administrator of the server: the verified address is in `RESLOPE_ADMIN_EMAILS` |
 | `workspaces` | `workspace show`, `artifacts`, `rename`, `defaults` and `members`, in the workspaces you administer | An administrator of a workspace |
 | `artifacts` | [`admin artifacts access`](#change-who-can-open-anybodys-artifact) for the artifacts in the workspaces you administer, for a reason that is recorded. For an administrator of the server it reaches every artifact on it and also [downloads](#download-anybodys-artifact) each one, and `admin` includes it | An administrator of a workspace or of the server |
-| `sign-ins` | [`tokens list`, `tokens revoke`, `apps`, `connectors disconnect`](#your-tokens-apps-and-notifications). `admin` does not include it | Everybody, for their own account |
+| `sign-ins` | [`tokens list`, `tokens approve`, `tokens revoke`, `apps`, `connectors disconnect`](#your-tokens-apps-and-notifications). `admin` does not include it | Everybody, for their own account |
 
 - **Several at once:** `--allow admin,workspaces`, or repeat the option. If you ask again later, you are asked for the
   powers you have and the new ones together, so `--allow sign-ins` does not take `admin` away. The command says so before the
@@ -1102,12 +1102,14 @@ reslope logout --powers                    # ends them; you stay signed in
 ## Your tokens, apps and notifications
 
 ```bash
-reslope login --allow sign-ins             # once, for tokens list and revoke, apps, and connectors disconnect
+reslope login --allow sign-ins             # once, for tokens list, approve and revoke, apps, and connectors disconnect
 reslope tokens list
 reslope tokens create "Nightly backup" --out backup.token
 reslope tokens create "Weekly summary" --read-only --out summary.token
 reslope tokens revoke TOKEN_ID --dry-run
 reslope apps list
+reslope tokens approve ABCD-EFGH --dry-run
+reslope apps approve 'https://your-server/oauth/authorize?client_id=...' --dry-run
 reslope apps disconnect APP_ID --yes
 reslope connectors disconnect SLUG NAME --yes
 reslope notifications list --unread
@@ -1127,6 +1129,12 @@ reslope notifications mark-read --all
   refused before the browser opens. If another account approves or the file cannot be written, the token is ended.
   With `--read-only` it reads what you can read and changes nothing. That needs a server with the feature `token-read`. On an older
   one the command stops before the browser opens, because the token would have full access.
+- **`tokens approve`** gives a program that shows a sign-in code a token for your account, without the browser. `--dry-run` shows its
+  name, its powers and the end. It gets only powers that you have here, and its token ends no later than they do.
+- **`apps approve`** answers an app that asks to connect. It shows the app, where the answer goes and what it asks for, then prints the
+  address that finishes the connection. Keep that address to yourself: it holds a code that works once. The connection ends no later
+  than your extra powers. `--decline` refuses. An app that asks for a full browser session can only be allowed in the browser.
+- **Both approvals** need a server with the feature `token-approvals`. Approve only what you started yourself.
 - **`apps`** shows what each connected app may do: `read`, `change` or `full`, which is everything you can do in the browser. The
   host stands before the name. An app without a `host` chose its name itself, and the list says so.
 - **`connectors disconnect`** is for the owner of the artifact. The connector stops until its owner connects it again in the
@@ -1136,7 +1144,7 @@ reslope notifications mark-read --all
   With `--json` a notification has the `slug` and `versionId` to open, on a server with the feature `notification-artifact`. They
   are missing if you cannot open the artifact at its main address. `show` names the artifact, version, thread and message that one
   leads to, also without marking it, on a server with the feature `token-notification-target`.
-- **Questions:** `tokens revoke`, `apps disconnect` and `connectors disconnect` ask in a terminal. Elsewhere and with `--json`
+- **Questions:** `tokens approve`, `tokens revoke`, `apps approve`, `apps disconnect` and `connectors disconnect` ask in a terminal. Elsewhere and with `--json`
   they need `--yes`.
 - **A lost answer** is never reported as done, and neither is "not found" (404): look at the list then. Several tokens, apps or
   notifications go one by one, up to the first that fails (exit code 5), and `--json` has what is certain, unclear and left.

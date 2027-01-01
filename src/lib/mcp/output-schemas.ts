@@ -68,6 +68,11 @@ const detail = template.extend({
 });
 
 export const outputSchemas: Record<string, z.ZodType<Record<string, unknown>>> = {
+  reslope_sign_in_start: loose({ device_code: text.describe("Keep it: sign_in_poll needs it."), user_code: text, verification_url: text, verification_url_manual: text, user_message: text, interval: num.describe("Seconds between two polls."), expires_in: num.describe("Seconds."), scopes: strings }),
+  reslope_sign_in_poll: loose({ status: text.describe("pending, expired or approved."), token: text.describe("A secret, given once."), access: text, scopes: strings, expiresAt: num, user: loose({ email: text, displayName: text }).nullish() }),
+  reslope_sign_in_approve: loose({ approved: z.boolean(), review: loose({ name: text, scopes: strings, expiresAt: num.describe("When the new token ends, in milliseconds.") }).optional() }),
+  reslope_app_review: loose({ kind: text.describe("consent, invalid or redirect."), requestId: text, clientName: text, clientHost: text, returnHost: text, returnKind: text, scopes: strings, accountEmail: text, title: text, message: text, location: text }),
+  reslope_app_decide: loose({ location: text.describe("The app's address with its single-use code or the denial.") }),
   reslope_publish: written.extend({ previewNextStep }),
   reslope_upload_status: loose({ status: text, versionId: text, result: written.extend({ previewNextStep }).optional() }),
   reslope_update: written,

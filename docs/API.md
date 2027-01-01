@@ -46,6 +46,7 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 | `template-address` | `GET /api/v1/templates/<id>` without `x-artifact-tenant` finds a saved template in any workspace of the person, and names the workspace in `workspaceId` |
 | `template-library` | `/api/v1/templates` supports task search, inspection, private copies and saving personal or workspace templates |
 | `template-records` | A saved template in `/api/v1/templates` has `sourceSlug`, `authorName` and `versionCreatedAt` of its version, and `thumbnailVersion` once there is a picture of it |
+| `token-approvals` | A personal token with the scope `sign-ins` can approve a device at `POST /api/v1/device/approve` and an app at `POST /oauth/decision`. It hands on only scopes that it has, and nothing that outlives it |
 | `token-notification-target` | `GET /api/v1/notifications/<id>` also accepts a token of the person |
 | `token-notifications` | `GET` and `POST /api/v1/notifications` also accept a token of the person |
 | `token-read` | A personal token can be made that only reads: with `access: "read"` in `POST /api/v1/me/tokens`, or with `scopes: ["read"]` in `POST /api/v1/device/start`. The answer, the list and `GET /api/v1/auth/me` name the `access`. A server without this name can ignore `access` and make a token with full access |
@@ -131,6 +132,8 @@ A request that a limit refuses gets `429`. `Retry-After` is the number of second
 | `POST /api/v1/auth/app-session` | [Open a web session in an app's own window](APP-SIGN-IN.md) |
 | `POST /api/v1/device/start` | Start a sign-in that a person approves in the browser |
 | `POST /api/v1/device/poll` | Collect the token once it is approved |
+| `POST /api/v1/device/approve` | [Approve a device](#approve-a-device-or-an-app-with-a-token) by its code |
+| `GET /api/v1/oauth/authorize`, `POST /oauth/decision` | See what an app asks for, and [allow or decline it](#approve-a-device-or-an-app-with-a-token) |
 | `GET /api/v1/me/tokens` | [List your personal tokens](#list-personal-tokens) |
 | `DELETE /api/v1/me/tokens/<id>` | [Revoke a personal token](#revoke-a-personal-token) |
 | `DELETE /api/v1/me/tokens/current` | End the personal token that the request carries. An app ends its own at `/oauth/revoke`, a browser signs out |
@@ -364,7 +367,7 @@ A personal token publishes and works with your artifacts. For more, ask for a sc
 
 | Scope | Opens | Role |
 | --- | --- | --- |
-| `sign-ins` | `GET /me/tokens`, `DELETE /me/tokens/<id>`, `GET /me/connections`, `DELETE /me/connections/<id>`, `DELETE /artifacts/<slug>/connectors/<name>/secret` | It is about your own account. For the key of a connector: you own the artifact |
+| `sign-ins` | `GET /me/tokens`, `DELETE /me/tokens/<id>`, `GET /me/connections`, `DELETE /me/connections/<id>`, `POST /device/approve`, `GET /oauth/authorize`, `POST /oauth/decision` (without `/api/v1`), `DELETE /artifacts/<slug>/connectors/<name>/secret` | It is about your own account. For the key of a connector: you own the artifact |
 | `workspaces` | `GET, PATCH /workspaces/<workspaceId>`, `GET` of its `artifacts`, `GET, PUT` of its `members`, `sharing-defaults` and `viewer-access`; everything under `/authorization/` except `effective`, for a resource of the type `tenant` | Administrator of that workspace |
 | `admin` | Everything under `/admin/` except the download, the versions and the sharing of an artifact, `POST /workspaces`, enabling and disabling a workspace, and what `workspaces` opens, for every workspace. `GET /workspaces` lists all of them, and `isAdmin` in `GET /auth/me` can be `true` | [Administrator of the server](#administer-a-server) |
 | `artifacts` | Under `/admin/artifacts/<slug>/`: `download`, `versions`, `sharing`, `main-sharing`, `shares` and `bindings`, with a reason each time. Nothing else. An administrator of the server also needs `admin` to find artifacts | Administrator of the server. For everything but `download` and `versions` also of the workspace that the artifact is in |
@@ -374,9 +377,18 @@ All addresses start with `/api/v1`.
 - **Without the scope** you get `403` with `{"code": "insufficient_scope", "scope": "workspaces"}`. The scope is the word to ask for.
 - **With the scope but without the role** you get `403` with the code `role_required`. A new token does not help.
 - **For a role you may not know about** you get `404`, as for an ID that does not exist: `/authorization/bindings/<id>` for a role on a workspace you do not administer, and everything under `/authorization/` about an artifact you cannot open.
-- **Never, with any scope:** create a token, approve a device or an app, store or approve a connector's key, connect Google Docs or Linear, or open or change other people's artifacts and comments with `X-Management-Reason` or as an administrator. The one exception is what `artifacts` opens. The addresses under `/api/v1/artifacts/` stay closed, also with that scope. The tools of an agent and the tokens of apps gain nothing either.
+- **Never, with any scope:** create a token without a device sign-in, give another program more than the token has, allow an app a full browser session, store or approve a connector's key, connect Google Docs or Linear, or open or change other people's artifacts and comments with `X-Management-Reason` or as an administrator. The one exception is what `artifacts` opens. The addresses under `/api/v1/artifacts/` stay closed, also with that scope. The tokens of apps gain nothing, and the tools of an agent only the two approvals below.
 - **The log names the token.** The server's log and the record of a workspace have `token` with its `id` and `name`, next to the person. It is `null` for a browser and in older entries. Every entry for a change made with a personal token has it, also without a scope: publishing, the main link, comments and data. Servers up to 0.3.9 leave it out for those.
-- **A personal token that its person ends, or that ends itself, is in the record** of the person's default workspace as `token.end`, and an app that they disconnect as `app.disconnect`. An app that ends its own access at `/oauth/revoke` is not. The target is its ID, and the reason has its name. Servers up to 0.3.9 do not record it.
+- **A personal token that its person ends, or that ends itself, is in the record** of the person's default workspace as `token.end`, and an app that they disconnect as `app.disconnect`. An approved device is there as `device.approve` and an app as `app.approve`, also from a browser. An app that ends its own access at `/oauth/revoke` is not. The target is its ID, and the reason has its name. Servers up to 0.3.9 do not record it.
+
+### Approve a device or an app with a token
+
+With the scope `sign-ins` a program can connect another one without the browser. A server without the feature `token-approvals` answers `401`.
+
+- **A device:** `POST /api/v1/device/approve` with `{"user_code": "ABCD-EFGH"}` approves nothing yet. It answers `409` with `confirm_scopes` and the `name`, `scopes` and `expiresAt` of the request. Show them, then send the same `scopes` back, also if the list is empty.
+- **An app:** send the query of its `/oauth/authorize` address to `GET /api/v1/oauth/authorize`. Show the `clientName`, `returnHost` and `scopes`, then send `{"request": "<requestId>", "decision": "allow"}` to `POST /oauth/decision`. Any other decision declines. The answer is `{"location": "..."}`, the address that takes the single-use code back to the app.
+- **No more than the token has.** A request for a scope that it lacks gets `403` with `insufficient_scope`. An app that asks for a full browser session needs a browser.
+- **No longer than the token lives.** The new token or connection ends when the one that approved it would end, or earlier. Ending that one early does not end what it approved, so look at both lists.
 
 ## Administer a server
 
@@ -1568,9 +1580,7 @@ Only the web app uses these. They can change in any release. If you need one, [o
 - `POST /api/v1/artifacts/<slug>/data/runtime/publish`
 - `POST /api/v1/artifacts/<slug>/permissions`
 - `POST /api/v1/auth/logout`
-- `POST /api/v1/device/approve`
 - `POST /api/v1/me/tokens`
-- `GET /api/v1/oauth/authorize`
 
 Retired, always answered with 410:
 

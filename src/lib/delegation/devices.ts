@@ -38,19 +38,25 @@ export function devices(store: DeviceStore) {
     }
   }
 
-  /** `confirmed` holds what the person has seen: powers, or that the program can only read. An ordinary request needs none. */
-  async function approve(value: string, user: string, confirmed: unknown, holds: (scope: TokenScope) => Promise<boolean>) {
+  /** `confirmed` holds what the person has seen: powers, or that the program can only read. An ordinary request needs none.
+   *  A personal token has to confirm each request, and approves nothing that outlives `until`, its own end. */
+  async function approve(value: string, confirmed: unknown, { holds, until, commit }: {
+    holds: (scope: TokenScope) => Promise<boolean>; until: number | null;
+    commit: (code: string, save: (user: string) => Promise<boolean>) => Promise<boolean>;
+  }) {
     const letters = value.toUpperCase().replace(/[^0-9A-Z]/g, "");
     if (letters.length !== 8) return "malformed";
     const code = letters.slice(0, 4) + "-" + letters.slice(4);
     const now = store.now(), pending = await store.getPendingDeviceGrant(code, now);
     if (!pending) return "code_invalid";
-    const { name, scopes } = pending, expiresAt = scopes === READ_SCOPE ? null : now + scopedLifetime;
-    if (scopes) {
-      for (const scope of scopeList(scopes)) if (!await holds(scope)) return { code: "role_required", scope } as const;
-      if (scopeText(confirmed) !== scopes) return { code: "confirm_scopes", name, scopes: askedScopes(scopes), expiresAt } as const;
+    const { name, scopes } = pending, powers = scopeList(scopes);
+    const expiresAt = powers.length ? Math.min(now + scopedLifetime, until ?? Infinity) : until;
+    const limited = scopes !== null || until !== null;
+    if (limited) {
+      for (const scope of powers) if (!await holds(scope)) return { code: "role_required", scope } as const;
+      if (scopeText(confirmed) !== (scopes ?? "")) return { code: "confirm_scopes", name, scopes: askedScopes(scopes), expiresAt } as const;
     }
-    return await store.approveDeviceGrant(code, user, now, scopes ? { scopes, expiresAt } : undefined) ? "approved" : "code_invalid";
+    return await commit(code, user => store.approveDeviceGrant(code, user, now, limited ? { scopes: scopes ?? "", expiresAt } : undefined)) ? "approved" : "code_invalid";
   }
 
   async function poll(value: string) {
