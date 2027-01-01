@@ -24,7 +24,7 @@ import { __resetRateLimitForTests } from "@/lib/ratelimit";
 import { folderFiles, testAudit } from "./helpers";
 import { dataStoreFixture, deferred } from "./fixtures/artifact-data-store";
 import { commitVersion } from "@/lib/publication-service";
-import { getStorage, getCleanup, newDataGenerationKey } from "@/lib/storage";
+import { __resetStorageForTests, getStorage, getCleanup, newDataGenerationKey } from "@/lib/storage";
 
 async function resetPostgres(): Promise<void> {
   if (process.env.RESLOPE_DB_DRIVER !== "postgres") return;
@@ -49,6 +49,7 @@ beforeEach(async () => {
     vi.useRealTimers();
     await resetUploadSessionsForTests();
     await closeDbForTests();
+    __resetStorageForTests();
     vi.unstubAllEnvs();
     rmSync(dir, { recursive: true, force: true });
   };

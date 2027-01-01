@@ -1,3 +1,4 @@
+import { __resetStorageForTests } from "@/lib/storage";
 import { deviceStart, deviceApprove, devicePoll } from "@/lib/application/identity/linked-accounts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { insertSite } from "./fixtures/stored";
@@ -43,6 +44,7 @@ beforeEach(() => {
 afterEach(async () => {
   __setAnalyticsSinkForTests(null);
   await closeDbForTests();
+  __resetStorageForTests();
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
   for (const name of ["RESLOPE_DATA_DIR", "RESLOPE_POSTHOG_KEY", "RESLOPE_POSTHOG_HOST", "RESLOPE_POSTHOG_IDENTIFY_DOMAINS"]) delete process.env[name];
 });

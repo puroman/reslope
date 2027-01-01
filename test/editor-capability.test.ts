@@ -1,3 +1,4 @@
+import { __resetStorageForTests } from "@/lib/storage";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -22,6 +23,7 @@ beforeEach(async () => {
 afterEach(async () => {
   await drainAfterResponseWork();
   await closeDbForTests();
+  __resetStorageForTests();
   vi.unstubAllEnvs();
   await rm(root, { recursive: true, force: true });
 });

@@ -9,7 +9,7 @@ import { createShare } from "@/lib/db-shares";
 import { createId } from "@/lib/metadata-model";
 import { createSite } from "@/lib/sites";
 import { mintSession } from "@/lib/session";
-import { getThumbnails } from "@/lib/storage";
+import { __resetStorageForTests, getThumbnails } from "@/lib/storage";
 import { createShareToken, hashPasscode, hashToken } from "@/lib/share";
 import { isLinkPreviewBot } from "@reslope/contracts/brand-card";
 import type { SharePolicy, Site } from "@/lib/types";
@@ -32,6 +32,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await closeDbForTests();
+  __resetStorageForTests();
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
   for (const key of ["RESLOPE_DATA_DIR", "RESLOPE_PUBLIC_URL", "RESLOPE_DEFAULT_VISIBILITY"]) delete process.env[key];
 });
