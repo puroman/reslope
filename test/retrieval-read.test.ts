@@ -12,7 +12,7 @@ import { hashTokenSecret } from "@/lib/publish-token";
 import { saveSiteViewerAccess } from "@/lib/sharing/viewer-access";
 import { createSite, editSite } from "@/lib/sites";
 import { hashToken } from "@/lib/share";
-import { getStorage } from "@/lib/storage";
+import { __resetStorageForTests, getStorage } from "@/lib/storage";
 import { GET as TEXT } from "@/lib/application/site-text";
 import { GET as GREP } from "@/lib/application/find-in-files";
 import { __resetRateLimitForTests } from "@/lib/ratelimit";
@@ -34,6 +34,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   await closeDbForTests();
+  __resetStorageForTests();
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
   delete process.env.RESLOPE_DATA_DIR;
   delete process.env.RESLOPE_CREATE_POLICY;
