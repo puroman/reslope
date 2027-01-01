@@ -21,10 +21,10 @@ code { font-family: var(--font-mono); font-size: .92em; }
 .card { border-radius: var(--mkt-radius-panel); }
 .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 
-.hero { padding-top: clamp(48px, 6cqi, 88px); }
-.hero-words { display: grid; justify-items: center; gap: 20px; margin-bottom: clamp(32px, 3.6cqi, 52px); text-align: center; }
+.hero { padding-top: clamp(32px, 4.2cqi, 60px); }
+.hero-words { display: grid; justify-items: center; gap: 18px; margin-bottom: clamp(24px, 3cqi, 40px); text-align: center; }
 .hero-words .mkt-lead { max-width: 38rem; }
-.stage { padding: clamp(16px, 4.4cqi, 60px) clamp(14px, 5cqi, 72px); }
+.stage { padding: clamp(16px, 3.2cqi, 44px) clamp(14px, 2.8cqi, 36px) clamp(16px, 2.6cqi, 32px); }
 .hero-choices { display: flex; justify-content: center; margin-top: 14px; }
 
 .mkt .features-title { margin-bottom: clamp(24px, 2.6cqi, 36px); }

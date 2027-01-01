@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AGENT_LINK, AGENTS, doc, folder, HOST, MODES, REPOSITORY, type Mode } from "./content";
-import { AppWindow, Choices, CopyPill, LabelWord, LivePhone, Panel, PillLink, Scene, Shot, Terminal } from "./kit";
+import { Choices, CopyPill, HeroStory, LabelWord, LivePhone, Panel, PillLink, Scene, Shot, Terminal } from "./kit";
 
 type Blocked = (text: string) => void;
 
@@ -22,7 +22,7 @@ function Hero({ onBlocked }: { onBlocked: Blocked }) {
       </div>
       <p className="mkt-quiet">Paste <a href={AGENT_LINK}>reslope.dev/llms.txt</a> into your agent · Free and open source · Alpha</p>
     </div>
-    <Scene id="demo" name={mode.scene} horizon="60%" first className="card stage"><AppWindow screen={mode.screen} to={mode.to} turn={turn} /></Scene>
+    <Scene id="demo" name={mode.scene} horizon="60%" first className="card stage"><HeroStory mode={mode} turn={turn} /></Scene>
     <div className="hero-choices"><Choices label="Show in the app" value={mode.word} options={MODES.map(({ word, label }: Mode) => ({ value: word, label }))} onChange={word => show(MODES.findIndex(each => each.word === word))} /></div>
   </section>;
 }
