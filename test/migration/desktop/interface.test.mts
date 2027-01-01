@@ -34,7 +34,18 @@ for (const basePath of ["", "/tools"]) {
     // The browser says here what the page's policy stopped.
     page.on("console", message => { if (/Content Security Policy/i.test(message.text())) failures.push(message.text() + " in " + message.location().url); });
 
+    await page.setViewport({ width: 1280, height: 800 });
     await signIn(page);
+    // The material of the window shows through the open sidebar: nothing from it up to the page may have a fill.
+    await page.waitForSelector("#feed-filters", { visible: true });
+    assert.deepEqual(await page.evaluate(() => {
+      const filled: string[] = [];
+      for (let element = document.getElementById("feed-filters"); element; element = element.parentElement) {
+        const { backgroundColor, backgroundImage } = getComputedStyle(element);
+        if (backgroundColor !== "rgba(0, 0, 0, 0)" || backgroundImage !== "none") filled.push(`${element.localName}.${element.className}: ${backgroundColor}`);
+      }
+      return filled;
+    }), []);
     const card = `main a[href^="${basePath}/s/${slug}"]`;
     await page.waitForSelector(card, { visible: true });
     assert.ok(await page.evaluate(() => document.querySelector("main")!.textContent!.includes("Quarter in review")));

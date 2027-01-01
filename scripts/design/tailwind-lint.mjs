@@ -17,13 +17,18 @@ export const hookNames = [
 ];
 
 const paletteColor = "(?:slate|gray|zinc|neutral|stone|mauve|olive|mist|taupe|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\\d+";
-const size = "[^\\]]*\\d(?:px|rem)\\b";
+const size = "[^\\]]*\\d(?:px|rem)(?:\\b|_)";
 /* A size in em or `inherit` follows the text around it, and black or white in a shadow is shade: both may stay. */
+const spacing = "(?:[pm][trblxyse]?|gap(?:-[xy])?|space-[xy])";
+const box = "(?:(?:min-|max-)?(?:w|h|size)|top|left|right|bottom|inset(?:-[xy])?|start|end|basis|translate(?:-[xyz])?)";
+const property = "(?:(?:padding|margin|inset)(?:-[a-z]+)*|(?:row-|column-)?gap|(?:min-|max-)?(?:width|height|inline-size|block-size)|top|left|right|bottom|flex-basis|translate)";
 const restrict = [
   { pattern: `(?:^|:)!?(?:bg|text|border(?:-[a-z])?|divide|outline|ring|ring-offset|fill|stroke|accent|caret|decoration|placeholder|shadow|inset-shadow|inset-ring|drop-shadow|text-shadow|from|via|to)-(?:black|white|${paletteColor})(?![\\w-])|--color-${paletteColor}`,
     message: "Use a color of the design system, not one of Tailwind's own." },
   { pattern: `(?:^|:)!?(?:(?:text|leading|tracking|rounded(?:-[a-z]{1,2})?)-\\[${size}|text-[^\\s/]+/\\[${size}|\\[(?:font|font-size|line-height|letter-spacing|border(?:-[a-z]+)*-radius):${size})`,
     message: "Use a text step or a corner of the theme in tailwind.css." },
+  { pattern: `(?:^|:)!?-?(?:(?:${spacing}|${box})-\\[|\\[${property}:)${size}`,
+    message: "Use the spacing scale or a named dimension in the theme." },
 ];
 const hooks = [`^(?:${hookAreas.join("|")})(?:-[a-z]+)*$`, `^(?:${hookNames.join("|")})$`];
 
@@ -33,24 +38,82 @@ const classToken = /(?:^|[\s"'`:!])-?(?:[a-z]+(?:-[a-z]+)*-(?:\d+(?:\.\d+)?(?:\/
 const holdsText = new Set(["Literal", "TemplateLiteral", "ArrayExpression", "ObjectExpression", "ConditionalExpression",
   "LogicalExpression", "BinaryExpression", "TSAsExpression", "TSSatisfiesExpression"]);
 
+const classProp = /[cC]lassName$/;
+const classBinding = /[cC]lass(?:es|Name)?$/;
+const scaleToken = new RegExp(`^(?:(?:${spacing}|${box})-\\d|[a-z]+-${paletteColor})`);
+
+// Lists of identifiers (e.g. theme keys) can contain words like "bg-active".
+// Look for class syntax within an item before treating the list as utilities.
+function looksLikeClasses(context, node) {
+  while (node?.type === "TSAsExpression" || node?.type === "TSSatisfiesExpression") node = node.expression;
+  if (!holdsText.has(node?.type)) return false;
+  if (node.type === "ArrayExpression" && node.elements.every(item =>
+    typeof item?.value === "string" && /^[a-z][a-z0-9-]*$/.test(item.value) && !scaleToken.test(item.value))) return false;
+  const text = context.sourceCode.getText(node);
+  return classToken.test(text) && !/<[a-z]/i.test(text) && !/[cC]lassName["']?\s*:/.test(text);
+}
+
+const classCall = /^(?:cn|clsx|classNames|cva)$/;
+
+/* The plugin skips a logical expression's left operand, even when it supplies the
+   class string. Walk only value positions, so a comparison or a test stays text. */
+function missingClass(context, literal) {
+  let node = literal;
+  let left = false;
+  for (let parent = node.parent; parent; node = parent, parent = parent.parent) {
+    switch (parent.type) {
+      case "LogicalExpression":
+        left ||= parent.left === node;
+        break;
+      case "ConditionalExpression":
+        if (parent.test === node) return false;
+        break;
+      case "Property":
+        if (parent.value === node && classProp.test(parent.key.name ?? parent.key.value)) return true;
+        break;
+      case "JSXAttribute": return left && classProp.test(parent.name.name);
+      case "CallExpression": return left && classCall.test(parent.callee.name);
+      case "VariableDeclarator": return left && (classBinding.test(parent.id.name) || looksLikeClasses(context, parent.init));
+      case "ExportDefaultDeclaration": return left && looksLikeClasses(context, parent.declaration);
+      case "ReturnStatement": case "ArrowFunctionExpression": return looksLikeClasses(context, literal);
+      case "JSXExpressionContainer": case "TSAsExpression": case "TSSatisfiesExpression":
+      case "ArrayExpression": case "ObjectExpression": case "TemplateLiteral":
+        break;
+      default: return false;
+    }
+  }
+  return false;
+}
+
 const rules = Object.fromEntries(["no-unknown-classes", "no-conflicting-classes", "no-duplicate-classes", "no-restricted-classes"].map(name => {
   const rule = tailwind.rules[name];
   return [name, { ...rule, create(context) {
     const { VariableDeclarator: checkConstant, ...listeners } = rule.create(context);
-    return { ...listeners, VariableDeclarator(node) {
-      const text = holdsText.has(node.init?.type) ? context.sourceCode.getText(node.init) : "";
-      // The attributes of an element in a constant are checked where they stand.
-      if (classToken.test(text) && !/<[a-z]/i.test(text)) checkConstant(node);
-    } };
+    // Present a missed string as a direct attribute, keeping the original source locations.
+    function checkString(node) {
+      if (!missingClass(context, node)) return;
+      listeners.JSXOpeningElement({ attributes: [{
+        type: "JSXAttribute", name: { type: "JSXIdentifier", name: "className" },
+        value: { type: "JSXExpressionContainer", expression: node },
+      }] });
+    }
+    return { ...listeners,
+      Literal(node) { if (typeof node.value === "string") checkString(node); },
+      TemplateLiteral(node) { listeners.TemplateLiteral?.(node); checkString(node); },
+      VariableDeclarator(node) {
+        if (classBinding.test(node.id.name) || looksLikeClasses(context, node.init)) checkConstant(node);
+      },
+      ExportDefaultDeclaration(node) {
+        if (looksLikeClasses(context, node.declaration)) listeners.ExportDefaultDeclaration(node);
+      },
+    };
   } }];
 }));
 
 const strings = { type: "strings" };
 const values = { type: "objectValues" };
-const classNameValues = { type: "objectValues", path: "[cC]lassName$" };
 
-/** Checks class strings in attributes, constants, `cn()` and `cva()` against the Tailwind theme in `entryPoint`.
-    The plugin does not read props spread from an object, or anything left of `??`, `||` and `&&`. */
+/** Checks class strings in attributes, constants, `cn()` and `cva()` against the Tailwind theme in `entryPoint`. */
 export function tailwindEslint(files, entryPoint = "apps/web/src/tailwind.css") {
   return {
     files,
@@ -62,8 +125,6 @@ export function tailwindEslint(files, entryPoint = "apps/web/src/tailwind.css") 
           // The plugin needs both: the first reads a="…", the second a={…}.
           { kind: "attribute", name: ".*ClassName" },
           { kind: "attribute", name: ".*ClassName", match: [strings] },
-          { kind: "attribute", name: ".*", match: [classNameValues] },
-          { kind: "callee", name: "^cloneElement$", match: [classNameValues] },
           { kind: "variable", name: ".*", match: [strings, values] },
         ] },
       },

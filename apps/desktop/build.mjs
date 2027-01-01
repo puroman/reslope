@@ -1,4 +1,4 @@
-import { copyFile, cp, rm } from "node:fs/promises";
+import { copyFile, cp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -15,8 +15,10 @@ export async function build() {
   await Bun.build({ entrypoints: [at("src/app/preload.ts")], outdir: at("dist/app"), target: "node", format: "cjs", external: ["electron"], naming: "[name].cjs" });
   await Bun.build({ entrypoints: [at("src/app/page.ts")], outdir: at("dist/app"), target: "browser", format: "iife",
     define: { ICONS: JSON.stringify(Object.fromEntries(drawings)) } });
-  for (const name of ["index.html", "returned.html", "app.css"]) await copyFile(at("src/app/" + name), at("dist/app/" + name));
-  await copyFile(fileURLToPath(import.meta.resolve("@reslope/ui/design/tokens.css")), at("dist/app/tokens.css"));
+  for (const name of ["index.html", "app.css"]) await copyFile(at("src/app/" + name), at("dist/app/" + name));
+  for (const name of ["tokens.css", "window.css"]) await copyFile(fileURLToPath(import.meta.resolve("@reslope/ui/design/" + name)), at("dist/app/" + name));
+  const styles = await Promise.all([at("dist/app/tokens.css"), at("dist/app/window.css"), at("src/app/returned.css")].map(path => readFile(path, "utf8")));
+  await writeFile(at("dist/app/returned.html"), (await readFile(at("src/app/returned.html"), "utf8")).replace("<style></style>", () => `<style>${styles.join("")}</style>`));
   await copyFile(at("../../node_modules/inter-ui/variable/InterVariable.woff2"), at("dist/app/InterVariable.woff2"));
   const web = Bun.spawnSync([process.execPath, "run", "build:desktop"], { cwd: at("../web"), stdout: "ignore", stderr: "pipe" });
   if (!web.success) throw new Error("The web interface was not built\n" + web.stderr);

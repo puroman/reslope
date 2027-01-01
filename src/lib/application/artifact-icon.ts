@@ -1,3 +1,4 @@
+import tokens from "@/lib/server-tokens.generated.json" with { type: "json" };
 import sharp from "sharp";
 import { getVersion, versionIcon } from "@/lib/db-sites";
 import { publicationPolicy } from "@/lib/publication-policy";
@@ -16,7 +17,7 @@ async function draw(file: Uint8Array): Promise<Buffer | null> {
     if (!["png", "svg", "webp", "jpeg"].includes(format)) return null;
     const density = format === "svg" ? Math.min(2400, Math.max(1, 72 * EDGE / Math.max(width, height))) : undefined;
     const picture = await sharp(file, { ...limits, density }).rotate()
-      .resize(EDGE, EDGE, { fit: "contain", background: "#0000" }).timeout({ seconds: 5 }).png().toBuffer();
+      .resize(EDGE, EDGE, { fit: "contain", background: tokens.transparent }).timeout({ seconds: 5 }).png().toBuffer();
     return picture.length > MAX_ICON_BYTES ? null : picture;
   } catch {
     return null;

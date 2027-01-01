@@ -7,6 +7,7 @@ import { createRequests, RequestError } from "@reslope/connections/requests";
 import { createSignIn, type Outcome, type Send } from "@reslope/connections/sign-in";
 import { translatorFor } from "@reslope/contracts/i18n";
 import { launchUrl, localLaunchKey } from "@reslope/contracts/launch";
+import colors from "@reslope/ui/design/window-colors.json" with { type: "json" };
 import { app, autoUpdater, BaseWindow, clipboard, dialog, Menu, nativeTheme, powerMonitor, screen, session, shell, type Input, type MenuItemConstructorOptions, type WebContentsView, type WebPreferences } from "electron";
 import type { Leaving, Screen, State, Theme, Trouble } from "./app/calls";
 import { tab, tint } from "./app/tint";
@@ -47,10 +48,11 @@ const day = 86_400_000;
 const releases = "https://github.com/puroman/reslope/releases";
 const documentation = "https://github.com/puroman/reslope/blob/main/apps/desktop/README.md";
 const isDark = (theme: Theme) => theme === "system" ? nativeTheme.shouldUseDarkColors : theme === "dark";
+const colorsOf = (theme: Theme) => colors[isDark(theme) ? "dark" : "light"];
 /** What shows before a page has drawn anything: `--background` in tokens.css. */
-const background = (theme: Theme) => isDark(theme) ? "#000000" : "#fcfcfc";
+const background = (theme: Theme) => colorsOf(theme).page;
 /** The window itself, which is the ground of a sidebar: `--muted` there. On macOS the system draws its material above it. */
-const ground = (theme: Theme) => isDark(theme) ? "#0a0a0b" : "#f7f7f7";
+const ground = (theme: Theme) => colorsOf(theme).ground;
 
 // Without the system's own spell checker, Chromium loads a dictionary for each language from a Google server, even with the checker off.
 if (!mac) app.on("session-created", session => session.setSpellCheckerLanguages([]));
@@ -164,7 +166,7 @@ async function start() {
   }
 
   /** The buttons of the window on Windows and Linux. They stand on whatever is there, so only their signs have a colour. */
-  const buttons = (color?: string) => ({ color: "#00000000", symbolColor: color ? tint(color).text : isDark(theme) ? "#f4f4f5" : "#18181b", height: strip });
+  const buttons = (color?: string) => ({ color: colorsOf(theme).clear, symbolColor: color ? tint(color).text : colorsOf(theme).sign, height: strip });
   let marked = "";
   function markButtons() {
     if (mac || window.isDestroyed()) return;
@@ -175,6 +177,9 @@ async function start() {
   const primary = screen.getPrimaryDisplay();
   /** What the person has chosen on the page that was last on the screen. */
   let { theme } = before;
+  /** macOS draws the material of the sidebar, the menus and the questions in this theme too. Else a light page on a dark Mac has dark text on dark material. */
+  const followTheme = () => { if (mac) nativeTheme.themeSource = theme; };
+  followTheme();
   /** Where the window is when it is not maximised. Linux can mix the two up while it changes, so a place counts only after a rest. */
   let place = fit(before.bounds, [primary, ...screen.getAllDisplays().filter(({ id }) => id !== primary.id)].map(({ workArea }) => workArea));
   let rest: NodeJS.Timeout | undefined;
@@ -645,6 +650,7 @@ async function start() {
     const next = onScreen()?.sidebar.theme();
     if (!next || next === theme) return;
     theme = next;
+    followTheme();
     paint();
   }
   function paint() {

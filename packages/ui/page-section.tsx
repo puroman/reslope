@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 
 /** One column of short sections, shared by Settings and the agent guide. */
-export const pageColumn = "mx-auto grid w-[min(640px,100%)] grid-cols-[minmax(0,1fr)] gap-8 px-6 pt-5 pb-16 text-base text-foreground max-sm:px-4 sm:text-sm";
+export const pageColumn = "mx-auto grid w-[min(--spacing(160),100%)] grid-cols-[minmax(0,1fr)] gap-8 px-6 pt-5 pb-16 text-base text-foreground max-sm:px-4 sm:text-sm";
 
 /** `opened` brings the section into view, for an address that names it. A section that arrives later does so then. */
 export function PageSection({ id, title, about, opened = false, children }: {

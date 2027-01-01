@@ -2,7 +2,7 @@ import { cn } from "../cn";
 
 /** The reference arrives as HTML from the server, so its elements are styled from the article. */
 export const prose = cn(
-  "prose max-w-[46rem] text-base/6 sm:text-sm/6 [&>:first-child]:mt-0",
+  "prose max-w-184 text-base/6 sm:text-sm/6 [&>:first-child]:mt-0",
   "[&_h1]:mt-0 [&_h1]:mb-4 [&_h1]:text-xl [&_h1]:font-semibold",
   "[&_h2]:mt-10 [&_h2]:mb-3 [&_h2]:border-b [&_h2]:border-border [&_h2]:pb-2 [&_h2]:text-lg/6.5 [&_h2]:font-semibold",
   "[&_h3]:mt-8 [&_h3]:mb-2 [&_h3]:text-title [&_h3]:font-semibold sm:[&_h3]:text-base/6",
