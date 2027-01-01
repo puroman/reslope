@@ -1,11 +1,12 @@
 /* Presses every link in the apps of the frames. Each one has to stay in its app and to find a page there.
    On the phone, a press has to lead into full screen and out of it again.
    With the sidebar of the desktop app closed, the title has to stand beside the buttons of the window and not under them.
+   On the phones an artifact has to follow the theme.
    `bun website/checks/frames.mts`, and `FRAMES="web desktop"` takes some of the apps. */
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Page } from "puppeteer-core";
-import { each, launch, openPage, report, SITE, wait } from "./browser.mts";
+import { each, launch, openPage, report, SITE, type Theme, wait } from "./browser.mts";
 
 type App = "web" | "desktop" | "ios" | "android";
 const SCREENS = ["/", "/?scope=collections", "/?folder=fld_design", "/#templates", "/s/q4-design-review", "/inbox", "/account", "/for-agents", "/for-agents/reference", "/no-such-page"];
@@ -20,8 +21,8 @@ export async function pressLinks(browser: Awaited<ReturnType<typeof launch>>) {
   const wrong: string[] = [], pressed = new Map<App, Set<string>>(apps.map(app => [app, new Set()]));
   /** The frame with the app's pages. It is gone once another page is in its place. */
   const pages = (page: Page, app: App) => page.frames().find(frame => frame.url().split("?")[0].endsWith(`/app/${app === "desktop" ? "desktop-page" : app}.html`));
-  const open = async (app: App, screen: string) => {
-    const page = await openPage(browser, `${pathToFileURL(join(SITE, `app/${app}.html`)).href}?${new URLSearchParams({ theme: "light", path: screen })}`, { width: 1080, height: 690, theme: "light" });
+  const open = async (app: App, screen: string, theme: Theme = "light") => {
+    const page = await openPage(browser, `${pathToFileURL(join(SITE, `app/${app}.html`)).href}?${new URLSearchParams({ theme, path: screen })}`, { width: 1080, height: 690, theme });
     for (let tries = 0; tries < 60; tries++) {
       if (await pages(page, app)?.evaluate(() => document.body.innerText.trim().length > 40).catch(() => false)) break;
       await wait(150);
@@ -73,7 +74,7 @@ export async function pressLinks(browser: Awaited<ReturnType<typeof launch>>) {
   }
   // On the phone, full screen has one floating button. Real presses, because a layer above it can take them.
   for (const app of apps.filter(app => app === "ios" || app === "android")) {
-    const page = await open(app, "/");
+    const page = await open(app, "/", "dark");
     for (const name of ["Weekly Metrics", "Full screen", "Show controls", "Exit full screen", "Full screen"]) {
       const at = await pages(page, app)?.evaluate(name => {
         const button = [...document.querySelectorAll<HTMLElement>("[aria-label]")].find(one => one.ariaLabel!.startsWith(name) && one.getClientRects().length > 0);
@@ -84,6 +85,13 @@ export async function pressLinks(browser: Awaited<ReturnType<typeof launch>>) {
       if (!at?.meets) { wrong.push(`${app}: a press ${at ? "does not reach" : "finds no"} "${name}"`); break; }
       await page.mouse.click(at.x, at.y);
       await wait(900);
+      if (name !== "Weekly Metrics") continue;
+      for (const theme of ["dark", "light"] as const) {
+        await pages(page, app)?.evaluate(theme => window.postMessage({ type: "site:theme", theme }, "*"), theme);
+        await wait(500);
+        const has = await page.frames().find(frame => frame.url().includes("/previews/"))?.evaluate(() => document.documentElement.dataset.theme ?? "none").catch(() => undefined);
+        if (has !== theme) wrong.push(`${app}: the theme of an artifact is "${has}" and not "${theme}"`);
+      }
     }
     await page.close();
   }

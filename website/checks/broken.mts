@@ -40,6 +40,7 @@ const CASES: [what: string, check: string, only: string, says: RegExp, doing: Br
   ["an error in the script", PAGE, "390 light", /error on the page/, site => appendFileSync(join(site, "site.js"), ";undefined.broken")],
   ["a link that leaves its app", LINKS, "web", /to \/s\/.*leaves the app/, all(change("app/web.js", "a[href]:not([href^='#'])", "a[nowhere]"), change("app/web.js", "addEventListener(`navigate`", "addEventListener(`nothing`"))],
   ["a floating button that no press reaches", LINKS, "ios", /a press does not reach "Show controls"/, change("app/ios.css", "data-through", "data-nothing")],
+  ["an artifact that stays light on a dark phone", LINKS, "ios", /the theme of an artifact is "none" and not "dark"/, change("app/ios.js", "__artifactCanvas", "__nothing")],
   ["a title under the buttons of the window", LINKS, "desktop", /the title begins at/, change("app/desktop-page.html", ' data-window="mac"', "")],
 ];
 
