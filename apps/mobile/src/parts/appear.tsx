@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
 import type { StyleProp, ViewStyle } from "react-native";
 import Animated, { FadeIn, FadeOut, Keyframe, ReduceMotion, useReducedMotion } from "react-native-reanimated";
+import { motion } from "@/theme";
 
-const lasts = 180, small = { opacity: 0, transform: [{ scale: 0.8 }] }, whole = { opacity: 1, transform: [{ scale: 1 }] };
+const lasts = motion.base, small = { opacity: 0, transform: [{ scale: 0.8 }] }, whole = { opacity: 1, transform: [{ scale: 1 }] };
 const [comes, goes] = [[small, whole], [whole, small]].map(([from, to]) => new Keyframe({ from: from!, to: to! }).duration(lasts));
 // Without "never" nothing would be left of these with "Reduce Motion", and they are for that.
 const [fadesIn, fadesOut] = [FadeIn, FadeOut].map(fade => fade.duration(lasts).reduceMotion(ReduceMotion.Never));

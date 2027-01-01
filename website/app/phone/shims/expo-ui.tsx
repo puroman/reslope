@@ -178,7 +178,7 @@ export function renderGlyph(name: unknown, size = 20, color?: string) {
           height: size,
           borderRadius: 999,
           background: "var(--color-avatar-2)",
-          color: "#fff",
+          color: "var(--color-on-avatar)",
           fontSize: Math.max(10, Math.round(size * 0.56)),
           fontWeight: 600,
         }}
@@ -591,7 +591,7 @@ export const Toggle = ({ label, isOn, onIsOnChange, modifiers, children }: any) 
           height: 28,
           borderRadius: 999,
           border: 0,
-          background: isOn ? "#34c759" : "var(--color-bg-active)",
+          background: isOn ? "var(--system-green)" : "var(--color-bg-active)",
           cursor: "pointer",
           transition: "background 160ms ease",
           flexShrink: 0,
@@ -605,8 +605,8 @@ export const Toggle = ({ label, isOn, onIsOnChange, modifiers, children }: any) 
             width: 24,
             height: 24,
             borderRadius: 999,
-            background: "#fff",
-            boxShadow: "0 1px 3px rgba(0,0,0,0.25)",
+            background: "var(--color-paper)",
+            boxShadow: "0 1px 3px color-mix(in srgb, var(--color-ink) 25%, transparent)",
             transition: "left 160ms ease",
           }}
         />
@@ -794,7 +794,7 @@ export const BottomSheet = ({ isPresented, onIsPresentedChange, fitToContents, c
   if (!isPresented) return null;
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 85, display: "flex", flexDirection: "column", justifyContent: "flex-end" }}>
-      <div onClick={() => onIsPresentedChange?.(false)} style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,0.28)" }} />
+      <div onClick={() => onIsPresentedChange?.(false)} style={{ position: "absolute", inset: 0, background: "color-mix(in srgb, var(--color-ink) 28%, transparent)" }} />
       <div
         role="dialog"
         style={{
@@ -892,7 +892,7 @@ export const swiftUiModifiers = {
       borderRadius: cornerRadius ?? 26,
       background: glass?.tint ?? "color-mix(in oklch, var(--color-card) 82%, transparent)",
       backdropFilter: "saturate(1.6) blur(18px)",
-      boxShadow: "0 2px 14px rgba(0,0,0,0.16), inset 0 0 0 1px var(--color-border)",
+      boxShadow: "0 2px 14px color-mix(in srgb, var(--color-ink) 16%, transparent), inset 0 0 0 1px var(--color-border)",
     },
   }),
   ignoreSafeArea: () => ({}),
@@ -1133,7 +1133,7 @@ export const ModalBottomSheet = forwardRef<any, any>(function ModalBottomSheet({
   useImperativeHandle(ref, () => ({ hide: async () => {} }), []);
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 85, display: "flex", flexDirection: "column", justifyContent: "flex-end" }}>
-      <div onClick={onDismissRequest} style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,0.32)" }} />
+      <div onClick={onDismissRequest} style={{ position: "absolute", inset: 0, background: "color-mix(in srgb, var(--color-ink) 32%, transparent)" }} />
       <div
         role="dialog"
         style={{

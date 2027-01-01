@@ -3,7 +3,7 @@ import { Box, DropdownMenuGroup, DropdownMenuItem, DropdownMenuPopup, IconButton
 import { background, clickable, clip, height, IntrinsicSize, padding, semantics, Shapes, size, toggleable, verticalScroll, weight, width } from "@expo/ui/jetpack-compose/modifiers";
 import { Fragment, useState } from "react";
 import { useWindowDimensions, View } from "react-native";
-import { corner, typeStep, useColors, type Colors } from "@/theme";
+import { corner, spaceStep, typeStep, useColors, type Colors } from "@/theme";
 import { Host } from "./host";
 import { icons, type IconName } from "./icons";
 import type { MenuGroup, MenuItem, MenuProps } from "./menu";
@@ -22,7 +22,7 @@ export function Menu({ label, icon, about = label, warning, maxWidth, groups }: 
           <TextButton onClick={() => setOpen(true)} modifiers={[semantics({ contentDescription: about })]} contentPadding={{ start: 0, end: 24 }}
             shape={Outline.RoundedCorner({ cornerRadii: { topStart: round, topEnd: round, bottomStart: round, bottomEnd: round } })}>
             {/* As wide as it wants to be, and then the text gives way, not the arrow. */}
-            <Row verticalAlignment="center" horizontalArrangement={{ spacedBy: 4 }} modifiers={[width(IntrinsicSize.Max)]}>
+            <Row verticalAlignment="center" horizontalArrangement={{ spacedBy: spaceStep(1) }} modifiers={[width(IntrinsicSize.Max)]}>
               <Text color={colors.foreground} style={typeStep("sheet-title")} maxLines={1} overflow="ellipsis" modifiers={[weight(1)]}>{label}</Text>
               {warning && <Icon name={icons.warning} size={20} color={colors["warning-foreground"]} />}
               <Icon name={icons.open} size={24} color={colors["text-secondary"]} />
@@ -60,8 +60,8 @@ export function MenuPopup({ groups, open, beside, scrolls, onClose }: { groups: 
           {index > 0 && <Spacer modifiers={[height(2)]} />}
           <DropdownMenuGroup shapes={{ index, count: groups.length }} containerColor={colors.tone}>
             {/* Material's own label for a group is not in `@expo/ui`. */}
-            {title && <Text color={colors["text-secondary"]} style={typeStep("sm")} modifiers={[padding(16, 12, 16, 8)]}>{title}</Text>}
-            {row ? <Row modifiers={[padding(8, 4, 8, 4)]}>{items.map(item => "more" in item ? null : sign(item, Math.min(44, (screen - 32) / items.length), colors, onClose))}</Row> : items.map((item, index) => {
+            {title && <Text color={colors["text-secondary"]} style={typeStep("sm")} modifiers={[padding(spaceStep(4), spaceStep(3), spaceStep(4), spaceStep(2))]}>{title}</Text>}
+            {row ? <Row modifiers={[padding(spaceStep(2), spaceStep(1), spaceStep(2), spaceStep(1))]}>{items.map(item => "more" in item ? null : sign(item, Math.min(44, (screen - 32) / items.length), colors, onClose))}</Row> : items.map((item, index) => {
               const shape = { index, count: items.length };
               return "more" in item ? <More key={item.title} {...item} shape={shape} onClose={onClose} /> : menuItem(item, shape, colors, onClose);
             })}
