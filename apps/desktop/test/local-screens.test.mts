@@ -248,7 +248,8 @@ it("asks before a new version opens the library without a copy, and offers the c
   app = openApp(profile, parts);
   await says("Your library is not open yet");
   assert.match(await text(), /makes a copy of the database\. There is too little space for it\./);
-  assert.match(await text(), /This disk has .+ left\. Without a copy, you cannot go back/);
+  // How much is left comes a moment after the rest.
+  await says(/This disk has .+ left\. Without a copy, you cannot go back/);
   // Every button is in reach in the smallest window, without scrolling.
   await app.ask("size", 480, 360);
   await until(() => app.ask("run", 0, "innerWidth <= 480 && innerHeight <= 360"), "The window does not get small");
