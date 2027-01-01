@@ -467,6 +467,7 @@
                         "workspaces",
                         "admin",
                         "artifacts",
+                        "connectors",
                         "read"
                       ]
                     },
@@ -579,6 +580,7 @@
                         "workspaces",
                         "admin",
                         "artifacts",
+                        "connectors",
                         "read"
                       ]
                     },
@@ -1366,7 +1368,8 @@
                                 "sign-ins",
                                 "workspaces",
                                 "admin",
-                                "artifacts"
+                                "artifacts",
+                                "connectors"
                               ]
                             }
                           },
@@ -2369,7 +2372,8 @@
                   "sign-ins",
                   "workspaces",
                   "admin",
-                  "artifacts"
+                  "artifacts",
+                  "connectors"
                 ]
               }
             },
@@ -2466,6 +2470,7 @@
               "workspaces",
               "admin",
               "artifacts",
+              "connectors",
               "read"
             ]
           },
@@ -2542,7 +2547,8 @@
                   "sign-ins",
                   "workspaces",
                   "admin",
-                  "artifacts"
+                  "artifacts",
+                  "connectors"
                 ]
               }
             },

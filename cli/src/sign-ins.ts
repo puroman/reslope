@@ -227,7 +227,7 @@ export function signIns(session: Session) {
         const { host, state } = found, view = { slug, connector: { name, host, state } };
         if (found.addedAt === null) return emit({ ...view, changed: false }, () => say([t("Nothing changed. No key or connection is stored for {name}.", { name })]));
         const title = t("Remove the key or connection of {name} ({host}) from {slug}", { name, host, slug });
-        const effects = [t("The connector stops: the artifact gets no new data from {host} until its owner connects it again in the browser. Data that it brought already stays.", { host }),
+        const effects = [t("The connector stops: the artifact gets no new data from {host} until its owner connects it again. Data that it brought already stays.", { host }),
           t("Only this server forgets it. A key stays valid at {host} until you end it there.", { host })];
         if (!dryRun) {
           await confirm([title + "?", ...effects]);

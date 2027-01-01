@@ -102,6 +102,7 @@ it("answers of connector operations match their description", async () => {
   covered.add("setLiveConnectorKey");
   await empty("POST", "approve", as.headers, { declarationHash, confirmedHost: events.host });
   covered.add("approveLiveConnectorDeclaration");
+  await empty("PUT", "secret", (await token(as, "connectors")).headers, body);
   await empty("DELETE", "secret", (await token(as, "sign-ins")).headers);
   await empty("DELETE", "secret", as.headers);
   covered.add("removeLiveConnectorKey");
@@ -111,7 +112,7 @@ it("answers of connector operations match their description", async () => {
   await call("PUT", secret, [slug, "events"], { as, body: { ...body, key: "x".repeat(40_000) }, status: 413 });
   await call("POST", approve, [slug, "events"], { as, body: { declarationHash: "x".repeat(40_000) }, status: 413 });
   await call("PUT", secret, [slug, "events"], { as, headers: elsewhere, body, status: 401 });
-  await call("PUT", secret, [slug, "events"], { headers: (await token(as, "sign-ins")).headers, body, status: 401 });
+  await call("PUT", secret, [slug, "events"], { headers: (await token(as, "sign-ins")).headers, body, status: 403 });
   await call("DELETE", secret, [slug, "events"], { headers: (await token(as)).headers, status: 403 });
   await call("DELETE", secret, [slug, "events"], { headers: (await token(other, "sign-ins")).headers, status: 403 });
   await call("DELETE", secret, [slug, "absent"], { as, status: 404 });
@@ -141,7 +142,7 @@ it("names the credentials that the operations for managers accept", async () => 
   vi.stubEnv("RESLOPE_PUBLISH_API_TOKEN", "operator-of-this-test");
   const ways: Record<string, [string[], Headers]> = {
     cookie: [["DevelopmentSessionCookie"], { cookie: as.headers.cookie }],
-    token: [["UserBearer"], (await token(as, "sign-ins")).headers],
+    token: [["UserBearer"], (await token(as, "sign-ins connectors")).headers],
     operator: [["OperatorBearer"], bearer("operator-of-this-test")],
     browser: [["DevelopmentAnonymousCookie"], { cookie: published.cookie! }],
     nothing: [[], {}],

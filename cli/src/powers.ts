@@ -16,6 +16,7 @@ const POWERS = {
   "workspaces": "the workspaces you administer: reslope workspace show, artifacts, rename, defaults and members, and managing workspace templates",
   "sign-ins": "your own tokens and connected apps: reslope tokens list, approve and revoke, apps, and connectors disconnect",
   "artifacts": "who can open the artifacts of others in the workspaces you administer: reslope admin artifacts access, for a reason that is recorded. If you administer the server, it reaches every artifact on it and also lets you list the versions of each one and download it, with reslope admin artifacts versions and export, and admin includes it",
+  "connectors": "the Live connectors of your own artifacts: reslope connectors set-key, approve and connect. They let an artifact fetch data from other services with your access",
 };
 export type Power = keyof typeof POWERS;
 /** What a command needs. `download` takes the scope `artifacts` too, but only an administrator of the server can use it, so `admin` is the word to ask with. */
@@ -29,7 +30,8 @@ export const covers = (scopes: string[], need: Need) => scopes.includes(need ===
 /** The one place that says which commands use extra powers: a command or its group, and the power that it needs. */
 const USES: Record<string, Need> = { "admin": "admin", "admin artifacts export": "download", "admin artifacts versions": "download", "admin artifacts access": "artifacts", "workspace": "workspaces", "workspace list": "admin",
   "workspace create": "admin", "workspace disable": "admin", "workspace enable": "admin",
-  "tokens list": "sign-ins", "tokens approve": "sign-ins", "tokens revoke": "sign-ins", "apps": "sign-ins", "connectors disconnect": "sign-ins" };
+  "tokens list": "sign-ins", "tokens approve": "sign-ins", "tokens revoke": "sign-ins", "apps": "sign-ins", "connectors disconnect": "sign-ins",
+  "connectors set-key": "connectors", "connectors approve": "connectors", "connectors connect": "connectors" };
 /** The power that a command uses, named by its words. The nearest group counts. */
 export const powerFor = (command: string): Need | undefined => USES[command] ?? (command.includes(" ") ? powerFor(command.slice(0, command.lastIndexOf(" "))) : undefined);
 /** Personal saves use the ordinary sign-in. Workspace management needs an explicit choice. */
@@ -106,7 +108,7 @@ export async function allowPowers(session: Session, words: Power[], ask: Ask) {
 
   // An older server refuses the whole request for a word that it does not know.
   const wanted = (name: Power) => words.includes(name) || !!held?.scopes.includes(name), server = wanted("admin") && features.includes("admin-download"), known = server || features.includes("workspace-admin-sharing");
-  const refused = [...new Set<string>([...words, ...held?.scopes ?? []])].filter(name => name === "artifacts" ? !known : !names.includes(name as Power)), end = refused.some(name => held?.scopes.includes(name)) ? next("logout --powers") : null;
+  const refused = [...new Set<string>([...words, ...held?.scopes ?? []])].filter(name => name === "artifacts" ? !known : name === "connectors" ? !features.includes("connector-tokens") : !names.includes(name as Power)), end = refused.some(name => held?.scopes.includes(name)) ? next("logout --powers") : null;
   if (refused.length) throw new CliError([t("Nothing was asked for: {base} does not give the power {scopes} with this request. Its version is too old, or its rules do not allow it.", { base: baseUrl, scopes: refused.join(", ") }),
     ...end ? [t("You have it already, and the new token would be without it. To go on like that, end your powers first: {command}", { command: end })] : []].join("\n"), EXIT.failed, { code: "not_supported", next: end });
   const scopes = names.filter(name => wanted(name) || name === "artifacts" && server && words.includes("admin")), downloads = server && scopes.includes("artifacts");

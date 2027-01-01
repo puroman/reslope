@@ -21,6 +21,7 @@ import type { DataFilter, DataPage, DataReadLevel } from "./data-contract.js";
 import { copying, exportWithData, identifier, setDataCopy, transferring } from "./copy-transfer.js";
 import { importData, parseImport, parseJson } from "./data-import.js";
 import { personalData } from "./data-personal.js";
+import { connectorSetup } from "./connector-setup.js";
 import { dataWriting, documentArgument } from "./data-write.js";
 import { count, when } from "./admin-shared.js";
 import { filteredFind, filterOptions, type Filters } from "./find-filters.js";
@@ -427,7 +428,7 @@ function identity(session: Session) {
   program.command("login")
     .description(t("Sign in once on this machine (device authorisation in the browser); stores the publish token"))
     .option("--no-open", t("do not try to open the browser"))
-    .option("--allow <powers>", t("add powers for 30 days to the sign-in you have, with commas or repeated: admin, workspaces, sign-ins, artifacts"), parsePowers)
+    .option("--allow <powers>", t("add powers for 30 days to the sign-in you have, with commas or repeated: admin, workspaces, sign-ins, artifacts, connectors"), parsePowers)
     .option("--read-only", t("sign in with a token that can only read, for example for an agent that should change nothing"))
     .addHelpText("after", t("--allow keeps a second token beside the everyday one, and only the commands that need it use it. A person has to approve it in the browser. The powers: {list}. If you have powers already, you are asked for them and the new ones together, so none is lost. End them with reslope logout --powers. --read-only replaces the sign-in you have on this computer and ends its extra powers. A plain login gives full access again.", { list: powerList() }))
     .action(async ({ open, allow, readOnly = false }: { open: boolean; allow?: Power[]; readOnly?: boolean }) => {
@@ -1300,7 +1301,7 @@ function sharing(s: Session) {
       if (!withData) await writeFile(file, zip);
       emit({ slug, versionId, file, bytes: zip.byteLength, withData }, r => out(`${file} (${mb(r.bytes)}), version ${versionId}` + (withData ? t(". It holds what people entered; only you can read the file.") : "")));
     });
-  const connectors = program.command("connectors").description(t("Inspect and run Live connectors"));
+  const connectors = program.command("connectors").description(t("Inspect, set up and run Live connectors"));
   const iso = (ms: number | null) => ms == null ? null : new Date(ms).toISOString();
   reads(connectors.command("status")).description(t("Show connector states, results and schedules")).argument("<slug>")
     .action(async (slug: string) => {
@@ -1526,6 +1527,7 @@ function assemble(io: Io = terminal, factory: Factory = (baseUrl, token) => new 
   personalData(s);
   uploading(s);
   signIns(s);
+  connectorSetup(s);
   notifying(s);
   shortcuts(s);
   administration(s);

@@ -25,6 +25,7 @@ function routes({ slug, versionId, file, threadId, messageId, shareId, key, name
   const workspace = "/api/v1/workspaces/" + encodeURIComponent(key);
   const message = thread + "/messages/" + encodeURIComponent(messageId);
   const link = `${item}/shares/${encodeURIComponent(shareId)}`, shared = "/api/v1/shares/" + encodeURIComponent(token);
+  const connector = `${item}/connectors/${encodeURIComponent(name)}`;
   return {
     share_revoke: async () => ["DELETE", link, (await import("./share-item")).DELETE] as const,
     share_update: async () => ["PATCH", link, (await import("./share-item")).PATCH] as const,
@@ -161,7 +162,13 @@ function routes({ slug, versionId, file, threadId, messageId, shareId, key, name
     disconnect_app: async () => ["DELETE", `/api/v1/me/connections/${encodeURIComponent(key)}`, (await import("./identity/linked-accounts")).disconnect] as const,
     grep: async () => ["GET", `${item}/grep`, (await import("./find-in-files")).GET] as const,
     connector_status: async () => ["GET", `${item}/connectors?view=status`, async (request: Request) => (await import("./site-connectors")).status(request, slug)] as const,
-    connector_run: async () => ["POST", `${item}/connectors/${encodeURIComponent(name)}/run`, async (request: Request) => (await import("./site-connectors")).runNow(request, slug, name)] as const,
+    connector_run: async () => ["POST", `${connector}/run`, async (request: Request) => (await import("./site-connectors")).runNow(request, slug, name)] as const,
+    connector_declarations: async () => ["GET", `${item}/connectors`, async (request: Request) => (await import("./site-connectors")).status(request, slug)] as const,
+    connector_set_key: async () => ["PUT", `${connector}/secret`, async (request: Request) => (await import("./site-connectors")).putSecret(request, slug, name)] as const,
+    connector_disconnect: async () => ["DELETE", `${connector}/secret`, async (request: Request) => (await import("./site-connectors")).deleteSecret(request, slug, name)] as const,
+    connector_approve: async () => ["POST", `${connector}/approve`, async (request: Request) => (await import("./site-connectors")).approve(request, slug, name)] as const,
+    connector_google: async () => ["POST", `${connector}/google`, async (request: Request) => (await import("./site-connectors")).startGoogle(request, slug, name)] as const,
+    connector_linear: async () => ["POST", `${connector}/linear`, async (request: Request) => (await import("./site-connectors")).startLinear(request, slug, name)] as const,
     actions_list: async () => ["GET", `${item}/actions`, (await import("./artifact-data")).listActions] as const,
     action_run: async () => ["POST", `${item}/actions/run`, (await import("./artifact-data")).runAction] as const,
     data_describe: async () => ["GET", `${item}/data`, (await import("./artifact-data")).describe] as const,
@@ -280,7 +287,7 @@ export async function callApi(source: Request, op: Operation, args: Arguments = 
   if (payload instanceof FormData && body instanceof Blob) request.headers.set("content-length", String(body.size));
   if (args.reason !== undefined) for (const [name, value] of Object.entries(managementReasonHeaders(args.reason))) request.headers.set(name, value);
   const response = await handle(request, { params: Promise.resolve({ ...params, id: key, workspaceId: key, relpath: file.split("/") }) });
-  const result = await response.json();
+  const result = response.status === 204 ? { ok: true } : await response.json();
   if (!response.ok) throw new ApplicationResponseError(response.status, result, Number(response.headers.get("retry-after")) || undefined);
   options?.observe?.(response);
   return result;

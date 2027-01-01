@@ -229,12 +229,12 @@ editor | Export as SQLite or JSON | GET /api/v1/artifacts/{slug}/data/export | d
 editor | List and restore earlier states | GET /api/v1/artifacts/{slug}/data/snapshots, POST /api/v1/artifacts/{slug}/data/restore | data snapshots, data restore | reslope_data_history, reslope_data_restore
 reader | See when the data last changed | GET /api/v1/artifacts/{slug}/data/freshness | data ls | reslope_data_history
 editor | See connector state | GET /api/v1/artifacts/{slug}/connectors | connectors status | reslope_connector_status
-editor | See the full connector declaration before approval | GET /api/v1/artifacts/{slug}/connectors | connectors show | -
+editor | See the full connector declaration before approval | GET /api/v1/artifacts/{slug}/connectors | connectors show | reslope_connector_status
 editor | Run an approved connector | POST /api/v1/artifacts/{slug}/connectors/{name}/run | connectors run | reslope_connector_run
-owner | Remove a connector's key or connection | DELETE /api/v1/artifacts/{slug}/connectors/{name}/secret | connectors disconnect --yes --dry-run | -
-owner | Store or replace a connector's key (this also approves it) | PUT /api/v1/artifacts/{slug}/connectors/{name}/secret | exception E5 | -
-owner | Approve a new or changed connector | POST /api/v1/artifacts/{slug}/connectors/{name}/approve | exception E6 | -
-owner | Connect Google Docs or Linear (consent at the provider) | POST /api/v1/artifacts/{slug}/connectors/{name}/google, POST /api/v1/artifacts/{slug}/connectors/{name}/linear, GET /api/connectors/google-docs/callback, GET /api/connectors/linear/callback | exception E7 | -
+owner | Remove a connector's key or connection | DELETE /api/v1/artifacts/{slug}/connectors/{name}/secret | connectors disconnect --yes --dry-run | reslope_connector_disconnect
+owner | Store or replace a connector's key (this also approves it) | PUT /api/v1/artifacts/{slug}/connectors/{name}/secret | connectors set-key --key-file --yes --dry-run | reslope_connector_set_key
+owner | Approve a new or changed connector | POST /api/v1/artifacts/{slug}/connectors/{name}/approve | connectors approve --yes --dry-run | reslope_connector_approve
+owner | Connect Google Docs or Linear (consent at the provider) | POST /api/v1/artifacts/{slug}/connectors/{name}/google, POST /api/v1/artifacts/{slug}/connectors/{name}/linear, GET /api/connectors/google-docs/callback, GET /api/connectors/linear/callback | connectors connect | reslope_connector_connect
 
 ## Workspaces
 member | List my workspaces | GET /api/v1/workspaces | workspace list | reslope_workspaces

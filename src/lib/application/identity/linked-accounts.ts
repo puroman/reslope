@@ -27,7 +27,7 @@ const text = (value: unknown) => typeof value === "string" ? value : "";
 /** Whether the person has the role that a power needs. Each use of the token checks it again. */
 async function holds(userId: string, scope: TokenScope): Promise<boolean> {
   switch (scope) {
-    case "sign-ins": return true;
+    case "sign-ins": case "connectors": return true;
     case "workspaces": return administersAnyTenant(userId);
     case "admin": return await administrator(userId) !== null;
     case "artifacts": return await holds(userId, "admin") || holds(userId, "workspaces");

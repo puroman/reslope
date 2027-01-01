@@ -74,14 +74,14 @@ function hide(value: unknown, name = ""): unknown {
 }
 type Declaration = { type?: string; every?: string; run?: string; auth?: { header: string; prefix?: string }; requests?: Record<string, Record<string, unknown>> };
 /** Everything the owner approves. The server's answer also has the last characters of the key and who stored it, so nothing is passed on unnamed. */
-function connectorView({ name, state, host, addedAt, declaration = {}, stoppedReason = null, lastRunAt = null, lastResult = null, nextRunAt = null }: ConnectorKey) {
+export function connectorView({ name, state, host, addedAt, declaration = {}, stoppedReason = null, lastRunAt = null, lastResult = null, nextRunAt = null }: ConnectorKey) {
   const { auth, requests = {}, ...rest } = declaration as Declaration, prefix = auth?.prefix;
   return { name, state, host, keyStored: addedAt !== null, stoppedReason, lastRunAt, lastResult, nextRunAt, declaration: { ...rest,
     ...auth && { auth: { header: auth.header, ...prefix !== undefined && { prefix: /^(?:(?:bearer|basic|token|apikey|key)[ :=]*)?$/i.test(prefix) ? prefix : HIDDEN } } },
     requests: Object.fromEntries(Object.entries(requests).map(([id, request]) => [id, Object.fromEntries(Object.entries(request).map(([field, value]) => [field, ["query", "body", "variables"].includes(field) ? hide(value) : value]))])) } };
 }
 const states: Record<string, string> = { needs_key: "waits for its owner to connect it", needs_approval: "waits for its owner to approve the change", live: "approved and running", stopped: "stopped" };
-function connectorLines({ name, state, host, stoppedReason, declaration: { type, every, run = "admin", auth, requests, ...rest } }: ReturnType<typeof connectorView>) {
+export function connectorLines({ name, state, host, stoppedReason, declaration: { type, every, run = "admin", auth, requests, ...rest } }: ReturnType<typeof connectorView>) {
   const plain = (value: unknown) => typeof value === "string" ? value : jsonText(value);
   return [`${name}: ${t(Object.hasOwn(states, state) ? states[state] : state)}${stoppedReason ? ` (${stoppedReason})` : ""}`,
     ...[t("Sends requests to: https://{host} ({type})", { host, type: type ?? "-" }),
@@ -232,11 +232,11 @@ export function dataWriting(session: Session) {
     });
 
   reads(group("connectors").command("show")).description(t("Show everything a Live connector declares, before its owner approves it")).argument("<slug>").argument("[name]", t("connector name from connectors status (default: all)"))
-    .addHelpText("after", t("Only the owner and editors can read it. It never shows the stored key. A value in the declaration whose name looks like a secret is hidden too, but a secret that the author wrote elsewhere in it would show. Only the owner can approve it, in the browser."))
+    .addHelpText("after", t("Only the owner and editors can read it. It never shows the stored key. A value in the declaration whose name looks like a secret is hidden too, but a secret that the author wrote elsewhere in it would show. Only the owner can approve it, in the browser or with connectors approve, set-key or connect."))
     .action(async (slug: string, name?: string) => {
       const c = client(), { connectors } = await c.connectors(slug), rows = connectors.filter(row => name === undefined || row.name === name).map(connectorView);
       if (name !== undefined && !rows.length) throw new CliError(t("{slug} has no connector named {name}. It has: {names}", { slug, name, names: connectors.map(row => oneLine(row.name)).join(", ") || "-" }), EXIT.failed, { code: "not_found" });
       const approval = rows.some(row => row.state !== "live") ? c.absolute(`/s/${encodeURIComponent(slug)}?panel=live`) : null;
-      emit({ slug, connectors: rows, approval }, () => say(rows.length ? [...rows.flatMap(connectorLines), ...approval ? [t("Only the owner can approve or connect it, in the browser: {approval}", { approval })] : []] : [t("No Live connectors declared.")]));
+      emit({ slug, connectors: rows, approval }, () => say(rows.length ? [...rows.flatMap(connectorLines), ...approval ? [t("Only the owner can approve or connect it, in the browser: {approval} or with reslope connectors approve, set-key or connect", { approval })] : []] : [t("No Live connectors declared.")]));
     });
 }
