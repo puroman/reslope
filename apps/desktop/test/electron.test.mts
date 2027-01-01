@@ -995,6 +995,9 @@ it("opens and closes the sidebar of the page from the strip", async () => {
 
   // In a narrow window it lies over the page. Escape closes it.
   await makeSmall();
+  // The page gets its new width after the window. A click before that would be for the wide page.
+  await eventually(() => ask("run", 2, `matchMedia("(max-width: 720px)").matches`), true);
+  await sidebarIs(2, "closed");
   assert.deepEqual(await outOfReach("#sidebar, .switch"), []);
   await click("#sidebar");
   await sidebarIs(2, "open");
