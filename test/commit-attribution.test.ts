@@ -11,6 +11,14 @@ test("commit checks allow human collaborators and reject agent attribution", () 
   try {
     git("init", "-q");
     git("commit", "--allow-empty", "-sm", "Base");
+    const bot = "--author=dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>";
+    const title = "Bump @react-native-async-storage/async-storage from 1.23.100 to 1.24.100";
+    git("commit", "--allow-empty", "-sm", title, bot);
+    expect(check).not.toThrow();
+    git("commit", "--allow-empty", "-m", "Unsigned update", bot);
+    expect(check).toThrow(/sign off/i);
+    git("commit", "--allow-empty", "-sm", title, "--author=dependabot[bot] <pat@example.org>");
+    expect(check).toThrow(/title/i);
     git("branch", "side");
     git("commit", "--allow-empty", "-sm", "Document Claude", "-m", "Co-authored-by: Alex <alex@example.org>");
     expect(check).not.toThrow();
