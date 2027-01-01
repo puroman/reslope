@@ -49,7 +49,7 @@ Sign in, open **Settings → Apps and tokens**, choose **New token** and put the
 }
 ```
 
-Keep the token in your private settings, never in a repository or a chat. An ordinary token cannot create or approve another one. One with the [scope `sign-ins`](API.md#approve-a-device-or-an-app-with-a-token) can approve a program, with no more than it has itself. The same token works with the CLI as `RESLOPE_TOKEN`.
+Keep the token in your private settings, never in a repository or a chat. An ordinary token cannot create or approve another one. One with the [scope `sign-ins`](API.md#approve-a-device-or-an-app-with-a-token) can approve a program, with no more than it has itself, and manage your [tokens and connected apps](#tokens-and-connected-apps). The same token works with the CLI as `RESLOPE_TOKEN`.
 
 ### Local MCP (stdio)
 
@@ -92,6 +92,7 @@ The server sends each tool's full description and arguments to the client. In sh
 | --- | --- |
 | Check the connection and get instructions | `connection`, `guide`, `server_info` |
 | Connect another program or app | `sign_in_start`, `sign_in_poll`, `sign_in_approve`, `app_review`, `app_decide`. The approvals need a personal token with the [scope `sign-ins`](API.md#approve-a-device-or-an-app-with-a-token), such as in `RESLOPE_TOKEN` |
+| Manage [tokens and connected apps](#tokens-and-connected-apps) | `tokens`, `token_create`, `token_revoke`, `sign_out`, `connected_apps`, `disconnect_app` |
 | Find and read | `find`, `collection`, `grep`, `get_artifact`, `read`, `export`, `preview_address`, `wait` |
 | Publish and change | `publish`, `update`, `edit`, `fork_options`, `fork`, `restore_version`, `delete`, `set_preview` |
 | Upload files | `upload_start`, `upload_link`, `upload_write`, `upload_list`, `upload_status`, `upload_retry`, `upload_cancel`, `operation_status` |
@@ -122,6 +123,13 @@ Related guides: [comments](COMMENTS.md), [official versions](OFFICIAL-VERSIONS.m
 The server also offers prompts for common jobs, such as publishing to the team, working through comments or importing a Claude artifact. In Claude Code they appear as `/mcp__reslope__<name>`. Clients without prompts get the same steps from `reslope_guide` with `topic: "workflows"`.
 
 Clients that attach resources can read `reslope://guide`, `reslope://skill`, `reslope://preview-skill`, `reslope://preview-template`, `reslope://template-library/{id}` and `reslope://templates/{slug}`. The same instructions can be installed as files from `/for-agents/reference`: a skill archive, a block for `AGENTS.md` and a Cursor rule.
+
+### Tokens and connected apps
+
+`reslope_tokens`, `reslope_token_create`, `reslope_token_revoke`, `reslope_connected_apps` and `reslope_disconnect_app` need a personal token with the power [`sign-ins`](API.md#give-a-token-extra-powers). Ask for it with `scopes: ["sign-ins"]` in `POST /api/v1/device/start`. A person approves it in the browser, and it lasts 30 days. Connect with it as in [Paste a token](#paste-a-token), or put it in `RESLOPE_TOKEN` for `reslope mcp`, which otherwise uses the everyday sign-in of the CLI. A connection made with OAuth cannot manage sign-ins.
+
+- **A created token** has no extra powers and ends no later than the token that made it. Its secret is in the answer of the tool, so the model and the client's history see it. To keep it out of both, use `reslope tokens create --out FILE`.
+- **`reslope_sign_out`** works with any personal token and ends only that one.
 
 ### Templates
 

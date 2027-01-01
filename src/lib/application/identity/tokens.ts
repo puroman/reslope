@@ -1,5 +1,6 @@
 import { errorResponse, json, readBodyWithinUploadLimit } from "@/lib/api-http";
 import { assertPresentedBearerAlive, AuthError, EditForbiddenError, InsufficientScopeError } from "@/lib/auth";
+import { commitSignedIn } from "@/lib/authorized-commit";
 import * as accounts from "@/lib/db-accounts";
 import { scopeList } from "@/lib/delegation/token-scopes";
 import { createPublishTokenSecret, personalTokenIdOf } from "@/lib/publish-token";
@@ -7,7 +8,7 @@ import { checkRateLimit } from "@/lib/ratelimit";
 import { resolveSession } from "@/lib/session";
 import { personalTokens } from "@/lib/sign-in/accounts";
 import { tokenAccess } from "@/lib/sign-in/credentials";
-import { browserAccount, changeSignIn, endSignIn, signInsSession } from "./boundary";
+import { approver, changeSignIn, endSignIn, recordChange, signInsSession } from "./boundary";
 
 const create = personalTokens(accounts, createPublishTokenSecret, personalTokenIdOf, () => Date.now());
 
@@ -20,13 +21,18 @@ export async function GET(request: Request) {
   } catch (error) { return errorResponse(error); }
 }
 
+/** A browser, or a token with `sign-ins`. What a token makes has no extra powers and ends no later than that token. */
 export async function POST(request: Request) {
   try {
     checkRateLimit(request);
-    const owner = await browserAccount(request, true);
+    const { session, limit } = await approver(request);
     const input = await readBodyWithinUploadLimit(request, 4096);
     const { name, access } = await input.json() ?? {};
-    const result = await create(owner, name, access);
+    const result = await commitSignedIn(session, async q => {
+      const made = await create(session.userId, name, access, limit?.until);
+      if (made.id) await recordChange(q, session, "token.create", made.id);
+      return made;
+    });
     if (result.error) return json(result, 400);
     const reply = json(result, 201);
     reply.headers.set("cache-control", "no-store");

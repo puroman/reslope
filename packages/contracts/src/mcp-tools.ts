@@ -11,6 +11,12 @@ export const mcpTools = [
   ["reslope_edit", "Edit a file"],
   ["reslope_connector_run", "Run a Live connector"],
   ["reslope_connector_status", "Get Live connector status"],
+  ["reslope_tokens", "List personal tokens"],
+  ["reslope_token_create", "Create a personal token"],
+  ["reslope_token_revoke", "End a personal token"],
+  ["reslope_sign_out", "End this connection's token"],
+  ["reslope_connected_apps", "List connected apps"],
+  ["reslope_disconnect_app", "Disconnect an app"],
   ["reslope_find", "Find artifacts"],
   ["reslope_tags", "Tags"],
   ["reslope_set_preview", "Set feed preview"],
@@ -148,4 +154,5 @@ export const readOnlyMcpTools: ReadonlySet<string> = new Set(["reslope_guide", "
   "reslope_upload_list", "reslope_preview_address",
   "reslope_open_share", "reslope_unlock", "reslope_get_main_sharing", "reslope_get_comment_settings", "reslope_views",
   "reslope_server_info", "reslope_collection", "reslope_people_search", "reslope_admin_activity", "reslope_wait",
+  "reslope_tokens", "reslope_connected_apps",
 ]);

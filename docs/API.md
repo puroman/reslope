@@ -135,6 +135,7 @@ A request that a limit refuses gets `429`. `Retry-After` is the number of second
 | `POST /api/v1/device/approve` | [Approve a device](#approve-a-device-or-an-app-with-a-token) by its code |
 | `GET /api/v1/oauth/authorize`, `POST /oauth/decision` | See what an app asks for, and [allow or decline it](#approve-a-device-or-an-app-with-a-token) |
 | `GET /api/v1/me/tokens` | [List your personal tokens](#list-personal-tokens) |
+| `POST /api/v1/me/tokens` | [Create a personal token](#create-a-personal-token) |
 | `DELETE /api/v1/me/tokens/<id>` | [Revoke a personal token](#revoke-a-personal-token) |
 | `DELETE /api/v1/me/tokens/current` | End the personal token that the request carries. An app ends its own at `/oauth/revoke`, a browser signs out |
 | `GET /api/v1/me/connections` | [List your connected apps](#list-connected-apps) |
@@ -354,7 +355,7 @@ The answer has up to 50 `artifacts`, the newest first, and `nextCursor`, which i
 
 ## Make a token that can only read
 
-In a browser session, `POST /api/v1/me/tokens` with `{"name": "Reader", "access": "read"}` makes a personal token that reads what you can read: artifacts, their sources, comments and data, also with the tools of an agent. It changes nothing, and it has no end date.
+`POST /api/v1/me/tokens` with `{"name": "Reader", "access": "read"}` makes a personal token that reads what you can read: artifacts, their sources, comments and data, also with the tools of an agent. It changes nothing. Send it from a browser session or with a token that has [`sign-ins`](#give-a-token-extra-powers), and see [Create a personal token](#create-a-personal-token) for when it ends.
 
 - **Check for `token-read` first** in the features of the server. An older server ignores `access` and makes a token with full access.
 - **A change is refused** with `403` and `{"code": "insufficient_scope", "scope": "artifacts:write"}`. A few addresses answer with the `400` or `401` that they give to everybody who may not change something there.
@@ -369,7 +370,7 @@ A personal token publishes and works with your artifacts. For more, ask for a sc
 
 | Scope | Opens | Role |
 | --- | --- | --- |
-| `sign-ins` | `GET /me/tokens`, `DELETE /me/tokens/<id>`, `GET /me/connections`, `DELETE /me/connections/<id>`, `POST /device/approve`, `GET /oauth/authorize`, `POST /oauth/decision` (without `/api/v1`), `DELETE /artifacts/<slug>/connectors/<name>/secret` | It is about your own account. For the key of a connector: you own the artifact |
+| `sign-ins` | `GET, POST /me/tokens`, `DELETE /me/tokens/<id>`, `GET /me/connections`, `DELETE /me/connections/<id>`, `POST /device/approve`, `GET /oauth/authorize`, `POST /oauth/decision` (without `/api/v1`), `DELETE /artifacts/<slug>/connectors/<name>/secret` | It is about your own account. For the key of a connector: you own the artifact |
 | `workspaces` | `GET, PATCH /workspaces/<workspaceId>`, `GET` of its `artifacts`, `GET, PUT` of its `members`, `sharing-defaults` and `viewer-access`; everything under `/authorization/` except `effective`, for a resource of the type `tenant` | Administrator of that workspace |
 | `admin` | Everything under `/admin/` except the download, the versions and the sharing of an artifact, `POST /workspaces`, enabling and disabling a workspace, and what `workspaces` opens, for every workspace. `GET /workspaces` lists all of them, and `isAdmin` in `GET /auth/me` can be `true` | [Administrator of the server](#administer-a-server) |
 | `artifacts` | Under `/admin/artifacts/<slug>/`: `download`, `versions`, `sharing`, `main-sharing`, `shares` and `bindings`, with a reason each time. Nothing else. An administrator of the server also needs `admin` to find artifacts | Administrator of the server. For everything but `download` and `versions` also of the workspace that the artifact is in |
@@ -379,9 +380,9 @@ All addresses start with `/api/v1`.
 - **Without the scope** you get `403` with `{"code": "insufficient_scope", "scope": "workspaces"}`. The scope is the word to ask for.
 - **With the scope but without the role** you get `403` with the code `role_required`. A new token does not help.
 - **For a role you may not know about** you get `404`, as for an ID that does not exist: `/authorization/bindings/<id>` for a role on a workspace you do not administer, and everything under `/authorization/` about an artifact you cannot open.
-- **Never, with any scope:** create a token without a device sign-in, give another program more than the token has, allow an app a full browser session, store or approve a connector's key, connect Google Docs or Linear, or open or change other people's artifacts and comments with `X-Management-Reason` or as an administrator. The one exception is what `artifacts` opens. The addresses under `/api/v1/artifacts/` stay closed, also with that scope. The tokens of apps gain nothing, and the tools of an agent only the two approvals below.
+- **Never, with any scope:** create a token with extra powers without a device sign-in, give another program more than the token has or for longer, allow an app a full browser session, store or approve a connector's key, connect Google Docs or Linear, or open or change other people's artifacts and comments with `X-Management-Reason` or as an administrator. The one exception is what `artifacts` opens. The addresses under `/api/v1/artifacts/` stay closed, also with that scope. The tokens of apps gain nothing. Of the tools of an agent, only those for [tokens and connected apps](MCP.md#tokens-and-connected-apps), the two approvals below, workspaces and workspace templates use a scope.
 - **The log names the token.** The server's log and the record of a workspace have `token` with its `id` and `name`, next to the person. It is `null` for a browser and in older entries. Every entry for a change made with a personal token has it, also without a scope: publishing, the main link, comments and data. Servers up to 0.3.9 leave it out for those.
-- **A personal token that its person ends, or that ends itself, is in the record** of the person's default workspace as `token.end`, and an app that they disconnect as `app.disconnect`. An approved device is there as `device.approve` and an app as `app.approve`, also from a browser. An app that ends its own access at `/oauth/revoke` is not. The target is its ID, and the reason has its name. Servers up to 0.3.9 do not record it.
+- **A personal token that its person ends, or that ends itself, is in the record** of the person's default workspace as `token.end`, and an app that they disconnect as `app.disconnect`. A new token made at `POST /me/tokens` is there as `token.create`, an approved device as `device.approve` and an app as `app.approve`, also from a browser. An app that ends its own access at `/oauth/revoke` is not. The target is its ID, and the reason has its name. Servers up to 0.3.9 do not record it.
 
 ### Approve a device or an app with a token
 
@@ -1139,7 +1140,7 @@ An empty code gives 400, a wrong code 403, a missing link 404, a body over 4096 
 These addresses work on your own account. You can use a browser session for all of them. For changes, the browser must send an `Origin` header that matches the server.
 
 - **Folders** also accept an ordinary personal token or an app token with `artifacts:write`.
-- To **list or revoke tokens and app connections**, you can also use a personal token with [`sign-ins`](#give-a-token-extra-powers). An app token cannot manage sign-ins.
+- To **list, create or revoke tokens and to list or disconnect apps**, you can also use a personal token with [`sign-ins`](#give-a-token-extra-powers). An app token cannot manage sign-ins.
 
 Success gives 200 unless stated otherwise. Times are milliseconds since the Unix epoch. See [errors](#errors-for-folders-and-sign-ins) below.
 
@@ -1205,6 +1206,19 @@ The answer includes all your folders and assignments. The counts cover just this
 | `tokens[].access` | string | `full`, or `read` for a token that can only read |
 | `tokens[].scopes[]` | string | One extra power. The list is empty for an ordinary token |
 | `tokens[].expiresAt` | integer or null | When it expires, or null for no expiry |
+
+### Create a personal token
+
+Send `POST /api/v1/me/tokens` with `{"name":"Reader","access":"read"}`. `name` has 1 to 80 characters. `access` is `full` if you leave it out. Success gives 201, and the secret is in no later answer. You can have 100 active tokens.
+
+The new token has no extra powers. Made in a browser, it has no end date. Made with a token that has `sign-ins`, it ends when that token does. Ending the first token does not end those it made: list them and end each one. Servers up to 0.6.6 refuse a token here with 401.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `token` | string | The secret. Keep it in private settings |
+| `id` | string | The id to revoke |
+| `access` | string | `full` or `read` |
+| `expiresAt` | integer or null | When it expires, or null for no expiry |
 
 ### Revoke a personal token
 
@@ -1580,7 +1594,6 @@ Only the web app uses these. They can change in any release. If you need one, [o
 - `POST /api/v1/artifacts/<slug>/data/runtime/publish`
 - `POST /api/v1/artifacts/<slug>/permissions`
 - `POST /api/v1/auth/logout`
-- `POST /api/v1/me/tokens`
 
 Retired, always answered with 410:
 
