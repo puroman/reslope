@@ -414,7 +414,10 @@ async function start() {
       }
       // Not earlier, because a sign-in that does not work out leaves the person signed out.
       await cleanUp.done(connection.id, "sign-out", "undo");
-      views.get(connection.id)?.reload();
+      const page = views.get(connection.id);
+      // An expired connection still owns its page. Retry keeps it only if it finished loading.
+      if (page && troubles.get(connection.id) === "expired") await page.retry();
+      else page?.reload();
       await settled(await servers.settle(connection));
     },
     hasEnded: async ({ id }) => ["signed-out", "expired"].includes(await sessionOf(id) ?? ""),
