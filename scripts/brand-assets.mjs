@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 
 import identity from "../packages/contracts/src/identity.json" with { type: "json" };
 import { drawings } from "./design/icons.mjs";
-import { markColor } from "./design/palette.mjs";
+import { markColor } from "../packages/contracts/src/look.mjs";
 
 /** The dots in the layered icon: the middle and the radius of each. The flat icons for phones show the same ones. */
 const dots = [...readFileSync("apps/mobile/assets/Reslope.icon/Assets/0-dots.svg", "utf8").matchAll(/M(\d+) (\d+)a(\d+) /g)].map(([, x, y, r]) => [Number(x) + Number(r), Number(y), Number(r)]);

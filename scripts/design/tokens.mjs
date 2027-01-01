@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import postcss from "postcss";
 import { tint } from "../../apps/desktop/src/app/tint.ts";
-import { checkDesktop, checkPairs, generate } from "./palette.mjs";
+import { checkDesktop, checkPairs, generate } from "../../packages/contracts/src/look.mjs";
 
 const design = new URL("../../packages/ui/design/", import.meta.url);
 

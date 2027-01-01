@@ -1,5 +1,5 @@
-import identity from "../../packages/contracts/src/identity.json" with { type: "json" };
-import browserColors from "../../packages/ui/design/browser-colors.json" with { type: "json" };
+import identity from "./identity.json" with { type: "json" };
+import browserColors from "./browser-colors.json" with { type: "json" };
 
 /** What an installation chooses. Everything else is the same everywhere. This file reads and writes nothing, so a page can show the result of a choice too. */
 const inputs = { accent: identity.color, theme: identity.theme };

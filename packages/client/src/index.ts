@@ -6,7 +6,8 @@ import type { ArtifactMetadata, BrowserAuthorization, BrowserAccount, BrowserIde
 import { commentScopeSchema } from "@reslope/contracts/discussions/contracts";
 import type { AnonymousFeedPage, ExploreFilters, ExplorePage, FeedFilters, FeedPage } from "@reslope/contracts/directory";
 import { serverVersion, type ServerFeature } from "@reslope/contracts/features";
-import { browserAnalytics, type PublicInstance } from "@reslope/contracts/instance";
+export { generate, markColor, type InstanceTheme } from "@reslope/contracts/look";
+import { browserAnalytics, isInstanceColor, isInstanceMark, isInstanceTheme, type PublicInstance } from "@reslope/contracts/instance";
 
 export class ArtifactApiError extends Error {
   readonly status: number;
@@ -195,8 +196,9 @@ export function createArtifactClient(options: { baseUrl: string; fetch?: typeof 
       const analytics = browserAnalytics(data.analytics);
       return {
         displayName: data.displayName,
-        // The path of a drawing and nothing else.
-        ...(typeof data.mark === "string" && /^[\d\s,.a-zA-Z+-]{1,4000}$/.test(data.mark) ? { mark: data.mark } : {}),
+        ...(isInstanceMark(data.mark) ? { mark: data.mark } : {}),
+        ...(isInstanceColor(data.color) ? { color: data.color } : {}),
+        ...(isInstanceTheme(data.theme) ? { theme: data.theme } : {}),
         ...serverVersion(data),
         ...(analytics ? { analytics } : {}),
         ...(typeof data.signInEnabled === "boolean" ? { signInEnabled: data.signInEnabled } : {}),
