@@ -12,6 +12,7 @@ describe("the way to a comment", () => {
   it("leads to its file, or to the first page of a document artifact", () => {
     expect(heading).toMatchObject({ path: "docs/a.html", marker: { threadId: "t1" } });
     expect(wholeFile).toMatchObject({ path: "docs/a.html", marker: null });
+    expect(on({ kind: "pdf", filePath: "preview.pdf" }).marker).toBeNull();
     const pdf = (filePath: string, packagePaths = false) => on({ kind: "pdf", filePath }, packagePaths).path;
     expect([pdf("preview.pdf"), pdf("original/report.pdf")]).toEqual(["index.html", "index.html"]);
     expect([pdf("report.pdf"), pdf("docs/original/a.pdf"), pdf("preview.pdf", true), pdf("original/report.pdf", true)])
@@ -35,7 +36,7 @@ it("looks for a comment in another version only by its words or its own page", (
   const of = (anchor: object) => carries({ schemaVersion: 1, filePath: "a.html", ...anchor } as CommentAnchor);
   expect(of({ kind: "html", selector: "p", quote: { exact: "Total" } })).toBe(true);
   expect(of({ kind: "html", selector: "p" })).toBe(false);
-  expect([of({ kind: "document" }), of({ kind: "pdf" }), of({ kind: "image" })]).toEqual([false, true, true]);
+  expect([of({ kind: "document" }), of({ kind: "pdf" }), of({ kind: "image" })]).toEqual([false, false, true]);
 });
 
 describe("the address of a comment", () => {

@@ -4,7 +4,6 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "prebuild": "bun ../../scripts/sync-pdfjs.mjs",
     "build": "bun ../../node_modules/typescript-compiler/bin/tsc --project tsconfig.json && bun build.mjs",
     "start": "cd ../.. && bun apps/api/dist/server.mjs",
     "test:transport": "bun test --timeout 120000 ./test/*.test.mts",
@@ -23,7 +22,7 @@
     "hono": "4.13.28",
     "jose": "6.2.12",
     "parse5": "8.1.1",
-    "pdfjs-dist": "6.3.289",
+    "@hyzyla/pdfium": "3.0.1",
     "pg": "8.23.0",
     "posthog-node": "5.74.0",
     "sharp": "0.35.5",

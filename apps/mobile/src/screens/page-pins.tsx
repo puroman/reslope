@@ -33,7 +33,7 @@ export function usePins(comments: Discussions, on: boolean, listed: boolean): { 
   if (!shown || !overview) return {};
   const ended = new Set([...list?.gone ?? [], ...list?.undo ? [list.undo.thread.id] : []]);
   // In another version a place without its words could be anything.
-  const pins = [...(JSON.parse(begun) as PlacedDraft[]).map(draftPin), ...allPins(listed && list ? list.rows : [], overview, ended).filter(({ anchor, versionId }) => anchor.kind !== "document" && (versionId === comments.version || carries(anchor)))];
+  const pins = [...(JSON.parse(begun) as PlacedDraft[]).map(draftPin), ...allPins(listed && list ? list.rows : [], overview, ended).filter(({ anchor, versionId }) => anchor.kind !== "document" && anchor.kind !== "pdf" && (versionId === comments.version || carries(anchor)))];
   return { pins: pins.length ? pins : undefined, selected: listed ? list?.selected?.thread.id : undefined };
 }
 

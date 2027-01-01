@@ -27,8 +27,6 @@ function resource(path: string) {
       target</a>
     <form><input value="PRIVATE_VALUE"><textarea>PRIVATE_FORM</textarea></form>
     <div style="height:1200px"></div>
-    <canvas data-comment-page="2" data-comment-file="preview.pdf" data-comment-rotation="90"
-      width="400" height="200" style="display:block;margin:20px"></canvas>
     <img src="pixel.svg" style="display:block;width:400px;height:400px;object-fit:contain">`;
   return `<!doctype html><head><base href="${origin}/${folder}">${script}</head><body style="margin:0">${body}</body>`;
 }
@@ -241,16 +239,6 @@ describe.skipIf(!process.env.E2E_CHROME)("Comments inside the sandbox", () => {
     await select();
     return (await media.boundingBox())!;
   }
-  it("reverses page rotation after scrolling and reprojects the pin when the PDF shrinks", async () => {
-    const { x, y } = await surface("canvas");
-    await page.mouse.click(x + 100, y + 100);
-    const { anchor } = await receive("selected");
-    expect(anchor).toMatchObject({ kind: "pdf", page: 2, region: { kind: "point", point: { x: .5, y: .75 } } });
-    await locate(anchor);
-    await frame.$eval("canvas", node => { node.style.width = "200px"; });
-    await pins([{ threadId: "stop", anchor }]);
-    await placed(([place]) => place?.threadId === "stop" && place.edge > 0);
-  });
   it("measures a dragged rectangle against the image inside the letterbox", async () => {
     const { x, y } = await surface("img");
     await page.mouse.move(x + 80, y + 140);

@@ -184,8 +184,7 @@ async function assertRuntime(image: any, files: any) {
 
 test("image dependency isolation and required runtime files", async () => {
   await Promise.all([
-    assertRuntime(apiImage, ["dist-archive/reader", "apps/api/dist/server.mjs", "public/vendor/pdfjs/pdf.worker.min.mjs",
-      "public/vendor/pdfjs/LICENSE", "src/content/llms.txt", "skills/reslope/SKILL.md"]),
+    assertRuntime(apiImage, ["dist-archive/reader", "apps/api/dist/server.mjs", "src/content/llms.txt", "skills/reslope/SKILL.md"]),
     assertRuntime(webImage, ["apps/web/dist/client/.vite/manifest.json", "apps/web/dist/server/entry.server.js",
       "apps/web/dist/client/THIRD-PARTY.txt", "apps/web/dist/client/platform/icon.png"]),
   ]);
@@ -211,8 +210,6 @@ for (const prefix of ["", "/team/artifacts"]) {
     await expectStatus(await http("/?scope=public", { headers: { accept: "application/vnd.reslope.shell+json" } }), 200);
     await expectStatus(await http("/icon.png"), 200);
     await expectStatus(await http("/brand/social.png", { headers: { range: "bytes=0-9" } }), 206);
-    const worker = await expectStatus(await http("/vendor/pdfjs/pdf.worker.min.mjs", { method: "HEAD" }), 200);
-    assert.equal(worker.headers.get("access-control-allow-origin"), "*");
     await expectStatus(await http("/_next/static/missing.js"), 404);
     for (const [path, property, value] of [
       ["/.well-known/oauth-authorization-server" + prefix, "issuer", base],

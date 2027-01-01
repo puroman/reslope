@@ -191,7 +191,7 @@ reader | Read a thread | GET /api/v1/artifacts/{slug}/comments/{threadId}, GET /
 reader | Read the exact context of a comment | GET /api/v1/artifacts/{slug}/comments/{threadId}/agent-context | comments context | reslope_comment_context
 reader | Download an image from a comment | GET /api/v1/artifacts/{slug}/comments/attachments/{id} | comments image --out --force | reslope_comment_image
 reader | Start a thread | POST /api/v1/artifacts/{slug}/comments | comments add --file --request-id --share-id | -
-reader | Comment on an exact place: a quote, a point in a picture, a page of a PDF | POST /api/v1/artifacts/{slug}/comments | comments add --quote --at --page | -
+reader | Comment on an exact place: a quote or a point in a picture | POST /api/v1/artifacts/{slug}/comments | comments add --quote --at | -
 reader | Reply | POST /api/v1/artifacts/{slug}/comments/{threadId}/messages | comments reply --request-id | reslope_comment_result
 reader | Edit my message | PATCH /api/v1/artifacts/{slug}/comments/{threadId}/messages/{messageId} | comments edit | -
 reader | Delete a message | DELETE /api/v1/artifacts/{slug}/comments/{threadId}/messages/{messageId} | comments delete --yes --dry-run | -
@@ -284,7 +284,7 @@ server admin | Check that the server is up and ready | GET /healthz, GET /readyz
 - | Browser session: the web app's own cookie | POST /api/v1/auth/app-session, POST /api/v1/auth/logout, POST /api/v1/me/tokens, GET /api/v1/notifications/{id}, POST /api/v1/artifacts/{slug}/permissions, GET /api/v1/artifacts/{slug}/preview-address | not an ability | -
 - | Reader protocol for a signed-in person's own data and sharing confirmation | POST /api/v1/artifacts/{slug}/data/personal | not an ability | -
 - | Runtime: called by a published page itself | POST /api/v1/artifacts/{slug}/data/runtime, POST /api/v1/artifacts/{slug}/data/runtime/publish | not an ability | -
-- | Pictures and files for link previews and pages | GET /api/thumbnail-render/{slug}, POST /api/thumbnail-render/{slug}, GET /api/icons/{slug}, GET /vendor/pdfjs/* | not an ability | -
+- | Pictures and files for link previews and pages | GET /api/thumbnail-render/{slug}, POST /api/thumbnail-render/{slug}, GET /api/icons/{slug} | not an ability | -
 - | Called by Slack | POST /api/slack/events | not an ability | -
 - | Documents for agents: the same text as reslope skill | GET /AGENTS.md, GET /llms.txt | not an ability | -
 - | Retired, always answers 410 | POST /api/v1/artifacts/{slug}/claim, DELETE /api/v1/artifacts/{slug}/ownership | not an ability | -

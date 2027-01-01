@@ -18,7 +18,7 @@ Keep deployment-specific notes with the operator.
 ## Before handoff
 
 Run `bun run test` without services and `make test-pg` for PostgreSQL. For browser and
-conversion checks use `E2E_CHROME=… bun --bun vitest run test/document-viewer.browser.test.ts`
+conversion checks use `E2E_CHROME=… bun --bun vitest run test/comment-preview.browser.test.ts`
 and `RESLOPE_GOTENBERG_URL=… bun --bun vitest run test/document-convert.integration.test.ts`.
 Run `bun run check:readme` after editing the README.
 

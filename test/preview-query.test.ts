@@ -241,9 +241,14 @@ describe("A PDF linked from a web page", () => {
   }
 
   it("opens the viewer in a sandboxed frame without same-origin access", async () => {
-    const page = await preview(await programme(), path, "", frame);
+    const segment = await programme(), page = await preview(segment, path, "", frame);
     expect(page.headers.get("content-type")).toContain("text/html");
-    expect(await page.text()).toContain('id="doc-config"');
+    expect(await page.text()).toContain('src="docs/%E6%8A%A5%E5%91%8A.pdf?__artifact_inline=1"');
+    const inline = await preview(segment, path, "?__artifact_inline=1", frame);
+    expect(inline.headers.get("content-type")).toBe("application/pdf");
+    expect(inline.headers.get("content-disposition")).toBeNull();
+    expect(inline.headers.get("content-security-policy")).toContain("sandbox");
+    expect(await inline.text()).toBe(pdf);
     const policy = page.headers.get("content-security-policy");
     expect(policy).toContain("sandbox");
     expect(policy).not.toContain("allow-same-origin");

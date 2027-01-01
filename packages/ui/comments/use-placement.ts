@@ -98,7 +98,7 @@ export function usePlacement({ frameRef, scope: current, filePath, packagePaths 
       else {
         const next = goalOf(detail, newest), here = !other || (next.path === visit!.back && next.marker !== null && carries(next.marker.anchor));
         goal.current = here ? next : { path: visit!.back, marker: null, opened: false };
-        setNotice(here || detail.thread.anchor.kind === "document" ? null : "lost");
+        setNotice(here || !next.marker ? null : "lost");
         setVisit({ ...visit!, older: null });
       }
     },

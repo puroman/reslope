@@ -59,7 +59,7 @@ bun run --cwd apps/api start
 
 The feed accepts a browser session or user bearer and returns 401 when there is no authenticated account. Configure the gateway to serve the login and callback paths on the same public origin as the web app. SSR forwards the request cookie and the public scheme only for the authenticated feed. Explore, instance settings, and the older `GET /api/v1/artifacts` are viewer-independent. The OpenAPI contract is generated with `bun run generate:openapi`.
 
-For an image with the standalone production dependencies, launch `bun apps/api/dist/server.mjs` from the project root. Keep `src/content/` and `skills/reslope/` available there for MCP resources and agent documents. Include the generated `public/vendor/pdfjs/` directory for document previews. The default native archive executable is `dist-archive/reader`, built with the system C compiler and libarchive headers. `RESLOPE_ARCHIVE_READER` can point to an installed executable.
+For an image with the standalone production dependencies, launch `bun apps/api/dist/server.mjs` from the project root. Keep `src/content/` and `skills/reslope/` available there for MCP resources and agent documents. The default native archive executable is `dist-archive/reader`, built with the system C compiler and libarchive headers. `RESLOPE_ARCHIVE_READER` can point to an installed executable.
 
 ## Publication recovery
 

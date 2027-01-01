@@ -229,7 +229,7 @@ it("limits renderer reads and refuses stale or mismatched data images", async ()
   expect(await renderThumbnail(site.id, version.id)).toBe("ready");
   const capture = requests.at(-1)!.url;
   expect(new URL(capture).pathname).toContain("/api/thumbnail-render/");
-  const app = previewRoutes("");
+  const app = previewRoutes();
   const read = (body: unknown, url = capture) => app.request(url, {
     method: "POST", headers: owner.headers, body: JSON.stringify(body),
   });
@@ -295,7 +295,7 @@ it("invalidates committed data images without notification and cleans replaced o
   await flushThumbnailsForTests();
   const storage = getThumbnails();
   const url = `${origin}/api/thumbnails/${site.slug}?v=${version.id}`;
-  const app = previewRoutes("");
+  const app = previewRoutes();
   expect((await app.request(url)).status).toBe(200); // committed empty state
 
   const set = (value: number) => store.write(site.id, { writes: [{ action: "set", path: "docs/one", data: { value } }] });
