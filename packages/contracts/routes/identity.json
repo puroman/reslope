@@ -306,7 +306,7 @@
     "/api/auth/backchannel-logout": {
       "post": {
         "operationId": "endIdentityProviderSession",
-        "x-agent": {"exempt": {"reason": "No MCP tool implements endIdentityProviderSession.", "issue": 1252, "expires": "2027-04-01"}},
+        "x-agent": {"permanent": {"category": "protocol", "reason": "Processes signed OIDC back-channel logout notifications."}},
         "responses": {
           "200": {
             "description": "Sessions with this verified OIDC sid were revoked.",
@@ -621,7 +621,7 @@
     "/oauth/register": {
       "post": {
         "operationId": "registerOauthClient",
-        "x-agent": {"exempt": {"reason": "No MCP tool implements registerOauthClient.", "issue": 1252, "expires": "2027-04-01"}},
+        "x-agent": {"permanent": {"category": "protocol", "reason": "Registers OAuth clients dynamically."}},
         "responses": {
           "201": {
             "description": "The client as registered.",
@@ -781,7 +781,7 @@
     "/oauth/token": {
       "post": {
         "operationId": "exchangeOauthToken",
-        "x-agent": {"exempt": {"reason": "No MCP tool implements exchangeOauthToken.", "issue": 1252, "expires": "2027-04-01"}},
+        "x-agent": {"permanent": {"category": "protocol", "reason": "Exchanges OAuth grants for tokens."}},
         "responses": {
           "200": {
             "description": "Access and, where applicable, refresh token.",
@@ -865,7 +865,7 @@
     "/oauth/revoke": {
       "post": {
         "operationId": "revokeOauthToken",
-        "x-agent": {"exempt": {"reason": "No MCP tool implements revokeOauthToken.", "issue": 1252, "expires": "2027-04-01"}},
+        "x-agent": {"permanent": {"category": "protocol", "reason": "Revokes OAuth tokens."}},
         "responses": {
           "200": {
             "description": "An empty answer, also for an unknown token or one of another client."
@@ -954,7 +954,7 @@
     "/oauth/userinfo": {
       "get": {
         "operationId": "readOauthUserInfo",
-        "x-agent": {"exempt": {"reason": "No MCP tool implements readOauthUserInfo.", "issue": 1252, "expires": "2027-04-01"}},
+        "x-agent": {"permanent": {"category": "protocol", "reason": "Returns OIDC claims to an authenticated client via GET."}},
         "responses": {
           "200": {
             "description": "Claims bound to the granted identity scopes.",
@@ -995,7 +995,7 @@
       },
       "post": {
         "operationId": "requestOauthUserInfo",
-        "x-agent": {"exempt": {"reason": "No MCP tool implements requestOauthUserInfo.", "issue": 1252, "expires": "2027-04-01"}},
+        "x-agent": {"permanent": {"category": "protocol", "reason": "Returns OIDC claims to an authenticated client via POST."}},
         "responses": {
           "200": {
             "description": "Claims bound to the granted identity scopes.",
@@ -1049,7 +1049,7 @@
     "/.well-known/oauth-authorization-server": {
       "get": {
         "operationId": "discoverAuthorizationServer",
-        "x-agent": {"exempt": {"reason": "No MCP tool implements discoverAuthorizationServer.", "issue": 1252, "expires": "2027-04-01"}},
+        "x-agent": {"permanent": {"category": "protocol", "reason": "Publishes OAuth authorization server metadata."}},
         "responses": {
           "200": {
             "description": "OAuth Authorization Server Metadata.",
@@ -1068,7 +1068,7 @@
     "/.well-known/openid-configuration": {
       "get": {
         "operationId": "discoverOpenIdConfiguration",
-        "x-agent": {"exempt": {"reason": "No MCP tool implements discoverOpenIdConfiguration.", "issue": 1252, "expires": "2027-04-01"}},
+        "x-agent": {"permanent": {"category": "protocol", "reason": "Publishes OIDC discovery metadata."}},
         "responses": {
           "200": {
             "description": "OpenID discovery for the site's authorization server.",
@@ -1087,7 +1087,7 @@
     "/.well-known/oauth-protected-resource": {
       "get": {
         "operationId": "discoverLegacyMcpResource",
-        "x-agent": {"exempt": {"reason": "No MCP tool implements discoverLegacyMcpResource.", "issue": 1252, "expires": "2027-04-01"}},
+        "x-agent": {"permanent": {"category": "protocol", "reason": "Serves MCP resource metadata at the legacy discovery URL."}},
         "responses": {
           "200": {
             "description": "The legacy MCP protected resource metadata.",
@@ -1106,7 +1106,7 @@
     "/.well-known/oauth-protected-resource/mcp": {
       "get": {
         "operationId": "discoverMcpResource",
-        "x-agent": {"exempt": {"reason": "No MCP tool implements discoverMcpResource.", "issue": 1252, "expires": "2027-04-01"}},
+        "x-agent": {"permanent": {"category": "protocol", "reason": "Publishes OAuth protected resource metadata for MCP."}},
         "responses": {
           "200": {
             "description": "MCP audience and recognized authorization server.",
@@ -1125,7 +1125,7 @@
     "/.well-known/oauth-protected-resource/api": {
       "get": {
         "operationId": "discoverApiResource",
-        "x-agent": {"exempt": {"reason": "No MCP tool implements discoverApiResource.", "issue": 1252, "expires": "2027-04-01"}},
+        "x-agent": {"permanent": {"category": "protocol", "reason": "Publishes OAuth protected resource metadata for the API."}},
         "responses": {
           "200": {
             "description": "Explicit API audience and recognized authorization server for native clients.",
@@ -1144,7 +1144,7 @@
     "/oauth/jwks": {
       "get": {
         "operationId": "readOauthKeys",
-        "x-agent": {"exempt": {"reason": "No MCP tool implements readOauthKeys.", "issue": 1252, "expires": "2027-04-01"}},
+        "x-agent": {"permanent": {"category": "protocol", "reason": "Publishes the issuer’s JSON Web Key Set."}},
         "responses": {
           "200": {
             "description": "Public keys for the authorization server. Access tokens are opaque.",
