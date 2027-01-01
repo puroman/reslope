@@ -8422,7 +8422,7 @@
     "/api/v1/workspaces": {
       "get": {
         "operationId": "readTenants",
-        "x-agent": {"exempt": {"reason": "CLI `reslope workspace list` covers this operation. No equivalent MCP tool.", "issue": 1246, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_workspaces", "cli": "workspace list"},
         "summary": "Read workspaces visible to the caller",
         "security": [
           {
@@ -8490,7 +8490,7 @@
       },
       "post": {
         "operationId": "createTenants",
-        "x-agent": {"exempt": {"reason": "CLI `reslope workspace create` covers this operation. No equivalent MCP tool.", "issue": 1246, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_workspace_create", "cli": "workspace create"},
         "summary": "Create workspaces visible to the caller",
         "security": [
           {
@@ -8629,7 +8629,7 @@
     "/api/v1/workspaces/{workspaceId}": {
       "patch": {
         "operationId": "updateTenant",
-        "x-agent": {"exempt": {"reason": "CLI `reslope workspace rename` covers this operation. No equivalent MCP tool.", "issue": 1246, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_workspace_update", "cli": "workspace rename"},
         "summary": "Update workspace details",
         "security": [
           {
@@ -8749,7 +8749,7 @@
       },
       "get": {
         "operationId": "readTenant",
-        "x-agent": {"exempt": {"reason": "CLI `reslope workspace show` covers this operation. No equivalent MCP tool.", "issue": 1246, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_workspace_get", "cli": "workspace show"},
         "summary": "Read workspace details",
         "security": [
           {
@@ -8939,7 +8939,7 @@
     "/api/v1/workspaces/{workspaceId}/artifacts": {
       "get": {
         "operationId": "findTenantArtifacts",
-        "x-agent": {"exempt": {"reason": "CLI `reslope workspace artifacts` covers this operation. No equivalent MCP tool.", "issue": 1246, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_workspace_artifacts", "cli": "workspace artifacts"},
         "summary": "Find an artifact in a workspace, for its administrator",
         "security": [
           {
@@ -9088,7 +9088,7 @@
     "/api/v1/workspaces/{workspaceId}/members": {
       "get": {
         "operationId": "readTenantMembers",
-        "x-agent": {"exempt": {"reason": "CLI `reslope workspace members list` covers this operation. No equivalent MCP tool.", "issue": 1246, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_workspace_members", "cli": "workspace members list"},
         "summary": "Read workspace membership",
         "security": [
           {
@@ -9229,7 +9229,7 @@
       },
       "put": {
         "operationId": "setTenantMembers",
-        "x-agent": {"exempt": {"reason": "CLI `reslope workspace members add` covers this operation. No equivalent MCP tool.", "issue": 1246, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_workspace_member_set", "cli": "workspace members add"},
         "summary": "Set workspace membership",
         "security": [
           {
@@ -9389,7 +9389,7 @@
     "/api/v1/workspaces/{workspaceId}/sharing-defaults": {
       "get": {
         "operationId": "readTenantSharingDefaults",
-        "x-agent": {"exempt": {"reason": "CLI `reslope workspace defaults show` covers this operation. No equivalent MCP tool.", "issue": 1246, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_workspace_defaults", "cli": "workspace defaults show"},
         "summary": "Read workspace sharing defaults",
         "security": [
           {
@@ -9492,7 +9492,7 @@
       },
       "put": {
         "operationId": "setTenantSharingDefaults",
-        "x-agent": {"exempt": {"reason": "CLI `reslope workspace defaults set` covers this operation. No equivalent MCP tool.", "issue": 1246, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_workspace_defaults_set", "cli": "workspace defaults set"},
         "summary": "Set workspace sharing defaults",
         "security": [
           {
@@ -9637,7 +9637,7 @@
     "/api/v1/workspaces/{workspaceId}/viewer-access": {
       "get": {
         "operationId": "readTenantViewerAccess",
-        "x-agent": {"exempt": {"reason": "CLI `reslope workspace defaults show` covers this operation. No equivalent MCP tool.", "issue": 1246, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_workspace_defaults", "cli": "workspace defaults show"},
         "summary": "Read whether viewers may edit a workspace's artifacts",
         "security": [
           {
@@ -9750,7 +9750,7 @@
       },
       "put": {
         "operationId": "setTenantViewerAccess",
-        "x-agent": {"exempt": {"reason": "CLI `reslope workspace defaults set` covers this operation. No equivalent MCP tool.", "issue": 1246, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_workspace_defaults_set", "cli": "workspace defaults set"},
         "summary": "Set whether viewers may edit a workspace's artifacts",
         "security": [
           {

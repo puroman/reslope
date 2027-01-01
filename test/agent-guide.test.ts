@@ -48,7 +48,9 @@ it("keeps the guide under 8 KB and mentions every tool an agent calls directly",
   const guide = getAgentGuide(origin);
   expect(Buffer.byteLength(guide)).toBeLessThan(8 * 1024);
   const names = new Set<string>([...mcpTools, ...dataMcpTools].map(([name]) => name));
-  const direct = [...names].filter((name) => !name.startsWith("reslope_upload_") && name !== "reslope_guide");
+  // The guide names these administrator tools as one family. Their own descriptions say the rest.
+  expect(guide).toContain("`reslope_workspace_*`");
+  const direct = [...names].filter((name) => !/^reslope_(?:upload|workspace)_/.test(name) && name !== "reslope_guide");
   for (const name of direct) expect(guide, name).toContain(name);
   const bare = [...guide.matchAll(/`([a-z_]+)`/g)].map((m) => m[1]).filter((word) => word.includes("_") && names.has(`reslope_${word}`));
   expect(bare).toEqual([]);

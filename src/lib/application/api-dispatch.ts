@@ -14,6 +14,7 @@ function routes({ slug, versionId, file, threadId, shareId, key, name }: Require
   const templates = "/api/v1/templates", template = templates + "/" + encodeURIComponent(slug);
   const item = "/api/v1/artifacts/" + encodeURIComponent(slug);
   const thread = item + "/comments/" + encodeURIComponent(threadId);
+  const workspace = "/api/v1/workspaces/" + encodeURIComponent(key);
   return {
     share_revoke: async () => ["DELETE", `${item}/shares/${encodeURIComponent(shareId)}`, (await import("./share-item")).DELETE] as const,
     visibility: async () => ["GET", `${item}/sharing`, (await import("./sharing")).GET] as const,
@@ -77,6 +78,17 @@ function routes({ slug, versionId, file, threadId, shareId, key, name }: Require
     data_describe: async () => ["GET", `${item}/data`, (await import("./artifact-data")).describe] as const,
     data_read: async () => ["POST", `${item}/data/read`, (await import("./artifact-data")).read] as const,
     data_write: async () => ["POST", `${item}/data/write`, (await import("./artifact-data")).write] as const,
+    workspaces: async () => ["GET", "/api/v1/workspaces", (await import("./account/organisations")).list] as const,
+    workspace_create: async () => ["POST", "/api/v1/workspaces", (await import("./account/organisations")).create] as const,
+    workspace_get: async () => ["GET", workspace, (await import("./account/organisations")).details] as const,
+    workspace_update: async () => ["PATCH", workspace, (await import("./account/organisations")).edit] as const,
+    workspace_artifacts: async () => ["GET", `${workspace}/artifacts`, (await import("./account/organisations")).artifacts] as const,
+    workspace_members: async () => ["GET", `${workspace}/members`, (await import("./account/organisations")).members] as const,
+    workspace_member_set: async () => ["PUT", `${workspace}/members`, (await import("./account/organisations")).changeMember] as const,
+    workspace_sharing: async () => ["GET", `${workspace}/sharing-defaults`, (await import("./account/tenant-sharing-defaults")).GET] as const,
+    workspace_sharing_set: async () => ["PUT", `${workspace}/sharing-defaults`, (await import("./account/tenant-sharing-defaults")).PUT] as const,
+    workspace_viewers: async () => ["GET", `${workspace}/viewer-access`, (await import("./account/tenant-viewer-access")).GET] as const,
+    workspace_viewers_set: async () => ["PUT", `${workspace}/viewer-access`, (await import("./account/tenant-viewer-access")).PUT] as const,
     upload_start: async () => ["POST", "/api/v1/uploads", (await import("./uploads")).POST] as const,
     upload_commit: async () => ["POST", `/api/v1/uploads/${encodeURIComponent(versionId)}/commit`, (await import("./upload-commit")).POST] as const,
     upload_file: async () => ["PUT", `/api/v1/uploads/${encodeURIComponent(versionId)}/files/${file.split("/").map(encodeURIComponent).join("/")}`, (await import("./upload-file")).PUT] as const,
@@ -128,7 +140,7 @@ export async function callApi(source: Request, op: Operation, args: Arguments = 
   const body = payload instanceof FormData ? await new Response(payload).blob() : payload;
   const request = apiRequest(source, route, method, body, options);
   if (payload instanceof FormData && body instanceof Blob) request.headers.set("content-length", String(body.size));
-  const response = await handle(request, { params: Promise.resolve({ ...params, id: key, relpath: file.split("/") }) });
+  const response = await handle(request, { params: Promise.resolve({ ...params, id: key, workspaceId: key, relpath: file.split("/") }) });
   const result = await response.json();
   if (!response.ok) throw new ApplicationResponseError(response.status, result, Number(response.headers.get("retry-after")) || undefined);
   options?.observe?.(response);
