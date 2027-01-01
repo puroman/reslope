@@ -8,7 +8,7 @@ import { disclosure, hint, small } from "./classes";
 import { PolicySummary } from "./policy-fields";
 
 const SOURCES: Record<SharingImpact["source"], string> = {
-  folder: "Follows the folder {name}", all: "Follows your shared library", default: "Follows your defaults", manual: "Follows your defaults",
+  folder: "Follows the collection {name}", all: "Follows your shared library", default: "Follows your defaults", manual: "Follows your defaults",
 };
 
 const cell = "border-b border-border p-2 text-start align-top";
