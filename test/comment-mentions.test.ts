@@ -107,6 +107,15 @@ describe("Candidate search", () => {
     expect(canRead).toHaveBeenCalledTimes(20);
   });
 
+  it("finds an eligible commenter behind a full page of viewers under the members policy", async () => {
+    const { site, search } = await conversation();
+    await sql("UPDATE site_comment_settings SET main_policy='members',reader_access=0 WHERE site_id=$1", [site.id]);
+    for (let n = 0; n < limit; n++) await putUserSiteRole(sql, site.id, (await account("Viewer " + n)).id, "viewer", null);
+    const member = await account("Willow");
+    await putUserSiteRole(sql, site.id, member.id, "commenter", null);
+    expect((await search()).items).toEqual([{ userId: member.id, label: "Willow" }]);
+  });
+
   it("reserves a place for a current member ahead of former writers", async () => {
     const { site, join, search } = await conversation();
     for (let n = 0; n < limit; n++) await join(await account("Past " + n));
