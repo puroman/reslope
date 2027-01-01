@@ -120,7 +120,7 @@ export function Submenu({ label, icon, children }: Pick<ItemContent, "label" | "
     </BaseMenu.SubmenuTrigger>
     <BaseMenu.Portal>
       <BaseMenu.Positioner {...popupPositioner} sideOffset={2} alignOffset={-4}>
-        <BaseMenu.Popup className={popupVariants({ content: "menu", className: "max-h-[min(24rem,var(--available-height))]" })}>{children}</BaseMenu.Popup>
+        <BaseMenu.Popup className={popupVariants({ content: "menu", className: "max-h-[min(--spacing(96),var(--available-height))]" })}>{children}</BaseMenu.Popup>
       </BaseMenu.Positioner>
     </BaseMenu.Portal>
   </BaseMenu.SubmenuRoot>;

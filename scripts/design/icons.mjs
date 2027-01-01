@@ -8,6 +8,7 @@ const TEXT_MUTED = "#a9a5a0";
 const GLYPH = 0.6; // sparkle box as a share of the tile edge
 const GLYPH_SMALL = 0.72; // optical size for the favicon and the 16–48px icons, where 0.6 reads as a speck
 const SCALE_ANDROID = 0.7; // the phone icon inside the Android picture. Every corner of the mark stays in the circle that no shape touches
+const GLASS_SHAPES = "M8.94 1L21.7 5.64L17.06 18.4L4.3 13.76ZM9.56 15.99L21.7 8.98L21.7 23ZM2.3 12.6a6.15 6.15 0 1 1 12.3 0a6.15 6.15 0 1 1-12.3 0Z"; // the square, the triangle and the circle in Reslope.icon
 const RADIUS = 0.25; // tile corner radius as a share of the tile edge
 
 export function drawings({ name, mark, color, badgeWidth, dots }) {
@@ -28,6 +29,8 @@ export function drawings({ name, mark, color, badgeWidth, dots }) {
   // Android cuts its own shape out of the picture and shows at least a circle two thirds wide, so the phone icon is drawn smaller. Only dots that no shape cuts stay.
   const inAndroid = (size, inside) => picture(size, `<g transform="translate(${size / 2} ${size / 2}) scale(${size / 1024 * SCALE_ANDROID}) translate(-512 -512)">${inside}</g>`);
   const android = (size, fill) => inAndroid(size, phoneMark(fill));
+  /** The same place and size as `android`, with the shapes cut out of a picture of the layered icon. The outlines are those in Reslope.icon, without the gaps of the flat mark. */
+  const androidGlass = (size, icon) => inAndroid(size, `<clipPath id="shapes"><path transform="translate(165 179.4) scale(28)" d="${GLASS_SHAPES}"/></clipPath><image width="1024" height="1024" clip-path="url(#shapes)" href="data:image/png;base64,${icon.toString("base64")}"/>`);
   const androidCanvas = size => inAndroid(size, phoneDots(dots.filter(([x, y, r]) => (Math.hypot(x - 512, y - 512) + r) * SCALE_ANDROID < 1024 / 3 - 8)));
   // In a browser tab every pixel counts, and a mark with its own colors reads on light and dark tabs. One color needs the tile behind it.
   const small = size => typeof mark === "string" ? square(size, { glyph: GLYPH_SMALL }) : bare(size);
@@ -54,5 +57,5 @@ export function drawings({ name, mark, color, badgeWidth, dots }) {
   <text x="${8 + 66}" y="${6 + 42}" font-family="Inter" font-weight="600" font-size="29" letter-spacing="-.5" fill="${TEXT}">${label}</text>
 </svg>`;
 
-  return { square, phone, android, androidCanvas, iconSvg, social, badge, small };
+  return { square, phone, android, androidGlass, androidCanvas, iconSvg, social, badge, small };
 }

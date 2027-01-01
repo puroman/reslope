@@ -63,7 +63,7 @@ const modeClass = {
   /* Until the reader moves it, it hangs from the lower corner and only grows upwards. */
   float: cn("border border-border shadow-(--shadow-lg)", panelSurface, "left-0 h-[var(--panel-height,auto)] rounded-xl transition-[opacity,scale] not-data-put:transition-[opacity,scale,max-height]", smoothly, quickly,
     "starting:scale-98 starting:opacity-0 in-data-leaving:scale-98 in-data-leaving:opacity-0",
-    "not-data-put:bottom-2 not-data-put:max-h-[max(200px,calc(100dvh-var(--reader-top)-var(--space-3)))] not-data-put:[translate:var(--panel-left)_0]",
+    "not-data-put:bottom-2 not-data-put:max-h-[max(--spacing(50),calc(100dvh-var(--reader-top)-var(--space-3)))] not-data-put:[translate:var(--panel-left)_0]",
     "data-put:top-0 data-put:max-h-[var(--panel-max-height,none)] data-put:[translate:var(--panel-left)_var(--panel-top)]"),
   dock: cn("top-(--reader-top) left-0 transition-[top,transform]", smoothly, "bottom-0 border-border", panelSurface,
     "starting:[transform:translateX(var(--dock-from))] in-data-leaving:[transform:translateX(var(--dock-from))]",
@@ -72,7 +72,7 @@ const modeClass = {
      Fully open it takes the whole window. Above a keyboard in a low window it needs that room too. */
   sheet: cn("border border-border shadow-(--shadow-lg)", panelSurface, sheetPlace, "ps-[env(safe-area-inset-left)] pe-[env(safe-area-inset-right)] h-[48%] max-h-(--sheet-most) transition-[height,max-height,translate] duration-(--duration-slow) ease-(--ease-out) data-pulled:transition-none [--sheet-most:calc(var(--comment-viewport-height,100dvh)-var(--reader-top))]", quickly,
     "starting:[translate:0_100%] in-data-leaving:[translate:0_100%]",
-    "data-[detent=full]:h-(--sheet-most) data-[detent=full]:rounded-none data-[detent=mini]:h-[max(168px,30%)] not-data-[detent=typing]:min-h-fit data-[detent=typing]:h-auto data-[detent=typing]:max-h-(--comment-viewport-height)"),
+    "data-[detent=full]:h-(--sheet-most) data-[detent=full]:rounded-none data-[detent=mini]:h-[max(--spacing(42),30%)] not-data-[detent=typing]:min-h-fit data-[detent=typing]:h-auto data-[detent=typing]:max-h-(--comment-viewport-height)"),
 };
 const behindClass = "fixed inset-x-0 top-(--reader-top) bottom-0 z-(--layer-header)";
 const gripClass = "activity-grip absolute z-3 touch-none focus-visible:bg-ring";

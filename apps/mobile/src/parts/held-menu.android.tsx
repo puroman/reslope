@@ -17,12 +17,12 @@ export function HeldMenu({ onPress, signs = [], items, onItem, dots, button, chi
       {cloneElement(children, { onPress, onLongPress: show })}
       {dots && (
         // TalkBack has the card's own actions, so it does not stop here.
-        <Pressable importantForAccessibility="no-hide-descendants" onPress={show} android_ripple={ripple} className={`absolute items-center justify-center gap-[3px] ${dots === "row" ? "inset-y-0 right-0 w-12" : "right-[-14px] bottom-0 h-12 w-11"}`}>
+        <Pressable importantForAccessibility="no-hide-descendants" onPress={show} android_ripple={ripple} className={`absolute items-center justify-center gap-0.75 ${dots === "row" ? "inset-y-0 right-0 w-12" : "-right-3.5 bottom-0 h-12 w-11"}`}>
           {[0, 1, 2].map(dot => <View key={dot} className="size-1 rounded-full bg-text-secondary" />)}
         </Pressable>
       )}
       {button && (
-        <Pressable accessibilityRole="button" accessibilityLabel={button} onPress={show} android_ripple={ripple} className="absolute top-0 right-1 size-12 flex-row items-center justify-center gap-[3px]">
+        <Pressable accessibilityRole="button" accessibilityLabel={button} onPress={show} android_ripple={ripple} className="absolute top-0 right-1 size-12 flex-row items-center justify-center gap-0.75">
           {[0, 1, 2].map(dot => <View key={dot} className="size-1 rounded-full bg-text-secondary" />)}
         </Pressable>
       )}

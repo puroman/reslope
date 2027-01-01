@@ -4,7 +4,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Avatar, ButtonLink, ConfirmProvider, Dialog, FocusCard, NativeDialog, NativePopover, Panel, Row, Rows, useConfirm } from "@reslope/ui/design";
+import { Avatar, ButtonLink, ConfirmProvider, Dialog, FocusCard, NativeDialog, NativePopover, Row, Rows, useConfirm } from "@reslope/ui/design";
 import { Gallery } from "./design-gallery/gallery";
 
 let container: HTMLDivElement;
@@ -42,13 +42,12 @@ async function mountGallery() {
 describe("design catalogue", () => {
   it("preserves native semantics for linked actions and custom top-layer surfaces", async () => {
     await act(() => root.render(createElement(NativeDialog, { open: true, "aria-label": "Compare" },
-      createElement(Panel, { appearance: "glass" },
-        createElement(ButtonLink, { href: "/s/example", variant: "ghost", "aria-label": "Open" }),
-        createElement(NativePopover, { id: "example-popover" },
-          createElement(Avatar, { name: "Sam", className: "example-avatar", decorative: true }))))));
+      createElement(ButtonLink, { href: "/s/example", variant: "ghost", "aria-label": "Open" }),
+      createElement(NativePopover, { id: "example-popover" },
+        createElement(Avatar, { name: "Sam", className: "example-avatar", decorative: true })))));
     const dialog = element<HTMLDialogElement>('dialog[open][aria-label="Compare"]');
     expect(dialog.querySelector('a.ds-button[aria-label="Open"]')?.getAttribute("href")).toBe("/s/example");
-    expect(dialog.querySelector('.ds-panel[data-appearance="glass"] #example-popover')?.getAttribute("popover")).toBe("auto");
+    expect(dialog.querySelector('#example-popover')?.getAttribute("popover")).toBe("auto");
     expect(dialog.querySelector('.ds-avatar.example-avatar')?.getAttribute("aria-hidden")).toBe("true");
   });
 
@@ -64,7 +63,7 @@ describe("design catalogue", () => {
     for (const name of [
       "pressable", "button", "field", "label", "hint", "input", "textarea", "select", "search",
       "segmented", "tabs", "switch", "checkbox", "chip", "count", "dot", "avatar", "kbd", "tile",
-      "panel", "banner", "progress", "skeleton", "empty", "nav-item", "nav-group", "nav-button", "card",
+      "focus-card", "banner", "progress", "skeleton", "empty", "nav-item", "nav-group", "nav-button", "card",
       "rows", "row",
     ]) expect(html).toContain(`ds-${name}`);
   });

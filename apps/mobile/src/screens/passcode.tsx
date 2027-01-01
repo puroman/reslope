@@ -55,7 +55,7 @@ export function Passcode({ library, slug, onOpen }: { library: Library; slug: st
           accessibilityLabel={t("Passcode")}
           // React Native has no way to mark a field as wrong, so a screen reader hears why.
           accessibilityHint={problem ? words(problem) : t("Capital and small letters are the same.")}
-          className={`rounded-field border bg-card px-3.5 text-plain-base text-foreground focus:border-2 focus:px-[13px] ios:min-h-12 android:min-h-14 android:rounded-lg android:bg-transparent ${wrong ? "border-destructive" : "border-border-field focus:border-ring"}`}
+          className={`rounded-field border bg-card px-3.5 text-plain-base text-foreground focus:border-2 focus:px-3.25 ios:min-h-12 android:min-h-14 android:rounded-lg android:bg-transparent ${wrong ? "border-destructive" : "border-border-field focus:border-ring"}`}
           cursorColorClassName="accent-ring"
           selectionColorClassName="accent-ring android:accent-accent-subtle"
           selectionHandleColorClassName="accent-ring"
