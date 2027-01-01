@@ -12,6 +12,10 @@ import { mintSession } from "@/lib/session";
 import { createSite } from "@/lib/sites";
 import { __resetRateLimitForTests } from "@/lib/ratelimit";
 import { routes } from "./page-routes";
+import { siteConfig } from "@reslope/contracts/hosted-sites";
+import { hostedSiteReader } from "@/lib/hosted-site-reader";
+import { internalSites } from "../../apps/api/src/http/internal-sites";
+import { siteHandler } from "../../apps/web/src/hosted-sites";
 
 export const origin = "https://app.example.org";
 let dir = "";
@@ -19,7 +23,7 @@ let dir = "";
 export function sitesOn(env: Record<string, string> = {}) {
   dir = mkdtempSync(join(tmpdir(), "sites-"));
   for (const [name, value] of Object.entries({
-    RESLOPE_DATA_DIR: dir,    RESLOPE_SITES: "on", RESLOPE_DOMAIN: "app.example.org", RESLOPE_PUBLIC_URL: origin, RESLOPE_INTERNAL_TOKEN: "internal", RESLOPE_SITES_ASK_TOKEN: "ask", ...env,
+    RESLOPE_DATA_DIR: dir, RESLOPE_SITES: "on", RESLOPE_DOMAIN: "app.example.org", RESLOPE_PUBLIC_URL: origin, RESLOPE_INTERNAL_TOKEN: "internal", RESLOPE_SITES_ASK_TOKEN: "ask", ...env,
   })) vi.stubEnv(name, value);
 }
 
@@ -54,6 +58,17 @@ export async function onHost(site: { id: string; version: string }, owner: Accou
   await rbacQuery("INSERT INTO hosted_sites_domains(id,pattern,trust,challenge,added_at,verified_at) VALUES($1,$2,'verified','x',$3,$3)", [domain, host, now]);
   await rbacQuery(`INSERT INTO hosted_sites_bindings(host,domain_id,site_id,bound_by,bound_at,state,activated_by,activated_at,approved_version,approved_revision)
     SELECT $1,$2,id,owner_id,$3,'on',owner_id,$3,official_version_id,official_revision FROM sites WHERE id=$4`, [host, domain, now, site.id]);
+}
+
+/** A visitor of a host name: the web process in front of the private listener of the API, without the network between them. */
+export function visitor() {
+  const config = siteConfig(process.env)!, api = internalSites(config, "internal", "ask", hostedSiteReader);
+  const asked: string[] = [];
+  const web = siteHandler(config, "internal", "http://api:4302", (url, options) => { asked.push(url.pathname.split("/").pop()!); return api(new Request(url, options)); });
+  return Object.assign(async (address: string, headers: Record<string, string> = {}, method = "GET") => {
+    const url = new URL("https://" + address), answer = await web({ method, url: address.slice(address.indexOf("/")), headers: { host: url.host, ...headers }, signal: new AbortController().signal });
+    return { status: answer.status, headers: answer.headers, text: await answer.text() };
+  }, { asked });
 }
 
 type By = Account | string | null;

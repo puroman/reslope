@@ -45,6 +45,8 @@ export interface SiteOperation {
   file?: string;
   folder?: string;
   secret?: string;
+  /** The field that the command prints as it is, such as the text of a file. */
+  prints?: string;
 }
 
 const text = (most: number) => z.string().trim().min(1).max(most);
@@ -56,6 +58,12 @@ const reason = text(500);
 const limit = z.coerce.number().int().min(1).max(200).default(50);
 const cursor = z.string().max(500).optional().describe("nextCursor of the previous page.");
 const domain = text(255).describe("A domain such as example.com, or a pattern such as *.sites.example.com.");
+const filePath = text(1024).describe("A file of the site, such as public/index.html or templates/article.html.");
+const files = z.record(z.string().min(1).max(1024), z.union([z.string(), z.strictObject({ base64: z.string() })]))
+  .describe("Files by path. Text as it is, anything else as {\"base64\": \"…\"}.");
+const expectedVersion = id.optional().describe("The latest version that you read. If there is a newer one, nothing changes.");
+const expectedRevision = z.number().int().min(0).optional().describe("officialRevision as you read it. If somebody published since, nothing changes.");
+const audience = z.enum(["public", "anyone", "private"]).describe("public is listed too, anyone needs the link, and private takes the site offline.");
 const acknowledgeSameSite = z.boolean().optional().describe("Confirms the warning that the site and the app share a registrable domain.");
 
 const limits = z.strictObject(Object.fromEntries(Object.entries(GRANT_LIMITS).map(([name, { most }]) => [name, z.number().int().min(0).max(most).optional()])));
@@ -144,6 +152,41 @@ export const siteOperations = define(
   { name: "site_list", method: "GET", path: "/api/v1/me/sites", cli: "sites list",
     summary: "List your sites with their host names, what each serves, and why one is offline.", input: z.strictObject({ slug: slug.optional() }),
     scopes: ["sites:write", "sites:publish", "sites:bind", "sites:unsandbox", "sites:preview", "sites:review"], person: "member", managed: true },
+  { name: "site_schema", method: "GET", path: "/api/v1/sites/rules-schema", cli: "sites schema",
+    summary: "Read the JSON Schema of reslope.site.json, the file with the rules of a site.", input: z.strictObject({}), scopes: [], person: "open" },
+  { name: "site_create", method: "POST", path: "/api/v1/sites", cli: "sites create",
+    summary: "Create a site from your files, or from a small starter. It is private and has no host name yet.",
+    input: z.strictObject({ title: text(120), files: files.optional(), starter: z.enum(["page", "blog"]).default("page").describe("What to start with when you send no files.") }),
+    scopes: ["sites:write"], person: "member", folder: "files", limit: "sitesPerDay" },
+  { name: "site_get", method: "GET", path: "/api/v1/artifacts/{slug}/site", cli: "sites show",
+    summary: "Show a site: its latest and its official version, who can open it, its rules, collections and host names.", input: z.strictObject({ slug, version: version.optional() }),
+    scopes: ["sites:write", "sites:publish", "sites:bind", "sites:unsandbox", "sites:preview", "sites:review"], person: "member" },
+  { name: "site_files", method: "GET", path: "/api/v1/artifacts/{slug}/site/files", cli: "sites files list",
+    summary: "List the files of a version.", input: z.strictObject({ slug, version: version.optional().describe("The default is the latest version.") }),
+    scopes: ["sites:write", "sites:publish", "sites:preview", "sites:review"], person: "member" },
+  { name: "site_file_get", method: "GET", path: "/api/v1/artifacts/{slug}/site/file", cli: "sites files get",
+    summary: "Read one file of a version, as text or as base64.", input: z.strictObject({ slug, path: filePath, version: version.optional().describe("The default is the latest version.") }),
+    scopes: ["sites:write", "sites:publish", "sites:preview", "sites:review"], person: "member", prints: "text" },
+  { name: "site_upload", method: "POST", path: "/api/v1/artifacts/{slug}/site/versions", cli: "sites upload",
+    summary: "Save a new version made of exactly these files. Visitors see it only after you publish it.", input: z.strictObject({ slug, files, expectedVersion }),
+    scopes: ["sites:write"], person: "member", folder: "files" },
+  { name: "site_files_update", method: "PATCH", path: "/api/v1/artifacts/{slug}/site/files", cli: "sites files update",
+    summary: "Save a new version with some files added, replaced or deleted. The others stay as they are.",
+    input: z.strictObject({ slug, set: files.default({}), delete: z.array(filePath).max(5000).default([]), expectedVersion }), scopes: ["sites:write"], person: "member", folder: "set" },
+  { name: "site_validate", method: "POST", path: "/api/v1/artifacts/{slug}/site/validate", cli: "sites validate",
+    summary: "Check the rules of a version, or of your changes to it, without saving anything.",
+    input: z.strictObject({ slug, version: version.optional().describe("The default is the latest version."), set: files.default({}), delete: z.array(filePath).max(5000).default([]) }),
+    scopes: ["sites:write", "sites:publish"], person: "member", folder: "set" },
+  { name: "site_publish", method: "POST", path: "/api/v1/artifacts/{slug}/site/publish", cli: "sites publish",
+    summary: "Make one exact version the official one. Every host name that is on shows it at once.",
+    input: z.strictObject({ slug, version, expectedRevision, audience: audience.exclude(["private"]).optional().describe("Also open the main link. A site is served only while its link is open.") }),
+    scopes: ["sites:publish"], person: "member", limit: "publishesPerHour" },
+  { name: "site_unpublish", method: "POST", path: "/api/v1/artifacts/{slug}/site/unpublish", cli: "sites unpublish",
+    summary: "Clear the official version. The site is offline on every host name from the next request.", input: z.strictObject({ slug, expectedRevision }),
+    scopes: ["sites:publish"], person: "member", destructive: true },
+  { name: "site_access", method: "PUT", path: "/api/v1/artifacts/{slug}/site/access", cli: "sites access",
+    summary: "Open the main link of a site to everybody, or close it. A closed site is offline on every host name.", input: z.strictObject({ slug, audience }),
+    scopes: ["sites:publish"], person: "member", destructive: true },
   { name: "site_domains", method: "GET", path: "/api/v1/me/sites/domains", cli: "sites domains",
     summary: "List the domains whose host names you can bind.", input: z.strictObject({}), scopes: ["sites:bind", "sites:write"], person: "member" },
   { name: "host_bind", method: "POST", path: "/api/v1/artifacts/{slug}/hosts", cli: "sites bind",

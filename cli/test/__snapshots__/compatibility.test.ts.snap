@@ -3079,6 +3079,29 @@ Commands:
   policy                              More about policy
   list [options]                      List your sites with their host names,
                                       what each serves, and why one is offline.
+  schema                              Read the JSON Schema of reslope.site.json,
+                                      the file with the rules of a site.
+  create [options] [folder]           Create a site from your files, or from a
+                                      small starter. It is private and has no
+                                      host name yet.
+  show [options] <slug>               Show a site: its latest and its official
+                                      version, who can open it, its rules,
+                                      collections and host names.
+  files                               More about files
+  upload [options] <slug> <folder>    Save a new version made of exactly these
+                                      files. Visitors see it only after you
+                                      publish it.
+  validate [options] <slug> [folder]  Check the rules of a version, or of your
+                                      changes to it, without saving anything.
+  publish [options] <slug>            Make one exact version the official one.
+                                      Every host name that is on shows it at
+                                      once.
+  unpublish [options] <slug>          Clear the official version. The site is
+                                      offline on every host name from the next
+                                      request.
+  access [options] <slug>             Open the main link of a site to everybody,
+                                      or close it. A closed site is offline on
+                                      every host name.
   domains                             List the domains whose host names you can
                                       bind.
   bind [options] <slug>               Bind a host name from a verified domain to
@@ -3093,6 +3116,18 @@ Commands:
   disable <slug> <hostname>           Take a host name offline from the next
                                       request. It stays bound.
   help [command]                      display help for command",
+  "reslope sites access": "Usage: reslope sites access [options] <slug>
+
+Open the main link of a site to everybody, or close it. A closed site is offline
+on every host name.
+
+Arguments:
+  slug                The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  --audience <value>  public is listed too, anyone needs the link, and private
+                      takes the site offline. (public, anyone, private)
+  -h, --help          display help for command",
   "reslope sites audit": "Usage: reslope sites audit [options]
 
 Read what was changed on your sites, by whom and with which credential,
@@ -3124,6 +3159,18 @@ Options:
   --acknowledge-same-site  Confirms the warning that the site and the app share
                            a registrable domain.
   -h, --help               display help for command",
+  "reslope sites create": "Usage: reslope sites create [options] [folder]
+
+Create a site from your files, or from a small starter. It is private and has no
+host name yet.
+
+Arguments:
+  folder             the folder to send, or one file by its path from here
+
+Options:
+  --title <value>    title
+  --starter <value>  What to start with when you send no files. (page, blog)
+  -h, --help         display help for command",
   "reslope sites disable": "Usage: reslope sites disable [options] <slug> <hostname>
 
 Take a host name offline from the next request. It stays bound.
@@ -3157,6 +3204,59 @@ Options:
   --acknowledge-same-site  Confirms the warning that the site and the app share
                            a registrable domain.
   -h, --help               display help for command",
+  "reslope sites files": "Usage: reslope sites files [options] [command]
+
+More about files
+
+Options:
+  -h, --help                        display help for command
+
+Commands:
+  list [options] <slug>             List the files of a version.
+  get [options] <slug>              Read one file of a version, as text or as
+                                    base64.
+  update [options] <slug> [folder]  Save a new version with some files added,
+                                    replaced or deleted. The others stay as they
+                                    are.
+  help [command]                    display help for command",
+  "reslope sites files get": "Usage: reslope sites files get [options] <slug>
+
+Read one file of a version, as text or as base64.
+
+Arguments:
+  slug                  The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  --path <value>        A file of the site, such as public/index.html or
+                        templates/article.html.
+  --version-id <value>  The default is the latest version.
+  -h, --help            display help for command",
+  "reslope sites files list": "Usage: reslope sites files list [options] <slug>
+
+List the files of a version.
+
+Arguments:
+  slug                  The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  --version-id <value>  The default is the latest version.
+  -h, --help            display help for command",
+  "reslope sites files update": "Usage: reslope sites files update [options] <slug> [folder]
+
+Save a new version with some files added, replaced or deleted. The others stay
+as they are.
+
+Arguments:
+  slug                        The artifact, by the last part of its address
+                              /s/<slug>.
+  folder                      the folder to send, or one file by its path from
+                              here
+
+Options:
+  --delete <value>            delete
+  --expected-version <value>  The latest version that you read. If there is a
+                              newer one, nothing changes.
+  -h, --help                  display help for command",
   "reslope sites host": "Usage: reslope sites host [options] <slug> <hostname>
 
 Make a host name the main address, or turn it into a staging address and back.
@@ -3212,6 +3312,39 @@ Arguments:
 
 Options:
   -h, --help  display help for command",
+  "reslope sites publish": "Usage: reslope sites publish [options] <slug>
+
+Make one exact version the official one. Every host name that is on shows it at
+once.
+
+Arguments:
+  slug                         The artifact, by the last part of its address
+                               /s/<slug>.
+
+Options:
+  --version-id <value>         The exact version of the artifact.
+  --expected-revision <value>  officialRevision as you read it. If somebody
+                               published since, nothing changes.
+  --audience <value>           Also open the main link. A site is served only
+                               while its link is open. (public, anyone)
+  -h, --help                   display help for command",
+  "reslope sites schema": "Usage: reslope sites schema [options]
+
+Read the JSON Schema of reslope.site.json, the file with the rules of a site.
+
+Options:
+  -h, --help  display help for command",
+  "reslope sites show": "Usage: reslope sites show [options] <slug>
+
+Show a site: its latest and its official version, who can open it, its rules,
+collections and host names.
+
+Arguments:
+  slug                  The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  --version-id <value>  The exact version of the artifact.
+  -h, --help            display help for command",
   "reslope sites unbind": "Usage: reslope sites unbind [options] <slug> <hostname>
 
 Take a host name off the artifact. It can redirect to the main address for a
@@ -3227,6 +3360,46 @@ Options:
   --redirect               Redirect to the main address.
   --redirect-days <value>  redirect days
   -h, --help               display help for command",
+  "reslope sites unpublish": "Usage: reslope sites unpublish [options] <slug>
+
+Clear the official version. The site is offline on every host name from the next
+request.
+
+Arguments:
+  slug                         The artifact, by the last part of its address
+                               /s/<slug>.
+
+Options:
+  --expected-revision <value>  officialRevision as you read it. If somebody
+                               published since, nothing changes.
+  -h, --help                   display help for command",
+  "reslope sites upload": "Usage: reslope sites upload [options] <slug> <folder>
+
+Save a new version made of exactly these files. Visitors see it only after you
+publish it.
+
+Arguments:
+  slug                        The artifact, by the last part of its address
+                              /s/<slug>.
+  folder                      the folder to send, or one file by its path from
+                              here
+
+Options:
+  --expected-version <value>  The latest version that you read. If there is a
+                              newer one, nothing changes.
+  -h, --help                  display help for command",
+  "reslope sites validate": "Usage: reslope sites validate [options] <slug> [folder]
+
+Check the rules of a version, or of your changes to it, without saving anything.
+
+Arguments:
+  slug                  The artifact, by the last part of its address /s/<slug>.
+  folder                the folder to send, or one file by its path from here
+
+Options:
+  --version-id <value>  The default is the latest version.
+  --delete <value>      delete
+  -h, --help            display help for command",
   "reslope skill": "Usage: reslope skill [options]
 
 Print the platform's publishing guide for agents (/for-agents.md)

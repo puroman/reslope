@@ -118,7 +118,7 @@ const assertRoom = (owner: Owner, bytes: number, sites?: number) => assertQuotaR
 type NewSite = { site: Omit<InsertSiteInput, "slug">; version: InsertVersionInput; audit?: InsertAuditInput; forkData?: StagedForkData };
 type NewVersion = Omit<InsertVersionInput, "id" | "siteId">;
 
-function stagedTree(storage: Pick<Publisher, "removeVersion">, siteId: string, versionId: string) {
+export function stagedTree(storage: Pick<Publisher, "removeVersion">, siteId: string, versionId: string) {
   return {
     // Inside a transaction, because that waits for a commit still in flight.
     isCommitted: () => rbacTransaction(async q => (await q("SELECT id FROM versions WHERE id=$1", [versionId])).length > 0),
@@ -126,7 +126,7 @@ function stagedTree(storage: Pick<Publisher, "removeVersion">, siteId: string, v
   };
 }
 
-function startFollowUp(siteId: string, versionId: string, hints?: ContentIndexHints): void {
+export function startFollowUp(siteId: string, versionId: string, hints?: ContentIndexHints): void {
   scheduleContentIndex(siteId, { ...hints, versionId });
   scheduleThumbnail(siteId, versionId);
 }
@@ -185,7 +185,7 @@ async function publishVersion(
   return outcome === "stale" ? { conflict: true, currentVersionId: latest.currentVersionId } : { site: latest, version: (await getVersion(id))! };
 }
 
-async function newSiteRow(id: string, owner: Owner, site: Pick<InsertSiteInput, "title" | "kind" | "visibility" | "draft">): Promise<Omit<InsertSiteInput, "slug">> {
+export async function newSiteRow(id: string, owner: Owner, site: Pick<InsertSiteInput, "title" | "kind" | "visibility" | "draft">): Promise<Omit<InsertSiteInput, "slug">> {
   const ownerId = owner.ownerId ?? null;
   return {
     ...site, id, ownerId, anonOwnerId: owner.anonOwnerId ?? null,

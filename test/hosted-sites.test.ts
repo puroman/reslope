@@ -50,7 +50,8 @@ test("private listener authenticates reads and isolates TLS decisions", async ()
   const handle = internalSites(siteConfig(env)!, "internal", "ask", {
     allowCertificate: async () => true,
     state: async () => ({ kind: "redirect", to: "www.example.dev" }),
-    file: async (_host, version, path) => version === "v1" ? { bytes: new TextEncoder().encode(path) } : null,
+    manifest: async (_host, version) => version === "v1" ? { rules: null, files: ["public/a.css"] } : null,
+    file: async (_host, version, path, range) => version !== "v1" ? null : range === "bytes=90-" ? { bytes: null, total: 12 } : { bytes: new TextEncoder().encode(path), ...(range && { part: [0, 11] as [number, number], total: 12 }) },
   });
   const send = (path: string, token = "") => handle(new Request("http://api:4302/internal/sites/" + path,
     { headers: { "X-Reslope-Internal": token } }));
@@ -58,7 +59,10 @@ test("private listener authenticates reads and isolates TLS decisions", async ()
   expect(await (await send("state?host=example.dev", "internal")).json()).toEqual({ kind: "redirect", to: "www.example.dev" });
   expect((await send("state?host=app.example.org", "internal")).status).toBe(404);
   expect(await (await send("file?host=example.dev&version=v1&path=public/a.css", "internal")).text()).toBe("public/a.css");
-  for (const path of ["file?host=example.dev&version=v2&path=public/a.css", "file?host=example.dev&version=v1&path=../a", "other?host=example.dev"]) expect((await send(path, "internal")).status, path).toBe(404);
+  expect(await (await send("manifest?host=example.dev&version=v1", "internal")).json()).toEqual({ rules: null, files: ["public/a.css"] });
+  const part = async (range: string) => { const answer = await handle(new Request("http://api:4302/internal/sites/file?host=example.dev&version=v1&path=public/a.css", { headers: { "X-Reslope-Internal": "internal", Range: range } })); return [answer.status, answer.headers.get("content-range")]; };
+  expect([await part("bytes=0-"), await part("bytes=90-")]).toEqual([[206, "bytes 0-11/12"], [416, "bytes */12"]]);
+  for (const path of ["manifest?host=example.dev&version=v2", "file?host=example.dev&version=v2&path=public/a.css", "file?host=example.dev&version=v1&path=../a", "other?host=example.dev"]) expect((await send(path, "internal")).status, path).toBe(404);
   for (const domain of ["app.example.org", "old.example.org", "one.drafts.example.com", "shares.example.net", "one.shares.example.net"]) {
     expect((await send("tls-ask?token=ask&domain=" + domain)).status).toBe(403);
   }

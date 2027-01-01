@@ -1,0 +1,870 @@
+{
+  "$id": "https://reslope.dev/schemas/reslope.site.v1.json",
+  "title": "reslope.site.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "maxLength": 500
+    },
+    "schemaVersion": {
+      "type": "number",
+      "const": 1
+    },
+    "site": {
+      "default": {},
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "image": {
+          "description": "The picture for shared links when a page has none.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "canonicalHost": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 253,
+          "description": "A host name without https://, such as www.example.com."
+        },
+        "trailingSlash": {
+          "default": "never",
+          "type": "string",
+          "enum": [
+            "never",
+            "always",
+            "ignore"
+          ]
+        },
+        "preserveTrailingSlash": {
+          "default": [],
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "An address on the site, such as /blog/:slug. `:name` stands for one part, and `*` at the end for everything below."
+          }
+        },
+        "language": {
+          "type": "string",
+          "pattern": "^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|[0-9]{3}))?$",
+          "description": "A language such as en or pt-BR."
+        },
+        "locales": {
+          "type": "object",
+          "properties": {
+            "default": {
+              "type": "string",
+              "pattern": "^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|[0-9]{3}))?$",
+              "description": "A language such as en or pt-BR."
+            },
+            "others": {
+              "minItems": 1,
+              "maxItems": 50,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|[0-9]{3}))?$",
+                "description": "A language such as en or pt-BR."
+              }
+            },
+            "fallback": {
+              "description": "The language that a page shows when its own has no translation.",
+              "type": "string",
+              "pattern": "^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|[0-9]{3}))?$"
+            }
+          },
+          "required": [
+            "default",
+            "others"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "collections": {
+      "default": {},
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+        "description": "Letters, digits and _, starting with a letter."
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "public": {
+            "default": false,
+            "type": "boolean"
+          },
+          "publicFields": {
+            "default": [],
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+              "description": "Letters, digits and _, starting with a letter."
+            }
+          },
+          "fields": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+              "description": "Letters, digits and _, starting with a letter."
+            },
+            "additionalProperties": {
+              "$ref": "#/$defs/field"
+            }
+          },
+          "json": {
+            "description": "An address where anybody can read the public fields of the published records as JSON.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "fields"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "routes": {
+      "default": [],
+      "maxItems": 1000,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "An address on the site, such as /blog/:slug. `:name` stands for one part, and `*` at the end for everything below."
+          },
+          "file": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "A file of the version, such as templates/article.html."
+          },
+          "template": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "A file of the version, such as templates/article.html."
+          },
+          "dir": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "A file of the version, such as templates/article.html."
+          },
+          "collection": {
+            "type": "string",
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+            "description": "Letters, digits and _, starting with a letter."
+          },
+          "lookup": {
+            "description": "The slug field that the last part of the path names.",
+            "type": "string",
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$"
+          },
+          "filter": {
+            "type": "object",
+            "properties": {
+              "field": {
+                "type": "string",
+                "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+                "description": "Letters, digits and _, starting with a letter."
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "eq",
+                  "array-contains"
+                ]
+              },
+              "value": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  }
+                ],
+                "description": "A value, or a name of the path such as :tag."
+              }
+            },
+            "required": [
+              "field",
+              "op",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          "orderBy": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "string",
+                "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+                "description": "Letters, digits and _, starting with a letter."
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "asc",
+                  "desc"
+                ]
+              }
+            ],
+            "items": false,
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "pagination": {
+            "type": "object",
+            "properties": {
+              "pageSize": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+              }
+            },
+            "required": [
+              "pageSize"
+            ],
+            "additionalProperties": false
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "image": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "schemaType": {
+            "type": "string",
+            "enum": [
+              "WebPage",
+              "CollectionPage",
+              "AboutPage",
+              "ContactPage",
+              "FAQPage",
+              "Article",
+              "BlogPosting",
+              "NewsArticle",
+              "TechArticle"
+            ]
+          },
+          "locale": {
+            "type": "string",
+            "pattern": "^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|[0-9]{3}))?$",
+            "description": "A language such as en or pt-BR."
+          },
+          "locales": {
+            "description": "Serves the route for every language, with its code in front of the path for each but the default.",
+            "type": "boolean"
+          },
+          "preserveHead": {
+            "description": "Leaves the head of a static page as it is.",
+            "type": "boolean"
+          },
+          "cache": {
+            "description": "The files never change under the same name, so browsers keep them for a year.",
+            "type": "string",
+            "const": "immutable"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "static": {
+      "default": {
+        "root": "public"
+      },
+      "type": "object",
+      "properties": {
+        "root": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "A file of the version, such as templates/article.html."
+        },
+        "index": {
+          "default": "index.html",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        }
+      },
+      "required": [
+        "root"
+      ],
+      "additionalProperties": false
+    },
+    "redirects": {
+      "default": [],
+      "maxItems": 5000,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "An address on the site, such as /blog/:slug. `:name` stands for one part, and `*` at the end for everything below."
+          },
+          "to": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "status": {
+            "default": 301,
+            "anyOf": [
+              {
+                "type": "number",
+                "const": 301
+              },
+              {
+                "type": "number",
+                "const": 302
+              },
+              {
+                "type": "number",
+                "const": 307
+              },
+              {
+                "type": "number",
+                "const": 308
+              }
+            ]
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "redirectHosts": {
+      "default": [],
+      "maxItems": 100,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 253,
+        "description": "A host name without https://, such as www.example.com."
+      }
+    },
+    "csp": {
+      "default": {},
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "enum": [
+          "default-src",
+          "script-src",
+          "style-src",
+          "img-src",
+          "font-src",
+          "connect-src",
+          "media-src",
+          "frame-src",
+          "manifest-src",
+          "form-action"
+        ]
+      },
+      "additionalProperties": {
+        "minItems": 1,
+        "maxItems": 100,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        }
+      }
+    },
+    "inlineStyles": {
+      "default": "off",
+      "description": "With hashes, the styles written into a page work without 'unsafe-inline'.",
+      "type": "string",
+      "enum": [
+        "hashes",
+        "off"
+      ]
+    },
+    "headers": {
+      "default": {},
+      "type": "object",
+      "properties": {
+        "Referrer-Policy": {
+          "type": "string",
+          "enum": [
+            "no-referrer",
+            "no-referrer-when-downgrade",
+            "origin",
+            "origin-when-cross-origin",
+            "same-origin",
+            "strict-origin",
+            "strict-origin-when-cross-origin",
+            "unsafe-url"
+          ]
+        },
+        "X-Frame-Options": {
+          "type": "string",
+          "enum": [
+            "DENY",
+            "SAMEORIGIN"
+          ]
+        },
+        "Permissions-Policy": {
+          "type": "string",
+          "maxLength": 2000,
+          "pattern": "^[a-z-]+=(\\*|\\([^()\\r\\n]*\\))(, *[a-z-]+=(\\*|\\([^()\\r\\n]*\\)))*$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "cache": {
+      "default": {},
+      "type": "object",
+      "properties": {
+        "html": {
+          "default": 0,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 300
+        },
+        "assets": {
+          "default": 300,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 86400
+        },
+        "feeds": {
+          "default": 0,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 300
+        }
+      },
+      "additionalProperties": false
+    },
+    "seo": {
+      "default": {},
+      "type": "object",
+      "properties": {
+        "titleSuffix": {
+          "description": "Added to the title of every page but the first. The default is the name of the site.",
+          "type": "string",
+          "maxLength": 200
+        },
+        "sitemap": {
+          "default": "generated",
+          "type": "string",
+          "enum": [
+            "generated",
+            "static"
+          ]
+        },
+        "robots": {
+          "default": "generated",
+          "type": "string",
+          "enum": [
+            "generated",
+            "static"
+          ]
+        },
+        "staticFiles": {
+          "default": "error",
+          "description": "What happens when a generated file also exists in the version.",
+          "type": "string",
+          "enum": [
+            "error",
+            "replace",
+            "static"
+          ]
+        },
+        "rss": {
+          "default": [],
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500,
+                "description": "An address on the site, such as /blog/:slug. `:name` stands for one part, and `*` at the end for everything below."
+              },
+              "collection": {
+                "type": "string",
+                "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+                "description": "Letters, digits and _, starting with a letter."
+              },
+              "limit": {
+                "default": 20,
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+              },
+              "format": {
+                "default": "rss",
+                "type": "string",
+                "enum": [
+                  "rss",
+                  "atom"
+                ]
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              },
+              "description": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "filter": {
+                "type": "object",
+                "properties": {
+                  "field": {
+                    "type": "string",
+                    "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+                    "description": "Letters, digits and _, starting with a letter."
+                  },
+                  "op": {
+                    "type": "string",
+                    "enum": [
+                      "eq",
+                      "array-contains"
+                    ]
+                  },
+                  "value": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "boolean"
+                      }
+                    ],
+                    "description": "A value, or a name of the path such as :tag."
+                  }
+                },
+                "required": [
+                  "field",
+                  "op",
+                  "value"
+                ],
+                "additionalProperties": false
+              },
+              "locale": {
+                "type": "string",
+                "pattern": "^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|[0-9]{3}))?$",
+                "description": "A language such as en or pt-BR."
+              }
+            },
+            "required": [
+              "path",
+              "collection"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "indexing": {
+      "default": {},
+      "type": "object",
+      "properties": {
+        "default": {
+          "default": "index",
+          "type": "string",
+          "enum": [
+            "index",
+            "noindex"
+          ]
+        },
+        "noindex": {
+          "default": [],
+          "maxItems": 1000,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "An address on the site, such as /blog/:slug. `:name` stands for one part, and `*` at the end for everything below."
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "notFound": {
+      "type": "object",
+      "properties": {
+        "template": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "A file of the version, such as templates/article.html."
+        },
+        "file": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "A file of the version, such as templates/article.html."
+        }
+      },
+      "additionalProperties": false
+    },
+    "gone": {
+      "default": [],
+      "maxItems": 5000,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 500,
+        "description": "An address on the site, such as /blog/:slug. `:name` stands for one part, and `*` at the end for everything below."
+      }
+    }
+  },
+  "required": [
+    "schemaVersion"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "field": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "slug",
+                "asset",
+                "strings",
+                "boolean",
+                "url",
+                "date"
+              ]
+            },
+            "required": {
+              "type": "boolean"
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "string",
+                "markdown"
+              ]
+            },
+            "maxLength": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000000
+            },
+            "required": {
+              "type": "boolean"
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "number"
+            },
+            "min": {
+              "type": "number"
+            },
+            "max": {
+              "type": "number"
+            },
+            "required": {
+              "type": "boolean"
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "enum"
+            },
+            "options": {
+              "minItems": 1,
+              "maxItems": 200,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            },
+            "required": {
+              "type": "boolean"
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            }
+          },
+          "required": [
+            "type",
+            "options"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "object"
+            },
+            "fields": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+                "description": "Letters, digits and _, starting with a letter."
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/field"
+              }
+            },
+            "required": {
+              "type": "boolean"
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            }
+          },
+          "required": [
+            "type",
+            "fields"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "list"
+            },
+            "of": {
+              "$ref": "#/$defs/field"
+            },
+            "maxItems": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            },
+            "required": {
+              "type": "boolean"
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            }
+          },
+          "required": [
+            "type",
+            "of"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  }
+}

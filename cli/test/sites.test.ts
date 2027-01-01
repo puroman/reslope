@@ -1,4 +1,4 @@
-import { readFileSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, vi } from "vitest";
 import { run } from "../src/cli.js";
@@ -44,6 +44,20 @@ describe("the commands for sites", () => {
     const calls = server.state.siteCalls.length;
     expect((await reslope(server, "grants", "create", "--name", "Blog", "--scopes", "sites:write", "--out", file)).code).not.toBe(0);
     expect(server.state.siteCalls).toHaveLength(calls);
+  });
+
+  it("send a folder or one file, and print a file as it is", async ({ server, dir }) => {
+    for (const [name, text] of [["public/index.html", "<h1>é</h1>"], [".git/config", "secret"]]) {
+      mkdirSync(join(dir, name, ".."), { recursive: true });
+      writeFileSync(join(dir, name), text);
+    }
+    const page = { "public/index.html": { base64: Buffer.from("<h1>é</h1>").toString("base64") } };
+    expect((await reslope(server, "sites", "create", dir, "--title", "Blog")).sent).toMatchObject({ name: "site_create", input: { title: "Blog", files: page } });
+    expect((await reslope(server, "sites", "create", "--title", "Blog", "--starter", "blog")).sent!.input).toEqual({ title: "Blog", starter: "blog" });
+    vi.spyOn(process, "cwd").mockReturnValue(dir);
+    expect((await reslope(server, "sites", "files", "update", "one", join(dir, "public/index.html"), "--delete", "a.txt,b.txt")).sent!.input).toEqual({ set: page, delete: ["a.txt", "b.txt"] });
+    expect((await reslope(server, "sites", "upload", "one", join(dir, "none"))).code).toBe(2);
+    expect((await reslope(server, "sites", "files", "get", "one", "--path", "public/index.html")).out).toBe("first\nsecond");
   });
 
   it("send the identity token from standard input or a file, without the token of the connection", async ({ server, dir }) => {

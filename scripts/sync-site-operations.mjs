@@ -4,9 +4,9 @@ import { pathFields, siteOperations } from "../packages/contracts/src/site-opera
 
 // The published command line cannot depend on a workspace package, so it carries the list of operations as data.
 const file = path => new URL("../" + path, import.meta.url);
-const commands = siteOperations.map(({ name, summary, method, path, cli, input, person, scopes, destructive, file: source, folder, secret }) => {
+const commands = siteOperations.map(({ name, summary, method, path, cli, input, person, scopes, destructive, file: source, folder, secret, prints }) => {
   const { properties = {}, required = [] } = z.toJSONSchema(input, { io: "input" });
-  return { name, summary, method, path, cli, person, scopes, ...(destructive && { destructive }), ...(source && { file: source }), ...(folder && { folder }), ...(secret && { secret }), address: pathFields({ path }), properties, required };
+  return { name, summary, method, path, cli, person, scopes, ...(destructive && { destructive }), ...(source && { file: source }), ...(folder && { folder }), ...(secret && { secret }), ...(prints && { prints }), address: pathFields({ path }), properties, required };
 });
 writeFileSync(file("cli/src/site-operations.json"), JSON.stringify(commands, null, 1) + "\n");
 

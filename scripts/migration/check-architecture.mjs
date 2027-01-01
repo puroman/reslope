@@ -29,7 +29,7 @@ for (const file of globSync(workspaces.map(pattern => pattern + "/package.json")
 }
 const inside = (file, directory) => file === directory || file.startsWith(directory + "/");
 /** Cores that receive storage, the database and the clients from their caller, with the few files they may import. */
-const guarded = { "packages/sites/src": ["@reslope/contracts/hosted-sites", "zod"], "src/lib/publishing": [],
+const guarded = { "packages/sites/src": ["@reslope/contracts/hosted-sites", "parse5", "zod"], "src/lib/publishing": [],
   "src/lib/hosted-sites": ["@reslope/contracts/site-operations", "@reslope/contracts/hosted-sites", "src/lib/metadata-model.ts", "src/lib/rbac-store.ts", "src/lib/sharing-sql.ts"], "src/lib/uploads": ["src/lib/errors.ts"], "src/lib/archives": ["src/lib/errors.ts", "node:buffer", "node:zlib"],
   "src/lib/data/personal.ts": ["@reslope/contracts/artifact-data-http", "@reslope/contracts/capabilities", "node:crypto"],
   "src/lib/data/actions.ts": ["@reslope/contracts/artifact-actions", "@reslope/contracts/artifact-data", "node:util"],
@@ -154,6 +154,7 @@ function violation(importer, specifier) {
   }
   if (server) {
     if (importer === "src/lib/standalone-page.ts" && /^\.\.\/\.\.\/packages\/ui\/design\/(tokens\.min|focus-card|button)\.css\?raw$/.test(specifier)) return;
+    if (importer === "src/lib/site-rules.ts" && specifier === "@reslope/sites") return; // The one place where the server meets the module.
     if (to && to !== "packages/contracts" && to !== "packages/core") return `server application code cannot depend on ${to}`;
     if (to && !named) return "cross-workspace imports must use a package export";
     return;
@@ -257,6 +258,9 @@ for (const [file, source] of [
   ["apps/web/src/probe.ts", 'export * from "@/lib/storage"'],
   ["packages/sites/src/probe.ts", 'import "node:fs"'],
   ["apps/web/src/probe.ts", 'import "@reslope/sites"'],
+  ["src/lib/sites.ts", 'import { readRules } from "@reslope/sites"'],
+  ["src/lib/application/hosted-sites/probe.ts", 'import { serve } from "@reslope/sites"'],
+  ["packages/sites/src/probe.ts", 'import { rbacQuery } from "@/lib/db"'],
   ["packages/core/src/probe.ts", 'import("hono")'],
   ["packages/core/src/probe.ts", 'import type { ReactNode } from "react"'],
   ["packages/client/src/probe.ts", 'require("../../../private-deployment/settings")'],

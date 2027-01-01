@@ -31,6 +31,11 @@ export default defineConfig([
     rules: { "design-system/no-raw-size": "off", "react-hooks/refs": "off", "react-hooks/purity": "off", "react-hooks/set-state-in-effect": "off", "@typescript-eslint/no-explicit-any": "off" },
   },
   {
+    // The first files of somebody's own site. They follow that site and not the design of the app.
+    files: ["packages/sites/src/starter.ts"],
+    rules: { "design-system/no-raw-size": "off", "design-system/no-raw-color": "off" },
+  },
+  {
     files: ["apps/api/src/**/*.ts", "src/lib/application/**/*.ts", "src/lib/authz.ts"],
     languageOptions: {
       parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },

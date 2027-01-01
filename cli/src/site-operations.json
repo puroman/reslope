@@ -921,6 +921,510 @@
   "required": []
  },
  {
+  "name": "site_schema",
+  "summary": "Read the JSON Schema of reslope.site.json, the file with the rules of a site.",
+  "method": "GET",
+  "path": "/api/v1/sites/rules-schema",
+  "cli": "sites schema",
+  "person": "open",
+  "scopes": [],
+  "address": [],
+  "properties": {},
+  "required": []
+ },
+ {
+  "name": "site_create",
+  "summary": "Create a site from your files, or from a small starter. It is private and has no host name yet.",
+  "method": "POST",
+  "path": "/api/v1/sites",
+  "cli": "sites create",
+  "person": "member",
+  "scopes": [
+   "sites:write"
+  ],
+  "folder": "files",
+  "address": [],
+  "properties": {
+   "title": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 120
+   },
+   "files": {
+    "type": "object",
+    "propertyNames": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 1024
+    },
+    "additionalProperties": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "base64": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "base64"
+       ],
+       "additionalProperties": false
+      }
+     ]
+    },
+    "description": "Files by path. Text as it is, anything else as {\"base64\": \"…\"}."
+   },
+   "starter": {
+    "default": "page",
+    "description": "What to start with when you send no files.",
+    "type": "string",
+    "enum": [
+     "page",
+     "blog"
+    ]
+   }
+  },
+  "required": [
+   "title"
+  ]
+ },
+ {
+  "name": "site_get",
+  "summary": "Show a site: its latest and its official version, who can open it, its rules, collections and host names.",
+  "method": "GET",
+  "path": "/api/v1/artifacts/{slug}/site",
+  "cli": "sites show",
+  "person": "member",
+  "scopes": [
+   "sites:write",
+   "sites:publish",
+   "sites:bind",
+   "sites:unsandbox",
+   "sites:preview",
+   "sites:review"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "version": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The exact version of the artifact."
+   }
+  },
+  "required": [
+   "slug"
+  ]
+ },
+ {
+  "name": "site_files",
+  "summary": "List the files of a version.",
+  "method": "GET",
+  "path": "/api/v1/artifacts/{slug}/site/files",
+  "cli": "sites files list",
+  "person": "member",
+  "scopes": [
+   "sites:write",
+   "sites:publish",
+   "sites:preview",
+   "sites:review"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "version": {
+    "description": "The default is the latest version.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   }
+  },
+  "required": [
+   "slug"
+  ]
+ },
+ {
+  "name": "site_file_get",
+  "summary": "Read one file of a version, as text or as base64.",
+  "method": "GET",
+  "path": "/api/v1/artifacts/{slug}/site/file",
+  "cli": "sites files get",
+  "person": "member",
+  "scopes": [
+   "sites:write",
+   "sites:publish",
+   "sites:preview",
+   "sites:review"
+  ],
+  "prints": "text",
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "path": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 1024,
+    "description": "A file of the site, such as public/index.html or templates/article.html."
+   },
+   "version": {
+    "description": "The default is the latest version.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   }
+  },
+  "required": [
+   "slug",
+   "path"
+  ]
+ },
+ {
+  "name": "site_upload",
+  "summary": "Save a new version made of exactly these files. Visitors see it only after you publish it.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/site/versions",
+  "cli": "sites upload",
+  "person": "member",
+  "scopes": [
+   "sites:write"
+  ],
+  "folder": "files",
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "files": {
+    "type": "object",
+    "propertyNames": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 1024
+    },
+    "additionalProperties": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "base64": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "base64"
+       ],
+       "additionalProperties": false
+      }
+     ]
+    },
+    "description": "Files by path. Text as it is, anything else as {\"base64\": \"…\"}."
+   },
+   "expectedVersion": {
+    "description": "The latest version that you read. If there is a newer one, nothing changes.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   }
+  },
+  "required": [
+   "slug",
+   "files"
+  ]
+ },
+ {
+  "name": "site_files_update",
+  "summary": "Save a new version with some files added, replaced or deleted. The others stay as they are.",
+  "method": "PATCH",
+  "path": "/api/v1/artifacts/{slug}/site/files",
+  "cli": "sites files update",
+  "person": "member",
+  "scopes": [
+   "sites:write"
+  ],
+  "folder": "set",
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "set": {
+    "default": {},
+    "type": "object",
+    "propertyNames": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 1024
+    },
+    "additionalProperties": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "base64": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "base64"
+       ],
+       "additionalProperties": false
+      }
+     ]
+    },
+    "description": "Files by path. Text as it is, anything else as {\"base64\": \"…\"}."
+   },
+   "delete": {
+    "default": [],
+    "maxItems": 5000,
+    "type": "array",
+    "items": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 1024,
+     "description": "A file of the site, such as public/index.html or templates/article.html."
+    }
+   },
+   "expectedVersion": {
+    "description": "The latest version that you read. If there is a newer one, nothing changes.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   }
+  },
+  "required": [
+   "slug"
+  ]
+ },
+ {
+  "name": "site_validate",
+  "summary": "Check the rules of a version, or of your changes to it, without saving anything.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/site/validate",
+  "cli": "sites validate",
+  "person": "member",
+  "scopes": [
+   "sites:write",
+   "sites:publish"
+  ],
+  "folder": "set",
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "version": {
+    "description": "The default is the latest version.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   },
+   "set": {
+    "default": {},
+    "type": "object",
+    "propertyNames": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 1024
+    },
+    "additionalProperties": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "base64": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "base64"
+       ],
+       "additionalProperties": false
+      }
+     ]
+    },
+    "description": "Files by path. Text as it is, anything else as {\"base64\": \"…\"}."
+   },
+   "delete": {
+    "default": [],
+    "maxItems": 5000,
+    "type": "array",
+    "items": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 1024,
+     "description": "A file of the site, such as public/index.html or templates/article.html."
+    }
+   }
+  },
+  "required": [
+   "slug"
+  ]
+ },
+ {
+  "name": "site_publish",
+  "summary": "Make one exact version the official one. Every host name that is on shows it at once.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/site/publish",
+  "cli": "sites publish",
+  "person": "member",
+  "scopes": [
+   "sites:publish"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "version": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The exact version of the artifact."
+   },
+   "expectedRevision": {
+    "description": "officialRevision as you read it. If somebody published since, nothing changes.",
+    "type": "integer",
+    "minimum": 0,
+    "maximum": 9007199254740991
+   },
+   "audience": {
+    "description": "Also open the main link. A site is served only while its link is open.",
+    "type": "string",
+    "enum": [
+     "public",
+     "anyone"
+    ]
+   }
+  },
+  "required": [
+   "slug",
+   "version"
+  ]
+ },
+ {
+  "name": "site_unpublish",
+  "summary": "Clear the official version. The site is offline on every host name from the next request.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/site/unpublish",
+  "cli": "sites unpublish",
+  "person": "member",
+  "scopes": [
+   "sites:publish"
+  ],
+  "destructive": true,
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "expectedRevision": {
+    "description": "officialRevision as you read it. If somebody published since, nothing changes.",
+    "type": "integer",
+    "minimum": 0,
+    "maximum": 9007199254740991
+   }
+  },
+  "required": [
+   "slug"
+  ]
+ },
+ {
+  "name": "site_access",
+  "summary": "Open the main link of a site to everybody, or close it. A closed site is offline on every host name.",
+  "method": "PUT",
+  "path": "/api/v1/artifacts/{slug}/site/access",
+  "cli": "sites access",
+  "person": "member",
+  "scopes": [
+   "sites:publish"
+  ],
+  "destructive": true,
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "audience": {
+    "type": "string",
+    "enum": [
+     "public",
+     "anyone",
+     "private"
+    ],
+    "description": "public is listed too, anyone needs the link, and private takes the site offline."
+   }
+  },
+  "required": [
+   "slug",
+   "audience"
+  ]
+ },
+ {
   "name": "site_domains",
   "summary": "List the domains whose host names you can bind.",
   "method": "GET",

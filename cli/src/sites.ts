@@ -1,7 +1,7 @@
 /** `reslope sites`, `reslope grants` and their part of `reslope admin`. They are made from the list of operations that the server and the MCP tools use too. */
 import { readFileSync } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { InvalidArgumentError, type Command } from "commander";
 import { reads } from "./arguments.js";
 import type { Session } from "./cli.js";
@@ -12,7 +12,7 @@ import { placeFor, writePrivate } from "./saved-files.js";
 interface Field { type?: string; enum?: unknown[]; description?: string; default?: unknown; items?: Field; properties?: Record<string, Field>; anyOf?: Field[] }
 interface Operation {
   name: string; summary: string; method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; path: string; cli: string; person: string;
-  file?: string; folder?: string; secret?: string; address: string[]; properties: Record<string, Field>; required: string[];
+  file?: string; folder?: string; secret?: string; prints?: string; address: string[]; properties: Record<string, Field>; required: string[];
 }
 export const siteOperations = JSON.parse(readFileSync(new URL("../src/site-operations.json", import.meta.url), "utf8")) as Operation[];
 const GROUPS: Record<string, string> = {
@@ -46,11 +46,13 @@ function read(name: string, field: Field) {
 }
 
 async function folderFiles(root: string) {
-  const files: Record<string, string> = {};
+  const files: Record<string, { base64: string }> = {};
   for (const entry of await readdir(root, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile()) continue;
     const path = join(entry.parentPath, entry.name), name = path.slice(join(root, "/").length).replaceAll("\\", "/");
-    files[name] = (await readFile(path)).toString("base64");
+    // A folder of a project holds more than the site. The server leaves these out as well.
+    if (/(^|\/)(\.git|node_modules|\.DS_Store)(\/|$)/.test(name)) continue;
+    files[name] = { base64: (await readFile(path)).toString("base64") };
   }
   return files;
 }
@@ -77,7 +79,7 @@ export function runningSites(session: Session) {
     if (operation.method === "GET") reads(command);
     for (const name of address) command.argument(`<${flagOf(name).slice(2)}>`, t(properties[name]?.description ?? ""));
     const source = file ?? folder;
-    if (source && !address.includes(source)) command.argument(required.includes(source) ? `<${folder ? "folder" : "file"}>` : `[${folder ? "folder" : "file"}]`, t(folder ? "the folder to send" : "the file to send; - reads standard input"));
+    if (source && !address.includes(source)) command.argument(required.includes(source) ? `<${folder ? "folder" : "file"}>` : `[${folder ? "folder" : "file"}]`, t(folder ? "the folder to send, or one file by its path from here" : "the file to send; - reads standard input"));
     const options = Object.entries(properties).filter(([name]) => !address.includes(name) && name !== source);
     for (const [name, field] of options) {
       const flag = name === "expiresInDays" ? "--expires" : flagOf(name), choices = field.enum ?? field.items?.enum ?? (field.properties && Object.keys(field.properties));
@@ -101,8 +103,12 @@ export function runningSites(session: Session) {
       if (open) usage(t("Say {flag} or --no-{name}", { flag: flagOf(open), name: flagOf(open).slice(2) }));
       const place = source ? values[address.length] : undefined;
       if (place !== undefined) {
-        if (folder && (await stat(place).catch(() => null))?.isDirectory()) body[folder] = await folderFiles(place);
-        else {
+        if (folder) {
+          const found = await stat(place).catch(() => null), name = relative(process.cwd(), place).replaceAll("\\", "/");
+          if (found?.isDirectory()) body[folder] = await folderFiles(place);
+          else if (found?.isFile() && !name.startsWith("../")) body[folder] = { [name]: { base64: (await readFile(place)).toString("base64") } };
+          else usage(t("{file} is not a folder, and not a file below this folder", { file: place }));
+        } else {
           const bytes = place === "-" ? Buffer.from(await io.stdin()) : await readFile(place).catch(() => usage(t("The file {file} cannot be read", { file: place })));
           body[source!] = operation.properties[source!].type === "string" && !/base64/i.test(operation.properties[source!].description ?? "") ? bytes.toString("utf8").trim() : bytes.toString("base64");
         }
@@ -120,7 +126,8 @@ export function runningSites(session: Session) {
         result[secret] = null;
         result.file = out;
       }
-      emit(result, shown => lines(shown).forEach(line => io.out(line)));
+      const { prints } = operation;
+      emit(result, shown => prints && typeof shown[prints] === "string" ? io.out(shown[prints]) : lines(shown).forEach(line => io.out(line)));
     });
   }
 }

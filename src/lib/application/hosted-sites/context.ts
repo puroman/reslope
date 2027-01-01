@@ -35,6 +35,8 @@ export interface Context extends Preparation {
 export type Handler<I = never, P = unknown> = {
   /** Everything slow, such as DNS or files. No change is made here. */
   prepare?(context: Preparation, input: I): Promise<P>;
+  /** Takes back what `prepare` stored, when the change was not saved. */
+  undo?(prepared: P): Promise<void>;
   run(context: Context, input: I, prepared: P): Promise<unknown>;
 };
 export type InputOf<N extends SiteOperationName> = z.output<Extract<typeof siteOperations[number], { name: N }>["input"]>;

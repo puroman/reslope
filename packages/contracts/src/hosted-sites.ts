@@ -96,6 +96,9 @@ export type HostState =
   | { kind: "redirect"; to: string }
   | { kind: "site"; site: string; version: string; generation: string; host: string; canonical: string | null; staging: boolean; clear: boolean };
 
+/** The rules and the names of the files of one version. Neither ever changes. */
+export interface SiteManifest { rules: string | null; files: string[] }
+
 /** The host and version have already been authorized. No request credentials cross this boundary. */
 export interface ApprovedPage {
   readonly version: string;

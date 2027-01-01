@@ -353,6 +353,17 @@ They answer 404 `sites_disabled` while `RESLOPE_SITES` is off.
 | `GET /api/v1/admin/certificates/<hostname>` | Show the certificate that this server presents for a host name, before or after its DNS moves. | `domains:admin`, server administrator |
 | `POST /api/v1/admin/certificates/<hostname>` | Ask the web server in front for the certificate of a bound host name now, before its first visitor. | `domains:admin`, server administrator |
 | `GET /api/v1/me/sites` | List your sites with their host names, what each serves, and why one is offline. | `sites:write`, `sites:publish`, `sites:bind`, `sites:unsandbox`, `sites:preview`, `sites:review`, management credential |
+| `GET /api/v1/sites/rules-schema` | Read the JSON Schema of reslope.site.json, the file with the rules of a site. | no account |
+| `POST /api/v1/sites` | Create a site from your files, or from a small starter. It is private and has no host name yet. | `sites:write`, the owner in person |
+| `GET /api/v1/artifacts/<slug>/site` | Show a site: its latest and its official version, who can open it, its rules, collections and host names. | `sites:write`, `sites:publish`, `sites:bind`, `sites:unsandbox`, `sites:preview`, `sites:review`, the owner in person |
+| `GET /api/v1/artifacts/<slug>/site/files` | List the files of a version. | `sites:write`, `sites:publish`, `sites:preview`, `sites:review`, the owner in person |
+| `GET /api/v1/artifacts/<slug>/site/file` | Read one file of a version, as text or as base64. | `sites:write`, `sites:publish`, `sites:preview`, `sites:review`, the owner in person |
+| `POST /api/v1/artifacts/<slug>/site/versions` | Save a new version made of exactly these files. Visitors see it only after you publish it. | `sites:write`, the owner in person |
+| `PATCH /api/v1/artifacts/<slug>/site/files` | Save a new version with some files added, replaced or deleted. The others stay as they are. | `sites:write`, the owner in person |
+| `POST /api/v1/artifacts/<slug>/site/validate` | Check the rules of a version, or of your changes to it, without saving anything. | `sites:write`, `sites:publish`, the owner in person |
+| `POST /api/v1/artifacts/<slug>/site/publish` | Make one exact version the official one. Every host name that is on shows it at once. | `sites:publish`, the owner in person |
+| `POST /api/v1/artifacts/<slug>/site/unpublish` | Clear the official version. The site is offline on every host name from the next request. | `sites:publish`, the owner in person |
+| `PUT /api/v1/artifacts/<slug>/site/access` | Open the main link of a site to everybody, or close it. A closed site is offline on every host name. | `sites:publish`, the owner in person |
 | `GET /api/v1/me/sites/domains` | List the domains whose host names you can bind. | `sites:bind`, `sites:write`, the owner in person |
 | `POST /api/v1/artifacts/<slug>/hosts` | Bind a host name from a verified domain to your artifact. It serves nothing until it is switched on. | `sites:bind`, `domains:admin`, the owner in person |
 | `PATCH /api/v1/artifacts/<slug>/hosts/<hostname>` | Make a host name the main address, or turn it into a staging address and back. | `sites:bind`, the owner in person |

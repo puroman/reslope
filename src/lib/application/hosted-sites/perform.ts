@@ -44,12 +44,14 @@ export async function perform(name: string, request: Request, raw: unknown, via:
   if (!operation.always && !config.hostedSites) throw new SiteError(404, "sites_disabled", "Sites is off on this server. Its operator can turn it on with RESLOPE_SITES=on.");
   const base: Base = { request, now: Date.now(), via, base: requestBase(request), requestId: createId("req") };
   const caller = await resolveCaller(request, base.now);
+  let undo: (() => Promise<void>) | undefined;
   if (caller?.kind === "person" && via === "http") base.via = "web";
   try {
     await admit(operation, caller);
     const input = parse(operation, raw) as never;
     if (operation.method !== "GET") await within(base, operation, caller);
     const prepared = await handler.prepare?.({ ...base, caller }, input) as never;
+    if (handler.undo) undo = () => handler.undo!(prepared);
     if (operation.method === "GET") return await handler.run(contextFor(base, operation, caller, rbacQuery, []), input, prepared);
     const after: (() => Promise<unknown>)[] = [];
     const result = await rbacTransaction(async q => {
@@ -64,6 +66,7 @@ export async function perform(name: string, request: Request, raw: unknown, via:
     for (const work of after) await work();
     return result;
   } catch (error) {
+    await undo?.().catch(problem => console.error("[sites]", name, problem));
     if (caller) await refused(base, operation, caller, error);
     throw error instanceof AuthError ? new SiteError(401, "unauthorized", error.message) : error;
   }

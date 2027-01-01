@@ -1,12 +1,14 @@
 // The private listener: what the web process and the web server in front ask about host names. It is never reachable from outside.
-import { classifyHost, hostname, type HostState, type SiteConfig } from "@reslope/contracts/hosted-sites";
+import type { SiteFile } from "@/lib/hosted-site-reader";
+import { classifyHost, hostname, type HostState, type SiteConfig, type SiteManifest } from "@reslope/contracts/hosted-sites";
 import { safeEqual } from "@/lib/crypto";
 import { safeRelativePath } from "@/lib/storage/rules/paths";
 
 export interface SiteReader {
   allowCertificate(host: string): Promise<boolean>;
   state(host: string): Promise<HostState>;
-  file(host: string, version: string, path: string): Promise<{ bytes: Uint8Array } | null>;
+  manifest(host: string, version: string): Promise<SiteManifest | null>;
+  file(host: string, version: string, path: string, range?: string | null): Promise<SiteFile | null>;
 }
 
 export function internalSites(config: SiteConfig, internalToken: string, askToken: string, access: SiteReader) {
@@ -27,11 +29,20 @@ export function internalSites(config: SiteConfig, internalToken: string, askToke
       const host = hostname(searchParams.get("host") ?? "");
       if (!host || !["site", "share"].includes(classifyHost(config, host))) return reply(404);
       if (pathname === "/internal/sites/state") return Response.json(await access.state(host), { headers });
+      const version = searchParams.get("version") ?? "";
+      if (pathname === "/internal/sites/manifest") {
+        const manifest = await access.manifest(host, version);
+        return manifest ? Response.json(manifest, { headers }) : reply(404);
+      }
       if (pathname !== "/internal/sites/file") return reply(404);
       let path: string;
       try { path = safeRelativePath(searchParams.get("path") ?? ""); } catch { return reply(404); }
-      const file = await access.file(host, searchParams.get("version") ?? "", path);
-      return file ? new Response(file.bytes as BodyInit, { headers: { ...headers, "Content-Type": "application/octet-stream" } }) : reply(404);
+      const file = await access.file(host, version, path, request.headers.get("Range"));
+      if (!file) return reply(404);
+      if (!file.bytes) return new Response(null, { status: 416, headers: { ...headers, "Content-Range": `bytes */${file.total}` } });
+      return new Response(file.bytes as BodyInit, { status: file.part ? 206 : 200, headers: {
+        ...headers, "Content-Type": "application/octet-stream", "Content-Length": String(file.bytes.byteLength), ...(file.part && { "Content-Range": `bytes ${file.part.join("-")}/${file.total}` }),
+      } });
     } catch (error) {
       // The name of the error alone: a message can hold the address with its token.
       console.error("[sites]", pathname, (error as Error).name);

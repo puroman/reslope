@@ -9,6 +9,8 @@ export const typeOf = (path: string) => types[/\.([a-z0-9]+)$/i.exec(path)?.[1].
 
 /** The first words of addresses that belong to the app on its own host. Here they open nothing, whatever a version contains. */
 const RESERVED = /^(?:api|mcp|oauth|sign-in|s|v|internal|\.well-known)(?:\/|$)/i;
+/** A rules file cannot give these away either. /_media/ holds the pictures of the media store. */
+export const reservedPath = (path: string) => RESERVED.test(path.slice(1)) || /^\/_media(?:\/|$)/i.test(path);
 /** The path of a request, decoded once. Null for one that could leave the site or name something hidden. */
 export function requestPath(target: string): string | null {
   const raw = target.split("?", 1)[0];

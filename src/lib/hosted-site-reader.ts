@@ -1,12 +1,23 @@
 // What a visitor of a host name may get. Every request asks again, so a change counts from the next one. Nothing here knows drafts.
-import { sameSite, type HostState } from "@reslope/contracts/hosted-sites";
+import { sameSite, type HostState, type SiteManifest } from "@reslope/contracts/hosted-sites";
 import { sameSitePolicy } from "@/lib/application/hosted-sites/same-site";
 import { config } from "./config";
 import { rbacQuery } from "./db";
 import { hostStateSql, whyOffline } from "./hosted-sites/hosts";
 import type { Row } from "./metadata-model";
 import type { Value } from "./rbac-store";
+import { versionManifest } from "./site-rules";
 import { getStorage } from "./storage";
+
+export interface SiteFile { bytes: Uint8Array | null; part?: [start: number, end: number]; total?: number }
+const PART = 16 * 1024 * 1024;
+/** One range, cut to a size that fits in memory. Anything that is not one range gets the whole file, as the standard allows. */
+export function partOf(range: string, total: number): [number, number] | "outside" | null {
+  const found = /^bytes=(\d{0,15})-(\d{0,15})$/.exec(range.trim());
+  if (!found || (!found[1] && !found[2])) return null;
+  const start = found[1] ? Number(found[1]) : Math.max(0, total - Number(found[2])), end = Math.min(found[1] && found[2] ? Number(found[2]) : total - 1, total - 1, start + PART - 1);
+  return start >= total || end < start ? "outside" : [start, end];
+}
 
 const sameSiteServed = async (host: string, now: number) => !sameSite(host, config.hostedSites!.app) || (await sameSitePolicy(rbacQuery, now)).serves;
 const id = (value: unknown) => value as Value;
@@ -45,11 +56,19 @@ export const hostedSiteReader = {
     return { kind: "site", site: String(row.site_id), version: String(row.official_version_id), generation: `${row.official_revision}.${row.generation}`, host, canonical, staging, clear: Number(row.clear_until ?? 0) > now };
   },
 
-  /** One file of the version that the host name serves now. */
-  async file(host: string, version: string, path: string): Promise<{ bytes: Uint8Array } | null> {
+  async manifest(host: string, version: string): Promise<SiteManifest | null> {
+    const state = await this.state(host);
+    return state.kind === "site" && state.version === version ? versionManifest(state.site, version) : null;
+  },
+  /** One file of the version that the host name serves now, or a part of it. A part that does not exist has no bytes. */
+  async file(host: string, version: string, path: string, range?: string | null): Promise<SiteFile | null> {
     const state = await this.state(host);
     if (state.kind !== "site" || state.version !== version) return null;
     const storage = getStorage();
-    return await storage.stat(state.site, version, path) === "file" ? { bytes: await storage.read(state.site, version, path) } : null;
+    if (await storage.stat(state.site, version, path) !== "file") return null;
+    const total = range ? await storage.sizeOf(state.site, version, path) ?? 0 : 0, part = range ? partOf(range, total) : null;
+    if (part === "outside") return { bytes: null, total };
+    if (!part) return { bytes: await storage.read(state.site, version, path) };
+    return { bytes: (await storage.readRange(state.site, version, path, ...part)).bytes, part, total };
   },
 };

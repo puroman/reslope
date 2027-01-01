@@ -2,6 +2,8 @@ import { assertNotWorkspaceSnapshot } from "@/lib/workspace-snapshot";
 import { isDeepStrictEqual } from "node:util";
 import { publicationPlan } from "@/lib/application/publication-plan";
 import { EditForbiddenError } from "@/lib/auth";
+import { config } from "@/lib/config";
+import { recordAuthor } from "@/lib/hosted-sites/publishing";
 import { isGuestUser } from "@/lib/guest";
 import { assertExpectedAccess, getSiteSharing, startMainLink, startsPrivate } from "@/lib/main-link";
 import {
@@ -68,6 +70,7 @@ async function finishPublication(
 ): Promise<void> {
   const audit = context.audit && { ...context.audit, siteId: site.id, versionId: version.id };
   if (audit) await writeCommitAudit(q, audit, now);
+  if (config.hostedSites && context.kind === "authorized" && context.credential) await recordAuthor(q, site.id, "version:" + version.id, context.credential.id);
   const official = Boolean(version.official);
   const publishOfficial = async () => {
     const credential = context.kind === "authorized" ? context.credential : null;

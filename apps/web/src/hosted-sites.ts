@@ -1,5 +1,6 @@
-import { classifyHost, hostname, type HostState, type SiteConfig } from "@reslope/contracts/hosted-sites";
-import { publicPath, sites, typeOf } from "@reslope/sites";
+// Serves the host names of sites. This process knows no account and no draft: it asks the API which version a host name shows, at every request, and keeps what never changes.
+import { classifyHost, hostname, type HostState, type SiteConfig, type SiteManifest } from "@reslope/contracts/hosted-sites";
+import { digest, readRules, serve, type Page, type SiteRules } from "@reslope/sites";
 import type { IncomingHttpHeaders } from "node:http";
 
 const CLEAR = { "Clear-Site-Data": "\"cache\", \"cookies\", \"storage\"" };
@@ -7,58 +8,128 @@ const unavailable = (status: number, extra = {}) => new Response(null, { status,
   "Cache-Control": "no-store", "X-Robots-Tag": "noindex", "Content-Security-Policy": "default-src 'none'; worker-src 'none'", ...extra,
 } });
 
-export function siteHandler(config: SiteConfig, token: string, internal: string) {
+/** Keeps what was used last, up to a number of bytes. */
+export function recent<T>(most: number) {
+  const entries = new Map<string, { value: T; size: number }>();
+  let held = 0;
+  const drop = (key: string) => { held -= entries.get(key)?.size ?? 0; entries.delete(key); };
+  return {
+    get(key: string) {
+      const entry = entries.get(key);
+      if (!entry) return;
+      entries.delete(key);
+      entries.set(key, entry);
+      return entry.value;
+    },
+    set(key: string, value: T, size: number) {
+      drop(key);
+      if (size > most / 8) return;
+      entries.set(key, { value, size });
+      held += size;
+      for (const oldest of entries.keys()) {
+        if (held <= most) break;
+        drop(oldest);
+      }
+    },
+  };
+}
+const MB = 1024 * 1024;
+const tag = async (...parts: (string | Uint8Array)[]) => {
+  const all = await Promise.all(parts.map(digest));
+  return `"${Buffer.from(await digest(Buffer.concat(all))).toString("base64url").slice(0, 27)}"`;
+};
+
+type Visitor = { method: string; url: string; headers: IncomingHttpHeaders; signal: AbortSignal };
+type Live = Extract<HostState, { kind: "site" }>;
+
+export function siteHandler(config: SiteConfig, token: string, internal: string, get: (url: URL, options: RequestInit) => Promise<Response> = fetch) {
   const base = URL.parse(internal);
   if (!token || !base || !["http:", "https:"].includes(base.protocol) || base.username || base.password) {
     throw new Error("Sites requires a private API address and RESLOPE_INTERNAL_TOKEN");
   }
-  const ask = (path: string, query: Record<string, string>, signal: AbortSignal) => fetch(new URL(`/internal/sites/${path}?${new URLSearchParams(query)}`, base), {
-    headers: { "X-Reslope-Internal": token }, redirect: "error", signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+  const ask = (path: string, query: Record<string, string>, signal: AbortSignal, headers = {}) => get(new URL(`/internal/sites/${path}?${new URLSearchParams(query)}`, base), {
+    headers: { ...headers, "X-Reslope-Internal": token }, redirect: "error", signal: AbortSignal.any([signal, AbortSignal.timeout(path === "file" ? 60_000 : 5000)]),
   });
-  return async (request: { method: string; url: string; headers: IncomingHttpHeaders; signal: AbortSignal }) => {
-    const authority = request.headers.host ?? "", kind = classifyHost(config, authority);
+  /** Nothing means that the site is gone, which is not the same as an API that does not answer. */
+  const given = async (answer: Response) => {
+    if (answer.ok) return answer;
+    await answer.body?.cancel();
+    if (answer.status === 404) return null;
+    throw new Error(`The API answered ${answer.status}`);
+  };
+  const rules = recent<SiteRules>(32 * MB), files = recent<Uint8Array>(64 * MB), pages = recent<{ page: Page; etag: string }>(64 * MB);
+
+  async function rulesOf({ host, site, version }: Live, signal: AbortSignal) {
+    const key = `${site} ${version}`, known = rules.get(key);
+    if (known) return known;
+    const answer = await given(await ask("manifest", { host, version }, signal));
+    if (!answer) return null;
+    const text = await answer.text(), { rules: source, files: names } = JSON.parse(text) as SiteManifest, result = readRules(source, names);
+    if ("issues" in result) throw new Error("The rules of the version are not valid");
+    rules.set(key, result.rules, text.length * 3);
+    return result.rules;
+  }
+  async function fileOf({ host, site, version }: Live, path: string, signal: AbortSignal) {
+    const key = `${site} ${version} ${path}`, known = files.get(key);
+    if (known) return known;
+    const answer = await given(await ask("file", { host, version, path }, signal));
+    if (!answer) return null;
+    const body = new Uint8Array(await answer.arrayBuffer());
+    files.set(key, body, body.length + 200);
+    return body;
+  }
+  async function send(live: Live, page: Page, etag: string, visitor: Visitor) {
+    const headers = new Headers({ ...page.headers, ETag: etag, ...(live.clear && CLEAR) });
+    const asked = visitor.headers["if-none-match"];
+    if (page.status === 200 && asked?.split(",").some(one => one.trim().replace(/^W\//, "") === etag)) return new Response(null, { status: 304, headers });
+    if (!page.file) return new Response(visitor.method === "HEAD" ? null : page.body as BodyInit, { status: page.status, headers });
+    headers.set("Accept-Ranges", "bytes");
+    if (page.headers["Content-Type"] === "image/svg+xml") {
+      headers.set("Vary", "Sec-Fetch-Dest");
+      if (["document", "iframe", "frame", "embed", "object"].includes(String(visitor.headers["sec-fetch-dest"]))) headers.set("Content-Disposition", "attachment");
+    }
+    if (visitor.method === "HEAD") return new Response(null, { headers });
+    const key = `${live.site} ${live.version} ${page.file}`, known = files.get(key), { range } = visitor.headers;
+    const part = range && (!visitor.headers["if-range"] || visitor.headers["if-range"] === etag) ? { Range: range } : undefined;
+    if (known && !part) return new Response(known as BodyInit, { headers });
+    const answer = await ask("file", { host: live.host, version: live.version, path: page.file }, visitor.signal, part);
+    if (answer.status === 416) return new Response(null, { status: 416, headers: { "Content-Range": answer.headers.get("Content-Range") ?? "bytes */*", "Cache-Control": "no-store" } });
+    const found = await given(answer), length = Number(found?.headers.get("Content-Length"));
+    if (!found) return unavailable(404);
+    if (found.status === 206) {
+      headers.set("Content-Range", found.headers.get("Content-Range")!);
+      return new Response(found.body, { status: 206, headers });
+    }
+    if (!length || length > 2 * MB) return new Response(found.body, { headers });
+    const body = new Uint8Array(await found.arrayBuffer());
+    files.set(key, body, body.length + 200);
+    return new Response(body, { headers });
+  }
+
+  return async (visitor: Visitor) => {
+    const authority = visitor.headers.host ?? "", kind = classifyHost(config, authority);
     if (kind !== "site" && kind !== "share") return unavailable(404);
-    if (request.method !== "GET" && request.method !== "HEAD") return unavailable(405, { Allow: "GET, HEAD" });
-    const host = hostname(authority)!;
+    if (visitor.method !== "GET" && visitor.method !== "HEAD") return unavailable(405, { Allow: "GET, HEAD" });
+    const host = hostname(authority)!, { signal, url } = visitor;
     try {
-      const answer = await ask("state", { host }, request.signal);
-      if (answer.status !== 200) {
-        await answer.body?.cancel();
-        return unavailable(answer.status === 404 ? 404 : 503);
-      }
+      const answer = await given(await ask("state", { host }, signal));
+      if (!answer) return unavailable(404);
       const state = await answer.json() as HostState;
       if (state.kind === "missing") return unavailable(404, state.clear ? CLEAR : {});
-      if (state.kind === "redirect") return new Response(null, { status: 301, headers: { Location: `https://${state.to}${request.url.startsWith("/") ? request.url : "/"}`, "Cache-Control": "no-store" } });
-      const path = publicPath(request.url), source = path ? await ask("file", { host, version: state.version, path: "public/" + path }, request.signal) : null;
-      if (!source || source.status !== 200) {
-        await source?.body?.cancel();
-        return unavailable(!source || source.status === 404 ? 404 : 503, state.clear ? CLEAR : {});
-      }
-      const result = await sites.render({
-        version: state.version, generation: state.generation, path: request.url, noindex: state.staging,
-        body: new Uint8Array(await source.arrayBuffer()), contentType: typeOf(path!),
-      });
-      // Build fresh headers. A renderer cannot set cookies or loosen isolation.
-      const headers = new Headers({
-        "Content-Type": result.contentType,
-        "X-Content-Type-Options": "nosniff",
-        "Cache-Control": "public, max-age=0, no-cache",
-        "Referrer-Policy": kind === "share" ? "no-referrer" : "strict-origin-when-cross-origin",
-        "Content-Security-Policy": "default-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'none'; worker-src 'none'",
-        ...(state.clear && CLEAR),
-      });
-      if (result.contentType === "image/svg+xml") {
-        headers.set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; sandbox; worker-src 'none'");
-        headers.set("Vary", "Sec-Fetch-Dest");
-        if (["document", "iframe", "frame", "embed", "object"].includes(String(request.headers["sec-fetch-dest"]))) {
-          headers.set("Content-Disposition", "attachment");
-        }
-      } else if (result.contentType === "application/octet-stream") {
-        headers.set("Content-Disposition", "attachment");
-      }
-      if (state.staging) headers.set("X-Robots-Tag", "noindex, nofollow");
-      return new Response(request.method === "HEAD" ? null : result.body as BodyInit, { headers });
-    } catch {
+      if (state.kind === "redirect") return new Response(null, { status: 301, headers: { Location: `https://${state.to}${url.startsWith("/") ? url : "/"}`, "Cache-Control": "no-store" } });
+      const [path, query = ""] = url.split("?", 2), number = new URLSearchParams(query).get("page");
+      // The generation moves with every change that visitors can see, so an old page is never found again.
+      const key = [state.site, state.generation, host, path, number].join(" "), known = pages.get(key);
+      if (known) return await send(state, known.page, known.etag, visitor);
+      const own = await rulesOf(state, signal);
+      if (!own) return unavailable(404);
+      const page = await serve(own, { file: path => fileOf(state, path, signal) }, { target: url, app: config.app, noindex: state.staging });
+      if (page.status !== 200) return new Response(visitor.method === "HEAD" ? null : page.body as BodyInit, { status: page.status, headers: { ...page.headers, ...(state.clear && CLEAR) } });
+      const etag = page.file ? await tag(state.version, page.file, JSON.stringify(page.headers)) : await tag(page.body!, JSON.stringify(page.headers));
+      pages.set(key, { page, etag }, (page.body?.length ?? 0) + 1000);
+      return await send(state, page, etag, visitor);
+    } catch (error) {
+      if (!signal.aborted) console.error("[sites]", host, (error as Error).name, (error as Error).message.slice(0, 200));
       return unavailable(503);
     }
   };

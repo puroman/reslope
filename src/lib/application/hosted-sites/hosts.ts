@@ -10,6 +10,7 @@ import { bindHost, disableHost, enableHost, hostOf, hostStateSql, makeCanonical,
 import { isApproved, readState } from "@/lib/hosted-sites/publishing";
 import { toSite, type Row } from "@/lib/metadata-model";
 import type { RbacQuery } from "@/lib/rbac-store";
+import { applyCanonical, assertServable } from "@/lib/site-rules";
 import { reachesServer } from "@/lib/site-dns";
 import type { Site } from "@/lib/types";
 import { hasScope, lockSuffix, openArtifact, requireHosts, requireScope } from "./artifact";
@@ -83,7 +84,9 @@ async function switchOn(context: Context, site: Site & { ownerId: string }, host
   if ((await readState(q, site.id)).requireReview && !await isApproved(q, site.id, "version:" + version)) {
     throw forbidden("review_required", "This site needs an approval of the exact version before it can be switched on.", { version });
   }
+  const rules = await assertServable(q, site.id, version);
   await enableHost(q, { host, siteId: site.id }, { version, revision: site.officialRevision ?? 0 }, { userId: caller!.userId!, credentialId: caller!.credentialId }, now);
+  await applyCanonical(q, site.id, rules);
   await context.record({ action: "host_enable", site, target: host, after: { version, ...(warnings.length && { acknowledgedSameSite: true }) } });
   await context.notify(site.ownerId, `"${site.title}" is served at https://${host}/ now.`, site.id);
   return warnings;

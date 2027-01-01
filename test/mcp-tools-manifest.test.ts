@@ -31,7 +31,6 @@ beforeAll(async () => {
 
 it("advertises the complete wire catalog in order, including descriptions and schemas", () => {
   const file = "test/fixtures/mcp-discovery.json";
-  if (process.env.UPDATE_MCP_TOOLS) writeFileSync(file, JSON.stringify(catalog.map(result => ({ result })), null, 2) + "\n");
   const saved = readFileSync(file, "utf8");
   expect(catalog).toEqual(JSON.parse(saved).map((reply: { result: unknown }) => reply.result));
   expect(catalog[0].tools.map(tool => [tool.name, tool.title])).toEqual([...siteMcpTools, ...mcpTools, ...dataMcpTools]);

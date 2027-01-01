@@ -17,8 +17,8 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Shared data and live connectors | 18 | 3 | 0 |
 | Workspaces | 14 | 0 | 0 |
 | Running the server | 29 | 0 | 0 |
-| Sites on their own host names | 30 | 0 | 0 |
-| **All** | 269 | 9 | 0 |
+| Sites on their own host names | 41 | 0 | 0 |
+| **All** | 280 | 9 | 0 |
 
 ## Signing in and accounts
 
@@ -351,6 +351,17 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Show the certificate that this server presents for a host name, before or after its DNS moves | server admin | `reslope admin domains certificate` | `reslope_sites_read` |
 | Ask the web server in front for the certificate of a bound host name now, before its first visitor | server admin | `reslope admin domains issue-certificate` | `reslope_sites_write` |
 | List your sites with their host names, what each serves, and why one is offline | site owner | `reslope sites list` | `reslope_sites_read` |
+| Read the JSON Schema of reslope.site.json, the file with the rules of a site | anyone | `reslope sites schema` | `reslope_sites_read` |
+| Create a site from your files, or from a small starter | site owner | `reslope sites create` | `reslope_sites_write` |
+| Show a site: its latest and its official version, who can open it, its rules, collections and host names | site owner | `reslope sites show` | `reslope_sites_read` |
+| List the files of a version | site owner | `reslope sites files list` | `reslope_sites_read` |
+| Read one file of a version, as text or as base64 | site owner | `reslope sites files get` | `reslope_sites_read` |
+| Save a new version made of exactly these files | site owner | `reslope sites upload` | `reslope_sites_write` |
+| Save a new version with some files added, replaced or deleted | site owner | `reslope sites files update` | `reslope_sites_write` |
+| Check the rules of a version, or of your changes to it, without saving anything | site owner | `reslope sites validate` | `reslope_sites_write` |
+| Make one exact version the official one | site owner | `reslope sites publish` | `reslope_sites_write` |
+| Clear the official version | site owner | `reslope sites unpublish` | `reslope_sites_write` |
+| Open the main link of a site to everybody, or close it | site owner | `reslope sites access` | `reslope_sites_write` |
 | List the domains whose host names you can bind | site owner | `reslope sites domains` | `reslope_sites_read` |
 | Bind a host name from a verified domain to your artifact | site owner | `reslope sites bind` | `reslope_sites_write` |
 | Make a host name the main address, or turn it into a staging address and back | site owner | `reslope sites host` | `reslope_sites_write` |

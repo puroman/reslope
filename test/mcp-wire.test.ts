@@ -4,7 +4,8 @@ import { POST } from "@/lib/mcp/transport";
 beforeEach(() => {
   vi.stubEnv("RESLOPE_PUBLISH_API_TOKEN", "test-mcp-discovery");
   vi.stubEnv("RESLOPE_INSTANCE_DISPLAY_NAME", "artifact");
-  vi.stubEnv("RESLOPE_PUBLIC_URL", "https://library.example.test");
+  // The catalog holds every tool, and those for sites are there only with Sites on.
+  for (const [name, value] of Object.entries({ RESLOPE_SITES: "on", RESLOPE_DOMAIN: "library.example.test", RESLOPE_PUBLIC_URL: "https://library.example.test" })) vi.stubEnv(name, value);
   vi.stubEnv("RESLOPE_AGENT_POLICY", "");
   vi.stubEnv("RESLOPE_ALLOWED_EMAIL_DOMAINS", "");
 });

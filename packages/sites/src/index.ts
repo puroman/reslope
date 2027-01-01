@@ -1,5 +1,13 @@
 import type { SitePluginV1 } from "@reslope/contracts/hosted-sites";
 export * from "./files";
+export { digest } from "./html";
+export * from "./paths";
+export * from "./policy";
+export * from "./resolve";
+export * from "./rules";
+export * from "./serve";
+export { starter } from "./starter";
+export { jsonSchema, type Collection, type Field } from "./schema";
 
 export const sites: SitePluginV1 = {
   apiVersion: 1,

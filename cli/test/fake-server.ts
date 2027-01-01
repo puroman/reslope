@@ -1478,12 +1478,12 @@ export class Library {
     return json({ items: rows.slice(0, 3), nextCursor: rows.length > 3 ? { time: last.createdAt, id: last.id } : null });
   }
 
-  private async siteOperation(request: Request, path: string, { name, secret, person }: typeof siteOperations[number], identity?: Identity) {
+  private async siteOperation(request: Request, path: string, { name, secret, person, prints }: typeof siteOperations[number], identity?: Identity) {
     const auth = request.headers.get("authorization"), slug = /^\/api\/v1\/artifacts\/([^/]+)/.exec(path)?.[1], input = await request.text();
     if (person !== "open" && !identity && !this.isOperator(request)) fail(401, "This token is not valid");
     if (slug && slug !== "one" && !this.sites.has(slug)) fail(404, "artifact not found", { code: "not_found" });
     this.siteCalls.push({ name, path: decodeURIComponent(path), input: input ? JSON.parse(input) : {}, interface: request.headers.get("x-reslope-interface"), auth });
-    return json({ done: name, ...secret && { [secret === "idToken" ? "credential" : secret]: "a-secret" } });
+    return json({ done: name, ...(prints && { [prints]: "first\nsecond" }), ...secret && { [secret === "idToken" ? "credential" : secret]: "a-secret" } });
   }
 
   private async route(request: Request, url: URL, identity?: Identity, anon?: string) {

@@ -1,0 +1,23 @@
+// Reads a page once and finds the styles written into it. Their hashes let them work under a policy that forbids inline code.
+import { defaultTreeAdapter as tree, parse, type DefaultTreeAdapterTypes as Dom } from "parse5";
+
+export type Element = Dom.Element;
+export function* elements(node: Dom.ParentNode): Generator<Element> {
+  for (const child of node.childNodes) {
+    if (!tree.isElementNode(child)) continue;
+    yield child;
+    yield* elements(child.tagName === "template" ? (child as Dom.Template).content : child);
+  }
+}
+export const textOf = (element: Element) => element.childNodes.map(node => tree.isTextNode(node) ? node.value : "").join("");
+export const read = (html: string): Dom.Document => parse(html);
+
+const MOST = 50;
+/** The sources for the policy. A page with more blocks than this keeps its styles in a file. */
+export async function styleHashes(document: Dom.Document): Promise<string[]> {
+  const found = new Set<string>();
+  for (const element of elements(document)) if (element.tagName === "style") found.add(textOf(element));
+  return Promise.all([...found].slice(0, MOST).map(async css => `'sha256-${btoa(String.fromCharCode(...await digest(css)))}'`));
+}
+export const digest = async (data: string | Uint8Array) =>
+  new Uint8Array(await crypto.subtle.digest("SHA-256", (typeof data === "string" ? new TextEncoder().encode(data) : data) as BufferSource));

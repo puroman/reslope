@@ -303,6 +303,17 @@ server admin | Let a host name that served another artifact be bound to this one
 server admin | Show the certificate that this server presents for a host name, before or after its DNS moves | GET /api/v1/admin/certificates/{hostname} | admin domains certificate | reslope_sites_read
 server admin | Ask the web server in front for the certificate of a bound host name now, before its first visitor | POST /api/v1/admin/certificates/{hostname} | admin domains issue-certificate | reslope_sites_write
 site owner | List your sites with their host names, what each serves, and why one is offline | GET /api/v1/me/sites | sites list | reslope_sites_read
+anyone | Read the JSON Schema of reslope.site.json, the file with the rules of a site | GET /api/v1/sites/rules-schema | sites schema | reslope_sites_read
+site owner | Create a site from your files, or from a small starter | POST /api/v1/sites | sites create | reslope_sites_write
+site owner | Show a site: its latest and its official version, who can open it, its rules, collections and host names | GET /api/v1/artifacts/{slug}/site | sites show | reslope_sites_read
+site owner | List the files of a version | GET /api/v1/artifacts/{slug}/site/files | sites files list | reslope_sites_read
+site owner | Read one file of a version, as text or as base64 | GET /api/v1/artifacts/{slug}/site/file | sites files get | reslope_sites_read
+site owner | Save a new version made of exactly these files | POST /api/v1/artifacts/{slug}/site/versions | sites upload | reslope_sites_write
+site owner | Save a new version with some files added, replaced or deleted | PATCH /api/v1/artifacts/{slug}/site/files | sites files update | reslope_sites_write
+site owner | Check the rules of a version, or of your changes to it, without saving anything | POST /api/v1/artifacts/{slug}/site/validate | sites validate | reslope_sites_write
+site owner | Make one exact version the official one | POST /api/v1/artifacts/{slug}/site/publish | sites publish | reslope_sites_write
+site owner | Clear the official version | POST /api/v1/artifacts/{slug}/site/unpublish | sites unpublish | reslope_sites_write
+site owner | Open the main link of a site to everybody, or close it | PUT /api/v1/artifacts/{slug}/site/access | sites access | reslope_sites_write
 site owner | List the domains whose host names you can bind | GET /api/v1/me/sites/domains | sites domains | reslope_sites_read
 site owner | Bind a host name from a verified domain to your artifact | POST /api/v1/artifacts/{slug}/hosts | sites bind | reslope_sites_write
 site owner | Make a host name the main address, or turn it into a staging address and back | PATCH /api/v1/artifacts/{slug}/hosts/{hostname} | sites host | reslope_sites_write
