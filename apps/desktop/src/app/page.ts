@@ -583,7 +583,7 @@ const screens = {
 /** A server with its accounts. */
 function serverSection(accounts: Account[]) {
   const [first] = accounts, { id, name, address } = first;
-  return h("section", {}, h("div", { class: "sec" }, first.look && serverMark(first.look), h("div", {}, h("h3", {}, name), h("p", {}, address)),
+  return h("section", {}, h("div", { class: "sec" }, marked() && who({ ...first, shared: false }), h("div", {}, h("h3", {}, name), h("p", {}, address)),
     h("button", { type: "button", class: "btn sm", "aria-label": t("Add account on {address}", { address }), click: () => void signIn(() => app.addAccount(id), first, true) }, icon("user-plus"), t("Add account"))),
   h("div", { class: "rows" }, ...accounts.map(entry => {
     const { id, account, title, signedIn, saved } = entry;
@@ -632,6 +632,8 @@ function serverMark({ color = BRAND_COLOR, mark: path }: InstanceLook) {
 }
 
 const who = ({ here, name, account, shared, look }: Account) => look ? serverMark(look) : h("i", { class: "who", "aria-hidden": "true" }, here ? icon("laptop", 14) : [...shared && account || name][0]?.toUpperCase());
+/** One server with a look gives all of them a mark, so that their names start at one line. */
+const marked = () => state.servers.some(({ look }) => look);
 /** The server and its menu are in the sidebar. Without one the bar has nothing about them, except a sign on the button that opens it. */
 const away = () => Boolean(state.reader || state.rail === "closed");
 /** The version that waits, if there is one. */
@@ -694,8 +696,7 @@ function switcher() {
   const key = state.mac ? "⌘" : "Ctrl+";
   const item = (name: string, label: string, click: () => void, hint?: string) =>
     h("button", { type: "button", role: "menuitem", click }, icon(name), h("span", {}, label), hint && h("kbd", {}, hint));
-  // One server with a look gives all rows a mark, so that the names start at one line.
-  const marks = state.servers.some(({ look }) => look);
+  const marks = marked();
   return h("div", { class: "menu", role: "menu", "aria-label": t("Servers"), keydown: moveInMenu },
     ...state.servers.flatMap((server, index, list) => {
       const { id, name, address, account, title, shared, current } = server;
